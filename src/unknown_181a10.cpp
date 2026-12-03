@@ -1325,6 +1325,120 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // (same code); the classifier reading the long view and comparing against the dword view 238 (same code); the overlay
 // with three body pointer locals, one per test 319 (1243 B, one load); the root's type test as a one-case switch 301
 // (the type is then loaded into ECX as retail, but tested with `dec ecx`, not `cmp ecx, 1`). Body unchanged.
+// M3 lane 11 r177 (H2M_FAST with 0x1829b0, 0x1821d0, 0x182800 and 0x183670, all MATCH; control 238, difflib-aligned
+// 180): the material output declared at function scope (a declaration move, match-only) 230 (frame 0x44 as retail,
+// aligned 168); on it the decode as `switch (data >> 29)` (matched 0xdd990's switch on the same key; retail's `shr 0x1d;
+// dec; je`) with the instance arm as default first 230 at retail's 1243 B (aligned 170), case 1 first 324 (1227 B,
+// aligned 163); on that switch the origin through real_point3d_set 235 (1252 B), origin and hit through it 328 (1265 B).
+// The classifier reading the data field at each use 238 (same code: one load). Left on the 1243-byte form: retail copies
+// origin and hit with float moves into separate cells (origin z, y, x) and keeps the shape in EBX for the decode.
+// Body unchanged.
+// M3 lane GA r36 (`--fast` with the file's 7 matched peers, all MATCH unless noted; control 238, 1247/1243 B, fr=0x40,
+// al=149, mk=101; 36 trials): plain non-union 3-real struct for origin aggregate 238, assigned z,y,x 311 (mk=80, retail's
+// `[eax+0x58]` ahead of `add eax, 0x50` load sequence, still one 12-byte home), x,y,z 312, via setter 251 (mk=93), via
+// constructor 251, via by-value helper / default+assign 355, with plane_distance pointer 311, with by-value coords 311,
+// paired with hit setter/ctor + aggregate publish 334, with y,x,z hit + kind-24 shape 366, with hkVector4 helper 250
+// (mk=87) / by-value both 392; hkVector4 operator() origin+hit+distance 334; hit setter + aggregate publish alone 309,
+// hit y,x,z + agg pub + first->next/ns locals 308; first->next/ns locals alone 237 (1246 B, retail's register null test
+// before kind-9 call; under bar), with plane.d retail assoc 238 (mk=97); double root->type inline helpers 238; classifier
+// with limited=1 before value + field re-read 321 (1243 B, mk=94: keeps `mov ecx, eax; cmp ecx, eax`), combined with
+// multi-return excluded bool helper 322 (1245 B, mk=87: adds retail's `setne al; test al, al`; value-compare form 322),
+// non-const bounds struct 320 (1243 B), template pin_t 334 (out of line), min/max inline helpers 238, shape methods 238;
+// instance plane via matrix_transform.h function_2477b1 separate/in-place 331/342 (fr=0x4c, mk=97), with shape +
+// `(data>>29)-1` 333, combo 336 (mk=86); j,k,i plane locals + d assoc 239 (mk=96); /Ob1 diagnostic 238 (loses 0x182800/
+// 0x183670). Body unchanged.
+// M3 lane 12 r200 (H2M_FAST with 0x1829b0, 0x1821d0, 0x182800 and 0x183670, all MATCH; control 238, difflib-aligned 180):
+// the surface index decoded before the entry index 238 (same code); the instance transform view declared ahead of the
+// plane call 238 (same code); `short material` declared first in the kind-24 block 238 (same code: it still shares the
+// sibling else block's restitution cell); `second` declared ahead of `first` 245; `restitution` declared ahead of
+// `friction` 238 (same code). Body unchanged.
+// M3 lane 4 r274 (fast screen with 0x1829b0, 0x1821d0, 0x182800 and 0x183670, all MATCH; control 238): `first` read just
+// ahead of its shape-kind test 341 (1245 B); the material output at function scope re-measured 230 (frame 0x44, first
+// difference +0x1a), with `first` read late 338 (1245 B), with the two indices ahead of `valid` 230, with the material
+// ahead of `valid` 230 (same code each). Body unchanged.
+// M3 lane 6 r261 (fast screen with 0x1829b0, 0x1821d0, 0x182800 and 0x183670, all MATCH; control 238). Frame packer
+// reading: ours packs origin and hit as two 12-byte cells (frame 0x3d -> 0x40); retail stores origin z, y and x with
+// float moves into three separate cells (0x18, 0x14 and 0x38 at that point) and hit next to origin x. Forms: the
+// classifier's clamp spelled `1 > value ? 1 : (value > 16 ? 16 : value)` as the file's real-valued pin helper spells
+// it 238; with `16 < value` as well 238; the distance as radius plus contact distance 238; the clamp as an if/else-if
+// on the copied value 238 (same code each); the clamp preset to 1 and then to 16 inside the range tests on the field
+// 321 (1243 B, retail's length; the earlier `limited = 1` form). Body unchanged.
+// M3 lane 15 r164 (reduced-image screens with 0x1829b0, 0x1821d0, 0x182800 and 0x183670, all MATCH; control 238). Frame packer
+// reading: retail's 4-byte cells are {first, origin y, material} +4, {origin z, restitution} +8, index +0xc,
+// other_index +0x10, {second, the kind-24 shape, friction} +0x14, distance +0x18, then hit (12) +0x1c, a 12-byte
+// origin that carries only x +0x28, plane +0x34; so origin y and z are separate 4-byte objects and the kind-24 arm has
+// its own shape object. Forms: origin y and z as two reals beside a point that keeps x, with the material output at
+// function scope 313 (frame 0x48); the same split alone 310 (frame 0x48); the split with the material output in a block
+// of its own 307 (frame 0x44, first difference +0x1e); that plus a kind-24 shape local for the data word and the
+// material call 328 (retail's exact cell layout, but the callee-saved permutation moves: second ESI, next EBX,
+// component EDI where retail has EBX, EDI, ESI; the search's best single pick, the property array pointer in ESI,
+// gives 309); that with the hit copied y, x, z and published by aggregate assignment 364 (1275 B). On main's body the
+// material read through a copy of the shape-material helper of src/unknown_182020.cpp (its output local scoped in the
+// helper) 238 (frame still 0x40: the one-object origin keeps the cells packed). Body unchanged.
+// Capturing the origin as xy, yz or xz plus its remaining coordinate gave 312/310/311. Loading the yz pair z first
+// gave 310. The hit as xy or yz plus its remaining coordinate gave 322/322. Using yz for both captures, or z-first
+// origin yz with xy for the hit, gave 360/360.
+// Both meshes have a surface table at +0x2c. Shared record accessor 308, shared
+// record and plane lookup 329. One plane call after selecting the surface number
+// or record 372/345. Dispatch by transform after selecting the number or the
+// direct record first 369/374. Consuming the returned plane in those two arms
+// with number-first or direct-record-first selection 360/362. Embedded mesh
+// addressing with separate calls, for the instance alone or both meshes, 308/308.
+// All six single-call forms gave the 0x44 frame but changed the earlier spills.
+// M3 lane 7 r249 (variant screen with 0x1829b0, 0x1821d0, 0x182800 and 0x183670; control 238). The fraction test as
+// `fraction <= distance` 304; `valid` declared after the two indices 238 (same code); the hit copied after the fraction
+// test, beside `valid` 306; the root's entity chosen by `type == 1 ? entity : NULL` and tested once 238 (same code); the
+// material lookup writing straight into the result's field (no material local) 275. Body unchanged.
+// M3 lane 6 r267 (h2m fast with 0x1829b0, 0x1821d0, 0x182800 and 0x183670, all MATCH each run; control 238; body
+// unchanged). The data word's zero test moved into the pointer classifier 346 (1260 B); the classifier's clamp spelled as
+// the existing integer pin macro 238 (same code); the root test as `!(root->type == 1 && root->entity)` 238 (same code);
+// origin set through real_point3d_set from the transform's x, y, z 318 (1257 B); origin and hit both that way 373 (1270 B).
+// M3 lane 3 r335 (H2M_FAST with 0x1829b0, 0x1821d0, 0x182800 and 0x183670, all MATCH; control 238): the hit published by
+// aggregate assignment 340 (1227 B) and a kind-24 shape local 327 (1249 B), both re-measured; the two together 359
+// (1261 B); `valid` declared at the top 263 (re-measured); `valid` and the material output both at the top 250 (1246 B,
+// first +0xc). Body unchanged.
+// M3 lane 7 r255 (fast screen with 0x1829b0, 0x1821d0, 0x182800 and 0x183670, all MATCH; control 238, aligned 180 / masked
+// 104). The dead second root walk moved ahead of the component property read 341 (1243 B); the root's entity in a local
+// used for the test and the property read 238; the component test as `component == component_index` 239; `other_index`
+// and `index` declared as two statements, other first, 237 (aligned 182, one point and a declaration order: not kept);
+// both indices set to NONE in each arm (an else for the entity test) 260 (1258 B). Body unchanged.
+// M3 lane 11 r197 (H2M_FAST with 0x1829b0, 0x1821d0, 0x182800 and 0x183670, all MATCH; control 238). A byte scan of
+// retail finds the register-held bounds of the 1..16 clamp (`mov ecx, 1; cmp ecx, edx; jg`, then 16) only here and in
+// three unwritten functions, so no matched body shows its source form. Forms: origin as three reals read z, y, x through a
+// position pointer 310; that with the hit published by aggregate assignment 350 (1243 B); the decode type named (`long
+// type = data >> 29; if (type != 1)`) 238 (same code: still the mask compare); the hit as three reals published through
+// real_point3d_set 322 (1262 B); both 360 (1260 B). Body unchanged.
+// M3 lane GB r55 (18 fast trials with 0x1821d0, 0x182800, 0x1829b0, 0x183670 and cross-TU 0x182020/0x182b90; control
+// 238 at 1247/1243 B, fr 0x40, +0x2, al 237, mk 101): __m128 contact position_distance and transform translation via
+// setter + agg publish 334, z,y,x/y,x,z locals 349, 0x183910 x,z,y order 349, hit-only y,x,z + agg publish 309;
+// non-union 3-real origin z,y,x setter + retail plane.d assoc 251 (mk 84); 3-local z,y,x origin 311 (mk 80); lane 11
+// r95's 235 lead (1243 B, fr 0x44, mk 97) + next/next_shape + plane.d assoc 249 (mk 94), + (data>>29)-1 257 (1232 B,
+// mk 90); clean combo next/next_shape + (data>>29)-1 + plane.d assoc on main 240 (1243 B), + named tag 240; cross-TU
+// /O2 shared pin from unknown_182020.cpp ternary 238 (0x182b90 MATCH), preset 320 (0x182b90 115), pointer helper 320
+// (0x182b90 112); cross-TU shape_material_index_get 238 (247 on kind-24 shape + component hit, fr 0x40);
+// matrix_transform_vector vertical-plane transform 313; in-place j,k,i + += plane.d 239 (mk 96). Body unchanged.
+// M3 lane 16 r224 (fast screens with 0x1829b0, 0x1821d0, 0x182800 and 0x183670, all MATCH each run; control 238 at
+// 1247/1243 B): the node walk (0x183da0) moved into this machine's LTCG file next to 0x183d90, plain, with the
+// standard marker, inline, and inline with the marker: retail calls it, ours expands it at both sites, 272 (1258 B)
+// each with 0x1829b0 at 65; the published hit written through a result pointer 396 (1192 B); the clamp's `count - 1`
+// named 238 (same code); the root's type bound to a reference local 300 (retail's register compare of the type comes
+// back, but a loop pad then lands ahead of the dead walk loop and shifts the rest); the classifier's data bound to a
+// reference local 238 (same code). A frame trace agrees with the notes above: origin x at +0x38 with the two unused
+// dwords beside it. Body unchanged.
+// M3 lane 14 r194 (H2M_FAST with 0x1829b0, 0x1821d0, 0x182800 and 0x183670, all MATCH; control 238, aligned 180 / masked
+// 104). The material output declared at function scope beside the validity flag 230 (frame 0x44 as retail, first +0x1a: the
+// first and second node homes then sit at +0x14/+0x18 where retail has +0x10/+0x20; a moved declaration, so a lead only);
+// the root's entity as a conditional (`type == 1 ? entity : 0`) then tested 238, the type tested first with the entity in a
+// named local 238 (same code each); the dead second root walk ahead of the property scan 341 (1243 B); the distance sum
+// ahead of the origin and hit copies 305 (1245 B). Body unchanged.
+// M3 lane 4 r303 (H2M_FAST with 0x1829b0, 0x1821d0, 0x182800 and 0x183670, all MATCH; control 238). The decode as
+// `switch (data >> 29)` (the matched decoders of this key, 0x1ef3e0 and the biped one, switch on it) with the instance
+// arm as default first re-measured 238 at retail's 1243 B (the surface index still sinks into the default arm, where
+// retail computes it ahead of the `dec eax`; 0x1ef3e0 computes it ahead because several cases read it). On that
+// switch: the kind-24 shape in a local for the data read and the material lookup 321 (retail keeps such a local in EBX
+// and spills it, ours then reloads the data), with the surface decoded ahead of the entry 321; the material output
+// declared at the kind-24 block's top 238; the surface declared inside the default arm 238; the kind named ahead of
+// the entry and switched on 238 (same code each). Body unchanged.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

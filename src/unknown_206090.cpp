@@ -1075,6 +1075,121 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // where ours steps induction pointers. On the point-typed centre form (1344): both base-velocity adds through vector3f_add
 // as well 1344 (same code); every call of this file's scale helper through the existing vector3f_scale 1425 (6211 B);
 // both end-of-loop torque crosses through cross3f 1378 (6238 B).
+// M3 lane 13 r166 (reduced-image screens, control 1346): the two output clears written arg_2 first 1346 (same code); the
+// first normalizer's scaling through this file's scale helper with 1 / length, in place, 1419; the magnitude helper's
+// three products cast to double, copy kept, 1393; the definition pointer read after the datum pointer 1346 (same code);
+// the result array and query buffer declared at the top of the function 1346 (same code, frame still 0x44 over).
+// Body unchanged.
+// M3 lane 8 r248 (fast screen with 0x2056e0, MATCH each run; control 1346; body unchanged). The magnitude helper reading its
+// input directly re-measured 1624 (5990 B): its first magnitude then stores the vector at [esp+0x80]/0x7c/0x78 and the
+// result at [esp+0x14] as retail (the x87 leaves are those stores), but the body is 248 B short elsewhere. Forms: the
+// direct read with every square cast to double 1566 (6022 B); the input copy declared `const` 1346 (same code); the copy
+// as a separate assignment 1346 (same code); the helper as `(real)sqrt(dot3f(arg_0, arg_0))` 1624 (5990 B); the copy
+// kept with the squares summed into a `double` (k, j, i) 1370.
+// M3 lane 2 r163 (reduced-image screen, control 1345 there at 6238 B; full 1346). Diagnostic: 20 or 80 extra calls of
+// 0x2079f0 in a never-taken arm of the contact pass (6474/7242 B) still step every contact pointer, so no loop-size
+// limit stops the reduction. Forms: one counter for the first loop and the contact loop 1344; the three counters and the
+// moving-surface flag declared at the top of the function 1439; the magnitude helper's snapshot copy in its own block with
+// a named result 1368 (6211 B, frame 0x5cc: each inlined snapshot still takes a slot of its own, the five never share
+// although their ranges are disjoint); that with the shared counter 1367. Body unchanged.
+// M3 lane 6 r259 (reduced-image screens with 0x2056e0, MATCH each run; control 1346, aligned 1399, registers and stack
+// offsets masked 920). The impact loop at the end, read against retail: retail tests the count from a fresh pool read,
+// then reads the pool again for the element (`[data + (handle * 16 + i) * 4 + 4]`) and keeps that data pointer in a
+// stack slot for the duplicate search; it compares the stored tick against NONE before it converts the 0.2 s span; in
+// the duplicate search it loads the outer impact's two material words (`mov cx, [edi + 0x2c]; cmp [eax + 0x2c], cx`)
+// where ours loads the candidate's. Forms: the duplicate search's two word compares written outer impact first 1346,
+// only the first one 1346, the candidate's active byte read as a bool 1346 (all three the same code); the tick span
+// converted inside the condition (no span locals) 1353 (6249 B, masked 884); the list pointer formed after the count
+// test 1353 (6248 B, masked 865). The last two align better and score worse, like the earlier natural forms of this
+// loop. Body unchanged.
+// M3 lane 16 r206 (fast screen with 0x2056e0, 0x2078f0, 0x2079f0 and 0x207ab0, all MATCH each run; control 1346 at
+// 6243 B; body unchanged). Retail's nine square roots are double sums in x87 read from each vector's own stack home
+// (`fld m32; fmul m32` right after the SSE stores of that vector), which a double product of the fields gives by
+// itself. The magnitude helper reading its argument directly with each product cast to double (lane 8 r248's form
+// re-measured) 1566 (6022 B): the frame is then 0x590 against retail's 0x58c (this body 0x5d0), and both listings have
+// 1458 / 1455 instructions, so the 216 missing bytes are not missing instructions but short stack displacements: this
+// build's vectors sit below +0x80 where retail's sit at +0x60 to +0xcc above some twenty dword cells, i.e. the cells'
+// order in the frame, not the code, is what is left on that form. On it: the wheel loop's velocity cross through this
+// file's k-first cross helper 1619 (6022 B); the three products summed i, j, k 1566 (same code); the three components
+// read into named doubles 1605 (6022 B). On this body: the snapshot kept with its three products cast to double and
+// the k-first wheel cross 1446 (6238 B, retail's length).
+// M3 lane 15 r166 (fast screen with 0x2056e0, 0x2078f0, 0x2079f0 and 0x207ab0, all MATCH each run; control 1346 at
+// 6243 B, aligned 967 / 881 with stack offsets masked / 563 with registers masked too; body unchanged). Re-measured:
+// the magnitude helper reading its argument directly with `(double)k * k + (double)j * j + (double)i * i` 1566 (6022
+// B, aligned 971/828/581), with each whole product cast to double 1613 (5974 B); the wave term as a float tree 1360
+// (6243 B, aligned 957/870/568), with its 0.1 written `(1.0f - 0.9f)` 1360 (same code). New forms: the direct double
+// magnitude with the float wave tree 1566 (6022 B, aligned 962/816/585); the snapshot kept with its three products
+// started in double 1393 (retail's 6238 B, aligned 1002/869/622), with the float wave tree 1393 (6246 B). Frame
+// reading on the direct form (frame 0x590, retail 0x58c): the excess 0x44 of this body is the five expanded snapshot
+// copies (five 12-byte slots that never share) plus two cells. On the direct form the packer has two byte slots, 17
+// dword slots and 13 vector slots, laid out densest first (references per byte): the impact direction's vector (23
+// references) sits after only 12 dword cells, the three counters and the object pointer (4 references each) share
+// the 1000 level with two vectors, and the component pointer (2 references) is below six vectors, where retail has
+// about twenty dword cells under its first vector at +0x60; so what is left on that form is the reference counts of
+// the spilled dwords against the vectors, not the instructions (1458 against 1455). Both builds read all three
+// argument homes to the end, so no local takes an argument's home in either.
+// M3 lane 13 r178 (fast screen, control 1345 there at 6238 B, masked aligned 931 of 1455; body unchanged). Frame view of
+// this body: the five expanded copies of the magnitude helper's snapshot take five 12-byte slots of their own (60 of
+// the 0x40 excess), each first referenced in a different block, so none joins another. Masked alignment against
+// retail gives the same count for the snapshot body (931) and the direct double read (949), so neither is nearer in
+// structure; the largest unequal blocks are retail's 35 instructions ahead of the second normalizer and 30 in the
+// impact loop's head. On the direct read with `(double)k * k + (double)j * j + (double)i * i` (re-measured 1566,
+// 6022 B, frame 0x590): the last magnitude through that helper 1566 (same code); the first normalizer as a
+// single-exit result 1605; its test inverted with the scaling inside 1605; the second normalizer through the first
+// one's helper 1591.
+// M3 lane 1 r191 (fast screen with 0x2056e0 MATCH each run; fast = full 1346 now; masked aligned-equal rows 894 of
+// 1455 on main). The magnitude helper reading its input in place re-measured 1624 (5990 B, frame 0x590; masked 884:
+// its x87 `fld [v]; fmul [v]` from the vector's own home is retail's, the rest of the body moves); with the products
+// in double (`(double)v.k * v.k + ...`) 1566 (6022 B, frame 0x590, masked 877: each component loaded once and squared
+// on the stack where retail loads it twice); as a double sum built k, j, i 1623 (5990 B, masked 886); the final test
+// as `if (...) return true; return false;` 1390 (6256 B: two exits, but the pops stay after the tests and the
+// constants are `mov al` where retail pops first and returns `mov eax, 1` / `xor eax, eax`); the magnitude through three
+// named components 1624 (the in-place code). Body unchanged.
+// M3 lane 8 r263 (fast screen with 0x2056e0, MATCH each run; control 1346 at 6243 B, frame 0x5d0): the two 0xba1d0
+// output vectors declared first 1346, the ray record declared at the first loop body's top 1346, the force vector
+// declared beside it 1346 (the same code each); the two output clears through one named read of the zero-vector
+// global 1370; the component looked up after the 0xba1d0 call 1434. Body unchanged.
+// M3 lane 11 r196 (fast screen with 0x2056e0, 0x2078f0, 0x2079f0 and 0x207ab0, all MATCH each run; control 1346 at
+// 6243 B): the closing test as one initialiser (`bool result = !local_34 && ...;`) 1359 (6256 B); the query buffer
+// declared ahead of the impact list 1346; the three counters declared one per line in reverse order 1346; the three
+// counters renamed by role (static count, contact count, impact count, which changes their order by name) 1346; the
+// magnitude helper's snapshot renamed so it sorts first among the vectors 1346 (the same code each: names and
+// declaration order do not move these homes). Body unchanged.
+// M3 lane GB r54 (14 fast trials with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, all MATCH each run; control
+// 1346 at 6243/6238 B, fr=0x5d0, al=1842, mk=888; body unchanged): third-loop hand-inlined release replaced by existing
+// matched impact_release 1347 (exact 6238 B, mk=859, matches retail's release/peak block insn-for-insn; + impact_data_set
+// 1392, + retail third-loop list order 1428); site-7 hand-written magnitude replaced by existing matched magnitude3d 1343
+// (exact 6238 B, -3 under bar; + impact_release 1421, + split local_13 1432, + havok_component_rigid_body_get 1421);
+// site-6 normalizer replaced by normalize_inline 1393 (6243 B, fr=0x5cc, al=1591; + impact_release + magnitude3d 1361 at
+// 6217 B, mk=845); wheel force through vector3f_add_scaled 1375 (6238 B); friction projections through vector3f_add_scaled
+// 1387 (6238 B, al=1624); all helpers together 1385 (6217 B, mk=857); four early-return guards at tail 1347 (6240 B);
+// direct magnitude + impact_release + normalize_inline + magnitude3d + wheel add_scaled + early returns 1579 (6018 B,
+// fr=0x590, mk=836).
+// M3 lane 7 r260 (plain checks; the reduced image builds this function differently). Retail's first-loop walker sits
+// 4 bytes lower in the contact element (0xe0 against 0xe4 here) and its cross product is formed k, j, i and stored j,
+// k, i. Forms: local_2 declared ahead of local_1 1346 (same code); both outputs set by one chained assignment 1445
+// (6259 B); local_10 declared ahead of local_9 1346 (same code); the first-loop add through the existing vector3f_add
+// 1346 (same code); local_8 declared ahead of local_7 1347. Body unchanged.
+// M3 lane 12 r223 (fast screen with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, all MATCH each run; control
+// 1346, aligned 937, registers and stack offsets masked 521). Retail's impact loop releases each impact through the
+// existing impact_release inlined (the peak setter's NONE test first, the game time read before the 0.2 s conversion
+// inside the second test); this body writes that helper and the peak setter out by hand. The release loop as `while
+// (count > 0) impact_release(index, impact);` 1347 (6238 B, retail's length; that block is then retail's but for the
+// game-time load); the float wave tree re-measured 1360; the release call with the float wave tree 1383, with `return
+// !local_34 && ...;` 1357, with both 1398; the final loop reading the list from the pool at each use (no list pointer,
+// the matched 0x2079f0's shape) 1427, with the release call 1434, with the release call and the direct return 1456,
+// with the release call and the float wave tree 1375; impact_data_set for the impact data 1370, with the release call
+// 1392; magnitude3d at the last magnitude 1343 (6238 B), with the release call 1421, with impact_data_set 1382, all
+// three 1350. Retail pads two joins of the contact pass (0x207420, 0x207640) like loop heads although every branch to
+// them is forward. Body unchanged.
+// M3 lane 7 r267 (fast screen with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, all MATCH each run; plain-confirmed).
+// Held at review (in batch 460 with 0x1e370's match it turns layout flipper 0x24cf66; measured as a set): the centre
+// (+0x60) typed as a point, and both lever arms (the wheel loop's and the contact loop's) through the
+// existing vector3d_from_points3d in place of its body written out by hand, 1346 -> 1344 (6243 B; 1455 instructions
+// like retail, register-masked aligned rows 1100 -> 1082). Forms: the last magnitude through the existing magnitude3d
+// 1343 (6238 B; not kept: that block then sums k, j, i where retail sums i, k, j, as the written-out form does); the
+// wheel loop's torque cross through cross3f_staged 1373; on the kept form, the release loop through the existing
+// impact_release 1398 (6265 B); the tangent difference (local_58 minus local_61) through vector3d_from_points3d 1346.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

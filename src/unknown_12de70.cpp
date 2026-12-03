@@ -759,7 +759,7 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // the page-shift load (0x12e330) and the tail reads ECX with no copy. This is the wanted second use of round 177.
 // 0x223e00 keeps its bytes (group ESI, base EAX). The unread parameter declared first instead of last matches as well;
 // with main's block local for the test and both arguments 27 (same code as main: a local's two uses do not split).
-// Patch: build/r211/held-12e290.patch (definition, header declaration and this call). Code left as on main.
+// Held as a patch (definition, header declaration and this call). Code left as on main.
 // M3 lane 1 r145 (h2m fast with 0x12e210, which stays matched; control 27): the guard as an early return for an empty
 // cache block 103 (279 B, the release duplicated); the arm's physical object named once for its block table and page
 // shift 27 (same code); that with the field read at each use and a tail block local read through the geometry block's
@@ -853,6 +853,165 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // local) with the tail unchanged 27; one physical object local at the guard's top for the time test and its store 27;
 // the arm's page shift read from the physical object global directly 27; the block local declared bare at the loop
 // top and assigned after the count's store 27 (all five the same code).
+// M3 lane 5 r254 (reduced-image screen with 0x12e210, which stays matched; control 27). Back-end trace of this body:
+// the task count is coloured first (56) and takes ESI; the loop's block (44) then finds EDX and ESI both free and takes
+// ESI for its call-argument preference, the count being dead after its store; without that preference it would take
+// EDX, the first free register, as retail's does. The scheduler runs on allocated code: retail's arm order (object,
+// pool and page-shift loads, then `mov esi, edx`, then the data load into EDX) is what it gives when the block sits in
+// EDX and the argument is set up by a copy that the data load cannot cross. Forms: the busy loop as `if (busy) do { }
+// while (busy);` 27; the count stored through a `long *` to the aggregate's field 27; the linked flag through a `bool
+// const *` taken from the block local 27, or from the field with the argument re-read 27 (all the same code); the
+// test's block through the cache-block getter with the argument from the kept cache block 114; the count named and
+// stored after the block read re-measured 73. Diagnostic (the callee is a contributor's; measured and put back): the
+// release callee given an unread third parameter that receives the block, last, first or second, 27 each (the same
+// code: an unread register argument leaves no trace at the call).
+// M3 lane 6 r253 (reduced-image screen with 0x12e210, which stays matched; control 27, the each-use loop with a tail
+// block local re-measured 51). The release through a new null-safe inline wrapper (`if (block)` around the call) taking
+// the field read: on the each-use loop 44 (269 B: the null test stays in the code and the block goes to EDX, but the
+// arm reloads), with the tail block local 53 (267 B), on main's block local 27 (same code, the test folds); the arm's
+// test written `linked && block` on the each-use loop with the tail local 53 (267 B, the null test is kept). A
+// forced-ranking search over 60 single allocator decisions on the 51 form finds no match (the search's best 39: the
+// index product picked into EBP, the loop's block still straight in ESI). Rank reading on that form: the index product
+// 18 is coloured ahead of the cache block 16 (6 references against main's 7 and 22), which is the EDI/EBP swap; the
+// loop's block (44) still sees ESI free with its argument preference. Still BLOCKED-BY 0x223e00 (the arm's second use).
+// M3 lane 16 r200 (fast screen with 0x12e210 and 0x223e00, both MATCH each run; control 27). Rank reading: with the count
+// named and stored after the block read the count is live across the load, but the allocator charges it ESI +1 for the
+// block's call-argument preference, so the count takes EDI and the block still ESI (73). Forms: the block held as the
+// fixup group it is released as, the linked test through a geometry view cast, 27 (same code); the count named, the block
+// read, its linked flag read into a bool, then the count stored and the arm on the flag 73 (266 B); both loop reads from
+// the field (the busy sibling's arm spelling with the cache block kept) 27 (same code); the count stored after the block
+// read with the time fix through the field and no time pointer 79; the time test as the sibling's age (object time
+// minus block time, tested against zero) 59.
+// M3 lane 12 r201 (fast screen with 0x12e210 and 0x223e00, both MATCH; control 27; still BLOCKED-BY 0x223e00): the loop's
+// release arm as a new forceinline helper taking (block, block index), called with the field read, 27; the same helper as
+// a plain static inline 27; the guard's physical block local declared above the guard 27; the guard's block named in a
+// local for the test 27; the time fix through a `long &` bound to the physical block's time 27 (same code each).
+// M3 lane 13 r171 (fast screen with 0x12e210 and 0x223e00, both MATCH; control 27): the loop arm's base from the guard's
+// physical block local 87 (248 B: the pointer is kept across the busy calls); the release base named before the linked
+// test 27 (its loads sink into the arm); the linked test as `local_1 && local_1->runtime_linked` 45 (269 B); the arm as
+// `if (!linked) continue;` then the call 27; the base as `g_4e6494 + (offset << page_shift)` 27 (same code each but the
+// first and third). Still BLOCKED-BY 0x223e00.
+// M3 lane 13 r173 (fast screen with 0x12e210 and 0x223e00, both MATCH; control 27). HELD (held as a patch, code back to
+// main; needs the user's OK: a new one-member record type): the loop's linked test reading `cache_block->block` plainly
+// and the release call's group read through a file-local inline accessor that returns the cache block's block pointer as
+// a one-pointer record by value (`cache_block_group(cache_block).group`) MATCH, in the fast check of all 16 functions of
+// this file and in a full check (0x12e290 gained, nothing lost). The record copy is not merged with the test's read, so
+// the test's block goes to EDX and the copy is forwarded as retail's `mov esi, edx` after the page-shift read; the tail
+// then matches as it stands. Retail shows no store and reload of the pointer, so the form is the user's decision. Also:
+// the block local kept for the test with the record read for the release MATCH (same code); the record read named in a
+// group local inside the arm MATCH (same code); the record read at both the test and the release 30 (267 B, two loads);
+// the record read at the test with a plain read for the release 38 (268 B).
+// M3 lane 16 r207 (fast screen with 0x12e210 and 0x223e00, both MATCH; control 27): the tail's pointer formed offset
+// first (`pointer_offset + (byte *)block`) 27, as `&((byte *)block)[pointer_offset]` 27 (same code each); the loop's
+// release address named at the top of the loop body ahead of the count's store 90 (271 B: the address is held across
+// the busy calls); re-measured: a group local inside the tail's arm 27, a physical block local inside the release arm 27.
+// M3 lane 1 r188 (fast screen with 0x12e210, 0x223e00 and 0x12de70, all MATCH; control 27). Allocator reading: retail's
+// tested block is a one-block scratch value in rotation (EDX) and the argument a second load that a late pass turns
+// into `mov esi, edx`; here every second read the optimiser can see through joins the tested value before allocation
+// (one candidate with three references, ESI by its argument preference). Forms for the release call's group, the test
+// keeping the block local: a 64-bit read of the field truncated back to a pointer (the form that matched 0xbd090's
+// index) at the field's address 27, at the cache block's byte offset 27, through a byte-pointer cast of the field's
+// address 27, named in a long first 27, with the test reading the field 27 (all the same code as the base); a 64-bit
+// read of the job and block fields shifted down 32 bits, signed or unsigned, 126 (298 B: a real 64-bit shift), with
+// the test reading the field 126; a 4-byte `memcpy` of the field into a group local 27 (same code); round 85's field
+// pointer taken before the loop re-measured 14 (266 B), with the wide read through that pointer 14, with the group
+// and the base named in that order in the arm 14 (same code each: the arm's own load still follows the pool data load);
+// the roles reversed, the linked test through the wide read with the argument reading the field 27, with the block
+// local kept for the argument 27 (same code as the base).
+// M3 lane 4 r281 (fast screen with 0x12e210, 0x223e00 and 0x12de70, all MATCH each run; control 27): the loop as
+// `for (;;)` with the busy test as a break 27 (same code); the release through a file-local inline taking the block
+// index and fetching the block again through the pool (the busy sibling's spelling), the test on the field, 115
+// (293 B); the arm's test and argument both through the cache-block getter 114 (291 B); an inline linked-test predicate
+// taking the cache block, for the arm and the tail, with the argument read from the field 27 (same code); the release
+// base named as a dword sum in the arm with the call on the field 27. No callee under this function is built outside
+// link-time code generation except library code. Still BLOCKED-BY 0x223e00.
+// Cleanup via the geometry section offset 27, via one geometry block 51. Whole cache entry
+// at release 115, also 115 with the typed offset. One entry for test and release 113. Entry
+// returned by value for release 115, for test and release 139. Typed section-clear operation
+// 51, with returned release entry 115. Linked group/base output query 41 with either offset
+// spelling. Wait returning the block for cleanup 51. The whole-entry copy allocates stack space.
+// The linked-group test still loads ESI directly. Salt-checked cache and physical lookups 145/208, physical
+// lookup by absolute slot 170. Resource base from the installed section root 101, with the group read at
+// each use 101, with a common section accessor for release and cleanup 101. Pool iterator for the cache
+// entry 72, also using its handle for the busy test and release 85. Salt-checked physical lookup by the
+// geometry handle 164.
+// The root with a fresh group read gives the EDX test, EDX-to-ESI copy and ECX cleanup load, but uses
+// the section offset for the base instead of the allocator's page offset (233 bytes).
+// Polling by the installed geometry handle or using it for all physical operations 99/85.
+// Polling the allocator callback with incoming or installed handle 64/104. Cache-salted release 100,
+// also polling that cache handle 97. Paired physical slot from the cache position 115.
+// Physical-pool salt at entry 119. Consume the installed handle at detach 73.
+// Detaching by the installed handle recovers the cleanup ECX test and EDX flag clear. The loop still loads ESI directly.
+// A linked-group pass that releases while busy and clears the root on the terminal poll 98. Deferring the
+// selected section clear 101. Draining only nonempty groups in the original or terminal-poll loop 49/112.
+// Scaling the page number by page size in the original, nonempty or terminal-poll loop 55/72/110.
+// Deferring the section owner or clearing the whole section pointer record on the final poll 102/95. All
+// still test the linked group in ESI. The shared terminal pass emits just one linked-flag read.
+// Returning the group with its base, first page or allocation after the linked test scored
+// 54/53/56. Moving the linked test into those lookups scored 55/90/64. Resolving the base or
+// allocation from the cache entry in the arm scored 54/56, the optional base with a terminal owner 64.
+// Forming the three pairs at the call scored 41/41/35. Inlining the optional base or page lookup
+// scored 55/90. Returning the base or allocation before the group scored 54/56. The base pair with
+// a terminal owner, field-based aging, a clock snapshot or field aging and a terminal owner scored
+// 50/83/54/80. Returning the group and base recovers the EDX test and EDX-to-ESI copy, but swaps
+// the cache and page-offset register homes and delays the copy until after the shift.
+// Accessing the installed header as geometry or as a fixup group scored 27, with the same views
+// in cleanup 51. Returning the owner and linked flag together scored 94, also in cleanup 107.
+// A boolean owner query scored 27, in both phases 51, returning only a linked owner 51.
+// The two header views in the returned link state scored 94/107. Returning the group and
+// installed section for the two phases scored 134. The owner and flag return adds an eight-byte frame.
+// Carrying the linked group, owning cache entry, physical allocation, or group and resource
+// address across task-count publication scored 78/51/84/86. Clearing an optional terminal
+// section with those forms scored 77/63/83/89. The entry reaches EDX on the 51 form, but
+// the linked flag is read before the count store.
+// Using each busy poll to supply a cache entry for the link test and release scored 89, also 89 with a
+// fresh installed-group read. Draining the last observed group or cache entry before the next poll scored
+// 85/69, carrying its first page, allocation, or completed base 92/94/92. Using the cache entry as the
+// polling cursor gave 85/69 for a pending group or entry, or 77 returning the terminal geometry. The
+// pending entry gives the ECX cleanup load but adds a null test before the release.
+// Scanning busy polls up to the next linked group scored 115/72/76/84 with the busy result, geometry,
+// cache entry or physical allocation. Carrying its address or first page out of the scan 85/82, testing
+// the selected group in the scan condition 111, using the idle header for the section clear 79.
+// Returning the linked group with an address, first-page or allocation output 58/57/55, returning the
+// allocation with a group output 40. Testing linkage in the caller before returning either release input
+// 27 in all four forms. Linked entry with address output 41, allocation with entry output 40.
+// Sharing the absolute slot between the two pools 27. Geometry paired with the full handle or the slot
+// at release 27/27, returned together 73/95. Cache entry paired with the handle 27, returned with the
+// slot 114. Keeping that entry from callback entry with its handle or slot 87/97.
+// Group paired with the backing window, page shift, byte displacement or first-page field address
+// 42/46/45/42, returned together 60/44/54/55. Returning shift first 44, using the returned geometry
+// for the link test in either field order 34/34. Returning the allocator before or after the geometry
+// 42/42, also testing linkage through the returned geometry 38. The displacement return copies EDX
+// to ESI after the shift. The shift return copies EAX to ESI before the pool data load.
+// Admitting the physical pool or its rows by the link flag scored 50/52 with either group read.
+// Capturing the pool or rows with the group in the arm scored 50/51, returning either pair in
+// either order 26, returning it before the link test 42. Returning the tested group or using
+// one allocator for the pool and shift scored 26 in all three forms. Returning pool and shift
+// with a retained or reloaded group scored 56/56, with row storage and shift 52/52. Returning
+// geometry with pool and shift or with rows and shift scored 56/52, direct captures 53/53.
+// Keeping the physical row displacement from the clock scored 27, also 27 in a local group
+// and displacement pair. Returning the displacement with the installed or tested group, or
+// computing it from the handle on return, scored 53/53/53. Returning the pool position scored
+// 41, capturing or returning the pool, group and row displacement 50/53.
+// NOT kept: the 26 forms exchange the cache entry and row displacement between EBP and EDI,
+// and copy EAX to ESI after the pool data load. Retail copies EDX before that load.
+// Addressing the group by slot in the captured cache array scored 24 in either direction of the two reads.
+// Recovering the slot from the cache row, clock row or release row scored 150/164/157, using the installed
+// handle 131, and resolving both release inputs through paired rows 170/147. Capturing the cache storage
+// with the clock scored 113/166. Capturing it after the entry lookup scored 111, before the lookup 14.
+// NOT kept: the 14 form uses two paths to the same group and is one byte long. It tests EDX and reloads
+// ESI from the row after the physical table load. Retail copies EDX to ESI before that load.
+// Publishing a task count paired with geometry, the cache row or the handle scored 121/123/142. Reading
+// the group again after that publication scored 129, through the captured table 147. A paired allocator,
+// linked flag or independently tested owner scored 122/132/127. Constructing the indexed group with a
+// base, allocation, physical pool or allocator scored 136/135/118/134, returning those pairs 131/127/127/131.
+// Selecting the physical slot by linkage at the test, cache lookup or clock lookup scored
+// 93/93/93, using it for both release rows 97. Selecting the row displacement there scored
+// 58/58/58/48. Guarding release by the first-page field, physical row or allocator scored
+// 59/51/43 with either the tested or installed group. Selecting the cache owner for release
+// scored 49 from either installation path, for release and unlink 56/56. Selecting the
+// installed geometry field scored 61/64 for release and 67/85 for both phases. The 61 loads
+// the geometry into EDX but tests the installation pointer too.
 // @retail 0x12e290
 void __stdcall function_12e290(long block_index)
 {

@@ -33,6 +33,8 @@ unknown_0cd660.cpp, unknown_0d0690.cpp, unknown_0d0e00.cpp). */
 #include <stddef.h>
 #include <string.h>
 
+#define MIN(a, b) ((a) > (b) ? (b) : (a))
+
 /* the last 0x24 bytes of a unit state (0xc6ef0), kept at the unit's +0x1c8 */
 struct s_unit_state_tail
 {
@@ -528,7 +530,7 @@ extern vector3f *g_4687b8;
 extern vector3f *g_4687bc;
 void __stdcall function_b8ee0(long parent_index, long marker_name, long object_index, long a);
 void function_10b360(long object_index);
-void random_vector_in_cone(dword *seed, vector3f const *forward, vector3f *result, real min_angle, real max_angle);
+void random_vector_in_cone(dword *seed, vector3f const *forward, real min_angle, real max_angle, vector3f *result);
 void function_10cf80(vector3f const *impulse, long item_index, bool flag);
 point3f *function_b9ef0(long object_index, point3f *result);
 bool __stdcall function_bc1d0(long object_index, point3f const *point, long ignore_unit_index);
@@ -571,7 +573,8 @@ s_location *object_get_root_location(long object_index, s_location *location);
 long __stdcall function_d6c80(s_type_1e6529 *data, long ignore_object_index);
 short *function_1886d0(long object_index, short *material_type);
 struct s_globals_element;
-s_globals_element *function_188690(short index);
+class c_type_47f957;
+s_globals_element *function_188690(c_type_47f957 index);
 bool function_101380(long weapon_index);
 bool function_1013e0(long weapon_index);
 bool __stdcall function_1697c0(long flags, point3f const *point, vector3f const *vector, long ignore_object_index,
@@ -611,6 +614,7 @@ struct s_weapon_control_flags
 };
 void function_100430(long weapon_index, s_weapon_control_flags value, real amount);
 bool function_106030(long weapon_index);
+bool function_159dd0(long player_index);
 bool function_101d20(long weapon_index);
 void function_1509e0(long player_index, long weapon_index, bool *modes);
 void function_1060a0(long weapon_index, long unit_index);
@@ -640,8 +644,8 @@ bool function_1012c0(long weapon_index);
 long function_baf80(long object_index);
 struct s_location;
 #include "impacts.h"
-void function_188180(point3f const *point, vector3f const *forward, long tag_index, long object_index, long index, long variant,
-	c_type_47f957 material, long effect_value, s_location const *location, real scale);
+void function_188180(long tag_index, long object_index, long index, long variant, c_type_47f957 material,
+	point3f const *point, vector3f const *forward, long effect_value, s_location const *location, real scale);
 long function_189060(long object_index, short value, point3f const *position, vector3f const *direction, real scale,
 	long tag_index);
 
@@ -2394,6 +2398,61 @@ struct s_unit_motion
 // deceleration, both, and both with conditional durations, using the parameter/running
 // velocity: 88/70, 107/67, 95/64, 95/64.
 // NOT kept: the running-velocity forms inline into 0xc7840 and lose 0x1e5af0 and 0x1faf80.
+// M3 lane 3 r332 (fast with 0xc7840, 0x1e5af0 and 0x1faf80, the last two MATCH; control 86): retail's 0xc7840 makes
+// both calls on its main path with no test or early exit ahead of them, as ours does, so retail's call against our
+// expansion of the 227-byte accumulator form is the inliner's limit (as for 0x25d740 and 0x23690), not a call-site
+// shape. On this body: the clamps as `step = remaining_time > step ? step : remaining_time;` 86 (same code); the field
+// read again in that ternary 108 (266 B); `result = remaining_time > 0.0f;` 108 (271 B); compound `+=` updates 86
+// (same code); velocity stored before position 86 (same code). Body unchanged.
+// M3 lane 3 r333 (diagnostic, fast): moved to a file of its own built /Ob1 (retail calls it at both 0xc7840 sites where
+// our /Ob2 build expands it), the accumulator form with each step as `time > motion->field ? motion->field : time` is 28
+// at 227 B and stays a call; the 28 is one register swap (remaining time XMM2, each step XMM3; retail XMM3 and XMM2). The
+// allocator ranks the remaining time 99, the third phase's change 84 and the first step 54; a forced-ranking search
+// matches with any one of: time below 84, the change above 99, the first step above 99. On that out-of-line form: the
+// step as `time > step ? step : time` in place 70 (218 B); third phase velocity first 76 (236 B); `new_velocity +
+// change` 28; the change written out twice 28; `time = time - step` 28; third phase `if (time <= step)` 47; `field <
+// time ? field : time` 28; velocity parameter updated in place 107, position in place 101; a remaining-time copy
+// tested through the parameter 28, through the copy 28. A /Ob1 move is kept only with a byte match (flags rule).
+// M3 lane 14 r182 (fast with 0xc7840 491, 0x1e5af0, 0x1faf80, 0x1faa20, 0xc7300 and 0xc75d0; control 86). A per-caller
+// inline budget does not keep the accumulator form out of line: in place 28 but expanded into 0xc7840 (1060, 2840 B;
+// 0x1e5af0 42, 0x1faf80 227, 0x1faa20 298); with 0xc7840's prediction through normalize_inline and dot3f ahead of the
+// calls 28, still expanded (1047); with dot3f/cross3f after them as well, the same. In a file of its own built /Ob1
+// (re-measured) 28 out of line, but 0xc7840 668 and 0x1faa20 309, 0x1e5af0 42, 0x1faf80 228; with the prediction
+// helpers too, the same (0xc7840 680). Cause of the losses: with this body out of line in retail's XMM convention our
+// 0xc7840 takes `limits` in EBX (0x1faa20 then pushes four arguments), where retail's keeps it a stack argument (five
+// pushes; re-read from the stack at 0xc798c, 0xc7f03, 0xc7f58 and 0xc7f6a). BLOCKED-BY 0xc7840's register parameters.
+// Body unchanged.
+// M3 lane 16 r217 (fast screen with 0xc7840, 0x1e5af0, 0x1faf80, 0x1faa20 and 0xc60c0; control 86). The accumulator form in
+// an /Ob1 file of its own (diagnostic) re-measured 28, with 0xc7840 668 and 0xc60c0 382, 0x1e5af0 42, 0x1faf80 228 and
+// 0x1faa20 309 lost. The allocator's first pass over 0xc7840 in that link colours limits and velocity to EBX/EBP
+// (priorities 17 and 19), so both become register parameters; on main the second call's three stack-argument
+// temporaries (priority 20) take EBX/EBP first and both stay on the stack, as in retail, whose call passes XMM
+// arguments and has no such temporaries. With that form: 0xc7840's velocity copy restored 648 (same losses); its speeds
+// zeroed in an else arm 670 (same losses); limits read into four named locals 616 in either link (0x1e5af0 MATCH,
+// 0x1faf80 16, 0x1faa20 259, 0xc60c0 311: velocity then becomes a register parameter, ret 0x10), with the velocity
+// copy as well 606. Still BLOCKED-BY 0xc7840's register parameters and the inliner's limit. Body unchanged.
+// M3 lane 8 r268 (fast screen with 0xc7840 491, 0x1e5af0, 0x1faf80, 0x1faa20 and 0xc60c0 MATCH; control 86): the clamps
+// as `step > remaining_time`, `step >= remaining_time`, `remaining_time < step` and `step = remaining_time < step ?
+// remaining_time : step;` 86 each; the time parameter used in place (no copy) 89, with `step > remaining_time` 89.
+// Retail's 0xc7840 loads the velocity argument into XMM4 from a stack local and passes the speed outputs to slots
+// apart from the speed inputs; ours pushes the speed from EBP/EBX and passes the input's own address: still
+// BLOCKED-BY 0xc7840. Body unchanged.
+// M3 lane 3 r344 (h2m fast with 0xc7840, 0x1e5af0, 0x1faf80, 0x1faa20 and 0xc60c0; control 86). Retail's 0xc7840 passes
+// each new speed to a slot of its own (read later for the next direction; the input speeds' slots are reused by the
+// final angles) while the new position goes back to the input's slot. Forms: the accumulator form (each step as
+// `time > motion->field ? motion->field : time`) re-measured 28 at 227 B with every register-masked row equal, still
+// expanded into 0xc7840 (1060, 2840 B; 0x1e5af0 42, 0x1faf80 227, 0x1faa20 298 and 0xc60c0 369 lost); with 0xc7840's
+// new speeds in locals of their own the same; with the new offsets in their own locals too the same; with compound
+// `+=` updates the same; 0xc7840's separate speed outputs on this body 86 (0xc7840 498, re-measured). BLOCKED-BY the
+// link-time inliner's limit at 0xc7840's two sites (no test or early exit ahead of them in either build). Body unchanged.
+// M3 lane 7 r264 (h2m fast with 0xc7840, 0x1e5af0, 0x1faf80, 0x1faa20 and 0xc60c0; control 86). Retail's only caller is
+// 0xc7840 (both calls). The accumulator form re-measured 28 (227 B), expanded into 0xc7840 (1060, 2840 B) with 0x1e5af0 42,
+// 0x1faf80 227, 0x1faa20 298 and 0xc60c0 369 lost; that form with an exit per exhausted phase (outputs written and
+// returned at each exit) 88 (242 B), still expanded (2858 B), the same losses; with the done test nested around the time
+// test 28, expanded; with each step through the file's MIN macro 28, expanded; this stack form with each step through
+// MIN on the field 108 (266 B). The accumulator form reading the motion through a local copy of the record 94 (248 B):
+// kept out of line with no test ahead of the calls, but 0xc7840 then changes its own register parameters as in the
+// /Ob1 diagnostic (668, 2420 B; 0x1e5af0 42, 0x1faf80 228, 0x1faa20 309, 0xc60c0 382). Body unchanged.
 // @retail 0xc7750
 bool function_c7750(s_unit_motion const *motion, real position, real velocity, real time, real *out_velocity,
 	real *out_position)
@@ -2494,6 +2553,38 @@ void function_cfec0(long unit_index)
 /* the object that answers for the unit: the vehicle when the unit's seat
    has bit 0 or 3, or a rider of that vehicle with bit 27 of its
    definition's +0xbc and its object flag 26; else the unit */
+// MATCH (was 1): one `return unit_index` for every path, the equality test at the top, and the child found in the loop
+// assigned to `unit_index` before a `break`. Retail's per-level epilogues are copies of that one return: the back end
+// gives every branch into a short return block its own copy before the registers are assigned, so each copy pops what
+// its level has pushed, and the NONE exit keeps `mov eax, ebx` because the copy is made after the optimiser could have
+// put the constant there. With the child returned from inside the loop there are two return statements and no copies
+// (the 62 below).
+// Earlier at 1 (was 113): a return after each closing brace gives retail's per-level epilogues, lazy pushes and
+// exit order. Left: the last exit (unit_index == NONE) returns the constant (or eax, -1); retail moves ebx
+// (mov eax, ebx), so it did not fold the value there - the 11-15 round's `>` spelling of that test keeps the fold
+// away. Tried: a result variable returning at each level 47;
+// (mov eax, ebx), so it did not fold the value there. Tried: a result variable returning at each level 47;
+// early-return chain 99; nested ifs with one final return and the parameter reassigned 62 (one shared epilogue,
+// all four registers pushed first); early return for NONE at the top 92; a result variable with one final
+// return 113. Round 1 of #1049, all still 2 (or eax, -1 kept): result variable / copy of the parameter
+// (`original`) returned at the last exit; `valid = unit_index != NONE` as the test; (dword) casts on the compare;
+// while instead of if. Failing differently: `~unit_index != 0` 96; early return of unit_index for the NONE case
+// at the top 99 (layout moves the exit first). The optimizer substitutes -1 on the NONE edge whatever the
+// spelling of the returned copy.
+// Permuter (25 min on #1049, about 900 variants): nothing below its own baseline (1 in its render).
+// Round 82 (lane 11, fast): `NONE != unit_index` 2; `!(unit_index == NONE)` 2; the seat-level and parent-level returns
+// merged into the final one 39 (246 B); the parent-level return merged into the final one 12 (252 B: the shared exit
+// returns `mov eax, ebx` as retail, but VC then pushes EDI before the first test); the seat-level return merged into
+// the parent-level one 32. So retail's NONE exit is a separate epilogue without the edge constant.
+// m3 lane 16 r104 (fast, callers 0x1a4900/0x1a4c00 checked): the parent index through a ternary on the NONE test with the
+// seat read through a second lookup 12 (252 B: every exit returns `mov eax, ebx` as retail, but EDI is pushed before the
+// first test); `unit_index != NONE && UNIT_GET(unit_index)->parent_index != NONE` 99 (the argument moves to the stack and
+// both callers lose their match); the unit as `unit_index != NONE ? UNIT_GET(unit_index) : NULL` 97 (same loss); one early
+// return for `unit_index == NONE || parent == NONE` 99 (same loss); parent and seat tested together with && 33.
+// Compile-only probes: VC puts the constant into every NONE exit that is its own block, for a parameter, a call result or a
+// load alike; the 11 matched functions whose NONE edge returns the register all reach a return shared with another path.
+// Hypothesis (inferred from that scan, not measured): retail's NONE exit was a shared return split again before the pushes
+// were placed.
 // MiniMax A (11-20): no new form, no lower score (1): the entry branch is still `jle` where retail has `je`; the
 // equality spelling gives retail's branch but VC folds the NONE exit's register copy to `or eax, 0xffffffff` (2, 258
 // bytes); a local copy of the parameter returned at that exit folds the same way (2) whichever way the test is spelled,
@@ -2567,32 +2658,6 @@ void function_cfec0(long unit_index)
 // instructions at the entry, and a copy of the index in a local for the NONE exit only, which is propagated back and
 // folds the exit as before (2); the permuter (annealing, 428 s, 38 tries) found no variant below 1.
 // MiniMax E (11-20): no new form, no lower score (1): the one difference left is still the branch at the NONE test, where this build's greater-than spelling gives jle and retail has je; the equality spelling gives retail's branch but VC folds the NONE exit's register copy to the constant (2), and a copy that all four exits return keeps the copy but loses retail's `mov ebx, eax` prologue (47).
-// score 1 (was 113): a return after each closing brace gives retail's per-level epilogues, lazy pushes and
-// exit order. Left: the last exit (unit_index == NONE) returns the constant (or eax, -1); retail moves ebx
-// (mov eax, ebx), so it did not fold the value there - the 11-15 round's `>` spelling of that test keeps the fold
-// away. Tried: a result variable returning at each level 47;
-// (mov eax, ebx), so it did not fold the value there. Tried: a result variable returning at each level 47;
-// early-return chain 99; nested ifs with one final return and the parameter reassigned 62 (one shared epilogue,
-// all four registers pushed first); early return for NONE at the top 92; a result variable with one final
-// return 113. Round 1 of #1049, all still 2 (or eax, -1 kept): result variable / copy of the parameter
-// (`original`) returned at the last exit; `valid = unit_index != NONE` as the test; (dword) casts on the compare;
-// while instead of if. Failing differently: `~unit_index != 0` 96; early return of unit_index for the NONE case
-// at the top 99 (layout moves the exit first). The optimizer substitutes -1 on the NONE edge whatever the
-// spelling of the returned copy.
-// Permuter (25 min on #1049, about 900 variants): nothing below its own baseline (1 in its render).
-// Round 82 (lane 11, fast): `NONE != unit_index` 2; `!(unit_index == NONE)` 2; the seat-level and parent-level returns
-// merged into the final one 39 (246 B); the parent-level return merged into the final one 12 (252 B: the shared exit
-// returns `mov eax, ebx` as retail, but VC then pushes EDI before the first test); the seat-level return merged into
-// the parent-level one 32. So retail's NONE exit is a separate epilogue without the edge constant.
-// m3 lane 16 r104 (fast, callers 0x1a4900/0x1a4c00 checked): the parent index through a ternary on the NONE test with the
-// seat read through a second lookup 12 (252 B: every exit returns `mov eax, ebx` as retail, but EDI is pushed before the
-// first test); `unit_index != NONE && UNIT_GET(unit_index)->parent_index != NONE` 99 (the argument moves to the stack and
-// both callers lose their match); the unit as `unit_index != NONE ? UNIT_GET(unit_index) : NULL` 97 (same loss); one early
-// return for `unit_index == NONE || parent == NONE` 99 (same loss); parent and seat tested together with && 33.
-// Compile-only probes: VC puts the constant into every NONE exit that is its own block, for a parameter, a call result or a
-// load alike; the 11 matched functions whose NONE edge returns the register all reach a return shared with another path.
-// Hypothesis (inferred from that scan, not measured): retail's NONE exit was a shared return split again before the pushes
-// were placed.
 // MiniMax R (11-11): no new form tried this round, no lower score (2): the body is 258 bytes against retail's 257 and the last exit is the only difference left; every exit form measured before moves retail's lazy pushes into the prologue.
 // Round 430: child result assigned before break 28; typed child flags 2;
 // typed parent table 2; existing unit/parent/sibling getter 2/2/2;
@@ -2646,10 +2711,35 @@ void function_cfec0(long unit_index)
 // MiniMax H (11-20): no new form, no lower score (1): the entry branch is still jle where retail has je.
 // return at the end, so the NONE exit holds a merged value instead of the parameter copy, merges the four
 // lazy-push epilogues into one and moves the pushes into the prologue (97).
+// M3 lane 2 r160 (fast screen with callers 0x1a4900 and 0x1a4c00, both MATCH unless noted; control 1): range tests that
+// are an equality only for this sentinel are not narrowed to one: `(dword)unit_index < 0xffffffff` 1 (`jae` in place
+// of `jle`), `(dword)unit_index <= 0xfffffffe` 2 (`cmp ebx, -2` / `ja`), `unit_index < NONE || unit_index > NONE` 92
+// (253 B, two branches). The `!=` test with the NONE exit returning the parameter read through a pointer to it 104
+// (264 B), the test itself read through that pointer 104, the pointer declared first 104 (all three the same code: the
+// parameter then arrives on the stack, and the callers go to 180 and 293).
+// M3 lane 12 r198 (h2m fast with callers 0x1a4900 and 0x1a4c00, MATCH unless noted; control 1): the test as
+// `!(unit_index >= NONE && unit_index <= NONE)` 92 (253 B); `unit_index >= 0` 6 (256 B, test/jl); a separate
+// `object_index` result returned at the three inner exits with the parameter returned at the NONE exit 53 (241 B);
+// diagnostics: the body below the NONE test in an inline helper called as `if (unit_index != NONE) return
+// helper(unit_index); return unit_index;` 340 (stays out of line, 14 B; both callers lose), the same helper
+// `__forceinline` 51 (252 B; callers 3 and 1). No lower score.
+// M3 lane 8 r249 (fast screen with callers 0x1a4900 and 0x1a4c00, both MATCH; control 1): the test as `unit_index ^ NONE`
+// 96 (254 B); `unit_index >= 0 || unit_index < NONE` 90 and the halves the other way round 89 (255 B, two branches);
+// `(unit_index != NONE) != false` 2 (258 B: the NONE exit folds to the constant); `unit_index > NONE || unit_index <
+// NONE` 92 (253 B); `unit_index >= 0 || unit_index != NONE` 100 (264 B). No lower score.
+// M3 lane 13 r170 (fast screen with callers 0x1a4900 and 0x1a4c00, both MATCH; control 1): the test as `unit_index -
+// NONE` 95 (255 B); `!((dword)unit_index > 0xfffffffe)` 2 (the NONE exit folds); `(dword)unit_index + 1 != 0` 95;
+// `unit_index < 0 ? unit_index != NONE : true` 109 (269 B); `unit_index >= NONE && unit_index != NONE` 107 (269 B);
+// `unit_index > NONE || unit_index <= -2` 99 (264 B). No lower score.
+// M3 lane 1 r182 (fast screen with callers 0x1a4900 and 0x1a4c00, both MATCH; control 1): the `!=` test through a
+// file-local forceinline predicate 2 (the NONE exit folds through the expanded test as well); `unit_index != NONE ==
+// true` 2; `unit_index != (long)NONE` with the NONE return in an else arm 2 (both fold); `unit_index != NONE &&
+// unit_index > NONE` 1 (the `!=` half is dropped, same bytes); `unit_index > NONE || unit_index >= 0` 89 (255 B).
+// No lower score.
 // @retail 0xcb6d0
 long function_cb6d0(long unit_index)
 {
-	if (unit_index > NONE)
+	if (unit_index != NONE)
 	{
 		s_unit *unit = UNIT_GET(unit_index);
 		long parent_index = unit->parent_index;
@@ -2675,14 +2765,12 @@ long function_cb6d0(long unit_index)
 					if (child && TEST_FIELD_BIT((*(dword *)(UNIT_DEFINITION_GET(child) + 0xbc) >> 27) & 1) &&
 						TEST_FIELD_BIT((child->object_flags >> 26) & 1))
 					{
-						return child_index;
+						unit_index = child_index;
+						break;
 					}
 				}
-				return unit_index;
 			}
-			return unit_index;
 		}
-		return unit_index;
 	}
 	return unit_index;
 }
@@ -3275,6 +3363,35 @@ void function_c5740(long unit_index, bool start)
 // playback paths 97/97/97. Immutable initial unit and slot 97; definition
 // presence before the weapon gate 115. NOT kept: the 90 forms gain
 // seven, add a field address and leave the entry registers and pool reload different.
+// M3 lane 8 r268 (fast screen with 0x1012c0, 0xcf040, 0x188180 and 0x189060, all MATCH; control 97): the material
+// element named ahead of its +0x64 read 97; the weapon slot index as long 111; the unit looked up at each of its two
+// uses (no unit local) 97; the definition's tag block through a named definition pointer 97. Diagnostic, not keepable:
+// 0x1012c0's result stored through a pointer to its own local, so its callers see a callee that may write memory, 98:
+// the pool header then stays in EDI and its data pointer is read again after that call, with EDI/ESI as retail. Retail's
+// 0x1012c0 is a leaf that writes nothing, so retail's re-read comes from that callee's summary (BLOCKED-BY 0x1012c0),
+// not from 0x188180, whose argument setup matches ours apart from the material's register. Left after it: the
+// allocator's first pass ranks the material 27, the unit index 25 and the definition index 11 (its two uses come
+// last, with eight live blocks between), so the material and unit take EBP/EBX where retail keeps the definition index
+// in EBP. A forced-ranking search of 16 single decisions: the search's best 95. Body unchanged.
+// M3 lane 3 r344 (fast screen with 0x1012c0, 0xcf040, 0x188180, 0x189060 and 0xbaf80; control 97): the material
+// parameter typed as 0x188180's material argument (c_type_47f957; needs 0xcf040's call line) 114; with the 0x1012c0
+// own-local pointer diagnostic 88 (material read from the stack as retail, unit index still in EBP); plus a volatile
+// read of unit_index as 0x188180's argument (or at all three calls) 27/27 (aligned 19, masked 4: the unit index leaves
+// EBP, the definition index takes it, and what is left is register choice in the 0x188180 argument setup). Volatile
+// reads without the typed material 104, with the diagnostic only 75, with the typed material only 98. Natural 0x1012c0
+// spellings (the 0x102e10 weapon getter, a definition reference local, a set-if-true result) leave its callers'
+// summary unchanged: 98/98/98 on the typed volatile form (set-if-true also costs 0x1012c0 18). NOT kept: the 27 form
+// needs the diagnostic, volatile reads and 0xcf040's call line. Body unchanged.
+// M3 lane 7 r264 (h2m fast with 0xcf040, 0xcf3d0, 0x188180, 0x1012c0, 0x189060 and 0xbaf80; control 97). The existing
+// slot getter 0xcbd50 called inside the slot test 97 (same code, but its own NONE test then repeats the outer one); on the
+// current slot with no outer test 123 (331 B; 0x1012c0 expanded, 0xcf040 11); the slot index read through the unit at its
+// test and its use 102; separate material and definition tag locals 97 (same code); the definition's record named for
+// its +0xac read 97 (same code). Body unchanged.
+// M3 lane 6 r283 (fast screen with 0x1012c0, 0xcf040, 0x188180, 0x189060 and 0xbaf80, all MATCH; control 97): the
+// definition test with its tag assigned in the condition (`definition_index != NONE && (tag_index = ...) != NONE`) 97
+// (same code); the material and definition sounds as a file-local `static inline` helper taking (unit, definition,
+// material) 259, taking (unit, material, definition) 259, with an early return on a NONE definition 259 (the helper is
+// kept out of line each time, 0xcf040 still MATCH); the same helper `__forceinline` 97 (same code). Body unchanged.
 // @retail 0xceee0
 void __stdcall function_ceee0(long unit_index, long definition_index, short material_index, point3f const *point,
 	vector3f const *forward)
@@ -3294,8 +3411,8 @@ void __stdcall function_ceee0(long unit_index, long definition_index, short mate
 			{
 				byte *root = (byte *)UNIT_GET(function_baf80(weapon_index));
 
-				function_188180(point, forward, tag_index, unit_index, 0xf, 0, c_type_47f957(material_index), (long)(root + 0x70),
-					(s_location const *)(root + 0x28), 1.0f);
+				function_188180(tag_index, unit_index, 0xf, 0, c_type_47f957(material_index),
+					point, forward, (long)(root + 0x70), (s_location const *)(root + 0x28), 1.0f);
 			}
 			return;
 		}
@@ -4898,102 +5015,6 @@ bool __stdcall function_c6b90(long unit_index, long name, real *value, bool *act
    speed in a cone around the unit's aim on top of the unit's velocity
    (capped at 4 unless the unit's +0xc0 bit 1 is set), and deletes it in
    state 1 when it has nowhere to go and is not a predicted copy (0xa7670) */
-// MiniMax A (11-20): no new form, no lower score (2): the one difference left is the swapped pair in the cone call's
-// setup - this build forms the forward pointer (`add ecx, 0x168`) before the x87 spill of the sampled speed
-// (`fstp dword ptr [esp + 0x18]`) where retail spills first; the max angle, the forward pointer, the result pointer
-// and the seed as named locals, and the seed passed directly, all measure 2 with the same pair swapped, so the order
-// is the scheduler's and not the source's: BLOCKED-BY 0x146320 (src/unknown_146240.cpp).
-// MiniMax A (11-20): no new form, no lower score (2): the x87 speed spill and the pointer add are in the other order
-// MiniMax B (11-19): no new form kept, no lower score (2): the only difference left is the order of two instructions -
-// the x87 spill of the sampled speed (`fstp dword ptr [esp + 0x18]`) sits after `add ecx, 0x168` here and before it
-// in retail, and both write the same slot and pass the same pointer. This round tried the speed's expression with the
-// sum and the product swapped, without the explicit cast, and with the direction declared before it: all three give
-// the same two instructions, so the placement is the scheduler's and not the expression's; the file was restored.
-// Named locals for the cone's forward pointer, for its angle and for its result pointer measure 2 as well, and the
-// cone call moved up next to the sampled speed measures 129.
-// The rest of the call setup (the forward, result and seed operands) still follows the cone helper's own convention in
-// a file this lane may not edit: BLOCKED-BY 0x146320.
-// MiniMax I (11-16): no new form, no lower score (4): the body is retail's length and the frame agrees, and only the four instructions that set up the random_vector_in_cone call differ - this build forms the forward, result and seed operands while retail spills the sampled speed first and forms them after - and that order is the cone helper's own convention in a file this lane may not edit: BLOCKED-BY 0x146320.
-// MiniMax S (11-16): no new form, no lower score (4): the four instructions that set up the random_vector_in_cone call are still in the other order - this build forms the forward, result and seed operands while retail spills the sampled speed first - and that order is the cone helper's own convention in a file this lane may not edit: BLOCKED-BY 0x146320.
-// MiniMax C (11-15): no new form, no lower score (4): the four instructions that set up the random_vector_in_cone call are still in the other order - this build forms the forward, spill, seed and result operands while retail spills the sampled speed first and then forms the forward, result and seed ones - and that order is the cone helper's own convention in src/unknown_146240.cpp, which this lane may not edit; the eight source shapes tried before all give these four bytes, and the permuter (300 s, 5 tries) found nothing below its baseline of 4: BLOCKED-BY 0x146320.
-// MiniMax D (11-15): no new form, no lower score (4): the four instructions that set up the random_vector_in_cone
-// call are still in the other order, and the callee's parameter order cannot be changed from here: this file's
-// declaration of 0x146320 is fixed by the callee's own mangled name in src/unknown_146240.cpp, so the argument order
-// that produces retail's setup is not expressible in this file: BLOCKED-BY 0x146320.
-// MiniMax A (11-14): no new form, no lower score (4): only the four instructions that set up the random_vector_in_cone
-// call are in the other order - retail spills the sampled speed first and then forms the forward, result and seed
-// pointers, this build forms the pointers first - and the callee's parameter list is in src/unknown_146240.cpp:
-// BLOCKED-BY 0x146320.
-// MiniMax H (11-14): no new form, no lower score (4): the cone call's four setup instructions are still in the other order, and that order is the cone helper's own convention in a file this lane may not edit; the eight source shapes tried before all give these four bytes.
-// MiniMax D (11-14): no new form, no lower score (4): the cone call four setup instructions are still in the other order - retail spills the sampled speed first and copies the seed last, while this build forms the pointers first; the callee 0x146320 parameter list is in src/unknown_146240.cpp: BLOCKED-BY the callee.
-// MiniMax B (11-13): no new form, no lower score (4): the cone call's four setup instructions are still in the other order: retail spills the sampled speed first, then the forward pointer, then the result pointer and the seed, while this build forms the pointers first.
-// MiniMax G (11-13): no new form tried this round, no lower score (4): the frame is retail's and the four
-// instructions that set up the cone call keep their order - the sampled speed's spill, the forward pointer, the output
-// pointer and the seed copy - while retail spills the speed first and copies the seed last; the callee 0x146320 and
-// its parameter list live in src/unknown_146240.cpp, which this lane may not edit, so the setup stays as it is.
-// MiniMax H (11-12): no new form, no lower score (4): the frame is retail's and every instruction agrees except the four that set up the cone call; that callee 0x146320 lives in src/unknown_146240.cpp, which this lane may not edit.
-// MiniMax S (11-11): no new form, no lower score (4): the frame is retail's and every instruction agrees except the
-// four that set up the cone call - retail spills the sampled speed first and then forms the forward pointer, the
-// output pointer and the seed copy, ours forms the forward pointer before the spill and the seed before the output
-// pointer; eight source shapes of that setup (pointer locals, a float local, speed first, the seed as a global or a
-// pointer) all leave the same four instructions in a different order, and the callee's parameter list lives in
-// src/unknown_146240.cpp:
-// BLOCKED-BY 0x146320.
-// MiniMax I (11-11): no new form, no lower score (4); the cone call's argument setup is scheduled
-// differently - retail spills the sampled speed first and then forms the forward pointer, the output
-// pointer and the seed copy, ours forms the forward pointer before the spill and the seed before the
-// output pointer, and the named forms of that setup all compile to the same four instructions.
-// MiniMax G (11-12): no new form tried this round, no lower score (4): the cone call's argument setup still has
-// the sampled-speed spill and the seed copy in the other order, and the callee itself lives in another lane's file.
-// MiniMax H (11-13): no new form, no lower score (4); the cone call's four setup instructions are in the other order: retail spills the sampled speed first, then the forward pointer, then the result pointer and the seed, while this build forms the pointers first.
-// MiniMax I (11-15): no new form, no lower score (4): the four instructions that set up the random_vector_in_cone call are still in the other order - retail spills the sampled speed before it forms the forward pointer - and that order is the cone helper's own convention, whose file this lane may not edit. The two swaps are the spill of the sampled speed against the forward pointer's offset and the result pointer against the seed copy.
-// MiniMax E (11-20): no new form, no lower score (2): the one difference left in the whole body is the swapped pair in the cone call's setup - retail spills the sampled speed (`fstp dword ptr [esp + 0x18]`) and only then forms the forward pointer (`add ecx, 0x168`), this build forms the pointer first - and that order is the cone helper's own convention, whose file this lane may not edit: BLOCKED-BY 0x146320 (src/projectiles.cpp).
-// MiniMax A (11-20): no new form, no lower score (2): the only difference left in the body is the swapped pair in
-// the cone call's setup - retail spills the sampled speed (`fstp dword ptr [esp + 0x18]`) and only then forms the
-// forward pointer (`add ecx, 0x168`), this build forms the pointer first and spills after it; splitting the speed
-// expression so the draw stays before the call and the float tail after it moves the spill to `[esp + 0x10]` and
-// breaks the body (98), keeping the tail in place loses the constant fold (117) and scaling the draw first (38),
-// so the order is the scheduler's tie-break rather than the source's: BLOCKED-BY 0x146320.
-// score 4 (was 4): cone setup differs: retail spills sampled speed before forming the forward
-// pointer, then forms the output pointer before copying the seed. Ours swaps both pairs.
-// The 0x98 frame and every other instruction agree.
-// existing length/dot helpers, direction lifetime/name and named angle 13;
-// existing random-real helper 111; scale/add component loops 80/13; seed global at each
-// use, compound adds, direction-first adds, speed-first scaling 13 each; speed scaled
-// before the cone call 120; every squared-length operand order compiles the same.
-// cone result pointer local, separate thrown-speed local, two-use scale snapshot, seed renamed,
-// velocity at function scope and forward pointer local 4 each; existing scale helper 80;
-// inline-product scale helper 93; direction pointer used throughout 48.
-// Round 204: existing random-range call 38; raw generator, force-inline step declaration,
-// named normalized fraction, shared velocity addition and first/second/both library copies 4 each.
-// Frame and all other instructions agree; the cone argument setup remains.
-// MiniMax R (10-31): no new form, no lower score.
-// Round 1 of #1049, all 4: scale * 0.3926991f in a named max_angle local (before or after the seed local);
-// speed and direction declared up front with a separate assignment; forward and result pointers as named locals;
-// `speed = speed * scale`. Retail's order (fstp, forward, result, seed) is the source order of the call's
-// arguments after the spill; ours emits the forward pointer before the spill and the result after the seed.
-// Permuter (25 min on #1049, about 450 variants): nothing below 4.
-// MiniMax R (11-11): no new form tried this round, no lower score (4): the body is retail's length and the frame agrees; the four differences stay the two swapped pairs, and the named forms of that setup compile to the same four instructions.
-// MiniMax A (11-13): no new form tried this round, no lower score (4): only the four instructions that set up
-// the random_vector_in_cone call are in the other order - retail spills the sampled speed first and then forms
-// the forward, result and seed pointers, this build forms the pointers first - and the callee's parameter list
-// is in src/unknown_146240.cpp: BLOCKED-BY 0x146320.
-// MiniMax S (11-17): no new form, no lower score (2): the only difference left is that retail spills the sampled speed before it forms the forward, result and seed operands, where this build forms them first; that order comes from the cone helper's own convention in another file: BLOCKED-BY 0x146320 (src/projectiles.cpp).
-// MiniMax A (11-19): no new form, no lower score (2): the one difference left in the whole body is a single
-// swapped pair in the cone call's setup - retail spills the sampled speed (`fstp dword ptr [esp + 0x18]`)
-// and only then forms the forward pointer (`add ecx, 0x168`), this build forms the pointer first and spills
-// after it; every other instruction, the frame and the length agree. The spill is the x87 value's store,
-// which has to happen before the call, and the `add` is the last piece of the forward argument, so the order
-// of the two is the scheduler's tie-break rather than the source order (inferred, not measured). A permuter
-// run (5 plain tries and then 13 annealing tries over the whole body, 373 s) found no variant below 2: the
-// annealing walk's variants scored 2 eight times, 6, 15 and 90 once each and two failed to build. The order
-// comes from the cone helper's own convention, whose file this lane may not edit: BLOCKED-BY 0x146320.
-// MiniMax G (11-20): no new form, no lower score (2): the one difference left is the order of the x87 spill and
-// the cone helper's forward-pointer step, and that helper's convention belongs to another file: BLOCKED-BY 0x146320.
-// MiniMax H (11-20): no new form, no lower score (2): the order of the x87 spill.
-// and the cone helper forward-pointer step; the helper convention is in another file.
-// A max-angle local and a forward-pointer local keep the same two differences (2); moving the speed
-// computation later scores 40. BLOCKED-BY 0x146320.
 // @retail 0xce6b0
 void function_ce6b0(long unit_index, long name, long object_index, real scale)
 {
@@ -5010,11 +5031,13 @@ void function_ce6b0(long unit_index, long name, long object_index, real scale)
 	function_b9a90(object_index);
 	function_10b360(object_index);
 	dword *seed = &g_4e7408->unknown0;
-	real speed = 0.8f + (1.2f - 0.8f) * ((real)random_next(seed) * (1.0f / 65535.0f));
+	/* a draw in [0.8, 1.2]; the conversion of the whole sum (what a range helper returning a real would make)
+	   puts the speed's store ahead of the cone call's pointer setup, as retail has it */
+	real speed = (real)(0.8f + (1.2f - 0.8f) * ((real)random_next(seed) * (1.0f / 65535.0f)));
 	object->linear_velocity = *g_4687a4;
 	*(vector3f *)((byte *)object + 0x94) = *g_4687a4;
 	vector3f direction;
-	random_vector_in_cone(seed, &unit->unknown168, &direction, 0.0f, scale * 0.3926991f);
+	random_vector_in_cone(seed, &unit->unknown168, 0.0f, scale * 0.3926991f, &direction);
 	speed *= scale;
 	direction.i *= speed;
 	direction.j *= speed;
@@ -5444,7 +5467,7 @@ bool __stdcall function_c5460(long object_index, long ignore_index, point3f cons
 				}
 				for (short attempt = 0; attempt < 3; attempt++)
 				{
-					if (function_1d48f0(&center, component, rigid_body_index, header[3] ? 0xc : 9, &target, &offset, &location, a5,
+					if (component->function_1d48f0(&center, rigid_body_index, header[3] ? 0xc : 9, &target, &offset, &location, a5,
 						radius, a7, root_point, root_index))
 					{
 						if (result)
@@ -5486,6 +5509,10 @@ bool __stdcall function_c5460(long object_index, long ignore_index, point3f cons
 	}
 	return moved;
 }
+
+static void unit_direction_from_angles(vector3f *direction, real yaw, real pitch);
+vector2f *function_11df30(vector2f *angles, vector3f const *v);
+static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, vector3f const *v);
 
 /* clamps a direction to the unit's yaw and pitch limits for aiming (or,
    when asked, for looking, relative to its aim) in its own frame; whether
@@ -5753,6 +5780,108 @@ bool __stdcall function_c5460(long object_index, long ignore_index, point3f cons
 // vector3f* return, swapped params, HEAD/angles, kij/cb_kji/cb_kij) 156 at 768/767 B (delays up.i to retail's line after
 // left.i, matching lines 37-56 and the second cross, still 1 extra movaps for up.j*fwd.i; NOT kept: new one-caller helper);
 // helper with cross3f first or ijk/ikj staged 169, jki/jik 184 (774 B), reversed stores 181, by-value cross 358. Body unchanged.
+// M3 lane 11 r177 (H2M_FAST with 0xc8290, 0xde190, 0x1fe120, 0xc60c0 and 0xc7840; control 169): the clamped direction
+// rebuilt through this file's unit_direction_from_angles and unit_vector_from_frame (the helpers 0xc7840 uses; their
+// bodies were written out here) 169, the same code, kept; on it cross3f_staged first, second or both 169 each. The first
+// cross in 0x1420f0's two-step spelling (`left.k = f.j * u.i; left.k -= f.i * u.j;` ... k, j, i) 185 (776 B). Reading:
+// matched 0xc60c0's look-limit branch (cross3f_staged for both, through a frame aggregate) compiles in retail to this
+// build's schedule here (all three up components loaded first, the k row through a copy of forward.j), so retail's
+// later up.i load is particular to this function.
+// M3 lane 14 r166 (h2m fast with 0xc8290, 0xde190, 0x1fe120 and 0xc60c0 MATCH, 0xc7840 491; control 169): the local
+// vector through this file's existing unit_vector_to_frame (declared ahead) 262 (684 B: it stays a call); the local's rows
+// reading the direction at each use, no component locals, 262 (682 B); the aim copied into forward member by member,
+// i, j, k 173 (767 B) and k, j, i 173 (767 B); the yaw minimum test as `yaw < limits[0]` 169 (same code). Restored.
+// M3 lane 4 r281 (fast screen with 0xc8290, 0xde190 and 0x1fe120 MATCH; control 169). Packer reading: frame objects are
+// packed by size ascending and then by references, so yaw and pitch as two 4-byte objects go first and take the two
+// dead argument homes; as one 8-byte object they cannot, `up` joins their slot and the local vector opens the slot
+// `forward` joins, which is retail's frame (the s_view_angles form listed above, same 169). Forms: yaw and pitch
+// declared ahead of the local vector 169, at the top of the enabled block 169, at function scope 169 (all the same
+// code); on the s_view_angles form: the clamped direction written back into the local vector 169, into the forward
+// basis vector 169, into the up basis vector 169; its components written out with the forward component's cosine
+// uncast 169, all three uncast 169, the forward product cast as a whole 169, as `cosine * cos(yaw)` 169 (all the same
+// code). Operand ranks of the final rows: each scale outranks its matrix component, so every product is (scale,
+// component); retail's forward term is (component, scale).
+// M3 lane 3 r332 (fast with 0xc60c0, 0xde190 and 0x1fe120; control 169, aligned 63, masked 12): retail's final rows
+// multiply the forward term component-first because its scale ranks below the matrix's forward row. The clamped
+// direction's forward component in the input scalar `i` (left and up kept in the vector, the two helpers written out)
+// gives retail's x87 tail exactly (both scales popped at the end) 182 (770 B, aligned 56, masked 5); all three
+// components in i/j/k 191 (776 B: the left term turns component-first too); the `i` form with yaw and pitch as
+// s_view_angles 182 (aligned 34, masked 5); with a new orthonormal-up helper (cross3f_staged then cross3f) 169 without
+// and with the angle pair (aligned 42/20, masked 1 each, 770 B): only left.k's up.j * fwd.i is left, which retail
+// multiplies in up.j's register while ours copies fwd.i (the compiler ranks fwd.i above up.j). On that: both staged
+// 169, both cross3f 182, cross3f then staged 182, the helper's parameters swapped 169, the first cross written out in
+// the helper in five statement orders 186 each (776 B), the helper copying the aim 169, left as an out parameter 169,
+// the normalization fallback inside the helper 169 (all aligned 20, masked 1). NOT kept: a reused scalar, written-out
+// helper bodies and a one-caller helper are match-only. Body unchanged.
+// M3 lane 11 r191 (H2M_FAST with 0xc8290, 0xde190, 0x1fe120 and 0xc60c0; control 169, aligned 63, masked 12): the
+// clamped direction declared with up and forward 169; the fallback as two statements (`function_11d000(&forward,
+// &up); function_30bf0(&up);`) 169; `left` and both crosses in their own block after the aim copy 169, with the
+// clamped direction declared with the basis vectors 169; that block with yaw and pitch as s_view_angles 169 (aligned
+// 41); all the same cross-product code. Retail 0xf8eb0 (the same two crosses and fallback, written out) loads all six
+// components first, so it is no evidence for a shared helper. Body unchanged.
+// M3 lane 4 r290 (fast with 0xc8290, 0xde190 and 0x1fe120, all MATCH; control 169, aligned 63): in the rank view up.i and
+// forward.i are numbered at the 0xb9fc0 call that takes both vectors' addresses, below forward.j, so the k row's product is
+// forward.j first (a copy of forward.j and an early up.i load: one more row, which shifts every later row); retail's up.i
+// first product needs up.i numbered after forward.j. Forms: the first cross reading the aim from the unit with `forward`
+// assigned after it 208 (797 B); `forward` assigned first and the first cross reading the aim from the unit 210 (792 B);
+// the second cross reading the aim from the unit 203 (786 B); the aim copied through vector3f_assign 179 (767 B, aligned
+// 88: the aim is then read from the unit and the crosses reorder); the tail through matrix_transform_vector 169 (aligned
+// 63, same code). Body unchanged.
+// M3 lane GB r53 (28 untried fast trials across 2 batches with 0xc8290, 0xde190 and 0x1fe120 MATCH; control 169 at
+// 768/767 B, fr=0x50, +0x4a, al=63, mk=12): dropping `(real)` on `sqrt(...)` alone or with `s_view_angles` 169/169 (same
+// code); existing cross-TU cross helpers `matrix_cross` (both/first/first+angles) 169/169/169, `cross_out_11ea30`
+// (both/first) 169/169, `cross_11e130` (both) 169 (all same code), by-value `cross_11ea30` (both/first) 254/193 (fr=0x68);
+// `matrix_cross` first + `s_view_angles` + reused-`i` tail 182 (770 B, mk=6); existing `function_2477b1` tail 306 (879 B;
+// + `direction_from_angles` + `s_view_angles` 305); `vector3f world = *direction` 229 (716 B; + `dot3f` 228); `static
+// __forceinline` on `unit_direction_from_angles`/`unit_vector_from_frame` 169; `unit_vector_from_frame` forward-first,
+// v-first, x/y/z locals, z/y/x locals all 169; `unit_direction_from_angles` k/j/i 181 (770 B), inline `cos(pitch)` 169,
+// `double cosine` with `(real)` casts 205 (fr=0x54); `local` dot i/j/k 169; `local` rows k/j/i 169 (al=89, mk=33);
+// `if (!looking)` first 174; `pitch` before `yaw` 131 (767 B, rows 214/212, al=73, mk=26: worse aligned/masked, statement
+// order, not kept); `sqrt(local.i*local.i + local.j*local.j)` 169. Body unchanged.
+// M3 lane 6 r275 (h2m fast with 0xc8290, 0xde190, 0x1fe120, 0xc60c0 and 0x11f0d0, all MATCH; control 169 at 768/767 B,
+// +0x4a; listing 0x11f0d0 clears 0xc60c0's reduced-image difference). up and forward as one two-member local record
+// filled by the 0xb9fc0 call 169 (same code), the record at function scope 177 (+0x2), with forward as its first member
+// (homes flipped, diagnostic) 173: the first cross still loads up.i ahead of the aim copy either way; up and forward
+// declared at function scope 169; `enabled` and `limits` as two conditional expressions 199 (771 B, +0x34); the
+// direction's three components read ahead of the frame call 157 (770 B; retail reads them after the call, so the gain is
+// positional: a statement move, not kept), that with yaw and pitch as s_view_angles 157; the record with s_view_angles
+// 176. Body unchanged.
+// M3 lane 4 r296 (fast with 0xc8290, 0xde190 and 0x1fe120 MATCH; control 169, aligned 56/33/9 exact, offset-masked and
+// masked). Operand ranks of the first cross: the three vectors' first components rank by the inline cross's binding of
+// their addresses (left.i, forward.i and up.i lowest), the other components by first read (up.j, forward.k, forward.j,
+// up.k, then left.j and left.k); retail multiplies up.i * forward.j and left.i * forward.j with up.i and left.i first, so
+// its forward.j ranks below both and its forward.k above them, which no spelling of the cross, its helper or the aim copy
+// gives here (copies naming forward's members rank all three oldest). Forms: yaw and pitch through the existing 0x11df30
+// into a vector2f 169 (aligned 34: retail's angle slots; LTCG inlines it); the local through this file's
+// unit_vector_to_frame 262 (684 B: it stays a call). LEAD: that helper reading its vector into three locals first (as
+// retail 0xc7840's two inlined copies load each vector once), the local through it and the angles through 0x11df30 182
+// (770 B, aligned 28/27/3: every row but the first cross is retail's, the x87 tail's component-first forward term and
+// both final pops included, since the matrix is then read only inside helpers), but it moves 0xc7840 491 -> 621. On
+// that 182: both crosses in a one-caller helper 182 (same code); the aim copied member by member 175 (768 B, the copy
+// becomes float loads from the unit). Body unchanged.
+// M3 lane 5 r283 (H2M_FAST with 0xc8290, 0xde190 and 0x1fe120 MATCH; control 169): the basis build (the frame call, the
+// aim copy, both crosses, the fallback and the matrix call) in a forceinline helper that fills the transform 169 (same
+// code); the three local rows through a new forceinline transposed-rotation helper (component locals first, each row
+// i + j + k) 182 (770 B: the x87 tail is then retail's exactly, the forward term component-first and both scales popped
+// at the end, and so are the forward and left rows; the up row multiplies up.i first, that member being numbered late);
+// that with yaw and pitch as s_view_angles 182; the helper reading the vector at each use 262 (684 B); the helper on the
+// transform's rotation member 182. Operand ranks: the inlined crosses' members are numbered after every body symbol (the
+// three first members as the cross binds them, then up.j, forward.k, forward.j and up.k by first read); retail's orders
+// need forward.i and forward.j below up.i and left.i, and forward.k above them. NOT kept: a new one-caller helper is
+// match-only. Body unchanged.
+// M3 lane 16 r228 (h2m fast with 0xc8290, 0xde190, 0x1fe120, 0xc60c0, 0x11f0d0 and 0x11df30, all MATCH; control 169).
+// Kept 169 -> 169: yaw and pitch through the existing 0x11df30 (its body was written out by hand here; LTCG inlines
+// it), which gives retail's homes for the angle pair and the local vector (aligned 84 -> 62, masked 63 -> 41). On it:
+// the local rows through dot3f, either argument order, 262 (684 B, x87 rows), with the clamped direction reusing the
+// local 255 (690 B); the tail through matrix_transform_vector 169 (same code), in place on `direction` 169 (same
+// code); the clamped direction written into the local 169 (same code); the local through this file's
+// unit_vector_to_frame 262 (684 B, re-measured); the tail through vector3f_rotate_into_axes on the matrix's rotation
+// 290 (867 B). Match-only, not kept: a forceinline inverse-transform helper reading the vector into three locals (rows
+// k+j+i or i+j+k) 182 (770 B: the x87 tail is then retail's exactly and only the first cross block differs); on it an
+// orthonormal-up helper (staged or plain crosses), the aim copy inside it, its parameters swapped 182 each; the aim
+// copied member by member in four orders 175 (768 B, float loads from the unit). Operand ranks of the first cross: up.i
+// and forward.i are numbered at the 0xb9fc0 call, then forward.j, up.j, up.k and forward.k; retail's products need
+// forward.j below up.i below forward.k, which no rank of an early-numbered up.i gives.
 // @retail 0xcba50
 bool __stdcall function_cba50(long unit_index, vector3f *direction, bool looking)
 {
@@ -5800,39 +5929,36 @@ bool __stdcall function_cba50(long unit_index, vector3f *direction, bool looking
 		local.i = matrix.forward.k * k + matrix.forward.j * j + matrix.forward.i * i;
 		local.j = matrix.left.k * k + matrix.left.j * j + matrix.left.i * i;
 		local.k = matrix.up.k * k + matrix.up.j * j + matrix.up.i * i;
-		real yaw = (real)atan2(local.j, local.i);
-		real pitch = (real)atan2(local.k, (real)sqrt(local.j * local.j + local.i * local.i));
+		vector2f angles; /* the yaw in i, the pitch in j */
 
-		if (limits[0] > yaw)
+		function_11df30(&angles, &local);
+
+		if (limits[0] > angles.i)
 		{
-			yaw = limits[0];
+			angles.i = limits[0];
 			clamped = true;
 		}
-		else if (yaw > limits[1])
+		else if (angles.i > limits[1])
 		{
-			yaw = limits[1];
+			angles.i = limits[1];
 			clamped = true;
 		}
-		if (limits[2] > pitch)
+		if (limits[2] > angles.j)
 		{
-			pitch = limits[2];
+			angles.j = limits[2];
 			clamped = true;
 		}
-		else if (pitch > limits[3])
+		else if (angles.j > limits[3])
 		{
-			pitch = limits[3];
+			angles.j = limits[3];
 			clamped = true;
 		}
 		if (clamped)
 		{
-			real cosine = (real)cos(pitch);
-			real forward_scale = (real)cos(yaw) * cosine;
-			real left_scale = (real)sin(yaw) * cosine;
-			real up_scale = (real)sin(pitch);
+			vector3f clamped_direction;
 
-			direction->i = matrix.up.i * up_scale + left_scale * matrix.left.i + matrix.forward.i * forward_scale;
-			direction->j = matrix.up.j * up_scale + left_scale * matrix.left.j + matrix.forward.j * forward_scale;
-			direction->k = matrix.up.k * up_scale + left_scale * matrix.left.k + matrix.forward.k * forward_scale;
+			unit_direction_from_angles(&clamped_direction, angles.i, angles.j);
+			unit_vector_from_frame(direction, &matrix, &clamped_direction);
 		}
 	}
 	return clamped;
@@ -5907,106 +6033,12 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 /* the unit's wandering direction: its actor's (else the default vector)
    turned about the world's up by the angle +0x2d8, which drifts by a
    random turn rate (+0x2dc) kept away from its limits */
-// score 58 (was 91): earlier 99, was 120; only register numbering differs. Retail keeps the clamps in xmm4/xmm5 and the pi/4 and
-// 4.244 constants share xmm3; ours puts them in xmm3/xmm6 and 4/5, then needs one more register in the rotation.
-// Reading direction->k directly in the three terms (instead of a cached z) gave 120 -> 99.
-// Tried (all 99): operand order of the angle and rate products, swapped high/low declaration order, low copied
-// from high, conditional-expression clamps; reading i, j directly in the first terms (99); rotated vector built
-// in a temporary and copied (122).
-// Round 1 of #1049 (fast, kept at 99): a fresh walk found no logic difference (clamps, the two branches' scale and
-// random-turn formulas, the 0x45e240/0x45e244 constants and the Rodrigues rotation d*cos + a*along - (d x a)*sin
-// all agree, the x87 tail matches byte for byte). Two structural facts for whoever continues. (1) Retail takes the
-// sums angle + pi/4 and rate + 2pi into the first block but multiplies them by the constant only after the
-// preceding clamp (`a`, test, `b`, test; `c`, test, `d`, test): that source shape, with the sums as locals
-// declared first, gives retail's 810 bytes and its c/d block, but the clamps land in xmm3/xmm4 instead of
-// retail's xmm4/xmm5 and the score rises to 170 (171 with either high/low order), so it was not kept; low/high
-// swapped, high = low and low = high behave the same. (2) Retail reads the direction's i and j from memory at
-// each use and forms (d x a) as three early registers; named locals for those terms or for x/y/z moved the
-// direction pointer from ESI to EDI (181) or gave 800 bytes (174).
-// Round 102 (m3 lane 9): retail forms the dot product and all three cross terms of the unchanged direction
-// before any store, so the rotation now goes through the shared cross3f(direction, axis) and dot3f(axis,
-// direction): 99 -> 91 plain at retail's 810 bytes, kept. On that: the dot product line before the cross product
-// 93; cross3f_staged 91 (same code); each clamp product followed by its own test 92; both random turns through the
-// existing function_259d0 101; the axis read from its global at each use 91 (same code). Left: the 1.0 constant
-// and the clamps take xmm5 and xmm2/xmm6 where retail has xmm2 and xmm4/xmm5, and retail interleaves the cross
-// terms with the dot product.
-// Round 66 (m3 lane 2, plain 91 -> 58, kept): the rotation is the existing rotate_direction (forced inline in
-// src/unknown_1eb8a0.cpp, matched in 0x1ecf50 and already called from other files through a declaration): its dot
-// first, then the three cross terms, is retail's order, and 1.0 now takes xmm2 as retail's does. Left: high/low take
-// xmm3/xmm6 and the a/b constants xmm4/xmm5 where retail has xmm4/xmm5 and one shared xmm3 (retail forms the second
-// sum before the first product, so pi/4 dies and its scale reuses xmm3), and three cross products take their
-// operands the other way round. On 58 (fast): the sums as locals declared first (re-measure) 170 (masked 19, 1.0 in
-// xmm2 but high/low in xmm3/xmm4); the sums with below declared first 170; sums in the a/b block only 168; in the
-// c/d block only 61; each product right before its test (re-measure) 74; `high = low = 1.0f` 58 (same code); one
-// declaration for both 58 (same code). Also tried, not kept: the same helper copied privately here 58 (same code).
-// T91: current angle/rate read once for both bound products, separately/both,
-// 80/82/97; complete actor-query result 168; default vector through the existing
-// setter 178; success-default actor result 183; coherent bound-producer names 58;
-// updated angular velocity named for its store and integration 58. NOT kept:
-// no equality or gain; original observations, copies, result and rotation restored.
-// P405 fast: direct angular limits, complete rate/angle clamps, separate actor query admission, named upper bound, random-first high branch, named trig results, float trig calls; scores 142, 58, 175, 142, 57, 96, 58, 62.
-// NOT kept: the upper-bound local gives only one point (57), below the retention threshold;
-// other calibrated forms tie or regress. Original body and existing rotation restored.
-// P432: normalized random helper, upper/lower range helpers, actor observation,
-// CRT fallback, actor byte result, entry bounds, integrated angle result, both range helpers;
-// fast scores 58/43/43/58/58/58/266/105/61.
-// NOT kept: no permitted confirmed gain; original executable body restored.
-// Individual range helpers confirm 43/43; uniform use 61. NOT kept: selecting one
-// parallel producer only changes later rotation registers; native samplers already agree.
-// P552: Complementary default-direction outcomes in bool/byte/short/long; wider original actor carriers
-// short/long; overlap-safe fallback transfer and complete fallback source object.
-// Fast scores 168/168/172/171/85/84/182/58. NOT kept: no permitted confirmed gain; original body restored.
-// M465: in-place angular scales 170; in-place rate scales 54; both pairs in place 170; named angular
-// coefficient 168; both coefficients named 173; angular coefficient declared first 168; compare angular
-// products to each bound 67; in-place angular scales and bound comparisons 166; complete angular scales
-// before bound tests 66.
-// NOT kept: in-place rate scales gain four at retail length. The angular clamp registers
-// and reused coefficient still differ.
-// Angular bounds from actor/default value selection 210, actor candidates with fallback 208,
-// or explicit test outcomes 209. Separate final rate bounds selected, branched or initialized
-// from rate candidates 133 each. Both joins as selected results 213, or as candidates 200.
-// NOT kept: all grow and score higher. Clamp registers and coefficient reuse still differ.
-// Seeded angular displacements 62, upper subtraction staged 58, lower addition staged 62;
-// seeded rate displacements 57, both pairs 61, in-place angular/rate scaling at their tests
-// 169/173, full-turn constant shared with angle wrapping 175.
-// The clamp registers and shared angular coefficient still differ. NOT kept: the rate pair gains one, and the other offset forms tie or regress.
-// Named bound decision 52, bound-first/unity-first scales 58/71, common scale 58,
-// named limits 58, per-direction saturation defaults 167, shared selected bound
-// with ternary/branch joins 113/113. NOT kept: the six-point lead leaves the
-// clamp registers and coefficient schedule different. The opening body gives 58.
-// Bounds record initialized together or through its members 58/58. Angular products, rate products,
-// or both stage pairs in a bounds record 58/58/58. Signed lower endpoint 196, with signed comparisons
-// 212, signed bounds record 212. NOT kept: the records preserve the wrong XMM allocation, and the
-// signed forms grow the body. The angular limit and coefficient still occupy separate registers.
-// Scoped angle limit, rate limit, both, or shared scalar offsets with independent
-// products 58 each. Scale each at its test 169/65/173/170. NOT kept: the separate
-// products tie, and test-time scaling raises the score. The clamp and limit
-// registers still differ.
-// Named direction test with separated angle products, rate products or both
-// 52/52/52, both range calls 74, wrapped angle local 73, named endpoints 73,
-// updated turn rate used by store and integration 43, shared sample cap 57.
-// NOT kept: the 43 form uses the opening rate-integration instructions and gains
-// in the unchanged inlined rotation. The clamp registers still differ.
-// M3 lane 1 r169 (h2m fast with 0x1ecf50, MATCH each run; control 58; the allocator reading needs 0x1ecf50's and 0x1e3370's files in the image):
-// retail's two clamp blocks are both "sums first, each scale at its own test" (pi/4 and the 4.244 scale share XMM3
-// because pi/4 dies before the scale loads), which is the listed both-pairs-in-place form (170, re-measured): there
-// the unit and direction pointers swap ESI/EDI and the clamps take XMM3/XMM4. A forced-ranking search on that form
-// finds one decision worth 115: the rate sum `d` ranked last 55 (forced, 3 under main). Forms: the updated angular
-// velocity named as `turn + rate` 58 and stored then integrated as `rate * v + angle` 58 (both the same code as the
-// listed velocity local); the actor test as one direct bool (`from_actor = index != NONE && query`, then `if
-// (!from_actor)` the default) 168 (812 B), with the velocity local 159; on the both-in-place form the rate block's
-// scaled limits as their own locals 170. Re-measured: a/b in place 168, c/d in place 61.
+// Matched (58 -> 0): the four limits and the two unity caps go through the MIN macro, the sums come before the pair of
+// tests, the two random turns are function_259d0's, and the turn rate, the sine and the cosine are named. The macro's
+// parentheses matter: c2 numbers a parenthesised float expression apart, and that number decides which memory operand
+// of a later product is loaded. The same body without the macro (plain comparisons and assignments) is 6: the turn
+// rate's add loads the field, where retail adds the field to the turn.
 // @retail 0xd0080
-// M3 lane GA r15 (35 fast trials with 0xc49b0, 0x1e3370, 0x1ecf50 all MATCH; control 58; plain verified 37, all file peers MATCH):
-// Not kept at review, 58 -> 37 (810/810 B, first diff +0x59 -> +0x1cf): shared 2-caller clamp_turn_bounds(real const *value, limit, scale, *high, *low)
-// computing above = limit - *value and below = *value + limit then scaling in each clamp test; matches lines 1-118 byte for byte
-// (xmm4/xmm5 clamps, shared xmm3 for pi/4 and 4.244, xmm6 for 2*pi, both clamp blocks and both random branches exact).
-// Also tried (not kept): clamp_turn_bounds with real value by value 57 (subss xmm0, xmm1); with scale = 1/(0.3*limit) 37; with below first 173;
-// with pre-scaled products 173; without above/below locals 81; with real const &value 37; with two-use turn_rate = unit->unknown2dc + turn 28
-// (and turn_rate = turn; turn_rate += unit->unknown2dc 25, matching rotate_direction lines 144-188: gains only inside unchanged rotate_direction);
-// include/axis_rotation.h function_x84d9e8 alone 100, with both clamp sums in place 70 (+0x1cf, lines 1-118 exact, tail 56 diffs from vector_k),
-// with c/d or a/b in place 97/84, with clamp_turn_bounds 100-130, with function_x82e52f 100, with swapped high/low 100.
-// Review: clamp_turn_bounds is a new helper used only by this function (two sites), match-only; body restored at 58.
 void function_d0080(long unit_index, vector3f *direction)
 {
 	s_unit *unit = UNIT_GET(unit_index);
@@ -6024,28 +6056,17 @@ void function_d0080(long unit_index, vector3f *direction)
 	real low = 1.0f;
 	if (from_actor)
 	{
-		real a = (0.7853982f - unit->unknown2d8) * 4.2441316f;
-		real b = (unit->unknown2d8 + 0.7853982f) * 4.2441316f;
+		real above = 0.7853982f - unit->unknown2d8;
+		real below = unit->unknown2d8 + 0.7853982f;
 
-		if (1.0f > a)
-		{
-			high = a;
-		}
-		if (1.0f > b)
-		{
-			low = b;
-		}
+		high = MIN(high, above * 4.2441316f);
+		low = MIN(low, below * 4.2441316f);
 	}
-	real c = (6.2831855f - unit->unknown2dc) * 0.53051645f;
-	real d = (unit->unknown2dc + 6.2831855f) * 0.53051645f;
-	if (high > c)
-	{
-		high = c;
-	}
-	if (low > d)
-	{
-		low = d;
-	}
+	real above = 6.2831855f - unit->unknown2dc;
+	real below = unit->unknown2dc + 6.2831855f;
+
+	high = MIN(high, above * 0.53051645f);
+	low = MIN(low, below * 0.53051645f);
 	real turn;
 	if (low > high)
 	{
@@ -6055,10 +6076,7 @@ void function_d0080(long unit_index, vector3f *direction)
 		}
 		else
 		{
-			real scale = 1.0f > high ? high : 1.0f;
-			real random = (real)random_next(&g_4e7408->unknown0) * (1.0f / 65535.0f);
-
-			turn = random * (scale * 0.62831855f - -0.62831855f) - 0.62831855f;
+			turn = function_259d0(&g_4e7408->unknown0, __FILE__, __LINE__, -0.62831855f, MIN(1.0f, high) * 0.62831855f);
 		}
 	}
 	else if (-1.0f > low)
@@ -6067,14 +6085,11 @@ void function_d0080(long unit_index, vector3f *direction)
 	}
 	else
 	{
-		real scale = 1.0f > low ? low : 1.0f;
-		real lower = scale * -0.62831855f;
-		real random = (real)random_next(&g_4e7408->unknown0) * (1.0f / 65535.0f);
-
-		turn = random * (0.62831855f - lower) + lower;
+		turn = function_259d0(&g_4e7408->unknown0, __FILE__, __LINE__, MIN(1.0f, low) * -0.62831855f, 0.62831855f);
 	}
-	unit->unknown2dc += turn;
-	unit->unknown2d8 += g_510c54->rate * unit->unknown2dc;
+	real turn_rate = unit->unknown2dc + turn;
+	unit->unknown2dc = turn_rate;
+	unit->unknown2d8 += g_510c54->rate * turn_rate;
 	if (-3.1415927f > unit->unknown2d8)
 	{
 		unit->unknown2d8 += 6.2831855f;
@@ -6083,7 +6098,10 @@ void function_d0080(long unit_index, vector3f *direction)
 	{
 		unit->unknown2d8 -= 6.2831855f;
 	}
-	rotate_direction(direction, g_4687b0, (real)sin(unit->unknown2d8), (real)cos(unit->unknown2d8));
+	real sine = (real)sin(unit->unknown2d8);
+	real cosine = (real)cos(unit->unknown2d8);
+
+	rotate_direction(direction, g_4687b0, sine, cosine);
 }
 
 /* the best seat for the unit to enter among the object's and its riders'
@@ -6590,7 +6608,7 @@ void function_cf040(long unit_index, short type)
 			damage.material_index = *function_1886d0(hit_index, &material_type);
 		}
 		long material_index = *(long *)&damage.material_index;
-		if (function_188690((short)material_index))
+		if (function_188690(c_type_47f957((short)material_index)))
 		{
 			function_ceee0(unit_index, damage_definition_index, (short)material_index, &point, g_4687b0);
 		}
@@ -7850,6 +7868,62 @@ public:
 // The early EBP save and unit/tag spills remain. Typed magazine block reads for the pickup, matching slot
 // or held weapon and their four combinations all score 508. Using a reused pickup magazine block pointer
 // with all three typed lookups also scores 508. The frame stays 0x3c and the refill query remains expanded.
+// M3 lane 3 r332 (fast with its seven matched callers, all MATCH; control 508, aligned 331, masked 126): both entry
+// lookups sort index-first here (the index*12 temporaries rank above the pool data), where retail's unit lookup is
+// data-first and its weapon lookup index-first. Weapon looked up first 469 (aligned 376, masked 132: a positional gain
+// only, the head no closer, a declaration order picked by score, not kept); weapon and its definition before the unit
+// 470 (aligned 351); the second-hand flags read from the same weapon definition 537 (1735 B); the hand loop's held
+// index through the existing function_cbd50 with the weapon first 498 (aligned 292; the call alone is 511 on this
+// body); the hand loop reading the entry `unit` 533 (1825 B). Body unchanged.
+// M3 lane 11 r191 (H2M_FAST with its seven matched callers, all MATCH; control 508, aligned 331, masked 126): retail
+// looks the unit up first (data-first) and the weapon second, as here. Combinations: the unit looked up just ahead of
+// the slot loop with the weapon alone at the top 531 (1763 B), with the magazine count read at each use 531, with
+// empty/loaded declared beside the weapon too 531; the weapon looked up first with the count read at each use 467
+// (aligned 376, masked 133), with empty/loaded declared beside it 469 (aligned 376): positional gains only, the head
+// further from retail's, not kept. Body unchanged.
+// M3 lane 4 r290 (fast with its seven matched callers, all MATCH; control 508): the magazine pass without the outer
+// `magazine_count > 0` test (retail tests the count once, ours again at the loop) 577 (1863 B); the slot loop indexed with
+// the slot read at each use 508 (same code); `weapon_empty = empty && !loaded;` 508 (same code); the held definition index
+// compared at each use 508 (same code); the held weapon's state byte read at each use 526 (1815 B). Reading: the entry's 9
+// extra rows and the slot loop's 15 come from 0x106030's expansion at the slot loop (its `state == 2` read hoisted into a
+// frame cell, an extra guard and spills), where retail calls it out of line as its four callers in src/weapons.cpp do:
+// BLOCKED-BY 0x106030 (that file was another lane's this round). Body unchanged.
+// M3 lane 12 r219 (fast with 0xa3420, 0xcd0c0, 0xe5470, 0xe9000, 0x106030, 0x1008f0 and 0x100b40; control 508, aligned
+// 331): the slot loop's per-magazine body is matched 0x1008f0 with its own-weapon flag set (retail looks the weapon up
+// before the 0x106030 call and steps both magazine strides as 0x1008f0 does); written as that call 532 (1815 B, aligned
+// 321): the call is expanded and its 0x106030 is then expanded inside it, so the slot loop is no closer; the held-hand
+// loop through it as well 589, that loop alone 588 (both 1870 B, and 0x1008f0 itself goes 0 -> 26). A guard on the
+// magazine count around the slot loop's magazine loop (diagnostic) 526 (1815 B; 0x106030 stays expanded). The unit
+// lookup's index read into a named absolute index first, or both lookups through one header-array local, 508 each
+// (same code: the pool data temporary still ranks under both index temporaries, where retail's unit lookup is
+// data-first). Body unchanged.
+// M3 lane 3 r343 (fast with its seven matched neighbours, all MATCH; control 508, aligned 330, masked 319): retail's
+// pickup tail keeps the no-engine path on the join (`mov al, bl` before the engine test, `test al, al; mov bl, al`
+// after it) where ours threads it to the 0x1060a0 call: the engine answer in its own flag (`bool allowed = true; if
+// (engine) allowed = ...; result = allowed;`) 509 (aligned 324, masked 313; the same code with `allowed = result`),
+// declared ahead of the engine lookup 510 (1801 B; aligned 322, masked 311; the tail is then retail's instruction for
+// instruction, one row late), not kept as the count rises. Retail reads the held weapon's state byte after the
+// definition flag test (ours before it): with the flag, the state in an else arm 541 (1736 B, the frame changes),
+// through a const reference 528 (1816 B). The magazine pass as a do-while under its count test 495 (aligned 337, masked
+// 327: the countdown becomes an up-counter with a reloaded bound; a positional gain only, not kept). Body unchanged;
+// BLOCKED-BY 0x106030.
+// M3 lane 4 r298 (h2m fast with 0x106030, 0x1008f0, 0x100b40 and the matched callers; control 508): retail's two
+// refill sites both have 0x1008f0's own-weapon shape (rounds zeroed, then definition or magazine rounds). The slot
+// loop through `function_1008f0(m, *slot, true)` 532 (1815 B; 0x106030 still expanded in it), with the held loop's
+// refill test as a 0x106030 call as well 516 (1810 B, but matched 0x1008f0 0 -> 26); the slot loop's bound as the
+// entry's `magazine_count` 508 (same code); the entry definition read through a fresh `UNIT_GET(weapon_index)` 496
+// (positional only, a second path to the same data: match-only lead), with the 0x1008f0 slot loop 529; the slot's
+// weapon index read once ahead of the magazine loop 496 (1802 B, aligned 331 -> 321, but retail reloads it each pass:
+// a one-use local, match-only lead). Body unchanged; BLOCKED-BY 0x106030.
+// M3 lane 16 r228 (h2m fast with 0xcd0c0, 0xa3420, 0xe9000, 0xe5470, 0x159dd0, 0x106030, 0x1008f0 and 0x100b40, all
+// MATCH; control 508, aligned 432, masked 331). Kept 508 -> 508: the held-weapon loop's written-out 0x159dd0 test as a
+// call to the existing function_159dd0 (the same code: LTCG inlines it). Measured, not kept: every lookup through the
+// inline unit_at_masked_index 506 (1767 B; 0x106030 still expanded at the slot loop); a count guard around the slot
+// loop's magazine loop 526 (1815 B); 0x106030 alone in its own /Ob1 file 515 (1751 B, aligned 316, masked 237: the slot
+// loop then calls it and is retail's but for the EBX/EBP roles, while the entry keeps the pool global in EBP across the
+// first magazine pass where retail re-reads it at each lookup and gives EBP to the pass's count; a flags move is
+// match-only); the hand loop's held index through function_cbd50 511 (masked 283), with the holder lookup in the
+// argument 511 (same code). BLOCKED-BY 0x106030.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
@@ -8056,8 +8130,7 @@ bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 							{
 								long player_index = UNIT_GET(owner_index)->unknown13c;
 
-								if (player_index != NONE && g_55e4d0[g_4e9ae8->engine_index] && *(long *)((byte *)g_4e6948 + 0x180) == 7 &&
-									((1 << player_index) & *(word *)g_510c9c) && *((byte *)g_4e6948 + 0x22c) & 0x20)
+								if (player_index != NONE && function_159dd0(player_index))
 								{
 									by_definition = true;
 								}
@@ -8928,6 +9001,55 @@ real function_50650(real cosine);
 // 669, and pass/return by value 703. NOT kept: the shared operations tie.
 // Returned values raise the score, and by-value inputs also lose the two
 // matched transitive callers. The frame and step arguments still differ.
+// M3 lane 3 r333 (fast with 0x1e5af0 and 0x1faf80, both MATCH in every form; control 491): yaw and pitch as vector2f
+// pairs (current and desired angles, speed, offset) with the speeds zeroed in the non-moving branch 555 (2450 B); plus
+// 0xc7750's new speeds in their own pair (retail's EDX slot is not the input speed's) 638 (2446 B); plus the final
+// angles as a pair 631 (2449 B); the prediction through the existing turn in include/axis_rotation.h on a copy of the
+// frame-local current (retail copies current into the velocity copy's slot and turns it in place) 637 (2451 B), with
+// the angle pairs 634 (2444 B), with the first pairs only 636. With stack offsets and XMM numbers masked (base 256) the
+// turn with the angle pairs is 229. Diagnostic: 0xc7750's accumulator form in a file of its own built /Ob1 stays a call
+// as in retail (28 there); this body is then 668 and loses 0x1e5af0 (42) and 0x1faf80 (228), while the pair forms give
+// 626-630 with both callers matched (the turn with the angle pairs 628, masked 214). Body unchanged; BLOCKED-BY 0xc7750.
+// M3 lane 14 r182 (fast with 0xc7750 86, 0x1e5af0, 0x1faf80, 0x1faa20, 0xc7300 and 0xc75d0; control 491): the
+// prediction's axis through normalize_inline and its projection through dot3f 603 (2441 B); plus the final dot and cross
+// product through dot3f/cross3f 603; only the latter two 492; the to-frame helper's components read into locals bound by
+// reference (retail preloads them) 614 (2475 B), with 0x1e5af0 40, 0x1faf80 175 and 0x1faa20 287 lost; that plus
+// 0xc7750's accumulator form in an /Ob1 file of its own 657, the same three lost. Body unchanged.
+// M3 lane 16 r217 (fast screen with 0xc7750 86, 0x1e5af0, 0x1faf80, 0x1faa20 and 0xc60c0; control 491): the velocity copy
+// restored (`vector3f angular_velocity = *velocity;`, retail copies it at 0xc7b5c) 560; the speeds left uninitialised
+// and zeroed in an else arm of the speed test (retail zeroes them at 0xc7dba, after the test; the entry then tests the
+// frame first as retail does, frame 0x88) 544, with the velocity copy as well 608; limits read into four named locals
+// 616 (0x1faf80 16, 0x1faa20 259 and 0xc60c0 311 lost: velocity becomes a register parameter). With 0xc7750's
+// accumulator form kept out of line (diagnostic, see its note) this body colours limits and velocity to EBX/EBP in the
+// first pass, so they become register parameters and all four callers lose; retail's needs both uncoloured there.
+// Body unchanged.
+// M3 lane 3 r343 (fast with 0x1e5af0, 0x1faf80, 0x1faa20 and 0xc60c0; control 491): the frame (0x8c against retail's
+// 0x80) compared slot by slot with retail's sharing (the wraps byte; one 8-byte cell for magnitude, cosine, predicted
+// angles, offsets, dot and turn; 12 B for the frame-local current, then sine, speeds and final angles; desired angles;
+// current angles, then the new speeds 0xc7750 writes; 12 B for the velocity copy, then a turned copy of the frame-local
+// current, then next; 12 B for desired-in-frame, target and direction; two motions). Yaw/pitch pairs as s_view_angles,
+// speeds zeroed in an else arm, the velocity copy normalised by normalize_inline, a late reciprocal, the target turned
+// in place by matrix_transform_vector and the prediction as the existing axis turn of a copy of the frame-local current
+// 604 (2480 B; aligned 464 -> 406, masked 357 -> 245, frame 0x90); without the predicted pair 658; the prediction on
+// the current itself 634; a separate unit axis ahead of the copy 634 (frame 0x8c, every slot as retail's but the axis's
+// own 12 B: retail keeps the axis in XMM6/XMM0/XMM1), with the early reciprocal 662; the to-frame input read first
+// (retail preloads it) 645 on that form and 621 on this body, both losing all four callers (current becomes a stack
+// argument). Body unchanged; BLOCKED-BY 0xc7750.
+// M3 lane 4 r298 (h2m fast with 0xc7750 (86), 0x1e5af0, 0x1faf80, 0x1faa20 and 0xc60c0 (MATCH); control 491):
+// 0xc7750's new speeds into their own locals (retail's EDX slot is apart from the input speed) 498; with the speeds
+// zeroed in an else arm of the speed test 544 (2452 B); the velocity copied into the axis ahead of the speed, the speed
+// read from the copy, 586 (2454 B), with the separate new speeds 581; the done path as if/else (single exit) 491 (same
+// code); the velocity turn through the existing scale helper (velocity, turn, velocity) 491 (same code). Body
+// unchanged; BLOCKED-BY 0xc7750.
+// M3 lane 11 r204 (fast screen with 0x1e5af0, 0x1faf80, 0x1faa20 and 0xc60c0, MATCH each run; control 491). One-file
+// link-time builds searching for the smallest inlining threshold that expands the 0xc7750 calls: this body's
+// stack-argument 0xc7750 58 (a call in the full image), the accumulator form 42 (expanded); with the accumulator form,
+// one enclosing test around both calls 50, an early return ahead of them 50, an extra unused parameter 40. 0x38450's
+// call reads 56 expanded and 57 kept, so the accumulator form needs about two more conditional levels than retail shows
+// at these calls. Forms: the velocity axis as three scalars from the velocity pointer 662 (2421 B, frame 0x88); those
+// scalars from the velocity copy 592 (as above); the from-frame rows with their first two terms swapped 491 (same
+// code); the clamped target built in a direction of its own, the from-frame rotation written straight into the target
+// 599 (2440 B); the two motion records declared at function scope 491 (same code). Body unchanged; BLOCKED-BY 0xc7750.
 // @retail 0xc7840
 void function_c7840(transform4x3f const *frame, vector3f *current, vector3f const *desired, real rate, vector3f *velocity,
 	real const *limits, real max_speed, real acceleration)
@@ -9227,6 +9349,70 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // 62/62/62, and both with a typed input block and projectile link 62. The four corresponding object-first
 // forms score 58 and reach +0x14b. NOT kept: the tag types do not change the emitted loads, and the owner
 // order alone gains four.
+// M3 lane 6 r250 (fast screen with 0xca700 and 0x15cbf0, both MATCH; control 62). Retail's shake block tests the range
+// through the spilled definition in EDX and then reads every field again through a copy in EAX, as an inlined helper
+// taking the definition would. Forms: the shake through a new file-local inline helper taking the definition and the
+// distance (fields read at each use), the range read in the test, 383 (1610 B), the same helper forceinline 383, the
+// whole expression written into the call 383, the helper with the range named for the test 383 (1614 B): without the
+// named shake fields the definition takes a register again; the minimum named ahead of the range test 62 (same code).
+// M3 lane 3 r333 (fast with 0xc98a0, 0xc42e0, 0x10ff40, 0xca700, 0x15cbf0; control 62): retail sets 0xc98a0's ECX
+// pointer before the three pushes, so under LTCG it is declared last: 0xc98a0 as (unit_index, type, value, direction)
+// with the definition, the declaration and both calls (0xc42e0 and this one) changed together 56 (aligned 59 -> 54),
+// 0xc98a0 and 0xc42e0 still MATCH and the call then matches retail; a 6-point lead, under the bar, not kept. On it: the
+// 0x15cbf0 test as nested ifs 56; the owner stored object first 52; plus the type byte stored before the owner copy 50
+// (statement orders, match-only); all three 50. A forced-ranking search (30 candidates) found nothing. Left: retail
+// loads the unit's +0x13c ahead of the player test's branch, the shake block, and the ECX/EDX roles after it.
+// M3 lane 14 r182 (fast with 0xbc190, 0x10b4d0, 0x242660, 0xc98a0, 0xc42e0, 0xca700 and 0x15cbf0, all MATCH in every
+// form; 0xfaa60 1146 -> 1212 with the `inline`; control 62). Lead, match-only, not kept: `inline` on 0xbc190's definition
+// with the owner through function_bc190(unit_index, &owner) 135 (1598 B; the owner block becomes retail's: +0xc4 loaded
+// first, stores object, player, team); 0xc98a0 as (unit_index, type, value, direction) everywhere 56; the unit's +0x13c
+// named once (`long player_index`) for the 0x15cbf0 test and call 62 (same code); the first two 129; all three 52 (1602
+// B, first +0x14b: the +0x13c load moves ahead of the branch as in retail); plus the type byte stored before the owner
+// copy 50 (first +0x478). Left on 50: the shake block, where retail tests the range through the reloaded definition
+// (EDX), copies the pointer (`mov eax, edx`) and re-reads every field through the copy, and the stun block's and the
+// 0xcaa60 call's scratch rotation (likely following it). On 50: the shake fields read at each use 385, through a new
+// inline helper (definition, distance) 385, through a second named pointer 392, through a pointer bound by reference (in
+// the block, for the test too, as a reference parameter) 386 each: the extra references lift the definition (rank 20
+// over B1..B70) above unit_index (7-11) for EBX. Only the minimum named 102 (first +0x478: the test's range value is
+// reused for the subtraction); range named and reused, the others read 111; range for the test only 393; only the
+// maximum 393; range and minimum named with range re-read 132. A forced-ranking search from the 50 form found no single
+// decision. The lead is held as a patch.
+// M3 lane 16 r217 (fast screen with 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0, 0xbc190, 0x10b4d0, 0x242660 (all MATCH in every
+// form), 0xfc330 29 and 0xfaa60 1146 (1212 with the `inline`); control 62). Lane 14 r182's lead re-measured: 52, and 50
+// with the type byte stored before the owner copy. On the 50 form the shake block: the range bound by reference
+// (`real const &range = *(real *)(definition + 0x58);`) 102 (the divisor is then read from memory as in retail, the
+// subtraction still reuses the test's load), the same reference declared inside the block for the computation only 102;
+// the minimum bound by reference 111 (`movss` +0x60, `subss` +0x5c, `addss` +0x5c as in retail); both references 386,
+// with the maximum too 386, the range reference and the minimum read at each use 386 (the definition then outranks
+// unit_index for EBX, first difference +0x7); the computation through a second lookup of the definition 363 (1590 B:
+// retail's unshared reloads through EAX, but a real lookup where retail copies EDX), with the range named for the test
+// 377, test and computation both through lookups 381 (the loads are shared again); a second pointer with the same
+// lookup initialiser at the top used for the computation 386 (propagated into the definition). Body unchanged.
+// M3 lane 8 r268 (fast screen with 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0 and 0xcaa60, all MATCH; control 62): 0xc98a0 as
+// (unit_index, type, value, direction) at its definition, declaration and both calls re-measured 56 (a 6-point lead
+// under the bar, not kept); on that form the shake fraction named 58, the shake maximum named as well (all three shake
+// fields named) 58, the stun block's report scale read once into a two-use local 98, the fraction and the scale 119
+// (1606 B), the unit's +0x13c named once for the 0x15cbf0 test and call 56 (same code). Body unchanged.
+// M3 lane 3 r344 (h2m fast with 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0 and 0xcaa60, all MATCH; control 62). Retail calls
+// 0xbc190 out of line from 0xfaa60, 0xfc330, 0x10b4d0 and 0x242660 but expands it here (the owner block's +0xc4 load
+// first and the +0x13c load ahead of the branch follow from that); our 0xbc190 sits in an /Ob1 file. A `__forceinline`
+// declaration of 0xbc190 in this file with the owner through function_bc190(unit_index, &owner) 474 (1550 B: it stays a
+// call, with or without the 0xc98a0 order; 0xfaa60 1146, 0xfc330 29 and 0x10b4d0/0x242660 MATCH unchanged); the plain
+// declaration the same 474. The shake block read through a `real const *` to the definition's +0x58 (range, minimum,
+// maximum by index) 383 (1614 B), with the 0xc98a0 order 383; the range named and the minimum and maximum through a
+// `real const *` to +0x5c 116 (minimum read twice as in retail; register-masked aligned 21 against 26), with the
+// 0xc98a0 order 110 (masked 19 against 24). 0xc98a0 as (unit_index, type, value, direction) re-measured 56. Body unchanged.
+// M3 lane 7 r264 (h2m fast with 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0 and 0xcaa60, all MATCH; control 62). Re-measured: the
+// 0xc98a0 order 56; the shake fields read at each use 383, with that order 383; lane 14 r182's lead (`inline` on
+// 0xbc190's definition, its call for the owner, the 0xc98a0 order, +0x13c named, the type byte first) 50. New: that lead
+// with the shake fields read at each use as retail reads them 386 at retail's 1602 B (first +0x7); the computation through
+// a `real const *` to the definition's +0x58 declared in the in-range block 383 (1610 B), with the range named for the
+// test 383 (1614 B), with the 0xc98a0 order 383. The allocator leaves the definition uncoloured on this body because it
+// ranks below unit_index (12, EBX); reading the shake fields at each use lifts it to 21 and it takes EBX. On the lead the
+// expanded 0xbc190 drops two unit_index references and unit_index is split before it can take EBX; the lead's tail
+// differs only by a one-step scratch rotation that follows retail's `mov eax, edx` in the shake block.
+// A forced-ranking search on the lead with the field reads: best 366 over 40 decisions; over the definition and index candidates alone
+// the search's best 126 (the grenade block's damage index in EDI). Body unchanged.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {
@@ -9677,7 +9863,7 @@ struct s_unit_melee_collision
 	point3f point;
 	byte start_location[8];
 	byte end_location[8];
-	short material_type;
+	c_type_47f957 material_type;
 	byte unknown26[2];
 	vector3f normal;
 	real distance;
@@ -9706,7 +9892,18 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // row, gives retail's 0x17c frame but measures 531 at 2205 bytes: this build then holds the weapon definition in EDI and
 // the aim in ESI where retail has them the other way round, and the two products of the ray sum come out in the other
 // order; the named range local stays.
-// score 397: GB24's 314 form is not kept (declaration and statement order are kept only on a byte match): declaring
+// score 127 (was 132): the body is retail's 2229 bytes; the three ray rows are now written alike (up, across, aim).
+// Still differs: the weapon slot and weapon are read through a second lookup of the unit where retail reads them
+// through the unit pointer in EBX, the third products' operand order, and the damage direction and position stores.
+// Earlier 132 (was 344): the body is retail's 2229 bytes. Still differs (at 344): retail keeps the tag table in ESI and the pool
+// in EDI from entry (the pool's data pointer re-read at the weapon and parent lookups) and NONE in EBP for the slot
+// compare, where this build reads the pool first into a scratch register and re-reads the pool global later; the j and
+// k ray rows' product order; the point and normal copy order; the 0xcfc90 arm (inline after 0xa9260 in retail, moved
+// after the next unconditional jump here) and the tail's NONE register.
+// Earlier 388 (was 397): GB r37 typed s_unit_melee_collision::material_type as existing c_type_47f957 (matching
+// retail's constructor store before ray.j/k, 395 alone) and used existing TEST_FIELD_BIT(UNIT_SEATS(...).flags.bit11)
+// at both seat tests (matching retail's shr 0xb / test 1 at both sites, 390 alone): 397 -> 388 (-9, 2219/2229 B,
+// fr=0x17c, all 124 matched file peers/caller/flippers MATCH). Earlier at 397: GB24's 314 form is not kept (declaration and statement order are kept only on a byte match): declaring
 // damage_index before weapon_index and definition after read-only function_cbd50 (exact
 // 2229/2229 B, fixes collision point/normal copies and removes or esi,-1 in tail), using the existing seat bitfield
 // flags.bit11, initializing collision.material_type before ray, and symmetric (j*up + i*across + aim*range) ray rows
@@ -9989,11 +10186,237 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // store position; statement order, under the bar); the normal copied ahead of the point 397; the owner as a brace
 // initialiser `{ NONE, NONE, NONE, 0 }` 397 (same code); TEST_FIELD_BIT at both seat tests with the material type first
 // 388 (2219 B; both parts match-only); `up` declared ahead of `across` 397 (same code). Body unchanged.
+// GB27 (20 fast trials with 0xcfc90/0xcf040/0x24f590/0xea090 MATCH; control 397 at 2214/2229 B, body unchanged): typed
+// `TEST_FIELD_BIT(UNIT_SEATS(...).flags.bit11)` at both seat tests 390 (2219 B, -7, under 8-pt bar; same 390 with `dealt`
+// flag, inline `g_4e6948->mode != 4` helper, `!flags` first, outer `collision`, `tags` local, or `aim*range`-first `j/k`
+// ray rows); `direction_scale` + `vector3f_add_scaled` ray construction (across/up/aim orders) 518/432/515 (432 at
+// 2229 B); `objects = g_4e0300` for unit/weapon/parent 515 (2230 B, first diff +0xd, mk 113 -> 91, removes tail `or
+// esi,-1`; unit/weapon only 479); inline weapon lookup 505; `damage_index` before `weapon_index` alone 427 (2230 B,
+// mk 76); on GB24's 314 form + typed `TEST_FIELD_BIT(flags.bit11)` 324 (+0x0, with `objects` 475); `objects` +
+// `damage_index` before `weapon_index` (+ `tags` / `col`+sym) 550/550/551.
+// M3 lane 6 r250 (plain checks with 0xcfc90 and 0xcf040 MATCH; control 397; the reduced fast image builds this function
+// at 2182 B, so only plain checks count here). TEST_FIELD_BIT at both seat tests alone 390 (2219 B: both tests become
+// retail's `shr edx, 0xb; test dl, 1`, aligned 183 -> 167); the i ray row spelled up-first like the j and k rows alone
+// 393, both 386 (2219 B). Not kept: the idiom alone is under the bar and the respelled i row is an operand order picked
+// by score. Reading: in this build the i row's spelling alone sets the product order of all three rows (across-first
+// spelled i row: all rows across-first; up-first: all up-first; the factor order inside each product and the j and k
+// spellings change nothing), where retail's i row is across-first and its j and k rows up-first, as main spells them.
+// The tail's NONE register (ESI) and the unit index in EDI are the allocator's; retail reloads the unit index into ESI
+// before 0xceee0 and uses immediates.
+// M3 lane 1 r176 (plain checks with 0xcfc90 and 0xcf040 MATCH; control 397): the two direction_scale calls swapped 397;
+// the material index constructed ahead of the weapon index 397; the seat group read after the center query 397; the
+// NONE defaults ahead of the point and normal copies 526; the unit through the existing unit_at_masked_index 397.
+// Reading (operand ranking of the ray rows' sums): each row sorts its three products by rank, and the (real)i
+// product outranks the (real)j one by six temps; the up component ranks just above across in the i row but below it in
+// the j and k rows, so every spelling gives the same order in all three rows (the i row's
+// spelling only picks which conversion is made first). Retail's mixed rows need the up j/k values ranked more than
+// six temps above the across ones; swapping the scale calls leaves those ranks as they are.
+// M3 lane 14 r166 (h2m fast with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0 MATCH; control 397). Reading: the tail keeps
+// NONE in ESI (one candidate for the material test, the damage record's material store, the three NONE arguments and
+// the owner stores) and the unit index in EDI; retail uses immediates there, materialises NONE in ECX for the owner
+// only and keeps the unit index in ESI. A forced-ranking search over 20 decisions found nothing below 397. Forms: the
+// owner's two long NONEs as one chained assignment 397; the parent seat test through the typed
+// `parent_definition->unit.seats.address` 397, the hit block's seat test the same way 397; the hit material as a member
+// store (`material_index.m_index = ...`) 397; the hit seat read as `*(definition + 0x1fc)` 397 (all the same code).
+// GB r37 (12 untried fast trials + plain check across all 134 file peers/callers/flippers; control 397 -> kept 388,
+// 2219/2229 B): s_unit_melee_collision::material_type as c_type_47f957 395; + TEST_FIELD_BIT(flags.bit11) at both
+// seat tests 388 (kept, plain confirmed, 124/124 matched peers and 0xc2d00/0x185be0/0x1c4590/0x24cf66 MATCH); typed
+// s_weapon_melee_def 397 (with c47+bit11 388, with 6-bit seat_group bitfield 388); e5470-style no-CSE unit getter
+// all 3 early lookups 508 (+ c47+bit11 345 at 2236 B), weapon+parent+bit11 346 at 2229 B (reloads g_4e0300 from
+// memory via one-caller helper, not kept); negated !function_a76b0 + c47+bit11 393 (2205 B); named material ptr /
+// vector3f_assign ray + c47+bit11 388; direct UNIT_DEFINITION_GET(unit) + c47+bit11 533.
+// M3 lane 11 r180 (h2m fast with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0 MATCH; control 388, aligned 238). Kept: the
+// weapon index through the existing unit_get_current_weapon (its lookup is unconditional, so the unit pointer is shared
+// with it in the entry block and the slot is a short, as retail's `movsx cx, byte` / `mov eax, [ebx+ecx*4+0x218]`):
+// 344 at retail's 2229 B (aligned 252), plain-confirmed with every file peer, the caller and the flippers unchanged.
+// Lead (not kept, the helper form scores lower): the definition read through its own lookup from the unit index, declared
+// ahead of or after the unit pointer (same code either way), with 0xcbd50 kept: 347 at 2236 B, aligned 154, first
+// difference +0xf: the tag table then sits in ESI and the pool in EDI from entry, NONE in EBP at the slot compare and the
+// data pointer is re-read at each later lookup, all as retail, but 0xcbd50's own lookup is then not shared with the
+// unit pointer. Reading: once the unit lookup is shared inside one block, its data-pointer read is no longer available
+// to the later lookups, so they re-read it as retail does; with the helper the pool global is not kept in a register
+// across the copies. On the helper form: the definition through its own lookup first 344 (same code); the weapon index
+// declared ahead of the unit 371 (2221 B, aligned 188); unit, weapon index, definition 336 (2230 B, aligned 217: a
+// declaration moved later, match-only); unit, weapon index, the definition through its own lookup 471. On 0xcbd50: the
+// definition first with the slot read through a second lookup 523; the weapon index written out from the unit pointer
+// 511 (2229 B, a byte compare of the slot); the damage index declared ahead of the weapon index on the 347 form 469;
+// the earlier 314 lead re-measured in this tree 324 (2221 B, aligned 183), with the definition's own lookup or a named
+// weapon unit 324 (same code). Diagnostics (reverted): a store through an unrelated pointer ahead of the weapon test
+// 532 (2241 B: this build then re-reads the pool global as well as its data pointer), on the 314 lead 549.
+// The slot through the existing unit_weapon_in_slot on the unit pointer 388 (the earlier code), with the definition's own
+// lookup first 344, on the helper's own view lookup 344 / 344 (the kept form's code each time): the code follows only
+// whether a second lookup of the unit stands in the entry block.
+// M3 lane 1 r183 (fast screens with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0 MATCH; full check confirmed, nothing
+// lost): 344 -> 132 at retail's 2229 B. Kept: in the boarding branch the hit index is set to the parent only inside the
+// seat-flag test (the parent read at each use), which gives retail's branch exactly (no store of the hit index there,
+// the parent index held in ECX to the join, the tail's NONE values as immediates and the 0xcfc90 arm inline after
+// 0xa9260): 333 (2219 B); on it, the definition through its own lookup from the unit index and the weapon through
+// function_cbd50 give retail's entry (the tag table in ESI and the pool in EDI from entry, NONE in EBP at the slot
+// compare): 132. Still differs: 0xcbd50's lookup is not shared with the unit pointer (ours re-reads the data pointer
+// and the element where retail reads the slot and the weapon through EBX), so the loops' padding differs; the ray rows'
+// product order (retail: the aim component ahead of the reach in each third product, up ahead of across in the j and k
+// rows); the order of the damage direction and position stores. Tried: on main the weapon through function_cbd50 alone
+// 388; the tail's player test through unit_get_player_index twice 344 (same code); the hit seat as a byte 344 (same
+// code); on 333: a pool local for the entry, weapon and parent lookups 470; function_cbd50 alone 395; the definition's
+// own lookup with unit_get_current_weapon 333 (same code); on 132: the definition declared ahead of the unit pointer
+// 132 (same code); unit_weapon_in_slot through the view getter 333; the slot through its own lookup 132 (same code); a
+// named reach local ahead of the fan 563; the unit pointer declared after the weapon 522; unit_weapon_in_slot on the
+// unit pointer 333 (every form whose weapon lookup merges with the unit pointer gives the 333 allocation). A
+// forced-ranking search over 20 decisions on 333 found nothing lower.
+// M3 lane 3 r326 (h2m fast with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0 MATCH; control 132). Reading: a second
+// lookup of the unit in the entry block (the definition's own) shares the pool's data read there, and that read is
+// then carried to no later block: the weapon and boarding lookups re-read it through the pool held in EDI as retail,
+// but so does 0xcbd50's slot read; with one lookup in the entry the data pointer is carried in a scratch register to
+// every later lookup and the slot read goes through the unit (retail's slot read). Forms: the definition read from
+// the unit pointer 395 (2217 B); its own lookup after the weapon index 371 (2219 B); its own lookup through
+// unit_at_masked_index 132 (same code); the unit through unit_at_masked_index 395; the slot through
+// unit_weapon_in_slot on the unit pointer re-measured 333 (retail's sharing, but the allocator ranks the unit index
+// above the pool, 50 against 45, so the index takes EDI, the pool EDX, and the boarding branch reloads the pool);
+// the damage direction stored between the origin and position copies 128 (statement order, under the bar); the
+// unit looked up at each use with no local 728 (2400 B). A forced-ranking search over 24 decisions on the 333 form's
+// unit index (each pass, up and down) left 333 every time, so that rank alone does not move the entry.
+// M3 lane 4 r277 (fast screen with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0 MATCH; control 132): the slot argument read
+// through a fresh unit lookup 132; the slot in a `short` local passed to 0xcbd50 132 (both the same code); the material
+// constructed ahead of the unit lookups 517; the definition's own lookup after the weapon index and the material 371
+// (2219 B); both entry lookups through unit_at_masked_index 395 (2217 B). Body unchanged.
+// M3 lane 1 r186 (h2m fast with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0, all MATCH; control 132). Kept 132 -> 127: the
+// i row written like the j and k rows (the up product first), so the three rows are one form. Tried: the j and k rows
+// written like the old i row instead (across first) 132; the reach ahead of the aim component in all three third
+// products 132 (same code: the order follows the symbols, not the spelling); the normal copied ahead of the point 144.
+// Reading of the entry: retail has one unit lookup and reads the definition, the slot and the weapon through EBX,
+// then re-reads the pool's data pointer at the weapon and boarding lookups although no call sits between, only
+// stores to the point, normal and material locals; ours with one lookup (395, 2217 B) carries the data pointer past
+// those stores. Diagnostics: an opaque call taking the point's address at the function's end, on the one-lookup form
+// 398 (2229 B) and on main's 167: it also makes our build reload the pool global itself, which retail keeps in EDI,
+// so that probe is too strong to size the effect.
+// M3 lane 6 r263 (h2m fast with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0 MATCH; control 127). Lead (statement scope,
+// match-only): center, across and up declared in a nested block opened after the weapon definition pointer is formed
+// 127: the definition loads then no longer wait for the stores to those address-taken locals, and the across/up scaling
+// takes retail's schedule exactly (across.k stored first, the up products interleaved, across.i and j stored late),
+// still shifted one row by the entry's extra lookup. On it: the weapon through unit_weapon_in_slot on the unit pointer
+// 333 (2219 B; one lookup as retail, but the unit index takes EDI and the pool EDX), with the definition read from the
+// unit pointer 390 (2217 B); the i row spelled across-first 132. Diagnostic: 0xcbd50's logic as an inline of this file
+// with its own unit lookup 127 (the same code: a lookup inside the conditional block never shares the entry's load,
+// whichever file it comes from, so retail reads the weapon through the unit pointer). On the 333 form the pool's
+// pass-2 web (entry, weapon and boarding lookups, retail's EDI web) ranks 45 against the unit index's 50, but a
+// forced-ranking search raising the pool above it gives 461, so that ranking alone is not the entry's cause.
+// M3 lane 14 r175 (fast screen with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0 MATCH; control 127, aligned 40). Rank view of
+// the ray rows' third products: each operand ranks as its base pointer's definition number x 0x20 plus twice the
+// field offset, and the higher rank is loaded first; the reach (the weapon definition pointer, the 19th definition,
+// +0x1b8) outranks the aim (the unit pointer, the 5th, +0x168..0x170) by 0x230 to 0x260, so retail's aim-first products
+// need the aim's base defined at least five (six for the i row) definitions after the weapon definition pointer. Forms:
+// the weapon definition pointer declared after one, two, three or all five of the block's other locals 127 each; declared
+// bare at the function's top ahead of the unit 127; with the block's two scalars there too 127 (same code each: the
+// number follows the first assignment, not the declaration); all six block locals declared bare ahead of the unit 152,
+// after the function's other locals 152 (aligned 76: the vectors' function scope moves their homes and the loads
+// around them, the products stay reach-first); a second unit pointer copied just ahead of the loops for the three aim
+// reads 127, copied inside the inner loop 127, for the j and k rows only 127 (the copy folds back to the unit); an aim
+// pointer formed just ahead of the loops 517; a fresh lookup of the unit just ahead of the loops 554 (2253 B); the reach
+// through a typed real pointer formed once 127 (folds back); the three third products each in an explicit real
+// conversion 151 (aligned 57: the j row's product then loads the aim first as retail, the i and k rows keep the reach
+// first and each row's sum order changes).
+// M3 lane 8 r258 (fast screen with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0 MATCH; control 127). The entry is two
+// instructions longer than retail's, so the positional count hides what is left; the two listings aligned (targets
+// masked) differ in 40 rows, in six groups: the entry (ours re-derives the unit for the weapon read, retail reads the
+// slot and the weapon through EBX), the normal's last two stores (retail's follow the NONE defaults), the across/up
+// scaling schedule (retail stores across.i and across.j after the up products), the loop padding, the ray rows (the i
+// row's sum order and the three third products) and the tail's four stores (retail stores the direction's j and k
+// ahead of the position's y and z). Counts below are positional / aligned rows. Rank reading of the rows: a product
+// ranks a + b + min(a, b); the (real)j conversion sits 6 ids above the (real)i one; `up` and `across` are numbered at
+// their first assignment (29 at the cross, 30 at the scale) and their j and k components get fresh ids in the rows
+// (194/196 and 200/202); so retail's across-first i row with up-first j and k rows needs `across` at least 4 ids above
+// `up` with the components as they are. The third products' operands tie in the last sort and keep the first sort's
+// order, where the reach (base id 19, +0x1b8) outranks the aim (base id 5, +0x168). Forms: named half width and half
+// height ahead of the two scales 511 / 71; the ray rows and the 0x1697c0 call as one `__forceinline` helper (unit index,
+// unit, weapon definition, center, across, up, i, j, collision) 519 / 83 (2213 B: the cross then multiplies from memory
+// and the third product moves to the front), with its i row across-first 519 / 83 (same code); the shared entry lookup
+// (definition from the unit pointer, weapon through unit_weapon_in_slot) re-measured 390 / 235 (2217 B: the pool is
+// then a scratch value re-read at each lookup), with the helper 541 / 261 (2201 B). A grid of 31, cross (cross3f or
+// written out) x scale (direction_scale, named halves, `*=` with named halves, `*=` reading the field) x row spelling
+// (all up-first, all across-first, i across-first, j and k across-first): nothing below the body (127 / 40; j and k
+// across-first is the same code); i or all across-first 132 / 47; named halves 511 / 71 to 86; `*=` with named halves
+// 509 / 76; `*=` reading the field 636 / 118 (2331 B); the written-out cross 527 to 629 / 194 to 256.
+// M3 lane 2 r174 (fast screens with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0 MATCH; control 127, aligned 40). Forms: the
+// damage direction assigned ahead of the origin and position copies 123 (aligned 36: retail's tail store order
+// exactly; statement order, under the bar); `normal` declared after the NONE locals 127 (36: retail's placement of the
+// normal's last two stores), between hit_seat and self_damage_index 127 (40), point and normal both after the NONE
+// locals 127 (36); the nested block for center, across and up re-measured 127 (34); that block + the direction first
+// + normal after the NONE locals 123 (26: what is left is the entry, the two loop pads, the i row's sum order and the
+// three third products); the direction first + normal after the NONE locals 123 (32); an aim pointer formed ahead of
+// 0x11d000 and used by 0x11d000, cross3f and all three rows 517, used by the two calls only 127 (same code); both on
+// the 123/26 combination 514/123; the weapon through unit_get_current_weapon on that combination 528 (2235 B).
+// Diagnostics (restored): with one entry lookup (390, 2217 B) the pool's data pointer stays in ECX up to the weapon
+// lookup even when the point's, the normal's or the material's address is stored through a heap pointer at the end
+// (396/396/383) or into a global ahead of their initialising stores (522; the point only 405), so stores to those
+// locals never end that read in this build; an opaque call after the material store gives retail's slot read through
+// the unit (EBX) but reloads the pool global as well (551, 2257 B). A forced-ranking search over 12 decisions on the
+// one-lookup form found nothing lower.
+// M3 lane GA r52 (12 untried fast trials on the 127 base with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0 MATCH, zero
+// caveats; control 127 at 2229/2229 B, al 38, mk 39): ray via existing `direction_scale` + `vector3f_add_scaled` in
+// across/up/aim, up/across/aim, aim/across/up orders 523/524/524 (2224/2221/2232 B: folds reach into one load); ray
+// via three `direction_scale` locals + two `vector3f_add` 534 (2249 B); `cross3f_staged` 127 (same code);
+// `vector3f_scale` for across/up 127 (same code), + `vector3f_add_scaled` ray 524; `short slot` + ternary from `unit`
+// with 2 / 1 entry lookups 366 / 442 (2218 B: emits `or eax, -1` on else); `ray` and `collision` declared outside the
+// loops 519 (2236 B); `damage.position` ahead of `damage.origin` + `vector3f_negate_ab` 131 (2229 B);
+// `vector3f_negate_ab` alone 127 (same code). Body unchanged.
+// M3 lane 4 r290 (fast with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0, all MATCH; control 127): the weapon index looked up
+// before the definition, the definition read from the unit pointer 366 (2219 B, first +0x0); the definition from the unit
+// pointer with the weapon through unit_get_current_weapon 333 (2219 B); the rest of the body after the weapon index in a
+// nested block 127 (same code); the weapon index computed after the material, point and normal 148. Diagnostic (another
+// owner's body, not kept): 0xcbd50 doing its unit lookup ahead of the slot test still matches out of line (the lookup is
+// sunk there), and inlined here it then shares the entry's load, so the slot and the weapon are read through the unit
+// register as in retail. That is the 333 allocation: the unit index's register web (entry, weapon block and tail, 82
+// referenced less 32 live and unreferenced = 50) outranks the pool's (entry, weapon and boarding lookups, 60 less 15 = 45),
+// where on main the conditional block's own lookup adds 8 to the pool (58). A forced-ranking search of 12 decisions on that
+// form found nothing better. Body unchanged.
+// M3 lane GB r53 (22 untried fast trials across 2 batches with 0xcfc90, 0xcf040, 0x24f590, 0x185be0 and 0xea090 MATCH;
+// control 127 at 2229/2229 B, fr=0x17c, +0xf, al=38, mk=30): typed weapon-definition struct pointer (`s_weapon_melee_def *`
+// and `const *`) on 127 127/127 (same code: typed pointer still aliases address-taken across/up in the same scope; +
+// normal-after-NONEs + direction-first 123 at al=30/mk=24; + nested block 123 at al=24/mk=18; on 333 form 333);
+// `local_67e06b = NULL` at top 127 (same code); `local_67e06b = NULL` + 7 NONE locals ahead of `unit` 579 (2272 B: flips
+// ray.j and ray.k third products to retail aim-first `[ebx+0x16c/0x170] * [esi+0x1b8]`, ray.i still 1 symbol short; +
+// dir-first 579); definition + weapon_index + `local_67e06b = NULL` + 7 NONEs ahead of `unit` 519 (2235 B, also flips
+// ray.j/k third products); definition + weapon_index ahead of `unit` 522 (2234 B); rebinding `melee_unit = UNIT_GET`
+// before 0xcafc0 552 (2262 B, fr=0x180: flips ray.i third product via `[ebp]`); swapping direction_scale up/across on 127
+// 127 (al=47); definition from unit + slot from `UNIT_GET`, weapon via `unit_at_masked_index`, weapon/boarding via
+// `unit_weapon_view_get`, `unit_weapon_in_slot(unit_weapon_view_get(...))` with 2 entry lookups, raw-offset aim diagnostic,
+// and boarding `parent_index` local all 127 (same code); 333 form + masked or view lookups 333/333; `unit_get_current_weapon`
+// ahead of `unit` 366 (2219 B, +0x0); `unit_get_current_weapon` after material/point/normal 548 (2202 B). Body unchanged.
+// M3 lane 6 r275 (h2m fast with 0xcfc90, 0xcf040, 0x24f590, 0x185be0 and 0xea090 MATCH; control 127): the across vector's
+// fallback cross and its normalize as two statements 556 (2265 B); the material index constructed after the point and
+// normal copies 127 (other code: the material's store moves behind the copies); the current slot read into a named short
+// ahead of 0xcbd50 127 (same code); the damage position copied from the record's origin 127 (same code); the weapon and
+// boarding arms swapped with the test negated 517 (2234 B). The entry still follows 0xcbd50's own lookup inside its slot
+// test (a contributor body, BLOCKED-BY 0xcbd50 for the entry). Body unchanged.
+// M3 lane 4 r296 (fast with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0 MATCH; control 127, aligned 29/27/23 exact,
+// offset-masked and masked). Forms: the fan coordinates as named reals (the row's set in the outer loop, the column's
+// in the inner) 565 (2271 B); the column's alone 517 (2235 B: its conversion then ranks lowest and the i row's sum
+// changes order); the row's alone 557 (2265 B); the scaled across written into a new vector that the rows read 570
+// (2280 B, frame 0x190, first difference +0x2: the three row products of the new vector are then made once per outer
+// pass and kept in new slots), with the up scale ahead of it 570. Re-measured as a reading: the weapon through
+// unit_weapon_in_slot on the unit pointer 333 (2219 B; the unit index's register web, entry, weapon block and tail,
+// outranks the pool's, so the index takes EDI and the pool EDX). Body unchanged.
+// M3 lane 5 r283 (H2M_FAST with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0 MATCH; control 127): `up` declared ahead of
+// `across` 127; the weapon definition pointer declared at function scope ahead of `unit` (assigned in the weapon block)
+// 127; `center` declared after `across` and `up` 127 (all the same code: declaration order does not move the operand
+// ranks, first use does); the three rows reading the aim through a fresh unit lookup 667 (2354 B, diagnostic); 0xcbd50
+// doing its unit lookup ahead of its slot test (a contributor's body, diagnostic, restored) 333 (2219 B, as before).
+// Operand ranks: each row's third product follows the rank of its address base, the unit pointer (numbered first)
+// against the weapon definition (numbered later), so the range leads; the i row's sum order needs across.i numbered at
+// least four symbols above up.i, where both are first read in the i row and adjacent. Body unchanged.
+// M3 lane 16 r228 (h2m fast with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0, all MATCH; control 127, masked 40). Forms:
+// the definition from the unit pointer and the weapon through unit_weapon_in_slot on it 390 (2217 B, re-measured); the
+// aim product written first in all three ray sums 127 (same code: the sum order follows the ranks); the reach in a
+// named real inside the inner loop 464 (masked 150); an aim pointer formed inside the inner loop for the third
+// products 517; on the earlier rounds' statement-order combination (nested block, normal after the NONE locals,
+// direction first; re-measured 123, masked 26: the entry, the loop pads, the i row's sum and the three third products
+// are left) the weapon through unit_weapon_in_slot on the unit pointer 528 (2235 B) and ray and collision declared in
+// the outer loop 519 (2236 B). Body unchanged.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {
 	s_unit *unit = UNIT_GET(unit_index);
-	s_unit_definition *definition = (s_unit_definition *)UNIT_DEFINITION_GET(unit);
+	s_unit_definition *definition = (s_unit_definition *)UNIT_DEFINITION_GET(UNIT_GET(unit_index));
 	long weapon_index = function_cbd50(unit_index, unit->current_weapon_index);
 	c_type_47f957 material_index(g_47d8e0);
 	point3f point = unit->position;
@@ -10028,10 +10451,9 @@ void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale
 				vector3f ray;
 				s_unit_melee_collision collision;
 
-				ray.i = (real)i * across.i + (real)j * up.i + unit->unknown168.i * *(real *)(local_67e06b + 0x1b8);
+				ray.i = (real)j * up.i + (real)i * across.i + unit->unknown168.i * *(real *)(local_67e06b + 0x1b8);
 				ray.j = (real)j * up.j + (real)i * across.j + unit->unknown168.j * *(real *)(local_67e06b + 0x1b8);
 				ray.k = (real)j * up.k + (real)i * across.k + unit->unknown168.k * *(real *)(local_67e06b + 0x1b8);
-				collision.material_type = NONE;
 				if (!function_1697c0(0x2480000f, &center, &ray, unit_index, NONE, (s_collision_result_1697c0 *)&collision))
 				{
 					continue;
@@ -10044,7 +10466,7 @@ void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale
 				case 3:
 					if (hit_index == NONE)
 					{
-						material_index = c_type_47f957(collision.material_type);
+						material_index = collision.material_type;
 						if (collision.bsp_surface_flags[0] & 8)
 						{
 							surface_type = collision.bsp_surface_flags[1];
@@ -10068,7 +10490,7 @@ void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale
 					{
 						hit_index = object_index;
 						hit_type = (char)object->type;
-						material_index = c_type_47f957(collision.material_type);
+						material_index = collision.material_type;
 						hit_t = collision.t;
 					}
 					break;
@@ -10118,12 +10540,12 @@ void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale
 	}
 	else
 	{
-		hit_index = unit->parent_index;
-		if (hit_index != NONE && unit->parent_seat_index != NONE)
+		if (unit->parent_index != NONE && unit->parent_seat_index != NONE)
 		{
-			s_unit_definition *parent_definition = (s_unit_definition *)UNIT_DEFINITION_GET(UNIT_GET(hit_index));
-			if ((*(dword *)&UNIT_SEATS((byte *)parent_definition)[unit->parent_seat_index].flags >> 11) & 1)
+			s_unit_definition *parent_definition = (s_unit_definition *)UNIT_DEFINITION_GET(UNIT_GET(unit->parent_index));
+			if (TEST_FIELD_BIT(UNIT_SEATS((byte *)parent_definition)[unit->parent_seat_index].flags.bit11))
 			{
+				hit_index = unit->parent_index;
 				damage_index = definition->unit.boarding_melee.boarding_melee_damage.tag_index;
 				self_damage_index = definition->unit.boarding_melee.boarding_melee_response.tag_index;
 				long graph_index = parent_definition->object.model_tag_index;
@@ -10152,8 +10574,7 @@ void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale
 		*(char *)&hit.unknown18 = hit_seat;
 		hit.unknown14 = 0.0f > scale ? 0.0f : (scale > 1.0f ? 1.0f : scale);
 		if ((unit->parent_index == NONE || unit->parent_seat_index == NONE ||
-			((*(dword *)&UNIT_SEATS(UNIT_DEFINITION_GET(UNIT_GET(unit->parent_index)))[unit->parent_seat_index].flags >>
-				11) & 1)) && !flags)
+			TEST_FIELD_BIT(UNIT_SEATS(UNIT_DEFINITION_GET(UNIT_GET(unit->parent_index)))[unit->parent_seat_index].flags.bit11)) && !flags)
 		{
 			if (function_a76b0(unit_index, 0))
 			{

@@ -2121,10 +2121,10 @@ static __forceinline long player_round_ticks(real value)
     __asm { fistp result }
     return result;
 }
+// score 703 (was 703; 701 before round 218): 703 at 2742 bytes in round 218's baseline with the body unchanged (701 at 2740 before); frame 0x4c versus retail 0x74 and selective call expansion remain.
 // MiniMax E (11-20): no new form, no lower score (703): retail holds two separate request homes (the 0x1b request at esp+0x44 and the 0x16 request at esp+0x64) where this build shares one, so retail's frame is 0x74 against our 0x4c; giving the 0x16 request its own local reproduces retail's request setup but leaves the frame 8 bytes short and scores 806.
 // MiniMax H (11-20): no new form, no lower score (701): the frame is still 0x4c against retail's 0x74, and 0xccd20 and the first 0x151b80 call are still expanded here.
 // MiniMax S (11-20): no new form, no lower score (701): the frame is 0x4c against retail's 0x74, so retail's larger set of locals is missing and the actions, the flags word and the request copies sit at other offsets.
-// score 703 (was 703; 701 before round 218): 703 at 2742 bytes in round 218's baseline with the body unchanged (701 at 2740 before); frame 0x4c versus retail 0x74 and selective call expansion remain.
 // MiniMax C (11-19): no new form, no lower score (701): the frame is still 0x4c against retail's 0x74 and this build
 // still expands the 0xccd20 call and the first 0x151b80 call that retail keeps out of line; both callees live in
 // files this lane may not edit, so the body stands.
@@ -2434,6 +2434,74 @@ static __forceinline long player_round_ticks(real value)
 // gain of three, under the bar), declared after `second` 715 (2733 B); the else-block limit with lane 16's target
 // preset 701, with the `(short)(lunge + 1)` count 701 (2736 B), with both 702 (2734 B). Still BLOCKED-BY 0xe68c0's
 // file flags, 0x151b80 and 0xccd20.
+// M3 lane 3 r317 (H2M_FAST with 0x151b80, 0x151aa0 and 0x14d3a0; control 703). The frame packing (a diagnostic print of
+// the back end's slot assignment): our packer puts the two idle-block bools, the angle and the four rounding inputs
+// into the dead homes of player_index and input, where retail gives no object an argument home (its seven 4-byte cells,
+// the two position vectors and both requests make exactly 0x74). Forms: the 0x80 pair through a static forceinline
+// wrapper taking the flag 703 (the same code, like r167's plain inline one); one read of a parameter through its own
+// address (input, player_index, unit_index, all three) 703 each (the same code: the address folds before the homes are
+// packed). Diagnostic, restored: the lunge cooldown's fld/fistp written in the body 703 (the same code, so the inline
+// asm does not stop the home packing).
+// Still BLOCKED-BY 0xb8540 (a stub under the expanded 0xccd20), 0x151b80 and 0xe68c0's file flags.
+// M3 lane 8 r246 (fast screen with 0x151b80, 0x151aa0, 0x151940 and 0x14e970, unchanged each run; control 703): the
+// latch's expiry product written rate first 703; the two angle tests in the other order 703 (both the same code); the
+// activity decay as `if (ticks < 0) ticks = 0; idle = (short)ticks;` 701 (2740 B, retail's length; a gain of two, under
+// the bar); both activity masks tested on the buttons with no `activity` copy 721 (2714 B); the two later weapon
+// lookups in block locals of their own 703 (the same code). Body unchanged; still BLOCKED-BY 0x151b80, 0xccd20 and
+// 0xe68c0's file flags.
+// A typed melee request, a typed grenade request or both, cleared with memset, scored 806 each (0x6c
+// frame). The melee aggregate initialized with its type scored 800, with all fields 802. The grenade
+// aggregate with its type scored 800 and both aggregates 797 (2838 bytes). Typed melee with the argument-free
+// throw helper scored 725 (0x4c frame, 2698 bytes). The separate request homes still leave 8 bytes missing.
+// M3 lane 12 r209 (H2M_FAST with 0x151b80 (5) and 0x151aa0 (43), unchanged each run; control 703, difflib-aligned
+// 449, register-masked 186). Forms read from retail's later blocks: the last `else` reset as `idle = 0; rest = 0;`
+// (retail stores +0x17c first) 703; the armed-weapon bool started false and set from 0x101340's result under `weapon
+// != NONE` (retail's `mov byte [esp+0x12], 0`, then the result byte stored) 703; that with `moving` started false and
+// set under the three tests 703; the two slot tests on `*(signed char *)(current + 0x212) != NONE` (retail compares
+// each byte with an immediate, ours shares 0xff in DL) 701 (2743 B); the tick scale converted at each of its two uses
+// with the bool, moving and reset forms 702 (2741 B); all five 700 (2742 B, masked 178); slot tests with the bool 701.
+// Still BLOCKED-BY 0x151b80 (a file another lane holds this round), 0xccd20 and 0xe68c0's file flags.
+// M3 lane 12 r211 (H2M_FAST with 0x151b80 (5), 0x151aa0 (43), 0x151940 and 0x14e970, unchanged each run; control 703):
+// the unit fetched just ahead of the parent read 725 (2728 B); the second `actions & 2` request as an `else if` 717
+// (2727 B); the lunge distance through the existing vector3d_from_points3d and length_sq3f 703 (2742 B, but the x and z
+// difference loads trade places; retail computes z first as this body does); the clamp storing rest before idle in its
+// upper arm 703 (same code), in both arms 704 (2735 B). Still BLOCKED-BY 0xccd20, 0xe68c0's file flags and 0x151b80.
+// M3 lane 13 r181 (fast with 0x151b80 (5), 0x151aa0 (43), 0x151940 and 0x14e970, unchanged each run; control 703): the
+// earlier rounds' small single gains measured together, to see whether they add up: the attack target preset NONE with
+// the lunge count as `(short)(lunge + 1)` 700 (2740 B); with the activity decay as `if (ticks < 0) ticks = 0;` as well
+// 702 (2732 B); with the idle clamp's `long limit = first + second` too 705 (2729 B); the decay and lunge forms alone 702;
+// the decay and clamp forms 704. They do not add up (each moves the length). Still BLOCKED-BY 0xccd20, 0xe68c0's file
+// flags and 0x151b80.
+// M3 lane 14 r183 (fast screen with 0x151b80 (5), 0x151aa0 (43), 0x151940 and 0x14e970, unchanged each run; control 703):
+// the armed-weapon bool given a plain name 703; the lunge offset as one local vector, k, j, i 703; idle and rest as the
+// two shorts behind one pointer 703; the three target references declared in reverse 703; the unit pointer declared
+// ahead of the player pointer 703 (the same code each). Still BLOCKED-BY 0xccd20 (its site is expanded one level
+// deeper than retail's), 0xe68c0's file flags and 0x151b80 (its constant-argument call expands).
+// M3 lane 6 r273 (H2M_FAST; control 703 at 2742 B, frame 0x4c against retail's 0x74): the lunge distance named and
+// compared 703; the seat index read ahead of the parent index 703 (the same code each); the last request cleared by
+// value-initialising it in place of the memset 824 (2859 B); the two state-2 button tests each with their own state
+// test 719 (2756 B); the attack target as one conditional initialiser on the input word read twice 707 (2746 B). Still
+// BLOCKED-BY 0xccd20, 0xe68c0's file flags and 0x151b80 (the frame difference comes from their expansions).
+// M3 lane 1 r199 (H2M_FAST with 0x14e970, MATCH each run; control 703): the candidate pointer written out as
+// `input + 0x28` at its four calls (no local) 710 (2744 B); the player and unit pointers initialised at their
+// declarations 703; the candidate pointer declared const 703 (same code each); the unit fetched ahead of the player 713
+// (2743 B); the unit fetched after the candidate pointer is formed 703 (same code). Body unchanged; still BLOCKED-BY
+// 0xccd20, 0xe68c0's file flags and 0x151b80.
+// M3 lane 3 r347 (H2M_FAST with 0x14e970 and 0x151940, MATCH each run; control 703 at 2742 B, frame 0x4c): the target
+// candidate bound by a reference and passed by its address 703; the action and button references formed ahead of the
+// player and unit lookups 703; the first `actions & 4` test with the 0x151c10 call nested under it 703; the target
+// latch's expiry test nested under `target != NONE` 703 (the same code each); the animation-progress test as `ready =
+// progress >= 1.0f` 705 (2734 B). 0xb8540 is still a stub because writing it lets the link enter the object code's
+// call cycle there (its own file's note), so the expanded 0xccd20 keeps calling a stub. Body unchanged; still
+// BLOCKED-BY 0xccd20, 0xe68c0's file flags, 0x151b80 and 0xb8540.
+// M3 lane 3 r349 (H2M_FAST; control 703 at 2742 B). Diagnostic, restored at once: the 0xb8540 draft enabled with its stub
+// removed (a full-link plain check) 703: 0xccd20 is still expanded here, now calling the real 0xb8540, so the stub is not
+// what lets this site expand it. Forms: the 0x80 pair as `bool dropped = function_151aa0(...); if (!dropped) dropped =
+// function_151b80(...); if (dropped)` inside an `actions & 0x80` block 703; the 0x80 test as its own `if` around the pair
+// 703; the 0x10 site's held object named once (`long held`) inside an `if (buttons & 0x10)` block 703 (the same code
+// each); the held-object test ahead of the button test 707 (2746 B); the three `actions &= 0xfffd` as `actions &= ~2`
+// 703; the weapon block's first test on the byte, `input[0x1c] & 4`, 703 (the same code each). Body unchanged; still
+// BLOCKED-BY 0xccd20, 0xe68c0's file flags and 0x151b80.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

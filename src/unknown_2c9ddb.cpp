@@ -562,6 +562,124 @@ c_class_1473c9 *__stdcall function_2bb31d(s_screen_parameters *parameters);
 // the second half and the first half's in its own arm 172 (600 B, first +0x7); that with one named count for the name
 // copy and both requests 173 (585 B, retail's length; EBX still holds the address, `this` in ESI and spilled). Reading:
 // retail calls the name copy (0x13fac0) out of line in the default arm; this build expands it on every form above.
+// M3 lane 12 r196 (fast screen with 0x13fac0, 0x212bc0, 0x238c69 and 0x2ca244, all MATCH each run; control 61; body
+// unchanged). Re-measured: two load arms with memcpy copies 174, with a named count as well 179, one load with memcpy and
+// a named count 88. New: the variant declared once per half (in the first half's arm and at the second half's top) with
+// two load arms and the default arm's destination named once for the copy and the request 173 (585 B, retail's length,
+// first +0x7); that per-half variant on the one-load body with the named destination 88 (562 B: 0x13fac0 is called out
+// of line, the arms stay merged).
+// M3 lane 14 r164 (H2M_FAST with 0x13fac0, 0x212bc0, 0x238c69, 0x238c21, 0x2ba9f4 and 0x2ca244, all MATCH; control 61).
+// The index and the variant as two separate globals (header and definition): the one-load body 61 (same code), and the
+// matched 0x2c5897 then stores the index after its `pop ecx` (2); on the separate globals, two load arms with the
+// variant declared per half, a named count shared by the name copy and the request (0x13fac0 then out of line) and
+// plain aggregate copies 173 (585 B, retail's length); with 0x238c69 taking the controller first as its sibling
+// 0x238c21 does (the controller then loads in the merged tail as retail) 177 (580 B); memcpy copies there 177.
+// Allocator reading on the 173 form: the variant address is one constant candidate with five references (copy, build,
+// type in the default arm; copy, type in the selected arm), priority 104 against 84 for the piece of `this` that spans
+// the arms, so it takes EBX and `this` spills; a forced-ranking search that drops it under 84 gives 58, but the copy and
+// the next use in each arm still share one scratch register (`mov eax, address; mov edi, eax`) where retail loads the
+// address again at each use, so retail's copy destination is not the same address value as the arguments. On main's
+// one-load body, the variant declared per half with 0x238c69 controller-first 76 (574 B). Body unchanged.
+// Decode and publish returning the edited variant scored 235/233 for shared/split loads. Returning the
+// source name scored 220/225, and the split Boolean form scored 186. Inlined edited variant/source
+// name/Boolean scored 179/179/174. Both pointer results kept the name-copy call with this in ESI and a 0x254 frame.
+// Name generation and save returning the index scored 226/239 for shared/split loads. The channel request
+// constructor and build method with shared decode/Boolean helper/direct split/split with named count scored
+// 76/187/174/177. Private decoded records for the existing/default edit scored 62/235, and inlining the
+// existing/default/both preparations scored 179/181/174. Outlining the existing edit kept the biased
+// 0x250 frame but added a call in the selected arm.
+// M3 lane 12 r209 (H2M_FAST with 0x13fac0, 0x212bc0, 0x238c69 and 0x2ca244, all MATCH each run; control 61; one-load
+// body): the source index set by an `if` after starting from `selected` 62; the choice written in the load call's
+// argument with no source-index local 61 (same code); `saved` declared at the function's top 61 (same code);
+// `create_default` started false and set with the source index under `if (selected == NONE)` 62; the index store and
+// the variant copy written in each arm with the one load 167 (576 B, first +0x1: the frame flips as in the two-arm
+// forms). Retail's default arm calls 0x13fac0 out of line (count 0x20 in ESI, reused with EDI for the request) where
+// our link expands it at the same nesting depth, the calibration case other functions show.
+// M3 lane 12 r211 (H2M_FAST with 0x13fac0, 0x212bc0, 0x238c69 and 0x2ca244, all MATCH each run; control 61): two load
+// arms re-measured 174 (595 B). Allocator reading on it: the variant-address constant is referenced only in the two
+// success blocks (default arm 12 x 6 candidates = 72, selected arm 8 x 4 = 32, total 104) and is coloured ahead of every
+// variable, into EBX (the only register free across the copies), so `this` ranks 48 and takes EDI; the same holds with
+// the default arm's count named (0x13fac0 then out of line): 104 against `this` 63. On this one-load body `this` ranks 72
+// and takes EBX, the address 28 (EAX). Forms: a named `s_game_variant *edited = &g_54e4a0;` in each arm 179 (580 B); one
+// success block after `create_default ? load(saved) : load(selected)` 178 (574 B); two arms with the variant declared
+// per half 174 (595 B) or in each second-half arm 172 (600 B). Diagnostic: two arms on a file-local copy of the storage
+// record 174 (where the record is defined does not move the hoist). Body unchanged.
+// M3 lane 13 r181 (H2M_FAST with 0x13fac0, 0x212bc0, 0x238c69, 0x2ca244, 0x2ba9f4 and 0x1489b5, all MATCH each run; control
+// 61), aimed at r189's open question (one more use of `this` in the second half): the failure report written at each
+// failure with its own return (it reads user_flags each time; the copies merge again): on this one-load body 74 (570 B);
+// with two load arms 166 (587 B, `mov ebp, esp` frame and `this` in EDI with a spill, as the plain two arms); with the
+// variant declared per half 166; that with the default arm's count named for the copy and the request 188 (572 B); two
+// arms with the named count alone 188. Body unchanged.
+// M3 lane 14 r183 (fast screen with 0x13fac0, 0x212bc0, 0x238c69 and 0x2ca244, all MATCH each run; control 61). Aimed at
+// lane GB r10's finding (the copy's destination must not be the same address value as the arguments): the storage
+// record's byte-array overlay dropped so the variant is a plain member, on this body 61 (same code) and on two load
+// arms 174; two load arms with each copy written through a reference local bound to the stored variant 174; with each
+// copy through a same-file inline helper taking the destination and source pointers 174, as `__forceinline` 174 (the
+// same code each: the destination folds back to the one address value, which still takes EBX). Body unchanged.
+// Lane 6 r273 (not kept): a byte match came only with a static constant pointer to g_54e4a0 standing in for
+// the global at each use, a steering form, together with the controller-first order for 0x238c69 and one
+// 0x212bc0 call in each second-half arm; with the global named directly that shape does not match. Body unchanged.
+// M3 lane 16 r221 (H2M_FAST with 0x13fac0, 0x212bc0, 0x238c69, 0x2ca244, 0x2ba9f4 and 0x1489b5, all MATCH each run; control
+// 61). Two load arms re-measured 174 (595 B). Allocator ledger on them: the variant's address 104 (default arm 12 x 6,
+// selected arm 8 x 4), `this` 84 (94 from its references, minus 10 over six blocks where it is live and unused); a
+// forced-ranking search gives 104 for either flip and nothing more from one decision. Diagnostic (reverted): an accessor
+// returning the variant's address, defined in the storage's own file and inlined at link time, at every second-half use
+// 179 (580 B: link-time inlining still folds the address into one value early, unlike the static constant pointer).
+// Forms: two load arms with the variant declared per arm and the game type and controller index read once into locals
+// 164 (582 B); that with a named count for the name copy and the default request 189 (567 B); with the selected arm
+// first 164; with memcpy copies 164; the one-load body with those two locals and the named count 184 (551 B). Body
+// unchanged.
+// M3 lane 6 r277 (H2M_FAST with 0x13fac0, 0x212bc0, 0x238c69, 0x2ca244 and 0x2ba9f4, all MATCH each run; control 61).
+// Allocator ledger on two load arms with the default arm's count named (179, 580 B): the variant's address 104 (the
+// default arm's success block 12 x 6 candidates, the selected arm's 8 x 4) against `this` 63 (73 from its references,
+// minus 10 over six blocks where it is live and unused; the default arm's game-type read sits on a second `this` web),
+// so the address takes EBX and `this` moves to ESI with a spill; no single reference change closes a 41-point gap.
+// Forms on that body: the edited variant bound to a reference local in each arm 179 (580 B); each load result named and
+// read through a const reference 164 (582 B), that with 0x238c69 taking the controller first (definition, both
+// declarations, the three calls) 167 (577 B). On the one-load body: the load result through a const reference 175
+// (580 B); the default choice read through a const reference 61 (same code). Earlier, not kept: two load arms with one
+// shared request after them (a mode local), each load failure reported in its arm, measured 92 (578 B), and 52 (583 B,
+// retail's frame) only with the variant declared in each half (a declaration moved into the branches). Body unchanged.
+// M3 lane 15 r179 (H2M_FAST; control 61, two load arms 174 at 595 B). Allocator ledger re-read on two load arms: the
+// variant's address is one constant candidate at 104 (default-arm success block 72, selected arm 32) against `this` at 48
+// (58 from references, minus 10 over six blocks where it is live and unused), so the address keeps EBX. Forms: the two
+// halves in the other order (the second half under `selected == NONE || flag && bit 21`, the first after it) 61 on the
+// one-load body and 174 on two arms (same code each); on two arms, the re-read index as a fresh `existing` local 174 (same
+// code), each arm's variant copy ahead of its index store 195 (600 B), the controller index read once at the second
+// half's top for 0x212380 and both requests 174 (589 B), one exit with a `published` flag set in each arm and the failure
+// call under `if (!published)` 174 (same code), the game type bound to a `long const &` for its three uses 174 (same
+// code). Retail never forms a register candidate for &g_54e4a0 (an immediate at every use). Body unchanged.
+// M3 lane 1 r201 (H2M_FAST with 0x13fac0, 0x212bc0, 0x238c69, 0x2ca244 and 0x2ba9f4, all MATCH each run; control 61).
+// Two load arms with one shared request after them (a `mode` local), each failing load reporting and returning,
+// re-measured 92 (578 B, +0x1: `this` stays in EBX, the frame is unbiased, the copy's address sits in EAX for the copy
+// and the next use, the name copy is expanded). On it: a named count shared by the copy and the request 110 (567 B);
+// the file type taken in each arm into a `type` local for the shared request 162 (587 B); the edited name pointer named
+// once for the copy and the request 110 (567 B); 0x238c69 taking the controller first (definition, both declarations,
+// the three calls) 91 (578 B), that with the named count 110 (567 B). Two load arms each with its own request and an
+// `else` failure call 174 (595 B). Compile-only diagnostics (no link; they reproduce both the frame and the address hoist):
+// the frame keeps its 0x70 bias while the 304-byte variant local has six references or fewer and drops to `mov ebp, esp`
+// at seven (one more 0x19a728 call on main's body flips it; one fewer variant use on the two-arm body restores it; added
+// uses of the name buffer or of the parameters move nothing). Retail's two-arm shape has eight uses (three in the first
+// half, five in the second), so its bias says the two halves had separate variant locals. The variant's address is still
+// one hoisted value for the copy and the builder under a local const pointer, an inline accessor, a file-level reference,
+// a file-level const pointer to the whole record, a local record pointer, memcpy into the variant or its byte view, and the
+// byte view passed to the builder; only a const pointer to the variant itself with static storage (file level or in the
+// arm) leaves an immediate at each use. Body unchanged.
+// M3 lane 7 r266 (fast screens with 0x13fac0, 0x212bc0, 0x238c69, 0x2ca244, 0x2ba9f4, 0x1489b5, 0x216a50; control 61).
+// Ledger on two load arms with a variant local per half (172, 600 B): the variant's address is a constant candidate at
+// 104 (three references in the default arm's success block, the copy among them, 3 x 4 x six candidates = 72; the
+// selected arm 32) against `this` at 84, so the address takes EBX and `this` goes to EDI with a spill; a forced-ranking
+// search that ranks the address below `this` gives 77 (frame unchanged). Diagnostics: the default arm without its copy
+// into g_54e4a0 drops the address to 80, under `this`; the index stored to a separate global leaves it at 104. Forms:
+// 0x238c69 taking the controller first on this body 76 (574 B, as before), on two arms 165 (595 B, ledger unchanged);
+// the selected arm's copy through the record's byte view 172 (the constant follows the address, not the spelling); the
+// default arm's name pointer named once for the copy and the request 173 (585 B), with the controller first 177
+// (580 B); two arms with a request in each and early-return failures 172 (600 B). Re-measured in a full build: two
+// load arms with one shared request after them (a `mode` local), each failing load reporting and returning, the variant
+// declared in each half, 52 (583 B, retail's frame; 0x238c69 and 0x2ba9f4 MATCH). In that build 0x238c69, 0x1489b5
+// and 0x13fac0 are expanded in place where retail calls all three, so retail's request was one call per arm that the
+// optimizer merged, not one shared call. On it, the edited name pointer named once 73 (572 B). Not kept (a declaration
+// moved into the branches, and no match). Body unchanged.
 // @retail 0x2ca284
 void c_class_2c9e69::handle_item(s_controller_reference **controller, long *item)
 {

@@ -23,6 +23,7 @@
 #include <float.h>
 #include <math.h>
 #include "matrix_transform.h"
+#include "vector_products.h"
 
 #define k_pi 3.14159274f
 #define PIN(value, lower, upper) ((lower) > (value) ? (lower) : ((value) > (upper) ? (upper) : (value)))
@@ -1941,6 +1942,132 @@ long function_2197f0(real gain);
 // into a register, and the arm-3/arm-4 join. On the ternary: without the fade-in copy 162 (648 B: the division merges
 // into the reciprocal), with a fade-out local used by both tests and the product 148, with both 171 (644 B). On main:
 // that fade-out local 92, with the inverse from the field 98 (683 B).
+// M3 lane 8 r245 (h2m fast with 0x1251e0, MATCH; control 87): a forced-ranking search over 24 single colouring and
+// priority decisions finds nothing below 87, so the first arm's registers and the join need several choices at once.
+// Forms: the release arm as `gain +=` 87 (same code); the attack arm as the interpolation plus the gain 115; the
+// reciprocal taken from the field with the clamp value divided by the fade-in copy 87 (same code); the attack arm's
+// ducking pointer const 87 (same code); the hold test negated with the hold arm first 121 (680 B). Body unchanged.
+// M3 lane 1 r179 (h2m fast with 0x1251e0, 0x221810 and 0x1295e0, all MATCH; control 87): the 54 form above rebuilt as the
+// release interpolation held in a local and added once behind a released flag, with the current arm's clamp written
+// `t = ambience_fade / fade_in; if (!(1.0f > t)) t = 1.0f;` (54 at 678 B; the gain plus interpolation held instead 94, the
+// flag alone 89, the held interpolation with the current clamp unchanged 122 at 634 B). On the 54 form: a fade-out local
+// for the window tests and the product 59; that local without the fade-in copy 67; arm 1's clamp as the ternary of the
+// r172 lead 170 (646 B: the current arm's tail then cross-jumps into arm 1's), with the fade-out local 175; arm 1 as
+// `gain +=` 54 (same code). On the 54 form with that ternary, arm 1's sum written interpolation first 76 (679 B; every
+// block in retail's order and length, left: the frame (0x10, a stack copy of the gain for the by-value operand where retail
+// loads the gain's home into a register) and one XMM permutation: elapsed XMM2/XMM3, inverse XMM1/XMM2, one XMM3/XMM4);
+// with the fade-out local 80; without the ternary 149 (682 B); arm 1's sum as `gain.value += ...`, or through the
+// constructor either way round, 170 each (the cross-jump returns); the time sum product first 76 (same code) or in retail's
+// product order 77; the current clamp back to main's form 132 (635 B: arm 2 and the current arm then share a tail); the
+// fade-out term, the ramp or the ambience difference named ahead of the sum 76/76/76 (the term in retail's order 77).
+// Reading on the 76 form: the allocator makes arm 1's product, time and t one value in XMM0 (the sum's destination is the
+// product) and ranks the inverse 40, elapsed 32 and the 1.0 20 after it; retail's sum lands in the late-loaded ambience
+// difference (XMM1, after the fade-out time's last use), which pushes the inverse, elapsed and 1.0 one register up.
+// Not kept: the released flag and the swapped clamp are match-only forms. Body unchanged.
+// M3 lane 13 r172 (fast screen with 0x1251e0, 0x221810 and 0x1295e0, all MATCH; control 87, register- and stack-masked
+// aligned 20). Reading: retail's arm 1 keeps the fade-out time in XMM1 from the window test to the product; in this
+// build that load is never a value that reaches the arm (the trace shows no float candidate for it), and a named local
+// for it is coloured last (XMM4). Retail's arm-1 sum also loads the gain into a register and adds the interpolation
+// into it, which is what the header's `operator+` gives for `interpolation + gain` (the by-value operand is the gain),
+// but in this build that operand becomes a stack copy (frame 0x10). Forms: the fade-out time bound by a `real const &`
+// for the window tests and the product 87 (same code); the product reading it through the table (`sound_class->
+// duckings[ambience_index]`) 99, the window tests reading it through the table 99 (masked 69 each: the entry address is
+// formed twice); the fade-out term through a file-local inline taking elapsed, hold, inverse and the fade-out time by
+// value 87 (same code); a fade-out local declared between the fade-in test and the window test 92 (masked 15: the local
+// in XMM4, the window sum then hold first). Arm 1's sum written interpolation first 157 (688 B, frame 0x10), with the
+// fade-out local 161; with the ternary clamp of the r172 lead 104 (685 B, masked 18), with the local too 108; the
+// ternary alone re-measured 143 (681 B, masked 11), with the local 148. Body unchanged.
+// M3 lane 5 r263 (reduced-image screens with 0x1251e0, 0x221810 and 0x1295e0, all MATCH; control 87, aligned 46, masked 13).
+// Reading of the tail: after the release arm stores the gain, this build keeps the stored value in XMM0 for the attack
+// arm's sum and loads the home on the bypass path at the join (the `jmp` and the extra load), where retail reads the
+// home in the attack arm's last add; that forwarding alone accounts for the attack arm's colours and the join. Forms:
+// the release clamp through PIN 87 (same code); the hold arm as `gain += ducking->gain` 100 (678 B: the hold arm loses
+// its copy, retail keeps it); the attack arm as `gain +=` 87 (same code); all five sums as `+=` 100 (678 B); the release
+// sum written interpolation first 100 (688 B). Body unchanged.
+// M3 lane 15 r164 (reduced-image screens with 0x1251e0, 0x221810 and 0x1295e0, all MATCH; control 87). Reading: retail's arm-1
+// colours need a value for the fade-out time that outranks the inverse (retail: product XMM0, fade-out XMM1, inverse
+// XMM2, elapsed XMM3, 1.0 XMM4); here the fade-out time has no candidate past the window test, and as a local it ranks
+// 24 against the inverse's 60, elapsed's 41 and the 1.0's 36, so it takes XMM4. Forms: the product in retail's
+// operand order `(elapsed - hold) * inverse * fade_out` 87 (reassociated to the fade-out time first, same score); a
+// fade-out local for both window tests and the product 92 (the product then multiplies inverse before the fade-out
+// time as retail does, colours still off); on it the product in retail's order 92, the time written product first
+// `... * fade_out + (ambience - elapsed)` 92, the inverse formed ahead of the window test 181 (633 B). A forced-ranking
+// search over 40 single priority and pick decisions on the fade-out local form finds nothing below 92. Body unchanged.
+// M3 lane 8 r258 (fast screen with 0x1251e0, 0x221810 and 0x1295e0, all MATCH; control 87, 54 rows when the two
+// listings are aligned). Retail's first arm keeps in XMM1, in turn, the fade-out time (window test to product), the
+// ambience difference and composite time, the clamp result and the gain, with the inverse in XMM2, elapsed in XMM3 and
+// 1.0 in XMM4. Tried as one reused variable: `real time = ducking->fade_out_time;` ahead of the window test, tested,
+// then assigned the composite time, with main's clamp into `t` 149 (681 B, 73 rows); the clamp result written back
+// into `time` by an if/else 128 (678 B, 76 rows); the clamp as a ternary into `t` 128, into `time` 128; either with
+// the product spelled `(elapsed - hold) * inverse * time` 128 (same code); the fade-in test through the same variable
+// as well 128; the ternary forms with arm 1's sum written interpolation first 153 (682 B, 104 rows). Reading: the
+// 128 forms have retail's instruction order in the arm (the product multiplies by the inverse, then by the held
+// fade-out time; the division is made ahead of the compare), but each definition of the variable is its own value to
+// the allocator: the fade-out value is coloured last (XMM4, the window sum then loading the hold time first) and
+// elapsed, the inverse and 1.0 stay in XMM2, XMM1 and XMM3. Retail's XMM1 holder behaves like an expression temporary
+// that stays live from the window test into the arm, which is what moves the three named values one register up.
+// M3 lane 2 r174 (fast screens with 0x1251e0, 0x221810 and 0x1295e0 MATCH; control 87, aligned 54). Reading: our first arm
+// gives the reciprocal XMM1 (`movaps xmm1, xmm3; divss xmm1, [eax+4]`), the register that still holds the window
+// test's fade-out load, so the product reads the field again; retail's reciprocal is in XMM2 because its time chain is
+// coloured into XMM1 first. Here the product and the composite time are one allocator value (priority 102, XMM0) and
+// the reciprocal (50) takes XMM1. Forms (the same code unless given): the time sum in two statements, the ambience
+// difference first and then `time += fade_out * ((elapsed - hold) * inverse)` 87; the same with the product in
+// retail's order 87 (aligned 52); the ambience fade read into a local declared after the reciprocal 87; the ambience
+// difference named after the reciprocal 87; each of these three with the ternary clamp 143/144/143 (681 B).
+// M3 lane 7 r253 (fast screens with 0x1251e0, 0x221810 and 0x1295e0, all MATCH unless said; control 87). Forms: the
+// function returning the existing decibel record by value (`return gain;`, 0x1251e0 taking the record) 153 (678 B,
+// first +0x11: the record comes back through a hidden pointer, `mov [edi], eax; mov eax, edi`, and 0x1251e0 drops to 6;
+// retail returns a plain dword); the header's decibel `operator+` as `return s_decibels(value + other.value);` 184
+// (638 B), on lane 1 r179's 76 lead (re-measured 76 at 679 B) 133 (682 B); that operator as a named copy plus `+=` 153
+// (678 B, first +0x0; 0x1251e0 27), on the 76 lead 206 (710 B); on the 76 lead, arm 1's gain operand built from its value
+// (`... + s_decibels(gain.value)`) 163 (695 B), the same on this body 177 (704 B); on the 76 lead, arm 1 adding the
+// class's current gain read again from the table (the gain is still unmodified there) 76 (same code). Reading on the 76
+// lead: its extra frame dword is the by-value operand copied from EDI (the gain's integer copy) into a new slot, where
+// retail loads the gain's home into XMM1. Body unchanged.
+// M3 lane 7 r256 (H2M_FAST with 0x1251e0, 0x221810 and 0x1295e0, all MATCH; control 87). Reading: the float colouring is
+// the product/time chain XMM0, the inverse XMM1, elapsed XMM2 and 1.0 XMM3, with no value for the fade-out time past the
+// window test. Forms: arm 1 in the division form (no inverse; `(elapsed - hold) / fade_in` and the clamp
+// `1.0f > time / fade_in ? time / fade_in : 1.0f`) 124 (678 B); on it every sum as `+=` 155 (666 B), arm 1's sum as
+// `+=` 124, the clamp written `time / fade_in < 1.0f ? ...` 124, the product `fade_out * (elapsed - hold) / fade_in`
+// 125, the time sum product first 124, the clamp as if/else 124; the interpolation helper taking its records by const
+// reference 179 (644 B), on the division form 182 (638 B); the helper's return written `a.value + (b.value - a.value)
+// * t` 87, with a named result 87 (same code each); the same-ambience branch ending in its own return 182 (660 B).
+// Body unchanged.
+// M3 lane 14 r187 (fast screens with 0x1251e0, 0x221810 and 0x1295e0, all MATCH; control 87): arm 1 in the division form (no
+// inverse locals) 124 (678 B); that with a fade-out local for the two window tests and the product 128 (678 B: the arm's
+// instruction order is then retail's up to the time sum, the reciprocal first, the held fade-out time multiplied last and
+// the division made ahead of the compare); on it a fade-in local for the test and the three divisions 128 (same code),
+// the time sum written product first 191 (636 B), arm 1's add as `gain +=` 128 (same code), the fade read through the
+// system global again 128 (same code); on main's body arm 1's add as `gain +=` 87 (same code). A forced-ranking search
+// over 40 single decisions on the fade-out form: best 128. Reading (operand-rank view): the time sum's first operand,
+// which becomes the add's destination, is the one with the deeper add/subtract nesting, then the larger weight;
+// retail adds the product into the ambience difference, and a two-leaf difference cannot outrank the product.
+// Diagnostics, not keepable: elapsed spelled out inside the difference flips the add (164 at 690 B, elapsed is then
+// recomputed), elapsed spelled out at every use 184 (710 B, recomputed in each block). Body unchanged.
+// M3 lane GA r60 (35 fast trials across 2 batches with 0x1251e0, 0x221810 and 0x1295e0, all MATCH; control 87 at 684/678 B,
+// +0x22; body unchanged). On the division form (125 at 678 B with 4 B int3 pad; 128 with a fade-out local): naming the
+// fade-out product, the `(elapsed - hold) / fade_in` ramp, or the ambience remainder, splitting `time` into two statements
+// (`time = ambience_fade - elapsed; time += ...`), inlining the ternary clamp into `decibels_interpolate`, or adding
+// `gain.value` directly all fold to identical code (125 without fade-out local, 128 with it); arm 1 interpolation first
+// 150/153 (682 B, frame 0x10); sharing arm 1/2's interpolation or time calculation 205/248 (614/579 B); eager clamp
+// `t = time / fade_in; if (!(1.0f > time / fade_in)) t = 1.0f;` (or `>= 1.0f`, `const` ducking, named interpolation, or
+// `const &` add helper) collapses both divisions to `mulss` at 127/130 (672 B; `!(1.0f > t)` 156 at 669 B). On main (87):
+// arm 4's clamp eager/ternary/direct 93 (684 B), + arm 3 interpolation first 105 (688 B); arm 3 as `if/else` 87 (same code);
+// arm 2 eager clamp 89 (684 B); early returns in every arm 169 (669 B; 188 on division+fade-out); `const &` decibel add
+// helper or raw `long` gain storage 87 (same code each).
+// M3 lane 11 r202 (fast screen with 0x1251e0, 0x221810 and 0x1295e0, all MATCH; control 87): the attack arm's interpolation
+// named before its sum 87, the release arm's named so 87 (same code each); the attack arm written interpolation first
+// 115 (first +0x2); arm 1's clamp eager (`t = time / fade_in; if (!(1.0f > time * inverse)) t = 1.0f;`) 143 (681 B),
+// with the time sum in two statements, the ambience difference first, 144 (681 B). Diagnostic: the attack arm reading
+// the gain through a cast of its address 87 (same code: the stored release sum is still carried across the join in a
+// register, so a type-punned read does not stop the forwarding). Body unchanged.
+// M3 lane 5 r284 (fast screens with 0x1251e0, 0x221810 and 0x1295e0, all MATCH; control 87). The pragma pair that kept
+// the 0x221810 call out of line dropped, now that the callee sits in a file of its own that expands only inline-marked
+// functions: 87 (same code; kept). Reading (operand ranks): arm 1's final add sorts the interpolation (height 0x109)
+// above the gain's home (a leaf), exactly as in arm 2, so no plain spelling of that add gives retail's gain-first order
+// in arm 1 only. Forms: `elapsed` in two statements (`= ambience_fade; -= previous_ambience_fade`) 87 (same code); the
+// clamps of arm 2 and the attack arm passed straight to the interpolation as ternaries 95; the fade record through a
+// pointer for the gain and the flags 172 (682 B, +0x3); the return through a named `long` 87 (same code).
 // @retail 0x127010
 long function_127010(short class_index)
 {
@@ -1948,10 +2075,7 @@ long function_127010(short class_index)
 
 	if ((byte)~g_502118[class_index].flags & 1)
 	{
-/* retail calls the class lookup out of line here */
-#pragma inline_depth(0)
 		s_sound_promotion_view *sound_class = (s_sound_promotion_view *)function_221810(class_index);
-#pragma inline_depth(255)
 		s_sound_system_view *sound_system = SOUND_SYSTEM;
 
 		if (sound_system->previous_ambience_index != NONE && sound_system->ambience_index == sound_system->previous_ambience_index)
@@ -3815,367 +3939,6 @@ struct s_animation_state
 
 long function_2193d0(s_animation_state *state, s_animation_ref *ref);
 
-// score 8 (was 24): The pool reload is still scheduled before the next-slot selection. The branch into the loop
-// advance differs at +0x6b.
-// M3 lane 15 r138 (H2M_FAST): 0x128020's loop-top `sounds = g_4e637c;` 8 (same code); with the sound pointer as
-// `(s_sound_playback *)sounds->data + index` ahead of the start test 157 (561 B); the start test and the pointer both
-// through `sounds` after that reload 8; the advance reading the global at both calls with no `sounds` reload 8; no
-// `sounds` local at all (entry, loop top and advance through the global) 8; the all-global advance with `sounds =
-// g_4e637c` last (the earlier 17 form) 8 on this base; `default: __assume(0);` first in the switch 8; `case 1:
-// continue; default: __assume(0);` both ahead of case 0 8. With the assumed default every advance spelling loads the
-// pool ahead of the ternary.
-// MiniMax C (11-20): no new form, no lower score (8): the pool reload still lands ahead of the next-slot diamond in every form
-// tried this round (the seed as its own statement ahead of the reload, the advance as two body statements with the mode-1 arm
-// broken instead of continued, and the seed through a comma), and retail's mode dispatch (`movsx eax, ax; sub eax, 0; jne`)
-// needs the continue, so the body is unchanged. Later in the same round: the candidate computed before the reload in the
-// increment clause, the candidate as a named local, the find through the global and the whole increment through the global
-// all measure 8 with the same code, and the permuter (378 s) found nothing; the reload is a speculatable global load and
-// this compiler hoists it to the head of the increment region, above the candidate's branch, in every spelling.
-// MiniMax E (11-20): no new form, no lower score (8): the whole remaining difference is where the sound pool is loaded -
-// retail loads it at the join of the next-index ternary, after the increment, and re-reads it on every path into the
-// advance, while this build loads it at the end of the body block, so the branch that jumps into the advance skips the
-// reload; the pool read through the global at both calls, the next index named in a statement ahead of the reload, the
-// reload folded into the search call's argument and the whole advance put in an inline helper that takes only the index
-// and reads the pool global all keep the reload ahead of the compare, and every other instruction is retail's.
-// MiniMax A (11-19): no new form, no lower score (8): the pool reload stays ahead of the loop end's `cmp ebx, -1`, where
-// retail loads it after the next-index increment; the latch reading the pool through the global, the entry pool read
-// through a local, the next index computed in a comma element ahead of the reload and the pool read through the
-// global at both calls all keep the same 8, and every other instruction is retail's. Reusing the index variable
-// for the next slot spills it and measures 185, so the body is unchanged.
-// MiniMax C (11-19): no new form, no lower score (8): the pool reload is still placed right after the body's last call; retail loads the pool after the next-index ternary, and every other instruction is retail's.
-// MiniMax D (11-19): no new form, no lower score (8): the pool reload stays ahead of the next-slot selection in every form tried this round (the reload inside the search call's argument, the seed computed as its own statement ahead of the reload, and both pool uses reading through the global), so the reload is still six bytes ahead of retail's and the branch into the loop advance still differs at +0x6b.
-// MiniMax G (11-20): no new form, no lower score (8): the pool reload is still scheduled before the next-slot selection - retail loads the pool after the next-index ternary's join and re-reads it on every path into the advance, while this build reloads it only where the body clobbered the register and lets the branch into the loop advance skip it; the seed as its own statement ahead of the reload, the reload inside the search call's argument and both pool uses through the global all score the same 8.
-// Earlier score 8 (was 24): the mode is the class's two-value field (0 or 1, or 1 when flag4 is set), so the switch has its
-// `case 1: continue;` arm and an unreachable `default: __assume(0);`, and the pitch range is computed inside case 0
-// where retail computes it: every register, the `sub eax, 0` dispatch and case 0 are retail's. Left: the loop end's
-// pool reload is scheduled ahead of the `cmp ebx, -1` where retail loads it after the next-index ternary's join (the
-// removed default edge hoists it: the earlier 24 form, range above the mode with no default, kept it late).
-// Round 181 (m3 lane 7; fast, the 8 confirmed plain): the case-0 work after the switch (`case 0: break; case 1:
-// continue; default: __assume(0);`) 19 (registers right, `dec eax; je` dispatch), case 1 first 19; `case 0: break;
-// default: continue;`, `case 1: continue; default: continue;` and `case 1: default: continue;` with the work after 49 each
-// (`test ax, ax`); on the 8 form: the all-global increment 8; a named next index before the reload (`sounds` or the
-// global) 8/8; case 0 ending in `continue` 8; the inverted next-index ternary 8; an early-continue start test 8; case 1
-// first 8; case 0 continuing with an empty case 1 49; the default between the cases 49; `case 1: case 2: continue;` 49;
-// `case 2: continue;` added 78; an explicit `default: break;` 78; the loop top through `sounds` 29, with the find through
-// the global 6 (mixed reads, not kept); the 24 form with only the assumed default 32 (hoisted reload, range above). A
-// 600 s permuter run on the 8 form: 69 tries, best 8. Without the default (range in case 0, 78): the class-flag test
-// through a forceinline helper taking the record with `if ((w >> 5) & 1) result = true;` 72 (no hoist, every register
-// and the dispatch retail's, but the test folds to `test byte ptr [eax + 0xa], 0x20`), with `(bool)` inside it (if/result,
-// if/return, direct return, if/else) 78 each; in place `(byte)`/`(char)` narrowing 78/78, `== false`, `(word)` and plain
-// `!` 72/72/72 (folded); the `&&` as nested ifs, `== false` on the bool and a `(bool)` 2193d0 compare 78 each; a
-// forceinline helper for the 2193d0/219310 pair 78 (on the 8 form 8).
-// Earlier (24, was 24): the loop is a for statement whose increment reloads the pool and advances the index, the
-// switch has a `case 1: continue;` arm (so a non-zero mode skips the record work) and the pitch range is computed
-// above the mode, which keeps the pool in ebp and the index in ebx as retail has them. Left: the range is built
-// before the mode flag test where retail builds it inside case 0, so the flag byte load and the class lookup sit
-// in a different order than retail's.
-// Earlier (49, was 49): the start-time test reads the sound through SOUND_PLAYBACK_GET and the sound pointer is
-// declared inside it, which gives retail's loop top (base in ecx, `lea esi,[eax+ecx]`, time folded into the
-// compare). Left: the mode switch is `test ax, ax` where retail has a two-case switch's `movsx eax, ax;
-// sub eax, 0; jne` (3 bytes, shifting every later branch target), and the pool reload sits before the next-index
-// ternary. Earlier (86): retail holds the playback base in ecx, builds the pointer with `lea esi,[eax+ecx]` and
-// folds the sound-system time into the compare; ours hoists the time into edx and holds the base in edi. The
-// mode switch still needs a second non-empty case.
-// Frame 8 agrees; playback base, clock scheduling and promoted mode remain.
-// Retained clock receiver 163; voice record reference 86; combined receivers 163; role names 86;
-// native update/mode/both flag words 86/86/86; receiver plus native flags 163.
-// playback base/clock scheduling and promoted mode remain; acquisition/free/load
-// inline combinations and stdcall acquisition 86 each; declared mode/flags/both 86 each; shared datum
-// iterator 196.
-// Loop-entry playback/clock loads and mode comparison remain.
-// pool playback 104; promoted mode 127; entry/loop reason 86/86; native record reference 86;
-// promoted voice 132; shared absolute index 162; mode with entry reason 127.
-// Retail's `movsx eax, ax; sub eax, 0; jne` is the compare chain of a switch with a second,
-// non-empty case (an empty case or a single case gives `test ax, ax`). Clock on the left 91;
-// pool data playback 104, with the clock on the left 109; while loop 267-270 (all fast).
-// Failed-acquisition first 127; pending-chunk first 131; retained callback source 86;
-// previous voice owner 86; mode zero guard 155; separate update guard 86;
-// range pointer addition 86; callback-availability first 85 (one point, rejected).
-// Loop-end search seed/explicit cases 86/86; first search result/both boundaries 86/86; existing tail
-// search/seed plus search 86/86; first/both salt producers 183/203. Original body restored; playback/clock and
-// native mode scheduling remain.
-// Round 279: flag admission separated from class-mode production, short/long mode,
-// switch/direct guard and repeated/shared class index: eight forms 153 each.
-// Original conditional mode and loop restored; playback/clock schedule still differs.
-// Round 161: reason/playback/voice index at function scope 86/86/86; mode switch with an empty case 1 and
-// `default: __assume(0)` 86 (the empty case is dropped: still `test ax, ax`); empty case 1 alone 86.
-// Round 193: callback procedure alone/with source receiver 86/86;
-// one class-record observation short/with callback 105/105; long/with callback 171/171;
-// readonly class with short/long plus callback 105/171. All restored.
-// Round 164: pool global at each use 86 (identical); for loop with `case 1: continue;` 153/167 (gives
-// retail's `movsx eax, ax; sub eax, 0; jne` but swaps the pool/index EBP/EBX); for loop alone 86.
-// Round 209: Initial/successor pool epochs, immutable playback/voice pointers and readonly sound
-// tag 86/86/86; conditional native sound-tag value 204; pool/value and receiver/value 204/204;
-// pool/readonly 86; all 204. Native tag capture expands frame eight to 24 and length 558 to 588;
-// original clock, iterator, mode and call inputs restored.
-// Round 133 (one-file LTCG harness, exact: 86): matched 0x128020's loop-top `sounds = g_4e637c;` with its
-// `(s_sound_playback *)sounds->data + index` pointer 86, the pointer form alone 104; the time in a local 86;
-// `!(start > time)` 86; the getter-read test with the pointer inside it 49 (kept); on it, the pool global at each
-// use 49; a for loop 49, with `case 1: continue;` 78 (retail's `sub eax, 0` switch, but pool/index swap
-// EBP/EBX), `case 1: goto next;` in the do-while 78, case 1 first 78, case 0 ending in continue 78, long mode 89,
-// the switch on the ternary 89, an if/else mode 78, `default: continue;` 49 (dropped); empty case 1 with or
-// without `default: __assume(0)`, case 1 first, cases 1 and 2: 49 (empty cases are dropped).
-// Round 18 (m3 lane 2, one-file LTCG harness, exact 49): on the for loop with `case 1: continue;` (78, retail's
-// `sub eax, 0` with the index in EBP and the pool/voice/range pointers in EBX): range index operands swapped 78;
-// range as pointer arithmetic 78; `NONE == (short)...` 78; mode as if/else 78, inverted ternary 84; `(short)`
-// permutation argument 78; `NONE ==`/`NONE !=` tests 78/78; a do-while whose condition advances (continue goes
-// to the advance) 78, with the pool global 78; pool local in the for init 78; the sibling 0x128020's loop-top pool
-// read 78, its sound pointer at the loop top 167; bool-returning 0x125e60 78. One-target forms (`default:
-// continue;`, `case 0` ending in continue, `case 1: continue; default: continue;`) 49 (`test ax, ax`).
-// Round 40 (one-file LTCG harness, exact: 49; the for/continue and two-label forms confirmed with --fast): a for
-// loop with `case 1: continue;` 78 (retail's `sub eax, 0` and pool reload after the next-index ternary; only the
-// sound index and the pool/voice/range pointers swap EBX/EBP); on it, the range pointer written at both calls 31
-// (registers right, address computed after the class-flag call), computed before the mode 24, the class-flag test
-// without `(bool)` 72 and flag4 without TEST_FIELD_BIT 98 (registers right, the tests fold to `test byte`), both 97;
-// `case 1: case 2: continue;` 17, cases 1, 2 and 3 17, `case 3: continue;` 17 (registers right, `test eax, eax`
-// for `sub eax, 0`), `case 2: continue;` 78, `case 1:` then `case 2:` each continuing 113; case 1 as an empty inline
-// or out-of-line call 78/78; default placed first or last 78; mode as if/else 78, switch on the ternary 89;
-// early-continue start test 78, plus the value_ac test 78; reason, voice index, voice, definition or range declared
-// at the top 78 each; voice arms swapped 108; the existing for-form find helper 49 (same code), with the for loop 78;
-// the 0x218ac0 pitch-range getter 49/78; definition by table read 78; a while loop with goto 214 (592 bytes).
-// Without the switch, dropping either `(bool)` swaps the registers too (120/136). 0x125e60 returning bool (callers
-// without `(byte)`) 78 with the for form (0x125e60 itself unchanged).
-// Round 9 (m3 lane 18, fast): 0x128020's loop-top `sounds = g_4e637c;` added to this body 49 (identical, the
-// load is CSE'd); a plain while loop with that loop-top reload 268 (636 bytes, not rotated); a for loop reading
-// the pool global in the init and increment with `case 1: continue;` 78 (retail's `sub eax, 0` and the pool
-// reload after the next-index ternary; only the index/pool EBX/EBP swap and the prologue load before `push
-// ebp`), with the entry pool through the named `sounds` local 78; `case 1: continue;` skipping a bottom
-// `sounds = g_4e637c;` 183 (572 bytes).
-// Round 102 (m3 lane 8; one-link LTCG harness, exact for 49 and 78): a dead store in a `case 1:` of the do-while gives
-// exactly the for/`case 1: continue;` code (78), so the EBX/EBP swap comes from the two-case compare chain itself, not
-// the continue edge. A 192-form grid of the for/continue loop (pool local or global in the init, both next-index
-// ternary orders, case 1 before/after case 0 or with `default: break;`, mode as ternary or if/else, both range index
-// orders, `&g_4e6378[i]` or `g_4e6378 + i`, start test through the macro or a loop-top pointer) never moves the swap
-// (78 or 164). Fast: for/continue 78; with the update test inverted (pending arm first) 132; `case 1: case 2:
-// continue;` 17; 0x128020's while + `skip_to_next:` with `case 1: goto skip_to_next;` 214 (592 bytes); index and mode
-// declared at function scope 78.
-// Round 117 (m3 lane 8, fast unless noted): round 40's harness 24 confirmed (fast 24, plain 24): the for loop with
-// `case 1: continue;` and the range computed above the mode (before the first class lookup): every register, the
-// `sub eax, 0` switch and the pool reload are retail's, only the range computation sits above the mode (retail:
-// inside case 0).
-// The range between the mode and the switch 99; in case 0 78 (EBX/EBP swapped from the entry), with a class pointer
-// local 78, nested ifs 78, case 1 first 78; the sound pointer read once at the loop top 167; range, sound_index or
-// voice renamed to sort first or last 78 each (names do not break the tie); case 0's work as an inline helper 251
-// (474 bytes, called), forceinline 228 (604); the mode from an inline getter with two returns 113 (540, called),
-// forceinline 214 (592 bytes: the class lookup inlines with it).
-// J225: native class mode field 49; native class mode and flag fields 49; native fields with two-case for
-// dispatch 78; dispatch with complete role names 78; native fields with range-record reference 49; dispatch
-// with range reference 78; dispatch with shared class index 98; dispatch with range reference and class
-// index 98. Original body restored.
-// Lane 18 round 16 (fast; the one-link env inlines 0x221810, so not used): the next start index named before the
-// loop-end `sounds = g_4e637c;` 49 (same code: the reload still precedes the ternary); the loop end through an
-// inline (pool, index) next-datum helper with data_find_index 49; that helper in the for loop with `case 1:
-// continue;` 78; a helper taking only the index and reading the pool global after the start index, in the for
-// loop with `case 1: continue;` 78 and in the do-while 49.
-// Round 130, with the range in case 0: definition reference 78; split range declaration 78; mode declared before
-// definition 78; default-first mode 66 (entry registers right, `test al, dl` rather than `test dl, 1`); flag-first
-// if/else 78; named predicate with default-first mode 66; const definition pointer 78; default-first self-select 66;
-// default-first with a flag-arm assignment 78. Original 24 form restored.
-// Round 38 (m3 lane 18, fast): with the range in case 0 (78, only the index and pool/voice/range swap EBX/EBP):
-// range declared at function top 78; sound_index declared before the pool 78; the class flag read into a bool
-// before the definition 78; a permuter run (45 tries) best 62 (a word voice index, which changes the NONE test).
-// On the 24 form: the range index named before the mode with the pointer in case 0 102; the flag bool 24.
-// Round 171 (lane 4, fast): with the range in case 0 (78): the class-flag result named before the range 103; the voice
-// read through the array at each use 163 (572 bytes); a const range pointer 78; the callback table in a local 82
-// (on the 24 form 28); 3-20 dead locals at the top, in case 0 or after the switch (diagnostic) 78 each.
-// Lane 15 round 62 (fast): on the 24 form a const range pointer 24 (same code), a long mode 69; with the range in
-// case 0 (78; register-blind only 5: a pure EBX/EBP mirror, the pool and range in EBX, the sound index in EBP): the
-// range declared at the block top and assigned in case 0 78, reason declared before the lookup flag test 78, a const
-// definition pointer 78; the pool global read directly at one of its two uses (entry datum, entry search, loop-end
-// datum or loop-end search) 78 each.
-// Round 158 (m3 lane 5, fast; range in case 0 unless noted): the loop-top start test and sound pointer read through
-// the `sounds` local (`((s_sound_playback *)sounds->data)[sound_index & 0xffff]`) 29 (558 bytes: sound_index is in
-// EBX and the whole body is retail's, only the pool takes ESI for EBP); on it the loop-end search through the global
-// (`data_find_index(g_4e637c, ...)`, the datum through `sounds`) 6 (558 bytes, aligned 2: only the pool reload is
-// scheduled before the next-index ternary; a mixed global/local read, not kept without a match), with the inverted
-// ternary, pointer-arithmetic loop-top spellings or the for-form find helper 6 each; the start test or the pointer
-// alone through the local 173 (572)/163 (with the 6-form increment 166/163); the pointer read once before the test
-// 162 (561); a loop-top `sounds = g_4e637c;` 78; the datum through the global 29 (563); `sounds = g_4e637c` last in
-// the increment 17 (560: the load follows the ternary but the pool splits ESI/EBP with a copy); the reload embedded in
-// the find or datum argument 82-87 (24-form grid with entry/declaration orders); a named next index before the reload
-// 82; a 45-form grid of increment, entry argument, declaration order and range placement best 6 (range above the mode
-// 53/55, one global entry argument 11/31); the pool global at every use 78 (24 with the range above the mode);
-// sound_index declared in the for init 78; a 600 s permuter run on the 6 form (63 tries) best 6.
-// Round 84 (m3 lane 11, fast): retail has no pool reload at the loop top (the loop-end value in EBP feeds it),
-// which fits the loop top read through the `sounds` local; with that and the range in case 0 (29 re-measured: every body
-// register retail's but the pool in ESI, reloaded before the next-index ternary): sound_index scoped to the for
-// statement 29 (same code); the mode as if/else 29 (same code). Re-measured listed forms on it: the reload embedded in
-// the find's argument 82 (index and pool swap EBX/EBP), the sound pointer taken once before the start test 162 (561
-// bytes), 0x128020's `(s_sound_playback *)sounds->data + index` spelling at the loop top 29 (same code). On the 6 form
-// (the 29 form with the loop-end find through the global; re-measured 6, only the pool load sits between `cmp ebx, -1`
-// and its jne where retail loads it after the ternary's join): the range declared at the arm's top and assigned in
-// case 0 6 (same code); `reason` declared at function scope 6 (same code); the increment as the find through the
-// global into sound_index, then `sounds = g_4e637c`, then the datum (measured only: the name reused for the
-// absolute index) 78; re-measured, the reload embedded in the datum argument 82. Every form that puts the
-// loop-carried pool load after the ternary swaps index and pool between EBX and EBP. Original 24 body restored.
-// Round 235 (m3 lane 3, fast): re-measured the range in case 0 78 (a pure EBX/EBP swap of the index against the pool, voice and
-// range); with the loop top through `sounds` 29 (the loop end then rotates pool/result/count/mask ESI/EDI/EBX/EBP for retail's
-// EBP/ESI/EDI/EBX); the all-global increment with `sounds = g_4e637c` last 17 (the loop end is retail's exactly, the pool in EBP
-// after the ternary; only `sounds` stays a separate web in ESI with a bottom `mov esi, ebp`); the existing for-form find helper on
-// the 78 form 78 and `reason` at function scope (on the 29 form) 29, both listed forms on this base. New: the for-form find helper on
-// the 29 form 29; `long sound_index;` declared ahead of the pool local (29 form) 29; a `dword` sound index (29 form) 29; on the
-// range-in-case-0 base with the all-global increment, a loop-top `sounds = g_4e637c;` read by the start test and the sound
-// pointer 78, a body-scoped pool local for them 78; on the 29 form, the find through the global into a function-scope `next_index`,
-// then `sounds = g_4e637c`, then the datum through `sounds` 78 (the swap again).
-// Round 237 (m3 lane 3, fast): the range in case 0 re-measured 78 (558 bytes: every instruction retail's but the index
-// in EBP and the pool, voice and range pointers in EBX). On it: case 0's three range statements (class-flag test, find,
-// start) as a forceinline function taking the range address as its argument 229 (605 bytes), that function plain
-// inline 197 (522 bytes, called); the range bound as a reference first 78 (same code); the range held as the callee's
-// own pointer type (one cast where it is formed, none at the calls) 78 (same code); the range named inside the
-// class-flag test's arm, after the 0x221810 call 31 (559 bytes: index EBX and range EBP as retail, but the address is
-// formed after the call). So the swap appears exactly when the range is live across the class-flag call inside case 0;
-// above the mode (three calls) or after the flag call (one call) the index keeps EBX.
-// M3 lane 16 r116 (fast): with the range in case 0 (78, re-measured): a `dword` sound index 78; the voice as a reference
-// 78; the acquisition test inverted (failure arm first) 108; `!(start > time)` 78; the class-flag test through a
-// TEST_FIELD_BIT of the shifted word 78, through a new word bitfield bit 5 in the existing start-flags view 78 (on the 24
-// form 24, same code), through a short `mode` field at +0xe in the promotion view 78, `(short)1` in the mode ternary 78.
-// The class-flag byte read as a byte (`*((byte *)... + 0xa) >> 5`) 72, or as a byte bitfield 72: every register is
-// retail's (index EBX, range EBP), but the test folds to `test byte ptr [eax + 0xa], 0x20`; the word read keeps
-// retail's `shr al, 5; test al, 1` and swaps EBX/EBP. The test as a plain-inline helper 73 (called, registers right),
-// forceinline 228 (604 bytes). So the swap follows the flag test's word temporary when the range is live across it.
-// Also: the class-flag byte read as a signed short 79, as a char 72 (folds); that flag in a named bool after the
-// range 78; the voice's previous owner in a named local for its three uses 78; flag4 as a shift of the playback flags
-// word 78; the source-updated test as a shift of that word 78.
-// Round 84 (m3 lane 2, fast): permuter on the range-in-case-0 base (78; anneal, 600 s, 56 tries) best 62, only the
-// listed word voice index. On that base: `reason` declared at the loop-body top 78; case 0 without its closing 0xe stop
-// (diagnostic) 171, the swap kept; the range index named as a short before the pointer 88; the entry reading the pool
-// global directly with `sounds` set only by the increment 78 (same code); the voice as `g_4e6378 + voice_index` 78.
-// Round 185 (m3 lane 6, fast; the 6 form re-built at 6): with the range in case 0, `register` on the sound index 78, a
-// named long range index before the pointer 78, the class-flag test as bit 21 of a dword bit-field at +8 80 (`shr eax, 0x15`);
-// on the 6 form, the loop end as `data_datum_index(sounds, data_find_index(sounds = g_4e637c, next))` (the reload after
-// the ternary through the one pool local) 82 (pool ESI, index EBP), the same with the range above the mode 49.
-// Round 111 (m3 lane 1, fast; range in case 0 re-measured 78): the class-flag word narrowed before the mask
-// (`(byte)(word >> 5) & 1`) 78; the flags word in a named word local before the test 78; the test as `!(word & 0x20)`
-// 72 (folds to `test byte ptr [eax + 0xa], 0x20`; every register retail's, as with the byte read); the definition
-// as a `s_animation_ref *` local for both pitch-range calls (0x219070's spelling) 78; 0x2193d0 returning short
-// (definition and declarations) 78, on the 24 form 24 (0x2193d0 itself 5 at 90 bytes, restored). The flag is the
-// bit 5 of the word at +0xa of 0x221810's record, which 0x2193d0/0x219310 test themselves after their own inlined lookup.
-// Round 102 (m3 lane 13, fast): 0x2193d0 as a member of the animation-state aggregate (like 0x2192b0/0x219310; its
-// definition, declarations and the calls here and in 0x219070 together, all six matched siblings unchanged) 24, with the
-// range in case 0 78; the range in case 0 with its 0x219310 use through a trivial forced-inline accessor 78. On the 6
-// form (re-measured 6): the absolute index named at the loop top for the start test, the pointer and the increment
-// 174 (572 bytes); the increment's search and datum both through the global with `sounds` assigned first 29 (563 bytes).
-// Round 97 (m3 lane 2, fast; the range in case 0 re-measured 78): on it, a redundant `if (sound_index != NONE)` guard
-// around the for 78; the two range uses through a reference bound to the range inside the flag-false arm 31 (559 bytes,
-// the address sunk below the class-flag call again); the definition re-derived with sound_definition_get in case 0 137
-// (572 bytes); flag4 read into a bool ahead of the definition lookup 78; the loop step through a forceinline helper
-// shaped like 0x16bbc0 (start/index/result, the pool global passed so its load follows the ternary) 78. Retail's loop
-// end reads as 0x16bbc0 inlined, but that function sits in an /Ob1 file our LTCG does not inline from. The range as a
-// const reference bound to the pointer temporary in case 0 78.
-// Round 433. The pool reload still precedes the next-slot choice.
-// word seed extraction 68; mode one falls to advance 49; while with bottom advance 49; while with separate search
-// and salt 49; while with separate entry and advance pools 49; unready mode path first 115; separate class and
-// range gates 8; while with zero mode admission 92.
-// NOT kept: separate class and range tests tie. The bottom-advance loops lose the native mode comparison and leave
-// the pool reload early.
-// Shared pool step after initial lookup 183, Shared pool step for entry and advance 293, Shared pool step in the
-// while test 293, Shared absolute-to-datum conversion at entry 183, Shared absolute-to-datum conversion at
-// advance 77, Shared absolute search at advance 91, Native word slot for both playback observations 168, Advance
-// the admitted datum directly from its low word 91. NOT kept: The shared calls remain out of line and shorten the
-// body. A native word slot retains 558 bytes at 168. Advancing the admitted slot directly removes the retail
-// sentinel branch and shortens the body.
-// M3 lane 11 r160 (fast): the hoist comes from the loop top reading the pool global (the macro): with the start test
-// and the sound pointer read through `sounds` the loop end's load stays in the loop end (round 181's 6 form, re-measured
-// 6: the load then sits in the compare block ahead of the next-index ternary). Barriers after the entry, at the loop
-// top or a volatile index change nothing (8/8/171). The existing record_pool_next_used at the loop end 183, at both
-// sites 293; held form (`inline` on its definition) 91 at either (517 bytes: load after the ternary, 0x16bc00 called),
-// with `inline` on 0x16bc00 too 8 (main's code, hoisted). On the 6 base: the loop end as `datum(g, find(g, next)),
-// sounds = g` 17 (retail's loop end plus a `mov esi, ebp` copy); a named next index, then `sounds = g_4e637c`, then the
-// datum and find through `sounds` 25 (every instruction retail's, but the pool takes ESI where retail has EBP; the
-// embedded `data_datum_index(sounds = g_4e637c, ...)` is the same code); on that: the datum through the global 40, the
-// find through the global 25, the entry through the global 163/27/25, the pointer declared before the start test 162, a
-// named playback array for the loop top 160, the start test through the macro 157; 1..8 probe locals 25 each (no tie).
-// M3 lane 5 r241 (H2M_FAST), at 8: the latch scan through the existing for-loop twin data_next_absolute_index_inlined
-// 8 (same code); the reload written in both arms of the next-index ternary 162 (559 bytes: VC hoists the common load into
-// the compare block); the latch as a forced-inline step shaped like 0x16bbc0 (if/else start, scan, NONE result) with
-// the global or `sounds` passed 8/8 (same code); the next index named first with the macro loop top 8 (same code). On
-// the loop top through `sounds` with the next index named first (the 25 form, re-measured 25): the scan through the
-// for-loop twin 25, the start test only through `sounds` 173 (572 bytes), the pointer only through `sounds` 157 (561
-// bytes), the pointer declared through `sounds` ahead of the start test 162 (561 bytes). Reading: with the loop top reading the global, the latch's load is a CSE temporary placed at the latch head;
-// a user-variable definition keeps its place after the ternary, but its shorter range then takes ESI ahead of the scan
-// temporaries (retail: the scan result in ESI, the pool in EBP).
-// M3 lane 3 r306 (H2M_FAST, control 8; "rank" is the register allocator's colouring priority, read from a back-end
-// trace): the latch load is not a scheduling choice. This build keeps the pool global as one register candidate and
-// reloads it on the edges that come from calls (one reload block ahead of the latch, which the start test's jump
-// skips); retail reloads at the head of the block after the next-index ternary on every path. This compiler emits
-// that when the candidate's weighted cost (its uses less its reloads, 2 x loop weight each) is not above zero: it is
-// then split instead of coloured whole and the latch piece gets its own reload before its first use. Here the cost is 4
-// (26 for the uses, 2 for the entry load, 4 for each of the five reload blocks in the loop), so one more reload block or
-// one use fewer gives retail's latch. The switch without the unreachable default (`case 0: ... break; case 1:
-// continue;`, the listed 78 form, re-measured 78) has seven reload blocks (cost -4): its latch, its `sub eax, 0`
-// dispatch and every instruction are retail's, and the EBX/EBP swap that is left is ONE rank point: the voice pointer
-// ranks 60 (its definition and first read share a block with six candidates) and the sound index 59 (the extra edge
-// blocks, where it is live and not referenced, cost it 10), so the voice takes EBX first. Forced, as a diagnostic
-// (not source): the voice at 58, or the index at 61, on that form is a byte match. The form to find is therefore the
-// no-default switch with one more point for the index (one candidate fewer in a block it only crosses, or one more
-// in a block that reads it and not the voice) or two fewer for the voice. On the no-default form, 78 each at the same
-// ranks 60/59 (the block structure is the same after the compiler's own clean-up): the voice-owner test as an early
-// `continue`; case 0 ending in `continue`; `continue` after the stop call or after the callback; the callback test
-// nested; the pool global at every use; the previous owner named; `!= NULL` pointer tests; `NONE ==` tests; the
-// voice compare with its sides swapped; `(short)NONE`; `switch ((long)mode)`; case 1 first; the mode as if/else; the
-// class-flag and range tests nested; the index declared for the `for`; the stop call's else in braces; a `!= 0` on the
-// load test; `default: continue;` with `case 1: break;`; `default: break;` with `case 1: continue;`; 0x128020's
-// while loop with a bottom label; the real next-datum function at both sites with `inline` on its definition and on
-// 0x16bc00's (held form, measured only). `!= NONE ? ... : 0` in the latch 83; the start test as `time >= start` 84;
-// the sound pointer ahead of the start test 167; `case 1: break;` with no default, or with the unreachable default,
-// 49 (`test ax, ax`, five reload blocks); the waiting arm as an inline function with returns 326 (394 bytes, called);
-// the entry datum computed straight into the index 170 (the index ranks 93 and takes EDI). The 24 form re-measured 24:
-// cost -4, index 61 against voice 60, which is why its registers and latch are right.
-// On this body (8): a loop-top `sounds = g_4e637c;`, a body-scoped pool local for the loop top, the all-global latch
-// and the reload inside the search's argument 8 each (same code, re-measures); the reload inside the search's argument
-// with the loop top through `sounds` 25 (the 25 form's code: retail's instructions with the pool as a user variable
-// ranked 74, which takes ESI); a dead `(void)` read of the sound in the voice block 8 (removed); the sound pointer
-// taken again in the voice block 188 (578 bytes). No single forced pick, rank or range cut (about 170 tried) moves the
-// latch load on this body. Diagnostics, reverted at once: one more read of the pool global after the voice calls
-// (`SOUND_PLAYBACK_GET(sound_index)->value_ac = voice_index;`) gives retail's latch and single latch target at 577
-// bytes (174); a library call invalidates the pool global and a lookup that stores nothing (0x221810) does not
-// (stand-ins for 0x125e60: a thread-yield call reloads after it, 0x221810 does not); side-effect-free stand-ins for
-// 0x125e60 and the voice acquire split the candidate but keep its reload at the latch head (109). Later, on the
-// no-default form: the owner store as `g_4e6378[voice_index].sound_index = sound_index;` 163 (572 B; the index ranks
-// 61 but the element address is formed again), the stop call reading `g_4e6378[voice_index].sound_index` 83. Only
-// blocks outside the loop move a rank by one point: the index is live, unreferenced, across the loop preheader, which
-// holds seven candidates (hoisted constants and the sound-system global); one fewer there is the tie it needs.
-// M3 lane 3 r307 (H2M_FAST, control 8): the pool candidate's ledger on this body is 26 for its uses (entry 6, loop
-// top 4, latch 16), 2 for the entry load and five reload blocks of 4: the callback block, the stop-7 block, case 0's
-// tail, the join after the voice block and the join after the owner test and switch. A sixth block would make the
-// cost 0 (retail's latch); early exits do not make one, 8 each with the same code: the owner test as an early
-// `continue` inside a plain else, case 0 ending in `continue`, `continue` after the stop-7 call, `continue` after the
-// callback, the start test inverted into an early `continue`.
-// M3 lane 8 r238 (H2M_FAST, control 8): on this body the allocator ranks the index above the voice 69 to 60, so a form
-// with one more reload block keeps the registers; without the default the extra blocks cost the index 10 (59 against
-// 60). The callback test nested under the flag test 8 (same code, same five reload blocks); the callback source in a
-// local for the test and the call 12; the 0x125e60 result in a bool with the value_ac arm as its own `if (!ready &&
-// ...)` 159 (572 B); no default with `__assume(mode == 0 || mode == 1)` or `__assume(mode >= 0 && mode <= 1)` ahead
-// of the switch 78/78 (the no-default code).
-// M3 lane 3 r310 (fast screen, control 8; the no-default form re-measured 78, index 59 against voice 60). A
-// forced-ranking search: a tie at 60 (index up one or voice down one) is already a byte match, so one point is the whole
-// gap. Only blocks outside the loop give odd amounts (the index's entry block +6, the preheader's seven hoisted
-// candidates -7); case 0's first block (range, class lookup, flag test: five candidates) costs the index 10. On the
-// no-default form: the mode set in an if/else 78; `function_125e60` tested without the byte cast 79; `reason`
-// declared after an uninitialised voice index 78; the voice as `g_4e6378 + voice_index` 78; the 2193d0 result
-// against `(short)NONE` 78; the class-flag test without the bool cast 72 (registers then retail's: the test
-// becomes `test byte [eax + 0xa], 0x20`, one candidate fewer in case 0's first block); the range written out at
-// both uses with no local 31 (559 B: the range is sunk below the flag test). On main's body: the mode if/else 8,
-// the flag test without the bool cast 79, the range at both uses 37 (559 B).
-// M3 lane 2 r152 (H2M_FAST, control 8; on the no-default form the sound index ranks 59 and the voice 60, and on a tie
-// the sound index colours first, so one point is the whole gap; the voice's blocks are all inside the loop and move
-// by even amounts, so the point must come from the entry join or the preheader, whose seven hoisted candidates are
-// six loop constants and the sound-system global): on the no-default form, the sound-group flag as a one-bit field of the
-// promotion-flags view (bit 5 of +0xa) through TEST_FIELD_BIT 78 (same code); the loop top reading the pool through
-// `sounds` 29 (index 67 over voice 60, so those two take retail's registers, but the pool is then a ranked user
-// value in ESI and its latch load moves ahead of the ternary again); only the sound pointer through `sounds` 163
-// (index 55); the entry reading the global with `sounds` set only at the latch 78; the first absolute index named
-// ahead of the datum 78 (ranks unchanged). All restored.
-// M3 lane 3 r312 (H2M_FAST, control 8; the no-default form re-measured 78 at index 59 against voice 60). The index at
-// 61 is also a byte match, so two points from any loop block work too: one candidate fewer in a block the index only
-// crosses (the voice crosses only the two blocks after the owner load), or one fewer in the voice-element block, where
-// the voice counts 8 a candidate and the index 4. That block's six candidates are all in retail's code (the voice
-// index, its sign extension, the voice array global, the voice, the owner load, the index); the crossed blocks hold
-// hoisted constants (1 for the bit tests, 0 for the null tests and the mode dispatch, -1, 0xffff, 7, 0xe, 0x1f).
-// On the no-default form: the source-updated test as `!((sound->flags >> 5) & 1)` 122, the mode's flag test as
-// `((sound->flags >> 4) & 1)` 98 (both fold into `test byte ptr`, one constant fewer, registers then retail's); the
-// object index named for the callback 78, the start time named for the loop-top test 78, the marker address named 78
-// (all three forward-substituted, ranks unchanged). On main's body: the same two bit tests 117/100.
 // @retail 0x1282d0
 void function_1282d0(void)
 {
@@ -4184,6 +3947,7 @@ void function_1282d0(void)
 	for (; sound_index != NONE;
 	     sounds = g_4e637c, sound_index = data_datum_index(sounds, data_find_index(sounds, sound_index == NONE ? 0 : (sound_index & 0xffff) + 1)))
 	{
+		s_sound_playback *pending = NULL;
 		if (SOUND_PLAYBACK_GET(sound_index)->start_time <= SOUND_SYSTEM->time)
 		{
 			s_sound_playback *sound = SOUND_PLAYBACK_GET(sound_index);
@@ -4212,25 +3976,27 @@ void function_1282d0(void)
 					function_127320(sound_index, 7);
 			}
 			else if (sound->value_ac == NONE)
+				pending = sound;
+		}
+		if (pending)
+		{
+			s_sound_definition *definition = sound_definition_get(pending->definition_index);
+			short mode = TEST_FIELD_BIT(pending->flag4) ? 1 : *(short *)((byte *)function_221810(definition->promotion_index) + 0xe);
+			switch (mode)
 			{
-				s_sound_definition *definition = sound_definition_get(sound->definition_index);
-				short mode = TEST_FIELD_BIT(sound->flag4) ? 1 : *(short *)((byte *)function_221810(definition->promotion_index) + 0xe);
-				switch (mode)
+			case 0:
 				{
-				case 0:
-					{
-						s_sound_pitch_range *range = &SOUND_GLOBALS_DEFINITIONS->pitch_ranges[definition->pitch_range_base + sound->pitch_range_index];
-						if (!(bool)((*(word *)((byte *)function_221810(definition->promotion_index) + 0xa) >> 5) & 1) &&
-							(short)function_2193d0((s_animation_state *)range, (s_animation_ref *)definition) == NONE)
-							((s_animation_state *)range)->function_219310((s_animation_ref *)definition, sound->permutation_index);
-						function_127320(sound_index, 0xe);
-					}
-					break;
-				case 1:
-					continue;
-				default:
-					__assume(0);
+					s_sound_pitch_range *range = &SOUND_GLOBALS_DEFINITIONS->pitch_ranges[definition->pitch_range_base + pending->pitch_range_index];
+					if (!(bool)((*(word *)((byte *)function_221810(definition->promotion_index) + 0xa) >> 5) & 1) &&
+						(short)function_2193d0((s_animation_state *)range, (s_animation_ref *)definition) == NONE)
+						((s_animation_state *)range)->function_219310((s_animation_ref *)definition, pending->permutation_index);
+					function_127320(sound_index, 0xe);
 				}
+				break;
+			case 1:
+				continue;
+			default:
+				__assume(0);
 			}
 		}
 	}
@@ -4558,579 +4324,12 @@ struct s_128ca0
 	byte field_468[0x10];
 };
 
-// score 48 (was 48): the tail still sets flag3 with a word `or` where retail uses a byte `or` (the flag bits are
-// word bits in the header, so a byte bitfield would be needed; r122 below: the constant 8 is held in EBX for the
-// second pending test), the second pending test reads AL where retail shifts DL by 3, and the count's NONE compare
-// uses an immediate where retail holds -1 in EDX.
-// MiniMax H (11-20): kept the second pending test as plain `!local_1->flag3`: 72 -> 48.
-// Earlier at 72 (was 81): both gain pins trade scratch registers (retail gives the gain byte its register ahead of the
-// word bits in the header, so a byte bitfield would be needed), the second pending test reads AL where retail shifts
-// DL by 3, and the count's NONE compare uses an immediate where retail holds -1 in EDX.
-// MiniMax C (11-20): no new form, no lower score (72): the two gain pins still trade scratch registers (retail gives the gain byte its register ahead of the bits' copy), the field_c store still sits one slot late and the controller compares still use an immediate where retail holds NONE in edx; the body stands as found.
-// Earlier at 72 (was 81; a second score line, merged in m3 lane 12 r165): both gain pins trade scratch registers (retail gives the gain byte its register ahead of the
-// bits' copy, ours the copy first, which also leaves the tail's scratch registers one step off), the field_c store
-// sits one slot late, and the controller compares use an immediate (retail holds NONE in EDX for both compares and
-// for the count's default).
-// MiniMax H (11-19, round 95): no new form, no lower score (81): an annealing permuter over this function's forms made no
-// gain either (39 tries, its best was the baseline), and what is left is the same: both gain pins trade scratch registers,
-// the controller compares use an immediate where retail has one in the second block only, and the second flag3 test shares
-// a word load with the flag6 store.
-// Earlier at 81 (was 81): both gain pins trade scratch registers, the controller compares use an immediate,
-// [r153: see the m3 lane 12 r153 entry at the end of this note]
-// and the second flag3 test shares a word load with the flag6 store (lead in M3 lane 2 r104 below: 64, not kept).
-// The second pending test through a one-use low-byte view scores 50. That alias was reverted.
-// MiniMax I (11-19): no new form, no lower score (81): both gain pins still trade scratch registers, the controller compares still use an immediate and the second flag3 test still shares a word load with the flag6 store; the one-use low-byte view that reaches 50 was reverted, so the body is unchanged.
-// Earlier at 81 (was 122): both gain pins trade scratch registers, the controller compares use an immediate,
-// and the second flag3 test shares a word load with the flag6 store. The countdown now uses byte operations.
-// Earlier at 122: the second flag3 test shares its flag-word load with the flag6 store where retail reads a byte for the test
-// and sets the bit in memory, both pin sums trade EAX/EDX with the field_c store one slot late, and the synchronisation byte is
-// widened (see r136 at the end of this note).
-// Earlier at 130 (was 158; 167 on r727, 222 before MiniMax H): the head through both pins now agrees but for scratch registers (the
-// permutation-gain byte and the gain bits trade EAX/EDX, the field_c store sits one slot late); the synchronisation byte is
-// widened (`xor edx, edx` ... `and edx, 0x7f`, retail byte ops), and the tail's flag tests, next-chunk test and stream store differ
-// (see r114 below). Earlier: the pitch result and the argument held swapped stack homes and the pitch bounds pair address was
-// formed differently (both fixed in r114). See the b6U walk below.
-// MiniMax D (11-17): no new form, no lower score (158, was 158); the pitch bounds pair address
-// (retail's lea +8), the pitch and argument hold swap and the two clamp joins remain. The single-exit
-// decibels_pin (168) and a long pin copy (171) regress; the permuter (30 tries, annealed) found no
-// better form.
-// Earlier at 158 (fast build; was 167 on r727, 222 before MiniMax H): the pitch result and the argument hold swapped stack homes, the pitch bounds
-// pair address is formed differently, and the two clamp joins in the tail differ. See the b6U walk below.
-// MiniMax D (11-01): no new form, no lower score; the frame keeps one 4-byte slot more than
-// retail's and the gain argument's homes and the joined clamp stores still differ.
-// Earlier at 222 (was 215): Frame 0x49c versus 0x494; initial gain argument homes and joined integer clamp stores remain.
-// Frame 0x49c versus 0x494; initial gain argument homes and joined integer clamp stores remain.
-// Aggregate packet 314; later packet lifetime 288; role names 241; real gain field 294; full memset 321.
-// Existing shared bit clamp 234; unsigned gain carrier 241; shared branch gain workspace 241;
-// long next-chunk candidate 254; completed-chunk early exit 241.
-// Shared clamp common result 255; forced gain-add inline 234; gain before packet 234; long controller count 235; named
-// flag masks 234.
-// Both branch gain names 234; raw gain before pitch 268 (frame 0x494); playback-bound rereads 234;
-// pitch-range rereads 258; existing-stream branch first 235; recovered-frame form with shared scale 237.
-// Definition after packet initialization 237; branch gain writeback 234; current-chunk candidate 234;
-// sequential gain workspace 234; direct processed-gain initialization 234 (fast); all restored.
-// Pitch lower snapshot 273; native flag3 view 236; pitch workspace subtraction 234; zero-default controller gain 267; readonly parameter/range views 234 (fast); all restored.
-// Shared sum accumulator 234; commuted sum 233; returned bit home 234; native sum
-// inputs 234; native inputs plus bit home 234; early raw gain with accumulator,
-// commuted sum or native inputs 268 each (frame 0x494, worse count).
-// Native nested packet with original/part/whole/aggregate clears 234/304/316/309;
-// reverse part clears/entry declaration/late packet/entry with part clears 304/234/283/304.
-// Original packet view and clear boundaries restored.
-// Round 160: Native permutation gain/count, controller gain array, promotion coefficient and all three
-// together 234 each; native clear-member addresses 234; chained packet flags 293; upper-first shared pin
-// 234; pin input home name 234. Original fields, clear ranges and helpers restored; protected chunk
-// interface unchanged.
-// Round 356: Native playback-parameter value 311; named pitch span and complete promotion
-// adjustment 234/234; parameter/span 311; parameter/adjustment 311; span/adjustment 234;
-// all three 311; with native pitch-range value 337. Original input pointers and expression parts restored.
-// Round 254: live voice-table fields, alone/with scale/raw-gain-first/both 293/249/277/302;
-// the same four with live pitch-parameter fields 293/249/293/244. All regress;
-// original voice/parameter receivers, scale observations, gain schedule and body restored.
-// Round 195: Processed-gain producer ordinary/noinline/combined declarations 234 each;
-// forceinline 373. With raw gain before pitch 268/268/268/374; the 268 forms use frame
-// 0x494. Both declaring files and original body restored; gain homes and clamp joins remain.
-// Lane 10 r13: the extra frame words are decibels_add's copies of the gain and location fields
-// (retail reads both in place and copies only the gain argument). With the file's decibels_sum:
-// outer and inner 279 (frame 0x494; a field bound through the dword type still gets a copy);
-// inner only 279; outer only 234 (identical); both with the location field cast to long 315;
-// outer (cast) with decibels_add inside 272; both, with the gain argument a dword (so only it is
-// copied, retail's loads and copies) 279: frame 0x494, but retail adds location + inner with the
-// location loaded first and shares one scale load between the pitch and the 0x1251e0 argument,
-// so ours is one instruction short and every later line shifts; that with a scale local shared by
-// the pitch and the call 258 (retail's shared scale load; the location add and the pitch/argument
-// temporaries' slots remain); with decibels_add outside 260. All restored.
-// Round 219: readonly conditional next chunk 239; complete countdown arms 215 (plain, kept); both
-// 227; word countdown 229; conditional/word 234; complete arms/word 224; all 217, with role names
-// 217. Sub-eight gains 227/229 restored; all other forms restored.
-// Round 154 (fast): one long gain seeded from arg_1, updated in place (`*(real *)&gain = location
-// + (playback gain + gain)`, then `gain = function_1251e0(...)`) with one shared scale local 241
-// (frame 0x494, opening exact up to the pitch bounds); plus 0x126000's pitch_bounds pointer with
-// gain/pitch names 238 (first difference +0xba, aligned listing 108 against 147); gain declared
-// first 256; real gain 295; outer operands swapped, decibels_sum on the variable, in-place
-// permutation sums 238 each (identical code). Retail loads the location gain into its own register
-// before the inner sum (one instruction more); every form folds it into addss, and that one-line
-// shift dominates the positional score. Next: find that load, then the single-exit pin.
-// Round 168: Native processed real gain with original/early declaration and signed/unsigned raw bits 215 each; all four with shared scale 287. Original body restored; gain homes and clamp joins remain.
-// Round 247: sequential inner/outer/both reference-input gain sums 269/215/269; both with shared
-// scale 242, before pitch 276, before pitch with scale 256, role names 269 and entry declaration
-// with scale 242. Reference-input sequences recover frame 0x494 but regress; original body restored.
-// Round 224: Live definition/permutation/playback, definition-permutation/definition-playback/
-// permutation-playback/all/all-pitch-parameters 307/364/681/385/709/864/878/878. Definition-only
-// recovers frame 0x494 but regresses; original receivers, gain homes and complete countdown arms restored.
-// Round 270: actual signed-long location-gain field alone/outer reference sum/both
-// reference sums 215/256/306; outer/both with shared scale 257/295; both with scale
-// and native pitch bounds 295; both with early gain/early gain and scale 306/295.
-// Outer sum recovers frame 0x494 but regresses; original body and shared field restored.
-// Round 161: real gain sum (location + (playback gain + argument)) with one scale local 295 (frame 0x494;
-// the argument is added in place where retail copies it, the location folded where retail loads it
-// first); without the scale local 306; scale local with the original sums, pitch only/both 215/286;
-// real outer sum over decibels_add's inner 255. All restored.
-// Round 164: inner decibels_sum with `(dword)arg_1` inside the outer decibels_add 255 (frame 0x494,
-// exact to +0x7e; the location field is still copied, retail loads it into XMM1 first); outer
-// decibels_sum over the by-value inner 214; operands swapped by value 286; first form plus a shared
-// scale local 255 (0x49c); both reference sums inner-first 255.
-// Round 235: native real incoming gain with direct/inner-part/location-value/both forms
-// 306/306/306/306; each with shared scale 295. Frame 0x494 recovered, gain and clamp
-// loads still differ; original signature, caller argument and executable body restored.
-// Round 253: Unsigned incoming gain bits with original/reference inner and outer sums and shared scale;
-// scores 215/255/215/255/286/255/286/255.
-// Original executable source restored; no qualifying gain.
-// Round 34 (m3 lane 2, fast; the baseline is now 222): retail also passes each permutation-gain sum to the pin
-// through memory (real -> long -> parameter copy -> real) and stores the pinned value once at the join from EAX,
-// where ours stores in each arm. Outer decibels_sum over the by-value inner 222 (same code); location seeded as
-// a real and `+=` the inner real sum 306 (1030 bytes); location seeded as a long and `+=` a named by-value inner
-// 222 (same); the real sum written out 306; each pin argument as decibels_add(local_6, converted gain bits) 241
-// (1073), operands the other way 291 (1116); this file's decibels_pin single-exit (as src/unknown_2197f0.cpp's)
-// 237 (1036; 0x12a810 still matches), with the decibels_add pin arguments 231 (1052).
-// J224: Native byte views for pending/completed/both/submitted/pending-submitted/
-// completed-submitted/all state units 238/231/242/234/245/239/254; all with native short
-// pitch bounds 254. Completed-byte/all-byte units with reference inner gain and native
-// bounds 278/293; with both reference sums 278/293 (frame 0x494, first +0x44).
-// Original record declaration, body, gain helpers and every call restored; the two
-// extra argument homes and clamp joins remain. One incomplete-image comparison excluded.
-// Round 73 (fast; positional score (length) / LCS-aligned count, base aligned 147): the controller count
-// defaulted to 0xff and overwritten (retail's single store at the join) 234 (1045) / 144, a NONE char
-// default 275 (1040) / 162; that join with this file's decibels_pin single-exit 251 (1027) / 154; join,
-// single-exit pin and `decibels_pin(decibels_add(local_6, converted permutation gain bits))` at both pin
-// sites 228 (1043) / 142, the decibels_add operands the other way 258 (1086) / 148; pin and arguments
-// without the join 231 (1052) / 145; round 154's opening (shared scale local, pitch-bounds pointer, gain
-// seeded from arg_1 and updated in place) 245 (1052; exact to +0xba) / 110, with join, pin and arguments
-// 255 (1041) / 105 (42 aligned lines closer: the lead); that opening without the scale local 269 / 118,
-// with join, pin and arguments 281 / 115; gain/pitch names on both 245 / 255 (the two slots stay put).
-// Left in the lead: the unfolded location add at +0xba (as 0x1251e0 and 0x126c30) and retail's memory
-// round trip between each pin argument's sum and the pin parameter.
-// N314: Packet field owns both unpinned gain producers before the existing clamp; original/inner reference/
-// shared scale/both 222/269/277/249, with shared branch gain workspace 222/269/277/249. Inner reference
-// alone recovers frame 0x494 and first +0x44 but regresses; the packet stores fold away. Original body,
-// gain homes, scale observations, helpers, countdown arms and protected call inputs restored.
-// Round 308: actual playback gain-bit member with original/inner/outer/both in-place sums
-// Round 308: 222/269/222/269; with native signed location-bit member 222/269/263/306.
-// Round 308: Original physical types, both headers, sum helpers and body restored; gain homes and clamp joins remain.
-// N329: Existing file-local gain sum with first-reference/second-value inputs at
-// inner/outer/both/both-plus-scale: 262/221/262/248; first-value/second-reference 263/222/263/249.
-// NOT kept: one-point gain below threshold; shared users regress. All signatures and body restored.
-// F338: Incoming gain parameter owns the raw sum until the processing call, nested/sequential
-// additions crossed with shared scale and named pitch span: 224/224/276/276/224/224/276/276.
-// All restored; aligned frame 0x49c/0x494, initial gain homes and integer clamp joins remain.
-// M337: Existing whole decibel values through raw/processed/both submission gain
-// stages, seven subsets and complete entry lifetimes: [222, 222, 222, 222, 222, 222, 222, 222].
-// NOT kept: unmatched scalar-record/copy forms; all restored, gain homes and clamp joins remain.
-// m3 lane 16 r83 (fast): retail's three sums all read like one add helper taking a real first operand and a
-// long-bits second (only the second is copied): playback gain + copied argument, location + that sum, the
-// converted permutation byte + copied local_6. Such a helper (real a, long b) for both opening sums 269
-// (frame 0x494, inner sum exact; the location add still folds), its parameters swapped 269 (same code), at
-// the two pin sums too 247 (1060 bytes; pin operands as retail, but our real -> long -> pin copy collapses),
-// with this file's pin single-exit 261 (0x12a810 still matches), default-first 275 (loses 0x12a810, 25);
-// on 0x1251e0's tail the same helper 23 (was 15). Chunk index read into a local before the next-chunk test
-// 222 (the load moves above the permutation test as retail, zero-extended into ECX); the stream bit through
-// a stream pointer 221 (retail splits that store into load/or/store). All restored.
-// N367: Complete initial-pitch/packet-pitch/parallel branch-gain adjacent producers, seven subsets
-// 222/254/254/222/222/254/254; all with sequential promotion adjustment 254. NOT kept: ties or regressions;
-// original complete arithmetic, packet stores and helpers restored. Frame 0x49c/0x494, gain-input homes and
-// pin joins remain.
-// B440: Existing gain operators at raw nested/argument/inner/update producers
-// 262/262/262/269; parallel branches only 316, with raw nested/inner/update 332/332/321.
-// MiniMax H (11-06) reached 167 from 222. The caller's gain and the location's unknown08 are added
-// to the playback's gain through the decibels type (s_decibels' operator+, as 0x21e330's reverb sums do),
-// and the scale is read once into a real local. The frame is retail's 0x494 and the scale stays in xmm2.
-// Not kept: reading the pitch bounds as a pair through &pitch_lower (local_18[0]/[1]) gave 164, three
-// points, under the bar. Still differs: the pitch result and the argument hold swapped stack homes
-// ([0xc] against [0x10]) and the two clamp joins in the tail differ.
-// Raw/complete operators with native reused scale 167/252; adjacent pitch bounds too
-// 164/249. Four pitch/gain/raw-result role-name forms on that graph each 164. Native
-// 0x494 frame and early location load recover, but pitch/gain homes and pin joins differ.
-// NOT kept: one-use value record and bit copy, combined ownership forms without equality.
-// Original complete body, primitive helpers, observations, clears and interfaces restored.
-// N379: Incoming parameter owns raw and processed gain through both submissions; nested, sequential,
-// native-real and mixed sums 223/223/312/269; with coherent twice-used scale 273/273/299/246.
-// NOT kept: all regress; original parameter lifetime, gain homes, packet, helpers and body restored.
-// N381: Existing incoming gain-value contract with scalar/member/operator/parameter-owned raw sums,
-// without/with coherent scale: 222/306/275/275/277/295/287/287. NOT kept: no byte match;
-// original incoming type, caller, gain homes, helpers and entire body restored. Frame and pin joins remain.
-// N383: Both parallel branch gains through the existing compound operation, scalar/nested/compound/
-// staged raw producers 241/245/247/245; coherent twice-used scale 302/188/242/188.
-// NOT kept: unmatched record/copy operations; 188 grows to 1075/1057 bytes. Original body restored.
-// N385: Existing pin argument-owned/early-lower mutation, unsigned value argument/completed result,
-// signed readonly-reference early/completed and unsigned readonly-reference early/completed:
-// 237/231/237/237/222/237/237/237. NOT kept: no byte match; original pin and full body restored.
-// Frame 0x49c/0x494, initial gain homes and integer pin joins remain.
-// P351: Pin lower-only/both bound comparison truths in bool/byte/short/long:
-// 222/222/222/222/222/222/222/222. NOT kept: no byte match; frame 0x49c/0x494, gain-input homes and pin joins remain.
-// Original complete body and existing helpers restored.
-// F399: Existing native gain-class pin input with integer/class returns, early/common
-// results and direct/overloaded comparisons: 222/227/247/216/251/241/247/216.
-// NOT kept: six-point lead below eight, unmatched record contracts and regressed shared
-// clamp user; original pin, all three calls and whole body restored. Frame and pin joins remain.
-// F401: Existing reference sum at both parallel permutation-gain producers, mutable/readonly
-// converted parts crossed with inner reference sum and coherent scale: 222/222/269/269/277/277/249/249. NOT kept:
-// ties or regressions; original arithmetic/body restored. Frame/gain homes and pin joins remain.
-// N389: Complete state-word bit6 extraction, paired bit3 extractions and paired bit3
-// updates, seven subsets, then the complete bit6 update: 222/222/222/222/222/222/222/222.
-// NOT kept: no frame/gain-home improvement; original state accesses and full body restored.
-// N391: Paired mutable/immutable short/long/real/double pitch endpoints:
-// 263/263/253/253/222/222/277/277. NOT kept: no equality; extra argument
-// homes and pin joins remain. Original endpoint expression and full body restored.
-// N397: Complete native pitch, processed-gain and both submission-gain home identities 222/222/222/222/222/222/222/222.
-// NOT kept: no byte equality or eligible native-shape gain; original complete body restored.
-// MiniMax B (11-18, round 2): no new form, no lower score (122): the first difference is still the swap between EAX
-// and EDX in both pin sums - retail loads the permutation-gain byte into EDX and the gain bits into EAX (the second
-// sum has the byte in EAX and the gain in ECX), and this build has each pair the other way round; the byte's
-// sign-extension, the bits' store to [esp+0xc] and the sum's operand order are retail's, so the swap is the
-// allocator's choice and the body stands.
-// MiniMax B (11-18): no new form, no lower score (122): the first difference is still the swap between EAX and EDX in
-// both pin sums (retail keeps the permutation-gain byte in EDX and the gain bits in EAX, this build the other way
-// round), and the later differences follow from that swap; the byte's sign-extension, the bits' store to [esp+0xc]
-// and the sum's operand order are retail's, so the swap is the allocator's choice and no spelling of the two
-// operands moved it this round.
-// b6U (11-06) statement-by-statement walk against retail (0x128ca0-0x1290be), fast build: no behaviour difference found.
-// Checked: the two memsets and the two stores (0x128cfc-0x128d18, local_3 clear is 4 + 0x2c + 4 + 0x444 bytes);
-// pitch (0x128d1a-0x128d58, upper - lower scaled, plus playback pitch, plus lower); gain sum (0x128d58-0x128d83,
-// location + (playback gain + argument)); 0x1251e0 and 0x12a1b0 arguments (0x128d89-0x128dab); permutation and
-// pitch-bound lookups (0x128dbd-0x128e13); promotion term (0x128e23-0x128e9b: 0x12a9d0 result in st0, spilled and
-// reloaded); bit 9 test (0x128ea3-0x128ead); both pins (-64 / 0.0 from 0x44a0b4 / 0x45dbd8; 0x128ebb-0x128efc and
-// 0x128f86-0x128fcb); 0x21f8a0 / 0x21f720 / 0x129f20 argument registers; synch count update (0x128f4c-0x128f6e);
-// bit 6, bit 3 and next_permutation tests (0x128fec-0x129031); 0x1286b0 arguments (0x12905a-0x129077, the voice's
-// sound_index read unmasked); the stream bit (0x129093-0x1290b5). 0x21fa80 (edi = &local_3) left as it was.
-// Change: the next-chunk test is one condition (retail 0x12903e-0x129058: chunk word, chunk count - 1 compare, then
-// chunk + 1 against 0xffff in one chain) instead of a NONE default overridden under a test; same behaviour, 167 -> 158.
-// Tried: the in-body inline_depth(0) pair removed 270 (promotion lookup then inlines); a named local for chunk + 1 166.
-// Not kept (score-only, no behaviour change): reading the pitch bounds through &pitch_lower 164 (retail 0x128d2e forms
-// that pair pointer with lea +8); flag6 stored as a byte (retail 0x12908f is `or byte [esi+4], 0x40`, ours stores the word; not tried, a narrowing cast).
-// M3 lane 10 r114 (fast with the file's 76 functions; plain check: all 68 matched still match, the other seven unchanged):
-// kept, 158 -> 130: decibels_pin as a single exit, the form of unknown_2197f0.cpp's copy (the result joined in EAX before one
-// field_c store, as retail; 0x12a810 still matches; reading the bits through an `s_decibels` built from them in the pin gives
-// the same code); each permutation-gain sum as `s_decibels((real)gain) + s_decibels((dword)local_6)` (retail's addss memory
-// operand is the gain bits copied into operator+'s by-value operand); the synchronisation value as a long holding NONE
-// (retail stores DL from the EDX that holds NONE for the compares); the pitch bounds through `short const *pitch_bounds =
-// &local_4->pitch_lower` with a named `lower`, matched 0x126000's form (the head and both stack homes then agree);
-// the permutation's gain (+4) and chunk count (+0xe) named in its type (same code). Steps: the single exit alone 168
-// (1041 B); with s_decibels sums local_6 first 235 (1119 B), gain first 158 (1076 B); NONE in a long 133; the pitch pair 130.
-// Tried on the way: a char synchronisation value 204, on the pitch-pair base 201 (retail's byte ops and DL from NONE, but
-// the scratch registers upstream rotate); the field stored in each arm 218; a byte value with `(byte)NONE` 158 (folded to
-// 0xff); `short next_chunk_index` before the test 141; `flags |= 0x40` for flag6 133 (same code: the word read by the second
-// flag3 test is reused for a word RMW); the gain bits as `*(s_decibels *)&local_6` 130 (same code). Diagnostics, not kept:
-// the second flag3 test as `!local_1->flag3` or `!(flags & 8)` 117 (1052 B, `test al, 8`, further from retail: difflib-aligned
-// 64 against 54 differing instructions); `(short)(chunk_index + 1) != NONE` 126 (a width-only cast, aligned 69); the stream
-// store ahead of the flag6 store 117 (stores out of retail's order): it shows retail's second flag3 test reads a byte and the
-// flag6 store is a byte RMW because nothing reuses the flags word there, so retail's test must not share the word load.
-// M3 lane 12 r136 (fast with 0x1293f0; the plain check agrees on the kept form): kept, 130 -> 122: the next-chunk test through the
-// existing 0x219290 (`short next_chunk = (short)function_219290(...)`; retail has that function's body in line: the chunk word
-// loaded ahead of the null test, `movsx eax, ax`, `inc eax`, `cmp ax, 0xffff`, and the sum pushed) in place of its body written
-// out here. Tried: the stream bit through the existing 0x12a420 (retail's else block is that function in line) 131 alone, 123 with
-// the kept form (its copy comes out as one `or byte ptr [eax + 3], 8`, two instructions short; the same code with 0x12a420 in a
-// file of its own, or written as a bit-field store on the stream type, which still matches 0x12a420); the stream bit through a
-// named stream pointer 131 (that block is then retail's load / lea +0xc / or / store); the sibling 0x21c400's if/else short next
-// chunk 126, with a short chunk local 126; each pin sum as a named sum then `+=` 162 (both arms, 1048 B), first arm only 125,
-// second arm only 112 (1056 B: the pin's copy of its argument is gone, so that count is a length coincidence, aligned 54 -> 59);
-// a char synchronisation value 201. On the kept form with the 0x12a420 call: the else arm first 125, an early return after the
-// chunk start 123, a long next chunk 123, a named real or decibel value for the permutation gain 123 (same code), the pin result
-// in a named long 123, the sum passed without a local 123, the voice read from the table at the first channel call 121 (a mix),
-// the second flag3 test as an early return or the whole tail unnested 123 (same code), the else block in an inline helper 123
-// (same code); 0x12a420 called ahead of the flag6 store 122 (1054 B, aligned 54: the two stores out of retail's order).
-// Still differs: (1) the shared flag-word load (`mov ax, word ptr`, `or eax, 0x40`, word store); every difference from the second
-// flag3 test to the end follows from it (diagnostic, not a valid form: without that test the code from there to the end is
-// retail's, 0x12a420's copy included, aligned 34). (2) Both pin sums: the permutation-gain byte and the gain bits trade EAX/EDX,
-// and the field_c store sits behind the next statement's loads, which leaves the tail's scratch registers one step off.
-// (3) The synchronisation byte is widened.
-// Round 622: separate raw and processed bits 122; direct processed result 122; shared decibel call result 122;
-// decibel value at submission 122; call-result decibels and named permutation gains 122; call-result decibels and
-// real sums 195; submission decibels and named permutation gains 122; submission decibels and real sums 188.
-// Six forms tie at 122. The direct real sums remove the pin-argument homes and shorten the body to 1027 or
-// 1035 bytes. The pin registers, byte-versus-word flag access and widened synchronisation count remain.
-// The sum and clamp shared by both submissions, taking permutation byte, permutation record,
-// converted permutation gain, or permutation byte with decoded gain, each returning the bits
-// or writing the packet: 122/122/122/122/122/122/122/122. Pin registers and store order unchanged.
-// M3 lane 15 r98 (fast with 0x1293f0, 0x12a810, 0x1251e0, 0x125e60, 0x12a420, 0x12a9d0, all MATCH; control 122, LCS-aligned
-// 49): the synchronisation value as a char 189 (1054 B, aligned 78: the byte ops at the store are retail's, but the scratch
-// registers from the voice lookup on rotate); as a char defaulted to NONE and overridden 189 (same code); the first flag3
-// test with its two other conditions nested inside it 122 (same code); the second flag3 test as `(flags >> 3) & 1` 122 (same
-// code: the word load is still shared with the flag6 store); that plus the stream bit through the existing 0x12a420 123.
-// Synchronization count from postdecrement as char, byte or long 189/147/122.
-// Default char plus postdecrement 189, branch-local publication 208, default
-// char plus prefix decrement 189, single-read subtract as char or long 188/129.
-// NOT kept: no gain in the existing pin layout and byte update.
-// Countdown variants using the packed byte: long 122, char 189, byte 147, sentinel-first long 122,
-// char default 189, bitfield read with a packed write 129, masked byte update 147, per-arm store 187.
-// Default before the effect gate: char 189, packed byte 81, existing bitfields with byte count 81.
-// Low-byte view: completion mask or bitfield 65/65; pending shift or bitfield 50/50; paired pending
-// and completion 94/94. Byte pending test with byte set 53 and with both set and clear 53.
-// NOT kept: pairing the narrow accesses or changing the pending writes shortens past retail.
-// Publication effect index 81; inactive publication arm first 212; countdown uses decoded count 91;
-// effect index and countdown reuse 91.
-// M3 lane 2 r104 (fast with 0x1293f0 and the callees, all matched; plain confirmed; aligned exact/stack-masked/
-// register-masked 68/68/23 at 81). Lead, NOT kept (a width cast is kept only with a match; the body is main's):
-// 81 -> 64 (58/58/21): flag6 set through the flags' low byte, `*(byte
-// *)&local_1->flags |= 0x40`, the form the matched caller 0x1293f0 uses for the fading bit of the same field (retail
-// 0x12908f is `or byte ptr [esi + 4], 0x40`): 65, the second flag3 test then loads a byte as retail's and no longer
-// shares the word; and the stream bit through the existing 0x12a420 in place of its body written out here 64 (that
-// call alone on main 83: two points up, so not kept either). Tried:
-// the count as `long count = NONE` before the effect gate 122 (retail's `or edx, -1` shared by both NONE compares, but
-// the count load is widened: `xor edx, edx; mov dl, cl; and edx, 0x7f`), on the kept form 122; `char count = NONE` on
-// the kept form 203 (1054 B: the upstream registers rotate); `byte count = (byte)NONE` 64 (same code); both on main's
-// flag6 store: long 122, long with the byte store 121; on the kept form, flag6 as `local_1->flags |= 0x40` 83 (1060 B,
-// the word load is shared again), `long count = NONE` with a byte-cast load 122. Left: the pins' EAX/EDX, the field_c store's slot, the
-// controller compares' immediates (retail EDX = NONE), the inner chunk push order, the chunk-set call's argument
-// loads, and the flag6 / stream stores' forms swapped (ours load/or/store then memory or, retail the reverse).
-// Current permutation through test and gain 81, with update arm first 144. Shared packet properties,
-// effects, both, or properties from spatialization onward 81/81/81/81. Common pin after selecting
-// permutation or signed adjustment 244/241. NOT kept: address lifetimes leave both pin register
-// pairs unchanged. Sharing the pin removes retail's two separate calculations and shortens the body.
-// Signed permutation gain parts 81, named gain operands 81, separate pinned result 81,
-// unclamped bits held through the pin 81, post-pin channel indices 81, nullable controller 130,
-// update-before-start dispatch 144, pinned decibel round-trip 81. NOT kept: the tied pin
-// forms retain the register exchange and the controller and dispatch forms regress.
-// M3 lane 12 r153 (fast with 0x1293f0 and the callees, all matched; aligned exact / register-masked 67 / 21 at 81):
-// lane 2 r104's lead re-measured 64 (57 / 18): flag6 set through the low byte as 0x1293f0 sets the fading bit, and the
-// stream bit through the existing 0x12a420 (main's line is that function's body written out; the call alone is 83).
-// Reading of the first difference: in both pins the two scratch temporaries (the permutation-gain byte and the copy of
-// the gain bits into operator+'s by-value operand) take the next registers in the opposite order from retail (pin one:
-// retail byte EDX, copy EAX after the bit-9 test's ECX; ours byte EAX, copy EDX; pin two: retail byte EAX, copy ECX;
-// ours byte EDX, copy ECX), as if this build allocates the operand copy first. On the lead, each the same code (64):
-// the copy named first and the sum written `local = s_decibels((real)gain) + local;`; one `s_decibels gain =
-// s_decibels((dword)local_6);` ahead of the bit-9 test used by both pins; the byte converted through `(real)(long)`;
-// the operand passed as `*(s_decibels *)&local_6`; the stream bit through a named channel-state pointer.
-// M3 lane 8 r196 (fast with 0x1293f0/0x12a810/0x1251e0/0x125e60/0x12a420/0x12a9d0, all matched; control 81): lane 2
-// r104's lead rebuilt 64 (diagnostic). The pin sums with the bits as the left operand, both 210 (1102 B), the first only
-// 182 (1079 B); the permutation gain through an inline accessor taking the permutation (both pins) 81, the started bit
-// (`flags >> 9`) through an inline accessor 81, the bits named as a decibel value before the first sum 81 (all three the
-// same code: the gain byte keeps EAX and the bits EDX). Body unchanged.
-// Clamp selects bits through conditionals 114; separate lower/upper or upper/lower selections 160/162;
-// existing real clamp 169; two bound assignments 150; decibel result with typed bounds 192;
-// in-place bit or decibel clamp 177/163. NOT kept: all raise the count, and all but the
-// conditional selection also raise the matched fade user. Both pin register exchanges remain.
-// M3 lane 7 r195 (fast with 0x1293f0/0x12a810/0x1251e0/0x125e60/0x12a420/0x12a9d0, all matched; plain confirmed): kept,
-// 81 -> 72: flag6 set through the file's inline flags_set_bit (retail's second pending test reads a byte and its flag6
-// store is a byte `or`, so the store does not share the test's word load; a setter taking the flags' address gives
-// that, 73), the same setter at the two byte-view stores of matched 0x128020 and 0x1293f0 (both still match), and the
-// stream bit through the existing 0x12a420 (72). The setter at the bit-9 store, the pending clear and the pending
-// set 72 (same code, not applied). Tried on the kept form: `char count = NONE` 208 (1049 B: retail's `or edx, -1`
-// block, but the scratch registers rotate from the pitch-range lookup on; on main's form a cast on the bit-field
-// read, signed char, post-decrement or declared inside the gate 189 each, declared at the top 246), `long count =
-// NONE` 122; the first pin sum with the bits as the left operand 174 (1074 B), the second 138 (1077 B); one to three
-// redundant paren pairs in the float products 72 (same code); the first controller block as if/else, or both lookups
-// through one inline accessor, 72 (same code); the pin sums' right operand as an aggregate copy of the bits, the bits
-// in a decibel local, the left operand named as a decibel value, a real or a long 72 (same code each); a decibel local
-// then `+=` 201 (1022 B). A 1500 s permuter run (147 tries): best 50, only with a volatile byte store of the packet's
-// word (not allowed). Leads, NOT kept (a spelling picked among parallel tests): the second pending test as plain
-// `!local_1->flag3` 48 (1059 B; the tail's scratch registers are then retail's, but the test is `mov ebx, 8; test bl,
-// al` and both later `or ..., 8` take BL); the flag6 test as plain `!local_1->flag6` 100 (1053 B, aligned 22: the
-// test is `test al, 0x40`, two instructions short, and everything after it is retail's); the first pending test
-// plain 74, flag6 + first 99, flag6 + second 104, first + second 92, all three 109. Reading: from the flag6 test on
-// retail's scratch registers are one step further round (its flag6 copy takes DL where ours takes CL), and in both pin
-// sums retail gives the gain byte its register before the bits' copy (EDX then EAX; EAX in place then ECX), ours the
-// copy first; a form that evaluates the gain byte first should bring the pins, the field_c store and the tail together.
-// One or two named copy locals of the parameters (the symbol-count lever that moved 0xb93b0's XMM triple) 72 (same code).
-// Both pin objects assigned 72, direct-initialized 72, decoded real member accumulated 181,
-// signed gain initialized then summed into its member 201, pin argument from the value member 72.
-// Named started test 72, scoped pitch/gain setup 72, scoped permutation lookup 72. The tied forms
-// keep both scratch register exchanges. Real-member arithmetic shortens the pin input copies.
-// Attenuated gain name, opening gain/pitch names, submission gain names, shared unpinned
-// level, read-only voice record, playback record reference, selected permutation reference,
-// and shared pinned level all 72. The two pin register pairs and packet store order stay put.
-// Synchronization count as short/word/dword with the separate decrement or postdecrement
-// 116/120/122 either way. The inactive-controller branch assigns a short/dword default 116/122.
-// NOT kept: word reaches the retail length but keeps separate NONE comparisons, and dword widens the count extraction.
-// M3 lane 15 r122 (fast with 0x1293f0, 0x12a810, 0x12a420, 0x125e60, all MATCH; control 48: on it the constant 8 sits in
-// EBX for the second pending test, `test bl, al`, the flag3 set `or word ..., bx` and the stream bit `or cl, bl`): the
-// second pending test as `!TEST_FIELD_BIT(...)` 72 (1054 B: that test, the flag3 set and the stream bit's load / or /
-// store are then retail's shape, and from the flag6 test on only the scratch rotation differs, one step behind
-// retail's), as `!(bool)((flags >> 3) & 1)` 72 (same code), as `!((flags >> 3) & 1)` or `!(flags & 8)` 48 (same code
-// as now). On the 72 form: `char count = NONE` 208 and `signed char` 208 (the count block is then retail's exactly,
-// `or edx, -1` shared by both NONE compares and the count's DL, but the pitch-range lookup's EAX/ECX and every later
-// block rotate), `long count = NONE` 122; the char count declared at the top of the not-started block 230, after the
-// field_c store 235, after the first channel call 202, after the impulse call 203, at the function's top 239.
-// M3 lane 14 r133 (fast with 0x1293f0/0x12a810/0x1251e0/0x125e60/0x12a420/0x12a9d0, all matched; control 48): the second
-// pending test as `!TEST_FIELD_BIT(local_1->flag3)` 72 (1054 B: from there on the test and both `or byte ..., 8` are
-// retail's, the scratch registers one step off and 0x12a420's copy an in-place `or`), as `!(bool)((flags >> 3) & 1)` 72,
-// as `!(bool)(flags & 8)` 72 (same code each); the flag3 set through flags_set_bit 48 (same code), with the
-// TEST_FIELD_BIT test 72; on the 48 form `long count = NONE` 123, `char count = NONE` 203; `long count = NONE` with the
-// TEST_FIELD_BIT test 122. Both pins still store field_c after the channel-index load where retail stores it first.
-// M3 lane 12 r165 (fast screen with 0x1293f0, matched throughout; control 48; body unchanged). Reading: retail's scratch
-// registers in both pins are a plain EAX, ECX, EDX rotation in the order the instructions stand, with the gain byte's
-// load taking its register ahead of the bits' copy (pin one EDX then EAX after the bit-9 test's ECX; pin two the byte
-// in place in EAX, then ECX, and the tail's lea EDX, voice EAX, channel ECX follow from that); ours gives the copy its
-// register first in both and then hoists the byte's load above it. Forms that give the same code (48): a file-local
-// add taking the gain (real or long) first and the decibel value second, `return decibels += gain`; the copy made
-// inside such an add from a const reference (`s_decibels result = b; return result += a;`); the gain byte passed as a
-// char parameter, first or last, with the operator sum inside; the bits copied by a 4-byte memcpy inside an inline
-// maker of the right operand. Forms where the pin's parameter copy folds away (177 at 1043 B, the copy still first):
-// an add returning a fresh long from (bits, real), from (real, bits), in place on the bits, or as a decibel value from
-// `a.value + b.value` either way round; the sum as a real expression with the bits read through a by-value accessor,
-// either operand order; the existing decibels_add(bits, bits of the gain) 177. Only a gain that goes through memory as
-// type-punned bits ahead of the copy is loaded first: decibels_add(bits of the gain, bits) 201 (1086 B: pin registers
-// as retail's in both pins, the in-place EAX included, but the gain is stored and reloaded twice), a reversed-operand
-// copy of that add 201, the gain as a by-value decibel first parameter 219 (1102 B). 1 to 8 initialised unused locals
-// at the top (diagnostic) 48 each, and on the char count form 203 each (same code: no symbol-count effect here).
-// The count: `char count = NONE` re-measured 203 (1054 B): its block is retail's (`or edx, -1`, both compares against
-// EDX, byte extraction), but the first controller block's field compare becomes `cmp dword ptr [eax + 4], -1` (one
-// scratch load fewer, the three missing bytes) and the pitch-range index is tripled in place with the definitions
-// pointer in ECX, so every scratch register from there on is one step round; `long count = NONE` 123 (retail's block
-// but for the widened extraction, nothing else moves). On the char form: the first block's field in a named long, as
-// if/else, the effect index in a local 203 each (same code), zero default then an if 207; the count block through an
-// inline taker returning char 203 (pointer or lookup passed), returning long 123.
-// LEAD 17 (1059 B, plain-confirmed with 0x1293f0, 0x128020, 0x12a810, 0x1251e0, 0x12a420 and 0x125e60 all still matched;
-// aligned 3/3, only the count block's three rows left; patch build/r165/lead-0x128ca0-17.patch; NOT kept, it is built from
-// forms that need a byte match). Its parts: (1) each pin sum through one decibel local that is declared, assigned the
-// permutation's gain and then assigned the sum (`s_decibels x; x = s_decibels((real)gain); x = x + s_decibels((dword)
-// local_6);`): the first assignment keeps the gain byte's load ahead of the bits' copy, so both pins take retail's
-// registers (EDX then EAX; in place in EAX then ECX) and the tail's scratch registers follow. The same local initialised
-// at its declaration is the old code; a function-scope decibel local for the gain alone, assigned in both arms, 107
-// (pin two then loads the copy and adds the gain into it); a long or real local for the gain 48 (same code); the sum as
-// `x += ...` 67; the bits first in the second assignment 203. (2) The second pending test back through TEST_FIELD_BIT as
-// the other two tests are written (alone 72; retail's `shr dl, 3; test dl, 1` and both byte `or`s). (1) + (2): 19.
-// (3) The voice's channel index read as `g_4e6378[arg_0].channel_index` at the first pin's call (the pointer local at
-// every other use): the field_c store then stands between the voice reload and the index load as in retail, 19 -> 17.
-// On (1) + (2) alone: the pin result written back into the local first, a named long for it, a cast on the index, the
-// index in a short local, field_c written through a packet pointer, the decibel local declared at the function's top
-// 19 each (same code); the count declared ahead of the pin 188. A 606 s annealing permuter run from (1) + (2) (62 tries)
-// found nothing below its baseline.
-// The count on the lead: `char count = NONE` 204 (aligned 37/38, masked 4/5: the block is retail's exactly, and the
-// rest is the upstream shift described above), `long count = NONE` 120 (aligned 3/2: only the widened extraction),
-// `short` 113. What moves the upstream code with a char count is the constant itself: with the first controller
-// block's two tests written against 0 (a diagnostic) the char form differs from retail in those two test rows only
-// (23, aligned 2/2 with part (3); patch build/r165/diag-0x128ca0-char-23.patch), with either test alone against NONE
-// the shift is back, with `x + 1 != 0` tests it is gone again (the tests then come out as lea / test), and with a
-// count default of -2 it is gone too (15, the count block then its own constants). So this build shares the char
-// count's -1 with every 32-bit NONE compare of the function and holds EDX for it from the block ahead of the first
-// one, and retail shares it with the count block's two compares only. Forms that keep the shift (204 each): the
-// first block's tests cast to dword, to a pointer type, to a 64-bit integer, or against 0xffffffff, or written as
-// two-case switches (either or both); that block's arms
-// swapped (`== NONE` first) 206, its inner test swapped 204; the pitch-range index named, its operands swapped, the
-// table pointer named, plain pointer arithmetic; the count taken through an inline with a pointer or reference
-// output, with the default set inside it, or written straight to the playback's byte; the whole count block in one
-// inline; 1 to 3 char, 1 short and 1 to 7 long initialised unused locals. On a long count: the extraction cast to
-// char, signed char or byte 120 each, written into the count's low byte through a cast of its address 144, masked
-// into the low byte 127. The controller's synch bits declared in a 32-bit unit (with a long count 134, a byte count
-// 140, a char count 214) grow this body and lose matched 0x127390 (32).
-// M3 lane 7 r206 (h2m fast with 0x1293f0/0x1251e0/0x12a420/0x125e60/0x12a810, matched throughout; control 48; L = the LEAD
-// 17 above, re-measured 17; Lc = L with `char count = NONE`, re-measured 204): on L, a char count declared inside the
-// effect-index block with its NONE in an else arm 204, declared there with the default 204; the count as `(char)0xff`,
-// `signed char`, `'\xff'` or `~0` 204 each, `(byte)NONE` or `byte` 255 17 each, `int` NONE or `unsigned long` 0xffffffff
-// 118 each (only `xor edx, edx` ahead of the extraction left in the count block); the playback byte stored NONE then
-// overwritten under the controller test 200 (1055 B). On Lc: the first controller block as a file-local forceinline
-// helper 204; a file-local pointer-or-NULL controller getter for the first block 59 (1056 B), for both blocks 65; the
-// count step as `synch_count = count - 1` 207; the two packet stores ahead of the pitch lookups 67 (1057 B), the pitch
-// bound read ahead of the permutation 45 (1058 B), the permutation sum swapped 204, the effect-index store first 208, the
-// bound read right after the range 81. A char count with each subset of L's three parts 203-209 (all shift at +0x12a).
-// A 604 s annealing permuter run on Lc (39 tries) reached 165 only with swapped call arguments. The compile-only build
-// gives `or dl, -1` for a char count too and shares nothing, so it cannot screen the swap.
-// M3 lane 16 r167 (H2M fast with 0x1293f0, matched throughout; control 48; body unchanged): lane 12's lead 17 re-measured
-// 17, and `char count = NONE` on it 204 again. On that char form: the count declared inside the effect-index block as its
-// first statement 204, after the controller pointer 204; `count = controller->synch_count--;` 204; the effect index read
-// once into a long for the test and the lookup 204. On this body: both pins' gain through an inline getter returning the
-// decibel value 48 (same code), the getter returning a named decibel local 50 (1054 B). Also on the char form: one
-// controller-pointer variable for both controller blocks 204; the pitch range through a getter of src/unknown_218ac0.cpp's
-// shape 204; a 607 s annealing permuter run from it (41 tries, baseline 201 in its full image) reached 165 only by
-// swapping two arguments of the set-chunk call (a false-match form) with temporaries, nothing usable.
-// Attenuation in the opening decibel, separate initialized or assigned decibel, unsigned bits
-// from the call or through it, signed-bit view, or existing decibel value member: 48 each.
-// Attenuation as a decoded real 180. NOT kept: the decoded real shortens to 1043 bytes and
-// moves the first difference to the gain setup. The tied forms leave both pin register pairs.
-// M3 lane 12 r170 (h2m fast with 0x1293f0, matched throughout; control 48; L = the LEAD 17 above, re-measured 17; Lc = L
-// with `char count = NONE`, re-measured 204): on L, the playback byte stored in both arms of the controller test (no count
-// local) 207 (1064 B); a `char count;` declared after the controller pointer and set in both arms 204; the count from a
-// conditional on the controller's field, the countdown under its own test, 210 (1064 B); on Lc, the first controller block
-// written NONE-first with the zero default set ahead of an inner `if` 208 (1052 B). Every one still moves the scratch
-// rotation from the pitch-range index (+0x12a). Diagnostics on Lc (reverted): a file-local accessor returning the effect
-// index, or returning the playback pointer itself, used at one site each (the count block's test, the first block's test,
-// the pitch-range index, the field_2c store, the playback byte store, the 0x200 flag store) 204 each (same code: such
-// accessors fold away and do not move the scratch rotation here).
-// Both pin scratch pairs and the synchronization default still differ.
-// Converted gain member before each sum 48, separate assigned offset and sum 50, shared pin workspace 107.
-// Staged pins with direct channel reads in both calls 17. NOT kept: mixed direct and saved voice access.
-// Signed count governing the controller update 101, debit from the selected count 161, separate count producers
-// 101, separate validity-arm publication 194. NOT kept: all four change the early sentinel allocation.
-// Both pins with an independent processed level constructed from bits or copied from its decoded value:
-// short adjustment with direct construction 48/48, short or long adjustment assigned to the level 48/48 and
-// 48/48, direct signed tag adjustment assigned to the level 48/48. The pin register pairs and extent agree
-// with the opening build. NOT kept: no gain.
-// M3 lane 2 r133 (h2m fast with 0x1293f0/0x1251e0/0x125e60, matched throughout; control 48; L = the LEAD 17 rebuilt,
-// re-measured 17; Lc = L with `char count = NONE`, re-measured 204, its second controller-field test folded to
-// `cmp dword ptr [eax + 4], -1` where retail loads the field into ECX first). Both controller lookups through the
-// existing pointer getter 0x2198f0 (its result cast to the controller view) on L 229 (1019 B), on Lc 237 (1026 B),
-// the first lookup only on Lc 222, the count block's only on Lc 224: LTCG leaves the getter out of line (a call) in
-// every form, so retail did not reach the controller through it. On Lc the pin block's arms swapped (the
-// initialised-channel arm first) 208 (1049 B, shift still at +0x12a). Body unchanged.
-// The shared decibel addition's by-value operand updated with the compound operation or decoded
-// member before returning 257/257. Direct/named construction from the decoded sum 177/177.
-// Const-reference operand with copied result, direct constructor, returned compound sum, or
-// named decoded sum 177/308/48/308. NOT kept: copying the operand and returning the compound
-// sum ties. The other forms shorten the function and some change the matched gain producer.
-// Round 463. Valid-arm byte, char, long or short count with direct sentinel publication 208/208/208/212.
-// With staged pin gain producers, shifted pending test and direct channel read 194/194/201/205. The
-// direct sentinel shifts registers at +0x12a and keeps the count comparisons displaced.
-// First, second or both gain scopes ending at the packet write 48 each. Separate decibel
-// operands with permutation first, processed bits first, or both scoped to publication 48 each.
-// Channel arguments named after publication, with or without scoped gain objects, 48 each.
-// The two scratch-register exchanges and full-width synchronization sentinel still differ.
-// M3 lane 6 r230 (H2M_FAST with 0x1293f0, MATCH throughout; control 48; L = the LEAD 17 above rebuilt, re-measured 17;
-// Lc = L with `char count = NONE`, re-measured 204): the definitions view named once for the range and bound lookups on
-// L 17, on Lc 204 (same code each); on Lc the flag cleared before the decrement 203 (1053 B); the count block as a
-// function in the controller file 166 (1017 B, it stays a call); on Lc the four statements after the range lookup
-// (permutation P, field_34 store Z, effect-index store E, bound B) in the 22 orders not listed above: PZBE 216, PEZB
-// 208, PEBZ 210, PBZE 218, PBEZ 218, ZPEB 209, ZPBE 221, ZEPB 78, ZEBP 82, ZBPE 44, ZBEP 81, EPZB 79, EPBZ 79, EZPB 78,
-// EZBP 82, EBPZ 82, EBZP 82, BPEZ 45, BZPE 44, BZEP 81, BEPZ 82, BEZP 82. With the bound early the first controller
-// block and the count block are retail's and only the pitch block's registers move. Body unchanged.
-// M3 lane 12 r175 (H2M_FAST with 0x1293f0, matched; control 48; L = the LEAD 17 above, rebuilt from its patch, re-measured
-// 17; Lc = L with `char count = NONE`, re-measured 204): on Lc, the count through a reference bound to a char local 204, the
-// first block's two NONE tests written constant-first 204; on L, `short count = NONE` 111 (1056 B: the count block's
-// `or edx, -1` and both register compares are retail's with no upstream shift, but the extraction adds `movzx dx, dl` and
-// the second pin's scratch registers then rotate one step), `long count = NONE` 118 (extraction `xor edx, edx` / `and edx,
-// 0x7f`, the rest of the block and the second pin as retail), `word count = NONE` 115 (0xffff is shared with the lookup's
-// mask: `mov edx, 0xffff`, `and eax, edx`). Body unchanged.
-// M3 lane 15 r135 (h2m fast with 0x1293f0, MATCH throughout; control 48; L = the LEAD 17 above rebuilt from its patch,
-// re-measured 17; Lc = L with `char count = NONE`, re-measured 204): on L the char count declared at the function's top 248
-// (1074 B), at the top of the not-yet-started arm 237 (1074 B), just before function_21f720 198 (1056 B), just before the
-// chunk-queue call 199 (1056 B); on this body `char count = NONE` in place 203 (1054 B), declared just before function_21f720
-// 197 (1056 B). Every char form keeps the scratch shift at the pitch-range index (+0x12a); a declaration live across a call
-// lengthens the frame. Body unchanged.
-// M3 lane 14 r150 (h2m fast with 0x1293f0, MATCH throughout; control 48, aligned 36). The aligned rows: both pins'
-// scratch pair (the gain byte and the bits' copy trade registers), the field_c store one row late at the first pin, the
-// count's `or dl, 0xff` with immediate compares for retail's `or edx, -1` and register compares, the tail's rotation
-// after the second pin, and the second pending test with the constant 8 in EBX. Tried: the processed bits bound by a
-// `s_decibels const &` to the local and passed as the sum's right operand in both pins 48 (same code); the
-// permutation's gain bound by a const reference to its converted value, then summed, in both pins 152 (1062 B: the
-// gain is stored and reloaded); the voice's current permutation named in the second arm's test for the test and the
-// gain 48 (same code); the channel index named once ahead of the started test for both channel calls 164 (1038 B: it
-// is read ahead of the pins and kept across them); the first pin's result and the channel index named ahead of the
-// field_c store 48 (same code: the store still follows the index load).
-// Processed accumulator constructed, assigned, copy-constructed or copy-assigned before compound pin additions 177/177/177/177.
-// The same four with the permutation conversion preceding accumulator preparation 177/177/177/177. NOT kept: they remove the retail by-value pin homes.
-// Both start-arm sentinel compares still use immediates and the gain-pin scratch pairs remain exchanged.
-// Invalid controller link as inactive byte: separate active-first/inactive-first arms 208/212,
-// byte initialized from the link 131, joined selected byte 203. Complement test on effect/link/both
-// 138/129/140, with link-derived inactive byte 151. NOT kept: all raise the score.
-// M3 lane 16 r188 (H2M_FAST with 0x1293f0, MATCH throughout; control 48): the first pin's sum written bits first
-// (`s_decibels((dword)local_6) + s_decibels((real)gain)`) 181 (1079 B), both pins that way 210 (1102 B); the count's
-// extraction cast to byte 48; the count taken as `count = controller->synch_count--;` 48; the first controller block's
-// listener gain as an if/else 48 (same code each). Body unchanged.
-// The pin scratch pairs and controller sentinel still differ. Completed guard 48, absent
-// successor first 83, both 83, with pending guard 83. Return on absent/valid successor
-// 83/48, with completed and pending guards 83/48. NOT kept: the absent-first forms
-// shorten to 1053 bytes and raise the score. The native shifted pending read remains.
-// With staged gain assignments and shifted pending test, use the sampled count for the debit
-// as signed char/short/long or byte 207/123/126/79. With a retained synchronization handle,
-// signed char/byte 207/79, and with both controller handles retained 207/79.
-// NOT kept: the signed byte moves the first difference to the pitch setup, and all forms regress.
-// M3 lane 7 r231 (H2M_FAST with 0x1293f0, MATCH throughout; control 48; L = the LEAD 17 above rebuilt, re-measured 17; Lc
-// = L with `char count = NONE`, re-measured 204). Allocator reading: L and Lc reference the same values at the same costs
-// in the entry block, and the first integer pass sees 20 values there in both (its only difference is the NONE constant
-// with 5 references in L and 6 in Lc, retail's count), but after it the char form keeps 19, so
-// each second-pass entry value scores 6 x 19 = 114 instead of 120 and one of them loses its tie with the pitch-bounds and
-// pitch-range values (EAX first in L, ECX after them in Lc); a forced-ranking search's best single decision on Lc (that
-// pick back) gives 43, leaving only the pitch-range block (retail forms the range pointer with `lea` and reads +8 and +2
-// through it) and branch offsets. Forms on Lc: without the decibel-local assignments 208 (1049 B), without the
-// TEST_FIELD_BIT pending test 209 (1049 B), with the voice pointer for the channel index 204; the pitch bounds read as
-// the record's two fields (no pointer) 207 (first +0x8f); the count extraction cast to char 204 (same code). Body
-// unchanged.
-// M3 lane 4 r266 (H2M_FAST with 0x1293f0, 0x1251e0, 0x12a420, 0x125e60, 0x12a810, MATCH; control 48; L = the LEAD 17 above
-// rebuilt, re-measured 17; Lc = L with `char count = NONE`, re-measured 204). The char count is the field's own type:
-// matched 0x127390 compares the same playback byte with NONE. Allocator reading: on Lc the shifted entry value is a
-// second-pass candidate whose entry-block count is 19 against L's 20, so it scores 114 and falls behind the three
-// 120-point pitch values. Named parts in the entry block, each on Lc and L: the pitch range index 204/17, the upper
-// pitch bound 204, the permutation index 204/17 (same code each: the names fold away). Body unchanged.
+// MATCH (was 48): arg_1 is taken as the decibels value it is (the caller 0x1293f0 passes the same bits), the gain sum
+// and the 0x1251e0 result stay s_decibels, the count is a char set to NONE (the playback byte's own type), and the
+// channel index is read from g_4e6378 at both channel calls as the sibling 0x21c400 does. Builds on M3 lane 8 r245's
+// lead (17, with the char count). Gemini lane GA r35.
 // @retail 0x128ca0
-void function_128ca0(short arg_0, long arg_1, s_looping_channel_spatialization const *arg_2)
+void function_128ca0(short arg_0, s_decibels arg_1, s_looping_channel_spatialization const *arg_2)
 {
 	s_sound_voice *local_0 = &g_4e6378[arg_0];
 	s_sound_playback *local_1 = SOUND_PLAYBACK_GET(local_0->sound_index);
@@ -5145,9 +4344,8 @@ void function_128ca0(short arg_0, long arg_1, s_looping_channel_spatialization c
 	short const *pitch_bounds = &local_4->pitch_lower;
 	real lower = (real)pitch_bounds[0];
 	real local_5 = ((real)pitch_bounds[1] - lower) * local_17 + local_1->pitch + lower;
-	s_decibels gain_sum = *(s_decibels *)&local_1->location.unknown08 + (*(s_decibels *)&local_1->gain + *(s_decibels *)&arg_1);
-	long local_6 = *(long *)&gain_sum;
-	local_6 = function_1251e0(local_2, local_6, local_17);
+	s_decibels gain_sum = *(s_decibels *)&local_1->location.unknown08 + (*(s_decibels *)&local_1->gain + arg_1);
+	s_decibels local_6((dword)function_1251e0(local_2, *(long *)&gain_sum, local_17));
 	function_12a1b0(arg_0, (s_looping_track_sound *)local_1, arg_2, (s_looping_channel_properties *)&local_3);
 	s_sound_pitch_range *local_7 = &SOUND_GLOBALS_DEFINITIONS->pitch_ranges[local_2->pitch_range_base + local_1->pitch_range_index];
 	s_sound_permutation const *local_8 = &SOUND_GLOBALS_CHUNKS->permutations[local_7->first_permutation + local_1->permutation_index];
@@ -5172,12 +4370,14 @@ void function_128ca0(short arg_0, long arg_1, s_looping_channel_spatialization c
 	}
 	if (!(bool)((local_1->flags >> 9) & 1))
 	{
-		s_decibels local_12 = s_decibels((real)local_8->gain) + s_decibels((dword)local_6);
+		s_decibels local_12;
+		local_12 = s_decibels((real)local_8->gain);
+		local_12 = local_12 + local_6;
 		local_3.field_c = decibels_pin(*(long *)&local_12);
-		function_21f8a0(local_0->channel_index, (s_looping_channel_properties *)&local_3, (s_looping_effect_playback *)local_3.field_48);
+		function_21f8a0(g_4e6378[arg_0].channel_index, (s_looping_channel_properties *)&local_3, (s_looping_effect_playback *)local_3.field_48);
 		function_21f720((s_looping_impulse_parameters *)local_3.field_468);
 		sound_voice_queue_chunk(arg_0, local_8, local_1->chunk_index);
-		byte count = 0xff;
+		char count = NONE;
 		if (local_1->effect_index != NONE)
 		{
 			s_sound_controller_view *local_13 = (s_sound_controller_view *)((s_record_pool *)g_51ebd8)->data + (local_1->effect_index & 0xffff);
@@ -5187,15 +4387,17 @@ void function_128ca0(short arg_0, long arg_1, s_looping_channel_spatialization c
 				local_13->synch_count--;
 				local_13->synch_playback = false;
 			}
-			local_1->unknown03 = (char)count;
+			local_1->unknown03 = count;
 		}
 		local_1->flags |= 0x200;
 	}
 	else if (local_0->permutation)
 	{
-		s_decibels local_15 = s_decibels((real)local_0->permutation->gain) + s_decibels((dword)local_6);
+		s_decibels local_15;
+		local_15 = s_decibels((real)local_0->permutation->gain);
+		local_15 = local_15 + local_6;
 		local_3.field_c = decibels_pin(*(long *)&local_15);
-		function_21fa80(local_0->channel_index, (s_looping_channel_properties *)&local_3, (s_looping_effect_playback *)local_3.field_48, true);
+		function_21fa80(g_4e6378[arg_0].channel_index, (s_looping_channel_properties *)&local_3, (s_looping_effect_playback *)local_3.field_48, true);
 	}
 	if (!TEST_FIELD_BIT(local_1->flag6))
 	{
@@ -5204,7 +4406,7 @@ void function_128ca0(short arg_0, long arg_1, s_looping_channel_spatialization c
 			sound_voice_queue_chunk(arg_0, local_8, local_1->chunk_index);
 			local_1->flag3 = false;
 		}
-		if (!local_1->flag3)
+		if (!TEST_FIELD_BIT(local_1->flag3))
 		{
 			short next_chunk = (short)function_219290((s_permutation_group *)local_8, local_1->chunk_index);
 			if (next_chunk != NONE)
@@ -5261,7 +4463,7 @@ void function_1293f0(void)
 		if ((1 << SOUND_PLAYBACK_GET(local_3->sound_index)->state) & 0x1e)
 			function_21c400((short)local_2, *(real *)&local_5, (s_looping_channel_spatialization *)&local_8);
 		else
-			function_128ca0((short)local_2, local_5, (s_looping_channel_spatialization *)&local_8);
+			function_128ca0((short)local_2, *(s_decibels *)&local_5, (s_looping_channel_spatialization *)&local_8);
 		if (!TEST_FIELD_BIT(local_4->source_updated) && local_4->source && local_4->source->proc2)
 			local_4->source->proc2(local_4->object_index, (long)local_4->source_data, local_4->definition_index, local_4->pitch_range_index, (long)local_3->permutation, *(long *)&local_3->unknown10);
 	}
@@ -5322,7 +4524,7 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // Review (m3, 11-20): not kept: the three stores in another order is a statement-order change, kept only on a
 // byte match; code back to i, j, k (484). Lead: the k, j, i order gives 432.
 // MiniMax B (11-20): no new form, no lower score (484): our frame is 0x130 against retail's 0xe8, the fallback reverb is copied into a 48-byte stack block where retail reads the existing table, and 0x16f3a0, 0x1420f0 and 0x11c120 still expand here although retail calls them out of line; their noinline declarations live in other files.
-// score 484 (was 484; MiniMax E's 432 not kept at review, see below): one note; the older score lines below now read "Earlier (535)". Still different: the
+// score 472 (was 484; MiniMax E's 432 not kept at review, see below): one note; the older score lines below now read "Earlier (535)". Still different: the
 // 0x155760 result is spilled (frame 0xec against retail's 0xe8, every slot 4 off) while this build keeps NONE in EBX
 // through the loop head, where retail keeps that result in EBX and compares with immediates; the expanded rotate
 // block's term order and XMM homes; the two fallback copies' shared tail; and the scale test ahead of the velocity
@@ -5486,6 +4688,88 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // the else arm reading the location, 525 at 2294 B [519]: retail's `or esi, -1` head and immediate compares in the player
 // arm appear, but the location's two NONE stores are emitted at the loop top, the 0x155760 result is still spilled and EBX
 // goes to the player-state cursor that retail keeps in memory.
+// M3 lane 8 r245 (H2M_FAST with 0x220790 and 0x125b40, MATCH; control 484). Allocator reading: ours keeps the loop-top
+// NONE as one candidate over the whole player arm (EBX, also serving its 16-bit compares), and the 0x155760 result (one
+// def, one test) never gets a positive weight, so it is spilled; retail's -1 serves only the loop-top test and the
+// else arm, and the result takes EBX. Retail keeps the scale test because it copies the forward and up rows through
+// pointer temporaries. A forced-ranking search over single decisions finds nothing below 453. Forms: the 0x1fc short
+// read once into a named local 510 (2331 B); the left row written in 0x1420f0's own statement form (k, j, i with its
+// two `-=` steps through a vector3f) 453 (2336 B; LEAD, not kept: it reshapes the written-out helper body and moves
+// away from retail's length); the position cleared with real_point3d_set first 524 (2342 B); the early return as one
+// guarded block 484; the scale stored after the forward copy 484; the state pointer non-const 484; the object
+// pointers as `byte const *` 484 (same code each). Body unchanged.
+// M3 lane 4 r283 (H2M_FAST; control 484, difflib-aligned 471, register-masked 371). Allocator reading: the 0x155760
+// result's first-pass weight is -6 (its def and its test against the five blocks it spans, the unit-fetch block with
+// eleven referenced candidates the heaviest), so it stays uncoloured and NONE takes EBX over the player arm. The state
+// pointer set up ahead of the unit fetch in the success arm 518 (2292 B, aligned 451, masked 363: the frame becomes
+// retail's 0xe8, the result takes ESI and the player arm compares with immediates, but the loop head loses its NONE
+// register and the cmov moves into the unit fetch; a statement order, match-only); the velocity rows through x, y, z
+// scalars as 0x1427f0 reads them 474 (2278 B, aligned 447, masked 302; frame 0xe8, the result still spilled, the scale
+// test still folded; not kept: the helper's body as scalar locals); both together 533; the state pointer with
+// 0x16f3a0's own index test 484 (same code: the test folds); the state pointer assigned in an if/else 526, in both arms
+// 521; 0x155760 returning short (its long result narrowed at the return) with this caller's cast dropped 519 (2336 B;
+// 0x155760 itself 2). 0x1427f0 and 0x1420f0 are defined in a file built /Ob1, so neither can expand here: the velocity
+// rows as a 0x1427f0 call 672 (2139 B, a call); that call with `inline` on 0x1427f0's definition 481 (2272 B, frame
+// 0xe8, the scale test still folded) but 0x210770 drops from its match to 48, so not kept. Retail's scale test comes
+// back when the position is cleared through the existing real_point3d_set (0x1420f0's own statement; re-measured 524,
+// 2342 B). LEAD (match-only: the velocity rows in 0x1427f0's scalar form): those two together 465 at 2294 B (aligned
+// 353, masked 279; frame 0xe8, scale test kept, the result still spilled); with the state pointer ahead of the unit
+// fetch 529 (aligned 352, masked 257); with the left row in 0x1420f0's own statement form 543, or stored k, j, i 441
+// (2315 B, aligned 337, masked 291). Body unchanged.
+// M3 lane 6 r268 (fast screen with 0x220790 and 0x125b40, MATCH each run; control 484; body unchanged). The listener
+// pointer is a reduced induction pointer: retail starts it at the listener's +0x20 (`lea ebp, [edx + 0xa8]`), this
+// build at +0x30 (+0xb8), so every listener displacement differs by 0x10; dropping the dead position clears (a
+// diagnostic only, retail keeps them) moves the start to +0x14 (478), and the left row stored k, j, i (the listed 432
+// lead, re-measured 432 at 2312 B) leaves it at +0x30. Forms: the state pointer through the existing 0x16f3a0 getter in
+// both arms 541 (2286 B: the getter stays a call); the fallback's two NONE stores chained 484 (same code); the up copy
+// after the position stores 484 (same code); the zone test through the existing 0x11c120 function 583 (2186 B, called).
+// M3 lane 7 r253 (fast screens with 0x220790 and 0x125b40, both MATCH; control 484, 471 rows differing when the
+// listings are aligned). Kept: the listener's left axis through the existing cross3f (up x forward, as 0x109a00 forms a
+// transform's left) 472, aligned 333: the listener pointer is a reduced induction pointer and now starts at retail's
+// +0x20 (`lea ebp, [edx + 0xa8]`), so every listener displacement in the loop is retail's. The same through
+// cross3f_staged 472 (same code). On the kept form: the position cleared through the existing real_point3d_set 493 (2325
+// B, aligned 307); the velocity rows in 0x1427f0's scalar form (its body written out, a lead only) 478 (2307 B, aligned
+// 259), with real_point3d_set too 484 (aligned 255); the state pointer set up ahead of the unit fetch 490 (2311 B); the
+// zone test stored straight into the listener byte with no named bool 470 (2314 B, aligned 292; a 2-point gain, not
+// kept), with the scalar velocity rows 466 (2303 B, aligned 243), with real_point3d_set as well 472 (aligned 239). Left:
+// retail's inline copies of 0x1420f0 and 0x1427f0 (its scaled velocity stays in XMM1 to XMM3 where this body scales the
+// local in memory), the 0x155760 result spilled with NONE in EBX, and the rotate helper's operand orders.
+// M3 lane 1 r193 (fast screens with 0x220790 and 0x125b40, MATCH; control 472). Allocator reading (own words): the
+// 0x155760 result's first-pass weight is -6 (+28 at its call, +8 at its test, -42 over the five blocks between, the
+// unit/state block with eleven referenced values costing -22), so it is spilled. Forms: the rotate helper's quaternion
+// reads in j, k, i, w order 472 and in w, j, k, i order 472 (same code each); the result as a `long` local tested as
+// `(short)local_4 != 0` 462 (2304 B, still spilled; a width cast on a comparison, lead only), as a plain `long` 497; its
+// narrowing as an implicit conversion 472 (same code). Body unchanged.
+// M3 lane 14 r186 (fast screens with 0x220790 and 0x125b40, MATCH each run; control 472). Ledger (own words): the
+// 0x155760 result totals -6 (B6, the unit and state block, costs it 22 at eleven candidates); a forced-ranking search
+// raising it to 11 or 17 changes nothing (472), and only ranking it first gives retail's 0xe8 frame, at 484 (first
+// difference +0xb), so the spill is not one count. Forms: the state pointer as one conditional expression in each arm
+// 576 (2359 B); one state pointer chosen ahead of the branch for both arms 508 (2305 B); the unit's parent index read
+// at each use instead of its local 557 (2334 B); one fallback block after the branch behind a computed flag 584 (2228
+// B); the inactive listener handled first with `continue` 448 (2292 B, frame 0xe8, but the inactive stores then come
+// first where retail places them after the active code: the arms swapped, not kept). Body unchanged.
+// M3 lane 3 r342 (fast screens with 0x220790 and 0x125b40, MATCH each run; control 472, 259 rows unmatched when the
+// listings are aligned, 66 with registers and offsets masked). Forms: the listener record's four copies in retail's load
+// order (the two axes and the velocity rows ahead of the position) 472; the entry test as one guarded block 472; the five
+// per-listener outputs declared at the top of the loop body 472, or at function scope 472 (the same code each); the
+// blend factor passed to 0x11d950 as the field read instead of its one-use local 449 at 2314 B (frame slots repacked:
+// aligned 295, masked 102, so not a gain). A forced-ranking search over live-range cuts and priorities found nothing
+// below 472. Body unchanged.
+// M3 lane 8 r269 (H2M_FAST with 0x220790 and 0x125b40, MATCH each run; control 472, aligned rows 266, 132 with registers
+// masked). The recorded leads do not add up: the inactive listener first with `continue` 448 (2292 B, frame 0xe8, the
+// result still spilled with NONE in EBX; arms swapped); that with the rotate helper's quaternion locals declared w, j, k,
+// i 448 (same code); that with the blend factor passed as the field read 588 (2351 B); all three 575 (2340 B); the
+// declaration order and the field read without the `continue` 477 (2309 B). Body unchanged.
+// M3 lane 14 r195 (fast screens with 0x220790 and 0x125b40, MATCH each run; control 472, aligned rows 333, 188 with
+// registers masked). Forms: the rotate helper's dot terms written i, k, j 472 (same code: the sum is reordered by the
+// compiler); the left axis crossing the forward row just stored in the listener (`&local_23->forward`) 522 (2287 B);
+// LEAD: the velocity scaled in a named copy (`vector3f local_28 = local_10;`, the scale and the three rows on the copy)
+// 469 at 2335 B (aligned 211, masked 134): the NONE constant loses its register (its weighted cost drops to zero), so
+// the 0x155760 result takes EBX as in retail, the player arm compares with immediates and the scale test is kept, but
+// the copy is a 12-byte stack home (frame 0xf4) moved with integer loads and the loop head's `or esi, -1` is gone; a
+// 3-point gain, not kept. On that lead: the zone result stored straight 475; the copy made ahead of the transform
+// stores 475; the copy written as an if/else (scaled members or a plain copy) 536; member-wise braces 490; the scale
+// through the existing vector3f_scale 481. Body unchanged.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {
@@ -5561,9 +4845,7 @@ void function_127400(bool arg_0)
 			transform4x3f *local_23 = (transform4x3f *)&local_1->velocity_scale;
 			local_23->scale = 1.0f;
 			local_23->forward = local_7;
-			local_23->left.i = local_8.j * local_7.k - local_8.k * local_7.j;
-			local_23->left.j = local_8.k * local_7.i - local_8.i * local_7.k;
-			local_23->left.k = local_8.i * local_7.j - local_8.j * local_7.i;
+			cross3f(&local_8, &local_7, &local_23->left);
 			local_23->up = local_8;
 			local_23->position.x = 0.0f;
 			local_23->position.y = 0.0f;

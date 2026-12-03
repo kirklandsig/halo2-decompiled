@@ -266,6 +266,7 @@ dword vector3d_compress(vector3f const *vector);
 long function_1895f0(s_sound_position const *position, real scale, long tag_index);
 dword function_13bc00(s_tag_data const *function, real input);
 color3f *unpack_color3f(dword pixel, color3f *color);
+dword __cdecl pack_color4f(const color4f *color);
 bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, short bitmap,
 	real cosine, real sine, bool segments, bool perspective, bool filtered);
 void function_0222d0(D3DRENDERSTATETYPE state, dword value);
@@ -289,9 +290,7 @@ void __stdcall function_508d0(void *payload_data)
 
 	real fade = 1.0f;
 	vector3f to_camera;
-	to_camera.i = g_4b9da0.x - payload->position.x;
-	to_camera.j = g_4b9da0.y - payload->position.y;
-	to_camera.k = g_4b9da0.z - payload->position.z;
+	vector3d_from_points3d(&payload->position, &g_4b9da0, &to_camera);
 	real distance = function_30bf0(&to_camera);
 	if (definition->far_distance > definition->near_distance)
 	{
@@ -302,7 +301,7 @@ void __stdcall function_508d0(void *payload_data)
 		else
 		{
 			fade = (definition->far_distance - distance) / (definition->far_distance - definition->near_distance);
-			if (fade <= 0.0f)
+			if (!(fade > 0.0f))
 				return;
 		}
 	}
@@ -369,18 +368,22 @@ void __stdcall function_508d0(void *payload_data)
 				real angle = (real)j * 6.2831855f / (real)copies;
 				if (arc->period != 0.0f)
 					angle = draw->reals[0] * 6.2831855f + angle;
-				real radius = (real)tan(arc->cone_angle) * arc->length;
-				real along = (real)cos(angle) * radius;
-				real across = -((real)sin(angle) * radius);
-				bases[1].origin[0] = payload->first.i * arc->length + bases[0].origin[0] + along * forward->i + across * left->i;
-				bases[1].origin[1] = payload->first.j * arc->length + bases[0].origin[1] + along * forward->j + across * left->j;
-				bases[1].origin[2] = payload->first.k * arc->length + bases[0].origin[2] + along * forward->k + across * left->k;
+				double radius = tan(arc->cone_angle) * arc->length;
+				real dx = payload->first.i * arc->length + bases[0].origin[0];
+				real dy = payload->first.j * arc->length + bases[0].origin[1];
+				real dz = payload->first.k * arc->length + bases[0].origin[2];
+				real along = (real)(cos(angle) * radius);
+				dx += along * forward->i;
+				dy += along * forward->j;
+				dz += along * forward->k;
+				real across = (real)(-(sin(angle) * radius));
+				bases[1].origin[0] = dx + across * left->i;
+				bases[1].origin[1] = dy + across * left->j;
+				bases[1].origin[2] = dz + across * left->k;
 			}
 			if (definition->kind == 1)
 			{
-				bases[1].origin[0] = payload->endpoint.x;
-				bases[1].origin[1] = payload->endpoint.y;
-				bases[1].origin[2] = payload->endpoint.z;
+				*(point3f *)bases[1].origin = payload->endpoint;
 				if (arc->length > 0.0f)
 				{
 					real dx = bases[1].origin[0] - bases[0].origin[0];
@@ -391,17 +394,13 @@ void __stdcall function_508d0(void *payload_data)
 			}
 			else if (arc->flags & 4)
 			{
-				ray.i = bases[1].origin[0] - bases[0].origin[0];
-				ray.j = bases[1].origin[1] - bases[0].origin[1];
-				ray.k = bases[1].origin[2] - bases[0].origin[2];
+				vector3d_from_points3d((point3f const *)bases[0].origin, (point3f const *)bases[1].origin, &ray);
 				*(word *)&collision.material = 0xffff;
 				if (function_1697c0(0x680000d, (point3f const *)bases[0].origin, &ray,
 					function_c4250(payload->liquid_index), NONE, (s_collision_result_1697c0 *)&collision))
 				{
 					fraction = collision.t;
-					bases[1].origin[0] = collision.point.x;
-					bases[1].origin[1] = collision.point.y;
-					bases[1].origin[2] = collision.point.z;
+					*(point3f *)bases[1].origin = collision.point;
 					if (arc->effect_tag_index != NONE && function_30bf0(&ray) > 0.0001f)
 					{
 						function_1883e0(arc->effect_tag_index, false, &collision.point, c_type_47f957(g_47d8e0),
@@ -441,7 +440,7 @@ void __stdcall function_508d0(void *payload_data)
 				s_liquid_strip *strip = &arc->strips[m];
 				real alpha = (real)payload->opacity * alpha_scale * fade * (1.0f / 255.0f);
 				alpha = noise_curve_value(&strip->index_curve, (real)m + draw->reals[1]) * alpha;
-				real facing = (real)fabs(g_4b9dac.i * payload->first.i + g_4b9dac.j * payload->first.j +
+				real facing = (real)fabs((double)g_4b9dac.i * payload->first.i + g_4b9dac.j * payload->first.j +
 					g_4b9dac.k * payload->first.k);
 				alpha = noise_curve_value(&strip->facing_curve, facing) * alpha;
 				for (long k = 0; k < count; k++)
@@ -453,17 +452,9 @@ void __stdcall function_508d0(void *payload_data)
 						unpack_color3f(function_13bc00((s_tag_data const *)&strip->colour_curve, shade),
 							(color3f *)&colour.red);
 					else
-					{
-						colour.red = g_4686cc->red;
-						colour.green = g_4686cc->green;
-						colour.blue = g_4686cc->blue;
-					}
+						*(color3f *)&colour.red = *(color3f *)&g_4686cc->red;
 					colour.alpha = alpha;
-					long blue = real_to_long(colour.blue * 255.0f);
-					long green = real_to_long(colour.green * 255.0f);
-					long red = real_to_long(colour.red * 255.0f);
-					long opacity = real_to_long(colour.alpha * 255.0f);
-					points[k].flags = blue | green << 8 | red << 16 | opacity << 24;
+					points[k].flags = pack_color4f(&colour);
 					points[k].width = noise_curve_value(&strip->width_curve, t);
 					points[k].amount = noise_curve_value(&strip->amount_curve, t);
 				}
@@ -742,6 +733,84 @@ void __stdcall function_508d0(void *payload_data)
 // the level count's slot created ahead of the x pointer's, i.e. another reference count), the level seed's sum and the
 // two squares (`mulss b, a` for retail's `mulss b, b`) at the level-loop entry and in the weights, the cursor and index
 // loads in the other order, and the final loop's left-vector product pair.
+// M3 lane 15 r153 (H2M_FAST with 0x508d0 and 0x13bb90; control 626). On main: the weight as `real weight =
+// (real)pow(...)` (float products and sums, as the lead has them) 624 (2368 B); that with no align(8) on the noise array
+// 698 (2477 B: the prologue then realigns as retail's, the flag still a stack load); align(8) dropped alone 713 (no
+// frame pointer); memset fills 631; a plain level counter 652; align dropped with memset 707; those three 722; the
+// realigning weight form with memset 667. On lane 1 r174's 47 lead (held as a patch, re-measured 47 at 2384 B, aligned
+// 122 / 16 / 14): `square = phase; square *= phase;` 50; the square written out in the three factors 49 (2385 B: the
+// left-vector product pair moves to the other pair); the start weight as `(1.0f - fraction) * remaining` or
+// `remaining * (1.0f - fraction)` 383 / 383; the lead with main's double weight loses its frame pointer (619), with
+// align(8) back keeps the frame but not the realignment (601), with the volatile counter 396 (frame 0x146c), with
+// main's random draws in the first seeding 283. A forced-ranking search over 106 single decisions on the lead found
+// none below 47. Body unchanged.
+// M3 lane GA r43 (fast with 0x508d0, 0x13bb90, 0x50690 and 0x507e0, peers MATCH; main 626 unchanged; 26 trials).
+// On the 47-family lead (rebuilt at 57 / 2385 B, aligned 22 [23]; with reversed window chain and `<` min 382 / 2385 B,
+// aligned 46 [57]): diagnostic `(remaining - 0.0f) * (remaining - 0.0f)` (matching 0x1c9290's dead-temporary square
+// idiom) turns `mulss xmm2, xmm3` into retail's `mulss xmm2, xmm2`, making the entire inner interpolation loop,
+// midpoint loop and normalize loop byte-for-byte identical at 2384 B (score 99 by a 1-insn shift in the forward
+// vector's `k` row, aligned 26 [22]); `(phase - 0.0f) * (phase - 0.0f)` likewise produces retail's `mulss xmm1, xmm1`
+// at the level entry (111 / 2384 B; both 209 / 2384 B). Other trials on the lead: `start = remaining; start *= start`
+// (and `square *= square`) 382/382 (same code), `powers` + `dot3f` over 3x3 `vector3f` table 383 (2384 B),
+// `base_seed` two-step / `level_offset` local / `seed + (words + level * 3)` 57 each (same code; 66 on the 382 form),
+// `real noise[257][2]` 380, `delta` loop 381, unified 3-pass seed loop 768 (2200 B), `y` before `x` interp store 384,
+// forced-inline `bspline_factors` 57 (same code), forced-inline `eval_bezier2` 383 (2399 B), explicit
+// `sums[i].x = sums[i].x * inverse_weight` 57 (same code), named `half` local on the lead 697 (2273 B). On main:
+// replacing `noise_curve_value` with `function_13bb90` directly 639 (2364 B). Body unchanged.
+// M3 lane 6 r265 (fast screen with 0x508d0 and 0x13bb90 listed; main 626 unchanged). On lane 1 r174's 47 lead (held as
+// a patch, re-measured 47 at 2384 B): the window as two three-cell arrays, one per axis, 50 (first difference +0x77 ->
+// +0xbb: the cursor, y pointer, level count and x pointer take retail's homes, as the frame packer's density sort
+// predicts for two 12-byte slots); on that, the final loop's horizontal read after the fraction 46 (after the vertical
+// 46; all three reversed 566); both squares as `(x - 0.0f) * (x - 0.0f)` 114 / 113; the level seed: the state built
+// first and the seed added 50, `level_seed += seed` 50 (same code), the word plus offset named once and summed with the
+// seed at both uses 554 (retail's `lea edx, [eax + ecx]; mov eax, edx`, but the offset folds into the add; eight more
+// spellings 554 / 555), an offset counter stepped by the level loop 595 (2385 B), the word in its own local with the sum
+// written at both uses 52 (left there: the word/offset register swap), that with the word read ahead of the phase 58,
+// with the sum offset-first or bracketed 52 / 52, the seed through a by-value inline 109, chained state and seed
+// assignments 109 / 95; the start weight's square written in both sums 368 (2368 B), declared last 367, squared in
+// place 367; both squares through a by-value square inline 46 (the same code as `x * x`). Body unchanged.
+// M3 lane 12 r211 (H2M_FAST with 0x508d0 and 0x13bb90 listed; main 626 unchanged). On lane 6 r265's 46 lead (held as a
+// patch, re-measured 46 at 2384 B): the horizontal scale passed straight into the forward vector3f_add_scaled with the
+// vertical scale still named 36 (2384 B, first difference +0xbb: the forward block's three products take retail's
+// operand sides; LEAD, match-only, held as a patch); both scales passed straight in 61 (the left block's sides invert).
+// On the 36 form: the vertical scale as `vertical * curve * amplitude` 36, as a curve local multiplied by `vertical *
+// amplitude` 36 (same code each); without the named horizontal sum 215 (first difference +0x73); a named position
+// pointer for the three helper calls 103; the start weight written as `remaining * remaining` in both rows 370 (2368 B);
+// the start weight computed after the end weight 368 (2368 B: the square is then retail's late `mulss b, b`, but the
+// 1.0 constant moves from XMM3 to XMM2 and the window cells follow). A forced-ranking search over 30 single decisions on
+// the 36 form found none below 36. Left on 36: the level entry (word sum built in EDX where retail uses EAX and `lea
+// edx`, the square as `mulss b, a`), the cursor and index loads in the other order, the start weight computed early as
+// `mulss b, a`, and the left block's i and j product sides.
+// M3 lane 13 r181 (fast with 0x508d0 and 0x13bb90 listed; main 626). On main: without `__stdcall` 626 and declared
+// `__fastcall` 626 (same code: the link passes every argument on the stack, `ret 0x1c`); without `__stdcall` and with a
+// plain level counter 652; without `__stdcall` and the align declaration 713 (2488 B); the flag declared last (definition,
+// declaration and the 0x508d0 call) 625. On lane 12 r211's 36 lead (held as a patch, re-measured 36 at 2384 B, aligned
+// 23): the flag declared last 36 (the same code here; 0x508d0 then sets the flag in CL at the call as retail does,
+// 958 -> 955); the horizontal scale named and the vertical one passed straight 61; both passed straight with the
+// vertical product written `vertical * curve * amplitude` 61; the left vector as `&basis->left` 36 (same code). For the
+// two squares (retail copies the value and squares the copy in place later): a file-local square helper taking the value
+// by copy and squaring it in place (`x *= x; return x;`), `__forceinline`, at both sites 39, plain `inline` 39, squaring a
+// named result copy 39, at the phase site only 39, at the start weight only 39 (each square stays `mulss b, a`; the
+// helper's symbols move the forward block's first product). Body unchanged.
+// M3 lane 14 r183 (fast screen with 0x508d0 and 0x13bb90 listed; main 626 unchanged). On lane 12 r211's 36 lead (held as a
+// patch, rebuilt from its source and re-measured 36 at 2384 B, first difference +0xbb): the level body under `if (active)
+// { ... }` in place of the `continue` 36; the stride computed ahead of the phase read 36; the factors array declared
+// after the coefficient table 36 (the same code each); one loop index declared once ahead of the level loop for both
+// loops 135 (first difference +0x8d); the inner weights in the order middle, start, end 368 (2368 B), start, end, middle
+// 65. Body unchanged.
+// M3 lane 6 r273 (H2M_FAST with 0x13bb90 listed; main 626 unchanged). On lane 12 r211's 36 lead (held as a patch, ported
+// onto today's main: only this body, the MIN/FLOOR/PIN macros and the 0x13bb90 declaration; re-measured 36 at 2384 B):
+// the start weight as `(remaining - 0.0f) * (remaining - 0.0f)` (0x1c9290's dead-temporary square) 27 (2384 B, first
+// difference +0xbb; LEAD, match-only, held as a patch); the phase square that way 39; both 103. Diagnostic grid on the
+// 27 form, 0-7 unused initialised longs at the top x 0-3 paren pairs on the final loop's fraction: four to six longs
+// and no parens 18 (the final loop's forward and left products then take retail's sides; the other cells 23 to 108),
+// so a natural edit worth four to six symbols (or two to four fewer) ahead of the final loop is the open step. On the
+// 18 cell: the window shift ahead of the right index 18; the centre cells ahead of it 37; the phase square idiom 102;
+// the level seed as `seed + words + level * 3` 18, `level * 3 + words + seed` 18, or built then `+= seed` 18 (the same
+// code each). A forced-ranking search (30 single decisions) on the 18 cell found nothing lower. Left on 18: the level
+// entry (word sum built in EDX with the seed loaded early into EAX, where retail builds it in EAX and forms EDX with
+// `lea`, and the phase square as `mulss b, a`) and the cursor and index loads at the window loop's top in the other
+// order. Body unchanged.
 // @retail 0x516d0
 long __stdcall function_516d0(bool reduced, dword seed,
 	const s_noise_draw_definition *definition, const s_random_draw *draw,

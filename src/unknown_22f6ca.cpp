@@ -392,6 +392,157 @@ void function_22fba9(c_class_1473c9 *screen)
 // typed as its helper's own return type 23; the block-24 and block-18 locals typed as their helpers' return types 23;
 // one widget local declared at the pane block's top and reused by all five loops 23; the block-18 inner counter declared
 // at the pane block's top 23 (all five the same code).
+// M3 lane 15 r155 (h2m fast with the file's 10 matched functions; control 23): a forced-ranking search (priority, pick,
+// cut and flag decisions, 120 of them) finds no match; the best is a forced split of the zero constant ahead of one use,
+// 21. Tried: both definitions as pointer plus index 23 (same code); the screen's animation type read once into a named
+// local for all five starts 134 (410 B); `long i = 0;` above the pane lookup with pointer-plus-index definitions 25; the
+// block-18 element as `pane->blocks_18 + i` 23 (same code); every later loop's reset as `i = 0;` ahead of `for (;`,
+// all four together, 23 (same code).
+// M3 lane 15 r156 (h2m fast with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23). Allocator reading: the model
+// loop's screen pieces are never coloured, so the push base is a scratch copy of the call's ESI argument. Forms: `long i =
+// 0;` above the pane lookup with the model's value0a store ahead of its start 13 (414 B); the store ahead with the model
+// test written `pane->model_count > i` 13; the model loop on its own counter with the store ahead 11 (414 B: the store then
+// sits before the start where retail stores after the call, so this family cannot match); `bool animating;` declared
+// bare at function scope and assigned in the pane block 23 (same code); that with `long i = 0;` and the flag above the
+// pane lookup 25. Body unchanged.
+// M3 lane 4 r272 (fast screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23). Reading: the model loop's push base is
+// a memory operand given the first dead register on a per-block cursor walked backward (EAX, the model being in EDI), and
+// the later forwarding makes it the `mov eax, esi` copy; the text loop's push finds EAX live and takes ECX in both builds.
+// Forms: the block-18 element pointer declared once ahead of its loop 23; the block-18 inner counter zeroed at its
+// declaration 23 (both the same code); the flag as `function_22f0ff(...) != false` 141 (419 B).
+// M3 lane 2 r164 (fast screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23). Allocator view: every block weighs
+// 1 here, and the screen's model-loop pieces stay uncoloured (weighted cost <= 0); matched 0x22facd keeps the copy (`mov
+// ecx, esi`) in its model loop, where the model stays in EAX. Forms: the text loop's null test as `if (!text) continue;`
+// 23; the model loop's as `if (!model) continue;` 23; that with `long i = 0;` above the pane lookup 25; both loops with
+// `continue` 23; the text and model loops each on their own for-scoped counter, both at once, 23 (the 23s the same code).
+// All restored.
+// M3 lane 14 r169 (h2m fast with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23): the text count read once into a
+// `long text_count` ahead of its loop 62 (421 B); the model count so 156 (424 B); both 163 (429 B); on `long i = 0;` above
+// the pane lookup (25) the model count local 42 (422 B), both count locals 71 (427 B). All restored.
+// M3 lane 15 r161 (h2m fast with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23): redundant count guards (no code of
+// their own) around the model loop 70 (419 B), around the bitmap loop 23 (same code), around both 70 (419 B), around the
+// block-18 inner loop 91 (421 B); the model guard with `long i = 0;` above the pane lookup 25 (the 25 form's code). A
+// forced-ranking search of 40 decisions found nothing below 23. Restored.
+// M3 lane 12 r204 (fast screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23): the bitmap loop's null test as
+// `if (!bitmap) continue;` 23; the block-24 loop's so 23; the block-18 inner loop's so 23; all three together 23; the
+// block-18 element bound as an `s_widget_block_18 &` passed by address 23 (all five the same code). All restored.
+// M3 lane 8 r254 (h2m fast with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23): the flag as `byte` 23 (same code), as
+// `long` 140 (419 B); the counter's `long i = 0;` moved into the pane block after the flag 66, ahead of the flag 66; the
+// byte flag with the model loop's test written `animating == true` 24. Body unchanged.
+// M3 lane 1 r187 (h2m fast with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23): the text result declared in its
+// `if` condition with the flag test nested 23; that with the model result declared in its condition too 23; an explicit
+// `return;` closing the body 23; the model's start reading `(*screen).animation.type` 23; the block-18 loop's counter
+// reset as `i = 0;` ahead of `for (; ...)` 23 (all five the same code). A forced-ranking search (40 builds: pane, model
+// and text ranks and picks, cuts, flags) found nothing below 23: the swapped resets are peephole forms, not colouring.
+// Body unchanged.
+// M3 lane 2 r171 (fast screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23): an empty `do {} while (false);`
+// join marker after each of the body's 35 statements and closing braces, one at a time, 23 each (same code); the marker
+// as an else arm of the model's null test 23, of the model's flag test 23, of the text test 23 (same code), of the pane
+// test 30; the text and model elements through a file-local inline element accessor (a template, by index) 32 (413 B: it
+// stays out of line under /O1). Body unchanged.
+// An optional animated screen 139, animation record 152, or animation-type pointer 152; the active record
+// returned by a query 159. Selecting the recipient at each creation 148. Starting each child from the
+// optional record 152, forced inline 152, from the optional screen 139. Separate inlined creation loops
+// for texts 23, models 23, both independently 23, or both together with a common index 23.
+// Animation from the attached parent for models 24, texts and models 32, every child 35. A child-returning
+// animation step for models 46, all factories 188, both final factories 79. All attached parents through
+// that step 172, forced inline 35. A whole creation pass specialized on animation activity 520.
+// The model's parent load replaces the extra screen copy, but still needs a separate pointer load.
+// Ordinal from the retained model/bitmap/group/grid definition 180/177/129/107, all four 245. Looking up
+// the owning screen for model animation 29, text 53, every child 153. Text ordinal from its selected tag
+// element 72. Consuming the ordinal at definition fetch for text/model/both 59/41/70, all five passes 208.
+// Retaining the model ordinal field address across animation scored 23, a nullable field
+// destination 78, and independent animation and publication tests 43. Across all indexed child
+// kinds, the field address and nullable destination scored 23/191. Splitting active from inactive
+// texts or models scored 97/108, also 97/108 with a retained model ordinal address. Both 23s keep
+// the reversed offset resets and the extra screen copy.
+// M3 lane 8 r260 (fast screen with 0x22facd, MATCH each run; control 23): the model loop on its own `unsigned long` counter
+// 23 (the compares become `jbe`/`jb`, the reset stays `and` and the EAX copy stays); the text loop so 25; both 25; `long i
+// = 0;` above the pane lookup with the unsigned model counter 25 (model reset still `and`); the block-18 inner counter
+// `unsigned long` 25. Allocator view: the model loop's screen piece has priority 4 in the first pass (+10 over its three
+// referencing blocks, -6 over three blocks it lives through) and later stays uncoloured. Body unchanged.
+// Checked pane elements for models, texts, both or all five lists scored 163/61/73/170.
+// Advancing the ordinal in the element query scored 147/45/67/146. Selecting the text,
+// model or both tables in the loop condition scored 65/34/65, and selecting their pane
+// 60. Carrying the admitted screen for models or both passes scored 30/57,
+// the model pane alone 26. Selecting the model table recovered the direct animation push
+// and MOV reset, but introduced a table-pointer test and changed the loop back edge.
+// M3 lane 3 r336 (h2m fast with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23): the pane assigned inside its test
+// (`if ((pane = screen->get_current_pane()) != NULL)`) 25 (first difference +0xb); one `s_type_0cfb31 const *` to the
+// screen's animation record read by all five starts 23 (same code), that with `long i = 0;` above the pane lookup 25;
+// the block-18 inner loop bounded by a `long count` read once 89 (420 B); every loop test written count first
+// (`pane->..._count > i`) 33. All restored.
+// The text and model offset resets are reversed and model animation still copies the screen. Skip
+// failed models 74, skip failed texts 78, skip failures in both final lists 117, skip failed grid
+// children 92, skip failures in all lists 282, pending model 47, pending text 61, pending text and
+// model 74, pending grid child 87, pending child in all lists 167.
+// The model, text, or both live count fields as loop bounds scored 23/23/23. The model table field scored
+// 23, live count and table fields for models, both final passes, or all lists 23/23/23. Carrying the
+// attached parent through models, bitmaps, or both scored 31/165/168. The model parent carried only to
+// the next factory scored 35. The model carry pushes the animation directly from ESI but reloads ESI from
+// the child.
+// M3 lane 16 r219 (fast screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23): the text loop under `if
+// (pane->text_count > 0)` together with `if (pane->model_count <= 0) return;` ahead of the model loop 67 (424 B); that
+// early return alone 43 (422 B); the text count, the model count each read through a `long const &` bound ahead of its
+// loop 23/23 (same code). Diagnostics, restored: the text loop given a value0a store like the other loops 57 (424 B); the
+// text loop's animation start removed 63 (395 B); neither moves the text reset to `and` or the model reset to `mov`. The
+// allocator's cost pass gives the text and model preheaders the same code (the offset assigned the function-wide zero),
+// so the swap is made after colouring. Body unchanged.
+// A before-first ordinal advanced at the live count test scored 23 for models, texts, both,
+// grid children, grids with children, or both grouped lists. Bitmaps alone or every list
+// scored 66: model animation pushes from ESI, but the preceding lists share EBX for zero.
+// Using the appended model for animation and its ordinal scored 42, for animation alone 83,
+// using the appended bitmap and model for both 192. Before-first final lists with the
+// appended model for animation scored 83. The appended-child lookup adds a sibling walk.
+// M3 lane 6 r276 (h2m fast with 0x22facd/0x22fa5b/0x22f9bf/0x22f6ca/0x230427, all MATCH; control 23): the screen parameter
+// as a `c_class_1473c9 &` at the definition, the declaration and both calls 23; the pane bound to an `s_screen_pane &`
+// after its null test and read by every loop 23; the text loop in a `{}` block of its own with its widget declared at the
+// block's top 23; file-local `__forceinline` model and text element accessors taking (pane, index) 23 (all four the same
+// code); the reference parameter with `long i = 0;` above the pane lookup 25 (the 25 code). Allocator ledger: the screen
+// is one function-wide value (priority 2 in the first pass); its model-loop piece is referenced in the call block
+// (cost 1) and the start block (cost 3), lives unreferenced through the flag, store and latch blocks and is never
+// given a register. Body unchanged.
+// The text and model offset resets are still reversed, and model animation still copies the screen.
+// Using NONE for the ordinal of an empty or exhausted list scored 159 for models, 69 for texts, 77
+// for both, 107 for grid children, 121 for grids and children, 142 for block-24 widgets, 162 for
+// bitmaps, 212 for all lists before text and 235 for every list. Recovering the attached model
+// through its predecessor or the first-child link scored 87 for animation, 182 for ordinal
+// publication, 84 for both. Text animation scored 71, both final animations 113, text animation and
+// both model operations 110, all indexed publications 258 and all animations 297. The model animation
+// and combined model forms recovered the MOV reset and ESI push but added a sibling-link selection.
+// M3 lane 7 r262 (h2m fast with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23): all five loops' null tests as `if
+// (!widget) continue;` at once 23; all five loops as `while` loops reset and stepped by hand 23 (both the same code); the
+// flag as `function_22f0ff(...) ? true : false` 141 (419 B); no shared counter, all five loops on their own `for (long i =
+// 0;` counters 73; the text loop's tests nested flag first 26. Body unchanged.
+// Carrying the previous text's parent or the text itself to model creation and animation
+// scored 71/75. Carrying the parent's animation record, or the last animated text's parent
+// or widget for model animation scored 82/72/87. Including grid attachments before the text
+// pass scored 122/128/133/116/140 in the same order. The two carried-child factory forms
+// push the type directly from ESI but add a parent selection before the model loop.
+// M3 lane 13 r190 (fast screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23): the model local `*const` 23; the
+// model loop on its own `short` counter stored straight to value0a 152 (421 B); the model's value0a store written in
+// both arms of the flag test 23 (tail-merged, same code); the text loop's tests nested flag first 26; the text loop's
+// call and type read through a parent pointer named ahead of the loop 23. Allocator reading: the screen's three loop pieces stay
+// uncoloured (weighted cost <= 0), so the model loop's push base is a scratch copy. All restored.
+// The text/model offset clears are reversed and the model animation still copies the screen.
+// Computing ordinals from the factory input and its captured table base scored 180 for
+// models, 106 for grids, 130 for groups, 180 for bitmaps and 248 for all four.
+// Taking the vacant link before model creation scored 202 for animation, 201 for the
+// ordinal and 201 for both. Texts by that link scored 108. Carrying the link between
+// allocations scored 102 for models and 120 for texts.
+// One byte cursor with the ordinal recovered for models, texts, both, grids, groups,
+// bitmaps or every list scored 84/68/98/100/134/157/217. Using a signed wide byte
+// extent for models, texts or both scored 244/234/326. Resolving the model's insertion
+// ordinal before or after creation scored 188/91, for animation alone 54/48, for
+// numbering alone 191. Resolving both bitmaps and models scored 203. The final push
+// uses ESI but the child lookup remains. The offset clears are still exchanged.
+// A closed last ordinal for models, texts, both, grid cells, grids with their cells, groups,
+// bitmaps or all lists scored 37/68/75/86/103/124/160/205. The model alone gives the MOV
+// reset and direct ESI animation push, with extra branches for the empty interval. A wide
+// last ordinal for models, texts or both scored 92/114/170, a wide remaining count
+// 54/68/99 and a wide required count for models or texts 57/75. Reading the pane-selection
+// delegate's owner for model animation scored 171. Using it for creation and animation of
+// models, texts, both or all children scored 33/43/146/182. The model adds an owner load.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

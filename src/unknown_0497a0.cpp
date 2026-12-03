@@ -766,6 +766,134 @@
 // colour vectors read through their pointers at each scale 639 (2571 B); case 1's scale from `&v2` in place of the
 // selected up pointer 658 (2582 B); the side and vertical shifts passed as fields 537; the shape pointers'
 // declarations swapped 536 (same code). Body unchanged.
+// M3 lane 6 r250 (fast screen with 0x4a1e0, unchanged at 322; control 536). Reading of retail's wave code: the plain sine
+// is stored to its own float cell (+0x1c) right after its fsin, the mixed wave to the cell below it (+0x18), and both
+// are scaled by 0.03 and 0.025 in SSE after reloading; ours folds both scales into the x87 code. Retail's mixed wave
+// leaves sin x, cos 7.8y and cos 7.75y on the x87 stack (popped after the store), where ours stores two of them to the
+// transfer cell with `fst`. Lead: the two waves as two adjacent float cells, a two-element array or a point2f (plain
+// sine in the second member), 634 each (2670-2672 B): frame 0x60 as retail's, both waves stored and scaled in SSE, but
+// the first cross and the adds reorder. Forms: sin x and the two cosines as named doubles 578 (2629 B), the same
+// declared ahead of the plain sine 578, with the fast sine named too 576; the two scales named ahead of the adds 650
+// (2594 B); the point2f form with the first cross staged into w 649 or into its own vector 634. Body unchanged.
+// M3 lane 14 r165 (fast screen; control 536 at 2622 B, masked aligned rows 183). The special test as one combined mask
+// compare `(flags & 0x40020) == 0x40020` 624; the mixed wave's 0.5 written first 536 (same code); the first cross moved
+// after the first scaled add 643 (2603 B); the first cross taken the other way round (`cross3f(&v2, &v4, &c)`, the same
+// value negated) with the plain sine's scale negated 676 (2563 B: the second cross is then shared whole); the second
+// cross written as the first one negated 675 (2569 B). Body unchanged.
+// M3 lane 2 r162 (fast screen with 0x4a1e0, unchanged at 323, and 0x42c50/0x42b20/0x43720/0x43740 MATCH; control 536 at
+// 2622 B): the inverse's mode switch as `if (w8e == 1) ... else ...` 574; the perspective arm's two reciprocals ahead
+// of its two crosses 639 (2603 B); the second mode switch with case 1 ahead of the default 536 (same code); `*mode` set
+// first in each range arm 577; the plain sine's argument summed in float (no double cast) 538. Body unchanged.
+// M3 lane 3 r322 (fast screen with 0x4a1e0, unchanged at 323; control 536): the special path's first cross through the
+// existing staged helper 536, its second cross 536 (the same code each); v3 chosen by an if/else chain 718 (2680 B);
+// the default reciprocal written per shape in an if/else 602 (2623 B); one special test selecting v1 to v4 in its two
+// arms 759 (2706 B). Body unchanged.
+// M3 lane 4 r275 (fast screen with 0x42c50, 0x42b20, 0x43720 and 0x43740 MATCH, 0x4a1e0 unchanged at 323; control 536,
+// aligned rows 578, 222 with registers masked; body unchanged): the two-cell wave leads re-measured 634 / 634 (array
+// 2670 B, point2f 2672 B; aligned 789 / 788, so further away by rows as well); the two wave scales written constant
+// first 536, the mixed wave's 0.5 applied outside the float cast 536, the mixed wave declared ahead of the plain sine
+// 536 (the same code each); each offset through the existing vector3f_scale and vector3f_add 664 (2672 B); the three
+// position rows as one statement each 646 (2640 B).
+// M3 lane 16 r206 (fast screen with 0x4a1e0, unchanged at 323, and 0x42c50/0x42b20/0x43720/0x43740 MATCH; control 536
+// at 2622 B; body unchanged). The differing rows are spread over the whole listing (38 to 40 of every 40 rows from the
+// special arm to the range arms), so the frame and the reciprocal's register (XMM5 against XMM1 here) carry all of it.
+// Retail stores the plain sine right after its fsin and ahead of the mixed wave's x87 code, which a value needs when it
+// is assigned in one block and read in another; tested as a diagnostic (removed): a label between the two wave values
+// and the scaled adds 536 (same code, the blocks are merged again). Forms: the two wave values `const` 536; declared
+// at function scope ahead of the special test and assigned in the arm 536; the mixed wave's product grouped as the
+// fast sine times (cosine times sine) 536; the mixed wave rounded to a real before the half 536 (the same code each);
+// the wave point's two coordinates as named reals 619 (2608 B).
+// M3 lane 11 r188 (fast screen with 0x4a1e0, unchanged at 323, and 0x42c50/0x42b20/0x43720/0x43740 MATCH; control 536
+// at 2622 B, aligned 420; body unchanged). Reading of retail's special arm, product by product: the first cross runs in
+// the staged helper's order with its k and j in cells of their own (+0x24, +0x20) and only its i stored, into w's
+// first member (+0x4c), so it is the staged cross written into `w`, whose j and k stores are dropped because the
+// second cross overwrites them and the second scaled add reads the helper's own j and k; the first product of each
+// row is stored (+0x28, +0x2c, +0x30) and the second stays in XMM1 to XMM3 for the second cross (second minus stored
+// first). This build keeps the j or k store into `w` as that value's home instead. Forms: the first cross staged into
+// `w` with the second add reading `w` re-measured 533; that with both scaled adds written out on the locals 650
+// (2654 B, frame 0x50), with only the second written out 646 (2646 B, frame 0x58); the adds written out with the
+// cross in its own vector re-measured 663; both crosses staged, the first into `w`, re-measured 533. On lane 14
+// r149's split lead (re-measured 476 at 2630 B, frame 0x60, retail's row count; match-only, its second
+// `if (special)` repeats a test): the first cross staged into `w` with the second add reading `w` 479; both crosses
+// staged 482; sin x and the two cosines as named doubles ahead of the mixed wave 580 (2654 B), the same with the
+// staged cross 582 (2653 B). Left on the 476 form: v3 and v4 change homes (+0x64 / +0x58 for retail's +0x58 / +0x64),
+// the reciprocal in XMM3 for XMM5, the cross's evaluation order and the x87 factor order.
+// Projection direction between the wave and displacement blocks, with the first cross in
+// the wave/displacement block, 716/646. Reciprocal selection there 705/684, both selections
+// 732/668, shape selection with both 702/699. The 646 form keeps the length and starts
+// with fsin, but the 0x58 frame and mixed wave's x87 operand lifetimes still differ.
+// M3 lane 2 r172 (reduced-image screens with 0x4a1e0, unchanged at 323, and 0x42c50/0x42b20/0x43720/0x43740 MATCH;
+// control 536 at 2622 B; body unchanged). Reading of the mixed wave: retail evaluates x * 8.2 first, then sin x,
+// cos 7.8y and cos 7.75y in full, then takes the sine of the first with `fxch st(3); fsin`, multiplies and adds with
+// the non-popping `fmul st(1)`, `fmul st(2)`, `fadd st(3)`, stores the half-scaled wave as a real, multiplies it by
+// 0.03 in XMM0 and only then pops the three kept values. This build keeps nothing: it consumes each value with a
+// popping operation, leaves two `fst dword` copies in a frame cell and multiplies by 0.03 on the x87 stack ahead of
+// the one store. The four calls are the float forms of sine and cosine in both builds: with explicit double arguments
+// the body is 46 bytes shorter (665 at 2576 B), so retail's three kept values are those calls' float results held on
+// the x87 stack to the end of the statement, where ours copies them to the frame. Forms: a second, unread wave value
+// sharing the three sub-terms 536 (same code: it is removed before the x87 stack is laid out); the mixed wave
+// through a file-local inline taking (phase, sine, cosine, cosine) as doubles, in either parameter order, 586; the
+// four inputs as named doubles 600 (2625 B), as named reals 535; both waves as real parameters of one inline that
+// does the two scaled adds 535 (the 0.03 product is still formed on the x87 stack); the half written as a double
+// constant 535. The three 535 forms are one point each and were not kept.
+// M3 lane 6 r268 (fast screen with 0x4a1e0, unchanged at 307 in the reduced image, and 0x42c50/0x42b20/0x43720/0x43740
+// MATCH; control 536 at 2622 B; body unchanged). The first cross written into `w` with the second scaled add reading `w`
+// re-measured 533 (three points, under the bar); on it the plain sine computed ahead of the cross 533, the mixed wave
+// written ahead of the plain sine 533, both wave values declared at function scope and assigned in the block 533 (the
+// same code each); on main the plain sine alone ahead of the first cross 536 (same code: the compiler still sinks it
+// to its add and folds both scales into the x87 code).
+// M3 lane 5 r272 (fast with 0x4a1e0; control 536 at 2622 B, aligned 420 / 367 / 104 exact, offset-masked, fully masked;
+// body unchanged): retail's perspective arm forms both crosses in k, j, i order, then sx and the r rows, then sy and the
+// s rows, then inv * 0.5 and the stores v20.k, v20.i, v20.j, v30.i, v30.k, v30.j, loading -1.0 afresh for each divide
+// where ours copies one load. The six stores in retail's order 536 (the screen's own aligned count 593 -> 565, masked
+// 183 -> 173); that with both crosses staged 536 (same code); every row spelled `k * (row * scale + v2)` 536 (same code),
+// with both crosses staged 536; r and s turned into the rows in place, each reciprocal just before its rows, k after both
+// and retail's store order 612 (687 rows for 679: r and s are stored and reloaded; aligned 319 / 305 / 101, and the entry
+// then loads -1.0 into XMM1 as retail).
+// M3 lane 7 r256 (fast screen with 0x4a1e0 (307 in the reduced image) and 0x42c50/0x42b20/0x43720/0x43740 MATCH;
+// control 536): on the 533 form (first cross staged into `w`, the second scaled add reading `w`), the mixed wave through
+// sinf and cosf 533 (same code); the plain wave as `sinf(x * 5.6f + y)` 532; `w` declared ahead of v1 533 (same code);
+// the reciprocal declared with its -1.0 start just ahead of the mode switch 676 (2626 B); the reciprocal uninitialised
+// with case 1 as a ternary 692 (2636 B). Diagnostic: the float-consistency compile option around the body 844
+// (2777 B), so retail's stored wave values do not come from it. Body unchanged.
+// M3 lane 3 r340 (fast with 0x4a1e0 and 0x42c50/0x42b20/0x43720/0x43740 MATCH; control 536 at 2622 B). The wave
+// values chosen by `special ? wave : 0.0f` with the other selections (v1 to v4), so each is defined in a block of its
+// own: both waves are then stored as reals and scaled in SSE as in retail, but the rest moves: both after v4 630 (2622
+// B, frame 0x58), s0 first 630; only the mixed wave there 644 (2602 B); only the plain sine there 630 (2657 B); both
+// right after the special flag 661 (2622 B). The mixed wave keeps our x87 order in each. Body unchanged.
+// M3 lane GB r56 (18 compiled fast trials across 3 batches with 0x42c50/0x42b20/0x43720/0x43740 MATCH and 0x4a1e0
+// unchanged at 307; control 536 at 2622/2622 B, fr=0x54, al=758, mk=288; body unchanged): on main, perspective arm
+// via vector3f_add_scaled+vector3f_scale 637 (2604 B; with all 4 crosses staged 638), in-place r/s + retail store
+// order 660 (2686 B); tail color scaling via vector3f_scale straight from c_in/d_in 638 (2572 B), on copied c/d 536
+// (al 758->747, moves d toward +0x34/+0x30), on copied c/d with direct PIN (no ca..dc locals) 536 (al=747), with
+// vector3f_scale inside the m>2/m>1 arms 882 (2314 B); c/d declared at top 536; `source->type == 2` 678 (fr=0x58);
+// v3/v4 renamed 536 (same code). Match-pursuit: x87 wave helper via `vector3f *wave` + staged first cross into w 626
+// (2606 B, fr=0x60, al=603, mk=256: exact retail `fxch st(3)` x87 stack sequence; renaming wave/v1..v4/w still 626),
+// same helper via scalar `real *` 654 (fr=0x58, dead third store eliminated early, losing x87 sequence), returning
+// `vector3f` by value 737 (fr=0x78); on the split-if lead (re-measured 476 at 2630 B, fr=0x60, al=644, mk=233):
+// renaming v3/v4 476 (same code), + perspective add_scaled/scale 634 (al=634, mk=234), + in-place r/s 676, + wave
+// helper 675 (fr=0x64).
+// M3 lane 3 r345 (fast with 0x4a1e0, unchanged at 307 in the reduced image, and 0x42c50/0x42b20/0x43720/0x43740 MATCH;
+// control 536 at 2622 B, aligned 593, masked 183). On main: sin x, cos 7.8y and cos 7.75y named as reals and read
+// through `real const &` bindings in the mixed wave 586 (2622 B: the non-popping `fmul st(2); fmul st(3); fadd st(1)`
+// and three late pops appear, but sin x is evaluated first, the 0.03 product stays on the x87 stack and s1 follows);
+// through non-const references 586 (same code); with `real phase = x * 8.2f;` named first 586 (same code, the phase
+// still evaluated last); that with s0 and s1 read through const references at their scaled adds 633 (2659 B).
+// Diagnostics (not keepable, reverted): the three named factors followed by an `__assume` bound on each 634 (2660 B):
+// the plain sine first into +0x1c and the mixed wave stored at +0x18 and scaled by 0.03 in SSE as retail, with the late
+// pops; with the phase named first 641 (2662 B): the whole x87 sequence is then retail's instruction for instruction
+// (8.2x, sin x, cos 7.8y, cos 7.75y, `fxch st(3); fsin; fmul st(1); fmul st(2); fadd st(3)`, the dword 0.5, `fstp
+// st(2); fstp st(1); fstp st(0)`), as with r257's dead write through a pointer copy, but each scaled amount is written
+// back into its wave's cell and reloaded and the frame is 0x58. So any use of the factors that survives until the x87
+// code is laid out gives retail's sequence; what is left is the scaled amounts' write-back and the frame. Body unchanged.
+// M3 lane 6 r281 (fast with 0x4a1e0, unchanged at 307 in the reduced image, and 0x42c50/0x42b20/0x43720/0x43740 MATCH;
+// control 536 at 2622 B, aligned 593, masked 183). The -1.0 as a file-scope named constant in the two perspective
+// reciprocals, in the entry and mode-switch uses, and in all five 536 (same code each: the named constant folds); the
+// colour tail (the two copies, the maxima and the three PIN arms) moved into a file-local routine called at the end:
+// plain static or `inline` stays out of line, 1397 (1827 B), `__forceinline` 536 (same code); the half inverse as
+// `inv / 2.0f` 536 (same code); diagnostic, reverted at once: the half inverse's constant changed to 0.4999 643 (2641 B),
+// so the shared 0.5 register is not what keeps retail's xmm7 free; the perspective arm's r and s declared at function
+// scope 536 (same code); the s cross computed ahead of the r cross 641 (2602 B, masked 164). Body unchanged.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,
@@ -1752,6 +1880,68 @@ PRIVATE __forceinline dword ribbon_pixel(color4f const *color)
 // z, y, x order 417; in y, x, z order 353; first and second as aggregate copies with the z offsets applied after 693 (2676 B).
 // The half width computed ahead of the tint block 525 (2588 B); the outer vertex pointer declared at the top of the loop body
 // 217 (same code); both 525.
+// M3 lane 14 r163 (H2M_FAST with 0x42c50/0x42b20/0x43720/0x43740, all MATCH; control 217). Frame reading: the packer
+// here places named locals by density, so the u step, the V width and v are 4-byte cells of the density-500 group and
+// `first` is a 12-byte home (case 0's spilled x copy); retail's three top cells are allocator spill temporaries (values
+// it coloured, then spilled), 8 bytes each, which is the whole 4-byte frame gap (24 against 20). Forms: the two points
+// and the normal declared at the top of the loop body 217; the normal declared ahead of the points 217; the points
+// declared separately, second first 217 (all the same code); `vertex[0].u = outer->u = u;` 226; the half width as
+// `0.5f * width` 217. A forced-ranking search of 16 decisions found none that moves the frame.
+// M3 lane 12 r197 (fast screen with 0x42c50, 0x42b20, 0x43720 and 0x43740, all MATCH each run; control 217; body unchanged).
+// Allocator reading of the float class: the negated u step and the V end are two candidates of one in-loop use each
+// (-191 and -193 in the first pass, -8 and -16 in the third) and are never coloured, so they keep 4-byte homes;
+// retail colours both and spills them around the loop's calls into its 8-byte slots. Code up to the loop head is
+// retail's apart from those homes. Forms: the state index clamped through PIN 222; the state's blend scale, the
+// state width and the next width each as a ternary select 503 (2600 B) / 518 / 509 (2588 B); the u advance moved up
+// to just after the vertex u stores 605 (2604 B). A forced-ranking search over those float candidates' costs and ranks
+// found no single decision that moves the count.
+// P674: One perpendicular for modes 0/1/2, vertical or horizontal edges first: separate
+// neighbor branches 611/611, selected segment endpoints 613/612. Computing normals before
+// edges gives 656/660 and 659/670 respectively. Frames shrink to 0xa0 or 0x9c, against
+// retail's 0xac. The U increment, V endpoint and vertical edge spills still differ.
+// M3 lane 11 r190 (H2M_FAST with 0x42c50, 0x42b20, 0x43720 and 0x43740, all MATCH; control 217): both vertex
+// positions stored as aggregate copies of the edge points 656 (2724 B), only vertex 0's 593 (2628 B); the alpha clamp
+// as an if/else-if pair 217 (same code); the state index clamp as one if/else-if/else chain on the point's state 222;
+// the colour scale as a ternary 503 (2600 B). Body unchanged.
+// M3 lane 7 r252 (H2M_FAST with 0x42c50, 0x42b20, 0x43720 and 0x43740, all MATCH each run; control 217): the two edge
+// points as six scalar locals 219 (frame 0xa0: the case 0 spill then takes a 4-byte home, so retail's 8-byte top cells are
+// not the points' home); the V end summed at the outer vertex's store 219 (hoisted after the loop guard into a 4-byte
+// home); case 0's second edge first in y, x, z order with first's x and y copied from it 327; case 4's direction through
+// the existing vector3d_from_points3d in both arms 229. LEAD (a statement order, match-only): case 4's neighbour lookup
+// ahead of the else arm's view rows makes both case 4 arms retail's (`lea ecx, [ebp+0x1c]` is then formed in each arm
+// after its first read, where ours hoists it above the branch) but scores 350 at 2600 B, because the case 4 join is four
+// bytes longer: first.y loads the point's y afresh where retail adds it from memory into the offset's register. On that
+// lead: the rows first-then-second 305, all second rows then all first rows 350 (the closest shape), the first rows
+// written product first 350, named x, y and z offsets 351, the side scaled in place 351. Every case writing the vertex
+// positions directly (no first and second points) 635 (2616 B, frame 0x9c). Body unchanged.
+// M3 lane 1 r193 (fast screens with 0x42c50, 0x42b20, 0x43720 and 0x43740, all MATCH; control 217). Allocator reading
+// (own words): the half width ties at 292 with two edge-point values created after it, which colour first, so it takes
+// XMM5 where retail has XMM4. Forms (all 217, the same code): case 0's points through the existing real_point3d_set; the
+// half width as `width / 2.0f`; case 4's side scaled in place through vector3f_scale before the rows, or by three `*=`
+// rows; case 1/2's side scaled in place instead of the two offset locals. Body unchanged.
+// M3 lane 16 r219 (fast screen with 0x42c50/0x42b20/0x43720/0x43740, all MATCH; control 217, aligned 143, masked 48): the
+// loop as `for (; index != NONE; index = point->next)` with the point declared ahead of it 217 (same code); the packed
+// pixel through a two-use `pixel` stored to vertex 0 then the outer vertex 215 (re-measured, the colour store order only);
+// the visibility factor named before the alpha product 217; the outer vertex as `vertex + 1` 217 (same code); the tail
+// through a strip pointer formed from the cursor and the vertex count 624 (2604 B). Body unchanged.
+// M3 lane 14 r188 (fast screens with 0x42c50, 0x42b20, 0x43720 and 0x43740, all MATCH; control 217, aligned 138,
+// masked 43): the colour chain written `outer->color = vertex[0].color = ...` (retail's store order) 215 (a store
+// order, a gain of 2, not kept); the state pointer indexed by the clamped state index 301; the next state as `state + 1`
+// 569 (2572 B); both indexed by the clamped index 546 (2572 B); the state test with its operands swapped 218. Body
+// unchanged.
+// M3 lane 13 r190 (fast screen with 0x42c50, 0x42b20, 0x43720 and 0x43740, all MATCH each run; control 217): the loop's
+// colour declared at function scope 621 (2588 B); the two edge points and the normal declared at function scope 217
+// (same code); the previous-point pointer declared at the top beside the vertex cursor 603 (2592 B); the source's v
+// read after the V width's scaling 226; the u step negated as `0.0f - u_step` 217 (same code). Body unchanged.
+// M3 lane 5 r286 (H2M_FAST with 0x42c50, 0x42b20, 0x43720 and 0x43740, all MATCH; control 217). Allocator reading: in the
+// shared tail the half width (292) ties with first.z and second.z (292 each, created later, so they colour first) and
+// takes XMM5; a forced decision lowering either z by one point gives 199/200 with the half width in retail's XMM4. The
+// u step and the V end are never coloured in any pass (a forced decision ranking them first changes nothing), so they keep
+// 4-byte homes where retail spills coloured temporaries into 8-byte cells. Forms: the main loop as a guarded do-while
+// 217 (same code); case 1/2's first.y row written offset first 217, with case 4's product first too 217; case 0's second
+// set first with first.x/first.y copied from it 217 (same code each); case 1/2's second.z set at the top of the case
+// (statement order, lead only: the half width then takes XMM4 but second.z sinks below the case 1/2 temporaries) 229;
+// case 1/2's z read into a two-use local 306 (2600 B); case 0's z read into a two-use local 417 (2600 B). Body unchanged.
 // @retail 0x42cf0
 bool __stdcall function_42cf0(s_ribbon_vertex *vertices, long unknown, s_ribbon_input *input)
 {

@@ -271,6 +271,180 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // first). Link reading for the two entry loads: our 1.0 resolves to the graphics library's object and the scale to the first
 // LTCG object that uses it; with no data dependency between the two hoisted loads they keep the order their symbols
 // were created in, which source in this file cannot change.
+// M3 lane 1 r176 (fast with 0x12b450/0x12b690, both MATCH each run; on the kept 25 body): both quadrants as long
+// 352; the first absolute offset as `fabs((double)first_offset)` 25 (same code); that absolute declared at the top of
+// the snap block and assigned in place 25 (same code); both magnitudes summed x first 25 (same code); the first
+// absolute offset taken from `first_angle - table` with the offset local dropped and the second offset kept 334 (2016
+// B). The first offset is still forwarded into its one fabs behind the magnitudes.
+// M3 lane 6 r253 (reduced-image screen with 0x12b450/0x12b690, both MATCH each run; all on the fabs-at-each-use 2 form,
+// re-measured 2): the reciprocal through a one-argument inline helper taking the angle, marked forceinline 2, as a plain
+// static function defined after this function 2, defined ahead of it 2 (all the same code: where the helper stands does
+// not move the constants); a whole-stick forceinline helper taking the raw pair's address, the axes and the scale as an
+// argument, scale last or first, 537/537 (1996 bytes: 1.0 still first, the scale and -1.0 then both held in registers);
+// a per-axis forceinline helper taking (raw short, boost, scale) 2 (same code). Back-end reading: every float literal
+// gets an entry definition in the reverse of its first appearance in the optimized body (1.0, scale, -1.0, 1/255, 0 ...),
+// and the two that stay in registers are loaded in first-appearance order; an argument or a helper's position is
+// propagated away before that numbering. With the scale as a file-private named constant the two entry definitions swap
+// when this file's own symbol is older than the 1.0 literal: MATCH on a one-function image, 2 with the two callers
+// listed and in the full image, where an earlier object already holds 1.0 (re-measured; lane 5 r189's reading).
+// M3 lane 13 r168 (h2m fast with 0x12b450/0x12b690, both MATCH each run; on the kept 25 body): the snap products
+// written constant first, `1.0f - 1.637f * absolute`, 25; the second offset after both magnitudes 25; both offsets and
+// both magnitudes in second-first order 25 (all three the same code); the sign factors as `-1.0f : 1.0f` 656 (1908 B);
+// the two quadrants in second-first order 29.
+// M3 lane 7 r241 (fast screen with 0x12b450/0x12b690, both MATCH each run; on the kept 25 body): the trigger conversions
+// moved ahead of the first stick 583 (1984 B); the clamp as a single-exit if/else-if with a result local 579 (2048 B);
+// both maxima written `c < s ? s : c` 25; the clamp taking its bounds as defaulted parameters 25; the first atan2 result
+// named as a double with the real angle converted from it 25 (the last three the same code).
+// M3 lane 3 r324 (fast with 0x12b450/0x12b690 MATCH; control 25, the fabs-at-each-use form re-measured 2). Forms: the
+// controller loop as `for (long local_0 = 0; local_0 != NONE; )` 25, on the at-each-use form 2; the input state chosen
+// by an if/else-if chain (NULL, the shared state, the indexed state) 25, on the at-each-use form 2; the second stick's
+// absolute offset also written at each use (both sticks alike) on the at-each-use form 2 (all the same code). Only the
+// two hoisted constant loads differ in each 2.
+// M3 lane 16 r205 (reduced-image screen with 0x12b450/0x12b690, both MATCH each run; control 25): the first absolute offset as a
+// ternary negation (`offset < 0.0f ? -offset : offset`) 501 (2040 B), `offset > 0.0f ? offset : -offset` 501, both
+// sticks that way 564 (2076 B); the first absolute offset taken right after the first offset (ahead of the second
+// offset and the magnitudes) 334 (2016 B); offsets and magnitudes per stick (first offset, first magnitude, second
+// offset, second magnitude) 25 (same code). On the fabs-at-each-use 2 form the allocator numbers 1.0 candidate 37 (27
+// references) and the scale as candidate 112 (4 references), both live through the loop; a forced-ranking search
+// (12 single decisions) leaves the two entry loads, the first difference, in the first scheduler region.
+// M3 lane 2 r169 (reduced-image screen; control 25, the fabs-at-each-use form re-measured 2 with 0x12b450/0x12b690
+// MATCH; every form below on that 2 form). Allocator trace of the 2 form: the float literals are candidates created in
+// first-appearance order (1.0f, the scale, -1.0f, ..., zero) and stamped in the reverse, the entry loads come out by
+// falling stamp (1.0f, scale, zero), and the scale's register copy is a separate late-numbered candidate live through
+// the whole loop like 1.0f; so only the scale appearing ahead of the first `1.0f /` in the optimized body gives
+// retail's entry pair, as the earlier rounds found. Forms: the no-input arm written first (`if (!local_1) { clear }
+// else { ... }`) 546; the scaled coordinates in named locals ahead of the angle, boosted by `*=` and then clamped 521
+// (frame 0x48, the scale no longer held in a register); the input state chosen by one nested conditional expression 2
+// (same code); the scale folded into the boost (`scale * (1.0f / maximum)` with the maximum named) 529 (1988 B); the
+// products written `scale * (coordinate * boost)` 2 (same code). Diagnostics (dead probe locals at the function top,
+// restored at once): 1-5 of them 2 each, 6-7 3, 8-9 4, 10-16 537 (1996 B): the symbol count moves other things in
+// steps of two but never the entry pair (first difference +0xc in every one).
+// M3 lane 8 r257 (reduced-image screen with 0x12b450/0x12b690, both MATCH each run; control 25, the fabs-at-each-use
+// form re-measured 2: only the two entry loads). Forms: each stick's angle, boost and two clamped products in one
+// file-local helper taking the raw pair's address and the axes (the scale literal inside it, the angle returned),
+// called for both sticks, as a forceinline on the at-each-use form 537 (1996 B: 1.0 still first, the scale and -1.0
+// then both held in registers), on the kept body 538, as a plain `inline` 797 (1772 B: called, not expanded); the
+// first stick's raw coordinates read once into named `short` locals for atan2 and the products 604 (1948 B) on
+// either body (the conversions are then shared and the products move ahead of the trig). Body unchanged.
+// M3 lane 4 r281 (reduced-image screen; control 25, the fabs-at-each-use form re-measured 2: only the two entry loads).
+// Retail's scale literal at 0x43ba70 has two readers in the video library's own code besides the game's three, so the
+// link took that library object's copy; our link has no such object. Forms, all on the at-each-use form and all the
+// same code (2): a per-axis forceinline helper (raw short, boost) holding the scale literal and the clamp; a
+// forceinline unit helper returning `raw * scale` with the products as `boost * unit(raw)`; the boosted product stored
+// into the axis and then scaled and clamped from the axis; the boosted product rounded to real ahead of the scale; a
+// forceinline scaled-clamp helper with the scale as a defaulted second parameter. Still BLOCKED-BY the link's inputs.
+// Signed snap windows for first/second/both sticks 512/479/546, center-minus-angle 546,
+// shared window predicate 546, weights alongside signed tests 486. Weight-output queries
+// using absolute/signed tests 458/485. Existing gamepad-state getter 578, with per-use
+// absolutes 578, with native stick and trigger fields 578. Two-axis conversion loop 577,
+// also 577 with per-use absolutes. The getter stays a call and the loop grows the frame to 0x50.
+// The entry constant loads and first angular subtraction still differ. Heading-vector conversion 570.
+// Shared planar scale for the boundary gain 324, device units 521, and both 516. Restoring the signed snap
+// direction's magnitude 651, with absolute offsets at use 651, with planar device conversion 576. Heading
+// conversion with planar boundary gain 588, with snap absolutes at use 570.
+// Magnitude of the signed attenuation at use 481, weighted once on acceptance 463, magnitude prepared
+// before the test 335, signed product kept across it 504, weight by side of the diagonal 491. Clamping
+// in device units 573, direct saturated endpoints 180, device clamp with snap distances at use 573.
+// Angular distance by ordered subtraction 550, upper minus lower 460, oriented by side of center 537.
+// Vertical or horizontal center banks 390/394. Selected value, reflected center or 2D sign table
+// 512/492/404. Per-stick subtraction using the vertical or horizontal bank 399/401. Adding the positive
+// center below the horizontal axis 504. Reusing quadrant bits for the signed magnitudes 679. The vertical
+// bank keeps retail length but puts the first angle at ESP+0x28. The entry scale still loads second.
+// Choosing the near axis from the quadrant and signed offset scored 576, from the two signs 602,
+// or against the selected center 567. Orienting the subtraction toward horizontal scored 562. Reflecting opposite-sign offsets
+// scored 619. Absolute heading and center spans gave 531, retaining
+// both spans for the test 539, orienting the spans 535. Clipping unsigned device magnitudes
+// before restoring their signs scored 577, or 568 with magnitudes prepared ahead of the gain.
+// Per-use snap absolutes gave the same scores. The latter keeps the frame but loses the scale load.
+// Taking the magnitude before or after the signed boundary reciprocal scored 585/585. Dividing the
+// signed unit edge by the boundary scored 545. Choosing the boundary by squared components scored
+// 609/559 for magnitude or signed-unit division. Signed or absolute device-quantum division scored
+// 328/530, the projected device span 563. With snap distances at use the two reciprocal forms
+// scored 583/583, signed-unit division 544, signed-quantum division 306. The quantum and span
+// divisions round at a different stage. The two original entry loads still differ.
+// The two entry constants still load in reverse order and the first offset is forwarded. Squared
+// angular windows 534, remaining margin for admission 360, attenuation from the remaining margin
+// 186, distance in falloff units 371, fraction of each snap window 457, strength at the window
+// boundary 449, branchwise device-quantum division 576, same division with per-use angular
+// distances 576, branchwise edge reciprocal on the quantum 576, same reciprocal with per-use
+// distances 576.
+// Signed output and quadrant from raw, unboosted unit, or boosted unclamped coordinates scored
+// 656/614/556, also boosting the unit coordinates 577. Raw or unit quadrant alone scored 553/599,
+// unclamped or raw restored signs 493/590, unit polarity with per-use snap distances 615. Horizontal
+// sector before offsets, after headings, or before offsets with per-use distances scored 432/579/432.
+// Compact unit quadrants for the table, for restored signs too, or before the boundary division scored
+// 429/624/437. Keeping the selected center, keeping the offset at heading acquisition, or using the same
+// unit coordinates for the quadrant and the boosted products scored 594/428/561. Unboosted
+// unit-coordinate polarity gives the two retail entry loads but reserves 0x58 bytes.
+// One-sided saturation using the unit-coordinate sign before the gain or heading scored 650/645, raw sign 615.
+// Choosing the clipped endpoint by magnitude from those same signs scored 718/707/653. Projecting onto the
+// signed endpoint scored 648/649 (device scale first, frame 0x50). Sign or magnitude clipping with snap
+// distances at each use scored 649/718. Saving absolute headings together or per stick before reusing
+// the angles for diagonal offsets scored 357/357 (retail length, frame 0x38), saving sectors 452/436.
+// Taking absolute headings after the subtraction scored 491, taking the relative magnitude in place
+// 366. Saved headings or sectors with snap distances at use scored 357/452. Signed binary fractions
+// with endpoint correction after the gain scored 540, also used for heading 543, read before the
+// gain 594. A full-span boundary gain scored 560, sharing fractions with heading 553, fractions
+// for heading alone 544. With distances at use, endpoint correction and full-span gain scored
+// 541/562 for the products and 551/552 for heading and products. The product-only gain loaded 1/32768 and -1.
+// Sharing those fractions with the headings restored both retail entry constants but added a 32768 load.
+// Lower signed boundary before or after selection scored 557/561. Positive and negative supporting edges,
+// signed edge division, negative edge distances or signed component carried to division scored 604/593/621/680.
+// Float or double power inverses scored 683/683, integer powers on float or double 619/692,
+// with the branch choosing the power or with snap distances evaluated at use 619/619.
+// Calibrated full travel in the gain, saturation and output scored 25/25/25. At-use distances with
+// the calibrated gain or saturation scored 2/2. Lower or signed supporting edges with at-use distances scored 556/592.
+// Scalar SSE boundary division, device multiplication, both, shared operands, or a scalar maximum scored 569/593/600/598/558.
+// SSE division or shared operands with at-use distances scored 571/599.
+// Degree-derived windows with a divisor or a rounded reciprocal scored 25/25. Table-based sector bounds alone,
+// with that divisor, or with at-use distances scored 25/25/2. Wide degree gates using absolute error,
+// signed error, or signed error and degree sectors scored 349/346/359.
+// Full angular span for gate and response, response only, signed gate, or gate only scored 340/344/547/344.
+// Signed error divided by the common window, or division with at-use distances, scored 481/2.
+// The 2-point forms still load unity before the device step. NOT kept: repeated angular-distance calculation.
+// Wide absolute of a real offset, rounding the distance, loss or response, scored 521/521/521.
+// A rounded gate with wide loss or response scored 521/521. A direct absolute gate with stored
+// distance scored 10. With double subtraction those six forms scored 509/558/558/569/569/532.
+// Sharing component squares for radius and fallback, by direct comparison, saved direction or signed
+// excess, scored 380/330, 482/514, 538/551 (stored/direct gate). Absolute sizes scored 282/422,
+// 392/390, 473/515. A saved direction can put +1 and -1 in the retail entry registers.
+// Projecting a device count onto both edges, the larger edge or only the chosen arm scored
+// 532/534/572/572, 518/519/576/574, 518/519/549/549 (real then double, saved/at-use distances).
+// Signed projections scored 533/535/569/569, a separate gain per projected edge 533/535/567/565.
+// Projecting both edges as real loads the retail constants in order but adds an x87 multiply after each trig absolute.
+// NOT kept: the 10-point form repeats the absolute at the gate. The subtraction precedes both
+// square roots, but the entry loads and eight stack-slot operands still differ.
+// Selecting the unscaled divisor by one-count projections, by reciprocal branch, by signed projections,
+// in double, or by a projected point scored 543/536/579/545/576. With angular distances at use those
+// scored 540/536/579/542/573. Selecting by raw, unit-space, or shared product samples with a trig
+// comparison on diagonals scored 672/711/693 with either distance form.
+// A minor radius, radial loss, radial slope, or signed radii computed on admission scored 444/435/435/680,
+// before admission 555/559/559/623. Centered and heading-relative windows scored 621/632, translated
+// sector edges 680, reconstructing the sector heading 607. Range decoding for triggers, unit sticks,
+// boosted sticks, centered samples, signed magnitudes, both inputs, or one device count scored
+// 658/710/728/762/852/836/25; with distances at use 635/710/728/762/852/836/2. NOT kept: the
+// two-point form repeats the angular absolutes and still loads unity before the device quantum.
+// With stored / at-use snap distances, direct cardinal pairs scored 656/656, unit limiting
+// projection 734/733, separate horizontal and vertical axes 701/701, and centered pairs 572/591.
+// Cardinal unit gain scored 553/595, inverting only nonunit boundaries 550/549, and an unboosted
+// coordinate when its companion is zero 615/615. The extra negative device code, symmetric
+// sample clipping and both travel endpoints scored 588/595, 543/544 and 608/640.
+// The lesser of two signed response ramps, a reflected half ramp, distance from the nearer window
+// edge, and strength from that edge scored 450/601/604/563. The device step still loads after unity
+// in the opening body, and the first angular subtraction follows the two square roots.
+// Wide unit-coordinate bearings from the device step or full-travel division scored 552/552,
+// sharing the unit inputs with the boosted output 598/598. Diagonal projection and two-sided
+// cone gates scored 586/599, raw or unit amplitudes 654/572, shared wide inputs 564, and a
+// sine gate 529. Reflecting horizontal counts, boosted or clamped values, both pre-snap
+// axes, or both layout inputs scored 622/565/553/516/332. The two entry loads still differ.
+// Selecting the nearer square-face intersection scored 677, with explicit parallel cases 633,
+// with double reaches 701. One-count intersections selecting the divisor scored 709/686
+// in real/double, or 645 as the sample gain. Clipping against the other face in unit, one-count
+// or double one-count space scored 612/624/617. Unit reaches selecting the divisor scored 711.
+// Returning admission and the angular distance, storing distance only on admission, or returning
+// distance with admission as an output scored 25/25/25. Measuring from the center in the query
+// scored 405, signed admission 546, an optional distance or strength 495/516, a clipped distance 25.
+// At 25 the first offset follows both roots. At 516 the entry puts unity in XMM7 and the step in XMM6.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {

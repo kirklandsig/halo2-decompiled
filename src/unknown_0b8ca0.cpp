@@ -735,69 +735,24 @@ static __forceinline transform4x3f const *object_node_matrix_bdef0(byte const *o
     return (transform4x3f const *)(object + *(short const *)(object + 0x116));
 }
 
-// score 17 (was 19): typed s_object_view bounding-sphere fields (dropping raw offsets) and moving primary_center/
-// secondary_center into the secondary-radius branch fixes both the 3-dword copy order (lines 122-203 verbatim) and the
-// primary-first addss operand order (736/736 B, al=13, mk=2; `#include "vector_products.h"` + vector3f_add gives the same
-// 17 but flips image-dependent 0x1c4590/0x24cf66 in a full build, so the header is not added). Left: retail re-reads
-// dynamic_light_sphere_radius directly in xmm0 (removing the trailing int3) without swapping definition/header_offset
-// between EBX and EBP. Earlier (53 -> 19):
-// at 19 (was 53): typed s_object_definition, moved predicate with return-false after return-true, and explicit
-// left-associated (k*k + i*i) + j*j (matching retail's exact movement sum and tail, lines 135-203 verbatim). Left
-// (736/736 B): secondary block (retail re-reads dynamic_light_sphere_radius from memory and loads primary_center->x
-// first in xmm0; reading dynamic_light_sphere_radius directly matches that block and drops the trailing int3,
-// scoring 30, but swaps definition/header_offset between EBX and EBP) and the 3-dword copy's store/load order (2
-// lines). Earlier at 53: the component lookup is written as the argument of the physics query and
-// the node matrix comes through a small helper on the fresh object lookup: the lookup
-// is then index-first between the pushes, and the scale is reloaded for each product,
-// as in retail. Left: the secondary sphere's sum order and which callee-saved register
-// holds the definition.
-// Left at 53: the secondary block (retail re-reads the definition's secondary radius from memory for the product and
-// loads the primary centre first in each sum), the three-dword centre copy's store order, the movement test's i and j
-// difference registers (retail k, i, j; ours k, j, i) and the `return false` exit, which retail lays out after the
-// `return true` epilogue (the radius test falls through into the 0xb87b0 call). M3 lane 11 r170 (h2m fast with
-// 0xbc820, 0xbd020, 0xb8600, 0xb87b0, 0x1d44f0, all MATCH; control 53): the secondary radius read at each use 66 (retail's
-// re-read and xmm0, but the definition and header-offset registers swap); 0-16 dead locals at the top of that form 66
-// (176 at 1 and 9) and of the body 53 (160 at 1), so these orders are not symbol-count ties; the movement test as
-// `if (!(... || ...)) return false;` 53 (same code); the delta through the existing point-difference helper with
-// the squared length through the existing length helper 53, the length helper alone 53 (same code); the delta
-// assigned k, i, j 55, j, i, k 53, i, k, j 55; a single-exit `moved` result 59 (the return-false block stays inline);
-// `<= && ==` with an early return 67 (739 B). Diagnostic (not keepable): the return false behind a label at the end 53.
-// GA20 (33 real trials across 3 batches, fast with 5 peers MATCH): needs_update/moved tails 28; !active || helper 53;
-// s_object_definition 53; direct dynamic_light_sphere_radius 66 / +moved 39 / +moved+grouping 30; j*j+(k*k+i*i) 44;
-// +moved 19; j*j+k*k+i*i 28; (k*k+i*i)+j*j+moved 19 (kept); scalar dx/dy/dz 53; delta ikj 53; on direct-radius+moved+
-// grouping (30): vector3f_add 31, no ptrs 33, reuse ptrs 30, offset ptr 31, def after active 46 (737 B), no from_physics
-// 30, swapped if 45, field copy 120, inline component_index 30, real_point3d_set sec 34, node_matrix by idx 30, def after
-// comp 43 (737 B), active bitfield 30, raw def 30, sec_radius ptr 30, const_ref def/masked idx/const_ref idx 176 (719 B).
-// GB24 (51 fast trials across 4 batches, 19 -> 17 kept): typed s_object_view + ptrs_in_if 17 (kept, exact 736 B,
-// al=13, mk=2; typed/raw + vector3f_add also 17, but adding vector_products.h flips 0x1c4590/0x24cf66 in full check); typed direct dynamic_light_sphere_radius + vector3f_add +
-// output_center (`B01`) hits 28 (exact 736/736 B, mk=2; 100% instruction/operand/copy match with ONLY EBX<->EBP swap);
-// moving `output_center` after `if (matrix->scale != 1.0f)` (`C01`) eliminates the EBX<->EBP swap (29, 737 B, al=3,
-// mk=2, lines 1-61 and 85-203 verbatim, only `lea edi,[esi+0x30]` moves from line 62 to 84). Also tried on direct
-// radius: typed no-out 43 / +vector3f_add 35 (al=7, no EBX/EBP swap); struct copy bounding_offset 179-180; nested/split
-// physics if 43; extra OBJECT_GET 43; pluseq 183; rad_lhs 43; inline transform4x3f 33/28 (mk=2); real_point3d_set/
-// vector3f_assign out 45; out before matrix/center 176/28; def/comp/active reorder 44/41/28; early return false 55;
-// cull via OBJECT_GET 164; real xyz 28; node_mat by idx 28; vector3d_from_points3d 38; moved else 28; swapped flags 37;
-// rad before add 36.
-// M3 lane 13 r162 (h2m fast with 0xbc820/0xbd020/0xb8600/0xb87b0/0x1d44f0 MATCH; control 19). Allocator reading: EBX
-// carries a 1200 score here, so of the definition and the index-times-12 web whichever is coloured first takes EBP. On
-// this body the index web ranks 99 and the definition 98 (retail's homes); with the secondary radius read at both uses
-// the definition rises to 106 (its secondary block counts four references) and the two swap. A forced-ranking search
-// on that form: the definition picked into EBX leaves 4 (only the secondary adds' operand order, retail primary first).
-// Forms: the radius field at both uses 30 (re-measured); one primary centre pointer declared at the top for the physics
-// call, the transform and the secondary block 202 (709 B: EDI formed once, retail forms it on each path); the centres
-// addressed from the object at each use 17 (the copy's load order becomes retail's, the adds unchanged; casts, under the
-// bar); the secondary adds spelled offset first 19 (same code); the radius at both uses with a const primary pointer 30.
+// Matched (M3 lane 8 r253, plain check). Three things together: (1) a named pointer to the bounds radius, declared
+// ahead of the physics test and used for the physics call and the transform's store: as one more value defined at
+// entry it lifts the index-times-12 web past the definition in the allocator's ranking (107 against 104 where it
+// was 99 against 102), so the web takes EBP and the definition EBX as in retail, and it is still formed only at the
+// call; (2) the component index and the secondary radius read from their fields at each use, which gives retail's
+// re-read of the radius in the product; (3) in the secondary arm the pointers declared secondary centre, offset,
+// primary centre, the order in which the x row loads the primary centre first like the y and z rows.
 // @retail 0xbdef0
 bool __stdcall function_bdef0(long object_index)
 {
     s_object_view *object = OBJECT_GET(object_index);
     s_object_definition const *definition = TAG_DATA(s_object_definition const, object->definition_index);
-    long component_index = object->havok_component_index;
     bool active = (bool)((*(dword *)((byte *)object + 4) >> 8) & 1);
+    real *bounds_radius = &object->bounds_radius;
     bool from_physics = false;
-    if (component_index != NONE && ((1 << object->type) & 0x800) && TEST_FIELD_BIT(object->physics_active))
+    if (object->havok_component_index != NONE && ((1 << object->type) & 0x800) && TEST_FIELD_BIT(object->physics_active))
     {
-        from_physics = function_1d44f0(havok_component_get(component_index), &object->bounds_center, &object->bounds_radius);
+        from_physics = function_1d44f0(havok_component_get(object->havok_component_index), &object->bounds_center, bounds_radius);
     }
     if (!from_physics)
     {
@@ -818,17 +773,17 @@ bool __stdcall function_bdef0(long object_index)
             matrix->forward.j * center.x + matrix->position.y;
         output_center->z = matrix->up.k * center.z + matrix->left.k * center.y +
             matrix->forward.k * center.x + matrix->position.z;
-        object->bounds_radius = object->scale * definition->cull_radius;
+        *bounds_radius = object->scale * definition->cull_radius;
     }
-    real secondary_radius = definition->dynamic_light_sphere_radius;
-    if (secondary_radius > 0.0f)
+    if (definition->dynamic_light_sphere_radius > 0.0f)
     {
-        point3f *primary_center = &object->bounds_center;
         point3f *secondary_center = &object->dynamic_light_sphere_center;
-        secondary_center->x = primary_center->x + definition->dynamic_light_sphere_offset.x;
-        secondary_center->y = primary_center->y + definition->dynamic_light_sphere_offset.y;
-        secondary_center->z = primary_center->z + definition->dynamic_light_sphere_offset.z;
-        object->dynamic_light_sphere_radius = object->scale * secondary_radius;
+        point3f const *offset = &definition->dynamic_light_sphere_offset;
+        point3f *primary_center = &object->bounds_center;
+        secondary_center->x = primary_center->x + offset->x;
+        secondary_center->y = primary_center->y + offset->y;
+        secondary_center->z = primary_center->z + offset->z;
+        object->dynamic_light_sphere_radius = object->scale * definition->dynamic_light_sphere_radius;
     }
     else
     {

@@ -10,6 +10,8 @@
 /* the object the states act on (state +8): sessions and a message buffer */
 struct s_session_owner
 {
+	void session_owner_initialize(long unknown40, long unknown44, void *unknown2c, c_class_58d20 *session_a, c_class_58d20 *session_c, c_class_58d20 *session_b, void *unknown3c);
+
 	byte unknown00[0x30];
 	c_class_58d20 *session_a;
 	c_class_58d20 *session_c;
@@ -165,6 +167,7 @@ public:
 	virtual void leave(long a);
 	virtual const char *function_58dd0();
 
+	void session_state_matchmaking_initialize(s_session_owner *owner);
 	void function_070c50(bool flag);
 	void function_070d20(bool flag);
 

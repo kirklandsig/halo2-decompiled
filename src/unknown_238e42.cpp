@@ -1478,6 +1478,56 @@ bool __stdcall function_2399da(long controller_index)
 // at their assignments 90; the dispatch as a chain with no early returns and the task index preset to NONE 90; the
 // membership record declared in the block around its call 90; the selected-team record in a block around its call 90
 // (the same code each). Identity ECX / rank EAX remain.
+// M3 lane 2 r158 (fast screens with 0xac050, 0xac360 and 0x2399da, all MATCH; control 90). Allocator reading: the rank (15: the
+// store block counts 9) is coloured in the second pass with no register preference and takes EAX; the identity's piece from
+// the test to the removal (6) exists only in the third, so a forced-ranking search finds the rank's pick moved to ECX as the
+// one decision that gives the byte match. Forms: the rank dispatch as one flat chain (NONE, over-rank refusal, rank 3, set)
+// 90; the rank stored and passed through a pointer to the member record 90; the identity test as an early-return guard with
+// its 0x5c dialog 90; the permission refusal as the first arm 90; the own rank declared with the function's locals 90.
+// The selected identity reload and requested rank still compete at dispatch. Protected target-rank floor 94,
+// effective actor rank 105, optional update record 106, requested-rank limit 131, separate operation
+// permissions 154, delegated rank ceiling 113, staged manager qualification 112, excessive-assignment guard 131.
+// M3 lane 6 r265 (fast screen with 0xac050, 0xac360, 0x2399da and 0x23955e, all MATCH; control 90): no own-rank local
+// (the membership's rank read at its uses) 90; the set-rank update through a pointer to the member record 90; the
+// identity test with an all-ones mask on the id 90; the progress call behind an early return on NONE 90 (the same code
+// each); the have-member test on both halves of the member id 142 (439 B). Identity ECX / rank EAX remain.
+// M3 lane 15 r169 (fast screen with 0xac050, 0xac360, 0x2399da and 0x23955e, all MATCH; control 90): the identity
+// pointer declared at its assignment 90; the task index declared ahead of the permission test 90; the controller mask
+// `1 << controller_index` computed once at the top for all six dialogs 176 (418 B); the request test as an early return
+// with its 0x5c dialog and the body un-nested 189 (450 B); the request result in a named bool 90 (the same code each
+// where 90). Identity ECX / rank EAX remain.
+// M3 lane 11 r193 (fast screen with 0xac050, 0xac360, 0x2399da and 0x23955e, all MATCH; control 90): the member identity
+// copy as a memcpy of the member's identity 90 (still three movsd); the copy through a const reference to the selected
+// identity 90; the identity pointer initialised to NULL at its declaration 90; the empty have_member arm as a null
+// statement 90 (the same code each). Identity ECX / rank EAX remain.
+// M3 lane 13 r182 (fast screen with 0xac050, 0xac360, 0x2399da, 0x23955e and 0x239a3d, all MATCH unless said; control 90).
+// The identity's candidate is the inlined selection getter's own result local; its test-to-removal piece (priority 6,
+// a preference for EAX) is coloured in the third pass, after the rank (15) has taken EAX. Forms: the getter written with
+// a return per case and no result local 156 (436 B; 0x239a3d 41); the permission test inverted with the 0x5d refusal as
+// its first arm 90 (same code); the member's rank compared first (`member_rank < own_rank`) 91; the membership call
+// taken out of the bare block around the identity test 90 (same code); the dispatch tested `rank != NONE` first with the
+// over-rank refusal and the rank-3 confirmation as early returns and the removal last 95 (437 B); re-measured: a second
+// identity pointer for the test and the removal 90. Identity ECX / rank EAX remain.
+// M3 lane 8 r265 (fast screen with 0xac050, 0xac360, 0x2399da, 0x23955e and 0x239a3d, all MATCH; control 90). Ranking
+// ledger: the identity's test-to-removal piece is made only in the third pass (6: its test blocks +12, four blocks it
+// spans unread -6) and the rank's dispatch piece in the second (15), so the rank is placed first and takes EAX with no
+// score against it; the identity's EAX preference then finds EAX taken. Forms: the member's new rank stored ahead of the
+// rank-3 confirmation 89 (not kept, one point); the identity bound to a const reference at its test, the removal
+// reading through it 90; the removal alone through such a reference 90; the requested rank bound to a const reference
+// for the whole dispatch 90; the rank store and the set-rank call through a small inline step taking the rank (so the
+// rank lives across the argument setup) 90 (the same code each where 90). Identity ECX / rank EAX remain.
+// M3 lane 5 r281 (control 90). A forced-ranking search on the rank, identity and controller (20 decisions): the
+// rank's pick moved from EAX to ECX is a byte match; the rank placed last in its pass 24; no priority change short of
+// that moves it. Forms: the over-rank test with its operands swapped (`>=`) 90; one named team-identity pointer for
+// both dispatch calls 90; the own rank declared const 90; the may-change flag as a ternary on the 0x800 bit 90; the
+// rank store with an unsigned 32-bit cast 90 (the same code each but the first). Identity ECX / rank EAX remain.
+// M3 lane 7 r265 (fast screen with 0xac050, 0xac360, 0x2399da, 0x23955e and 0x239a3d, all MATCH; control 90).
+// Allocator reading: the identity's second-pass piece (priority 12, from the getter to the removal) has a spill cost
+// below zero and is passed over, so the rank's dispatch piece (15) sees no wish for EAX from it and takes EAX; the
+// identity's test-to-removal piece exists only in the third pass. Retail's colours need that piece live, with a
+// positive cost, in the second pass. Forms: the task index initialised to NONE 90; the progress call written in each
+// arm with its own task index 90; the member's rank named for the permission test 90; the requested rank read once
+// through its own address ahead of the dispatch 90, and at the top 90 (the same code each). Body unchanged.
 // @retail 0x2393ae
 void __stdcall function_2393ae(long controller_index, long rank)
 {

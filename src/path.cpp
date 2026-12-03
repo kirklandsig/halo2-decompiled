@@ -374,8 +374,9 @@ bool function_270750(byte *buffer, long unknown, s_actor_point_target const *tar
 	return result;
 }
 
-// score 286 (was 286; m3 lane 11 r152 unchanged, its line just above the marker): frame 0xe8 versus retail 0xe4, the folded entry depth read, and the link/special flag
+// score 286 (was 286): frame 0xe8 versus retail 0xe4, the folded entry depth read, and the link/special flag
 // homes remain; retail spills both flags to one byte slot (+0xf), so its source sets them by tests (match-only here).
+// M3 lane 11 r152 unchanged, its line just above the marker.
 // MiniMax B (11-20): no new form, no lower score (286): the link count's increment split out of the copy's index
 // (`memcpy(&links[link_count], ...)` then `link_count++`) measures 298, so the post-increment form is the better one;
 // retail still counts the links in a dword (`inc dword ptr [esp + 0x1c]`) but compares it as a word (`cmp dx, word ptr
@@ -1127,6 +1128,95 @@ bool function_270750(byte *buffer, long unknown, s_actor_point_target const *tar
 // with the parameter first 4 each. A 600 s permuter run (60 tries) found nothing below 2. Next: a legal form that keeps
 // `complete` out of the register candidates (retail's address-taken flags, see `special`), or one more removed
 // temporary ahead of that split. Body unchanged.
+// M3 lane 2 r158 (fast screens with 0x270930, 0x210a30 and 0x2104b0; body unchanged). Lane 11 r71's flag form rebuilt on
+// today's file is 2 again (held as a patch). A forced-ranking search on it finds only scheduler-height changes in the
+// latch's reload block: the two reloads tie and are emitted in split-piece order, the steps piece numbered 47 and the
+// scan index's 83. The integer split pass takes its numbers from a free stack (8, 7, 6, 4, then the six float values
+// split before it, 49 down to 29) and the index is the first piece past its end; a throwaway branch on a new constant
+// at the traversal loop's end (diagnostic, wrong code) adds one dead value, the index takes 30 and the pair comes out in
+// retail's order. So retail has one more dead value ahead of that pass, or one piece fewer, with no code of its own.
+// Forms on the 2 (2 each unless said): `2.0f * margin`; the latch storing `previous` first 4; `real distance` declared
+// at the scan body's top; the count and complete updates swapped 4; `1.2f * radius`; the 0xffff test on `(word)` 13;
+// 0x210a30's own sum orders in both arms 8, in the second only 2; the three projection rows in place of
+// vector3f_add_scaled; the upper clamp named once; `1600.0f < distance`; one shared difference vector; the magnitude
+// call ahead of the offset 214; dot3f(&v, &v) for both distances; `margin * 2.0f` named before the loop 89; the vertex
+// tests as `(dword)x != 0xffffffff` or plain `x != NONE`; the 0xffff test as `(word)NONE` or `0xffffu`. Diagnostic,
+// restored: 0x210a30 and 0x210850 made inline with the lead calling 0x210a30 426 (0x210850 stays a call; without an
+// inline-depth region around 0x210a30 539 and 0x210a30 itself 120).
+// Completeness from the pre-scan and retained counts, with a shortened bound or immediate break: saved
+// traversal count 362/366, separate retained count 417/364. On the narrow-link two-flag frame with a byte
+// edge shift: 108/367 and 378/365 (control 14). The logical dword edge shift restores 2. Range failures
+// mapped to NONE, to 0xffff, or both failures mapped to NONE score 179/2/178. A nullable validated edge
+// scores 337. NOT kept: the 2 still needs both test-set flags and swaps the scan-index and step-base
+// reloads at +0x51d.
+// GA r44 (fast with 0x270930, 0x270750, 0x26f3f0, 0x2104b0, 0x30bf0 all MATCH unless said; control 286): rebuilt the
+// exact two-flag score-2 lead (`+0x51d`, 1388 B) using a `__forceinline` distance-threshold helper taking 40.0f (score
+// 2; with explicit `origin` local 12 at `+0x3bd`, dot swapped / k-j-i 12, uninit `node` 235 at `+0x19`, without both
+// flags 342). Forms on the lead: `state` parameter moved across positions 1..10 with 0x270930 updated (pos 1/3..7 tie
+// base, pos 8..9 210, pos 10 212; 0x270930 MATCH in all); `byte`/`signed char` `complete` 21/38; `complete` assigned
+// after decl 14; `flags < 0` 324; `((flags & 0x80) >> 7)` tie; real unsigned/signed 1-bit edge bitfield 330/330; struct
+// copy / field copy for link capture tie / 338 (1404 B); `> NONE` 30; `j != 0` 13; `if (initialize_count > 0)` tie;
+// `!count`/`!unknown0a` 13; PIN ternary projection clamp tie; `while` scan loop tie; `__forceinline` point-resolve helper
+// tie; `data` pointer in surface test tie; chained `NONE` fill 23; `max_distance = 40.0f` / `40.0f * 40.0f` / `65535` /
+// `enum` link types / late `input` / scalars before `edge_indices` / `j` before `margin` / `0x270d90` moved after
+// `0x270930` / inline truncate ref helper / `__forceinline` init helper all tie; `real radius = input->radius;` with
+// `margin = radius * 1.2f` at scan-loop top 41 (hoisted, latch unflipped), inside edge `if` 195 (frame 0xe8: confirms a
+// legal 7th live-across-call float flips the scan latch to retail's `j` before `steps`); inverted `depth`/`prev`/`usable`/
+// `dist` `if`/`else` 160/287/327/110; explicit edge/offset 124, scalar offset 213, `a`/`b` by value 448/197; plain `inline`
+// edge/scan/link/init helpers 639/938/43/31; `__forceinline` edge/scan/link/walk-step/full-scan helpers 434 (0x270930
+// DIFF)/118/24/125/119; diagnostic `#pragma inline_depth(255)` tie. Body unchanged.
+// M3 lane 6 r266 (fast with 0x270930, 0x26f3f0, 0x2104b0, 0x210a30 and 0x270750, all MATCH; lane 15 r123's two-flag lead,
+// held as a patch, still 2 at 1388 B). On it: the edge index read at each use 2; the step point read at each use (no point
+// pointer) 375 (1421 B); the edge read at each use (no edge pointer) 183 (1399 B); a `long` scan index 188 (1397 B); `margin
+// * 2.0f` named ahead of the length call 2 (same code: already hoisted); the offset formed after the length test 212 (1349 B).
+// Body unchanged.
+// M3 lane 7 r252 (fast with 0x270930, 0x26f3f0, 0x2104b0, 0x210a30 and 0x270750, all MATCH; lane 15 r123's two-flag lead,
+// held as a patch, still 2 at 1388 B, the latch's j and steps reloads swapped). On it: `complete` declared first 5; the
+// margin computed at the top 315 (1372 B); the scan index declared beside the count ahead of the walk 2 (same code); the
+// link count written out before `complete` 10; the start node in its own pointer for the fill count, with the walk's node
+// declared in the loop 210; the usable flag started from the type test (`usable = type != NONE; if (!usable && ...)`) 319
+// (1391 B). Body unchanged.
+// M3 lane 12 r216 (fast screen with 0x270930, 0x26f3f0, 0x2104b0, 0x210a30 and 0x270750, all MATCH each run; control 286).
+// Lane 16 r194's two-flag lead (held as a patch) re-applied, 2 at 1388 B (first +0x51d, the latch's scan-index and
+// steps reloads swapped). On it: the truncation test written `j < count - 1 && distance > 1600.0f` 16 (first +0x4dd);
+// `j + 1 < count` 5 (the count's load and decrement become the index's increment, the latch pair unchanged); the edge
+// guard testing `!= 0xffff` first 9 (first +0x2c7); `0 <= edge_index` 2 (same code); the explicit `origin` pointer
+// dropped (start point read through the input at each use) 370 (1408 B); re-measured `margin * 2.0f` named before the
+// scan loop 89 (1392 B). Body unchanged.
+// M3 lane 8 r265 (fast screen with 0x270930, 0x26f3f0, 0x2104b0, 0x210a30 and 0x270750, all MATCH each run; control
+// 286). Lane 16 r194's two-flag lead (held as a patch) re-applied, 2 at 1388 B (first +0x51d, the latch pair). Aimed at
+// one more float value across the length call, on the lead: `real minimum_length = margin * 2.0f;` named in the edge
+// block ahead of the call 2 (same code); `projection` declared ahead of the call and assigned after it 2 (same code);
+// the dot product taken ahead of the call 185 (1376 B); the offset vector formed ahead of the edge vector 49 (first
+// +0x2ba); the margin computed with the function's top locals 315 (1372 B). Body unchanged.
+// M3 lane 11 r199 (fast screens with 0x270930 and 0x270750, MATCH each run; control 286). Lane 16 r194's two-flag lead (held
+// as a patch) re-applied, 2 at 1388 B (first +0x51d). The allocator's split pass hands the steps piece the seventh of ten
+// free numbers and the scan index the eleventh (a fresh, higher one), so the latch reloads come out steps first; the
+// NONE constant alone takes three pieces ahead of them. On the lead: the fill as two loops (the edge indices first) 385
+// (1405 B); the edge indices cleared by memset ahead of the step loop 384 (1408 B); the step fields stored ahead of the
+// edge index in the fill loop 2 (same code); `previous` stored ahead of `previous_index` 4; the link flag computed
+// directly in its declaration 322; the surface flag computed directly in its declaration 130; the traversal written
+// as a `for` with the parent step as its increment 2 (same code); `count` declared with the other top locals 347.
+// Body unchanged.
+// M3 lane 2 r187 (H2M_FAST with 0x270930, 0x26f3f0, 0x2104b0, 0x210a30 and 0x270750, all MATCH; control 286). Lane 16
+// r194's two-flag lead (held as a patch) re-applied, 2 at 1388 B. Allocator reading on it: the integer split pass runs
+// when `state` (priority 22) takes EBX and splits every uncoloured candidate whose last free register that was: the NONE
+// constant (three pieces), zero (one), one (none), link_count_out, complete_out, steps, complete (priority -238, never
+// coloured; split only through its conflict with the state), link_count, count, the scan index and one temporary. Ten
+// numbers are free, so the index's piece is the eleventh and takes a fresh number above steps'. On the lead:
+// complete_out read once through its own address for the final store 2 (propagated: still split); the same for
+// link_count_out 2 (0x270930 29); `(word)previous_index == 0xffff` 10, `(word)previous->target.type == 0xffff` 11 and
+// `(word)node->target.type != 0xffff` 10 (16-bit immediate compares, the pair unchanged); `(short)NONE` at those three
+// tests and `(short)1` in the type test 2 each (same code: typed constants fold into the one NONE constant); the
+// traversal's loop test as `(word)node_index != 0xffff` 327; the two conversion tests as `(word)x != 0xffff` 2 (same
+// code, the pair unchanged). A forced-ranking search (16 single decisions) found nothing below 2. Body unchanged.
+// M3 lane 5 r286 (H2M_FAST with 0x270930, MATCH each run; control 286). Lane 16 r194's two-flag lead (held as a patch)
+// re-applied, 2 at 1388 B (first +0x51d, the latch pair). The NONE constant's three pieces are the fill and walk tests,
+// the edge vertex tests and the two conversion tests, so the two scan regions cost one number each. On the lead: the
+// vertex tests against an unsigned 0xffffffff 2 and the conversion tests against `(short)NONE` 2 (same code: one
+// constant, still three pieces); a pure alias of the input view for the scan 2 (removed before numbering, no free
+// number); the overflow arm with `complete = false` first 4; `complete` declared just before the walk 337; the walk
+// length named ahead of the MIN 176 (1391 B). Body unchanged.
 // @retail 0x270d90
 PRIVATE short function_270d90(long actor_index, s_type_f17a25 *state,
 	s_path_result_view const *result, short node_index, short maximum_steps,

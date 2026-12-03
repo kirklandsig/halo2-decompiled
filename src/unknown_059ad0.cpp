@@ -4790,6 +4790,87 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // 345 (1244 B: that return folds to `mov al, 1`); the kept arms `return true;` with `if (result) return true;` after the
 // disconnect 56 (result byte +9, better +0xb); the range test as two arms (`state <= 2`, `state > 8`) 368 (1276 B); the
 // reason-1 test as two arms (`!state`, `state == 10`) 357, on the 44 form 355. Body unchanged.
+// M3 lane 6 r251 (H2M_FAST with 0x5e3f0, MATCH each run; main 295; lane 1 r144's 44 lead rebuilt from lane 1 r165's
+// copy, 44). Reading: retail's kept arms load 1 into AL once for both the result store and the return value and jump
+// into the state-8 block's epilogue past its store and reload; ours stores an immediate and returns through its own
+// `mov al, 1` block. On the 44 lead: the kept arms `if (same) return true; if (better) return true;` 44, `if (same ||
+// better) return true;` 44, `if (same) return result; if (better) return result;` 44 (same code each); the kept arms
+// jumping to the received block's end (falling to the final return as the state-8 arm does) 99, with the test after
+// the disconnect dropped 105 (1248 B). On main: the state-8 arm with its sender test inverted 295 (same code). Body
+// unchanged.
+// M3 lane GA r43 (51 fast trials with 0x5e3f0, 0x58d90, 0x58d20, 0x769a0, 0x62ca0 and 0x75870, all MATCH throughout;
+// main 295 unchanged). On main: unified `if (state > 2 && state <= 8)` 370 (1245 B). On the rebuilt exact 96 lead
+// (96 at 1264/1264 B, +0x94, aligned 18 [13]): `if (result) return true;` placed between `if (proceed)` and
+// `if (acknowledge)` (kept jumping to `received_done:`) reaches aligned 11 [6] (score 341 at 1246 B; same code with
+// `if (result) { result = true; return result; }` or state-8 returning `result` directly); wrapping `if (acknowledge)`
+// in `if (!result) { if (acknowledge) { ... result = true; } return result; } return true;` reproduces retail's exact
+// post-disconnect `mov al, [esp+0xb]; test al, al; jne <state-8 epilogue>; pop edi; pop esi; mov esp, ebp; pop ebp;
+// ret 0x10` with retail's exact byte homes (+0x9/+0xa/+0xb) and no `xor al, al` (score 333 at 1264/1264 B, aligned 21
+// [16]; same code with `else { result = true; return result; }`, state-8/channel-7/kept returning `result`/`true`, or
+// kept `goto done;`), leaving only state-8's `result = true` folded to `mov al, 1` and kept's immediate store;
+// `if (result) return true;` inside `received` after disconnect 48 (1264 B, +0x26, byte homes rotate); single
+// `long action` replacing `proceed`/`acknowledge` 96 (same code); `if (!result) result = false;` after disconnect 114
+// (1268 B); `if (result) return result;` between `proceed` and `acknowledge` or `if (!result) { if (acknowledge) ...
+// return result; } return result;` or `else return result;` 119 each (returns merge); `return result != false;` or
+// `byte result` returning `result != 0` 396 (1313 B); `if (!result) ... return result;` with outer `return result !=
+// false;` 329 (1266 B); `acknowledge` returning `result` inside `if (!result)` 369 (1233 B); `acknowledge` returning
+// `true` with `if (result) return true;` between 347 (1239 B); `switch (state)` on the single-return base 361 (1271 B);
+// `if (acknowledge)` ahead of `if (proceed)` 353 (1264 B). Body unchanged.
+// M3 lane 4 r282 (H2M_FAST with 0x5e3f0, 0x58d90, 0x58d20 and 0x769a0, all MATCH each run; main 295; lane 1 r144's 44 lead
+// rebuilt from its body, 44; body unchanged). On main: one `dword bit = 1 << sender;` at the received block's top for both
+// the accepted and the refused arm 292 (a gain of 3, under the bar; on the 44 lead it gives 179); the identity test as
+// `!memcmp(...)` 295; the host index read at both uses with no `host` local 295; the old version read through `map` 302;
+// the reply time as an if/else of two stores 295.
+// M3 lane 1 r190 (H2M_FAST with 0x5e3f0, MATCH each run; control 295; body unchanged). Round 208's 96 lead rebuilt on the
+// current body (96, first difference +0x94). On it: the received block as a `__forceinline` helper returning its own flag,
+// its result assigned 869 (759 B) or tested under `if` 856 (772 B), kept out of line by the zero inline depth; the same
+// two without the zero-depth region (diagnostic) 736/752 (1562/1575 B: the region's callees expand too); the
+// acknowledgement block ahead of the proceed block 238, with the proceed block as its `else if` 238; a redundant
+// `result = false;` on the refused path 135 (the store stays and the byte homes rotate). Reading: retail's false edge
+// after the disconnect returns the byte it just tested without folding, so its two exits are different blocks in the
+// intermediate code (one shared with the state-8 return); none of these forms leaves such a pair.
+// M3 lane 2 r177 (H2M_FAST with 0x5e3f0, MATCH each run; control 295): one to four unread parameters more
+// (diagnostic for the parameter numbering) 295 each; both reason-2 exits as `goto done;` 289 (the state > 8 exit then
+// reads the result byte as retail, but the state <= 2 exit stays a block of its own with other registers where retail
+// jumps into the same block; a goto form, match-only); every `return result;` through `done` 313 (1280 B); one
+// `state <= 2 || state > 8` test for reason 2 with `return result;` 370 (1245 B), with `goto done;` 368 (1247 B); the
+// range test `state > 2 && state <= 8` with its else through `done` 368 (1247 B). Retail lays the acknowledgement block
+// out last; this build still places it after the reason-5 test. Body unchanged.
+// As a member of c_class_58d20 with the session as `this` (diagnostic, the header put back) 295 (same
+// code).
+// M3 lane 3 r338 (fast screen; control 295). Reading: retail's session id for the acknowledgement sits at +0x18, apart
+// from the three flag bytes (+9 to +0xb), so the flags are not part of an escaping aggregate with it. Forms: one `dword
+// bit = 1 << sender;` declared after the received buffer for both arms 305 (first +0x8), that with the kept arms
+// `return result;` 311 (1266 B); the state-9 entry tested on the `state` local 302; the refused test as two tests
+// 314 (1241 B); the tie-break's last test nested 295 (same code). Body unchanged.
+// M3 lane 1 r196 (H2M_FAST with 0x5e3f0, MATCH each run; control 295; round 208's 96 form and lane 1 r144's 44 form
+// rebuilt, 96 and 44). LEAD, match-only, 32 (1264 B, first difference +0x94, held as a patch): on the 44 form the state-8
+// arm `goto accept;`, the end written `done: return result; accept: result = true; goto done;`, and after the disconnect
+// `if (!result) return result; goto accept;`. Left on it: every true exit (channel-7 arm, kept arms, the post-disconnect
+// true edge, the acknowledgement's non-7 edge) jumps to the store/reload/epilogue copy laid out last, where retail's
+// jump to the state-8 copy (the kept arms and the true edge behind its reload, AL = 1), and the false edge folds to
+// `xor al, al`. Steps on the 44 form: the end as `done:` plus `accept: result = true; goto done;` 108 (1268 B); the
+// state-8 arm `goto accept;` 337; both 95 (1268 B, 9 aligned rows); on that the post-disconnect `goto done` 96, the
+// kept arms `goto done` 95, both 96, `if (!result) goto done; goto accept;` 95. On the 32 form: the accept block moved
+// into the state-8 arm (a label inside it) ending `goto done` 330 or `return result` 328 (the join block is then laid
+// out last and the top moves); the kept arms `goto done` 32 (same code), `return result;` 92.
+// M3 lane 4 r297 (H2M_FAST with 0x5e3f0, MATCH each run; control 295; lane 1 r196's 32 lead rebuilt from its source,
+// 32 at 1264 B, first difference +0x94). Left on that lead: retail's kept arm stores the result through AL (`mov al, 1`
+// then the store) and its true edges enter the state-8 block behind its reload with AL = 1; ours stores an immediate and
+// jumps to the store/reload block laid out last; retail's false edge after the disconnect returns the reloaded byte
+// unfolded. On the 32 form: the unused label dropped 32; the post-disconnect test as `if (result) goto accept; return
+// result;` 32 (same code each); the end as `accept: result = true;` falling into `done:` 440 (1342 B); the state-8 arm
+// as `result = true; goto done;` 48; the acknowledgement ending `result = true; return result;` 238. Body unchanged.
+// More on the 32 form: the accept label at the end of the acknowledgement block 32, and `if (!acknowledge) goto done;`
+// with accept falling into done 32 (same code each: ours keeps one accept copy, laid out last); `if (!acknowledge)
+// return result;` 337; the state-8 arm returning true itself 332, or testing `sender == NONE` first 330 (else or not).
+// M3 lane 14 r194 (H2M_FAST with 0x5e3f0, MATCH each run; control 295). On the single-return form (every exit through
+// `done`, re-measured 313, 1280 B): reason 2 as one `state <= 2 || state > 8` arm 354 (1264 B), with a named `owner` for
+// the timeout call 359 (1270 B), with one `dword bit` for both received arms 357; one `dword bit` alone 292 (1267 B, a
+// gain of 3, under the bar); `owner` alone 295 (1264 B: the reason-2 exit reads the byte back as retail, the
+// acknowledgement block still follows the reason-5 exit); bit and owner 309 (1236 B); on the bit form reason 9 as the
+// received block's `else` 292 (same code), with `owner` 309, the host index read at both uses 292 (same code). Main
+// with that reason-2 arm re-measured 370 (1245 B). Body unchanged.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)

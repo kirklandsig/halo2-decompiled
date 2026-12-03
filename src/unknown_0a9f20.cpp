@@ -2,7 +2,8 @@
 /* UNKNOWN_0A9F20.CPP: the destructor of a reference object (vtable 0x452c1c)
    whose enable/disable virtual is the library's c_a::v2 (0x2d7240), over a
    base (vtable 0x452c30) that frees itself to the allocator at 0x480118 with
-   the size it keeps in its first word */
+   the size it keeps in its first word; and 0xa9f70, which selects how an
+   object updates toward a target position */
 
 #include "unknown_11c920.h"
 #include "globals.h"
@@ -22,7 +23,15 @@ c_reference_a9f20::~c_reference_a9f20()
     }
 }
 
+c_z_capsule_temp::~c_z_capsule_temp()
+{
+}
+
 #include "unknown_0a58d0.h"
+
+#ifndef MAX
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
+#endif
 
 bool function_aa970(long index);
 point3f *function_b9dd0(long object_index, point3f *result);
@@ -45,6 +54,20 @@ struct s_part_table
 	c_part *get_shape(long index);
 };
 
+struct s_unit_view_a9f70
+{
+	byte unknown000[0xb4];
+	long havok_component_index;
+	byte unknown0b8[0x134 - 0xb8];
+	dword flags_134;
+};
+
+struct s_biped_definition_a9f70
+{
+	byte unknown000[0x264];
+	s_part_table part_table;
+};
+
 class c_z_shape_view
 {
 public:
@@ -58,12 +81,19 @@ public:
 
 extern real g_47f05c;
 
+static inline bool field_bit_test(dword flags, long bit)
+{
+	bool result = TEST_FIELD_BIT((flags >> bit) & 1);
+	return result;
+}
+
+/* picks how object_index moves to position (0 = ignore, 1 = snap, 2 = physics) */
 // @retail 0xa9f70
 long __stdcall function_a9f70(long object_index, long mode, point3f const *position)
 {
 	s_object_view *object = ((s_object_header *)g_4e0300->data)[object_index & 0xffff].object;
-	bool far = false;
-	bool near = false;
+	bool is_far = false;
+	bool is_near = false;
 	point3f current;
 	function_b9dd0(object_index, &current);
 	bool type_one = (bool)(((dword)(1 << object->type) >> 1) & 1);
@@ -72,59 +102,98 @@ long __stdcall function_a9f70(long object_index, long mode, point3f const *posit
 		real near_distance = 0.2f;
 		if (function_aa970(object_index))
 		{
-			s_object_view *active = ((s_object_header *)g_4e0300->data)[object_index & 0xffff].object;
-			far = (bool)((*(dword *)((byte *)active + 0x134) >> 27) & 1);
-			near_distance = far ? 1.5f : 0.8f;
+			s_unit_view_a9f70 *active = (s_unit_view_a9f70 *)((s_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+			near_distance = field_bit_test(active->flags_134, 27) ? 1.5f : 0.8f;
 		}
 		real far_distance;
 		if (mode == 1)
+		{
 			far_distance = type_one ? 8.0f : 3.0f;
+		}
 		else
+		{
 			far_distance = type_one ? 5.0f : 2.0f;
+		}
 		vector3f delta;
 		vector3d_from_points3d(&current, position, &delta);
-		far = delta.k * delta.k + delta.j * delta.j + delta.i * delta.i > far_distance * far_distance;
-		near = delta.k * delta.k + delta.j * delta.j + delta.i * delta.i > near_distance * near_distance;
+		is_far = delta.i * delta.i + delta.j * delta.j + delta.k * delta.k > far_distance * far_distance;
+		vector3d_from_points3d(&current, position, &delta);
+		is_near = delta.i * delta.i + delta.j * delta.j + delta.k * delta.k > near_distance * near_distance;
 	}
-	long selection = 0;
+	long selection;
+	bool check_mask = false;
 	if (object->field14 == NONE)
 	{
-		if (mode == 1)
-			selection = far ? 1 : 0;
-		else if (mode == 0 || !far)
+		switch (mode)
 		{
-			if (near)
-				selection = 1;
+		case 0:
+			if (!is_near)
+			{
+				check_mask = true;
+			}
 			else
 			{
-				s_object_header *header = &((s_object_header *)g_4e0300->data)[object_index & 0xffff];
-				selection = ((1 << header->unknown03[0]) & 0x803) ? 2 : 1;
+				selection = 1;
 			}
+			break;
+		case 1:
+			selection = is_far ? 1 : 0;
+			break;
+		case 2:
+			if (is_far)
+			{
+				selection = 0;
+			}
+			else if (!is_near)
+			{
+				check_mask = true;
+			}
+			else
+			{
+				selection = 1;
+			}
+			break;
+		default:
+			__assume(0);
+		}
+	}
+	else
+	{
+		selection = 0;
+	}
+	if (check_mask)
+	{
+		s_object_header *header = &((s_object_header *)g_4e0300->data)[object_index & 0xffff];
+		dword mask = 1 << header->unknown03[0];
+		selection = 2;
+		if (!((mask & 0x3) || (mask & 0x800)))
+		{
+			selection = 1;
 		}
 	}
 	if (g_4e6948->mode != 4 && position)
 	{
-		s_object_header *header = &((s_object_header *)g_4e0300->data)[object_index & 0xffff];
-		if (header->unknown03[0] == 0 && selection == 1)
+		if (((s_object_header *)g_4e0300->data)[object_index & 0xffff].unknown03[0] == 0 && selection == 1)
 		{
-			object = header->object;
-			byte *definition = g_4e3b44[object->definition_index & 0xffff].bytes;
-			c_z_shape_view *shape = (c_z_shape_view *)((s_part_table *)(definition + 0x264))->get_shape(0);
+			s_object_view *biped = ((s_object_header *)g_4e0300->data)[object_index & 0xffff].object;
+			s_biped_definition_a9f70 *definition = (s_biped_definition_a9f70 *)g_4e3b44[biped->definition_index & 0xffff].bytes;
+			c_z_shape_view *shape = (c_z_shape_view *)definition->part_table.get_shape(0);
 			if (shape->v5() == 7)
 			{
-				real radius = *(real *)((byte *)shape + 0xc) - (g_47f05c + 0.001f);
-				if (g_47f05c > radius)
-					radius = g_47f05c;
+				c_z_capsule_temp const *capsule_shape = (c_z_capsule_temp const *)shape;
+				real margin = g_47f05c + 0.001f;
 				bool hit;
 				{
-					c_z_capsule_temp capsule((byte *)shape + 0x10, (byte *)shape + 0x20, radius);
+					c_z_capsule_temp capsule(&capsule_shape->first_point, &capsule_shape->second_point, MAX(g_47f05c, capsule_shape->radius - margin));
 					transform4x3f matrix;
 					function_ba160(object_index, &matrix);
 					matrix.position = *position;
-					hit = function_1c5210(&matrix, &capsule, *(long *)((byte *)object + 0xb4), 9);
+					hit = function_1c5210(&matrix, &capsule, ((s_unit_view_a9f70 *)biped)->havok_component_index, 9);
 				}
 				if (hit)
+				{
 					selection = 2;
+				}
 			}
 		}
 	}

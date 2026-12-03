@@ -2,6 +2,7 @@
 #include "unknown_11c920.h"
 #include "unknown_075870.h"
 #include "globals.h"
+#include "unknown_08b110.h"
 
 extern short g_485ac0;
 extern s_connection_counter g_4e6398;
@@ -545,6 +546,117 @@ static __forceinline long function_75fc3(s_network_observer *arg_0, long arg_1)
 // block 417 (1369 B, first +0x5: frame 0x34 as retail); with local_5's NONE moved there too 417 (1356 B); local_18 set
 // NONE in an else arm of that block 412 (1369 B, frame 0x34, aligned 245 -> 183, register-masked 233 -> 155; `this`
 // then in EBP for retail's EDI); that with 0x75910 returning bool 412; that with local_5's NONE in the same else 414.
+// M3 lane 2 r158 (fast screens with 0x75910, 0x76520, 0x765c0 and 0x77940, all MATCH each run; control 356): the out-parameter
+// local of 0x76520 declared first in the body 356 (same code); the channel search as a plain `static inline` in the sibling
+// file's spelling (result, channel_index, channel) 356 (same code); 0x75910 returning bool (`return owner && owner->active;`,
+// still matching) re-measured 355; on that, the window-size flag test as `TEST_FIELD_BIT((flags >> 3) & 1)` 432 (1387 B).
+// Body unchanged.
+// Computing the channel-probe predicate once scores 473, selecting the rate and both budgets together 410,
+// the declared configuration rate table 356, and selecting its index before the load 416. Starting with
+// the unlimited payload scores 402 at 1369 bytes with the same 0x38 frame. Validating wire capacity first
+// scores 403, publishing the next tick once 365, naming the queued byte total inside the pending arm 356,
+// and carrying the header-inclusive budget to the payload calculation 406.
+// M3 lane 16 r210 (h2m fast with 0x75910, 0x76520, 0x765c0, 0x77940, 0x89030, 0x88fd0 and 0x89000, all MATCH each run;
+// control 356; aligned = difflib rows, masked = registers and stack offsets masked, control aligned 245). LEAD 190 at
+// 1369 B, aligned 19 (check.py --fast agrees; held as a patch, not kept: it needs match-only forms): lane GA r8's zero-goto
+// body (send flag, fields through `channels[local_0]`, 64-bit view of the counter global) with the has-host flag started
+// false and set in the call's arm, local_18's NONE declared beside local_5's (after the -1.0 default), a pointer to the
+// channel's counter block at +0x470 (a file-local view holding field_470 to field_4dc) declared after the two NONE locals
+// and used for field_470 and field_478 only, and 0x75910 returning bool as `return owner && owner->active;` (0x75910
+// still matches). Every row is then retail's (frame 0x34, NONE in ESI, `this` in EDI, the index in EBP, the channel base
+// formed right after the connection) except the 64-bit counter update. Steps: GA r8's body 367 (aligned 161); with the flag
+// 384; with the connection fetched after the NONE locals 361 (aligned 152; a forced decision ranking the connection one
+// lower gives frame 0x34, 308; local_18 ranked higher 247); local_18's NONE moved 293; with the counter-block pointer 194
+// (aligned 22), the connection early 190; the bool callee 190 (aligned 19). Left on the lead: retail loads the counter's
+// high word into EBP first, adds, stores the low word, forwards both halves into `+ local_13`, compares the snapshot's high
+// word from memory and reloads both halves for the copy; ours lowers `field_478 += local_13` to a memory add/adc, reloads
+// the high word and keeps the snapshot's high word in EDX. A forced decision ranking the sum's low half last gives 48 (left:
+// the update's register order, the reliable-bytes `lea` operand order and the scale arms' layout). Forms on the lead: the
+// sum named (`next_time`, used twice) 221 (retail's add/adc order, but its high half outranks the channel base: ESI/EDI
+// swap; ranked one lower 185); with the widened step named too 219; `x = x + step` 190; the test written snapshot-first 192,
+// as `!(sum > snapshot)` 190, as `field <= snapshot - step` 195 (other arithmetic; diagnostic: retail's first five rows of
+// the update); the compound assignment's value in the test 190; the snapshot as the counter record, as the file's counter
+// overlay, read through an address cast, or filled by memcpy 190 each (same code); the counter field typed as that overlay
+// with record copies, eight combinations 190 each; the update's three field accesses through pointer or index, seven
+// combinations 185 to 195 (index for the first two 185, aligned 39); a channel pointer for field_470 only and no counter
+// pointer 185 (aligned 40); no pointer 305; the counter-block pointer for every channel field 473.
+// M3 lane 7 r251 (h2m fast with 0x75910, 0x76520, 0x765c0, 0x77940, 0x89030, 0x88fd0 and 0x89000, all MATCH each run;
+// control 356, aligned 245). Lane 16 r210's lead re-measured 190 at 1369 B (aligned 19). On the lead, the counter update:
+// `field = local_13 + field` 190 (same code); the named sum used twice re-measured 221, as a chained assignment
+// `field = next_time = field + local_13` 221 (same code); the named sum stored with the test re-reading the field 190
+// (forwarded back to the memory add/adc); a named 64-bit step alone 190 (same code); the named step with the named sum
+// re-measured 219 (the second sum then adds into the low half as retail does); that with the sum computed ahead of the
+// field_470 store 232, with the step named at the block top 228, with the test written snapshot-first 221; the sum
+// accumulated in place in a copy (`next_time += local_13` twice) 221; the counter bound by an `__int64 &` 195 (1373 B);
+// `field <= snapshot - step` re-measured 195. Reading: on the named step and sum form the allocator ranks the sum's two
+// halves at 140 against the channel base's 94 (the update block references ten candidates); a forced-ranking search's
+// best ranks the high half last: 26 (the high half then takes EDI for retail's EBP and is stored before the second add,
+// where retail copies it and stores it after the compare). Body unchanged.
+// M3 lane 14 r181 (fast screen with 0x75910, 0x76520, 0x765c0, 0x77940, 0x89030, 0x88fd0 and 0x89000, all MATCH each run;
+// control 356, aligned 245). Lane 16 r210's lead re-measured 190 at 1369 B (aligned 19) and the named step and sum 219. On
+// the lead, the counter update: the named step and sum with the field_470 store after the snapshot test 233; with the
+// second sum named before the test 219 (same code); the sum stored in each arm of the snapshot test (no store ahead of
+// it) 405 (1347 B); the update through a file-local inline helper taking the counter's address, the step and the
+// snapshot (`*counter += step; if (*counter + step <= limit) *counter = limit;`) 185 at 1369 B (aligned 39: the first
+// difference moves to +0x31e, the update block has retail's length, but the sum's halves land in EDI/ECX and the second
+// sum is formed in the step's registers, and three later blocks rotate their scratch registers); the same helper with the
+// sum named inside it 219, with a 64-bit step 185, with the second sum written step first 185, with the counter by
+// reference 185. Body unchanged.
+// M3 lane 5 r273 (fast screen with 0x75910, 0x76520, 0x765c0, 0x77940, 0x89030, 0x88fd0 and 0x89000, all MATCH each run;
+// control 356). On this body: the has-host flag started false and set in the call's arm 402 (1376 B); the send flag
+// assigned directly from the pending-send test (`local_7 = local_16;`) 416 (1356 B, first difference +0x5); both 402
+// (1369 B); the reliable-window base as one conditional initialiser 397 (1369 B); the tick read as an if/else 356 (same
+// code). Body unchanged.
+// M3 lane 4 r292 (fast screen with 0x75910, 0x76520, 0x765c0, 0x77940, 0x89030, 0x88fd0 and 0x89000, all MATCH each run;
+// control 356). Kept, 356 (same code): the current time through the existing inline time_now() in place of its body
+// written out. Constant-initialiser placements: the two early NONE locals in the other order 356 (same code); local_5's
+// NONE beside them 398 (1376 B); the -1.0 rate default beside them 480 (1435 B); local_18 and local_13 beside them 405
+// (1355 B). Body otherwise unchanged.
+// M3 lane 7 r263 (fast screen with 0x75910, 0x76520, 0x765c0, 0x77940, 0x89030, 0x88fd0 and 0x89000, all MATCH each run;
+// control 356, aligned 245, masked 145). On this body: 0x75910 returning bool as `return owner && owner->active;` (retail
+// tests its result as a byte; 0x75910 still matches) 355; as `if (...) return true; return false;` 355 (0x75910 then 7).
+// Lane 16 r210's lead re-measured 190 at 1369 B (aligned 19, masked 17). On the lead, the counter update: the named sum
+// 221 (masked 15: an ESI/EDI swap and the second sum adding into the step's registers); the named 64-bit step with it 219
+// (masked 16: the second sum then adds into the sum's low half as retail does, but the high half's store is scheduled
+// before that sum's `adc` and the high half is added in place, where retail copies it, compares and stores it after the
+// compare); the step named ahead of the time store 228; the second sum written `next += step` 221; the second sum named
+// ahead of the store, with the step 219 and without it 221; snapshot-first `>=` 221; the step, both sums and the stores
+// after the time store 235; the snapshot held as the counter record (compared and copied through its 64-bit view or as a
+// record) 219 with the step, 221 with the sum alone, 190 on the lead's own update (same code). Reading: on the step form
+// the allocator ranks both halves of the sum at 140 (seven references in the update block, ten candidates there) against
+// the channel base's 94, so the high half takes ESI first; a forced-ranking search on the step form (30 single
+// decisions): the search's best gives the high half EAX, 32 (every row retail's but the update block, where the step
+// then moves to EDI, the high half is loaded into EAX and stored before the compare; retail keeps the step in EAX:EDX,
+// the sum in ECX:EBP, copies the high half for the second sum and stores it after the compare). Body unchanged.
+// M3 lane 16 r227 (h2m fast with 0x75910, 0x76520, 0x765c0, 0x77940, 0x89030, 0x88fd0 and 0x89000, all MATCH each
+// run; control 356). Lane 16 r210's held lead re-measured 190 at 1369 B with this body's time_now() (with this body's
+// shift-or snapshot spelling in place of its 64-bit view 420 at 1407 B). Reading: retail's update block is the lead's
+// with the two halves' roles exchanged: retail keeps the high half in EBP (copied for the second sum, stored after the
+// compare) and loads, adds, stores and reuses the low half in ECX; the lead keeps the low half in EDI (stored after the
+// compare) and updates the high half in memory. On the lead: the time store after the `+=` 203 (1373 B), after the
+// snapshot test 200 (1373 B); the named sum with the time store between the sum and its store 232, with the time store
+// last 235; the named sum `const` 221 (same code as without); the named step and sum re-measured 219, both `const` 219;
+// the second sum named ahead of the store, with the step 219, without it 221 (the high half's store then follows the
+// compare as in retail, but the second sum adds into the step's registers). On the named-sum form the allocator ranks
+// the sum's halves at 100 (cost 10, ten candidates referenced in the update block) against the channel base's 94
+// (+238 referenced, -144 live over 62 blocks without a reference); one candidate fewer in that block lowers both by ten.
+// A forced-ranking search on the named-sum form: the search's best single decision 96 (the second sum's low half in
+// ECX); on the lead, no single colouring, cost, height or alias decision moves it from 190. Body unchanged.
+// M3 lane 8 r272 (fast screen with 0x75910, 0x76520, 0x765c0, 0x77940, 0x89030, 0x88fd0 and 0x89000, all MATCH each run;
+// control 356). Lane 16 r210's held lead rebuilt on today's file (with time_now()) 190 at 1369 B. LEAD 18 at 1372 B (held
+// as a patch; needs the lead's match-only forms): on the lead, the copy after the falling-behind test reads the counter
+// global itself while the test keeps the snapshot. The whole update block is then retail's (the counter's high word
+// loaded first into EBP, the low word stored before the test and the high word after it, the test reading the
+// snapshot's high word from memory, the second sum added in ECX and a copy of EBP); only the copy's source differs
+// (retail reloads the snapshot's two words from its stack home). Reading: in the lead the test and the copy share one
+// register piece for the snapshot's high word (two references, priority 15 in the allocator's late pass), which is
+// what moves the update block; retail has no such piece. Forms on the lead: the snapshot read through its own address
+// at the copy 190, at the test 190; the snapshot as the file's counter overlay read through its 64-bit member 190, as a
+// record read through a 64-bit address view 190; the copy by memcpy 190, as a record assignment 190; the snapshot
+// const 190; the snapshot as a record, and as two longs, both built with the shift-or spelling 395 (1369 B, the whole
+// allocation moves); the counter global at both the test and the copy with no snapshot 383 (1350 B). A forced-ranking
+// search over that piece's rank (lowest to highest) and the spilled snapshot word's rank: 190 at every setting but
+// the highest (371). Body unchanged.
 // @retail 0x75fc0
 bool s_network_observer::connection_v05(long arg_1,
 	bool arg_2, bool arg_3, bool arg_4, bool *arg_5, bool *arg_6,
@@ -568,7 +680,7 @@ bool s_network_observer::connection_v05(long arg_1,
 	}
 	long local_9;
 	bool local_10 = function_76520(local_0, false, &local_9);
-	long local_11 = g_510548 ? g_51054c : GetTickCount();
+	long local_11 = time_now();
 	__int64 counter_snapshot = (__int64)(((unsigned __int64)g_4e6398.high << 32) | (dword)g_4e6398.low);
 	long local_18 = NONE;
 	long local_13 = NONE;

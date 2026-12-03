@@ -1111,6 +1111,163 @@ struct s_physical_block_iterator
 // and age land in EAX against retail's ECX, the best.pages product still folds the stack operand); that with both
 // products written age first 209 (same code); with best_age computed first 217; with the time read once into a `now`
 // local used by both ages 209 (same code); case 0 as an if/else on equal times 284 (1182 B). Body unchanged.
+// M3 lane 13 r166 (reduced-image screens, control 201): the two ages with the fold swapped (first `MAX(0, x)`, second
+// `MAX(x, 0)`) 203; the switch written default, case 1, case 0 204; case 0's test as `? true : false` 201 (same code);
+// the comparison as a difference `> 0` (measured only, not overflow-safe) 203; the two weighted products named 201 (same
+// code); best_age first with both ages `MAX(x, 0)` 217. Body unchanged.
+// M3 lane 8 r248 (fast screen with 0x13d320/0x13d830/0x13d8b0/0x13d950, all MATCH each run; control 201; body unchanged).
+// Lane 1 r124's 40 lead re-applied 40 (1213 B, +0x356; left: the walk loads the block offset ahead of the handle's salt and
+// sums into best.offset's register, and the head flag's `sete; test`). On main: `better` declared without an initialiser
+// and cleared at the top of the have_best arm 201 (same code); both default-arm ages as `dword` with `MAX(x, 0)` 209
+// (1228 B); that with the cleared flag 209; case 0 written from the best side (`best.time > candidate->time || ...`) 201
+// (same code); case 0 as a ternary on equal times 284 (1182 B, +0x2f). Reading: retail's three policy cases all leave the
+// result in AL and join at one `test al, al` (default, case 1, case 0, then the join); ours places case 0 and case 1 after
+// the scan loop and threads the default arm's `setg` into the take test.
+// M3 lane 2 r163 (H2M_FAST; control 201; lane 1 r124's 40 lead rebuilt, 40 at 1213 B, first difference +0x356). A
+// forced-ranking search on the lead (40 single decisions) found none below 40: the walk's handle, block offset and
+// overlap sum sit in EBX/ECX/EDX against retail's ECX/EDX/EBX, and ours schedules the block offset load (folded as
+// `[eax + ebx + 8]`) ahead of the salt read where retail reads the salt first. On the lead: the delete call's handle
+// built from the block's salt and the iterator index 376; the overlap test as a negated `>= || <=` 40; the pool pointer
+// in a local for the iterator 40; the second overlap test written best-first 40; the first written sum-first 40 (the
+// last four the same code). Body unchanged.
+// M3 lane 6 r259 (reduced-image screens with 0x13d320/0x13d830/0x13d8b0/0x13d950, all MATCH each run; control 201,
+// aligned 118, masked 86; lane 9 r109's lead rebuilt 93, lane 1 r124's lead 40). On the 40 lead, each the same code (40):
+// the overlap test through a forceinline helper taking (block, pointer to the best candidate, pages); that with the end
+// summed pages first; that with a result flag; a four-value helper that adds each start into its count parameter. On the
+// 93 lead: the pointer helper 93 and its result-flag form 93 (same code). On the 93 lead, the insertion as one stage with
+// the first block's handle read into a local ahead of the `entry->previous = NONE` store (tested, then used for the
+// lookup, the next link reading physical->first again) and the predecessor arm reading the pool afresh for its next
+// link: 100 at 1213 B (aligned 67, masked 29). The head arm then has retail's order (first loaded and compared, the NONE
+// store between the compare and the branch, first read again in the empty arm), but with a single NONE store the
+// constant gets no register (the predecessor's register serves as NONE) and the result stays in EBX; that with the
+// predecessor arm first 100; with the NONE store written in both sub-arms in place of the local 95. On main: the
+// first-block local alone 202 (1215 B); with the next link taken from that local 203 (1216 B). Diagnostic (not valid
+// code, discarded): the 93 lead's allocation test against a different constant still leaves the result in EBX and NONE
+// in EDI, so the allocation test's NONE use is not what swaps them. Read from the allocator's ranking: on the 93 lead
+// the scan's count and the insertion's result each find EDI and EBX free and take EBX, because EDI carries a cost there
+// that the 40 lead does not show; the lead's head flag is a ninth value in the insertion's first block and lifts the
+// result's rank from 72 to 74. One forced decision on the 93 lead (count to EDI) gives 87, (result to EDI) 101 with
+// fewer differing rows. In the walk, best.offset and the page count are block-local temporaries here (EDI and EBX on the
+// 93 lead, as retail, but loaded ahead of the salt so the pool data takes ECX); retail's `mov edx, edi` copy for the
+// second test says its best.offset value lives across both tests' blocks, which no spelling of the test gave. Body
+// unchanged.
+// M3 lane 16 r206 (fast screen with 0x13d320, 0x13d170, 0x13d230, 0x13d2b0, 0x13d830, 0x13d8b0 and 0x13d950, all
+// MATCH each run; control 201; body unchanged). GB8's two match-only leads rebuilt on this tree: the case-0 helper with
+// the two-stage insert 96 (1213 B, first difference +0x338), that with the shared head-test bool 83 (first +0x356).
+// Read against retail, the 83 form is retail's code but for three places: the deletion walk (retail loads the best
+// offset once into EDI, adds it into the pages register, copies it to EDX for the second compare and builds the datum
+// index in ECX; the 96 form has the index right and adds the other way round, the 83 form builds the index in EBX),
+// the head test (the bool is materialised, `sete dl; test dl, dl`, where retail branches on the compare), and the
+// head's non-empty arm (retail forms the first block's address with `lea` and stores through it). Allocator reading
+// of the two leads: in the 96 form the NONE constant's value covers the allocation's result test as well and wants
+// EDI, so the result takes EBX; in the 83 form it starts at the head test and the result takes EDI as in retail.
+// Walk forms on both leads (96 / 83 each, the same code as the lead in all eight): the best offset in a local inside
+// the walk with `pages + offset`, with `offset + pages`, with the end named too, with the block's offset named too.
+// A forced-ranking search on the 96 form (45 single decisions): best 90 (the walk's sum register), 98 with the lowest
+// instruction distance (the element base in EBX, first difference back at +0xcb); two and three of the differing
+// register picks together 94 to 98, so the lead needs more than three decisions at once and stays a lead.
+// M3 lane 12 r207 (fast screen with 0x13d320, 0x13d170, 0x13d230, 0x13d2b0, 0x13d830, 0x13d8b0 and 0x13d950, all MATCH
+// each run; control 201, difflib-aligned 87, 87 with stack offsets masked, 56 with registers masked too). New: case 0
+// in a block of its own, `bool older = false; if (older test) older = true; better = older;`, gives retail's
+// materialised `xor al, al ... mov al, 1` with all three cases in place before the shared `test al, al`, with no
+// helper: 234 (1178 B, aligned 72/72/42; a flag set inside a test, match-only); that with the second age as
+// `MAX(physical->time - best.time, 0)` 225 (1183 B, aligned 85/83/38: the switch is then retail's but for the
+// default arm's product order); that with the insertion written in 0x13d830's idiom (each block read as
+// `((s_physical_block *)physical->blocks->data)[index & 0xffff]` at its use, the successor's next in `long next`,
+// the predecessor read afresh after the arms) 203 at retail's 1213 B (aligned 92/89/33); that with the successor
+// through one `after` pointer 204 (aligned 96/93/43); that with the entry, the head arm and the successor read
+// through a `blocks` local and only the predecessor read afresh 215 (1198 B). Left on the 203 form: the default
+// arm's product order, the deletion walk (retail adds into the pages register and compares a copy of best.offset)
+// and the insertion's data reloads (retail reloads only for the predecessor after the arms). Body unchanged.
+// Ordering the two records by timestamp and then pages scored 287. Three-way timestamp order with a direct or
+// three-way page tie scored 247/247. A weight per candidate and an age per candidate each scored 209. Comparing
+// the page/age ratios scored 201, returning the earlier record 256, and reporting equality separately from the
+// timestamp comparison 201. Both ties kept the first branch difference at +0x1cc.
+// M3 lane 2 r172 (reduced-image screens with the file's six other functions and 0x13d320, all MATCH each run; control
+// 201; lane 1 r124's 40 lead rebuilt 40 at 1213 B, first difference +0x356; body unchanged). Reading of the lead's
+// walk: `best.offset + pages` is one three-operand sum whose two inputs are both reloaded, and the reload that is not
+// read again gives the sum its register. Here best.offset is not read again in its block (the second test is a new
+// block and reads memory), so the sum takes its copy and the page count sits in EDI; retail keeps best.offset's
+// reload (EDI) across both tests (`mov edx, edi`), so its sum takes the page count's register (EBX), and the handle,
+// which has EBX here only by the delete call's preference, is built in ECX. The operand sort does not explain it
+// (the page count is the function's lowest-ranked local, best.offset a late one); one forced decision on the
+// handle's register gives 92 and one on the block offset's 90 with fewer differing rows, so more than one is needed.
+// On the lead: the page count as an unsigned operand of the sum 40 (same code); the two overlap tests in the other
+// order 108; the delete call's handle through the existing data_datum_index lookup 398 (1233 B: its NONE guard
+// stays); the head flag held as its negation (`best.previous != NONE`, tested with `!`) 39 (`setne dl; test dl, dl;
+// jne`: the branch lines up, the materialised flag stays); both stages tested directly 93 (re-measure: the scan's
+// count and bit, and the result and NONE, swap EBX and EDI, and NONE's register starts ahead of the allocation test);
+// that direct form with the new block's absolute index named ahead of the entry pointer 93, with the pool pointer
+// named for the block array 93 (a named one-use value there does not lift the result's rank as the flag does).
+// M3 lane 6 r268 (fast screen with 0x13d320, 0x13d830, 0x13d8b0 and 0x13d950, all MATCH each run; control 201; body
+// unchanged). Lane 1 r124's 40 lead re-applied, 40 at 1213 B (first difference +0x356, aligned 18). On it, each 40 (same
+// code): the best record declared at the function's top ahead of the page count, the block walk's iterator declared
+// there, both together (the declarations alone do not move the walk's sum into the page count's register). The best
+// record copied member by member on the lead 356 (first difference +0x1). On main: both ages typed `dword` and both
+// clamped as `MAX(x, 0)` 209 (1228 B, the listed both-clamps code).
+// M3 lane 5 r271 (reduced-image screens with 0x13d320, 0x13d170, 0x13d230, 0x13d830, 0x13d8b0 and 0x13d950, all MATCH
+// each run; control 201, aligned 118). Lane 1 r124's 40 lead re-applied, 40 at 1213 B (first difference +0x356, aligned
+// 18). Retail's walk reads the salt ahead of the element add, builds the handle in ECX and copies it to EBX at the call,
+// keeps the page count in EBX for the sum and best.offset in EDI, copied to EDX for the second test (the copy a second
+// read of one value leaves after it is merged). On the lead, each 40 (aligned 18): best.offset read into two locals,
+// one of them summed with the pages afterwards (the copy diagnostic: no copy appears); the block and its handle
+// named ahead of the test; the handle alone named ahead of the test; the test written best-first (`best.offset + pages
+// > offset && best.offset < offset + pages`, aligned 23). The second insertion stage tested on the new entry's
+// predecessor link (`entry->previous == NONE`) with the first a direct test 93 (first difference +0x338). Body
+// unchanged.
+// M3 lane 12 r216 (fast screen with 0x13d170, 0x13d230, 0x13d320, 0x13d830, 0x13d8b0 and 0x13d950, all MATCH each run;
+// control 201). Lane 1 r124's 40 lead re-applied, 40 at 1213 B (first difference +0x356); on it the deletion's overlap
+// test written as its negation, `!(offset >= best.offset + pages || offset + block pages <= best.offset)`, 40, and as a
+// `continue` past non-overlapping blocks ahead of the delete call 40 (both the lead's code: best.offset is still read
+// twice, the sum built in its copy, where retail keeps it in EDI and adds into the page count's register). On main: the
+// best flag typed `long` 288 (1217 B, first +0x11); the two overlap tests in the other order 203 (first +0xcc);
+// `oldest_time` declared beside `oldest` 201 (same code). Body unchanged.
+// M3 lane 8 r265 (fast screen with 0x13d320 and 0x13d830, MATCH each run; control 201). On main: both ages clamped as
+// `MAX(x, 0)` (retail's default arm clamps the second age with the same `cmp; sbb; and` as the first) 209 (1228 B);
+// that with case 0 as `if (time != best.time) better = time < best.time; else better = pages < best.pages;` 279
+// (1182 B); that with the default arm's test as `candidate->pages * best_age < best.pages * age` 209 (same code as the
+// clamps alone); the switch with `default` written first and case 0 last 204 (1214 B, the cases still sit at the end).
+// Lane 1 r124's 40 lead re-applied (40 at 1213 B, first +0x356); on it the deletion walk as a `__forceinline` step taking
+// the best candidate by value with the pages 184 (1236 B: the candidate is copied to the frame). Body unchanged.
+// M3 lane GB r55 (23 fast trials with 0x13d320 and the file's six other functions, all MATCH; control 201 at 1214/1213 B,
+// fr 0x1054, +0x1cc, al 195, mk 86): on main (clean), if/else-if state dispatch + dual MAX(x,0) 236 (1180 B), bool
+// better = true with case-0 clear/set if (single/dual MAX) 201/209. On the match-only case-0 helper + two-stage insert
+// base (96/83 with first_block, 95/90 without): replacing at_head with a two-use pool local 105, early entry_offset 95,
+// early head+pool 108 (mk 17), early clock 95, early head alone 96, two-use prev+pool 108 (mk 17), stage-2/stage-1 `< 0`
+// 106/91, ternary `before` pointer 69/64 (1213 B, lifts result to EDI and NONE to EBX after cmp -1 without sete, leaving
+// the null test on `before`); on the 83 lead, case-0 helper by values 213, chosen=&best 83, overlap helper taking
+// &best.offset 83, s_data_datum_iterator inline step 83, start=best.offset across walk and entry->offset 83, and second
+// overlap test as `(offset+pages)-best.offset > 0` 47 (1216 B, +0x3aa, mk 15: aligns tail by +3 B, still re-reads
+// best.offset). Body unchanged.
+// M3 lane 3 r345 (fast with 0x13d320, 0x13d830, 0x13d8b0 and 0x13d950, MATCH each run; control 201): lane 1 r124's 40
+// lead rebuilt 40 (1213 B, first difference +0x356, aligned 18). On it, each 40 and the same code (the second overlap
+// test still re-reads best.offset): 6, 12 or 20 dead initialised longs at the top; best.offset and pages copied to
+// locals each read through a `long &`, inside the walk and ahead of it; the tests through a pointer to the best
+// candidate taken ahead of the walk; `long start = best.offset; long end = start; end += pages;` inside the walk; two
+// locals with best.offset's initialiser, the first-declared read by the second test; the walk as `for (;;)` with
+// `long start = best.offset;` read ahead of the iterator step or after its null test. The overlap test with a
+// non-short-circuit `&` 150 (1224 B): best.offset is then loaded once into EDI and read by both compares as retail, but
+// the tests are materialised with `setl`, so the single load appears only when both reads share a block. Diagnostics
+// (reverted): case 1 given a copy of the best candidate 239 (1244 B); that with case 0 written out, so the best
+// candidate's address is never taken, 295 (1284 B; on main 245): the walk then loads best.offset first into EDI and
+// builds the handle in ECX as retail, but the second test still re-reads best.offset, so the candidate's escape sets
+// the walk's load order and the missing reuse across the two tests is a separate cause. Body unchanged.
+// M3 lane 13 r191 (fast with 0x13d320, 0x13d830, 0x13d8b0 and 0x13d950, MATCH each run; control 201): lane 1 r124's 40
+// lead rebuilt 40 (1213 B, first difference +0x356). Retail loads best.offset once into EDI, adds the page count into a
+// copy of it (`mov ebx, pages; add ebx, edi`) and gives the second test a register copy (`mov edx, edi`), the shape a
+// load merged across the two tests leaves; ours loads it into the sum and reads it again from the frame. On the lead,
+// each 40 and the same code: a `start` local for the first test with the second reading best.offset; the reverse;
+// `pages + best.offset` in the first test, and that through `start`; a by-value overlap helper (block, offset, pages).
+// The second test written first 108. Body unchanged.
+// M3 lane 16 r230 (H2M_FAST with 0x13d320, 0x13d830, 0x13d8b0 and 0x13d950, all MATCH each run; control 201). Lane 1
+// r124's 40 lead rebuilt (40 at 1213 B, first difference +0x356). Allocator reading on the lead: best.offset and the
+// page count both stay without a register over the walk and are reloaded at each use: ours reloads the page count into
+// EDI and best.offset into the sum's register, then reads best.offset from the frame again for the second test, where
+// retail keeps one reload of best.offset in EDI across both tests (`mov edx, edi`) and adds it into the page count's
+// reload. On the lead: the tests as `offset < pages + best.offset && best.offset < offset + block pages` 40 (same code);
+// the first as `offset - best.offset < pages` with the second `best.offset < offset + block pages` 39, and re-measured
+// with the second unchanged 39 (best.offset loaded once into EDI as retail, the second test still reads the frame); the
+// second as `block pages > best.offset - offset` 104 and as `best.offset - offset < block pages` 104. Body unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

@@ -17,7 +17,8 @@ bool function_1f4a20(s_1f4a20_entry const *arg_2, long arg_0, s_reference arg_1,
 bool function_1af530(long arg_0, long *arg_1, long *arg_2);
 void function_265c30(long arg_0, long arg_1, bool arg_2);
 
-// score 12 (was 12): the three dword homes still rotate against retail's (ours: flag,
+// score 12 (was 12): the actor and its offset exchange stack homes, as do the node and completion byte.
+// Earlier: the three dword homes rotated against retail's (ours: flag,
 // temp, actor, result; retail: actor, temp, result, flag); this round's source
 // permuter (19 tries, 670 s) found no lower form of that order.
 // Earlier: the frame homes for the actor, the result and the completion flag
@@ -401,6 +402,205 @@ void function_265c30(long arg_0, long arg_1, bool arg_2);
 // `!(local_17 || local_18)` 12; local_5 declared first at the top 187; local_13 and local_14 declared ahead of the entry
 // aggregate 12; local_22 declared ahead of the not-equal arm's two stores 12; the 0x261280 result declared bare and
 // assigned on the next line 12 (same code but the 187); re-measured: the 0x265c30 flag ahead of the 0x1e1f20 call 24.
+// M3 lane 4 r267 (fast screen with 0x1e1f20, MATCH; control 12). Main's equal-arm clear block is retail's byte for byte, so
+// the frame ties are decided elsewhere in the IL; replaying a stable density sort with the middle-pivot tie scramble on
+// this cell list, no single cell added, removed or re-weighted gives retail's whole layout, only the reverse creation
+// order inside both ties. Forms: round 164's post-if clear lead (31) with the clear through a named actor pointer from a
+// fresh lookup 31, storing the false result flag into the field 31 (both the same code); the bool output copied into a
+// named local at the not-equal arm's top 12 (forwarded); the clear through the entry actor pointer (diagnostic, not
+// retail's code) 257 (954 B).
+// M3 lane 5 r255 (fast screen with 0x1e1f20, MATCH; control 12). Frame model: a copy of the back end's middle-pivot
+// density sort run over today's traced cell list (creation order: 0x261280 result with the 0x265c30 flag, long output,
+// actor, 0x25d690 pointer, scratch pair, offset temporary with the 0x262b40 result, bool output, saved reference group,
+// node) reproduces our layout; no single cell moved, swapped, added, removed or re-weighted gives retail's. Of the
+// orders the packing rule allows, retail's comes out only when the scratch buffer reaches its third reference before
+// the 0x25d690 pointer (its release is the last statement, the pointer's third use is the 0x210ac0 argument) and the
+// saved reference reaches its second before the offset temporary (its compare follows the equal arm's clear), or with a
+// third reference on the bool output and the offset temporary no longer first of the two-reference cells. Diagnostic,
+// removed: an unreachable address-taker on the bool output (no code) 9 (+0x50, both pairs rotate further). Forms: the
+// saved-reference compare with its operands swapped 13; the saved reference `const` 12 (same code); the actor's +0x4ae
+// store ahead of the output's +4 clear 14; the 0x265c30 flag declared ahead of the 0x1e1f20 test 22.
+// M3 lane 15 r156 (h2m fast with 0x1e1f20, MATCH; control 12; the same two swapped home pairs): the three 0x261280
+// outputs declared in reverse order 12; the 0x1e4be0 flags test written `local_4 != NULL && (*local_4 & 1) != 0` 12; the
+// not-equal arm's flags declared local_18 first, both ahead of the 0x262b40 call 12; the five output clears written as
+// `false` stores 12; the result flag declared ahead of the five clears 12 (all the same code).
+// M3 lane 15 r157 (fast screen with 0x1e1f20, MATCH; control 12; the same two density ties, actor 1000 against the offset
+// temporary's cell 1000 and the prop node 500 against the bool output 500): kept, the second position pointer passed
+// straight to the vector helper (no one-use pointer local) 12 (same code); the scratch buffer fetched after the
+// 0x261280 outputs' declarations 12; the 0x1af530 real output declared at the not-equal arm's top 12 (both the same
+// code); the two 0x1f4a20 flags in one declaration after the 0x262b40 result 15; that pointer removal with the late
+// scratch fetch 12.
+// Round 164's post-if clear lead re-measured 31 (homes and layout retail's; left the clear block, where the threaded
+// result store comes ahead of the clear and the scratch registers rotate EAX/ECX/EDX for retail's ECX/EDX/EAX); that
+// with the result restated after the clear 173 (977 B: the block is no longer threaded into the exit); the equal arm
+// setting a separate lost-target flag and the post-if block clearing and then storing the result 173 (977 B), the
+// result stored first there 173.
+// m3 lane 5 r259 (H2M_FAST with 0x1e1f20, control 12): the frame packer's density sort over our slot list (in creation
+// order: the offset temporary's slot with the 0x262b40 result, then the bool output, then the prop node) reproduces our
+// layout; with the same reference counts retail's layout follows if the bool output's slot is created ahead of the offset
+// temporary's, which needs the bool output's second reference (the 0x2626b0 argument) ahead of the temporary's reload in
+// the equal arm. Tried: the equal arm as `if (equal && !flag) ... else if (equal)` 12; the equal arm's inner arms swapped
+// with the test negated 29; the bool output passed to 0x261280 through a pointer local 12, read back through it for
+// 0x2626b0 as well 12; the equal arm's actor clear followed by its own scratch release and `return false` 261 (958 B).
+// M3 lane 13 r171 (fast screen with 0x1e1f20, MATCH; control 12). Frame reading with the callee passed: the 4-byte objects
+// with two references enter the packer in the order their second reference is reached (the offset temporary at the equal
+// arm's reload, the bool output at the 0x2626b0 argument, the prop node at the second 0x25d690 call), and both density
+// ties fall our way in the sort. Forms: the equal arm's actor fetched again into the actor local and cleared through it
+// 12; the equal arm's result flag cleared ahead of the actor store 12; the bool output read for 0x2626b0 through a const
+// reference bound right after the 0x261280 call 12; the marker and index arrays declared ahead of the result flag 12, at
+// the function's top 12 (same code each). Still BLOCKED-BY 0x260670 (422 at 3097 B).
+// M3 lane 13 r173 (fast screen with 0x1e1f20, MATCH; control 12, the same two swapped home pairs). By-value record reads
+// (a file-local inline accessor returning a one-member record), tried for a reference that stays where it is written:
+// the bool output read for 0x2626b0 through a one-byte record accessor 12; the bool output declared as that record
+// with its member passed to 0x261280 12; the record read named right after the 0x261280 call and passed to 0x2626b0 12;
+// the prop node read through a one-pointer record accessor at its range test 12, at the second 0x25d690 call 12, at
+// both 12 (all six the same code and frame).
+// M3 lane 2 r168 (fast screen with 0x1e1f20, MATCH; control 12, the same two swapped home pairs): the five output clears
+// stored in field order 16; the lost-target store as its own `if (!local_18 && local_17)` after the success arm 12 (same
+// code); the reference macro's operands exchanged at the first equal test 13, at the late not-equal test 13, at the
+// 0x1e5280 arm's test 13.
+// M3 lane 1 r186 (h2m fast with 0x1e1f20, MATCH; control 12, the same two swapped home pairs; all the same code): the
+// search record in a block of its own that closes after the 0x261280 call (the outputs, the scratch pointer and the
+// marker pointer declared ahead of it) 12; the 0x1e1f20 lookup and everything under it in a bare block 12; the saved
+// +0x418 reference held as a long and compared with the result's bits 12; the four reference tests through a file-local
+// inline predicate taking both references by value 12, by const reference 12 (the result and the saved copy keep
+// their homes either way); on the callee chain, 0x260670's flag output as a reference parameter (its definition, both
+// declarations and both calls) 12, with 0x2605d0, 0x261280 and 0x260160 still matched and 0x260670 unchanged at 421.
+// Retail's 0x260670 reads the flag pointer from its stack slot at each use and writes through it as ours does.
+// M3 lane 14 r175 (fast screen with 0x1e1f20, MATCH; control 12, the same two swapped home pairs). Frame trace: the
+// packer lists the 4-byte objects by reference count and, on a tie, by which reached its count first; the offset
+// temporary reaches its second reference at the equal arm's clear, ahead of the bool output's at the 0x2626b0 argument,
+// and the density sort then leaves both tied pairs the other way round from retail. Forms: the equal test as three
+// arms in the order equal-and-unflagged, not equal, the clear (`if (equal && !unknown227) ... else if (!equal) ... else
+// { clear; local_5 = false; }`) 173 at 977 B: both home pairs are retail's (first difference +0x14b) and the clear's
+// own instructions too, but the clear block is laid out after the not-equal arm where retail has it right after the
+// unflagged arm; that with the third arm testing the flag again 173 (same code); the unflagged arm alone under the
+// equal test, then a second `equal && unknown227` test on local_15 after the if/else holding the clear 206; that
+// second test on an unmodified copy of the 0x261280 result taken right after the call 212, with the first test on the
+// copy as well 212, with the call's result unmodified and the not-equal arm working on its own copy 220 (the copy
+// takes a home, first difference +0x7); the bool output passed through an explicit bool conversion 12; read into a
+// block-local inside the not-found guard 12; the rounded delay through a named short 12; the marker pointer assigned
+// inside the record's store 12 (same code each). Re-measured: the equal arm's inner test positive with the clear
+// first 29; the result flag declared after the 0x261280 call 62. Lead: retail's order needs the clear's lookup after
+// the not-equal arm in statement order with the block still laid out ahead of that arm.
+// M3 lane 2 r175 (fast screen with 0x1e1f20, MATCH; control 12, the same two swapped home pairs). A copy of the
+// packer's density sort over today's slot list gives retail's layout, among the orders the packing rule allows, only
+// when the bool output's slot is made before the offset temporary's. Forms: the equal arm's else storing the false
+// result and then the field from it 12 (same code); the inner else holding only the clear, the result written once
+// after it from the flag 215 (995 B); the clear through a file-local inline helper 12, through a plain static one 12
+// (inlined, the same code: an inlined body keeps its place in the reference order), through a function defined in
+// another file of this machine and inlined at link time 12 (diagnostic, removed); the inner else holding only the
+// result store with `if (!local_5)` and the clear at the end of the equal arm 12 (same code).
+// The actor-offset and completion homes still exchange with the actor and node. Carrying the
+// failed actor to the exit scored 228, its flag address 226, the pending wait output 189, both
+// recipients 221, a clear destination with a separate return result 187. Three empty-search
+// dispositions with both publications deferred, only wait deferred, or only clear deferred scored 210 each.
+// Carrying empty, selected and path-bearing results in an enum, signed completion with equality
+// or sign tests, or two availability bits scored 242/223/222/243. Carrying the path-bearing or
+// pathless reference to compare with the selection scored 251/251, with the empty reference
+// 262/262. A common release reached from the empty arm scored 12, or 187 from the selected arm
+// (entry homes agree there, but the effective arm order moves the first difference to +0x14a).
+// M3 lane 15 r171 (fast screen with 0x1e1f20, MATCH; control 12, the same two swapped home pairs). Frame-packer reading:
+// references are counted on the final code in block order, so the clear's offset reload gives the temporary its
+// second reference ahead of the bool output's read for 0x2626b0, and a model of the density sort gives retail's layout
+// only when the bool output's cell is made first. The not-equal arm written first gets that frame and retail's clear
+// block registers (ECX, EDX, EAX) but lays the arms out the other way round. Forms: the not-equal arm as an early return
+// (its own release and `return local_5`) ahead of the equal arms 190 (974 B, the result then in BL); the not-equal arm
+// first with the clear arm ahead of the default arm 187 (978 B); the equal arm's else storing the false result first
+// and the field from it 12; the clear through a reference to the looked-up actor 12; the unknown227 test written
+// `== false` 12 (same code each). Re-measured: round 164's post-if clear 31 (its clear block stores the result first
+// and takes EAX, ECX, EDX); a separate lost flag with the clear and the result store after the if/else 173 (977 B, the
+// clear block laid out last). Also: `if (!equal || !unknown227) { if (equal) default arm; else not-equal arm } else
+// clear` 29 (the clear laid out ahead of the default arm, the same two swapped pairs); `if (equal && !unknown227)
+// default arm; else if (!equal) not-equal arm; else clear` 173 (977 B).
+// The actor and its displacement exchange homes, as do the prop node and completion byte. Admitted
+// prop node 12, optional search origin 23, optional prop position 53, publish scalar rejection
+// first 157, publish the measured or scalar test 187, optional radius field 134, three range
+// outcomes 82, deferred squared distance 77, optional radius and admitted node 138, pending prop
+// after search 181, pending actor after search 12, dispatch on the selected prop 316, empty-search
+// actor after selection 187.
+// The actor and displacement exchange stack homes, as do the prop node and completion output.
+// Populated candidate entry 230, candidate point 228, track selection changes at each replacement
+// 224, compare on both resolution paths 132, separate resolved reference 192, select original or
+// replacement reference 221, admitted direct-query entry 12, admitted direct-query output 12,
+// pending reference for fallback 185, success from the search or published wait 252, result
+// assigned in each outcome 161, accepted output record as the result 249.
+// The aligned request with explicit fields, shared defaults, aggregate zeroing, or setup before
+// collecting markers scored 12/230/231/253. The evaluator's full candidate record gave the
+// same four scores. Explicit setup kept both swapped stack pairs and the 0x163c frame.
+// Splitting candidate work at fallback, change timing, range updates, or the object lookup scored
+// 225/209/208/207. Carrying the selected output across timing or fallback scored 260/270, carrying the
+// actor across range updates 311. Handling the empty output first with a pending output or actor scored
+// 257/308/308. The three later splits put the entry spills in their retail homes but materialize the
+// found bit before dispatch.
+// M3 lane 5 r276 (`--fast 0x1af160 0x1e1f20` and fast screens with 0x1e1f20; control 12). Frame reading: both pairs are
+// density ties left by the back end's unstable quicksort of the frame slots (the offset temporary's slot, shared with
+// the 0x262b40 result, against the actor at 1000; the node against the bool output at 500), and the sort's result
+// follows the slots' creation order: the offset temporary reaches its second reference in the equal arm (the actor
+// store) before the bool output reaches its own (the 0x2626b0 argument), so its slot is made first. With the else arm
+// ahead of the equal arm (the equal test inverted, a diagnostic 187 at 978 B: the equal arm is then laid out last) the
+// bool output's slot is made first and the whole frame is retail's (actor 0x24, offset 0x28, bool output 0x30, node
+// 0x34), so retail's packer met the else arm first while its layout kept the equal arm first. Forms: the bool output
+// read into a named copy right after its call 12 (the read is sunk back to the 0x2626b0 call); the equal arm's body in
+// a file-local inline helper returning the result 203 (980 B: expanded before the blocks are numbered, homes
+// unchanged); the equal arm releasing the scratch buffer and returning early, the else arm unnested, 196; the equal
+// arm's two sub-arms swapped 29 (re-measured). Body unchanged.
+// Comparing the saved and resolved records by bytes scored 184, copying their four-byte keys 12.
+// Byte comparisons at the first empty test, both empty tests, or all three comparisons scored 225/246/252.
+// With the actor clear deferred, the first empty test, saved record, and saved key scored 225/186/31.
+// A selected-first dispatch with the first or all record comparisons scored 230/257. Capturing path
+// availability by short circuit, absence by short circuit, or a guarded assignment scored 234/274/207.
+// Explicit fallback calls for the two path outcomes scored 193/193. A by-value empty record, native
+// key copies, and keys packed from the two components scored 129/129/247 at the opening test or
+// 124/124/243 with the clear deferred. The actor and offset still exchange slots, as do the node and path byte.
+// M3 lane 16 r222 (fast screen with 0x1e1f20, MATCH; control 12, the same two swapped home pairs). Forms: the clear after
+// the not-equal arm inside `do { } while (false)`, the other arms leaving by break, 12 (same code); that with the
+// not-equal arm first 187 (978 B); a lost flag read from unknown227 in the equal arm, the clear and the result store under
+// it after the if/else, 173 (977 B, the clear block laid out last); that flag computed ahead as `equal && unknown227` 218
+// (986 B); the result stored false in the equal arm and again beside the clear after the if/else 173 (977 B); the result
+// held inverted and returned negated 224 (942 B); the result assigned from !unknown227 in the equal arm and tested there
+// 201 (978 B), tested after the if/else 199 (981 B). Re-measured: the clear alone under `!local_5` after the if/else 31
+// (974 B): the frame and the block order are retail's, the result store comes ahead of the clear. Body unchanged.
+// The actor and its displacement still exchange homes, as do the node and path output.
+// Selecting the failed actor slot and storing failure after its clear, testing the slot before
+// release or returning its absence scored 300/234/201. Starting with the current slot and
+// retiring it on success gave 300/236/240. Admitting the marker destination, keeping its
+// outcome separately, or admitting its index array scored 257/269/264. Acquiring and revoking
+// the marker or index destination on failure gave 225/265. Combining the failed slot
+// with marker/index admission gave 286/309. Selecting the current or displaced owner,
+// adopting the reported owner on selection, or filling its output on failure scored
+// 235/235, 200/202, 130/135 with the actor clear at failure/after selection.
+// Carrying the populated path buffer from selection or before dispatch gave 224/225
+// or 258/257 with immediate/deferred actor clearing.
+// Rebasing the failed actor on the current pool scored 307/303 with a row ordinal,
+// 255/228 with the actor displacement and 279/228 with the activity-field displacement
+// (computed at entry/failure). Reusing the old address while the pool agreed scored
+// 325/291/303. Shared squared point distance scored 12. Receiving the range limits as a
+// bounds record or two floats scored 49/25. Separate floats put the node at +0x34
+// but the path output at +0x2c. With separate floats or bounds, the shared tick conversion
+// scored 35/45 straight to the result, 138/157 through the existing integer output.
+// M3 lane 8 r271 (fast screen with 0x1e1f20, MATCH; control 12, the same two swapped home pairs). Block orders aimed at
+// the packer meeting the bool output before the offset temporary: the not-equal arm first with `else if (!unknown227)`
+// and the clear in the last else 187 (978 B); the equal test inverted with the equal arm nested in the else 187 (978 B);
+// the equal sub-arms each releasing the scratch buffer and returning true/false, the not-equal arm unnested 262 (958 B);
+// the release at the end of each of the three arms with one return 52 (974 B), that with the not-equal arm first 193.
+// Body unchanged.
+// Copying the lower range word into a float scored 93/103 with the existing upper output and
+// 105/103 with a separate word or float (existing/shared tick conversion). A word-and-float
+// union scored 12/35 with the existing output, 25/35 with a separate word or second union.
+// The independent upper word put the node at +0x34 but the path byte at +0x2c.
+// Reading the sector through the shared definition prefix, also using the evaluator candidate,
+// selecting the sector or NONE, or loading it inside the candidate guard each scored 12.
+// With the actor clear deferred, all four scored 31 with the retail stack homes.
+// M3 lane 4 r301 (H2M_FAST with 0x1e1f20, MATCH; control 12). Reading of round 164's post-if clear (re-measured 31, homes
+// and layout retail's): in the merged clear block the scheduler keeps the two stores in source order, so the result
+// store written in the equal arm ahead of the threaded clear stays ahead of the field store (retail stores it after the
+// field store and the release argument load); the result store must sit after the clear in the late block while the
+// equal arm keeps a non-empty block of its own. Forms: the clear sub-arm ending in its own release and `return
+// local_5;` 261 (958 B); the unflagged sub-arm so 51 (its return folds to the constant true); on the post-if clear, the
+// result flag declared just ahead of the 0x261280 result 78, the bool output declared first 31, the equal arms as `if
+// (equal && !unknown227) ... else if (equal) local_5 = false; else ...` 31. Re-measured: the equal arm assigning
+// `local_5 = !unknown227` and testing it, with the post-if clear, 199 (981 B). Body unchanged.
 // @retail 0x1af160
 bool function_1af160(long arg_0, s_1af160 *arg_1)
 {
@@ -497,9 +697,8 @@ bool function_1af160(long arg_0, s_1af160 *arg_1)
                     local_26 = false;
                 else if (!REFERENCE_EQUAL(local_15, g_470fa0))
                 {
-                    point3f *local_28 = &function_25d690((s_prop_datum *)local_1)->position;
                     vector3f local_29;
-                    vector3d_from_points3d(&local_12.point, local_28, &local_29);
+                    vector3d_from_points3d(&local_12.point, &function_25d690((s_prop_datum *)local_1)->position, &local_29);
                     if (length_sq3f(&local_29) < *(real *)(local_24 + 0xc) * *(real *)(local_24 + 0xc))
                         local_26 = false;
                 }

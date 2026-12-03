@@ -21,6 +21,7 @@ see tools/drafts.py) is not ready to write either, so it is left out.
 """
 import argparse
 import bisect
+import codecs
 import re
 import sys
 
@@ -144,6 +145,14 @@ def _active_section(lines):
     return lines[start:]
 
 
+def read_claims_file(path):
+    with open(path, 'rb') as fh:
+        data = fh.read()
+    # Windows PowerShell 5 redirects gh output as UTF-16 with a BOM.
+    encoding = 'utf-16' if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)) else 'utf-8-sig'
+    return data.decode(encoding)
+
+
 def claim_rows(text, warn=None):
     """(who, spans) for each row of an issue #9 Active claims table: the row's
     first cell and its inclusive address spans, holes removed.
@@ -232,8 +241,7 @@ def main():
     rows = read_rows(FUNCTIONS_CSV)
     found = ready(rows, args.owner, disabled=disabled_addresses())
     if args.claims:
-        with open(args.claims, encoding='utf-8') as fh:
-            claims = parse_claims(fh.read(), warn=lambda msg: print(f'warning: {msg}', file=sys.stderr))
+        claims = parse_claims(read_claims_file(args.claims), warn=lambda msg: print(f'warning: {msg}', file=sys.stderr))
         if not claims:
             ap.error('no address claims found (expected the Active claims table from issue #9)')
         kept = without_claims(found, claims)

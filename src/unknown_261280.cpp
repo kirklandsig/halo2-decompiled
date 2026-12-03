@@ -219,23 +219,9 @@ struct s_reference_filter_view
 	bool allow_any;
 };
 
-// score 6 (was 65): only the six-instruction allow_any/!flag polarity inside the out-of-line else block differs
-// (jne/!flag/true vs retail je/true/!flag); single-exit bool result = true with s_type_d4fbfa::flags0e & 0x20 != 0
-// matches bytes 0..+0xfc and retail's 295 B; else-if allow_any inlines the else block (66, 285 B); orig else 29;
-// inverted !require_flag 67; boolean/ternary/or forms 66-136.
-// M3 lane 13 r160 (fast; control 6): the else arm as `if (!require_flag) { allow_any ? true : !flag } else flag` 67;
-// the else arm as `result = allow_any ? true : !flag` 66; one ternary `require_flag ? flag : allow_any || !flag` 103 (256 B);
-// `result = flag;` then the else arm under `if (!require_flag)` 91 (282 B); else arm `result = true; if (!allow_any)
-// result = !flag;` 82 (283 B), `result = !flag; if (allow_any) result = true;` 29 (295 B); the three tests as an
-// early-return inline predicate 66 (the same code as the else-if allow_any form: every true-first spelling lays the
-// else block inline). All restored.
-// Round 171: retail places the else block (test of allow_any, `mov bl, 1; jmp` into the result block, `sete bl; jmp`
-// back to the result test) after the returns, true arm first; every spelling with the true arm first in the source
-// lets the not-flag arm fall into the result test and lays the block inline after `result = flag; jmp`. Tried: the
-// final `else result = true;` dropped 105 (280 B); the same under `if (!require_flag)` 106 (280 B); `result = flag ==
-// false` 6; `if (!require_flag) { if (allow_any) true else !flag } else flag` 67 (285 B); one nested ternary
-// `require_flag ? flag : allow_any ? true : !flag` 66 (285 B); `if (!require_flag) result = allow_any ? true : !flag;
-// else result = flag;` 67 (285 B).
+// Matched (M3 lane 4 r273, plain check): the admission test sets `result` false in its else arm and `if (result)`
+// follows the admission block, with the flag chain written allow_any-true first; with the result test inside the
+// admission block every arm order lays the chain out of line in the wrong order or inline.
 // @retail 0x2623a0
 bool function_2623a0(s_reference_filter_view const *filter, long actor_index, s_actor_view *actor, s_reference reference)
 {
@@ -249,31 +235,31 @@ bool function_2623a0(s_reference_filter_view const *filter, long actor_index, s_
 			bool flag = (entry->flags0e & 0x20) != 0;
 			if (filter->require_flag)
 				result = flag;
-			else if (!filter->allow_any)
-				result = !flag;
-			else
+			else if (filter->allow_any)
 				result = true;
-			if (result)
-			{
-				long other_index = function_262a30(reference);
-				if (other_index != actor_index && other_index != NONE)
-				{
-					s_actor_view *other = actor_get(other_index);
-					if (other->unknown024 == actor->unknown024)
-					{
-						point3f point;
-						function_210850((s_type_c3b527 *)entry, &point);
-						real distance = distance3d((point3f *)((byte *)other + 0x238), &point);
-						if (distance < 1.0f || distance3d((point3f *)((byte *)actor + 0x238), &point) * 2.0f > distance)
-							result = false;
-					}
-					else
-						result = false;
-				}
-			}
+			else
+				result = !flag;
 		}
 		else
 			result = false;
+		if (result)
+		{
+			long other_index = function_262a30(reference);
+			if (other_index != actor_index && other_index != NONE)
+			{
+				s_actor_view *other = actor_get(other_index);
+				if (other->unknown024 == actor->unknown024)
+				{
+					point3f point;
+					function_210850((s_type_c3b527 *)entry, &point);
+					real distance = distance3d((point3f *)((byte *)other + 0x238), &point);
+					if (distance < 1.0f || distance3d((point3f *)((byte *)actor + 0x238), &point) * 2.0f > distance)
+						result = false;
+				}
+				else
+					result = false;
+			}
+		}
 	}
 	return result;
 }
@@ -685,7 +671,7 @@ done:
 #include "props.h"
 #include <string.h>
 typedef bool (__stdcall *t_reference_compare)(long, long, const void *);
-void sort_4byte(void *unused, long *elements, unsigned long count, t_reference_compare compare, const void *context);
+#include "array_sort.h"
 bool __stdcall function_2600e0(long a, long b, void *unused);
 void __stdcall function_25f7b0(long actor_index, s_type_967e20 *context, s_type_b36ac5 *position);
 void function_270590(s_path_source *source, s_type_c3b527 const *point, long node_index);
@@ -758,7 +744,7 @@ s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *
 	s_path_source source;
 	s_path_settings settings;
 	long sorted_indices[512];
-	long sort_scratch;
+	c_array_sorter sorter;
 	*has_path = false;
 	((byte *)g_4f55d0)[3] = true;
 	if (count == 0)
@@ -949,7 +935,7 @@ s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *
 			sorted_indices[i] = i;
 		g_51ec9c = count;
 		g_51eca0 = positions;
-		sort_4byte(&sort_scratch, sorted_indices, count, (t_reference_compare)function_2600e0, NULL);
+		sorter.sort_4byte(sorted_indices, count, (t_reference_compare)function_2600e0, NULL);
 		context->unknown680 = 0.0f;
 		bool possible = true;
 		for (long evaluator = 0; g_44adf0[evaluator].proc && possible; evaluator++)

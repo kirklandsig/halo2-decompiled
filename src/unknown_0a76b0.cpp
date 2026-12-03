@@ -3953,8 +3953,8 @@ void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node
 long function_baf80(long object_index);
 short function_0b67a0(const s_small_index *data);
 long function_1eb020(long tag_index, long body_index, short *material_index);
-void function_188180(point3f const *point, vector3f const *forward, long tag_index, long object_index, long index,
-	long variant, c_type_47f957 material, long effect_value, s_location const *location, real scale);
+void function_188180(long tag_index, long object_index, long index, long variant, c_type_47f957 material,
+	point3f const *point, vector3f const *forward, long effect_value, s_location const *location, real scale);
 extern short g_54e898;
 extern vector3f *g_4687bc;
 
@@ -4077,8 +4077,8 @@ bool __stdcall function_ec4f0(long unit_index, long type)
 											strength = target_definition->impact_sound_size;
 											if (strength > definition->impact_sound_size)
 												strength = definition->impact_sound_size;
-											function_188180(&unit_center, &impulse, definition->footstep_effects.tag_index, unit_index, 0xb, strength,
-												material_index, (long)g_4687bc, (s_location const *)((byte *)unit + 0x28), 1.0f);
+											function_188180(definition->footstep_effects.tag_index, unit_index, 0xb, strength, material_index,
+												&unit_center, &impulse, (long)g_4687bc, (s_location const *)((byte *)unit + 0x28), 1.0f);
 										}
 									}
 								}
@@ -4292,7 +4292,7 @@ bool function_fa1a0(real speed, real gravity_scale, point3f const *origin, point
 	real *speed_out, real *time_out, real *distance, real *vertical_speed, real *horizontal_speed);
 void function_b7740(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity,
 	bool unknown);
-void function_1c4b00(long object_index, void *a, void *b, long c);
+void function_1c4b00(long object_index, void *a, void *b, bool c);
 
 /* the pose sat down from finished: the unit leaps to the kept point on a
    ballistic arc */

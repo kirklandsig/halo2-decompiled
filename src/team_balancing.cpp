@@ -1097,6 +1097,82 @@ bool balance_teams_by_count(long player_count, long const *party_indices, long t
 // fill on its own counter 34; the fill as a `while` storing `parties[i++]` 34 (same code each); total written out at
 // each use 74; the copy written in both arms of the maximum test 51 (next_party becomes a register candidate). Body
 // unchanged.
+// M3 lane 6 r251 (H2M_FAST with 0x91e30 MATCH; control 34). Allocator reading: the player count is coloured second
+// and sees EAX at score 1 (EDX 0) because next_party (pass-1 priority 42, cost 12) is still pending with the fill's EAX
+// preference (the fill stores next_party itself); a forced-ranking search: next_party's first-pass cost set to 0 gives
+// 3 (the player count takes EAX; the total's `lea` and the clamp's `and` operands left), player-count priority moves
+// leave 34. Diagnostics, reverted: `(short)` on the fill value drops that point; next_party's address in a volatile
+// pointer keeps it a first-pass candidate. Forms: the fill through a pointer to the first extra slot counted by the
+// extra count 67 (191 B); a `slots` pointer for the copy, the fill and the call 34 (same code); the fill bound `total >
+// i` 35; `total` and `open_slots` const 34; the maximum test as `!(next_party > party_indices[i] + 1)` 34 (same code).
+// Body unchanged.
+// With the original 0x48 frame, the player count still arrives in EDX. A suffix-only maximum over the input/copied roster 86/87,
+// first/last copied player seeding the source/destination maximum 109/72/110/84, separate no-extension copy by loop/memcpy 83/83.
+// Score 34 on r1132. Retail and the rebuild agree on the roster and return in 2295 controlled-callee
+// cases. With the actual solver on r1129, 1936 successful cases agreed on every player assignment and
+// the other 2024 failed in both images. The first byte difference is still at +0x14 (player count).
+// Copy-loop countdowns 34, distance to end 45, broadcasting the first or last extra slot 80 each.
+// GB r48 (fast with 0x91e30 MATCH throughout; control 34, 190/190 B, +0x14): per-element memcpy in fill 34, in both loops 34,
+// memcpy into fill temp 34, memset/placement-new zero init of next_party 34/34, char-pointer deref at fill 34, arithmetic/bitwise
+// identities (*1, /1, >>0, ^0, &-1, ~(~x), (x+1)-1, +(i-i), +zero, ==0 ternary) 34 each, value max helper 34, inline identity
+// wrapper 34, out-pointer copy helper 34, paired ref copy+fill helpers 34, whole-body forced-inline helper 34, constructor/method
+// next_party wrappers 34/34, element-assigning parties wrapper 34, enum next_party 34, dword team params 34, const-ptr param 34,
+// if/else self-assign 34, i+=1 34, empty-inc copy/fill for 34/34, body-in-inc fill 34, comma copy 34, <= ternary copy 34, local
+// dst pointer/ref 34/34, embedded total 34, -total+cap 34, zero+two adds 34, late open_slots 34, early uninit imbalance 34,
+// extra+player fill bound 34, excess>=0 assigned back 34; slot-ptr fill 35; thiscall method 46; if(excess>max) false 48;
+// template fill_slice (stays out of line) 51; std::fill_n (out of line) 52; i<=total-1 fill 51; offset-base fill 51; copy
+// continue 51; next_party+parties wrapper (either order, breaks rep stosd) 58/58; next_party-party<=1 62; result&&clamp 64;
+// open_slots two subs 71; open_slots CSE sum 71; i<=player_count-1 copy 71 (195 B, moves player_count to EAX with plain dword
+// load because player_count-1 kicks party_indices to stack/EDX); copy-before-next in if/else 72; total-i>0 fill 72; dual
+// next_party+fill_party 73; candidate-1 copy 87; next_party>=0 ternary 71 (player_count EAX), player_count>0 ternary 61 (EAX),
+// i>=0 ternary 73. Diagnostics (reverted): non-SROA float/byte-zeroed next_party (48/73), escaping 2-slot array (43), volatile
+// zero init (46), /O2 /arch:SSE /Gr without /Ob1 (34), tautological fill ternaries (72/61), and sole-caller LTCG links without
+// stand-in in both link orders all confirm player_count stays EDX whenever the fill operand is a direct symbol and EDX is free.
+// Body unchanged at 34.
+// M3 lane 15 r171 (fast screen with 0x91e30 MATCH; control 34). Allocator reading: the player count (priority 63) sees
+// conflict scores EAX 1, EDI 1, EDX 0 and takes EDX; registers are tried in the order EAX, ECX, EDX, so a pending EDX
+// preference across the player count's range (entry to the fill) would tie the scores and give it EAX. Forms: the
+// party array declared first 34; next_party declared first 34; the loop index declared first 34; the result declared
+// `false` at the top and assigned from the count call 34 (same code each); the clamp as `excess > 0 ? excess : 0` 43.
+// M3 lane 14 r184 (H2M_FAST with 0x91e30 MATCH and 0x7e210 871; control 34). Allocator reading as above (EAX 1, EDI 1,
+// EDX taken); a forced-ranking search's best is the one pick of the player count into EAX (3), and no priority move of
+// the player count, open_slots or the loop pointer changes the code. Forms: the copy loop as a `do`/`while` under
+// `if (i < player_count)` 59 (the rotated down-counter loop is lost); the fill as a `do`/`while` under `if (i < total)`
+// 68 (193 B); the loop index `short` 79; `dword` 36 (unsigned compares); the total built as `total = player_count;
+// total += extra_count;` 34 (same code). Body unchanged.
+// M3 lane 12 r218 (fast screen with 0x91e30 MATCH; control 34). Allocator reading: the player count (priority 63)
+// sees EAX 1, EDI 1, EDX 0 and takes EDX; with the party list declared first the scores are the same, so the
+// parameters carry no convention preference of their own; a forced-ranking search over the player count and the copy
+// loop's party value and party + 1 (12 decisions) finds nothing under 34. Forms: the copy stored ahead of a ternary
+// maximum 82; a ternary maximum ahead of the copy 34 (same code); the copy first with the maximum read back from
+// `parties[i]` 75; the ternary maximum written `p + 1 >= next_party ? p + 1 : next_party` 35; the next party value
+// named once and used twice 34 (same code); the fill guarded by `if (extra_count > 0)` 74. Body unchanged.
+// LEAD (forced decision, not source): the player count ranked 45, between the copy loop's party value (48) and
+// next_party (42), gives 3 with retail's roles (the party value then takes EDX, party + 1 EDI, the count EAX); ranked
+// 41 it gives 62 and 30 gives 71, so the count needs 16 to 20 fewer points with every other rank kept. Its 63 is
+// B1 +56 (two references in an entry block that references 14 candidates, the ten parameters among them), B2 +10,
+// B8 +4, B9 +16, less 23 over the loop blocks. Redundant guards around the copy loop, the fill or both 34 (same code).
+// M3 lane 8 r267 (fast with 0x91e30 MATCH and 0x7e210 871; control 34). Allocator reading: the count must be coloured after
+// the total (58) and the party value (48) as well, or it takes EBX; its own references in the preheader and the fill are
+// the only ones the total lacks, so a shared change (more blocks or candidates in the loop) cannot reorder the two. A
+// forced-ranking search over 60 decisions again finds only the count's pick (3). Forms: open_slots typed `dword` 34; the
+// clamp assigned back on the excess local (`excess = excess < 0 ? 0 : excess;`, then the compare) 34; the party list read
+// through a `long const *source` alias 34; the first two together 34; the last two together 34 (same code each).
+// M3 lane 16 r223 (fast screen with 0x91e30 MATCH; control 34). LEAD: retail's 0x7e210 sets up eax (player count),
+// ecx (party list), edx (extra count), so last-to-first the declared order is (extra_count, party_indices,
+// player_count). Measured on this body (the definition's names exchanged): 35 unforced, 2 with the count's pick into
+// EAX as the one forced decision (the total's `lea` then right). That order plus the clamp in one expression without
+// the excess local (`(imbalance - open_slots < 0 ? 0 : imbalance - open_slots) <= maximum_imbalance`) is 46 unforced
+// (192 B) and a byte match with that one forced decision; a forced-ranking search on it (146 decisions) has exactly
+// two byte matches: the count's pick, or `next_party` kept out of the first colouring pass (its fill store gives the
+// count's EAX its conflict; a diagnostic fill from a stack parameter gives the count EAX and scores 1). Clamp
+// spellings with the order and the forced pick: `0 > excess ? 0 : excess`, `!(excess < 0) ? excess : 0`, `excess >= 0
+// ? excess : 0`, assigned back on excess, a named clamped value 2 each; `maximum_imbalance >= ...` 3. On the order plus
+// one-expression clamp, unforced: next_party declared first 46 or last 46; the party array first 46; the imbalance at
+// the top 65; the total as `extra_count + player_count` 46; an early `return false` on the call 64 (203 B); the copy
+// before the maximum test 81; the entry plus one named once 46; the fill on its own index 46; the fill counted by the
+// extra count 61; open_slots after the fill 85; `party_indices[i] + 1 >= next_party` 47; the maximum as a ternary 46;
+// open_slots from both counts 71; the fill read through a `long const *` to next_party 46. Body unchanged.
 // @retail 0x91f00
 bool balance_teams_can_add(long player_count, long const *party_indices, long extra_count, long team_count,
 	long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum, bool use_parties,

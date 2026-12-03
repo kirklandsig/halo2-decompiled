@@ -396,6 +396,32 @@ __forceinline real function_29cc7e(vector3f *arg_0)
 // the left vector's k left to the initializer (`{left_i, local_8.i}`) 388 (2825 B, first +0xab: frame 0x5b4 as retail,
 // the side test reads the vector, the two vectors still exchanged and k an integer store); the tail's flag test written
 // flag first 378 (same code), with the 393 form 393.
+// M3 lane 12 r196 (fast screen with 0x29c860 and 0x29cb10, MATCH each run; control 378). Frame reading: the extra word is a
+// slot of its own for the side test's `local_9.i * local_13.i`: with local_13.i forwarded from left_i, that product is
+// one value with the 0.9 block's `local_9.i * left_i` and is kept across 0x299460 beside local_25, where retail reads the
+// vector's home in the test, keeps only local_25 (in local_22's slot) and multiplies again after the call. With the
+// k-less initialiser (re-measured 388) local_25 shares local_22's slot as retail does, and the left vector and local_14
+// then tie at five references each and pack in the other order. Forms: that initialiser with `local_13.k = 0.0f;` after
+// it 434 (first +0x53); `= {0}` then the i and j stores 420 (2837 B); memset then the i and j stores 559 (2832 B); the
+// vector built from `{-local_8.j, local_8.i}` with `left_i` read from its i 571 (2811 B), with k given 573 (2809 B).
+// Still BLOCKED-BY 0x299460 (unmatched; whether the vector's address escapes decides the forwarding). Body unchanged.
+// M3 lane 16 r213 (H2M_FAST with 0x29c860 and 0x29cb10, MATCH each run; control 378). Frame reading (the packer's list on
+// the k-less initializer form, which has retail's 0x5b4 frame): the left vector and local_14 both reach five references
+// and both cells have the same density, so their order comes from the packing list, where on equal counts the one that
+// reached its count first goes first; the left vector reaches five at the 0x299460 address, local_14 only at the 0x1f9e70
+// argument after it, and a model of the back end's density sort gives retail's order (local_14 below the left vector,
+// everything else unchanged) exactly when local_14's cell is listed first. Forms: the k-less initializer re-measured 388
+// (2825 B, first +0xab); on it a named `local_4 ? &local_14 : NULL` pointer right after the local_4 block for the
+// 0x1f9e70 argument 402 (2837 B), for both 0x1f99d0 and 0x1f9e70 402 (2834 B), for 0x1f99d0 only 402 (2834 B); the same
+// pointer on this body for 0x1f9e70 410 (2835 B), for both 404 (2838 B); the k-less initializer with the side test read
+// from left_i 380 (2826 B, frame 0x5b8 again). Still BLOCKED-BY 0x299460 (frame word) and 0x29cb10 (tail). Body unchanged.
+// M3 lane 15 r174 (fast screen with 0x29c860 and 0x29cb10, MATCH each run; control 378). Reading of 0x299460's retail
+// code: its sixth parameter is read at the entry, passed to 0x210770 (matched, which only reads it) and read in the
+// obstacle loop; nothing stores the pointer, so a capture inside the callee does not explain retail's reload of the
+// left vector here. Forms: the left vector filled member by member from left_i 378 (same code); built as
+// `{-local_8.j, local_8.i, 0.0f}` beside left_i 393 (2815 B, first +0xab: the side test then reads the vector's home
+// as retail, the round-75 form); the same with the vector declared first 393; the side test's product written
+// vector-first 378 (same code); left_i and the vector declared ahead of local_12 375 (-3). Body unchanged.
 // @retail 0x29cbb0
 void function_29cbb0(long arg_0, long arg_1, vector3f const *arg_2, vector3f *arg_3,
 	short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

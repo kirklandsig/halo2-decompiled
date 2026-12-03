@@ -565,7 +565,7 @@ void function_1d56f0(s_havok_component *component);
 long __stdcall function_1d5940(s_havok_component *component, bool a, bool b, bool c);
 void function_1d6b80(s_havok_component *component);
 void function_1d6ca0(s_havok_component *component);
-void function_1c4b00(long object_index, void *a, void *b, long c);
+void function_1c4b00(long object_index, void *a, void *b, bool c);
 
 // @retail 0x1cf120
 void function_1cf120(long component_index)
@@ -2719,12 +2719,20 @@ PRIVATE inline void component_frame_matrix(hkTransform const *frame, transform4x
     vector3d_from_havok((vector3f *)&matrix->position, &frame->m_translation);
 }
 
-// BLOCKED-BY match cost: enabling this body loses 10 matched functions that neither call it nor
-// are called by it (0x82980, 0xbfa40, 0xebaa0, 0xec940, 0xec970, 0x141f60, 0x142360, 0x1424f0,
-// 0x16c4f0, 0x16c5f0; maintainer's full check on #566), so `@stub 0x1d3920` in src/stubs/lane_s.cpp
-// stays active. The body behaves like retail on 6/6 in-game snapshots (fecheck): retail keeps all
-// three arguments on the stack (ret 0xc) and its callers 0xbc8dc and 0xbd1a7 push them.
-#if 0
+/* the matrix of one child frame of a list shape (the shape builds the frame in the buffer when it keeps none) */
+PRIVATE __forceinline void component_child_frame_matrix(c_component_child_frames *shape, long index, transform4x3f *matrix)
+{
+    hkVector4 buffer[16];
+    s_component_child_frame *frame = shape->get_frame(index, buffer);
+    component_frame_matrix(&frame->transform, matrix);
+}
+
+// The child frame's `hkVector4 buffer[16]` sits in component_child_frame_matrix above, not in this body. Observed in my
+// full build (stand-in image): with the buffer declared here, 0x141f60 stops taking
+// an argument in ebx, through the /Ob1 functions 0x1d3d20 (this file) and 0x142360 (src/unknown_141590.cpp); the earlier
+// full check on #566 listed ten losses (0x141f60, its callers 0x142360, 0x1424f0, 0xbfa40, 0x16c4f0, 0x16c5f0 and
+// functions above those). With the buffer in the inline helper nothing is lost in my build. Retail keeps all three
+// arguments on the stack (ret 0xc) and its callers 0xbc8dc and 0xbd1a7 push them.
 /* views of s_component_node_object and s_component_node_render_model with the fields
    this function reads named (same layouts) */
 struct s_component_node_object_1d3920
@@ -2744,9 +2752,17 @@ struct s_component_node_render_model_1d3920
     s_component_node_default *nodes;
 };
 
+// MATCH (was 298). Retail looks the object up a second time for the orientation test (`cmp word [ecx+0x112]`
+// reloads the object pointer after the mask stores, the block itself is read through the first lookup), so the
+// object index is one local used by both lookups. The mask is zeroed with `= {}` after the other zero locals: an
+// explicit `{ 0, ... }` list made the constant 0 a register candidate that took ebx from the component. The node
+// count is tested before the entry loop (retail tests it twice) and the ancestor marking reads the parent through
+// the node's record. The ancestor test is a loop with a found flag (reduced image): `ancestor` declared ahead of
+// `below` MATCH; `below` first, the ancestor in the for header, or a while loop 2 (two operand orders); the test on
+// the walk's end value, no flag, 158; goto out of the loop 2 and 31; a one-use inline predicate MATCH (not kept).
 /* Moves the component's driven nodes onto their rigid bodies (raised by `offset`), marks
    them in `updated` and rebuilds the rest of the hierarchy from the moved nodes. */
-// Retail 0x1d3920, disabled with its blocker above.
+// @retail 0x1d3920
 void __stdcall function_1d3920(byte *component_bytes, dword *updated, real offset)
 {
     /* retail keeps all three arguments on the stack (ret 0xc); its callers push them */
@@ -2756,17 +2772,18 @@ void __stdcall function_1d3920(byte *component_bytes, dword *updated, real offse
     s_havok_component *component = (s_havok_component *)*component_reference;
     if (TEST_FIELD_BIT(component->flag9) || component->rigid_bodies.size <= 0)
         return;
-    s_component_node_object_1d3920 *object = (s_component_node_object_1d3920 *)havok_object_get(component->object_index);
+    long object_index = component->object_index;
+    s_component_node_object_1d3920 *object = (s_component_node_object_1d3920 *)havok_object_get(object_index);
     s_component_transform_definition *definition = (s_component_transform_definition *)g_4e3b44[object->definition_index & 0xffff].bytes;
     s_component_transform_model *model = (s_component_transform_model *)g_4e3b44[definition->model_index & 0xffff].bytes;
     s_component_node_body_model *physics = (s_component_node_body_model *)g_4e3b44[
         ((s_component_collision_model_link *)model)->physics_model_index & 0xffff].bytes;
     s_component_node_render_model_1d3920 *render_model = (s_component_node_render_model_1d3920 *)g_4e3b44[model->render_model_index & 0xffff].bytes;
-    dword moved[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
     long unknown = 0;
     rigid_transform_scaled *orientations = NULL;
     bool changed = false;
-    if (object->orientations_offset != NONE)
+    dword moved[8] = {};
+    if (((s_component_node_object_1d3920 *)havok_object_get(object_index))->orientations_offset != NONE)
     {
         unknown = (dword)object->unknown110 >> 5;
         orientations = (rigid_transform_scaled *)((byte *)object + object->orientations_offset);
@@ -2774,44 +2791,55 @@ void __stdcall function_1d3920(byte *component_bytes, dword *updated, real offse
     for (long i = 0; i < component->rigid_bodies.size; i++)
     {
         s_component_node_body_link *first = &physics->bodies[component->rigid_bodies.data[i].nodes[0]];
-        for (long j = 0; j < component->rigid_bodies.data[i].node_count; j++)
+        if (component->rigid_bodies.data[i].node_count > 0)
         {
-            s_component_node_body_link *link = &physics->bodies[component->rigid_bodies.data[i].nodes[j]];
-            if (link->node == NONE || havok_component_rigid_body_get(i, component)->m_motion->kind_code() == 6)
-                continue;
-            long node = link->node;
-            if ((*updated_reference)[node >> 5] & (1 << (node & 31)))
-                continue;
-            /* a node below the body's first node follows that node */
-            long ancestor = node;
-            while (ancestor != NONE && ancestor != first->node)
-                ancestor = physics->nodes[ancestor].parent;
-            if (ancestor != NONE && link->node != first->node)
-                continue;
-            long parent = physics->nodes[node].parent;
-            transform4x3f *matrix = &component_node_matrices(component->object_index)[node];
-            component->rigid_body_matrix_get(i, matrix);
-            matrix->position.z += *offset_reference;
-            if (link->node != first->node)
+            for (long j = 0; j < component->rigid_bodies.data[i].node_count; j++)
             {
-                hkVector4 buffer[16];
-                transform4x3f frame_matrix;
-                c_component_child_frames *shape = *(c_component_child_frames **)((byte *)component->rigid_bodies.data[i].rigid_body + 0xc);
-                s_component_child_frame *frame = shape->get_frame(j, buffer);
-                component_frame_matrix(&frame->transform, &frame_matrix);
-                function_142a60(matrix, &frame_matrix, matrix);
+                s_component_node_body_link *link = &physics->bodies[component->rigid_bodies.data[i].nodes[j]];
+                if (link->node == NONE || havok_component_rigid_body_get(i, component)->m_motion->kind_code() == 6)
+                    continue;
+                long node = link->node;
+                if ((*updated_reference)[node >> 5] & (1 << (node & 31)))
+                    continue;
+                /* a node below the body's first node follows that node */
+                long ancestor = link->node;
+                bool below = false;
+                for (; ancestor != NONE; ancestor = physics->nodes[ancestor].parent)
+                {
+                    if (ancestor == first->node)
+                    {
+                        below = true;
+                        break;
+                    }
+                }
+                if (below && link->node != first->node)
+                    continue;
+                long parent = physics->nodes[node].parent;
+                transform4x3f *matrix = &component_node_matrices(component->object_index)[node];
+                component->rigid_body_matrix_get(i, matrix);
+                matrix->position.z += *offset_reference;
+                if (link->node != first->node)
+                {
+                    transform4x3f frame_matrix;
+                    c_component_child_frames *shape = *(c_component_child_frames **)((byte *)component->rigid_bodies.data[i].rigid_body + 0xc);
+                    component_child_frame_matrix(shape, j, &frame_matrix);
+                    function_142a60(matrix, &frame_matrix, matrix);
+                }
+                (*updated_reference)[link->node >> 5] |= 1 << (link->node & 31);
+                changed = true;
+                moved[link->node >> 5] |= 1 << (link->node & 31);
+                while (parent != NONE)
+                {
+                    s_component_node_parent *above = &physics->nodes[parent];
+                    moved[parent >> 5] |= 1 << (parent & 31);
+                    parent = above->parent;
+                }
             }
-            (*updated_reference)[link->node >> 5] |= 1 << (link->node & 31);
-            changed = true;
-            moved[link->node >> 5] |= 1 << (link->node & 31);
-            for (; parent != NONE; parent = physics->nodes[parent].parent)
-                moved[parent >> 5] |= 1 << (parent & 31);
         }
     }
     if (changed && render_model->node_count > 0)
         component->function_1d3d20(0, *updated_reference, moved, orientations, unknown);
 }
-#endif
 
 // The rigid body is read through the component at each use: a local body pointer makes LTCG pass the
 // component in ECX instead of retail's EAX (194). Retail takes the component in EAX and the body index
@@ -3082,197 +3110,6 @@ struct s_1cf531
  word field_2 : 4;
 };
 
-// score 2 (was 11): The corrected vector spills to 0x40 and reloads from that slot in the final mulps. Retail
-// uses the saved impulse slot at 0x30.
-// MiniMax H (11-20): no new form, no lower score (2): the corrected vector still spills to 0x40 where retail keeps it in
-// the argument vector's own slot (0x30). The corrected vector copied into the argument vector before the scale call
-// measures 23 and the final product in its own temporary 65, so it stays a plain temporary.
-// MiniMax C (11-20): no new form, no lower score (2): retail stores the corrected vector into local_13's slot at 0x30 and folds its reload into the final mulps while this build stores it at 0x40 and reloads it there; the in-place form measures 23 and the store can only be written as an hkVector4 temporary, which the header does not allow here.
-// MiniMax G (11-19): no new form, no lower score (2): only the corrected vector's spill slot differs (retail stores it to
-// local_13's slot at 0x30 and folds its reload into the final mulps, this build stores it to 0x40 and reloads it there);
-// the correction in place in local_13 measures 23 (the store goes to 0x30 but the reload after 0x183dc0 is a separate
-// movaps, never folded), the correction as a named hkVector4 and the correction declared earlier both give the same 2,
-// the final product's operands swapped 19, and a plain correction sharing local_13's slot grows the frame to 0x64 (94).
-// MiniMax B (11-20): no new form, no lower score (2): the corrected vector still spills to 0x40 and the final
-// mulps folds that slot, where retail keeps the corrected vector in the argument vector's own slot (0x30) and
-// folds its reload. The cause is now pinned: in retail the copy of local_7, the corrected vector and the scaled
-// vector all live in the one slot at 0x30, so the argument vector is corrected in place and MSVC folds the
-// reload of that slot into the mulps; in this build the in-place form (23, and 19 with the operands swapped)
-// makes MSVC reload the vector right after the get_inverse_scale call instead, because the argument's address
-// escapes and the x87 store of the scale factor may then alias it. A plain __m128 for the corrected vector folds
-// the way retail does but takes its own slot (94 with a named argument, 93 with a materialized temporary whose
-// slot MSVC does not share with the plain one), and the copy-propagation spelling (94) grows the frame. The two
-// remaining differences are the spill address and the folded operand address.
-// Earlier score 2 (was 11): only the corrected vector's spill differs: retail stores it to local_13's slot (0x30) and
-// folds its reload into the final `mulps`, ours stores it to 0x40. (Earlier first lines: the friction magnitude in
-// another dead slot, the element formed offset-first in retail, retail's y loaded early and stored after z; the
-// round 139 forms below fixed the first and the last.)
-// Tried: the element through the array's operator[] 27; the vector through _mm_setr_ps or _mm_set_ps 104;
-// the magnitude in a second local for the finiteness result 27; the bits read as long 27; the magnitude
-// renamed either side of the other locals 27/27; the finiteness test through a by-value bit helper 25 (the
-// magnitude then shares the friction pointer's slot, as in retail; a new one-caller helper, not kept). With
-// that helper: element fields read at each use 105; the rigid body read before the vector 25; the corrected
-// vector updated in place in the impulse 44; impulse/difference vectors renamed 25/25; `index + data` 25
-// (same code); the 0.6 scale declared before the vector 25. Typed field at +0x30 and named flag18 bit
-// (kept, same code). Still differ: (B) element address data + offset in retail; (C) y stored after z;
-// (D) the corrected vector spills to 0x30 in retail (ours 0x40).
-// Round 139: the corrected vector computed in place in the impulse vector 46 (908 bytes; the store
-// goes to retail's 0x30, but the final product loads the impulse into a register where retail folds
-// a spill reload as its memory operand); that with the final product impulse-first 43; the impulse
-// as an __m128 with the product in a new vector 107 (frame 0x64, the copy forwarded from the scaled
-// vector), also with the copy in its own block 107; the surface components in named x/y/z locals
-// 27; the surface vector through havok_from_vector3d 27.
-// Round 140 (c1C): the corrected vector computed in place in the impulse, with the final product splat-first, in a
-// named splat, or after a no-op self-assignment: 46 (908 bytes; the reload after get_inverse_scale is a separate
-// hoisted load, retail folds it as `mulps xmm1,[esp+0x34]`); the early copy as an __m128 snapshot and the impulse
-// declared late: frame grows to 0x64+. Element as `data + index`, pointer arithmetic on bytes, or a long index
-// local: 27 (same code).
-// Permuter (25 min on #1044 round 2, about 3100 variants): nothing below 27.
-// b13D (11-17) walk against retail, fast build on r846: no logic difference (fields, jcc senses, constants, the three
-// vcalls and callees agree; 905 bytes). Kept: the rigid-body type test read from data[index] before the element pointer
-// is formed (retail 0x1cf715 reads [eax+edx+0x44] with eax = data, then 0x1cf719 adds), 27 to 11; it fixes the element
-// order named in the first lines and the register rotation after it. Not kept: the finiteness test through a copy of
-// the by-value helper that src/unknown_0a0190.cpp and src/unknown_14b560.cpp each keep privately (a third copy would be
-// a twin) puts the magnitude in the friction pointer's slot as retail does (0x1cf61e, esp+0x18): 9 with the read above.
-// Still differ (9 with the helper): y (retail loads it at 0x1cf738, stores it at 0x1cf759 after z and the 0.6 load at
-// 0x1cf751) and the corrected vector (retail 0x1cf86a stores it to esp+0x30 and 0x1cf890 folds it; ours esp+0x40).
-// Tried on this base: corrected in place in the impulse 30 (908 bytes, the load is a separate movaps ahead of
-// 0x1cf87a); early copy as an __m128 snapshot with the impulse declared late 99 (frame 0x64); impulse as an inline temp
-// 98; the vector through _mm_setr_ps or _mm_set_ps 99; component stores in x, z, y order, y or x/y/z in locals,
-// havok_from_vector3d 9 (same code, the scheduler orders the loads); the element's data pointer in a local 25 (old
-// base).
-// M3 lane 1 r117 (fast, base 11): corrected in place in local_13 re-measured 32 (908 B, the reload after 0x183dc0 a
-// separate movaps); that with the final scale through a pointer helper 32; local_13 or corrected renamed to sort
-// first/last 11/11/11/11 (the spill slot ignores names); the friction magnitude renamed magnitude/value/sorting
-// first/last 11/11/11/11 (slot 0x14 unchanged); a separate final impulse vector 101 (frame 0x64), with the copy and
-// corrected in an inner block 100; the subtraction reading the scaled vector with no copy 101 (frame 0x64).
-// M3 lane 2 r100 (a one-file LTCG harness of this file with src/unknown_277b80.cpp, src/unknown_1d8dd0.cpp and
-// src/unknown_183da0.cpp gives the full build's 11 exactly): corrected in place in local_13 re-measured 24 (the store
-// goes to retail's 0x30, but the final product reads local_13 with its own movaps after 0x183dc0, never folded); on
-// that form the final product reading local_13 through a const reference 24, through a const pointer 24, local_13
-// copied with hkVector4's operator= 24; with the by-value finiteness test (as the private copies in
-// src/unknown_0a0190.cpp and src/unknown_14b560.cpp) 22; the by-value test alone re-measured 9; local_7 written
-// through m_quad.m128_f32[0..3] in place of set() 11 (same code), with the by-value test 9. Retail's fold of the
-// final operand marks it as a spill reload of a temp packed into local_13's slot, not a read of local_13.
-// M3 lane 9 r139 (fast): 1-7 dead initialised locals 11 each, with the by-value test 9 each (no symbol-count tie).
-// Kept: the surface vector through a `vector3f` and the file's two converters (vector3d_from_havok, then
-// havok_from_vector3d) with the finiteness test through the shared by-value helper: 11 -> 2 (y now loaded early
-// into xmm1 and stored after z, the magnitude in the friction pointer's 0x18 slot); without the helper 28 (the zero
-// and 1.0 constants swap xmm1/xmm2); through the top's x/z/y converter into a real[3] or vector3f 2/2. On that
-// base: corrected in place in local_13 23 (908 B, its reload after the scale call is a separate movaps, never
-// folded); through new hkVector4 subMul4/mul4 members 23, through file-local forceinline helpers taking
-// `hkVector4 &` 23, the final scale alone through mul4 23 (all the in-place code); corrected as a named hkVector4 2
-// (same code); local_13 by `local_13 = local_7;` 2, copy-initialised from local_7 124/124 (932 B); a 1500 s
-// permuter run (608 tries) none below 2.
-// Impulse snapshot aggregate 2; separate final aggregate 94; read-only snapshot and final aggregates 94;
-// immutable correction 2; immutable square, projection and correction 2; correction declared before
-// the length test 2; impulse and velocity declarations with the surface 7; named scaled SIMD product 2.
-// Projected velocity vector named before subtraction 2, Intrinsic broadcast of the final scale 7, Intrinsic
-// broadcasts of projection and final scale 16, Intrinsic broadcasts of all three scalar scales 87, Initialize
-// corrected register from the saved impulse before subtracting 2, Velocity and normalization workspace ends at
-// correction 2, Newton product named separately from the reciprocal-length correction 2, Final scale splatted in
-// its own statement 2, Corrected vector and final scale in one intrinsic expression 7, Corrected vector formed at
-// the final product with the original scale splat 50. NOT kept: The projection names, velocity scope and split
-// splat leave both spill operands unchanged. The intrinsic broadcasts preserve the extent at higher scores.
-// Forming the correction at the final product extends the body to 915 bytes.
-// M3 lane 12 r180 (h2m fast, 2): local_14 declared before local_13 2, on its own line first 2 (same code); the copy
-// into local_13 after the velocity call 62; the subtraction reading local_7 instead of the copy 57 (915 B, frame
-// 0x64); local_13 declared and copied ahead of the length test 8.
-// M3 lane 12 r181 (h2m fast, 2): the copy as an __m128 value with local_13 written only by the final product, with
-// the correction named 94, in place in that value 94, local_13 declared just before the final product 94 (all frame
-// 0x64: the value and local_13 never share a slot); local_13 corrected in place and read back into a named __m128
-// for the final product 29; in place with the factor through _mm_load_ss 28; the factor through _mm_load_ss alone
-// 23 (907 B). Diagnostic: the final product into local_7 and local_7 passed (local_13 no longer address-taken) 100
-// either way, the subtraction then moves after 0x183dc0 and the copy gets its own slot.
-// M3 lane 4 r255 (h2m fast, 2): corrected in place in local_13 with the final product `local_13 * splat` 19 (908 B; the
-// store goes to retail's 0x30 and only the last product differs), on it a named splat first/last 23/19, the factor
-// splatted in place first/last 23/19, splat first unnamed 23; the splat through `__m128 &` bound to the factor 6 or a
-// named splat read through `__m128 const &` 6 (both 905 B: only the hoisted local_13 load differs); local_13's value or
-// local_13 through a const reference 23/23; corrected also stored into local_13 ahead of the scale call 30 (910 B);
-// local_13 copied back into an `__m128` for the final product 29 (910 B). Compile-only (CL without /GL, /FAs; it gives
-// this build's frame exactly: local_7 -64, local_13 -48, two temps and corrected -32, local_14 -16): an address-taken
-// local is never folded into `mulps` (a read of local_13 not just written is a separate load too), and it never shares
-// its slot with a temp unless it is block-scoped (a block-local final vector shares with the spilled local_18); corrected
-// declared ahead of local_13, after it, or in the outer block, and local_14 declared first: corrected stays at -32. A
-// block-local copy (also via operator=) is forwarded from local_7 and never stored. Reading: retail's 0x30 is written by
-// the copy, the correction and the final vector and folded once, so its folded read is a non-address-taken value packed
-// with the address-taken final vector; no spelling here gives that packing.
-// M3 lane 1 r164 (h2m fast, 2): the frame packing: local_13 is address-taken, so it interferes with every
-// value live across a call in its scope (the copy, the corrected vector across the scale call), and the corrected
-// vector joins the newest free 16-byte slot (the 0x40 temps). Forms: local_13 corrected in place with the final in an
-// inner block 93 (910 B; local_13 is then forwarded and the subtraction sinks past the scale call); the copy as an
-// in-place __m128 with the final in an inner block 93 (the copy is forwarded from local_7); a separate copy with the
-// final declared after the scale call 94 (copy forwarded, the final interferes with everything in its block); the copy
-// as an in-place __m128, the direction normalized in place in local_7 and the final in an inner block 61 (915 B: the
-// final then shares the copy's home, as in retail, but the subtraction sinks past the scale call); that with the speed
-// splat written into the subtraction 37 (905 B, the speed load sinks too). Lead: retail's 0x30 group is one register
-// value with four references (copy spill, reload, corrected spill, folded reload) plus a block-local final; nothing
-// found keeps the subtraction ahead of the scale call without an address-taken operand.
-// M3 lane 14 r153 (fast screen, 2): the impulse bound as `hkVector4 &impulse = local_13` and corrected in place through
-// it, with a separate final vector passed to the call: 89 (905 B; the subtraction stays ahead of the scale call and the
-// final product folds the 0x30 reload as retail, but the final takes a new slot); that final in an inner block 90 (the
-// copy is then forwarded from local_7, frame 0x44); that with the direction normalized in place in local_7 (no local_18)
-// 7 (905 B: copy, corrected and the folded reload all at 0x30; left: the copy store sits after `push ebx` where retail
-// stores it before the vtable load, and the block-local final takes 0x40, retail 0x30); the same without the reference
-// 61 (the subtraction sinks past the scale call). On the 7 form: the final in local_13 itself through the reference,
-// passed to the call, 23 (908 B: the copy store moves to retail's place, the reload is no longer folded); the final
-// initialised from the impulse, the reference declared at the copy, the final as a splat then an in-place product, the
-// final passed through a const reference: 7 each (same code); the copy in a block ending at the subtraction with the
-// corrected value an `__m128` declared outside it 61, without the reference 61. Reading: the final (2 references) is
-// packed after the rsqrt temporary (3) and joins that temporary's 0x40 slot; the copy store keeps retail's place only
-// when the copy's address reaches a call, and the fold only when it does not.
-// M3 lane 4 r260 (h2m fast, 2; body unchanged): the frame packer's counts on lane 14's 7 form (impulse by reference,
-// direction normalized in place, block-local final): the impulse has four references and makes the 0x30 slot, the rsqrt
-// temporary three and makes 0x40, the final two, so it joins the newest slot it does not interfere with, 0x40. The final
-// lands in 0x30 only with exactly four references (diagnostics: a second in-place product and call on it give five and it
-// joins local_7's 0x20, 53 at 932 B; the final passed as both arguments, or to two calls, three and still 0x40; bare
-// address expressions add none). On the 7 form, all 7 with the same code: the final as the by-value result of a
-// file-local inline; the final set to the splat and then multiplied in place; the final copied from the impulse by
-// member or by operator= and scaled in place; the final by an aggregate initialiser; the final passed through a const
-// reference declared ahead of its store; one component zeroed ahead of the product. Diagnostic: the scale getter as a
-// function the link can see keeps the corrected vector in XMM2 across the call and takes the result in XMM0 (34), so
-// retail's getter is outside the link's view as it is here and retail's reload is a real one. Compile-only: a read of a
-// vector whose address reaches a call is never a memory operand of `mulps` (with or without the x87 store between), a
-// read of one only bound by reference is. So retail's folded 0x30 read is of an object whose address reaches no call,
-// and the final vector shares its slot; what gives the final four packing references with one store and one `lea`
-// emitted is not found.
-// M3 lane 4 r261 (fast screen, 2): the frame packer's order for the 16-byte objects: local_7 (7 references), local_13
-// (4), the rsqrt temporary (3), then the 2-reference objects, each joining the newest slot it does not interfere with;
-// the named corrected vector interferes with local_13 and joins the temporaries' 0x40. Forms: the final scale through
-// the file's existing component_bounds_splat with corrected named 2 (same code); with the correction unnamed inside
-// the final product 2 (same code: the spilled temporary also joins 0x40); the copy as a separate `__m128` or a
-// non-address-taken hkVector4 with local_13 written only by the final product, at the block top or in an inner block,
-// 94/94/94/94 (910 B, the copy forwarded from local_7); those four with the direction normalized in place in local_7,
-// the correction named or unnamed, 62 each of six (915 B, the subtraction sinks past the scale call); re-measured:
-// corrected in place in local_13 with `splat * local_13` 23 (908 B), with the splat bound through `__m128 &` 5 (905 B,
-// the local_13 load hoisted above the fstp). All restored.
-// M3 lane 15 r147 (fast screen, 2; the 7 form re-measured 7): on the 7 form, the final declared first in the
-// length-test block and written only at the end 8 (frame 0x64, the final takes a new 0x60 slot); the final product
-// named outside the final's block, the block holding only the store and the call 7 (same code); local_13 declared
-// with local_7 in the outer block 7; local_14 declared ahead of local_13 7. On the kept body: the copy written through
-// a reference to local_13 with the corrected vector a value 2 (same code). All restored.
-// M3 lane 2 r152 (H2M_FAST, 2): the contact point named once as `hkVector4 const &point` for both calls 2; the
-// direction as an hkVector4 object 2; the velocity product as an hkVector4 object 2; the velocity local_14 in a block
-// that ends after the speed is taken 2 (all the same code); lane 14's 7 form with that velocity block 7 (905 B: the
-// block-local final then joins the freed velocity slot 0x50 in place of 0x40, so it takes the newest slot free of
-// interference, and 0x30 needs every newer slot busy while the final is live). All restored.
-// M3 lane 7 r232 (h2m fast, 2): the frame packer's 16-byte list on the kept body is local_7 (7), local_13 (4), the rsqrt
-// temporary (3), the square's spill (2), local_14 (2), corrected (2); local_13 interferes with corrected over its whole
-// first-to-last range, so corrected joins the rsqrt slot. Forms: the product inside the subtraction written
-// `local_18 * splat` 4 (905 B, its two registers swap); `__m128 const corrected` 2; the speed, correction, scale and final
-// call in an inner block 2; the rsqrt steps in an inner block with local_18 declared outside 2; the scale as `0.2f *
-// get_inverse_scale()` 2 (same code). Diagnostic: the correction stored back into local_18 2 (same slot). Reading: retail's
-// layout follows if the vector passed to the call is its own object with four references (placed after the 4-reference
-// impulse, ahead of the rsqrt temporary, and joining the impulse's slot); with two it comes after every 3-reference object.
-// M3 lane 2 r156 (h2m fast, 2): the frame packer's 16-byte order on lane 14's 7 form is local_7 (7 references),
-// local_13 (copy and correction, 4), the rsqrt temporary (3, opens 0x40), the square's spill (2), the velocity (2, its
-// address reaches a call, so it interferes to the end of its block and opens 0x50) and the final (2), which joins the
-// newest slot it does not interfere with, 0x40; to land in 0x30 it has to be placed ahead of the rsqrt temporary, so it
-// needs exactly four references. Forms: the scaled impulse as its own `__m128` normalized in place with the copy and
-// correction one `__m128` and a block-local final 62 (915 B, the subtraction sinks past the scale call); lane 14's 7
-// form re-measured 7; on it the final stored by `_mm_store_ps(&final(0), ...)` 23 (907 B, the store goes through ECX),
-// the copy into local_13 moved after the velocity call 82 (frame 0x44), the reference spelled as a pointer to local_13
-// 7 (same code); on main the correction bound as `__m128 const &corrected` 2 (same code). All restored.
 // @retail 0x1cf520
 void function_1cf520(s_1cf520 *arg_1, c_1cf520 *arg_0, bool arg_2, bool arg_3, long arg_4, long arg_5)
 {
@@ -3327,10 +3164,10 @@ void function_1cf520(s_1cf520 *arg_1, c_1cf520 *arg_0, bool arg_2, bool arg_3, l
     real speed;
     _mm_store_ss(&speed, function_1cf527(local_19));
     __m128 along = _mm_set_ss(speed);
-    __m128 corrected = _mm_sub_ps(local_13.m_quad, _mm_mul_ps(_mm_shuffle_ps(along, along, 0), local_18));
+    local_13.m_quad = _mm_sub_ps(local_13.m_quad, _mm_mul_ps(_mm_shuffle_ps(along, along, 0), local_18));
     real local_20 = ((s_scale_owner *)local_9)->get_inverse_scale() * 0.2f;
     __m128 factor = _mm_set_ss(local_20);
-    local_13.m_quad = _mm_mul_ps(_mm_shuffle_ps(factor, factor, 0), corrected);
+    local_13.m_quad = _mm_mul_ps(_mm_shuffle_ps(factor, factor, 0), local_13.m_quad);
     ((s_1d8e40 *)local_9)->function_1d8ec0(local_13, local_0->field_0);
    }
   }
@@ -3417,4 +3254,167 @@ void function_1d6ca0(s_havok_component *arg_0)
  byte *local_0 = ((s_1d56a0 *)g_4e0300->data)[arg_0->object_index & 0xffff].field_8;
  function_1d6d00(arg_0, g_4e3b44[*(long *)local_0 & 0xffff].bytes + 0xd4,
   local_0 + 0x17c, 0xf, 0xf, 0, local_0[0x17c] == 3);
+}
+
+#include "unknown_1d5120.h"
+#include "object_queries.h"
+#include "unknown_11cc90.h"
+
+extern hkWorld *g_51e9a4;
+struct s_vehicle_ray;
+bool __stdcall function_168f40(long arg_0, s_vehicle_ray const *arg_1, long arg_2, long arg_3);
+class c_bounded_query_world
+{
+public:
+	bool function_182800(s_vehicle_ray *arg_0, long arg_1);
+};
+void function_1d43d0(s_havok_component *arg_0, transform4x3f const *arg_1, transform4x3f *arg_2);
+void function_11bed0(s_location *arg_0, point3f const *arg_1);
+
+class c_contact_shape_view
+{
+public:
+ virtual void slot0() = 0;
+ virtual void slot1() = 0;
+ virtual void slot2() = 0;
+ virtual void slot3() = 0;
+ virtual void slot4() = 0;
+ virtual long type() = 0;
+ long unknown04;
+ long metadata;
+};
+struct s_1d48f0
+{
+ point3f field_0;
+ vector3f field_c;
+ real field_18;
+ vector3f field_1c;
+};
+const dword g_455978[81] = {
+ 0x0, 0x0, 0x0, 0x3f800000, 0x0, 0x0, 0x0, 0x0, 0x3f800000,
+ 0x3f3504f3, 0x0, 0x3f3504f3, 0x3f13cd3a, 0x3f13cd3a, 0x3f13cd3a, 0x3f13cd3a, 0xbf13cd3a, 0x3f13cd3a,
+ 0x3f3504f3, 0x3f3504f3, 0x0, 0x3f3504f3, 0xbf3504f3, 0x0, 0x0, 0x3f3504f3, 0x3f3504f3,
+ 0x0, 0xbf3504f3, 0x3f3504f3, 0xbf800000, 0x0, 0x0, 0x0, 0x3f800000, 0x0,
+ 0x0, 0xbf800000, 0x0, 0xbf3504f3, 0xbf3504f3, 0x0, 0xbf3504f3, 0x3f3504f3, 0x0,
+ 0xbf3504f3, 0x0, 0x3f3504f3, 0xbf13cd3a, 0xbf13cd3a, 0x3f13cd3a, 0xbf13cd3a, 0x3f13cd3a, 0x3f13cd3a,
+ 0x0, 0x0, 0xbf800000, 0x3f3504f3, 0x0, 0xbf3504f3, 0xbf3504f3, 0x0, 0xbf3504f3,
+ 0x0, 0x3f3504f3, 0xbf3504f3, 0x0, 0xbf3504f3, 0xbf3504f3, 0x3f13cd3a, 0x3f13cd3a, 0xbf13cd3a,
+ 0x3f13cd3a, 0xbf13cd3a, 0xbf13cd3a, 0xbf13cd3a, 0xbf13cd3a, 0xbf13cd3a, 0xbf13cd3a, 0x3f13cd3a, 0xbf13cd3a
+};
+/* looks for a free spot for the component's shape around arg_3: up to 27 directions (the first 18 without arg_8),
+   each blended outward by arg_6 and placed at radius arg_7, with a ray from the spot and an optional bounds test;
+   the found spot goes to arg_11 and arg_5. It sits beside component_body_release because retail expands that
+   release's range test for the transform volume here, as 0x1d01c0 does. This file's /Ob1 is what retail shows:
+   only `inline` functions are expanded, so the release's range test is inline while 0x11bed0 (`call 0x11bed0` at
+   +0x717) and the second release's 0x279740 (`call 0x279740` at +0x7d1) stay calls */
+// @retail 0x1d48f0
+bool s_havok_component::function_1d48f0(point3f *arg_11, long arg_1, long arg_2, point3f const *arg_3,
+ vector3f const *arg_4, s_location *arg_5, real arg_6, real arg_7, bool arg_8,
+ point3f const *arg_9, long arg_10)
+{
+ c_contact_query_bounds_volume *local_1 = NULL;
+ long local_2 = NONE;
+ _control87(0x9001f, 0x8001f);
+ _mm_setcsr(_mm_getcsr() | 0x1f80);
+ if (arg_9)
+ {
+  c_contact_query_bounds_info local_3;
+  real local_4 = arg_7 + 0.001f;
+  local_3.lower.set(arg_3->x - local_4, arg_3->y - local_4, arg_3->z - local_4);
+  local_3.upper.set(arg_3->x + local_4, arg_3->y + local_4, arg_3->z + local_4);
+  if (local_3.lower(0) + 0.001f > arg_9->x) local_3.lower(0) = arg_9->x - 0.001f;
+  if (arg_9->x > local_3.upper(0) - 0.001f) local_3.upper(0) = arg_9->x + 0.001f;
+  if (local_3.lower(1) + 0.001f > arg_9->y) local_3.lower(1) = arg_9->y - 0.001f;
+  if (arg_9->y > local_3.upper(1) - 0.001f) local_3.upper(1) = arg_9->y + 0.001f;
+  if (local_3.lower(2) + 0.001f > arg_9->z) local_3.lower(2) = arg_9->z - 0.001f;
+  if (arg_9->z > local_3.upper(2) - 0.001f) local_3.upper(2) = arg_9->z + 0.001f;
+  local_3.filter = ((object_index + 1) << 16) | arg_2;
+  local_1 = new c_contact_query_bounds_volume(&local_3);
+  ((c_contact_query_world *)g_51e9a4)->add(local_1);
+  if (arg_10 != NONE) local_2 = havok_object_get(arg_10)->havok_component_index;
+ }
+ bool local_0 = false;
+ long local_6 = 27 - (arg_8 ? 0 : 9); /* the table's 27 directions, or the first 18 */
+ hkTransform local_7;
+ c_contact_query_transform_volume *local_8;
+ {
+  c_contact_query_transform_info local_9;
+  hkRigidBody *local_10 = havok_component_rigid_body_get(arg_1, this);
+  c_contact_shape_view *local_11 = *(c_contact_shape_view **)((byte *)local_10 + 0xc);
+  if (local_11->type() == 0x17) local_11 = *(c_contact_shape_view **)((byte *)local_11 + 0x30);
+  local_7.set(local_10->m_motion->m_transform);
+  local_9.shape = local_11;
+  local_9.transform.set(local_7);
+  local_9.filter = ((object_index + 1) << 16) | arg_2;
+  local_8 = new c_contact_query_transform_volume(&local_9);
+ }
+ ((c_contact_query_world *)g_51e9a4)->add(local_8);
+ c_contact_presence local_12;
+ for (long local_13 = 0; local_13 < local_6; ++local_13)
+ {
+  vector3f local_14 = ((vector3f const *)g_455978)[local_13];
+  if (arg_6 > 0.0f)
+  {
+   vector3f local_15 = ((vector3f const *)g_455978)[local_13];
+   local_15.k = 0.0f;
+   if (normalize3d(&local_15) == 0.0f) continue;
+   vector3f radial;
+   vector3f_scale(&local_15, arg_6, &radial);
+   real local_18 = (arg_7 - arg_6) / arg_7;
+   vector3f_scale(&local_14, local_18, &local_14);
+   local_14.i += radial.i;
+   local_14.j += radial.j;
+   local_14.k += radial.k;
+  }
+  arg_11->x = local_14.i * arg_7 + arg_3->x;
+  arg_11->y = local_14.j * arg_7 + arg_3->y;
+  arg_11->z = local_14.k * arg_7 + arg_3->z;
+  local_7.m_translation.set(arg_11->x, arg_11->y, arg_11->z);
+  local_12.found = false;
+  ((hkRigidBody *)local_8)->pose_write(local_7);
+  ((c_contact_query_dispatch *)local_8)->query(&local_12);
+  if (local_12.found) continue;
+  point3f local_19 = *arg_11;
+  local_19.x += arg_4->i;
+  local_19.y += arg_4->j;
+  local_19.z += arg_4->k;
+  long ignored_object_index = object_index;
+  if (function_168f40(0x1480040d, (s_vehicle_ray const *)&local_19, ignored_object_index, NONE)) continue;
+  if (local_1)
+  {
+   s_1d48f0 local_20;
+   local_20.field_0 = *arg_9;
+   vector3d_from_points3d(&local_20.field_0, &local_19, &local_20.field_c);
+   if (((c_bounded_query_world *)local_1)->function_182800((s_vehicle_ray *)&local_20, local_2) && !local_0) continue;
+  }
+  transform4x3f local_21;
+  transform4x3f local_22;
+  local_21.scale = 1.0f;
+  local_21.forward.i = local_7.m_rotation.m_col0(0);
+  local_21.forward.j = local_7.m_rotation.m_col0(1);
+  local_21.forward.k = local_7.m_rotation.m_col0(2);
+  local_21.left.i = local_7.m_rotation.m_col1(0);
+  local_21.left.j = local_7.m_rotation.m_col1(1);
+  local_21.left.k = local_7.m_rotation.m_col1(2);
+  local_21.up.i = local_7.m_rotation.m_col2(0);
+  local_21.up.j = local_7.m_rotation.m_col2(1);
+  local_21.up.k = local_7.m_rotation.m_col2(2);
+  real_point3d_set(&local_21.position, local_7.m_translation(0), local_7.m_translation(1), local_7.m_translation(2));
+  function_1d43d0(this, &local_21, &local_22);
+  *arg_11 = local_22.position;
+  function_11bed0(arg_5, arg_11);
+  local_0 = arg_5->cluster_index != NONE;
+  if (local_0) break;
+ }
+ ((c_contact_query_world *)g_51e9a4)->remove(local_8);
+ component_body_release((c_havok_reference_counted *)local_8);
+ if (local_1)
+ {
+  ((c_contact_query_world *)g_51e9a4)->remove(local_1);
+  havok_reference_remove((c_havok_reference_counted *)local_1);
+ }
+ _mm_setcsr(_mm_getcsr() & 0xffffffc0);
+ _clearfp();
+ _control87(0x9001f, 0xfffff);
+ return local_0;
 }

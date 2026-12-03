@@ -1172,27 +1172,12 @@ short function_263ed0(long actor_index, s_perception_origin_view const *origin, 
 short function_263810(point3f const *origin, long actor_index, point3f const *point, point3f const *endpoint, char posture, short mode, bool use_facing, bool *out_of_range);
 void function_2640c0(long object_index, s_object_motion_view *result);
 
-// score 12 (was 83): retail copies object_index into edi just before the first function_badc0 call where ours
-// copies it after the squad lookup, and retail lays out the return-3 exit before the shared return-0 exit.
-// M3 lane 11 r170 (h2m fast with 0x263ed0, MATCH; control 12): the object index copy in the squad test's join is
-// what keeps the NULL-squad arm unthreaded (`jmp; xor ecx, ecx; test ecx, ecx`); retail's `mov edi, eax` right
-// before the call looks like the allocator splitting one value, not a source copy. Forms: the copy declared at the
-// top of the last arm, ahead of the first lookup, 84 (the copy moves to retail's place, but the NULL arm is then
-// threaded); the first lookup on the copy (the parameter dead after the copy) 12 (same code); the parameter itself
-// updated in place, no copy, 101 (the prologue changes); direct returns 50 (the NULL lookup's return 0 becomes an
-// in-line `xor ax, ax`); `short result = 0` with the chain nested under `!local_1 || !flag1` 17 (316 B).
-// M3 lane 12 r192 (h2m fast with 0x25c9d0, MATCH; control 12): `result = 0;` right after the squad lookup 12; the
-// lookup as an if/else 12, with the copy at the top of the last arm 84 (threaded), the copy there with `result = 0`
-// after the lookup 84; the lookup as NULL then an if 92; the flag test held in a bool 12, with the copy in the last
-// arm 84; the flag test negated with its `result = 0` arm last 71; the call's result set after `result = 0` 93
-// (323 B); the copy declared after the first lookup call 113 (302 B).
 // @retail 0x25cb60
 short function_25cb60(long arg_0, long arg_1, short arg_2, void *arg_3, void *arg_4, long arg_5, short arg_6)
 {
-	short result;
 	s_actor_view *local_0 = actor_get(arg_0);
 	s_squad_datum *local_1 = local_0->unknown030 != NONE ? squad_get(local_0->unknown030) : NULL;
-	long local_2 = arg_1;
+	short result = 0;
 	if (local_1 && local_1->flag1)
 	{
 		result = 0;
@@ -1203,6 +1188,7 @@ short function_25cb60(long arg_0, long arg_1, short arg_2, void *arg_3, void *ar
 	}
 	else
 	{
+		long local_2 = arg_1;
 		s_slot_object_view *local_3 = (s_slot_object_view *)function_badc0(arg_1, 3);
 		if (local_3)
 		{
@@ -1217,10 +1203,6 @@ short function_25cb60(long arg_0, long arg_1, short arg_2, void *arg_3, void *ar
 			byte *local_4 = g_4e3b44[local_3->tag_index & 0xffff].bytes;
 			short local_5 = g_4e6948->state == 1 && g_4f55ea ? 2 : *(short *)(local_4 + 0xc2);
 			result = function_263ed0(arg_0, (s_perception_origin_view const *)arg_3, (point3f const *)arg_4, (s_location const *)arg_5, local_5, arg_6);
-		}
-		else
-		{
-			result = 0;
 		}
 	}
 	return result;

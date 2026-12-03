@@ -541,6 +541,57 @@ void function_2232a0(void)
 // decisions: best 35 by giving the terminal record pointer EDX, but with a larger instruction distance (17 against 11),
 // so not a lead. The tail still needs 0x2b5d0's register convention (count in EAX): BLOCKED-BY 0x2b5d0, whose activation
 // is still blocked by the unmatched 0x36b50, 0x37260, 0x28580, 0x2d140, 0x3c650, 0x3ca90 and 0x143600. Body unchanged.
+// M3 lane 4 r268 (fast with 0x223240 and 0x2232a0, MATCH each run): `long const view_count` 47 (same code); the view
+// loop as a for loop with its counter 161; the terminal record indexed `local_2 + 1` with the count kept 183 (583 B); the
+// terminal record as `&g_47f0f8[1] + local_2` 183 (583 B); the source pointer declared without its first clear 47 (same
+// code). Still BLOCKED-BY 0x2b5d0 (stub; its disabled body needs unmatched callees). Body unchanged.
+// The terminal base addition still precedes the six stores. Last ordinal from the player settings 166,
+// inclusive clamped ordinal 157, inclusive last-record pointer 172, terminal sentinel with completed count 195,
+// reserving the next slot at initialization 163, saved scan restart slot 128, submission span from layout 184,
+// and consuming the selected slot at lookup 153.
+// M3 lane 11 r189 (fast screen with 0x223240, 0x2232a0 and 0x223080; control 47; all restored, body unchanged). Retail's other
+// fold-then-`lea` sites (0x458d0, 0x45a80, 0x460d0, 0x44720, 0x196d50, 0x13cbf0, 0x541a0, 0x3f970, 0x73a10, all matched) form
+// the pointer for uses that reach other blocks or for an aggregate's address; here every use sits in one block, and this build
+// either keeps one pointer for all nine uses or folds all nine. The six terminal stores in index form in this function, then a
+// record pointer for the type store, the view defaults and the copy 56 (plain 56: every use folds, no `lea`); with one record
+// pointer assigned in the loop and again for the terminal 56; through a new inline getter's result 56; with the copy as an
+// assignment between two 0x74-byte members 56; the type store through the pointer first, then the six index-form stores 67;
+// the six index-form stores ahead of the unchanged initializer call (diagnostic) 191 (632 B); the record array defined in
+// 0x223080's file 47 (same code). Still BLOCKED-BY 0x2b5d0.
+// M3 lane 4 r286 (fast screen with 0x223080, 0x2232a0 and 0x223240; control 47): 0x2b5d0's real body (round 55's recipe)
+// activated in place with the stub removed, re-measured now that 0x3c650 and 0x131030 match: 0x2b5d0 itself MATCH, this body 28,
+// but 0x223240 19 (`push ebx` at entry, where retail pushes it after the two calls), 0x12b450 120 and 0x12b690 23 (`push esi` at
+// entry); the chain's named-double functions still unmatched are 0x36b50 and 0x37260 (contributor code), 0x28580, 0x2d140, 0x3ca90
+// and 0x143600. In 0x223080: the view and copy pointers as `&arg_3->field_80` and `&arg_3->field_c` 47 (same code); the else arm's
+// two rectangle copies exchanged 47 (0x223080 and 0x2232a0 then 4). Here: the terminal record and the stub's views through one
+// `views = &g_47f0f8[1]` base 183 (583 B); the loop's records through it as well 183. Body unchanged; still BLOCKED-BY 0x2b5d0.
+// M3 lane 11 r193 (fast screen with 0x223240, 0x2232a0 and 0x223080; control 47): the view count typed `dword` 47;
+// declared with the top locals and assigned in place 47; computed ahead of the loop counter's declaration 47; the
+// terminal call with an explicit long index and a NULL source 47; the source pointer declared at the loop without
+// its first clear 47 (the same code each). 0x2b5d0 is still the stub and the six unmatched functions its activation
+// needs are unchanged, so still BLOCKED-BY 0x2b5d0. Body unchanged.
+// M3 lane 13 r182 (fast screen with 0x223240 and 0x2232a0 MATCH, 0x223080 2 on the reduced image as before; control 47):
+// the terminal record bound to a reference declared with the view count, ahead of the loop, 163 (598 B); the same
+// reference declared at the terminal call 47 (same code); the view loop as a `do`/`while` (the player count is at least
+// one) 125; the view count declared with the top locals and assigned after the layout 47 (same code); the terminal record
+// and the stub's views through one `views = g_47f0f8 + 1` base indexed by the player count 183 (583 B). The base still
+// adds before the six stores; the stub (fastcall, count in EDX) cannot take retail's EAX. Still BLOCKED-BY 0x2b5d0.
+// M3 lane 8 r265 (fast screen with 0x223240 and 0x2232a0, MATCH each run; control 47). 0x2b5d0's disabled body sits
+// in a file another lane holds this round, so the tail stays BLOCKED-BY 0x2b5d0. Forms on the terminal record: indexed
+// by the loop counter (`&g_47f0f8[local_0 + 1]`) with the view count kept 182 (584 B); no view count local, `local_2 + 1`
+// written at both uses 120; the view count taken from the loop counter after the loop (`local_0 + 1`) 42 (the
+// count's `lea` then reads EDI where retail reads EBP; the base is still added before the six stores; not kept, five
+// points above 30); the source pointer's clear at the loop top dropped 191 (592 B); the view count declared with the
+// top locals and assigned in place 47 (same code). Body unchanged.
+// M3 lane 2 r186 (reduced-image screen with 0x223240 and 0x2232a0 MATCH, 0x223080 2 there as every run; control 47):
+// the view count written `1 + local_2` 47; the terminal record's index through a block-scoped local 47; the view loop
+// as `for (; local_0 < local_2; ++local_0)` 47; the view count declared right after the count clamp 47; the view count
+// declared after the source pointer 47 (the same code each: the base still forms early). Still BLOCKED-BY 0x2b5d0.
+// M3 lane 12 r225 (fast screen with 0x223240 and 0x2232a0, MATCH each run; control 47): the view count declared after the
+// loop 40 (re-measure; a moved declaration, match-only), assigned inside the terminal call's index 40; the player count
+// preset to 1 with the else arm as the only test 172 (first +0x11); the layout preset to 0 without its else 169; the
+// count clamp as an if/else chain 47 (same code). Retail folds the terminal base into the six store displacements and
+// forms it with `lea` after them; the stub still takes the count in EDX (retail EAX). Body unchanged; BLOCKED-BY 0x2b5d0.
 // @retail 0x2234e0
 void function_2234e0(void)
 {

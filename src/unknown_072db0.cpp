@@ -627,9 +627,8 @@ long __stdcall function_74800(const s_match_player_rating_collection *collection
 		(total > g_network_configuration.valuec78 ? g_network_configuration.valuec78 : total);
 }
 
-extern long g_510518;
-long g_510514;
-long g_510530;
+#include "online_round_state.h"
+s_online_round_state g_online_round_state;
 
 // @retail 0x73dc0
 void function_73dc0(long value)
@@ -645,8 +644,6 @@ void function_73dc0(long value)
 		g_510514 = value;
 	}
 }
-
-extern s_session_id g_510540;
 
 extern long g_467214;
 long online_task_get_logon_status(long task_index);
@@ -695,12 +692,6 @@ long __stdcall function_73b10(long a, long b)
 	return result;
 }
 
-extern bool g_51051c;
-extern bool g_51051d;
-extern s_session_id g_510520;
-extern s_session_id g_510528;
-long g_510534;
-long g_510538;
 long online_round_register(bool free_for_all, XNKID const *session_id, ULONGLONG const *round_key, long seconds);
 
 // @retail 0x73bc0
@@ -2474,6 +2465,139 @@ bool function_1900a5(long index);
 // request gate through the existing elapsed-time function 0x75890 itself 646 (a call, same file reason); the delay as one
 // conditional expression 633 (same code); the property value as `= 0` then `if (type)` 642; the team flag declared ahead of
 // the valid flag 633 (same code).
+// M3 lane 11 r174 (h2m fast with 0x749b0, 0x75790, 0x192e60 and 0x1900a5, all MATCH; control 633): the opening test as
+// the file's own logon switch (a `connected` flag set in `case 1`, as 0x73ae0 and 0x73040 write it) 759 (2878 B: retail's
+// `dec eax`, but the users loop then loses its entry jump and pad); that with a request `due` flag 759; the request
+// test as a `due` flag set for state 1 and else-if for an elapsed state 4, 633 (same code); `bool due = state == 1`
+// then the elapsed test 634; the fill gate as `80 - records_used > 0 && 480 - properties_used > 0` 641.
+// M3 lane GA r27 (15 fast trials on the 633 base with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x641a0, 0x8df50, 0x80940,
+// 0x80aa0, 0x80bf0, 0x80d70 all MATCH; control 633 at 2862/2862 B, 768/772 insns, al=376, mk=262; body unchanged):
+// XUID record->identity with struct assign 633 (same code); with inner type-5 `if (existing < records_used) continue;`
+// 681 (2910 B, al=399, mk=271; + XUID team_owner 681; + named record_space/property_space 664 at 2894 B; + `properties_used += 6`
+// before `j < record->count` 730 at 2926 B, mk=234; + `j < 6` 737, mk=239; + space + write_task local 644 at 2878 B, al=374);
+// word id field in s_cache_property 633 (same code); users loop `&values->owner` struct copy + `values->unknown10` 633 (same code);
+// completion `if (variant) ... else player->state = 1;` keeping `failed ||` 674 (2894 B, mk=259); completion nested `state == 2 || 5`
+// 633; request loop `added < 4 && i < 16` 640 (2862 B); completion `long property_index` 633 (al=378); read_task local 655
+// (2846 B, al=355, mk=258); write_task local 656 (2846 B, al=358, mk=257). Positional score stays gated by the /arch:SSE and /Ob1 blockers.
+// M3 lane 7 r237 (h2m fast with 0x749b0, 0x75790, 0x192e60 and 0x1900a5, all MATCH; control 633): the opening test
+// through the existing online_get_logon_status (0x6c7c0, called) 734 (2878 B); the header's online_logon_connected()
+// re-measured on this base 759 (2878 B: retail's `dec eax`, the users loop's 9-byte pad, retail's `jmp` over a 7-byte
+// lea, dropped), with a user record pointer for the flag, identity, slot and properties 752 (the cursor becomes the
+// identity at +1 in EBP, not retail's record base in memory); the logon result in a named bool 633, the request count
+// tests as `!= 0` 633, the slot index read into a local ahead of the properties copy 633 (all three the same code).
+// Blockers unchanged: retail inlines the session-user getters 0x647a0/0x647d0 (one valid test for both) and the elapsed
+// time 0x75890, all in /Ob1 files, and the slot test's cmovne needs the SSE flag.
+// M3 lane GB r29 (14 fast trials across 2 batches with all 10 peers MATCH; control 633 at 2862/2862 B, 768/772 insns,
+// al=424, mk=303; body unchanged): two-`if` `due` byte flag in request loop 612 (2878 B, 774/772 insns, al=436, mk=302;
+// NOT kept: flag set inside test and longer than retail); single `failed = true;` in completion `else` 658 (2846 B,
+// al=399, mk=296); `received != 6` first + `property->type == 0` 659 (2846 B, al=393, mk=293); completion without
+// `continue` + `failed = true` 658 (2878 B, al=397); structured range-first write poll 640 (2862 B, al=416, mk=298),
+// both polls range-first 635 (2862 B, al=410, mk=291); `delay` single ternary / nested read gate / nested write gate /
+// request `long state` local / `read_records` pointer all 633; `now` before counters 643; `delay` default 2000 668;
+// users loop `players` pointer 742 (2878 B).
+// M3 lane GB r33 (78 fast trials across 7 batches with all 53 file/caller/callee peers MATCH; control 633 at 2862/2862 B,
+// 768/772 insns, al=424, mk=303; body unchanged). Major match-pursuit lead (not kept: uses /arch:SSE file flag, inline on
+// 0x647d0, if/return query_time_now + query_time_elapsed, switch polls, request due flag, if (records_used > 0), and
+// fill store order): reached 113 at retail's 2862/2862 B and 772/772 insns (first difference +0x1a -> +0x28d, al=85,
+// mk=38, all 53 peers MATCH including 0x647a0, 0x647d0, 0x18fd94, 0x199c47, 0x199c94 and 0x755d0): /arch:SSE on this file
+// alone 759 (0 peer regressions); inline on 0x647a0 breaks /O1 callers 0x199c47 (29) and 0x199c94 (46), whereas inline on
+// 0x647d0 alone keeps all 53 peers MATCH; combining /arch:SSE + inline 0x647d0 + switch logon/read/write polls + if/return
+// query_time_now + query_time_elapsed + request due flag + direct g_509454[group] completion + if (!failed) + stepped
+// existing_record under if (records_used > 0) with while (existing < records_used) + MSVC alphabetical stack-slot names
+// (group_added, record_count/stat_count/buffer_count, stats_received) + dword type/count on s_cache_property_record +
+// variant->field_8 == record->type + properties_used += 6 after j < 6 gives 113 (al=85, mk=38; 685+ of 772 insns verbatim:
+// lines 40-216, 231-268, 285-301, 360-508, 512-526, 531-811 exact). Also tried on the lead: for-loop dup scan 115 (mk=50);
+// properties_used += 6 before stepped properties++ loop 411 (2846 B, mk=44, matches add eax,0x10; inc ecx); plain indexed
+// for dup scan 527-550 (mk=48); properties_used += 6 ahead of record 594 (hoists values load into edx before cmp [ecx],5
+// and matches lines 217-218); memcpy/no record local/XUID field 411-594; view_id local / inline getter 407; clean subset
+// without due flag (two-use last_read/last_write, main fill store order) 579 (still needs /arch:SSE and inline 0x647d0).
+// Remaining 38 masked diffs on 113: identity carried in (ecx,edx,esi) instead of (eax,ecx,edx) with lea esi,[ebx-0x14],
+// cmp [mem],reg on variant->field_8 at both sites, and lines 217-230 IV load order.
+// M3 lane GA r32 (30 real + 1 flag diag fast trials across 2 batches with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x80940,
+// 0x80aa0, 0x80bf0, 0x80d70, and 0x647d0/0x18fd94 on getter trials, all MATCH; control 633 at 2862/2862 B, al=400, mk=574;
+// body unchanged): `inline` on existing `0x647d0` (`network_session_interface_get_user_properties`) in `src/unknown_054fe0.cpp`
+// and `src/unknown_190001.cpp` (0x647d0/0x18fd94 stay MATCH) 716 (2878 B, al=392; checked or direct call identical; + logon
+// switch 767, al=362; + in-loop `variant->type` 716, al=391; + both poll switches + `query_time_now()` if/return 727; diag
+// + `/arch:SSE` 759 at 2862 B, al=378, reproducing all 120 users-loop instructions verbatim); on clean 633 base, in-loop
+// `variant->type` 633 (al=399, LICM hoists after `jle` as retail), `dword j` fill 633, `switch` read poll 633 (2878 B, al=396),
+// `switch` write poll 640 (al=392), both poll switches 654 (al=388), `query_time_now()` if/return 656 (2846 B; + switches 673),
+// read-fail cleanup order 633, `j < 6` with `+= record->count` 643 (2862 B, stays rolled), `records_used++` after `record->type`
+// 634 (2862 B, al=395), `properties_used += 6` after rolled `j < record->count` loop 736 (2926 B, recovers retail's carried `+0x60`
+// properties cursor; + `record_space`/`property_space` 704 at 2910 B, al=343, mk=533; + `last_write` 706, al=337; + `if (variant)`
+// per-arm `failed = true` 711, al=337, mk=492; + `dup continue` 742, al=345, mk=486; with `j < 6` 696; carried `next_properties`
+// 736 / + space 704). Positional score remains gated by `/arch:SSE` (`0x1900a5` `cmovne`) and `/Ob1` helper inlining blockers.
+// M3 lane 1 r179 (h2m fast with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x75890, all MATCH; control 633): retail keeps
+// two running insertion pointers across the request loop (EBX = the next record, EBP = the next property block, both set
+// up from the used counts ahead of it); a carried record pointer (`record = next_record++`) 653 (2894 B); with a carried
+// property pointer too 679 (2874 B); both also passed to the fill call 674 (2862 B); the users loop's owner copied from
+// the local identity 741; the logged-out time reset as one chained assignment 633 (same code). Body unchanged.
+// M3 lane GA r35 (84 fast trials across 7 batches with 11 peers MATCH; control 633 at 2862/2862 B, +0x1a; body unchanged):
+// Built a match-only lead (held as a patch; uses /arch:SSE, inline on 0x647d0, query_time_elapsed, and request due/duplicate flags)
+// reaching 2862/2862 B, frame 0xc0, 398 (+0x28d, mk=39) with nested direct completion (`g_509454[group].players[i].state == 2 || 5`
+// without `player` local or `continue`: drops masked diffs 380 -> 61 and matches lines 1-181 and 496-776 verbatim), direct
+// `values->players[i]` in the request loop (`no_player`), `variant->field_8 == record->type` (`mov [esp+0x20], edx`), and
+// separate team `XUID key` (`al=44, mk=29` at 2862/2862 B, recovering `lea esi, [ebx-0x14]` and `eax/ecx/edx` identity copy plus
+// `function_749b0` clamp verbatim). Remaining diffs on that lead: `jle` vs `mov eax, 0x50c474` order, `key` reload after scan vs
+// `values->unknown10` re-read, `properties_used` in `edi` vs `edx`, `cmp mem, reg` on `record->type`, and stack slot offsets.
+// Also tried on the lead: `before6_step`/`before6_idx`/`after6_idx`/`props_first`/`pbefore_id`/`no_rec_local`/`j_lt_rcount`,
+// `while`/`if (records_used > 0)`/`do-while`/`for` duplicate scans, `long`/`dword` `record->type`, `memcpy` vs `XUID` copy,
+// `byte key[12]`, `record_matches_id` inline helper, and `!=` early `continue` (398-652).
+// m3 lane 13 r169 (fast, control 633): the variant-slot loop index as long 714; the logon test as two nested ifs 755;
+// pre-increment in the slot loop 633 (same code); the identity copied with memcpy 633 (same code); the delay as an
+// else-if chain 633 (same code). BLOCKED-BY 0x647d0 (the record-base users cursor needs that getter expanded; its file
+// is /Ob1) and 0x75890 (the request gate's by-value time, same reason); the slot test's cmovne needs /arch:SSE.
+// A next-free record cursor scores 608 at 2862 bytes. NOT kept: it divides the pointer difference by 24
+// before the builder, while retail increments the record count on each append and subtracts it from 80.
+// Walking users and deriving the group scores 777, walking groups and deriving the user 794, scanning
+// to the record end 660, naming both capacities 640, stopping on the fourth append 659, allocating the
+// property span with a cursor 643, and computing each property ordinal from its address 639.
+// Committing each group's count after the scan and measuring quota from the group's start both score 664.
+// M3 lane 6 r265 (fast screen with 0x749b0, 0x75790, 0x192e60, 0x1900a5 and 0x75890, all MATCH; control 633): the
+// completion loop without the player pointer (the group's player read at each use) 633 and the request loop the same
+// way 633 (same code each); both type compares written variant-first 641; the type-5 identity read into its own key,
+// scanned by that key and then copied 654 (2878 B); the completion loop nested on the two states with the variant test
+// inside it, the player pointer kept, 671 (2894 B). Body unchanged.
+// M3 lane 15 r169 (fast screen with 0x749b0, 0x75790, 0x192e60, 0x1900a5 and 0x75890, all MATCH; control 633). Retail's
+// users cursor points at each user's valid flag (+0, the identity at +1, the 0x10 field at +0x10); ours points at the
+// properties (+0x14), so the first loop's addressing differs from the start. Forms: the failure flag set by
+// `if (received != 6) failed = true;` 658 (2846 B); the identity pointer of the completion loop chosen once per player
+// ahead of the record loop 641 (2878 B); the property value as `value = 0; if (type) value = ...` 642; the received
+// test as one else-if chain 633; the request's state step as an if/else 633 (the same code each). Body unchanged.
+// M3 lane 4 r288 (fast screen with 0x749b0, 0x75790, 0x192e60 and 0x1900a5, all MATCH; control 633, aligned 488 of 772
+// retail rows, 569 with registers masked; the largest unaligned run is the request loop). Retail keeps `state == 1` in DL
+// ahead of the state-4 time test, which jumps straight into the body (DL is tested only when it fails), and re-reads the
+// state for the 2/5 step. Forms: the last write time in a two-use local ahead of the write test 637 (on this body), the
+// last read time likewise 636, both 640; `bool requested = player->state == 1;` set again by the state-4 time test and
+// tested with the getter (a flag set inside a test) 634, with the last read time 637; the flag named and tested first in
+// the original condition 633 (same code). Body unchanged.
+// M3 lane 16 r216 (fast screen with 0x749b0, 0x75790, 0x192e60, 0x1900a5 and 0x75890, all MATCH; control 633). The users
+// loop alone on main: a user record pointer for the flag, identity, slot, properties and the identity copy 741; the
+// team flag computed ahead of `valid = true` 633 (same code); the values identity copied from the local identity 741;
+// the slot test after the two identity-flag tests 728; the properties copied ahead of the identity read 635; the
+// variant loop index as long re-measured 714. Body unchanged; still gated by the slot test's cmovne (the SSE flag) and
+// the inlined session-user getters.
+// M3 lane 3 r339 (fast screen with 0x749b0, 0x75790, 0x192e60, 0x1900a5 and 0x75890, all MATCH; control 633). Retail's
+// request loop adds a constant 6 to the used property count (an induction step, so the property pointer is carried in
+// EBP, `add ebp, 0x60`) and bounds the fill by a register holding 6, where ours re-reads the record's count. Forms: the
+// append test as `existing >= records_used` 646 (2878 B); the read request's failure arm first (`task == NONE`) 637
+// (2878 B); the team flag declared at its computation 633 (same code); the record's properties pointer stored ahead
+// of its count 633 (same code); the failed read's flag set ahead of the pending restore 632. Body unchanged.
+// M3 lane 5 r281 (whole-file screen; control 633). The earlier match-only lead (held as a patch: the SSE file flag,
+// `inline` on 0x647d0, the logon switch flag, the elapsed-time helper and the request due/duplicate flags) rebuilt on
+// current main is 544 at 2862 B (aligned 144 rows, main 564); its users loop is retail's but for the cursor's slot
+// (+0x14, retail +0x18). Forms on it: the duplicate test as the record's type against the variant's +8 field 544; the
+// record identity stored in each type arm 615; the key filled by memcpy 544 (same code); the identity copied member by
+// member from the key 621; the key filled member by member 619; the identity set from the key ahead of the scan 608;
+// the identity set first and the key copied from it 606. Left on the lead: the request loop's key reload from its
+// stack copy, the type-5 compare against a register and the used-property count in EDI. Body unchanged.
+// M3 lane 7 r265 (fast screen with 0x749b0, 0x75790, 0x192e60, 0x1900a5 and 0x75890, all MATCH; control 633). Frame
+// reading: ours packs the property loop's index and both builders' buffers into one cell that sorts just above the
+// 12-byte identity copy, so the copy sits at +0x30; retail keeps the builder's three out-parameters in adjacent cells
+// +0x20, +0x24, +0x28 for both calls, the index at +0x2c and the copy directly under the 0x90-byte buffer (+0x34).
+// Forms: the index declared at the player-loop level 633, at the top of the completed-read block 633; one set of
+// out-parameters for both builder calls at the logon block's top 633; the identity and property copies declared at
+// the group-loop body's top 633 (the same code each); the first builder's out-parameters declared with the used
+// counts 655. Body unchanged.
 // @retail 0x74aa0
 void function_074aa0(void)
 {

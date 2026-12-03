@@ -494,6 +494,77 @@ static __forceinline long real_to_long(real value);
 // alone becomes `test eax, eax; jns`), with the two range draws through local_10 422, with the length's squares in
 // i, j, k order 375; the sign test as `(long)local_11 < 0` 417; the resolver through a call to 0x210850 445 (1807 B),
 // with `inline` on that helper's definition (diagnostic) 466 (1889 B). Body unchanged.
+// M3 lane 3 r317 (H2M_FAST with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH; control 373, aligned
+// exact/register-masked 324/112). The three end sums through vector_products.h's existing vector3f_add on the stored
+// output (`vector3f_add(output, (vector3f const *)&local_4, target)`) 378 at 1854 B (321/109): retail's tail exactly
+// (all three components read back through the copy's destination pointer) but for the x row's operand order, and the
+// 7 bytes the third input's missing ESI home costs elsewhere then show; the operands passed the other way round 378
+// (the same code: the order follows the operand ranking); through the local output vector 429; that tail with the
+// +0x3c limit read at each use 453 (1840 B); the resolved-point copy as `= *local_3` 380, with the tail 385.
+// Body unchanged; still BLOCKED-BY 0x2104b0's link-time summary (retail reloads the random state after it).
+// M3 lane 8 r246 (fast screen with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH each run; control
+// 373). Lane 6 r204's composite re-measured 347 (1855 B), with the timer quotient written `count * (limit / cap)` 340 at
+// retail's 1861 B (first difference +0x1ad); on that: local_12 left declared first, as on this body, 340 (the same code,
+// so the composite needs no declaration move); the resolver left as on this body 383 (1829 B); the sign test left as
+// on this body 344 (1855 B). A 64-point grid on this body's resolver and sign test (the third draw's bounds in the call
+// or as one early real_bounds copy; the three draws as here or all through the state local with the lower bounds
+// negated in the calls; +0x38 at each use or named; +0x3c named or at each use; the end sums as here or through a
+// pointer to the stored offset; the quotient as here or count first): with the bounds read in the call nothing is below
+// 373 (375 to 454); the aggregate copy with the state-local draws 334 (1856 B), with the quotient 330 at 1861 B, with
+// +0x3c at each use as well 329 (1845 B), and on the composite 243 (1870 B). None kept: the aggregate copy is stored to
+// two stack words and read back (retail keeps +0x14 and +0x18 on the x87 stack from two scalar reads ahead of the
+// first draw), so the resolved point moves to +0x30 against retail's +0x24 and the lower count is not retail's code;
+// it is also a local copy of one field used at one call. Reading of the composite's listing: after the head the two
+// open points are the failed-lookup copy (retail loads all three words and then stores them, the code of a copy
+// through the helper's output pointer, which only the expanded 0x210850 gives) and the side vector's XMM order.
+// Body unchanged; BLOCKED-BY 0x210850 (retail expands it at this site only; the build's inline calibration).
+// The two-way random index for the side sign scored 442, also 442 with in-place vector negation.
+// It emits two right shifts and a left shift for the sign. A separate oriented vector scored 485 with
+// the high-bit test and 499 with the random index. Copy then conditional negation scored 489.
+// Orienting after the range draws, after the angular caps, or at the output projections scored 447,
+// 449 and 463. All retained the 0x4c frame against retail's 0x48.
+// M3 lane 11 r189 (fast screen with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0; control 373; all restored, body
+// unchanged). Retail's call graph has no cycle from this function through 0x2104b0, 0x1fe410 or 0x1fdce0, so no call cycle cuts
+// their summaries. Diagnostics: no sign flip 477 (1818 B), no normalisation 535 (1756 B): both still load and store the seed at
+// every draw. Forms: one seed pointer named at the top for every draw 439; named at the sign step for it and the three range
+// draws 438 (1856 B); that with a four-member limits record copied from +0x10 ahead of the draws 382 (1832 B: retail's entry,
+// the third input in ESI, the state in ECX and one seed store, but the record goes through the stack where retail reads four
+// scalars, and the frame stays 0x4c).
+// M3 lane 4 r286 (fast screen with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH; control 373): the side vector
+// through vector_products.h's cross3f against an automatic `{0, 0, 1}` up vector 378, against a function-static const one 378;
+// through cross3f_staged (its rows have this body's operand order) automatic 378, static 378 (the include alone 373: the helpers'
+// temporaries move the products' operand order); the prop test as two nested ifs 373 (same code). Body unchanged.
+// M3 lane 4 r288 (fast screen with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH; control 373). Retail
+// loads the random-state pointer into ECX at the join after the 0x2104b0 call and again after 0x1fe410, so it treats
+// 0x2104b0 as writing that global; retail never takes the global's address (every reference in the image is a memory
+// operand), and 0x2104b0's two callees are leaves, so the reload is that call's link-time summary, not aliasing. Forms:
+// a copy of the third input at entry used at every read 415 (1852 B, the pointer keeps ESI, frame 0x4c); +0x1c named for
+// its two uses 437 (1866 B); the copy with the masked `> 0` sign test 410 (1855 B); the copy with +0x1c named 437; the
+// sign step's state pointer declared at the top and assigned at the sign step 373 (same code). Body unchanged.
+// M3 lane 2 r179 (H2M_FAST with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH; control 373). Diagnostics in
+// 0x2104b0, restored: its success flag set through a pointer to its own local 373 (0x2104b0 MATCH: an unknown store in the
+// callee does not make this function reload the random-state global); an import call the linker cannot see through 359
+// (1852 B; 0x2104b0 49); 0x210d60 without `inline` 414 (0x2104b0 49, 0x2105b0 44). Forms: the resolved point declared at
+// the top 373; the stored-point pointer typed const 373; the prop count test as `<= 0` 373 (same code each); the +0x30
+// limit named for its test and copy 440 (1851 B); the timer draw's random part named before the count product 378. Body
+// unchanged; BLOCKED-BY 0x2104b0's link-time summary as above.
+// M3 lane 13 r185 (fast screens with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH; control 373): the 1/count
+// scaling through normalize3d.h's vector3f_scale 373; the sign flip through vector_products.h's vector3f_negate_ab 373;
+// `local_0` declared after the actor pointer 373; the timer result initialised at its declaration 373 (same code each);
+// the doubled +0x3c limit named for its cap test and its tan 431 (1870 B). Body unchanged; still BLOCKED-BY 0x2104b0's
+// link-time summary (retail reloads the random-state pointer after that call).
+// M3 lane 2 r186 (fast with 0x259d0, 0x1fdce0, 0x1fe410, 0x2104b0 and 0x210850 MATCH; the reduced image agreed with the
+// plain 373 this round): the record pointer typed pointer-to-const 373 (same code); the timer draw through
+// slot_random_range 395; the sign draw stored and tested through the state with no seed local 373 (same code); a seed
+// pointer local shared by the sign draw and draws 1 and 3 423; the record copy to +0x768 from the named record pointer
+// 380. Reading: retail's inlined resolver keeps the record pointer in ESI across the 0x2104b0 call, which ends the third
+// input's ESI web there and frees its stack home for the float scratch (frame 0x48); ours rematerialises the record
+// address after the call, so the third input is never coloured. Still BLOCKED-BY 0x210850. Body unchanged.
+// M3 lane 12 r225 (fast with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH; control 373): a copy of the third
+// input for the early reads only (the 0x7a argument, +0x84/+0x88 and the +0x1c test; the 0x1fe410 argument through the input)
+// 378, the copy for the flagged block and the +0x1c test only 378 (the copy is coalesced away; the random state keeps ESI);
+// the prop flag set inside an if 415 (1855 B); the +0x744 record cast at each use without a pointer local 375 (1863 B); the
+// flag declared at the prop test 395. Body unchanged; still BLOCKED-BY 0x210850 (single-site expansion).
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {

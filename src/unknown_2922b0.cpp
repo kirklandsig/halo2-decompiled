@@ -46,21 +46,19 @@ PRIVATE __forceinline real function_2922b4(real arg_0, real arg_1, real arg_2, r
 	*arg_3 = local_0;
 	return function_2922b3(arg_2 * local_0, 0.0f, arg_2);
 }
-/* arg_0 turned about the unit axis arg_1 by the angle arg_2 into arg_3, which may be arg_0 itself: the j and k
-   cross terms are taken before the first row overwrites the vector's i */
-PRIVATE __forceinline void function_2922b5(vector3f const *arg_0, vector3f const *arg_1, real arg_2, vector3f *arg_3)
+/* arg_0 turned about the unit axis arg_1 by the angle arg_2 in place */
+void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real cosine); /* forced inline in src/unknown_1eb8a0.cpp */
+PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_1, real arg_2)
 {
-	real local_0 = (real)sin(arg_2);
-	real local_1 = (real)cos(arg_2);
-	real local_2 = (arg_0->i * arg_1->i + arg_0->k * arg_1->k + arg_1->j * arg_0->j) * (1.0f - local_1);
-	real cross_j = arg_0->k * arg_1->i - arg_1->k * arg_0->i;
-	real cross_k = arg_1->j * arg_0->i - arg_0->j * arg_1->i;
-	arg_3->i = local_1 * arg_0->i + arg_1->i * local_2 - (arg_0->j * arg_1->k - arg_0->k * arg_1->j) * local_0;
-	arg_3->j = local_1 * arg_0->j + arg_1->j * local_2 - cross_j * local_0;
-	arg_3->k = local_1 * arg_0->k + arg_1->k * local_2 - cross_k * local_0;
+	rotate_direction(arg_0, arg_1, (real)sin(arg_2), (real)cos(arg_2));
 }
 
-// score 362 (was 518): single exit, the four crosses through cross3f_staged and the clamp input as a division put the
+// score 265 (was 362): function_2922b5 calls existing rotate_direction with direct sin/cos (recovering all 63 insns of
+// rotation 1 and 55/57 of rotation 2) and natural i, j, k dot sums in the tail vector3f_assign (recovering [esp+0x5c]
+// spill and final store order, 2889/2886 B). Left: the success flag's entry piece takes EBX (retail returns literal 1 on
+// the inactive path), the second cross folds the up axis's i, the per-point half-width reloads, rays 0/1 angle*root order
+// and the tail's basis transform schedule.
+// Earlier at 362 (was 518): single exit, the four crosses through cross3f_staged and the clamp input as a division put the
 // success byte and hit flags at retail's homes; left: the success flag's entry piece takes EBX (retail returns a literal
 // 1 on the inactive path), the second cross folds the up axis's i, the per-point half-width reloads, the rotations' XMM
 // permutation and the tail.
@@ -1059,10 +1057,252 @@ PRIVATE __forceinline void function_2922b5(vector3f const *arg_0, vector3f const
 // `vector3f_rotate_into_axes` 761. On GA7's 184 lead (rebuilt 184, al 148, mk 91): 3-arg in-place 184, all-3 crosses 184
 // (mk 88), `vi/vj/vk` 376 (667/667 insns), `function_x84d9e8` 449 (+ tail `dot3f` 317), tail cross-first 210, `v = *arg_0`
 // 506, `vk`-only 329, `cos`-first 275.
+// M3 lane 2 r157 (h2m fast with 0x1e5450/0x30bf0/0x1697c0, all MATCH; control 362). Reading: the positional count is
+// mostly register colour, not shifts (ours 670 rows, retail 667, the aligned offset within +-4 throughout); at the basis
+// join retail holds the side vector in XMM6/5/4 and the origin in XMM1/2/3, ours one register higher in each, because
+// ours keeps the shared negated half-width live in XMM1 where retail negates a fresh read of the field for each point.
+// The two-return form re-measured 610 (2886 B, entry exact; its first row off is the zero in XMM1). Forms: a named
+// half-width local for the four points, the ray lengths and the clearance 671 (2877 B); the origin passed from the
+// object's field with no copy 687 (2858 B); a named ray length for the four-length initialiser 608 (2886 B); the ray
+// loop as a plain `for` over the index (no down-counter) 683 (2828 B); the output fraction's clamp through the existing
+// PIN_126660 439 (2873 B). Body unchanged.
 // AO r6 (fast with 0x1e5450/0x30bf0/0x1697c0 MATCH; control 362): renames for the frame order (success flag sorting
 // as `unobstructed` / `clear`, hit flags `blocked`, minimum `nearest`) 362 each, byte-identical; the input copy declared
 // after the hit flags 363, the minimum after the hit flags 362, the hit flags declared first 362, the clamped distances
 // declared before the ray lengths 362.
+// M3 lane GA r28 (28 fast trials with 0x1e5450/0x30bf0/0x1697c0 all MATCH; control 362 at 2897/2886 B, +0x1d, al 265,
+// mk 181): on 362 base, `arg_6` cross before pointer assigns 542; `local_11` before `local_10` 608; tail `cross3f` 433,
+// `arg_6` + tail `cross3f` 439; tail `local_17` direct `i,j,k` / `k,j,i` / `k,j,i` without `local_19` 466/466/466
+// (2861 B); per-ray branch-local `local_20` roots 362 (mk 178); chained `local_14` ray lengths 673; `local_18` before
+// `local_17` with plain `inline` 0x2922b4 or `(1 - cos)`-first rotation 358/358 (-4, under bar), with direct `k,j,i`
+// tail 464. On outer-origin/two-return/`k_real_max` lead (with `local_6` after `arg_3` clear, control 632 at 2901 B,
+// al 150, mk 94): branch-local roots 633 (mk 91); staged `out_k/i/j` without `local_19` 630 (al 146); `cross3f` /
+// `k,j,i` scale / direct `i,j,k` / `k,j,i` tails 614/617/625/629; chained ray lengths 501; `arg_6` cross first 614.
+// On GA7's true 184 lead (`local_6` first in active block, control 184 at 2896 B, al 148, mk 93): branch-local roots
+// 184 (mk 90); staged `out_k/i/j` without `local_19` 183 (2895 B, al 144); tail `cross3f` no `local_19` 265 (667/667
+// insns); `k,j,i` scale / direct tails 444/549; plain `inline` 0x2922b4 184 (same code). Body unchanged at 362.
+// GB27 (26 fast trials with 0x1e5450/0x30bf0/0x1697c0 MATCH; control 362 at 2897/2886 B, body unchanged): on 362 base,
+// `rotate_vector_170d70` 465 (2862 B), `local_17 +=`/`local_18 -=` 362, scoped inline rays 439, plain static ray helper
+// 362, void 2-out ray helper 361 (2896 B), weight-returning ray helper 607 (2886 B), plain `for` ray loop 683 (2828 B),
+// direct tail up without `local_19` 435, non-const `local_2` 362, tail `cross3f` 433 (+ `dot3f` 676), function-scope
+// `local_13` alone 543 (+ `local_6` first, two returns, `local_18` first 327). On the 184 lead (rebuilt 184 at 2896 B):
+// `+=`/`-=` 184, void 2-out 183 (2895 B), weight-returning helper 444, plain static rotation 184, `rotate_vector_170d70`
+// 314, direct tail up 260 (667/667 insns), per-ray `w` local 184 (mk 93 -> 90), ternary pin 409, tail `cross3f` 257
+// (without `local_19` 265, all-4 `cross3f` 264, + `dot3f` 420).
+// GB30 (64 valid fast trials across b1-b5 + plain confirmation; 5/5 peers MATCH, callers 0x29ab90 286 and 0x29bab0 462
+// unchanged): KEPT 362 -> 265 plain (2889/2886 B): function_2922b5 calling existing rotate_direction (or
+// rotate_vector_170d70) with direct (real)sin(arg_2), (real)cos(arg_2) alone 277 (2893 B, 4-arg 277; all 63 insns of
+// rotation 1 and 55/57 of rotation 2 byte-exact) plus natural i, j, k dot sums in the tail vector3f_assign 265 (alone 357,
+// recovers [esp+0x5c] spill and final store order). Other trials: direct sin/cos at function_2922b0 call sites 466 (3-arg
+// 466, + tail ijk 471, + dot3f 694, + two-ret 669; shifts local_3 to +0x38); function_2922b5 calling axis_rotation.h
+// function_x84d9e8 655 (+ tail ijk 651); private 2-helper sin/cos wrapper 289 (+ proj_j/tail ijk 277); on 362: cross3f
+// rows 362, direct tail ijk/kji/step-kji 466/466/643, local_19 before local_17 362, per-ray w 362 (+ ang swap 358),
+// f4 direct out/if-clamp/ref-out 451/374/362, do-while ++local_17<4 684, 0-field_14 + tail kji 466; on 277/265: tail
+// dot3f (either order) 681, drop local_19 417, matrix_transform function_2477b1 770, tail cross3f 277, local_18 before
+// local_17 261 (-4), per-ray w 265, OBJECT_DATUM_GET 265, local_17-first ijk/kji 265/277, direct arg_3 stores 624, jki
+// 266, manual scale 613, add k before j 269 (2886 B). Match-pursuit lead (held as a patch; requires byte match for
+// function-scope local_13): GA r7's 184 lead + rotate_direction 97 (2892 B) + tail ijk 76 (2888/2886 B, 574/590 insns
+// before the tail byte-exact; rotate_vector_170d70 76; v-first ijk/kji 76/97; drop local_19 250; direct stores 439;
+// manual scale 425/427; cross-first 149).
+// GB32 (42 valid fast trials across b1-b3, 4/4 peers MATCH; control 265 at 2889/2886 B, +0x1d; body unchanged): on 265
+// base, all-4 cross3f 449, f4 mul swap 265, two-ret + local_6 first 623 (al 240, mk 136), local_6 before if 647, tail
+// local_9-first 465, sep tail temps 265, 3scales+2adds 648 (2886 B), staged oi/oj/ok 282, 2scales+add+add_scaled 591,
+// scale+add_scaled+scale+add 591; on 76 lead (control 76, 2888/2886 B, 667/667, al 142, mk 57): tail/all cross3f 88/280,
+// local_9-first 308/310, mat3 rows 544, scale kji 445, f4 mul swap / local_20 early / sep temps / v-first up 76, l18
+// before l17 76 (al 130), staged oi/oj/ok 93, 2nd += 445, all += 428, mat3x3_rotate 656, inline rays / f4 *arg_3 316/315,
+// 2scales+add+add_scaled 451 (al 123, mk 45; without k_real_max 554 at 2886 B), scale+add_scaled+scale+add 451 (al 119,
+// mk 54: matches all 57/57 Rotation 2 insns and final 30 tail insns verbatim, +1 pad at loop from symbol shift; without
+// k_real_max 551 at 2886 B).
+// M3 lane 3 r321 (H2M_FAST with 0x1e5450/0x30bf0/0x1697c0 MATCH and 0x1eb8a0 listed for the rotation helper's file;
+// control 265; body unchanged). The 76 lead rebuilt on this body (two returns, range read first, function-scope point
+// array, OBJECT_DATUM_GET, the named no-hit constant, local_18 declared first): 76 at 2888 B, 667/667 rows, differing in
+// four places: the three reloads of the side vector at the end of the fallback arm (retail k, j, i; ours i, k, j, three
+// loads of equal scheduler priority, so their order is the order they were generated in), rays 0 and 1's angle x root,
+// one operand side in the second rotation, and the tail. Reading for the rays, from the compiler's operand ranks: a
+// product puts the higher-ranked operand first and a local's rank is the order of its first appearance in the
+// function, with the locals of inline helpers numbered after every local of this function. Here the angle limit ranks
+// 208 and the four helper roots 480, 481, 484 and 487, so every ray is root x angle; retail's rays 0 and 1 need their
+// root in a symbol that appears before the angle limit and rays 2 and 3 in one that appears after it. On the lead: a
+// root local per ray block 76 (same code); the helper multiplying by the root read back through its out pointer 315
+// (2865 B), with a root local per ray block 76 (same code); ray 0 as `+=` and ray 2 as `local_17 = local_17 - ...` 76
+// each (same ranks); the angle limit declared just ahead of the rays 76 (same ranks). Diagnostics on the lead: ray 0's
+// root in a local declared ahead of the angle limit but first assigned in the ray still ranks above it (394, 2872 B);
+// rays 0 and 1 computing their root into the angle total first (`local_17 = sqrt(...)`, the component updated from it,
+// then `local_17 = clamp(limit * local_17)`) give retail's operand order in all four rays (ranks 207/206 under 208 for
+// rays 0/1, the helper roots above it for rays 2/3) but score 317 (2858 B): the root then lives in the total's home and
+// the component update turns x87, where retail keeps every root in the scratch slot and XMM2. Open: which early symbol
+// holds the roots of rays 0 and 1 in retail.
+// M3 lane 2 r161 (h2m fast with 0x1eb8a0's file in the image, without it 1093 at 2434 B; control 265 at 2889 B).
+// Allocator reading: the success flag's entry piece (true, read only at the inactive exit) wins EBX at priority 26, so
+// the entry pushes EBX and the exit returns `mov al, bl`; retail stores an immediate 1 and returns a literal 1.
+// `return local_0;` at the end of the active block with `return true;` after it 627 (2878 B: the entry, the flag,
+// minimum and copy homes and the inactive exit are then retail's byte for byte, aligned differences 148 -> 127, but
+// the corner block is short and the loop sits four instructions off); that with `local_6` read first in the active
+// block 623 (2873 B, the radius reload goes); that with `local_13` at function scope 223 (2888 B, aligned 66: the
+// corner block becomes retail's, the half-width reloaded and negated per corner; left: the second cross's up i
+// folded, a jump-padded loop head, the rotations' operand sides and the tail); two returns with `local_13` at function
+// scope alone 266 (2888 B, aligned 67); the earlier held lead (`local_6` first and `local_13` at function scope) rebuilt
+// on this main 314 (aligned 87). Leads only: both moves are declaration moves past stores, kept only with a match.
+// GA39 (29 valid fast trials across 2 batches with 0x1e5450/0x30bf0/0x1697c0 MATCH and 0x1eb8a0=567; control 265 at
+// 2889/2886 B, +0x1d; body unchanged): on HEAD (265), `vector3f_assign(arg_3, 0, 0, 0)` 265 (same code), tail `k, j, i`
+// dots 277 (`mk=88`), explicit `local_5` assigns 416 (`667/667`), explicit `local_14` assigns 448, tail `*arg_3` copy 669,
+// `*arg_3 = *g_4687a4` 697, direct 3-term tail sums (either order) 698. On the 76 lead (rebuilt 76 at 2888/2886 B, 667/667
+// insns, +0x91, al=140, mk=35): `arg_3` scalar locals 78, tail `k, j, i` dots 97, `3scales+2adds` 266 (no `k_real_max` 583
+// at 2886 B), `scale+add_scaled+scale+add` (with `local_t` or reusing `local_18`) 451 (al=117, matches final 28 tail insns
+// verbatim; no `k_real_max`/no `OBJECT_DATUM_GET` 551 at 2886 B), direct 3-term tail sums 438, `*arg_3` copy 314, `local_19`
+// default-then-if 373 (exact 2886/2886 B, fd=+0x297), `cross3f` at cross 1/2/3 279 each, `*arg_3 = *g_4687a4` without
+// `k_real_max` 681; ray-rank probes: `local_20 = 0.f` before `local_19` for all 4 rays 316, split (rays 0/1 on pre-`local_19`
+// `local_20 = 0.f`, rays 2/3 via helper) 450 (confirms retail's exact `mulss` order in all 4 rays, shifts `[esp+0x10]` to
+// `[esp+0x14]`), reusing `local_4` for rays 0/1 451, helper `*arg_3` mul 315.
+// M3 lane 6 r257 (fast screen with 0x1e5450/0x30bf0/0x1697c0 MATCH and 0x1eb8a0 listed; control 265; body unchanged).
+// Reading: the side vector's three reloads at the end of the fallback arm are join reloads, which the allocator emits
+// in ascending split-piece number (ours i, k, j; retail k, j, i), so declaration order cannot move them. On the 76
+// lead (rebuilt, 2888 B): the side vector declared after the two axis pointers 76 (same code); the fallback arm's
+// pointer assignments swapped 78; the side fallback as `vector3f_assign` from the global's members 573 (2903 B); the
+// tail's third column as `vector3f_scale` into the cross local plus `vector3f_add` 451 (2893 B: the extra inline
+// instance renumbers symbols, so the first cross's operand order moves), that with the side vector after the pointers
+// 451, with the point array back in the block 208 (2893 B).
+// M3 lane 11 r182 (fast screens with the same peers; control 265, the 76 lead rebuilt 76 at 2888 B): on the lead, the
+// two side-vector corners computed first 101; the tail's sum started from the side vector's term (retail's add
+// operand order) 308 (2866 B); the tail's three rows written out in retail's term order 544 (2861 B). On main: the
+// output zeroing as one chained assignment 448 (2893 B); the no-hit constant as a named file constant alone 265
+// (same code). Body unchanged.
+// M3 lane 14 r172 (h2m fast with 0x1e5450/0x30bf0/0x1697c0 MATCH and 0x1eb8a0 listed; control 265). Retail keeps the
+// success byte in memory from the entry store and returns `mov al, 1` on the inactive path (the known-true value
+// rematerialised); ours keeps that entry piece in BL. Forms: the ray loop as a plain `for (local_17 = 0; local_17 < 4;
+// local_17++)` 681 (2829 B); the active test as `0.0f < local_2->field_48` 265 (same code); the hit flags declared ahead
+// of the minimum 265 (same code); the output zero stored after the hit flags 265 (same code); the success flag declared
+// after the object and tag lookups 276 (2875 B). Body unchanged.
+// M3 lane 4 r278 (fast screen with 0x1e5450/0x30bf0/0x1697c0 MATCH and 0x1eb8a0 listed; control 265). Reading: retail
+// negates a fresh read of the half width for each of the last two corners (`xorps; subss [ebp+0x14]` twice), so its
+// corner stores are in the alias group of the tag-block loads, which needs the point array's block open where the
+// tag-block pointer is formed. Scope forms: the point array at function scope alone 539 (on this body); the ray vector
+// declared outside the ray loop 265 (same code); the three basis vectors at function scope 265 (same code); the root
+// output declared first in the steering block 265 (same code). The active arm's up pointer assigned before the forward
+// pointer 618 (2910 B).
+// M3 lane 12 r206 (fast screen with 0x1e5450/0x30bf0/0x1697c0 MATCH and 0x1eb8a0 listed; control 265, aligned 204, 90
+// with registers masked). Rays: the operand ranks on this body are the four helper roots at symbols 480, 481, 484 and
+// 487 against the angle limit at 208, so each product is root x angle; retail's rays 0 and 1 are angle x root. Helper
+// forms (the root's symbol was the idea: a result variable that the two plain assignments could share): the helper's
+// clamp result stored back into its root local and returned 613 (2877 B, aligned 205: the output-fraction block
+// changes, the two ray products do not); the result in a second named local 613 (same code); the product named ahead
+// of the clamp 265 (same code as the control); a local started from the limit and multiplied by the root 265 (same
+// code); the root written through the out pointer and read back for the product 466 (2866 B). The root output
+// declared ahead of the two totals 265 (same code). Re-measured on today's body: two returns 627 (2878 B, first
+// +0x40, aligned 177); two returns with the point array at function scope 266 (2888 B, 667/667 rows, first +0x91,
+// aligned 98, 50 masked), that with the result-variable helper 616 (2887 B). Reading of the entry: retail pushes EBX
+// and ESI only inside the active block and stores the flag's 1 as an immediate, so its flag has no register piece at
+// entry; the inactive path's return is the literal there (two returns give exactly that).
+// M3 lane 16 r209 (h2m fast with 0x1eb8a0's file in the image; body unchanged). The function's state follows its symbol
+// count with a 32-entry period (earlier scans stopped at 8). Unused initialised locals at the top (diagnostic): main's body
+// 265 at 0, 263 at 1, 261 at 7 and 8, 259 at 9, 323 at 6 and 416 to 688 elsewhere, so it already sits in its best window;
+// the 76 lead (rebuilt, two returns, range read first, function-scope point array, OBJECT_DATUM_GET, named no-hit constant,
+// the two angle totals swapped) 76 at 0, 74 at 1, 448, 451, 295, 273, 136 at 2 to 6, 72 at 7 and 8 (2887 B) and 69 at 9
+// (2886 B, retail's length, first +0x297), 282 to 648 elsewhere. At 7 to 9 both rotations match as well; left there: the
+// side vector's reload order, rays 0 and 1's operand order and the tail. Tail forms on the lead: scale, add-scaled, scale,
+// add 451 at 0 and 449 at 9 (aligned 51, the lowest aligned count so far: the first cross then folds the up axis's j and
+// k); scale, scale, add, add-scaled 451, 450 at 8 (aligned 57); three scales and two adds 266, 262 at 8 (aligned 115).
+// Rays on the lead (operand ranks at state 8: the angle limit 0x1300, the four roots 0x3d00, 0x3d20, 0x3d80, 0x3de0, the
+// later symbol first in each product): two root variables (rays 0 and 2, rays 1 and 3) set to 0 beside the totals with the
+// helper reading its root back through the pointer 271, 264 at 7, 262 at 8 (rays 0 and 1 become retail's angle x root, but
+// rays 2 and 3 flip too: a variable keeps one rank over all its values); without the read-back 74, 72 at 7, 69 at 8 (same
+// code as the lead one state on); without the zero 271, 264, 262. The helper's clamp result stored in its root local 442;
+// its product and clamp written out in the root local 347; the product assigned to the root local 76, 72 at 7 (same code);
+// the ratio and the root in one local 76, 72 (same code); the clamp result stored in the distance parameter 442.
+// M3 lane GB r44 (37 fast trials with 0x1e5450/0x30bf0/0x1697c0 MATCH and 0x1eb8a0=567; control 265 at 2889/2886 B,
+// body unchanged): on HEAD (265), early return local_0 / true 651 each (2875 B, al 190); separate tail world vector
+// on 2nd add_scaled or pingpong 263 each (-2, 2888 B, mk 89); manual k += 612 (2886 B); helper root in arg_0 448;
+// root-only helper 467; max_angle first 265 (same code); world_up pointer 654; separate up_part + vector3f_add 655
+// (al 179; manual 655; with ak local 618 at al 146, mk 68; reusing local_18 607); void 2-out helper 616; separate
+// up_part + vector3f_scale + vector3f_add 591 (2886 B); scalar ai/aj/ak sums 638. On the rebuilt 76 lead (76 at
+// 2888/2886 B, al 78, mk 35): separate world vector 74 (mk 33); separate up_part = local_11 * ak + vector3f_add
+// 444 (2887/2886 B, al 26, mk 22: matches all 63/63 rot1, all 57/57 rot2, and all 40/40 tail V insns verbatim,
+// leaving only 2nd cross state shift, local_9 reload order, rays 0/1 operand order, and 5-line up dot order; without
+// ak 199 at al 66; manual add 202; without k_real_max 590 at al 34; reusing local_18 454/573 at al 106/115; scale_vs
+// or vector3f_scale + vector3f_add 451 at al 55; + separate world 452; scalar ai/aj/ak 358; basis helper 437; void
+// 2-out helper 442 at 2886 B, +0x125; world_up ptr 589).
+// M3 lane GA r49 (34 valid fast trials across 5 batches with 0x1e5450/0x30bf0/0x1697c0/0x1ecf50 MATCH and 0x1eb8a0=567;
+// control 265 at 2889/2886 B, +0x1d; body unchanged): on HEAD (265), `local_19` default-then-if 543 (667/667), inline
+// rays updating `arg_3` before clamp 449, tail kji up dot 277/278, `ak` + manual `up_part` + `vector3f_add` 618, manual
+// `local_17 += local_11 * arg_3->k` 612, two returns + `OBJECT_DATUM_GET` + `k_real_max` without moving `local_13` 286
+// (667/667), reusing `local_11` for tail up 673. On the 76 lead (rebuilt 76 at 2888/2886 B, al 77, mk 35): GB44's `ak` +
+// manual `up_part` + `vector3f_add` rebuilt 444 (al 24, mk 23; with `vector3f_scale` 454 at al 71, mk 59; `up_part`
+// initializer 444; `local_19` hoisted before `local_17` or with `local_18` 444 each; reusing `local_7`/`local_8`
+// 453/463; staged kji 187; `local_19` default-then-if 186; inline rays 421; `ai`/`aj`/`ak` 459; no `OBJECT_DATUM_GET`
+// 556; manual `+=` 445; kji up dot without/with parens 445/66 at 667/667, mk 20; jki up dot 444); dropping `local_19`
+// and using `((vector3f const *)((byte *)local_1 + 0x7c))` directly 445 (al 17, mk 13: matches 74/76 tail insns verbatim
+// including all 35 dot-product, spill, store and epilogue insns; direct cross + `local_11` dot 445 at al 23); reusing
+// `local_11` for tail up drops the 2nd-cross phase shift and reaches 34 (2887/2886 B, 667/667, al 16, mk 10: leaves
+// only `local_9` reload order, rays 0/1 operand order, 1-byte rot2 fold and tail cross/up order; without `ak` 55; with
+// parenthesized kji up dot 218; on 76 lead without `up_part` 393; reusing `local_10`+`local_11` 445).
+// M3 lane 4 r287 (fast screen with 0x1e5450/0x30bf0/0x1697c0 MATCH and 0x1eb8a0 listed; control 265; without 0x1eb8a0
+// in the image this function builds differently, 1093 at 2434 B). The ray counter declared after the remaining count 265;
+// the collision record and its NONE store ahead of the clamped-distance array 265; the fraction output's 1.0 stored
+// ahead of the origin copy 266; the minimum's test as `local_4 < max` 265; the success flag declared after the object
+// lookup 265 (the 265s the same code). Body unchanged.
+// M3 lane 7 r254 (reduced-image screen with 0x1e5450/0x30bf0/0x1697c0 MATCH and 0x1eb8a0 listed; control 265). Reading:
+// the success flag as a whole ranks below zero and is split; its entry piece (2 references, priority 26) takes EBX
+// because nothing else holds EBX there, so ours pushes EBX at entry and returns `mov al, bl`; a forced-ranking search
+// (16 decisions) found nothing below 265. Forms: a second `local_0 = true;` at the top of the active block 266; the
+// flag declared just ahead of the active test 632 (2865 B); the range local `real const` 265; the flag renamed
+// `success` 265; the root output declared at function scope 265 (the 265s the same code). Body unchanged.
+// M3 lane GB r52 (40 valid fast trials across 4 batches with 0x1e5450/0x30bf0/0x1697c0/0x1ecf50 MATCH and 0x1eb8a0=567;
+// control 265 at 2889/2886 B, +0x1d; body unchanged): on the rebuilt GA49 `34` lead (667/667, al 24, mk 18), `vector3f_add`
+// of chained `vector3f_scale` 96 (with `ak` 96, on HEAD 277); `cross3f` at cross 3/1/4/1+3+4 36/36/34/46 (on HEAD cross 3
+// 448); `up` v-first dot 34; inline `steering_max_angle` helper 442 (2886 B; with inline rays 423 at 2886 B, flipping all
+// 4 rays to `angle * root` and matching rays 0/1 and rot2 verbatim); `if/else` angle limit or `local_9` first 34 each;
+// `k,j,i` up dot 218; per-ray `local_20` 57 (2886 B, +0x297, fixes 1-byte rot2 fold). Direct `((vector3f const *)((byte
+// *)local_1 + 0x7c))` + `ak`/`up_part` without `k_real_max`/macro/both 590 each, + `if/else` angle / `vector3f_assign` zero
+// / split `local_12` 445 (al 21, mk 17), + per-ray `local_20` 443 (2886 B, +0x125; + tail `cross3f` 443), + `ai/aj/ak` 444,
+// + `vector3f_add_scaled` 250 (on HEAD 417), + `world` copy 192, + `local_17` first 443; `tail_fwd`/`tail_up` pointers 442
+// (per-ray 443); reusing `local_10` for `&local_1->forward` with direct `up` drops the lead to 26 (`2887/2886 B`, `667/667`,
+// `al 23`, `mk 12`; per-ray 111; `local_10+local_11` per-ray 466), and reusing `local_10` in the tail cross only (keeping
+// `local_1->forward` in the dot) reaches new record 22 (`2887/2886 B`, `667/667`, `al 14`, `mk 10`, matching all 45 final
+// insns verbatim; `cross3f` 22, no `ak` 41, `local_10` dot-only 445, `k,j,i` fwd 167; on HEAD 214, NOT kept: match-only
+// manual `up_part` and mixed pointer/direct forward reads). Left on the 22 lead: `local_9.i` reload order, rays 0/1 `angle
+// * root`, 1-byte rot2 fold, and 2 tail-cross operand pairs.
+// M3 lane 7 r258 (fast screen with 0x1e5450, 0x30bf0, 0x1697c0 MATCH and 0x1eb8a0 listed; control 265). Reading: retail
+// re-reads the half-width field for every ray and computes the two negations separately (`xorps`, `subss` from the
+// field, twice), because the point array is declared in a block open where the definition pointer is formed; declared
+// inside the active block it is outside that pointer's alias group, so ours shares one negation and keeps the entry
+// zero in a register up to it (eight bytes shorter). Forms: the active block ending in `return local_0` with `return
+// true` after it 627 (2878 B, aligned 204 -> 177; the prologue becomes retail's); an early `return true` ahead of it 651;
+// with the definition pointer non-const 627 (same code); with the rays written through a pointer to the array 653;
+// with the array at function scope as well 266 (2888 B, aligned 98, both negations now retail's); the array at
+// function scope alone 539; the two returns, the array at function scope and the range read ahead of the output's
+// zero stores 223 (aligned 97; two declaration moves, so match-only); on that, cross3f at the arg_6, up or side cross
+// 421 each, at the tail cross 235. The 76 and 22 leads rebuilt on today's tree: 76 and 22 (2887 B, aligned 14). On the
+// 22 lead the side vector's three join reloads follow split-piece numbers (k, j, i in retail, i, k, j here). Body
+// unchanged.
+// M3 lane 2 r183 (screen with 0x1e5450, 0x30bf0, 0x1697c0 MATCH and 0x1eb8a0 listed; control 265). On the two returns
+// plus the array at function scope (266): the hit record at function scope 266; the hit flags inside the active block
+// 307; the range at function scope ahead of the output's zero store 249 (alone 647, with only the array 313, with only
+// the returns 633), after that store 236, after the hit flags 232, uninitialised at function scope and assigned in the
+// block 266; the range read first inside the active block 223 (r258's lead: entry, prologue and frame retail's; first
+// real difference is the else arm's first cross, where retail keeps the axis's i in a fifth register and stores i
+// between the reloads); on it that cross as cross3f 421, written out staged i, j, k 569 (the same through a pointer
+// local). All match-only declaration moves. Body unchanged.
+// M3 lane 11 r201 (fast screen with 0x1e5450, 0x30bf0, 0x1697c0 MATCH and 0x1eb8a0 listed; control 265, aligned
+// 204): the tail reading the input direction through a copy 669 (2903 B); the tail's side cross ahead of the scaled
+// sums 309 (2902 B); the tail's three dots through dot3f 681 (2849 B); the corners from a pointer to the object's
+// origin in place of the point copy 669 (2844 B); the four ray reaches from one named sum 616 (2876 B). The saved 22
+// lead's maximum constant is initialised from itself (zero at run time), so that lead changes the result. Body
+// unchanged.
+// M3 lane GA r61 (46 valid fast trials across 5 batches with 0x1e5450/0x30bf0/0x1697c0/0x1ecf50 MATCH and 0x1eb8a0=567;
+// control 265 at 2889/2886 B, +0x1d; body unchanged): on clean main: typed `up` field at +0x7c 265 (dropping `local_19`
+// 417), `steering_max_angle` helper 265, `arg_6` early return 653, retail-order tail cross 265, `vector3f_scale` +
+// `vector3f_add` for up term 591 (with `ak` 596), `s`/`c` locals in `function_2922b5` 265 (same code). With a valid
+// file-scope `static const real k_real_max_2922b0 = 3.402823466e38f;`, the held leads rebuild cleanly at 76 (al=77, mk=35),
+// 34 (al=16, mk=10) and 22 (2887/2886 B, +0x91, 667/667 insns, al=10, mk=6; with named `up` field 22, without
+// `k_real_max_2922b0` or with `object_get` 165, function-scope `const` 591). On the valid 22 lead: `s`/`c` locals in
+// `function_2922b5` hit new record 17 at exact 2886/2886 B (+0x297, 667/667 insns, al=8, mk=4; matching both Rotation 1
+// 63/63 and Rotation 2 57/57 verbatim; same 17 with named `up` field; `s`-only 22, `c`-only 160; per-ray `local_20` 21
+// at 2886 B, +0x297); `steering_max_angle_local` (`real limit = ...; return limit;`) + inline non-address-taken `r0` for
+// rays 0/1 + per-ray `local_20`/`function_2922b4` for rays 2/3 reaches al=4, mk=2 (38 at 2887 B; shifts frame slots via
+// shared `r0`; per-ray `r0`/`r1` keeps retail's exact stack homes and matches all 353 insns across all 4 rays and both
+// rotations verbatim, 152 at 2886 B, +0x125 due to cross2 symbol phase); retail-order tail cross 22 (without `local_10`
+// 445), inline tail cross 448, basis helper 99, `cross3f_staged_ijk` at cross 1/else/both 436/22/436, `local_9` declared
+// first 22, reusing `local_4`/`local_15` for rays 0/1 99/215/442, split inline/ptr rays 56/188/451. Body unchanged.
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)
@@ -1165,8 +1405,8 @@ bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 				local_18 += function_2922b4(local_15[3], local_6, local_19, &local_20);
 				arg_3->j += local_20;
 			}
-			function_2922b5(&local_3, &local_9, local_17, &local_3);
-			function_2922b5(&local_3, local_11, local_18, &local_3);
+			function_2922b5(&local_3, &local_9, local_17);
+			function_2922b5(&local_3, local_11, local_18);
 		}
 		if (arg_6)
 			*arg_2 = local_3;
@@ -1180,9 +1420,9 @@ bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 			vector3f const *local_19 = (vector3f const *)((byte *)local_1 + 0x7c);
 			cross3f_staged(local_19, &local_1->forward, &local_18);
 			vector3f_assign(arg_3,
-				local_1->forward.k * local_17.k + local_1->forward.j * local_17.j + local_1->forward.i * local_17.i,
-				local_18.k * local_17.k + local_18.j * local_17.j + local_18.i * local_17.i,
-				local_19->k * local_17.k + local_19->j * local_17.j + local_19->i * local_17.i);
+				local_1->forward.i * local_17.i + local_1->forward.j * local_17.j + local_1->forward.k * local_17.k,
+				local_18.i * local_17.i + local_18.j * local_17.j + local_18.k * local_17.k,
+				local_19->i * local_17.i + local_19->j * local_17.j + local_19->k * local_17.k);
 		}
 	}
 	return local_0;

@@ -107,7 +107,9 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
  arg_3->k = local_0.k - arg_2->k * local_1;
  return function_30bf0(arg_3);
 }
-// score 808 (was 838): M3 lane GA r8 kept `function_142eb0(&local_24.matrix.rotation, &local_60.rotation, &local_61)`
+// score 705 (was 736): m3 lane 3 r342 kept the angular coefficients read from the record at each use and the three
+// hand-written velocity and position differences through the existing vector3d_from_points3d (its entry at the end).
+// Earlier first line: 736 (was 746): M3 lane GA r8 kept `function_142eb0(&local_24.matrix.rotation, &local_60.rotation, &local_61)`
 // (behaviour fix: 0x142eb0 takes its right matrix in EDX and its left in ECX, and retail's call at 0x1d317e passes
 // local_24's rotation in EDX and the transposed body rotation in ECX; main had the two swapped; 808 either way at m3
 // review) and a `MIN` slew in the tail, which gives the 30 points (`if (local_74 > local_72) local_72 =
@@ -807,6 +809,131 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // into local_75 then copied 808 (same code); local_31 written by three field rows with no local_75 912 (4216 B);
 // response_fraction declared above local_25 808 (same code); the body-slot clamp as `local_16 = field_1;` plus an
 // if / else-if pair 913 (4259 B); the marker declared at the top of the loop body 808 (same code). Body unchanged.
+// M3 lane 5 r253 (fast screen with 0x1d2070, 0x1cf9f0, 0x1d1260, 0x1d2280, 0x54590 and 0xc2d00; full checks). LEAD, held
+// as a patch: a `remove_at(index)` member on the contact list type (`size--; data[index] = data[size];`, the shared
+// growable array's remove_at form) used by this swap-remove and by matched 0x1d2070's, with the loop head reading the
+// component's list field (no list local), 757 (4269 B; retail's entry, loop head and removal); with the angular
+// coefficients read from the record at each use and the second limit block and the angular block each given its own
+// fraction output (as the first and third blocks have) 738 (4239 B, frame 0x1d4 = retail's, first difference +0x14).
+// Not kept: every full check with the member used (by either caller alone or both, `data[index] = data[--size]` too,
+// under another member name, with a second member) loses matched 0x24cf66 (two tied loads before its split-screen
+// branch swap), whose file does not include the header; the member unused loses nothing. `operator[]` with remove_at
+// through it (the shared array's two members) loses 0x54590 instead. On the member: the list local kept at the loop
+// top 809; the coefficients alone 774; the fractions alone 753.
+// M3 lane 14 r164 (H2M_FAST, single address; control 808 at 4260/4259 B, frame 0x1d8 against 0x1d4, difflib-aligned
+// 352, 226 with stack offsets masked). Retail forms the element pointer in place (`mov edi, [esi + eax + 4]` folded,
+// then `add esi, eax`, spilled) with the list header in EBX, the shape of a pointer with more than one definition. Forms:
+// the element pointer declared ahead of the loop and assigned at its top 808 (same code); the list pointer declared
+// ahead of the loop 808 (same code); 1/2/4/8 dead initialised longs at the top of the body 808 each, the frame staying
+// 0x1d8 (not a symbol-count state); the second rigid body looked up with the clamped slot local 829 (4267 B, frame 0x1dc);
+// local_15 initialised from the clamped slot 929 (4273 B); the zero vector local_25 and response_fraction declared after
+// the object-type block 853 (4259 B, retail's length). Body unchanged.
+// M3 lane 3 r321 (H2M_FAST with 0x1d2070, 0x1cf9f0, 0x1d1260, 0x1d2280, 0x54590, 0xc2d00 and 0x142eb0, all MATCH each
+// run; control 808 at 4260 B, register-masked aligned 110 rows of 977/982). LEAD without any new member or helper
+// (match-only, held as a patch): the element pointer formed from the component's list field at the loop head
+// (`&((s_1d24a0 *)arg_0->unknown94->data)[local_8]`, as the loop test already reads the field) and the list local
+// declared at the removal for its three uses 757 (4269 B, aligned 87): the loop head (list header in EBX, `shl eax, 3`,
+// the element pointer formed in place and stored at +0x64) and the swap-remove are then retail's instruction for
+// instruction, the same result as round 253's member lead. Not kept: it is the field read directly at one use with a
+// local for the others, and a declaration moved later, both match-only. The same head with the list local left at the
+// loop top 757 (the same code); with the removal spelled `data[i] = data[--size]` as matched 0x1d2070 spells it 757;
+// no list local at all, the removal reading the field at each use 910 (4286 B, aligned 96); on main's head: the
+// removal as `*local_10 = data[size]` 808 and spelled as 0x1d2070's 808 (same code each); the list local declared
+// ahead of the loop with the loop test through it 929 (4256 B). Left on the 757 form: frame 0x1d8 against 0x1d4, the
+// flag bytes' homes and `and cl, 1` placement after the two simulating tests, the object-type `movzx`, and the float
+// product sides in the limit arms. Body unchanged.
+// Bounded vertical step: MIN 746, a selected scalar 808, separate add arms 833, cap the gravity scalar 811.
+// Reading both rates through one time-globals pointer gave the same four scores. NOT kept: MIN recovers the
+// vertical add and register copy but grows to 4263 B against retail's 4259 B. Held as a patch.
+// Computing angular acceleration at admission or after quaternion decomposition scored 808 each with cached
+// coefficients; reading both fields at use scored 824 (frame 0x1d0) and 835 (0x1cc), against retail's 0x1d4.
+// The entry frame is four bytes larger. Three activity states 967, previous-activity bit 972,
+// admitted-list activity bit 973, paired activity branches 957. Advance on retention 844,
+// consume and retry a removed slot 886, replace only interior slots 811, validated component 893.
+// M3 lane 14 r176 (fast screens; plain check and the full check confirm): kept the bounded vertical step through the
+// file's MIN macro (`local_37.k += MIN(local_38, local_39);`, the form held above for length), 808 -> 746 (4263 B):
+// retail's extra movaps copy comes back and the rows after it realign. On it: the four `local_3` lower bounds through a
+// MAX macro 746 (same code); fabs for the two tested and the two named absolute values 891 (4183 B), the tests alone
+// 822, the named values alone 831; lead (a declaration order, match-only): the field_0 bit-1 flag declared ahead of
+// the bit-2 flag 734.
+// M3 lane 11 r190 (H2M_FAST with 0x1d2070, 0x1cf9f0, 0x1d1260, 0x1d2280 and 0x142eb0, all MATCH; control 746 at
+// 4263 B): the object type as a `long` local read by both mask tests 744 (4264 B, retail's `movzx` block again; under
+// the bar), as a `byte` local 745; with the field_0 bit-1 flag declared ahead of the bit-2 flag as well 732 (a
+// declaration order, match-only: lead); every rigid-body call on the clamped slot through local_15 (no field reads)
+// 876 (4261 B), with the long type local 872. Body unchanged.
+// M3 lane 3 r335 (H2M_FAST with 0x1d2070, 0x1cf9f0, 0x1d1260, 0x1d2280 and 0x142eb0, all MATCH; control 746 at 4263 B).
+// KEPT 746 -> 736 (4263 B): the angular block gives its 0x1d2280 call its own fraction output, declared at the block's top
+// as the third limit block declares its own, where it shared the second limit block's `response_fraction`. On it: the two
+// angular coefficients read from the record at each use 729 (4233 B, frame 0x1d4 as retail, first difference +0x14;
+// seven points, under the bar: lead); that with the element pointer formed from the component's list field at the loop
+// head and the list local declared at the removal (lane 3 r321's lead, match-only) 659 (4242 B); that loop head alone
+// 681 (4272 B); `response_fraction` declared inside the second limit block 736 (same code). Before it, on main: the
+// coefficients alone 763 (4233 B); the coefficients with the angular output 729; the loop head alone 692 (4272 B), with
+// the coefficients and the angular output 659 (4242 B).
+// M3 lane 1 r193 (fast screens with 0x1d2070, 0x1cf9f0, 0x1d1260, 0x1d2280 and 0x142eb0, all MATCH; control 736). Both
+// angular coefficients read at each use 729 (4233 B, frame 0x1d4); with the object type in a `long` local tested by both
+// mask tests (`(1 << type) & 1`, `& 0x1000`, no mask local) 724 (4234 B, entry exact up to the loop head), not kept: the
+// mask is then computed at each test in place of a two-use local (match-only; lead). The type local with a mask local
+// 729 (it folds); the type local alone 734; on 724 the type through the object header element, `rate * field_28` and
+// `field_20 * rate` each spelled the other way 724 (same code each); lane 3 r321's loop head 722, with the bit-1 flag
+// declared first 709, the flag order alone 711 (match-only leads); on 729 the slot local at the angular block's three
+// reads 884, the shared vector3f_scale and dot3f for the private copies 729 (same code). Diagnostic, restored at once:
+// 0xbadc0 storing its result through a reference-bound local (a callee the link then counts as writing memory; 0xbadc0
+// and its file peers still match) gives retail's loop head shape (list in EBX from the field, element pointer formed by
+// `shl eax, 3; add` and spilled) but 919 (the element pointer takes EDI and field_4 EAX), so the loop head waits on
+// 0xbadc0's write summary. Body unchanged.
+// M3 lane 14 r186 (fast screens with 0x1d2070, 0x1cf9f0, 0x1d1260, 0x1d2280 and 0x142eb0, all MATCH; control 736).
+// Retail's removal reloads the list's data from the list it keeps in EBX, where this build keeps the data pointer in EBX
+// from the loop head (the only call on that path is 0xbadc0), the same reading as the write summary above. On the
+// two coefficients read at each use (729, frame 0x1d4, re-measured): the body's position copied by aggregate
+// assignment 795 (4223 B); the difference to the marker through the existing vector3d_from_points3d 933 (4191 B); the
+// slot index read from the element at every use (no local copy) 886 (4249 B, alone 913); the component's list read
+// from its field at every use (no list local) 868 (4259 B, alone 910). Body unchanged.
+// M3 lane 3 r342 (H2M_FAST with 0x1d2280, plain with 0x1d2070, 0x1cf9f0, 0x1d1260, 0x142eb0 and the matched callers and
+// callees, all MATCH; control 736, 259 rows unmatched when the listings are aligned, 76 with registers and offsets masked).
+// KEPT 736 -> 705 (4233 B, frame 0x1d4 as retail, first difference +0x14; aligned 188, masked 68): (1) the three
+// differences written out by hand (the marker position minus the body position in the linear block, the velocity minus its
+// projection in both limit blocks) through the existing vector3d_from_points3d, as the angular block already forms its
+// own: alone 725; the marker one left by hand 711, the first limit block's alone 712 (one copy in another form, not kept);
+// (2) the two angular coefficients read from the record at each use, like the other three blocks' fields: 705 with (1),
+// 729 alone. On 705: the angular dot through the existing double-precision dot helper of this file, either operand order,
+// 713 (aligned 179, masked 65: the angular scale block is then retail's but for the rate pointer's early load; the score
+// rises, so not kept: lead); the first block's product spelled `field_20 * arg_1` like the others 705, the third block's
+// dot through dot3f 705, the difference inside the second block's projection helper through vector3d_from_points3d 705
+// (the same code each); every rigid-body call in the angular block through the slot local 883; the body position set
+// through real_point3d_set 711 (on the two-helper form; the same code as the field copies there). Left: the loop head
+// (retail forms the element pointer and keeps the list in EBX; this build keeps the data pointer and the counter, see
+// the write-summary reading above), and float product sides in the limit blocks (retail multiplies |field_28| by the rate
+// with the field first, and the limit scales vector-first).
+// M3 lane 13 r188 (fast screen with 0xbadc0, 0x1d2280, 0x1d2070, 0x1cf9f0, 0x1d1260 and 0x142eb0, all MATCH; control 705,
+// 188 rows unmatched when the listings are aligned). 0xbadc0's write summary, measured for the whole image: its result
+// stored through a reference bound to its result local (0xbadc0 itself still matches) gives this loop head's retail shape
+// (the list in EBX, the element pointer formed by `shl eax, 3; add`) and 931 here (4240 B; aligned 134, down from 188), but
+// the full check then loses 22 matched callers of 0xbadc0 (among them 0x3d2c0, 0x683a0, 0xd74e0, 0x153d10, 0x265680) and
+// gains none, so retail's 0xbadc0 is no memory-writing function in general; reverted. Left in the head on that form:
+// retail keeps the attached index in EDI across the call and tests it again after it (`cmp edi, -1`). Forms: the
+// attached index in a two-use local 955 (4225 B), with the write summary 936 (aligned 151: the second test is then
+// threaded away); the lookup as an if/else assignment 705 (same code); the result cleared first and set by an `if` 934.
+// Body unchanged.
+// M3 lane 7 r263 (fast screens, single address; control 705 at 4233 B, aligned 228, masked 103). Lane 3 r321's lead
+// re-measured on this body (the element pointer formed from the component's list field at the loop head, the list
+// local declared at the removal; a moved declaration, match-only) 642 at 4242 B (aligned 168, masked 77): the head and
+// the removal are then retail's row for row. On it: the record's bit-1 flag declared ahead of its bit-2 flag 628 (aligned
+// 157, masked 71; a declaration order, match-only); the object type in a `long` local read by both mask tests 705
+// (4241 B, aligned 355); both 692; the bit-26 flag declared ahead of the bit-25 flag 642 (same code); all three 692.
+// Left on the 628 form: the second flag pair's schedule, the `movzx` of the object type, and the float product and sum
+// orders of the limit blocks (the first block's step product, the projection dot, the second block's scale).
+// Body unchanged.
+// M3 lane 7 r264 (fast screens, single address; control 705, aligned 228, masked 103). Retail evaluates the first block's
+// double-precision dot as spelled (k, then j, then i, the velocity operand first); this build sums i, j, k with the
+// direction operand first, and the reassociation ranks of the nine loads do not follow their spelling. Forms: the dot
+// helper's sum with its first two products parenthesised 714 (4229 B); every product and the pair parenthesised 709
+// (4230 B: j, k, then i); the single-precision dot helper's sum parenthesised 705 (other code, aligned 232), every term
+// parenthesised 705 (same code); the object type in a `long` local tested by both masks (`(1 << type) & 1`, `& 0x1000`)
+// 700 (4234 B; the mask then at each test, match-only, under the bar); the projection residual factor-first (`local_1 *
+// arg_2->i`) 705 and the projection dot's operands swapped 705 (same code each); the residual through the scale helper and
+// vector3d_from_points3d 711 (4236 B); the second limit test spelled `rate * field_28` 705 (same code), with the type
+// local 700. Body unchanged.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {
@@ -864,9 +991,7 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
      if (local_12->field_20 != 0.0f && local_12->field_24 != 0.0f)
      {
       vector3f local_75;
-      local_75.i = local_24.matrix.position.x - local_28.x;
-      local_75.j = local_24.matrix.position.y - local_28.y;
-      local_75.k = local_24.matrix.position.z - local_28.z;
+      vector3d_from_points3d(&local_28, &local_24.matrix.position, &local_75);
       vector3f local_31 = local_75;
       real local_32 = function_30bf0(&local_31);
       if (local_32 == 0.0f) local_31 = *g_4687b0;
@@ -882,16 +1007,13 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
       {
        real local_38 = g_51e9c4->unknown0 * g_510c54->rate;
        real local_39 = local_36 - local_35;
-       if (!(local_38 > local_39)) local_39 = local_38;
-       local_37.k += local_39;
+       local_37.k += MIN(local_38, local_39);
       }
       if (local_32 - local_12->field_1c >= 0.0f)
       {
        vector3f local_40;
        function_1d24a2(&local_31, local_33, &local_40);
-       local_40.i = local_30.i - local_40.i;
-       local_40.j = local_30.j - local_40.j;
-       local_40.k = local_30.k - local_40.k;
+       vector3d_from_points3d((point3f const *)&local_40, (point3f const *)&local_30, &local_40);
        real local_41 = magnitude3d(&local_40);
        if ((local_41 >= 0.0f ? local_41 : 0.0f-local_41) > 0.001f)
        {
@@ -926,9 +1048,7 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
         real local_51 = function_1d24a6(&local_30, &local_24.matrix.forward);
         vector3f local_52;
         function_1d24a2(&local_24.matrix.forward, local_51, &local_52);
-        local_52.i = local_30.i - local_52.i;
-        local_52.j = local_30.j - local_52.j;
-        local_52.k = local_30.k - local_52.k;
+        vector3d_from_points3d((point3f const *)&local_52, (point3f const *)&local_30, &local_52);
         vector3f local_53;
         function_1d24a2(&local_43, local_47, &local_53);
         function_1d24a4(&local_52, &local_53);
@@ -969,10 +1089,9 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
       if (local_12->field_c != 0x7000001)
        function_b8d30(arg_0->object_index, local_12->field_c, &local_24, 1, false);
       vector3f local_59 = *g_4687a4;
-      real coefficient_58 = local_12->field_58;
-      real coefficient_5c = local_12->field_5c;
-      if (coefficient_58 != 0.0f && coefficient_5c != 0.0f)
+      if (local_12->field_58 != 0.0f && local_12->field_5c != 0.0f)
       {
+       real angular_fraction;
        transform4x3f local_60;
        local_14->rigid_body_matrix_get(local_10->field_1, &local_60);
        function_142b80(&local_60.rotation, &local_60.rotation);
@@ -985,16 +1104,16 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
        /* retail 0x1d31a6-0x1d31f2 adds this x87 dot product as (i + k) + j (the other two: (k + j) + i) */
        real local_65 = (real)(((double)local_63.i * local_29.i + (double)local_63.k * local_29.k) + (double)local_63.j * local_29.j);
        real local_67 = function_1d2280(true, local_18, havok_component_rigid_body_mass_get(local_10->field_1, local_14),
-        local_64, coefficient_58 * arg_1, local_65, coefficient_5c, 0.0f,
-        local_12->field_54, local_23, &response_fraction);
+        local_64, local_12->field_58 * arg_1, local_65, local_12->field_5c, 0.0f,
+        local_12->field_54, local_23, &angular_fraction);
        function_1d24a2(&local_63, local_67, &local_59);
        vector3f local_68;
        function_1d24a2(&local_63, local_65, &local_68);
        vector3d_from_points3d((point3f const *)&local_68, (point3f const *)&local_29, &local_68);
-       function_a75d0(&local_68, g_510c54->rate * coefficient_58);
+       function_a75d0(&local_68, g_510c54->rate * local_12->field_58);
        function_1d24a2(&local_68, -1.0f, &local_68);
        function_1d24a3(&local_59, &local_68);
-       if (!(local_3 > response_fraction)) local_3 = response_fraction;
+       if (!(local_3 > angular_fraction)) local_3 = angular_fraction;
        local_2 = true;
       }
       function_1d24a3(&local_29, &local_59);

@@ -170,8 +170,8 @@ s_cache_initial_state::s_cache_initial_state()
 }
 
 
-struct s_buffer_pair { long first; long second; };
-void function_13d50(s_buffer_pair const *values, long mode, long count);
+#include "camera_storage.h"
+void function_13d50(short_rectangle2d const *bounds, long mode, long count);
 void function_12d520(long address);
 long g_51ea04;
 long g_47004c = NONE;
@@ -186,7 +186,7 @@ void __stdcall function_21357d(long address, long unused)
     long local_0 = g_51ea04;
     if (address == local_0)
     {
-        s_buffer_pair values;
+        short_rectangle2d values;
         memset(&values, 0, sizeof(values));
         function_13d50(&values, 0, 0x55);
         function_12d520(local_0);
@@ -1118,11 +1118,11 @@ void function_213484(void)
             rectangle[3] = rectangle[1] + (short)image.width;
             rectangle[0] = (short)((480 - image.height) / 2);
             rectangle[2] = rectangle[0] + (short)image.height;
-            function_13d50((s_buffer_pair const *)rectangle, buffer, 0x55);
+            function_13d50((short_rectangle2d const *)rectangle, buffer, 0x55);
         }
         else
         {
-            s_buffer_pair values;
+            short_rectangle2d values;
             memset(&values, 0, sizeof(values));
             function_13d50(&values, 0, 0x55);
         }
@@ -2222,6 +2222,135 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // difference is one rotation step. On it: the compare's operands swapped 7; the reference bound to the read header's
 // checksum with the field on the left 7; a plain `long` copy in place of the reference 7; the close test through the
 // record pointer (`file->handle`) 7 (same code each). Body unchanged.
+// M3 lane 16 r196 (fast with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH; control 33). Reading from the
+// frame packer (dense slots lowest, density = references x 1000 / size): main's else-arm zero store gives the count 3
+// references (750, below the size query's 500), the swapped +0x24/+0x28 pair; the close tested as `(!resized || count
+// != 0x800) && open` drops that store but gives `resized` a third reference (3000, tied with the remove-later byte), so
+// the byte homes reorder, the index lands at +3 and the frame shrinks to 0x1140. Retail reads `resized` once and stores
+// no count on the not-resized path, so both counts have 2 references and the not-resized arm reaches the close's handle
+// test without testing `resized` again. Forms (the no-store close test with the count declared at the write block, the
+// size block, the size-mismatch arm, the loop body and the function top) 157 each (same code); the size query
+// initialised to zero at its declaration 41 (930 B: the two counts tie at 3 references and take retail's homes, but the
+// store is an instruction retail lacks), that with the no-store close test 165. Body unchanged.
+// M3 lane 4 r271 (fast screen with 0x213760, 0x213800, 0x2138f0, 0x2149c0 and 0x2141f0, all MATCH each run; control 33;
+// lane 9 r132's 5 form rebuilt 5, the plain write-handle local on it 114 at 917 B). Allocator reading from a back-end
+// trace of both forms: the flags object is a register candidate local to the write block (two references, it takes the
+// first free register, EAX), while an unnamed by-value handle and the header address are scratch temporaries handed out
+// afterwards from a rotating cursor (on the 5 form: header EDX, write handle EAX, the close's by-value copy ECX).
+// Retail's registers are that scratch sequence exactly, with only the flags candidate in ECX. A named write handle is
+// itself a candidate (it takes EAX and the flags ECX, retail's write) but it removes one cursor step, so the close's
+// copy lands on EAX and disappears: the 114 plateau. So retail's write handle was unnamed, and what kept its flags
+// candidate off EAX is the open point. New forms, on the 5 form: the header strings set by a file-local helper that
+// returns the header, nested in the write's argument list 5; the close's invalidation as an aggregate assignment from
+// an invalid-handle local 5; the flags object declared at the top of the resized block ahead of the header 5 (the same
+// code each). On the write-local form: the nested header helper 114; the aggregate invalidation 114; the local copied
+// after the header strings with the header address named 114; the close's argument read through the record pointer
+// 114; the count copied into a named local used for the test and the flag 114 (the same code each). Body unchanged.
+// M3 lane 16 r201 (fast; control 33; body unchanged). Lane 9 r132's 5 form rebuilt 5 (write success set by its own test,
+// the header read as `else if` with `valid = true`, the stored checksum through a reference; all match-only). Allocator
+// reading on it: the write's flags zero is a two-reference register candidate alone in the write block; it takes EAX, the
+// first free register, with no preference scores. A forced-ranking search over every priority (141 decisions) gives no
+// match, while that one pick moved to ECX alone gives the byte match, so retail's flags candidate had a preference or a
+// neighbour score against EAX, not a different ranking. On the 5 form: the write count's address named at the call
+// 5 and at the write block's top 5 (same code, the pointer folds); a named write handle 114 (917 B: the write is then
+// retail's, the close loses its `mov ecx, eax` copy); on that, the close's argument as an explicit copy 114 and the
+// close test through the record's handle field 114.
+// M3 lane 16 r204 (fast with 0x213800 and 0x2149c0, both MATCH; control 33; lane 9 r132's 5 form rebuilt at 5; body
+// unchanged). Allocator scores read on the 5 form: a candidate born from a call's result prefers EAX (the task node),
+// copy-related candidates prefer each other's register, and the write's flags candidate has no score, so it takes the
+// first free register. On the 5 form: the write's task result named and unused 5 (same code), named and tested with the
+// count (diagnostic) 120 (the task is kept in ESI across the wait, the flags zero stays in EAX); the write nested as the
+// first argument of a wait helper taking the task and the done flag 5; the write's wait through a helper with a named
+// completion local (three reads) 5; the write through a file-local helper taking the handle by const reference, the
+// flags by value and the count by reference 5, that with a bare `0` for the flags and `sizeof` for the size 5 (same
+// code each); the flags passed as a bare `0` through the converting constructor at the call itself 133 (the argument is
+// then built in its stack slot: a slot push, the slot's address in EDX and a store through it; the handle goes to EDX
+// and the close's copy is lost).
+// M3 lane 11 r186 (fast screen with 0x213800, 0x2138f0, 0x213760 and 0x2149c0, all MATCH; control 33): lane 9 r132's 5 form
+// rebuilt 5; on it the write count declared at the resized block's top 5 and the count compared as `0x800 ==
+// bytes_written` 5 (same code each). Allocator reading on the 5 form: the flags zero is a two-reference candidate alone in
+// the write block (priority 40) and takes EAX with no register scores; no other candidate is live in EAX there. On main:
+// the stored checksum through a reference-bound local alone 31 (two under the bar, match-only); the header read as `else
+// if (cache_file_header_read(index))` with `valid = true` alone 103 (932 B); the empty header declared at the top of the
+// size-mismatch block 33 (same code); the count zeroed at its declaration with no else arm 85 (as listed). Body unchanged.
+// DL281: Query size and write count still exchange homes. Slot-to-type result 277, selected validity byte 52,
+// existing inverse lookup 283, physical-slot validity 239, dependency skips 33, failure continue 86,
+// checksum and timestamp checks nested 33, publish the failed validation result 211.
+// Close at invalid-file cleanup, handle checked there or during repair: outer count
+// 136/118, write-scoped count 116/135. A single retain/clear/close result gives
+// 158/119 and 138/155 respectively. The write-scoped count recovers the query's
+// +0x24 slot, but the cleanup branches and write flags still differ.
+// M3 lane 7 r249 (fast screen with 0x213800, 0x7fb50 and 0x2141f0, all MATCH; control 33; lane 9 r132's 5 form rebuilt at 5
+// in its no-goto spelling). Allocator reading on the 5 form: the write's flags zero is a candidate with every scratch
+// register free and no register scores, so it takes EAX; the unnamed handle then rotates onto EAX too and cannot be
+// lifted above the zero's push. A score against EAX needs a not-yet-coloured neighbour that wants EAX (a call result or
+// an EAX register argument live across the zero), and the write block has none: both register arguments are stack
+// addresses. On the 5 form, same code each (5): the empty header as a temporary of a derived type whose constructor
+// clears the strings, built inside the write's argument list; the flags as a temporary of a derived type with a default
+// constructor; the write's wait through the existing 0x120d50; the flags default-constructed and cleared by a set-bit
+// member (shared header, diagnostic). A user copy constructor on the flags type (diagnostic) 133, and it costs 0x7fb50
+// (33) and 0x2141f0 (359): the argument is then built in its stack slot. Body unchanged.
+// M3 lane 6 r267 (h2m fast with 0x213800, 0x2138f0, 0x2149c0 and 0x213760, all MATCH each run; control 33). The resize's
+// success flag declared `bool volatile` (completed by the other thread, cast at the call as 0x214f10 does) 33 (same
+// code). The 7 form rebuilt (write success set by its own test, the header read as `else if` with `valid = true`, the
+// checksum through a `long const &`) 7; its success as `written = bytes_written == 0x800;` 111; either with the volatile
+// resize flag 7/111 (same code); the checksum reference bound ahead of the 0x213800 call 7 (same code). On the 7 form
+// with a named write handle (114, 917 B): the write's wait through the existing 0x120d50 114, the handle named at the
+// resized block's top 114, the checksum reference ahead of the 0x213800 call 114. Allocator reading: once the write
+// handle is a named candidate the close's argument copy becomes a coalescing temporary (it takes the tested value's
+// EAX and the `mov ecx, eax` copy goes). Body unchanged.
+// M3 lane 6 r269 (reduced-image screens with 0x213800, 0x2138f0, 0x213760 and 0x2149c0, all MATCH; control 33; body unchanged). The
+// held 5 form rebuilt (5 at 930 B: only the write's setup, flags zero in EAX ahead of the handle load). On it, a named
+// write-handle copy right before the write call 114 (917 B): every instruction then agrees with retail up to the close
+// call, where the by-value copy of the tested handle is pushed from EAX (retail `mov ecx, eax; push ecx`), and the loop
+// pads after it move. On that 114 form the close written as nested tests, its test through the record's HANDLE member,
+// its argument through the record's member, a named close-handle copy, and the test's operands exchanged 114 each (same
+// code). Reading the allocator's scratch-register order: the cursor reaches the write's flags at EAX here where
+// retail's is at ECX, and with the named write copy it reaches the close copy at EAX where retail's is at ECX: one
+// cursor step is missing either before the write or between the write and the close.
+// M3 lane 2 r178 (reduced-image screens with 0x213800, 0x2138f0 and 0x2149c0, all MATCH; control 33; lane 9 r132's 5 form rebuilt
+// at 5, only the write's flags zero in EAX ahead of the handle load). The resize's success flag reused for the write's
+// result (`success = bytes_written == 0x800;` inside `if (success)`, no separate flag) 112 on this body and 165 on the 5
+// form: the flag is address-taken, so the result is stored (`sete al; mov [esp + 0x12], al`, frame 0x1140) where retail
+// stores nothing. On the 5 form, 5 each (same code): the header initialiser returning the header and passed as the
+// write's buffer; the close as nested tests; the write count declared ahead of the empty header. Body unchanged.
+// M3 lane 2 r180 (reduced-image screens with 0x213800, 0x2138f0 and 0x2149c0, all MATCH; control 33; lane 9 r132's 5 form
+// rebuilt at 5). Allocator reading on the 5 form: the write's flags is a two-reference candidate (priority 40) with no
+// register scores and takes EAX; the scratch cursor then hands out the header address EDX, the write handle EAX and the
+// close copy ECX, retail's three. Inline blocking helpers (call and wait, handle by value): the write alone 114 (917 B,
+// the write is retail's, the close copy coalesces); write and close 114; size, resize, write and close 118; on main the
+// write alone 35 and all four 39; the write helper returning `bytes_written == size` assigned to the written flag 107
+// (930 B, a `sete` where retail branches), returning the count or the bool tested 114 / 114; the count helper with a
+// close helper owning the handle test 114; the write helper with that close helper 114. Body unchanged.
+// M3 lane GB r57 (25 fast trials across 2 batches with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH; control 33;
+// 7-form rebuilt at 7, 930 B). On the 7-form: flags declared before `if (resized)` 135 (930 B) or before resize 141
+// (917 B); `memset` on flags, `flags.bits = 0`, `flags.bits &= ~1u`, conditional flags helper, re-indexing `g_557c90` at
+// the write, `written` at outer scope, `const &` write handle, and `s_cache_initial_header` for both headers 7 each (same
+// code); inline `s_file_handle *` write helper returning bool 222 (866 B, frame 0x1140); named size or resize handle alone
+// 122 each (917 B). On the named-write-handle 114-form (write exact, close loses `mov ecx, eax`): re-indexing at close /
+// close test+call, `s_cache_initial_header` before or after `write_handle`, memberwise handle copy, named close `HANDLE`,
+// `sizeof(empty_header)`, and inline wait loop 114 each (same code); single table index + named size+write handles 34
+// (930 B; write-only 45). Combining named write handle with named size, resize, or size+resize handles hits 6 (930 B,
+// +0x1a5: exact write setup and exact EAX checksum without reference binding, leaving only resize EAX/ECX, empty_header
+// ECX/EDX, close EDX/ECX) -- showing a named write handle always narrows the empty_header->close rotator gap from 2 steps
+// (EDX->EAX->ECX) to 1 step (ECX->EDX or EDX->EAX). Body unchanged.
+// M3 lane 11 r202 (fast screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH; control 33; lane 6 r267's
+// rebuilt 5 form now measures 7, its remaining rows the write's setup and the checksum register): on main, `done`
+// declared at the function's top 33, the path buffer at the function's top 33 (same code each), one named handle copy
+// taken after the open's wait for every call and test 171 (914 B); on the 7 form, `done` at the top 7, the path at the
+// top 7 (same code each), with the named write handle 114 (917 B), the one named handle copy for every call and test
+// 188 (898 B), for the calls only 170 (914 B). Body unchanged.
+// M3 lane 14 r194 (reduced-image screens with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH; control 33; lane 9 r132's
+// 5 form rebuilt at 5). On the 5 form: the flags copy-initialised (`flags = 0`) and passed by name 5; the flags as a C-style
+// cast of 0 5; `written` declared ahead of `resized` 5 (same code each); an inline by-value accessor taking the handle
+// pointer at the write with the close argument as a functional-cast copy 119 (917 B); an inline accessor reading the
+// handle through the cache-file pointer at the write and the close 5, at the close only 5 (same code: that accessor is
+// not evaluated ahead of the flags zero). Body unchanged.
+// M3 lane 4 r303 (H2M_FAST with 0x213800, MATCH each run; control 33). An empty `do {} while (false);` statement (a
+// compiled-out check) as a block marker: after the write's wait 33, at the top of the close block 33 (same code each).
+// On lane 9 r132's 5 form (rebuilt 5): the marker ahead of the close test 5; with a named write handle at the resized
+// block's top 114 (917 B, as listed without it), the marker ahead of the close test 114, after the write's wait 114. The
+// marker adds an empty block but no candidate or scratch step, so the write's flags zero keeps EAX. Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {

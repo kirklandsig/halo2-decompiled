@@ -319,11 +319,9 @@ int __cdecl function_19c9a0(const void *a, const void *b)
 	return *(long *)((byte *)x + 0xc4c) < *(long *)((byte *)y + 0xc4c) ? -1 : 0;
 }
 
-/* the sort routines (0x13dcd0); sort_4byte's first parameter
-   is never read */
-typedef bool (__stdcall *t_sort_4byte_compare_function)(long, long, const void *);
+/* the sort routines (src/array_sort.cpp) */
+#include "array_sort.h"
 typedef long (__stdcall *t_search_4byte_compare_function)(long, long, const void *);
-void sort_4byte(void *unused, long *elements, unsigned long count, t_sort_4byte_compare_function compare, const void *context);
 long binary_search_4byte(long key, const long *base, long count, t_search_4byte_compare_function compare, const long *context);
 
 /* the elements of the data arrays these functions fill (8 bytes) */
@@ -358,7 +356,8 @@ void function_19c6d0(s_record_pool *data, long key0)
 		}
 	}
 
-	sort_4byte(&key0, values, count, function_19c7c0, 0);
+	c_array_sorter sorter;
+	sorter.sort_4byte(values, count, function_19c7c0, 0);
 	record_pool_release_all(data);
 	for (long i = 0; i < count; i++)
 	{
@@ -369,7 +368,16 @@ void function_19c6d0(s_record_pool *data, long key0)
 	}
 }
 
-// score 108 (was 119): retail keeps the pool parameter in EBX from entry (the allocator's first pass; ours
+// score 65 (was 108): GB r28 kept a two-field counted stack `s_flagged_keys` (`long count; long elements[50];`) with
+// `long index = flagged.count; flagged.count = index + 1; flagged.elements[index] = entry->key;` and the callers'
+// `long temporary;` for `sort_4byte` (108 -> 65, +0x91, 400/393 B, sub esp 0x198, ret 4, all peers including 0x19c190
+// and 0x19c6d0 MATCH). The struct places `flagged.count` at [esp+0x14] directly ahead of `flagged.elements` at
+// [esp+0x18] (below `keys` at [esp+0xe0]), prevents caching `flagged.count` across `sort_4byte`/`binary_search_4byte`
+// (freeing ESI in Loop 3), and borrows EBX in Loop 1 with a `[esp+0x1ac]` reload of `data` so `data` wins EBX from
+// entry while staying a stack parameter (`ret 4`). Remaining diffs: 4-instruction order of `entry->key` load vs
+// `flagged.count++`, `ecx`/`edx` swap at `qsort`/Loop 2/`sort_4byte`, and Loop 3 hoisting `data->high_water_index`
+// into EDI where retail reloads `[ebx+0x38]` inside the inner bitmap loop.
+// Earlier at 108 (was 119): retail keeps the pool parameter in EBX from entry (the allocator's first pass; ours
 // colours it only in its second pass, from the release call on, after its first-pass priority ends at -40 with -72 of
 // live-not-referenced blocks across the first loop), borrows EBX for the flagged count (kept in memory, so a zero
 // register serves the zero store and tests), passes sort_4byte a separate scratch slot shared with the spilled valid
@@ -398,14 +406,100 @@ void function_19c6d0(s_record_pool *data, long key0)
 // its scratch slot at least as dense as the flagged count's. Forms: on the temporary form, the walk's datum declared in the
 // while condition 149, the flagged count `unsigned long` 149, the entry key read once into a named local 152 (371 B); on
 // this body the flagged count `unsigned long` 108 (same code), the named entry key 134.
+// M3 lane GA r25 (25 fast trials with 0x19c6d0/0x19c190/0x19c5f0/0x19c580/0x19c7c0/0x19c7d0/0x19c9a0/0x19c120 MATCH unless
+// noted; control 108 at 393/393 B, +0x11, al 43, mk 27; body unchanged): s_data_datum_iterator-style walk struct 108 (with
+// temporary 149); sort_4byte(&datum_index, ...) 133 (393 B); sort_4byte(&data, ...) 142 (406 B, keeps ret 4 and 0x19c190
+// MATCH but reloads data in loops 2-3); direct/ternary get_table_c 154/132 (breaks 0x19c5f0/0x19c580; direct+temp 153);
+// PRIVATE linkage 108 (+temp 149); for(;;) break walk+temp 149; for(datum=next;datum;datum=next) walk 226 (476 B: hoists
+// data at entry and xor edx,edx as retail, but changes data to register arg EAX and breaks 0x19c190 to 6); if(table &&
+// table->count > 0) 108; entry->flags bitfield 108; direct datum store 108; 2x50 array frame order+temp 137 (383 B);
+// unsigned long count 108 (breaks 0x19c6d0 to 2); data_find_index direct/in iterator helper 109/108 (+temp 149/149);
+// drop dead iterator.datum_index init 108 (+temp 149); out-of-line record_pool_iterator_step 151 (368 B); if(table)+temp
+// +find 157 (370 B); diagnostic high_water_index reload+temp 177 (348 B: promotes data to incoming EBX, breaking 0x19c190).
+// GB r28 (58 fast trials with 8 peers MATCH unless noted; control 108 at 393/393 B, +0x11, al=43, mk=27; kept 65 plain-confirmed):
+// `long temporary;` alone 149 (375 B), + early-return / while / direct `iterator->data` bitmap helpers 149/151/151, + scoped `keys` 147 (148 without temp), + table-first 149, + `continue` 149, + split `flagged_count` inc 137 (393 B, frame 0x198, ret 4, 0x19c190 MATCH; without temp 125), + Loop 2 `data->size` 136 (383 B, ret, breaks 0x19c190; with split inc 111 at 417 B, +0x33, ret 4, 0x19c190 MATCH), + `datum_get_absolute_inlined` 186, + `for` iter 230, + `data_iterator_next_calling` 153, + keys after flagged 135;
+// counted stack `s_flagged_keys` + `long temporary;`: post-inc `flagged.elements[flagged.count++]` 153 (methods / flagged-first / table-first 153, without temp 154, pre-inc 152, Loop 2 `data->size` 142 breaking 0x19c190); kept split `long index = flagged.count; flagged.count = index + 1; flagged.elements[index] = entry->key;` **65** (400/393 B, +0x91, al=50, mk=9, all peers MATCH; `push_index()` / `push_ptr()` / `push_ref()` / `push_cref()` 65; 3-use `long key` 97 at 393 B); value-taking `s_flagged_keys::push(long)` (one-caller method, not kept) **51** (400/393 B, +0x11d: first 285 B through `sort_4byte` + epilogue + search tail byte-exact, al=39, mk=5; `data_find_index` / double-guard / inline-Loop-3 / `s_data_datum_iterator` / early-ret / `bitmap` local 50-51; `iterator->index` in loop 145; `while &&` 138; `for (index>=0 && ...)` 131; `>>` shift test 79); diagnostic non-hoisted `high_water_index` read on `s_flagged_keys::push` **0** (MATCH, all 9 match; not kept: `volatile` forbidden).
+// M3 lane GA r30 (18 fast trials across 2 batches with 8 matched peers MATCH + 32 standalone CL.Exe/LTCG probes; control
+// 65 at 400/393 B, +0x91; body unchanged): clean push-order variants without one-caller method: `flagged.count++` 65,
+// `long *slot` 66, `flagged.elements[flagged.count] = entry->key; flagged.count++` / `++flagged.count` / `+= 1` 153
+// (370 B), `index` store-then-inc 97 (393 B), 3-use `key` + store-then-inc 154, 2-use `key` inside `if` 97, both stacks
+// as `s_flagged_keys` 198 (454 B); on GB28's `s_flagged_keys::push(long)` (51): `iterator` at top / `pool_iter_new` /
+// `found` local 51, `bitmap` local 50, `while &&` / flat iter / `iterator->index` update 82 (outlined, 368 B), `index+1`
+// latch 170 (350 B, breaks 0x19c190), bool out-param 58 (405 B). Standalone CL.Exe/LTCG probes confirmed all 14 flag
+// sets (`/O2`, `/O1`, `/Ox`, `/Os`, `/Oa`, `/Ow`, `/G5`-`/G7`, `/Op`, `/Oy-`, `/arch:SSE`, `/Ob1`), cross-TU LTCG
+// (`/O2`, `/O1`) and 18 non-volatile iterator/loop forms hoist `data->high_water_index` once `iterator` is scalar-promoted.
+// GB r30 (21 valid fast trials + 1 diag, 8/8 peers MATCH unless noted; control 65 at 400/393 B, +0x91; body unchanged): on 65 base, store-before-inc `flagged.elements[flagged.count] = entry->key; flagged.count++;` 153 (370 B), split store-first 97 (393 B), one-use `long key = entry->key;` inside `if (entry->flags & 1)` 51 (+0x11d, 400 B, same 285 B prefix as `push`, not kept: one-use local), `s_static_stack<long, N>` shared with `0x19c6d0` 140 (breaks `0x19c6d0`); on `s_flagged_keys::push` (51), out-of-line `record_pool_iterator_step` 82 (368 B), non-inline `static` helpers defined after caller / `__forceinline` direct `iterator->data->high_water_index` / `bit_vector_test` / `for (;; index++)` break / `while` / `while-else` / `data_iterator_new` / `for (;;)` walk / `(unsigned long)` bound / `do ... while (++index < ...)` / iterator-class method all 51 (all still hoist `[ebx+0x38]` into `edi`), `for (datum = next; datum; datum = next)` 242 (476 B, breaks `0x19c190`), bool+out-param next 31 (395 B, drops retail's `cmp eax, -1; je` while still hoisting `edi`), diag `#pragma optimize("w", on)` 51. Retail scan confirms only 10/178 game bitmap loops reload `[reg+0x38]` (`0x19c7e0` is the sole unmatched one; 8 of the 9 matched ones rely on pre-existing `volatile` reads).
+// GB r32 (14 valid fast trials, 8/8 peers MATCH; control 65 at 400/393 B, +0x91; body unchanged): on 65 base, `flagged.count = 0` before `count = 0` / `long temporary;` at top or before `qsort` or bare before `sort_4byte` / `{ datum; iterator; }` walk struct / direct Loop 2 datum pointer all 65; on `s_flagged_keys::push` (51): `{ datum; iterator; }` walk struct / `do { ... if (!datum) break; } while (true)` / `if (== NONE) continue` / named `mask`+`word` locals / `datum = NULL` all 51, `0x16b840`-style `high_water` local 53 (+0x117, hoists into `edx`), `&iterator.index` as `sort_4byte` arg 115 (437 B).
+// M3 lane 3 r320 (h2m fast with 0x19c6d0 and 0x19c190 MATCH; control 65). Reading: retail's own out-of-line scan
+// (0x16bc00) keeps the high-water index in a register, and its matched 0x16b840 re-reads it at the scan's latch while
+// EDI already holds the same value, so retail's re-read here is the allocator not keeping the hoisted value (it reads
+// the unchanged field again) rather than a missing hoist; ours ranks that value +20 and gives it EDI, and a forced
+// decision to the bottom only moves it to ESI (65). Forms: the earlier separate flagged array and count re-measured
+// 108 (still hoisted); `long index = flagged.count++;` 65; the iterator set up by an aggregate initialiser 65; the
+// element store through `*(flagged.elements + index)` 65; the flagged arm storing `flagged.elements[index] =
+// keys[count++] = entry->key` with the keys store in an else 106 (403 B); the flag test as `!= 0` 65.
+// M3 lane 8 r249 (fast screen with 0x19c6d0 and 0x19c190 MATCH; control 65). Reading: retail's matched 0x16b840 re-reads
+// the high-water index at its scan latch because all seven registers are busy in that loop; here
+// a forced-ranking search taking the hoisted high-water value to -4 or -8 leaves 65 (a later pass still colours it), so the re-read
+// needs the latch read not to be hoisted at all, not a lower rank. Forms: the walk's datum declared with a NULL
+// initialiser 65; the search result named as a `long found` 65; the datum declared in the loop body 65 (same code);
+// the dead `iterator.datum_index = NONE` store dropped 65; the iterator set up ahead of the sort_4byte block 67.
+// M3 lane GA r37 (21 valid untried fast trials across 2 batches with 8/8 peers MATCH unless noted; control 65 at
+// 400/393 B, +0x91; body unchanged): on 65 base, `flagged.count++; flagged.elements[flagged.count - 1] = entry->key`
+// 152 (371 B), `flagged.elements[++flagged.count - 1]` 152, `*(flagged.elements + flagged.count++)` 153 (370 B),
+// `keys[count++]` after flagged `if` 107 (393 B), `s_entry_c` 1-bit flag bitfield 65, iterator/datum declared before
+// `sort_4byte` 65, `s_flagged_keys` constructor zeroing `count` 134 (393 B), Loop 2 datum address via `data->size` 76
+// (401 B); on `s_flagged_keys::push(long)` (51, +0x11d, al=6, mk=5), `next_abs` taking `long &index` / non-inline
+// `static next_abs` / early-return `while` / nested `if` `do-while` / `goto` scan / `s_record_pool const *` / `!(index
+// >= high_water_index)` / direct `iterator->data` all 51 (still hoisting `[ebx+0x38]` into `edi`), `while (++index >= 0
+// && ...)` 131 (breaks `0x19c190`), single outer `for` loop 151 (breaks `0x19c190`), pre-reading `data->data`+`data->size`
+// before bitmap loop 147 (saturates all 7 registers yet still hoists `[ecx+0x38]` into `edi` and spills `data`),
+// caching `flagged.count` before Loop 3 135, flat `result = NULL` init 132.
+// GB r37 (12 untried fast trials with all 8 peers MATCH unless noted; control 65 at 400/393 B, body unchanged): on 65
+// base, flagged declared before keys 65, slot ptr + flagged.count++ 66, unsigned long flagged.count 65, second
+// get_entry_c call in flagged arm 201 (448 B), Loop 2 datum local 65, datum declared before iterator 65, ref-param
+// iterator with direct return inside for 65; on s_flagged_keys::push(long) (51): 1u<< / div-mod-32 non-forced helpers
+// outlined 82 (368 B), early-NONE return helper 47 (398 B, folds add edi,[ebx+0x44] while still hoisting edi),
+// data_iterator_next_calling 170 (350 B, breaks 0x19c190), for-loop datum walk 242 (476 B, breaks 0x19c190).
+// M3 lane 6 r257 (fast screen with 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580, 0x19c7c0, 0x19c7d0, 0x19c9a0, 0x19c120, all
+// MATCH; control 65). The one-use entry key local in the flagged arm re-measures 51 (+0x11d: the first 285 bytes then
+// retail's; left only the scan, whose high-water read ours hoists into EDI where retail compares it from memory at the
+// guard and reloads it at the latch, though EDI is free in retail's loop too). On it, all 51 (the scan unchanged):
+// the iterator's data field set after its index fields; the flagged count zeroed ahead of the key
+// count; one function-scope index for the first two loops; the walk's datum declared at the top.
+// andrewnakas (#1617, 11-28; reduced image with stand-in headers, only this function changed; control 65): the walk's
+// one difference left is the scan's bound. Retail compares [ebx+0x38] in the guard and loads it again at the latch (mov
+// ecx, [ebx+0x38]; inc eax; cmp eax, ecx) with the bitmap pointer in EDX. Of about 200 retail scan loops of this shape,
+// ten reload the bound at the latch: 0x16b840 in plain source (all seven registers busy there), and 0x6b800, 0x6b890,
+// 0x123680, 0x12c530, 0x12d0a0, 0x12ddd0, 0x1fb6f0 and 0x1fb760 through main's older volatile iterator copies. A
+// file-local copy of that iterator with a volatile high_water_index read gives 14; with the flagged key also read into
+// a named local ahead of the count it is a MATCH (the local declared first or after index). Not kept: a new volatile
+// copy of an existing helper is reverted, and the key local is match-only. Other steps: record_pool_iterator_step
+// called directly 92, data_iterator_next_calling 169; on the volatile copy, elements[count++] = key with the key local
+// 152, a push(long) method with elements[count++] 152 (taking const long & 152), a push(long) method with the
+// three-statement body MATCH. Reading: the key's second read was a scratch temporary; as a named local it takes no turn
+// in the eax/ecx/edx rotation, so the later temporaries move to retail's (edx at qsort, ecx then edx in loop 2, eax at
+// sort_4byte). A compiler read/write barrier inside the scan gives the per-step bound read but also reloads the bitmap
+// pointer each step, which retail does not. Their rework (#1617, 11-28): the walk written in the body, the scan as a
+// guard plus do-while whose guard reads data->high_water_index and whose latch reads the same field through a one-use
+// pointer (so the two loads are not merged), with the key local: MATCH; with the iterator kept and the pointer taken as
+// &iterator.data->high_water_index also MATCH; with both reads through the pointer the load is hoisted again. Not kept:
+// the guard plus do-while is the helper's for loop inverted by hand, and the two spellings of the bound steer the
+// compiler. A match that keeps the helper's for-loop shape with one spelling of the bound would land.
+struct s_flagged_keys
+{
+	long count;
+	long elements[50];
+};
+
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {
 	long keys[50];
-	long flagged[50];
+	s_flagged_keys flagged;
 	s_table_c *table = get_table_c();
 	long count = 0;
-	long flagged_count = 0;
+	flagged.count = 0;
 
 	if (table)
 	{
@@ -417,7 +511,11 @@ void function_19c7e0(s_record_pool *data)
 			{
 				keys[count++] = entry->key;
 				if (entry->flags & 1)
-					flagged[flagged_count++] = entry->key;
+				{
+					long index = flagged.count;
+					flagged.count = index + 1;
+					flagged.elements[index] = entry->key;
+				}
 			}
 		}
 	}
@@ -432,7 +530,10 @@ void function_19c7e0(s_record_pool *data)
 			level_datum_get(data, datum_index & 0xffff)->value = keys[i];
 	}
 
-	sort_4byte(&flagged_count, flagged, flagged_count, function_19c7c0, 0);
+	{
+		c_array_sorter sorter;
+		sorter.sort_4byte(flagged.elements, flagged.count, function_19c7c0, 0);
+	}
 	s_record_pool_iterator iterator;
 	s_level_datum *datum;
 
@@ -441,7 +542,7 @@ void function_19c7e0(s_record_pool *data)
 	iterator.datum_index = NONE;
 	while ((datum = (s_level_datum *)data_iterator_next_inlined(&iterator)) != NULL)
 	{
-		if (binary_search_4byte(datum->value, flagged, flagged_count, function_19c7d0, 0) != NONE)
+		if (binary_search_4byte(datum->value, flagged.elements, flagged.count, function_19c7d0, 0) != NONE)
 			datum->flag = true;
 	}
 }

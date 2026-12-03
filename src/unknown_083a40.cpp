@@ -554,8 +554,8 @@ bool function_84560(s_simulation_world_owner *watcher)
 
 void simulation_player_collection_swap(s_type_c67652 *collection, long player_index, long other_index, s_simulation_player_update *update);
 
-// score 28 (was 28): the address of the record is computed in EDX and the zero kept in EBX;
-// retail computes it in ECX and stores it first, so the block order differs.
+// score 28 (was 28): the swap reads the update array before pushing the alternate slot.
+// The occupied key adds the inverse offset to the row cursor before it adds the collection.
 // inline/noinline swap declaration 32; apply-update declaration 32; both 32;
 // collection preheader 277; const session 32; const collection 32; array-base key 32;
 // late key pointer 45; occupant reference 45; collection reference 32;
@@ -1082,6 +1082,207 @@ void simulation_player_collection_swap(s_type_c67652 *collection, long player_in
 // occupied record's index stored before its type 30; `collection` as `s_type_c67652 *const` 28; the occupied key copied
 // from `&collection->players[i]` (the element, key first) 28; the machine fill bounded by a `member_count` local 28 (the
 // three 28s the same code); the last record's machine stored ahead of its key copy 45. All restored.
+// M3 lane 1 r177 (fast screen with 0x84e90, MATCH each run; control 28): the swap callee as (collection, player, update,
+// other) at its definition, declaration and call 32 (the swap call is retail's row for row; left: the occupied key's
+// association, which keeps the one-byte shift, and the last record's `updates` load); on it the second loop's index as
+// dword 32, `collection` declared after `source` and `player` 32, `slot`/`occupied` declared ahead of the conflict scan 32;
+// on main's order the machine pointer as `machines + source->machine_index` 28 (same code). A compile-only screen of the
+// occupied key (it reproduces ours) keeps (inverse + cursor) + collection for: `collection` declared at the top and
+// assigned in the loop, declared after `player`, declared in the else arm after the NONE test, assigned just before the
+// slot lookup; the key as `(i + collection->players)->key`, through `update->player_index`, through a typed element
+// pointer, as byte sums in three groupings (diagnostics), through an occupant pointer named ahead of the update; the
+// second loop's index as dword. `collection` defined before the loop gives the key its own IV, as the watcher-based
+// key folds to cursor - 0x24. Reading: retail's sum groups the invariant inverse with `collection` first, so in retail
+// the base was treated as loop-invariant when the element address was rebased onto the cursor, while ours rebases only
+// the index product. The swap callee's own bytes form `index * 0xb4 + collection + 4` index first.
+// M3 lane 1 r178 (fast screen with 0x84e90/0x84c90/0x83c90, all MATCH each run; control 28). Reading of the reassociation
+// sort (last pass): the occupied key is one sum [i * 0xb4 (a product node, level 2), collection (a leaf, 0x180), 4]; the
+// product node outranks every plain leaf, so `collection` is added after it, and strength reduction later replaces
+// the product alone by (inverse + cursor). Retail's (collection + inverse) + cursor needs `collection` sorted ahead of
+// the product, i.e. a node above leaf level there (a load or another operation), so the base and the product are
+// rebased together. Forms: the occupied record (type, index, key, apply) as a file-local forceinline (collection,
+// index, update) helper shaped like the swap callee 28 (same code); the key copied from `&...players[i].key[0]` 28
+// (same code); the key through a `t_player_key const &` bound ahead of the update 45; `collection` from a reference-
+// returning inline accessor of the watcher's players 28; `register` on `collection` 28 (both the same code). All
+// restored.
+// M3 lane 6 r255 (fast screen with 0x84e90/0x84c90/0x83c90, all MATCH each run; control 28): the swap callee as
+// (collection, player, update, other) at its definition, declaration and call re-measured 32 (the swap call retail's);
+// on it the occupied key through a players-array local named in the occupied block (`players = collection->players;
+// players[i].key`) 30, as `(players + i)->key` 30, the local named just ahead of the slot search 27 (the key becomes
+// (cursor + inverse) + (collection + 4), still not retail's (collection + inverse) + cursor; lead only, a one-point
+// gain from a steering local), just after the conflict test 27 (same code), at the else arm's top 320 (1089 B); on
+// main's order the block-named players local 35, named ahead of the slot search 33. All restored.
+// M3 lane 2 r164 (fast screen with 0x84e90/0x84c90/0x83c90, all MATCH each time; control 28): diagnostic, not kept:
+// `collection` formed from a volatile read of the watcher parameter (a load node as the base) 314 (1080 B: the watcher
+// leaves its register everywhere and the key still adds inverse + cursor first); the occupied key as `(collection->players
+// + update->player_index)->key` 28 (same code: the stored index is forwarded); the occupied record's index stored first
+// with the key copy sized by `sizeof(t_player_key)` 30; the swap test nested (`slot != NONE`, then `slot != i`) 28; the
+// occupied key read through a block-scoped const view of the collection 28 (both the same code). All restored.
+// M3 lane 2 r165 (h2m fast with 0x84e90/0x84c90/0x83c90, all MATCH each time; control 28): the swap callee as
+// (collection, player, update, other) at its definition, declaration and call re-measured 32: the swap call and the
+// occupied record's head are then retail's row for row; left are the occupied key's sum (ours (inverse + cursor) +
+// collection + 4 in ECX with the destination in EDX, retail (collection + inverse) + cursor + 4 in EDX) and the last
+// record, whose `updates` load moves behind the count store and whose two source reads come out controller first
+// (retail: `updates` read first, unknown14 then controller). On that order: the two source locals declared controller
+// first 43; the two source fields read at their stores (no locals) 106 (1053 B, frame slots shift). On main's order:
+// `collection` declared just ahead of the slot search (the first arm's apply given `&watcher->players`) 28; the first
+// arm's record storing its type before its index 28 (both the same code). All restored.
+// M3 lane 2 r166 (fast screen with 0x84e90/0x84c90/0x83c90, all MATCH each time; control 28). Rank reading of the
+// occupied key: the first sort is [i * 0xb4 (0x10202f8), collection (0x10180), 4], the last [inverse start (0x1df40),
+// configuration cursor (0x1d840), collection (0x10180), 4]; a named local ranks by its symbol number times 0x20, so no
+// local reaches the ranks of the strength-reduction temporaries that retail's collection-first sum needs. Forms: the
+// machine pointer formed after the `unknown14 == NONE` test 182 (1071 B); the occupied key's copy sized by the source
+// key 28; no collection local in the second loop (`&watcher->players` at each use) 294 (1064 B, the key shares the
+// loop's player pointer); the slot search, swap and records under `if (!conflict)` in place of `continue` 28; the swap's
+// update argument as `updates + ++*count - 1` 28 (the 28s the same code). All restored.
+// M3 lane 1 r184 (fast screen with 0x84e90/0x84c90/0x83c90, all MATCH each run; control 28): the occupied key through a
+// players-array pointer named inside the occupied block (`occupant[i].key`) 36 (the key becomes (inverse + cursor) +
+// (collection + 4)); the key as `(collection->players + i)->key` with the slot search given `&watcher->players` 28 (same
+// code); `collection` declared after `source` and `player` on main's order 28; one function-scope index for the three
+// loops 28 (both the same code); every update taken as `&updates[(*count)++]` 310 (1075 B). All restored.
+// M3 lane 7 r245 (fast screen with 0x84e90/0x84c90/0x83c90, all MATCH each run; control 28). Rank view re-read: the
+// occupied key is one sum [i * 0xb4 (a product node, 0x10202f8), collection (the named local #12, 0x10180), 4] in both
+// passes; the second loop's index is #11 and the parameters are numbered from the last (updates #1, count #2, watcher
+// #3), so no spelling of a named base or index puts the base ahead of the product. On the swap order (collection,
+// player, update, other) at its definition, declaration and call (32, the swap call retail's row for row; left the key
+// sum, the key copy's ECX/EDX pair and, through it, the last record's two reads): the occupied record's key copied
+// ahead of its type and index 37; its source as `(&collection->players[i])->key` 32 (same code); the last record's two
+// source reads after its index and type stores 37; the last record's fields stored straight from the source 106
+// (1053 B); `occupied` declared ahead of `slot` 32 (same code). Swap order restored to main's.
+// M3 lane 11 r185 (fast screen with 0x84e90/0x84c90/0x83c90, all MATCH each run; control 28): the occupied key copied
+// from the occupant record's own address (`&collection->players[i]`) 28 (same code); the conflict scan ending on
+// `!conflict` in the loop condition in place of `break` 310 (1077 B); the swap test written `slot != i && slot != NONE`
+// 322 (1091 B). On the swap callee as (collection, player, update, other) (re-measured 32: the swap call retail's row for
+// row; left the occupied key sum, which then lands in ECX, and through it the last record's reads): the occupied key from
+// `&collection->players[i]` 32 (same code); an occupant pointer named ahead of the occupied update 40. All restored.
+// M3 lane 11 r187 (fast screen with 0x84e90/0x84c90/0x83c90, all MATCH each run; control 28). Rank view of the last
+// reassociation pass, read for each form: the occupied key's terms sort [start inverse 0x1df40, configuration cursor
+// 0x1d840, collection 0x10180, 4]; a named local, a reference-bound local and a local of an inlined accessor all rank
+// by their small symbol numbers (0x10180, 0x102c0, 0x10360), a load ranks 0x14008, and only operation nodes
+// (0x102xxxx) rank above the two strength-reduction temporaries, so retail's collection-first sum needs the base to
+// reach that sort as an unflattened operation node (a `watcher + 0x88` sum shared by several uses), not as a
+// variable of any kind. Forms: the slot search and the swap given `&watcher->players` with the key and the updates
+// still through `collection` 28; a reference bound to the watcher's players for the key with `collection` taken
+// from its address 28; `collection` from a forceinline accessor at every use (diagnostic, a one-caller helper) 28;
+// a collection pointer named inside the occupied block for the key and its update 28 (re-measured; all four the same
+// key sum); diagnostic, the loop-top player as a function-scope pointer stepped in the loop header 299 (1095 B: the
+// key then gets a stepped term of its own). All restored.
+// M3 lane 5 r266 (fast screen with 0x84e90/0x84c90/0x83c90, all MATCH each run; control 28; the swap order
+// (collection, player, update, other) re-measured 32). Rank view re-read with the symbol numbers: the key's last sort is
+// [inverse start #1786, cursor #1730, collection #12, 4]; ranks wrap at 2048, but the two temporaries are 56 apart, so
+// a uniform shift cannot put both under a base numbered 12 (the base would need a number above 56 and the shift a
+// window of a few values), and retail's order needs the base numbered after them. Loop optimiser view: its merge pass
+// replaces the index product by the walking player pointer plus a difference (the inverse start; pairs of reduced
+// variables with the same step and two references merge, those with three or more do not); with an invariant base the
+// key is one more reduced variable that pairs with the others and is not merged, so it keeps a cursor of its own.
+// Forms: `collection` set between the loops and read only by the occupied key, the slot search, the swap and the three
+// applies given `&watcher->players`, 277 (1072 B, the key's own cursor), on the swap order 276; the players array
+// named between the loops (`players = watcher->players.players`) for the key, the calls given `&watcher->players`, 288
+// (1091 B), on the swap order 281; on the swap order the occupied key through a file-local inline key getter
+// (collection, index) 32 (same code), on main's order 28 (same code); on the swap order the occupied index named in
+// the block for the record's index and the key 32 (same code). All restored.
+// Live-player lookup in the two passes 296, also in the conflict scan 247. Shared key-only
+// record initialization 28, read-key-and-apply operation 309, initializer with live lookup 297.
+// Owner mask through the bit-vector reader 306, both masks 331. Return the conflicting record
+// 263, with shared keyed application 341. Join the final apply 184, join the configuration
+// copy and apply 269, shared configuration publisher at the two sites 28. Separate second
+// pass 286, per-slot reconciliation with the session row passed or looked up inside 301/301.
+// The swap setup and occupied-key address still differ. Collection live mask for departures 316, conflicts
+// 325, a complete incoming row 293, both passes 296. Displaced key from the swap update 140, copied before
+// the swap 307, selected from a saved swap record 252. Saved swap record with the incoming row's live mask
+// 330, displaced key with the conflict scan's mask 323.
+// Native network player with its complete identity 28, copying its account and flags separately 153,
+// also reading the SDK machine address 28, native network row with the saved swap record 252.
+// Destination index from the completed swap 210, post-swap resident pointer 147. A joining player's
+// output cursor with per-record or final count publication 289/319. Incoming-pass count 237,
+// both passes through one output cursor 346. Pre-reservation removal key 204, reserve the exact
+// transition span 333, keep the removal and arrival adjacent after the swap 338.
+// The post-swap resident needs a reload and a new stride multiply. The original swap setup and key sum still differ.
+// Excluding the incoming slot from the conflict mask scored 305. Shifting occupied candidates to
+// exhaustion scored 200. Maintaining a live mask after departures for conflicts or both tests scored
+// 361/362, collecting survivors in the departure pass 381/399. Walking through the highest live
+// slot with the maintained or collected mask scored 362/429. The swap and occupied-key setup still differ.
+// M3 lane 4 r284 (fast screen with 0x84e90/0x84c90/0x83c90, all MATCH each run; control 28). Retail's preheader keeps
+// the player cursor (watcher + 0xb0) and its negation as two invariant cells; its occupied key adds the two invariants
+// (collection + negated start) first and the cursor last, ours adds the negated start to the cursor first. Forms: the
+// second loop's player from `&collection->players[i]` with the occupied key through `watcher->players.players[i]`
+// 308 (1093 B), on the swap order (collection, player, update, other) 304; `collection` declared at the top of the
+// else arm (the first arm's apply given `&watcher->players`) 28 (same code), on the swap order 32; that with the key
+// through `watcher->players.players[i]` 294 (1064 B), on the swap order 292. On the swap order the swap call is
+// retail's; left are the key sum and the last record, where retail loads `updates` ahead of the count increment and
+// reads unknown14 before the controller. All restored.
+// Deriving the incoming slot from an owner row scored 373, or 358 with the displaced key from
+// that row. Walking the incoming session rows scored 304, walking departures 362, both 410.
+// Conflict rows by pointer difference scored 377. Testing controller identity before the machine
+// scored 266, with walking conflict rows 391. Incoming session and conflict cursors scored 433.
+// Walking owner rows in both passes with the current removal key scored 444. The key sum still differs.
+// M3 lane 15 r172 (fast screen with 0x84e90/0x84c90/0x83c90, all MATCH each run; control 28). Lead: the key sum is a
+// symbol-count state. Unused initialised locals (diagnostic) at the top: 8 28; 30/60/100 28; 150 to 320 25 (the occupied
+// key becomes retail's (collection + inverse) + cursor + 4); 330 27; 400/700 28; 1200 25. With the swap callee as
+// (collection, player, update, other) at its definition, declaration and call (alone 32), 150/200/250/300 of them give a
+// byte MATCH (0x84e90/0x84c90/0x83c90 still MATCH; the tool's own fast check agrees at 200). They work anywhere ahead of
+// `collection` (after the machine fill, in a block before the second loop, at the loop top), not after it (ahead of the
+// slot search 32) or at the end (32), and
+// locals added to another function of this file move nothing. Rank reading: the two strength-reduction temporaries step
+// up 64 ordinals for every ~30 added locals (none for 1 to 8) and need five more steps to wrap past 2048 and fall below
+// `collection`, so retail's body had roughly 300 more symbols ahead of them than this one. Forms on the swap order: a
+// forceinline update allocator at the five record sites 32 (same code, ranks unchanged); the conflict scan as an inline
+// predicate on (players, machine, controller, unknown14) 388 (969 B); both 388. All restored.
+// Also on the swap order: `inline` on the definitions of the five callees (apply, slot search, changed test, mark,
+// swap), one at a time or all together, 32 (they stay calls; no rank moves).
+// Carrying the conflict decision in the collection scored 255/262 with the original
+// swap order / update argument before the alternate slot. Carrying it in the session
+// row scored 28/32, machine address 294/294, resident row 317/317, incoming key 28/32,
+// resident table 317/321. Filtering candidate slots first by machine or by controller
+// and session identity scored 341/573. The post-swap key address still differs.
+// M3 lane 2 r181 (fast screen with 0x84e90/0x84c90/0x83c90, all MATCH each run; control 28), all on the swap order
+// (collection, player, update, other), 32 alone, key ranks read from the last sort: one shared player index for both
+// passes 32 (inverse 0x1e380, cursor 0x1d480, collection 0x10140: the temporaries move but stay below the wrap); the
+// conflict scan as a search ended by its index (no flag) 230 (1073 B); the machine fill through memcpy from the member's
+// unaligned address 32; the first pass written with the second pass's `continue` guards 32; the machine fill through a
+// file-local forceinline helper 32 (collection 0x10160, temporaries unchanged: inlined symbols do not move them). All
+// restored.
+// Treating an absent relocation as the current slot scored 28, treating the current slot as no
+// alternate 322. Carrying the optional removal index before or after the swap scored 272/329,
+// with the normalized resident or alternate 272/272. Following the displaced resident's index
+// through the swap scored 280, with a normalized source 310. Carrying its occupied bit across
+// the swap scored 197, also 197 with the normalized resident. The occupied-key sum still differs.
+// M3 lane 6 r276 (h2m fast with 0x84e90/0x84c90/0x83c90, all MATCH each run; control 28): the second pass's source as a
+// `const s_simulation_session_player &` 28; its own player record as an `s_simulation_owner_player &` 28 (both the same
+// code); the swap callee as (collection, player, update, other) at its definition, declaration and call re-measured 32,
+// with the source reference 32, with the player reference 32. Body unchanged.
+// The swap still loads the output base before pushing the alternate slot, and the occupied key adds
+// the two cursor terms first. Emitting the optional swap and removal as a two-kind prelude scored
+// 214. After an explicit swap, visiting removal and arrival with separate bodies, one apply, or a
+// shared key copy scored 328/381/269. Visiting all three kinds with those finishes scored
+// 346/328/290. Following only required kinds and choosing the successor after the swap scored
+// 368/356/338.
+// M3 lane 2 r185 (fast screen with 0x84e90/0x84c90/0x83c90, all MATCH each run; control 28), all on the swap order
+// (collection, player, update, other), 32 alone: the first pass as a file-local forceinline helper (watcher, session,
+// machines, count, updates) 32, with the machine fill as a second one 32 (key sort read: the two strength-reduction
+// temporaries stay at 0x1df40/0x1d840 and only `collection` moves, 0x10180 -> 0x10100, so a large inlined body ahead of
+// the second loop does not supply the missing symbols); the machine fill through a named member pointer 32; the first
+// pass's presence test in a named bool 32; `collection` declared after `source` and `player` 32. All restored.
+// Selecting the removal owner before or after the swap scored 337/333, the resident table
+// 345/324, the resident row 243/328 and its key storage 243/328. Sharing one refresh/removal
+// record with the key selected at publication scored 332 by pending arrival, 347 by kind.
+// Carrying its selected key after relocation scored 284/345. The swap setup and displaced
+// key address still differ. The optional row and its first-member key gave identical code.
+// M3 lane 13 r190 (fast screen with 0x84e90/0x84c90/0x83c90, all MATCH each run; control 28): the occupied record's key
+// through a const occupant pointer named in its block 45; the first pass's tests as `continue` guards on main's swap
+// order 28; `collection` named only after the swap (the slot search, the swap and the first arm's apply given
+// `&watcher->players`) 28; the configuration test as `if (memcmp(...) != 0) { ... }` with no `continue` 28; the last
+// record's machine copied with memcpy 28 (the 28s the same code). All restored.
+// Indexing each record from the opening output suffix scored 294, comparing its endpoints
+// for notification 368. A new suffix for the incoming pass scored 347, for each admitted
+// row 253, after conflict checks 241 and after relocation 220. The scores were the same
+// with the update argument before the alternate slot. The last two kept the 0x90 frame
+// but lengthened the swap and removal path. The occupied key still needs the collection base first.
+// Traversing consecutive session slots with absolute indices scored 433. Using an owner slice,
+// a session slice or both scored 436/465/436. Bounding the pass by its outermost occupied slots
+// scored 557/545/591/548 with the same four layouts. Searching consecutive owner slots for
+// conflicts scored 469 with absolute indices, 493 with a resident slice. The bounded walks
+// enlarged the frame. The occupied key still needs the collection added before the row cursor.
 // @retail 0x83610
 void __stdcall function_83610(s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates)
 {

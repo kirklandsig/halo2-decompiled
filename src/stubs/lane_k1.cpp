@@ -198,23 +198,6 @@ public:
 
 // Havok round 23: callees of the functions this round writes
 
-// frees a block too large for Havok's pool (library code, called through g_461ddc)
-// @stub 0x2d6fb0
-void __cdecl function_2d6fb0(void *address)
-{
-}
-
-// the game's test for slowing a body on a contact (src/unknown_279410.cpp,
-// disabled there; called from Havok code, so standard cdecl)
-struct s_component_contact_pair;
-class hkEntity;
-// @stub 0x279410
-bool __cdecl function_279410(s_component_contact_pair const *pair, hkEntity *moving,
-	hkEntity *opposing, float limit, float reduction, float approach)
-{
-	return false;
-}
-
 // the walk that tests a tree's nodes against planes (3124 bytes, not decompiled)
 struct pending_2ddbd0;
 struct fixed_point_2dc220;

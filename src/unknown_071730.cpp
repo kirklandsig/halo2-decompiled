@@ -567,6 +567,69 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // locals and the tests split 376 (same code here; 0x7e210 882). Here: the gather-exit live test written flag first 406;
 // the host-id test as `!live || !flag` 376 (same code); the transition flag declared ahead of local_12 376 (same code);
 // the owner's +0x3c read ahead of the first elapsed time 419. Body unchanged; still BLOCKED-BY 0x5b080's call-site depth.
+// M3 lane 12 r196 (fast screen with 0x5b080, 0x706f0, 0x71e00, 0x72140 and 0x71ff0, all MATCH each run; control 376): the
+// shared clock helper written with one exit (a result local in an if/else, as the matched session file's own clock helper
+// is) 376 (the same code: the start fields still load after the clock); the two flags declared at the else arm's top 379,
+// at the function's top 438 (first +0x18); the team array and the ratings record declared ahead of the other locals 376;
+// the property value declared beside them with its clear in place 376 (the same code each). Body unchanged; still
+// BLOCKED-BY 0x5b080's expansion at this site (the build's inline calibration).
+// M3 lane 8 r246 (fast screen with 0x5b080 and 0x706f0, plus 0x6d380, 0x6e720 and 0x7e210 for the getter trials; control
+// 376). Diagnostics on the data getter's own body (machine 3's; restored): four and twelve chained pointer copies ahead
+// of its tests 376 here (0x5b080 and 0x6d380 MATCH, 0x6e720 22, 0x7e210 883 from 871); one and three repeats of its
+// state test nested inside the range test 376 (all four users unchanged). Source that folds away adds nothing to the
+// getter's expansion cost, so a longer original getter does not explain the call at this site. Here: the two
+// session-state exits setting a named flag that guards the main arm 376 (the same code); the exits as an if/else with the
+// main arm under `!local_3 && <the first state test again>` 507 (1629 B); the exits under one `||` guard with the first
+// test repeated inside 488 (1629 B). Body unchanged; still BLOCKED-BY 0x5b080's expansion at this site.
+// The typed owner context, roster as three-dword identities, full session summary layout, and carrying
+// the members-ready result into the transition all score 376. A pending fallback mode scores 408,
+// publishing the result after both mode calls 419, accumulating timeout at the property join 438,
+// joining missing inputs and failed ratings 412, and resolving indefinite or timed waiting in a flag 435.
+// The secondary state still occupies ESI across the variant lookup for the expanded data getter.
+// M3 lane 11 r189 (fast screen with 0x5b080, 0x58d20, 0x71e00 and 0x706f0; control 376; all restored, body unchanged): the
+// second state's ESI comes from the expanded data getter 0x5b080, which keeps the state live across the surface lookup call;
+// retail calls it there and still expands the value getter beside it, so the site's expansion limit lies between the two
+// getters. Diagnostic: the main arm under one more test the live-state test already implies (`state > 2 && state <= 8`) makes
+// both getters calls and gives retail's EAX state and store order 470 (1553 B), one two-way level too many. Forms: the two
+// live-state tests held in named bools 455; both written out as four-way tests on named states 423; the second through the
+// file's live-state predicate 433 (1573 B), both 488 (1548 B).
+// M3 lane 4 r286 (fast screen with 0x5b080, 0x706f0, 0x72140, 0x71ff0 and 0x71e00, all MATCH; control 376). Reading: retail calls
+// the data getter and expands both later live-state tests (`cmp eax, 2; jle; cmp eax, 8; jg`), where ours expands the getter and
+// calls the header's live-state helper at both; so retail's getter site is one conditional level deeper than ours while the later
+// tests are not, which points at a construct around the getter call alone. Forms, all 376 (same code): the not-ready exit's
+// live-and-host test nested as `if (live) { if (flag49e8) ... }` (0x72170's shape); the second session's test as `else { if ...
+// else ... }`; the member identity scan through a row pointer stepped by three dwords; the fallback balance attempt as two nested
+// tests; the members-ready output declared with the count locals. Body unchanged; still BLOCKED-BY 0x5b080's call-site cost.
+// M3 lane 11 r193 (fast screen with 0x5b080, 0x706f0, 0x72140, 0x71ff0 and 0x71e00, all MATCH; control 376): the two
+// missing-input exits joined under one `||` test 412 (1594 B); the data getter's result typed pointer-to-const 376, as
+// a const pointer 376, declared ahead of the value getter and assigned in place 376 (the same code each); the first
+// elapsed time in two steps 417 (first +0x27). Still BLOCKED-BY 0x5b080's expansion at this site. Body unchanged.
+// M3 lane 13 r182 (fast with 0x5b080, 0x706f0, 0x72140, 0x71ff0 and 0x71e00, all MATCH; control 376). Retail makes 52
+// calls (0x5b080 one of them), ours 53 (the getter expanded, the live-state helper called twice). Diagnostic (this
+// function's one compiler-setting probe, an inline-depth pragma around the getter's statement alone): 54 calls, 452
+// (1565 B), so the live-state helper is still called with the getter out of line (no shared budget); with both
+// live-state tests written out as well, 52 calls (retail's set) but 438 at 1555 B. Retail zeroes the property value
+// (seven dword stores) before the player-count test. Forms: the zeroing moved ahead of the player-count test 376; the
+// value brace-initialised at its present place 387 (1597 B); brace-initialised ahead of the player-count test 402; the
+// owner and the two sessions declared at function scope 376; `if (type != 11) return false;` with the body un-nested
+// 457 (1594 B).
+// M3 lane 3 r339 (fast with 0x5b080, 0x706f0, 0x72140, 0x71ff0 and 0x71e00, all MATCH; control 376). Retail calls 0x5b080
+// from this function only (every other caller expands it), and reads the +0xa68 and +0xa70 start times into ESI ahead of
+// each clock read (by-value elapsed shape, listed above). Forms: the deadline test as `local_21 > local_17 || local_21
+// == 0x7fffffff` 422 (1595 B); the member count test as `local_19 < local_18` 448 (1579 B); the member scan stopping at
+// the first missing member 435; the transition flag declared ahead of local_12 376 and the data test as `else if` 376
+// (the same code each). Body unchanged; still BLOCKED-BY 0x5b080's call at this site.
+// M3 lane 2 r186 (fast with 0x5b080, 0x706f0, 0x71e00, 0x71ff0 and 0x72140, all MATCH; control 376): the members-ready
+// arm's clear as six field stores and the kind store 409 (the live-state test still stays a call at both sites: 53
+// calls); the ratings record declared ahead of the index array 376; the gather elapsed time as the clock then `-=` the
+// stamp 376; the owner's +0x3c read through a block-local copy of the owner 376; the mode-14 arm's result set before
+// the mode 376 (the same code each). Reading: retail's two live-state tests are the block after the members-ready exit
+// (laid out right there) and the host-id test, both expanded; ours calls the shared test at both. Body unchanged.
+// M3 lane 12 r225 (fast with 0x5b080, 0x706f0, 0x72140, 0x71ff0 and 0x71e00, all MATCH; control 376): both live-state tests
+// written out as `state > 2 && state <= 8` 431 (1602 B, 51 calls: they expand and the data getter still expands); the data
+// getter through the owner's session read again 400; through a file-local inline wrapper 376 (same code); the value
+// getter through the owner's session read again 424 (1597 B); the main arm first under a positive host test 376 (same
+// code). Body unchanged; still BLOCKED-BY 0x5b080's expansion at this site.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

@@ -417,6 +417,23 @@ void function_1ea770(byte code, long player_index, s_statborg *statistics, long 
 // helpers' file (/Ob1) was on this round's avoid list. Forms: the old maximum through a plain call of the existing
 // 0x196960 141 (420 B), the team maximum so 103 (425 B), both 140 (423 B: the getter stays a call); the row formed
 // ahead of the enable read 94 (434 B); the clamp's upper test as its own `if` (no else) 96.
+// M3 lane 13 r165 (H2M_FAST, about 185 runs, all agreeing with check.py --fast): a byte match, held as a patch. It
+// models 0x510ca0 (the enable byte), 0x510cb0 (the results record's valid flag) and 0x511bf4 (the input counters) as
+// one object, from which retail's reload of the enable byte after the counter store follows, with the player block in
+// 0x1968b0's expanded shape (a counter pointer, the clamp on a `value` copy) and the team test as a byte compare.
+// Not landed: the same range holds separately declared globals (0x510ca1 the lock, 0x510cb1, 0x511000 and others),
+// and 0x510cb1 as a member beside the valid flag changes the results getters' code, so the one-object layout is not
+// yet a consistent model of retail's data.
+// M3 lane GA r43 (18 untried fast trials with 0x1e9fa0, 0x1ea770, 0x1e9ce0, 0x1e9df0, all MATCH; control 76 at 432/434 B,
+// al=69, mk=31): testing `(byte)player->team != 0xff` without the held global aggregate: on HEAD 76 (same code); with
+// increment-first + long limits 83 (434 B, +0x16, al=82, mk=25; typed s_statborg_player 83; no consecutive local 83; nested
+// conditional store 102; if-maxima 113); per-use g_510ca0 + long limits + nested index + conditional store 105 (with
+// increment-first 109; with counter pointer 106 / + increment-first 109); with index in outer if + counter pointer 70
+// (427 B, al=33, mk=19, under the 8-point bar and match-only counter pointer; + increment-first 79; without counter pointer
+// 100); lane 13 r165's exact body (getter-shaped maxima, value-first clamp, counter pointer, byte team) without the global
+// aggregate 97 (419 B, al=20, mk=9; row-first 103, al=24, mk=11); HEAD + value-first + long limits + byte team 101; HEAD +
+// direct player->team (no team local) + byte team 85 (436 B). Without the aliased global object, g_510ca0 stays cached in
+// BL/DL across the increment and the byte-team test alone does not break the increment-first EBP/EDI swap. Body unchanged.
 // @retail 0x1ea5b0
 void function_1ea5b0(long player_index, s_statborg *statistics, long threshold, byte code)
 {

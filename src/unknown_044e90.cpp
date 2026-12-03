@@ -11,7 +11,7 @@ struct s_visibility_bound_record
     byte transform_index;
     byte padding[3];
 };
-// score 430 (was 430): r239, r275 and lane 11 r145 unchanged. The geometry lookup goes through the existing visible_entry_geometry (r107, at the end); the entry address and tag table still have different register homes, moving the entry spill and the plane/query schedule.
+// score 430 (was 430): r239, r275, lane 11 r145, r331 and r278 unchanged. The geometry lookup goes through the existing visible_entry_geometry (r107, at the end); the entry address and tag table still have different register homes, moving the entry spill and the plane/query schedule.
 // MiniMax E (11-20): no new form, no lower score (430): the frame 0x74a4 agrees with retail's, but the head still differs - retail forms the entry address with a lea into EBX from the scaled index and keeps the tag table in ESI from there to the bottom arm, while this build reads the tag through a displacement from the scaled index and hoists the table into ECX at the top, with the entry spilled at [esp+0x48] against retail's [esp+0x30]; making the header's geometry lookup take the caller's entry pointer leaves 0x458d0 and 0x45a80 matched but gives 449 here, so the lookup stays index-based.
 // MiniMax E (11-16): no new form tried this round, no lower score (443): the frame still agrees with retail's, and the first
 // difference is still at +0x10, where retail forms the entry address with a lea into ebx from a sign-extended index before the
@@ -713,6 +713,63 @@ struct s_visibility_bound_record
 // the source into the copy, with a plain copy in the else arm, 440 (1760 B); the plane stored as an aggregate assignment
 // and its distance negated after 431 (1767 B); the four counts cleared by four statements 430 (same code); the
 // containment flag declared ahead of the part loop and cleared in it 430 (same code). Body unchanged.
+// M3 lane 2 r158 (fast screens with 0x458d0 and 0x45a80, both MATCH; control 430): the geometry looked up ahead of the entry
+// pointer 430; the views pointer read first 458; the view-range pointer formed inside the geometry test 451; the parts test
+// as `count * 2` 430; the bottom arm's object index read ahead of the tag 430; the entry index widened once into a long
+// for the entry pointer 430. Body unchanged.
+// Selecting the transform's returned plane scored 459, or 418 with the in-place copy.
+// Assigning the returned aggregate scored 418, transforming into the destination 402, and
+// transforming the copied destination 436. NOT kept: the 402 and returned-aggregate forms
+// bypass the four input copies before the transform branch. The in-place normal copy uses integer stores.
+// Count-relative and first-index-relative cursors scored 458 and 433, paired rows 426.
+// Preserving the input copy with direct output scored 456, with a separate result 438,
+// and with scalar stores from the in-place result 426. The entry and table still change registers.
+// M3 lane 3 r331 (fast; control 430): the entry pointer declared after the geometry and views 430 (same code); the
+// view ranges computed inside the views arm 451; the query workspace declared in each arm 430 (same code); the part
+// loop's contained flag declared ahead of the part bit 430 (same code); the tag table read once at entry into a local
+// used by the bottom arm 430 (same code). Body unchanged.
+// M3 lane 3 r334 (fast with 0x458d0, 0x45a80, 0x44720 and 0x45560, all MATCH; control 430 at 1751 B): each list set up
+// as indices, count and capacity in turn (0x44720's matched sibling's order), first to fourth 459 (1760 B), second first
+// 457 (1760 B); the plane query's two fields stored separately 430 (same code); the geometry's query count read once into
+// a named local for both of its tests 430 (same code); the entry pointer as `g_4ba138 + entry_index` 430 (same code).
+// The colouring still parks the zero constant in EBX from the head (retail's head compares use `test` and its zero for
+// the list counts is EDI inside the setup only), so the entry is not EBX. Body unchanged.
+// M3 lane 2 r177 (H2M_FAST with 0x458d0 and 0x45a80, both MATCH; control 430): an unread third parameter, or one
+// between the two (diagnostic for the parameter numbering; the link drops it even here) 430 each; the four list counts
+// cleared fourth first by four statements 430 (same code); the count test as `>= 1` 453 (1760 B); the part bit as
+// `(flags >> 12) & 1` 430 (same code); the view ranges formed inside the count arm 451 (a repeat of lane 2 r158's
+// form); the views pointer read ahead of the entry 458 (repeat). The zero constant still holds EBX from the head
+// (`cmp eax, ebx` where retail tests with `test`), so the entry is not EBX. The plane array declared at function
+// scope with the workspace 430 (same code). Body unchanged.
+// M3 lane 3 r338 (fast screen; control 430, sequence-aligned unmatched rows 213 ours / 215 retail). Retail loads the bound
+// centre into XMM0-2 and scales it in place by the scale held from its test (`mulss xmm0, xmm3`); ours copies the point
+// through the stack and scales it there. Forms, all on main's body: the centre as three reals scaled in place under the
+// scale test (`x *= transform->scale`), rows unchanged, 432 (1744 B, first +0x12, aligned 167/173: the head then forms
+// the entry first as retail does, in ECX); the rows spelled up, left, forward 432 (same code); the scale named after the
+// three reals 430 at retail's 1742 B (aligned 193/199; the products come out `scale * x` into a fresh register), with the
+// mask pointer read right after the tag 430 (aligned 193/198); the scale named ahead of the three reals 445 (1727 B,
+// aligned 159/170: the products' operand order turns, but the plane loop's inlined transform changes with the symbol
+// count). Lead: the in-place scalar centre is retail's shape for the part loop; it needs the head's entry/table
+// registers before it can show as a gain. Body unchanged.
+// M3 lane 16 r220 (fast screens with 0x458d0 and 0x45a80, both MATCH; control 430): retail loads the tag table once at
+// entry (ESI, ahead of the tag test) and reads it again in the bottom arm, where 0x458d0 and 0x45a80 load it inside the
+// tag branch; ours sinks both loads into their arms. Forms: the two arms swapped with the count test negated 463
+// (1758 B); the bottom arm's tag index read into a local first 430 (same code); the bottom arm's tag through a pointer
+// to the table element 430 (same code); the visible mask read with the tag at the top of the bottom arm, after or ahead
+// of the tag 397 / 397 (1778 B, the listed lead; the head then forms the entry in ECX as the siblings do). Body
+// unchanged.
+// M3 lane 6 r278 (fast with 0x458d0, 0x45a80, 0x44720, 0x45560, 0x1428b0, 0x165010 and 0x2dd930, all MATCH each run;
+// control 430 at 1751 B): the query data written back into the geometry pointer (retail's home +0x20 serves both) 430
+// (1751 B); the state pointer named once for the views and the active flag 434; the plane copy read as `source[j]` in
+// the do-while, without the stepped source pointer, 429 (1760 B); the part centre scaled member by member in place of
+// vector3f_scale 430 (1751 B); the frame transform read first in the frustum loop 436 (1760 B). Body unchanged.
+// M3 lane 2 r188 (H2M_FAST with 0x458d0, 0x45a80, 0x44720 and 0x45560, all MATCH; control 430 at 1751 B): the frustum
+// loop's counter as `short` 440 (1760 B); the plane copy as a `for` over six 2599 (3481 B: the copy is unrolled, so the
+// do-while is what keeps it a loop); the two capacity chains written second-first and fourth-first 430, and as four
+// separate stores 430 (same code each); the parts test computed ahead of the count test 447; the frame transform read
+// first re-measured 436. Reading of the release block: ahead of each test retail reloads the capacities still to be
+// tested in the order second, first, third, fourth, ours third, fourth, first, second; the setup's store order does not
+// move it. Body unchanged.
 // @retail 0x44e90
 void __stdcall function_44e90(short entry_index, short section_index)
 {

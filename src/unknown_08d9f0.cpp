@@ -88,7 +88,7 @@ extern c_data_allocator *g_4d8f10;
 extern long g_4d8f14;
 extern s_0b35e0_entry *g_4d8f18;
 extern s_search_value_globals g_509450;
-extern long g_510530;
+#include "online_round_state.h"
 extern bool g_510554;
 extern dword g_510558;
 extern bool g_510580;
@@ -309,6 +309,10 @@ void function_8dd70(void);
 // stack byte (`test al, al; setne`), the gateway set-up's dead `lea ecx, [eax + 8]` (a member passed by reference to an
 // inline set-up), the observer and session results built as bytes (`mov al, 1; jmp; xor al, al; cmp al, bl`) and the four
 // other pointers reloaded after each store, as for address-taken globals.
+// Registration collection acquired before the clear, after it, from memset's return, or by
+// reference for a member-array clear. Short link result 226/226/243/226, bool link result
+// 235/235/240/235. All four bool forms recover the entry push but load the
+// initialized byte into AL instead of DL and grow beyond the retail length.
 // @retail 0x8d9f0
 void function_8d9f0(void)
 {

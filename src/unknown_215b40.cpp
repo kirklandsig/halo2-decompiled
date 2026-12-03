@@ -227,8 +227,7 @@ void __stdcall function_217080(s_game_variant const *variant)
 	}
 }
 
-typedef bool (__stdcall *t_location_compare)(long, long, void const *);
-void sort_4byte(void *unused, long *elements, unsigned long count, t_location_compare compare, void const *context);
+#include "array_sort.h"
 bool function_1249f0(long memory_unit, char *drive_letter);
 
 // @retail 0x2163d0
@@ -440,7 +439,8 @@ void __stdcall function_215900(long controller, long type, word *capacity, long 
 						(1 << 21) | ((generation & 0x1ff) << 22);
 				}
 			}
-			sort_4byte(&cached_count, indices, count, function_2163d0, NULL);
+			c_array_sorter sorter;
+			sorter.sort_4byte(indices, count, function_2163d0, NULL);
 		}
 	}
 	else

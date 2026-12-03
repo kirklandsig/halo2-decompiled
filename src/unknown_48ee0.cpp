@@ -3,6 +3,7 @@
    keeps sqrt and tan inline (src/unknown_0494b0.cpp is /Op) */
 
 #include "unknown_11c920.h"
+#include "reset_storage.h"
 #include "globals.h"
 #include "render_source_storage.h"
 #include "texture_stage_storage.h"
@@ -13,9 +14,7 @@
 void function_1cf50(void);
 void function_01ddd0(long index, dword width, dword height);
 long function_48e70(real value);
-extern real g_485a34, g_485a40;
 extern byte g_485a47;
-extern real g_485a0c[8];
 extern real g_4c9798[36];
 
 // MiniMax E (11-20): no new form, no lower score (174): the mode bit still loads the flags into EDX where retail shifts
@@ -550,6 +549,65 @@ extern real g_4c9798[36];
 // twice, no address taken) and reloads the size and the aspect after each call, while this build keeps both in XMM
 // registers across the calls because the link sees 0x48e70's integer-only body; retail's link did not, as if 0x48e70
 // were built outside the link-time code generation (a lead for 0x48e70's own file). Body unchanged.
+// M3 lane 14 r163 (H2M_FAST with 0x48e70, 0x1cf50 and 0x1ddd0, all MATCH; control 174): 0x48e70's marker given the
+// standard word (it matches either way) 174, 0x184440 965 (same code: an escaped address leaves the callers' register
+// assumption as it was); 0x48e70's file without /arch:SSE (diagnostic) 174; the rounded width and height aligned in a
+// second statement each 174; the size clamp as one conditional expression 174; the inverse as an if/else 174 (all the
+// same code); the small-target test named once for its three sites 333 (1489 B). Still BLOCKED-BY 0x48e70.
+// Capturing border eligibility after mode selection, before rounding, or at publication scored
+// 360, 351 and 264. Computing the border after the dimension fit scored 238. Clearing stages
+// by index scored 180, by chained assignment 174, and by an advancing texture pointer 173.
+// A provisional mode 1 scored 174, using the tag comparison as the mode 285, and writing
+// the border constants in separate mode arms 340. The rounding calls still keep the size live.
+// M3 lane 3 r331 (fast; control 174, aligned 89): the far plane's dot taken on the stored plane normal 343 (frame and
+// register parameters change: state arrives in EAX and the matrix on the stack); the far normal copied straight from
+// the direction 343 (same); the near normal through vector_products.h's vector3f_negate_ab 174 (same code); both
+// planes through src/unknown_17d9a0.cpp's plane-through-point helper (copied in for the trial) 343; the size clamp as
+// two separate tests 258; the height limit a long (retail's dword slot and cvtsi2ss from it) 250 (aligned 80). The
+// flags load is the ninth scratch temporary: it meets ECX busy with the rotation cursor there and takes EDX, where
+// retail's cursor stood at EAX. Still BLOCKED-BY 0x48e70 for the size reloads and homes. Body unchanged.
+// M3 lane 3 r334 (fast with 0x48e70, 0x1cf50 and 0x1ddd0, all MATCH; control 172): the first plane's normal through
+// normalize3d.h's vector3f_scale 322 (1479 B, first +0x2: the entry convention moves); that with the second row through
+// vector_products.h's vector3f_negate_ab 326 (1484 B); the second row through vector3f_negate_ab alone 327 (1484 B); the
+// second row stored ahead of the first row's distance term 183; the mode declared at the top beside the border 172
+// (same code). Body unchanged; still BLOCKED-BY 0x48e70 (its file is on this round's avoid list).
+// M3 lane 2 r177 (H2M_FAST; control 172): one to three unread parameters more, at the front, between the
+// pointers or at the end (diagnostic for the parameter numbering behind operand order) 172 each (same code); the
+// mode defaulted to 0 ahead of its two tests 178; the inverse defaulted to the negative maximum and set under the
+// distance test 313 (1481 B); the negated direction rows as unary minus 172 (same code); mode, size and extent
+// renamed to sort elsewhere 172 each (same homes). Still BLOCKED-BY 0x48e70 (its file is on this round's avoid list).
+// As a member of a record standing for the state, with the state as `this` (diagnostic) 172 (same code).
+// M3 lane 3 r338 (fast screen; control 172; still BLOCKED-BY 0x48e70, whose file is on this round's avoid list). Reading:
+// the distance test's `ucomiss`/`lahf` uses AH between the tag word (EAX) and the flags load in both builds, so the
+// flags register is decided by the scratch cursor, not by that test. Forms: the far plane's scale computed ahead of the
+// first plane block 222 (1489 B); the two planes through their own pointers (no reused `plane`) 172 (same code); both
+// limits set by one if over the 512 defaults 336 (1463 B, the entry changes at +0x3); the four stage clears as a loop
+// 180 (1491 B); the limits' product named once as a capacity for the test and both quotients 172 (same code). Body
+// unchanged.
+// M3 lane 1 r196 (H2M_FAST with 0x48e70, 0x1cf50 and 0x1ddd0, all MATCH; control 172; 0x48e70's file is on this round's
+// avoid list, still BLOCKED-BY 0x48e70): `inline` on this file's own declaration of 0x48e70 (diagnostic) 172 (same code:
+// the caller still keeps size and aspect in XMM0/XMM1 across both calls, where retail keeps them in memory); the mode as
+// one nested conditional expression 172 (same code); the mode started at 2 with the other two cases nested under the
+// negated flag test 289; the inverse as an if/else 172 (same code); the reduced-size test held in a bool for both limits
+// 335 (1487 B); the size clamp as two separate ifs 256. Body unchanged.
+// M3 lane 6 r278 (H2M_FAST with 0x48e70, 0x1cf50 and 0x1ddd0, all MATCH; control 172). Lane 7 r178's held body forms
+// (long height limit, raw size with one nested conditional clamp, border product in parentheses, near distance at
+// each use, second normal straight into the plane with the dot on the plane) re-measured on today's body: with
+// `inline` on 0x48e70's definition (diagnostic, restored) 143 at 1488 B; without it 247 (1472 B). Read: retail
+// loads the near distance once into XMM0 and keeps the three direction components in registers for the point,
+// then reads the stored normal back for the dot (k, j, i) and scales the read-back registers (normal first). On
+// that body, with/without the inline: the near distance named and the dot taken on the direction 138 (1472 B) /
+// 264; the near point through vector_products.h's vector3f_add_scaled 164 / 248; the mode test as
+// `!(bool)((flags >> 10) & 1)` 292 / 288; the second d as `-(d * scale)` 143 / 247 (same code). On this body: the
+// second plane's normal and dot taken straight from the direction (no normal copy) 342 (1456 B, first +0x2). The
+// first 16 forced decisions of a forced-ranking search on this body found nothing under 172. Still BLOCKED-BY
+// 0x48e70. Body unchanged.
+// M3 lane 2 r188 (H2M_FAST with 0x48e70, 0x1cf50 and 0x1ddd0, all MATCH; control 172; still BLOCKED-BY 0x48e70, whose
+// file is on this round's avoid list). Aimed at the scratch cursor (the tag word is its first integer temporary, EAX,
+// and leaves it on ECX; the flags word is its next one and takes EDX): the tag word assigned to a declared local inside
+// its test 172; the flags word assigned to a declared local inside the bit test 172; both 172 (same code each: the
+// unread locals fold away); the bit test as `((flags >> 10) & 1) == 0` 299 (1482 B); the distance read after the
+// offset test 330 (1485 B, the entry convention moves). Body unchanged.
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {

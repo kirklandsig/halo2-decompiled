@@ -12,6 +12,10 @@
 #include "unknown_2ae170.h"
 #include "unknown_21e230.h"
 
+// retail .rdata 0x44f70c, 0x44f710
+extern s_decibels const g_44f70c = 0.0f;
+extern s_decibels const g_44f710 = -64.0f;
+
 /* the sound globals (unknown_01e930.h), viewed for their DirectSound object */
 struct s_sound_globals_view
 {

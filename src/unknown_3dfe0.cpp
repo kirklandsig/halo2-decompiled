@@ -333,6 +333,184 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // force arm 232 (816 B); the clamp and the update-time difference both after the force arm 242; update declared ahead
 // of force 218 (the update-first code); the hidden return tested ahead of force on `initialized && valid` with update
 // started from force 224 (813 B); that with update first and `if (force) update = true;` 120 (first +0x8).
+// M3 lane 6 r252 (fast screen with 0xd1850 and 0x3d2c0, both MATCH; control 21). Allocator reading: the object's
+// whole-function candidate ranks -7 (50 from its five referencing blocks, -57 over the 26 blocks of the sample chain it
+// only lives through), so it is never coloured in the first pass; its split piece from the hidden test onward takes EBX
+// and the head piece stays in EAX. Forms: the object as `byte const *` 21; the hidden test as `(... & 1) != 0` 21; the
+// object through the existing object_get accessor 21 (same code each); its position named once for the three
+// position uses (`point3f *position`), after the hidden return 230, beside the object lookup 245 (814 B). All restored.
+// M3 lane 13 r167 (fast screen with 0xd1850 and 0x3d2c0, both MATCH; control 21). Allocator reading of update-first (216):
+// the update time ranks 20 (48 from its first block, which references twelve candidates there, less 2 for each block of
+// the sample chain it only lives through, plus 8 at its NONE test) against 17 for the tail value that takes EBX; it needs
+// 16 or less to leave ESI to the sample time as retail. Forms on main: the five priority thresholds written constant
+// first (`400.0f < priority`) 21; force as `cache->initialized ? !cache->valid : true` 225; the body after the valid
+// test nested under `if (cache->valid)` with no early return 21; the whole body nested under `if (elapsed)` (one exit)
+// 21; the stationary compare written constant first 21 (all but the force form the same code); re-measured the not-force arm
+// first in braces 25. All restored.
+// M3 lane 11 r178 (fast screen with 0xd1850 and 0x3d2c0, both MATCH; control 21). Allocator reading of main: the
+// object's first-pass candidate earns 22 at its lookup block and loses 2 for each block of the sample chain it lives
+// through, ending at -1, so it is never coloured whole. A forced-ranking search on `bool update = false;` right after
+// the zero-elapsed return (216, 30 builds): best 208, nothing near a match. Forms: that update-first order with the
+// object looked up ahead of update elapsed 187, with update elapsed moved after force as well 232; the kept order with
+// update elapsed computed after force, right above `update`, 171; both elapsed subtractions on `(long)` operands 21; the
+// cache and object pointers `*const` 21 (same code each). Body unchanged.
+// M3 lane 12 r201 (fast screen with 0xd1850; control 21). Allocator reading: on main the object ranks -7 (its lookup block
+// references 11 candidates); with `bool update = false;` in that block (update first) it references 12, the object ranks +2
+// and takes EBX from its lookup as retail, but the update time then ranks 20 against 17 for the tail value and takes ESI;
+// retail's update is no allocation candidate at all (round 137's diagnostic), which no natural spelling gives. Forms: the
+// not-force arm first in braces re-measured 25 (a forced-ranking search over 40 decisions on it: best 25); `bool update =
+// false;` as the first statement re-measured 228; on update first, a forced-ranking search over 24 decisions on the two
+// timestamps and the tail value: best 208 (the update time at 16 alone gives 208); `if (force) update = true;` then a
+// separate `if (!force && hidden) return;` 21 (same code); the object read through a named pointer to its header entry 21
+// (same code). Body unchanged.
+// M3 lane 13 r171 (fast screen with 0xd1850 and 0x3d2c0, both MATCH; control 21): `update |= force;` with the hidden
+// return on `!force` 231; the update-time test written `update_elapsed > 1 || update_time == NONE` 25 (the two compares
+// swap, nothing else moves); update computed once at that test from force and both conditions 220 (829 B); the hidden
+// return nested under `if (initialized && valid)` with `update = true` in the else 150 (836 B); the update-time test as
+// two separate ifs 199 (833 B). Body unchanged.
+// M3 lane 13 r173 (fast screen with 0xd1850 and 0x3d2c0, both MATCH; control 21). The object read as a by-value record
+// (the form that gave 0xbd090's and 0x12e290's register copies) does not apply here, the object is a plain spilled
+// pointer: the lookup through an inline accessor returning the header's object field as a one-pointer record into the
+// plain pointer local 21 (same code); a record local read at each use 21 (same code); a second pointer from the record
+// read for the three position uses 147; the record lookup with `bool update = false;` ahead of it, into a record local
+// or the plain local 216 / 216; a record local for the position uses beside the plain pointer 147. A forced-ranking
+// search (52 forced compiles over the object, force, update and update-elapsed candidates' ranks, register picks and
+// reload placements): none below 21 (the object ranks -7 in its pass; raised, it changes the frame).
+// M3 lane 2 r168 (fast screen with 0xd1850 and 0x3d2c0, both MATCH; control 21). Allocator reading of update-first (218):
+// the update time ranks 20 and is coloured ahead of the tail's current-record pointer (17), taking ESI; on main it ranks
+// 15, comes after that pointer, sees ESI scored 2000 and takes EDI as retail (the sample time ranks 8 in both). Forms:
+// the tail test with `!update` first 27, with the g_467464 test first 24; update-first with `!update` first in
+// the tail 218; update first, then force, then the object lookup 163 (831 B); the tail's arms exchanged (the copy under
+// `!initialized || !g_467464 || update`) 21.
+// M3 lane 15 r163 (fast screen with 0xd1850 and 0x3d2c0, both MATCH; control 21; `bool update = false;` right after the
+// zero-elapsed return re-measured 216, just ahead of force 218). Ledger of the update-first forms, block by block: the
+// update time is 20 = 48 in its first block (definition and use, cost 4, twelve candidates there: the masked index, the
+// object, the header array, the current time, update elapsed, the update time, the cache, the object index, update, and
+// the constants 0xffff, 0 and 1, the 1 being placed there for the force arms below) + 4 at its NONE test - 32 over fifteen
+// blocks it lives through; the tail's current-record pointer is 17 = 10 + 12 + 8 + 10 over its four referencing blocks
+// - 23 (the parent block alone -14). At 17 or below the update time would colour after that pointer and take EDI as
+// retail. Forms on update after the return: update as a one-element array 216 (scalar-replaced, the same code); the
+// tail's current and target pointers declared ahead of the blend test with the copy as `*current = *target` and the
+// 0xd4080 call given `current` 217, without the call change 217; only the current pointer declared there, copy and
+// call through it 209, the copy only 209 (the timestamps still swap ESI/EDI in each); the two pointers declared ahead
+// of the blend test on main's order 94. Diagnostic (a volatile local, restored at once): update volatile after the
+// return re-measured 208. Body unchanged.
+// M3 lane 14 r175 (fast screen with 0xd1850 and 0x3d2c0, both MATCH; control 21). Diagnostic (a reused variable, not
+// keepable): one variable carrying the current time and then reduced in place to the update elapsed (`update_elapsed =
+// g_4ba034; elapsed = update_elapsed - sample time; ...; update_elapsed -= update time`), with `bool update = false;`
+// right after the zero-elapsed return, 208, aligned 1: every instruction is retail's except the force arm's `mov ebx,
+// [esp + 0x14]` reload (the same state as round 137's volatile diagnostic). So retail's entry block references eleven
+// candidates with the false store in it, and update can be an ordinary candidate there: any one candidate fewer in
+// that block gives the two timestamps their ESI/EDI. The same with update ahead of force 210; on the kept order 28. A
+// forced-ranking search on that 208 form (27 reload decisions and 14 others): none adds the reload. Forms,
+// each the same code as its base: a second pointer copied from the object in both arms of the force test for the three
+// position uses 21, with update after the return 216; that pointer initialised from the object and assigned again in
+// the force arm only 21; force declared bare and set by an if/else with update's initialiser ahead of it 218; the rest
+// of the body in a bare block that declares update 216; the update time read into the elapsed variable and subtracted
+// in place 216; both times as named dwords 216; the force block as a file-local inline taking update by reference, by
+// pointer, or the object by const reference as well: on the kept order 21, after the return 216, on the diagnostic 208.
+// A skip/track/refresh selection 221, from an eligibility query 221, carried to the update-time test 203.
+// Sampling and replacement decisions together 39; both filled at the visibility test 234, with the timestamp
+// decision included 301. Both ages measured at one tick 238, with the three-way eligibility query 230.
+// The shared squared point-distance call 21. Timestamping and publishing through a position-taking sample
+// operation 295. Returning cache validity from the stationary or sampled path 362. A visibility lookup
+// returning the eligible object 251, with shared squared distance 251. An optional previous position 192,
+// with a separate sample commit 289. Position-based interpolation 549, with validity-returning sampling 643.
+// Full replacement carried as the copy destination 214 or its source 190; optional interpolation destination
+// 178 or target 235. Priority selected by age bracket 285, age/priority admission pairs 133. Wrapping update
+// age window 200; replacement initialized from freshness 244, freshness kept until the blend decision 257.
+// M3 lane 8 r260 (fast screen with 0xd1850 and 0x3d2c0, both MATCH; control 21): both elapsed times through a file-local
+// inline `time_since(stamp)` returning the global time minus the stamp 21 (same code), with `bool update = false;` ahead
+// of force 218; the priority ladder as a file-local inline returning the interval (3, 6, 9, 15, 45, 60) compared once
+// with the elapsed time 303 (758 B: the shared `setg` tail becomes a compare per arm); force from a file-local inline
+// reset test on the cache 21 (same code), with update ahead of it 218. Body unchanged.
+// Separate parented and parentless lighting publication 76, with early update initialization 214.
+// Independent parent and tag flag contributions in the parent arm 77/227 on those two entries.
+// Retaining the parent tag to publication 186, evaluating both flag contributions 81. Unparented
+// publication first 74. Current query carried to both calls 221, with early update 222. The
+// direct parent publications retain the object/force spill difference or swap the timestamps.
+// The object pointer and force flag still exchange homes, and the object reload precedes the force
+// branch. Retail reloads only on the forced path. Pending query target 176, pending cache 21,
+// pending position destination 91, accepted object position 167, accepted cache 21, early refresh
+// with pending cache 216, early refresh with accepted cache 216, update age from sample age 235,
+// same interval with early refresh 67, sample age from update age 229, update-clock origin with
+// early refresh 183, update age from sample endpoint 67, retained start and endpoint 67, same-tick
+// test after both ages 229, raw timestamp comparison before endpoint recovery 241.
+// M3 lane 8 r262 (fast with 0x3d2c0 and 0xd1850, both MATCH; control 21). Frame reading: the frame is under 0x80, so
+// slots keep their creation order, and same-size homes are packed by reference count: here the object's home has 4
+// (first at the lookup) and the force flag's 3, so the object's slot is created first and sits lowest, where retail has
+// the force flag; on update-first the object's home has 2 and the order is retail's. Both builds' final code touches the
+// object's home three times and the flag's twice, so the counts differ through where the object's reload is placed
+// (ours ahead of the force branch, retail's in the force arm). On update-first the update time ranks 20 against the
+// sample time's 8 (its block holds twelve candidates), so it takes ESI; on main it carries an ESI penalty and falls to
+// EDI as in retail. A forced-ranking search over 97 single decisions moves nothing. Forms: update first with the force
+// flag from a named readiness bool 211; the force flag testing valid before initialized 229 (829 B), with update first
+// 187; the force arm braced with the hidden test through a char read 21 (same code); update first and initialised from
+// the update-time test, the force arm setting it 267 (799 B). Body unchanged.
+// M3 lane 5 r274 (H2M_FAST; control 21): re-measured `bool update = false;` ahead of force 218; on it a forced-ranking
+// search's best single decision is the update timestamp taking EDI (210); its other gaps are the object's home store
+// ahead of the false store and retail's EBX reload of the object in the force arm. Forms: on that order the update
+// elapsed computed after force 232, written at its only test 263 (802 B); `if (!force && flag) return;` then
+// `bool update = force;` after the clamp 246 (804 B); the object pointer to const 21; the object's header entry
+// through a pointer local 21 (the last two the same code). Body unchanged.
+// Rebinding the child object pointer, handle, both, or a local handle to the parent
+// scored 21 with the original update timing and 216 with update initialized after the
+// elapsed guard. Rebinding the header, alone or with the object, also scored 21/216.
+// Reusing the native header ordinal scored 231/236. A nullable parent header or object
+// cell scored 169/195 each. The child spill and the taken arm's reload still differ.
+// On force, an absent update stamp with the original age scored 232, with its age measured
+// later 259, testing only a present stamp 262, and selecting the stamp on admission 258.
+// Optional prior-cache forms scored 241/219/253. A two-tick stale interval scored 234/246/263,
+// an expired clock origin 259/248, and measuring only a present stamp 243. Retaining a recent
+// stamp or eligible cache scored 257/247. An explicit early update flag with the absent stamp
+// or optional cache scored 218/237. Resolving absence at admission scored 242/198, resolving
+// staleness there 233/200, and initializing replacement from absence or staleness 225/215.
+// The child and force homes still differ, as does the reload on the forced branch.
+// Resolving the fastest or slowest sample age before the priority tests scored 202/241,
+// both age limits together 246/230 with late/early update initialization. Counting intervening
+// ticks scored 236. Selecting the first due tick scored 228/227, testing it within each tier
+// 79, or using the signed half-cycle window 259/239. On clock rollback, rebasing the sample
+// origin gave 244/247 with an elapsed or due-tick test; advancing the sample clock gave
+// 232/239. The early update can give the child EBX but exchanges the two clock registers.
+// M3 lane 16 r222 (fast screen with 0xd1850 and 0x3d2c0, both MATCH; control 21). The blend tail's two pointer locals written
+// out as `&cache->current` / `&cache->target` at each use 176, with `bool update = false;` after the zero return or ahead
+// of the reinitialise flag (`!initialized || !valid`) 244 each (809 B); only the target written out 165, with update after the zero return 215. Body unchanged.
+// The child still spills through EAX and its stack home trades with the force byte.
+// Splitting the tiers at priority 100, 50 or 200 scored 30/207, 34/207, 26/207 with
+// leaf decisions or one interval comparison. At 100, early replacement gave 216/232.
+// Splitting first on an age of six, nine or fifteen ticks scored 236/236/236, with
+// early replacement at nine ticks 218. Readiness as three states or independent initialization and
+// position bits scored 255/247 or 244/242 with late/early replacement. Using
+// one prior position or cache for refresh admission and movement gave 260/248 or 239/244.
+// Testing the slowest pair by its shorter or longer age first gave 239/220 or 238/220
+// with late/early replacement. Testing the three slowest at their minimum ages gave 233/230.
+// Carrying the child, its position, the current record or the target record from visibility
+// admission to interpolation scored 234/236/166/184. Retaining each at entry and clearing it
+// on replacement scored 235/235/178/235. Admitting each after the clock tests scored
+// 222/182/202/175. The child then loaded in EBX with the clocks in ESI/EDI, but the frame
+// shrank to 0x10 and the force byte moved to +0x24. Keeping the original force arm scored
+// 235/213 for the child/position selected after replacement and 213/214 when admitted by
+// the early replacement decision and update stamp together.
+// M3 lane 8 r271 (fast screen with 0xd1850 and 0x3d2c0, both MATCH; control 21): declaration places, to test whether the
+// slot or candidate creation order moves the object and reinitialise-flag homes: `bool sample = true;` at the function
+// top 255 (852 B); `stationary` declared at the top and cleared at the sample block's top 21; `special` and `type`
+// declared bare at the top 21; both elapsed times declared together ahead of the first subtraction 21; the reinitialise
+// flag declared bare at the top 21
+// (the 21s the same code). Body unchanged.
+// Rebuilding the child handle from its slot and caller generation scored 233/233 with
+// late/early replacement. Taking the ordinal from the resolved header before visibility
+// scored 276/275, after the cadence tests 282/280, or only for a moving sample 293/285.
+// Carrying the reconstructed sample handle into motion testing scored 294/317, recovering
+// it from the 12-byte header displacement 256/261. The separate slot and generation
+// give the initial child load EBX but enlarge the frame to 0x1c.
+// M3 lane 4 r301 (H2M_FAST with 0xd1850 and 0x3db00, both MATCH; control 21). Allocator reading of main: `update` stays
+// a candidate that is never coloured, but EBX is its only free register, so the candidates coloured before it score
+// EBX +800; the object's whole candidate is never coloured and only its piece from the force test onward takes EBX.
+// Forms: `if (force) update = true;` then `if (!update && hidden) return;` 21 (same code); force computed ahead of the
+// object lookup, `if (!force && hidden) return;` right after the lookup, then update, the clamp and `if (force) update
+// = true;` 78; `bool update = false;` right after the zero-elapsed return, then the object lookup, update elapsed and
+// force 187; the clamp written `elapsed <= 0` 22 (jg for jge only); that clamp on the update-first order 219. Body
+// unchanged.
 // @retail 0x3dfe0
 void function_3dfe0(long cache_index, long object_index, real priority)
 {

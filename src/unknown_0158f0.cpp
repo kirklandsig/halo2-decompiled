@@ -268,6 +268,167 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // loop around the call (GB r16's dead loop) lifts it over; retail's call sits in the entry block of a function with one
 // caller, so retail's threshold or the library body's cost differed from this build's (a link-wide setting, not this
 // source).
+// M3 lane 14 r163 (H2M_FAST with 0x1d3f0; control 99): the title's allocation override (0x12280) declared without its
+// __forceinline 99; the allocation and free overrides (0x12280, 0x122c0) both plain 99; the free override's 0x82 arm
+// without its volatile read (diagnostic) 99; both together 99 (the overrides still match; the library body's inline
+// cost does not move with them); a __forceinline redeclaration of the SDK call here (diagnostic) 99 (ignored); the NULL
+// arm as an early return 103 (26 B). Lead: the SDK library member holding the palette call is the only one of that
+// library this build pulls from the library itself (the held members are linked first, in retail's order); its place
+// in the link may be what retail's inliner saw.
+// GB26 (12 real + 1 flag diag fast trials with 0x1d3f0 and file peers; control 99 at 30 B, 0x1d3f0 76): `extern const`
+// `g_43e8d8` with retail values {3,2,1,0,32,64} 99 (0x1d3f0 76), + no `noinline` 99 (0x1d3f0 75); `result = palette;
+// created = true; if (!palette)` 99; `bool created` branch `*out` 93 (36 B, 0x1d3f0 91); `*out = NULL` before call 99
+// (+ no `noinline` 99, 0x1d3f0 110); `if (D3DPalette *palette = ...)` 99; ternary `*out` 99 (0x1d3f0 91); no `noinline`
+// + direct return 99 (0x1d3f0 69); `dest = out` alias 99; `*(g_43e8d8 + index)` 99; 4-case `switch` on size 40 (95 B,
+// jump table still calling `CreatePalette2` out of line, 0x1d3f0 76); diag `/O1` 94 (35 B, 0x1d3f0 91). Body unchanged.
+// GA32 (12 real + 1 diag fast trials with 0x1d3f0 and file peers; control 99 at 30 B, 0x1d3f0 76): `__stdcall` 99,
+// `__cdecl` 99, `__stdcall` without `noinline` 99 (0x1d3f0 75), `dword index` 99, `short index` 96 (33 B, wrong `movsx`),
+// `D3DResource **out` 99, moved before `0x158f0` 99, moved after `0x15cd0` 99, `inline` 99 (0x1d3f0 75), 4-entry
+// `D3DPALETTESIZE` table (non-const and `const`) 99, `static inline` wrapper 99, diag `#pragma optimize("gty", on)` +
+// `auto_inline(on)` 99. `CreatePalette2` stays out of line in every straight-line form; body unchanged.
+// M3 lane 3 r320 (h2m fast, 0x1d3f0 in brackets; control 99 (76)): the SDK's force-inline member that returns a
+// status code, with the status tested so it can fold: the success test returned directly, `out` passed, 86 at 43 B
+// (96); a compare with the OK code 99 (96); the failure test into a local palette with both arms storing `*out` 87 at
+// 42 B (77); the status named, then the success test 86 (96); an early `return false` on the failure test 91 at 38 B
+// (96). The nested call stays out of line in each.
+// M3 lane 8 r249 (fast screen, 0x1d3f0 in brackets; control 99 (77)): `__fastcall` 99 (77); the NULL test as `if
+// (palette)` with the success arm first 99 (77); the size read into a local of the SDK's palette-size type 99 (77);
+// the result and flag declared ahead of the call 99 (77); `result = palette; created = palette != NULL;` 103 at 26 B
+// (96). Reading: retail's inlined body calls the default allocator directly at each site, so the title's
+// allocation override (0x12280, its switch folded on the constant attributes) was expanded inside the SDK body
+// before that body was expanded here; the SDK call stays out of line in every straight-line form.
+// M3 lane GA r37 (11 valid untried fast trials + 2 diag with `0x1d3f0` and file peers; control 99 at 30/95 B, `0x1d3f0`
+// 77; body unchanged): 4-case `switch (index)` passing constant `D3DPALETTE_*` literals 53 (76 B, jump table still
+// calling `CreatePalette2` out of line), named `bool created = (*out = ...) != NULL` 103 (26 B, `0x1d3f0` 96),
+// `((D3DDevice *)g_407488)->CreatePalette` 87 (42 B), 6-entry initialized `D3DPALETTESIZE` table 99, shared template
+// tail helper across `0x158f0`–`0x15b10` 103 (breaks `0x158f0`/`9b0`/`a60`), success early return 99, ternary assign
+// return 99 (`0x1d3f0` 96), template create wrapper 99, `D3DDevice_CreatePalette != S_OK` with 2-arm tail 99, const fn
+// ptr 98, `index >= 0 && index < 6` bounds guard 90 (39 B); diag `/Ob1` 99, scoped `#pragma optimize("t", on)` +
+// `auto_inline(on)` + `inline_depth(255)` 99. `D3DDevice_CreatePalette2` (`d3d8ltcg`) stays out of line in
+// every non-loop form.
+// GB r37 (12 untried fast trials with 0x1d3f0 and file peers; control 99 at 30/95 B, 0x1d3f0 77, body unchanged):
+// __fastcall without noinline 99 (0x1d3f0 75), void **out / D3DPalette *&out / struct-wrapped g_43e8d8 / 2D
+// g_43e8d8[1][6] / inline size getter / long const index / pre-initialized result+created with 2-arm assign all 99
+// (77); D3DDevice::CreatePalette with FAILED/SUCCEEDED + 2-arm tail 87 at 42 B (77, spurious HRESULT padding, not
+// kept); if (out) guard 96 (33 B); index >= 0 ternary guard 95 (34 B). CreatePalette2 stays out of line in every form.
+// M3 lane 7 r242 (reduced-image screen with 0x1d3f0; control 99 (77)): the SDK's status-returning entry tested for
+// failure and both arms setting the result and flag 87 at 42 B (77); the failure test with an early `*out = NULL;
+// return false;` 87 (77); the success test with the result and flag preset and one arm 78 at 50 B (72: the gain is the
+// status code's `setne; dec; test 0x8007000e` padding, not retail's code); the device-pointer C entry with the failure
+// test 87 (77); the size named as the SDK's palette-size type after the result and flag declarations 99 (77). Reading:
+// the out-of-line library copy here already holds the allocation override folded to the default allocator (as retail's
+// inlined body), and the matched 0x158f0/0x159b0/0x15a60 get the texture call inlined from a library member the build
+// links as an object, while the palette member is the one pulled from the library; the call is kept out of line by the
+// link-wide inlining limit, not by this source (blocked by the build's library member handling).
+// M3 lane 5 r260 (fast, 0x1d3f0 in brackets; control 99 (77)). Diagnostic links: the SDK's palette member linked as an
+// object with the other held members, last or after four different members, 99 (77) each, so its link place is not
+// the cause; the whole-program inlining threshold raised from the build's value: one to ten steps 99 (77), eleven
+// steps and more (up to 69) inline the SDK call with retail's body at 95 B (3 left, the library-call targets) and
+// 0x1d3f0 at 65. The call's inline cost sits just above this build's threshold: BLOCKED by the link-wide threshold
+// (a build setting; DECOMPILING.md calls its value a sharp optimum for the matched code). Forms: the free override's
+// __forceinline declaration dropped 99 (77; both overrides still match); the alloc override's default arm after the
+// switch 99 (77); both arms written flag first with the success test first 99 (77); the free override's 0x82 arm
+// breaking to the shared default call 99 (0x122c0 10); the alloc override as an if chain 99 (0x12280 30).
+// M3 lane 12 r205 (fast screen with 0x1d3f0, 0x12280, 0x122c0, 0x158f0, 0x159b0, 0x15a60; control 99 (0x1d3f0 77)). Idea:
+// the SDK body's inline cost counts the two overrides expanded in it, and they read the allocator id through the
+// address of their attributes argument, which cannot fold on the constant attributes until late. Forms (every one 99
+// at 30 B, 0x1d3f0 77, the three texture functions kept): the alloc override's id as `(attributes >> 16) & 0xff` (the
+// override still matches); both overrides that way (both still match); both as `(byte)(attributes >> 16)` (0x12280
+// 22, 0x122c0 21); both through a by-value copy of the attribute record (both still match); the shift form with the
+// free override's 0x82 arm read plainly (both still match); the shift form without the two forced-inline declarations
+// (the three texture functions 1 each); the alloc override as an if chain on the shifted id (0x12280 12). So the id's
+// spelling does not move the call's inline cost either: still BLOCKED by the link-wide threshold. Side result, kept:
+// the free override (0x122c0) matches with its 0x82 arm written plainly (no volatile read, no renamed argument).
+// M3 lane 12 r206 (one-file link-time builds of this file with the overrides' file and the SDK library, searching for
+// the smallest inlining threshold that expands the SDK call here: with the build's ballast linked in it is 92, the
+// full image's figure against the build's 81; without the ballast 72, with a 2,000-function ballast 85, with 18,000
+// again 92, so the cost grows with the program up to a plateau). Small-link figures, control 72: both overrides kept
+// out of line (diagnostic; fast screen 99, the three texture functions 3 each) 75; both overrides cut down to their
+// default call (diagnostic) 72; the alloc or the free override's id as a shift 72 each; no `__forceinline` declarations
+// 73: the overrides' text is no part of the cost. Call-site forms: the result stored straight through `out` 72; the
+// call inside the NULL test 72; the size read into a local 72; the SDK's status-returning member 72; a retry `while`
+// with the call in its condition 72; a constant size (diagnostic) 69; the call in a loop body 47 (GB r16's dead loop)
+// and 50 (a one-pass `for`): steering, not kept. Every straight-line form costs the same and only a loop body lowers
+// it: still BLOCKED by the link-wide threshold.
+// M3 lane 3 r329 (H2M_FAST, 0x1d3f0 in brackets; control 99 (77)): the device-member palette creation with its status
+// ignored and `return *out != NULL;` 99 (96); the C-form creation so 99 (96); the success-test macro around the member
+// creation 86 at 43 B (96; the status code's padding); `*out = palette; return *out != NULL;` 99 (96); a named
+// `created` bool with `*out = created ? palette : NULL;` 93 at 36 B (96). The SDK call stays out of line in each.
+// M3 lane 12 r208 (one-file link-time builds as in r206, searching for the smallest inlining threshold that expands
+// the SDK call here; small-link control 72, the figure that reads 92 in the full image against the build's 81). Does
+// the caller's own call site matter? This function called from a loop in its caller 72, from a nested loop 72: no
+// frequency carries across the call. The three texture siblings' SDK call measures 48 at 0x158f0 and 48 at 0x159b0,
+// 24 below the palette call, which is why they expand at the build's threshold and this one does not (their SDK
+// body is a thin forward to a worker; the palette body holds two allocations, a free and the header fill). Call
+// forms: the two-argument creation entry with the status ignored 72; this function static 72; the size through a
+// range-tested conditional expression 72. Still BLOCKED by the link-wide threshold: no call-site form outside a loop
+// body moves the cost.
+// M3 lane GA r46 (12 untried fast trials with 0x1d3f0, 0x158f0, 0x159b0, 0x15a60, 0x12280 and 0x122c0, all 5 peers
+// MATCH throughout; control 99 at 30/95 B, 0x1d3f0 77; body unchanged): `goto done` 99 (77); `goto fail/done` 99
+// (77); `bool created = palette != NULL;` with `if (created)` branch for `result` 93 at 36 B (96); `*out = NULL`
+// ahead of call + `created` bool 97 at 32 B (77); `D3DDevice_CreatePalette` into local `&palette` with a zero-result success test
+// early return 99 (77) and 2-arm tail 99 (77); `IDirect3DDevice8_CreatePalette(D3D__pDevice, ..., &palette)` 2-arm
+// tail 99 (77); byte-pointer table arithmetic 99 (77); local table pointer 99 (77); non-const initialized
+// `g_43e8d8 = {3,2,1,0,32,64}` 99 (77); struct-returning inline helper 65 at 64 B (96, struct-copy padding, NOT kept);
+// 4-case `switch` on size with `__assume(0)` 37 at 95 B (96, jump-table padding, NOT kept). `D3DDevice_CreatePalette2`
+// stays an out-of-line call in every form; still BLOCKED by the link-wide threshold.
+// M3 lane GB r46 (10 untried fast trials + 1 flag diag with 0x1d3f0, 0x158f0, 0x159b0, 0x15a60, 0x12280 and 0x122c0,
+// all 5 peers MATCH throughout; control 99 at 30/95 B, 0x1d3f0 77; body unchanged): `*out = palette` before null early
+// return 103 (26 B, 0x1d3f0 96); `size != NONE` guard 94 (35 B, 77); unsigned `< 4` bounds guard 94 (35 B, 77);
+// 4-arm constant-size if-chain 73 (56 B, 77, still calls `CreatePalette2` out of line); `D3DDevice_CreatePalette` into
+// `&palette` with `SUCCEEDED(hr)` 2-arm tail 87 (42 B, 77); `D3DDevice_CreatePalette(..., out)` compared with the success code, early return
+// 99 (30 B, 77); 4-entry `long g_43e8d8[4]` 99 (77); `result = palette; created = palette != NULL; if (!created)` 101
+// (28 B, 77); `result = NULL; created = false;` ahead of call + single `if (palette != NULL)` arm 90 (38 B, 72,
+// non-retail branch padding, NOT kept); `IDirect3DPalette8 **` with success-first flag-first 2-arm tail 99 (77); diag
+// `/O2 /G7 /Gr` 99 (77). Still BLOCKED by the link-wide threshold.
+// M3 lane 15 r170 (fast, 0x1d3f0 in brackets; control 99 (77)): `out` spelled as an array parameter 99 (77); the store
+// and the return as conditional expressions 103 at 26 B (96); a plain store and `return !!palette;` 99 (96); the flag
+// set in each arm of the NULL test with one plain store 101 at 28 B (96); the result and flag declared ahead of a named
+// size 99 (77). The library call stays out of line in each: still BLOCKED by the link-wide threshold.
+// M3 lane 12 r215 (fast screen with 0x1d3f0, 0x158f0, 0x159b0, 0x15a60, 0x12280 and 0x122c0; control 99 (77)). The
+// library copy this build keeps out of line has retail's inlined instructions (the same two allocations, free and
+// header words), so the library's version is not the cause. Forms: the call's result as a const pointer local 99 (77);
+// one result pointer and `return result != NULL;` 99 (96); the size read through a pointer to its table element 99
+// (77); the flag as a byte returned as `created != 0` 79 at 50 B (96: compare padding, not retail's code); `out` as a
+// const pointer parameter 99 (77); the table index as unsigned 99 (77). Still BLOCKED by the link-wide threshold.
+// M3 lane 16 r218 (fast screen with 0x1d3f0, 0x158f0, 0x159b0, 0x15a60; control 99 (77)): a named flag from the compare,
+// then one plain store, 103 at 26 B (96); both arms returning, each with its own store, the size in a functional cast,
+// 99 (77); a const size local, result and flag preset, the pointer declared in the if condition 90 at 38 B (72); the
+// arms flag first with the test against 0, 99 (77); the flag preset false and set under the test, the call result as
+// the stored pointer, 98 at 31 B (77). The SDK call stays out of line in each: still BLOCKED by the link-wide threshold.
+// M3 lane GA r57 (12 untried fast trials + 1 diag with 0x1d3f0, 0x158f0, 0x159b0, 0x15a60, 0x12280 and 0x122c0, all 5
+// peers MATCH throughout; control 99 at 30/95 B, 0x1d3f0 77; body unchanged): `created` declared ahead of `result` 99
+// (77); all three locals declared uninitialized at top 99 (77); `out[0] = result` 99 (77); unary `if (!palette)` 2-arm
+// tail 99 (77); `*out = NULL` after call with success early return 99 (77); single `result` local with 2-arm `if/else`
+// 99 (77); `static long g_43e8d8[6]` 99 (77); asymmetric arm order (fail arm flag-first, success arm result-first) 99
+// (77); `D3DDevice::CreatePalette(..., &palette) == S_OK` 2-arm tail 99 (77); `IDirect3DDevice8_CreatePalette(..., out)
+// == S_OK` direct return 99 (96); `static_cast<D3DPALETTESIZE>` + typedef pointer param 99 (77); `int created` returned
+// as `created != 0` 76 at 53 B (96: spurious `test ecx, ecx; setne al; ret 4` compare padding, `CreatePalette2` still a
+// call, NOT kept); diag `#pragma inline_recursion(on)` 99 (77). Still BLOCKED by the link-wide threshold.
+// M3 lane 12 r220 (fast screen with 0x1d3f0, 0x158f0, 0x159b0, 0x15a60; control 99 (77)): a value-range assumption on
+// the index (`(dword)index < 4`) ahead of the table read 99 (77); `index >= 0` assumed 99 (77); the call and both arms
+// in a block of their own, result and flag declared outside it, 99 (77); `out` bound to a reference to the caller's slot
+// and stored through it 99 (77); the palette pointer declared first and assigned by the call on its own line 99 (77).
+// The SDK call stays out of line in each: still BLOCKED by the link-wide threshold. (The three texture siblings read 3
+// each on the reduced image in both fast tools while they match in the full build.)
+// M3 lane GB r57 (13 untried fast trials with 0x1d3f0, 0x158f0, 0x159b0, 0x15a60, 0x12280 and 0x122c0, all 5 peers
+// MATCH throughout; control 99 at 30/95 B, 0x1d3f0 77; body unchanged): uninitialized 6-entry `D3DPALETTESIZE
+// g_43e8d8[6]` 99 (77); `dword g_43e8d8[6]` 99 (77); `(D3DPALETTESIZE)(g_43e8d8[index] & 3)` 96 (33 B, 77);
+// `bool created = palette != NULL; result = created ? palette : NULL;` 93 (36 B, 96); pre-init `result = NULL` with
+// `if (palette != NULL) result = palette;` and `return result != NULL;` 93 (36 B, 96); success-first `if/else` with
+// both arms storing and returning 99 (77); pre-init `result = NULL` + `bool created = palette != NULL; if (created)
+// result = palette;` 98 (31 B, 77); `result = palette; bool created = result != NULL; if (!created) result = NULL;`
+// 101 (28 B, 77); non-inline static 1-statement pointer leaf and non-inline static bool leaf (testing bottom-up LTCG
+// inlining without the table read) 99/99 (77/77); reversed subscript `index[g_43e8d8]` with fail-first / success
+// flag-first asymmetric tail 99 (77); `D3DDevice_CreatePalette(..., out)` with `*out == NULL` 2-arm tail 97 (32 B,
+// 77); `if (g_43e8d8[index] >= 0)` guard around `CreatePalette2` 87 (42 B, 72: non-retail branch padding, call still
+// out of line, NOT kept). Still BLOCKED by the link-wide threshold.
+// M3 lane 11 r202 (fast screen with 0x1d3f0, 0x158f0, 0x159b0 and 0x15a60; control 99 (0x1d3f0 77); the three texture
+// siblings read 3 each on the reduced image, as before): the store and the return each a conditional on the palette
+// 103 at 26 B (96); the result and flag preset with one `if (NULL != palette)` arm 90 at 38 B (72); the size named as
+// the SDK's palette-size type with `if (!palette)` 99 (77); `unsigned long index` 99 (0x1d3f0 69 at 181 B: only the
+// caller moves); the store through `out[0]` with `return created != false;` 79 at 50 B (96: the flag's compare padding,
+// not retail's code). The SDK call stays out of line in each: still BLOCKED by the link-wide threshold.
 // @retail 0x15b10
 bool function_015b10(
 	long index,
@@ -290,41 +451,13 @@ bool function_015b10(
 	return created;
 }
 
-// score 56 (was 56): retail keeps the palette count in a register through both loops and stores it to g_5093ac
-// once after the outer loop (the zero-trip path skips that store), compares the group count in memory against the
-// zero register, and keeps the palette definition in EAX (spilled, reloaded after the data store) with 0x30001 in EBP.
-// Lead: the count written as g_5093ac itself (no local, `g_5093ac++` in the inner arm, no copy after the loop) gives
-// all of that structure, 56 at 280 B with only register choice left (ours: EBP definition, EBX zero then 0x30001, ESI
-// count, EDI NONE then index; retail: EAX definition, EBP 0x30001, EDI zero and count, EBX NONE then index, ESI the
-// 0x400 step). On it the allocator ranks the palette pointer (288), the group (152) and the 0x400 step (96) above the
-// tag index (48); a forced-ranking search gives a byte match with the tag index ranked first (the definition then
-// claims EAX before the loop values pick) and with no other single decision. Forms on the global count: the definition
-// read through the tag table at each use 86 (283 B, reloaded every outer pass); the group pointer local dropped 97
-// (259 B); the palette pointer local dropped 65; the two global stores ahead of the tag read 56 (same code). With the
-// local count: the definition read at each use 79 (299 B).
-// M3 lane 8 r243 (H2M_FAST with 0x15b10, 0x15c90 and 0x15cd0; control 56): an early return on the NONE tag 56 (same
-// code); the global-count form with the palette as `g_484dd0 + g_5093ac` 56, with the step as `i << 10` 56, with a
-// walking palette-data local stepped by 0x400 61; the group as `groups + group_index` 56; the local count declared at
-// the global's zero store 56 (the global form's code); the definition declared at its load 56. Allocator reading
-// (global form): the inner loop body (weight 4, eight candidates referenced) gives the palette pointer 256 of its 288;
-// the tag index's two blocks give it 48; the definition's first web is never coloured (-29, live through the inner loop
-// unreferenced), so its split part takes the one register left (EBP) where retail's takes EAX. With no tag-index local
-// (the two global stores first, the source's tag index read in the test and again for the definition) 56 on the local
-// count and 56 on the global count.
-// M3 GB r23 (30 real + 3 flag diag fast trials with 0x15c90/0x15cd0/0x14a60/0x1d2a0 MATCH; control 56 at 280 B): on
-// global-count (56, al=59, mk=5), store orders Common/Data/Lock 56, Data/Lock/Common 56, Common/Lock/Data 65,
-// Lock/Data/Common 65, Lock/Common/Data 65; early return / scoped decls / continue bounds / inline helpers / source
-// ptr / top decls / rename locals / dword*256 / /Ob1 / /arch:SSE / /Oi all 56; reverse bounds 57; stores before loop1
-// 76; D3DPalette_Register 113; (word)tag_index 65; slot local 67; hoisted base 61; no-ptr Common first 65; post-inc
-// `&g_484dd0[g_5093ac++]` 86 (285 B, al=27; Common first 84, al=26; flips all registers to retail's exact EAX/ECX/EDX/
-// ESI/EBX/EDI layout but adds early pointer copy); inc before Lock 83 / after Data 84; local palette_total with
-// `if (group_count > 0)` 56, store in outer 67, store in inner 63, post-inc 87. Body unchanged at 56.
+extern "C" VOID WINAPI XGSetPaletteHeader(D3DPALETTESIZE, IDirect3DPalette8 *, UINT);
+
 // @retail 0x15b70
 void function_015b70(void)
 {
 	long stage;
 	long group_index;
-	long palette_total = 0;
 	s_palette_tag_data *field_4_7;
 
 	for (stage = 0; stage < 4; stage++)
@@ -344,17 +477,13 @@ void function_015b70(void)
 			s_palette_group *group = &field_4_7->groups[group_index];
 			for (long i = 0; i < group->palette_count; i++)
 			{
-				if (palette_total >= 0 && palette_total < 32)
+				if (g_5093ac >= 0 && g_5093ac < 32)
 				{
-					D3DPalette *palette = &g_484dd0[palette_total];
-					palette->Data = (group->palettes + i * 0x400) & 0x7fffffff;
-					palette->Common = 0x30001;
-					((D3DResource *)palette)->Lock = 0;
-					palette_total++;
+					XGSetPaletteHeader(D3DPALETTE_256, &g_484dd0[g_5093ac], (group->palettes + i * 0x400) & 0x7fffffff);
+					g_5093ac++;
 				}
 			}
 		}
-		g_5093ac = palette_total;
 	}
 }
 

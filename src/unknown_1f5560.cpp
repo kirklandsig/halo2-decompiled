@@ -1974,6 +1974,61 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // as the centre plus offset with the origin taken off by vector2d_from_points2d 196 (1177 B); the clamp as an `if`
 // storing 1.0f 250 (1141 B); the type-one difference normalized in the centre's own storage 198 (same code); the side
 // flag `bool const` 198 (same code). Body unchanged.
+// M3 lane 3 r317 (H2M_FAST with 0x29a190 and 0x1f9580, both MATCH; control 198 at 1173 B, aligned exact/masked
+// 213/80). A forced-ranking search over 40 single decisions: best 194 (no match), as before. Forms: the trace sector read
+// from the field at each use (no local) 226 (1176 B); the desired point set member by member 198, the 3-D origin set
+// member by member 198, NULL for the trace's location argument 198 (the same code each); the arc cosine named and the
+// sign applied by a ternary 273 (1200 B). Diagnostic, restored: the held `inline` on 0x210d10's definition re-measured
+// on this body 236 at 1158 B (aligned 128/67, first difference +0xd7; 0x210690/0x210770/0x210d10/0x29a190 still MATCH,
+// 0x299460 726 at 3349 B, 0x1fe620 373). Body unchanged.
+// The radius still loads into XMM4. Projecting the origin and adjusted center to two points, then subtracting by the point helper / by coordinate:
+// together 313/313, origin at basis setup 305/305, after type selection 262/262, between side scaling and center addition 309/309.
+// Saturated and ramped lateral offset 278, shared lateral scale 239, full offset overridden by the ramp
+// 277, conditional offset 276. Cosine products after normalization 205, from the world direction 239,
+// after transforms 254. Complete cosine from the world direction 255, before the sector test 268.
+// The shared lateral scale kept the 0x3c frame and 1173 bytes; the radius still took XMM4.
+// M3 lane 6 r265 (fast screen with 0x29a190, 0x1f9580, 0x210690 and 0x210770, all MATCH; control 198): the result's
+// zero assigned after the radius read 199; the side vector, the type-zero perpendicular and the type-one difference
+// each set member by member 198 / 198 / 198 and the radius `real const` 198 (the same code each). Radius still XMM4.
+// Body unchanged.
+// M3 lane 15 r169 (fast screen with 0x29a190, 0x1f9580, 0x210690 and 0x210770, all MATCH; control 198): the trace
+// record declared at function scope 198; the fraction as if/else arms 198; the offset written `lateral * (...)` 198
+// (the same code each); the cosine clamp as a float conditional (`cosine > 1.0f ? 1.0f : cosine`) 250 (1141 B); the
+// forward minimum declared ahead of both projections 194 (1177 B, a gain of 4, under the bar). Re-measured on this
+// body: the result declared first 225, the output index read once for both transforms 257 (1180 B), the arc cosine
+// named with the sign applied by a conditional 273 (1200 B). Radius still XMM4.
+// M3 lane 11 r193 (fast screen with 0x29a190, 0x1f9580, 0x210690 and 0x210770; control 198): the type-one arm as an else
+// arm opening with `if (type != 1) goto done;` 198; the perpendicular declared at function scope and set member by member
+// 198; the adjustment declared ahead of the type chain 198; the centre declared between the side vector and the side test
+// 198 (the same code each); the actor fetched after the entry lookup 273 (first +0x5, and the matched 0x29a190 52).
+// Radius still XMM4. Body unchanged.
+// M3 lane 13 r182 (fast screen with 0x29a190, 0x1f9580, 0x210690, 0x210770 and 0x26ccb0, all MATCH; control 198; the calls
+// are retail's six, 0x2b400 included). Forms through the header's existing planar normalize (its scale multiplies
+// `scale * component`, retail's operand order): for the direction 198 (same code); for the desired point 267 (1194 B);
+// both 267; the type chain's last arm as `else return result;` 224 (1175 B); the sector and trace tests joined into one
+// condition around the cosine block, without the goto, 198 (same code). Radius still XMM4: the colouring follows the
+// two transforms' link-time summaries (the held `inline` lead above).
+// M3 lane 3 r339 (fast screen with 0x29a190, 0x1f9580, 0x210690, 0x210770 and 0x26ccb0, all MATCH; control 198). The
+// allocator colours a direction candidate spanning the two transform calls (181, blocks 2..27, only XMM5..XMM7 free)
+// ahead of the radius (114), which then takes XMM4; retail's direction loads after the calls are new values, so its
+// direction fits XMM2/XMM3 and the radius keeps XMM5. Retail also merges the left type-zero arm's `+ target->y` into
+// the type-one arm's tail ahead of the side test. Forms: the type-one offset through the existing planar_scale 244
+// (1181 B); both type arms through planar_scale 251 (the type-zero arm alone re-measured 253); the type-zero arms
+// swapped on `!left` 197 (an arm swap, not kept); the type-one arm tested first 222 (1150 B); the negated radius
+// written `-radius` at every site 198 (same code). Body unchanged.
+// M3 lane 5 r281 (control 198). LEAD, match-only (held as a patch): `inline` on 0x210690's definition plus a
+// forceinline one-caller forwarding function around the 0x26ccb0 call that takes the radius and the distance by value
+// (retail's radius reaches that call through a stack temporary) 132 at retail's 1173 B, the radius in XMM5 as retail.
+// The `inline` alone 236 (1158 B); the forwarding function alone 264. On the 132 lead: the not-left type-zero arm y
+// first 137; the left type-zero arm y first 226 (that arm then retail's but for XMM6/XMM7); the type-one arm y first
+// 126 (positional only, aligned rows up). The forward minimum (ranked 110) takes XMM6 ahead of the side's i (105);
+// retail's forward minimum is XMM0. A forced-ranking search (30 decisions) has no match. Body unchanged.
+// M3 lane 7 r265 (fast screen with 0x29a190, 0x1f9580, 0x210690, 0x210770 and 0x26ccb0, all MATCH; control 198). Dead
+// initialised locals at the top as a diagnostic, 1 to 32 of them: 198 at every count (2 and 3 move one product's
+// operands), so the radius's XMM4 is not a symbol-count state. Forms: the type-zero centre written product first 198;
+// the not-left arm's products written radius first 198 (the same code each); the not-left arm computing y before x,
+// as retail does there, 237 (the arms' block order moves); one negated-radius local for its four uses 241 (1183 B);
+// the type-one centre as `target - difference * radius` 204 (1184 B, aligned 213 -> 190). Body unchanged.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)

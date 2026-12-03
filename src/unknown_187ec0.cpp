@@ -199,9 +199,9 @@ s_globals_element *function_188640(long key)
 }
 
 // @retail 0x188690
-s_globals_element *function_188690(short index)
+s_globals_element *function_188690(c_type_47f957 index)
 {
-	short const *local_0 = &index;
+	short const *local_0 = &index.m_index;
 	long local_1 = *(long const volatile *)local_0;
 	return globals_element_get((s_globals_element_block_view *)g_4e034c, (short)local_1);
 }
@@ -836,8 +836,8 @@ long function_189400(s_sound_position const *position, long object_index, long t
 // that decides the inline comes from the generated ballast and not from this file: BLOCKED-BY that file.
 // Matched in a full build with stand-in SDK headers (was 46): the first loop's counter is a dword.
 // @retail 0x188180
-void function_188180(point3f const *point, vector3f const *forward, long tag_index, long object_index, long index, long variant,
-	c_type_47f957 entry_element_index, long effect_value, s_location const *location, real scale)
+void function_188180(long tag_index, long object_index, long index, long variant, c_type_47f957 entry_element_index,
+	point3f const *point, vector3f const *forward, long effect_value, s_location const *location, real scale)
 {
 	long first_values[3];
 	long second_values[3];

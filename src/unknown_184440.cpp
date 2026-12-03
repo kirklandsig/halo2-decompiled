@@ -1,5 +1,6 @@
 #include "unknown_11c920.h"
 #include "globals.h"
+#include "floor_to_long.h"
 #include "effects.h"
 #include "sound_sources.h"
 #include <float.h>
@@ -128,20 +129,7 @@ __forceinline real function_184443(real arg_0, real arg_1, real arg_2)
 {
     return arg_0 < arg_1 ? arg_1 : (arg_0 > arg_2 ? arg_2 : arg_0);
 }
-__forceinline long function_184444(real arg_0)
-{
-    __asm
-    {
-        movss xmm0, arg_0
-        cvttss2si eax, xmm0
-        cvtsi2ss xmm1, eax
-        cmpneqss xmm1, xmm0
-        cmpltss xmm0, g_45dbd8
-        andps xmm0, xmm1
-        movmskps ecx, xmm0
-        sub eax, ecx
-    }
-}
+
 __forceinline void function_184445(transform4x3f const *arg_0, point3f *arg_1)
 {
     point3f local_0 = *arg_1;
@@ -625,6 +613,74 @@ __forceinline bool function_184448(long arg_0)
 // together 966; local_5 and local_6 as two conditional initialisers 965 (same code). 0x48e70 is machine 3's now, but its
 // lever (its register use hidden from link-time code generation: an `inline` definition or a separate non-LTCG build)
 // is a held or flag-only form, so this stays BLOCKED-BY 0x48e70.
+// M3 lane 12 r196 (fast screen with the callers 0x9cca0/0x184060/0x184250 and 0x48e70, all MATCH each run; control 965).
+// The start face's plane distance through the existing plane_distance_to_point in place of its body written out 965 (the
+// same count; that block's three products then run z, y, x as retail's do), but the full check then lost the matched
+// 0x1c4590 and 0x24cf66 (whole-image flips), so it was reverted. Forms: the projected point through the
+// existing vector3f_add_scaled 1009 (4553 B), with the distance helper as well 1009; the two sample offsets through it
+// 964 (4591 B; one lower at another length, not kept); the two force sums through it 986 (4563 B). Still BLOCKED-BY
+// 0x48e70 for the reloads after its calls.
+// M3 lane 8 r246 (fast screen with the callers 0x9cca0/0x184060/0x184250, all MATCH each run; control 965). Reading:
+// 0x48e70 is integer-only code (it reads its argument's bits from the stack and touches no XMM register), so retail's
+// XMM reloads after both calls can only come from callers that could not see its register use, which keeps the held
+// lead (an inline-declared definition kept out of line) as the one explanation. Forms: the material record's effect
+// index named once for its NONE test, the table index and the 0x173fd0 argument 981; the two force arms through one
+// file-local inline helper (distance, radius, exponent, scale) 1054 (4669 B); the spacing default as one conditional
+// expression 972; the worklist append as a store and a separate increment 965 (the same code); the start face's
+// plane offset written `d - (dot)` 959 (4592 B; six lower at another length, not kept). Body unchanged; still
+// BLOCKED-BY 0x48e70.
+// Gathering world bounds with each transformed vertex, just after the edge ring, before
+// the projection scan, or after it gives 1027/1006/975/991. A coordinate loop at the same
+// four points gives 991/997/974/979. All retain the 0x11d4 frame against retail's 0x11cc.
+// M3 lane 12 r209 (H2M_FAST with the callers 0x9cca0/0x184060/0x184250, all MATCH each run; control 965). Home trials
+// on the frame: the axes read from g_440b94 at each use re-measured 974 (4595 B, frame 0x11cc); on it the start point
+// declared at the face-loop top beside the plane 974, the sample point declared once ahead of the row loop 974, the
+// face plane declared at function scope 974 (same code each: block scope does not move these homes); on this body the
+// face plane at function scope 965 (same code) and the per-face projected bounds pair declared at function scope and
+// set by four statements 969 (4595 B). Still BLOCKED-BY 0x48e70 (its file is another lane's this round).
+// M3 lane 12 r211 (H2M_FAST with the callers 0x9cca0/0x184060/0x184250 and 0x48e70, all MATCH each run; control 965):
+// the no-record arm clearing the record pointer first 965 and the three absolute plane components taken k, j, i 965
+// (same code each); the scenario global read at each use instead of its pointer local 978; the material table global
+// read at both uses 978; the material index as a long 973. Still BLOCKED-BY 0x48e70.
+// M3 lane 14 r181 (fast screen with the callers 0x9cca0/0x184060/0x184250, all MATCH each run; control 965, aligned 938,
+// masked 454): the start face's group index typed short 967 (4573 B); the record pointer typed as its transform, the list
+// index read from the record element 965 (same code); the plane side named as a bool ahead of the axis index 983; the
+// worklist scan as a file-local inline helper returning on a hit (retail's scan jumps past the admission on a hit with no
+// index == count test) 964 (aligned 1022; one point, not kept); the edge side as a bool with the far face read right after
+// it 1012 (4618 B). Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 5 r273 (fast screen with the callers 0x9cca0/0x184060/0x184250, all MATCH each run; control 965). The side
+// vector through the existing cross3f (plane normal, edge) 970 (4601 B), through cross3f_staged 970 (4601 B); the
+// two by-value copies of the edge and side vectors dropped (the dots and the projection loop reading the vectors
+// themselves) 1062 (4477 B), with cross3f as well 1061 (4461 B); the plane flip's normal through the existing
+// vector3f_negate_ab 965 (same code); the effect definition through the TAG_GET macro 965 (same code). 0x48e70's file is
+// another lane's this round. Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 4 r292 (fast screen with the callers 0x9cca0/0x184060/0x184250 and 0x48e70, all MATCH each run; control 965).
+// Retail draws each random cell offset as fmul 1/65535, fmul 1.5, fsub 0.75 (the two products kept apart), where
+// this file's helper folds them into one constant. Forms: the helper rounding through a named real 984 (4573 B); the
+// offset through the header's function_x82e52f times 1.5 minus 0.75, either operand order, 965 (same code, still
+// folded); through the existing inline range function 0x259d0 with bounds -0.75/0.75 975 (retail's x87 sequence, but
+// the column add folds into fiadd); that with the two offsets named ahead of the two scaled sums 993, with retail's
+// frame 0x11cc, the first difference at +0x1d and the material count loaded into EBX as retail (a lead: the named
+// offsets are one-use locals); /Op on the file (diagnostic) 1151 (4657 B); the two offsets as one point2f drawn x then y
+// (retail's float homes +0x120/+0x124 are adjacent) 983 (4591 B, frame 0x11d4). Kept, 965 (same code): the upper cell
+// bounds floored through the shared floor_to_long_inline in place of this file's identical inline-asm copy.
+// M3 lane 1 r199 (H2M_FAST with the callers 0x9cca0/0x184060/0x184250, all MATCH each run; control 965). Head forms:
+// local_9's NULL declaration ahead of local_7 961 (retail's length, first +0x7; a moved declaration, so match-only, and
+// the head's registers are unchanged); local_7 typed short (its field's type) 967 (4573 B); that with the moved NULL 967
+// (4573 B); local_4 and local_6 each typed as const pointers 965 (same code each). Body unchanged; still BLOCKED-BY
+// 0x48e70.
+// M3 lane 3 r347 (H2M_FAST with the callers 0x9cca0/0x184060/0x184250, all MATCH each run; control 965): local_8 bound
+// by a const reference to its field 963 (two lower, a steering form, not kept); the zero-spacing arm's four bounds
+// cleared by four statements 965 (same code); the zero-spacing test first (`== 0.0f` arm, then the scaled arm) 976
+// (4595 B); the vertex loop through a `point3f const *` element pointer 984 (4573 B); the edge-plane bounds pair set by
+// four statements in place of its initialiser 969 (4595 B); the record pointer cleared at its declaration re-measured
+// 966. 0x48e70's file is in another lane's hands this round. Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 8 r272 (H2M_FAST with the callers 0x9cca0/0x184060/0x184250, all MATCH each run; control 965; 0x48e70's file is
+// on this round's avoid list). The worklist count and cursor typed short with the casts dropped 969 (4595 B); the
+// zero-spacing arm's chained clear as four statements 965 (same code); the sample point's copy declared after the two
+// random offsets 966; the world bounds declared with a three-pair initialiser where the clearing loop stood 960 (a moved
+// declaration, five lower, not kept); the containment test wrapping the sample body in place of its `continue` 965 (same
+// code). Body unchanged; still BLOCKED-BY 0x48e70.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {
@@ -768,8 +824,8 @@ void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, lo
                 real local_43 = 1.0f / local_38;
                 local_39 = (short)function_48e70(function_184443(local_43 * local_33[0].lo, -1000.0f, 1000.0f));
                 local_40 = (short)function_48e70(function_184443(local_43 * local_33[1].lo, -1000.0f, 1000.0f));
-                local_41 = (short)function_184444(function_184443(local_43 * local_33[0].hi, -1000.0f, 1000.0f));
-                local_42 = (short)function_184444(function_184443(local_43 * local_33[1].hi, -1000.0f, 1000.0f));
+                local_41 = (short)floor_to_long_inline(function_184443(local_43 * local_33[0].hi, -1000.0f, 1000.0f));
+                local_42 = (short)floor_to_long_inline(function_184443(local_43 * local_33[1].hi, -1000.0f, 1000.0f));
             }
             else
             {

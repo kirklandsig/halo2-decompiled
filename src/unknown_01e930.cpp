@@ -344,6 +344,7 @@ PRIVATE inline __int64 bink_read_tsc(void)
 	volatile __int64 t = 0;
 	__asm rdtsc
 }
+// score 272 (was 272): earlier 246; frame 0x3c versus 0x40, allocation homes and SSE scheduling differ.
 // MiniMax I (11-05): no new form, no lower score. Our frame is 0x3c against retail's 0x40 because we
 // save esi at the entry, and retail's `movss` stores and `fcompi` timeout compare need /arch:SSE, which
 // this file's flags do not carry (its thirteen other functions match with them). Also tried: /arch:SSE on
@@ -353,7 +354,6 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // MiniMax B (11-03): no new form, no lower score. Retail's frame is 0x40 against our 0x3c and its
 // timeout compare (`fld`/`fcompi`) and its `movss` stores need /arch:SSE, which this file's flags line
 // does not carry; the build flags are the user's decision, so this file was not changed.
-// score 272 (was 272): earlier 246; frame 0x3c versus 0x40, allocation homes and SSE scheduling differ.
 // MiniMax S (10-31): no new form, no lower score. Retail zeroes its homes with ebx after an early
 // `xor ebx, ebx` and builds the allocation size as ((flags & 0x100) | 0x40) << 16; ours derives the same
 // size through a `large` bool and a ternary and zeroes the homes with eax. Our frame is one dword short.
@@ -581,8 +581,8 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // Changes (246 -> 272, 1098 bytes = retail's size): the timeout test is `!(seconds < 0.1f)` (retail's jbe also leaves the
 // loop on NaN; was `>= 0.1f`; same code), and the skip flag is `!function_2148b0(0)` (ternary and `== false` the same) instead of
 // `bool skippable = true; if (call) skippable = false;` (Kirk undoes a value set before a test and overridden; that form scored
-// 246 and is the closest to retail's `mov byte [esp+7], 1` before the call; plain form gives neg/sbb/inc). 0x1568d0 shows
-// score 7 in fast checks that also list the callers, base included (image composition, not this body). Callers 0x12bf90
+// 246 and is the closest to retail's `mov byte [esp+7], 1` before the call; plain form gives neg/sbb/inc). 0x1568d0 shows a score
+// of 7 in fast checks that also list the callers, base included (image composition, not this body). Callers 0x12bf90
 // 0x163890 0x223a21 0x2ab8c0 and callees stay MATCH.
 // `dword large = flags & 0x100; size = (large | 0x40) << 16` 273 (1102) on the old skip, 290 (1087) on the plain one. The rest of the gap is
 // flags: retail is SSE code (movss 1.0f stores, `fld dword; fcompi` timeout), this file has no /arch:SSE, so it cannot match here.
@@ -698,6 +698,60 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // direct form `function_2148b0(0) ? false : true` reads 272, the same code as main); that with `dword large` and
 // `(large | 0x40) << 16` 273; the existing function_80e14 for the retry loop (with its header) 305 (1077 B,
 // re-measured); `void *block = NULL;` declared after the start time 281.
+// M3 lane 16 r200 (fast screen, the body moved into the /arch:SSE Bink file as the exception allows, with this file's
+// functions and 0x1564e0/0x156b30/0x156960 MATCH every run; the unchanged body there reads 272). Round GA1/GA7's lead
+// rebuilt without its invented two-field return (one loading bool for both queries, the skippable flag, the size
+// ternary on the mask read back from the global, the existing function_80e14 retry, the sound object read once, the
+// movie open per arm, interleaved bins and volumes, `function_1358c0(g_55ece8.format)`, the texture stored before
+// unknown54, the positive last texture test): 294 at 1087 B, aligned 19 (the two entry zero stores, the loop pad, the
+// 10 held in EBP and the 3 through EDX). Entry forms on it, none of which gives two zero stores to one status slot:
+// `void *block = NULL;` at the top 294 (the store vanishes); the texture size and data zeroed at the top 138 (1098 B,
+// frame 0x48: two stores to two new slots, aligned 65); the block and the texture size zeroed at the top 286 (frame
+// 0x44); the texture size alone 286, the texture data alone 286 (frame 0x44 each); on the lead, the size in a named
+// local passed to the retry helper 293 (aligned 41), the skippable flag in main's direct form 302 (1082 B, aligned 73).
+// Not moved (kept only with a match).
+// M3 lane 7 r244 (fast screen with the body in the /arch:SSE Bink file, as the exception allows; that file's functions
+// and 0x155e50/0x1568d0/0x1565e0/0x1566c0/0x156620 MATCH every run; round 200's lead rebuilt reads 294 at 1087 B, aligned
+// 18). Reading of the two entry zero stores: both go to the dword 0x18 into the memory-status record's block and sit just
+// ahead of the clear's own store to that dword, so they are two dead stores to something that shares that block.
+// Layout probes (diagnostic only, removed at once): two zeroed 4-byte locals in sibling blocks share one cell in the low
+// scalar area (frame +8) and are scheduled after the clear (99 at 1098 B, aligned 18); one such local zeroed twice the
+// same (frame +4, 99); two 8-byte arrays in sibling blocks with element 0 zeroed share the base of the record's block and
+// are scheduled first (100, aligned 19). So retail's pair reads as the member 0x18 into an aggregate of 0x1c bytes or
+// more declared in two sibling inline bodies ahead of the memory-status helper, not as a scalar local.
+// Forms on the lead: the texture format and copy flags zeroed at the top and filled through an inline out-parameter
+// helper before the width and height stores 294 (aligned 18, same code: the stores vanish), declared bare 294, filled
+// right after the memory-status helper 294; the texture size and data zeroed at the top with the creation through an
+// inline wrapper that has its own two outputs and copies them out 294 (aligned 22), that wrapper without the top
+// initialisers 294 (aligned 22), a wrapper that forwards the two pointers with the top initialisers 138 (1098 B, frame
+// 0x48, aligned 66: round 200's form again). Not moved (kept only with a match).
+// M3 lane 14 r174 (fast screen with this file's markers and 0x12bf90, all MATCH; control 272), in this file: `large`
+// as the masked dword (retail keeps flags & 0x100 in a stack dword and tests it at the movie open) 282 (1102 B); the
+// movie opened per arm (retail's two argument setups joining one call) 277 (1106 B); both 283 (1108 B); the volumes
+// declared ahead of the bins in both arms 272 (same code); the texture size and data declared bare at the top 272.
+// Common front bins with separate gains, or common front gains with separate bins, gave 283/287. Branch bin calls
+// with one gain call and optional rear channels, complete bins, complete gains or both complete arrays gave
+// 295/301/305/308. Filling the stereo pairs by side with branch bin calls or one bin call gave 309/322.
+// Sharing one buffer produced a 0x44 frame and sharing both produced 0x5c. Retail reserves 0x40.
+// M3 lane GA r47 (fast, 19 trials; 13 peers including 0x23e340 MATCH; control 272 at 1098 B). In this file (5 trials):
+// positive last texture test + texture stored before unknown54 279 (1111 B); + direct_sound local 277 (1101 B);
+// interleaved surround stores 272 (1098 B); single loading bool + size read-back 280 (1106 B); function_80e14 + {10, 3}
+// pair + function_1358c0(g_55ece8.format) 292 (1088 B, al 23, mk 16). In /arch:SSE src/unknown_1564e0.cpp (14 trials):
+// exact 1087 B lead with function_80e14, interleaved surround, and { long format; dword copy_flags; } after width/height
+// gives 294 (1087 B, frame 0x40, al 14, mk 7 out of 291 insns; function_1358c0(g_55ece8.format) same 294, al 14, mk 7);
+// declaring that pair at the top fixes 0xa in ebp and height in si so 0x15636f..0x1564d7 is byte-exact, 287 (1103 B,
+// frame 0x48, al 10); single-caller function_23e340 with 2 unread params (0, 0 or aggregate) propagates to 0 and keeps
+// 294 (al 14, mk 7 / al 15, mk 24; 0x23e340 MATCH); bink_create_texture helper 267 (1102 B), bink_init_bitmap 294
+// (1112 B, mk 28), non-volatile 32-byte ctor entry structs 279 (DSE'd), MEMORYSTATUS status = { 0 } 276, width/height
+// locals 275 / 295 (1086 B, al 14, mk 8), { short format; short pad; dword copy_flags; } inline 273 (1098 B, al 14,
+// mk 9). Remaining on the 1087 B SSE lead: the two entry mov [esp+0x3c], ebx stores (+8 B, dead before memset overwrites
+// status+0x18), the 3-byte loop align pad, and keeping 0xa in ebp at frame 0x40. Body and file unchanged.
+// M3 lane 14 r180 (fast screen with this file's markers and 0x12bf90; control 272, 0x155ed0 7 and 0x1565a0 12 in the
+// reduced image only), in this file: `function_1358c0(g_55ece8.format)` 274 (1101 B); the size stored straight into
+// permanent_memory_size and read back from it at the test and the allocation, no size local, 286 (1106 B); one
+// `loading` bool for both loading queries 274; both selections on `flags & 0x100` with no `large` local 290 (1087 B);
+// the unknown03 store as one conditional expression 272 (same code). Retail's frame also puts the texture size in the
+// name argument's home and the texture data over the stored 0x100 mask. Body unchanged.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

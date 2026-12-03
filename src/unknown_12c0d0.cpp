@@ -1233,11 +1233,232 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // eax, 0xffff` for the physical block), which every source spelling here merges into one mask; a forced-ranking
 // search puts the result's second web in ESI for 183 (then the bitmap takes EBP as retail, but the zero register
 // in EBX after the load call and the loop's homes still differ).
+// M3 lane GA r25 (74 fast trials with all 7 file/callee peers MATCH; control 193, al 104, mk 55; body unchanged):
+// E1 (0x12c960 result = texture before build call, 0x12c960/0x12ccf0 stay MATCH) + if (restricted) priority = 2 +
+// switch assigning D3DResource *fallback then result = (D3DTexture *)fallback; failed = true; + block_index for entry
+// and *block_indices for time store hits 91 (660/658 B, +0xc5, 223/223 insns, al 56, mk 24: matches +0x000..+0x0c5
+// verbatim, reproduces 2xAND, bitmap EBP, result ESI, and all 30 switch/epilogue insns verbatim; without fallback 99,
+// orig priority 107, level-if 106; NOT kept: mixed block_index/*block_indices read, match-only). Clean E1 + T01 +
+// failed = true switch + for-loop calling 0x12c990(..., false, false, false, 0, &waited, &failed) + restricted = false
+// before g_468841 hits 116 (656/658 B, +0x3c, 222/223 insns, al 50, mk 24: bitmap EBP, result ESI, block_indices EDI,
+// g_4e6454 EBP; with failed early too 117/122; NOT kept: moves restricted = false ahead of retail's 0x12ce61 store and
+// late restricted = false scores 220). Nested if (g_4e6470 > 0) reproduces retail's exact 29-insn priority/call-setup
+// (priority ECX, mov ebx, ecx) at 220-230; outer-if single exit 190/216; shared local 193/220; all *block_indices clean
+// 220; physical_memory_touch 211; shared non-forceinline resident helper 327 (breaks 0x12c990). Left on 91 lead:
+// g_4e6470/g_4e6474 EAX/ECX swap, priority in ECX, zero register in EBX after 0x12c990, and clean 2xAND.
+// M3 lane GA r27 (24 fast trials, all 7 peers MATCH unless noted; body unchanged): on clean `for`-loop calling
+// 0x12c990, dropping `local_4` in 0x12c990's `else if` (reading `block_indices[arg_1]` at both uses, 0x12c990 stays
+// MATCH) 211 late / 120 early; `physical_block_get` helper in 0x12c990 116 early (0x12c990 MATCH); `(word)local_4` for
+// entry in 0x12c990 reaches 95 early (`660/658 B`, `223/223` insns, `al=53, mk=26`, breaks 0x12c990 24), for time 297
+// (0x12c990 34, 0x12c450 12), no-`local_4` + `(word)` time 216 (0x12c990 30), `resident` before time 232 (0x12c990 11);
+// `__forceinline` 2-caller resident helper 115 (`al=50, mk=22`, breaks 0x12c990 120); inline clean `(word)` time/entry
+// 218/217; nested `if (g_4e6470 > 0)` without duplicated `else if` (`if (!restricted && ...)`), `long throttle`,
+// `0x12de70`-shape `if (restricted) wait = ...`, `long *last_used`, `blocks`/`block` ptrs, and bit shifts all tie 91
+// on the mixed-read lead (116 on early `for`, 212 on late `for`); `switch (g_4e6474)` 222 (`pri=ECX`); `!loaded` first
+// 122; `((flags & 16) == 0) + 1` 217 (breaks 0x12c450 15); nested + uninit `else priority = 2` 223.
+// GB r29 (52 fast trials across 4 batches, all 7 peers MATCH unless noted; body unchanged): on E1 + `if (restricted)
+// priority = 2` + `failed = true` switch + `for`-loop calling 0x12c990(..., false, false, false, 0, &waited, &failed),
+// renaming `result`, top-declared uninit `restricted`/`failed` assigned after `g_468841`, dropping `bitmap_reference`,
+// `do`-loop, `restricted`/`failed` after `0x200`, `texture_cache_bitmap_scale` helper, shift flags, `if`-init `loaded`,
+// and `result = NULL` first all 220 (669 B, `bmp=ESI`, `result=MEM`); dropping `local_4` in 0x12c990 219; duplicated
+// nested `g_4e6470 > 0` 224 (`pri=ECX`); `D3DResource *fallback` 212 (663 B); `restricted`/`failed`/`result` all
+// initialized after `g_468841` 224 (218 with `fallback`, `pri=ECX`, `mk=87`, moves `result = NULL` past `g_468841`);
+// `scale = bias` before flags 212; 1-stmt scale ternary 224 (6/7 peers); outer-`if` single exit 215/216. On `HEAD`,
+// top-declared/C89 `restricted`/`failed` assigned after `g_468841` and renaming `result` tie 193 (220 with E1), so the
+// spilled `result`/`restricted` slots follow first-store/web order rather than declaration/name order; `else scale =
+// bias` 224 (6/7 peers). Early `restricted = false` before `result = NULL` and `g_468841` hits 118 (656/658 B, +0x35,
+// `bmp=EBP`, `result=ESI`; NOT kept: moves `restricted = false` ahead of retail's 0x12ce61 store); on that lead,
+// `fallback` breaks `bmp=EBP` (211; + `phys` ptr 211, 6/7 peers), `pri_else2` 223, uninit `priority` 223, `drop_local4`
+// 122, `!loaded` first 129, and `long mode` / non-dup nested / `if/else` wait / `touch_block` inline all tie 118.
+// GB31 (34 fast trials across 3 batches, all 10 peers MATCH unless noted; body unchanged): on E1 + `if (restricted)
+// priority = 2` + `failed = true` switch + `for`-loop calling `0x12c990` (220, al 126, mk 57): unsigned `dword` time/entry
+// masks 220/220 (entry breaks 0x12ccf0), `if (index != NONE)` in entry/touch 220/220 (entry breaks 4 peers), byte-offset
+// `* sizeof` in entry/time 220/220, 16-bit bitfield union 220, `s_physical_block *block` local 220, `dword` touch helper
+// 220, reusing `loaded` in fallback loop 220, non-volatile `resident` 220, nested `g_4e6470 > 0` (`!restricted` guard) 220,
+// `datum_get_raw` (`data->size`) 222 (breaks 0x12c990), outer `!` skipping early return 216, pre-guarded `block_indices[i] !=
+// NONE` 257 (breaks 0x12c450, custom-calls `bitmap` in EAX); in `0x12c990`'s `else if`, local-vs-array mixed read (both
+// orders, + `block` ptr) stays 1xAND inside the inlined `for`-loop at 211 (0x12c990 MATCH; with `fallback` 211, nested 216
+// `pri=ECX`, no `fallback` 219). Without E1: `for`-loop calling `0x12c990` + `priority` + `failed` switch 191 (`block` ptr
+// 191; with one-use `fallback` 185 at 658 B but mk 57 vs 55, not kept; nested `g_4e6470` 217 `pri=ECX`). On GA25's 91
+// mixed-read lead: `block` ptr / `waited = false` / `do ... while (++i < 3)` tie 91, nested `g_4e6470` / uninit `priority`
+// 223, `for (p = ...)` 214, `for (i = 0; i < 3; i++)` 317 (unrolled). Body restored.
+// M3 lane 7 r238 (fast, with 0x12c960, 0x12ccf0 and 0x12c990 MATCH): the block's time store ahead of the entry lookup
+// 193 (643 B); with the getter setting its result ahead of the build call 194; that store order with the priority's
+// `if (restricted) priority = 2;` arm 197; with the fallback switch setting `failed` for the single exit 189 (661 B);
+// getter order + switch 214 (663 B); getter order + store order + switch 185 (655 B); all four 179 (655 B: the getter
+// block and the zero tests closer, the result still in EBP and the bitmap in ESI; a store reorder and a repeated
+// priority arm, held as a patch as a lead, not kept); getter order + priority arm + switch re-measured 220 (669 B).
+// M3 lane 14 r166 (h2m fast with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10 and 0x12ccb0, all MATCH;
+// control 193). Reading: the bitmap is coloured last, after a cost recount, with only ESI free; retail clears EBX after
+// the build call and tests every byte flag, the loaded and candidate pointers and the switch against it. Forms: the block
+// loop counting an index up (`view->block_indices[index]`, `while (++index < 3)`) 193; `loaded != NULL` 193;
+// `result == NULL` in the fallback test 193; the resident test and the candidate in one condition 193; braces on the
+// failed tail 193 (all the same code). Restored.
+// M3 lane GA r34 (16 fast trials with all 10 file/callee peers MATCH unless noted; control 193, 645/658 B; body
+// unchanged): on `HEAD`, `s_physical_object *physical = g_4e6464` 194 (`644 B`), `s_record_pool *entries = g_4e6454`
+// 193, both 193, `s_physical_block *block` 193, nested `else { if (!unscaled) ... }` 193, nested `if (result) return`
+// 193, `(flags >> 3/4) & 1` priority 193, `long mode = g_4e6474` 194 (snaps `g_4e6470=ECX, g_4e6474=EAX`, `al=94` vs
+// `104`). On clean E1 + `if (restricted) priority = 2` + `failed = true` switch + `for`-loop calling `0x12c990`:
+// nested `if (result)` + nested `else { if (!unscaled) }` 220, `0x12c990` `s_physical_block *block` 220 (`0x12c990`
+// MATCH), `0x12c990` `s_physical_object *phys` 220 (breaks `0x12c990`); clean `do-while` E1+P+S with `block`+`phys`
+// 211. On GA25's `91` lead: `phys`+`entries`+`block` 220, `long mode = g_4e6474` 225 (snaps `pri=ECX` + `2xAND`,
+// `al=89`), `time` before `entry` 182 (`bmp=EBP`, `652 B`), hoisted `current_time = g_4e6464->time` (diagnostic) 112
+// (`658/658 B`, `mk=22`, `bmp=EBP, res=ESI, 2xAND`; takes `EDX` from `g_4e6464` so `zEBX` still does not trigger).
+// M3 lane 11 r179 (H2M_FAST with the seven peers above, MATCH throughout; GA r25's 91 rebuilt at 660 B). A
+// forced-ranking search on the 91 form finds no single decision that matches (best 81, a cut; five register moves
+// left). On the 91 form: the time store through `(word)block_index` with no mixed read 218; the entry through
+// `(word)block_index` 217; the block index tested through the pointer and then read into a local for both uses
+// (0x12c990's own idiom) 212. Without the getter reorder: the priority arm, fallback switch and mixed read 191;
+// those without the repeated arm (`if (!restricted) { ... }`) 191; 0x12c990's idiom on main 193.
+// M3 lane 7 r242 (reduced-image screen with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10 and 0x12ccb0,
+// all MATCH; control 193). Allocator reading: the bitmap (14 references over the whole body) is coloured last, after a
+// cost recount, with only ESI free; of the result's webs only the getter block's is coloured (EBP), the rest live in
+// memory, and no zero candidate exists after the load call. Forms: `waited` initialised false 193; the loaded test
+// written `!= NULL` with a braced arm 193; the physical blocks named once per pass 193; the shared-texture wait test as
+// `!= NULL` and `== 0` 193 (all the same code); the fallback switch setting `failed` for the single exit re-measured
+// 191 (663 B).
+// M3 lane 5 r260 (reduced-image screen with 0x12c960, 0x12ccf0 and 0x12c990, all MATCH; control 193). Reading: the matched
+// 0x12c990 and 0x12ccf0 mask the block index once for the entry and the time store; retail here masks it twice from
+// one load with a `mov ecx, eax` copy, the shape of a second read of the index that a late pass turns into a copy
+// (what the mixed-read lead above reproduces). Forms: wait cleared ahead of the result in the candidate arm 193; the
+// fallback test as `!result && wait` 193; the shared-texture wait test nested under `else if (result)` 193; the
+// candidate declared in the if condition 193 (all the same code); the failed tail with its own return 194.
+// M3 lane 13 r174 (reduced-image screen with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10 and 0x12ccb0, all
+// MATCH; control 193). Kept at 193 (the same code): the fallback loop calls the existing 0x12c990 with nothing requested
+// (it was that function's else arm written out by hand in a count-down loop; the call is inlined and not unrolled, and
+// is where retail's NULL test of the entry's texture address comes from), and the parameter is used directly (no
+// address-read copy). Allocator reading on GA r25's 91 lead (rebuilt, 660 B): its three residuals are one cause.
+// Retail's zero register (EBX after the load call) is live in the call's block, so the priority cannot take EBX
+// (retail ECX with `mov ebx, ecx`) and the byte tests ahead of the call fall to BL. In ours the zero constant weighs one
+// store (the loop's `wait = false`) against the cost of loading it and is never coloured; a second zero store that
+// survives inside the candidate arm (diagnostic) colours it EBX after the call with the byte tests against BL as retail
+// (126), but the loop still takes EBX for the block time and re-zeroes it, and the priority keeps EBX; the same store at
+// the top of the loop body 230; `waited = false` or `failed = false` ahead of or inside the loop 91 (removed). A
+// forced-ranking search on the zero's rank alone 187. On the loop-call body with the getter order, the restricted arm
+// and a fallback local (212) the bitmap outranks the result 9 to -1 in the pass that gives out ESI; the search's best
+// (result ranked level with the bitmap) is 113 with the lead's allocation, so the margin to find in source is 10: the
+// lead's mixed read adds one candidate to the loop's blocks. Forms on that 212 body: the mixed read inside 0x12c990's
+// else arm (entry through the local, time through the array, or the reverse) 211 (one mask); that arm as `else { local;
+// if (local != NONE) ... }` with the mixed read 298 (the loop's call is no longer inlined); a repeated `!= NONE` test
+// between the entry and the time store 212 (folded early, one mask); the priority declared at the top 217; the shared
+// texture named and tested in the else-if 212; the loop's call with no outputs 212; `waited` declared with the flags or
+// initialised 212; the nested throttle test 212; the level as two statements 210; the switch setting the result in
+// each arm with any of those 220-223. A random screen of 150 combinations of these natural forms (four priority
+// spellings, three switch forms, loaded-test forms, the outer single exit, the loop variable reused, flag and
+// statement orders, the scale as one sum) on the loop-call body: best 185 (the restricted arm with the fallback
+// local; the fallback local alone 186, the arm alone 190, the switch setting `failed` alone 191), none with the
+// lead's allocation.
+// M3 lane 5 r264 (reduced-image screen with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10 and 0x12ccb0,
+// all MATCH; control 193): the fallback texture chosen by an if / else-if chain on the type 212 (631 B); the request
+// bits as `(flags & n) == n` 232 (677 B); the loaded arm braced 193; the restricted-mode test as `!g_4e6474` 193 (both
+// the same code); the failure global set at the top of the fallback arm, ahead of the switch, 208 (631 B). Body
+// unchanged.
+// M3 lane 3 r329 (H2M_FAST with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10 and 0x12ccb0, all MATCH;
+// control 193): the restricted flag assigned from its condition, then `if (restricted) wait = ...; else if ...` 193
+// (same code); the result declared and cleared after the not-cached early return 222; the fallback loop's candidate
+// declared once ahead of the loop 193 (same code); one `g_4e647a = true;` ahead of a switch that returns from each
+// case 208 (631 B); the shared-texture return test through a named bool 193 (same code). Reading: retail's tests after
+// the load call compare memory bytes with a zero register (EBX, also `sub eax, ebx` in the switch) where ours loads
+// and tests. All restored.
+// GB41 (18 fast trials with 10 peers MATCH unless noted; control 193, 645/658 B, al 104, mk 55): `0x12de70`-style
+// 5-bool shift extraction 228 (breaks 0x12c450 15); uninit 5-arm priority on HEAD 214 (653 B); 2-use `shared` local
+// 193, split `if (!loaded && !unscaled)` 193, loop-local `&loop_waited/&loop_failed` 193, reused `loaded` on HEAD 193,
+// `result = bitmap->texture` early return 193, `while (i < 3)` calling 0x12c990 193, nested `if (wait)/if (!result)`
+// 193, 2-use `throttle = g_4e6470` on HEAD 193 (all same code); `scale` before `result` 194; switch returning from
+// each case with `g_4e647a = true` 208 (631 B); negated shared-return single exit (`if (restricted) priority = 2` +
+// `failed = true` switch) 190 (663 B, al 121; + E1 + `shared` 216); `!loaded` first 198, + `priority`/`failed` 189
+// (664 B, al 127; + E1 + `throttle` 222); E1 + `priority`/`failed` + split `!loaded` 220. Body unchanged.
+// GA46 (58 fast trials across 4 batches with 7/8 peers MATCH unless noted; control 193, 645/658 B): diagnostic
+// direct-return `0x12c960` (`return texture; else return NULL;`) with `if (restricted) priority = 2` and `failed = true`
+// switch hits 85 (656/658 B, +0x38, al 83: snaps `bitmap=EBP`, `result=ESI`, `g_4e6470=ECX`, `g_4e6474=EAX`, `pri=ECX`
+// with `mov ebx, ecx`, retail's late `restricted = false` and exact loop registers, without mixed reads; without inner
+// `else return NULL;` 124; breaks `0x12c960` 30/26, omits retail's `xor edi, edi` getter block, and still lacks `zero=EBX`
+// after `0x12c990`, 2xAND and switch `mov esi, eax`). On clean E1 + priority + `failed = true` switch + `for`-loop calling
+// `0x12c990` (220): `0x12ccf0`-style `if (unscaled) result = NULL; else` / `else result = NULL;` / uninit `result` in both
+// arms 232/231/231 (`pri=ECX`, all peers MATCH; on HEAD+P+S 232/231/231, HEAD 214); nested `long mode = g_4e6474` 225
+// (`g_4e6470=ECX, g_4e6474=EAX, pri=ECX`; + `result = bitmap->texture` early return 225, ternary fallback 226, `!loaded`
+// first 226; non-dup `!restricted` 221, HEAD+P+S 192; `0x12de70` split `restricted`/`wait` 220, + `mode` 221; `restricted =`
+// assign 232 `pri=ECX`); `result = bitmap->texture` early return, loop `result = candidate ? candidate : result`, nested
+// `if (wait)/if (!result)`, 3-bool shifts, nested `if (result) return`, `wait = false` first, `dword`/`short` `i`, `if`-init
+// `candidate`, `default` first, 1-stmt `scale`, `result` first, `waited` early, and `s_physical_object::touch_block`
+// (`local_4` / direct) all 219-221 (ternary fallback 221, `result` late 224 `pri=ECX`, `priority` before `level` 232,
+// `while` post-inc `i++` 216, `unscaled` as `arg_2` 301 breaking `0x12c450` 12); `long *block_indices` in `0x12c990` `else`
+// 208 (658 B, IV `0..0xc`, `0x12c990` MATCH; + `if (unscaled) result = NULL` 211; on HEAD 235, HEAD+P+S 208); `0x12c990`
+// early return 220 (breaks `0x12c990` 16); `0x12c960` guard return 268 (`0x12c960` 32), `else result = NULL` 230
+// (`0x12c960` 30), direct `hardware_common` 220. On HEAD / HEAD+P+S: `while` post-inc 206/193, `dword i` 193, `priority`
+// before `level` 200, `default` first 191, nested `mode` 225. Body unchanged.
+// M3 lane 16 r211 (reduced-image screen with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10 and 0x12ccb0, all MATCH;
+// control 193). Frame reading: the frame is under 0x80 bytes, so slots keep creation order (size, then references, then
+// whichever reaches its count first); with the result in memory it has 7-10 references and packs ahead of the
+// restricted flag (4), and only when the result is coloured ESI (4 memory references, tied) can the flag sort first
+// as in retail, so the homes follow the allocation. Which pieces of the 116-118 form matter: the getter assigning
+// its result ahead of the build call, the fallback switch setting `failed` for the single exit, and the restricted
+// flag cleared ahead of the g_468841 block; with the flag cleared right after the result 117, right before the
+// g_468841 test 116, with `failed` also cleared there 118; `failed` cleared first and the flag in place 220; without
+// the repeated priority arm 128 (656 B); without the switch form 211; the early flag alone on main 201. Retail clears
+// the flag after the g_468841 block, so every one of these is a moved store. Body unchanged.
+// M3 lane GB r49 (20 fast trials across 2 batches with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10 and
+// 0x12ccb0, all MATCH unless noted; control 193 at 645/658 B, +0x16; body unchanged): on E1 (`0x12c960` `result =
+// texture` before build call) + `if (restricted) priority = 2` + `failed = true` switch + `for`-loop calling
+// `0x12c990` (220), testing signed/unsigned mask splits inside `0x12c990` (`dword` physical-block helper in `else if`
+// or both arms, `dword` entry helper in `else if`, `dword local_4`, non-volatile `resident` + `dword` physical-block
+// helper, and `dword` physical-block helper on `HEAD`+`P`+`S` 191) all stay 1xAND at 220/191 (all 7 peers MATCH);
+// combined `if (g_4e6468 && (hardware_common || hardware_lock > 0))` in `0x12c960` 220 (`0x12c960` MATCH), early
+// `if (!g_4e6468) return NULL` in `0x12c960` 167 (`659 B`, `+0x38`, `mk=49`, breaks `0x12c960`), `return result` early
+// 268 (`610 B`, stops inlining `0x12c960`), `> 0` split in `0x12c960` 229 (breaks `0x12c960`); `restricted`/`failed`
+// after `g_46883c` 224 or between `g_46883d`/`g_46883c` 220; pre-assigned default before switch 213 (`654 B`); switch
+// inline helper 220; `if (unscaled) level = 0; else` 220; `level = 0; if (!unscaled)` 214 (`663 B`); `!loaded` first
+// 222; `if/else` `wait` 220; initialized loop-local `&loop_waited`/`&loop_failed` 220 (and 167 on early-return
+// `0x12c960`). `ZeroReg EBX` and clean `2xAND` remain absent.
+// M3 lane GB r51 (24 valid fast trials across 2 batches with 8 peers 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820,
+// 0x12cb10, 0x12ccb0 and 0x12cb80, all MATCH unless noted; control 193 at 645/658 B, +0x16; body unchanged): on E1 +
+// `if (restricted) priority = 2` + `failed = true` switch + `for`-loop calling `0x12c990` (220), `0x12c960` without
+// `texture` local (`bitmap->hardware_common` directly) or `!((long)texture->Common > 0)` 220 (all 8 peers MATCH);
+// `texture` declared before `if (g_4e6468)` 224, inside `if` 221, or `<= 0` split 230 (all break `0x12c960`);
+// `0x12c990` `else if` byte-offset entry lookup without `local_4` 219 (all 8 peers MATCH, stays `1xAND`), separate
+// `texture_cache_touch_block` helper 219 (breaks `0x12c990`), explicit `else local_0 = NULL` 301 (on HEAD 311, with
+// GA46 `0x12c960` 305: stops inlining `0x12c990`, breaks `0x12c990`/`0x12c450`), uninit top `local_0` with `else NULL`
+// 220 (breaks `0x12c990`); `0x12c990` param orders `priority` last or `request` after `restricted` (updated in `0x12cb80`
+// too) tie 220 (all 8 peers MATCH); `result` first in early-return test 234; shift-extracted bools 220; `else result =
+// NULL` 231; uninit `priority` with `else priority = 2` 223 (on HEAD 214); `short`/`long` switch type 220; `D3DResource
+// *result` 220; 5-bool `(flags & 8/16)` 249 (breaks `0x12c450`); `result = NULL` after `0x200` 224.
+// M3 lane 6 r272 (reduced-image screen with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0 and 0x12cb80, all
+// MATCH; control 193). Reading: retail's own 0x12c990 masks the block index once and tests the resident byte by a load
+// and `test`; inlined into this loop it masks twice and compares against the zero register. Forms: the fallback loop's
+// call passing the first call's wait, restricted and priority (unused when nothing is requested) 193 (same code), with
+// the getter's result set before the build call 220, with the switch setting `failed` 191, with both 214, with both and
+// the repeated priority arm 220, with the switch and the arm 191, with the arm alone 190 (646 B), with the getter order
+// and the arm 209 (651 B); the loop's result kept in `loaded` with those arguments 193 (same code), with the switch and
+// the arm 191; the call passing `wait, restricted, 0` 193 (same code), with the getter order 220. Body unchanged.
+// M3 lane 4 r294 (reduced-image screen with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0 and
+// 0x12cb80, all MATCH; control 193). Ledger reading: in the first cost pass the bitmap stands at -37 (14 references,
+// but live and unreferenced through the fallback loop's weight-2 blocks, where its reads became the strength-reduced
+// index pointer), so it is skipped and only coloured after the later recounts with ESI left; the getter block's result
+// (8) takes EBP because ESI scores 1 and EDX crosses a call. Forms: the three request bits as `(bool)(flags & n)`, or
+// assigned straight from `flags & n`, 193 each; the not-cached test as `== 0`; the minimum-scale test with the field
+// first; the throttle test as `0 < g_4e6470`: 193 each (all the same code). Body unchanged.
+// M3 lane 12 r221 (reduced-image screen with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10 and 0x12ccb0, all
+// MATCH; control 193): forms that lower the bitmap's reference count (retail colours the result ESI and the bitmap EBP,
+// ours the reverse): the flag word read once into a named local for both flag tests 202 (650 B); the cache format read
+// once for its two tests 195 (649 B); both 194 (661 B); the switch's type in a named short 193 (same code); all three
+// 194 (661 B). Body unchanged.
+// M3 lane 2 r186 (reduced-image screen with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0 and
+// 0x12cb80, all MATCH; control 193): the getter and the throttle test under two separate `if (!unscaled)` tests 193
+// (same code: the tests merge); the fallback switch choosing a resource local returned directly, the result left
+// alone, 193; that with the getter setting its result ahead of the build call 220, with that and the repeated
+// priority arm 209 (651 B); with the priority arm alone 190 (646 B). Allocator reading unchanged: the result's
+// loop-spanning webs weigh <= 0 and stay in memory, the bitmap is coloured last into ESI. Body unchanged.
+// M3 lane 3 r347 (H2M_FAST with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450 and 0x12cb80, all MATCH; control 193). Ledger
+// reading: the bitmap's first-pass priority is -37 because the fallback loop's weight-2 blocks (live, unreferenced)
+// take 45 off it; retail colours it EBP ahead of the result and cuts it before the loop (the switch then reads the
+// parameter slot), so its first-pass rank there must be positive. Forms: the loaded result bound by a const reference
+// for its test and copy 193; the switch reading the type through a const reference to the bitmap 193; the loop's
+// candidate bound by a const reference 193; the getter's result named and bound by a const reference for the copy and
+// the else-if test 193; the loaded pointer declared uninitialised beside the result 193 (all the same code); the
+// priority as an else-if chain with a final `else` re-measured 214. Body unchanged.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
-    s_bitmap_data *const *bitmap_reference = &bitmap;
-    s_bitmap_data *view = *bitmap_reference;
     bool wait = (flags & 1) != 0;
     bool request = (flags & 2) != 0;
     bool unscaled = (flags & 4) != 0;
@@ -1245,7 +1466,7 @@ D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
     real scale = bias;
     if (g_468841)
     {
-        scale = (real)view->level_bias * 0.01f;
+        scale = (real)bitmap->level_bias * 0.01f;
         scale += bias;
         scale += g_4e647c;
     }
@@ -1255,26 +1476,26 @@ D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
         scale = 0.0f;
     if (g_46883c)
         scale = 1.0f;
-    if (!(view->flags & 0x200))
-        return view->texture;
+    if (!(bitmap->flags & 0x200))
+        return bitmap->texture;
 
     if (!unscaled)
     {
-        result = texture_cache_bitmap_get_shared_texture(view);
+        result = texture_cache_bitmap_get_shared_texture(bitmap);
         if (g_4e6470 > 0 && (g_4e6474 == 0 ||
-            (g_4e6474 == 1 && view->cache_format == 3)))
+            (g_4e6474 == 1 && bitmap->cache_format == 3)))
         {
             restricted = true;
             wait = g_4e6470 == 1;
         }
-        else if (result && !(view->flags & 0x80))
+        else if (result && !(bitmap->flags & 0x80))
             wait = false;
     }
-    if (((g_4e647b && texture_cache_format_scalable(view->cache_format)) ||
-        bias >= view->minimum_scale) && result)
+    if (((g_4e647b && texture_cache_format_scalable(bitmap->cache_format)) ||
+        bias >= bitmap->minimum_scale) && result)
         return result;
 
-    long level = unscaled ? 0 : texture_cache_bitmap_level(view, scale);
+    long level = unscaled ? 0 : texture_cache_bitmap_level(bitmap, scale);
     long priority = 2;
     if (!restricted)
     {
@@ -1286,36 +1507,24 @@ D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
             priority = 1;
     }
     bool waited;
-    D3DTexture *loaded = function_12c990(view, level, request, wait,
+    D3DTexture *loaded = function_12c990(bitmap, level, request, wait,
         restricted, priority, &waited, &failed);
     if (loaded)
         result = loaded;
     else if (!unscaled)
     {
-        long remaining = 3;
-        long const *block_indices = view->block_indices;
-        do
+        for (long i = 0; i < 3; i++)
         {
-            long block_index = *block_indices;
-            if (block_index != NONE)
+            D3DTexture *candidate = function_12c990(bitmap, i, false, false, false, 0, &waited, &failed);
+            if (candidate)
             {
-                s_texture_cache_entry *entry = texture_cache_entry_get(block_index);
-                ((s_physical_block *)g_4e6464->blocks->data)[block_index & 0xffff].time = g_4e6464->time;
-                if (entry->resident)
-                {
-                    D3DTexture *candidate = (D3DTexture *)&entry->resource;
-                    if (candidate)
-                    {
-                        result = candidate;
-                        wait = false;
-                    }
-                }
+                result = candidate;
+                wait = false;
             }
-            ++block_indices;
-        } while (--remaining);
+        }
         if (wait && !result)
         {
-            switch (view->type)
+            switch (bitmap->type)
             {
             case 0:
                 result = (D3DTexture *)g_485ae4;

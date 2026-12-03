@@ -7,8 +7,11 @@
 #include "unknown_11cb00.h"
 #include "unknown_11cc90.h"
 #include "vector_products.h"
+#include "vector2f_products.h"
 #include <math.h>
 #include <xtl.h>
+
+inline void decal_project_point_17d9a0(real const *point, short axis, bool side, point2f *out);
 
 long g_47ff34 = -1;
 
@@ -178,15 +181,26 @@ void function_11da10(
 	out->w = b->w * ta + a->w * local_0.field_4;
 }
 
+/* p scaled by s into result (p and result may be the same point) */
+static __inline point3f *point3f_scale(point3f const *p, real s, point3f *result)
+{
+	result->x = s * p->x;
+	result->y = s * p->y;
+	result->z = s * p->z;
+	return result;
+}
+
 // rotates a point by a unit quaternion
 __inline void quaternion_rotate_point(
 	quaternionf const *q,
 	point3f const *v,
 	point3f *out)
 {
+	real square = q->w * q->w;
+	real m = square * 2.f - 1.f;
+	real dot = q->i * v->x + q->j * v->y + q->k * v->z;
+	real d = dot * 2.f;
 	real w2 = q->w * 2.f;
-	real m = q->w * q->w * 2.f - 1.f;
-	real d = (q->j * v->y + v->x * q->i + v->z * q->k) * 2.f;
 	real cx = q->j * v->z - v->y * q->k;
 	real cy = v->x * q->k - q->i * v->z;
 	real cz = q->i * v->y - q->j * v->x;
@@ -196,25 +210,16 @@ __inline void quaternion_rotate_point(
 	out->z = v->z * m + cz * w2 + d * q->k;
 }
 
-// Gemini GB r19 (held as a patch, coordinator review): quaternion_rotate_point summed in i, j, k order with named
-// square and dot locals and w2 computed after d, plus the existing point3f_scale for the scaled position: 8 (was 35),
-// and 0x11dd80 4 (was 48). The locals and the w2 placement are statement and operand order, kept only with a byte
-// match. Left at 8: the dot sums (j + i) + k in retail and cy multiplies q->i * v->z.
-// M3 lane 13 r163 (h2m fast with 0x11dd80, 0x107ed0, 0x27a100 and 0x11d820; main 35): the held form rebuilt 8 (0x11dd80
-// 4). Its rotate already has the shape of the vector twin in src/unknown_141590.cpp. The two spots left are operand-rank
-// ties: in the commutative sorts the field loads rank by their address temporaries, here q.j and v.x 6, q.w 4, q.i and
-// v.z 2, v.y and q.k 0 (units of 0x2000), so the dot's i and k terms tie and keep the k term first, and cy's q.i * v.z
-// keeps v.z first; retail's order needs v.z alone at 0 or 1. On the held form: cy as `v->z * q->i` 8 (same code); the
-// helper's definitions reordered (dot and d first 79, w2 before the dot 66, cy/cx/cz 8, cz/cy/cx 27, cx/cz/cy 27,
-// cross products first 93, dot before m 8, dot before the square 8, cy/cz/cx 8, cz/cx/cy 27, w2 last 88, w2 after cx 8,
-// w2 between cy and cz 78); `2.f *` spellings of m, d and w2 8; the cross product into a named vector 83 (0x11dd80 92),
-// through the existing cross3f the same ranks; `out->scale = a->scale * b->scale` 8; the position sum as `+=` 8; the
-// copies through memcpy 8, with `out == a` tests the same ranks, from `*out` 35 (the copy reads EDX). Diagnostics: without
-// the copies only v.x moves (to 5); without the tail or the 0x11d820 call nothing moves.
+// Matched (M3 lane 8 r253, plain check): the parameters are declared (a, out, b). Retail's convention is the same
+// either way (`out` in EDX, both operands on the stack), but the body is not: the rotation's first component is read
+// straight through `a`, so in the inlined rotate it ranks by `a`'s place in the parameter list. With `a` declared
+// first it ranks above the point's z, which gives retail's dot order (j, i, k) and `q.i * v.z`; declared second it
+// tied with z and both came out the other way (8). The callers 0x107ed0 and 0x27a100 keep their byte match with the
+// call arguments reordered, and 0xe01d0's count does not move.
 // @retail 0x11dbb0
 void function_11dbb0(
-	real_quaternion_transform *out,
 	real_quaternion_transform const *a,
+	real_quaternion_transform *out,
 	real_quaternion_transform const *b)
 {
 	real_quaternion_transform temp;
@@ -233,9 +238,7 @@ void function_11dbb0(
 	quaternion_rotate_point(&a->rotation, &b->position, &out->position);
 	if (a->scale != 1.f)
 	{
-		out->position.x *= a->scale;
-		out->position.y *= a->scale;
-		out->position.z *= a->scale;
+		point3f_scale(&out->position, a->scale, &out->position);
 		out->scale = b->scale * a->scale;
 	}
 	else
@@ -247,29 +250,11 @@ void function_11dbb0(
 	out->position.z = a->position.z + out->position.z;
 }
 
-/* p scaled by s into result (p and result may be the same point) */
-static __inline point3f *point3f_scale(point3f const *p, real s, point3f *result)
-{
-	result->x = s * p->x;
-	result->y = s * p->y;
-	result->z = s * p->z;
-	return result;
-}
-
-// score 48 (was 48): with main's rotate helper the products and schedule differ from +0x3. With the held rotate form
-// (named square and dot, w2 after d; see 0x11dbb0) 4 are left at +0x178: retail loads the -1 before the x component
-// of the second scale and stores `out->scale` before the last z store. Tried on the held form: `out->scale = inv;`
-// between the two scales 9 (the -1 load then matches, the scale store moves to the top), ahead of both 18, the
-// branches storing `out->scale` directly 47 (440 B); the scale helper as `p->x * s` 4; the second scale through the
-// first's returned pointer 9, through a named position pointer 19 (430 B) or 56 (400 B); inv as one conditional
-// expression 4/9/18 (same three placements); the inverse scale as an inline helper 58-60 (432 B); a named -1 constant
-// at file scope 4 (also for w: 4), as a local 14. Dead-local scans at three anchors: the rotate moves with period 8
-// (4 only at 0, 8, 16), the tail never.
-// M3 lane 12 r195: the rotate helper in the matched vector form's order (named square, w2 after d, as in
-// src/unknown_141590.cpp) 19 (0x11dbb0 39); with a named dot 4 (0x11dbb0 48) and with 0x11dbb0 through
-// point3f_scale 4 (0x11dbb0 16; that helper moved above the rotate). Without moving w2: square and dot named 50,
-// square named 86 (433 B), point3f_scale in 0x11dbb0 alone 48 (0x11dbb0 63), dot named 39 (0x11dbb0 21; a one-use
-// name). The w2 move is a statement order change, kept only with a byte match; the tail's 4 are left.
+// Matched (M3 lane 16 r199, plain check): the rotate helper with a named square and dot and w2 after d (the order
+// of its matched vector twin in src/unknown_141590.cpp), `out->scale` stored between the two position scalings, and
+// the negation written on the position members like the rotation.w line. Retail delays the scale store to just
+// ahead of the last z store, which it can only do when the negation's accesses go through `out` itself: through
+// point3f_scale's pointer parameters the store stays ahead of the -1 load (9), and with the scale stored last 2.
 // @retail 0x11dd80
 void function_11dd80(
 	real_quaternion_transform const *in,
@@ -287,8 +272,10 @@ void function_11dd80(
 	else
 		inv = 1.f / in->scale;
 	point3f_scale(&out->position, inv, &out->position);
-	point3f_scale(&out->position, -1.f, &out->position);
 	out->scale = inv;
+	out->position.x = out->position.x * -1.f;
+	out->position.y = out->position.y * -1.f;
+	out->position.z = out->position.z * -1.f;
 }
 
 // @retail 0x11df30
@@ -301,20 +288,16 @@ vector2f *function_11df30(
 	return angles;
 }
 
-// score 37 (was 77): vector_products.h helpers (length_sq3f, vector3d_from_points3d, dot3f, vector3f_add_scaled) and inline ternary clamp match lines 1-46; left: two-return tail schedule and else subtraction order. Single-exit `real result;` matches byte-for-byte (0, 290/290 B; also improves 0x260670) but triggers LTCG auto-inlining in matched 0x1a8fa0 (435), so held as a patch; in-place v 48 (inlines 0x1a8fa0); kji/jki return sums 39; parenthesized xyz return 41; if/else clamp with helpers 78.
-// M3 lane 12 r195: this helper form is applied together with 0x11e800's; each alone moved 0x24cf66 (a link-time
-// layout flip) in an earlier full build, both together keep it matched (this round's full check). The single-exit
-// match stays out of line at 0x1a8fa0 when that caller tests a flag in place of its goto (0x1a8fa0 then 2: its
-// `distance += actor->unknown36c` takes the parameter first, the field load ranking below it; flag spellings,
-// stores in the inner test, named range, the direction or the dot through the vector helpers 2-6, statement orders
-// in the block 4-39); the existing 0x1f8640 flag reader in 0x1a8fa0 493 (still inlined). Same-shape bodies: if/else
-// clamp single-exit 70 (296 B), main's old body single-exit 69 (296 B), a named length squared 95 (265 B, inlined).
+// Matched with one exit (the two-return form is 37). Its callers then expand it in other places: 0x1a8fa0 keeps its
+// calls with a flag in place of its goto.
 // @retail 0x11e000
 real function_11e000(
 	point3f const *b,
 	point3f const *a,
 	vector3f const *d)
 {
+	real result;
+
 	if (length_sq3f(d) > 0.0001f)
 	{
 		vector3f v;
@@ -322,14 +305,15 @@ real function_11e000(
 		real t = dot3f(&v, d) / length_sq3f(d);
 		vector3f diff;
 		vector3f_add_scaled(&v, d, -(t < 0.f ? 0.f : (t > 1.f ? 1.f : t)), &diff);
-		return length_sq3f(&diff);
+		result = length_sq3f(&diff);
 	}
 	else
 	{
 		vector3f u;
 		vector3d_from_points3d(b, a, &u);
-		return length_sq3f(&u);
+		result = length_sq3f(&u);
 	}
+	return result;
 }
 
 PRIVATE inline real function_11e5e1(vector3f const *arg_0, vector3f const *arg_1)
@@ -557,51 +541,44 @@ real function_11e6f0(
 	}
 }
 
-// score 109 (was 126): w, e1 and e2 are vector3f built with vector3d_from_points3d in main's statement order, the normal comes from cross3f, d from dot3f and the length test from length_sq3f. Gemini lane GA r19 reached 27 (551/551 B, frame 0x30) by also declaring n first, computing b-a before c-a, reading the i1 index and fields before i0 (vector2f w2/b2/c2) and writing the last test as cb + ca <= cd + 0.0001f; those are declaration, statement and operand order changes, kept only with a byte match, so that form is held as a patch (left there: the dot3f y/z pair and the 2D projection's i1/i0 registers). Other forms from that round: both short indices loaded before projection 64; i0 before i1 with natural fields 35 (553 B) or swapped fields 27 (551 B); scalar reals for 2D coordinates 49 (frame 0x34); inline 2D helper 60/64 (matches lines 1-75); proj pointer or direct table indexing 36/72-97; dot_11ea30 62; function_120810 120.
-// M3 lane 12 r195: applied together with 0x11e000's helper form (see there). On it: locals renamed to sort in
-// retail's slot order 109 (slots here do not follow names); GA's 27 form re-measured 27 (the two index loads tie at
-// allocator priority 84, creation order puts i1 in eax); on it the row read through a short pointer 36, i0 read
-// first 62, long indices 64; a forced-ranking search finds no single decision (best 29).
+// score 0 (was 109): MATCH (Gemini lane GA r31). The 2D projections go through the existing
+// decal_project_point_17d9a0 (defined in unknown_17d9a0.cpp, declared here), their cross products through
+// cross_product2d and the normal through the existing cross_out_11ea30; built on GA r19's held 27 form and the
+// measurements of lanes 12 and 7 (the declaration and statement order and the operands of the two tests are kept on
+// the byte match).
 // @retail 0x11e800
 bool function_11e800(point3f const *p, point3f const *a, point3f const *b, point3f const *c, real *u, real *v)
 {
-	vector3f w;
-	vector3f e2;
-	vector3f e1;
-	vector3f n;
+	vector3f n, w, e2, e1;
 	real d;
 
 	vector3d_from_points3d(a, p, &w);
-	vector3d_from_points3d(a, c, &e1);
 	vector3d_from_points3d(a, b, &e2);
-	cross3f(&e2, &e1, &n);
+	vector3d_from_points3d(a, c, &e1);
+	cross_out_11ea30(&e2, &e1, &n);
 	d = dot3f(&n, &w);
-	if (length_sq3f(&n) * 0.0001f > d * d)
+	if (d * d < length_sq3f(&n) * 0.0001f)
 	{
 		short axis = function_120850(&n);
 		bool positive = n.n[axis] > 0.f;
-		short const *indices = g_440b94[axis * 2 + positive];
-		long i0 = indices[0];
-		long i1 = indices[1];
-		real w1 = w.n[i1];
-		real e2_1 = e2.n[i1];
-		real e2_0 = e2.n[i0];
-		real w0 = w.n[i0];
-		real ca = w1 * e2_0 - e2_1 * w0;
+		vector2f w2, b2;
+		decal_project_point_17d9a0(e2.n, axis, positive, (point2f *)&b2);
+		decal_project_point_17d9a0(w.n, axis, positive, (point2f *)&w2);
+		real ca = cross_product2d(&b2, &w2);
 
 		if (ca > -0.0001f)
 		{
-			real e1_1 = e1.n[i1];
-			real e1_0 = e1.n[i0];
-			real cb = e1_1 * w0 - w1 * e1_0;
+			vector2f c2;
+			decal_project_point_17d9a0(e1.n, axis, positive, (point2f *)&c2);
+			real cb = cross_product2d(&w2, &c2);
 
 			if (cb > -0.0001f)
 			{
-				real cd = e1_1 * e2_0 - e2_1 * e1_0;
+				real cd = cross_product2d(&b2, &c2);
 
 				if (-0.0001f > cd || cd > 0.0001f)
 				{
-					if (cd + 0.0001f >= cb + ca)
+					if (cb + ca <= cd + 0.0001f)
 					{
 						real inv = 1.f / cd;
 

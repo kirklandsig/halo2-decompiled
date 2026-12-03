@@ -171,7 +171,7 @@ PRIVATE inline void matrix_cross(vector3f const *a, vector3f const *b, vector3f 
 }
 
 // @retail 0x3c9a0
-void function_3c9a0(vector3f const *forward, vector3f const *up, s_3c9a0_matrix *matrix)
+void function_3c9a0(s_3c9a0_matrix *matrix, vector3f const *forward, vector3f const *up)
 {
 	matrix->scale = 1.0f;
 	matrix->up = *up;
@@ -904,6 +904,57 @@ struct s_41490_record
 // `real delta[3]` / `.n[]` all stay 8 (`movss xmm0, [forward.k]; mulss xmm0, [esp+0x18]`); flat sums / `dot3f` / 3 term locals 9;
 // depth before callback/flags 11-12; `delta.k` after tag 15; 3 scalar reals 120 (`sub esp, 0`); `/O1 /Ob0` 54 (breaks `0x40e10`);
 // diag volatile read on `delta.k` only 7 (`+0x16d`, matches lines 94-101 verbatim but flips `addss xmm1, xmm0`). Restored at 72.
+// M3 lane 11 r174 (h2m fast with 0x40e10, 0x41040, 0x40e30 and the callers 0xd4cf0/0x244630/0x2be670; control 72),
+// all with 0x40e10 moved into this file (its retail neighbour 0x40e30 is here, and retail calls it from both callers):
+// the main body 127 (415 B, ret 0x1c, the three callers lost); without the volatile 156 (387 B, callers lost); round
+// GB r17's word-read flag bits, aggregate position copy and flat negated dot with the volatile delta re-measured 12
+// (426 B, callers kept), without it 146 (396 B); the staged k, i, j depth on that form 17 / 146; the delta through the
+// existing vector3d_from_points3d 146, with the depth through dot3f 146, with the staged depth 146; 0x40e10 defined at the
+// end of this file instead of ahead of its callers 146 / 12 (same code). Without the volatile every form keeps the delta
+// in xmm0-2 across the call (the call carries a register summary). BLOCKED-BY 0x40e10: retail's callers neither inline
+// it nor trust its register summary; the only form known to give both (an `inline` 0x40e10 in a file without inlining)
+// adds `inline` to an existing function, which waits for the user's decision.
+// M3 lane 4 r285 (same screen; control 72): with `inline` on 0x40e10 where it stands (0x41040 156) this function still
+// expands it: plain delta 132 (411 B); on that, early returns, nested 0x8000 and group tests, `record != NULL`, repeated
+// tests in front of the call (`group == 0 && group == 0`, the flag test twice, `record && record`) 132, the flag
+// arguments as 0x41040's word reads 131, the existing points and dot helpers 132, a second groups read 213, three or
+// thirteen 0x40e30 calls 222 / 844 all keep it expanded, so neither test spelling, site depth nor caller size decides it;
+// only a module without inlining (rounds GB r23/r45) keeps the call. On 0x41040's held form (0x40e30's kind long) this
+// function's kind parameter long keeps 72 (short: 77, a movsx for the long parameter).
+// M3 lane 4 r288 (fast screen with 0x40e10; control 72), on main's 0x40e10 without the keyword (round 285 measured site
+// forms with it): the group test repeated, the 0x8000 test repeated, `record && record`, the two tests nested, and an
+// early return for them, 72 each (same code, 0x40e10 still expanded).
+// M3 lane 16 r216 (fast screen with 0x41040, 0x40e10 and the callers 0xd4cf0/0x244630/0x2be670; control 72): the type
+// computed into a local ahead of the delta 75 (443 B); the flag byte read once into a local for both arguments 72; the
+// delta computed after the record stores 131 (435 B, the delta leaves its stack cells); the second flag as `& 2` 72;
+// the depth as one negated sum 72 (the same code each where 72). 0x40e10 is expanded in all five: BLOCKED-BY 0x40e10.
+// M3 lane 4 r293 (fast screen with 0x40e10, 0x41040, 0x40e30, 0x40de0, the callers 0xd4cf0/0x244630/0x2be670 and
+// 0x41040's four callers, all MATCH; control 72). Retail's body is ours up to the record block (+0xc9); from there the
+// only cause is the expanded 0x40e10. The keyword in place with the plain delta re-measured 132 (411 B); 0x40e10 moved
+// as an `inline` function into this file, next to 0x40e30 as retail places it, 72 (still expanded here, 0x41040 calls
+// it: 156), with the plain delta 132; that definition after this function instead of ahead of it 72; `static inline`
+// there 72 (and 0x41040 expands it too, 189). So neither the callee's file flags nor its position decides it: our link
+// expands an `inline` 0x40e10 at this site's depth where retail's calls it (an inline-threshold calibration, as for
+// 0x41040's held match at a deeper site). Still BLOCKED-BY 0x40e10.
+// M3 lane 5 r277 (fast screen with 0x40e10, 0x41040, 0x40e30, 0x40de0, the callers 0xd4cf0/0x244630/0x2be670 and
+// 0x41040's four callers; control 72): `inline` on 0x40e10 where it stands 72 (still expanded here, 0x41040 156);
+// 0x40e10's body with `inline` as a nested ternary, early returns, a full if/else or `return !second` 67/72/67/67
+// (0x40e10 itself 14 in all four, still expanded here). Round GB r23's lead rebuilt: 0x40e10 as an `inline` function
+// in the existing /O2 /Ob0 file src/unknown_28e320.cpp, the plain delta, the word reads of +0x16 and the aggregate
+// position copy give 8 at 426 B with every caller matching. Left: the compiler's operand ranking numbers delta i/j/k
+// 16/18/20 and the forward k/i/j 42/43/45, so the k product loads forward.k and folds delta.k, where retail reloads
+// delta.k after the call (retail needs delta.k ranked above forward.k but delta i/j below forward i/j). On the 8 form:
+// dot3f either way 9, the points helper with either dot3f 9, the points helper alone 8, the products written
+// forward.k * delta.k, delta.i * forward.i, delta.j * forward.j (with or without the helper) 8, three scalar components
+// 120 (spilled into dead parameter homes, no frame), the z difference written out in the k product 55 (recomputed after
+// the call), a camera pointer local for all six reads 8, a forward pointer 8, the camera pointer with the points helper
+// and dot3f 8. Body unchanged (the move is match-only).
+// M3 lane 6 r280 (h2m fast with 0x41040, 0x40e10, 0x40e30 and the callers 0xd4cf0/0x244630/0x2be670, all MATCH; control
+// 72), on main's 0x40e10: the type stored after the depth 68 (a store order picked by score, -4, not kept); the delta
+// formed ahead of the record allocation 131 (435 B); the three forward reads through a `vector3f const *` to the
+// camera's forward 72 and all six camera reads through a camera pointer 72 (same code each). Diagnostic: the 0x40e10
+// call under one more enclosing test (the callback) 137 (439 B), 0x40e10 still expanded, so one more level does not
+// make our link call it. Body unchanged; BLOCKED-BY 0x40e10 (expanded here, a call in retail).
 // @retail 0x41490
 void function_41490(short group, long tag, short kind, real distance, t_record_fill fill,
     dword value, t_41490_callback callback, void *context, point3f const *position)
@@ -981,7 +1032,7 @@ void function_3d000(real const *state)
         direction[3] = 0.0f;
         D3DDevice_SetVertexShaderConstant(-72, direction, 1);
     }
-    D3DDevice_SetRenderState(D3DRS_TEXTUREFACTOR, pack_color3f((color3f const *)(state + 22)));
+    D3DDevice_SetRenderState(D3DRS_FOGCOLOR, pack_color3f((color3f const *)(state + 22)));
     real parameters[4];
     memcpy(parameters, state + 36, sizeof(parameters));
     if (parameters[2] > 0.0001f)
@@ -1094,79 +1145,44 @@ PRIVATE __forceinline void set_bump_component(long stage, D3DTEXTURESTAGESTATETY
     D3DDevice_SetTextureStageState(stage, component, *(dword *)&value);
 }
 
-// score 84 (was 213): off-diagonal products are shared (xy/xz/zy) and the statement order is xx,yy,zz,ys,zs,xs,inverse. Still differs:
-// scheduling and register choice only (retail loads the axis as j,i,k,j,k, takes 1.0f after fcos, and keeps ys/zs on one xmm copy of
-// sine; ours computes ys through x87). Tried: sine/cosine as plain locals instead of the struct (115-130), ys/zs before the squares
-// (116-189), inverse first (117), ys,zs computed right after sin and before cos (195), xs as (double) cast / plain / swapped operands (all 84).
-// Permuter (25 min on r643): 24 below its own baseline, only with a volatile xs and a float term truncated through
-// a long; not kept.
-// Retail's frame puts sine and cosine in the two lowest cells ([esp], [esp+4]) and the xs/ys spills in view_forward's
-// dead slots, the layout of plain locals (aggregates sort above the cells), and computes ys and zs in SSE from an xmm
-// copy of sine with only xs on x87 (ours sends ys and xs to x87: register pressure). The 0x1544e0 builder (matched)
-// shows the same mixed x87/SSE sine products. Tried: the angle as a real 179 (852 bytes, rounded); plain sine/cosine
-// locals 130 (retail's two cells, view_forward one cell higher); the sine products as one vector in j,k,i order 142,
-// in i,j,k order 195, and in i,j,k order with plain trig locals 170; a search over 60 allocation choices: best 83.
-// GB r14 (fast with 0x3bf00 and 0x4d640, both MATCH; control 84 at 845/845 B, al=63, mk=40; 50+ trials): plain real
-// sine/cosine locals (no trig struct) with vector3f squares + vector3f sine_axis and 0x1544e0's store order recovers
-// retail's 0x14 frame, [esp]=sine/[esp+4]=cosine/[esp+8]=xs/[esp+0xc]=ys, SSE ys/zs + x87 xs, and post-fcos 1.0f load:
-// direct with `inverse = 1.0f - cosine` 67 (847/845 B, al=49, mk=36); without `inverse` local mk=33 (849 B, 0 tail diffs);
-// direct with squares in k,j,i order 64 (845/845 B, 189/187 insns, al=39, mk=26). Dropping redundant `(double)` casts on
-// `atan2(view_forward.i, view_forward.j)` on that form makes the first 136 bytes (+0x0..+0x87) byte-exact at 845/845 B
-// (115, al=17, mk=16: stage 1 flips g_4c1b9c ahead of state); adding a two-level inline rotation helper (matching 0x17fd20)
-// without a state alias hits 39 (845/845 B, 187/187 insns, al=34, mk=30; new one-caller helper, not kept; calling 0x17fd20's
-// existing decal_transform_rotation_17fd20 directly gives 190-198 at 859-861 B because its j*i product order differs);
-// match-only lead with `real const *values = (real const *)state;` (parameter rename) + up.j before left.k hits 14
-// (845/845 B, 187/187 insns, +0x88, al=12, mk=12: only 2-insn movss [esp+4] and subss shifts + stage 2 [esi+0x6c] order
-// left; `real const *state` param 115, `values` after angle 115, `scales = (real const *)(state + 0x68)` 90/202,
-// `scale = 1.0f` after rotation 81, 1-7 dead locals 115-150). None passes keep rules without a byte match; body unchanged.
-// M3 GB r17 (fast with 0x3bf00 and 0x4d640 MATCH; control 84; 34 real trials): HEAD with no `(double)` casts on atan2 88,
-// `transform4x3f g_4c1b9c` 84, typed `s_3c650_state const *state` param across 0x3c650/0x3bf00/0x4d640 84, plain `sine`/`cosine`
-// + scalar squares/sine_axis 134; plain `sine`/`cosine` + `vector3f` squares/sine_axis without shared xy/xz/zy 190-222 (861-886 B),
-// `0x1544e0`-style scalar squares + `vector3f sine_axis` 165 (851 B), direct `D3DDevice_SetTextureStageState` 189 (858 B),
-// `kji` squares + `ijk`/`jki` `sine_axis` + shared xy/xz/zy with/without `inverse` and swapped bump operands 76-177 (with
-// typed `s_3c650_state const *water` matching `values` at 76/86, confirming bump operand order is symbol-canonicalized). Body unchanged.
-// M3 lane 15 r149 (h2m fast; control 84). Lead, match-only: plain `real sine`/`cosine` locals, `vector3f squares` and
-// `vector3f sine_axis` filled i, j, k, `(1.0f - cosine)` written in each shared product (xy = (1.0f - cosine) * axis->i *
-// axis->j, xz, zy), 0x1544e0's store order (scale, forward.i, left.i, forward.j, left.j, up.i, forward.k, up.k, up.j,
-// left.k) and atan2 without the `(double)` casts: 18 at 845/845 B (first +0x88; the head, frame and x87/SSE split are
-// retail's). Left there: the xy/xz chains sorted j before i (retail i, j: four more symbols ahead of `axis` fix both, 14
-// with four unused longs), stage 3's state load ranks below the matrix (one grouping pair in any stage 1 or stage 2
-// product fixes it: 10, or 6 with the four longs), then two schedule spots (the cosine load ahead of the x87 sine
-// product; up.j's subtract ahead of the left.k store). Not kept: `(1.0f - cosine)` at each use replaces a named local
-// (with `inverse` named it measures 115-165), and the grouping pair and the longs only steer. Also on the 18 form:
-// squares k, j, i 169-174; product text orders 18 (canonical); `inverse` after forward.i 164, after axis 115; axis
-// declared at the top 66-70, after view_forward 18, read through g_4687b0 18; the parameter alias `values` 18 (119 with
-// the grouping pair); the angle offset named 164; the two vectors declared ahead of axis 10 (same); position zeroed z, y,
-// x or x, y, z 18; stage 2 as unary minus 18; sine_axis in every order 6-7 or 185, placed after scale 31 or forward.i 38.
+// MATCH (M3 lane 12 r208, on the form lanes 15, 14 and 5 built up; their notes, in git history, list each form's score):
+// the sine and cosine are plain locals taken through the float math entries, so each x87 result passes one
+// float conversion step before its store; that step is what lets retail's cosine reload ahead of the x87 sine product
+// (the matched 0x1544e0 shows the same order with a float angle). The offset and the heading are named doubles and
+// atan2 takes double arguments (the scheduler works in 81-instruction windows, and these conversion steps place the
+// window's end where retail's is); the squares and sine products are vectors filled i, j, k, the versine is written
+// in each grouped shared product as 0x1544e0 groups its own, and the stores follow 0x1544e0's order.
 // @retail 0x3c650
 void function_3c650(byte const *state)
 {
     vector3f view_forward = g_4b9dac;
-    double angle = atan2((double)view_forward.i, (double)view_forward.j) + *(real const *)(state + 0x8c);
-    struct { real sine; real cosine; } trig;
-    trig.sine = (real)sin(angle);
-    trig.cosine = (real)cos(angle);
+    double offset = *(real const *)(state + 0x8c);
+    double heading = atan2((double)view_forward.i, (double)view_forward.j);
+    double angle = heading + offset;
+    real sine = sinf(angle);
+    real cosine = cosf(angle);
     vector3f const *axis = g_4687b0;
-    real xx = axis->i * axis->i;
-    real yy = axis->j * axis->j;
-    real zz = axis->k * axis->k;
-    real ys = axis->j * trig.sine;
-    real zs = axis->k * trig.sine;
-    real xs = trig.sine * axis->i;
-    real inverse = 1.0f - trig.cosine;
+    vector3f squares;
+    squares.i = axis->i * axis->i;
+    squares.j = axis->j * axis->j;
+    squares.k = axis->k * axis->k;
+    vector3f sine_axis;
+    sine_axis.i = axis->i * sine;
+    sine_axis.j = axis->j * sine;
+    sine_axis.k = axis->k * sine;
     g_4c1b9c.scale = 1.0f;
-    g_4c1b9c.forward.i = (1.0f - xx) * trig.cosine + xx;
-    real xy = inverse * axis->i * axis->j;
-    g_4c1b9c.forward.j = xy + zs;
-    g_4c1b9c.left.i = xy - zs;
-    g_4c1b9c.left.j = (1.0f - yy) * trig.cosine + yy;
-    real xz = inverse * axis->i * axis->k;
-    g_4c1b9c.forward.k = xz - ys;
-    g_4c1b9c.up.i = xz + ys;
-    real zy = inverse * axis->k * axis->j;
-    g_4c1b9c.left.k = zy + xs;
-    g_4c1b9c.up.j = zy - xs;
-    g_4c1b9c.up.k = (1.0f - zz) * trig.cosine + zz;
+    g_4c1b9c.forward.i = (1.0f - squares.i) * cosine + squares.i;
+    real xy = ((1.0f - cosine) * axis->i) * axis->j;
+    g_4c1b9c.left.i = xy - sine_axis.k;
+    g_4c1b9c.forward.j = xy + sine_axis.k;
+    g_4c1b9c.left.j = (1.0f - squares.j) * cosine + squares.j;
+    real xz = ((1.0f - cosine) * axis->i) * axis->k;
+    g_4c1b9c.up.i = xz + sine_axis.j;
+    g_4c1b9c.forward.k = xz - sine_axis.j;
+    g_4c1b9c.up.k = (1.0f - squares.k) * cosine + squares.k;
+    real zy = ((1.0f - cosine) * axis->k) * axis->j;
+    g_4c1b9c.up.j = zy - sine_axis.i;
+    g_4c1b9c.left.k = zy + sine_axis.i;
     g_4c1b9c.position.x = g_4c1b9c.position.y = g_4c1b9c.position.z = 0.0f;
     set_bump_component(1, D3DTSS_BUMPENVMAT00, *(real const *)(state + 0x68) * g_4c1b9c.forward.i);
     set_bump_component(1, D3DTSS_BUMPENVMAT01, *(real const *)(state + 0x68) * g_4c1b9c.forward.j);
@@ -1187,73 +1203,9 @@ void function_3c650(byte const *state)
 byte function_016a90();
 s_3c9a0_matrix g_4c1b68;
 
-// score 229 (was 291): logic matches retail block by block (constants checked in the XBE: 0.5, 0.04, -12.0, 0.78068578,
-// 1.0, 1.13, 1.5, 0.0001); no behaviour difference found. Retail spills tangent and view_tangent to float stack slots and
-// divides with divss, ours keeps them on the x87 stack (fdiv st(1)); retail also keeps the near_x/near_y/z stores to
-// g_4c1b08 and reloads them in the corner sums, ours forwards them and drops the stores (1330 vs 1387 bytes), and its
-// frame is 0x4c, ours 0x60.
-// Tried: store order z,x,y,scale (291 -> 291), volatile tangent (-6), volatile tangent+view_tangent (-6), writing only
-// g_4c1b08[3].y and keeping the other corners in locals (same code).
-// The shared tangent for the near/far rows is a real local, not a double: retail keeps it unrounded on the x87 stack
-// for both rows, which a real held in a register also gives (same code here but one fadd), and a double local made
-// the caller 0x3c3c0 pad its frame for 8-byte stack parity, which retail's 0x3c3c0 does not (315 -> 291 in the full
-// build, 0x3c3c0 150 -> 136 with it).
-// M3 lane 2 r151 (fast screen; 291 at 1330 B before; the reused pair and the `-12.0f *` form are HELD as a patch at
-// m3 review: computing the far corner after the near stores is statement order and `-12.0f * (angle * 0.04f)` is
-// operand order, both kept only with a byte match; the 0x16a90 call is kept, same code): one pair of corner_x/corner_y locals reused for the near and then the
-// far corner (retail's shared cells: the near values are re-read from g_4c1b08 in the corner sums once the far ones
-// overwrite the locals) 239 at retail's 1387 B; the hand-written aspect test replaced by the existing 0x16a90, which
-// retail expands here, 239 (same code); the near angle as `-12.0f * (angle * 0.04f)`, so the two constant products stay
-// apart as in retail (`angle * 0.04f * -12.0f` folds them into one), 229 (1388 B); without the reused pair that form
-// measures 287 (1336 B). Lead, not kept (0x3c9a0 matches in every order, so only this caller's count moves): 0x3c9a0's
-// parameters as (matrix, forward, up), the order retail's register setup implies (EAX before EBX, last to first), 237 on
-// the 239 form and 227 on the 229 form; (matrix, up, forward) and (up, matrix, forward) also 237. Left: retail rounds the
-// first tangent and the view tangent through stack cells and divides and compares in SSE (1.0 held in XMM0, the
-// distance in XMM5); ours keeps both on the x87 stack (fdiv st(1), fcompi) and keeps the near corner_x there too, where
-// retail stores it at once; frame 0x54 against 0x4c.
-// Tried, none lower: the half-angle local reused for the view tangent 291 (same code); on the 239 form, the width scale
-// as a copy then `/=`, the view tangent as tan then `*=`, the tangent as tan then `*=`, the width scale computed in place
-// of the view tangent, the tangent and corner_x as one local, the aspect and corner_y as one local, 239 each (same code);
-// corner_x/corner_y as members of a point2f local 242; the near angle as `angle * 0.04f * -12.0` 230 (1388 B), as
-// `angle * 0.04 * -12.0` 242, through a named `angle * 0.04f` step 227 (the kept form's code with the lead reorder); on
-// the 227 lead form, position stored z, x, y, then the scale 226; the camera
-// local's z rewritten and copied as a whole, scale first or last, 281 (1408 B); the view tangent through the float tan
-// overload 227, the first tangent through the double overload 227. Diagnostic (reverted): a float-consistency pragma around
-// the body 433 (1545 B: tan becomes a library call, so retail is not built that way, though the divide and compare then
-// turn SSE).
-// M3 lane 3 r309 (H2M_FAST; 0x3c9a0 MATCH and 0x3c3c0 74 throughout; control 291 at 1330 B). Retail gives the first
-// tangent, the view tangent and the near corner_x memory homes (the x87 result stored as a float, then an SSE divide and
-// SSE/integer copies); ours keeps them on the x87 stack. None of these moves it: the tangent or the view tangent as a
-// real product `(real)tan(...) * x` 291 / 291, both 291 (same code); both with no casts 291; every local declared bare
-// at the top 291; the clamp's first test as `!(width_scale > 1.0f)` 306 (1321 B: the second compare folds away, so the
-// `<=` / `>` pair is retail's). On the reused corner pair (r151's held form, re-measured 239 at 1387 B, 229 with the
-// two-multiply angle): tangent2 computed ahead of the near corner 239; the width scale in one expression 239; no casts
-// 239; the `!(... > 1.0f)` test 249; bare top declarations with the two-multiply angle 229. Reading: retail keeps one
-// home for corner_x across its near (x87) and far (SSE copy) values, ours splits the two.
-// GB r14 (fast with 0x3c9a0 MATCH and 0x3c3c0 74; control 291 at 1330/1387 B, fr 0x60, al 283, mk 169; 23 real trials + 1 diag):
-// retail's corner transform computes all four .x, then all four .y, then all four .z (hoisting g_4c1b38[row][2] * 0.0f
-// once per axis): nested `for (row 0..2) for (i 0..3)` recovers exact fr 0x4c but does not unroll (630, 996 B); three
-// separate 4-corner axis loops (x, y, z) cut mk 169 -> 136 (al 240, fr 0x54, 325 at 1297 B); with near corners stored
-// ahead of far (separate locals) 285 (1338 B, 278/280 insns, fr 0x54, al 235, mk 103); with r151's reused x/y + `-12.0f *`
-// 247 (1402 B, 281/280 insns, exact fr 0x4c, al 224, mk 143); with `point2f corner` + `real_point3d_set` 256 (fr 0x50).
-// Diagnostic (reverted): `volatile tangent` + `volatile view_tangent` on the 247 form 215 (1396 B, 279/280 insns, exact
-// fr 0x4c, al 210, mk 132: recovers retail's `fstp` + `divss` + `comiss` across 0x3cb75..0x3cc5c). Also tried (none kept):
-// tangent before aspect 291 (same code), + z,x,y,scale position order & camera.x/y in g_4c1b38 291 (al 280); `real_point3d_set`
-// 291; 2-caller `half_tan` inline helper 293 (mk 162); column-order matrix fill + row loop 630; 2-row `x_values[2]` loop
-// 457 (fr 0x4c); `point3f const *p` loop 291; `(real)tan(...) * scale` with tangent first 291; `for` copy in place of
-// memcpy 298; `if (width_scale > 1.0f)` clamp 306; `fabs` distance 347; `1.0f >= width_scale` 291; `real (*matrix)[4]`
-// pointer 260 (1402 B, 292 insns, mk 215 worse: indirect loads); constant-LHS clamps 291; `transform_point_3x4` helper 291.
-// Body unchanged.
-// M3 lane 15 r149 (h2m fast; 0x3c9a0 MATCH, 0x3c3c0 74; control 291). Retail stores the first tangent as a float at
-// once and divides and compares in SSE; ours keeps it on the x87 stack across the inlined 0x16a90 test. Tried: the clamp
-// as one ternary 306 (1321 B); the near angle through the float tan overload 291; the tangent without casts with the view
-// tangent folded into `tan(half_angle) * aspect / tangent` 291; the field of view (+0x7c) named for its five reads 333;
-// the tangent scale (+0x80) named for its two reads 313.
-// M3 lane 13 r164 (H2M_FAST; control 291): the held reused corner pair re-measured 239 (1387 B), with the two-multiply
-// near angle 229; on the pair form the corner transform written out as 12 statements 239 (same code as the loop), the
-// position stored z, x, y, then the scale 238. Frame reading: retail's seven float cells are reused in turn (height, then
-// the tangent, then corner_x; the distance cell, then the aspect, then corner_y; offset, then the half angle, then the view
-// tangent), so its tangent is stored as a float right after its multiply, ahead of the aspect test's branches.
+#define MIN(a, b) ((a) < (b) ? (a) : (b))
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
+
 // @retail 0x3ca90
 void function_3ca90(byte const *state)
 {
@@ -1265,58 +1217,65 @@ void function_3ca90(byte const *state)
 	if (distance < 0.0f) distance = 0.0f - distance;
 	if (distance < 0.0001f) distance = 0.0001f;
 	/* retail passes the view forward vector itself (eax = 0x4b9dac) */
-	function_3c9a0((vector3f const *)&g_4b9dac, g_4687b0, &g_4c1b68);
-	g_4c1b68.scale = distance;
+	function_3c9a0(&g_4c1b68, (vector3f const *)&g_4b9dac, g_4687b0);
 	g_4c1b68.position.x = camera.x;
 	g_4c1b68.position.y = camera.y;
 	g_4c1b68.position.z = height - distance * offset;
+	g_4c1b68.scale = distance;
 	real aspect = ((real)(short)g_48564e - (real)(short)g_48564a) / ((short)g_48564c - (short)g_485648);
-	real tangent = (real)(tan(*(real const *)(state + 0x7c) * 0.5f) * *(real const *)(state + 0x80));
+	real tangent = tanf(*(real const *)(state + 0x7c) * 0.5f) * *(real const *)(state + 0x80);
 	if (function_016a90())
 		aspect *= 1.5f;
-	real half_angle = g_485640 * 0.5f;
-	if (!(half_angle < 0.7806857824325562f)) half_angle = 0.7806857824325562f;
-	real view_tangent = (real)(tan((double)half_angle) * aspect);
-	real width_scale = view_tangent / tangent;
-	if (width_scale <= 1.0f) width_scale = 1.0f;
-	else if (width_scale > 1.0f) width_scale *= 1.13f;
+	real half_angle = MIN(g_485640 * 0.5f, 0.7806857824325562f);
+	real view_tangent = tanf(half_angle) * aspect;
+	real width_scale = MAX(view_tangent / tangent, 1.0f);
+	if (1.0f < width_scale) width_scale *= 1.13f;
 	width_scale *= distance;
-	g_4c1b38[0][0] = g_4c1b68.forward.i * distance;
-	g_4c1b38[0][1] = g_4c1b68.left.i * width_scale;
-	g_4c1b38[0][2] = g_4c1b68.up.i;
-	g_4c1b38[0][3] = g_4c1b68.position.x;
-	g_4c1b38[1][0] = g_4c1b68.forward.j * distance;
-	g_4c1b38[1][1] = g_4c1b68.left.j * width_scale;
-	g_4c1b38[1][2] = g_4c1b68.up.j;
-	g_4c1b38[1][3] = g_4c1b68.position.y;
-	g_4c1b38[2][0] = g_4c1b68.forward.k * distance;
-	g_4c1b38[2][1] = g_4c1b68.left.k * width_scale;
-	g_4c1b38[2][2] = g_4c1b68.up.k;
-	g_4c1b38[2][3] = g_4c1b68.position.z;
-	real near_x = (real)tan(*(real const *)(state + 0x7c) * 0.04f * -12.0f);
-	real tangent2 = tan(*(real const *)(state + 0x7c) * 0.5f) * *(real const *)(state + 0x80);
-	real near_y = (real)(sqrt(near_x * near_x + 1.0f) * tangent2);
-	real far_x = *(real const *)(state + 0x88);
-	real far_y = (real)(sqrt(far_x * far_x + 1.0f) * tangent2);
-	g_4c1b08[0].x = near_x;
-	g_4c1b08[0].y = 0.0f - near_y;
+	real (*matrix)[4] = g_4c1b38;
+	matrix[0][0] = g_4c1b68.forward.i * distance;
+	matrix[0][1] = g_4c1b68.left.i * width_scale;
+	matrix[0][2] = g_4c1b68.up.i;
+	matrix[0][3] = g_4c1b68.position.x;
+	matrix[1][0] = g_4c1b68.forward.j * distance;
+	matrix[1][1] = g_4c1b68.left.j * width_scale;
+	matrix[1][2] = g_4c1b68.up.j;
+	matrix[1][3] = g_4c1b68.position.y;
+	matrix[2][0] = g_4c1b68.forward.k * distance;
+	matrix[2][1] = g_4c1b68.left.k * width_scale;
+	matrix[2][2] = g_4c1b68.up.k;
+	matrix[2][3] = g_4c1b68.position.z;
+	/* the near corners, then the far ones in the same two locals; the sums below read the near corners back */
+	real corner_x = tanf(-12.0f * (*(real const *)(state + 0x7c) * 0.04f));
+	real tangent2 = tanf(*(real const *)(state + 0x7c) * 0.5f) * *(real const *)(state + 0x80);
+	real corner_y = sqrtf(corner_x * corner_x + 1.0f) * tangent2;
+	g_4c1b08[0].x = corner_x;
+	g_4c1b08[0].y = 0.0f - corner_y;
 	g_4c1b08[0].z = 0.0f;
-	g_4c1b08[1].x = near_x;
-	g_4c1b08[1].y = near_y;
+	g_4c1b08[1].x = corner_x;
+	g_4c1b08[1].y = corner_y;
 	g_4c1b08[1].z = 0.0f;
-	g_4c1b08[2].x = far_x;
-	g_4c1b08[2].y = far_y;
+	corner_x = *(real const *)(state + 0x88);
+	corner_y = sqrtf(corner_x * corner_x + 1.0f) * tangent2;
+	g_4c1b08[2].x = corner_x;
+	g_4c1b08[2].y = corner_y;
 	g_4c1b08[2].z = 0.0f;
-	g_4c1b08[3].x = far_x;
-	g_4c1b08[3].y = 0.0f - far_y;
+	g_4c1b08[3].x = corner_x;
+	g_4c1b08[3].y = 0.0f - corner_y;
 	g_4c1b08[3].z = 0.0f;
+	/* each matrix row across the four corners; retail adds the far corners' y and z terms of the middle row first */
 	point3f corners[4];
-	for (long i = 0; i < 4; ++i)
-	{
-		corners[i].x = g_4c1b38[0][1] * g_4c1b08[i].y + g_4c1b38[0][0] * g_4c1b08[i].x + g_4c1b38[0][2] * g_4c1b08[i].z + g_4c1b38[0][3];
-		corners[i].y = g_4c1b38[1][1] * g_4c1b08[i].y + g_4c1b38[1][0] * g_4c1b08[i].x + g_4c1b38[1][2] * g_4c1b08[i].z + g_4c1b38[1][3];
-		corners[i].z = g_4c1b38[2][1] * g_4c1b08[i].y + g_4c1b38[2][0] * g_4c1b08[i].x + g_4c1b38[2][2] * g_4c1b08[i].z + g_4c1b38[2][3];
-	}
+	corners[0].x = g_4c1b38[0][0] * g_4c1b08[0].x + g_4c1b38[0][1] * g_4c1b08[0].y + g_4c1b38[0][2] * g_4c1b08[0].z + g_4c1b38[0][3];
+	corners[1].x = g_4c1b38[0][0] * g_4c1b08[1].x + g_4c1b38[0][1] * g_4c1b08[1].y + g_4c1b38[0][2] * g_4c1b08[1].z + g_4c1b38[0][3];
+	corners[2].x = g_4c1b38[0][0] * g_4c1b08[2].x + g_4c1b38[0][1] * g_4c1b08[2].y + g_4c1b38[0][2] * g_4c1b08[2].z + g_4c1b38[0][3];
+	corners[3].x = g_4c1b38[0][0] * g_4c1b08[3].x + g_4c1b38[0][1] * g_4c1b08[3].y + g_4c1b38[0][2] * g_4c1b08[3].z + g_4c1b38[0][3];
+	corners[0].y = g_4c1b38[1][0] * g_4c1b08[0].x + g_4c1b38[1][1] * g_4c1b08[0].y + g_4c1b38[1][2] * g_4c1b08[0].z + g_4c1b38[1][3];
+	corners[1].y = g_4c1b38[1][0] * g_4c1b08[1].x + g_4c1b38[1][1] * g_4c1b08[1].y + g_4c1b38[1][2] * g_4c1b08[1].z + g_4c1b38[1][3];
+	corners[2].y = g_4c1b38[1][0] * g_4c1b08[2].x + (g_4c1b38[1][1] * g_4c1b08[2].y + g_4c1b38[1][2] * g_4c1b08[2].z) + g_4c1b38[1][3];
+	corners[3].y = g_4c1b38[1][0] * g_4c1b08[3].x + (g_4c1b38[1][1] * g_4c1b08[3].y + g_4c1b38[1][2] * g_4c1b08[3].z) + g_4c1b38[1][3];
+	corners[0].z = g_4c1b38[2][0] * g_4c1b08[0].x + g_4c1b38[2][1] * g_4c1b08[0].y + g_4c1b38[2][2] * g_4c1b08[0].z + g_4c1b38[2][3];
+	corners[1].z = g_4c1b38[2][0] * g_4c1b08[1].x + g_4c1b38[2][1] * g_4c1b08[1].y + g_4c1b38[2][2] * g_4c1b08[1].z + g_4c1b38[2][3];
+	corners[2].z = g_4c1b38[2][0] * g_4c1b08[2].x + g_4c1b38[2][1] * g_4c1b08[2].y + g_4c1b38[2][2] * g_4c1b08[2].z + g_4c1b38[2][3];
+	corners[3].z = g_4c1b38[2][0] * g_4c1b08[3].x + g_4c1b38[2][1] * g_4c1b08[3].y + g_4c1b38[2][2] * g_4c1b08[3].z + g_4c1b38[2][3];
 	memcpy(g_4c1b08, corners, sizeof(corners));
 }
 
@@ -1390,6 +1349,64 @@ long function_40de0(long index, bool first, bool second);
 // also with 0x40e10 in an /Ob1 or explicit /arch:SSE file (126); an /O1 file breaks 0x40e10 (21). On main's build: the kind
 // through part 272, both existing helpers 201, the points helper alone 189 (same code), all three 282. BLOCKED-BY 0x40e10
 // (retail's callers neither inline it nor trust its register summary).
+// M3 GB r45 (10 main-build fast trials + 4 match-pursuit trials + 1 full check; control 189 at 1065/1089 B, all 10
+// matched peers MATCH; body unchanged). HELD EXACT BYTE MATCH (held as a patch; costs layout flipper 0x24cf66 at 2):
+// moving 0x40e10 as `inline long function_40e10(bool first, bool second)` into a `/O2 /Ob0 /Gr` LTCG file (retail's
+// 0x41040 at 0x41390-0x41428 and 0x41490 call 0x40e10 out of line and spill delta across it with no XMM summary, keeping
+// LTCG `(first, second)` `and cl, 1` before `and dl, 1`) + `long index` on 0x41040 (and callers 0x44ac0/0x44c90/0x402b0/
+// 0x3fdf0) + `long kind` on 0x40e30 (and callers 0x41640/0x174420 passing NONE) + `long kind = *(word const *)part` for
+// the 0/5 test only (`*(word const *)part` at both 0x40e30 calls) + `vector3d_from_points3d` + `dot3f(&delta, &forward)`
+// + `if (record->active)` + dropping BOTH parameter `volatile`s and all 7 `(void)&` statements hits 0 (MATCH, 1089/1089 B;
+// with clean non-volatile 0x41490 dropping 72 -> 18; full check: 0x41040 MATCH, 0x40e10/0x40e30/0x44ac0/0x44c90/0x402b0/
+// 0x41640/0x156b60/0x174420/0x73360 and all other 12,517 matched functions MATCH, losing only layout flipper 0x24cf66;
+// without `long kind` on 0x40e30: 119). Main-build trials (all 10 peers MATCH): `long kind` test-only 275 (+ helpers +
+// record->active 288), `long kind` everywhere 191, `dot3f(&forward, &delta)` 189, unary `-depth` 189, `force` first 192,
+// `TEST_FIELD_BIT` 189, `part` after priority 189, dropping `(void)&` 189, split early returns 189.
+// M3 lane 4 r285 (fast screen with 0x40e10, 0x40de0, 0x40e30, the four callers and 0x41490's callers, all MATCH;
+// control 189). `inline` on 0x40e10's one definition where it stands (no move, no flag change) gives retail's call with
+// no register summary: 156 at 1089 B (delta in three stack cells, first difference +0x47). On it, round GB r45's forms in
+// place (long index in every declaration with the casts dropped at the calls, no parameter volatiles or `(void)&` lines,
+// a long kind for the 0/5 test with the part's kind word at both 0x40e30 calls, the existing points and dot helpers,
+// `if (record->active)`) 119 at 1093 B: the kind word goes to 0x40e30's short parameter as `xor edx,edx; mov dx,[ecx]`
+// where retail has `movzx edx, word ptr [ecx]`; `(long)` on that word 119 (folds), the long local at both calls 193 (the
+// four callers drop to 1), a new inline accessor returning long at the two calls 119 / at every use 137. HELD MATCH
+// (held as a patch): those forms plus 0x40e30's kind parameter long (0x174420 and contributor 0x41640 passing NONE, an
+// edit inside the contributor's body) and 0x41490's kind long match this function with every caller, 0x40e30, 0x41640,
+// 0x174420 and 0x156b60 matching; the full check then loses only layout flipper 0x24cf66 (2). 0x40e30's dead kind read
+// dropped on that form: 0x40e30 6, this function 202. Without the kind change the keyword is a match-only form, so main
+// stays. Diagnostics with the keyword: without the override block, the kind return or the 0x40e30 block (528 / 320 / 482)
+// 0x40e10 is still never expanded here; 0x41490's byte flag arguments 201. BLOCKED-BY 0x40e10.
+// M3 lane 4 r288 (fast screen with 0x40e30's callers and this function's four callers; control 189): 0x40e30's kind
+// parameter `word` (retail's movzx at both calls fits it too) 189, but 0x41640 24, 0x156b60 10 and 0x174420 12: retail
+// pushes -1 at those calls, so the parameter is 32-bit and 0x41640's 0xffff has to become NONE in the held form. On
+// main: `(entry->unknown00 & 4) != 0`, priority with context->priority first, a short kind read, the handle in two
+// statements, 189 each (same code).
+// M3 lane 16 r216 (fast screen with 0x41490, 0x40e10, 0x40e30 and the four callers; control 189). Retail forms the part
+// pointer ahead of the handle and keeps it in a stack cell for the kind reads; ours folds it into the first kind load.
+// On main: the position copied member by member 314 (1072 B; 0x3fdf0, 0x402b0, 0x44ac0 and 0x44c90 lost); the depth
+// as one sum 189 (same code); the handle computed after the priority 281 (the four callers lost); the group test ahead
+// of the two flags in the first call's condition 192; the material test ahead of the kind tests 189 (same code).
+// Still BLOCKED-BY 0x40e10 (expanded here, a call in retail) and the held form's edit of 0x41640's constant.
+// M3 lane 4 r293 (fast screen with 0x41490, 0x40e10, 0x40e30, the four callers, 0x41640, 0x174420 and 0x156b60; control
+// 189). HELD MATCH, re-tested on this day's main (needs the owner's OK for one call line in contributor 0x41640): round
+// 285's held form, applied as it stood, is a byte match in the fast and the full check, and the full check loses only
+// 0xc2d00 (an accepted whole-image flip; 0x24cf66, 0x1c4590 and 0x185be0 stay matched). Retail pushes the kind with
+// `movzx edx, word ptr [ecx]` exactly like the long level argument beside it, and 0x41640 pushes -1, so 0x40e30's kind
+// parameter is 32-bit and 0x41640's 0xffff has to become NONE; that edit inside the contributor's body is why it is held.
+// Ablations on the held form (callers MATCH unless said): the values copy tested on context->active 42 (1092 B); the
+// delta written out by hand 10; the depth written out by hand 16; without `inline` on 0x40e10 126 (1053 B); a word kind
+// local 33; the long kind local passed at both calls 193 (0x44ac0, 0x44c90, 0x402b0 and 0x3fdf0 at 1 each). Every part
+// is needed. Body back to main; the whole form is held as a patch.
+// M3 lane 5 r277 (same screen; control 189): the two direction bools computed ahead of the flags test 216 (1055 B);
+// the handle written with one shift per field 189 (same code); the priority after the kind and material early return
+// 192; a separate local for the override material's groups 189 (same code); the +0x16 word read once into a local for
+// both 0x40e10 arguments 276 (0x44ac0, 0x44c90, 0x402b0 and 0x3fdf0 lost). Body unchanged; with the 0x41490 lead's
+// move of 0x40e10 this function reads 156.
+// M3 lane 6 r280 (h2m fast with 0x41490, 0x40e10, 0x40e30, 0x40de0 and the four callers, all MATCH unless noted;
+// control 189): the entry pointer formed after the kind test 189; the geometry lookup folded into the part pointer's
+// expression 189; the kind read as `short` 189; the depth through the existing dot3f 189 (same code each); the handle
+// OR-ing the short index without the word cast 229 (1063 B; 0x44ac0 45, 0x44c90 14, 0x402b0 18, 0x3fdf0 107 lost).
+// Body unchanged; still BLOCKED-BY 0x40e10 and the held form's call line in 0x41640.
 // @retail 0x41040
 void function_41040(short index, long part_index, long group, byte weight,
     s_render_part_context const *context, long material_override, bool force,
@@ -1459,7 +1476,26 @@ void function_41040(short index, long part_index, long group, byte weight,
     }
 }
 
-// score 305 (was 352): logic matches retail block by block (no behaviour difference found); what still differs is register
+// score 305 (was 352). M3 lane GA r29 reached 81 (1200/1204 B, +0x1b; all matched peers in the file incl. 0x4dfa0,
+// 0x4de20 and 0x4e0d0 still MATCH, full check 0 lost): the shared `+ mode * 0x132` moved into a 5-argument
+// `record_material(tag, pass, stage, entry, dword mode)` (0x4dfa0 passes 0, 0x4de20 index, 0x4cbf0 out->unknown04), the
+// `material` and `instance` locals dropped, and `out->value10` read back for the 0x1cb20 and 0x4cbb0 arguments. Not kept
+// at review: the gain rests on dropping the two named locals and reading the stored fields back in their place, which is
+// kept only with a byte match; the 5-argument helper alone (with `(byte)mode` and both locals) 305, with
+// `out->unknown04` and both locals 370 (machine 3 review trials). Still differs in the 81 form: `+0x1b` `add esi` vs
+// retail's `mov [esi+g_4ba138]; lea esi` (4 B, from retail inlining 0x449e0), `out->value0c` load order (`tag` before
+// `flags`), the 2-block primitive switch order (`0x11` before `0x10`), and `test eax, eax` vs `test al, al` on 0x4cbb0.
+// M3 lane GA r29 (42 fast trials across 3 batches, all 10 peers MATCH; plain confirmed 81): `record_material` 5-arg
+// with both locals dropped 81 (pre-computed `offset = mode * 0x132` breaks 0x4de20 at 51); factoring a 4-caller
+// `material_block_ready` helper gave 80 (68 without `!= false`, 102 with `if (ready) result = true`) but shifted two
+// unrelated LTCG functions (0x1c4590/0x24cf66) so dropped; with an inner `s_44940_entry *entry = &g_4ba138[index]`
+// block (held as a patch) 20 at exact 1204/1204 B, +0x244; existing `visible_entry_geometry(index)` with
+// `(bool)((byte)(...)&1)` / `!=0` / `(bool)` 182 (with `(byte)mode` arg 304, without 5-arg helper 335). Tried on the 20
+// lead (all 20 unless noted): primitive switch default top/mid/top+sep45/goto/inline return helpers/signed char/sep
+// cases/4-5 first dup 20, no-dup 66 (1184 B), no default 104 (1216 B); `out->value0c` signed/unsigned, `0x3fe00u`,
+// tag-first, bitfield structs, `(tag<<11)&0x7fff800u`, sub-locals/renamed locals 20, `+` 22, `^` 22, two stores 310;
+// 1-3 phase locals 20.
+// Earlier (305, was 352): logic matches retail block by block (no behaviour difference found); what still differs is register
 // allocation: retail keeps tag in ebp and stage in edi and leaves pass in its stack slot, ours puts pass in ebp and tag in
 // edi, so the 0x15d70 call setup, the case 18 pass*10 and the record_material reads differ; retail also loads the source
 // fields as [esi+g_4ba138] and takes the address afterwards (lea), and reloads out->value10 for the 0x4cbb0 call.
@@ -1511,6 +1547,80 @@ void function_41040(short index, long part_index, long group, byte weight,
 // zero-or-or, inline pack helper, byte-offset ptrs, `if/else if`) 20-202; `visible_entry_geometry(index)` 182; `union`
 // 4cbb0 215 (1180 B, `sub esp, 0xc`); `out->unknown04` inline 344; `bool instance` kept 182-207; `tag`/`pass` overrides
 // (`material_tag`, `original_tag`, `&tag` diag, shared 18/19, `(void)&`, `key` long, case reorder) 305-390.
+// M3 lane 16 r199 (H2M_FAST with 0x449e0, 0x44940, 0x402b0 and 0x44ac0; control 305). The geometry through the
+// existing 0x449e0 itself (`function_449e0(index, instance, false)`): 402 at 1096 B while that lookup is declared
+// noinline in its own file; with that declaration plain, 308 at retail's 1204 B (the lookup is expanded here as in
+// retail, 0x402b0 keeps its call and still matches) but matched 0x44ac0 expands it too (282) and so does 0x3fdf0,
+// whatever file or inline level they are built in and with 0x44ac0's guards nested like 0x402b0's: the expansion is
+// decided per call site. On that form the 20 lead above holds without its local copy of the lookup's body (the index
+// read from `out->unknown04` ahead of record_material, no `material` local, `(byte)` on 0x4cbb0's result, the
+// instance bit written at both calls): 20 at 1204 B, first difference +0x244, the same two spots. The key's operand
+// order: in the last reassociation pass the tag load ranks as a pointer read at level 2 and the `flags >> 9` leaf at
+// level 0, so the tag part sorts first; retail needs the flags leaf at 2 or more. That level follows what is computed
+// just ahead of the group test (a tag test there 2, a product of stage 4, a read through `out` 6, another entry field
+// 0); unused locals, a second entry pointer and an inline helper for the group block do not move it. The primitive
+// switch: with three distinct arms the default arm is always laid out last, so an equal default keeps its place and
+// the +0x11 arm comes first; six separate arms as in matched 0x1caa0 20, the mode word read first 66, a long
+// selection 55. In 0x1caa0 itself retail's order holds only in its exact form (grouped labels 31, the switch nested
+// 52, a branch ahead of it 53, the mode word read after it 50, a second use of the index 74).
+// M3 lane GA r38 (48 untried fast trials across 3 batches, control 305, 8/8 matched peers MATCH, 0x41040 189; body
+// unchanged): clean trials on HEAD: dropping `bool instance` 335, dropping `material` 334, dropping both 340 (with
+// `(byte)4cbb0` 340, direct `out->unknown04 * 0x132` 350, `union` 4cbb0 349, `switch` group 345), `if (4cbb0)` 319,
+// zero-first group 304, hoisting `material_index = out->unknown04` to `if (mode != NONE)` top 246 (one-use copy).
+// Match-pursuit lead on the 20 form (not kept without a byte match): testing `(signed char)out->unknown04 != NONE`
+// (or `out->unknown04 != 0xff` / `(long)(signed char)`) fixes both `out->value0c` blocks verbatim and drops 20 -> 9 at
+// exact 1204/1204 B (+0x21f), leaving only `cmp bl, 0xff` vs `cmp ebx, -1` (1 pt) and the 2-block primitive switch
+// order (+0x11 before +0x10, 8 pts). On the 9/20 form: `mode != NONE && out->unknown04 != NONE` (either order) 221/222,
+// `out->unknown04 = (byte)mode` inside if/else 242, late `out` decl 20, `> 1` group test 21, `flags` local 215,
+// `switch`/zero-first/`value0c`-after/before group 58/67/359/225, `material_index` hoisted to top of `if` 316 (also
+// fixes `value0c` but spills `material_index`), primitive switch `case 4,5` first (6 arms or grouped), `default` in
+// middle, `long primitive` 6 arms, inline sel/shader helpers all stay 9/20 (`1,2,3,default` grouped 55, `if 4||5` 65,
+// pre-init + break 80, no default 104, `1cb20` in cases 363).
+// M3 lane 1 r181 (fast screen with the file's matched functions and 0x449e0/0x44940/0x402b0/0x44ac0/0x4cbb0/0x15d70, all
+// MATCH; body unchanged). The allocator gives source ESI, material EDI (its range comes after tag's), mode EBX, the
+// record pointer EBP, tag the left-over EDI and pass EBP, and stage no register at all; retail's tag EBP, stage EDI and
+// pass in memory came only with the two locals dropped (match-only). Tried: case 16's enabled flag inside its arm 305
+// and its flags read at each use 305 (same code), a long index 308, a const source pointer 305, the stage cases in
+// ascending order 321 (1192 B).
+// M3 lane 6 r258 (fast screen with 0x4dfa0, 0x4de20, 0x4e0d0, 0x15d70, 0x44940, 0x449e0, 0x4cbb0 and 0x40f60, all MATCH;
+// control 305). GA r38's match-only lead (the local lookup block, `material_index` from out->unknown04, `(byte)` on
+// 0x4cbb0's result, the test `(signed char)out->unknown04 != NONE`) re-measured 9 at 1204 B. Reading: retail's jump table
+// sends 1, 2, 3 and the default to its first arm (+0x10, placed right after the dispatch) and 4, 5 to the second, which
+// falls into the join; in this build the +0x11 arm always comes first and the +0x10 arm falls into the join, and matched-
+// shape 0x1caa0 (22 here) shows the same reversal. On the 9 form: the default grouped with cases 1-3 55 (1184 B: the cases
+// are dropped for a range test), the default label first in that group 55, the default between the two arms 9, the default
+// reading `*(byte *)(section + 0x10)` 9, a `(signed char)` cast in the default 9, six separate arms 9 (same order each);
+// a range guard `primitive < 1 || primitive > 5` ahead of a default-free switch 136 (1240 B), the guard written the other
+// way round with an else 136, the guarded switch with `default: __assume(0)` 89 (1192 B: both range tests stay).
+// Diagnostic on a scratch copy of 0x1caa0's file (that function unchanged): the index initialised from +0x10 with no
+// default, the default arm first, the 1-3 arms last: the +0x11 arm is laid out first in every case, so the order does
+// not follow the arms' text; retail's layout reads as identical arms merged late, the first copy kept.
+// M3 lane 1 r185 (h2m fast with 0x4dfa0, 0x4de20, 0x4e0d0, 0x15d70, 0x44940, 0x449e0, 0x4cbb0, 0x40f60 and 0x41020, all
+// MATCH; control 305). The seventh parameter typed `s_sort_record *out` as the peers declare it (no renaming local; the
+// declaration and the 0x41020 call cast to match) 305 (same code); the shader value typed word 305 (same code); the
+// availability read through the peers' long/bool overlay 336 (1188 B); the geometry lookup reading g_4e0348 at each use in
+// place of the structure local 308 at retail's 1204 B (aligned rows 135 -> 121, the register split unchanged); the
+// one-use sections local dropped 305 (same code).
+// M3 lane 4 r278 (fast screen with 0x4dfa0, 0x4de20, 0x4e0d0, 0x15d70, 0x44940, 0x449e0, 0x4cbb0, 0x40f60 and 0x41020,
+// all MATCH; control 305). Lead (under the bar): 0x4cbb0 returns 0 or 1 through `mov eax, 1` / `xor eax, eax`, the code
+// of a bool function returning one logical expression; typed `bool` and written as one `&&` expression (the tag table
+// read at each use) it still matches, as do the three peers that read its result through the long/bool overlay; this
+// function then gives retail's `test al, al` with `!= 0`, 304 (assigned without `!= 0` 336, 1188 B). The bool type with
+// `if`/`return` arms 6 on 0x4cbb0 (57 B, a separate `xor al, al` exit); with one result variable 20 (the peers off).
+// Tried: the stage-5 result without its bool cast 305 (same code); the primitive switch on the field without its local
+// 305 (same code); `pass = 0` ahead of the tag override in both cases 305 (same code); the key declared after the
+// source pointer 360 (1192 B). On the separate material tag local (316 at 1204 B, re-measured; the allocator ranks tag
+// 135 against stage 36, so tag takes EDI where retail has stage in EDI and tag in EBP): the local also feeding the
+// format group lookup 316; initialised at the top 340; a separate material pass local as well 312 (1208 B). The
+// instance bit as `(unknown00 & 0x1000) != 0` 305 (same code).
+// M3 lane 13 r175 (H2M_FAST with the record's users 0x4dfa0 0x4de20 0x4e0d0 0x41020 0x40f60 and 0x1caa0; control
+// 305): a byte match, HELD at review. Built on the earlier 9 form: the primitive switch only sets a flag and
+// `first ? section[0x10] : section[0x11]` follows it (switch arms are laid out by case value with the default last,
+// so arms that load the byte themselves cannot give retail's order), and s_sort_record's unknown04 declared
+// `byte unknown04 : 8`. That full-width bitfield emits no code; it only keeps the mask operators alive until the
+// byte store forms, which gives retail's key operand order. A declaration chosen only to steer the compiler is not
+// kept, and without it the form is 9 (its other parts are match-only), so the body stays as main's. The flag-then-
+// choice form is also the likely route for the contributor function 0x1caa0 (22, the same reversed switch arms).
 // @retail 0x4cbf0
 bool __stdcall function_4cbf0(long tag, long context, long pass, long stage,
     long entry_index, long handle, void *record)
@@ -1658,7 +1768,7 @@ struct s_projection_copy_3bd00
     byte unknown68[0xc0 - 0x68];
 };
 void function_14ac0(void);
-void function_12fa0(byte const *camera, real const *projection, bool scaled, long mode);
+void function_12fa0(bool scaled, byte const *camera, real const *projection, long mode);
 void function_3ede0(void);
 
 // Retail 0x3bd00
@@ -1684,13 +1794,13 @@ bool __stdcall function_3bd00(real height, dword color)
     camera.field_34 = 256;
     camera.field_36 = 512;
     function_141590(&projection.transform, &projection.inverse);
-    function_12fa0((byte const *)&camera, (real *)&projection, false, 21);
+    function_12fa0(false, (byte const *)&camera, (real *)&projection, 21);
     function_3ede0();
     function_14bc0((short)target, 0, true);
     g_485618 = saved_camera;
     memcpy(g_48568c, &saved_projection, sizeof(saved_projection));
     g_4858b8 = target;
-    function_12fa0((byte const *)&saved_camera, (real *)&saved_projection, false, target);
+    function_12fa0(false, (byte const *)&saved_camera, (real *)&saved_projection, target);
     return true;
 }
 #endif
@@ -1728,7 +1838,6 @@ bool function_1caa0(long, byte const *, word const *, byte const *,
 void function_4d9c0(byte const *, long, byte, short, long, long, long, long);
 void __stdcall function_4d640(short, long, bool);
 void function_4d720(short, long);
-extern long g_485a60;
 
 // Retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
@@ -1907,63 +2016,68 @@ bool __stdcall function_3bd00(real height, dword color);
 bool __stdcall function_3c3c0(bool render, bool clear)
 {
     byte *structure = (byte *)g_4e0348;
-    if (*(long *)(structure + 0x214) <= 0) return true;
-    byte *state = *(byte **)(structure + 0x218);
-    if (*(real *)(state + 0x7c) == 0.0f || !render) return true;
-    function_3ca90(state);
-    long tag;
-    if (function_3c270((dword)state) && function_12de70((s_geometry_block_info *)(state + 0x10), 3) && (tag = *(long *)(state + 4)) != NONE)
+    if (*(long *)(structure + 0x214) > 0)
     {
-        s_tag_instance *instance = g_4e3b44 + (short)tag;
-        byte *material_reference;
-        switch (*(dword *)instance->unknown00)
+        byte *state = *(byte **)(structure + 0x218);
+        if (*(real *)(state + 0x7c) != 0.0f && render)
         {
-        case 0x5052544d:
-        case 0x70727433:
-            material_reference = (byte *)((c_record_reference_view *)function_137bd0(tag))->reference();
-            break;
-        default:
-            material_reference = *(byte **)(g_4e3b44[tag & 0xffff].bytes + 0x24);
-            break;
-        }
-        byte *material = g_4e3b44[*(long *)material_reference & 0xffff].bytes;
-        byte *table = *(byte **)(material + 0x5c);
-        long first = **(word **)(table + 4) & 0x1ff;
-        long second = ((word *)(*(byte **)(table + 0xc) + 6))[first] & 0x1ff;
-        long shader_tag = *(long *)(*(byte **)(table + 0x14) + second * 10 + 4);
-        byte *shader = *(byte **)(*(byte **)(g_4e3b44[shader_tag & 0xffff].bytes + 0x20) + 4);
-        long shader_index = *(long *)(shader + 0x100);
-        dword flags = *(dword *)(shader + 0x118);
-        render = (bool)((flags >> 19) & 1);
-        if ((bool)((flags >> 20) & 1)) function_3bea0();
-        if (render) function_3bd00(*(real *)(state + 0x84), pack_color3f((color3f const *)(state + 0x58)));
-        if (clear) function_14b60(0x10, 0xffffff, 0.0f, 0);
-        byte *geometry = *(byte **)(state + 0xc);
-        function_1cbb0(1, 1, shader_index);
-        function_151c0((real const *)g_4c1b38);
-        function_1cda0(*(s_stream_description const **)(geometry + 0x3c));
-        function_1c710(g_51f0f0);
-        memset(g_4c1a90, 0, 0x78);
-        function_1bd50(g_4c1a90);
-        function_1cdd0(0, 0);
-        function_1bbf0(tag, 0, 3, 0, 0, 100000.0f);
-        function_12d50(false, 0, 0);
-        function_3bf00(state);
-        function_1c8a0((D3DPRIMITIVETYPE)8, *(word const **)(geometry + 0x24), *(long *)(geometry + 0x20));
-    }
-    tag = *(long *)(state + 4);
-    if (tag != NONE)
-    {
-        byte *references = *(byte **)(g_4e3b44[tag & 0xffff].bytes + 0x24);
-        for (long i = 0; i < *(long *)(references + 4); ++i)
-        {
-            long bitmap_tag = *(long *)(*(byte **)(references + 8) + i * 12);
-            if (bitmap_tag == NONE) continue;
-            byte *definition = g_4e3b44[bitmap_tag & 0xffff].bytes;
-            for (long j = 0; j < *(long *)(definition + 0x44); ++j)
+            function_3ca90(state);
+            long tag;
+            if (function_3c270((dword)state) && function_12de70((s_geometry_block_info *)(state + 0x10), 3) && (tag = *(long *)(state + 4)) != NONE)
             {
-                byte *bitmap = *(byte **)(definition + 0x48) + j * 0x74;
-                if (bitmap) function_3bcb0((s_bitmap_data *)bitmap);
+                s_tag_instance *instance = g_4e3b44 + (short)tag;
+                byte *material_reference;
+                switch (*(dword *)instance->unknown00)
+                {
+                case 0x5052544d:
+                case 0x70727433:
+                    material_reference = (byte *)((c_record_reference_view *)function_137bd0(tag))->reference();
+                    break;
+                default:
+                    material_reference = *(byte **)(g_4e3b44[tag & 0xffff].bytes + 0x24);
+                    break;
+                }
+                byte *material = g_4e3b44[*(long *)material_reference & 0xffff].bytes;
+                byte *table = *(byte **)(material + 0x5c);
+                long first = **(word **)(table + 4) & 0x1ff;
+                long second = ((word *)(*(byte **)(table + 0xc) + 6))[first] & 0x1ff;
+                long shader_tag = *(long *)(*(byte **)(table + 0x14) + second * 10 + 4);
+                byte *shader = *(byte **)(*(byte **)(g_4e3b44[shader_tag & 0xffff].bytes + 0x20) + 4);
+                long shader_index = *(long *)(shader + 0x100);
+                dword flags = *(dword *)(shader + 0x118);
+                render = (bool)((flags >> 19) & 1);
+                if ((bool)((flags >> 20) & 1)) function_3bea0();
+                if (render) function_3bd00(*(real *)(state + 0x84), pack_color3f((color3f const *)(state + 0x58)));
+                if (clear) function_14b60(0x10, 0xffffff, 0.0f, 0);
+                byte *geometry = *(byte **)(state + 0xc);
+                function_1cbb0(1, 1, shader_index);
+                function_151c0((real const *)g_4c1b38);
+                function_1cda0(*(s_stream_description const **)(geometry + 0x3c));
+                function_1c710(g_51f0f0);
+                memset(g_4c1a90, 0, 0x78);
+                function_1bd50(g_4c1a90);
+                function_1cdd0(0, 0);
+                function_1bbf0(tag, 0, 3, 0, 0, 100000.0f);
+                function_12d50(false, 0, 0);
+                function_3bf00(state);
+                function_1c8a0((D3DPRIMITIVETYPE)8, *(word const **)(geometry + 0x24), *(long *)(geometry + 0x20));
+            }
+            tag = *(long *)(state + 4);
+            if (tag != NONE)
+            {
+                byte *references = *(byte **)(g_4e3b44[tag & 0xffff].bytes + 0x24);
+                for (long i = 0; i < *(long *)(references + 4); ++i)
+                {
+                    byte *reference = *(byte **)(references + 8) + i * 12;
+                    if (*(long *)reference == NONE) continue;
+                    long bitmap_tag = *(long *)reference;
+                    byte *definition = g_4e3b44[bitmap_tag & 0xffff].bytes;
+                    for (long j = 0; j < *(long *)(definition + 0x44); ++j)
+                    {
+                        byte *bitmap = *(byte **)(definition + 0x48) + j * 0x74;
+                        if (bitmap) function_3bcb0((s_bitmap_data *)bitmap);
+                    }
+                }
             }
         }
     }
@@ -2006,7 +2120,6 @@ bool function_1caa0(long, byte const *, word const *, byte const *,
 void function_4d9c0(byte const *, long, byte, short, long, long, long, long);
 void __stdcall function_4d640(short, long, bool);
 void function_4d720(short, long);
-extern long g_485a60;
 
 
 // score 370 (was 380): the two flags passed to 0x4daa0 were swapped (behaviour fix from lane GB r23, checked against
@@ -2079,6 +2192,148 @@ extern long g_485a60;
 // entry pointer is never merged with the caller's). Reading: retail keeps an unread byte (0 at the entry test, 1 after
 // 0x15c90) in packed's incoming slot, so value gets its own byte cell [esp+0x13]; without such a local, value takes
 // packed's home, the whole frame sits one cell lower and the compound walk's bitmap offset loses that home.
+// M3 lane 7 r236 (H2M_FAST; control 370): retail's unread byte in packed's incoming slot (0 stored just before the
+// geometry lookup, 1 right after the 0x15c90 palette call) as a plain `bool` set after the call 370 (same code: it folds
+// away); as a memory-resident flag (volatile, diagnostic only, reverted) 429 on this body and 360 at retail's 1418 B on
+// GB r23's 291 form, where every frame cell becomes retail's (value [esp+0x13], compound [esp+0x24], definition
+// [esp+0x30], geometry [esp+0x18]) and only the tag/table registers (EBX/ECX for retail's EDX/EBX), part_index kept in
+// EDX (retail spills it to [esp+0x34]) and index spilled to [esp+0x38] (retail ESI plus an extended copy at [esp+0x3c])
+// remain. So the byte is most likely an address-taken bool passed to an inline helper. Also: the entry read through
+// `g_4ba138[index]` at every use 463 (1471 B); `short bitmap` 357 and `char texture` 356 (positional only: `char`
+// emits `cmp al, 0xff` where retail has `movsx edx` + `cmp edx, -1`), both 370, `signed char` + `short` 370; on the
+// 291 form each 291.
+// M3 lane 16 r199 (H2M_FAST; control 370). The geometry through the existing 0x449e0 called with a false load flag
+// needs that lookup's noinline dropped to be expanded (matched 0x44ac0 then expands it too: a diagnostic only): 428 at
+// 1399 B, the instance bit computed ahead of the tag test because the lookup takes its parameter's address. With the
+// lookup's parameters as (index, load, instance) and no address taken, 0x449e0 still matches and this is 407 at
+// retail's 1418 B (the bit tested where retail tests it), but 0x2cbf0's call then evaluates its arguments in another
+// order (3 -> 74), so the declared order stays. The unread byte in packed's home: as a bool set through a pointer
+// parameter of an inline helper around the 0x15c90 call 455 (1461 B, the stores still fold away), on the 291 form 466;
+// as the one member of a record local 370 and 291 (same code: the stores fold away). So only a memory-resident flag
+// keeps retail's two stores, and none of the forms allowed here gives one. The 291 form rebuilt: 291 at 1399 B.
+// M3 lane GA r31 (41 fast trials across 3 batches, control 370, all 13 peers MATCH; body unchanged): tested lane 7
+// r236's inline-helper hypothesis directly: passing the flag's address or a `bool &` to a `static inline` helper setting
+// `*flag = true` after 0x15c90 still folds both stores away once inlined (291 on GB r23's form; `static inline` wrapping
+// 0x15c90 stays out of line under `/Ob1`, 423/300; `__forceinline` wrapping 0x15c90 inlines 0x15c90 itself and still
+// drops the flag, 461/466), ruling out an inlined `bool*`/`bool&` helper as the cause of retail's [esp+0x58] byte stores.
+// Also tried on HEAD: typed s_primitive_* structs matching 0x4dc60 in original order 370 (`s_primitive_header *mask`
+// 370, with `size` before `buffer` 357, same as raw `size` before `buffer` 357; statement-order only, not kept),
+// direct shader 400, `(bool)((... >> 20) & 1)` 398, texture before bitmap 370, inline visible_entry_geometry shape 423,
+// inline 0x4dc60 color-stream twin 408 (on GB r23 401), mask = 0 430; on GB r23: `entry_index` for tail calls 383
+// (masked 67), `entry_index` + inline geometry + arm1 bitmap reset + texture first 384 (masked 59).
+// M3 lane GA r38 (29 untried fast trials across 2 batches, control 370 at 1418/1418 B, 14/14 peers MATCH; body
+// unchanged): typed 12-byte reference elements in the compound walk reproduce retail's `add eax, [esp+0x28]; mov eax,
+// [eax]` and drop HEAD 370 -> 367 (and GB r23's form 291 -> 290 at 1398 B; below keep bar). Other HEAD trials:
+// `s_sort_record *record` 370, no `record` local 370, `(bool)((entry->unknown00 >> 12) & 1)` 370, `!compound`-first
+// guards 370, non-TFB `strip` 370, `(bool)` compound 370, nested mode 18/19 370, `entry_index` + typed compound 367,
+// `tag == NONE` first 386, `mask = 0` reset 422, legal GB r23 subset + typed compound 422, hoisted `g_4e0348` 423,
+// `g_4ba138[index]` test before `entry` 435 (with short `part_index` + typed compound 425), `group_index` local 455.
+// On GB r23's 291 base: typed compound 290, `g_4ba138[index]` first / `entry` after geometry / tag store first /
+// `entry_idx` each 290, no `record` local 291, `mask = 0` reset 377, arm1 `bitmap = NONE` + size/texture order 382,
+// inline `structure` geometry 410, index/value/part decode order 418, `group_index` 428.
+// M3 lane 1 r183 (fast screens with 0x4daa0, 0x3bea0, 0x3c3c0 and 0x4cbf0 MATCH; body unchanged): the 0x100000 test as
+// `(bool)((x >> 20) & 1)` with the shader read inline in the 0x1caa0 call 394 (aligned rows 200 -> 181); the inline
+// shader alone 400 (aligned 188); the prefetch counter as a long 453 (1384 B); the compound walk without `continue`
+// 370 (same code); the 0x44940 flag through TEST_FIELD_BIT on the shifted word 370 (same code). Its callee 0x1caa0 is
+// still unmatched.
+// M3 lane 7 r246 (H2M_FAST with 0x4daa0 and 0x3bea0, both MATCH; control 370): the top byte of the packed word
+// computed at the 0x4d9c0 call (no local) 425 (1402 B); the stream declared ahead of the mask 370; the extra resource
+// pointer declared just ahead of the selection call 371; the closing calls after an early return on the 0x1caa0
+// test 370; the record pointer named at the top 370. All restored.
+// M3 lane 3 r328 (H2M_FAST with 0x4daa0 and 0x3bea0, both MATCH; control 370): the compound walk through the matched
+// 0x16e330's own record types (the shader's bitmap block, its 12-byte references and the bitmap group, with that
+// function's loop counters) 367: the walk then lines up with retail's but for the group and counter registers (EDI/EBX
+// for retail's EBX/EDI: the allocator ranks the group 36 above the counter 8, and retail's counter shares the outer
+// loop's zero register); with the counters declared in the for statements 367, with the NONE test as `continue` 367,
+// with the definition typed as that shader record for the 18/19 test and the compound flag 367 (same code), `char
+// value` 367 (same code). Under the bar (-3), restored.
+// M3 lane 4 r280 (H2M_FAST with 0x4daa0 and 0x3bea0, both MATCH; control 370). Frame packer reading: the 1-byte
+// `value` joins packed's dead argument home here; retail's unread byte (same size and count, reaching its count first)
+// takes that home, so `value` founds the lowest cell and every other cell sits 4 bytes higher. Kept-store probes, each
+// 370 (same code: the stores fold away): the flag as the first member of a two-member record local set false after the
+// 0x4000 test and true after the palette call, the same record declared after the early return, element 0 of a
+// two-element bool array. Also the entry pointer to const 370 and the definition pointer to const 370 (same code).
+// M3 lane GA r47 (byte match, not kept at review; control 370): the body matches retail with all three of (a) the
+// geometry lookup of 0x449e0 copied into an __forceinline twin for this caller (0x449e0 stays out of line for its other
+// callers), (b) a third, never-read bool parameter on 0x4d720 carrying a flag set to true after the 0x15c90 palette call
+// (it keeps retail's two byte stores at [esp+0x58]), (c) a redundant `bitmap = NONE` after the first-arm 0x4dc60 call;
+// together with the definition read first, a short part_index, a long copy of the index for the entry lookup, both mask
+// arms through one two-site inline helper on typed primitive records, and the mappings read through a typed 4-byte record
+// (texture before bitmap). The twin, the unread parameter and the redundant store are steering forms under the project
+// rules, so the body stays at 370. Reading: retail's unread byte is a flag whose only consumer is an argument 0x4d720
+// no longer takes.
+// M3 lane 4 r284 (fast screen with 0x4daa0 and 0x3bea0, both MATCH; control 370). Only forms kept without a match,
+// combined: the existing visible_entry_geometry(index) alone 434 (1399 B); the definition read ahead of the packed
+// decode with it 433; that with the short part index 404 (1399 B); the definition first with the short part index
+// 413; those two with the 0x100000 test as a shifted bool and the shader read inside the 0x1caa0 call 415, and with
+// the geometry helper as well 405 (1399 B). Retail stores its unread byte (0, then 1 after 0x15c90) at the entry
+// pointer's formation, ahead of the 0x4000 early return. All restored.
+// M3 lane 4 r287 (fast screen with 0x4daa0 and 0x3bea0, both MATCH; control 370). Retail keeps the mode-3 bitmap in EBX
+// with NONE written again (`mov ebx, -1`) after the first arm's 0x4dc60 call, where ours spills it to a stack cell for
+// the whole block. LEAD (match-only: the initialiser moved into the branches): no initialiser on bitmap, NONE assigned
+// on each path that leaves it unset (after the first arm, and in a closing else) 348 at 1418 B with retail's EBX use
+// and post-call reload; the same with texture's per-path assignments as well 348; with bitmap short 360. Forms: extra,
+// mask and stream declared together ahead of the mode-5 block 425 (1429 B); the two texture mappings read through a
+// typed 4-byte record (bitmap, texture, pad) 370 (same code). Also seen: retail reloads mode into EDI from its home
+// before the 0x4d720 call, ours keeps it in EDI across 0x4daa0. All restored.
+// M3 lane GB r50 (17 fast trials across 2 batches with 0x4daa0/0x3bea0/0x4d720/0x449e0/0x4dc60, all MATCH; control
+// 370 at 1418/1418 B, aligned 325, masked 333; body unchanged). On HEAD: hoisted `data` inside mode==3 412; `entry->tag
+// != NONE` outer in mode==3 423 (1431 B); `0x4daa0` flags inlined 370 (same code); both TEST_FIELD_BIT 376; both plain
+// `&` 393; pointer prefetch loop 451 (1385 B); typed 12-byte bitmap ref + `(bool)((... >> 20) & 1)` + direct shader 394
+// (al 276, mk 311). On lane 4 r287's match-only per-path `bitmap = NONE` (no initializer, 348): adding `(bool)((... >>
+// 20) & 1)` + direct shader in 0x1caa0 drops 348 -> 298 at exact 1418/1418 B (al 252, mk 324; bit20 only 319, direct
+// shader only 354; with typed 12-byte bitmap ref still 298; texture first in arm 2 400; hoisted `data` 433; `short
+// part_index` 421; `short part_index` + `visible_entry_geometry` 407, al 146; definition first + `short part_index`
+// 413, al 185, mk 194). Not kept without a match (depends on match-only per-path `bitmap = NONE`).
+// M3 lane 12 r217 (fast screen with 0x4daa0, 0x3bea0, 0x4d720, 0x449e0 and 0x4dc60, all MATCH; control 370, aligned
+// 246, masked 113). Retail's mask arms keep the mask in a register zeroed inside the arm (`xor ebx, ebx` ahead of the
+// buffer test) and store it to the outer mask unconditionally: each arm through a named local set under the buffer
+// test, written through twice and then assigned to the mask 402 (aligned 240, masked 109); with the 0x100000 test as
+// a shifted bool and the shader read inside the 0x1caa0 call as well 413 (aligned 216, masked 96); the top byte as a
+// 4-byte long 391; the geometry choice as one conditional expression 370 and the part index as a dword 370 (same code
+// each). Reading: the unread byte in packed's home (0 after the entry pointer is formed, 1 right after the palette
+// call inside the texture test) is a palette-set flag whose consumer retail no longer has; every callee that could
+// take it (0x4d640, 0x4d720) sits in a file another lane holds, and an unread parameter is a steering form. Body unchanged.
+// M3 lane GA r56 (18 fast trials across 2 batches with 0x4daa0/0x3bea0/0x4d720/0x449e0/0x4dc60/0x4d640/0x4d9c0 MATCH,
+// control 370 at 1418/1418 B; body unchanged): `else` geometry with `byte *structure` + shared `byte *section` (`+0x50`)
+// 401 (1399 B, + typed 12-byte ref 401, + bit20 + direct shader 402, + short part_index 423; without `structure` local
+// 429 / 430 with tail; `structure` without shared `section` 423 / 423 with tail); shared `mapping` pointer set in arm 2
+// and arm 3 with single `if (mapping)` palette call 384; direct `g_485a60` stores 400; `else mask = NULL` in both
+// mode-3 arms 428 (1432 B); nested `if (mode == 5)` 370 and `if (mode == 3)` 370 (same code). Duplicating `if (texture
+// != NONE) function_015c90(3, texture)` in arm 2 and arm 3 (374 on HEAD, 398 with tail; 354 with shared-section
+// geometry, 297 at 1399 B with bit20 + direct shader, same with typed ref): not kept (duplicates shared code and moves
+// length away from retail's 1418 B).
+// M3 lane 6 r274 (fast screen with 0x4daa0, 0x3bea0, 0x4d720, 0x449e0, 0x4dc60, 0x4d640 and 0x4d9c0, all MATCH;
+// control 370 at 1418 B). Frame reading: packed's dead home is the only argument home a byte fits; `value` (2
+// references, its second at the 0x4d9c0 call) takes it here, where retail's unread palette flag (2 stores, its second
+// right after the palette call) reaches its count first and takes it, leaving value its own cell. Forms: compound
+// through TEST_FIELD_BIT 370 (same code); the top byte decoded ahead of the index 402; that with a short part index
+// 416; the instance bit named once for the geometry test and the 0x44940 argument 418 (1402 B); the 0x4000 test as
+// `TEST_FIELD_BIT((entry->unknown00 >> 14) & 1)` 421 (1427 B). BLOCKED-BY 0x449e0's per-site expansion (retail
+// expands it here; our link then expands it at 0x44ac0 and 0x3fdf0 as well).
+// M3 lane 5 r279 (fast screen with 0x4daa0, 0x3bea0, 0x4d720, 0x4d640 and 0x4dc60, all MATCH; control 370, aligned 246,
+// masked 113). A forced-ranking search (30 compiles) found no single allocator decision below 370: the first difference
+// is the scheduler's (retail reads the tag and the definition ahead of the packed decode). The frame packer puts `value`
+// (the only one-byte object) into packed's dead home even when it is decoded ahead of the index (packed is read once into
+// a register, so its home never interferes). Forms: the rest of the body under one test in place of the mode-16 early
+// return 370 (same code); the entry's two bit fields named once (section, primitive) for every use 501 (1332 B); the
+// geometry chosen into a named result assigned once 370 (same code), with the top byte decoded ahead of the index 402
+// (that decode order alone 402 again); bitmap and texture declared with their NONE initialisers beside the mask 380, at
+// the top of the body 408. Retail 0x4daa0, 0x4d640 and 0x4d720 all save EDI, so retail's reload of the mode before
+// 0x4d720 is its own split, not a callee clobber. Still BLOCKED-BY 0x449e0's per-site expansion and the unread byte.
+// M3 lane 8 r270 (fast screen with 0x4daa0, 0x3bea0, 0x4d720, 0x449e0, 0x4dc60, 0x4d640 and 0x4d9c0, all MATCH;
+// control 370 at 1418 B). Retail's own load order taken one part at a time: the definition read ahead of the packed
+// decode 383 (the prologue still decodes packed first and value keeps packed's home); with the mapping's texture read
+// ahead of its bitmap 383; with each mask arm's size read ahead of its buffer 386; those with lane 4 r287's per-path
+// bitmap NONE 417, and the size, texture and per-path forms without the definition move 407. The unread palette
+// byte's consumer (0x4d720, round GA r47's form) sits in a file another lane held this round: not re-measured.
+// M3 lane 5 r285 (fast screen with 0x4daa0, 0x3bea0, 0x4d720, 0x4d640, 0x4dc60 and 0x449e0, all MATCH; control 370).
+// The entry pointer formed right after the packed decode 429 (1399 B); the compound flag read right after the
+// definition, ahead of the tag store, 423 (1399 B); the top byte renamed to sort ahead of the compound flag 370 (same
+// code: names do not order these cells); lane 13 r164's long copy of the index for the entry lookup and the three
+// closing calls re-measured 444 (1390 B: the prologue registers become retail's, but the part index stays in EAX
+// unspilled and the geometry arms move into EBX); a redundant `bitmap = NONE` after the first arm's 0x4dc60 call on
+// this body 407. All restored.
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)

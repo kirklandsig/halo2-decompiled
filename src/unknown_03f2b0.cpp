@@ -495,7 +495,6 @@ void __stdcall function_44040(long cell, short mask)
 }
 #pragma inline_depth()
 
-long g_485a2c, g_485a64, g_485a68;
 
 // @retail 0x34060
 long function_34060(long mode, dword flags)
@@ -1121,7 +1120,7 @@ struct s_camera;
 struct s_tag_data;
 real function_50650(real cosine);
 real function_13bb90(s_tag_data const *function, real input, real range);
-long function_30830(point3f const *a, s_camera const *camera, vector3f const *d,
+bool function_30830(vector3f const *d, point3f const *a, s_camera const *camera,
     point2f const *scale, bool perspective, bool negate, point2f *out);
 
 void function_4ff50(byte const *definition, byte const *state, bool facing, real time, real cosine, real *strength, real *horizontal, real *vertical, real *out);
@@ -1659,6 +1658,52 @@ struct s_133f70;
 // reloaded from its home later), where ours uses EAX. Forms: the visibility byte through a named `bool *` at all
 // eight uses 93 (same code); the object type as one ternary 93; each with `success` declared first in the loop
 // body 91/91; all three 91.
+// M3 lane 15 r153 (H2M_FAST with the callers 0x133790/0x133ab0/0x133f70 and the twelve callees listed above, 93 as in
+// the plain build; aligned 130 / 48 / 19): the header lookup declared right after the 0x4bcc0 call 357; declared ahead
+// of the count store (retail loads the header global first) 94; the initial level declared ahead of the failure count
+// 95; `short entries` 366; the count store after the type store 94. Body unchanged.
+// M3 lane 14 r164 (H2M_FAST with 0x133790, 0x133ab0 and 0x133f70; control 93, difflib-aligned 58). Cause of the head:
+// 0x133790 and 0x133ab0 call this function through a cast to a function-pointer type, which takes its address, so the
+// link keeps the plain register convention for it; called directly, its whole head is retail's (the distance loaded
+// into EAX ahead of the force push, the count in ECX, aligned 44) but the link then drops the unread `unused` parameter
+// (project_nodes read at +0x341c for retail's +0x3420; the two callers push five arguments, 63 and 47). Retail reads no
+// `unused` either and still pushes six, so its convention keeps the parameter without the address being taken. Forms on
+// the direct calls: `(void)unused;` or `if (!unused) {}` 344 (dropped); a `point3f const *volatile` copy 397 (1326 B,
+// callers 51/33); the parameter's address bound to a `point3f const *const *` (with or without one read through it)
+// 344 positional, aligned 44, 0x133ab0 MATCH, 0x133790 13 (the copy into the aggregate it passes as `unused` is no longer
+// pipelined: the address captures the argument); on that, the entry pointer named in the nested test 344, through a
+// one-line inline getter 344, through NULL-returning getters 371/371/379 (1325 B), and lane 4 r259's lockstep lead (both
+// inline getters, `success` first, the drawn object as `long const &`, a signed-char previous level) 72 (1311 B, aligned
+// 38). With the casts kept, the address form gives 93 here and 13 in 0x133790, so the head follows the address-taken
+// status alone. Lead: retail's callers call this function directly and its unread parameter survives the link without a
+// captured address. Body unchanged.
+// M3 lane 5 r280 (reduced-image screen with the r128 caller/callee list; control 93): lane 14's lead with the casts removed
+// (direct calls) re-measured 344 (retail's head, `unused` dropped, callers 63/47). Ways to keep the parameter: `unused`
+// handed to an empty inline helper 344, `__assume(unused != NULL)` 344, `if (unused == NULL) __assume(0)` 344, the
+// definition and both declarations `__fastcall` 344, `unused` as a `point3f const &` 344, `(void)&unused;` 344: dropped
+// in every one (the link drops it after inlining and folding). Only a real read keeps it: the address bound to a local
+// 344 (aligned 44; 0x133ab0 MATCH, 0x133790 13: the escaped point makes 0x133790 copy its record's point and read the
+// radius in source order, where retail loads z ahead of storing y inside that aggregate copy), or `if (!unused) return;`
+// 394 (1325 B, aligned 53) with both callers MATCH (a read that is not an address leaves their schedule as retail's).
+// Retail reads neither that slot nor record + 0x190, so what kept the parameter there emits no code and does not let
+// the point escape. Body and callers unchanged.
+// M3 lane 11 r203 (reduced-image screens with lane 10 r128's caller/callee list; control 93, aligned 58, register-masked
+// 29). Cause of the head: retail's callers push the point this function never reads, so the original read it with no
+// code left; passing it on to 0x23690 as an unread trailing parameter (dropped there by the link: 0x23690's own code and
+// its `ret 0x1c` unchanged) keeps it here, and with 0x133790/0x133ab0 calling directly (no function-pointer cast) all
+// three stay MATCH while the head is retail's through +0x5f: 344 at 1309 B (aligned 44, masked 22; the missing dead entry
+// lea shifts the count). On that base: lane 4 r259's lockstep set (entry and cache-record getters, a signed-char
+// previous, `success` first, the drawn object as `long const &`) 72 at 1311 B [38, 10]; without the reference 286,
+// without `success` first 74, without the entry getter 348; its first-guard form (the previous level through an inline
+// getter taking the object index) 285 at 1313 B [39, 11] (first guard line for line as retail, but the previous test
+// then loads AL). Held as a patch (72), not kept: without the match-only forms the score rises. Second guard (the
+// inlined 0x3d430): retail loads its argument ahead of the mode test, ours in the arm; the argument becomes a temporary
+// ahead of the test only when the inlined result is used (a test or a store of it, diagnostics) or the argument is a
+// local used twice (then in EBX). `inline` on 0x3d430 285, its parameter's address taken 285, a named one-use argument
+// 285, the getter called in its place 285, the result named and unused 285, the result passed on as an unread
+// parameter of 0x4c190 or of 0x23690 357 (the result is then computed, unlike retail). Left on the 72 form: the header
+// global in ECX (retail EDX), the two guard loads, the third object load (retail ESI), the reuse test's ECX/EAX, the
+// 0x4c190 argument registers and the last object load.
 // @retail 0x4b5d0
 void function_4b5d0(bool force, long override, long object_index, real distance, real priority,
     s_133f70 *record, point3f const *unused, bool project_nodes)

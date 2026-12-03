@@ -1086,7 +1086,37 @@ void __stdcall function_25eea0(
 }
 
 #pragma inline_depth(0)
-// score 253 (was 253): the cover loop's line index stays in memory where retail keeps it in EBX (sharing the zero
+// score 111 (was 253): GB r31 kept (53 valid fast trials across 5 batches; plain 253 -> 111 at exact 1306/1306 B, 343/343
+// insns, fd=+0x52, fr=0x24, al 200 -> 48, mk 71 -> 13; 58/58 matched peers/includers MATCH): added the 0x40-byte
+// `s_firing_position_geometry` sub-struct (+0x0c..+0x4b) to `s_type_b36ac5`, used `geometry = &positions[i].geometry`
+// across all three loops with direct `positions[i]` for `unknown4c`/`score`, and used sibling 0x1b0780's `zone` ternary.
+// Alone `geometry` across all three loops gives 247 (al 45, mk 12: Loop 2 `add eax, 0x14` and entire 148-insn Loop 3/cover/
+// epilogue with `lea edx, [ecx-0x48]`, `lea edi, [edx+0x34]`, `j` in EBX, and 3 counters zeroed by EBX) and `zone` ternary
+// alone gives 251 (zone base ESI). Remaining diffs: weight/quotient XMM1/XMM2 colouring (lines 30-78), `0x1df560` SI/CX and
+// `0x1b0710` EAX/ECX arg setup, Loop 2 x87 `fst` keep (diagnostic `double d` hits 95, mk 10, not kept), and Loop 3 first
+// bonus ternary XMM2/XMM0 swap. Also tried (fast): `geometry` + Loop 3 direct + `1e4a50` do-while + `zone` 117 (same after
+// guard 117), `geometry` Loop 1+3 + `zone` 117, `geometry` Loop 3 only 252 (with `position` kept 252, with `zone` 251, with
+// `1e4a50` 252), `geometry` Loop 2+3 + `zone` + commuted adds 246, `geometry` all 3 + `1e4a50` 245, + `pos_dist` 114 (al 32,
+// fd +0xc0, hoists load before `comiss`) / 243, `max_dist` 252, `point3f const *pos` Loop 2 246, Loop 2 direct / inline
+// assign / `double len_sq` / `ge_lt` 251/251/117/249, `leader_index` hoisted / nested 286/251, inner weight clamp 319,
+// commuted Loop 2/3 adds 111; on `dir3 + 1e4a50 + zone` (235): switch-type 250, ternary max / outer result / `move_res` /
+// preinc `j` / no-`type` / fn-scope `j` / `while` `j` / counter reorder / `point` after guard / Loop 2 kji all 235, no-`point`
+// 343, `if/else` bonuses 241, `pos_dist` 246, chained zero 250, ptr/ref Loop 3 322/251, all after guard 316, diag dropping
+// `inline_depth(0)` + `distance3d` + `1e4a50` 383.
+// GB r33 (51 valid + 5 diag fast trials on the 111 base, 7 peers MATCH; body unchanged): `0x1b0710` param reorder
+// `(actor_index, object_index, ...)` 109 (-2, under bar); `no-type`, `move_result`, `j` outer, `scoped i`, `no early
+// return`, `factor < 0.f`, `factor` ternary, `distance` no-cast/kji/inline-no-delta, `origin` first, `if` no-`continue`,
+// `score` commuted/`if` bonuses/`line_bonus` local, and `weight`/`bonus`/`cover_bonus` scale commutes all 111;
+// `weight * 12.f`, `max_dist` inside `if`, `factor` ternary, `distance >= inner`, `double dx/dy/dz`, `ratio` + `no-type`,
+// `else if` weight, `weight *=`, and `PIN` clamp all 245-246 (1322 B, flipping both Loop 2 and Loop 3 `addss` parity
+// together; `double dx/dy/dz` and `weight *=` hit al 47); `target_dist` 319, `weapon_range` 334, `inner clamp * 12.f` 354,
+// `use_type` 246, `bonus` `if/else` or ternary 200, `weight < 4.f` 315, `double distance` 254, `origin - pos` 118,
+// `cover_bonus` `if/else` 154, `weight` before early return 130. Diagnostics: dropping `#pragma inline_depth(0)` and
+// calling existing `vector3d_from_points3d(&origin, &geometry->position, &delta)` + `magnitude3d(&delta)` (+ `0x1e4a50`)
+// matches all 42/42 Loop 2 instructions verbatim (`fstp st(3); fstp st(0); fstp st(0); fst [esp+0x38]; fld [esp+0x40];
+// fcompi st(1)` + 2-insn `addss`), but still inlines `0x1e5240` (`364`, 1336 B, al 102, mk 41) even with all 7 retail
+// callers of `0x1e5240` linked and with `if (!context->unknown5b)` nesting. Earlier notes follow.
+// Earlier 253 (was 253): the cover loop's line index stays in memory where retail keeps it in EBX (sharing the zero
 // register); the allocator ranks the moving counter (-38) above the index (-44) for EBX. Also the weight block's
 // quotient and weight colours (retail quotient XMM1, weight XMM2), retail keeping the leader distance on the x87 stack
 // (`fst`), and the 0x1df560 argument loads. The fast screen needs 0x1e1f20 0x1e5240 0xb9dd0 0x1b0710 0x1df560
@@ -1129,6 +1159,176 @@ void __stdcall function_25eea0(
 // one conditional expression 266. Readings: the cover loop's EBX goes to the moving counter (-38) over the line index
 // (-44); a forced-ranking search lowering the counter gives only 252, so that contest is not the main cause; retail
 // keeps the unrounded root on the x87 stack for the inner compare (`fstp st(3)` ... `fst`), ours stores and reloads.
+// GA r26 (45 valid fast trials, 6 callees MATCH): two-use `real pos_dist = position->unknown18;` in loop 1 snaps
+// weight to XMM2 and matches all 47 instructions of the weight block verbatim (`250`, al 72 vs 94, but anchors loop 1
+// at +0x54 and hoists the load before `comiss`); `zone` ternary fixes zone-table base to ESI (`251`); nesting the
+// leader guard with a one-use `leader_unit` local matches `0x1df560` arg load order SI-before-CX (`247`, with zone
+// ternary `245`, without the local `253`/`251`); exact `0x1e4a50` post-loop `if (cover && ...)` shape ties `253`
+// alone (al 91, mk 39); Loop 3 direct `positions[i]` without `position` (keeping `point` in place) `251` (`1320 B`,
+// `add ecx, 0x54`, 2-insn `addss`; all 3 loops direct `252`), combined with zone ternary + `0x1e4a50` post-if `235`
+// (`1306 B`, +`pos_dist` `232`, al 58; NOT kept because `0x1e4a50` ties alone at `253` and the 14 B drop is loop-pad
+// alignment). Also tried: weight clamp inside `else if` 350, `* 12.f` 253, scaled temp 276, `weight <= 4.f` 267,
+// `max_dist` local 255, loop-1 nested `if` / direct / ternary / `ratio` all 253, scalar dx/dy/dz 253, cover `if`
+// instead of `continue` 253, separate `move_result` 253, `if/else` bonuses 253, own loop counter `k` 253, counters
+// after guard 371, no `position`/`point` + post-if 339. Diagnostics: `#pragma inline_depth(0)` also suppresses
+// `__forceinline` (`calls=7`, 268-295); removing it or `#pragma auto_inline(off)`/`inline_depth(1)` inlines `0x1e5240`
+// even when all other helpers are called (`366`), while `distance3d` confirms retail's `add eax, 0x14` + `fst` (though
+// retail sums i/j/k rather than k/j/i); match-only probe (`pos_dist` + zone ternary + `leader_unit` + `double d` +
+// post-if + GB25 cover layout) reaches `186` (`1308/1306 B`, al 42, mk 28). Body unchanged.
+// GB28 (44 fast trials with 6 callees MATCH; control 253 at 1321/1306 B, +0x35, al 200, mk 71; body unchanged):
+// Loop 3 direct `positions[i]` + two-use `point3f *line_pt = &context->lines[j].point;` before `if (type == 0 || type == 1)`
+// reaches `161` (`1306/1306 B`, `343/343` insns, al 173, mk 31; `162` before `type`/`distance`; `j` wins `EBX` via extra
+// loop-depth-2 `j` ref, all 3 counters zeroed by `EBX`, 45-line tail exact; NOT kept: new field pointer mixing pointer and
+// direct reads of `lines[j]`, hoists `lea esi,[ebp+0x280]` above the type test, and parts alone give `251`/`252`). With
+// `line_pt` inside `if` `237` (`1306 B`, al 190, mk 47, `j` stays spilled; with `position` kept `253`/`252`, no `point`
+// `342`/`345`); typed `s_line *line = &context->lines[j]` `254` (all 4 forms); Loop 3 direct `if` no-continue / `result >=`
+// / ternary max / no-`type` / `distance`-inside `251`; reusing `type` local `236` (`1306 B`, drops retail's post-call reload);
+// Loop 1 `weight*factor` / `score = ...` / inline clamp `253`; inner weight clamp `319`; per-branch weight `313`; `zone`
+// ternary + nested leader `251`; Loop 2 if/else `score +=` `266` (mk 50), `* bonus` `253`, `delta.k`-first `252` (mk 61),
+// nested band `253`; cover if/else `score +=` `260`; `line_pt` + `zone`/`pos_dist`/all-3-direct `247`-`255`.
+// GA32 (59 valid fast trials across 5 batches on the 111 base with 6 callees + 0x1b0780 MATCH; body unchanged):
+// `0x1b0710` param order `(actor_index, object_index, ...)` (backed by both retail callers `0x1b0780` and `0x25f290`
+// setting `EAX` before `ECX`; keeps `0x1b0710`/`0x1b0780` MATCH) gives `109` on HEAD (`-2`, under keep bar). On HEAD:
+// cover/moving locals, commuted score1, if/else cover/moving, `factor < 0.f`, no-`(real)` sqrt, kji sqrt, nested zone,
+// nested loop 1 all `111`; `* 12.f`/`weight *=`/`direct leader`/`le_lt`/`ratio` `245`-`246`; `max_dist`/`pos_dist_in_if`
+// `246`-`309`; `weight <= 4.f` `260`; `cur_dist`/`range`/`else_12` `319`-`334`; `sqrt(real)` `301`; nested `leader_unit`
+// `239` (`mk 13->8`: fixes `0x1df560` SI/CX and all 148 insns of Loop 3/cover/epilogue, flips Loop 2 `+=` to 3-insn).
+// Match-only lead: nested `leader_unit` + `double d` x87 `fst` + `0x1b0710` reorder hits `68` (`1306/1306 B`, `al=126`,
+// `mk=4`; same with `0x1e4a50` do-while, `continue`, `bonus+=score`, `weight*factor`, `score` ptr, outer/inner swap/rename),
+// and adding `ratio`/`excess`/`range_limit`/`weight_ternary`/`l1_bonus`/`num`/`scale`/`max_dist` flips the Loop 2/Loop 3
+// `addss` parity to **`mk=3`** (`100`, 120 consecutive Loop 2 + Loop 3 cover insns exact); `pos_dist` combo hits `fd=+0xc0` (`105`).
+// M3 lane 1 r179 (H2M_FAST with the same callees, control 111): retail calls 0x1e5240 out of line here; without the
+// inline-depth pragma this build expands it at a call one or two conditionals deep and calls it at three, as in the
+// matched callers 0xcf040, 0x1b9540 and 0x265d30. Without the pragma: distance3d for the leader distance 364 (1336 B);
+// with the body nested under the 0x5b test as well 364; the weapon read through `618 ? call : NULL` there 362 (1336 B).
+// The pragma around the 0x1e5240 call alone (diagnostic) 87. With the call one level deeper (an always-true test, not
+// keepable): distance3d 87, magnitude3d on the hand delta 76 (1306 B; the leader loop's x87 keep and k, j, i squares
+// exact; left: the weight block's XMM1/XMM2 colours, the 0x1df560 and 0x1b0710 argument order, the inner/outer loads
+// and the leader score's 3-insn add). Lead: a natural third conditional level around the 0x1e5240 call, then magnitude3d.
+// GA35 (29 fast source trials + /Ob1 diagnostic probes across 3 batches with 11 peers MATCH; control 111 at 1306/1306 B,
+// +0x52, al=50, mk=13; body unchanged): on HEAD (111), commuted Loop 3 bonus 1 / both / local, nested leader guard without
+// local, Loop 1 `weight * factor` / commuted add, commuted weight mul, Loop 2 commuted bonus / add / `outer` decl first,
+// nested cover guard, Loop 3 `if/else` bonus 1 (plain and commuted) all tie at `111`; Loop 1 ternary clamp / weight split
+// `246`; Loop 3 per-arm `+=` `244`, `< 1` ternary `124`; `0x1b0710` param reorder + commuted bonus 1 `109`; dropping
+// `#pragma inline_depth(0)` (or `#pragma inline_depth(1)`) with `actor_get`, `object_get`, `vector3d_from_points3d`,
+// `magnitude3d` (with or without `function_1e4a50`) auto-inlines `0x1e5240` (`362`, `1336 B`). Loop 3 `real *score =
+// &positions[i].score;` for all 3 adds `246` (top or after `j` loop; `244` with `0x1b0710` reorder; all loops `234`); for
+// the first 2 adds only `100` (`1306/1306 B`, `mk=12`, fixes `addss xmm0, [ecx]`, not kept: mixed pointer/direct writes).
+// Diagnostic (`/Ob1` on `src/character_tag_accessors.cpp` + dropping `#pragma inline_depth(0)` + real helpers `actor_get`,
+// `object_get`, `vector3d_from_points3d`, `magnitude3d` + `0x1b0710` reorder): hits `100` (`al=40`, `mk=3`, fixing `0x1df560`
+// SI-before-CX and all 45 Loop 2 insns verbatim; `+ pos_dist` `82` at `+0xc0`, `al=22`; `+ *score` for first 2 Loop 3 adds
+// `34`, `mk=1`, matching 181 consecutive insns 407-587 verbatim), but `/Ob1` regresses `0x25eea0` (`0 -> 303`) where retail
+// auto-inlines `0x1e5240`.
+// GA39 (45 valid + 1 diag fast trials across 3 batches with 11 peers MATCH; control 111 at 1306/1306 B, +0x52, al=133, mk=13;
+// body unchanged): dropping `#pragma inline_depth(0)` with `if (!context->unknown5b)` nesting + all real helpers (`actor_get`,
+// `unit_weapon_view_get`, `vector3d_from_points3d`, `magnitude3d`, `function_1e4a50`) still auto-inlines `0x1e5240` (`362`,
+// `1336 B`), as do `distance3d` (`362`), separate `weapon` (`362`), and `__forceinline` weight/Loop 1/Loop 3 helpers
+// (`364`/`362`/`362`; non-forceinline stay out of line, `446`/`897`). Diagnostic `#pragma inline_depth(0)` around only the
+// `0x1e5240` call + all real helpers (not kept) reaches `70` (`1306/1306 B`, `343/343 insns`, `mk=4`), fixing `0x1df560`
+// SI-before-CX, Loop 1 `1.0f`-before-`0.0f` preheader order, all 42 Loop 2 x87 `fst` insns, and all 148 Loop 3/cover/epilogue
+// insns verbatim (including `addss xmm0, [ecx]`), leaving weight XMM1/XMM2, `0x1b0710` order, `inner`/`outer` load order, and
+// Loop 2 3-insn `addss`. On HEAD (`111`): `weight` top-decl/zero-init/excess-local, Loop 1 `continue`/`<`/`factor -=`, clean
+// team cast, split zone/leader, Loop 2 `continue`/scalar `dx/dy/dz` all `111`; `scale`/literal-`12.f`/`else-12`/`quot`/Loop 1
+// `bonus`/`>`+`score+`/separate `weapon`/`d` in `if`/`squad_index`/`ge_gt` `245`-`246` (`1322 B`); `double len_sq`, `weight >
+// 0.f && count > 0`, `unknown276 > 0 && count > 0`, and `0x1e4a50`-style `if`/`do-while` (`cover = NULL`) each fix Loop 3
+// `addss xmm0, [ecx]` (`mk=12`) while flipping Loop 2 to 3-insn (`245`, `1322 B`, pairs/triples `245`-`246`); Loop 3
+// `position`+`geometry` `239`, both-bonuses locals `167`, reversed `<` ternary `124`, `if/else` `line_score` `237`, Loop 2
+// `if/else` `score +=` `266`/`265`, `12.f` + `weight < 4.f` `314`.
+// M3 lane 5 r259 (H2M_FAST with the same callees and 0x1b0780, MATCH throughout; control 111). A forced-ranking search:
+// no priority change moves the weight block; the search's best single decision is the weight's register pick (XMM1 ->
+// XMM2) at 95, so the lever is the pick's register score, not the ranking. 0x1b0710's (actor, object, ...) order
+// re-measured 109; with the leader distance's unrounded double root kept for the inner compare (a second name for the
+// value) 93; with the leader check nested on a one-use leader unit as well 68 (left: the weight block's colours, the
+// leader loop's score add and one inner/outer load); that with the leader loop's add written bonus-first 68, and the
+// bonus-first add on the reorder alone 109.
+// M3 lane 16 r203 (fast screen with the same callees and 0x1b0780, control 111). Reading of the float colours: retail's
+// weight, the loop's 0.0 and its 1.0 each sit one register above ours (XMM2, XMM3, XMM4 against XMM1, XMM2, XMM3) and
+// the loop's quotient takes XMM1 where ours gets XMM4 last, so in retail XMM1 is held across the weight loop by a value
+// coloured ahead of the weight (ranked 57 here); ours has none there (the quotient is a block-local temporary). Forms:
+// the quotient named (`real ratio = ...; real factor = 1.f - ratio;`) 246 (1322 B, the quotient stays a temporary in
+// XMM4); the factor built as `factor = 1.f; factor -= ...` 111 (same code); the clamp folded into the add as
+// `(0.f > factor ? 0.f : factor) * weight` 246 (1322 B); the context's range read once into a two-use local ahead of the
+// guard 248 (1322 B); the geometry pointer of the weight loop declared const 111 (same code).
+// M3 lane 14 r172 (h2m fast with the same callees and 0x1b0780, MATCH throughout; control 111). Retail calls 0x1e5240
+// out of line in six functions (0xcf040, 0x1af810, 0x1b9540, this one, 0x262ba0, 0x265d30); in the matched ones the call
+// sits in an else arm of a long if / else-if chain or under three or more tests, here under the 0x5b exit and the 0x618
+// test only. On 0x1b0710's (actor, object, ...) order (retail's call sets EAX, then ECX; 109): the whole body nested
+// under `if (!context->unknown5b)` 109 (same code); the leader distance's squared sum named ahead of the root 109 (same
+// code); the leader index read from the squad at each use (no local) 243 (1322 B); inner and outer through sqrtf 261
+// (1308 B). Body unchanged.
+// M3 lane 4 r278 (fast screen with the same callees, 0x1b0780 and 0x1e1f20: without 0x1e1f20 the reduced image builds
+// this function at 324 / 1338 B; control 111). Diagnostic: `/Ob1` on this file with the inline-depth pragma dropped 364
+// (1336 B): 0x1e5240 is still expanded here, so the caller's own inline level does not keep it out of line. Forms: the
+// leader index named ahead of the zone test (three uses) 287; the leader band test as `distance >= inner && distance <
+// outer` 245 (1322 B); the leader bonus set to 12 in an else arm 200 (1308 B); each loop declaring its own counter 111
+// (same code); the weapon-range weight as an `if (range > 1.5 max) ... else if (range > max)` chain 246 (1322 B).
+// M3 lane 13 r175 (fast screen with the same callees and 0x1b0780, MATCH throughout; control 111). Colouring order: the
+// weight (ranked 57) is coloured with only XMM0 taken (the weight loop's limit and factor), so it takes XMM1; retail's
+// XMM2, with the loop's 0.0 and 1.0 in XMM3 and XMM4, needs the loop's quotient coloured ahead of all three in XMM1, and
+// here the quotient is a block temporary placed last (XMM4). Forms that fold back to this body's weight loop and only
+// flip the leader loop's add to the three-instruction form: the quotient assigned first with `factor = 1.f - factor`
+// 246 (1322 B); `factor = unknown18; factor /= range; factor = 1.f - factor` 245; a ratio local divided in place 245; a
+// ratio local with `factor = 1.f; factor -= ratio` 246; the context's range in a two-use local under a nested position
+// test 246. The factor as `(range - distance) / range` 306. BLOCKED-BY 0x1e5240: its call site here needs one more
+// written conditional level before the inline-depth pragma can go and the real helpers be used.
+// The weight and quotient still exchange XMM homes. Standard maximum at the weapon floor, position floor or both 398/394/455.
+// Floor-first weapon band with guarded/selected ramp 315/315. Separate eligibility exits with normalized distance, range, or both operands 242/246/242.
+// Bounded position pointers 330, enabled runs 417, qualifying-position search 372, weighted count 349,
+// weight in loop condition 325. Leader band width 272, squared query outputs separate from the radii
+// 109, common full weight 245, band-relative coordinates 272. The squared outputs fix the radii reload
+// order at 1306 bytes. The first weight and quotient registers still differ; the two-point gain was held.
+// M3 lane 6 r265 (fast screen with 0x1e5240, 0x1b0710, 0x1b0780, 0x1df560, 0xb9dd0, 0x267a80 and 0x1e1f20, all MATCH;
+// control 111): the range weight as `weight * (1.f - ...)` 111 (same code); the weight floor as `if (4.f > weight)` 315
+// (1322 B); the leader distance kept as the unrounded double root for the band test, rounded only in the bonus, 254;
+// the weapon fetched through `unknown618 ? call : NULL` 245 (1322 B); the weight loop's product stored into the factor
+// before the add 246 (1322 B). Body unchanged.
+// M3 lane 15 r169 (fast screen with 0x1e5240, 0x1b0710, 0x1b0780, 0x1df560, 0xb9dd0, 0x267a80 and 0x1e1f20, all MATCH;
+// control 111). Colouring reading: the weight (ranked 57, blocks 1-16) takes XMM1 with no score on any register; in
+// retail the loop's quotient is the same block temporary, so XMM1 is free for it only because the weight sits in XMM2.
+// Forms: the range band written positive-first (`if (range > 1.5 max) weight = 4.f; else if (range > max) ...`) 246
+// (1322 B); the weapon pointer const 111; the 4.0 floor moved after the weapon block (no weapon leaves 12) 111; the
+// weight loop reading `positions[i].geometry` directly without the geometry pointer 111 (the same code each); the
+// weapon fetched into a pointer preset to NULL ahead of the 0x618 test 246 (1322 B). Body unchanged.
+// M3 lane 11 r193 (fast screen with 0x1e1f20, 0x1e5240, 0xb9dd0, 0x1b0710, 0x1df560, 0x267a80 and 0x1b0780, all MATCH;
+// control 111). Float colouring: the weight is a candidate only over the weight loop (priority 16) and is coloured with
+// XMM1 free; the 0.0 and 1.0 follow and the quotient stays a block temporary, so retail's order needs the quotient
+// ranked ahead of the weight. Forms: the weight loop's guard as `geometry->unknown18 < context->unknown18` 111; its add
+// as `score = factor * weight + score` 111; the factor declared at the loop body's top 111 (the same code each);
+// `factor *= weight; score += factor;` 246 (1322 B); the position's distance in a one-use local inside the guarded block
+// 246 (1322 B); the weapon band as an if / else-if chain re-measured 246. The matched 0x25eea0 in this file expands
+// 0x1e5240 at its entry in retail, so the call here is a per-site decision. Body unchanged.
+// M3 lane 13 r182 (fast screen with 0x1e5240, 0x1b0710, 0x1b0780, 0x1df560, 0xb9dd0, 0x267a80 and 0x1e1f20, all MATCH;
+// control 111). Colouring reading: the weight's range covers the weapon block and the weight loop only, and no candidate
+// coloured ahead of it there holds XMM1 (the loop's limit and factor hold XMM0), so it takes XMM1; retail's XMM2 fits a
+// weight that overlaps a higher-ranked XMM1 holder (the leader loop's and the line loop's XMM1 candidates rank 104 and 68),
+// after which the weapon temporaries and the quotient fall to XMM1 as block temporaries, as retail shows. Forms: one
+// `fraction` local for the band ramp and the loop's quotient 245 (1322 B; both fold back, the weight block unchanged); the
+// band excess named where it is computed 111; the 1.5 band test written `range * 1.5f < distance` 111 (the same code
+// each); the weapon's range in a four-use local 334 (1322 B); `scored` declared just ahead of the leader block 324.
+// Body unchanged.
+// M3 lane 8 r265 (fast screen with 0x1e5240, 0x1b0710, 0x1b0780, 0x1df560, 0xb9dd0, 0x267a80 and 0x1e1f20, all MATCH;
+// control 111). Float ranking: the weight (57, blocks 1-16) is placed with no score on any register, and nothing ranked
+// above it holds XMM1 there; 0x1e5240's chain (0x1e1f20, 0x1e5280) uses no float register, so the call the weight lives
+// across adds no score either. Forms: loop 1 through a `position` pointer with the geometry taken from it 245 (1322 B);
+// the factor as `fraction = distance / range; factor = 0.f; if (fraction < 1.f) factor = 1.f - fraction;` 229 (1322
+// B); the weapon band as `if (excess > 1.5 range) weight = 4.f; else if (...) weight *= ...;` 111 (same code); the
+// weight declared with the function's top locals 130; the context range named per position ahead of the guard 248
+// (1322 B). Body unchanged.
+// M3 lane 5 r281 (control 111). The weight is coloured after the loop's factor has XMM0 and takes XMM1; no candidate
+// ranked above it holds XMM1 over its range, and the 0.0/1.0 constants follow in XMM2/XMM3. Retail's colours (weight
+// XMM2, 0.0 XMM3, 1.0 XMM4, quotient XMM1) need such a holder. Forms: the 4.0 floor inside the computed arm 308; the
+// weight test as `weight > 0.f && count > 0` 245; the loop clamp as `factor < 0.f` 111 and the weapon fetch folded
+// into the 0x618 test 111 (the same code each); the context's +0x61c distance in a three-use local 319 (the weight
+// still XMM1). Body unchanged.
+// M3 lane 7 r265 (fast screen with 0x1e5240, 0x1b0710, 0x1b0780, 0x1df560, 0xb9dd0, 0x267a80 and 0x1e1f20, all MATCH;
+// control 111). Dead initialised locals as a diagnostic, 1 to 32 at the top or 1 to 8 just ahead of the weight loop:
+// 111 at every count; the loop's quotient named with 0 to 8 of them 246 (1322 B) at every count, so neither the
+// weight's register nor the score-add form is a symbol-count state. Allocator reading: the weight is placed with only
+// XMM0 taken and takes XMM1; retail's weight XMM2, 0.0 XMM3, 1.0 XMM4 and quotient XMM1 are what a quotient coloured
+// as a candidate ahead of the weight would give. Forms: the weapon ramp written range first 111 (same code); the actor
+// pointer formed after the early return 251 (1308 B); the cover bonus ramp as `cover_bonus *= 1.f - ...` 245 (1322 B:
+// the cover loop and epilogue are then retail's to the instruction, aligned 48 -> 43, but the leader loop's add turns
+// to three instructions); the leader block's flag set ahead of its loop 150. Body unchanged.
 // @retail 0x25f290
 void __stdcall function_25f290(
 	long actor_index,
@@ -1175,17 +1375,17 @@ void __stdcall function_25f290(
 	{
 		for (i = 0; i < count; i++)
 		{
-			s_type_b36ac5 *position = &positions[i];
+			s_firing_position_geometry *geometry = &positions[i].geometry;
 
-			if (position->unknown4c && context->unknown18 > position->unknown18)
+			if (positions[i].unknown4c && context->unknown18 > geometry->unknown18)
 			{
-				real factor = 1.f - position->unknown18 / context->unknown18;
+				real factor = 1.f - geometry->unknown18 / context->unknown18;
 
 				if (0.f > factor)
 				{
 					factor = 0.f;
 				}
-				position->score += factor * weight;
+				positions[i].score += factor * weight;
 			}
 		}
 	}
@@ -1193,47 +1393,43 @@ void __stdcall function_25f290(
 	if (actor->unknown030 != NONE)
 	{
 		s_squad_firing_view *squad = (s_squad_firing_view *)(g_51e9d8->data + (actor->unknown030 & 0xffff) * sizeof(s_squad_firing_view));
+		s_firing_zone_view *zone = squad->zone_index != NONE ? &((s_scenario_zone_view *)g_4e0350)->zones[squad->zone_index] : NULL;
 
-		if (squad->zone_index != NONE)
+		if (zone && ((zone->flags & 0x10) || ((zone->flags & 0x20) && zone->unknown4e != NONE)) &&
+			squad->leader_index != NONE &&
+			!function_1df560(actor->unknown024, ((s_unit_team_view *)((s_unit_weapon_view *)((s_object_header_weapon_view *)g_4e0300->data)[squad->leader_index & 0xffff].object))->team))
 		{
-			s_firing_zone_view *zone = &((s_scenario_zone_view *)g_4e0350)->zones[squad->zone_index];
+			long leader_index = squad->leader_index;
+			real inner;
+			real outer;
+			point3f origin;
 
-			if (zone && ((zone->flags & 0x10) || ((zone->flags & 0x20) && zone->unknown4e != NONE)) &&
-				squad->leader_index != NONE &&
-				!function_1df560(actor->unknown024, ((s_unit_team_view *)((s_unit_weapon_view *)((s_object_header_weapon_view *)g_4e0300->data)[squad->leader_index & 0xffff].object))->team))
+			function_1b0710(leader_index, actor_index, &inner, &outer);
+			inner = (real)sqrt((double)inner);
+			outer = (real)sqrt((double)outer);
+			function_b9dd0(leader_index, &origin);
+			for (i = 0; i < count; i++)
 			{
-				long leader_index = squad->leader_index;
-				real inner;
-				real outer;
-				point3f origin;
+				s_firing_position_geometry *geometry = &positions[i].geometry;
 
-				function_1b0710(leader_index, actor_index, &inner, &outer);
-				inner = (real)sqrt((double)inner);
-				outer = (real)sqrt((double)outer);
-				function_b9dd0(leader_index, &origin);
-				for (i = 0; i < count; i++)
+				if (positions[i].unknown4c)
 				{
-					s_type_b36ac5 *position = &positions[i];
+					vector3f delta;
+					real distance;
+					real bonus = 12.f;
 
-					if (position->unknown4c)
+					delta.i = geometry->position.x - origin.x;
+					delta.j = geometry->position.y - origin.y;
+					delta.k = geometry->position.z - origin.z;
+					distance = (real)sqrt((double)(delta.i * delta.i + delta.j * delta.j + delta.k * delta.k));
+					if (!(inner > distance) && outer > distance)
 					{
-						vector3f delta;
-						real distance;
-						real bonus = 12.f;
-
-						delta.i = position->position.x - origin.x;
-						delta.j = position->position.y - origin.y;
-						delta.k = position->position.z - origin.z;
-						distance = (real)sqrt((double)(delta.i * delta.i + delta.j * delta.j + delta.k * delta.k));
-						if (!(inner > distance) && outer > distance)
-						{
-							bonus = (1.f - (distance - inner) / (outer - inner)) * 12.f;
-						}
-						position->score += bonus;
+						bonus = (1.f - (distance - inner) / (outer - inner)) * 12.f;
 					}
+					positions[i].score += bonus;
 				}
-				scored = true;
 			}
+			scored = true;
 		}
 	}
 
@@ -1241,13 +1437,12 @@ void __stdcall function_25f290(
 	{
 		for (i = 0; i < count; i++)
 		{
-			s_type_b36ac5 *position = &positions[i];
-			point3f *point = &position->position;
+			s_firing_position_geometry *geometry = &positions[i].geometry;
 			short behind_cover = 0;
 			short exposed = 0;
 			short moving = 0;
 
-			if (!position->unknown4c)
+			if (!positions[i].unknown4c)
 			{
 				continue;
 			}
@@ -1261,7 +1456,7 @@ void __stdcall function_25f290(
 
 				if (type == 0 || type == 1)
 				{
-					short result = function_267a80(&context->lines[j].point, &context->lines[j].direction, point, &distance, 0);
+					short result = function_267a80(&context->lines[j].point, &context->lines[j].direction, &geometry->position, &distance, 0);
 
 					if (nearest > distance)
 					{
@@ -1284,7 +1479,7 @@ void __stdcall function_25f290(
 
 					if (result == 0 && context->unknown55)
 					{
-						result = function_267a80(&context->lines[j].point, &position->unknown40, point, NULL, 0);
+						result = function_267a80(&context->lines[j].point, &geometry->unknown40, &geometry->position, NULL, 0);
 						if (moving <= result)
 						{
 							moving = result;
@@ -1293,8 +1488,8 @@ void __stdcall function_25f290(
 				}
 			}
 
-			position->score += behind_cover >= 2 ? 0.f : behind_cover >= 1 ? 1.5f : exposed >= 2 ? 4.f : exposed >= 1 ? 6.5f : 10.f;
-			position->score += moving >= 2 ? 0.f : moving >= 1 ? 3.f : 6.f;
+			positions[i].score += behind_cover >= 2 ? 0.f : behind_cover >= 1 ? 1.5f : exposed >= 2 ? 4.f : exposed >= 1 ? 6.5f : 10.f;
+			positions[i].score += moving >= 2 ? 0.f : moving >= 1 ? 3.f : 6.f;
 
 			if (!scored)
 			{
@@ -1314,7 +1509,7 @@ void __stdcall function_25f290(
 							{
 								cover_bonus = (1.f - (nearest - 3.f) * 0.083333336f) * 10.f;
 							}
-							position->score += cover_bonus;
+							positions[i].score += cover_bonus;
 						}
 						break;
 					}

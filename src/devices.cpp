@@ -1309,559 +1309,6 @@ bool function_108530(long device_index, long name)
 /* starts a motion from the current position toward a target (both pinned to
    0..1) over a duration: accelerating from a velocity for the acceleration
    time, cruising, and decelerating to a final velocity */
-// score 116 (was 116): The frame-free XMM6 entry and retail length agree. Duration and position use different registers. Ramp-down stays cached across the upper clamp and cruise speed stays cached in deceleration.
-// Earlier at 116 (was 116; earlier 116, was 127). Duration and position use different XMM registers. Ramp-down remains cached across its bounds.
-// Duration and position use different XMM registers. Ramp-down remains cached across its bounds.
-// Earlier measurement 116 (was 127).
-// Previously noted: Both denominator arms compute the cruise speed, then a shared
-// store publishes it at the join. The body is 523 bytes and both callers still match.
-// Duration and position use different XMM registers. The ramp-down clamp caches its value,
-// and deceleration keeps the cruise result in a register where retail reloads the field.
-// Earlier at 127 (was 127; 121 before the coordinator decision): the plan block in the order that makes both callers match
-// (0x108600 31 -> MATCH, 0x108670 13 -> MATCH; this body ret 0x14 with the initial velocity in XMM6 as retail), kept over
-// this body's 121: the cruise velocity through the motion field, velocity/deceleration/start/target stores first, the
-// half ramp-up, the acceleration zero, the half ramp-down, the denominator with the cruise time written out
-// (`duration - ramp_up_time - ramp_down_time`), then the position and cruise stores, distance declared at its fabs.
-// Still differs: the ramp-down time keeps a register through its clamps (retail compares its stack slot), 528 bytes
-// against 523.
-// Earlier at 127 (was 121): the initial velocity now arrives in XMM6 with `ret 0x14` as retail's (both callers match); the
-// duration/position registers are exchanged and the ramp-down is still cached in a register through its clamps.
-// MiniMax B (11-18, round 2): no new form, no lower score (121): retail takes the initial velocity in xmm6 and this
-// build passes it on the stack, and the six-float signature may not change, so the three float temporaries keep their
-// own registers (this build xmm7, xmm2 and xmm1 for the duration and the two ramp times, retail xmm5, xmm7 and xmm1);
-// the body is retail's length and the ramp-down minimum written as an if-statement measures 121 in every arrangement
-// tried, so the clamp's XMM homes stand.
-// MiniMax B (11-18): no new form, no lower score (121): the initial velocity is still passed on the stack where retail passes it in xmm6; an early use of it (squared 142, copied 121) does not promote it, and the ramp-down minimum written as an if-statement measures 121 in every arrangement tried, so the clamp's XMM homes stand.
-// Earlier score 121 (was 121): Frameless at retail length. Retail keeps ramp-down in memory and takes
-// Earlier 121 (was 121; a second stacked first line, merged in r108): Frameless at retail length. Retail keeps ramp-down in memory and takes
-// Earlier at 121: Frameless at retail length. Retail keeps ramp-down in memory and takes
-// initial velocity in XMM6. This build keeps ramp-down in an XMM register and takes velocity on the stack.
-// MiniMax I (11-16): no new form, no lower score (121): the body is retail's length and the sequence of operations is the same,
-// but the first three float temporaries live in different registers (this build xmm7/xmm2/xmm1 for the
-// duration and the two ramp times, retail xmm5/xmm7/xmm1); the permuter found no spelling that moves them.
-// MiniMax I (11-15): no new form, no lower score (121): retail has no prologue and holds the initial velocity in xmm6, so it
-// returns 0x14 stack bytes; this build passes it on the stack and returns 0x18, and the parameter list is not mine to change.
-// MiniMax E (11-16): no new form, no lower score (121): the initial velocity stays stack-passed where retail takes it in xmm6 with five stack floats and a 0x14 return.
-// MiniMax C (11-09): no new form, no lower score (121); the initial velocity is still passed on the stack where
-// retail keeps it in xmm6 and takes five stack floats, so the whole register assignment after the entry differs.
-// MiniMax A (11-06, run 52): no new form, no lower score (121) - retail keeps the initial velocity in
-// xmm6 and leaves the ramp-down time in memory, ours caches the ramp-down time and pushes the initial
-// velocity; both ramp-down clamps written as if-statements (retail's conditional-store form) score 122,
-// and the permuter was stopped after half an hour without producing a try.
-// MiniMax D (11-05): no new form, no lower score (121); the permuter run was killed at its time limit
-// before it produced any result.
-// MiniMax E (11-10): no new form, no lower score (121); the initial velocity is stack-passed here and in XMM6 in
-// retail, and the parameter list is not mine to change, so the velocity's register home follows from it.
-// Earlier (121, was 121): Initial velocity remains stack-passed instead of XMM6; ramp-down residency and return size differ.
-// MiniMax A (11-04, run 41): no new form, no lower score (121); the initial velocity is still stack-passed
-// where retail keeps it in xmm6, and the ramp-down time still takes a register through the clamps.
-// Earlier: retail keeps the initial velocity in xmm6 for the whole function and leaves
-// the ramp-down time in its stack slot; ours keeps the ramp-down time in xmm1 through the clamps
-// and loads the initial velocity late, so the argument list and the register use still differ.
-// Earlier: retail passes the initial velocity in xmm6 (one register for its whole
-// life, so ret 0x14) and keeps the ramp-down time in its stack slot throughout; ours keeps the
-// ramp-down time in xmm1 through the clamps and loads the initial velocity late (ret 0x18).
-// The cruise velocity stored into the motion in each branch (no velocity local) gives retail's
-// acceleration and deceleration blocks exactly, but alone 134. Tried (with both callers): that
-// tail with the position pinned after the target 102 (target then passed in a register; 0x108670
-// 13 -> 28); cruise time first, then the stores, then the halves 116 (ramp-down then passed in a
-// register); stores before the cruise and half times 144; if-statement clamps, no remaining local,
-// fresh distance, every order of the denominator terms and the initial velocity at every parameter
-// position never give the initial velocity a register (about 2000 forms screened).
-// incoming velocity remains on the stack rather than XMM6;
-// duration/ramp-down allocation and the 0x18/0x14 return gap remain. Earlier half-time/store
-// sweeps best 121; clamp helpers 123; clamped locals 122; coordinated parameter placements 121-124;
-// acceleration-field pointer store 131; early initial-speed square 142. External inline/noinline/both
-// 121/121/121; file-local plain/inline/noinline 121/121/121; shared signed phase acceleration 121;
-// shared acceleration with file-local inline/noinline 121. Original routine and both calls restored.
-// initial velocity remains on the stack while ramp-down time occupies a register.
-// Earlier: retail passes the initial velocity in xmm6 with five stack floats and
-// returns 0x14; ours passes it on the stack (ret 0x18), and the clamped times land in other xmm
-// registers.
-// Isolated ramp-down zero/min/both if-clamps 121/121/121; const initial velocity 121;
-// all-read/all-read-write ramp-down references 121/130; shared velocity with stored initial 125;
-// entry velocity copy plus reused parameter 152. Original body restored.
-// Round 3 (lane 17): LTCG passes a float in XMM only when the whole parameter stays in one register;
-// a volatile ramp-down (diagnostic, removed) gives ret 0x14 with the initial velocity in a register, so
-// retail spills the ramp-down entirely at the clamp/pin peak where ours spills the initial velocity.
-// The min clamp into a named local, motion-field tail 109 (511 bytes, the ramp-down then the register
-// parameter; 0x108670 13 -> 28); that local with the velocity tail 143; both clamps into it 134/144;
-// parameter renames 121; early returns 121/134; `fabs(duration) >= 0.0001f` and `>` 132/142;
-// pointer-taking inline clamps 122/125; MIN-macro upper clamps 121/134; the initial velocity read back
-// from its motion field 121/134; the inner stores first 144/134 (the ramp-down in xmm7, ret 0x14);
-// the initial-velocity store first 131/140.
-// Round 106: retail keeps the ramp-down time only in its stack slot and gives XMM6 to the initial
-// velocity (XMM register count is the trade); the ramp-down minimum with the time on the left 121;
-// the cruise velocity through the motion field (no velocity local) 134 (aligned 53 against 72: retail's
-// acceleration/deceleration blocks); the deceleration through the velocity local 121 (same code);
-// constant-first half times 121 (same code); cruise time as duration - ramp-up - ramp-down 123.
-// Round 2 of lane 18, on the per-branch cruise-velocity store (134, exact tail blocks): no remaining
-// local 134; remaining clamp as an if 134; up-time clamps before the down-time zero clamp 134; no delta
-// local 163; fresh pinned-target local 134; fresh down-time local 144 (callers 26/28); initial before
-// final velocity 134 (caller 33); fresh locals for all four clamped values 110, but it passes the
-// duration and ramp times in xmm1-3 (ret 0xc) and 0x108670 13 -> 42. That last form shows LTCG passes
-// an unmodified float in a register only when the callee holds it from entry: retail spends no
-// register on the ramp-down time in the clamp phase, which frees xmm6 for the initial velocity.
-// Round 22 (lane 13): both doubling factors constant-first (`2.0f * acceleration`) 121; the ramp-down
-// zero clamp first 121; on the per-branch cruise-velocity form (134, which also hoists retail's 2.0
-// into xmm3 and gives its tail, with the initial velocity loaded late into xmm5 and the distance in
-// xmm6) the initial-velocity store first in the branch 134; the delta and distance locals after the
-// reset stores 121; the target pinned before the position 141 (507 bytes, target then passed in a
-// register; 0x108670 13 -> 28).
-// Round 456: Parallel half-ramp distance contributions, phase velocity changes and squared-speed differences named at their producers, seven subsets and all with field-owned cruise velocity:
-// 121/121/121/121/121/121/121/134. Original executable body and supporting declarations restored.
-// Round 33 (lane 13; LTCG harness with both callers, listing equal to the full build's): ours keeps the
-// ramp-down time in xmm1 from its zero clamp to the half-time product, retail only in its stack slot.
-// A `real const *` to the ramp-down time read once at the zero clamp, the min clamp, the cruise time,
-// the half time or the deceleration test, and `(void)&` of it: 121 each (identical code, the address
-// folds away); the inner block's locals, or position/delta/distance, or both, declared uninitialised
-// at the top: 121 each (identical code).
-// Round 13 (lane 18, fast with both callers, which stay 31/13): the up-time limit as an if 121 (same
-// code); the per-branch cruise-velocity store re-measured 134 (aligned 82 against 135 rows: retail's
-// acceleration/deceleration blocks, the ramp-down still enregistered and the xmm colours rotated), with the
-// up-time if 134, with the ramp-down limit as `if (!(remaining > ramp_down_time))` 134; both ramp-down
-// clamps as negated ifs on this body 121 (same code); the per-branch store with the cruise velocity read
-// back once into the velocity local for the acceleration block 137 (527 bytes).
-// Round 41 (lane 11, fast, with both callers): retail's clamp/pin phase keeps the ramp-down time only in its
-// stack slot and uses seven xmm registers (duration 5, ramp-up 7, remaining 1, one 4, position 3, target 2,
-// zero 0), leaving xmm6 free for the initial velocity; ours holds the ramp-down in xmm1 and fills all eight.
-// The ramp-up clamped to the duration before the ramp-down zero clamp 123; the initial velocity stored first
-// in the inner block 122; the half ramp-up time named before the half ramp-down 123; the cruise time named
-// right after the remaining-time clamp 140 (the remaining time dies early, a `push ecx` frame, 0x108600 31 ->
-// 26, 0x108670 13 -> 28; still ret 0x18); the motion's duration stored first among the reset fields 121.
-// Round 46 (m3 lane 10, fast, with both callers): `distance = target - position` with delta copied from it
-// 123; the denominator staged with two `+=` 121; the velocity staged (difference, then `/= denominator`) 121;
-// both delta swap and staged velocity 123; the reset stores as two chained assignments 121 (identical code).
-// Round 14 (lane 17, fast, with both callers): the deceleration through the velocity local and the
-// acceleration through the motion field 121 (same code); the three target stores chained 121; the half
-// ramp-down time computed before the position pin 129; the denominator written out in its test and
-// division (no local) 136 (525 bytes); the velocity computed before the inner block's stores 136 (the
-// target, duration and ramp-up then passed in registers, ret 0x10; 0x108600 31 -> 19 at ret 0xc,
-// 0x108670 13 -> 34).
-// DH round 262: immediate phase-distance selections 125/121/125; conditional phase derivatives
-// 121/121/121; both producer families 125, with field-owned cruise speed 141 (529 bytes). All restored.
-// Round 216: Bounded up/down-time producers and local/field cruise-speed ownership; then standard minimum/maximum duration/ramp floors and upper bounds:
-// 128/128/142/142/137/137/138/138/143/148/163/151/166/167/181/217. Original executable source restored.
-// Round 229 (lane P): both phase-distance outputs at common final stores, initialized at reset,
-// entry or before pins 140/163/151; reset outputs with field-owned cruise velocity 166; with
-// stored initial-speed reads 140; both phase results selected from their nonzero tests 152,
-// at entry 172; before pins with field-owned cruise velocity 163. Original body restored.
-// Round 276: complete native motion result published at the tail, declared at reset/entry,
-// with local/field cruise speed and up/down phase order 173/174/173/174 each.
-// Original field stores restored; frameless initial-speed/ramp-down ownership remains.
-// Round 285: native real absolute API, absolute-duration and independent absolute-distance
-// producers, all seven subsets 121 each; all with field-owned cruise speed 134. Original
-// body restored; initial-velocity register and ramp-down residency remain.
-// DH round 262: immediate phase-distance selections 125/121/125; conditional phase derivatives
-// 121/121/121; both producer families 125, with field-owned cruise speed 141 (529 bytes). All restored.
-// Round 305: complete immutable bounded-time producers with mutable/cruise-const/
-// half-const/all-const phase nodes give 142/157 in each local/field cruise pair.
-// All eight are 500/523 bytes and change caller allocation; original argument, clamp,
-// phase lifetimes and field publication restored. Initial velocity residency remains.
-// Round 38 (m3 lane 2, fast, both callers 31/13 unchanged): retail reads the ramp-down time from its slot at
-// every use (as if address-taken); ours keeps it in xmm1 from the zero clamp to the half time. The pinned
-// target in its own local (target parameter dead after the pin) 121 (same code); that with the per-branch
-// cruise store 134 (524 bytes); the ramp-down minimum as `if (ramp_down_time > remaining)` 121; the half times
-// named before the cruise time 121; the distance as `real distance = (real)fabs(delta);` inside the duration
-// test (no copy at the top) 121.
-// Round 310: Initial reset as contiguous zero span/native initialized reset/native zero reset/whole clear,
-// with local cruise speed 142/170/181/140; field-owned speed 138/178/189/147. All reset
-// forms restored; frameless ramp-down and initial-velocity residency remain.
-// M304: Paired unchanged endpoint-speed scalar captures at entry/time bounds/pins/active work,
-// local/field cruise-speed ownership: 121/134/121/134/121/134/121/134. Both callers stay 31/13;
-// original parameter lifetimes, velocity ownership and complete body restored.
-// Round 312: Paired phase-energy numerators before doubled derivative denominators,
-// with endpoint/cruise square-part subsets 0-3: 121 each; field-owned cruise speed 134 each.
-// Original phase expressions, publications and complete body restored; initial velocity
-// XMM6 and ramp-down stack residency remain.
-// Round 333: One-observation position pin with distinct target and complete initial/duration/cruise
-// field domains: 142/142/142/142/106/106/106/106. Original-target and ordered-pin/complete-field/early-down-half
-// refinements 106/106/106/140. The 106 forms introduce a frame and raise the second caller 13 -> 28;
-// original input observations, publications and complete body restored.
-// F344: Actual initial-speed publication at entry/after floors/after bounds/before
-// reset, with original parameter arithmetic 128/123/123/126; consistent stored-speed
-// arithmetic 128/123/123/126. NOT kept: early publication/disabled-path clears add
-// stores absent in retail and grow length; original complete body and callers restored.
-// Round 63 (m3 lane 10, fast, both callers 31/13): retail stores the zero straight into the ramp-down slot at its
-// clamp and compares the minimum against memory, never touching xmm6 before the inner block. The three zero clamps
-// written `0.0f < x ? x : 0.0f` 121 (same code); both ramp-down clamps as one PIN(ramp_down_time, 0.0f, remaining) 127;
-// the zero-denominator velocity as `(target - position) / duration` 149 (533 bytes); the position pinned at the top
-// before the time clamps 139 (525 bytes, the fast image changes both callers' conventions); the ramp-down zero clamp
-// after `remaining`, right before its minimum 123.
-// Round 34 (lane 17, fast, with both callers): the initial velocity moved to the second parameter
-// (definition and both calls; diagnostic, no retail order evidence) 123 (callers 25/23, still six
-// stack floats); the ramp-down minimum written `ramp_down_time < remaining ? ...` 121; the target
-// pinned before the position 141 (507 bytes, a `push ecx` frame and ret 0x14: one float leaves the
-// stack, callers 26/28); the initial-velocity store first among the inner stores 122 (a repeat); the
-// denominator summed cruise, half ramp-up, half ramp-down 121 (same code). Original body restored.
-// N345: Direct scalar truth at divisor/derivative tests, seven nonempty subsets,
-// 121 each; nonzero admission on bounded nonnegative ramp-up 132. NOT kept: no
-// gain. Both callers stay 31/13; original predicates and complete body restored.
-// Round 123 (m3 lane 7, fast with both callers, which stay 31/13): both ramp-down clamps as `<=`/`>=` ifs 122;
-// the ramp-up zero clamp as an if 122; the initial-velocity store first in the inner block 122; an early
-// `return` on the tiny duration 121 (same code); one nested ternary for both ramp-down clamps 127.
-// Round 81 (m3 lane 9, fast with both callers 31/13; /Gd /FAs screen of 48 combinations of inner-local order,
-// pin order, delta/distance naming and duration-first reset: the initial velocity always loads into an xmm
-// register written earlier, never a free XMM6): the duration stored first among the reset fields 121; the
-// distance named first with delta copied from it 123; duration first with the half ramp-down time named first
-// 123; distance first with the cruise time after the half times 123; that with the duration first 123.
-// N345: Direct scalar truth at divisor/derivative tests, seven nonempty subsets,
-// 121 each; nonzero admission on bounded nonnegative ramp-up 132. NOT kept: no
-// gain. Both callers stay 31/13; original predicates and complete body restored.
-// J248: Paired destructive derivative/phase-distance producers, local/field
-// ownership, separate assignments and actual output-field receivers, then callee-pop
-// and caller-clean declarations: 121/121/121/121/121/121/132/121/123. Original phase producers, convention
-// and body restored; initial-speed XMM6 and ramp-down stack residency remain.
-// F362: Existing initializer as motion instance/static member, ordinary/inline,
-// local/field cruise speed: 121/121/121/121/134/134/134/134. NOT kept:
-// initial-speed/ramp-down residency unchanged; original routine and both callers restored.
-// P306: Mutable acceleration/deceleration/cruise-speed producers, seven subsets,
-// then separately initialized derivatives: 121 each. NOT kept: no gain or match.
-// Original phase producers restored; XMM6 initial-speed/ramp-down stack residency remains.
-// Y580: Paired endpoint squares at entry/floors/bounds/pins, local/field cruise ownership:
-// 169/185/168/184/168/184/175/191. Post-pin pair recovers ret 0x14 and both callers in
-// preview, but grows a frame and 558/571-byte bodies. NOT kept: early one-use nodes lack
-// equality and regress; original complete body restored at 121, native 523 bytes.
-// Round 62 (m3 lane 14, fast, callers 31/13 unless noted): the velocity and cruise stores in both arms of the
-// denominator test 121 (same code); the velocity store alone in both 138; all four reset stores in both 132; retail's
-// statement order (cruise time, target/position/start stores, half times) with a velocity local 170 (486 bytes, the
-// ramp-down held in xmm6 for life, callers 19/34), through the motion field 131 (510, callers 26/28). Diagnostics
-// (reverted at once): 1/2/4/8 extra real uses of the initial velocity at the top or in the inner block never hold it in
-// one register, so it does not follow reference weight; a volatile ramp-down on these three bodies 165/152/166.
-// Round 92 (m3 lane 16, fast, callers 31/13 unless noted): the ramp-down minimum as `if (remaining <= ramp_down_time)` 121;
-// `remaining` declared then assigned 121 (same code); the position read into its local and then pinned 142 (507 B, ret
-// 0x14, but the target is the promoted parameter, in xmm5 from entry, with a `push ecx` frame; callers 26/28); the
-// distance computed first with delta copied from it 123; no cruise-time local 121. A compile-only screen of this body
-// and four clamp-order variants uses all eight xmm registers before the first fld; retail uses seven there.
-// MiniMax E (11-08): no new form, no lower score: the clamp chain keeps its value in xmm7 here and in xmm5 in retail, and the second clamp uses xmm2 here and xmm7 in retail.
-// MiniMax E (11-09): no new form, no lower score: retail keeps the initial velocity in xmm6 and returns 0x14 stack bytes, ours passes it on the stack and returns 0x18; the parameter list is not mine to change.
-// Round 161 (m3 lane 5, fast, both callers 31/13 unless noted; every form ret 0x18 with the initial velocity on the stack unless
-// noted): the ramp times renamed acceleration/deceleration time 121 (same code, so allocation ties do not follow names); no
-// `remaining` local, written out at the clamp and the cruise time 121 (same code); half times as `/ 2.0f` 121 (same code); the
-// eight reset stores through an inline reset helper 121 (same code); the inner block as a plain inline plan helper 359 (kept out
-// of line, 291 bytes, ret 0x14; callers 26/28). Diagnostic, reverted at once: a volatile ramp-down parameter on this body 165
-// (546 bytes, a `push ecx` frame, the target passed in a register, the initial velocity still on the stack; callers 26/28).
-// After the five: the same plan helper as forceinline 121 (same code); the cruise velocity as one ternary 121 (same code).
-// T79: Both duration/distance admissions formed at their original post-reset/post-fabs tests,
-// tiny/active bool/byte/short/long outcomes: eight 121s; both callers stay 31/13. NOT kept:
-// no exact result form; original body restored, initial-speed/ramp-down residency remains.
-// Round 76 (m3 lane 13, fast with both callers): fresh locals for subsets of the clamped times (all four 110 and the down time
-// alone 144 are above): duration 129 (511 bytes; duration then passed in XMM7 with a `push ecx` frame, still five stack floats;
-// callers 26/28), ramp-up 133 (26/28), duration + ramp-up 133 (19/34), duration + ramp-up + ramp-down 133 (19/34), duration +
-// ramp-down 144 (523; 26/28), ramp-up + ramp-down 141 (508; 19/34). Each puts an unmodified time parameter in a register
-// from entry; none gives the initial velocity XMM6.
-// M3 lane 14 r80 (fast, callers 31/13; masked = aligned count with registers masked, 22 at 121): the cruise velocity through the
-// motion field, no velocity local (listed, 134), re-measured masked 16 against 22: its tail blocks are retail's and register-blind
-// only the ramp-down clamps' register copies (`movaps xmm2, xmm0` before each store), the inner block's initial-velocity load from
-// [esp+0x18] and the return size differ. Retail keeps the ramp-down time in memory at every use (each clamp a conditional store,
-// every read a load), as an address-taken variable would be. Diagnostic, reverted at once: a volatile ramp-down parameter 165
-// (546 bytes, `push ecx` frame, the initial velocity still on the stack). I found no untried natural form: the pointer, reference,
-// helper, pin, if-clamp, fresh-local and order forms listed above all keep the ramp-down time in a register. New: the
-// deceleration distance reduced in place (`motion->deceleration_distance -= ...`) 121 (same code), on the field form 134 (same code).
-// Round 107 (m3 lane 9, fast, callers 31/13 unless noted): retail's callers push the five floats in the declared
-// order (the literal 0 final velocity first) and load the initial velocity into XMM6 ahead of the pushes, so the
-// declared order already agrees. The three zero clamps as `x < 0.0f ? 0.0f : x` 125; the ramp-up limit as `duration <
-// ramp_up_time ? duration : ramp_up_time` 121 (same code); the ramp-down clamps as `if (!(x > 0.0f)) x = 0.0f; else
-// if (!(remaining > x)) x = remaining;` after `remaining` 127; `remaining` renamed cruise_time and reduced in place
-// (`cruise_time -= ramp_down_time;`) in the inner block 121 (same code), at top level right after the clamp 140
-// (callers 26/28). Diagnostic, reverted at once: a volatile ramp-down parameter 165 (546 B, callers 26/28).
-// m3 lane 14 r82: a /Gd compile-only first pass of this body fills all eight XMM registers in the clamp/pin phase (duration xmm7,
-// ramp-up xmm2, ramp-down xmm1, remaining xmm3, one xmm4, position xmm6, target xmm5, zero xmm0) and loads the initial velocity once,
-// late, into a reused xmm5, so it stays a stack argument; retail's clamp phase compares the ramp-down from a scratch xmm1 and stores
-// the zero and the minimum only to its slot, which leaves a register free from entry. A volatile ramp-down local (diagnostic,
-// reverted at once) 169 (549 bytes: it adds a frame); callers 25/34.
-// Also r82, the same /Gd screen: the pins before the clamps, the target pin first, the ramp-down zero clamp after the duration
-// clamp or after the pins, if-statement clamps, `remaining` written out at both uses, a pointer to the ramp-down time and an early
-// named velocity copy all keep the one late load into a reused xmm5 (even the pointer folds away), so none was fast-checked.
-// Also r82 (fast, callers 0x108600/0x108670 in brackets, base 31/13): both pins before the clamps 132 [19/34]; the ramp-down clamps
-// after the pins 133 [19/34]; the initial-velocity store after the cruise-velocity zero in the inner block 120 [31/13] (one point,
-// not retail's store order); the denominator test's arms swapped 121; the deceleration-distance store before the acceleration zero
-// 121; the velocity store moved with the pins first 132, with the clamps after the pins 133, with start stored before position 120.
-// Round 76 (m3 lane 13, fast with both callers): fresh locals for subsets of the clamped times (all four 110 and the down time
-// alone 144 are above): duration 129 (511 bytes; duration then passed in XMM7 with a `push ecx` frame, still five stack floats;
-// callers 26/28), ramp-up 133 (26/28), duration + ramp-up 133 (19/34), duration + ramp-up + ramp-down 133 (19/34), duration +
-// ramp-down 144 (523; 26/28), ramp-up + ramp-down 141 (508; 19/34). Each puts an unmodified time parameter in a register
-// from entry; none gives the initial velocity XMM6.
-// Round 188 (m3 lane 4, fast with both callers; ret 0x18 and callers 31/13 unless noted): the call removed from either
-// caller leaves this body at 121 (not caller-side). A /Gd compile-only screen of the first pass reproduces the LTCG
-// results (a volatile ramp-down or the target pinned first make the target the register parameter); 96 clamp-phase
-// variants all write eight XMM registers before the first fld (retail seven). Zero-clamp orders u,d,up,r 121; d,r,u,up
-// 123; u,r,d,up 123; u,d,r,up 119 (two points, a statement order); r,u,d,up 123; the duration and ramp-up zero clamps as
-// if-statements 121 (same code); `remaining` before the ramp-down zero clamp 123. On u,d,r,up: u,d,up, `remaining`, then
-// the ramp-down zero clamp 121; all four clamps as ifs, the ramp-up zero clamp as an if, the ramp-down minimum as an if
-// 119 each (its code); the target pinned first 141 (507 B, ret 0x14 with the target as the register parameter, callers
-// 26/28); the position read into its local and then pinned 142 (507 B, the same convention move). Re-measured: the
-// duration stored first among the reset fields 121.
-// m3 lane 10 r99 (fast, callers 31/13 throughout, every form ret 0x18): the three zero clamps as `0.0f > x ? 0.0f : x` 125;
-// the ramp-up limit through the remaining time's sign (`if (remaining < 0.0f) { ramp_up_time = duration; remaining = 0.0f; }`)
-// 133; the cruise numerator's products initial/final velocity first 121; the duration zero clamp after both ramp zero clamps
-// 123; both minimum clamps with the other comparison sense together (each alone listed at 121) 121. Retail's tail (the
-// cruise velocity reloaded from the motion for the deceleration, 2.0 hoisted into XMM3) follows from XMM6 being taken: the
-// accelerating block then has all eight XMM registers live and overwrites the velocity's register.
-// MiniMax A (11-13): no new form, no lower score (121): the frame and the length agree, but the SSE register allocation differs
-// from the first instruction (xmm7 here where retail uses xmm5) and every later pair follows that choice.
-// m3 lane 3 r241 (fast with 0x108600/0x108670, which stay 31/13 unless noted; all ret 0x18): retail's ramp-down zero clamp
-// stores the zero to the slot without touching the XMM1 copy and the minimum compares against memory, so the ramp-down
-// time is never cached across blocks; ours keeps it in XMM1. The ramp-up clamps as one PIN(ramp_up_time, 0.0f, duration)
-// 128; that with the ramp-down clamps as one PIN after `remaining` 133 (510 B); the distance taken as `fabs(delta)` at its
-// declaration (no later fabs) 134 (first difference +0x0, callers 26/28); the ramp-down zero clamp alone as
-// `x < 0.0f ? 0.0f : x` 122; the ramp-up clamps as one nested ternary with the minimum outside 127.
-// m3 lane 8 r166 (fast with the file's 30 functions, control 121; aligned 140): no trial run. Seen in the listing: retail
-// never caches the ramp-down time in a register (its zero clamp is a conditional store of the zero to the slot, the minimum
-// compares the slot), and in the acceleration block it squares the velocity in place (`mulss xmm4, xmm2`), so the deceleration
-// block reloads the cruise velocity from motion+0x18; both follow from XMM6 holding the initial velocity. The note's screens
-// (about 2000 forms, 96 clamp-phase variants, every parameter position) cover each lead I had.
-// MiniMax R (11-14, run 65): no new form, no lower score (121): the retail disassembly of 0x107ab0 shows no
-// prologue at all - ecx is the motion pointer, the five floats sit at [esp+4], [esp+8], [esp+0xc], [esp+0x10] and
-// [esp+0x14], the initial velocity arrives in xmm6 and the function returns with ret 0x14; this build pushes all
-// six floats and returns with ret 0x18, and the two matched callers (0x108600 and 0x108670) set xmm6 and push
-// only five floats. The split between xmm6 and the stack is the callee's own convention and the six-float
-// signature may not change here, so the clamp's xmm5/xmm7/xmm2 homes follow from it and the body stands.
-// MiniMax A (11-14): no new form, no lower score (121): retail takes the initial velocity in xmm6 with five stack
-// floats and returns with ret 0x14, while this build passes it on the stack and returns with ret 0x18, and the
-// six-float signature may not change; the clamp's register homes follow from that difference.
-// MiniMax H (11-14): no new form, no lower score (121): this round found no new spelling; the clamp's three values and the initial velocity keep the SSE registers the LTCG convention gives them, and the earlier rounds' ninety-six clamp variants all measured above 121.
-// MiniMax B (11-13): no new form, no lower score (121): the three clamped values are still taken in xmm5, xmm7 and xmm2 where retail takes them in xmm7, xmm1 and xmm2, and the first argument arrives in xmm6 under the custom LTCG convention, so the clamp's register choice is not ours to pick.
-// MiniMax H (11-12): no new form, no lower score (121): the initial velocity read into a local in the callee, passed through a local at the call site, both together and the formula reading the stored velocity back all measure 121, so the body stands.
-// MiniMax G (11-12): no new form, no lower score (121): nothing new this round; the initial velocity remains stack-passed
-// instead of xmm6, and the ramp-down residency and the return size differ.
-// MiniMax G (11-12): no new form, no lower score (121): the initial velocity remains stack-passed instead of xmm6,
-// and the ramp-down residency and the return size differ.
-// MiniMax B (11-12): no new form, no lower score (121): the initial velocity is still stack-passed where retail passes
-// it in xmm6, a whole-program convention the callee sets, so the whole XMM allocation after the entry differs - retail's
-// first float compare is in xmm5 where this build's is in xmm7; the caller's argument registers come from the callee's
-// definition, which this lane may not edit.
-// MiniMax I (11-14): no new form, no lower score (121): the initial velocity is still passed on the stack where retail passes it in xmm6, a convention the callee's own definition sets, and the third zero clamp written as an if-statement scores the same 121 (same code), so the body stands.
-// M3 lane 7 r163 (fast, callers 31/13 throughout): 1-7 unused locals 121 each; the cruise numerator's products velocity
-// first (re-measured) 121; both distance denominators as `2.0f * rate` 121; the denominator summed half ramp-up, cruise,
-// half ramp-down 121; the reset stores in field order 121; the deceleration from the local cruise velocity 121.
-// m3 lane 16 r130 (fast, callers 0x108600/0x108670 in brackets, base 31/13): retail's inner order (cruise time, the
-// target/position/start stores, then the half times) with both ramp-down clamps as ifs 170 (486 B, the ramp times then
-// passed in xmm7/xmm6) [19/34]; with the half ramp-up named first 171 (485 B) [19/34]; the cruise time first, then all
-// seven inner stores, then the half times 144 (509 B) [26/28]; the ramp-down minimum under a redundant
-// `if (ramp_down_time > 0.0f)` 133 [31/13]; the position pin through a trivial inline accessor 121 (same code).
-// MiniMax D (11-17): no new form, no lower score (121): the full image measures the same 121 as the reduced one, and a
-// permuter run (27 tries over the body) finds nothing below the baseline; retail's callee takes the initial velocity in
-// xmm6 with five stack floats and returns with ret 0x14, while this build passes it on the stack and returns with
-// ret 0x18, so the clamp's XMM homes differ from the first instruction (this build's first compare is in xmm7, retail's
-// in xmm5) and the ramp-down value stays in a register here where retail keeps it in its stack slot; the split between
-// xmm6 and the stack is the callee's own convention, set by the definition that the six float signature may not change.
-// MiniMax S (11-17): no new form, no lower score (121): retail's callee takes the initial velocity in xmm6
-// with five stack floats and returns with ret 0x14, while this build passes it on the stack and returns with
-// ret 0x18, so the clamp's XMM homes differ from the first instruction (this build's first compare is in xmm7,
-// retail's in xmm5); the split between xmm6 and the stack is the callee's own convention, set by the
-// definition that the six float signature may not change, so the body stands.
-// P595: Initial velocity remains stack-passed and ramp down still displaces the retail XMM6 input.
-// guarded position/target/both 121/121/121, successive position/target/both 142/121/142, guarded
-// position with successive target 121, successive position with guarded target 142. NOT kept: the
-// sampled position adds an entry push and moves the extent off retail, while the other forms tie.
-// duration magnitude after floor 138; duration magnitude between ramp bounds 138; duration magnitude
-// after ramp bounds 138; duration magnitude after endpoint pins 121; duration admission after ramp
-// bounds 138; duration admission after endpoint pins 136; double duration magnitude before endpoint
-// pins 121; early duration magnitude with cruise field 145. NOT kept because the forms tie or raise the
-// score. The early float decisions also increase the extent.
-// M3 lane 16 r135 (fast, callers 31/13 throughout, every form ret 0x18): ours also stores each clamped time back to
-// its slot; the difference is that ours caches the ramp-down time in XMM1 after its zero clamp and compares the
-// minimum against that register, where retail stores the zero only to the slot and compares the slot. The half times
-// named before the cruise time 121; the deceleration test as `0.0f < ramp_down_time` 121; the cruise time as
-// `duration - ramp_up_time - ramp_down_time` 123; remaining/position/delta/distance declared at the function top 121;
-// the ramp-down minimum as `ramp_down_time < remaining ? ...` 121. Diagnostic (reverted at once): `(void)&ramp_down_time;`
-// 121 (same code: the dead address folds away).
-// M3 lane 11 r118 (fast with 0x108600/0x108670, base 31/13; "screen" = a compile-only pass of this body, which the LTCG
-// build follows exactly): LTCG compiles this body once and makes a stack float a register parameter when its single
-// load lands in an XMM register nothing wrote before it (the load is then dropped). Ours writes all eight before the
-// velocity's one late load. Diagnostic, reverted at once: `real initial_square = initial_velocity * initial_velocity;`
-// after the pins 153 (539 B, ret 0x14, both callers MATCH; its LTCG code is the plain compile minus that load). The
-// cruise velocity through the motion field with the plan block as velocity, start and target stores, the half ramp-up,
-// the acceleration zero, a denominator `remaining - ramp_down_time + half down + half up`, then the position,
-// deceleration and cruise stores, and distance declared at its fabs 133 (527 B; its tail and plan block are retail's
-// with the velocity in XMM6, but the ramp-down still holds a register through its clamps; callers 31/13); the same with
-// the deceleration store second and `remaining` written out for the cruise time 127 (528 B, ret 0x14, both callers
-// MATCH; a statement order found by search, not kept: build/r118/lead-0x107ab0-callers.patch); the cruise velocity
-// through the field alone (re-measured) 134 (524 B). Screen only (about 14,000 bodies: the eleven plan statements in
-// 960 block orders and 6,400 random orders; the denominator, cruise time, half times, remaining, delta, acceleration
-// and deceleration each named or written out; distance declared at the top or at its fabs; the two store runs
-// through one inline setter in 5,760 combinations; the five clamps as inline min/max helpers or ifs in all 32 mixes;
-// the velocity parameter in every declared position; 1 to 40 dead locals): the plan block's order and which sums are
-// named decide which values get whole-function registers. 31 bodies leave a register untouched for the velocity (the
-// nearest 75 aligned lines from retail), about 480 leave the ramp-down uncached as retail does (the nearest 53), none
-// does both with retail's body. A diagnostic with the cruise time's ramp-down term dropped gives retail's exact
-// uncached clamp pair, so the ramp-down sits one reference from losing its register.
-// On the caller-matching body, separate positive time with parameter limit 136, separate final
-// limit 138, separate clamp results 138, explicit branches in either or both clamps 138/138/138,
-// one named time through both clamps 141, and first conditional write with named final limit 138.
-// NOT kept: every form demotes both callers. The ramp-down comparison still needs its stack slot
-// while preserving the incoming initial velocity in XMM6.
-// M3 lane 2 r108 (fast with both callers, which stay MATCH only on the first two): on the kept 127 body, the ramp-down
-// zero clamp as `if (!(ramp_down_time > 0.0f)) ramp_down_time = 0.0f;` 127 (same code); its minimum as `if
-// (!(remaining > ramp_down_time)) ramp_down_time = remaining;` 127 (same code); the denominator from `remaining -
-// ramp_down_time` 139 (534 B, callers 31/13); no remaining local (the difference written in the minimum) 139 (534 B,
-// 31/13); both ramp-down clamps as PIN(ramp_down_time, 0.0f, remaining) 140 (530 B, 31/13); the ramp-up clamps as
-// PIN(ramp_up_time, 0.0f, duration) ahead of the ramp-down zero clamp 141 (530 B, 31/13). Left as before: the ramp-down
-// held in XMM2 from its zero clamp to the minimum (retail compares the slot) and duration/position in XMM3/XMM5
-// (retail XMM5/XMM3).
-// M3 lane 8 r191 (fast with 0x108600/0x108670, control 127, both callers MATCH; a compile-only build of this file gives
-// this body exactly except the velocity's one load, which LTCG turns into the XMM6 parameter): the denominator through
-// `remaining` 139 (534 B, callers 31/13); both length tests as early returns 127, the duration test alone 127 (same
-// code); 700 plan-block orders and 1500 clamp-and-order variants screened: no order keeps the XMM6 velocity with the
-// ramp-down uncached (when the ramp-down loses its register the duration takes XMM6; the one order that gives retail's
-// XMM5/XMM7 duration and ramp-up caches the ramp-down in XMM6). A velocity copy at the top folds away (same code). The plan order start, half ramp-up, acceleration zero, position, cruise zero, velocity, half
-// ramp-down, target, denominator, deceleration 75 at 523 B (retail's uncached clamp pair and tail, but the duration takes
-// XMM6, so the target becomes the register parameter instead; callers 26/28; a statement order, not kept); velocity,
-// position, cruise zero, target, halves, acceleration zero, start, denominator, deceleration 132 (527 B, `ret 0x18`).
-// Early cruise span 139; early span with staged additions 127; select distance and divisor
-// before one division 127 at 525 bytes; reuse cruise result for acceleration 116; duration
-// test, fallback or both from the stored field 127 each; cruise calculation scope 127.
-// Shared cruise store 116 (plain confirmed) with both phases reading the field. Scope the
-// result through acceleration, name both square differences, or select the result with a
-// conditional 116 each. The early span loses both callers. The retained source uses the
-// common store and preserves both formulations of the later field calculation.
-// Separate ramp-down floor 129, upper-limit default 122, scoped floor with explicit alternatives 129, both limit
-// intermediates scoped 129, separate bounded phase times 135, floor and explicit parameter selection 129,
-// trimmed-time local after floor store 137, named cruise span after separate floor 129. NOT kept: The closest
-// form scores 122. Other forms lose both matched callers by moving initial velocity out of XMM6.
-// M3 lane 8 r201 (fast with 0x108600/0x108670, both MATCH unless noted; control 116 at 523 B, difflib-aligned 54,
-// register-masked 19). The score is positional; by aligned lines the kept shared-store body is further from retail than
-// the earlier one: the cruise velocity stored in each arm of the denominator test with every later read through the
-// field 127 (528 B, aligned 41, masked 13: 2.0 held in XMM3, the acceleration square in place and the deceleration reads
-// from the motion are then retail's; a score rise, not kept). What both leave: the ramp-down time holds a register from
-// its zero clamp to its minimum and again from the plan block to the end (retail never gives it one), the duration and
-// the position sit in XMM3/XMM5 (retail XMM5/XMM3), the distance is reloaded at the end (retail keeps it in XMM5) and the
-// final velocity takes XMM5 (retail XMM7). Reading of retail's plan block: its stores come out target, position, start
-// (each forced early because its register is reused) and then acceleration, deceleration, velocity, cruise at the block's
-// end, the order of the eight reset stores, so retail's source has the velocity store after both distance stores (ours
-// has it first). `delta` declared after the reset stores 109 (523 B, aligned 56; a moved declaration, not kept).
-// Compile-only screens (the first pass, with the XMM6 conversion check): 1500 random bodies (plan stores in the reset
-// order or shuffled, the cruise time, halves and denominator at any gap, each cruise, velocity and distance read as the
-// local or the field, the cruise time and halves named or written out, delta before or after the reset) give 7 that
-// keep XMM6 for the velocity (the nearest 75 aligned lines) and none with retail's duration/ramp-up/velocity registers;
-// 680 bodies with the plan stores in the reset order and the three computations at every gap: none keeps XMM6; 1200
-// one-to-three-step neighbours of the kept body: none under 41 aligned (the 127 form above); 1500 neighbours of the 127
-// form: none under 41. On the 127 form, same code each: the ramp-down zero clamp or minimum through a `real &`, a
-// `real const &`, an inline helper taking `real &` or `real *`, and both as if-statements; `<=`/`>=` if-forms 43
-// aligned, `<`/`>` 46. Diagnostics (reverted): the half ramp-down from another value puts the duration in XMM6; dropping
-// the ramp-down from the deceleration test or divide changes nothing in the clamps.
-// Positive input split 141, positive remaining split 141, nested bound selection 148, and a separate
-// lower-bound branch 145. Zero rate for absent acceleration, deceleration, or both 116 each. Accumulate
-// the half ramps into the remaining span 131. NOT kept: rate forms tie, and the other forms lose
-// both callers through the initial-velocity convention. Ramp-down still occupies an XMM register.
-// Separate request paths as statements or values 141/141, positive span first as statements or values
-// 141/141, carried request predicate as statements or values 156/156, span accumulator 141, clamp within a
-// positive span 145. NOT kept: all lengthen the body and lose the incoming velocity register. The ramp-
-// down slot and duration and position registers remain displaced.
-// MiniMax B (11-20): no new form, no lower score (116): the initial velocity still reaches the clamp on the stack
-// where retail passes it in XMM6, so the clamp's own convention keeps the ramp-down slot and the duration and
-// position registers displaced; every form that moves the velocity off the stack loses a matched caller.
-// M3 lane 7 r197 (fast with 0x108600/0x108670, both MATCH unless noted; control 116 at 523 B, aligned 48, register-masked
-// 13). Re-measured on this XMM6 body: the deceleration distance reduced in place 116 (same code); the acceleration block
-// from the cruise_speed local with the deceleration block on the field 116 (same code), with the in-place deceleration 116
-// (same code); a named cruise time (`remaining - ramp_down_time`) first in the inner block with the denominator from it 131
-// (528 B, callers 31/13); that with delta after the reset stores 120; delta after the reset stores alone 109 (listed, a
-// moved declaration) and with either first form 109 (same code). In the inner block retail gives XMM registers to the
-// distance (XMM5), the final velocity (XMM7) and the 2.0 constant (XMM3) and reloads the ramp-down and the cruise velocity
-// from memory; ours keeps the ramp-down (XMM7) and the cruise velocity (XMM4) and reloads the distance.
-// MiniMax C (11-20): no new form, no lower score (116): the velocity still reaches the clamp on the stack, retail in xmm6.
-// M3 lane 14 r134 (fast with 0x108600/0x108670, both MATCH unless noted; control 116 at 523 B, aligned 48, register-masked
-// 14). Diagnostics, each reverted at once: the ramp-down time's address stored to an extern pointer at the top of the
-// reset-order body (cruise time first, the seven plan stores in the reset order, then the halves) 131 (524 B, callers
-// 31/13): the escape does not keep it in memory (it stays in XMM7 and its slot is reused for the delta) and the ramp-up
-// time becomes the uncached one, with retail's conditional-store clamps, so retail's uncached ramp-down is an allocation
-// loss and not an address-taken variable; an entry store of the initial velocity to the motion on that body 153 (503 B,
-// both ramp times register parameters, ret 0x10; callers 19/34), on the kept body 138 (the ramp-down the register
-// parameter; callers 26/28): an early use does not hold the velocity in one register; the two ramp parameters declared
-// in the other order on the reset-order body 144 (same code as that body: the ramp-down is promoted either way and the
-// stack slots close up, so the choice follows use and not the declared position). Forms: the reset-order body
-// re-measured 144 (509 B, the ramp-down passed in XMM7; callers 26/28), with the cruise time after the seven stores 144
-// (same code); the deceleration distance as `distance -= ...; motion->deceleration_distance = distance;` 116 (same code).
-// MiniMax R (11-20): score 116 (was 116): no new form; the clamped duration, ramp-up and ramp-down still take xmm3, xmm7
-// and xmm2 where retail takes xmm5, xmm7 and xmm1, the ramp-down still stays in a register where retail reloads it from the
-// stack, and the initial velocity still reaches the clamp on the stack where retail passes it in xmm6 (the callee's own
-// link-time convention, which no form here moves).
-// Published duration through plan 116, reset target before delta 109, chained target 116,
-// chained target and zeroes 116, phase cruise snapshots 116, early full-speed span 154,
-// separate bounded ramp-up 134, common initial cruise numerator 116.
-// NOT kept: 109 gains seven. The early span and separate bound displace the initial-velocity
-// register and lose both matched callers. Other forms tie.
-// One cruise-speed square shared across both ramps, calculated/field/cached speed 124/124/124;
-// named energy differences 124/124; square gated on a positive ramp time 102/102/102.
-// NOT kept: The unconditional square raises the score. A positive-ramp gate scores 102 at 532 bytes
-// and breaks both caller previews. Retail computes separate squares.
-// Shared phase-travel quotient with a direct expression, named square difference,
-// named squares, or named difference and doubled rate 116 each, with the original
-// sampled distance or a reduction of the published deceleration distance. NOT kept:
-// all tie at 523 bytes. Ramp-down stays cached and duration still uses XMM3.
-// Value-first duration or both tolerance comparisons 116/116. Combined active gate or inactive exit 136/136.
-// Displacement from published target 109; active target readback 116; active start readback 116;
-// published displacement and endpoint readbacks 109. NOT kept: the seven-point forms store
-// the displacement after the reset, and the combined gates break both caller previews. The
-// ramp-down comparison still needs the stack slot.
-// M3 lane 5 r227 (h2m fast with 0x108600/0x108670, both MATCH unless noted; control 116 at 523 B, already `ret 0x14`):
-// both ramp-down clamps as if-statements 116 (same code: the ternaries already compile as conditional stores); all five
-// clamps as if-statements 116 (same code); the ramp-down minimum on `duration - ramp_up_time` written twice (no
-// `remaining`) 131 (528 B, callers 31/13); the deceleration distance reduced from the motion's field instead of
-// `distance` 116 (same code); that with the if-statement clamps 116.
-// M3 lane 3 r293 (h2m fast with 0x108600/0x108670, both MATCH unless noted; control 116 at 523 B, `ret 0x14` as retail): the
-// ramp-down minimum as `if (ramp_down_time > remaining) ramp_down_time = remaining;` 116, the ramp-up minimum as `if
-// (ramp_up_time > duration) ramp_up_time = duration;` 116, both 116; the half ramp-down as `0.5f * ramp_down_time` 116; both
-// half times as `/ 2.0f` 116 (all the same code); the ramp-up minimum ahead of the ramp-down zero clamp 138 (528 B, callers
-// 31/13).
-// The ramp-down time still stays in an SSE register across its upper bound.
-// Distance-only exit 116; terminal time, rate or both exits 116/116/116;
-// staged duration and numerator 146/116; published initial speed 116;
-// deceleration-only cruise snapshot 116. NOT kept: the staged duration grows
-// to 535 bytes and changes both callers' velocity convention. Other forms tie.
-// M3 lane 7 r227 (fast with 0x108600/0x108670, both MATCH unless noted; control 116 at 523 B). Reading: the two
-// half times are tied in colouring priority (146 each); the half ramp-up colours first (made later), and a forced
-// diagnostic putting the half ramp-down first gives 81 (not source). Forms: the half ramp-down computed first, the
-// acceleration zero between, 123 (525 B, callers 31/13); the halves adjacent after the acceleration zero, down first,
-// 123 (525 B, callers 31/13), up first 116 (same code); both halves written out at their two uses 136 (callers
-// 26/28); the denominator from `remaining` re-measured 131 (528 B, callers 31/13).
-// M3 lane 16 r188 (H2M_FAST with 0x108600/0x108670, both MATCH; control 116). Reading: retail never gives the
-// zero-clamped ramp-down a register (`ja` over a store of the zero straight from XMM0, then the minimum compares
-// `remaining` with the stack cell); ours holds it in XMM2 from the zero clamp to that compare (the allocator ranks it
-// 14 over five blocks). Forms: the ramp-down minimum as `ramp_down_time < remaining ? ramp_down_time : remaining` 116;
-// the ramp-up minimum as `duration < ramp_up_time ? duration : ramp_up_time` 116; the ramp-down zero clamp as `0.0f <
-// ramp_down_time ? ramp_down_time : 0.0f` 116, with that minimum as well 116; the cruise numerator's products written
-// velocity first (`initial_velocity * half_ramp_up_time`, `final_velocity * half_ramp_down_time`) 116 (same code each).
-// Body unchanged.
-// Duration is still in XMM3 and ramp-down is cached at the upper bound. Float absolute
-// value at duration, distance and both 116/116/116; both comparisons in double 130;
-// direct clamped duration 117; with double distance 120; signed distance limits 132;
-// both direct limits 121. NOT kept: the first three tie and the other forms lose both
-// XMM6 caller matches.
-// Promoted products rounded to real at the half times, half-ramp travels or doubled
-// rates, the three pairs, all three, and the phase squares: 127/143/117,
-// 176/170/143, 188/115. NOT kept: the squares gain one but extend the body
-// and lose both callers. The half times preserve the callers and also increase the extent.
-// M3 lane 14 r156 (h2m fast with both callers, 0x108600/0x108670 MATCH unless noted; control 116). The allocator ranks the
-// two half times equal (the later-created one colours first) and colours the ramp-down's clamp piece (a split of the
-// parameter) into a register; a forced-ranking search found no single decision below 69. Forms: the half ramp-down named
-// first 123 (525 B; callers 31/13); the denominator adding the half ramp-up first 116 (same code); the numerator
-// subtracting the ramp-down part first 115 (one point, not kept); the cruise velocity stored in each arm with no local
-// 127 (528 B: the tail then reloads the field and hoists 2.0 as retail, but the clamp keeps its register copy), with the
-// numerator swapped too 126; the deceleration distance read back from its field 116 (same code); the position stored to
-// start and position in one chained assignment 142 (509 B; callers 26/28). Body unchanged.
-// M3 lane 15 r148 (h2m fast with 0x108600/0x108670, both MATCH unless noted; control 116). Reading: the position piece
-// (B12..B22) cannot take XMM3 because the half ramp-down holds XMM3 in the inner block while our position store comes
-// after the half times (retail stores target, position and start ahead of them), so the duration piece takes XMM3 and
-// position XMM5; a forced-ranking search's best single decision is the half ramp-up one priority lower, 81. Forms: the
-// position store moved up beside the start store 142 (509 B; callers 26/28); the inner stores in retail's order
-// (target, position, start, the halves, the acceleration and deceleration distances, velocity, cruise) 169 (486 B;
-// callers 19/34); the acceleration block reading the cruise-speed local 116, both blocks 116 (same code); the two half
-// times adjacent ahead of the acceleration zero, up first 116 (same code), down first 123 (525 B; callers 31/13).
-// M3 lane 7 r231 (H2M_FAST with 0x108600/0x108670, both MATCH in the control; control 116). Allocator reading: the two
-// half times tie at 146 (B22 +104, B23 +42 each) and the later-created half ramp-up colours first; a forced-ranking
-// search's best single decisions (69, 78, 81, 82) all move the initial velocity off XMM6. Forms: the half ramp-down
-// computed right after `distance` 142 (532 B; callers 31/13); the half ramp-up there 126 (529 B; its priority falls to
-// 84 and the half ramp-down, 138, colours first, but the position takes XMM6 ahead of the velocity; callers 31/13); both half times right after the ramp-down
-// minimum 133 (524 B; 31/13), right after `delta` 136 (527 B; 31/13); the cruise numerator named ahead of the
-// denominator test 116 (same code). Body unchanged.
-// M3 lane 11 r173 (H2M_FAST with 0x108600/0x108670, both MATCH unless noted; control 116, difflib-aligned 54). The
-// conditional-store clamps re-measured on this XMM6 body (earlier rounds measured them on the 121 body): the ramp-down
-// zero clamp as `if (!(ramp_down_time > 0.0f)) ramp_down_time = 0.0f;` 116, the ramp-down minimum as `if (!(remaining >
-// ramp_down_time)) ramp_down_time = remaining;` 116, both 116, all five clamps as ifs 116 (same code each: the clamp
-// piece still takes a register); the ramp-down minimum on `duration - ramp_up_time` with no remaining local 131 (528 B;
-// callers 31/13).
 // @retail 0x107ab0
 void device_motion_start(s_device_motion *motion, real target, real duration, real ramp_up_time,
 	real ramp_down_time, real final_velocity, real initial_velocity)
@@ -1889,29 +1336,27 @@ void device_motion_start(s_device_motion *motion, real target, real duration, re
 	motion->duration = duration;
 	if (!(0.0001f > (real)fabs(duration)))
 	{
-		real distance = (real)fabs(delta);
-		if (!(0.000001f > distance))
+		if (!(0.000001f > (real)fabs(delta)))
 		{
-			motion->velocity = initial_velocity;
-			motion->deceleration_distance = distance;
+			real distance = (real)fabs(delta);
+			motion->position = position;
 			motion->start = position;
 			motion->target = target;
-			real half_ramp_up_time = ramp_up_time * 0.5f;
 			motion->acceleration_distance = 0.0f;
-			real half_ramp_down_time = ramp_down_time * 0.5f;
-			real denominator = duration - ramp_up_time - ramp_down_time + half_ramp_down_time + half_ramp_up_time;
-			motion->position = position;
+			motion->deceleration_distance = distance;
+			motion->velocity = initial_velocity;
 			motion->cruise_velocity = 0.0f;
-			real cruise_speed;
+			real half_ramp_up_time = ramp_up_time * 0.5f;
+			real half_ramp_down_time = ramp_down_time * 0.5f;
+			real denominator = duration - ramp_up_time - ramp_down_time + half_ramp_up_time + half_ramp_down_time;
 			if (denominator != 0.0f)
 			{
-				cruise_speed = (delta - half_ramp_up_time * initial_velocity - half_ramp_down_time * final_velocity) / denominator;
+				motion->cruise_velocity = (delta - half_ramp_up_time * initial_velocity - half_ramp_down_time * final_velocity) / denominator;
 			}
 			else
 			{
-				cruise_speed = delta / duration;
+				motion->cruise_velocity = delta / duration;
 			}
-			motion->cruise_velocity = cruise_speed;
 			if (ramp_up_time > 0.0f)
 			{
 				real acceleration = (motion->cruise_velocity - initial_velocity) / ramp_up_time;
@@ -1989,7 +1434,7 @@ void function_1420f0(transform4x3f *out, point3f const *position, vector3f const
 void function_141590(transform4x3f const *in, transform4x3f *out);
 int __fastcall function_142a60(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
 void orientation_from_matrix4x3(transform4x3f const *matrix, rigid_transform_scaled *out);
-void function_11dbb0(real_quaternion_transform *out, real_quaternion_transform const *a,
+void function_11dbb0(real_quaternion_transform const *a, real_quaternion_transform *out,
 	real_quaternion_transform const *b);
 real function_30bf0(vector3f *vector);
 struct s_location;
@@ -2103,15 +1548,15 @@ bool __stdcall function_107ed0(long device_index, long name, real seconds)
 									real_quaternion_transform *a = (real_quaternion_transform *)((byte *)object + object->orientation_a_offset);
 									real_quaternion_transform orientation;
 									orientation_from_matrix4x3(&original, (rigid_transform_scaled *)&orientation);
-									function_11dbb0(b, &orientation, b);
-									function_11dbb0(a, &orientation, a);
+									function_11dbb0(&orientation, b, b);
+									function_11dbb0(&orientation, a, a);
 									transform4x3f current;
 									transform4x3f current_inverse;
 									function_1420f0(&current, &device->field_xcc658c, &device->forward, &device->up);
 									function_141590(&current, &current_inverse);
 									orientation_from_matrix4x3(&current_inverse, (rigid_transform_scaled *)&orientation);
-									function_11dbb0(b, &orientation, b);
-									function_11dbb0(a, &orientation, a);
+									function_11dbb0(&orientation, b, b);
+									function_11dbb0(&orientation, a, a);
 								}
 							}
 						}
@@ -2158,8 +1603,8 @@ PRIVATE inline long device_motion_sign(real value)
 }
 
 // @retail 0x107cc0
-bool function_107cc0(long device_index, s_device_motion *motion, c_animation_channel *channel,
-	s_animation_state *state, real position, real *out_position)
+bool function_107cc0(long device_index, s_device_motion *motion, s_animation_state *state,
+	c_animation_channel *channel, real position, real *out_position)
 {
 	s_device *device = DEVICE_GET(device_index);
 	bool result = false;
@@ -2208,8 +1653,8 @@ bool function_107cc0(long device_index, s_device_motion *motion, c_animation_cha
 	return result;
 }
 
-bool function_107cc0(long device_index, s_device_motion *motion, c_animation_channel *channel,
-	s_animation_state *state, real position, real *out_position);
+bool function_107cc0(long device_index, s_device_motion *motion, s_animation_state *state,
+	c_animation_channel *channel, real position, real *out_position);
 bool function_11eed0(real *position, real *velocity, real target, real time_step, real speed,
 	real acceleration, bool wrap, real lower, real upper);
 void __stdcall function_bd020(long object_index);
@@ -2712,18 +2157,23 @@ bool function_0b6760(s_index_pair const *pair);
 // MiniMax C (11-20): no new form, no lower score (61): the channel-1 call loads the device index into eax, retail into ecx.
 // M3 review (11-20, lane 14 r134): a MATCH was found and is held for the user's ruling: it needs `inline` on 0xb6760's
 // definition (called from five other files), a bool in the matched 0x1cd070 that keeps one 0xb6760 call out of line, the
-// position test in a bool here, the unit byte tested `<= 0`, and 0x107cc0's state ahead of its channel. Body is main's.
+// position test in a bool here, the unit byte tested `<= 0`, and 0x107cc0's state ahead of its channel. (Superseded by
+// the match below, as are the BLOCKED-BY 0xb6760 lines above.)
 // MiniMax B (11-20): no new form, no lower score (61): the entry registers are still one rotation off from retail's and the body is sixteen bytes short of retail's 1495; what is left sits at the two channel-1 0xb6760 calls, whose convention is fixed in another file.
 // MiniMax R (11-20): score 61 (was 61): no new form; the prologue still clears the result flag before the definition
 // pointer where retail stores the definition first, and the two channel-1 0xb6760 calls still load the device index into
 // eax where retail loads it into ecx (the callee's link-time convention is fixed in another file, so the body stays
 // BLOCKED-BY 0xb6760).
+// MATCH (11-27, #1605; reduced image, then the full image), the form of the M3 review of lane 14 r134 above: 0x107cc0 takes the animation state ahead
+// of its channel (definition, declaration and both calls; 0x107cc0 still matches), the position-group test named
+// `moving`, the result declared after the definition, acceleration and speed as running sums and the unit byte tested
+// `<= 0`, with `inline` on 0xb6760's definition (see 0x166d75). Without the `inline` this body is 2.
 // @retail 0x106790
 bool __stdcall function_106790(long device_index)
 {
 	s_device *device = DEVICE_GET(device_index);
-	bool result = false;
 	byte const *saved_definition = g_4e3b44[device->definition_index & 0xffff].bytes;
+	bool result = false;
 	s_animation_state *state = NULL;
 	if (device_has_animation_state(device_index))
 		state = device_get_animation_state(device);
@@ -2735,7 +2185,7 @@ bool __stdcall function_106790(long device_index)
 			real previous = device->power;
 			real position;
 			bool finished = function_107cc0(device_index, &device->motion_14c,
-				&device->channels[0], state, previous, &position);
+				state, &device->channels[0], previous, &position);
 			device->power = position;
 			device->power_velocity = (position - previous) / device_tick_length();
 			if (finished)
@@ -2757,11 +2207,10 @@ bool __stdcall function_106790(long device_index)
 		{
 			if (state && device_channel_valid(&device->channels[0]))
 				device->channels[0].set_frame_ratio(device->power);
-			real position_acceleration = *(real const *)(saved_definition + 0xcc) * device->position;
-			real remaining_acceleration = *(real const *)(saved_definition + 0xd4) * (1.0f - device->position);
-			real acceleration = position_acceleration + remaining_acceleration;
-			real speed = *(real const *)(saved_definition + 0xc8) * device->position +
-				*(real const *)(saved_definition + 0xd0) * (1.0f - device->position);
+			real acceleration = *(real const *)(saved_definition + 0xcc) * device->position;
+			acceleration += *(real const *)(saved_definition + 0xd4) * (1.0f - device->position);
+			real speed = *(real const *)(saved_definition + 0xc8) * device->position;
+			speed += *(real const *)(saved_definition + 0xd0) * (1.0f - device->position);
 			bool increasing = device->power_velocity > 0.0f;
 			device->flags = acceleration > 0.0f && speed > 0.0f ?
 				device->flags | 0x100 : device->flags & ~0x100;
@@ -2802,7 +2251,7 @@ bool __stdcall function_106790(long device_index)
 		if (!(device->flags & 0x40))
 		{
 			bool finished = function_107cc0(device_index, &device->motion_16c,
-				&device->channels[1], state, 0.0f, NULL);
+				state, &device->channels[1], 0.0f, NULL);
 			if (finished)
 				device->flags |= 0x40;
 			else
@@ -2814,7 +2263,8 @@ bool __stdcall function_106790(long device_index)
 	else if (!(device->flags & 8) && device->position_group_index != NONE)
 	{
 		s_device_group *group = DEVICE_GROUP_GET(device->position_group_index);
-		if (group->value != device->position || device->position_velocity != 0.0f)
+		bool moving = group->value != device->position || device->position_velocity != 0.0f;
+		if (moving)
 		{
 			if (state && function_0b6760((s_index_pair const *)&device->channels[1]))
 				device->channels[1].set_frame_ratio(device->position);
@@ -2838,7 +2288,7 @@ bool __stdcall function_106790(long device_index)
 			function_bd020(device_index);
 			machine_keyframe_rigid_bodies(device_index, true);
 		}
-		if (device_index == NONE || *((byte *)DEVICE_GET(device_index) + 0xb3) == 0)
+		if (device_index == NONE || *((byte *)DEVICE_GET(device_index) + 0xb3) <= 0)
 			device->flags &= ~0x80;
 		return true;
 	}

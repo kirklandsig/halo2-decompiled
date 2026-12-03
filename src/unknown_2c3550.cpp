@@ -1042,6 +1042,72 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // `search_radius` 675 and `actor` renamed `actor_data` 675 (same code: names do not move these homes); the two
 // in-loop cache reads into their own block locals 675 (same code); the input pointer formed ahead of the out-count
 // test 685.
+// M3 lane 3 r317 (H2M_FAST with 0x270930, MATCH each time; control 675, difflib-aligned exact/register-masked 601/468).
+// The 0x40 flag's three-part test is the existing slot_type_enabled(9): calling it 777 (2944 B: our link keeps it out
+// of line here, `mov ecx, 9; call`, where retail expands it). Rebuilt round 129's closest shape (bool result, the
+// retry search assigning `found`, one `if (!found)` block with retail's short flag loop testing `flag` per obstacle,
+// short ignored and short retry and ignored loop indices) 739 at 2986 B (aligned 570/380); with slot_type_enabled(9)
+// 770, with that and a short frame 778; the enabled bit as `(bool)((g_557c40[0] >> 9) & 1)` on it 734 (retail's
+// `shr; test al, 1`, aligned 571/378), with a short frame 744. From there retail sets the two block pointers and the
+// last-step flag in another order at the loop head (search, last test, obstacles; `ignored` stored after the
+// out-count compare) and keeps the step counter in ECX with a dword home, where ours holds a zero in EDI.
+// M3 lane 8 r246 (fast screen with 0x270930 and 0x2c4030, both MATCH each run; control 675): the search node's
+// position copied into the previous point's first two members as one point2f 722 (2960 B); the same copy for the
+// inserted step's point 675; the failure exit's flag test written pointer first 675; both obstacle transform loops
+// through an element pointer 675 (the same code each); the retry flag raised by a guarded `if` in place of the `||`
+// assignment 727 (2960 B). Body unchanged.
+// Capturing the first unchecked index at step entry with an index, cursor, or cursor and
+// predecessor gives 737/773/771. Capturing it in the ordinary-step branch gives 750/739/731.
+// Carrying the first unchecked pointer between steps gives 687, or 734 with a predecessor.
+// The original short index with both endpoints read through the current record gives 675.
+// Selecting start and sector together gives 707, or 770 with ordinary-step index capture.
+// M3 lane 12 r209 (H2M_FAST with 0x270930 and 0x2c4030, both MATCH each run; control 675, aligned 418, masked 313): the
+// step loop's four work aggregates (both obstacle lists, the search, the inserted steps) declared at function scope 675;
+// `blocking` declared ahead of the local obstacle list 675; the inserted steps declared first 675; the actor flags
+// built with `|=` (1, 2, 4, 8) 675 (the same code each); the pathfinding pointer read just ahead of the step loop 710
+// (first difference +0xa); `bool result` re-measured 754 (retail's byte store of 1 at entry and NONE in EBX, but the
+// state pointer then takes ESI and object_index EDX, where retail keeps the state in EDX and object_index in ESI).
+// M3 lane 12 r211 (H2M_FAST with 0x270930, 0x2c4030 and 0x29a190 MATCH, 0x2c0d60 and 0x29cbb0 listed; control 675):
+// the radius as one conditional initialiser 708 (first difference +0x11); the maximum height set by a conditional
+// expression 675 and the cache clear as nested tests 675 (same code each); the 20.0 height set in the later actor
+// block's NONE test 750; `final_complete` read just ahead of the step loop 704. Body unchanged.
+// M3 lane 14 r181 (fast screen with 0x270930 and 0x2c4030 MATCH, 0x2c0d60 718 and 0x29cbb0 378 unchanged each run; control
+// 675, aligned 601): `bool result` re-measured 754 (EBX then takes NONE as retail, the result byte lands at +0x12 for
+// retail's +0x13, the state pointer takes ESI where retail keeps it in EDX); `last` written `final_complete && step ==
+// count - 1` 762 (2948 B); the actor pointer declared first 757 (2995 B); the search and obstacle pointers formed ahead of
+// `last` (retail forms both before it) 675 (aligned 598); `ignored` declared after the out-count test (retail stores its
+// NONE there) 675 (same code). Reading of retail's exits: the out-count and truncation exits clear `*complete` and return
+// the result byte from its home, the failure exit returns a literal false after the flag loop. Body unchanged.
+// M3 lane 5 r273 (fast screen with 0x270930 and 0x2c4030, both MATCH each run; control 675). The two five-store list
+// resets through one shared inline list-clear helper (the same reset appears in 0x29cbb0 and 0x29a190) 675 (same
+// code); the two obstacle-centre transform loops through one inline per-list helper 1099 (2632 B), with the clear
+// helper as well 1099; `bool result` declared after the pathfinding pointer 754 (as declared first); the failure exit
+// as `return false;` with the long result 776 and with a bool result 776 (first difference +0x1). Body unchanged.
+// M3 lane 4 r292 (fast screen with 0x270930 and 0x2c4030, both MATCH each run; control 675). A forced-ranking search over
+// single allocator decisions (ten register moves differ in the head) found nothing below 673. Constant-initialiser
+// placements following retail's entry store order: the actor NULL right after the result 757 (2995 B); the maximum
+// height right after the completion byte 676; the height, flags and actor declarations reversed 675 (same code); the
+// radius ahead of the pathfinding pointer with the height after the completion byte 675; the actor NULL after the
+// result with the radius ahead of the pathfinding pointer 762 (2995 B). Body unchanged.
+// M3 lane 1 r199 (H2M_FAST with 0x270930 and 0x2c4030, both MATCH each run; control 675): `bool result` re-measured
+// 754, renamed `success` 754 and `valid` 754 (same code: the name does not move the byte's home in this 0x1f88 frame);
+// `final_complete` declared const 675; the previous node and point declared at the top ahead of the result 675 (same
+// code each). Body unchanged.
+// M3 lane 3 r347 (H2M_FAST with 0x270930 and 0x2c4030, both MATCH each run; control 675, difflib-aligned exact/masked
+// 418/276). Reading: retail's [esp+0x68] is first_output (zeroed at entry from the actor's EAX zero, word-stored at each
+// step's end) and the pathfinding pointer's EBX at entry is only the load-to-store scratch, taken because EAX already
+// holds that zero. Forms: the step loop under a repeated `if (count > 0)` 731 (2992 B, masked 273); the entry cache
+// read into its own local and the in-loop cache as a block local (no reused variable) 675 (same code); the source
+// radius named first and compared with the 0.2f radius 754 (aligned 419); that with `bool result` 774 (masked 270);
+// the output count through a `short &` bound to the out parameter at every use 675 (same code); `bool result`
+// re-measured 754 (aligned 428, masked 270). Body unchanged.
+// M3 lane 8 r272 (H2M_FAST with 0x270930 and 0x2c4030, both MATCH each run; control 675). Reading of retail's result:
+// its byte home (+0x13) is stored once (1, at entry) and read at the out-count and truncation exits, while the failure
+// exit returns a literal false; ours keeps a register 1 (EBX) and a dword home. Forms: the actor through the existing
+// actor_get view (its 0x26c, 0x86 and 0x290 members) 675 (same code); `flags` typed dword 675 (same code); `bool
+// result` re-measured 754, with the actor view as well 754 (the state pointer's head web then spans 19 references and
+// ranks 118 for ESI); `last` typed bool 736 (2959 B); the search pointer declared ahead of `last` and the obstacle
+// pointer after it (retail's loop-head order) 675 (same code). Body unchanged.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,
