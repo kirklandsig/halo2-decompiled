@@ -1557,6 +1557,8 @@ public:
 	virtual const char *v1();
 	virtual void v10(s_creation_request *request, long parameter, long size, char *buffer);
 	virtual bool v28(long index);
+	virtual long v0() { return 11; }
+	virtual void v36(long a, long b, long c, long d) {}
 };
 c_generic_type g_479810;
 
@@ -2125,7 +2127,7 @@ bool c_device_type::v14(long a1, long a2, long a3, long a4, long a5, long a6, lo
 }
 
 // @retail 0xa4170
-bool c_device_type::v13(long a, s_entity_info *info, s_bitstream *stream)
+bool c_item_type::v13(long a, s_entity_info *info, s_bitstream *stream)
 {
  c_object_type_definition const *volatile definition = this;
  bool valid = function_a6810(info, stream);
