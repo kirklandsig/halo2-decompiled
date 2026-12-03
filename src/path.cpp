@@ -1198,6 +1198,18 @@ bool function_270750(byte *buffer, long unknown, s_actor_point_target const *tar
 // directly in its declaration 322; the surface flag computed directly in its declaration 130; the traversal written
 // as a `for` with the parent step as its increment 2 (same code); `count` declared with the other top locals 347.
 // Body unchanged.
+// M3 lane 2 r187 (H2M_FAST with 0x270930, 0x26f3f0, 0x2104b0, 0x210a30 and 0x270750, all MATCH; control 286). Lane 16
+// r194's two-flag lead (held as a patch) re-applied, 2 at 1388 B. Allocator reading on it: the integer split pass runs
+// when `state` (priority 22) takes EBX and splits every uncoloured candidate whose last free register that was: the NONE
+// constant (three pieces), zero (one), one (none), link_count_out, complete_out, steps, complete (priority -238, never
+// coloured; split only through its conflict with the state), link_count, count, the scan index and one temporary. Ten
+// numbers are free, so the index's piece is the eleventh and takes a fresh number above steps'. On the lead:
+// complete_out read once through its own address for the final store 2 (propagated: still split); the same for
+// link_count_out 2 (0x270930 29); `(word)previous_index == 0xffff` 10, `(word)previous->target.type == 0xffff` 11 and
+// `(word)node->target.type != 0xffff` 10 (16-bit immediate compares, the pair unchanged); `(short)NONE` at those three
+// tests and `(short)1` in the type test 2 each (same code: typed constants fold into the one NONE constant); the
+// traversal's loop test as `(word)node_index != 0xffff` 327; the two conversion tests as `(word)x != 0xffff` 2 (same
+// code, the pair unchanged). A forced-ranking search (16 single decisions) found nothing below 2. Body unchanged.
 // @retail 0x270d90
 PRIVATE short function_270d90(long actor_index, s_type_f17a25 *state,
 	s_path_result_view const *result, short node_index, short maximum_steps,
