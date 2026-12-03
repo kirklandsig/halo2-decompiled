@@ -910,6 +910,15 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // (the owner chain then splits, its last load folded into the rigid body's add) and object index, absolute index,
 // headers, type, rigid body 111 (268 B) [9]; the first of these with a long type 97 [0]. The entry permutation (retail:
 // headers EDX, object index ECX, rigid body ESI) did not move in any of them. Body unchanged.
+// M3 lane 13 r191 (fast with the caller 0x1d5bf0 in brackets and 0x1d6560/0x1d6630/0x1d5ec0, all MATCH; control 96 [0]).
+// Looking for a keepable shape (no one-use locals): round 60's 24 form rebuilt 24 [0]; case 0 through the header array
+// at the absolute index 129 [213] (224 B); one component read into the absolute index, used for type and case 0, 133
+// [213]; the object index used twice (type and case 0, `& 0xffff` at each) with the type read through the global 133
+// [213], its long type 136 [213], case 0 left on the component 94 [13]; the 24 form's declarations with case 0 through
+// the existing object getter on the object index 101 [0]; no absolute index (object index, rigid body, headers, type)
+// with case 0 through headers at the object index 133 [213] and through the component 94 [13]. Whenever case 0 stops
+// reading the component the body shrinks to 220-224 B and the caller loses; the only [0] form under 96 still needs the
+// one-use absolute index. Body unchanged.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {
