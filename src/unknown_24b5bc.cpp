@@ -35,7 +35,7 @@ extern bool g_50944f;
 bool __stdcall function_24ba7d(long controller_index);
 
 /* the online task screen's (not decompiled yet) */
-long g_475338;
+long g_475338 = NONE;
 
 /* whether two strings are equal */
 // @retail 0x24b5bc

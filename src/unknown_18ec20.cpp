@@ -68,7 +68,7 @@ struct s_bsp3d;
 struct s_slot_entry_list;
 extern s_bsp3d *g_4e033c;
 extern s_slot_entry_list *g_4e0340;
-long g_4686c0;
+long g_4686c0 = NONE;
 
 static inline long current_language()
 {
