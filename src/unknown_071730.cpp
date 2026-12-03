@@ -625,6 +625,11 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // stamp 376; the owner's +0x3c read through a block-local copy of the owner 376; the mode-14 arm's result set before
 // the mode 376 (the same code each). Reading: retail's two live-state tests are the block after the members-ready exit
 // (laid out right there) and the host-id test, both expanded; ours calls the shared test at both. Body unchanged.
+// M3 lane 12 r225 (fast with 0x5b080, 0x706f0, 0x72140, 0x71ff0 and 0x71e00, all MATCH; control 376): both live-state tests
+// written out as `state > 2 && state <= 8` 431 (1602 B, 51 calls: they expand and the data getter still expands); the data
+// getter through the owner's session read again 400; through a file-local inline wrapper 376 (same code); the value
+// getter through the owner's session read again 424 (1597 B); the main arm first under a positive host test 376 (same
+// code). Body unchanged; still BLOCKED-BY 0x5b080's expansion at this site.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

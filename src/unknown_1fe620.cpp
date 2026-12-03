@@ -560,6 +560,11 @@ static __forceinline long real_to_long(real value);
 // 380. Reading: retail's inlined resolver keeps the record pointer in ESI across the 0x2104b0 call, which ends the third
 // input's ESI web there and frees its stack home for the float scratch (frame 0x48); ours rematerialises the record
 // address after the call, so the third input is never coloured. Still BLOCKED-BY 0x210850. Body unchanged.
+// M3 lane 12 r225 (fast with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH; control 373): a copy of the third
+// input for the early reads only (the 0x7a argument, +0x84/+0x88 and the +0x1c test; the 0x1fe410 argument through the input)
+// 378, the copy for the flagged block and the +0x1c test only 378 (the copy is coalesced away; the random state keeps ESI);
+// the prop flag set inside an if 415 (1855 B); the +0x744 record cast at each use without a pointer local 375 (1863 B); the
+// flag declared at the prop test 395. Body unchanged; still BLOCKED-BY 0x210850 (single-site expansion).
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {
