@@ -1351,6 +1351,20 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // accepted and rejected writes 68. Filtering then publishing a change scored 65/64.
 // Guarding the reverse link scored 68, guarding both endpoints 57, using the base link
 // method with a changed forward/reverse link 76/58. All saved EBP at entry.
+// The accepted lookup still repeats the handle store and zero-extends the slot.
+// Getting the slot from the checked header's position scored 97 for association,
+// 101 for a single accepted publication, 113 for a shared slot join and 83 for
+// publishing the recovered key while dispatching the original. Intersecting the
+// requested state with the creation output in its slot at admission or creation
+// scored 63/65, in a separate mask at admission or notification 74/73. Checking
+// consumed bits scored 64, cancelling rejected updates 64 and carrying the
+// accepted subset of the incoming request 72.
+// M3 lane 8 r271 (fast screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8). The attach through the
+// existing 0xbb780 (retail inlines its body here: the object read masks with `and`) on this body, second store kept, 42;
+// retail's flow with 0xbb780 and the header read through a file-local (pool, index) inline 77 (160 B: an inline's
+// parameter copies are merged like the macro's); the flagged clear as its own test with 0xbb780 under a retest of the
+// field 53 (177 B, the retest stays); the header test on the stored field with 0xbb780 on the local 77; the flagged arm
+// clearing and returning false, 0xbb780 after it 75 (160 B). Body unchanged.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {

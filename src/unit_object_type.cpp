@@ -2444,6 +2444,14 @@ struct s_unit_motion
 // new speeds in locals of their own the same; with the new offsets in their own locals too the same; with compound
 // `+=` updates the same; 0xc7840's separate speed outputs on this body 86 (0xc7840 498, re-measured). BLOCKED-BY the
 // link-time inliner's limit at 0xc7840's two sites (no test or early exit ahead of them in either build). Body unchanged.
+// M3 lane 7 r264 (h2m fast with 0xc7840, 0x1e5af0, 0x1faf80, 0x1faa20 and 0xc60c0; control 86). Retail's only caller is
+// 0xc7840 (both calls). The accumulator form re-measured 28 (227 B), expanded into 0xc7840 (1060, 2840 B) with 0x1e5af0 42,
+// 0x1faf80 227, 0x1faa20 298 and 0xc60c0 369 lost; that form with an exit per exhausted phase (outputs written and
+// returned at each exit) 88 (242 B), still expanded (2858 B), the same losses; with the done test nested around the time
+// test 28, expanded; with each step through the file's MIN macro 28, expanded; this stack form with each step through
+// MIN on the field 108 (266 B). The accumulator form reading the motion through a local copy of the record 94 (248 B):
+// kept out of line with no test ahead of the calls, but 0xc7840 then changes its own register parameters as in the
+// /Ob1 diagnostic (668, 2420 B; 0x1e5af0 42, 0x1faf80 228, 0x1faa20 309, 0xc60c0 382). Body unchanged.
 // @retail 0xc7750
 bool function_c7750(s_unit_motion const *motion, real position, real velocity, real time, real *out_velocity,
 	real *out_position)
@@ -3373,6 +3381,11 @@ void function_c5740(long unit_index, bool start)
 // spellings (the 0x102e10 weapon getter, a definition reference local, a set-if-true result) leave its callers'
 // summary unchanged: 98/98/98 on the typed volatile form (set-if-true also costs 0x1012c0 18). NOT kept: the 27 form
 // needs the diagnostic, volatile reads and 0xcf040's call line. Body unchanged.
+// M3 lane 7 r264 (h2m fast with 0xcf040, 0xcf3d0, 0x188180, 0x1012c0, 0x189060 and 0xbaf80; control 97). The existing
+// slot getter 0xcbd50 called inside the slot test 97 (same code, but its own NONE test then repeats the outer one); on the
+// current slot with no outer test 123 (331 B; 0x1012c0 expanded, 0xcf040 11); the slot index read through the unit at its
+// test and its use 102; separate material and definition tag locals 97 (same code); the definition's record named for
+// its +0xac read 97 (same code). Body unchanged.
 // @retail 0xceee0
 void __stdcall function_ceee0(long unit_index, long definition_index, short material_index, point3f const *point,
 	vector3f const *forward)
@@ -8999,6 +9012,15 @@ real function_50650(real cosine);
 // read from the copy, 586 (2454 B), with the separate new speeds 581; the done path as if/else (single exit) 491 (same
 // code); the velocity turn through the existing scale helper (velocity, turn, velocity) 491 (same code). Body
 // unchanged; BLOCKED-BY 0xc7750.
+// M3 lane 11 r204 (fast screen with 0x1e5af0, 0x1faf80, 0x1faa20 and 0xc60c0, MATCH each run; control 491). One-file
+// link-time builds searching for the smallest inlining threshold that expands the 0xc7750 calls: this body's
+// stack-argument 0xc7750 58 (a call in the full image), the accumulator form 42 (expanded); with the accumulator form,
+// one enclosing test around both calls 50, an early return ahead of them 50, an extra unused parameter 40. 0x38450's
+// call reads 56 expanded and 57 kept, so the accumulator form needs about two more conditional levels than retail shows
+// at these calls. Forms: the velocity axis as three scalars from the velocity pointer 662 (2421 B, frame 0x88); those
+// scalars from the velocity copy 592 (as above); the from-frame rows with their first two terms swapped 491 (same
+// code); the clamped target built in a direction of its own, the from-frame rotation written straight into the target
+// 599 (2440 B); the two motion records declared at function scope 491 (same code). Body unchanged; BLOCKED-BY 0xc7750.
 // @retail 0xc7840
 void function_c7840(transform4x3f const *frame, vector3f *current, vector3f const *desired, real rate, vector3f *velocity,
 	real const *limits, real max_speed, real acceleration)
@@ -9351,6 +9373,17 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // maximum by index) 383 (1614 B), with the 0xc98a0 order 383; the range named and the minimum and maximum through a
 // `real const *` to +0x5c 116 (minimum read twice as in retail; register-masked aligned 21 against 26), with the
 // 0xc98a0 order 110 (masked 19 against 24). 0xc98a0 as (unit_index, type, value, direction) re-measured 56. Body unchanged.
+// M3 lane 7 r264 (h2m fast with 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0 and 0xcaa60, all MATCH; control 62). Re-measured: the
+// 0xc98a0 order 56; the shake fields read at each use 383, with that order 383; lane 14 r182's lead (`inline` on
+// 0xbc190's definition, its call for the owner, the 0xc98a0 order, +0x13c named, the type byte first) 50. New: that lead
+// with the shake fields read at each use as retail reads them 386 at retail's 1602 B (first +0x7); the computation through
+// a `real const *` to the definition's +0x58 declared in the in-range block 383 (1610 B), with the range named for the
+// test 383 (1614 B), with the 0xc98a0 order 383. The allocator leaves the definition uncoloured on this body because it
+// ranks below unit_index (12, EBX); reading the shake fields at each use lifts it to 21 and it takes EBX. On the lead the
+// expanded 0xbc190 drops two unit_index references and unit_index is split before it can take EBX; the lead's tail
+// differs only by a one-step scratch rotation that follows retail's `mov eax, edx` in the shake block.
+// A forced-ranking search on the lead with the field reads: best 366 over 40 decisions; over the definition and index candidates alone
+// the search's best 126 (the grenade block's damage index in EDI). Body unchanged.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {

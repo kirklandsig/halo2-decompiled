@@ -2414,6 +2414,12 @@ void function_27dd10(void)
 // group end's clamp as `arg_5 + 8 >= arg_7 ? ...` 5 (0x281b60 5, four walk users 3: only the clamp branch flips); the
 // apply's destination recomputed from the output table at the interpolation arm's call 417 (1754 B; 0x281b60 405,
 // 0x285750 443, 0x289580 78). All restored.
+// Forwarding the interpolated scale into the destination blend as a scalar or a published field
+// scored 42/42. Returning a scalar SSE result through native or intrinsic stores scored 91/85,
+// retaining the SSE register 95/71. Mixing a register or scalar-result stage with native
+// interpolation scored 77/59 and 68/69. A native blend with only an SSE store scored 62,
+// using SSE for the last add, weight or difference 65/98/91. The store and last-add forms
+// restored the packet flags before the count but reloaded the stored sample and cost three matches.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -2886,6 +2892,11 @@ void function_2818e0(void)
 // function_288573: the scale product as `(real)(...)` 2, with the decoded scale cast `(real)` 2 (same code each); the
 // three translation sums as `(real)(...)` 42 (the j row's operands flip; 0x289580 78), with the decoded rows cast
 // `(real)` 2 (same code); the bit test written `(local_2 & 1) == 1` 2 (0x288570 3, 0x289580 78). All restored.
+// M3 lane 6 r280 (h2m fast with 0x27dff0 and the four matched walk users; control 2): component_interpolate's scale
+// row through interpolate_real 2 (0x285750 17); orientation_vector_blend and orientation_scale_blend built on
+// interpolate_real 2 (0x27dff0 159, 0x288570 120); interpolate_real's two ends by `real const &` 2 (same code);
+// component_interpolate given the blend fraction as a parameter at all four calls 2 (0x288570 120); the blend frame's
+// state set, second decode and interpolation behind one inline helper 2 (same code). All restored.
 // @retail 0x281b60
 void function_281b60(void)
 {
