@@ -1150,6 +1150,11 @@ void function_117c80(vector3f const *input, vector3f *output, real angle)
 // 126 (breaks 0x118140; same with `rotate_vector_146320` 126); `function_146650()` alone 130 (same code); `function_259d0`
 // [0,1] on main 154 (880 B), [0,0.15] with `random_unit_vector` + `random` ptr 156 (880 B); `double oscillation` on
 // `random_unit_vector` + `random` ptr 127 (mk=39).
+// M3 lane 7 r260 (reduced-image screens with 0x118140, 0x117c80, 0x1462e0 and 0x30bf0, all MATCH; control 130, aligned
+// 93). Forms: the axis copy declared const 130; the oscillation written `cos(0.005f * time)` 130; the angle written
+// `oscillation * oscillation * fraction * 0.15f` 130; the time written rate first on this body 130 (same code each);
+// the rotation's sine and cosine taken of the angle converted to double 162 (880 B, retail's length; aligned 122).
+// Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

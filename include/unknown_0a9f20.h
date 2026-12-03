@@ -42,6 +42,7 @@ class __declspec(align(16)) c_z_capsule_temp : public c_valued_reference
 {
 public:
     c_z_capsule_temp(void const *first, void const *second, real radius);
+    virtual ~c_z_capsule_temp();
     real radius;
     /* the two points, the radius in the last lane of each */
     __m128 first_point;
