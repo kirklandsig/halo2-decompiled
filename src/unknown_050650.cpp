@@ -3179,6 +3179,11 @@ struct s_actor_looking_turn_request
 // valid as a bool 543 (2000 B); plus the looking choice in a second forceinline helper 442 (same code); both helpers
 // returning bool 547 (1996 B). Written-out or forceinline helpers keep the call site as it is, and plain helpers are
 // refused here, so none of these forms keeps 0x1fdd90 out of line. BLOCKED-BY 0x1fdd90 stands. Body unchanged.
+// M3 lane 12 r225 (fast with its fifteen companions; control 442, aligned 356): the aiming choice as `if (animation_state
+// != 6) { chain } else { marker }` 531 (2028 B, 0x1fdd90 still expanded); `forced` declared in the aiming block 442 (aligned
+// 358); `looking_valid` declared with `valid` 442 (same code); `idle` and `allow_turn` declared in the aiming block 560 (2056
+// B); with `forced` as well 566 (2060 B). Retail calls 0x1fdd90 ahead of the +0x48a test, as this body does. Body
+// unchanged; BLOCKED-BY 0x1fdd90 stands.
 // @retail 0x298370
 void function_298370(long actor_index)
 {

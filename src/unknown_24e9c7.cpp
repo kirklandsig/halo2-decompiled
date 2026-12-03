@@ -919,6 +919,13 @@ struct s_24e9c7_points
 // reloads forward i for the up product): the size summed `1.0f + size` 139; the side declared ahead of the size 139; the
 // bounds extents named ahead of the size 139; side j written `forward_i * size` 139 (the four the same code); side i
 // written `-forward_j * size` 144 (746 B).
+// M3 lane 2 r189 (fast screen with 0x22a664 and 0x24e59f, both MATCH each run; control 125; body unchanged). On main the
+// across products fold into the side products before allocation, so their lives are short and back y is the only value
+// left without a register. Forms: the across pair as a two-real array 144 (746 B; the products stay ahead of the height
+// chain, still unspilled); the side pair as an array 125 (same code); the side array set to the across products and
+// scaled in place 144 (746 B); across i as `size * (0.0f - forward_j)` on the across array 139 (742 B), with forward_i
+// read once into a local 141 (741 B; it keeps a register as retail does, but eight values still fit, so across j stays
+// in a register); the in-place side array with `0.0f -` 139 (742 B).
 // @retail 0x24e9c7
 real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement)
 {
