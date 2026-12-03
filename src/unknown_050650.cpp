@@ -2763,6 +2763,28 @@ struct s_actor_looking_structure_view
 // returned candidate pointer to its trace scored 23/6. Direct or staged cross products in the angle
 // helper scored 49/49 for candidate by axis and 57/57 for axis by candidate. NOT kept: order at 6.
 // The k-by-axis-j multiply and the ranking dot still differ on both six-difference forms.
+// The rotation still loads candidate.k first, and the ranking dot still sums i, j, k.
+// For the complete outer product, axis/candidate rows with separate trig, then with the angle,
+// scored 216/194/241/224 for matrix rows, 190/239/215/258 for indexed vector rows and
+// 464/464/232/212 for nested scalar loops. Adding the opposite cross from the matrix
+// scored 220/240 for axis rows and 132/214 for candidate rows (separate trig/angle).
+// Carrying a plane across the traces for the winner threshold, score floor, signed winner
+// distance or origin-plane distance at ranking, acceptance or both scored 218/189/181/187/187/187
+// with separate trig and 148/159/224/195/188/192 with the angle. The floor recovered the early
+// axis.j load and 924 bytes but grew the frame from 0xb8 to 0xbc.
+// Transferring XY and then k, or k and then XY, for candidate input scored 142/155 (angle 96/169),
+// for winner output 129/127 (angle 135/133) and for both 111/160 (angle 111/164).
+// The vertical-first input kept the 0xb8 frame and 924 bytes, and loaded axis.j early,
+// but summed j, k, i. Scaling each XY heading by the opposite height in place scored 176/187 with the spatial dot
+// and 183/177 with planar dot plus height (separate trig/angle). Two outputs scored 208/221
+// and 206/227.
+// For planes built at each comparison (separate trig/angle), coefficient ranking with the
+// heading or candidate normal scored 202/203 and 195/197. A heading-normal rank dot scored
+// 198/196. The winner dot with either normal scored 199/168 and 197/164, signed winner distance
+// 189/220, and signed rank distance with either normal 212/217 and 191/190. These used a 0xc8 frame.
+// The existing two-term turn with the saved axial correction or with a rotated copy scored
+// 167/218 (separate trig) and 153/197 (angle). Turning the radial residual and restoring the
+// axial vector or its scaled axis scored 231/209 and 211/193.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
