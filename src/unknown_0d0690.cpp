@@ -1944,6 +1944,14 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // `do/while` with count guard 749 (1993 B); inline-scale0, count-local inline-shift, and `scale * color` helper 145 each;
 // named `inv_square` or `base * lightmap` / `color1`-first blends 361-369; rotate_direction 230, rotate_vector_170d70 235,
 // function_x84d9e8 353, kji dot variants 362 (`k + (j + i)` 158).
+// M3 lane 2 r184 (H2M_FAST with 0xd4080 378, 0x3db00 MATCH and 0x3dfe0 21, all unchanged; control 529). Reading from the
+// allocator's ranking: `count` ranks 54 (four references, three of them in the nine-candidate entry block) and `mask`
+// 23, so the count takes EAX first and the mask falls to EDI; the block (21) then takes EDX and the query (-9, live but
+// unread across eight blocks) the last free EBX. Retail's registers (mask EAX, count EDX, block EBX, query EDI) need
+// the mask ranked first. Forms: the mask computed at the top ahead of the count 569; `long i` declared outside the scan
+// 529; the mask `dword const` 529; the guard written `count >= 1` 528; the selected pointer `s_lighting_parameters
+// const *` 529 (same code each but the first and the guard). Re-measured: the entries array in a pointer local 565, the
+// count declared ahead of the parameters pointer 529. Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(s_lighting_parameter_block *block, long type, s_effect_color_query const *query,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)

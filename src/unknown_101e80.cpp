@@ -449,6 +449,17 @@ PRIVATE inline s_object *object_get_102100(long object_index)
 // link's ECX, so the links pointer still folds, and the 76/76 tie gives index x 12 EDX and the link offset ESI);
 // result first 87; the same without the tag local 87; blocked ahead of result 89; object, tag, link, tag link, result,
 // blocked 209 (713 B); object, link, tag, tag link, blocked, result 210 (714 B). Body unchanged.
+// M3 lane GB r56 (20 fast trials + 1 diag across 2 batches with all 6 file peers MATCH each run; control 31 at 709/707 B,
+// +0xf, al=61, mk=26; body unchanged): on the `object, link, tag, tag_link, result, blocked` lead (re-measured 211 at 714 B),
+// `link` covering 2, 4, or 5 of the 6 link uses stays 211 (714 B) while `link` covering duration only collapses to 31 (same
+// code as main; 29 without `tag`, -2 under keep bar); `s_tag_link` duration/limits member methods 211/211; `blocked` before
+// duration + `result` after 210; `s_object_header *` local 211; tag-block element helper 211; `else if` / ternary pick
+// 211/211; `other_index = NONE` ahead of the second child lookup 195 (723 B, flips index x 12 into ESI while keeping the
+// 0xec product in place and 0x34 on the copy, leaving tag_link tied on EAX/ECX); `link_index ^ 1` 195 (711 B, flips tag_link
+// to ECX and index x 12 to ESI via `xor edx, 1` instead of `test/sete`); single-exit `goto done` 231 (730 B); dropping `/Ob1`
+// while keeping `/Gr` 211 (and calling existing `0x101f20` inlines cleanly at 211, matching both child-lookup SIB orders);
+// on main, `s_tag_link` duration method without `tag` 29 (-2 under keep bar). Diag dropping `@flags` (no `/Ob1` or `/Gr`)
+// with `0x101f20` and `0xcbd50` 203 (699 B, `ret 0x10`, `0xcbd50` stays a call).
 // @retail 0x102100
 bool function_102100(short link_index, long object_index, bool *out_a, bool *out_b)
 {

@@ -955,6 +955,10 @@ struct s_227af0
 // inside the fallback 6, none x after `normal` 262, block top x none 18, block top x block top 265, block top x inside
 // the fallback 28, block top x after `normal` 264, after `normal` x none 16, after `normal` x block top 265, after
 // `normal` x inside the fallback 26, after `normal` x after `normal` 264. Body unchanged.
+// M3 lane 16 r223 (fast screen with 0x227810 MATCH each run; control 4): the two copies at the top written member by
+// member 403 (1708 B, the copies become float loads and stores); the shape arm's four matrix copies member by member
+// 113 (1756 B); both 447 (1752 B); `normal` bound as a `vector3f const *const &` to `up` 245 (`up` then gets a stack
+// home); the cross and bounds arms nested under one `else` 4 (same code). Body unchanged.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,
