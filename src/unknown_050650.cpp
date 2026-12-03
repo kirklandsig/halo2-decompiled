@@ -2739,6 +2739,16 @@ struct s_actor_looking_structure_view
 // lead the score written forward-first in retail's i, k, j order 8; the merged helper's parameters as (vector, angle,
 // axis) or (angle, vector, axis) 6 (same code), as (axis, angle, vector) or (angle, axis, vector) 17 (only the
 // vector-before-axis order counts). Body unchanged.
+// Whole-result angle rotation scored 203. Global-up rotation in place or into the candidate scored
+// 223/220. The up-axis matrix with an in-place, separate-output or row-accumulating transform scored
+// 397/348/225. With separate trig inputs or the angle helper's early projection, an indexed vertical
+// clear scored 23/6, an in-place planar setter 29/47, indexed alignment accumulation 165/165,
+// and a vector of alignment products 202/189. The shared i-k-j dot with early projection scored 146.
+// Returning the rotated vector by value through the trig or angle helper scored 203/203, or 199/199
+// with the i-k-j dot. Reading the actor and returning a complete vector scored 197/226. Feeding the
+// returned candidate pointer to its trace scored 23/6. Direct or staged cross products in the angle
+// helper scored 49/49 for candidate by axis and 57/57 for axis by candidate. NOT kept: order at 6.
+// The k-by-axis-j multiply and the ranking dot still differ on both six-difference forms.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

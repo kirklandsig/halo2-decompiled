@@ -1248,6 +1248,12 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 // Passing the observed list membership to the cull scored 242/198, also 242/198 when the append
 // updated that membership. Refining its result with the override scored 244/238, carrying the
 // observed visibility through the call 242/236. The per-instance generation retains the early store.
+// With the signed duplicate row and late/early coverage, carrying the last full list key
+// scored 120/129, consuming an outstanding instance key on a hit 89/98, reading the key
+// through the recorded row 90/99, and seeding it from the first occupied row 143/152.
+// The shared cluster flag builder scored 281/280 before capacity, 258/255 at publication,
+// and 70/10 with the front-plane bit left to publication. Using it for both lists scored
+// 286/263 with late coverage. The 10 retains the early NONE store and gains only the signed row.
 // @retail 0x134390
 void __stdcall function_134390(s_bit_vector_pool *data)
 {
