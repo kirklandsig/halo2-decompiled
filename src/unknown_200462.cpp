@@ -547,6 +547,12 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // passes scored 126/222. Cropping only nonunit spans by axis or by rectangle scored 146/201,
 // testing full UV endpoints by axis or by rectangle 196/234, and using unit-span width in the
 // measurement with the two draw forms 263/285. The bounds-copy source and XMM3/XMM4 roles still differ.
+// M3 lane 16 r222 (fast screen with 0x2008fc 0x200891, both MATCH; control 14). Allocator reading: the half-height local
+// (later `h + y` in place) ranks 162 in the first colouring pass; the stepped x ranks 180 there but lives across the
+// draw calls, so only its draw-block piece is coloured, later, also at 162, and finds XMM3 taken. Forms: both half
+// extents as one `real[2]` array 14; the running position as `real[2]` 14; the bounds copy read as `((s_float_rect
+// *)(...))[0]` 14; the bounds rectangle declared at function scope and set by four stores 14 (the four the same code);
+// the half height built as `0.5f * size` then `*= span` 87 (846 B). Body unchanged.
 // @retail 0x200462
 void function_200462(long arg_0)
 {
