@@ -2055,6 +2055,12 @@ long function_2197f0(real gain);
 // arm 4's clamp eager/ternary/direct 93 (684 B), + arm 3 interpolation first 105 (688 B); arm 3 as `if/else` 87 (same code);
 // arm 2 eager clamp 89 (684 B); early returns in every arm 169 (669 B; 188 on division+fade-out); `const &` decibel add
 // helper or raw `long` gain storage 87 (same code each).
+// M3 lane 11 r202 (fast screen with 0x1251e0, 0x221810 and 0x1295e0, all MATCH; control 87): the attack arm's interpolation
+// named before its sum 87, the release arm's named so 87 (same code each); the attack arm written interpolation first
+// 115 (first +0x2); arm 1's clamp eager (`t = time / fade_in; if (!(1.0f > time * inverse)) t = 1.0f;`) 143 (681 B),
+// with the time sum in two statements, the ambience difference first, 144 (681 B). Diagnostic: the attack arm reading
+// the gain through a cast of its address 87 (same code: the stored release sum is still carried across the join in a
+// register, so a type-punned read does not stop the forwarding). Body unchanged.
 // @retail 0x127010
 long function_127010(short class_index)
 {
