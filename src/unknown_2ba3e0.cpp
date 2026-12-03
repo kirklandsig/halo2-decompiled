@@ -512,7 +512,8 @@ void function_246fa0(s_object_246eb0 const *particle, s_particle_impact const *i
 void function_247000(s_object_246eb0 const *particle, volatile long tag_index);
 void function_247070(s_object_246eb0 const *particle, s_particle_impact const *impact, long definition_index, long tag_index);
 
-real g_55e618;
+// retail sets this at start-up (0x3788f0) from the constant at 0x45dca8
+real g_55e618 = 0.166666672f;
 
 // MiniMax A (11-20): no new form, no lower score (102): the sweep and collision homes still sit twelve bytes below
 // retail's (sweep +0x38 and collision +0xa4 against +0x44 and +0xb0), and the reflection block still keeps the

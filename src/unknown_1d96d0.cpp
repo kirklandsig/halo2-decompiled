@@ -176,6 +176,20 @@ PRIVATE __forceinline long function_1d96d4()
 // kept body, the entry early-return test as one condition 976 (same code); the second-object flag passed straight into
 // 0x1da9e0 989; the link block's count bound nested 976; the inner search's two tests nested 976; the third loop's
 // second search tests nested 976 (all the same code).
+// M3 lane 11 r200 (fast screen, the eleven peers MATCH each run; control 976): not kept (declaration order is a
+// match-only form; machine 3 review), `bool local_23 = true;` and
+// `real local_11 = 0.0f;` declared earlier (ahead of `if (local_19)` and of the speed: constant initialisers moved
+// earlier, nothing in between writes them) 976 -> 939 at retail's 3691 B (local_23 alone 948). Leads on it:
+// `long local_7 = 0;` beside `local_8` (a move later, match-only) 902; dead index stores in three main-loop arms 939
+// (same code: removed before the loop stage). The fixed-body flag as an if/else (`local_21 = m_fixed || kind == 6`
+// in the arm, `true` in the else) 941: the third loop's unrolled search then takes retail's shape (a 180-row block
+// stops being displaced; register-masked rows 547 -> 227) but the flag loses retail's `sete`; with the `sete`
+// initialiser kept and the `||` assigned in the arm 938; that if/else on the 902 lead 904. The other object's flag as
+// an if/else 954 (3659 B); as a conditional clear (`if (flags & 0x20) local_23 = false;`) 1007 (3645 B: retail's
+// `shr/not/and` is not formed from a branch), with the object flag cleared the same way 1093; the fixed-body flag set
+// by `if (!local_19)` 963 (3707 B); the definition and its flag after the speed 957. Allocator reading: 1.0f takes
+// xmm3 at priority 233, and the zero, the reciprocal and local_20 follow at negative priorities (xmm5, xmm4, xmm6);
+// retail has local_20 in xmm3, 1.0f in xmm4, the zero in xmm6 and the reciprocal in xmm7.
 // @retail 0x1d96d0
 void function_1d96d0(long arg_0)
 {

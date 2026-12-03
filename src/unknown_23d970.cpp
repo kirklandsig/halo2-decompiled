@@ -1155,6 +1155,13 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // with fog_direction_from_angles 47); direction_from_angles alone 156 and crossed with staged ijk/kji/jki/retail-side/view/
 // flipped forms 156-225. Left: first cross right.i/right.j colours (xmm1/xmm2 vs retail xmm2/xmm1), second cross k,j,i
 // schedule, and else-arm forward stores through ECX. Body unchanged.
+// M3 lane 11 r200 (fast screen with 0x1f0870, 0x1c3770, 0x130f60, 0x23dda0, 0x23dd30, 0x23cea0 and 0x23e400, the matched
+// ones MATCH; control 45 at 1262 B). Reading: the else arm is the existing by-value direction_from_angles written out
+// (listed 156 through the helper, whose by-value angles are loaded once); retail's re-read angles and forward-pointer
+// stores are the pointer-taking helper shape listed above. Forms: the forward copy written member by member 227 (1269
+// B); the forward copy through the existing vector3f_assign 231 (1272 B); `right` and both products in a block of
+// their own 45 (same code); one `vector3f const &` to the output's forward for both products 223 (1272 B); `right`
+// declared first in the camera block 45 (same code). Body unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {

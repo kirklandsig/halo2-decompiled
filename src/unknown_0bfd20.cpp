@@ -36,8 +36,10 @@ struct s_tag_flags
 	unsigned char flag0 : 1;
 };
 
-real g_547634;
-real g_547638;
+// retail sets this at start-up (0x376cb0) from the constant at 0x43f17c
+real g_547634 = 6.28318548f;
+// retail sets this at start-up (0x376c90) from the constant at 0x45dddc
+real g_547638 = 3.14159274f;
 
 // @retail 0xbfd20
 void function_0bfd20(long object_index)

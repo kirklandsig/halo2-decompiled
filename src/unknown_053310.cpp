@@ -11,6 +11,9 @@
 class c_physical_memory_source : public c_memory_source
 {
 public:
+	/* retail's g_476fbc holds 2 here in the file; this inline constructor
+	   folds to static data (no run-time initializer) */
+	c_physical_memory_source() : unknown04(2) {}
 	virtual void *allocate(long size);
 	virtual void release(void *block) {}
 
