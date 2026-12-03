@@ -550,6 +550,12 @@ static inline void *function_xc5914d(long thread_index, short size)
 // right after the call re-measured 23 (280 B); `result` started NULL and set from the pointer in an else arm 88 (277 B).
 // Allocator reading of the volatile-free body: the allocation, the pointer and the result are one candidate spanning the whole
 // function (EAX), so the copy never exists as a second value there. All restored.
+// M3 lane 2 r185 (fast screen with 0x2099f0, which stays matched; control 12, volatile-free 95 at 266 B): the allocator given
+// the frame itself in place of the thread index, volatile-free: the first allocation from `*frame` and the other two from
+// the thread's field 95 (266 B, the first frame load still folds), all three from `*frame` 109 (253 B), all three from the
+// thread's field 95; the first from `*frame` with the volatile home 12 (same code); the first from `*frame` with the init
+// block re-fetching the thread's frame 78 (278 B). A forced-ranking search on the volatile-free body (30 builds): best 83,
+// nothing near the retail colouring. All restored.
 // @retail 0x209d50
 long *__stdcall function_209d50(long thread_index, short parameter_count, short const *parameter_types, bool initialize)
 {

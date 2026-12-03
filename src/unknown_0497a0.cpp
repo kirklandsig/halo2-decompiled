@@ -873,6 +873,19 @@
 // `vector3f` by value 737 (fr=0x78); on the split-if lead (re-measured 476 at 2630 B, fr=0x60, al=644, mk=233):
 // renaming v3/v4 476 (same code), + perspective add_scaled/scale 634 (al=634, mk=234), + in-place r/s 676, + wave
 // helper 675 (fr=0x64).
+// M3 lane 3 r345 (fast with 0x4a1e0, unchanged at 307 in the reduced image, and 0x42c50/0x42b20/0x43720/0x43740 MATCH;
+// control 536 at 2622 B, aligned 593, masked 183). On main: sin x, cos 7.8y and cos 7.75y named as reals and read
+// through `real const &` bindings in the mixed wave 586 (2622 B: the non-popping `fmul st(2); fmul st(3); fadd st(1)`
+// and three late pops appear, but sin x is evaluated first, the 0.03 product stays on the x87 stack and s1 follows);
+// through non-const references 586 (same code); with `real phase = x * 8.2f;` named first 586 (same code, the phase
+// still evaluated last); that with s0 and s1 read through const references at their scaled adds 633 (2659 B).
+// Diagnostics (not keepable, reverted): the three named factors followed by an `__assume` bound on each 634 (2660 B):
+// the plain sine first into +0x1c and the mixed wave stored at +0x18 and scaled by 0.03 in SSE as retail, with the late
+// pops; with the phase named first 641 (2662 B): the whole x87 sequence is then retail's instruction for instruction
+// (8.2x, sin x, cos 7.8y, cos 7.75y, `fxch st(3); fsin; fmul st(1); fmul st(2); fadd st(3)`, the dword 0.5, `fstp
+// st(2); fstp st(1); fstp st(0)`), as with r257's dead write through a pointer copy, but each scaled amount is written
+// back into its wave's cell and reloaded and the frame is 0x58. So any use of the factors that survives until the x87
+// code is laid out gives retail's sequence; what is left is the scaled amounts' write-back and the frame. Body unchanged.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,

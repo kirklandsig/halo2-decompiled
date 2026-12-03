@@ -1155,6 +1155,17 @@ void function_117c80(vector3f const *input, vector3f *output, real angle)
 // `oscillation * oscillation * fraction * 0.15f` 130; the time written rate first on this body 130 (same code each);
 // the rotation's sine and cosine taken of the angle converted to double 162 (880 B, retail's length; aligned 122).
 // Body unchanged.
+// M3 lane GA r62 (24 untried fast trials + 3 diagnostics across 2 batches checking 0x118140, 0x117c80, 0x1168a0,
+// 0x30bf0, 0x1462e0, 0x146650, 0x1ecf50, 0x2551f0, 0x1ff360, 0x26d570, 0x293130, all MATCH; control 130 at 889/880 B,
+// fr=0x1c, al=91, mk=67; body unchanged): existing cross-TU `function_293133` on main / with `random_unit_vector` /
+// with `random` / with returned axis ptr 163 each (880 B, mk=90). On `rotate_direction` + `random_unit_vector` +
+// `s_random_globals *random = g_4e7408` (126 at 887 B, fr=0x1c, al=64, mk=38): `random_unit_vector` on axis only or
+// init only 121 each (884 B, al=68, mk=43: loads both g_55ecd4.j and g_55ecd4.k early, but axis.i still takes xmm6 so
+// frame stays 0x1c); `short ticks` before draw (match-only one-use local) 119 (887 B, al=62, mk=36); `clock` ptr
+// before definition 148; `sine` before axis 153 (880 B); `function_259d0(0, 1)` 153 (880 B); `double` time 185 (on
+// main 206); split `wave * 0.01f * 0.3f` 138 (881 B); `direction` ptr, `function_146650()`, returned init ptr, `static`
+// globals, `random` before definition, swapped time+angle, ternary clamp, and wind/frame global structs 126 each (same
+// code); symbol-count diagnostic K=1..3 126/153/153 (all fr=0x1c).
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {
