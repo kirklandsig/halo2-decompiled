@@ -2003,6 +2003,14 @@ bool function_23a220(point2f const *points, short count, point2f const *point, r
 // the top of the join block after the alias copy and keeps it in XMM2 for the whole function (dy in XMM0, denominator
 // and fraction sharing XMM1); ours makes it at the first compare in XMM1 (dy XMM2, denominator and fraction XMM0).
 // Body unchanged.
+// M3 lane 6 r282 (fast screens with 0x239e50, 0x239d50 and 0x239b80; control 129; body unchanged). Allocator reading
+// on main: the count's piece from the join to the tail (join, guard, `result = count`) weighs 22 but costs 0, so it is
+// not coloured and the previous side takes ECX; with the `!negative` arm's copy ahead of `result = count` the piece ends
+// at the guard (cost 2) and takes ECX, the entry then retail's row for row (207). On the 42 lead (that order and the
+// if/else fraction): the fraction as one conditional expression 42, dy, dx and the denominator `real const` 42 (same
+// code each); `inside` assigned after the two epsilon tests 51; the `if (count > 0)` guard as well 264 (898 B); the
+// numerator named inside the nonzero arm 43 (893 B). dy weighs 50 on the lead (its first block 64, the output 12, minus
+// 26 over the six clamp blocks) against the fraction's 148; retail's colours need dy above the fraction and denominator.
 // @retail 0x23a6f0
 short function_23a6f0(point2f *output, short count, point2f const *points,
 	plane2f const *plane, short capacity, dword *point_mask, bool *clipped, real epsilon)
