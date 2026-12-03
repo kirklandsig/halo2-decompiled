@@ -1079,6 +1079,10 @@ __forceinline void function_2992ba(short arg_0, bool arg_1, real arg_2, point2f 
 // MSVC sinks `fstp` into the far arm, confirming retail's unconditional `fst` before `jbe`); `local_9` declared at function
 // top or before `for` (ties 194); `div_by_ptr` + `real const *` emitter distance (ties 194/228); mixed `rot2d_sc`/inline
 // near turns (194/228/324); `field_c` stored member-by-member (201 at 1712 B) or before `field_1`/`if` (120/123/194).
+// M3 lane 11 r202 (fast screen with 0x298c30, 0x29a190 and 0x22bbca, all MATCH; control 305): both arc-cosine clamps and
+// the far clamp compared with float literals 398 (1685 B, first +0x6a); the far clamp alone so 365 (1717 B, +0xab); the
+// facing test against `0.0f` 361 (1740 B, first +0x57); the far clamp written as a 1.0 default lowered by `if (arg_6 /
+// local_9 < 1.0f)` 364 (1717 B, +0xab); the negated half width as `0.0f - arg_6` 305 (same code). Body unchanged.
 // @retail 0x298d90
 void function_298d90(long arg_0, long arg_1, s_298c30 const *arg_2, point2f const *arg_3,
 	point2f const *arg_4, point2f const *arg_5, real arg_6, point2f const *arg_7, point2f const *arg_8)

@@ -1516,6 +1516,11 @@ bool __stdcall function_2399da(long controller_index)
 // reading through it 90; the removal alone through such a reference 90; the requested rank bound to a const reference
 // for the whole dispatch 90; the rank store and the set-rank call through a small inline step taking the rank (so the
 // rank lives across the argument setup) 90 (the same code each where 90). Identity ECX / rank EAX remain.
+// M3 lane 5 r281 (control 90). A forced-ranking search on the rank, identity and controller (20 decisions): the
+// rank's pick moved from EAX to ECX is a byte match; the rank placed last in its pass 24; no priority change short of
+// that moves it. Forms: the over-rank test with its operands swapped (`>=`) 90; one named team-identity pointer for
+// both dispatch calls 90; the own rank declared const 90; the may-change flag as a ternary on the 0x800 bit 90; the
+// rank store with an unsigned 32-bit cast 90 (the same code each but the first). Identity ECX / rank EAX remain.
 // @retail 0x2393ae
 void __stdcall function_2393ae(long controller_index, long rank)
 {

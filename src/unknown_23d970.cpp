@@ -1162,6 +1162,15 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // B); the forward copy through the existing vector3f_assign 231 (1272 B); `right` and both products in a block of
 // their own 45 (same code); one `vector3f const &` to the output's forward for both products 223 (1272 B); `right`
 // declared first in the camera block 45 (same code). Body unchanged.
+// M3 lane 3 r344 (h2m fast with 0x1f0870, 0x1c3770, 0x130f60, 0x23dda0, 0x23dd30, 0x23cea0 and 0x23e400, the matched
+// ones MATCH; control 45, aligned 26). Reading of retail's second product: it computes k, then j, then i; every
+// subtracted product has the right component as its left operand (copied, then multiplied by the forward field), the
+// i row consumes right.j and right.k in place, so the i row is their last use. Forms: the first product through
+// function_1f087b and the second through cross3f 222 (1273 B); the first through cross3f_staged and the second through
+// cross3f 222 (1273 B); the first from the direction local, the second through cross3f, with the else arm's forward
+// pointer 217 (1261 B); the first through function_1f087b from the direction local with the else pointer 41 (1261 B,
+// positional only: aligned 51 against 26, the first product moves ahead of the forward copy); both products from the
+// direction local with the else pointer 229; the second through cross3f_staged re-measured 217 (1270 B). Body unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {

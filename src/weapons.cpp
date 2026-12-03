@@ -3671,6 +3671,16 @@ struct s_ammo_conversion_entry
 // in B28 161 (732 B); `source = NULL` inside conversion match 199 (731 B); ternary `source` 219 (746 B); `unloaded_slot`
 // pointer 221 (747 B); direct `weapon->magazines[i]` 214 (737 B); `magazine` moved into `if (available > 0)` or transfer
 // block 223 (744 B); `magazine_definition` before `magazine` 208 (713 B). Body unchanged.
+// M3 lane 11 r202 (fast screen with 0xa88a0, 0x1896c0, 0x150e30 and 0x101640, all MATCH; control 190; round 157's 51 lead
+// rebuilt from lane 15 r174's patch, 51 at 731 B). Allocator ledger on the lead: the magazine offset 166 = loop head +128
+// (eight candidates, the shared zero among them) + same-definition arm +48 - 10, `source` 156 = +252 - 96 (live as NULL
+// through the same-definition clamp and the conversion scan); one candidate fewer in the loop head would flip the pair.
+// In the tail the rounds pointer's outer piece totals -3 (entry +32, the 0xa88a0 block +12 with six candidates, -47
+// live only), four short of being coloured. Forms on the lead: `available` read through `weapon->magazines[i]` (the
+// magazine pointer used only at the credit) 183 (744 B); the definitions' magazine array hoisted into a local ahead of
+// the loop 95 (first +0x2); `source` assigned after the clamp and the flag, both sum operands through
+// `other->magazines[i]`, 60; `*rounds = 0` ahead of the four lookups 201 (first +0x3); the rounds pointer indexed
+// `rounds[0]` at the entry and the call 51 (same code). Body unchanged.
 // @retail 0xffc60
 bool __stdcall function_ffc60(long weapon_index, long other_index, long player_index, long event_index, short *rounds)
 // M3 lane GA r54 (14 fast trials with 0x150e30, 0xa88a0, 0x1896c0 and 0x101640, all MATCH; control 190 at 731/731 B;
