@@ -190,6 +190,14 @@ PRIVATE __forceinline long function_1d96d4()
 // by `if (!local_19)` 963 (3707 B); the definition and its flag after the speed 957. Allocator reading: 1.0f takes
 // xmm3 at priority 233, and the zero, the reciprocal and local_20 follow at negative priorities (xmm5, xmm4, xmm6);
 // retail has local_20 in xmm3, 1.0f in xmm4, the zero in xmm6 and the reciprocal in xmm7.
+// M3 lane 12 r222 (fast with the same eleven peers, MATCH each run; control 976, aligned 499, masked 140). Reading: retail
+// keeps the fixed-body flag in a stack byte (`sete byte ptr [esp+0x13]`, `mov byte ptr [esp+0x13], 1`, two reloads) and
+// the other-object flag in BL; the main loop's blocks are otherwise the same as this build's. Forms: diagnostic, the
+// fixed-body flag as the existing Havok boolean type (its char member set and tested) 976 (same code: the object is
+// enregistered); both entry bounds as `sizeof(array) / sizeof(array[0])` 976 (retail's `jae`, aligned 497); the damage
+// bound alone that way 976, the link bound alone 976; the impulse threshold as `!(local_20 < 0.001f)` 932 (positional
+// only: `movss; comiss; ja` where retail has `comiss; jb`, aligned 499, masked 142); the fixed-body flag assigned from
+// its test inside the `if` 990. Body unchanged.
 // @retail 0x1d96d0
 void function_1d96d0(long arg_0)
 {

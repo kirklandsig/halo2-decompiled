@@ -1234,6 +1234,18 @@ static inline void input_counter_set_inlined(long c, long a, long b, long value)
 // in-place update 78. Allocator reading (unchanged from earlier rounds): after the loop the saved mask's piece ranks 16
 // with a cost of 0 (the compare's zero extension and the OR), so it is never coloured and the playing piece takes EAX.
 // Body unchanged.
+// The bitset union into observed presence scored 21, into the saved set 22, separate output 111.
+// At 21 the ordinary accumulator's player loop matches, but ECX reloads observed presence before
+// the first jne and the saved word still reloads twice. A snapshot at publication scored 25,
+// a full-width saved set 102/121. Collecting observed, playing, or both sets by union scored
+// 63/24/63, or 22 when also publishing by union. The change set scored 100 with either accumulator,
+// both sides of the merged set 134 with either union, arrivals and departures 112/125, merging
+// the change set 134. Promoting the word at the join scored 134/133, or 134 with the word test.
+// Storage comparisons scored 122/92. Intersecting newly playing teams in place scored 22,
+// with a fresh or playing-seeded result 96, with scalar publication 23, with the promoted guard 131.
+// Filling one or both collected sets scored 22, also with the intersection. Capturing the engine
+// before the stores scored 111/88, between stores 88. Union before either store scored 130/131,
+// before the guard 133 with either saved-width comparison.
 // @retail 0x158140
 void function_158140(void)
 {

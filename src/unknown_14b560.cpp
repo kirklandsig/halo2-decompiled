@@ -2482,6 +2482,11 @@ static __forceinline long player_round_ticks(real value)
 // value-initialising it in place of the memset 824 (2859 B); the two state-2 button tests each with their own state
 // test 719 (2756 B); the attack target as one conditional initialiser on the input word read twice 707 (2746 B). Still
 // BLOCKED-BY 0xccd20, 0xe68c0's file flags and 0x151b80 (the frame difference comes from their expansions).
+// M3 lane 1 r199 (H2M_FAST with 0x14e970, MATCH each run; control 703): the candidate pointer written out as
+// `input + 0x28` at its four calls (no local) 710 (2744 B); the player and unit pointers initialised at their
+// declarations 703; the candidate pointer declared const 703 (same code each); the unit fetched ahead of the player 713
+// (2743 B); the unit fetched after the candidate pointer is formed 703 (same code). Body unchanged; still BLOCKED-BY
+// 0xccd20, 0xe68c0's file flags and 0x151b80.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {
