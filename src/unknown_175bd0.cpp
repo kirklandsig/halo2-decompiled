@@ -2670,6 +2670,24 @@ static inline bool effect_location_in_zone_178c80(s_location const *location, po
 // missing subsets effect_location loop-only / loop-scoped 190/190 (568 B, fr 0x48), entry+case1 only (diag) 136; scale
 // parameter moved to position 4 on main / 0x177040 shape 128/190 (callers MATCH); spawn_setup helpers 190/190; 2-dword
 // color-pair struct 190; shared particle_system_apply_colors (also in 0x177040, MATCH) 187. Body unchanged.
+// M3 lane 3 r345 (fast screen with 0x178eb0, 0x179020 and 0x177040, MATCH each run; control 128; body unchanged).
+// Base: GB r55's 130 lead rebuilt (130 at 552 B). On it: colour B alone named early with colour A read at the call 59
+// (552 B: the effect in EBP, the system in ESI up to the 0x1751d0 call, colour B in EDI and the tint in BL are then
+// retail's; left: colour A's early read and frame slot, so the frame is 0x40); colour A then colour B named 47 (frame
+// 0x44; colour A takes EBX and the tint goes to a stack byte); that with the tint named and `multiplied()` as the
+// argument 42 (the zone products then take retail's operand order); with the cluster test read through the effect 41,
+// with set_location given `&effect->location` too 41; B then A with the tint named 43; both flags named 182 (568 B);
+// the file-local zone helper on the 47 form 151; colour A named inside the type block 130, after the spawn stores 130;
+// on the 42 form the location index stored first, the tint declared at the top, the colours declared at the top 42
+// each; the local declared after set_location 184; zone tests through `&effect->location` 182 to 188 (568-572 B, six
+// forms); no local at all 184; the colours passed into a new inline helper doing both lookups and the colour call 43
+// (tint named) and 130 (queries as arguments). Ranking read on the 42 form: colour A, colour B and the tint each rank 44
+// (two references in the entry block), colour A wins the tie as the first one referenced and takes EBX; the effect
+// ranks 3 (live through the switch blocks unreferenced) and takes EBP late. A forced-ranking search gives 9 with colour
+// A left without a register (its cost to zero, or its rank to the bottom); the rest is the entry's scratch rotation and
+// the `lea` of the location address hoisted above the cluster test. In the matched 0x177040 colour A gets no register
+// because ESI, EBX and EBP are all held when it is reached (the effect ranks 117 there). Lead only: the colour locals,
+// the owning definition and the tint are one-use locals (match-only).
 // @retail 0x178c80
 void function_178c80(real scale, s_effect_datum *effect, s_particle_system_datum *particle_system, s_effect_particle_system_definition *definition, real unknown, bool field_b4)
 {
