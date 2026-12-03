@@ -26,7 +26,7 @@ void __cdecl function_2faac0(s_1c3a40 *arg_0);
 void __cdecl function_2fb9d0(s_1c3a40 *arg_0);
 void __cdecl function_2daf00(s_1c3a40 *arg_0);
 
-byte g_47f06f;
+byte g_47f06f = 1;
 
 // @retail 0x1c3a40
 void function_1c3a40(s_1c3a40 *arg_0)

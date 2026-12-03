@@ -2,6 +2,16 @@
 
 The newest entry comes first.
 
+## 2026-12-03: 11093 functions match
+
+```
+matched 11093 of 11326 game functions (2407132 of 2786206 bytes, 86.39%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, 0x24cf66 lost (a layout-sensitive function whose loss the maintainer accepted on 12-03):
+- @coldspear's #1743, @NiceLikeTryce's #1745, @NiceLikeTryce's #1725, @coldspear's #1741, @andrewnakas's #1742, @coldspear's #1748, @coldspear's #1749: `0x41640` and `0x54590` match.
+
 ## 2026-12-03: 11092 functions match
 
 ```

@@ -347,6 +347,51 @@ def test_named_units_take_the_sources_of_what_a_body_uses_by_name():
         'src/b.cpp', 'src/c.cpp', 'src/d.cpp', 'src/e.cpp'}
 
 
+def test_named_bodies_follow_marked_callees_and_same_source_helpers(tmp_path):
+    """What a static inline helper or a marked callee inlines from another
+    source is named in its body, not in the target's: named_bodies reads
+    those bodies too, and only helpers of the same source that are called."""
+    (tmp_path / 'src').mkdir()
+    (tmp_path / 'src' / 'a.cpp').write_text('''
+static inline void helper(long x)
+{
+    deep_helper(x);
+}
+
+static inline void deep_helper(long x)
+{
+    from_elsewhere(x);
+}
+
+static void unused(void)
+{
+    never_named();
+}
+
+// @retail 0x1000
+void f1000(void)
+{
+    if (ready())
+        helper(1);
+}
+''')
+    (tmp_path / 'src' / 'b.cpp').write_text('''
+// @retail 0x2000
+void f2000(void)
+{
+    callee_inlines_this();
+}
+''')
+    markers = [build.Marked('src/a.cpp', 0x1000, 'f1000', 'void', []),
+               build.Marked('src/b.cpp', 0x2000, 'f2000', 'void', [])]
+    rows = {0x1000: {'calls': '00002000'}, 0x2000: {'calls': ''}}
+    names = set()
+    for body in reduced.named_bodies(markers[:1], markers, rows, str(tmp_path)):
+        names |= set(reduced.CALLED.findall(body))
+    assert {'helper', 'deep_helper', 'from_elsewhere', 'callee_inlines_this'} <= names
+    assert 'never_named' not in names
+
+
 def test_fields_and_variables_named_like_functions_do_not_count():
     body = 'long helper = thing->update + item.s_other;'
     assert reduced.named_units([body], LinkMap(NAMED_MAP), SOURCES) == set()
