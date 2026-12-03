@@ -2935,6 +2935,14 @@ dword __cdecl function_131fc0(real alpha);
 // at the second vertex moves the bottom load to 4; one to seven unused initialised locals move only the inverse height's
 // rank. So the level follows the optimizer's temporaries of the first two vertices (the reused addresses and the width
 // reciprocal's division sites), not user symbols. Body unchanged.
+// M3 lane 1 r200 (fast screen; control 14). Frame reading: width and height are 4-byte homes with five references each
+// (the initial store, two clamp stores, the defaults' load, the reciprocal division); on the tie the first to reach five
+// packs lowest, and the height's division (the named inverse height) comes ahead of the width's. Forms: the default
+// source's dimension stores after the destination defaults 126 (1735 B); the clamps spelled `w < 1.0f ? 1.0f : w` 14
+// (same code); the destination half extents named once each 28; both reciprocals named, the width's first, every u a
+// product with it 77 (1733 B: retail's homes, but not its vertex block); the first vertex's v by division with the
+// inverse height named after the first vertex 41 (1731 B); the first vertex's u named ahead of the inverse height 14
+// (same code: the copy is propagated). Body unchanged.
 // @retail 0x2a8d0
 void __stdcall function_2a8d0(long tag, long bitmap_index, real const *source,
     real const *destination, long arg_af5a49, color3f const *color,

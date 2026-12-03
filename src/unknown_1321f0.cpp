@@ -1227,6 +1227,14 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 // table at entry or cluster scope, scored 109 with late coverage and 64 with early coverage.
 // Saving the flag, coverage, both output columns, or keys and both outputs across the duplicate
 // scan scored 108/109, 170/132, 187/152 and 181/190 with late/early coverage.
+// M3 lane 6 r279 (fast screen with 0x163c80 and 0x163d20, MATCH each run; control 11; the late store plus the named
+// else-arm row rebuilt 70). Allocator view of that form: the zero-extended index (a third-pass candidate, loop head 128 at
+// n8, call block 56 at n7, duplicate search 96 at n6, minus 64) ranks 216 over the centre pointer's 204 (call block 112,
+// plane test 120, minus 8 and 20 over the sign test and the plane-flag block with the NONE store), so the index takes EDI;
+// a forced-ranking search (12 builds) found nothing below 70. Forms on that base: the duplicate compare with the index
+// first 70; the centre bound by `point3f const &` for both calls 109 (first +0x13f); the else-arm row named `entry` as
+// in the matched 0x133050's duplicate branch 70; the three call bools declared at the top of the instance-loop body 70;
+// a `word const` instance index 70 (the 70s the same code). Body unchanged.
 // @retail 0x134390
 void __stdcall function_134390(s_bit_vector_pool *data)
 {
