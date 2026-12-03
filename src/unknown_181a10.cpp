@@ -1425,6 +1425,12 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // back, but a loop pad then lands ahead of the dead walk loop and shifts the rest); the classifier's data bound to a
 // reference local 238 (same code). A frame trace agrees with the notes above: origin x at +0x38 with the two unused
 // dwords beside it. Body unchanged.
+// M3 lane 14 r194 (H2M_FAST with 0x1829b0, 0x1821d0, 0x182800 and 0x183670, all MATCH; control 238, aligned 180 / masked
+// 104). The material output declared at function scope beside the validity flag 230 (frame 0x44 as retail, first +0x1a: the
+// first and second node homes then sit at +0x14/+0x18 where retail has +0x10/+0x20; a moved declaration, so a lead only);
+// the root's entity as a conditional (`type == 1 ? entity : 0`) then tested 238, the type tested first with the entity in a
+// named local 238 (same code each); the dead second root walk ahead of the property scan 341 (1243 B); the distance sum
+// ahead of the origin and hit copies 305 (1245 B). Body unchanged.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {
