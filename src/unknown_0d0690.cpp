@@ -1960,6 +1960,13 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // (another file scales a colour that way) 524 (2191 B, aligned 315, masked 166: five points, under the bar), with the
 // first chained form 524, with the second 558; the same helper at 0xd4080's three scalings too 524 (0xd4080 479), at
 // 0xd4080's alone 529 (0xd4080 479); with normalize3d for direction0 / the normal / both 532 / 537 / 536. Body unchanged.
+// M3 lane 16 r229 (fast screen with 0xd4080 378, 0x3db00 MATCH, 0x3dfe0 21 unless named; control 529, aligned 365,
+// register-blind 218). Lane GA r35's retail-order lead re-measured 145 (aligned 63, 0xd4080 180, 0x3db00 MATCH). On
+// main: the adjusted colour copied whole from the lightmap with the bias added at once, at the top of the found block,
+// 565 (2210 B); the length from the local normal copy (`magnitude3d(&normal)`) 508 (aligned 377: the magnitude inlines
+// as SSE code, not retail's x87 sum; 0xd4080 457); a `vector3f *` local for record's direction0 through its negate, pin
+// and normalize 515 (2161 B, aligned 368); every found-block local declared at the block's top and assigned in place
+// 529; the nine colour scalings written `scale * channel` 529 (the same code each). Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(s_lighting_parameter_block *block, long type, s_effect_color_query const *query,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)

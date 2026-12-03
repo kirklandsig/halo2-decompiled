@@ -1711,6 +1711,13 @@ PRIVATE __forceinline s_object_definition *function_2284c1(long arg_0)
 // second_material first 52, with the declarations swapped 52; without the use-b arm swap, the declarations swapped 50,
 // with the else arm swapped 7; second_material initialised at its declaration (to a or b) 6 (the dead store is not
 // counted). Body unchanged.
+// M3 lane 4 r303 (H2M_FAST with 0x2285d0 and 0x2294a0, both MATCH each run; control 50; the use-b arm's stores swapped
+// re-measured 6). Retail's own self-copies elsewhere (a byte scan finds a dword one in matched 0xaa4d0, where a hoisted
+// copy of a parameter is spilled back into that parameter's home) survive as spills; here ours loads material_b and
+// drops the store. Forms: second_material bound by reference to material_b, so the use-b arm assigns the parameter to
+// itself, 41 (match-only: a reference that renames a parameter; the compiler then drops the load as well as the store);
+// the use-b arm's second store after component_index 50, the else arm's 50, both 50 (same code); second_material
+// initialised to material_a at its declaration with the else arm's store dropped 84 (272 B). Body unchanged.
 // @retail 0x2284c0
 void impact_material_effects_get(
 	s_impact const *impact,
@@ -2785,6 +2792,11 @@ s_impact_component_iterator g_5021bc;
 // set and the closing call 151 positional only (aligned 50 -> 76, masked 9 -> 20: retail reads the global again at
 // the closing call); the reference count pre-incremented, `+= 1`, and an already-linked constraint skipped by
 // `continue`, 162 each (same code). Body unchanged.
+// M3 lane 4 r303 (H2M_FAST with 0x226a60 and 0x226f80 MATCH each run; control 162, aligned 50, masked 11). An empty
+// `do {} while (false);` statement (a compiled-out check) to add a block where the component is live: at the top of
+// the unlinked-constraint arm 162, after the second component's lookup 162, after the impact data set 162, after the
+// iterator's NULL test 162 (same code each: a marker in straight-line code merges into its block); after the
+// constraint loop 186 (674 B). Body unchanged.
 // @retail 0x226ce0
 void function_226ce0(void)
 {
