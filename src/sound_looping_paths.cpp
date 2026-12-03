@@ -1202,6 +1202,17 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // 837; the pool local declared after the scan's locals 837 (the same code each); the fade scan as a `for` whose
 // first step starts at 0 874 (3357 B); the listener's detail index read ahead of the detail tag 837 (same code).
 // Body unchanged.
+// M3 lane GB r59 (18 untried fast trials across 2 batches with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0,
+// 0x2197f0, 0x219650, 0x2197b0, 0x18d730, 0x18dc90 and 0x24cf66; control 837 at 3327/3327 B, +0x2, al=1015, mk=418;
+// body unchanged): on main, a count-first `s_loop_path_targets` with a non-ctor `push()` method alone 933 (3301 B,
+// frame 0x4e0, flips 0x24cf66); `real decibels` in `s_loop_path_target`/`s_loop_path_datum` 858 (3306 B, 0x24cf66
+// MATCH); `0x2197f0` log-only body 852 (3327 B); nested detail `if` 837; pre-increment loops 837; hoisted `suppression
+// = 1.0f - definition->suppression` 838; in-place `loop_path_linear` 837; fade scan via `data_iterator_next_inlined`
+// 861 (3327 B, mk 418 -> 337, 0x24cf66 MATCH). On helper-free HEAD-order count-first POD lists (frame 0x4e8, 0x24cf66
+// MATCH): base 986 (mk=373), + `targets.push()` 986 (flips 0x24cf66; + `choices.push()` 986, + `loop_path_pin` 967,
+// + tag-first 974, all flip 0x24cf66); helper-free with in-place `loop_path_linear` + fade `data_iterator_next_inlined`
+// 976 (mk=278), + `loop_path_pin` 969 (mk=269), + tag-first 976 (mk=263), + `s_loop_path_targets *tp = &targets` 976
+// (all keep 0x24cf66 MATCH). Body unchanged.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)
