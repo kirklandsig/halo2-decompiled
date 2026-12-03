@@ -1314,6 +1314,16 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // the no-actor path only; the one-use `combined_flags` local written at its call 863 (3713 B), the one-use
 // `distance_squared` local written in its test 863 (3713 B), both 863; the vehicle block's test on the vehicle actor
 // pointer instead of its index 751. Body unchanged.
+// M3 lane 4 r302 (fast screen with 0x2c0d00, 0x29a190, 0x29cbb0, 0x2c41b0, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060 and
+// 0x25d810; control 718): the vehicle block's dot as one expression 719; the object offset written k, j, i 718; the
+// sphere's combined radius written out in its test 863 (3713 B); `enabled` declared ahead of the classification test 717
+// (aligned 159, masked 64: the settings compare takes retail's registers); the combined radius declared ahead of the
+// sphere difference 718; with `enabled` ahead: the vehicle index read at both uses 856 (3713 B), both distance gates
+// written squared-first (`!(squared <= r * r)`) 717 (masked 50), the entry dot's arguments swapped 719, the entry dot
+// written out with mixed operand order 717 (same code: the compiler orders each product itself, retail has the current
+// direction first in all three). Match pursuit, match-only: `enabled` ahead + squared-first gates + `else straight =
+// true` 383 (3731 B, aligned 155, masked 43; the rest is register picks in the entry dot, the location copy, the `bb050`
+// setup, the loop head's tag lookup and the EBX/EBP swap around the two marker loops). Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

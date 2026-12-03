@@ -1490,6 +1490,12 @@ bool function_151c10(long player_index, s_target_candidate *candidate)
 // or regenerated handle for dispatch scored 121/100/207. With a separate/held player lookup, the four-slot
 // occupancy mask scored 154/153, visiting the selected inventory ordinal 73/70, the two-hand mask
 // 120/121 and visiting the requested hand 79/79. The 70 folds the player base but saves the unit in ESI.
+// Returning the unit key or player with the resolved inventory scored 17/43, with the object header 38/53,
+// signed active slot 95/95, selected weapon 48/59, occupied cell 49/55, or weapon array and slot 69/74.
+// With halfword/packed slot and generation fields, copying the full action key before admission scored
+// 48/46, or after admission 42/17. Admitting both parts and using the slot for lookup scored 65/68,
+// or using the full lookup key 71/68. A copied action key with the slot read from the player scored
+// 38/17. The halfword slot gives the retail player address and EDI unit key but zero-extends DI.
 // @retail 0x151b80
 bool function_151b80(long player_index, bool primary)
 {
