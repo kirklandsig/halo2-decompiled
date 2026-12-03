@@ -2773,6 +2773,12 @@ s_impact_component_iterator g_5021bc;
 // helper 164; `salt`-before-`index` combined with `g_5021bc.component` at first find 144 (676 B, +0x74, al=21, mk=9),
 // with `g_5021bc.iterator.data->data` 159 (+0x74, al=30, mk=6), with both 144, with `while` or `data + i` 158 each.
 // Body unchanged.
+// M3 lane 1 r202 (fast with 0x226a60 and 0x226f80 MATCH each run; control 162, aligned 50, masked 9). Forms: the
+// outer walk as a for loop counting to 0x20 211 (688 B); the second find compared with NONE in place of the index
+// 162 (same code); component_b's ternary inverted 163; the component's datum index named once per pass for the data
+// set and the closing call 151 positional only (aligned 50 -> 76, masked 9 -> 20: retail reads the global again at
+// the closing call); the reference count pre-incremented, `+= 1`, and an already-linked constraint skipped by
+// `continue`, 162 each (same code). Body unchanged.
 // @retail 0x226ce0
 void function_226ce0(void)
 {
