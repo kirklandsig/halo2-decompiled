@@ -4864,6 +4864,13 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // More on the 32 form: the accept label at the end of the acknowledgement block 32, and `if (!acknowledge) goto done;`
 // with accept falling into done 32 (same code each: ours keeps one accept copy, laid out last); `if (!acknowledge)
 // return result;` 337; the state-8 arm returning true itself 332, or testing `sender == NONE` first 330 (else or not).
+// M3 lane 14 r194 (H2M_FAST with 0x5e3f0, MATCH each run; control 295). On the single-return form (every exit through
+// `done`, re-measured 313, 1280 B): reason 2 as one `state <= 2 || state > 8` arm 354 (1264 B), with a named `owner` for
+// the timeout call 359 (1270 B), with one `dword bit` for both received arms 357; one `dword bit` alone 292 (1267 B, a
+// gain of 3, under the bar); `owner` alone 295 (1264 B: the reason-2 exit reads the byte back as retail, the
+// acknowledgement block still follows the reason-5 exit); bit and owner 309 (1236 B); on the bit form reason 9 as the
+// received block's `else` 292 (same code), with `owner` 309, the host index read at both uses 292 (same code). Main
+// with that reason-2 arm re-measured 370 (1245 B). Body unchanged.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)
