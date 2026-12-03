@@ -3090,6 +3090,12 @@ struct s_unit_event
 // pointer in memory with the datum offset in ESI), so that flip alone is no gain. Forms: the permutation pointer straight from
 // `&info->regions[*region_reference].permutations[...]` 558 (1852 B); 0xa8360's region argument, the destroyed-permutation index
 // or both read through the same address 420 each; region and permutation by pointer arithmetic 420 (same code each).
+// M3 lane 14 r195 (fast with 0xdaaa0/0xdae60/0xdb760, all MATCH; plain at the kept step; control 420, aligned 216,
+// registers masked 51). Kept (cleanup, count unchanged): the section-name search indexes the sections block (`info->unknowne4
+// + i * 0x14 + 4`) instead of walking a cursor in the loop's increment, and the seat scan indexes the seat block from the
+// definition instead of a one-use copy of its address: 420 (aligned 206, masked 47; both loops now load the block address
+// after their guard as retail does). On it: the player datum address named ahead of the controller read 420 (same code);
+// the object pointer defined just ahead of the region-state update (lane 6 r261's 343 lead) 466 (1888 B).
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -3279,11 +3285,10 @@ void __stdcall function_da110(long permutation_index, s_damage_info *info, long 
 	if (section_name && section_name != NONE)
 	{
 		long section_index = NONE;
-		byte *sections = info->unknowne4;
 
-		for (long i = 0; i < info->unknowne0; i++, sections += 0x14)
+		for (long i = 0; i < info->unknowne0; i++)
 		{
-			if (*(string_handle *)(sections + 4) == section_name)
+			if (*(string_handle *)(info->unknowne4 + i * 0x14 + 4) == section_name)
 			{
 				section_index = i;
 				break;
@@ -3332,11 +3337,10 @@ void __stdcall function_da110(long permutation_index, s_damage_info *info, long 
 		s_unit_definition *definition = (s_unit_definition *)g_4e3b44[object->tag_index & 0xffff].bytes;
 		long seat_count = definition->unit.seats.count;
 		long seat_index;
-		s_unit_seat_definition const *seats = (s_unit_seat_definition const *)definition->unit.seats.address;
 
 		for (seat_index = 0; seat_index < seat_count; ++seat_index)
 		{
-			if (seats[seat_index].label == seat_name)
+			if (((s_unit_seat_definition const *)definition->unit.seats.address)[seat_index].label == seat_name)
 				break;
 		}
 		if (seat_index != seat_count)
@@ -6188,6 +6192,11 @@ struct s_damage_object_creation
 // count, the zero-extension ahead of the count guard and the search's NONE start), with the NONE-start for/break search as well
 // 251 (774 B); root node, first mask, piece pointer, do-while and for/break with the zero at the block top 248 (776 B). A
 // forced-ranking search over twelve single decisions: the best 162 (the piece index's register), none lower.
+// M3 lane 14 r195 (fast with 0xdb810/0xdbb40, both MATCH; control 167; allocator ledger re-read: bit 50 against info 48).
+// Forms: both section stores through a `word *` to the object's section-flag pair 167; the definition index named ahead
+// of the definition lookup 167; the section loop as a `while` with its index zeroed in the info block 167 (same code
+// each); the search result as `if (i < node_count) first_node = i;` after a NONE start 170 (810 B); the first mask named
+// in the section loop's `for` initialiser 112 (811 B, the one-use first-mask lead in another spelling). Body unchanged.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {

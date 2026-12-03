@@ -2448,501 +2448,13 @@ void function_144f0(short stage, long fallback, long tag, short fallback_index, 
 void function_0224f0(dword stage, D3DTEXTURESTAGESTATETYPE type, dword value);
 dword function_1cc30(long index);
 dword __cdecl function_131fc0(real alpha);
-// MiniMax E (11-17): no new form, no lower score (140): the flag byte is still loaded into cl before the branch where retail loads it into al after it, and the value stored to the global still comes after that load where retail stores it first; the body's length matches retail's (1729 bytes).
-
-// score 14 (was 14; earlier 100, was 140): main keeps the 14 form (u by division, inverse_height named, corner-order
-// defaults); width and height trade homes 0x10/0x14 (ten lines) and the bottom edge's two v products load the
-// coordinate first where retail loads the reciprocal's home first (four lines). The point2f size form gives 4
-// (match-only: it groups two locals to move their homes). Stacked score lines below merged into this note (m3 lane 5 r258).
-// MiniMax A (11-20): no new form, no lower score (4): the bottom pair's v multiply has its operands in the other order, and spelling it reciprocal-first gives the same code, so the spelling does not set the operand order
-// MiniMax E (11-16): no new form, no lower score (140): the body's length matches retail's, but this build still hoists the preserve_alpha load above the `simple` branch where retail loads it after, and the callee at 0x131fc0 that decides the reload lives in src/unknown_131e50.cpp, which this lane may not edit.
-// MiniMax D (11-14): no new form, no lower score (140): frame and length agree, but the byte test load is still hoisted above the global store where retail keeps the store first; the preserve_alpha load that is hoisted instead comes from the callee 0x131fc0 in src/unknown_131e50.cpp: BLOCKED-BY the callee.
-// MiniMax B (11-13): no new form, no lower score (140): re-measured with the plain build (1729 bytes, as retail, first difference at +0x32b); what is left is the preserve_alpha load hoisted above the simple branch.
-// MiniMax D (11-14, run 90): no new form, no lower score (140): the frame and the length agree with retail, but the
-// preserve_alpha load is still hoisted above the simple branch's global store where retail keeps the store first and
-// re-reads preserve_alpha after the callee 0x131fc0, which lives in src/unknown_131e50.cpp; the only form that
-// reached 54 reads a global twice through a volatile, which the rules ban; re-measured at 140 (1729 bytes, as
-// retail's). BLOCKED-BY the callee.
-// MiniMax R (11-15): no new form, no lower score (140): the preserve_alpha load is still hoisted above the `simple` branch where retail loads it after the branch and again in bl, and retail's two writes of the chosen default into the parameter's own home are still missing; the callee 0x131fc0 that decides the reload lives in src/unknown_131e50.cpp. BLOCKED-BY the callee.
-// MiniMax I (11-19): 100 -> 14 (fast, the reduced image; the length is now retail's, 1729 bytes): the u coordinate is
-// written as a division by the width, which the compiler turns into retail's single division per dimension and the
-// multiply by the stored reciprocal, so the whole vertex block now matches retail. Left: the width and the height
-// trade their homes (retail keeps the width at 0x10 and the height at 0x14) and the bottom edge's two v products
-// load the coordinate where retail loads the reciprocal. The width and the height are declared in retail's order
-// (the width first); declaring them the other way measures 12, but that is only a reordering of two equal
-// initialisers picked by the score, so it is not kept.
-// MiniMax I (11-19): 100 -> 77 (fast, the reduced image): the two default rectangles are now stored in retail's
-// order (the corner pairs 0, 2, 1, 3 for the source and the same for the destination). Left: retail divides the
-// width and the height once and multiplies the coordinates by the stored reciprocals, this build multiplies the
-// coordinates by named reciprocals and folds the other operand, so retail's reciprocal registers, its dimension
-// homes (the width at 0x10, the height at 0x14) and the bottom edge's v products still differ.
-// MiniMax H (11-20): 14 -> 4 (fast, the reduced image): the width and the height are one point2f now, read in
-// retail's order, and the two default rectangles and the four vertex pairs are retail's. Left: the bottom edge's two
-// vertices - retail multiplies the stored reciprocal by the coordinate and keeps the coordinate in the destination
-// register, this build keeps the reciprocal in the destination register and multiplies by the coordinate; the
-// permuter found nothing below 4 (80 tries), and a named reciprocal always gives the coordinate first while an
-// inline reciprocal duplicates the reciprocal.
-// Earlier line, point2f form 4 (was 14; earlier 100, was 140): at retail's 1729 bytes everything up to the default rectangles equals retail (the
-// flag loads, the short arm's reload and the two parameter-home writes included). Left: the bottom edge's two vertex
-// products, where retail loads the coordinate and multiplies by the reciprocal's home and this build loads the
-// reciprocal and multiplies by the coordinate (see the round above).
-// Earlier line 14 (was 14; earlier 100, was 140): at 1733 bytes against 1729 everything up to the default rectangles equalled retail (the
-// MiniMax A (11-20): 14 -> 4 (fast): the bitmap's width and height are now one point2f (x = the width, y = the
-// height, both 1.0f before the bitmap test), which puts their homes at retail's 0x10 and 0x14; the reciprocals and
-// the default rectangles now match retail, and only the bottom edge's two v products keep this build's operand
-// order (writing the reciprocal first does not change this build's code).
-// Earlier line, point2f form 4 (was 14): the body is now retail's length (1729 bytes) and every instruction matches except the bottom
-// edge's two v products, where retail multiplies the stored reciprocal by source[3] and this build puts source[3]
-// in the register first.
-// Earlier score 14 (was 14; earlier 100, was 140): at 1733 bytes against 1729 everything up to the default rectangles equalled retail (the
-// flag loads, the short arm's reload and the two parameter-home writes included). Left: the order of the eight
-// default stores, the reciprocals' registers and the operand order of the UV products (see round 117 below).
-// Earlier reading (140): frame and length agree; left: retail keeps both rectangle parameters as memory
-// variables (each chosen default is written into the parameter's home, `lea ecx; mov [home], ecx; mov ebx, ecx`)
-// and re-reads preserve_alpha after 0x131fc0 where ours hoists its load above the `simple` branch into CL.
-// Round 176 (m3 lane 5, fast = plain): box2f views of the rectangles (diagnostic cast) 154; PSTextureModes set
-// at the top of each shader arm 151 (1735 B, the load still hoisted); one two-row default array 140 (same
-// code); the final combiner's alpha in its own locals 148 (1725 B); the bitmap lookup nested under the tag
-// test 140 (same code). Re-measured: aggregate-initialised defaults selected after both are built 156
-// (1717 B), selected by ternaries into pointer locals 156, that with the height's reciprocal first 162.
-// MiniMax H (11-12): no new form, no lower score (140): the `simple` byte is still tested before the texture-mode global is stored where retail stores it first, the `preserve_alpha` byte is still loaded above that store and kept in cl, and retail's else arm still tests a byte one slot past the last argument where ours reuses the earlier load.
-// MiniMax I (11-11): no new form, no lower score (140): retail tests the `simple` byte, stores the texture-mode global and only then loads and tests the `preserve_alpha` byte, where our build hoists that load above the store and keeps it in cl; retail's else arm tests a byte one slot past the last argument (the stack slot the caller leaves behind) where ours reuses the earlier load.
-// MiniMax G (11-12): no new form tried this round, no lower score (140): the byte at esp+0x6c is still read in a
-// different register and retail's short arm still reads a stack argument this function's declaration does not carry.
-// Earlier 140 (was 140): Frame and retail extent agree; caller flag residency and native
-// fallback selection remain. Both complete coverage clamps now follow the retail upper-default stores.
-// MiniMax S (11-11): no new form, no lower score (140): the frame and the extent agree with retail, and what is
-// left is the byte at esp+0x6c, which retail reads in AL after the store into the global while ours keeps it in CL
-// across the branch, and the two default rectangles, which retail builds unconditionally and writes back into the
-// parameters' argument slots while ours branches over the block; retail's short arm reads a fourteenth stack argument
-// that this function's own declaration does not carry, and the declaration may not change in this lane:
-// BLOCKED-BY this function's parameter list.
-// MiniMax D (11-10): no new form, no lower score; retail's 0x2a8d0 reads a fourteenth stack
-// argument, the byte at esp+0x70, in the short arm where this source reads preserve_alpha, and
-// because that argument is a different value the second flag dies at the test, so retail loads it
-// into al after the store into the global while this build keeps it in cl across the branch. The
-// declaration may not be changed in this lane and the callers are in src/unknown_0350e0.cpp, so
-// retail's parameter list is reported here instead: tag, bitmap_index, source, destination, mask,
-// color, strength, blend, inverse, alternate_target, screen_target, simple, preserve_alpha and one
-// more byte argument after them, read only by the short arm. This round: the arms swapped
-// (simple || preserve_alpha first) give 140 and 1729 bytes, the same code as before, and the short
-// arm reading simple instead of preserve_alpha gives 138, a gain of two that is under the keep
-// threshold and changes what the arm computes, so the body stands.
-// MiniMax S (11-09): no new form, no lower score (140); the round's `(simple != 0 ? 0 : 0x18) << 8`
-// spelling gave 138, but a gain under the keep threshold is dropped, so the body is restored;
-// caller flag residency and native fallback selection remain.
-// MiniMax E (11-09): no new form, no lower score (140); retail loads the byte at esp+0x6c after the branch on the byte at esp+0x68, ours hoists that load above the store into the global.
-// MiniMax E (11-06): 140 (was 140): no new form lowered it. The inlined corner rotation still
-// expands with the opposite operand order and stores its results in different homes than retail, and
-// the byte local at esp+0x6c is read in AL where ours reads CL.
-// MiniMax D (11-01): no new form tried, no lower score.
-// MiniMax G (11-04, not kept, m3 review: the destination default moved inside the source-null block, so a null
-// destination with a non-null source read an unset rectangle; a behaviour change): 132 (was 140) with the two default rectangles built in retail's
-// store order (source[3] first, then the 320-based pair, the 240-based pair and the last 320-based
-// one) inside the source-null block, which matches retail's fallback arithmetic instruction for
-// instruction. Still: retail builds both defaults unconditionally and writes each selected default
-// into the parameter's home, ours branches over the block and leaves the parameters alone, so the
-// vertex emission that follows is one instruction out of step; retail also reloads preserve_alpha
-// after the call in the short arm where ours keeps the value in a register.
-// MiniMax C (11-10): 140 (was 140): no lower score this round. Retail builds both default
-// rectangles unconditionally (source {0,width,0,height} at esp+0x18, destination {320-w*0.5,
-// 320+w*0.5, 240-h*0.5+arg, arg+h*0.5+240} at esp+0x28), tests the source first and the destination
-// second, and writes the chosen default pointer back into the two parameters' own argument slots
-// (six bytes each). That form matches retail's arithmetic and register roles instruction for
-// instruction, but our build keeps the chosen pointer in a register, so the two writes are missing and
-// the body is 12 bytes short (1717 against 1729), scoring 156; a named local copy of the two
-// parameters folds to the same register-only form, as do the plain, pointer-to-parameter and
-// reference-to-parameter spellings. Retail also reads a fourteenth byte argument (esp+0x70) in the
-// short arm where this source reads preserve_alpha (esp+0x6c), so the declaration would have to
-// change, which this lane may not do; the call sites live in another lane's file.
-// Earlier 140 (was 140): Frame and retail extent agree; caller flag residency and native
-// fallback selection remain. Both complete coverage clamps now follow the retail upper-default stores.
-// Earlier 154 (was 251): frame 0x28 agrees; zero/sampler homes, bitmap transport and late fallback selection remain.
-// Earlier: 251 fast (was 252 fast): the pixel-shader RGB output mask is selected before the shift
-// ((inverse ? 8 : 0) << 8), which gives retail's and/shl pair instead of a single 0x800 mask.
-// Earlier: 252 fast (was 335 fast): the standard marker gives retail's stack convention (ret 0x34,
-// inverse at E+36) and width/height default to 1.0f before the bitmap test. Still differs: the
-// 0/1/2 constants land in different registers than retail (EBP against EDI), and the call to
-// 0x144f0 uses our callee's convention.
-// Earlier: 331 (was 331): Frame 0x28 agrees; inverse entry save, dimension homes and bitmap-call setup remain.
-// frame 0x28 agrees; inverse entry save, dimension homes and bitmap-call setup remain.
-// Frame 0x28 agrees; inverse AL entry save, dimension homes and bitmap-call setup remain.
-// fast control 427; direct inverse 427; selected destination/source pointer 427/427;
-// distinct final alpha 427; separate clamped strength 428. Original body restored.
-// Fast control 427; rectangle clear 433; shared alpha clamp 427; shared strength clamp 427; vertical sample 427; reciprocals before Begin 433.
-// Fast control 427; early fallback rectangles 438; early source rectangle 442; early reciprocals 439; blend-operation snapshot 438; late strength clamp removed 461 (fast).
-// Fast control 427; long pixel dimensions 433; short dimensions 456; simple combiner first 427; immutable bitmap views 427; explicit bitmap validity 432.
-// Height-first acquisition 427; paired dimensions 427; alpha clamp branches 427; combiner output branches 427; destination fallback first 348 fast, 344 plain kept.
-// Destination-first control 348 fast; direct inverse 335 fast, 331 plain kept;
-// captured inverse 335; direct inverse with width/height/both defaults 365/434/349;
-// captured inverse with both defaults 349; bounded dimension results 430;
-// entry dimension results 429. Only the own-address inverse alias is removed.
-// Tag/bitmap/both observations 400/399/399; pixel fields at use 335;
-// native source/destination/both bounds 335/335/335 (exact-only, restored);
-// one shared exit 335; all fast against control 335.
-// Round 361: native group/bitmap/both records 335/335/335; bitmap/grouped bitmap references
-// 335/335; group fields at use alone/with bitmap/with bitmap reference 400/400/400 (fast).
-// Round 147: fast control 335; blend complement 401; paired blend branches 453 (exact-only); finite clamp
-// operands/branches 335/335; chained source zeros 335; paired half-extents 335; shared UV edges/half-
-// extents 456/456.
-// Unsigned/signed byte flag formals for inverse, inverse plus blend, all flags,
-// and inverse plus combiner flags: 335 each (fast control 335). Original
-// Boolean definition and every declaration restored; no call argument or order changed.
-// Round 195: explicit output nibble shift 348 fast; full EFG/ABCD/both 442/434/441;
-// single-bit output shift 333; full EFG/ABCD/both 444/439/443 (fast control 335).
-// The two-point selector gain and all packed-field forms restored; full baseline remains 331.
-// Round 164: Common initial alpha packing with ternary/conditional-update/complete
-// raw-result/shared-clamp producers 435/435/431/435; function-entry workspace
-// 435/435/431/435. All regress against fast control 335; original shader graph restored.
-// Round 148: fixed-stage address/filter/outlined-disabled tables 969/983/725;
-// address+filter/address+disabled/filter+disabled/all three 1127/1029/1044/1258; all with disabled
-// render table 1162, versus control 331.
-// Late unconditional destination/source defaults 432/334; both destination-first/source-first
-// construction with destination selection first 433/439; source selection first 439/433;
-// source construction before conditional destination 331 (four-point fast gain rejected);
-// conditional source then unconditional destination 427, against fast control 335.
-// Round 60: BLOCKED-BY 0x289e0 (the only caller, under #if 0, so LTCG gives inverse AL). Own-address
-// inverse read at entry/first use 348/348 (ret 0x34 as retail, load hoisted, frame 0x24); early
-// dimension defaults 349; with the own-address read 316 (exact-only); unconditional rectangles 439.
-// Round 204: Tag/bitmap producer, late fallback/draw arrays and paired shader-alpha workspace
-// scopes, masks 1-7: 251/251/251/255/255/255/255; all with coherent dimension/reciprocal names
-// 255. Full-stack transport retained; original scopes, observations, arrays and equations restored.
-// Round 235: Direct enum-range address/filter/disabled-state loops, seven subsets and complete while form
-// [926, 883, 685, 1104, 1159, 1089, 1240, 681] fast. Runtime SDK setter specialization grows the body; all
-// original ordered direct calls, arrays, fields, directives and body restored.
-// Round 253: bounded native pixel short/long/word/dword producers 427/410/427/448;
-// native pixel lifetime across bitmap guard 438/439/438/433. Original float dimensions,
-// full-stack marker, state calls and complete body restored.
-// Round 169: native fallback source/destination/both records, native source/destination/both
-// input fields, and both records plus source/both input fields: eight forms 251 each.
-// Parallel reciprocal-first UV products with original/native/native-field rectangles 251
-// each; native source-before-target frame names 251. Complete native fallback production,
-// with native input fields/frame names/both plus reciprocal-first products: 257 each.
-// Original arrays, fallback order, products and complete body restored.
-// Round 261: actual four-corner vertex table, byte/word/long/dword with long ordinal
-// 337/337/353/353; with short ordinal 339/339/343/343. Original unrolled draws restored.
-// Native mutable/immutable normalized texture rectangles, combiner order and shared
-// alpha-clamp combinations 313/313/313/313/313/313/313/313; frame 0x38 versus 0x28. Original body restored.
-// On the standard-marker base: both default rectangles built unconditionally, source first, then
-// the source and destination defaults selected 260 (aligned 143 -> 128: retail's slots and test
-// order; retail also writes each selected default back into the parameter's home); as aggregate
-// initializers 260; offset converted once 260; selected by ternaries 260; with the reciprocals
-// before Begin 256. The zero constant (EDI against retail's EBP) follows the 0x144f0 call.
-// Round 43: both alpha clamps in 0x2a2f0's clamp shape (zero, else one then the value unless above one;
-// retail's store-then-overwrite) 247 (four-point gain, not kept); with the final-combiner words through
-// PS_COMBINERINPUTS 247 (same code; the EFG stores stay cross-jumped because both arms use EDX); both
-// default rectangles built first, source/destination selected after 256/256 (1711 bytes); with the macros
-// 256; the RGB output word through PS_COMBINEROUTPUTS 247. Retail reads inverse from its home each time
-// (EBX carries 0x144f0's fallback), ours caches it in EBX: BLOCKED-BY 0x144f0.
-// Round 133 (ret 0x34 already agrees): both alpha clamps in 0x2a2f0's shape 247 (four points, not
-// kept); defaults built unconditionally, source first, then selected 260 (1711 bytes); both 256;
-// clamps with reciprocal-first UV products 247, with the defaults too 256 (same code each).
-// Round 122: 0x144f0 now matches and takes the fallback in EBX, so EBX no longer caches the inverse: 154 at retail's
-// length (first difference +0x32b).
-// Round 74 (lane 9, fast; 0x144f0 edits temporary, restored): BLOCKED-BY 0x144f0, whose convention is now
-// found: it matches as (short stage, long fallback, long tag, short fallback_index, short index, real
-// priority) with two calls to 0x14390 in place of the goto, the count read at each use, no address-taken
-// fallback and no volatile. Its file is left alone this round. This function's count under each callee form:
-// fallback read directly 266; plus an address-taken priority 268; direct without the volatile 266; two calls
-// 156 (1729 bytes, first +0x280); two calls in order (tag, fallback, stage) 267; (fallback, tag, stage) 267;
-// (stage, tag, fallback) 154 (first +0x32b); (stage, fallback, tag) 154; (fallback, stage, tag) 156; with the
-// matching 0x144f0 154.
-// J242: Shared upper-default/if-ternary coverage clamps 140/140; independent-zero/default-input
-// 219/154. Separate producer counterparts 148/148/223/162. Coherent alpha inline/force-inline
-// 181/181, both raise 0x3a5c0 from 31 to 248; complete native fallbacks 156, with inline 204. Keep
-// only the plain-confirmed upper-default pair, 154 to 140 at retail length. NOT kept: all later
-// forms regress or worsen a helper user. Caller flag residency and fallback selection remain.
-// DH318: Complete packed register selectors, ternary/branch results in byte/word/dword/long:
-// 199/164/209/209/140/213/140/213. Flag residency and fallback parameter-home selection remain. All
-// restored.
-// Round 38 (lane 17, plain, base 140): both defaults built unconditionally, source first, then source
-// and destination selected 156 (1717 bytes); with half extents named once 150 (1723: retail's selection
-// except its write of each selected default into the parameter's home); with the vertex reads through
-// the parameters' addresses (diagnostic) 150; the arms swapped (`simple || preserve_alpha` first) 140;
-// preserve_alpha read through its address in the short arm 140 (retail reloads it after the call).
-// Y557: Shared actual combiner count, conditional long/dword/word/byte
-// producers 406/406/390/414; branched producers 406/406/390/414.
-// NOT kept: all regress and disturb the matched prefix; original flag reads,
-// state stores, fallback arrays and complete body restored.
-// F357: Complete shader-admission truth in bool/byte/word/dword, logical
-// producers 140/140/140/140; eager Boolean producers 243/243/243/243.
-// NOT kept: no gain; original flag reads, shader arms, fallback arrays and body restored.
-// AC506: Common post-arm first-constant/final-ABCD/final-EFG publication, seven subsets
-// and all results declared at entry: 155/180/181/175/193/187/197/197. NOT kept: every
-// one-use output form regresses; original branch stores and complete body restored.
-// Y563: Common output workspace across shader arms, shader/function scope, original/shared
-// raw workspace and ternary/upper-default short alpha: 140/145/140/145/140/145/140/145.
-// NOT kept: no gain or byte match; original workspace scopes and complete body restored.
-// N353: Separate caller-side scalar/color/finalizer inline declarations, seven subsets,
-// and all force-inline declarations: 140 each. NOT kept: no gain; original declarations restored.
-// F380: Isolated short-arm final-alpha branch/default stores and expression-owned nibble/word
-// results 145/250/252/161/162/140/140/145. NOT kept: regressions or ties;
-// original flag reads, shader stores, fallbacks and complete body restored.
-// DH358: Nested test-set admission results, rejected/admitted defaults in bool/byte/word/dword,
-// 140/140/140/140/140/140/140/140. NOT kept: no byte match; original admission predicate,
-// flags, shader workspaces and complete body restored.
-// Round 132 (m3 lane 7, fast, base 140): both defaults built unconditionally, source first, then both
-// selected, with/without named half extents 156/156 (1717 bytes; no parameter-home writes); inverse
-// height computed before inverse width 146 (the reciprocal registers become retail's, xmm0 = 1/h, but
-// width and height then swap homes 0x10/0x14: the homes follow the reciprocal order, not names or the
-// declaration order: with height declared first 144, with width renamed 146); that with the
-// unconditional defaults 162; source coordinates divided by width/height in each call 158 (1721).
-// 0x3a5c0's macro fix has no counterpart here (no file-local helper in the body).
-// Round 159 (lane 5, fast with 0x144f0/0x3a5c0/0x2a2f0/0x29b00; both builds end `ret 0x34`). Reading of the tail: retail
-// builds both default rectangles before either test (source at 0x18, destination at 0x28), tests the source first, and on each
-// default path writes the selected address into the parameter's own home as well as its register (`lea ecx; mov [home], ecx;
-// mov ebx, ecx`); it also reads preserve_alpha again after the 0x131fc0 call where ours keeps it in CL across the call, and
-// multiplies the stored reciprocal by the coordinate (reciprocal first). Unconditional defaults with the parameters assigned
-// 156 (1717 bytes, no home writes); the two bounds as one by-value pair or as two one-pointer wrappers 156/156 (same code:
-// small by-value aggregates are split into scalars); the first seven arguments, all thirteen, or the first four as one
-// by-value parameter block 178/176/170 (1725/1729/1729 bytes but frame 0x18: the defaults then overlap the block, aligned
-// rows 140-142 against 109); `inline` on the definitions of 0x131fc0 and 0x131f40 181 (1741 bytes; preserve_alpha then sits
-// in BL from before the call, and 0x3a5c0 goes 9 -> 226); unconditional defaults selected into two new pointer locals, each
-// after its copy or both copies first, 160/158 (1713). None kept.
-// MiniMax R (11-09): no new form, no lower score; the store to the shader global still comes after the second flag test where retail's comes before, and retail keeps that flag in al where ours keeps it in cl; the halves and the pixel-shader fields are still written in our own order.
-// Round 102 (m3 lane 9, fast, base 140): the long arm equals retail; what differs is the preserve_alpha load our
-// build hoists above the `simple` branch (CL, kept across 0x131fc0) where retail loads it after the branch and again
-// (BL) after the short arm's call, and the tail. `(void)&preserve_alpha` 140 (no effect); the y offset named once
-// 140; the half extents named once 140; const pointers to source/destination read back before Begin 140 (no home
-// writes); source tested before destination 140 (source then in EBX, destination in ESI, as retail); reciprocal-first
-// UV products 140; the short arm's clamped strength named 140; source first with the named offset 140; on that both
-// defaults built unconditionally and then selected 154 at 1717 bytes, which is retail's tail but for its two writes
-// of the chosen default into the parameter's home (`lea ecx; mov [home], ecx; mov ebx, ecx`, 6 bytes each); each
-// default array declared at its own null test 140. The short arm's `mov bl, [esp+0x70]` comes right after the cdecl
-// `push edx` for 0x131fc0, so it is preserve_alpha (the thirteenth argument, ret 0x34), not a fourteenth argument.
-// Round 104 (m3 lane 9, fast): retail's write of each chosen default into the parameter's home occurs at only three
-// sites in the image (these two and one in unmatched 0x14b120), so no matched function shows its source form. The
-// compile-only harness (no LTCG) gives retail's flag loads, so our CL hoist of preserve_alpha follows from LTCG's
-// summary of 0x131fc0 (retail has that summary too: inverse stays in CL across 0x131f40/0x131fc0 in the long arm).
-// Both defaults built unconditionally, source first 156 (1717 bytes, aligned 117 -> 95); with the two zero coordinates
-// as one chained store 155 (aligned 89); that with the height's reciprocal first and reciprocal-first products 161;
-// the four draws in a new inline helper 709 (LTCG keeps it out of line, 1437 bytes); `!(simple || preserve_alpha)`
-// 140; the chained zero store on the conditional source default 140.
-// Round 93 (m3 lane 1, fast; register-masked aligned count in brackets, 140 is [53]): both defaults built unconditionally,
-// source first, the parameters selected by ternaries 156 [39] (1717 bytes: retail's tail but for its two parameter-home
-// writes); that with the selection through a forceinline helper taking the pointer by reference 156 [39]; with the source
-// test read once through the parameter's own address 156 [39] (the reference and the address read both fold); the
-// combined test held in a named bool 140; the test as `simple == false && preserve_alpha == false` 140; both defaults
-// built unconditionally, destination first, with the tests in the current order 150 (1723 bytes). Diagnostic,
-// reverted: a temporary caller in the 0x289e0 stub making the three calls the disabled 0x289e0 makes 140 [53] (plain), so
-// the missing caller is not what keeps the parameters in registers. A permuter run (43 tries in 622 s) reached 105 only
-// through an `int` temporary for one texture coordinate (changes what is drawn) and two volatile casts; nothing usable.
-// MiniMax A (11-11), NOT kept (coordinator 11-11): 140 -> 54 with both default-rectangle fallbacks written through volatile pointers to the parameters; volatile is reverted, body at 140.
-// MiniMax B (11-13): no new form, no lower score (140): our build still hoists the preserve_alpha load above the `simple` branch (kept in cl across 0x131fc0) where retail loads it after the branch and again in bl; the tail's two parameter-home writes are retail's.
-// MiniMax G (11-13): no new form, no lower score (140): this build still hoists the preserve_alpha load above
-// the `simple` branch (kept in cl across 0x131fc0) where retail loads it after the branch and again in bl; the
-// permuter run over this function found no usable form either.
-// MiniMax A (11-14): no new form, no lower score: this body's score moves with the reduced image's
-// source set (140 on a single-function image, 196 on the queue's image of 562 sources, where the
-// first difference is at +0x15); the difference itself is unchanged by the image.
-// MiniMax C (11-15): no new form, no lower score (140).
-// MiniMax S (11-15): no new form, no lower score (140): the two writes of the chosen default into the parameter's
-// own home are still missing and the preserve_alpha load is still hoisted above the `simple` branch, because the
-// callee at 0x131fc0 that decides the reload lives in src/unknown_131e50.cpp, which this lane may not edit.
-// MiniMax C (11-16): no new form tried this round, no lower score (140): the body's length matches retail's (1729
-// bytes) but the blocks' order still differs in the ways the notes above record, and no form of this file's own moves
-// them; the score also moves with the reduced image's source set, as the note above records.
-// MiniMax R (11-17): no new form, no lower score (140): the body's length matches retail's (1729 bytes) but the blocks' order still differs in the ways the notes above record, and no form of this file's own moves them; the reload's order is decided by the callee at 0x131fc0 in src/unknown_131e50.cpp.
-// M3 lane 3 r255 (fast, single-function image, control 140): the short arm's last word as `preserve_alpha ? 0 : 0x18 << 8`
-// 145 (1728 B); as `(!preserve_alpha ? 0x18 : 0) << 8` 140 (same code); stored right after the combiner count, ahead of the
-// 0x131fc0 call 152 (1730 B); the texture-mode store moved into each arm 151 (1735 B); the 0x131fc0 result named before its
-// store 140 (same code). Reading of the flag difference: ours loads preserve_alpha once above the `simple` branch (CL, kept
-// across 0x131fc0) because both the test and the short arm read it; retail loads it after the global store into AL (the
-// call's result register), so it must load it again after the call (BL).
-// M3 lane 13 r117 (fast = plain, single-function image, control 140): the cause of the memory-resident parameters was
-// the marker's standard word. Without it this build keeps all thirteen arguments on the stack by itself (`ret 0x34`)
-// and treats them as retail does: 139 at 1745 bytes with the old conditional defaults. Kept on top of that: both default
-// rectangles built before either null test, source tested first (retail's order) 100 (1733 B). Not kept, match-only
-// forms, each on the one before: the eight default stores in corner order x0, y0, x1, y1 (indices 0, 2, 1, 3; retail's
-// store order), written out or through a new corner-setter inline 77/77; then the u coordinates as `source[x] / width`
-// (the compiler multiplies by a stored reciprocal by itself) with inverse_height still named 14 at 1729 bytes, the
-// same with `(1.0f / width) * source[x]` 14; that in index order 35. What the 14 leaves: width and height trade homes
-// (0x10/0x14, ten lines) and the bottom edge's two v products load the coordinate first where retail loads the
-// reciprocal (four lines). Measured around it: both divisions written out 85 (1725 B, every product reciprocal-first);
-// inverse_width named with `source[y] * (1.0f / height)` 18 (homes right, products reversed); inverse_height named for the top
-// edge with `source[3] / height` or `(1.0f / height) * source[3]` below 82/82 (1735 B, two homes); inverse height
-// declared first 85; four named corner coordinates 481 (1683 B, each product stored once); UV products spelled
-// reciprocal-first on the kept form 100 (same code: the spelling does not set the operand order); the inverse-height declaration at
-// the top of the function 14; unused locals (up to seven longs, three reals) 14 each (no phase effect here); the
-// default statements in other orders 14/37/37, destination tested first 40. The homes follow which reciprocal the
-// source reaches first (the first one's dimension takes 0x10) in every form tried; retail has width at 0x10 with the
-// height reciprocal in the copied register. Diagnostics, reverted: an inline-assembly statement 401 and 24 more inlined
-// state writes 862 (parameters stay register candidates); the quad draws in a forceinline by-value helper 471/612 and
-// the whole body as a forceinline inner function 456; the address of `source` passed to a call 131 (still no home
-// write); a real read of source[3] ahead of the inverse-height declaration flips the bottom edge's products to
-// retail's order (188, the read itself is extra code), reads of source[0] or source[1] flip nothing.
-// On the 14 form, later the same round: width, height and inverse_height under three other names each 14 (names move
-// neither the homes nor the products); inverse_height computed before the primitive is opened 119, before the defaults
-// 122 (1737 bytes each: retail divides after opening it); width and height declared in the other order 12 and the bitmap block
-// reading the height first 12 (the homes stay swapped; only the order of the first stores changes). Control for
-// the kept form: the hoisted defaults in the old order (destination group and destination test first) 133 at
-// 1739 bytes; retail tests source first.
-// M3 lane 8 r196 (fast; control 100; both builds already end `ret 0x34`). Lane 13 r117's forms rebuilt: corner-order
-// stores 77, + u as `source[x] / width` with inverse_height named 14, + height declared first 12. LEAD, match-only (needs
-// those two forms): the bitmap's width and height as one point2f (x then y, both 1.0f before the bitmap test) puts their
-// homes at retail's 0x10/0x14 whatever the declaration or reciprocal order: 12 -> 4 and 14 -> 4 at 1729 B (main's body
-// with it 100, same code; the 77 form 77). Left in the 4: the bottom edge's two v products load the coordinate and
-// multiply by the stored inverse height where retail loads the reciprocal and multiplies by the coordinate (the top edge's
-// two are as retail's). On the 4 form: source, destination and both defaults as the existing box2f (x0, x1, y0, y1) 4
-// (same code); every v by division 77 (1725 B); every v as `* (1.0f / size.y)` 77; named inverse_width with v by division
-// 18; the bottom edge's v by division or `* (1.0f / size.y)` 72/72 (1735 B: a second home for the same reciprocal);
-// height and width renamed to later/earlier-sorting names 12/12/14 (names move no home). Dead-local scans (diagnostic):
-// 4 at every K = 1..32 (array form) and 1..31 (box2f form). A 900 s permuter run on the box2f 4 form (70 tries) found
-// nothing below 4. Compile-only (it reproduces the 4 form's products): a named reciprocal always gives coordinate-first
-// products and a compiler reciprocal always reciprocal-first, through member-form setters, a texture-coordinate helper,
-// a point2f reciprocal pair, a const or early-declared inverse_height and early or dead reads of the bottom coordinate;
-// only a per-vertex helper taking the destination coordinates by value gave retail's split (top coordinate-first, bottom
-// reciprocal-first), with sixteen more instructions (the coordinates held in temporaries across the first call).
-// Body unchanged.
-// Round 133 (m3 lane 10, fast = plain, control 14, both builds `ret 0x34`): on the point2f size form (4, the r196 lead,
-// re-measured) the four texture-coordinate calls through the SDK header's member-form wrapper 697 (1957 B, the
-// library's push-buffer write expanded); the first vertex's v as `source[2] * (1.0f / size.y)` 77 (1725 B: the bottom
-// pair then loads the reciprocal first as retail, the first time a form moved it, but the first vertex loses its early
-// coordinate load); `real const inverse_height` 4; inverse_height declared above the defaults and assigned after the primitive is opened
-// 4. Compile-only screen (about 600 variants: each v site as named product, division, `* (1.0f / size.y)` or
-// `(1.0f / size.y) *`, a named inverse width before or after, named copies or references for the bottom pair, a dead
-// `(void)(1.0f / size.y)`, `source[2 + 1]`, an embedded assignment at the first vertex, a second named reciprocal for
-// the bottom pair): retail's pattern (first vertex coordinate-first in registers, second coordinate-first from the
-// home, bottom pair reciprocal-first, two homes) appears in none; every bottom flip needs a third home or changes the
-// first vertex.
-// NOT kept (coordinator screen, MiniMax H 11-20): the named local height replaced by its expression at each use (kept only with a byte match); the named local width replaced by its expression at each use (kept only with a byte match): `width = 1.0f`; the body is main's again.
-// NOT kept (coordinator screen, MiniMax A 11-20): the named local height replaced by its expression at each use (kept only with a byte match); the named local width replaced by its expression at each use (kept only with a byte match): `width = 1.0f`; the body is main's again.
-// NOT kept (coordinator screen, MiniMax B 11-21): the named local height replaced by its expression at each use (kept only with a byte match); the named local width replaced by its expression at each use (kept only with a byte match): `width = 1.0f`; the body is main's again.
-// M3 lane 5 r258 (fast screen, on the point2f 4 form; control 4): dead locals (1, 2, 3, 5, 8, 13) right after the
-// inverse-height definition or just ahead of the third vertex 4 each (no symbol-count state there either); a
-// forced-ranking search (54 single colouring, pick, priority, height, cut, flag, cost and alias decisions) finds no
-// match, so the bottom pair's operand choice is code generation, not allocation; a forceinline per-vertex helper
-// taking the destination coordinates by pointer 697 (1957 B, the platform's vertex call is expanded), with the
-// helper calls at inline depth 1 788 (2024 B); `real const inverse_height` with the bottom pair as `source[3] / size.y`
-// 72 or `source[3] * (1.0f / size.y)` 72 (1735 B, two homes again); the bottom coordinate bound to a const reference
-// 4 (same code); a named copy of it 433 (1725 B). Body unchanged.
-// M3 lane 14 r168 (h2m fast), at 14: renames that reverse the two dimensions' name order (`awidth`, `size_x`/`size_y`,
-// `horizontal_size`/`vertical_size`, `u_extent`/`v_extent`) 14 each (same code: these homes follow first definition,
-// not names); the point2f size form re-measured 4 (field stores or brace initialiser alike). Reading on it (operand
-// ranks): the four v products rank source[2] and source[3] at the same level (two leaves of one period, 0x14008) with
-// inverse_height just below (0x12940), so all four load the coordinate first; retail's bottom pair needs source[3]
-// one level lower than source[2], so something between the second and third vertex counts differently in retail.
-// Diagnostic: one to three redundant paren pairs round the second vertex's u quotient 4 each (no shift). All restored.
-// M3 lane 8 r252 (fast; control 14): half extents named for both destination rows 28; the bitmap clamps as
-// `if (!(1.0f > w)) width = w;` 405 (1717 B); `width = height = 1.0f;` chained 12 (only the first two stores swap:
-// the homes stay swapped); the bitmap's two shorts through one short pointer 369 (1727 B); both reciprocals named
-// with u as `source[x] * inverse_width`, inverse height declared first 85, inverse width first 77 (1733 B).
-// M3 lane 14 r173 (h2m fast; control 14; the point2f size form rebuilt 4, only the bottom edge's two v products
-// left). Reading of retail's first vertex: the top coordinate is loaded ahead of both divides and the two
-// reciprocals share one 1.0f copy; the u products always load the reciprocal, the top v products the coordinate
-// and the bottom v products the reciprocal, with one home each. Forms on the point2f form: the four position calls
-// through a `__forceinline` helper taking x and y by value 4 (same code), 14 on this body; one helper per vertex
-// taking the coordinate by value and the position by reference 4, by pointer 4 (same code each, once both platform
-// calls in it are kept out of line; 697 at 1957 B otherwise, as lane 5 r258 measured), 14 on this body; the
-// position by value too 159 (1793 B: the bottom pair then loads the reciprocal first as retail, with the positions
-// held across the coordinate call); the far depth as a named constant for the eight position arguments 4, declared
-// after the reciprocal 4, not const 4, for the z argument only 4; `inverse_height` assigned again ahead of the
-// third vertex 86 (1745 B: the divide is repeated), 96 on this body; a second reciprocal local for the bottom edge
-// 87 (1745 B); the coordinate pair named per vertex (`real u`, `real v` in a block, u first or v first; one
-// function-scope pair assigned ahead of each call, either order; `v` alone; `u` alone) 4 each (same code).
-// Rank reading on the point2f form (the last operand sort of each product): the four source reads are numbered
-// temporaries, source[2] and source[3] both at 10, source[0] at 11, source[1] at 12, with `inverse_height` just
-// under 10 and the width's reciprocal at 15, so every v loads the coordinate and every u the reciprocal; retail
-// needs source[3] under `inverse_height` and source[2] over it. Diagnostics with the per-vertex helper (the position
-// by value at chosen vertices only, 16 to 32 bytes longer each): by value at the third vertex alone, at the third
-// and fourth or at the second and third, both bottom products load the reciprocal as retail (the source[3] read is
-// then numbered 8); at the first, the second or the first two, none does; at the third vertex with only y by value
-// the same flip (1737 B), with only x by value no flip. So one float temporary holding destination[3] ahead of the
-// third vertex's v is what separates the bottom read from the top one; no form found that makes it without the
-// load and store it costs.
-// The shared bitmap tag and dimension records score 14 directly or through two output dimensions, 392 returning
-// the size by value. Submitting by directed edge scores 707 with edge indices or ordinate pointers, 723 for both
-// with the returned size, 707 with two size outputs. Advancing the texture ordinate between rows scores 441.
-// With point2f dimensions, advancing the texture, screen or both ordinates scores 425, 408 or 123. A common row
-// index or separate horizontal and vertical ranges score 4. NOT kept: grouped dimension homes; the same two bottom
-// products still load the coordinate first.
-// Keeping dimensions in the default texture edges from lookup 166, reading the completed default edges
-// for destination size and sampling 85, named box edges throughout 173. The shared planar scale for
-// destination half-size puts the dimensions in their retail slots but scores 20; both bottom products
-// still load the coordinate first. Scaling both vertical edges 456, horizontal edges 441, both ranges 479,
-// also 479 with shared half-size, or vertical edges with a vector extent 455. Per-vertex texture fallback
-// 210; row-wise texture, screen or both ordinate fallbacks with vector dimensions 171/563/336.
-// Carrying raw signed or float dimensions to rectangle construction scored 443/437.
-// Clamping the decoded float extents together immediately after lookup scored 94.
-// Delaying conversion of a long or signed-short pixel rectangle scored 434/446, measuring
-// its diagonal with the planar difference 441. Clamping the short rectangle at decode
-// scored 415, using its edges for fallback and sampling 426, clamping separately for
-// drawing and sampling 537. The bottom pair still loads the coordinate first.
-// Four pixel corners before the draw for the texture, the destination or both 414/416/543. Assembling
-// screen corners or both pixel-coordinate pairs at each vertex 368/388. Pixel columns, rows or both
-// captured on their first use 436/445/463. Mapping through the full bitmap rectangle origin and spans 34.
-// Normalized columns, rows or both retained from their first vertex 439/450/476. One screen point
-// refreshed before texture or at position submission 213/175. A point constructed at each position call,
-// with scalar or point dimensions 175/116. Early screen-point capture with point dimensions, or advancing
-// only its changing edge 213/470. Width and height still trade stack slots, and both bottom products load
-// the coordinate first.
-// C++ device methods for texture coordinates or the complete fan scored 707/700, and 697/690
-// with paired bitmap dimensions. Sharing the raw texture corner, screen corner or both between
-// coincident rectangles scored 756/364/699. The texture corner with paired dimensions and device
-// methods scored 718, the screen corner with paired dimensions 362. Both dimension homes still differ.
-// M3 lane 12 r214 (fast screen; control 14, the point2f size form rebuilt 4). Operand-rank reading on the 4 form: each
-// v product sorts a source load against the named inverse height (rank 0x12940); the source[2] and source[3] loads
-// both sit at level 2 (0x14008), so all four load the coordinate first, where retail needs source[3] below the
-// reciprocal and source[2] above it. Diagnostics (values changed, ranks only): source[2] read at the first vertex
-// alone moves source[1] from level 4 to 6 and source[3] from 2 to 4; source[1] or source[3] read at one vertex alone,
-// or destination[2] at one vertex alone, moves nothing else, so the bottom level follows the shared top address.
-// Forms on the 4 form: source[3] as `(&source[2])[1]` 4; the rows read through a real_bounds view 4; the second or
-// the third vertex's u named ahead of its call 4 / 4 (same code); every v by division 77 (1725 B: source[2] then at
-// level 0 and source[3] at 2, both reciprocals above every load). Body unchanged.
-// Pairing live texture and screen addresses for all edges scored 825, advancing a paired
-// row 85, advancing rows and columns 85. Axis ranges carrying the divisor/reciprocal or two
-// reciprocals scored 132/211. With point dimensions those five forms scored 877/4/4/71/90.
-// NOT kept: grouped dimension homes; both 4s still load the bottom coordinate first.
-// Separate forward and reverse column loops scored 269, with point dimensions 262.
-// Inverting both bitmap scales after or before Begin scored 77/129, with the loops 261/302.
-// Separate planar inputs for the destination half-size scored 28 from dimensions or default
-// edges, 20 with the bitmap size vector. Scaling row endpoints scored 454/453 with scalar/vector
-// dimensions, columns 443, both axes 470 separate or in place. Screen half-size with rows 454,
-// with both axes from bitmap dimensions 471. Preparing the row before the draw scored 449.
-// Sharing the width or height reciprocal for a square bitmap scored 118/126. Carrying raw or
-// clamped dimension equality scored 472/477. Unit-axis defaults with a shared square scale 143,
-// early reciprocal selection 424, sharing the square half-size 147, sharing both decisions 505.
-// A size vector and square scale scored 118. Unit fallback with reciprocals at bitmap lookup
-// scored 475. Both 118 forms grew to 1760 bytes and retained a dimension comparison after Begin.
-// M3 lane 12 r219 (fast screen; control 14, the point2f size form rebuilt 4). On the 4 form, the vertex calls through
-// the platform header's member-form wrappers: all four position calls at inline depth 1 706 (1974 B), all four
-// texture-coordinate calls 697 (1957 B), all eight 788 (2024 B), the second texture call with the first position call
-// 583 (1870 B), the second position call alone 521 (1820 B): at depth 1 the library's push-buffer write is expanded
-// each time; at inline depth 0 the wrappers give the same code as the 4 form (4). Operand-rank reading: each expanded
-// call ahead of the third vertex raises the bottom coordinate's load from 0x14008 to 0x18008, two of them to 0x1c008,
-// while the top coordinate stays at 0x14008; retail needs the bottom one under the named reciprocal (0x12940), so
-// none of these gives retail's split either. Body unchanged.
-// Scalar-lane reciprocals for height or both axes 456/445, carrying the lanes through the products
-// 447/485, per-coordinate lane division 454. Packed reciprocals with scalar or paired products
-// 444/569, paired division 560, whole-rectangle multiplication or division 526/543.
-// All ten align the stack to 16 bytes. The point setter for texture, screen after texture, or screen
-// before texture 149/175/213. Only the early screen point gives both retail SSE products among those
-// three, at 1793 bytes. Setting bitmap dimensions or texel size 87/128, setting the screen,
-// texture or both default diagonals 36/14/36, both vertex attributes 193, texture points with
-// paired dimensions 93. Low-lane stores for v, both products, both quotients or both reciprocals
-// 470/527/474/433. Single-precision results of double height or both reciprocals 122/129, height
-// with paired dimensions 115, low-lane v stores with paired dimensions 470. Setting only default
-// or only decoded bitmap dimensions 4/87. NOT kept: grouped dimension homes. The default setter
-// still leaves the bottom two vertices loading their ordinate before the saved reciprocal.
-// M3 lane 6 r277 (fast screen; control 14, the point2f size form rebuilt 4). Operand-rank reading on the 4 form: the
-// bottom v products need the source+0xc load below the named inverse height (level 0 or 1) while the source+8 load
-// stays at 2 or more; both sit at 2. Forms on the 4 form: the texture-coordinate calls through the header's member-form
-// wrapper at inline depth 0 4 (ranks unchanged); every u as `source[k] * (1.0f / size.x)` 4, as
-// `(1.0f / size.x) * source[k]` 4 (the bottom load rises to 4); the first two vertices' u spelled as division, reciprocal
-// on the right or on the left in eight mixes 4 each; every v, or the first v, reciprocal-first 4 (same ranks); the third
-// and fourth u reciprocal-spelled 4 (same ranks). Diagnostics (values changed, ranks only): the second vertex's u without
-// its division gives the bottom load level 0 (retail's order), the first vertex's likewise; reading destination[0] twice
-// at the second vertex moves the bottom load to 4; one to seven unused initialised locals move only the inverse height's
-// rank. So the level follows the optimizer's temporaries of the first two vertices (the reused addresses and the width
-// reciprocal's division sites), not user symbols. Body unchanged.
-// M3 lane 1 r200 (fast screen; control 14). Frame reading: width and height are 4-byte homes with five references each
-// (the initial store, two clamp stores, the defaults' load, the reciprocal division); on the tie the first to reach five
-// packs lowest, and the height's division (the named inverse height) comes ahead of the width's. Forms: the default
-// source's dimension stores after the destination defaults 126 (1735 B); the clamps spelled `w < 1.0f ? 1.0f : w` 14
-// (same code); the destination half extents named once each 28; both reciprocals named, the width's first, every u a
-// product with it 77 (1733 B: retail's homes, but not its vertex block); the first vertex's v by division with the
-// inverse height named after the first vertex 41 (1731 B); the first vertex's u named ahead of the inverse height 14
-// (same code: the copy is propagated). Body unchanged.
+// MATCH (was 14), m3 lane 11 r205. Retail's frame keeps the bitmap width below the height (homes
+// 0x10/0x14), which the two dimensions give as one point2f. The texture-coordinate products follow
+// the operand ranks of the source loads: the top edge's two v products load the coordinate first and
+// the bottom edge's two load the saved inverse height first, so the bottom coordinate's load has to
+// rank below the named inverse height and the top one above it. Each u written as
+// `source[k] * (1.0f / size.x)`, with the four half-extent products of the default destination in
+// parentheses, gives those ranks. The earlier score notes are in git history.
 // @retail 0x2a8d0
 void __stdcall function_2a8d0(long tag, long bitmap_index, real const *source,
     real const *destination, long arg_af5a49, color3f const *color,
@@ -2955,16 +2467,15 @@ void __stdcall function_2a8d0(long tag, long bitmap_index, real const *source,
     if (!g_4b99b0[1] && alternate_target) return;
     real default_source[4];
     real default_destination[4];
-    real width = 1.0f;
-    real height = 1.0f;
+    point2f size = { 1.0f, 1.0f };
     byte *definition = tag != NONE ? g_4e3b44[tag & 0xffff].bytes : NULL;
     if (tag != NONE && bitmap_index >= 0 && bitmap_index < *(long *)(definition + 0x44))
     {
         byte *bitmap = *(byte **)(definition + 0x48) + bitmap_index * 0x74;
         real w = (real)*(short *)(bitmap + 4);
-        width = 1.0f > w ? 1.0f : w;
+        size.x = 1.0f > w ? 1.0f : w;
         real h = (real)*(short *)(bitmap + 6);
-        height = 1.0f > h ? 1.0f : h;
+        size.y = 1.0f > h ? 1.0f : h;
     }
     if (alternate_target) function_14bc0(*(short *)(g_4b99b0 + 0x38), 0, false);
     else if (screen_target) function_14bc0(0, 0, false);
@@ -3045,29 +2556,29 @@ void __stdcall function_2a8d0(long tag, long bitmap_index, real const *source,
     function_1c710(g_51f0f0);
     default_source[0] = 0.0f;
     default_source[2] = 0.0f;
-    default_source[1] = width;
-    default_source[3] = height;
-    default_destination[0] = 320.0f - width * 0.5f;
-    default_destination[2] = 240.0f - height * 0.5f + arg_af5a49;
-    default_destination[1] = 320.0f + width * 0.5f;
-    default_destination[3] = arg_af5a49 + height * 0.5f + 240.0f;
+    default_source[1] = size.x;
+    default_source[3] = size.y;
+    default_destination[0] = 320.0f - (size.x * 0.5f);
+    default_destination[2] = 240.0f - (size.y * 0.5f) + arg_af5a49;
+    default_destination[1] = 320.0f + (size.x * 0.5f);
+    default_destination[3] = arg_af5a49 + (size.y * 0.5f) + 240.0f;
     if (!source) source = default_source;
     if (!destination) destination = default_destination;
     D3DDevice_Begin(D3DPT_TRIANGLEFAN);
-    real inverse_height = 1.0f / height;
-    D3DDevice_SetVertexData2f(1, source[0] / width, source[2] * inverse_height);
+    real inverse_height = 1.0f / size.y;
+    D3DDevice_SetVertexData2f(1, source[0] * (1.0f / size.x), source[2] * inverse_height);
 #pragma inline_depth(0)
     D3DDevice_SetVertexData4f(0, destination[0], destination[2], 16777215.0f, 16777215.0f);
 #pragma inline_depth(255)
-    D3DDevice_SetVertexData2f(1, source[1] / width, source[2] * inverse_height);
+    D3DDevice_SetVertexData2f(1, source[1] * (1.0f / size.x), source[2] * inverse_height);
 #pragma inline_depth(0)
     D3DDevice_SetVertexData4f(0, destination[1], destination[2], 16777215.0f, 16777215.0f);
 #pragma inline_depth(255)
-    D3DDevice_SetVertexData2f(1, source[1] / width, source[3] * inverse_height);
+    D3DDevice_SetVertexData2f(1, source[1] * (1.0f / size.x), source[3] * inverse_height);
 #pragma inline_depth(0)
     D3DDevice_SetVertexData4f(0, destination[1], destination[3], 16777215.0f, 16777215.0f);
 #pragma inline_depth(255)
-    D3DDevice_SetVertexData2f(1, source[0] / width, source[3] * inverse_height);
+    D3DDevice_SetVertexData2f(1, source[0] * (1.0f / size.x), source[3] * inverse_height);
 #pragma inline_depth(0)
     D3DDevice_SetVertexData4f(0, destination[0], destination[3], 16777215.0f, 16777215.0f);
 #pragma inline_depth(255)
