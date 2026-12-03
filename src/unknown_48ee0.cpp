@@ -602,6 +602,12 @@ extern real g_4c9798[36];
 // second plane's normal and dot taken straight from the direction (no normal copy) 342 (1456 B, first +0x2). The
 // first 16 forced decisions of a forced-ranking search on this body found nothing under 172. Still BLOCKED-BY
 // 0x48e70. Body unchanged.
+// M3 lane 2 r188 (H2M_FAST with 0x48e70, 0x1cf50 and 0x1ddd0, all MATCH; control 172; still BLOCKED-BY 0x48e70, whose
+// file is on this round's avoid list). Aimed at the scratch cursor (the tag word is its first integer temporary, EAX,
+// and leaves it on ECX; the flags word is its next one and takes EDX): the tag word assigned to a declared local inside
+// its test 172; the flags word assigned to a declared local inside the bit test 172; both 172 (same code each: the
+// unread locals fold away); the bit test as `((flags >> 10) & 1) == 0` 299 (1482 B); the distance read after the
+// offset test 330 (1485 B, the entry convention moves). Body unchanged.
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {

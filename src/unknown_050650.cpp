@@ -1309,6 +1309,20 @@ struct s_collision_result_buffer_1697c0
 // form, match-only): the ray scaled inside the collision call's argument list through vector3f_scale's returned
 // pointer, after `collision.result.unknown24 = NONE;`, 20 (the NONE store then lands ahead of the ray stores as in
 // retail; no declaration moved); with best_direction declared ahead of best_fraction as well 16. Body unchanged.
+// M3 lane 14 r191 (h2m fast with 0x297660, 0x2980d0, 0x24590 and 0x146320 MATCH; control 24, the 16 lead rebuilt 16).
+// Rank reading on the 16 lead: the candidate's k and j are created at their first read in the pitch rotation's dot (k
+// 451, then j 452; i is the copy's own symbol, 238), so the clear-path length sums j, k, i, and the yaw dot's products
+// rank i above k above j (j's product wraps below k's with the up axis's j load on level 6). Retail needs j created
+// before k (its length sums k, j, i) and the yaw dot's j product between i's and k's, which with j first needs the up
+// axis's j load on level 0, 1 or 7. On the 16 lead: the pitch rotation through this file's in-place helper 248, both
+// rotations through it 253; that helper respelled exactly as the Halo CE source's rotation (axis-first products,
+// cosine-first rows) and used for both 253; the shared helper's dot in all 48 spellings (0x146320 MATCH in each): 16
+// whenever k is read before j, 248 whenever j is first; the sine and cosine named ahead of each rotation 161; the
+// candidate declared bare and then assigned 16 (same code); a named pointer to the up axis 342; the best vector copied
+// member by member 345, the output on the clear path 366; `clear = true;` after the two rotations (where the Halo CE
+// source sets it again) 326; the attempt counter declared at the top as there 16 (24 on this body). Diagnostic grid of
+// 0-2 redundant parenthesis pairs on each of the four trig arguments (80 builds): nothing below 16 (best 24); a pair on
+// the pitch cosine moves the up axis's loads to levels i 3, j 0, k 2 (yaw dot k, i, j) and breaks the head (255).
 // @retail 0x296e60
 PRIVATE bool function_296e60(point3f const *origin, vector3f const *forward, bool test_collision,
 	real yaw_lower, real yaw_upper, real pitch_lower, real pitch_upper, vector3f *direction)

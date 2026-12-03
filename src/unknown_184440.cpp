@@ -669,6 +669,12 @@ __forceinline bool function_184448(long arg_0)
 // the head's registers are unchanged); local_7 typed short (its field's type) 967 (4573 B); that with the moved NULL 967
 // (4573 B); local_4 and local_6 each typed as const pointers 965 (same code each). Body unchanged; still BLOCKED-BY
 // 0x48e70.
+// M3 lane 3 r347 (H2M_FAST with the callers 0x9cca0/0x184060/0x184250, all MATCH each run; control 965): local_8 bound
+// by a const reference to its field 963 (two lower, a steering form, not kept); the zero-spacing arm's four bounds
+// cleared by four statements 965 (same code); the zero-spacing test first (`== 0.0f` arm, then the scaled arm) 976
+// (4595 B); the vertex loop through a `point3f const *` element pointer 984 (4573 B); the edge-plane bounds pair set by
+// four statements in place of its initialiser 969 (4595 B); the record pointer cleared at its declaration re-measured
+// 966. 0x48e70's file is in another lane's hands this round. Body unchanged; still BLOCKED-BY 0x48e70.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {

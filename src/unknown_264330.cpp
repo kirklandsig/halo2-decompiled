@@ -1199,6 +1199,13 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // enclosing test turns the release site's expansion into retail's call, so that part is link calibration); with the
 // walk through 0x26be00/0x26be30 432 (1628 B); with the walk and `update` at function scope cleared after its use 451
 // (1632 B); the guard with that `update` alone 464. The actor index stays a stack argument in each. Body unchanged.
+// M3 lane 2 r188 (H2M_FAST with 0x1e34e0, 25 each time; control 404 at 1624 B): case 3's elapsed count named where it is
+// incremented 404; case 3's limit declared at the case top in its own block 405; case 0's prop record named in its own
+// block 404; the changed-state view as a nested NONE test then the lookup 404; the node's sampling counter named once
+// for the maximum test and store 404; the weapon record read as a `real const *` 404 (same code each but the second).
+// Reading: 0x2641c0's call here sits in the loop and 0x264210's at top level, so retail's expanding one and calling
+// the other follows the link's static-frequency rule; our link is one level more eager (as for 0x25d740), which also
+// explains the release site's 0x25c820 expansion. Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {

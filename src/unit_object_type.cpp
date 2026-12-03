@@ -9012,6 +9012,15 @@ real function_50650(real cosine);
 // read from the copy, 586 (2454 B), with the separate new speeds 581; the done path as if/else (single exit) 491 (same
 // code); the velocity turn through the existing scale helper (velocity, turn, velocity) 491 (same code). Body
 // unchanged; BLOCKED-BY 0xc7750.
+// M3 lane 11 r204 (fast screen with 0x1e5af0, 0x1faf80, 0x1faa20 and 0xc60c0, MATCH each run; control 491). One-file
+// link-time builds searching for the smallest inlining threshold that expands the 0xc7750 calls: this body's
+// stack-argument 0xc7750 58 (a call in the full image), the accumulator form 42 (expanded); with the accumulator form,
+// one enclosing test around both calls 50, an early return ahead of them 50, an extra unused parameter 40. 0x38450's
+// call reads 56 expanded and 57 kept, so the accumulator form needs about two more conditional levels than retail shows
+// at these calls. Forms: the velocity axis as three scalars from the velocity pointer 662 (2421 B, frame 0x88); those
+// scalars from the velocity copy 592 (as above); the from-frame rows with their first two terms swapped 491 (same
+// code); the clamped target built in a direction of its own, the from-frame rotation written straight into the target
+// 599 (2440 B); the two motion records declared at function scope 491 (same code). Body unchanged; BLOCKED-BY 0xc7750.
 // @retail 0xc7840
 void function_c7840(transform4x3f const *frame, vector3f *current, vector3f const *desired, real rate, vector3f *velocity,
 	real const *limits, real max_speed, real acceleration)
