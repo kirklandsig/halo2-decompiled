@@ -1428,7 +1428,17 @@ s_3c9a0_matrix g_4c1b68;
 // of the y loop and 1 or 3 after the corner array change nothing (diagnostic). Forms on the held 8 form: each corner
 // read through a `point3f const &` in the three loops 8; each row through a `real const *` row pointer 303 (1456 B);
 // tangent2 computed ahead of the 0x3c9a0 call 227; the far corner in its own far_x/far_y pair 238 (1342 B); corner_x
-// and corner_y declared bare at the top 8. Body unchanged.
+// and corner_y declared bare at the top 8.
+// M3 lane GA r61 (27 fast trials across 2 batches with 0x3c9a0, 0x16a90, 0x3bf00 and 0x3c3c0 all MATCH; control 285 at
+// 1324/1387 B; body unchanged): on HEAD with 0x3c9a0 retail order `(matrix, forward, up)`, position before scale and
+// `tanf`/`sqrtf`: `s_3c9a0_matrix *wm = &g_4c1b68` 282 (-3 under bar), `dot3f` rows in 1-loop 233 (1399 B, al 295/mk 187
+// worse). On GB r50's held 8 form (re-measured 8 at 1387/1387 B, +0x476, al 4, mk 2): `for (r=0..2)` matrix fill through
+// `matrix[r]` and `g_4c1b68.*.n[r]` 8, `point3f.n[0..2]` indexing 8, `s_3c9a0_matrix *wm` 8 (direct `g_4c1b38` 213),
+// scale-first matrix products 8, `x+z+y+t` / `t+x+y+z` / `x+y+t+z` on all three rows 8, point-first products 8, per-pass
+// `in`/`out` pointers 8, `real corners[4][3]` 8 (all same 8 code); `y+x+z+t` on all three rows 98 (fr 0x48), `z+y+x+t`
+// 84, `x+(y+z)+t` on all three rows 80, `point2f corner` 68 (fr 0x50), 2-edge loop 437 (1597 B), `dot3f` (either arg
+// order) 277 (1455 B), `do/while` axis loops 478 (1125 B), `for (r=0..2)` 4-corner unrolled 303 (1456 B), dropping
+// `(short)` viewport casts 12 (+0xef). Body unchanged.
 // @retail 0x3ca90
 void function_3ca90(byte const *state)
 {

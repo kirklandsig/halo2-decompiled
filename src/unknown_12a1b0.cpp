@@ -3446,7 +3446,18 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // into six pieces coloured one by one (8, 3, 3, 3, 5 and 3 references), so no piece holds EBP as retail's whole track
 // does. Forms: the track pointer `*const` 506, track_definition as a pointer to const 506, the definition as a pointer
 // to const 506, the sound pointer `*const` 506 (all the same code); the three state pairs chained re-measured 506.
-// Body unchanged.
+// M3 lane GA r61 (35 valid fast trials across 3 batches with 17 matched callers/callees MATCH; control 506 at 2504/2518 B,
+// fr 0x3c, al 271, mk 138; body unchanged): on HEAD, real `s_type_99c531` flag bitfields (`flag1`/`flag2`/`flag3`) 506,
+// `short`/`word sound_flags` and `s_type_99c531 const *source` (and combined) 506, `start_sound` inside `if (state == 0)`
+// 506 (all same code); `sound_source` pointer across copy/combine 708 (2518 B); `dword tf` in impulse block 649 (fr 0x38,
+// + `start_sound` 649). On the match-only r104/GB50 stack (`t08`: 512 at 2518 B, fr 0x40, al 190, mk 89, first 215 insns
+// verbatim up to +4 frame shift and retail's `+0x60`/`+0x54` dead-home order already intact): `short sound_flags` 512;
+// adding `sound_class` after source copy regresses 727 (no `end_flags` 722, no `track` first 727, direct flags 727, no split
+// start 747); dropping `end_flags` hits 498 (2520 B, 767/767 insns, fr 0x40, mk 85; + `tf` 549); without split start 561
+// (no `end_flags` 552, + chained states 552, no `track` first 517 at mk 87, `tf` 583 at fr 0x38, from-zero impulse 514,
+// `start_sound`+`fade_in` 592, `tracks` base 601, creation `goto` 740, `alt_end` without `stored_source` 560, `tf` + `fi`/
+// `ae`/`ss` 583..586 at fr 0x38, `tf` + `fi` + `ae` 573 at fr 0x40 mk 85, `tf` + outer `start_sound` + `fade_in` 523 at
+// exact 2518 B, fr 0x3c, +0x11c, matching 224 of the first 225 insns and putting `state` in EBX). Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
