@@ -543,6 +543,10 @@ void function_22fba9(c_class_1473c9 *screen)
 // 54/68/99 and a wide required count for models or texts 57/75. Reading the pane-selection
 // delegate's owner for model animation scored 171. Using it for creation and animation of
 // models, texts, both or all children scored 33/43/146/182. The model adds an owner load.
+// M3 lane 5 r287 (fast screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH each run; control 23), pairs of forms that gave
+// the same code alone: a const pane pointer with a const flag 23; the model and the text declared in their if conditions
+// (text animation nested) 23; the counter zeroed above the pane lookup with the text loop's `if (!text) continue;` 25;
+// every definition as pointer plus index 23; the flag and the zeroed counter both above the pane lookup 31. No lower score.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {
