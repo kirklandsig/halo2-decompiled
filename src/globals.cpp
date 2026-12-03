@@ -65,7 +65,8 @@ s_object_type_definition *g_468630[16] =
 vector3f *g_4687a8 = (vector3f *)&g_440b2c.forward;
 vector3f *g_4687ac = (vector3f *)&g_440b2c.left;
 vector3f *g_4687b0 = (vector3f *)&g_440b2c.up;
-c_data_allocator *g_46875c;
+extern const void *g_479864;
+c_data_allocator *g_46875c = (c_data_allocator *)&g_479864;
 real g_5476c4;
 s_record_pool *g_4cf78c;
 s_record_pool *g_4e8c24;
