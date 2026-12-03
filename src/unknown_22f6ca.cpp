@@ -494,6 +494,22 @@ void function_22fba9(c_class_1473c9 *screen)
 // Using the appended model for animation and its ordinal scored 42, for animation alone 83,
 // using the appended bitmap and model for both 192. Before-first final lists with the
 // appended model for animation scored 83. The appended-child lookup adds a sibling walk.
+// M3 lane 6 r276 (h2m fast with 0x22facd/0x22fa5b/0x22f9bf/0x22f6ca/0x230427, all MATCH; control 23): the screen parameter
+// as a `c_class_1473c9 &` at the definition, the declaration and both calls 23; the pane bound to an `s_screen_pane &`
+// after its null test and read by every loop 23; the text loop in a `{}` block of its own with its widget declared at the
+// block's top 23; file-local `__forceinline` model and text element accessors taking (pane, index) 23 (all four the same
+// code); the reference parameter with `long i = 0;` above the pane lookup 25 (the 25 code). Allocator ledger: the screen
+// is one function-wide value (priority 2 in the first pass); its model-loop piece is referenced in the call block
+// (cost 1) and the start block (cost 3), lives unreferenced through the flag, store and latch blocks and is never
+// given a register. Body unchanged.
+// The text and model offset resets are still reversed, and model animation still copies the screen.
+// Using NONE for the ordinal of an empty or exhausted list scored 159 for models, 69 for texts, 77
+// for both, 107 for grid children, 121 for grids and children, 142 for block-24 widgets, 162 for
+// bitmaps, 212 for all lists before text and 235 for every list. Recovering the attached model
+// through its predecessor or the first-child link scored 87 for animation, 182 for ordinal
+// publication, 84 for both. Text animation scored 71, both final animations 113, text animation and
+// both model operations 110, all indexed publications 258 and all animations 297. The model animation
+// and combined model forms recovered the MOV reset and ESI push but added a sibling-link selection.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

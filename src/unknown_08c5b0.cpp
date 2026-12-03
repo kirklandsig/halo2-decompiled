@@ -550,6 +550,24 @@ static inline long bungienet_user_voice_setting(short kind)
 // selector called in the kind arm 4 (a repeated test), the nested availability if/else in the arm, plain, 32 (95 B); the
 // arms inverted (`kind != 1` first), plain, 32; a `switch (kind)` with `case 1` and a default, the index read in each,
 // 10 (95 B: retail's ECX request and EAX kind, but `movsx; dec` for the compare). All restored.
+// An advancing byte cursor copied the ordinary result word and controller at their native
+// widths for 4, retaining the EAX request and CX result. An aligned integer containing the
+// operation, result and controller scored 39, or 45 with the result tested by mask. With a
+// native/copied result word, carrying the header kind on success scored 32/11, the flags
+// on success and an active kind 29/32, the flags on success alone 30/33, and the kind on
+// success with the received flag 32/14. The first two gates with the aligned integer gave
+// 39/44, with the advancing cursor 11/32. With the selector or the active-kind gate, the
+// six-byte integer scored 87/87, word extraction from the aligned integer 47/47, and a
+// three-word reply 54/54. The aligned integer puts the request in ECX but loads a dword.
+// Assembling the six-byte reply from a native/copied result and a controller scored 61/65.
+// Constructing a value pair directly or by its factory 54/66. Exchanging the installed and
+// selected settings scored 26/25 with native/copied results, 65/58 with the scalar/pair reply.
+// Assembling the fields at their aligned positions scored 47/51, in low/high halves 40/44.
+// An aligned union with typed reads scored 47, with numeric halves 31. Separate dwords
+// scored 32, a whole integer with dword accessors 31, and a separate operation/result copy
+// 47. Mixing a native result or native controller with the other integer half scored 47/31.
+// A native operation/result union or word pair scored 40 with member reads and 31 via the
+// high word. The 31 uses ECX and EAX but shifts the whole dword before comparing AX.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

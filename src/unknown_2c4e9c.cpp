@@ -3579,6 +3579,17 @@ c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 // comparing the one-based distance or full complement 26/45. The native guard with an inverted
 // key reproduces the EAX test and EBX copy but retains a NOT before the branch.
 // NOT kept: the 24 form grew to 85 bytes and computed the carried key with LEA.
+// M3 lane 6 r276 (h2m fast with 0x2c9a58 and 0x2c9ac4, matched in each; control 30): the id declared `long const` with
+// direct initialisation 30; the walk as `for (; next(&iterator); )` 30 (both the same direct EBX load). Diagnostics, not
+// kept: 32, 150 or 300 initialised dead locals at the top 30 each (the head is not a symbol-count state); the held
+// equal-valued two-definition form re-measured, still a byte MATCH with both companions matched (held as before).
+// The saved-map load still goes straight to EBX. Caching the last rejected list key, resolved key,
+// item or definition scored 49/48/58/57 with immediate selection, 49/52/63/62 with selection after
+// the scan. Skipping a whole equal-key run by its list or resolved key scored 83/84, publishing after
+// the run 101/99. The latter two load and test the preference in EAX but take the receiver on the
+// stack. Gating the saved key on pool occupancy or slot extent scored 43/43, checking the preference
+// first 41/41. First-advance and subsequent-advance admission of the requested ID scored 38 with
+// immediate selection, 45 with a saved handle.
 // @retail 0x2c9a73
 void c_custom_game_maps_list::select_last_map()
 {

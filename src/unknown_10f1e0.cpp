@@ -2027,6 +2027,24 @@ long function_cbd50(long unit_index, short weapon_index);
 // `depleted` typed byte 164 (the three the same code); the state name read just ahead of the 0xc70b0 test 341 (1301 B);
 // the overlay read just ahead of its switch 172 (1287 B). Diagnostic, restored: the 0xc70b0 argument as the plain
 // parameter (no address read) 322. Still BLOCKED-BY 0xcbd50. Body unchanged.
+// M3 lane 1 r197 (fast screen with 0x1103a0/0xcbd50/0x10ff40/0x111650; control 164, aligned 132, masked 49). Cause found:
+// the matched 0xc9d00 has retail's exact two-query shape - its first weapon query reads the unit through a local copy of
+// the object pool (`s_record_pool *objects = g_4e0300;`) and its second through the global (UNIT_GET + 0xcbd50), and
+// retail keeps the pool pointer and reloads its data for the second; loads through a pool copy are not merged with loads
+// through the global. Here: a pool copy at entry for the unit and both weapon-object reads, the first query through its
+// own block-local pool copy (0xc9d00's and 0xd1540's written-out current-weapon query), the second as main's 0xcbd50 call,
+// set/clear depletion: 172 (1306 B, aligned 64; the whole query block is retail's), with a bool result 45 (1286 B,
+// aligned 43, masked 10), with the state name read before the overlay 40 (aligned 34, masked 2), held as a patch (the
+// first query is a helper's body written out plus a second pool copy, match-only). Same 40: the first query as a
+// file-local inline or `__forceinline` helper with its own pool copy, in 0xc9d00's spelling, the parameter pointer or the
+// block pool copy declared at entry, a named masked index, no control local, a byte-offset entry lookup, the controlling
+// field tested in place, the entry index read through the parameter pointer. Worse: the headers (data) local for the
+// unit 316, with the bool result 341, plus the name first 339; the entry unit through the macro 333, no unit local 333,
+// the weapon objects through the macro 348
+// (1258 B), the first query over the entry pool copy 326 (it merges with the entry). Left on the 40: one rotation -
+// retail keeps the pool in EAX from entry through the second query (unit and index in ECX, index*12 in EDX); the
+// allocator ranks the pool 42 against the unit's 192 and gives it EDX. A forced-ranking search (380 single decisions)
+// finds nothing under 22; the five entry picks as forced decisions leave 11 (both query results then in ECX).
 // @retail 0x110ab0
 bool __stdcall function_110ab0(long unit_index)
 {
@@ -2524,6 +2542,16 @@ bool __stdcall function_110ab0(long unit_index)
 // ahead of `if (!function_0c7070(unit_index))` with no else arm 519 (1737 B, aligned 259; 0x10ff40 12 -> 208). The 445s
 // are the same code. Retail returns the depletion and overlay bytes as `mov al, dl` with no `setne` (bool-typed in
 // retail); ours tests the byte flags. Still BLOCKED-BY 0xcbd50. Body unchanged.
+// M3 lane 1 r197 (fast screen with 0x110ab0/0xcbd50/0x10ff40/0x111650; control 445, masked aligned 213). Retail's head
+// is 0x110ab0's: the pool kept in ECX for the second query's data reload, the first query copying the data (ESI) and
+// re-reading the unit, the second through the global (0x110ab0's note has the cause: 0xc9d00's pool-copy query). That
+// structure here (an entry pool copy for the unit and both weapon objects, the first query through its own block pool
+// copy, the second as main's 0xcbd50 call): 494 (1817 B; LTCG then passes the unit index in ECX straight through to
+// 0xc7070, and 0x10ff40 rises 12 -> 154), the same with the first query as a file-local `__forceinline` helper 494, with
+// the interruptibility as `if (... & 0x10) interruptible = true;` 503 (1829 B), plus `bool result = true;` 503 (same
+// code). Keeping the argument on the stack: the 0xc7070 argument read through a parameter pointer 486 (1821 B, masked
+// aligned 197: the entry and both queries become retail's apart from the pool and parameter registers and the frame),
+// as a volatile read 473 (1813 B; diagnostic, reverted). 0x10ff40 back to 12 on both. Body unchanged.
 // @retail 0x1103a0
 bool __stdcall function_1103a0(long unit_index, long requested, bool allow)
 {
@@ -3633,6 +3661,11 @@ __declspec(noinline) bool unit_submit_entry_request(short fallback_index, short 
 // through a `long const *` to it at the top (0x1147e0's form) 16 (same code); a `bool` for `extra != NULL` taken at the
 // top 94 (261 B: the bool takes BL, so the index gets ESI and the priority EBP as in retail, but NONE becomes an
 // immediate), the same bool taken in the request block 16; the delay stored after the extra block 92 (223 B).
+// M3 lane 16 r223 (fast screen with 0x114520, 0x20ba00 and 0x1147e0, all matched; control 16; colouring unchanged: the
+// index 48 takes EBX, the request priority 33 ESI, NONE 14 EBP): one exit through a result flag with the fallback
+// failure as a `goto` 52 (249 B); the lookup un-nested with nested ifs (no `&&`) 16; the index alone as a `long` local
+// narrowed at the query 16 (movsx loads, 32-bit compares, roles unchanged); the request priority alone as a `long`
+// local 16 (same code); the fallback lookup in its own short local copied to the index after its test 17.
 // @retail 0x114b60
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra)
 {

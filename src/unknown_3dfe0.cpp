@@ -472,6 +472,9 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // 79, or using the signed half-cycle window 259/239. On clock rollback, rebasing the sample
 // origin gave 244/247 with an elapsed or due-tick test; advancing the sample clock gave
 // 232/239. The early update can give the child EBX but exchanges the two clock registers.
+// M3 lane 16 r222 (fast screen with 0xd1850 and 0x3d2c0, both MATCH; control 21). The blend tail's two pointer locals written
+// out as `&cache->current` / `&cache->target` at each use 176, with `bool update = false;` after the zero return or ahead
+// of the reinitialise flag (`!initialized || !valid`) 244 each (809 B); only the target written out 165, with update after the zero return 215. Body unchanged.
 // @retail 0x3dfe0
 void function_3dfe0(long cache_index, long object_index, real priority)
 {

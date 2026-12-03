@@ -1197,6 +1197,23 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 // at the top of the visible block) with the named else-arm index re-measured 70; the stamp table's index named as a
 // `short` for the stamp test and the stamp store 24, with the late store 109; the visible test as an early `continue`
 // (`!visible && sign clear`) with the NONE after it 70, without the named index 70. Body unchanged.
+// With the signed duplicate coverage row and late/early initialization, searching the entire
+// key range with std::find scored 175/175, stopping at the fallback row 203/203. Shortening
+// the loop bound on a hit gave 90/99, choosing between a hit and the last visit after the
+// scan 85/94, and walking a signed row to the fallback 126/135. Appending in the two coverage
+// arms scored 334 by flags and 330 by containment. Latching a hit or clearing a search flag
+// on equality gave 79/88 or 81/90. Taking the row from the visit count gave 123/80 with a
+// comparison result or 78/87 with a latched hit. Using the visit count only on a miss gave
+// 138/147. The late latched-count scan puts the center in EDI and stores NONE at admission,
+// but branches to set the hit and reloads the list count inside the search.
+// With coverage initialized on admission, caching the signed count and taking the row from
+// the visit count scored 119 for a latched hit and 66 for direct equality. Accumulating the hit
+// with a saved row or visit count gave 70/123. Retaining the selected key by index or pointer
+// gave 115/134, walking to the end key 171, deriving the row from the next key 91. A promoted
+// bound with a visit count or saved row gave 162/110. Recovering the last row on exhaustion
+// gave 204/84. Advancing a signed row scored 124, saving a full row 110, one-based visits
+// 171/131. The 66 keeps the center in EDI and uses SETE, but decrements the visit count
+// after the loop instead of retaining the signed row during the comparison.
 // @retail 0x134390
 void __stdcall function_134390(s_bit_vector_pool *data)
 {

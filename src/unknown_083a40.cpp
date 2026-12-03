@@ -1247,6 +1247,16 @@ void simulation_player_collection_swap(s_type_c67652 *collection, long player_in
 // with the normalized resident or alternate 272/272. Following the displaced resident's index
 // through the swap scored 280, with a normalized source 310. Carrying its occupied bit across
 // the swap scored 197, also 197 with the normalized resident. The occupied-key sum still differs.
+// M3 lane 6 r276 (h2m fast with 0x84e90/0x84c90/0x83c90, all MATCH each run; control 28): the second pass's source as a
+// `const s_simulation_session_player &` 28; its own player record as an `s_simulation_owner_player &` 28 (both the same
+// code); the swap callee as (collection, player, update, other) at its definition, declaration and call re-measured 32,
+// with the source reference 32, with the player reference 32. Body unchanged.
+// The swap still loads the output base before pushing the alternate slot, and the occupied key adds
+// the two cursor terms first. Emitting the optional swap and removal as a two-kind prelude scored
+// 214. After an explicit swap, visiting removal and arrival with separate bodies, one apply, or a
+// shared key copy scored 328/381/269. Visiting all three kinds with those finishes scored
+// 346/328/290. Following only required kinds and choosing the successor after the swap scored
+// 368/356/338.
 // @retail 0x83610
 void __stdcall function_83610(s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates)
 {

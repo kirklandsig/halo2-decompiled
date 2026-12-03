@@ -955,6 +955,10 @@ struct s_227af0
 // inside the fallback 6, none x after `normal` 262, block top x none 18, block top x block top 265, block top x inside
 // the fallback 28, block top x after `normal` 264, after `normal` x none 16, after `normal` x block top 265, after
 // `normal` x inside the fallback 26, after `normal` x after `normal` 264. Body unchanged.
+// M3 lane 16 r223 (fast screen with 0x227810 MATCH each run; control 4): the two copies at the top written member by
+// member 403 (1708 B, the copies become float loads and stores); the shape arm's four matrix copies member by member
+// 113 (1756 B); both 447 (1752 B); `normal` bound as a `vector3f const *const &` to `up` 245 (`up` then gets a stack
+// home); the cross and bounds arms nested under one `else` 4 (same code). Body unchanged.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,
@@ -2692,6 +2696,15 @@ s_impact_component_iterator g_5021bc;
 // ternary and the impact pointer ahead of the store 42 (675 B). Left on that 42: the outer walk's pool in ESI where
 // retail has EDX, the second component's index in ECX where retail has EDX, and the extra global load itself (retail
 // hands the first find the component's register). Body unchanged.
+// M3 lane 1 r197 (fast screen with 0x226a60 and 0x226f80 MATCH each run; control 162, aligned 57, 12 with registers
+// masked). Ledger on main re-read: the component 210 (72 in the data-set block at nine candidates), the second
+// component 180 (160 in its lookup block at five, less 36 across the data-set block); the impact index now ranks 424.
+// Forms: the constraint loop reading the component
+// through a `s_havok_component *const &` bound inside the active test 162 (folded back, same code), with the count
+// ternary and the impact pointer 164; the impact index declared ahead of the second component 162; the constraint
+// loop as a plain file-local function taking the component 613 (253 B: LTCG keeps it out of line); the impact data
+// declared at the top of the constraint loop body 200 (682 B), with the count ternary and the impact pointer 182
+// (681 B). Body unchanged.
 // @retail 0x226ce0
 void function_226ce0(void)
 {

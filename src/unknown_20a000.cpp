@@ -80,17 +80,17 @@ script_value __stdcall function_20a110(script_value v)
 	return v;
 }
 
-// These pointers are initialised statically as a stand-in for the runtime
-// init near 0x1fa1b0, which stores these addresses into the script function
-// tables; remove them when that init is decompiled.
+// Slots of the type cast table g_4f5770 (hs_evaluation.cpp); they start at
+// zero, as in retail, and function_20a1a0 (unknown_20a130.cpp) stores these
+// casts into them at run time.
 typedef script_value (__stdcall *script_cast_proc)(script_value);
-script_cast_proc g_4f5c60 = function_20a000;
-script_cast_proc g_4f5c64 = function_20a020;
-script_cast_proc g_4f5c6c = function_20a040;
-script_cast_proc g_4f5d5c = function_20a070;
-script_cast_proc g_4f5d60 = function_20a090;
-script_cast_proc g_4f5df0 = function_20a0b0;
-script_cast_proc g_4f5e50 = function_20a0d0;
-script_cast_proc g_4f5e58 = function_20a110;
-script_cast_proc g_4f5f48 = (script_cast_proc)function_20a0f0;
-script_cast_proc g_4f5f4c = (script_cast_proc)function_20a100;
+script_cast_proc g_4f5c60;
+script_cast_proc g_4f5c64;
+script_cast_proc g_4f5c6c;
+script_cast_proc g_4f5d5c;
+script_cast_proc g_4f5d60;
+script_cast_proc g_4f5df0;
+script_cast_proc g_4f5e50;
+script_cast_proc g_4f5e58;
+script_cast_proc g_4f5f48;
+script_cast_proc g_4f5f4c;

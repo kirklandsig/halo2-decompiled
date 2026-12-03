@@ -750,6 +750,14 @@ long g_55e6c0;
 // row's byte displacement.
 // Byte/short attached counts scored 158/130, or 166/142 with late signed packing. The dimension setter for the
 // first attached surface scored 171 before parent format setup and 195 after registration.
+// M3 lane 13 r188 (fast screen with 0x1dc40/0x1db10/0x1d6f0, all MATCH; control 29). Allocator reading on main's body and
+// on the round-51 signed pitch/packed lead with the header pointer: the merged clamp value ranks 36 (a definition in each
+// of the three clamp arms and its store in the packing block, which references 12 values) and the height's top piece 24
+// (its store, the packing's use, and 8 off for the four clamp blocks it is live across), so the clamp takes EAX first;
+// the height needs one more reference in the packing block (+20) to outrank it. Forms: the round-51 lead re-measured 29
+// (484 bytes); with `long *header` for the header word and the register call 30 (484); that with the select stored
+// ahead of the header word 46 (483); with the three zero stores ahead of the clamp 36; with the linear flag stored
+// ahead of the packing 46. Body unchanged.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {

@@ -1158,6 +1158,21 @@ bool balance_teams_by_count(long player_count, long const *party_indices, long t
 // forced-ranking search over 60 decisions again finds only the count's pick (3). Forms: open_slots typed `dword` 34; the
 // clamp assigned back on the excess local (`excess = excess < 0 ? 0 : excess;`, then the compare) 34; the party list read
 // through a `long const *source` alias 34; the first two together 34; the last two together 34 (same code each).
+// M3 lane 16 r223 (fast screen with 0x91e30 MATCH; control 34). LEAD: retail's 0x7e210 sets up eax (player count),
+// ecx (party list), edx (extra count), so last-to-first the declared order is (extra_count, party_indices,
+// player_count). Measured on this body (the definition's names exchanged): 35 unforced, 2 with the count's pick into
+// EAX as the one forced decision (the total's `lea` then right). That order plus the clamp in one expression without
+// the excess local (`(imbalance - open_slots < 0 ? 0 : imbalance - open_slots) <= maximum_imbalance`) is 46 unforced
+// (192 B) and a byte match with that one forced decision; a forced-ranking search on it (146 decisions) has exactly
+// two byte matches: the count's pick, or `next_party` kept out of the first colouring pass (its fill store gives the
+// count's EAX its conflict; a diagnostic fill from a stack parameter gives the count EAX and scores 1). Clamp
+// spellings with the order and the forced pick: `0 > excess ? 0 : excess`, `!(excess < 0) ? excess : 0`, `excess >= 0
+// ? excess : 0`, assigned back on excess, a named clamped value 2 each; `maximum_imbalance >= ...` 3. On the order plus
+// one-expression clamp, unforced: next_party declared first 46 or last 46; the party array first 46; the imbalance at
+// the top 65; the total as `extra_count + player_count` 46; an early `return false` on the call 64 (203 B); the copy
+// before the maximum test 81; the entry plus one named once 46; the fill on its own index 46; the fill counted by the
+// extra count 61; open_slots after the fill 85; `party_indices[i] + 1 >= next_party` 47; the maximum as a ternary 46;
+// open_slots from both counts 71; the fill read through a `long const *` to next_party 46. Body unchanged.
 // @retail 0x91f00
 bool balance_teams_can_add(long player_count, long const *party_indices, long extra_count, long team_count,
 	long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum, bool use_parties,
