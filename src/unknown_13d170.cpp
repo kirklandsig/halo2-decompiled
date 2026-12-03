@@ -1252,6 +1252,13 @@ struct s_physical_block_iterator
 // candidate's address is never taken, 295 (1284 B; on main 245): the walk then loads best.offset first into EDI and
 // builds the handle in ECX as retail, but the second test still re-reads best.offset, so the candidate's escape sets
 // the walk's load order and the missing reuse across the two tests is a separate cause. Body unchanged.
+// M3 lane 13 r191 (fast with 0x13d320, 0x13d830, 0x13d8b0 and 0x13d950, MATCH each run; control 201): lane 1 r124's 40
+// lead rebuilt 40 (1213 B, first difference +0x356). Retail loads best.offset once into EDI, adds the page count into a
+// copy of it (`mov ebx, pages; add ebx, edi`) and gives the second test a register copy (`mov edx, edi`), the shape a
+// load merged across the two tests leaves; ours loads it into the sum and reads it again from the frame. On the lead,
+// each 40 and the same code: a `start` local for the first test with the second reading best.offset; the reverse;
+// `pages + best.offset` in the first test, and that through `start`; a by-value overlap helper (block, offset, pages).
+// The second test written first 108. Body unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {
