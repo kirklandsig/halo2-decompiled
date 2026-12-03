@@ -4871,6 +4871,16 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // acknowledgement block still follows the reason-5 exit); bit and owner 309 (1236 B); on the bit form reason 9 as the
 // received block's `else` 292 (same code), with `owner` 309, the host index read at both uses 292 (same code). Main
 // with that reason-2 arm re-measured 370 (1245 B). Body unchanged.
+// M3 lane 16 r231 (fast screen with 0x5e3f0, MATCH each run; control 295). Lane 1 r196's 32 lead rebuilt from its
+// source, 32 (1264 B, first difference +0x94; left as before: our true exits jump to the accept copy laid out last,
+// retail's enter the state-8 copy). On the 32 form: the accept and done labels written inside the state-8 arm, the
+// tail `goto done;`, 330 (the accept/return pair is still laid out last, and the state-8 test becomes a `je` to it plus
+// a `jmp` to the acknowledgement); that with `sender == NONE` tested first 330 (same code); either with the
+// post-disconnect false edge as `goto done;` 324 (the read and test stay, the edge jumps to the last copy); the state-8
+// arm jumping straight into the acknowledgement block 324; the acknowledgement ending `result = true; goto done;` in
+// place of `goto accept;` 48 (one more reference to the result: the byte homes rotate, result +9). Reading: whatever
+// its source position, this build lays the accept/return pair out last and copies it into the state-8 arm, where
+// retail's conditional jumps reach the copy at the state-8 arm. Body unchanged.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)

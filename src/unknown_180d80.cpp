@@ -533,6 +533,13 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // short index 51, the bound read into a short const local first 42, the loop run downward from the bound 345. A
 // forced-ranking search shows the centre sums already in retail's order on the 40 lead; left there: the entry guard's
 // early fifth-argument load, the count loop's new-register length cursor, one call's setup register. Body unchanged.
+// M3 lane 16 r231 (fast screen with 0x180b60 and 0x17cfa0, both MATCH; control 91). Retail's count loop runs a down-counter
+// over the strip count zero-extended (`movzx ebx, bx`, kept in BX from the entry guard across the centre call) with the
+// length cursor in a new register; the count loop's index as `word` re-measured 529 (first +0x3c): the entry is then
+// retail's, but the loop is no longer turned into a down-counter (`movsx eax, [edx + eax*2 + 0x5002]`, `inc`, `cmp`), so
+// it is not retail's shape either. Forms: one result, NONE by default, with a single return (the allocation released
+// when it stays NONE) 640 (2690 B, first +0x1); that with the `word` index 642; the strip count named once at entry
+// as a short for the guard, the count loop and the strip loop 649 (2703 B), as a long 445 (2669 B). Body unchanged.
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {
