@@ -1214,6 +1214,15 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // all three clamps 767 (2827 B, 0x1eb6f0 22); a target pointer for both activation arms and the refresh 567 (same
 // code); that with s->limit read at each use 680; with both direction refreshes through vector3d_from_points3d 597
 // (2875 B, aligned 582, masked 247); that with s->limit read at each use 661 (aligned 565, masked 237). Body unchanged.
+// M3 lane 5 r280 (reduced-image screen with all of this file's functions and 0x30bf0, all MATCH unless noted; control 567,
+// aligned 681, register-masked 289). Allocator reading: q has one candidate, from the output copy on (priority 38, EDX); d's
+// over the update block scores 16 (+54 from its references, 30 of them from the alignment dot's block, where five
+// candidates are referenced; -38 from 21 blocks it spans unreferenced) and takes the one free register left, EBX. So
+// retail's EBX for q from entry needs d's candidate at or below zero (it never gets a register in retail). Forms: the
+// tick length read through a file-local inline accessor at every use 726 (2860 B: the clock is no longer held in a
+// register); the ticks-per-second conversion through one 567 (same code); both 726; the read-only pointer parameters
+// (a, b, d, q, pos) declared const 567 (same code). Diagnostic: the caller passing `state` without its address-taken
+// reference 567 here (0x1eb6f0 4), so the callee does not follow the caller's escape of the state. Body unchanged.
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,
