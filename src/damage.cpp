@@ -4292,6 +4292,10 @@ enum
 // 311; (word)data->unknown7e != 0xffff 310 (mk=20); nested event/info ifs 309/309; DAMAGE_OBJECT in kill block 370
 // (1914 B); definition_tag pointer local 309; object_count before objects[] 309; on r140's 283 lead: object_definition
 // first 294 (1882 B, mk=15), (word)unknown7e + guard 284 (1883 B, al=166, mk=10, 533/533 insns).
+// Carrying the previous ancestor index or slot at pass end scored 466/541, and at entry 520/497.
+// Selecting the optional parent index or slot at the multiplier scored 344/348, or 512 for the
+// index at pass entry. Storing both child exclusions scored 503. Appending the target before its
+// ancestors scored 573, or 577 with a carried parent. The first child-flag store still differs.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)
