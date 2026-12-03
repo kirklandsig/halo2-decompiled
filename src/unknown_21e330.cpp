@@ -21,15 +21,10 @@ typedef char check_sound_driver_reverbs[offsetof(s_sound_driver_globals, reverbs
 /* the codecs of the streams: the WMA codec (src/unknown_21ebc0.cpp views it as data)
    and the PCM codec (vtable 0x45715c; c_pcm_codec of src/unknown_2ae170.cpp, viewed
    here as data until that class has a header) */
-struct s_47f0d0;
-extern s_47f0d0 g_47f0d0;
-
-struct s_47f0f0
-{
-	void *vtable;
-};
-
-s_47f0f0 g_47f0f0;
+class c_wma_codec;
+class c_pcm_codec;
+extern c_wma_codec g_47f0d0;
+extern c_pcm_codec g_47f0f0;
 
 /* which channels are in which state, and which voices are free (0x60 bytes) */
 struct s_sound_driver_channel_usage

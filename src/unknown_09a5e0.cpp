@@ -26,6 +26,15 @@ c_unit_melee_damage_event_definition g_4797fc;
 
 c_vehicle_trick_event_definition g_479804;
 
+c_damage_aftermath_event_definition g_4797d0;
+c_unit_type g_4797e0;
+c_unit_enter_vehicle_event_definition g_4797e4;
+c_unit_board_vehicle_event_definition g_4797ec;
+c_unit_grenade_initiate_event_definition g_4797f0;
+c_unit_grenade_release_event_definition g_4797f4;
+c_unit_melee_initiate_event_definition g_4797f8;
+c_unit_pickup_event_definition g_479808;
+
 #define OBJECT_HEADER(index) (&((s_object_header *)g_4e0300->data)[(index) & 0xFFFF])
 #define OBJECT(index) (OBJECT_HEADER(index)->object)
 #define UNIT_OBJECT(index) ((s_unit_object_view *)OBJECT(index))
@@ -622,7 +631,7 @@ const char *c_vehicle_trick_event_definition::v1()
 }
 
 // @retail 0x9b950
-void c_vehicle_trick_event_definition::v6(void *a, long b, long *size)
+void c_event_definition::v6(void *a, long b, long *size)
 {
 	*size = 0;
 }
@@ -1275,13 +1284,13 @@ void c_unit_board_vehicle_event_definition::v8(long a, long b, long c, long size
 }
 
 // @retail 0x9ef50
-void c_unit_board_vehicle_event_definition::v9(long a, void const *data, s_bitstream *stream)
+void c_unit_vehicle_event_definition::v9(long a, void const *data, s_bitstream *stream)
 {
 	stream_write_checked(stream, ((s_long_event_data const *)data)->value, 5);
 }
 
 // @retail 0x9ec30
-bool c_unit_board_vehicle_event_definition::v10(long a, void *data, s_bitstream *stream)
+bool c_unit_vehicle_event_definition::v10(long a, void *data, s_bitstream *stream)
 {
 	((s_long_event_data *)data)->value = function_1959c0(stream, 5);
 	return true;

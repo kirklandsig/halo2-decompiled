@@ -22,7 +22,7 @@ dword g_4b846c;
 dword g_4b8448;
 dword g_4b8308;
 dword g_5093b4;
-byte g_47fe84;
+byte g_47fe84 = 1;
 dword g_4b8348;
 long g_4c1a14;
 byte g_509416;

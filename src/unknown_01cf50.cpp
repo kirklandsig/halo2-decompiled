@@ -4398,6 +4398,10 @@ void function_1eb00()
 // loads where retail loads dwords), as `short` const references 92 (dword loads, the top folded again), as `word` const
 // references 136; a forced-ranking search of 203 single register decisions on the direct bind gives 91 at best (first
 // difference then the height span), and 80 scheduler and cost decisions on the wrapper form leave the fold as it is.
+// AO r8 (fast; control 121, direct SDK bind 136): constants declared ahead of x 121; extra declared first 121 (same
+// code); both ratios at the top of the body 170; constants as five rows of four 121; the extra clear right after x 121;
+// on the direct bind: the flag global declared bool 136, the alpha-blend value as `true` 136, the flag stored after the
+// reset call 135 (all still hoist the constant 1 into EBX).
 // @retail 0x36580
 void function_36580()
 {
@@ -5464,6 +5468,13 @@ void function_48010(real const *color);
 // head 0x222d0 calls give 4 then 5 calls, so it is neither a frequency limit nor a plain size budget. The two flag
 // outputs as constant ternaries (`(flags & 0x10) ? 0x100d0 : 0xd0`) 244 (same code). Retail re-extends the low byte
 // for the late flag tests (`movzx ecx, bl`); ours keeps the head's zero-extended word in EBP, so mode loses EBP.
+// AO r8 (fast; control 244): the flag outputs as bit extracts (`((flags >> 4) & 1) << 16`) 244 (same code); flags
+// declared short 244; the shader block as a force-inline helper taking `word flags` 244, taking `byte flags` 335 (NOT
+// kept: one-caller helper); `(byte)flags` in the late tests and shifts 335, in the shifts only 335 (casts). Lead: with
+// the late flag uses narrowed to the low byte, the head is retail's (mode in EBP from the prologue, `movzx esi, bx`
+// scratch, EDI for 0x203), so the zero-extended word kept live for the shifts is what takes EBP, but LTCG then passes
+// flags in EAX and copies it into BX (`push ebx; mov bx, ax`, 1356 B); with that, the mode chain as if/else-if 341,
+// `switch (format)` with case 0 and default copies 302 (1392 B).
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
@@ -6256,6 +6267,13 @@ struct s_filter_coordinates
 // loop); the file's `__forceinline` surface helper at four sites into the array 776 (2536 B, Begin and End both called);
 // the else arm as two stores, width first (retail's order; the chained assignment stores the height first) 656 (same
 // score). Retail keeps the eight sizes in separate cells (widths 0x94/0x7c/0x80/0x74, heights 0x70/0x78/0x88/0x90).
+// AO r8 (fast; control 656 at 2664 B): the material read from the definition at each use 684 (frame 0x98 as retail,
+// which reads it again for the 0x16610 call, but the head's registers move); the group read through the tag entry 656
+// (same code); the target as a switch with one call per case and `/ 2`, `/ 4` (unbounded table as retail) 740 (2740 B);
+// the position as a switch (case 0 a point copy, case 1 unscaled, 2 and 3 scaled) 724 (2716 B: that block is then
+// retail's code, integer moves and tail merges included); that plus the material at each use 737; both switches 797,
+// with the mode read from the record at each switch as retail does 810 (2772 B); the position switch with the mode read
+// at each use 708. Every one keeps the primitive end expanded (about 60 bytes where retail calls 0x3fb480).
 // @retail 0x2d140
 void function_2d140(long tag, real const *weights, long columns, long rows, s_filter_vector const *grid)
 {
