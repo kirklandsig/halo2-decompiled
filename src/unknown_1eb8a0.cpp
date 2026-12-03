@@ -2078,6 +2078,16 @@ static __forceinline long function_1ec690_clear_probe(byte const *input, s_state
 // without vector3d_from_points3d; the flag with the dropped locals alone 434, with the helper and `real a, b` 371).
 // Left on it: register choice in the moving-object arm, the field_50 copy, the target block and the contact scan, the
 // entry stores' order and the disabled arm's store order.
+// M3 lane 12 r222 (fast screen with 0x1ed340 and 0x1c5210, MATCH each run; control 323, aligned 164, masked 71). Reading:
+// in the disabled arm retail stores velocity.i right after inherited.i, ahead of the velocity.j load, where this build
+// sinks the i store to the end of the arm; one of the two accesses written through `output` instead of `velocity`
+// makes the store and the load may-alias and gives retail's order row for row, so in retail the i store and the j
+// load go through different base pointers. Forms: the j and k subtractions through `output + 0x10` / `+ 0x14` 469
+// (2128 B: `output` then takes ESI); only j that way 478 (2128 B, the arm itself retail's); all three through `output`
+// 473 (2128 B); j and k through `output` in the subtraction and the closing adds 483 (2124 B); the subtraction through
+// the existing vector3d_from_points3d with (inherited, velocity, velocity) 323 (same code: the inlined pointers resolve
+// to one base). Lead (a mixed spelling, kept only with a match): only the i subtraction through
+// `*(real *)(output + 0xc)` 316 (the address is shared with `velocity`'s register, the arm is retail's). Body unchanged.
 // @retail 0x1ec690
 void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
 {
