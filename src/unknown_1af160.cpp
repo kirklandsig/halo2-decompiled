@@ -579,6 +579,12 @@ void function_265c30(long arg_0, long arg_1, bool arg_2);
 // bounds record or two floats scored 49/25. Separate floats put the node at +0x34
 // but the path output at +0x2c. With separate floats or bounds, the shared tick conversion
 // scored 35/45 straight to the result, 138/157 through the existing integer output.
+// M3 lane 8 r271 (fast screen with 0x1e1f20, MATCH; control 12, the same two swapped home pairs). Block orders aimed at
+// the packer meeting the bool output before the offset temporary: the not-equal arm first with `else if (!unknown227)`
+// and the clear in the last else 187 (978 B); the equal test inverted with the equal arm nested in the else 187 (978 B);
+// the equal sub-arms each releasing the scratch buffer and returning true/false, the not-equal arm unnested 262 (958 B);
+// the release at the end of each of the three arms with one return 52 (974 B), that with the not-equal arm first 193.
+// Body unchanged.
 // @retail 0x1af160
 bool function_1af160(long arg_0, s_1af160 *arg_1)
 {
