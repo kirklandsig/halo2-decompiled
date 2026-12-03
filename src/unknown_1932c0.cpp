@@ -46,8 +46,8 @@ struct s_game_variant_globals
 	word state;
 };
 
-/* retail's unknown0 points at the unnamed definition at 0x46dd64 (left zero) */
-s_game_variant_globals g_47d8f4 = { 0, 0, 4, 0 };
+extern struct s_46dd64 g_46dd64;
+s_game_variant_globals g_47d8f4 = { (dword)&g_46dd64, 0, 4, 0 };
 s_surface_description g_551ae8[16];
 // @retail 0x001932c0
 long function_1932c0(s_surface_description* p)
@@ -939,5 +939,20 @@ bool __stdcall game_variants_retry(s_pending_message_header *header)
 	return result;
 }
 
-bool (__stdcall *g_46dd74)(s_pending_message_header *) = game_variants_retry;
-bool (__stdcall *g_46dd7c)(s_pending_message_header *) = game_variants_received;
+struct s_46dd64
+{
+	long unknown00;
+	const wchar_t *filename;
+	long version;
+	struct
+	{
+		long unknown00;
+		bool (__stdcall *handler)(s_pending_message_header *header);
+	} handlers[2];
+};
+
+s_46dd64 g_46dd64 =
+{
+	0, L"multiplayer_hopper.dat", 4,
+	{ { 0, game_variants_retry }, { 0, game_variants_received } }
+};

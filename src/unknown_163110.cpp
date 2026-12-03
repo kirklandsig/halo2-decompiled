@@ -748,9 +748,9 @@ bool function_1652e0(s_view *view, real margin, const point3f *points, long poin
 /* the colors of the connection bars: the frame, then good, fair and poor */
 struct s_33a0b_default;
 extern s_33a0b_default *g_4686d4;
-color4f *g_4686d8;
-color4f *g_4686dc;
-color4f *g_4686e8;
+color4f *g_4686d8 = (color4f *)&g_440a10;
+color4f *g_4686dc = (color4f *)&g_440a20;
+color4f *g_4686e8 = (color4f *)&g_440a50;
 
 void function_36880(s_short_rectangle const *rectangle, color4f const *color);
 
