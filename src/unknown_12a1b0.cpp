@@ -576,6 +576,10 @@ void function_11bed0(s_location *location, point3f const *point);
 // retail never does. With 0x11bed0 in place, round 88's walk with its latch start written without the ternary
 // (`(index & 0xffff) + 1`) 138 (265 B, 0x11bed0 expanded). BLOCKED-BY 0x1d48f0 on the /Ob1 route, BLOCKED-BY 0x11bed0's
 // inline calibration otherwise. Body unchanged.
+// Recovering the scan start from the current record after or before the location query scored 98/96 with the
+// typed stride and 87/84 with the pool stride. Salted acquisition with those two strides scored 179/164.
+// An end-of-pool cursor scored 122 with an absolute entry or 214 with a salted entry. Anchoring the traversal
+// at the first occupied record scored 100/146 for absolute/salted acquisition. The query still expands.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -3490,6 +3494,10 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // after the source copy with `(bool)` on the two post-walk alternate compares 626 (2496 B); the walk's next and
 // impulse definitions declared after the impulse bits 687 (2493 B); the walk's previous state read first and used to
 // index the step tables 630 (2506 B). Body unchanged.
+// The typed three-track member scored 506, or 632 with a record cursor supplying the ordinal. Keeping the
+// selected sustained, impulse or both tag references until the end of the walk scored 506, 658 and 658.
+// Decoding the request inside the definition guard gave 655 for each selection. Routing a single decoded
+// handle to one of the two results scored 657. Transferring each impulse out of the sustained result scored 706.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

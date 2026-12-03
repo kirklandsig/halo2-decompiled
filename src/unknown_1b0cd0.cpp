@@ -69,7 +69,7 @@ __forceinline point2f *point_get(long reference)
 	return (point2f *)&point_entry_get(reference)->location;
 }
 
-vector2f *g_468778;
+vector2f *g_468778 = (vector2f *)&g_440b2c.forward;
 
 static inline real distance2d(point2f const *a, point2f const *b)
 {

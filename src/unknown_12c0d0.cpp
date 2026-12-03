@@ -1456,6 +1456,14 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // candidate bound by a const reference 193; the getter's result named and bound by a const reference for the copy and
 // the else-if test 193; the loaded pointer declared uninitialised beside the result 193 (all the same code); the
 // priority as an else-if chain with a final `else` re-measured 214. Body unchanged.
+// Carrying wait in the request word scored 226. Resolving wait from the throttle and shared texture together
+// scored 221, or 222 across separate request paths. Holding the last resident texture through the scan scored
+// 185, or 184 when preferred at return. A common success assignment with the wait clear scored 190, a pending
+// default 218, dropping the wait clear 199, an immediate primary return 204, and a distinct shared fallback 214.
+// With the per-hit wait clear, returning the loaded value conditionally scored 190. A separate last resident
+// scored 183, or 242 seeded with the shared texture. Selecting a primary success at return scored 185 for both
+// return forms. A primary result with a nested fallback scored 217. NOT kept: the 183 form selects after the
+// scan. Retail installs the result and clears wait on the hit and reloads the same result on a miss.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
