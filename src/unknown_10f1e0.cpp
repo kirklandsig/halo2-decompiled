@@ -3673,6 +3673,20 @@ __declspec(noinline) bool unit_submit_entry_request(short fallback_index, short 
 // Diagnostics (reverted at once): the unit index read through its address plus a byte zero store in the request 50
 // (251 B), plus a byte NONE store 41 (250 B), the same counts as without that read, so it does not lift the unit
 // index's charge on EBP. Body unchanged.
+// Separating supplied and mapped submissions with caller-owned or private definition output scored
+// 330/328. Joining them first scored 16/46. Separate admission exits 105, a joined admission bool
+// 118, an admitted entry or NONE 93, a bool with entry and definition outputs 16, separately
+// prepared requests 222, and joined admitted entries 88. Returning the completed event from one
+// or two attachment paths scored 16/16. Event byte lengths taken at entry, after lookup, on
+// admission, or after the header scored 110/122/91/73. Word counts at entry or on admission
+// scored 93/77, a byte-span attachment 73. With a common success result, one attachment, two
+// selected attachments, and separately submitted attachments scored 52 each. Exiting after
+// the supplied event scored 28 with the retail prologue but one unit reload before the branch.
+// Attaching and delivering within each event arm scored 52 with a common result or 48 with
+// constant exits. The response and queue tick conversions each scored 16.
+// Returning the submitted entry from the selected index or request member scored 91/91,
+// the submitted definition from the lookup or request member 82/82. Recording the entry
+// or definition at both event deliveries scored 88/83.
 // @retail 0x114b60
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra)
 {

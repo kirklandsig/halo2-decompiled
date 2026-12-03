@@ -2433,6 +2433,14 @@ void function_27dd10(void)
 // `d + (s - d) * w`, 2; the translation rows so 2; both 2 (0x281b60 2 each); in function_288572 the second-frame target
 // set right after the three frame-state saves, ahead of the sets, 14 (0x281b60 14, 0x285750 12, 0x288570 12); the
 // destination-mask test as `arg_2 ? node_flags_test(...) : true` 2 (0x281b60 39, 0x288570 120). All restored.
+// Selecting packet or decoder members from a table, pairing the two members, selecting the callback
+// before calling it, selecting its member conditionally, returning the callback, and selecting the
+// bitmap member conditionally each scored 2. Specializing the pass by channel or bitmap member
+// scored 2000/1995. The codec's three-vector interpolation on decoded, destination, or both
+// translations scored 2/147/147. Its in-place key interpolation scored 228/239/268, and a loop over
+// three unit-spaced scalar keys 372/370/414. Subtracting the reverse displacement in the scale,
+// scalar, or destination-vector blend scored 54/49/166, using the scalar form on both translations
+// 174. The two callback-value forms kept the checked siblings but still reloaded the count first.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
