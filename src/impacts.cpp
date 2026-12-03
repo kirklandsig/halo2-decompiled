@@ -977,6 +977,19 @@ struct s_227af0
 // second-component flag read from the field at each use 389 (1694 B, the prologue changes); the loop counter declared
 // in its `for` 4, the two dot results declared at their initialisers 4, the centre locals declared at their
 // initialisers 4 (the same code each); re-measured: the constraint point read in place 15. Body unchanged.
+// The staged basis and matrix crosses for both reference axes, the closing tangent, or all three
+// scored 4 in all six forms. Constructing the empty bounds scored 50. Separating the rigid arm,
+// the contact scan arm, or both scored 4/26/26. A per-contact bounds operation scored 247 with
+// either initialization. Scanning from the bounds record scored 263/260. Common publication of
+// the projected footprint scored 10. A complete single-contact footprint scored 6, three separate
+// geometry arms 30. Publishing the stored normal and position together scored 4, or 6/30 with
+// the single-contact or three-arm split. Both reference crosses then agree but reverse their
+// first i product. The closing tangent still reverses normal.i and forward.j.
+// Capturing the normal, the reference, or both as scalar coordinates scored 325/328/331;
+// paired coordinate reads 324, publishing directly after either six-scalar capture 331/324.
+// Staging the subtracted or positive products scored 20/20, all six cyclically or in plane pairs
+// 10/10. The XY quarter-turn and planar dot on either input scored 344/372. All twelve shared
+// cross changes also raised the matched matrix builder's score.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,
