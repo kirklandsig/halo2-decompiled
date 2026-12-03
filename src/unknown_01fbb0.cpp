@@ -11,8 +11,8 @@ s_timed_effect_globals *g_5093e0;
 dword g_4b5690;
 byte g_4b569d;
 long g_4ba04c;
-point3f *g_468718;
-point3f *g_468720;
+point3f *g_468718 = (point3f *)&g_440a00.red;
+point3f *g_468720 = (point3f *)&g_440a20.red;
 
 // @retail 0x1fbb0
 void function_01fbb0(void)
