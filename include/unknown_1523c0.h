@@ -17,32 +17,13 @@
 struct s_engine_settings;
 struct s_player_update;
 struct s_stats;
+struct s_24de80;
 
 class c_game_engine
 {
 public:
-	virtual void v0(long, long, bool, long) {}
-	virtual long v1(long, long, long);
-	virtual void v2(long, long);
-	virtual bool v3(long, long) { return true; }
-	virtual bool v4(long) { return false; }
-	virtual bool v5(long, long);
-	virtual void v6(long);
-	virtual long v7(long, byte *);
-	virtual bool v8(long) { return false; }
-	virtual long v9();
-	virtual void v10();
-	virtual void v11(s_engine_settings *);
-	virtual void v12(byte, dword *, s_engine_settings *);
-	virtual bool v13(byte, s_engine_settings *);
-	virtual void v14(long, s_stats *) {}
-	virtual void v15(long, long *, long) {}
-	virtual bool v16(long, long) { return false; }
-	virtual void v17(long, long, real *);
-	virtual bool v18(long, long, long, long) { return false; }
-	virtual bool v19(short, dword, long, s_player_update *);
-	virtual long v20(long, long, long, long, long);
-	virtual void v21_unused() {}
+	/* retail's slot order: slots 0..28 are v22..v50, slot 29 is empty, slots
+	   30..50 are v0..v20 (the v numbers keep the older reading's names) */
 	virtual long v22();
 	virtual bool v23() { return false; }
 	virtual void v24() {}
@@ -72,6 +53,28 @@ public:
 	virtual long v48() { return NONE; }
 	virtual bool v49(short, short);
 	virtual void v50(long);
+	virtual void slot29(long, long, long) {}
+	virtual void v0(long, long, bool, long) {}
+	virtual long v1(long, long, long);
+	virtual void v2(long, long);
+	virtual bool v3(long, long) { return true; }
+	virtual bool v4(long) { return false; }
+	virtual bool v5(long, long);
+	virtual void v6(long);
+	virtual long v7(long, byte *);
+	virtual bool v8(long) { return false; }
+	virtual long v9();
+	virtual void v10();
+	virtual void v11(s_engine_settings *);
+	virtual void v12(byte, dword *, s_engine_settings *);
+	virtual bool v13(byte, s_engine_settings *);
+	virtual void v14(long, s_stats *) {}
+	virtual void v15(long, long *, long) {}
+	virtual bool v16(long, long) { return false; }
+	virtual void v17(long, long, real *);
+	virtual void v18(short, dword *, long, s_24de80 *);
+	virtual bool v19(short, dword, long, s_player_update *);
+	virtual long v20(long, long, long, long, long);
 };
 
 #endif
