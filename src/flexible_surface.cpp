@@ -1171,6 +1171,10 @@ void function_117c80(vector3f const *input, vector3f *output, real angle)
 // rotation, limit) 154 (880 B, aligned 108); the starting draw 130 (same code); the gust wave 142 (883 B); both table
 // draws through random_unit_vector re-measured 125 (888 B), with the start and turn helpers 125 (same code), with the
 // wave helper 142 (883 B). Body unchanged.
+// M3 lane 16 r229 (fast screen with 0x118140, 0x117c80 and 0x2551f0, all MATCH; control 130, aligned 65): the axis
+// draw alone through random_unit_vector 154 (880 B), the initial draw alone through it 154 (880 B), the fraction as
+// random_next's result times 1/65535 154 (880 B, the same aligned rows each); the gust wave computed ahead of the refresh
+// test 163 (880 B); the initial-direction block ahead of the time product 206 (880 B). Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

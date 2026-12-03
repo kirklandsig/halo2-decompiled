@@ -2774,6 +2774,14 @@ vector3f const g_45326c[1] = { { 0.0f, 0.0f, -1.0f } };
 // base: the add as vector3f_add_scaled(child, centre, 1.0f, centre) 4; the child passed as `&child_position.x` 2; the
 // add written as a local three-member macro 188 (frame moves); x and y summed into locals ahead of the stores with z
 // in place 4. Body unchanged; BLOCKED-BY 0x1ca690 (its held 16-bit parameters).
+// M3 lane 7 r267 (fast screen; control 29; the held 16-bit parameters with the three store orders, the centre scaled
+// through vector3f_scale and the add's inputs as (child, centre) rebuilt 2, 0x1ca690 MATCH, 0xf8eb0 1017 at 4683 B).
+// On that 2 base: the add's three pointers spelled through the union's `n` arrays 2; the child position declared at its
+// first use, after the flag sets and clears, 2; the collision's NONE store written ahead of the whole probe vector (as
+// matched 0xde9d0 writes it) in place of the held form's store between j and k 2 (the same code: that order needs no
+// j/k split). On the main body: the three Boolean locals declared at the function's top 509 (2217 B);
+// declared after the early return, ahead of the definition lookup, 29 (same code; only the damage scale declared after
+// them gives retail's entry store order). Body unchanged; BLOCKED-BY 0x1ca690 (its held 16-bit parameters).
 // @retail 0xfc330
 void __stdcall function_fc330(long projectile_index, bool detach_contrail, real contrail_time)
 {

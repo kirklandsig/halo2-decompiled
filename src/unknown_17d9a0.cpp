@@ -487,6 +487,23 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // EDX, the only free register, while its whole-loop web (cost -8) stays in memory; retail reads the counter's cell at
 // the head, so its late piece must cost nothing or find EDX taken. A forced-ranking search of 24 single decisions on it:
 // best 215 (one pick into EDX) with a longer instruction distance (91 -> 114) and the first difference in the prologue.
+// M3 lane 6 r283 (fast screen with 0x22bbca, 0x120790, 0x17d900, 0x17d9a0, 0x17e490, 0x17ed70, 0x14a300, 0x11cf50 and
+// 0x1689b0, all MATCH each run; control 387). The buffer selection ahead of the vertex pointer 330 (1799 B, positional
+// only: aligned rows 101 -> 138, register-masked 55 -> 69, mesh and face_index swap ESI/EBX in the prologue). Lead 372
+// (1799 B, aligned 66, register-masked 35; match-only, not kept): `inline` on 0x120790, the 0x17d900 call first, the
+// clip line as a valid-flag block written with 0x239b80's `vector2f *normal = &clip.n;` (n.i through clip, n.j and the
+// normalize through the pointer), and the latch as `edge_index = edge->next_edges[reverse]; ++iteration; previous =
+// current; points = polygon_points;`. Steps: inline + call first 295 (1783 B); + valid-flag block 375 (aligned 71); n.j
+// written first 376; a file-local normalize with `inv * v->i` and `v->j * inv` 375 (same code); the normal pointer 375
+// (aligned 68: projection through normalize in retail's order); u ahead of v 375 (same code); the next edge first at
+// the latch 372. On the 372 form: the reverse test through `mesh->edges[edge_index]` ahead of the edge pointer,
+// `face_index == edge->faces[1]`, `if (!iteration)`, the current projection after the clip declarations 372 each (same
+// code); the other 23 orders of the four latch statements 372-377; unused initialised locals ahead of the face test
+// (diagnostic) no change; one float paren pair around the angle bound 370 (two or three 373). Left: the counter carried
+// in EDX into the loop head (retail reuses the latch's EDX for the previous point's y and the first edge, then reads
+// the counter's cell), the head's edge-table base in EAX after the scaled index, `reverse` reloaded for the first
+// projection (retail keeps DL), the counter, mode temp and length frame cells, and the v products' operand sides. Body
+// unchanged.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,

@@ -1191,6 +1191,14 @@ real g_55e618 = 0.166666672f;
 // j, i, k). On the lead: the velocity as a reference 26, the i product with the normal first in each row 26, the
 // normal factor ahead of the dot in each row 26 (same code each); keep declared after the tangent rows 198; the
 // perpendicular started as a copy of the normal and scaled in place 226 (1580 B). Body unchanged.
+// M3 lane 4 r303 (H2M_FAST with 0x2ba3e0, 0x2b8da0 and 0x2b8e10, all MATCH each run; with the file's other functions on
+// the lead, all MATCH but 0x2ba100, which the typed record takes to 51). Lane 13 r180's 26 lead (held as a patch)
+// rebuilt on main's current placement order 26 (1538 B; difflib-aligned 3): only the dot's k product (ours loads v.k
+// through the particle ahead of the velocity pointer, retail copies n.k and multiplies by v.k through the pointer) and
+// its byte. Paren pairs in the i row's dot only (the rows then stop sharing one dot): around the i product 186 (1548 B),
+// the k product 184, the i and k products 188, the i and j products 189, the k and j products 188. The same pair in all
+// three rows (the dot still shared): around the i product 133 (1542 B, aligned 7), the k product 148, the j product
+// 152, the i and k products grouped 138. Body unchanged.
 // @retail 0x2b9060
 void __stdcall function_2b9060(s_particle_properties_2ba const *definition, void *system,
     long first, real scale, long mode)

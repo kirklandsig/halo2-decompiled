@@ -2346,6 +2346,11 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // pointer at the write with the close argument as a functional-cast copy 119 (917 B); an inline accessor reading the
 // handle through the cache-file pointer at the write and the close 5, at the close only 5 (same code: that accessor is
 // not evaluated ahead of the flags zero). Body unchanged.
+// M3 lane 4 r303 (H2M_FAST with 0x213800, MATCH each run; control 33). An empty `do {} while (false);` statement (a
+// compiled-out check) as a block marker: after the write's wait 33, at the top of the close block 33 (same code each).
+// On lane 9 r132's 5 form (rebuilt 5): the marker ahead of the close test 5; with a named write handle at the resized
+// block's top 114 (917 B, as listed without it), the marker ahead of the close test 114, after the write's wait 114. The
+// marker adds an empty block but no candidate or scratch step, so the write's flags zero keeps EAX. Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {
