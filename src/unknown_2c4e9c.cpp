@@ -3612,6 +3612,12 @@ c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 // and 69/76/69 by key for immediate selection, a saved handle or a saved definition.
 // Resolving after the first advance instead scored 75/83/81 and 97/104/97.
 // NOT kept: the list-entry form gained three at 84 bytes and still loaded the ID into EBX.
+// M3 lane 16 r230 (H2M_FAST with 0x2c9a58 and 0x2c9ac4, matched in each; control 30): combinations of earlier partial
+// forms. The iterator's pool stored first, then a `long const` id and `if (map_id == NONE) return;` ahead of the two
+// NONE stores 27 (layout only, the id still straight into EBX); that with the id as a `long const &` bound to the field
+// 27; the NONE-default id with the pool stored first at the top 15 (NONE cached in EAX; match-only); the NONE-default id
+// with the NONE stores chained, the compare written id first and `return` at the hit 16; the if/else two-definition id
+// with the pool and index stored first and the datum index taken from `iterator.index` 37 (87 B). All restored.
 // @retail 0x2c9a73
 void c_custom_game_maps_list::select_last_map()
 {
