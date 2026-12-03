@@ -3662,6 +3662,15 @@ struct s_ammo_conversion_entry
 // as an early `return false` (retail's own second exit) 229 (715 B); `*rounds = 0` ahead of the two flags 55; `source`
 // declared at the loop body's top 155; the debit's first clamp as `transfer < unloaded` 51 (same code); the not-acquired
 // case as an early `return false` 219. Body unchanged.
+// M3 lane GA r60 (24 untried fast trials across 2 batches with 0x150e30, 0xa88a0, 0x1896c0 and 0x101640, all MATCH;
+// control 190 at 731/731 B; rebuilt r157 51 lead at 731 B, +0xa1, al=59, mk=2): on the 51 lead, debit inline helpers
+// (bool return or out-flag), two-if debit clamps, `*rounds = *rounds + transfer`, tail notify helper, `rounds` const-ref
+// read, `while` outer loop, conversion pointer declared in B5, named `other->magazines[i].rounds_unloaded`, and
+// `out_rounds` pointer copy used at all three sites 51 each (same code); `same_def` inline helper 61 (731 B); debit
+// `min` macro / `<` or `<=` / inline `min` helpers 166 (735 B); `src_u`/`src_l` locals in B28 155 (734 B); `short rem`
+// in B28 161 (732 B); `source = NULL` inside conversion match 199 (731 B); ternary `source` 219 (746 B); `unloaded_slot`
+// pointer 221 (747 B); direct `weapon->magazines[i]` 214 (737 B); `magazine` moved into `if (available > 0)` or transfer
+// block 223 (744 B); `magazine_definition` before `magazine` 208 (713 B). Body unchanged.
 // @retail 0xffc60
 bool __stdcall function_ffc60(long weapon_index, long other_index, long player_index, long event_index, short *rounds)
 // M3 lane GA r54 (14 fast trials with 0x150e30, 0xa88a0, 0x1896c0 and 0x101640, all MATCH; control 190 at 731/731 B;
@@ -4477,6 +4486,10 @@ PRIVATE __forceinline long weapon_visible_model_owner(long weapon_index)
 // redundant parentheses ahead of them (diagnostics) leave both sites unchanged, the base-plus-offset spelling 117, the
 // `||` test 1742 (5932 B), the helper's const-reference or named-test forms 207 (5676 B, the header flag then tested in
 // memory). Body unchanged.
+// Held: M3 lane GA r60 matched this function (5684 B) with the state fields typed char, a flags byte in the header,
+// a word view beside the status bits, and the weapon read through a second, byte-offset copy of WEAPON_GET plus a
+// byte-offset trigger clear. With WEAPON_GET in place of the copy it scores 2 (+0x23); with main's trigger clear as
+// well, 760 (5780 B). A second accessor for one function is not accepted, so main's body stays.
 // @retail 0xfdfb0
 bool __stdcall function_fdfb0(long weapon_index)
 {
