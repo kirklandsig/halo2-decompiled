@@ -4236,6 +4236,16 @@ PRIVATE inline point3f *biped_rigid_body_position(s_havok_component *component, 
 // direction first 205 (1894 B; the projection folds), with along first 202; the third scan's scale stored in the
 // centre's `scale` 21 (same code), with the written-out dot 209; on the shared scale, the clamp input named (`real
 // headshot`) 28, and with a named body count for the mass loop as well 28. Still BLOCKED-BY 0xe16b0. Body unchanged.
+// M3 lane 3 r351 (H2M_FAST with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430, all MATCH; control 305 at 1908 B, frame 0x44,
+// aligned 278, 124 with registers masked). Pairs and triples of the held form's parts on this body, none measured
+// together before: the hit through real_point3d_set with the three scans on the size field 356 (1915 B, aligned 248);
+// those with basis_dot_xzy at the three dots 357 (aligned 242); the mass loop through vector3f_scale and
+// vector3f_add with the centre's reciprocal named, plus the hit setter 344 (1908 B, aligned 224, 85 masked); those
+// with the scans on the size field 360 (1899 B, aligned 205, 76 masked); the mass loop and hit setter with the hit
+// body preset to NONE and the query value in an inner block 344 (same code as without it). Each is closer when
+// aligned and higher by position, because retail's five flag-byte instructions ahead of the 0xe16b0 call and its
+// frame are still missing. None kept. Still BLOCKED-BY 0xe16b0 (contributor code: its unread second parameter).
+// Body unchanged.
 // @retail 0xe0ef0
 bool __stdcall function_e0ef0(long arg_159e6d)
 {
@@ -5064,6 +5074,22 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // stationary test 609 (2703 B); the pitch rows as `sine * axis.x` 408 (same code); the pitch rows as the axis scaled into
 // a local and vector3f_add_scaled onto the heading 652 (2784 B, frame moves); `changed` declared ahead of the biped
 // lookup 465 (2720 B). Body unchanged.
+// M3 lane 3 r351 (H2M_FAST with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360 and 0xe1c40, all MATCH; control 408 at 2722 B,
+// aligned 344, register-masked 164). Reading: retail's two triple products (the wall sine and the wall overshoot) have
+// one shape - the i part first, scaled by up.i in place, then the j and k parts, up.k * k part + up.j * j part, and the
+// i term added last - so both came from one inline taking (&facing, the other vector, &biped->up); and with the first
+// wall block's side and facing through cross3f four of the six side products take retail's operand order (the second,
+// goal.k * up.j, and the sixth, up.i * goal.j, do not). Forms: both first-block crosses through cross3f with the nested
+// bool special and a single `return changed` 583 (2716 B, aligned 352, masked 159); a file-local inline `(a x b) . c`
+// for both triple products 503 (2726 B, aligned 376, masked 162: its terms come out j, k, i), its body as cross3f then
+// dot3f 642 (2752 B), the first with the first-block crosses through cross3f 495 (masked 154); every block-exact form
+// at once (the first-block crosses and the clamp arm's through cross3f, the nested bool special, a single return, the
+// node count as a division with both pointers ahead of its test, the stationary limit as a 0.99 default overridden)
+// 581 at retail's 2712 B (aligned 341: the animation dispatch, the limit and the node block are then retail's; the
+// wall sine, the wall turn with its overshoot and the planar products remain). Diagnostic (K unused longs at the top
+// of the cross3f and bool special form): the side products' operand order moves with the number of locals (K 0 the
+// second and sixth off, K 4 to 6 the second and fifth, K 7 only the second, K 1 to 3 another schedule), and K 7 on the
+// full stack makes the clamp arm's crosses retail's (545, 2701 B). Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
@@ -7609,6 +7635,20 @@ void __stdcall function_b8600(long object_index, long unknown);
 // `resting` started false and set under its test 499; on 426: `still = false` then true under the query 542, the bit
 // view alone 502, both 549; on 398: the head stores 534, the `||` toggle 406, both with the mode local 404, the crouch
 // ticks through BIPED_DEFINITION fetched again 476. Still BLOCKED-BY 0xb7430. Body unchanged.
+// M3 lane 3 r351 (H2M_FAST with 0xe0c70 63, 0xe0dc0, 0x1c4a80, 0x1e55d0 302 and 0x1e67a0; control 495 at 2254 B,
+// aligned 207, 88 with registers masked). The crouch toggle: retail branches on `crouched` first (not crouched:
+// crouching goes to the arm, else out; crouched: crouching out, not released out), then the shared arm tests the
+// crouching byte again in DL (threaded on neither path) and each of its two sides reads +0x134 afresh into EAX with one
+// merged store. Forms: the bit set as one conditional expression `crouching ? (flags |= bit) : (flags &= ~bit)` 495
+// (same code: the flags word stays cached in ESI, where retail holds the index); the arm testing
+// `biped->control_flags & 1` 565 (2261 B, a memory test), with the condition's arms exchanged 565; the toggle as
+// `(!crouched && crouching) || (crouched && !crouching && released)` 554 (2247 B: both paths threaded), with the arm
+// re-reading the control flag 497 (2258 B, aligned 200, 80 masked: retail's branch layout for the whole toggle, left
+// the memory test for retail's `test dl, dl` and the cached flags word); the bit through the existing bit_vector_set
+// 623 (2281 B, called out of line), on the `||` form 523. Reading: our build threads a second test of the same local,
+// so retail's arm tests a copy of the request (the by-value parameter of an expanded setter would be one) and reloads
+// the flags because the index, not the flags word, holds ESI there. None kept (no lower score). Still BLOCKED-BY
+// 0xb7430. Body unchanged.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {

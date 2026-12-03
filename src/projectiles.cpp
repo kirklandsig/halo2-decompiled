@@ -1396,6 +1396,19 @@ extern vector3f *g_4687ac;
 // round); a `real const zero` for the test and the four negated radii 163 (same code); the radius read from the field
 // in the test and into a local after the normalise 193 (735 B), that with `!` 193, with the named zero 184 (743 B).
 // Still BLOCKED-BY 0x16a040 (retail expands it here; its out-of-line declaration is in another lane's file).
+// M3 lane 3 r351 (H2M_FAST with 0x16a040 and 0x1c8df0 MATCH; control 163 at 757 B, frame 0x48). Frame reading: ours
+// packs six 12-byte objects (side with the side queries' vector, opposite start, opposite end, start, the first
+// query's vector, end); retail's 0x34 is the negated radius, side sharing with the opposite end, opposite start,
+// start and one vector cell for all three queries, as three expanded copies of 0x16a040 give it. The return-true
+// block: with three `return true` statements our build keeps the block at the last one and sends the first query's
+// hit forward to it; retail keeps it after the first call and sends the later hits back. Forms: both side vectors
+// formed ahead and `return first_side || second_side` 192 (743 B, frame 0x3c: the block is then after the first call,
+// but the expression's result is formed in EAX with its own two exits); a `bool result` set by the two side queries
+// with the second in the first's else and `return result` 166 (756 B, frame 0x50: the block after the first call, the
+// result a stack byte); the result set only by the last side query 172; the radius block as a file-local inline
+// function returning the side queries' result, as `return helper(...)` 722 and as `if (helper(...)) return true` 726
+// (217/213 B: called, not expanded; diagnostic). None kept. Still BLOCKED-BY 0x16a040's out-of-line declaration,
+// whose file another lane holds this round. Body unchanged.
 // @retail 0xfc030
 bool function_fc030(long projectile_index, point3f const *point, s_collision_result_1697c0 *collision)
 {
@@ -3781,6 +3794,20 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // as well 1198. Allocator view: the definition's first piece covers only the entry blocks and takes EDX (free EDX and
 // EDI), so the drift test's flags word gets EDI and is kept for its `or`; retail keeps the definition in EDI through
 // the first damage block and ORs the flags in memory. Body unchanged.
+// M3 lane 3 r351 (H2M_FAST with 0xf8eb0 and 0xf8200; control 1146 at 4828 B, frame 0x21c). The falloff block is
+// retail's instruction for instruction (apart from the squared sum's order) when the damage scale is assigned in both
+// arms of the falloff test and the fraction is stored through it first: `damage_scale = 1.0f - (...) / speed;
+// damage_scale = PIN(projectile->unknown188 * damage_scale, 0.0f, 1.0f);` with `else damage_scale =
+// projectile->unknown188;` (the read is hoisted above the test into XMM0, the x87 fraction goes into the scale's own
+// home, the multiply reads it back, and the else arm's store is merged with the clamp's last store, which the
+// skipping branch then targets). Scores: that form alone 1223 (4856 B); with the header's normalize3d and both
+// effect scales initialised ahead of it 1164 (4828 B, 1190/1199 instructions, aligned 695, 344 masked); with the
+// damage definition index read at each use as well 1147 (4808 B); with the effect section's own block and the stop
+// arm's bit_vector_set as well 1213 (4776 B, frame 0x214, aligned 725; the scale's home is then retail's +0x28);
+// that stack with a named fraction in place of the both-arms form 1212 (4792 B, aligned 742). None kept (no lower
+// score). The rest stays behind 0xfaa30: retail's copies are the plain function expanded by the compiler at three of
+// the four calls (each re-reads the projectile through the index's saved offset), which this file's /Ob1 never does
+// for a plain function, and `inline` on it expands all four (0xfaa30 is contributor code). Body unchanged.
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
 	point3f *end_point, vector3f *displacement, short collision_count)
