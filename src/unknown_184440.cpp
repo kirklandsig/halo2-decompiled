@@ -681,6 +681,16 @@ __forceinline bool function_184448(long arg_0)
 // random offsets 966; the world bounds declared with a three-pair initialiser where the clearing loop stood 960 (a moved
 // declaration, five lower, not kept); the containment test wrapping the sample body in place of its `continue` 965 (same
 // code). Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 4 r305 (H2M_FAST with the callers 0x9cca0/0x184060/0x184250, all MATCH each run; control 965; 0x48e70's file is
+// on this round's avoid list). Reading of the tail: retail holds the effect record in ESI and the particle-system index in
+// EBX through the system loop and reads the event pointer from its parameter home at each use there, where this build
+// holds the record in EBX and the event pointer in ESI with the index in memory; in the sample loop retail's column index
+// is in ESI and the four cell bounds stay in their word homes. Forms: the second arm's scale written field first
+// (`field * factor`, retail's load order there) 965 and the first arm likewise 965 (same code each); both powers through
+// powf 984 (4573 B); the scan's two projections through this file's dot helper 977; the start face's plane offset
+// through that helper (`dot - d`) 965 (other code: the three products then run z, y, x as retail's, with the x product
+// loading the point where retail copies the normal); the per-face projected bounds as two named pairs 965 (other code,
+// homes move, frame still 0x11d4). Body unchanged; still BLOCKED-BY 0x48e70.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {

@@ -259,7 +259,10 @@ struct s_bounds3d
 	real x0, x1, y0, y1, z0, z1;
 };
 
-s_bounds3d *g_4687e0;
+/* retail's points at the zero bounds at 0x5476cc, named g_5476cc (a box2f in
+   src/unknown_170d70.cpp) */
+extern box2f g_5476cc;
+s_bounds3d *g_4687e0 = (s_bounds3d *)&g_5476cc;
 
 static void transform_point(const transform4x3f *matrix, const point3f *point, point3f *out)
 {

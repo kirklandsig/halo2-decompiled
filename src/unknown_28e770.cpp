@@ -97,7 +97,7 @@ point3f *function_b9dd0(long arg_0, point3f *arg_1);
 bool function_28f0e0(long arg_2, s_28f0e0 const *arg_1, vector3f const *arg_0, long arg_3);
 bool function_28f290(long arg_0, vector3f *arg_1, vector3f *arg_2);
 void function_28e600(long arg_0, s_28e600 *arg_1);
-vector3f *g_4687b4;
+vector3f *g_4687b4 = (vector3f *)&g_440b60.forward;
 
 __forceinline void function_28e774(point3f const *arg_0, point3f const *arg_1, vector3f *arg_2)
 {

@@ -111,7 +111,7 @@ struct s_shape_state
 	real unknown70;
 };
 
-transform4x3f *g_4687d0;
+transform4x3f *g_4687d0 = (transform4x3f *)&g_440b2c;
 extern short g_47d8e0;
 extern short g_54e898;
 
