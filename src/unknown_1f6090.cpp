@@ -175,6 +175,19 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 	jump[3] = distance;
 }
 
+// score 1828: with the rotation helper __forceinline and the ternary below (1609, r348; not kept: __forceinline is
+// match-only, and the ternary alone gives 1854) it still differs: the frame (0x1ac against retail's 0x1b0) and most stack slots; the unit action
+// read (retail adds the state offset before the read); the move requests (retail copies point and forward as dwords);
+// the facing switch (retail switches on the range-tested override value with no bounds check and merges the four
+// identical store tails); case 1/6's layout (retail lays the crossing and jump arms after the facing block and re-tests
+// the move result after the crossing arm, threading only the jump arm); the target-object block (retail tests the
+// target index twice and lays the block after the switch); the jump record copy at the end (retail loads ahead of the
+// stores, as for a record of four reals, which the actor field at 0x468 is not typed as). Tried (r348): the rotation
+// helper forceinline 1634; plus the post-transition vector as a ternary 1609; plus the jump helper
+// forceinline 1704; plus case 1/6 with the crossing arm falling into a `moved` re-test and `moved = true` after the
+// jump 1715, with the ternary 1687; `lined_up` as a ternary 1609 (same code), the lined-up test written in the `if`
+// 1615; the last request as one call with a `? 0x28 : 0x27` code 1609 (same code); every facing case setting all three
+// components 1709, with `switch (override_axis)` 1701, plus the jump helper forceinline 1624 (7116 B).
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

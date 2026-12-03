@@ -1700,6 +1700,13 @@ void function_b92d0(long index, s_object_marker const *old_parent, transform4x3f
 // else arm through item_cross_product 105 and with the `== NULL` defaults 105; on it the alignment summed in three steps
 // (j, then i, then k with the 1.0f) 177 (832 B). On the 105 lead the alignment products still come out i, k, j and the
 // rotation's registers differ from the first product on. Body unchanged.
+// M3 lane 6 r282 (fast screens with 0x10b4d0, MATCH; control 129; body unchanged). Rank reading: the alignment
+// products sort by the facing loads' ranks (k 0x18008 > i 0x16008 > j 0x14008; a product ranks as its facing load plus
+// twice the old load), and the dot spelled k, i, j keeps those ranks (129, same code). Forms: the marker call folded into
+// the item test with `&&` (the marker declared first) 129 (same code); `scalar * 2.0f` named once for the three rows 185
+// (860 B); the else arm's crosses through cross3f_staged 129 (same code); the old vector's three components read into
+// named scalars for the dot 129. GB r58's held 105 lead re-measured 105; a forced-ranking search on it (40 single
+// decisions) gives nothing below 104, the dot's product order being no allocator decision.
 // @retail 0x10d710
 void function_10d710(long object_index, vector3f const *facing, point3f const *origin, point3f *position)
 {
