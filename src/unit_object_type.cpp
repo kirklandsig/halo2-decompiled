@@ -614,6 +614,7 @@ struct s_weapon_control_flags
 };
 void function_100430(long weapon_index, s_weapon_control_flags value, real amount);
 bool function_106030(long weapon_index);
+bool function_159dd0(long player_index);
 bool function_101d20(long weapon_index);
 void function_1509e0(long player_index, long weapon_index, bool *modes);
 void function_1060a0(long weapon_index, long unit_index);
@@ -5505,6 +5506,7 @@ bool __stdcall function_c5460(long object_index, long ignore_index, point3f cons
 }
 
 static void unit_direction_from_angles(vector3f *direction, real yaw, real pitch);
+vector2f *function_11df30(vector2f *angles, vector3f const *v);
 static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, vector3f const *v);
 
 /* clamps a direction to the unit's yaw and pitch limits for aiming (or,
@@ -5862,6 +5864,19 @@ static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, ve
 // three first members as the cross binds them, then up.j, forward.k, forward.j and up.k by first read); retail's orders
 // need forward.i and forward.j below up.i and left.i, and forward.k above them. NOT kept: a new one-caller helper is
 // match-only. Body unchanged.
+// M3 lane 16 r228 (h2m fast with 0xc8290, 0xde190, 0x1fe120, 0xc60c0, 0x11f0d0 and 0x11df30, all MATCH; control 169).
+// Kept 169 -> 169: yaw and pitch through the existing 0x11df30 (its body was written out by hand here; LTCG inlines
+// it), which gives retail's homes for the angle pair and the local vector (aligned 84 -> 62, masked 63 -> 41). On it:
+// the local rows through dot3f, either argument order, 262 (684 B, x87 rows), with the clamped direction reusing the
+// local 255 (690 B); the tail through matrix_transform_vector 169 (same code), in place on `direction` 169 (same
+// code); the clamped direction written into the local 169 (same code); the local through this file's
+// unit_vector_to_frame 262 (684 B, re-measured); the tail through vector3f_rotate_into_axes on the matrix's rotation
+// 290 (867 B). Match-only, not kept: a forceinline inverse-transform helper reading the vector into three locals (rows
+// k+j+i or i+j+k) 182 (770 B: the x87 tail is then retail's exactly and only the first cross block differs); on it an
+// orthonormal-up helper (staged or plain crosses), the aim copy inside it, its parameters swapped 182 each; the aim
+// copied member by member in four orders 175 (768 B, float loads from the unit). Operand ranks of the first cross: up.i
+// and forward.i are numbered at the 0xb9fc0 call, then forward.j, up.j, up.k and forward.k; retail's products need
+// forward.j below up.i below forward.k, which no rank of an early-numbered up.i gives.
 // @retail 0xcba50
 bool __stdcall function_cba50(long unit_index, vector3f *direction, bool looking)
 {
@@ -5909,34 +5924,35 @@ bool __stdcall function_cba50(long unit_index, vector3f *direction, bool looking
 		local.i = matrix.forward.k * k + matrix.forward.j * j + matrix.forward.i * i;
 		local.j = matrix.left.k * k + matrix.left.j * j + matrix.left.i * i;
 		local.k = matrix.up.k * k + matrix.up.j * j + matrix.up.i * i;
-		real yaw = (real)atan2(local.j, local.i);
-		real pitch = (real)atan2(local.k, (real)sqrt(local.j * local.j + local.i * local.i));
+		vector2f angles; /* the yaw in i, the pitch in j */
 
-		if (limits[0] > yaw)
+		function_11df30(&angles, &local);
+
+		if (limits[0] > angles.i)
 		{
-			yaw = limits[0];
+			angles.i = limits[0];
 			clamped = true;
 		}
-		else if (yaw > limits[1])
+		else if (angles.i > limits[1])
 		{
-			yaw = limits[1];
+			angles.i = limits[1];
 			clamped = true;
 		}
-		if (limits[2] > pitch)
+		if (limits[2] > angles.j)
 		{
-			pitch = limits[2];
+			angles.j = limits[2];
 			clamped = true;
 		}
-		else if (pitch > limits[3])
+		else if (angles.j > limits[3])
 		{
-			pitch = limits[3];
+			angles.j = limits[3];
 			clamped = true;
 		}
 		if (clamped)
 		{
 			vector3f clamped_direction;
 
-			unit_direction_from_angles(&clamped_direction, yaw, pitch);
+			unit_direction_from_angles(&clamped_direction, angles.i, angles.j);
 			unit_vector_from_frame(direction, &matrix, &clamped_direction);
 		}
 	}
@@ -7894,6 +7910,15 @@ public:
 // (positional only, a second path to the same data: match-only lead), with the 0x1008f0 slot loop 529; the slot's
 // weapon index read once ahead of the magazine loop 496 (1802 B, aligned 331 -> 321, but retail reloads it each pass:
 // a one-use local, match-only lead). Body unchanged; BLOCKED-BY 0x106030.
+// M3 lane 16 r228 (h2m fast with 0xcd0c0, 0xa3420, 0xe9000, 0xe5470, 0x159dd0, 0x106030, 0x1008f0 and 0x100b40, all
+// MATCH; control 508, aligned 432, masked 331). Kept 508 -> 508: the held-weapon loop's written-out 0x159dd0 test as a
+// call to the existing function_159dd0 (the same code: LTCG inlines it). Measured, not kept: every lookup through the
+// inline unit_at_masked_index 506 (1767 B; 0x106030 still expanded at the slot loop); a count guard around the slot
+// loop's magazine loop 526 (1815 B); 0x106030 alone in its own /Ob1 file 515 (1751 B, aligned 316, masked 237: the slot
+// loop then calls it and is retail's but for the EBX/EBP roles, while the entry keeps the pool global in EBP across the
+// first magazine pass where retail re-reads it at each lookup and gives EBP to the pass's count; a flags move is
+// match-only); the hand loop's held index through function_cbd50 511 (masked 283), with the holder lookup in the
+// argument 511 (same code). BLOCKED-BY 0x106030.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
@@ -8100,8 +8125,7 @@ bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 							{
 								long player_index = UNIT_GET(owner_index)->unknown13c;
 
-								if (player_index != NONE && g_55e4d0[g_4e9ae8->engine_index] && *(long *)((byte *)g_4e6948 + 0x180) == 7 &&
-									((1 << player_index) & *(word *)g_510c9c) && *((byte *)g_4e6948 + 0x22c) & 0x20)
+								if (player_index != NONE && function_159dd0(player_index))
 								{
 									by_definition = true;
 								}
@@ -10366,6 +10390,14 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // Operand ranks: each row's third product follows the rank of its address base, the unit pointer (numbered first)
 // against the weapon definition (numbered later), so the range leads; the i row's sum order needs across.i numbered at
 // least four symbols above up.i, where both are first read in the i row and adjacent. Body unchanged.
+// M3 lane 16 r228 (h2m fast with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0, all MATCH; control 127, masked 40). Forms:
+// the definition from the unit pointer and the weapon through unit_weapon_in_slot on it 390 (2217 B, re-measured); the
+// aim product written first in all three ray sums 127 (same code: the sum order follows the ranks); the reach in a
+// named real inside the inner loop 464 (masked 150); an aim pointer formed inside the inner loop for the third
+// products 517; on the earlier rounds' statement-order combination (nested block, normal after the NONE locals,
+// direction first; re-measured 123, masked 26: the entry, the loop pads, the i row's sum and the three third products
+// are left) the weapon through unit_weapon_in_slot on the unit pointer 528 (2235 B) and ray and collision declared in
+// the outer loop 519 (2236 B). Body unchanged.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {
