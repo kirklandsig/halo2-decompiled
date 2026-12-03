@@ -561,6 +561,17 @@ void function_265c30(long arg_0, long arg_1, bool arg_2);
 // held inverted and returned negated 224 (942 B); the result assigned from !unknown227 in the equal arm and tested there
 // 201 (978 B), tested after the if/else 199 (981 B). Re-measured: the clear alone under `!local_5` after the if/else 31
 // (974 B): the frame and the block order are retail's, the result store comes ahead of the clear. Body unchanged.
+// The actor and its displacement still exchange homes, as do the node and path output.
+// Selecting the failed actor slot and storing failure after its clear, testing the slot before
+// release or returning its absence scored 300/234/201. Starting with the current slot and
+// retiring it on success gave 300/236/240. Admitting the marker destination, keeping its
+// outcome separately, or admitting its index array scored 257/269/264. Acquiring and revoking
+// the marker or index destination on failure gave 225/265. Combining the failed slot
+// with marker/index admission gave 286/309. Selecting the current or displaced owner,
+// adopting the reported owner on selection, or filling its output on failure scored
+// 235/235, 200/202, 130/135 with the actor clear at failure/after selection.
+// Carrying the populated path buffer from selection or before dispatch gave 224/225
+// or 258/257 with immediate/deferred actor clearing.
 // @retail 0x1af160
 bool function_1af160(long arg_0, s_1af160 *arg_1)
 {

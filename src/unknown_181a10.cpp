@@ -1417,6 +1417,14 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // /O2 shared pin from unknown_182020.cpp ternary 238 (0x182b90 MATCH), preset 320 (0x182b90 115), pointer helper 320
 // (0x182b90 112); cross-TU shape_material_index_get 238 (247 on kind-24 shape + component hit, fr 0x40);
 // matrix_transform_vector vertical-plane transform 313; in-place j,k,i + += plane.d 239 (mk 96). Body unchanged.
+// M3 lane 16 r224 (fast screens with 0x1829b0, 0x1821d0, 0x182800 and 0x183670, all MATCH each run; control 238 at
+// 1247/1243 B): the node walk (0x183da0) moved into this machine's LTCG file next to 0x183d90, plain, with the
+// standard marker, inline, and inline with the marker: retail calls it, ours expands it at both sites, 272 (1258 B)
+// each with 0x1829b0 at 65; the published hit written through a result pointer 396 (1192 B); the clamp's `count - 1`
+// named 238 (same code); the root's type bound to a reference local 300 (retail's register compare of the type comes
+// back, but a loop pad then lands ahead of the dead walk loop and shifts the rest); the classifier's data bound to a
+// reference local 238 (same code). A frame trace agrees with the notes above: origin x at +0x38 with the two unused
+// dwords beside it. Body unchanged.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {
