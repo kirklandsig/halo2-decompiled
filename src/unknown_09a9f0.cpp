@@ -2126,6 +2126,8 @@ bool c_device_type::v14(long a1, long a2, long a3, long a4, long a5, long a6, lo
  return result;
 }
 
+/* by address this sits among the device type's functions (0xa40a0-0xa4410); retail's item, weapon,
+   projectile and device tables all hold it, so it is the item type's and the other three inherit it */
 // @retail 0xa4170
 bool c_item_type::v13(long a, s_entity_info *info, s_bitstream *stream)
 {
