@@ -3386,6 +3386,11 @@ void function_c5740(long unit_index, bool start)
 // current slot with no outer test 123 (331 B; 0x1012c0 expanded, 0xcf040 11); the slot index read through the unit at its
 // test and its use 102; separate material and definition tag locals 97 (same code); the definition's record named for
 // its +0xac read 97 (same code). Body unchanged.
+// M3 lane 6 r283 (fast screen with 0x1012c0, 0xcf040, 0x188180, 0x189060 and 0xbaf80, all MATCH; control 97): the
+// definition test with its tag assigned in the condition (`definition_index != NONE && (tag_index = ...) != NONE`) 97
+// (same code); the material and definition sounds as a file-local `static inline` helper taking (unit, definition,
+// material) 259, taking (unit, material, definition) 259, with an early return on a NONE definition 259 (the helper is
+// kept out of line each time, 0xcf040 still MATCH); the same helper `__forceinline` 97 (same code). Body unchanged.
 // @retail 0xceee0
 void __stdcall function_ceee0(long unit_index, long definition_index, short material_index, point3f const *point,
 	vector3f const *forward)
