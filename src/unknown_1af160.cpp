@@ -553,6 +553,14 @@ void function_265c30(long arg_0, long arg_1, bool arg_2);
 // Explicit fallback calls for the two path outcomes scored 193/193. A by-value empty record, native
 // key copies, and keys packed from the two components scored 129/129/247 at the opening test or
 // 124/124/243 with the clear deferred. The actor and offset still exchange slots, as do the node and path byte.
+// M3 lane 16 r222 (fast screen with 0x1e1f20, MATCH; control 12, the same two swapped home pairs). Forms: the clear after
+// the not-equal arm inside `do { } while (false)`, the other arms leaving by break, 12 (same code); that with the
+// not-equal arm first 187 (978 B); a lost flag read from unknown227 in the equal arm, the clear and the result store under
+// it after the if/else, 173 (977 B, the clear block laid out last); that flag computed ahead as `equal && unknown227` 218
+// (986 B); the result stored false in the equal arm and again beside the clear after the if/else 173 (977 B); the result
+// held inverted and returned negated 224 (942 B); the result assigned from !unknown227 in the equal arm and tested there
+// 201 (978 B), tested after the if/else 199 (981 B). Re-measured: the clear alone under `!local_5` after the if/else 31
+// (974 B): the frame and the block order are retail's, the result store comes ahead of the clear. Body unchanged.
 // @retail 0x1af160
 bool function_1af160(long arg_0, s_1af160 *arg_1)
 {

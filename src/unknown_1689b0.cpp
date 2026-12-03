@@ -1640,6 +1640,30 @@ PRIVATE __forceinline long shape_cluster_next(s_record_pool *pool, long *next)
 // Extending the byte with leaf categories for admission or the whole visit scored 282/281. Consuming the hit
 // query directly, sharing geometry or both scored 5/5/5.
 // Retiring the surface byte on a miss, naming the mark slot, the first object or the first pool scored 4/5/5/5.
+// With byte admission and the full world bit, returning object/successor together scored 174, reading the
+// object before the successor 245, and publishing both before prefetch 256. Returning the successor and
+// writing the object scored 175. A cursor holding both with one or two step tests scored 290/169.
+// Separate incoming and outgoing links scored 69 from either head spelling. With full-width admission,
+// the returned pair, two-test cursor and separate head scored 188/211/84. The shared partition lookup
+// for the current row, prefetch, both or both with declared fields scored 5 each. Returning the live row
+// scored 189 with either sentinel test. Native first, next or both operations scored 234/270/311.
+// Live pool fields at each use scored 5, the returned row with full-width admission 205.
+// World-first, leaf-first or conditional fallback admission scored 234/244/244, the empty predicate 214.
+// Explicit and decoded surface states scored 210/210, an enum with separate admission 214. Resolving
+// emission hit-first or request-first scored 231/232, Boolean admission 214, exact membership at
+// admission or emission 214/210. Skipping or claiming visited objects in the step scored 284/264,
+// with a saved stamp 284/264, and skipping with full-width admission 267. Consuming the instance
+// ordinal at its read scored 53, with its native short 75, a short through collection 148, a mark slot 127.
+// Marking by the returned handle's slot scored 89 with raw or declared fields. Walking successors
+// by slot scored 243 with either row type, also marking by slot 235. Full-width admission with native
+// object or both handles scored 188/205. The established cursor with a scalar step or cursor step
+// scored 5/5, with full-width admission 214. Publishing the cursor before prefetch scored 174 with
+// either row type. Naming the lookahead row scored 5, read-only backing before stride 19. Ordinary
+// inlining with raw or declared fields scored 5/5, early publication 174, full-width admission 214.
+// Writing object and successor separately scored 169 for a caller-tested object, 290 for a Boolean
+// step, 169 for separate entry and back-edge step tests, and 292 for a result from the live object.
+// With full-width admission, caller-tested or Boolean outputs scored 211/295. At 5 the first object
+// still enters EDI and moves to ECX. The back edge already loads it into ECX.
 // @retail 0x16a440
 bool __stdcall function_16a440(dword flags, point3f const *position, real extent, real height,
     real radius, long ignore_object, long ignore_parent, s_shapes *shapes)
@@ -2688,6 +2712,9 @@ real *function_120790(real *out, real const *plane, real const *point, short axi
 // `vector3f_add` ray fallbacks, `opposite` local, prism-scope `nearest`/`closest`/endpoints, and a 1..7 diagnostic
 // dead-local sweep (k=2 on the all-slots-exact form drops to `171` at 2882 B, al=188, mk=62, still leaving `xmm1`/`xmm2`,
 // `ebx`/`ebp`, and the `side` spill slot). Body unchanged.
+// M3 lane 2 r184 (H2M_FAST with 0x120790 and 0x2469b0, both MATCH; control 551 at 2877 B). The two sums initialised face
+// first 557; the two clearance radii declared face first 551; the squared radius `real const` 551; the arm test written
+// `use_normal != false` 551; the final count tests written `!= 0` 551 (the same code each but the first). Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

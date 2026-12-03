@@ -519,6 +519,14 @@ static inline void *function_xc5914d(long thread_index, short size)
 // scored 96/101 with ordinary storage, 96/133 with the saved home, or 132/125 and 132/140 via its
 // signed frame offset. The saved-home array-to-link form reaches 277 bytes and spills EBX,
 // but still reloads the pointer for the return.
+// Taking the return/evaluation base from the original signed frame mark scored 113/125,
+// from that mark on the reloaded frame 102/116. Rewinding the original or reloaded frame
+// size gave 106/117 and 125/134. With the saved array home, those four returns gave
+// 123/112/116/117. After evaluation, updating the ordinal, link or both from the array end
+// scored 89/104/91 with ordinary storage and 101/56/107 with the saved home. Using the
+// evaluated cell plus the remaining count gave 106/84/110 and 104/60/108. Updating both
+// from the retained ordinal or link gave 96/96 and 42/91. Saving the caller's final size or
+// both cursor offsets gave 102/125 and 122/150. The 42 spills EDI and reloads the result.
 // @retail 0x209d50
 long *__stdcall function_209d50(long thread_index, short parameter_count, short const *parameter_types, bool initialize)
 {
