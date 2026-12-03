@@ -2438,6 +2438,14 @@ real function_30bf0(vector3f *vector);
 // 378, aligned 202, masked 116): the limited base as three real locals 450 (1836 B); the limited base pinned inside each
 // colour2 product 989 (2271 B); luminance written red, green, blue 378 (same code); the mobile test as a range 420
 // (1891 B; 0x3db00 12); value1c stored right after the colour0 copy 382. Body unchanged.
+// M3 lane 1 r201 (H2M_FAST with 0xd37f0 529, 0x3db00 MATCH, 0x3dfe0 21 and 0xd1e10 MATCH each run; control 378,
+// aligned rows 320). The unread flag handed on to 0xd37f0 as a seventh parameter (definition and call) with the
+// parameter-address lines kept 378 (same code; 0xd37f0 530), without those lines 446 (1870 B, frame 0x40; re-measure);
+// direction2 copied, negated and rotated in place 460 (1870 B, frame 0x40, aligned rows 293; re-measure), with the
+// seventh parameter as well 460; direction0 written as 0xd37f0 writes it (an aggregate copy of the normal, the in-place
+// negate, then the doubling) 502 (1906 B), with the in-place rotation 511 (1908 B), with the seventh parameter too 511.
+// Compile-only frame symbols (no link): the extra twelve bytes are the `turned` copy; with direction2 rotated in place it is
+// gone and the frame is 0x40 in the full link, as retail's in-place reads at record + 0x44 show. Body unchanged.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {
