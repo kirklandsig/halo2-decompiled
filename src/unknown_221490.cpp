@@ -80,7 +80,23 @@ PRIVATE inline long sound_gain_to_volume(real gain)
 
 s_sound_class_fade *g_502118;
 bool g_50211c;
-char const *g_470090[k_sound_class_count];
+char const *g_470090[k_sound_class_count] =
+{
+	"projectile_impact", "projectile_detonation", "projectile_flyby", "",
+	"weapon_fire", "weapon_ready", "weapon_reload", "weapon_empty",
+	"weapon_charge", "weapon_overheat", "weapon_idle", "weapon_melee",
+	"weapon_animation", "object_impacts", "particle_impacts", "",
+	"", "", "unit_footsteps", "unit_dialog",
+	"unit_animation", "", "vehicle_collision", "vehicle_engine",
+	"vehicle_animation", "", "device_door", "",
+	"device_machinery", "device_stationary", "", "",
+	"music", "ambient_nature", "ambient_machinery", "",
+	"huge_ass", "object_looping", "cinematic_music", "",
+	"", "", "", "",
+	"", "cortana_mission", "cortana_cinematic", "mission_dialog",
+	"cinematic_dialog", "scripted_cinematic_foley", "game_event", "ui",
+	"test", "multilingual_test"
+};
 
 PRIVATE __forceinline void function_221491(long arg_0, long arg_1, LPDIRECTSOUNDBUFFER *arg_2)
 {

@@ -156,15 +156,17 @@ __forceinline real function_184447(void)
     return (real)random_next(&g_4e7408->seed) * 1.5259021893143654e-05f * 1.5f - 0.75f;
 }
 
-extern c_type_4e7709 g_479868;
-extern c_type_4e7709 g_479874;
+class c_particle_interface;
+class c_particle_model_interface;
+extern c_particle_interface g_479868;
+extern c_particle_model_interface g_479874;
 
 __forceinline bool function_184448(long arg_0)
 {
     dword local_0 = *(dword *)((byte *)g_4e3b44 + (short)arg_0 * 0x10);
     if (local_0 != 0x5052544d && local_0 != 0x70727433)
         return false;
-    c_type_4e7709 &local_1 = local_0 == 0x5052544d ? g_479874 : g_479868;
+    c_type_4e7709 &local_1 = *(local_0 == 0x5052544d ? (c_type_4e7709 *)&g_479874 : (c_type_4e7709 *)&g_479868);
     local_1.initialize(arg_0);
     return true;
 }
