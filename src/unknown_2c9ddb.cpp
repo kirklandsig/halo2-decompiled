@@ -649,6 +649,22 @@ c_class_1473c9 *__stdcall function_2bb31d(s_screen_parameters *parameters);
 // half's top for 0x212380 and both requests 174 (589 B), one exit with a `published` flag set in each arm and the failure
 // call under `if (!published)` 174 (same code), the game type bound to a `long const &` for its three uses 174 (same
 // code). Retail never forms a register candidate for &g_54e4a0 (an immediate at every use). Body unchanged.
+// M3 lane 1 r201 (H2M_FAST with 0x13fac0, 0x212bc0, 0x238c69, 0x2ca244 and 0x2ba9f4, all MATCH each run; control 61).
+// Two load arms with one shared request after them (a `mode` local), each failing load reporting and returning,
+// re-measured 92 (578 B, +0x1: `this` stays in EBX, the frame is unbiased, the copy's address sits in EAX for the copy
+// and the next use, the name copy is expanded). On it: a named count shared by the copy and the request 110 (567 B);
+// the file type taken in each arm into a `type` local for the shared request 162 (587 B); the edited name pointer named
+// once for the copy and the request 110 (567 B); 0x238c69 taking the controller first (definition, both declarations,
+// the three calls) 91 (578 B), that with the named count 110 (567 B). Two load arms each with its own request and an
+// `else` failure call 174 (595 B). Compile-only diagnostics (no link; they reproduce both the frame and the address hoist):
+// the frame keeps its 0x70 bias while the 304-byte variant local has six references or fewer and drops to `mov ebp, esp`
+// at seven (one more 0x19a728 call on main's body flips it; one fewer variant use on the two-arm body restores it; added
+// uses of the name buffer or of the parameters move nothing). Retail's two-arm shape has eight uses (three in the first
+// half, five in the second), so its bias says the two halves had separate variant locals. The variant's address is still
+// one hoisted value for the copy and the builder under a local const pointer, an inline accessor, a file-level reference,
+// a file-level const pointer to the whole record, a local record pointer, memcpy into the variant or its byte view, and the
+// byte view passed to the builder; only a const pointer to the variant itself with static storage (file level or in the
+// arm) leaves an immediate at each use. Body unchanged.
 // @retail 0x2ca284
 void c_class_2c9e69::handle_item(s_controller_reference **controller, long *item)
 {

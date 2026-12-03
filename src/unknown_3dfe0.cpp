@@ -491,6 +491,12 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // shrank to 0x10 and the force byte moved to +0x24. Keeping the original force arm scored
 // 235/213 for the child/position selected after replacement and 213/214 when admitted by
 // the early replacement decision and update stamp together.
+// M3 lane 8 r271 (fast screen with 0xd1850 and 0x3d2c0, both MATCH; control 21): declaration places, to test whether the
+// slot or candidate creation order moves the object and reinitialise-flag homes: `bool sample = true;` at the function
+// top 255 (852 B); `stationary` declared at the top and cleared at the sample block's top 21; `special` and `type`
+// declared bare at the top 21; both elapsed times declared together ahead of the first subtraction 21; the reinitialise
+// flag declared bare at the top 21
+// (the 21s the same code). Body unchanged.
 // @retail 0x3dfe0
 void function_3dfe0(long cache_index, long object_index, real priority)
 {

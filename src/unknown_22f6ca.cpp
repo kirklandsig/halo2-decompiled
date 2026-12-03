@@ -519,6 +519,11 @@ void function_22fba9(c_class_1473c9 *screen)
 // or widget for model animation scored 82/72/87. Including grid attachments before the text
 // pass scored 122/128/133/116/140 in the same order. The two carried-child factory forms
 // push the type directly from ESI but add a parent selection before the model loop.
+// M3 lane 13 r190 (fast screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23): the model local `*const` 23; the
+// model loop on its own `short` counter stored straight to value0a 152 (421 B); the model's value0a store written in
+// both arms of the flag test 23 (tail-merged, same code); the text loop's tests nested flag first 26; the text loop's
+// call and type read through a parent pointer named ahead of the loop 23. Allocator reading: the screen's three loop pieces stay
+// uncoloured (weighted cost <= 0), so the model loop's push base is a scratch copy. All restored.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

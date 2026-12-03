@@ -38,8 +38,6 @@ struct s_view_source;
 
 
 
-// @stub 0x3bd00
-bool __stdcall function_3bd00(real, dword) { return true; }
 
 struct s_depth_parameters_13450;
 // @stub 0x13450

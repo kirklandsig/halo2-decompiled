@@ -1579,6 +1579,14 @@ bool voice_channels_have_player(s_voice_channels *channels, long player)
 // flag first 283, against a named end pointer with `!=` 290; the player's count read ahead of the membership test
 // 141 (383 B, the load is not sunk into the branch); the contribution summed as `2 + value * size + total` 94 (same
 // code). Body unchanged.
+// M3 lane 12 r224 (fast screen with 0x54990, 0x56160 and 0x56380, all MATCH each run; control 94). Re-measured: lane 5
+// r268's inline with the if/else size on the pointer walk 81 (356 B) and on the index walk 90 (348 B, anchored at
+// channel 1's mask, +0x17c). On the index walk: one to seven extra named locals declared ahead of the total (every
+// local's number moves) 90 each with the same anchor, so the anchor is not a symbol-order choice; the inline's
+// has-player test as an if/else result 90, with the active byte named first 90, as `&&` 107 (328 B), each +0x17c; the
+// values pointer named first 90 (+0xc, as lane 8 r267); `&channel[i]` from a cursor set to channel 0 90 with the anchor
+// two channels up (+0x2ec, channel 2's mask); a copy of the cursor taken before its step 130 (373 B, +0x2e8). Body
+// unchanged.
 // @retail 0x56220
 long voice_channels_get_bandwidth(s_voice_channels *channels, long player)
 {

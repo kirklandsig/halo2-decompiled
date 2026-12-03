@@ -1268,6 +1268,11 @@ void simulation_player_collection_swap(s_type_c67652 *collection, long player_in
 // record with the key selected at publication scored 332 by pending arrival, 347 by kind.
 // Carrying its selected key after relocation scored 284/345. The swap setup and displaced
 // key address still differ. The optional row and its first-member key gave identical code.
+// M3 lane 13 r190 (fast screen with 0x84e90/0x84c90/0x83c90, all MATCH each run; control 28): the occupied record's key
+// through a const occupant pointer named in its block 45; the first pass's tests as `continue` guards on main's swap
+// order 28; `collection` named only after the swap (the slot search, the swap and the first arm's apply given
+// `&watcher->players`) 28; the configuration test as `if (memcmp(...) != 0) { ... }` with no `continue` 28; the last
+// record's machine copied with memcpy 28 (the 28s the same code). All restored.
 // @retail 0x83610
 void __stdcall function_83610(s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates)
 {

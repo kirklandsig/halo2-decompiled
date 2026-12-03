@@ -1112,6 +1112,14 @@ struct s_item_collision_bsp
 // plane_distance_to_point 196; plane_distance_to_point alone 191; the instance normal through the existing
 // matrix_transform_vector 190. Operand ranks of the contact products: the offset is numbered after the plane's
 // components, so it is each product's first operand and is copied (`movaps`) where retail scales the components in place.
+// M3 lane 16 r225 (H2M_FAST; control 190). On the r209 lead (spin k scaled in each arm, the draw's fraction named;
+// re-measured 235 at 1364 B): `real offset;` declared at the top 235 (same code); `real offset = 0.05f;` at the top
+// with `offset -= distance;` at the contact 233 (1358 B: retail's three in-place contact products, as with the
+// plane-distance diagnostic); on that form the normal rows as a loop over the three axes 235 (expression and
+// accumulating spellings), the normal through function_2477b1 236 or matrix_transform_vector 235, and eight orders of
+// the distance sum 233-234. Allocator reading: the marker's x, y, z tie at priority 32 and the one referenced last in
+// the distance sum loses its register (ours x, retail y); the plane's i, j, k tie at 54. Retail 0x1822f0 shows the
+// same plane-transform copy, so it comes from a shared transform form. Nothing under 190; body unchanged.
 // @retail 0x10cf80
 void function_10cf80(vector3f const *impulse, long item_index, bool trigger_effect)
 {
@@ -1679,6 +1687,12 @@ void function_b92d0(long index, s_object_marker const *old_parent, transform4x3f
 // 852 B, 195/194 insns, 18 consecutive byte-exact rows in `up.i`/`up.j`, +1 insn at `up.y`/`up.z` term order; with
 // `cross3f_staged`/`q.scalar` first 166-168, with `inv` local 210, with `vector3f_scale` 209, with 2-step ptrs 161);
 // scalar stepped dot + `dot3f`/`quaternion_rotate_point` 155-180.
+// M3 lane 16 r226 (fast screen with 0x10b4d0, 0x10c850, 0x10cec0, 0x10d4e0 and 0x10d5f0, all MATCH; control 129): the
+// threshold test as `0.0001f < square` 129, the two defaults as `== NULL` tests 129, the else arm's crosses through the
+// file's item_cross_product 129 (the same code each); GB r58's held lead re-measured 105 (848 B, frame 0xb4), with the
+// else arm through item_cross_product 105 and with the `== NULL` defaults 105; on it the alignment summed in three steps
+// (j, then i, then k with the 1.0f) 177 (832 B). On the 105 lead the alignment products still come out i, k, j and the
+// rotation's registers differ from the first product on. Body unchanged.
 // @retail 0x10d710
 void function_10d710(long object_index, vector3f const *facing, point3f const *origin, point3f *position)
 {
@@ -2432,6 +2446,12 @@ struct s_item_flags_view_10b850
 // through the existing vector3d_from_points3d 814; the ray as three component statements 813 and the predicted position
 // as three component statements 813 (the same code each); `slow` computed ahead of `floor` 858; `update_position = true`
 // ahead of the collision record's NONE store 813 (same code). Body unchanged.
+// M3 lane 16 r226 (fast screen with 0x10b4d0, 0x10b360, 0x109a00, 0x10c880, 0x10d5f0, 0x10d710 and 0x54590; control
+// 813): the entry tests as plain masks `& 0x100` 880 (4076 B), `& 0x20000000` 878 (4078 B), both 887 (4125 B); the 0xc1
+// test through TEST_FIELD_BIT 813 (same code); the flow side through item_cross_product into a declared vector 924
+// (4029 B). Frame reading: nine 12-byte vectors; the ray's address goes to the query, so it stays live to its block's
+// end, and the by-value cross adds a 12-byte temporary. Body unchanged; BLOCKED-BY 0x16a040 (kept out of line here,
+// inlined in retail).
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {

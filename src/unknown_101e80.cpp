@@ -470,6 +470,13 @@ PRIVATE inline s_object *object_get_102100(long object_index)
 // `0x101f20` inlined shape 31, two separate child locals 31, `object_get_102100(other_index)` 99 (704 B), post-`flag9`
 // `link` local 172 (716 B); diagnostic dropping `/Ob1` (keeping `/Gr`) + calling `0x101f20` 29 (al=22, all 6 peers
 // MATCH, both child-lookup SIBs exact, not kept: flag + -2 under keep bar), + `0xcbd50` 203 (699 B). Body unchanged.
+// M3 lane 8 r271 (fast screen with the six file peers, all MATCH; control 31). Reading: ours computes the 0xec product on a
+// copy of the extended index and the 0x34 product in place (the index's last use), retail the reverse, so retail met the
+// object link's offset first. Forms: the tag link as `tag->links + link_index` 31, through a `links` local 31, indexed by
+// `(long)link_index` 31; the link's rate read into a named local ahead of the tag link 31 (sunk back into the mulss);
+// the extended index named once (`long index = link_index;`) for every array use 30 (the entry unchanged), with the
+// duration's three reads through `tag->links[index]` 30, with the tag link declared ahead of `result` 30; `result`
+// declared after `blocked` 33. Body unchanged.
 // @retail 0x102100
 bool function_102100(short link_index, long object_index, bool *out_a, bool *out_b)
 {

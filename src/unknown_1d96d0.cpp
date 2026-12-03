@@ -198,6 +198,14 @@ PRIVATE __forceinline long function_1d96d4()
 // bound alone that way 976, the link bound alone 976; the impulse threshold as `!(local_20 < 0.001f)` 932 (positional
 // only: `movss; comiss; ja` where retail has `comiss; jb`, aligned 499, masked 142); the fixed-body flag assigned from
 // its test inside the `if` 990. Body unchanged.
+// M3 lane 4 r299 (fast screen with the same eleven peers, MATCH each run; control 976). Diagnostics (reverted at once):
+// the fixed-body flag volatile 988 (3675 B: its home becomes retail's stack byte at +0x13, but all three main-loop
+// indices stay stepped); the flag set through a pointer by an inline helper 976 (same code: the address folds); the
+// flag set through a `bool &` bound to it 933 (positional only: aligned rows 831 -> 834, reductions unchanged). So
+// keeping the flag in memory is not what leaves retail's loop unreduced. Forms: the other component chosen by an
+// if/else 976; the strongest-contact update with its two tests nested 976; the contact pointer const 976 (all the
+// same code); the update's tests in the other order 978; the other component's ternary on `== NONE` 976. Body
+// unchanged.
 // @retail 0x1d96d0
 void function_1d96d0(long arg_0)
 {
