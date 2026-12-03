@@ -6178,8 +6178,7 @@ extern real g_4c19b0, g_4c19b4;
 real g_4c19b8, g_4c19bc;
 byte g_55e6c5;
 struct s_filter_vector { real x, y, z, w; };
-static s_filter_vector const s_default_filter_coordinate = { 0.0f, 0.0f, 0.0f, 0.0f };
-s_filter_vector const *g_4687c0 = &s_default_filter_coordinate;
+s_filter_vector const *g_4687c0 = (s_filter_vector const *)g_440af4;
 void function_01ddd0(long index, dword width, dword height);
 long function_21360(long count, long source, real radius, real low, real high, long target,
     long alternate, long output, bool configure, bool full_surface, real scale);
