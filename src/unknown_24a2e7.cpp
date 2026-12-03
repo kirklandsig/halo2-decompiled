@@ -689,6 +689,14 @@ void c_list_24a64d::v20(c_class_1a2c81 *item, long)
 // returning its buffer, 66 (210 B: a second bound test); the plain name stored ahead of the append test, the arm
 // overwriting it, 52 (190 B); the terminator through `buffer` 82 (191 B); the buffer typed `wchar_t *` with the
 // concatenations uncast 37 (same code). Body unchanged.
+// M3 lane 3 r345 (fast with 0x24a64d/0x24a763/0x24a52b/0x24a7bf/0x24a09b, all MATCH; control 67, aligned 26). Whether
+// the terminator's product is shared because it sits in the built arm: the build alone in the arm, then the terminator
+// (indexed) and the result after it under a flag set at the arm's end (`bool decorated`) 84 (197 B: the flag is
+// threaded away, the arm's entry pointer stays in EBX and the terminator stores through it); under a repeated
+// `append && tag` test 93 (228 B: the test is read again after the calls); under a `word *built` set at the arm's end,
+// the result taken from it, 80 (216 B). So the sharing survives a join ahead of the terminator, as r200's diagnostics
+// found with the buffer test. On the indexed terminator (84): 6 or 20 dead initialised locals 84 each (same code);
+// `result` declared ahead of the items call on plain locals 83 (197 B). Body unchanged.
 // @retail 0x24a691
 word const *c_list_24a64d::function_24a691(long index, bool append)
 {
