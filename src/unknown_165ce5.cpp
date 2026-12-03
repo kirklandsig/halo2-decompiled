@@ -1371,7 +1371,7 @@ void __stdcall function_16760c(long user_index, long field_x11c898);
 real function_259d0(dword *seed, char const *file, long line, real lower_bound, real upper_bound);
 bool function_1d9320(s_1d9240 *p);
 
-point2f *g_4687c4;
+point2f *g_4687c4 = (point2f *)g_440af4;
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 

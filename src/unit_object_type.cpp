@@ -10651,6 +10651,16 @@ struct s_unit_type_definition_view
 	byte unknown8c[0xc8 - 0x8c];
 };
 
+void __stdcall function_d0980(long object_index);
+void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
+	real_quaternion_transform *transforms);
+void __stdcall function_112dc0(long unit_index, transform4x3f *matrix);
+void __stdcall function_1130f0(long unit_index, long node_count, transform4x3f *nodes);
+void __stdcall function_114710(long arg_0, long arg_1, long arg_2);
+void __stdcall function_72c70(dword value);
+struct s_object_type_definition_0bb760;
+extern s_object_type_definition_0bb760 g_4678e8;
+
 extern s_unit_type_definition_view g_4679b0;
 s_unit_type_definition_view g_4679b0 =
 {
@@ -10664,11 +10674,11 @@ s_unit_type_definition_view g_4679b0 =
 		NULL, NULL, NULL, (void *)function_c4410,
 		NULL, NULL, (void *)function_c4820, (void *)function_c4880,
 		(void *)function_c6b30, NULL, NULL, (void *)function_c6b90,
-		NULL, NULL, (void *)function_ced30, (void *)function_ceea0,
-		NULL, NULL, NULL, NULL,
-		NULL, NULL, NULL, NULL,
-		NULL
+		NULL, (void *)function_d0980, (void *)function_ced30, (void *)function_ceea0,
+		NULL /* retail 0x2dae30: an empty three-argument function no source defines yet */, NULL, NULL, (void *)function_112070,
+		(void *)function_112dc0, (void *)function_1130f0, NULL, (void *)function_114710,
+		(void *)function_72c70
 	},
-	NULL,
+	&g_4678e8,
 	&g_4679b0
 };

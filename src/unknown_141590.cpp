@@ -95,7 +95,7 @@ void matrix4x3_from_forward_and_up(
 real function_30bf0(vector3f *v);
 bool function_143120(vector3f const *forward, vector3f const *left, vector3f const *up);
 
-quaternionf *g_4687cc;
+quaternionf *g_4687cc = (quaternionf *)&g_440b0c;
 extern transform4x3f *g_4687d0;
 
 /* rotates a vector by a unit quaternion: the vector form of quaternion_rotate_point
