@@ -596,6 +596,18 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // the corner array declared at function scope 14; both half extents declared bare at function scope 14 (both the
 // same code); the draw loop with its own index copied into `entry_index` 38; the corners written rows 2, 3 first 90
 // (852 B); the pulse call after the half extents 55. Body unchanged.
+// A two-half cell walk drew at its midpoint for 202/202 or measured height there for 207/210.
+// Staging the cell coordinates scored 112. Chaining the top and right edges and copying the
+// closing coordinates scored 30, or 28 with the sprite named. Directed rows scored 20, returned
+// rows 110, columns 18, shared horizontal or vertical intervals 39/34. A cell scope storing
+// the advance, width and pulse, or center scored 153/151/159. Splitting the rows at the tint,
+// both state copies or all state scored 37/37/49, directed rows or columns 39/38, and the
+// named sprite with a tint split 35. Mapping the unit fan in one or two passes scored 156/197.
+// Fixed projected points written or returned scored 14/151, or 12/149 with the sprite named.
+// Streaming points or their edge intervals scored 206/196. Half-unit corners with the full
+// cropped size scored 17/18, directed edges 25/26, returned symmetric intervals 179/176.
+// The 17 recovers the XMM3 advance and XMM4 height but puts the half factor in XMM7 and the
+// incoming x in XMM4. NOT kept: the 12 fixes only the bounds-copy address.
 // @retail 0x200462
 void function_200462(long arg_0)
 {

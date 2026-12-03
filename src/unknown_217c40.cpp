@@ -445,6 +445,9 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // distance with admission as an output scored 25/25/25. Measuring from the center in the query
 // scored 405, signed admission 546, an optional distance or strength 495/516, a clipped distance 25.
 // At 25 the first offset follows both roots. At 516 the entry puts unity in XMM7 and the step in XMM6.
+// M3 lane 5 r287 (fast screen with 0x12b450/0x12b690, both MATCH each run; control 25): case 0 sharing the default arm
+// (their stores are the same) 574 (1939 B); the reverse flag as one `||`/`&&` expression 133 (2020 B); fabsf for both
+// offsets 25 and the magnitudes' squares written x first 25 (each the same code); `long` quadrants 352. No lower score.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {

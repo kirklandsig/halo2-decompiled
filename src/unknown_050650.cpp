@@ -479,7 +479,7 @@ void rotate_vector_146320(vector3f *v, vector3f const *axis, real sine, real cos
 
 static inline void actor_looking_rotate_in_place(vector3f *vector, vector3f const *axis, real sine, real cosine)
 {
-	real projection = (vector->i * axis->i + vector->j * axis->j + vector->k * axis->k) * (1.f - cosine);
+	real projection = ((vector->j * axis->j + vector->i * axis->i) + vector->k * axis->k) * (1.f - cosine);
 	real cross_i = vector->j * axis->k - vector->k * axis->j;
 	real cross_j = vector->k * axis->i - vector->i * axis->k;
 	real cross_k = vector->i * axis->j - vector->j * axis->i;
@@ -1349,6 +1349,26 @@ struct s_collision_result_buffer_1697c0
 // normalizing the lateral direction before or after saving it 342/388, sharing the first draw's seed
 // 409. Recording both draw locations on the seeded and two lateral forms gave 371/342/388.
 // NOT kept: order. The 16s retain the yaw projection and clear-path length differences.
+// An axis-and-angle table walked forwards, indexed at fixed positions, or walked in draw order
+// backwards scored 500/316/492. Paired trig values with a loop or two fixed turns gave 333/286,
+// and a table owning the axes gave 498/377. A counted interval draw with direct turns scored 251,
+// with a reverse axis walk 496, with a separate trig pass 234. The world axis copied at yaw or
+// before pitch gave 418/422. Copying the clear direction, keeping an immutable sample through
+// the trace, or copying the tested direction after the trace scored 344/381/343 on either store
+// order. The yaw projection and clear length still exchange j and k.
+// A fixed-size copy of the turn input, or of every whole vector, scored 24/24. Passing the two-turn
+// input by value, returning a local, or writing a caller destination scored 808/836/851. Drawing inside
+// the returned or destination form 973/1001, with a block copy 973. The lateral pitch helper in the
+// by-value or sampling destination form scored 808/1001. Forced inlining scored 356/356/252/356/253.
+// The horizontal quarter-turn with a setter, aggregate or planar length scored 24/329/347.
+// NOT kept: order. The fixed-size input copy or the horizontal quarter-turn with direction first and
+// sentinel before ray scored 16/16. A j-leading lateral pitch with the recorded draws on either
+// input scored 64/64. It recovered the yaw sum and clear-path length but exchanged the draw scratch.
+// The shared dot-first turn on pitch or both scored 248/248, the cross-first turn 248/253.
+// Separating the pitch dot and complement, finishing the dot with i, or using dot3f scored 248/248/248.
+// Using either dot for both turns, or the complement at use, 248/248/248. The rotation sibling rose
+// from 13 to 124. Float trig functions or implicit conversion with the lateral pitch scored 73/64,
+// with the separate pitch dot and complement 256/248. The retained yaw and clear length still exchange j and k.
 // @retail 0x296e60
 PRIVATE bool function_296e60(point3f const *origin, vector3f const *forward, bool test_collision,
 	real yaw_lower, real yaw_upper, real pitch_lower, real pitch_upper, vector3f *direction)
@@ -2292,8 +2312,11 @@ struct s_actor_looking_structure_view
 };
 
 /* Name inferred from the path traces and the idle-direction caller. */
-// score 23 (was 23): only rank-driven operand orders remain: the rotation dot (retail j,i,k with axis j
-// loaded before the copy), the axis-j-first cross product and the score sum (retail i,k,j).
+// score 13 (was 23): the rotation's dot and the score are written and grouped in the order retail adds them
+// (j and i products first, then k; i and k first, then j); left are three operand swaps inside a pair, each
+// rank-driven: the dot's first add (ours i + j), the j row's first add (ours projection term first) and the
+// score's first add (ours k + i). Earlier first line: only rank-driven operand orders remain: the rotation dot
+// (retail j,i,k with axis j loaded before the copy), the axis-j-first cross product and the score sum (retail i,k,j).
 // counter homes, candidate cursor and expanded rotation scheduling differ.
 // entry result order now agrees; loop homes, rotation scalar scheduling and return tail remain.
 // Result first 139; existing angular wrapper 468; vector producer 261; both 466;
@@ -2797,6 +2820,13 @@ struct s_actor_looking_structure_view
 // The existing two-term turn with the saved axial correction or with a rotated copy scored
 // 167/218 (separate trig) and 153/197 (angle). Turning the radial residual and restoring the
 // axial vector or its scaled axis scored 231/209 and 211/193.
+// M3 lane 5 r287 (fast screen with 0x2980d0, MATCH each run; plain check 13 with 0x2980d0 and 0x297660 MATCH, 0x296e60
+// 24 unchanged): 0x296e60 now turns through the 0x146320 rotation, so the in-place rotation above serves only this
+// function. Kept: its dot grouped `(j + i) + k` with the score grouped `(i + k) + j` 13 (both in retail's order of
+// adds). Also: the dot alone so grouped 31; the score alone 124 (928 B); both in that order without the grouping
+// 25; on 13, the dot's products axis first, the score's products forward first, the j row's product as `axis->j *
+// projection`, the j row's projection term written first, and the two pairs spelled the other way round (`(i + j) +
+// k`, `(k + i) + j`) 13 each (the pairs' operand order does not follow the spelling).
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
@@ -2834,7 +2864,7 @@ PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 							&actor->location.point.point, NONE, &directions[i], 5.f, 0);
 						if (*(byte *)&trace.unknown00)
 							fraction = trace.distance * 0.2f;
-						real score = directions[i].j * forward.j + directions[i].k * forward.k + directions[i].i * forward.i;
+						real score = (directions[i].i * forward.i + directions[i].k * forward.k) + directions[i].j * forward.j;
 						score = (0.6f > score ? 0.6f : score) * fraction;
 						if (score > best_score)
 						{

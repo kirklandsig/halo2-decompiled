@@ -1210,6 +1210,19 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // declared at function scope 404; case 2's position at function scope 404 (both the same code); `sampled_one` as
 // `long` 408 (1628 B); `next` declared bare after the actor pointer 404. Bisect readings are in 0x1e34e0's note.
 // Body unchanged.
+// M3 lane 6 r285 (H2M_FAST with 0x1e34e0 (25 each time), 0x263210, 0x264330, 0x265680, 0x264210, 0x2641c0 and
+// 0x25c820, all MATCH; control 404 at 1624 B, 435 rows against retail's 443, aligned exact / stack-masked /
+// register-masked 317 / 294 / 251, 35 calls against retail's 34). The walk as an explicit top-tested loop, `for (;;)
+// { long index = next; if (index == NONE) break; ... }`, 437 at retail's 1616 B and 0xa0 frame (first difference
+// +0x6, 333 / 316 / 250): the loop is still rotated (guard, `push ebp`, bottom test), the tested copy takes EBX for
+// the loop and the actor index is still a stack argument; with a `short` prior state 436 (326 / 309 / 245); with the
+// sample and update flags at function scope cleared per pass 439 (334 / 316 / 250); with case 2's distance through
+// the existing vector2d_from_points2d and dot_product2d 435 (323 / 308 / 249; on main's loop re-measured 416, 315 /
+// 291 / 247); the same loop testing `next` ahead of the copy 404 (the same code as the `while`). Diagnostic,
+// restored: five calls under `if (index == NONE)` at the loop top (to see whether the caller's size at link time
+// decides the release site's 0x25c820 expansion) 454 (1632 B, frame 0xa0): the test is not folded, four of the
+// calls stay and 0x25c820 is still expanded at the release site, so it says nothing about a size limit. Body
+// unchanged; BLOCKED-BY 0x2641c0's expansion and the release site's 0x25c820 expansion, as before.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {

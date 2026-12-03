@@ -9,6 +9,8 @@
 #include "unknown_xa19f52.h"
 #include <string.h>
 
+c_turret_entity_definition g_479848;
+
 #define OBJECT_HEADER(index) (&((s_object_header *)g_4e0300->data)[(index) & 0xFFFF])
 #define OBJECT(index) (OBJECT_HEADER(index)->object)
 
@@ -1375,6 +1377,20 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // with the second store 42 (re-measured); the header test as `switch (flags & 0x10)` (case 0 attach, default clear)
 // with the second store and word index 33, with neither 75 (160 B), through 0xbb780 75, the flagged case first 77;
 // the header test as `(flags >> 4) & 1` with neither 77 (160 B). Body unchanged.
+// Scope-exit rollback released before or after attachment scored 77/77. Publishing on
+// construction scored 51, ending the scope before attachment 84. Registering rejection
+// for cleanup scored 77, deferring successful association to scope exit 72.
+// Keeping the created handle and remaining state together locally, returning the pair,
+// or filling it through an output scored 67/68/67. Returning the admitted pair,
+// the attached result with remaining state, or acceptance with an output pair scored
+// 116/165/108, and 76/65/67 with the stages forced inline.
+// The full flag byte or NONE tested for presence first scored 66, deletion first 62.
+// The rejected bit or NONE scored 70, publishing from the optional flags 70.
+// Distinguishing a rejected byte by the original handle scored 62, with deletion as
+// the missing default 64, or by the nonnegative byte range 61. A separate missing bit
+// with cleanup by deletion or presence scored 75/70. An early failure exit scored 69,
+// a byte-output reader with a deletion default or presence first 88/75. The deletion-
+// first forms recovered the data-pointer reload and second AND but kept a missing-value join.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {
@@ -1555,7 +1571,10 @@ public:
 	virtual const char *v1();
 	virtual void v10(s_creation_request *request, long parameter, long size, char *buffer);
 	virtual bool v28(long index);
+	virtual long v0() { return 11; }
+	virtual void v36(long a, long b, long c, long d) {}
 };
+c_generic_type g_479810;
 
 // @retail 0xa0690
 const char *c_generic_type::v1()
@@ -2121,8 +2140,10 @@ bool c_device_type::v14(long a1, long a2, long a3, long a4, long a5, long a6, lo
  return result;
 }
 
+/* by address this sits among the device type's functions (0xa40a0-0xa4410); retail's item, weapon,
+   projectile and device tables all hold it, so it is the item type's and the other three inherit it */
 // @retail 0xa4170
-bool c_device_type::v13(long a, s_entity_info *info, s_bitstream *stream)
+bool c_item_type::v13(long a, s_entity_info *info, s_bitstream *stream)
 {
  c_object_type_definition const *volatile definition = this;
  bool valid = function_a6810(info, stream);
