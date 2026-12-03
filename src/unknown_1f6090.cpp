@@ -1,9 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
-// BLOCKED-BY the full check (#581, batch r294): enabling 0x1f38c0 and 0x1f6090 loses matched 0x1c83c0 and
-// 0x1e2f50 under whole-program optimisation; neither byte-matches yet. fecheck: both behave like retail on 6/6
+// Enabled in round 185 (m3 lane 15): with 0x1f38c0 enabled since round 183 and this body enabled as written (stub
+// removed), the full check loses nothing (12556 matched; 0x1c83c0, 0x1e2f50, 0x137fe0 and 0x1f38c0 MATCH; score 1828,
+// 6892 of 7132 bytes). The cost below no longer reproduces; 0x1f38c0's note says what removed it.
+// Earlier: BLOCKED-BY the full check (#581, batch r294): enabling 0x1f38c0 and 0x1f6090 lost matched 0x1c83c0 and
+// 0x1e2f50 under whole-program optimisation; neither byte-matched then. fecheck: both behave like retail on 6/6
 // in-game snapshots (0x1f38c0 takes the actor in eax; 0x1f6090 is __stdcall, 7 pushed arguments, ret 0x1c).
-// The stub for 0x1f38c0 stays.
-#if 0
+// The stub for 0x1f38c0 stayed then.
 /* UNKNOWN_1F6090.CPP: a biped actor moving toward its current path point:
    whether the point is reached, the requests the path entry needs, the
    facing and the throttle, the path entry's own movement, a target object,
@@ -173,7 +175,7 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 	jump[3] = distance;
 }
 
-// Retail 0x1f6090, disabled with its blocker above.
+// @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
 {
@@ -933,4 +935,3 @@ void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f
 		}
 	}
 }
-#endif

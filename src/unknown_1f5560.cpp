@@ -2023,6 +2023,12 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // first 137; the left type-zero arm y first 226 (that arm then retail's but for XMM6/XMM7); the type-one arm y first
 // 126 (positional only, aligned rows up). The forward minimum (ranked 110) takes XMM6 ahead of the side's i (105);
 // retail's forward minimum is XMM0. A forced-ranking search (30 decisions) has no match. Body unchanged.
+// M3 lane 7 r265 (fast screen with 0x29a190, 0x1f9580, 0x210690, 0x210770 and 0x26ccb0, all MATCH; control 198). Dead
+// initialised locals at the top as a diagnostic, 1 to 32 of them: 198 at every count (2 and 3 move one product's
+// operands), so the radius's XMM4 is not a symbol-count state. Forms: the type-zero centre written product first 198;
+// the not-left arm's products written radius first 198 (the same code each); the not-left arm computing y before x,
+// as retail does there, 237 (the arms' block order moves); one negated-radius local for its four uses 241 (1183 B);
+// the type-one centre as `target - difference * radius` 204 (1184 B, aligned 213 -> 190). Body unchanged.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)
