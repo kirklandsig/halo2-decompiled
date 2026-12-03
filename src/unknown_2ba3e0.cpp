@@ -33,7 +33,7 @@ public:
 };
 
 // @retail 0x2ba3e0
-void placement_set(s_placement *placement, vector3f const *direction, point3f const *position, vector3f const *up, c_placement_value value)
+void placement_set(s_placement *placement, point3f const *position, vector3f const *direction, vector3f const *up, c_placement_value value)
 {
 	vector3f normal = *direction;
 
@@ -1311,7 +1311,7 @@ void __stdcall function_2b9060(s_particle_properties_2ba const *definition, void
                     s_particle_impact impact;
                     impact.index = NONE;
                     /* retail copies the collision's value whole (`mov edx, [esp + x]; push edx`), so it is this class there */
-                    placement_set((s_placement *)&impact, &particle->velocity, &particle->position, normal, *(c_placement_value const *)&collision.value.unknown24);
+                    placement_set((s_placement *)&impact, &particle->position, &particle->velocity, normal, *(c_placement_value const *)&collision.value.unknown24);
                     particle->velocity.i = tangent.i * keep - perpendicular.i * coefficients[1];
                     particle->velocity.j = tangent.j * keep - perpendicular.j * coefficients[1];
                     particle->velocity.k = tangent.k * keep - perpendicular.k * coefficients[1];

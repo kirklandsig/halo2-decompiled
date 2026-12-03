@@ -1093,6 +1093,14 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // 754, renamed `success` 754 and `valid` 754 (same code: the name does not move the byte's home in this 0x1f88 frame);
 // `final_complete` declared const 675; the previous node and point declared at the top ahead of the result 675 (same
 // code each). Body unchanged.
+// M3 lane 3 r347 (H2M_FAST with 0x270930 and 0x2c4030, both MATCH each run; control 675, difflib-aligned exact/masked
+// 418/276). Reading: retail's [esp+0x68] is first_output (zeroed at entry from the actor's EAX zero, word-stored at each
+// step's end) and the pathfinding pointer's EBX at entry is only the load-to-store scratch, taken because EAX already
+// holds that zero. Forms: the step loop under a repeated `if (count > 0)` 731 (2992 B, masked 273); the entry cache
+// read into its own local and the in-loop cache as a block local (no reused variable) 675 (same code); the source
+// radius named first and compared with the 0.2f radius 754 (aligned 419); that with `bool result` 774 (masked 270);
+// the output count through a `short &` bound to the out parameter at every use 675 (same code); `bool result`
+// re-measured 754 (aligned 428, masked 270). Body unchanged.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,
