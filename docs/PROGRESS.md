@@ -2,6 +2,16 @@
 
 The newest entry comes first.
 
+## 2026-12-03: 11099 functions match
+
+```
+matched 11099 of 11326 game functions (2413424 of 2786206 bytes, 86.62%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @coldspear's #1761, @Roasted-Codes's #1758, @NiceLikeTryce's #1752: game-build data (the actor behavior handler table with all 115 of retail's handlers, real network stream classes behind the vtables at `0x450db8` and `0x450dd8`, and the derived game engines' functions moved onto their own engine classes). The three held changes were measured together: nothing is lost, and the layout coin flip `0x41640` matches again.
+
 ## 2026-12-03: 11098 functions match
 
 ```
