@@ -3399,6 +3399,17 @@ void function_c5740(long unit_index, bool start)
 // (same code); the material and definition sounds as a file-local `static inline` helper taking (unit, definition,
 // material) 259, taking (unit, material, definition) 259, with an early return on a NONE definition 259 (the helper is
 // kept out of line each time, 0xcf040 still MATCH); the same helper `__forceinline` 97 (same code). Body unchanged.
+// M3 lane 1 r205 (fast with 0x1012c0, 0xcf040, 0xcf3d0, 0x188180, 0x189060 and 0xbaf80; control 97, 0xcf3d0 526 in that
+// image; body unchanged). Diagnostics (scratch copies, restored at once, nothing kept): 0x1012c0 defined `inline` 97
+// (the same code here, so retail's re-read of the pool data after that call is not the missing summary of an
+// inline-defined callee); lane 8's own-local pointer store in 0x1012c0 re-measured 98 (retail's EDI/ESI head); on it,
+// the material parameter typed c_type_47f957 with both call lines changed 88 (0xcf040 MATCH, 0xcf3d0 526 as the
+// control), and the unit index as a one-member handle parameter with a converting constructor 98 (88 with the typed
+// material; 0xcf040 215 because the caller then builds a temporary; 114 at 336 B without the callee diagnostic), so a
+// handle type is not what keeps retail's unit index in its stack home. Form: the unit index and the material read
+// through const references bound at the top 97 (the same code; 98 on the callee diagnostic). Evidence for the typed
+// material: 0xcf3d0 already holds a c_type_47f957 and passes its member here. Still BLOCKED-BY 0x1012c0 (its file is
+// another lane's this round) and 0xcf040's call line.
 // @retail 0xceee0
 void __stdcall function_ceee0(long unit_index, long definition_index, short material_index, point3f const *point,
 	vector3f const *forward)
@@ -10673,6 +10684,16 @@ struct s_unit_type_definition_view
 	byte unknown8c[0xc8 - 0x8c];
 };
 
+void __stdcall function_d0980(long object_index);
+void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
+	real_quaternion_transform *transforms);
+void __stdcall function_112dc0(long unit_index, transform4x3f *matrix);
+void __stdcall function_1130f0(long unit_index, long node_count, transform4x3f *nodes);
+void __stdcall function_114710(long arg_0, long arg_1, long arg_2);
+void __stdcall function_72c70(dword value);
+struct s_object_type_definition_0bb760;
+extern s_object_type_definition_0bb760 g_4678e8;
+
 extern s_unit_type_definition_view g_4679b0;
 s_unit_type_definition_view g_4679b0 =
 {
@@ -10686,11 +10707,11 @@ s_unit_type_definition_view g_4679b0 =
 		NULL, NULL, NULL, (void *)function_c4410,
 		NULL, NULL, (void *)function_c4820, (void *)function_c4880,
 		(void *)function_c6b30, NULL, NULL, (void *)function_c6b90,
-		NULL, NULL, (void *)function_ced30, (void *)function_ceea0,
-		NULL, NULL, NULL, NULL,
-		NULL, NULL, NULL, NULL,
-		NULL
+		NULL, (void *)function_d0980, (void *)function_ced30, (void *)function_ceea0,
+		NULL /* retail 0x2dae30: an empty three-argument function no source defines yet */, NULL, NULL, (void *)function_112070,
+		(void *)function_112dc0, (void *)function_1130f0, NULL, (void *)function_114710,
+		(void *)function_72c70
 	},
-	NULL,
+	&g_4678e8,
 	&g_4679b0
 };

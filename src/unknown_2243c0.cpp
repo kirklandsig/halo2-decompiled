@@ -1166,6 +1166,11 @@ static __forceinline void const *block_element_224db0(byte const *block, long in
 // 111; the middle two cache zeros chained 10 (as r189's chained pair); the pass element as a plain byte pointer in place of
 // the bound temporary 121 (first +0x91). In the chain's listing the three differing loads are rotating scratch picks (the
 // pass definition takes the cursor's EDX, retail EAX; retail's material definition reuses the dying table register EDI).
+// Recovering the submitted stage/pass/both relative indices from the selected addresses scores
+// 171/199/241 at submission or 171/199/241 at selection. Subtracting the range starts from absolute indices
+// scores 153/170/200. Combining the stage address with the absolute pass scores 202. The model's render-tag field, the render
+// tag's shader-reference field or both score 117/117/117.
+// Stage/pass/both address recovery also moves the matched caller to 36/32/34. The fallback still extends DX into EAX.
 // @retail 0x224db0
 void __stdcall function_224db0(s_interface_definition *arg_0, long arg_1, long arg_2,
 	long arg_3, long arg_4)

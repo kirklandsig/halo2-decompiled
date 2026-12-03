@@ -1192,6 +1192,17 @@ extern "C" void _ReadWriteBarrier(void);
 // or 41/42 when only the point copy was deferred. Pairing the pool with the slot scored
 // 30/52, or 33/49 with the handle included. The whole-slot forms loaded the slot early
 // but folded the pool-data read into the actor address addition.
+// M3 lane 14 r197 (fast screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6), each without the barrier, aimed at a
+// loop around the busy test that is removed only after the slot's load is placed (re-measured: the one-pass counted
+// loop `for (pass = 0; pass < 1 && busy == NONE; pass++)` 75 at 230 B, its first six instructions are retail's;
+// `for (bool pending = true; pending && busy == NONE; pending = false)` folds, 44). `for (;;) { if (busy == NONE)
+// { arms } break; }` with a back edge under a repeated test of a value just tested: `else if (actor->unknown50c)
+// continue;` after the 0x50c arm 46 (205 B: the loop is folded early, the slot loads after the jne and the 0x86 and
+// 0x50c arms are laid out ahead of the flags arm), `else if (actor->unknown086 >= 7) continue;` after the 0x86 arm 44
+// (208 B), `else if (state->flags & 4) continue;` after the flags arm 44, `else if (busy == NONE) continue;` as the
+// busy test's else 44; `while (busy == NONE)` with a `break` at each arm's end and `if (!actor->unknown50c) break;`
+// ahead of the 0x50c arm 44. A repeated test is folded before the loop is seen, so none keeps a loop head ahead of
+// the compare. Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
