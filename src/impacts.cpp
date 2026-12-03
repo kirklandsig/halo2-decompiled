@@ -972,6 +972,11 @@ struct s_227af0
 // 626. The oriented-plane projector for staged scalar areas or a three-plane walk scored 645/617, compile-time
 // plane indices 442. Direct XY/YZ views scored 18, also gathering ZX 323. Capturing the normal or reference
 // projections while viewing the other operand's contiguous planes directly scored 371/370.
+// M3 lane 6 r284 (fast screen with 0x227810 MATCH each run; control 4): the two centre arms' x_center and y_center
+// declared once for the whole bounds arm 10 (two symbols fewer: the first cross's j products then reverse too); the
+// second-component flag read from the field at each use 389 (1694 B, the prologue changes); the loop counter declared
+// in its `for` 4, the two dot results declared at their initialisers 4, the centre locals declared at their
+// initialisers 4 (the same code each); re-measured: the constraint point read in place 15. Body unchanged.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,

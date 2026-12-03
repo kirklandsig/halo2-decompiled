@@ -685,6 +685,23 @@ PRIVATE __forceinline vector3f rotate_axis_vector(matrix3x3 const *matrix, vecto
 // angle-scope forms (333) are one point and a spelling of where the angle is declared, and no tried form changes the
 // first difference at +0x10 (retail loads the axis i, j, k into XMM0, XMM7, XMM3; ours loads j, k, i) or the spilled
 // squares.
+// coldspear (12-03) helper walk, fast build on r1201: 334, body unchanged. Looked for an existing matched helper that
+// the body expands by hand. The builder is the same nine statements as the matched file-local builders of 0x1546f0
+// (src/unknown_153950.cpp, `rotation_from_axis_1546f0`) and 0x17fd20 (src/unknown_17d9a0.cpp,
+// `decal_transform_rotation_17fd20`), and the rows are 0x17fd20's `decal_rotate_vector_17fd20`. Forms (each with
+// 0x137ed0, MATCH unless noted; control 334, 1781 B): 0x1546f0's builder verbatim (angle as a real argument, sin then
+// cos inside, scale and position stores kept, transform4x3f locals) with the existing rows `rotate_axis_vector` 347
+// (1789 B, frame 0x98); the same with a double angle 349 and 0x137ed0 -> 42; that builder with 0x17fd20's in-place row
+// helper (x, y, z copied, `i = up * z; i += left * y; i += forward * x`) 330 (1771 B, frame 0x8c, first difference
+// +0x10: axis loaded j, k, i against retail's i, j, k at 0x39e5d, 0x39e6b and 0x39e7a); the same rows with i and j
+// copied and k read again 435; the same rows through function_2477b1 (include/matrix_transform.h) 445 (1667 B) and
+// through matrix_transform_vector 333 (1787 B). With the four trig values named ahead of both builders (the frame
+// becomes retail's 0x90) and the builder written with a `rotation` pointer 332; with the cross terms stored and
+// adjusted in place (CE-style statements) 348; with the rows k-reread 412; with the rows as running sums into a
+// vector3f 407.
+// NOT kept: the best (330) is four points under the control, below the 8-point bar, and no form changes the first
+// difference. The lead is unchanged: retail's frame needs four separate trig homes (0x0, 0x4, 0x8, 0xc) which only
+// one-use named trig locals give, and then the axis/square register plan at +0x10 still differs.
 // @retail 0x39e50
 void __stdcall function_39e50(real step)
 {
@@ -2489,6 +2506,14 @@ PRIVATE inline void direction_perpendicular_to_up(vector3f const *direction, vec
 // combinations 184 (788 bytes, the i, j, k statement order); cross3f or cross3f_staged into the perpendicular, then
 // cross3f_staged in place 142 (same code). None kept; 0x2e9e0 not re-checked, as nothing moved off 142.
 // Lead: the schedule is the only difference left; nothing in source order or operand order steers it.
+// coldspear (12-03) helper walk, fast build on r1201: 142, unchanged (816 B against retail's 812; control re-measured
+// 142, with 0x2e9e0 at 281). No new form lowered it. The only helper in play is the local direction_perpendicular_to_up
+// ((direction x up) x direction), which no other function uses, so there is no matched caller to copy its schedule
+// from;
+// the camera up vector, forward axis and position come from storage (g_4b9e4c, g_4b9dac, g_4b9da0) that is already
+// modelled as retail lays it out. Cases 2 and 4 through dot3f and the offsets of 3 and 4 through vector3d_from_points3d
+// are in the notes above as same code. Left: the cross and perpendicular schedule of cases 1 and 3 (retail loads
+// up.k, up.j and then d.j, d.i first) and the case 3 y offset spill.
 // @retail 0x2f2d0
 real function_2f2d0(vector3f const *direction, point3f const *position, long mode, real scale)
 {
@@ -3348,6 +3373,15 @@ void function_0222d0(D3DRENDERSTATETYPE state, dword value);
 // the near-distance clamp 525, at the near-angle clamp 494; the count stored first through a local 299 (needs the
 // aggregate). Lead: the front block's operand ranks (axis.j above delta.j but delta.i and delta.k above axis.i and
 // axis.k) are still the whole difference, as the lane notes above say; nothing here moves them.
+// coldspear (12-03) helper walk, fast build on r1201: 281, unchanged (2286 B against retail's 2285; control
+// re-measured 281). No form lowered it. Searched src/ and include/ for a helper that does this body's hand-expanded
+// arithmetic: the reflection ((axis * forward - delta) * 2) and the attenuation clamps have no existing helper (the
+// reflection helpers in the repo are other functions' own), and the ones that do exist (vector3d_from_points3d, dot3f,
+// vector3f_scale, vector3f_add_scaled, PIN, function_020d80, bit_vector_*) are listed above as measured. The camera,
+// projection and reset blocks it reads (g_4b9da0, g_4b9dac, g_4b9e4c, g_4b9e58, g_485950, g_485a40) are already
+// members of their storage aggregates. A new aggregate lever tried on the neighbouring 0x31170 (g_4ba014 as a member
+// of the render view storage at +0x274) does not touch this body. Same lead as the notes above: the front block's
+// operand ranks.
 // @retail 0x2e9e0
 long __stdcall function_2e9e0(byte const *context, s_2e3f0_record const *record)
 {
@@ -4260,6 +4294,15 @@ real magnitude3d(vector3f const *v);
 // current length (`real raw = magnitude3d(current)`) with the copies 266, with the raw target length too 322; the
 // lengths computed target first with the copies 273. Lead: the float transfers are fixed by the copies, but the
 // retail frame needs the raw length in its own cell ahead of `a`'s, which no source order tried here gives.
+// coldspear (12-03) helper walk, fast build on r1201: 170, unchanged (control with 0x30bf0 and 0x24590 matched,
+// 1045 B).
+// Looked for hand-expanded code that an existing matched helper writes the same way. The axis cross product is
+// include/vector_products.h's cross3f(&first, &second, &axis) (its i/j/k terms equal the three lines here, with the
+// products commuted) and the rotation's three cross terms are cross3f(&first, &axis, &cross). The normalisation is
+// vector3f_scale of normalize3d.h. All are the same arithmetic but each raises the score: cross3f for the axis 182
+// (1058 B), cross3f_staged for the axis 182, cross3f for the rotation's cross terms 186 (1029 B), both crosses 186,
+// vector3f_scale for first and second 190 (1045 B). The retail frame (raw length in its own cell ahead of `a`'s, the
+// float dot and angle re-read from memory) is unchanged by all of them, so the body stays. NOT kept: all raise it.
 // @retail 0x3e5a0
 void function_3e5a0(vector3f *current, vector3f const *target, real step)
 {
@@ -4893,6 +4936,36 @@ static void clamp_cached_input(s_cached_input_entry *entry)
 // through the entry pointer after a pointer store 198 (1338 B); decay clamp through `*initial` 271-274 (1255-1259
 // B); the decay sum `*initial += state->entries[i].elapsed` 224. Lead: the growth sum needs initial loaded first and
 // both values reloaded without an escaping entry address.
+// coldspear (12-02) ordinary-forms check, fast build on c832f57fe (with 0x4b160, 0x31910, 0x33400): body kept at 317.
+// Review ruling: a function-like macro in place of the helper is ordinary code, so clamp_cached_input became
+// `CLAMP_CACHED_INPUT(entry)` over PIN (its only users are the two calls here); 0x4b160 matched in every run and the
+// callers 0x31910 (149) and 0x33400 (50) never changed. Best ordinary form 316, one below 317 and short of the bar
+// of 8, so the helper and the body are unchanged. 19 variants, each the macro on the old body or the decay/growth
+// loops spelled one way each (no always-true test, no mixed spellings, no one-use locals):
+//  1 macro only, old body 316 (1324 B); 2 decay through state->entries[i] with `real *initial` and `real *elapsed`
+//    (each used three times), clamp CLAMP_CACHED_INPUT(&state->entries[i]) 366 (1336 B); 3 that decay with an index
+//    growth loop over the same two pointers 898 (1737 B); 4 old decay, index growth loop through state->entries[i]
+//    only 368 (1335 B); 5 old decay, index growth loop with an entry pointer 782 (1644 B); 6 old decay, pointer-walk
+//    growth loop (`entry < state->entries + limit`) 376 (1340 B);
+//  7 decay with the entry pointer alone 405 (1271 B); 8 decay through the table with no pointers 418 (1255 B);
+//    9 decay with `real *elapsed` alone 421 (1255 B); 10 decay with `real *initial` alone 363 (1335 B); 11 decay with
+//    both pointers and PIN written on `*initial` 418 (1255 B); 12 decay with `initial` and entry pointers and the same
+//    PIN 414 (1262 B); 13 form 2's decay with an index growth loop and an `elapsed` pointer 812 (1673 B);
+//  14 old decay with the entry pointer declared first and `initial` taken from it 367 (1335 B); 15 same, `initial`
+//    taken from the table 316; 16 growth sum as `entry->initial += entry->elapsed` 316; 17 decay as a pointer-walk
+//    countdown over entry 352 (1351 B); 18 decay counted from count with entries[i - 1] 320 (1335 B); 19 growth
+//    counter declared before the entry pointer 316.
+// So the macro costs nothing and gains one; what moves the decay loop's base (an entry or index pointer set up ahead
+// of `initial`, or the clamp reading through an entry pointer) either undoes the unrolling (1255-1271 B) or lengthens
+// the body (1335 B and up). The 41 of the earlier note needs the always-true `last >= i` test in pass 3, which is
+// not ordinary; without it the same decay and growth shapes give 366-375 (rows 2 and 4 above).
+// coldspear (12-03) helper walk, fast build on r1201: 317, unchanged (1324 B). No existing helper covers a body of this
+// shape: the suppression test (`!g_510c50 || !((byte *)g_510c50)[5]`) is spelled the same in every other file and
+// there is no shared accessor; the record swap is this file's swap_cached_input (the three `rep movsd` at 0x4aca3,
+// 0x4acae and 0x4acbb are its code) and the clamp is clamp_cached_input; no generic swap or clamp helper in
+// include/ does more. The state pointer and the counter still exchange EBP and EDX (retail 0x4ac62: `xor edx, edx`,
+// `mov [esp + 0x10], edx`; ours EBP), the same ranking as every earlier note, and nothing new reaches the retail
+// ranking without the always-true test. Body unchanged.
 // @retail 0x4ac30
 long __stdcall function_4ac30(s_cached_input_list *state, s_cached_input *output, long limit, real step)
 {
@@ -5468,6 +5541,17 @@ PRIVATE __forceinline point2f motion_project_point(point3f const *point)
 // the second point copied to a local first 594 (0x3c); separate old and previous with the same forms 582 (compiler
 // shares the slot anyway); the first-store form alone 498 (0x60, 2049 B); the five stride arrays as walked cursors
 // (times[], phases[]) on top 587 (0x2c, 1929 B). None lowers 486, so none is kept; retail's extra homes are the lead.
+// coldspear (12-03) helper walk, fast build on r1201: 486, body unchanged. The position transform at 0x37482..0x37599
+// is the body of transform4x3f_apply_point (0x142570: scale test, then `up * z + left * y + forward * x + position`) on
+// the 4x3 transform at 0x4856c0 (g_48568c + 13 reals), and the two projections are its x and y rows on the transform at
+// 0x48568c. 0x142570 stays out of line (its file is /Ob1), so there is no inline helper to call; forms (0x36b50 with
+// it, control 486 / 242 at 2036 B): a local inline copy of that helper taking the point by pointer for the world
+// position 559 (1961 B), taking x, y, z by value 559 (same code), and the original expression with `world` as a
+// `transform4x3f const *` over &g_48568c[13] 559 (same code: the typed access alone moves it and shortens the body
+// by 75 B); the projection helper over a `transform4x3f const *`
+// on g_48568c 487; the moved point written `velocity->i * step + old.x` 486 (same code); the
+// offsets updated with `+=` 486 (same code). NOT kept: all raise the score. Retail loads the world rows from memory at
+// each iteration (0x374e6..0x37599) and keeps view in EBX and state in EDX; the 0x60 frame against 0x38 stands.
 // @retail 0x37260
 bool __stdcall function_37260(byte *state, real step, byte const *parameters)
 {
@@ -6690,6 +6774,14 @@ PRIVATE __forceinline void shadow_corner(transform4x3f const *matrix, point3f co
 // into a vector3f local then copied 390; statement order y, x, z 228 (same size; picked by score, not kept), z, x, y
 // 402, x, z, y 401, z, y, x 404, y, z, x 404; vector3f_rotate_into_axes on the scaled offset then the position added
 // (plain, through vector3f_add either way) 681 (2079 B). Nothing gives retail's x row. Body unchanged.
+// coldspear (12-03) helper walk, fast build on r1201: 231 unchanged (1820 B against retail's 1819), body unchanged. The
+// corner helper is already 0x142570's body written out (0x142570 itself is matched: rows up, left, forward, then the
+// position, with the scale test through the parameter's address). Tried: taking the matrix parameter's address in the
+// corner helper, as 0x142570 does (`matrix_reference`), in the hope that four expansions would each keep a four-byte
+// slot and give retail's frame of 0xe0 against ours 0xd0: 407 (1792 B), the frame stays 0xd0 and the code gets
+// shorter. The other levers named above (calling the real 0x142570, the four-channel colour, `inline` on 0x142570)
+// were measured by earlier lanes and are not repeated; no other matched helper in the repo draws a quad from a
+// matrix and a radius (0x3bf20's submit_quad_vertices and 0x3fdf0's passes share nothing with it).
 // @retail 0x32ce0
 void function_32ce0(long object_index, real opacity)
 {
@@ -6841,6 +6933,19 @@ void function_32ce0(long object_index, real opacity)
 // clobbers, then the next 12 from eax directly (0x4a242 to 0x4a274): one 24-byte block copy with a base switch, not
 // two 12-byte copies; ours emits one lea base for all 24 bytes. Still differs: the index in eax and the frame in edx,
 // that block copy, the clamp and mapping register homes and the two default blocks laid out inline.
+// coldspear (12-03) helper walk, fast build on r1201; full build on r1202: 307 -> 303 (1373 B against retail's 1438).
+// Kept: the light's centre and radius at 0x485934 are retail's own copy, three dwords moved through a lea base
+// (0x4a64e to 0x4a664) and one `movss` (0x4a66a), so unknown_485934 in include/reset_storage.h is a point3f followed
+// by a real (unknown_485940, g_485940) in place of real[4]; same offsets, no other user (type recovery, kept at
+// review). Callers 0x31170 210, 0x32350 379 and 0x404b0 162, unchanged. Match-only, not kept (review of #1743):
+// the screen rectangle (g_485a8a.a) read through one `short_rect const *screen` for the whole body, which loads each
+// short as a 16-bit word and widens it at every use, as retail does at 0x4a527 to 0x4a613 (movsx at each use, each
+// difference formed again) and at 0x4a68f and 0x4a703: 262 (1419 B) alone, 258 (1422 B) with the kept retype; the
+// pointer for the mapping block only 262; the member read at each use 316 (1365 B). On top of the pointer: top and
+// bottom each formed just before its clamp 262; only bottom formed late 260; the four clamps through clamp_4a1e0 267;
+// the two colour copies as separate vector3f assignments 293. Still differs: the rectangle's shared widened copies,
+// the two default blocks laid out inline where retail puts them after the return (0x4a68f, 0x4a703, jumping back to
+// 0x4a647 and 0x4a677), the index in eax with the frame in edx, and the clamp registers.
 // @retail 0x4a1e0
 void function_4a1e0(s_view_source *source, s_view_camera *camera, long resource_index,
     s_view_flags *flags, real unused_scale, bool enabled, real scale)
@@ -6920,7 +7025,8 @@ void function_4a1e0(s_view_source *source, s_view_camera *camera, long resource_
             g_485964[5] = 0.0f - *(real *)(context + 0x74);
         }
         g_4858d0 = true;
-        memcpy(g_485934, resource + 0x18, sizeof(g_485934));
+        g_485934 = *(point3f *)(resource + 0x18);
+        g_485940 = *(real *)(resource + 0x24);
     }
     else
     {
@@ -7105,6 +7211,15 @@ bool __stdcall function_391f0(void *state);
 // the loop guard at 0x36e49; the whole-program build probably knows 0x37260 leaves it alone.
 // coldspear (12-02, review): kept only g_509418 passed at the call (258 -> 242). The state pointers formed
 // before the flag tests and the byte-offset loop are match-only, so they were taken out.
+// coldspear (12-03) helper walk, fast build on r1201: 242 unchanged (1016 B against retail's 1014), body unchanged.
+// Looked for helpers the repo already has: plane_distance_to_point (tried by earlier lanes, same code), the cluster
+// record type s_11c120_cluster / s_11c120_bsp of include/location_zones.h (+0xa0 clusters, 0xb0 stride; it does not
+// name the fog word at +0x76 and would only retype the loads), the visible list (s_masked_list: count word at +4,
+// values at +0xc, as read here) and the tag-block reads (there is no shared tag-block helper). Tried: the camera
+// cluster read through a pointer to the location (`s_location const *location = &g_547f88.location`) at the guard, the
+// current-cluster offset and the loop compare: 242 (same code: the compiler still keeps the cluster word in a slot
+// where retail re-reads it at 0x36ce2). Still differs as before: frame, the zero hoisted to the entry, the loop
+// registers, and the state pointers formed after the flag tests.
 // @retail 0x36b50
 void function_36b50()
 {
@@ -7841,6 +7956,24 @@ extern dword g_4b843c;
 // gives the resource index eax and the frame edx). Byte view of g_4ba014: a diagnostic `((byte *)&g_4ba014)[0] & 1`
 // at the pass-13 test (reverted) leaves `mov eax,[g]; test al,1` (210), not retail's `test byte ptr [g],1` at
 // 0x31454, so a byte member would not give that code either; the retype of g_4ba014 was not carried out.
+// coldspear (12-03) helper walk, fast build on r1201: 210, unchanged (925 B against retail's 939; control re-measured
+// 210). No form lowered it, so the body is unchanged. Looked for a helper the repo already has for the flag steps: the
+// real function_30ca0 (src/unknown_030290.cpp, `if (v) g_4ba014 |= 1 << n; else g_4ba014 &= ~(1 << n)`) for bits 1
+// and 3 is not inlined here (src/unknown_030290.cpp is /Ob1, retail's own 0x32350 also calls it at 0x328d0), so it
+// gives `call 0x30ca0` twice: 249 at 961 B. Forms that all stay at the same code, 210 at 925 B: every flag step and
+// every test through bit_vector_set/bit_vector_test (bits 0 to 5, both arms); the enable and pass-13 tests through the
+// field_bit_test helper of src/bipeds.cpp (TEST_FIELD_BIT((flags >> bit) & 1)); the else arm written out for both
+// `enabled` false and bit 0 set; all flag accesses through a local `dword *flags = &g_4ba014`. g_4ba014 as a member
+// of the render view aggregate (g_render_view_storage ends exactly at 0x4ba014; a dword at +0x274): 210 with the
+// bit_vector_set steps, 215 with plain `|=`/`&=` steps; with the 1-bit bitfield view for the tests 210; with a byte
+// member for the bit 0 tests (`byte_274 & 1`, to get retail's `mov cl, al` and `test byte ptr [g], 1` reloads) 210.
+// All the same: the front end folds the byte and bitfield reads back to the dword test and the last pass still loads
+// once (`mov eax,[g]; test al,1; shr eax,1`) where retail tests the byte in memory at 0x31454 and reloads the dword at
+// 0x3145d. Reading: retail's `mov cl, al; test cl, 1` at 0x31253 is `(g >> 0) & 1` with the shift folded and its copy
+// kept, like every other bit test here (`mov ecx, eax; shr ecx, N; test cl, 1`), so it is a source `>> bit` that got
+// its constant after inlining; nothing in this file or the repo's helpers gives that. The 14-byte shortfall is the
+// store at 0x3124c (5), that copy (3) and the unshared flag loads at 0x31454 (7); the 0x4a1e0 argument registers are
+// the first difference and stay with 0x4a1e0 (see its notes).
 // @retail 0x31170
 void function_31170(long tag, s_view_camera *camera, long resource, s_view_source *source, bool enabled, real scale)
 {
@@ -8329,15 +8462,6 @@ void visibility_object_lists_update_flags(s_visibility_object_lists *lists, long
 void __stdcall function_2cbc0(bool enabled);
 void function_222a0();
 void function_4a780();
-PRIVATE __forceinline void shadow_cross_32350(vector3f const &a, vector3f const &b, vector3f *out)
-{
-    real x = a.j * b.k - a.k * b.j;
-    real y = a.k * b.i - a.i * b.k;
-    real z = a.i * b.j - a.j * b.i;
-    out->i = x;
-    out->j = y;
-    out->k = z;
-}
 
 // retail evaluates the sign test again in each place it uses the magnitude (four diamonds for |x| and |y|)
 #define ABSOLUTE_32350(value) ((value) >= 0.0f ? (value) : 0.0f - (value))
@@ -8435,6 +8559,21 @@ PRIVATE __forceinline void shadow_cross_32350(vector3f const &a, vector3f const 
 // retail's k, i, j, and each raises the score (1849 B), so none is kept.
 // coldspear (12-02, review): kept the chained origin copy and the ABSOLUTE_32350 macro (415 -> 379). The
 // cross store order in shadow_cross_32350 is match-only, so it was taken out.
+// coldspear (12-03) helper walk, fast build on r1201: 379 -> 370 (1877 B against retail's 1896). Kept: the three cross
+// products (the two light-up arms and the box's left vector, retail 0x32591..0x325cc, 0x325de..0x32623 and the box
+// block from 0x32666) go through the shared cross3f in include/vector_products.h, which also removes the file-local
+// twin shadow_cross_32350 (same arithmetic, written as a different helper). The subtraction operand order of cross3f
+// (b first) lowers the score by nine; the retail arms compute k, j, i and sink the i store after the join, which the
+// stored-before-all-computed cross3f_staged does not give. Tried, same file, scores for 0x32350 (control 379):
+// cross3f_staged at all three sites 453 (1792 B, the arms merge); cross3f_staged at the two arms only 453; cross3f
+// at the arms and cross3f_staged for the box 370 (same code); cross3f at the arms and the old local helper for the box
+// 370; the dot as dot3f(&forward, axis) 370 and dot3f(axis, &forward) 370 (same x87 code, still k, j, i against
+// retail's k, i, j at 0x3256b..0x3258f); the dot as basis_dot_xzy 476 (1787 B); the box centre through
+// vector3f_add_scaled 370 (same code); the box position through vector3d_from_points3d + vector3f_add 452 (1792 B,
+// the arms merge); both 452; the sphere radius as sqrt(length_sq3f(&box.radius)) 370 (same code); no shared
+// displacement 371. Still differs as before: frame 0xb34 against 0xb40, the result byte shared with pass 11's
+// `enabled` slot (0x32970, read back at 0x32a0f/0x32a5a/0x32a72/0x32a98) and the constant 1 held in ebx (0x3292a),
+// both from 0x44370 being expanded with its table folded; 0x4a1e0 takes its arguments in registers in retail.
 // @retail 0x32350
 bool __stdcall function_32350(long index, real input_alpha)
 {
@@ -8474,9 +8613,9 @@ bool __stdcall function_32350(long index, real input_alpha)
             vector3f const *axis = g_4687ac;
             vector3f &up = *(vector3f *)(g_47fd18 + 0x34);
             if (fabs(forward.k * axis->k + forward.i * axis->i + forward.j * axis->j) < 0.8999999761581421f)
-                shadow_cross_32350(forward, *axis, &up);
+                cross3f(&forward, axis, &up);
             else
-                shadow_cross_32350(forward, *g_4687b4, &up);
+                cross3f(&forward, g_4687b4, &up);
             function_30bf0(&up);
             byte shape[0x74];
             function_c1930((s_light_definition_ab *)g_47fda0, (s_light_shape_ab *)shape);
@@ -8484,7 +8623,7 @@ bool __stdcall function_32350(long index, real input_alpha)
             s_320b0_box box;
             box.matrix.scale = 1.0f;
             box.matrix.forward = forward;
-            shadow_cross_32350(up, forward, &box.matrix.left);
+            cross3f(&up, &forward, &box.matrix.left);
             box.matrix.up = up;
             box.radius.i = *(real *)(g_47fda0 + 0x30) * 0.5f;
             box.radius.j = *(real *)(shape + 0x58) * 0.5f;
