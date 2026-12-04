@@ -1410,6 +1410,11 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // it 74 (183 B), with `field_d4 = NONE` ahead of it 71 (187 B); the local form with the first link store 51
 // (183 B), with the qualified v21 56 (181 B). Retail keeps calls to an empty function elsewhere (0x175f40 has
 // callers), so a call that vanished is unlikely too.
+// M3 lane 4 r307 (reduced-image screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8): the second
+// store moved after the link store 69 (176 B: the lookups merge again); `result = true` ahead of the second store 76
+// (182 B); the entity's first field named in a `long link` before the link store 8 (same code); the link store and
+// attach through the existing 0xbb780 called with `(word)object_index` 45 (179 B); the value call on the local
+// instead of the entity's field 42 (176 B). Body unchanged.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {
