@@ -7,6 +7,7 @@ detonation. */
 
 #include "unknown_11c920.h"
 #include "globals.h"
+#include "object_tag_definitions.h"
 #include "impacts.h"
 #include "data_array.h"
 #include "unknown_0259d0.h"
@@ -123,7 +124,7 @@ struct s_projectile_attachment_state
 /* the projectile definition tag (proj) fields read here */
 struct s_projectile_definition
 {
-	byte unknown00[0xbc];
+	s_object_definition object;
 	union
 	{
 		dword flags;
@@ -1953,6 +1954,10 @@ PRIVATE inline long projectile_object_root(long object_index)
 // the attachment scan's index as `long` 280 (1195 B); the forward pointer declared ahead of `speed` 280 (same code);
 // the cluster table read from the global at each use 280 (same code); the random-range selection as a conditional
 // expression 286. BLOCKED-BY 0xfbfd0. Body unchanged.
+// The typed object attachment block and tag group score 280. Scanning to a match or exhaustion scores 277.
+// The unit eligibility helper scores 280. Testing the returned root, with or without that helper, scores 272.
+// NOT kept: the emitted parent walk retests its terminal handle after the loop. Retail proceeds to the header.
+// Refetching the datum after both updates scores 347, retaining its header 342, retaining its slot number 347.
 // @retail 0xf8200
 bool __stdcall function_f8200(long projectile_index, byte const *data, long unused)
 {
@@ -2000,9 +2005,9 @@ bool __stdcall function_f8200(long projectile_index, byte const *data, long unus
 		*(real *)((byte *)projectile + 0x164) = 1.0f / arming_ticks;
 
 	projectile->attachment_index = NONE;
-	for (short i = 0; i < *(long *)(((byte *)definition) + 0x94); i++)
+	for (short i = 0; i < definition->object.attachments.count; i++)
 	{
-		if (*(long *)(*(byte **)(((byte *)definition) + 0x98) + i * 0x18) == 'cont')
+		if (((s_tag_reference const *)((byte const *)definition->object.attachments.address + i * 0x18))->group_tag == 'cont')
 		{
 			projectile->attachment_index = i;
 			break;
@@ -2408,6 +2413,11 @@ real function_17c900(short function_type, real input);
 // aim pointer's 28 (the lead block's definition read makes it a block where the aim pointer is live with one
 // candidate); on that, the salt named just ahead of the wander clock 367, the wander offset through
 // vector3d_from_points3d 367. Body unchanged.
+// The 0x30 frame agrees. The output still comes from the stack and the index from EAX.
+// Typed point offset on the lead 344, turn 359, wander 343. Writing both active offsets
+// directly 381, one common direction and amount 359 (retail length, 0x34 frame), plain-point
+// exit before offset selection 383. Wrapped yaw from pitch 353, pitch from yaw 342 (two-point
+// gain, not kept). Reusing the line-of-sight vector for the wander output 367.
 // @retail 0xf87f0
 void function_f87f0(long projectile_index, point3f *aim_point)
 {
@@ -3269,6 +3279,11 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // use with no local 982 and the two helper calls ahead of the remaining-time product 982 (the same code as the held
 // form); the sum into the difference with an aggregate copy to the velocity 1042 (4714 B). The blend without the
 // parameters 1048 (4706 B). Body unchanged.
+// At the measured 982, staging the outgoing time until loop end scores 987. Consuming the budget
+// before the query scores 1057. Carrying elapsed time or closing the interval after both callbacks
+// scores 1023 or 1051. Scoping movement to the query and continuing on cap or stop each score 1077.
+// Deciding movement before the query scores 1064, computing trail time at the hit 1021. Each reserves
+// 0x110 bytes. Retail stores the rounded remainder before the callbacks and subtracts it at trail update.
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {
@@ -3857,6 +3872,10 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // score). The rest stays behind 0xfaa30: retail's copies are the plain function expanded by the compiler at three of
 // the four calls (each re-reads the projectile through the index's saved offset), which this file's /Ob1 never does
 // for a plain function, and `inline` on it expands all four (0xfaa30 is contributor code). Body unchanged.
+// The typed model index scores 1146. One object-contact guard for drift and damage scores 1188,
+// a conditional struck-object handle 1220, and mode-first object dispatch 1209. Selecting the model
+// pointer scores 1177. Selecting its tag index by branch or conditional scores 1146 in both forms.
+// Sending regular damage first with the sampled mode scores 1180. All retain the extra frame dword.
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
 	point3f *end_point, vector3f *displacement, short collision_count)
@@ -3922,7 +3941,7 @@ void function_faa60(vector3f *velocity, long projectile_index, s_collision_resul
 
 				if (vitality > 0.0f && !(TEST_FIELD_BIT((object[0x10a] >> 2) & 1)) && *(long *)((byte *)projectile + 0xc8) != object_index)
 				{
-					long model_index = *(long *)(g_4e3b44[*(long *)object & 0xffff].bytes + 0x38);
+					long model_index = ((s_object_definition const *)g_4e3b44[*(long *)object & 0xffff].bytes)->model_tag_index;
 
 					if (model_index != NONE)
 					{

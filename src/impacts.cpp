@@ -999,6 +999,22 @@ struct s_227af0
 // compile time, or selecting only the normal's or reference's members, scored 4/475/403/416.
 // Native arrays with two indices, cyclic selection on vectors or arrays, and ordinary indices with only the normal
 // or reference kept as a vector scored 10/18/18/4/10. The retained body still reverses the fallback and closing XY products.
+// M3 lane 4 r306 (fast screen with 0x227810 MATCH each run; control 4). Rank view read per product. An offset-0
+// read takes its pointer symbol's number mod 8: parameters count from the last one (`up` 1, `forward` 7) and global
+// pointers from 32 in order of first mention (the up axis 32, the fallback axis 33). A +4 or +8 read takes the
+// position of its address sum in the expression area, in 32-byte cells, mod 8: here normal+4 0, normal+8 2, the up
+// axis 6 and 0, the fallback axis 2 and 0, forward 4 and 0. Retail's eighteen products then ask, ties allowed:
+// both axes' +4 >= `up` >= forward+4 >= normal+8 >= both axes' own levels, and `up` >= both axes' +8 >= normal+4 >=
+// the axes' own levels and forward+8. With these symbol numbers that means normal+4, normal+8, both axes' +8 and
+// forward+4 all on level 1 and the fallback axis on the up axis's level, where this build has 0, 2, 0, 0, 4 and
+// 1 against 0. Diagnostics (statements that do nothing, removed): the fallback axis mentioned first 4, the miss
+// moving to the first cross; one to eight other globals mentioned between the two axes 4, 6, 6, 6, 6, 6, 2, 4: with
+// seven (the fallback axis then eight numbers above the up axis) the second cross is retail's and only the third
+// cross's `normal->i * forward->j` is left. Forms: the three crosses through a file-local copy of the staged cross 4
+// (same code); that copy with every product in a redundant pair 10, the first products 20, the second products 20,
+// whole rows 20, products and rows 8, the k row's products only 14, the k and j rows' 6; the up axis read as the
+// third pointer from the address of the fallback axis's global 4 (one symbol for both, the miss moves to the first
+// cross), both axes indexed that way 4; the fallback axis indexed back from the up axis's global 93. Body unchanged.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,

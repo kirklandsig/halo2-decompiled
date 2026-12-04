@@ -4246,6 +4246,11 @@ PRIVATE inline point3f *biped_rigid_body_position(s_havok_component *component, 
 // aligned and higher by position, because retail's five flag-byte instructions ahead of the 0xe16b0 call and its
 // frame are still missing. None kept. Still BLOCKED-BY 0xe16b0 (contributor code: its unread second parameter).
 // Body unchanged.
+// First and last events as pending predicates 390, one accumulated predicate 371, maximum event
+// state 356, an endpoint loop 521, a two-bit pending mask 370. Carrying the override across both
+// queries with the two predicates gives 505. Three admission states with the event codes give 390,
+// with accumulated pending 405. The loop and carried override recover the 0x4c frame at 1938 bytes.
+// The predicate byte is saved before the second query. Retail saves flag bit nine before activation.
 // @retail 0xe0ef0
 bool __stdcall function_e0ef0(long arg_159e6d)
 {
@@ -5111,6 +5116,11 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // cross3f 562 (2716 B), with both first-block crosses through cross3f 588 (the crosses' code alone). Not kept: a second
 // spelling of the shared rotation, and the count rises; it is the 0xe3910 lead's shape, so the family's helper wants
 // its result parameter last.
+// Measuring the wall heading against the target tangent scored 629. Measuring the target against each heading plane
+// gave 643. Keeping the target tangent across rotation, through the clamp as well, or for the floor signs gave
+// 611/705/621. Building it after rotation for the clamp gave 641. The two wall tests as three coordinate-plane
+// areas scored 561 with scalar sums or 617 with a vector dot. Both kept the 0x78 frame and the result at +0x12.
+// The opening flight threshold already uses +0x18.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
@@ -7686,6 +7696,11 @@ void __stdcall function_b8600(long object_index, long unknown);
 // so retail's arm tests a copy of the request (the by-value parameter of an expanded setter would be one) and reloads
 // the flags because the index, not the flags word, holds ESI there. None kept (no lower score). Still BLOCKED-BY
 // 0xb7430. Body unchanged.
+// The object-table displacement still spills at +0x20 before the last push. Holding the
+// name output and requested value gives 495, a pending animation ID 659, a pending state
+// 670, a pending name output 665, and a deferred hold decision 659. Sharing the wrapped
+// idle count gives 562, elapsed seconds across the join 659, and the count with a pending
+// ID 656. Keeping the masked object slot for all lookups gives 622 as a long or 648 as a word.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {

@@ -205,6 +205,14 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // gives 1582 at retail's 7132 bytes and 0x1b0 frame, first +0x3f. Swapping the two axis reads gives 1579,
 // first +0x55: the selected axis is at ESP+0x30 instead of +0x3c. Renaming the override alone gives 1582
 // on the saved-heading form. NOT kept: declaration and read order. The retail-length forms are held as patches.
+// Splitting the inactive axis, facing, or both scored 1621/1638/1575. The paired
+// split emitted 7160 bytes. NOT kept: length. A separate automatic-axis output scored 1602 at 7132
+// bytes. Staging the automatic vector and axis scored 1544 at 7144 bytes, also
+// 1544 with the full collision record (frame 0x1ac). NOT kept: one-use outputs.
+// Reusing the saved facing for zero length scored 1610, the fallback normalizer
+// with the actor or saved facing 1835/1836, in-place throttle scaling 1610, and
+// automatic-first dispatch 1602. An active axis and facing used through throttle
+// scored 1604 with either collision extent. Retail passes the final facing slots.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

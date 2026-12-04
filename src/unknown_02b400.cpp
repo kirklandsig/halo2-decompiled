@@ -1213,6 +1213,11 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // stopping at the first hit, or publishing the end before the particle loop scored 868/873/874. Appending by
 // end pointer scored 853 with a break, 848 with a first-hit search, and 864 with a derived count at 3483
 // bytes. All forms still inline the volume test, zero XMM3 and return with ret 8.
+// A positive source-volume range with a one-past end scored 1470, with an inclusive last element 1014,
+// or with the base as the empty end 1244. Candidate indices scored 869 and a null-terminated list 873.
+// An empty player partition returned before the gather at 978. Rejecting over-quota particles before
+// containment scored 1003, gathering on the first live query 966. The positive ranges and the empty-
+// partition return produce the volume call and ret 4, but shorten the body and raise the caller's score.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

@@ -2472,6 +2472,17 @@ void function_27dd10(void)
 // Taking the weight at use, before the first decoder, between decoders
 // or at pass entry scored 2/398/388/442 for frame interpolation, 147/387/378/431 for the
 // destination blend and 147/437/428/466 for both weights.
+// M3 lane 4 r306 (fast screen over all 78 functions of the file; control: only this function and 0x281b60 differ, 2
+// each). Split view re-read: in the last full hand-out the count's piece is the second taken and pass 0's flags' the
+// fifth (24 and 52 of 25, 24, 17, 55, 52, 44, 42, 15, 12), as r202 says, in the ninth of fifteen split passes.
+// Forms: 100, 200 or 400 unused initialised locals at the wrapper's top (diagnostic, past the 0..47 of r133) 2 each
+// (0x289580 78 with 100;
+// 0x285750 17 as well with 200 and 400; 0x281b60 39 with 400); orientation_vector_blend's three rows with a
+// redundant pair round each product 2 (0x289580 78), round the first row's product only 2 (same code everywhere);
+// orientation_scale_blend with a pair round its product, or round its whole sum, 2 (five samplers lost each);
+// interpolate_real with a pair round its product 2 (0x281b60 39, eight samplers lost); the blend's sign-bit constant
+// as a function-level static of quaternion_blend 2 (same code everywhere); quaternion_multiply's sign row declared
+// const 2 (same code everywhere). The pair never moves. Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3013,6 +3024,17 @@ void function_2818e0(void)
 // Shared scalar scale composition scored 2. Reading the destination scale as a scalar at those four
 // points scored 69/67/12/4. Both early scalar captures restore the rotation reload order but spill the
 // destination scale. The original rotation counter reloads the count before the packet flags.
+// M3 lane 4 r306 (fast screen over every function of this file; control 2, 0x27dff0 2). The shared-walk forms listed
+// above 0x27dff0 this round, measured here: 100 / 200 / 400 unused locals at the wrapper's top (diagnostic) 2 / 2 / 39;
+// the vector blend's rows with a redundant pair round each product 2 (0x289580 78), round the first row's only 2 (same
+// code); the scale blend with a pair round its product or its whole sum 2 / 2 (five other samplers lost); the real
+// interpolator with a pair round its product 39 (eight lost); the rotation blend's sign-bit constant as a
+// function-level static 2, the rotation product's sign row declared const 2 (same code each). Method 2's own arms in
+// function_288573: the channel chain scale first (`arg_1 == 2`, `== 1`, else the rotation) 2 (same code, nothing else
+// moves); nested as `if (arg_1 != 0) { translation or scale } else rotation` 2 (same code). The walk's helpers:
+// root_offset_scale's product in a redundant pair 62 (five other samplers lost; the reload pair stays and this pass's
+// translation sum changes); component_interpolate's three row results in pairs 39 (eight lost); its channel chain scale
+// first 2 (same code). The pass-0 reload pair is unchanged in every form. All restored.
 // @retail 0x281b60
 void function_281b60(void)
 {

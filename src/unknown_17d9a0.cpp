@@ -522,6 +522,11 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // NOT kept: the walk scanned boundary edges and shortened the body. Rejecting the boundary before the scan,
 // enclosing the scan in its guard, or retaining the boundary in the loop test scored 385/385/385 for either
 // result (1800/1800/1779 bytes). The secondary count still takes ESP+0x18.
+// Carrying an edge address through clipping or the rejected-face ring scored 410 each, and through both rings 457.
+// Carrying the successor link's address through clipping scored 323 at retail length, or 326 through both rings.
+// NOT kept: retail loads the successor index at the latch. The 323 form carries its address in EDI and still keeps
+// the clipping pass in EDX. Carrying the previous 3D endpoint or its vertex index scored 494 or 514. Projecting
+// both endpoints from each edge scored 546.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,
@@ -1246,6 +1251,11 @@ PRIVATE __forceinline void decal_vector_17ef10(transform4x3f const *m,
 // only for a limited placement gives 881, selecting the source or transformed center 946, with vacancy discovery 927,
 // and with a single reservation pass 936. A count bounded by the overlap limit gives 2487 and costs the caller match.
 // One return after admission gives 867. Guarding publication and projection with the admission result gives 850.
+// The 0x90 frame still exceeds retail's 0x60. Sharing the perpendicular after the angle choice scored 880,
+// handling the snapped case first 882, returning each rotated vector 906, and passing it by value 917.
+// Scaling both axes under one test scored 1056, an indexed in-place transform 869, and a shared scale loop 1045.
+// Carrying the winning signed coordinates out of the scan scored 955 with either direct or cached candidate reads.
+// Retail reloads both table entries with the winning index after the scan.
 // @retail 0x17ef10
 bool function_17ef10(transform4x3f const *transform, long tag_index,
     s_decal_placement const *placement, vector3f const *direction, real radius,
@@ -1629,6 +1639,10 @@ int __stdcall function_1429d0(transform4x3f const *matrix, long count,
 // probe length 402, and returning after a completed world hit 363. Reusing the primary origin for
 // the nearby or axial rays scored 402/401, or 400 for one common outward origin. All three shrink
 // the frame to 0x116c, four bytes below retail. A common world/instance projection call scored 452.
+// Resolving the excluded index from the surviving instance record scored 423, or 406 when the accepted hit
+// carries it into the search. Both use a 0x1174 frame. Paired axial probes grouped by axis or by sign scored
+// 431/440, a diagonal-initialized table 447, one signed direction 527, and a pair per axis 470. Consuming
+// each table entry in place as its scaled ray scored 401 and grew the frame to 0x11b4.
 // @retail 0x17e670
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
     vector3f const *vector, real radius, long unknown0, long unknown1, long unknown2)
