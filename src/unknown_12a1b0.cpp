@@ -3519,6 +3519,11 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // sound, mask and state 607. Routing sustained channels first scored 630, ending those tracks before
 // a common fade tail 568, selecting the fade time with the ending 638, and sharing the requested and
 // configured fade call 598. All retained the 0x3c frame and the early request-byte load at +4.
+// The seven-phase sustained mask built by excluding or enabling groups scored 653/654. Testing the
+// candidate's three phase groups after finding its reference gave 742. Dispatch by phase, a phase-to-flag table,
+// or dispatch by the selected reference offset gave 688/714/662. Building the original mask only on entry to
+// the walk gave 656. An eight-entry mask table indexed by the definition flags scored 699. BL still takes the
+// request before the definition gate on the forms with the 0x3c frame.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
