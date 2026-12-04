@@ -472,15 +472,20 @@ public:
 	/* updates the widget and its children */
 	virtual void v3();
 	virtual void v4(long) {}
-	virtual bool v5(s_widget_event *) { return false; }
+	/* gives the widget and its children the animation the event stands for (an s_type_0cfb31; unknown_19b516.cpp) */
+	virtual void v5(s_widget_event *event);
 	virtual long v6() { return 0; }
-	virtual void v7(c_class_1a2c81 *) {}
-	virtual void v8() {}
-	virtual void v9() {}
+	/* focuses the widget and its first child that has a valid type (unknown_19b516.cpp) */
+	virtual void v7(c_class_1a2c81 *widget);
+	/* moves the focus to the next sibling that has a valid type, wrapping round */
+	virtual void v8();
+	/* moves the focus to the previous sibling that has a valid type, wrapping round */
+	virtual void v9();
 	/* passes the event up to the parent */
 	virtual bool v10(s_widget_event *event);
-	virtual long v11() { return 0; }
-	virtual long v12() { return 0; }
+	/* the window channel and index of the widget's screen (unknown_19b516.cpp); the index is 4 without a screen */
+	virtual long v11();
+	virtual long v12();
 	virtual void v13() {}
 	virtual void v14() {}
 	virtual c_class_22cc8e *function_22f52e() { return 0; }
