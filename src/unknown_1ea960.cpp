@@ -146,7 +146,8 @@ struct c_1ea9a0 : c_shape_list_members
 	c_1ea9a0(s_list_child *list) : c_shape_list_members(list) { unknown06 = 0x80; }
 	virtual ~c_1ea9a0();
 	virtual void *v3() { return 0; }
-	virtual void v5() {}
+	// Trivial folded default; canonical 0xa0250 is marked in src/unknown_09a9f0.cpp.
+	virtual long v5() { return 10; }
 	virtual void v6() {}
 	virtual void v7() {}
 	virtual void v8() {}
