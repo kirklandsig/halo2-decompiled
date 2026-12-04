@@ -1244,6 +1244,12 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // `if (local_22)` scalar `cx, cy` 753 (`fr=0x8c`); `point2f_set` with symmetric `0.0f -`/`-` ternaries 666/677 (`+0x60`),
 // asymmetric `y`-full/`x`-signed 607 (`+0x60`, `pos=+0x80`, brace-init 773 `fr=0x8c`); `point2f_set` after ternary +
 // `v2d` + `byte same` 675 (`+0x60`); `v2d` + `byte same` without early mode-2 656 (`3499 B`, `+0x60`). Body unchanged.
+// M3 lane 1 r207 (H2M_FAST with 0x29b2e0, 0x29b990, 0x170d70, 0x11ce20, 0x11cc90, 0x1e5450, 0x1f9e70, 0x22bbca,
+// 0x1f38c0, 0x1f9760, 0x110ab0 and 0x2922b0; the ten matched peers MATCH each run, 0x110ab0 164 and 0x2922b0 265
+// unchanged; control 462 at 3504/3499 B, first difference +0x100, aligned 193, masked 66): the closing mode test as
+// `local_22 >= 2` 519 (3499 B, masked 70) and as `local_22 != 1` 520 (3499 B); the turn-weight floor as `if (local_24 <
+// local_23)` 654 (3500 B); the steering offset added through the existing vector3f_add 664 (3499 B, first +0x60); the
+// unreachable mode-1 weight arm removed 664 (3488 B). Body unchanged.
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
