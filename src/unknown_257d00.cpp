@@ -3181,6 +3181,11 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // A shared position query before the switch scores 736, or 608 inside the spatial cases.
 // Classifying a non-owner observer as complete gives 633, a common early return 644, dispatching
 // observers inside the ownership check 637, and leaving on mismatch before selecting the observer 593.
+// The default still reaches the later completed exit. Publishing the nearest handle after the scan
+// scores 438, the winning datum 450, just the active clear 450, and just the handle 450. Testing
+// the final squared-distance improvement gives 448, retaining the absolute player index 466.
+// Sharing the range verdict with the tracked-object path gives 494, or 536 with the delayed handle.
+// The datum form keeps the 0x1c frame. The shared verdict at 494 is 2400 bytes.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {
