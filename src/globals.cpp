@@ -2,6 +2,25 @@
 #include "unknown_11c920.h"
 #include "globals.h"
 
+/* Read-only paths used by the network and map loaders. */
+extern wchar_t const g_450ab0[] = L"network_configuration.dat";
+extern char const g_4533b0[] = "scenarios\\solo\\00a_introduction\\00a_introduction";
+extern char const g_453404[] = "scenarios\\shared\\shared\\single_player_shared";
+extern char const g_453434[] = "scenarios\\shared\\shared\\shared";
+
+/* Floating-point constants copied into writable globals at startup. */
+extern real const g_43f17c = 6.28318548f;
+extern real const g_4408a4 = 0.075f;
+extern real const g_4409d4 = -3.402823466e+38f;
+extern real const g_44aed4 = 3.402823466e+38f;
+extern real const g_45dca8 = 0.166666672f;
+extern real const g_45dcd4 = 0.52359879f;
+extern real const g_45dddc = 3.14159274f;
+extern real const g_45df64 = 0.0078125f;
+extern real const g_45df78 = 0.0625f;
+extern real const g_45e64c = 0.052359879f;
+extern real const g_45e650 = 0.959931076f;
+
 s_game_time_globals *g_510c54;
 s_record_pool *g_4e0300;
 s_game_options_view *g_4e6948;
@@ -83,12 +102,23 @@ s_mp_globals *g_4e9ae8;
 /* the engines, by engine index: start-up (0x378500) copies them from the engines' pointers */
 class c_game_engine;
 extern c_game_engine *g_470a5c, *g_475af0, *g_475af4, *g_475af8, *g_46dd58, *g_475afc;
-c_engine_peer *g_55e4d0[256] =
+c_engine_peer *g_55e4d0[11];
+
+struct c_engine_table_initializer
 {
-	NULL, (c_engine_peer *)g_470a5c, (c_engine_peer *)g_475af0, (c_engine_peer *)g_475af4,
-	(c_engine_peer *)g_475af8, NULL, NULL, (c_engine_peer *)g_46dd58,
-	(c_engine_peer *)g_475afc, (c_engine_peer *)g_470a5c, NULL
+	c_engine_table_initializer()
+	{
+		g_55e4d0[1] = (c_engine_peer *)g_470a5c;
+		g_55e4d0[2] = (c_engine_peer *)g_475af0;
+		g_55e4d0[3] = (c_engine_peer *)g_475af4;
+		g_55e4d0[4] = (c_engine_peer *)g_475af8;
+		g_55e4d0[7] = (c_engine_peer *)g_46dd58;
+		g_55e4d0[8] = (c_engine_peer *)g_475afc;
+		g_55e4d0[9] = (c_engine_peer *)g_470a5c;
+		g_55e4d0[10] = NULL;
+	}
 };
+static c_engine_table_initializer initialize_engine_table;
 s_index_table *g_4e8c20;
 s_network_heap_globals g_network_heap;
 real g_45dbd8;

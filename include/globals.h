@@ -293,7 +293,7 @@ extern s_mp_globals *g_4e9ae8;
 
 /* the engine objects, indexed by g_4e9ae8->engine_index (engine_peer.h) */
 class c_engine_peer;
-extern c_engine_peer *g_55e4d0[256];
+extern c_engine_peer *g_55e4d0[11];
 
 /* g_4e8c20: a table of indices (entries at +0xc) */
 struct s_index_table
