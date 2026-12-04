@@ -1333,6 +1333,19 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // ahead of lowest scan 133, al 36, mk 17; dropping line 1415 199 at 752 B; single-return 259 at 760 B, all 0x239d50
 // MATCH), whereas feeding `hull_count` or a `size_t`/`src` local into `memmove` folds `span` and reverts to 281/202/212
 // with 0x239d50 80 (also `short hull_count` + single return + `sqrtf`/`atan2f` 202, 0x239d50 80).
+// M3 lane GA r65 (30 untried fast trials across 2 batches with 0x239b80, 0x239cb0, 0x239d50 MATCH unless noted,
+// 0x23a6f0 129; control 119 at 784/784 B, +0x28, fr 0x14; body unchanged): `point2f const *current_point = &points[current]`
+// ahead of the candidate loop keeps `0x239d50` MATCH even on pure `short hull_count = 0` + single-return (`259` at 765 B,
+// fr 0x10; + candidate ptr `259`; + early header `259`; + `if (!left_start)` departure `265` at 762 B, stops `edx` from
+// extending to the pass head so the head reads `count` from memory; + `long span` `263`; + compaction return `275`; on
+// HEAD `262`; on GB r61 `270`), while moving `current_point` inside the candidate loop ties `202` (0x239d50 80) on short
+// single-return and `119` on HEAD. Also on short single-return: `short *src` `202` (0x239d50 80), compaction return `290`
+// (0x239d50 80), `short span` with `memmove` before `hull_count = span` `264` (754 B, fr 0x14, 0x239d50 MATCH). On `short
+// hull_count` + `long span` (all 0x239d50 MATCH): dropping line 1425 return `199` (752 B, same with early header),
+// `break` at line 1421 `186` (765 B), two compaction `break`s keeping line 1425 `189` (764 B), early header + `(from, to)`
+// equality `125` (784 B). On HEAD: pre-increments, `for`-delta, `count > (short)hull_count`, non-forceinline equality,
+// forceinline differ, `(long)span << 1` all `119` (same code); `bool compacted` `161` (784 B); dropping line 1425 `196`
+// (755 B); `atan2(-dy, -dx)` `236`; `lowest_index` `280` (0x239d50 80); `((long)(short)hull_count) << 1` `278` (0x239d50 80).
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {
