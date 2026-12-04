@@ -2,7 +2,7 @@
 // Havok (third-party physics library): constructs a description in place, in
 // the memory it is given.
 #include <new>
-#include "tagged_objects_2e4ff0.h"
+#include "rigid_body_311ba0.h"
 
 struct s_311340
 {
@@ -45,7 +45,7 @@ struct class_30c180
 
 // deletes the held object, and first, for types 6 and 7, the object it owns
 // @retail 0x311410
-class_311410::~class_311410()
+c_311ba0::~c_311ba0()
 {
 	typed_311410 *held = field_3c;
 	if (field_3c->type() == 6)
