@@ -3,6 +3,7 @@
 #include "unknown_124f90.h"
 #include "globals.h"
 #include "unknown_0259d0.h"
+#include "bit_vector.h"
 #include <math.h>
 
 struct s_portal_path_bsp;
@@ -52,7 +53,7 @@ struct s_loop_path_choice
 	long tag;
 	long cluster;
 	real gain;
-	long decibels;
+	s_decibels decibels;
 	bool muted;
 };
 
@@ -61,7 +62,7 @@ struct s_loop_path_target
 	long tag;
 	real gain;
 	real step;
-	long decibels;
+	s_decibels decibels;
 	long priority;
 	long cluster;
 	long source;
@@ -78,7 +79,7 @@ struct s_loop_path_datum
 	short field_6;
 	real gain;
 	long tag;
-	long decibels;
+	s_decibels decibels;
 	char source;
 	char listener;
 	short cluster;
@@ -130,26 +131,25 @@ PRIVATE inline real loop_path_pin(real value, real lower, real upper)
 	return lower > value ? lower : (value > upper ? upper : value);
 }
 
-__forceinline long loop_path_decibels(real decibels)
+__forceinline s_decibels loop_path_decibels(s_decibels decibels)
 {
-	if (decibels < g_44a0b4.value)
-		return 0xc2800000;
-	else if (decibels > 0.0f)
-		return 0;
-	else
-		return *(long *)&decibels;
+	if (decibels.value < g_44a0b4.value)
+		decibels = s_decibels(0xc2800000ul);
+	else if (decibels.value > 0.0f)
+		decibels = s_decibels(0ul);
+	return decibels;
 }
 
-__forceinline real loop_path_linear(long value)
+__forceinline real loop_path_linear(s_decibels value)
 {
-	long pinned = loop_path_decibels(*(real *)&value);
+	s_decibels pinned = loop_path_decibels(value);
 
-	real scaled = *(real *)&pinned * 0.05f;
+	real scaled = pinned.value * 0.05f;
 
 	return (real)exp(scaled * 2.3025851f);
 }
 
-__forceinline long loop_path_logarithmic(real gain)
+__forceinline s_decibels loop_path_logarithmic(real gain)
 {
 	real value = gain < 0.0f ? 0.0f : (gain > 1.0f ? 1.0f : gain);
 	real decibels;
@@ -163,7 +163,7 @@ __forceinline long loop_path_logarithmic(real gain)
 		decibels = g_44a0b4.value;
 	}
 
-	return loop_path_decibels(decibels);
+	return loop_path_decibels(s_decibels(decibels));
 }
 
 PRIVATE inline real loop_path_fade_time(long source)
@@ -195,7 +195,10 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 	return index;
 }
 
-// score 515 (was 913): the frame is 0x4e8 for retail's 0x4e0 (every home 8 higher), the override loop holds the
+// score 424 (was 515): frame 0x4e0 and leading 512 bytes (+0x200) match retail; override reloads targets.count and
+// adds stored decibels first, and audible/muted emit retail's byte RMWs. Remaining: inside byte at +0x1b (retail +0x1f),
+// pool in EDX for EDI (no hoisted 0xfdff, no NONE in EBX), and 0xc2800000 hoisted into EBP across the target loop.
+// Earlier score 515 (was 913): the frame is 0x4e8 for retail's 0x4e0 (every home 8 higher), the override loop holds the
 // target count in EBP where retail re-reads it after each store, and the pool takes EDX for EDI with no NONE in
 // EBX and no hoisted 0xfdff mask.
 // M3 lane GB r3 (fast with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0, 0x2197f0, 0x2197b0, 0x219650, 0x18d730, 0x18dc90; control 837, 3327/3327 B, +0x2, all 8 companions MATCH; 43 trials, body unchanged): on main's 837 base: consistent 2-caller loop_path_fade_time (0x18bb80 idiom) + fade data_iterator_next_inlined 940 (3274 B, al 612, mask 499; keeping fade loop 936; direct g_4e0348 both loops 885; definition ptr both loops 940), + single-ptr loop_path_start 963 (alone 867), + 0x2195f0 linear shape 924 (alone 857 at 3327 B; scaled-only 851), all three 914 (mask 374), + approach_126660 961, + word* flags 961, + direct g_4ed28c 938, + reused iterator 937, + override order & scale local 961 (3242 B, mask 324); s_levels 3-real copy 923; s_decibels override += 838; flag_bits if-form 837 (same code), bitfield assigns 855. On counted-list + const-ref lead (+0x27, frame 0x4e0, 851 at 3302 B, al 332, mask 156): consistent 2-caller loop_path_fade_time 854 (al 326, mask 142: matches both fade-time address forms); separate fade iterator 833 (3327 B); s_levels copy 888; s_decibels 851; direct g_4ed28c 851; bg predicate / word_flags_set 851; no query flags local 855; !(fabs(-range) < 0.0001f) + distance local 856 (mask 139: removes fxch); existing slot pre-inc 835 (3327 B); flag_bits if-form 831 (3327 B, al 338, mask 151); flag_bits assigns 852 (al 300, mask 132: drops mov ebp, 0x200 hoist, moves pool out of EDX to EBP, puts NONE in EBX across target loop and hoists g_4e0348 into EBX for fade scan, matching 52 consecutive target-allocation/start instructions).
@@ -1331,6 +1334,24 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // sounds 579, one cell for the two decoded levels 561. Positive-input logarithm 855,
 // floor-first 699, open unit interval 734, default unity 821. Converting the final clipped
 // float once 642, consuming the clipped encoding in the input or in a decibel value 559/559.
+// M3 lane GA r64 (88 fast trials across 8 batches with 0x18bb80, 0x188f90, 0x18a5a0, 0x18a5e0, 0x18a720, 0x16b840,
+// 0x2195f0, 0x2197f0, 0x2197b0, 0x219650, 0x18d730, 0x18dc90, 0x185be0, 0x24cf66, 0x1c4590; control 515 at 3355/3327 B,
+// +0x2, frame 0x4e8, al 519, mk 112; all matched peers MATCH): KEPT 515 -> 424 (confirmed plain, 0 lost, 0x24cf66 gained):
+// consistent `s_decibels` across `s_loop_path_choice`/`s_loop_path_target`/`s_loop_path_datum` and `loop_path_decibels`/
+// `loop_path_linear`/`loop_path_logarithmic` (single-exit `loop_path_decibels`, removing all raw float/long bit casts,
+// keeping `long gains[64]` for 0x18d730) plus existing `include/bit_vector.h` `bit_vector_set(used, j, true)` and
+// `word_flags_set` on audible and muted (frame 0x4e0, +0x200, 3317 code / 3327 padded B, al 445, mk 102). On this 424
+// form: `memset(used)` 479, pre-inc `existing.count++` 425 (mk 98), both 486, `level` before `portal` 480 (mk 87),
+// `word_flags_set` on active bit 9 484 (+ single-ptr start + pre-inc 541, mk 76), muted direct 486, `.value +=` 486
+// (flips 0x24cf66). Also tried: without `bit_vector_set` 487 (3312 B, al 432, mk 92; + `memset(used)` 478; + pre-inc
+// `existing.count++` 488; + single-ptr `loop_path_start` 530/541, 3-ret 624/628); full `s_decibels` + single-ptr
+// `loop_path_start` + pre-inc `existing.count++` without `bit_vector.h` 521 (3349 B, al 326, mk 53: puts pool in EDI,
+// hoists `mov ebp, 0xfdff`, targets in EBP, `g_4e0348` in EBX, but hoists `mov ebx, 0x100` for NONE; + `memset(used)`
+// 518 at mk 50; + `slot = existing.count` 549 at mk 49; + `!audible` 521 at mk 52); `s_decibels` on `gains[64]` too
+// 745-899 (non-POD shifts +0x27); byte `flag_bits` on audible/muted 465/462 (3305 B, wrong reg-RMW sequence, not kept);
+// helper-only `s_decibels` 461 (+ byte overlay 432, diagnostic); on HEAD base: `s_decibels` helpers+fields 3-ret 579,
+// single-ret 536, single-ptr `loop_path_start` 554, pre-inc `existing.count++` 527, `sound->flags &= ~0x200` / `!= 0` /
+// direct `g_4ed28c` / `word` or `byte` flag_bits all 515-545, drop `portal` local 645.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)
@@ -1365,7 +1386,7 @@ void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point
 						s_loop_path_choice *choice = &choices.elements[choices.count - 1];
 						choice->tag = tag;
 						choice->source = index;
-						choice->decibels = gains[i];
+						choice->decibels = s_decibels((dword)gains[i]);
 						choice->cluster = clusters[i];
 						if (flags & 1)
 						{
@@ -1450,8 +1471,8 @@ void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point
 		s_loop_path_override *definition = (s_loop_path_override *)g_4e3b44[override_tag & 0xffff].data;
 		for (long i = 0; i < targets.count; i++)
 		{
-			long gain = loop_path_logarithmic(1.0f - definition->suppression);
-			*(real *)&targets.elements[i].decibels += *(real *)&gain;
+			s_decibels gain = loop_path_logarithmic(1.0f - definition->suppression);
+			targets.elements[i].decibels += gain;
 		}
 		if (definition->tag != NONE)
 		{
@@ -1489,14 +1510,14 @@ void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point
 			if (candidate != NONE && loop_path_get(g_4ed28c, candidate)->tag == target->tag)
 			{
 				index = candidate;
-				used[j >> 5] |= 1 << (j & 31);
+				bit_vector_set(used, j, true);
 				break;
 			}
 		}
 		if (index == NONE)
 		{
 			index = loop_path_start(g_4ed28c, target->tag, target->gain);
-			if (index != NONE) loop_path_get(g_4ed28c, index)->decibels = 0xc2800000;
+			if (index != NONE) loop_path_get(g_4ed28c, index)->decibels = s_decibels(0xc2800000ul);
 		}
 		if (index != NONE)
 		{
@@ -1505,10 +1526,8 @@ void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point
 			approach_126660(&current, loop_path_linear(target->decibels) - current, target->step);
 			sound->decibels = loop_path_logarithmic(current);
 			sound->flags |= 0x200;
-			if (target->audible) sound->flags &= ~0x80;
-			else sound->flags |= 0x80;
-			if (target->muted) sound->flags |= 0x10;
-			else sound->flags &= ~0x10;
+			word_flags_set(&sound->flags, 7, !target->audible);
+			word_flags_set(&sound->flags, 4, target->muted);
 			sound->listener = (char)g_4686c4;
 			sound->cluster = (short)target->cluster;
 			approach_126660(&sound->gain, target->gain - sound->gain, target->step);

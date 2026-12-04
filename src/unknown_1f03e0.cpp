@@ -1945,6 +1945,11 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // dots 520. Blended motion with two dots and one correction scored 514, one dot 588, or separate
 // corrections 518. A plane-projection matrix scored 708 and a steering basis with a lift axis 499.
 // Every form still extracts damping through ECX. The single-dot body loses 104 bytes of retail code.
+// AO r10 (fast with the file's 12 other markers; the matched ones MATCH, 0x1f1460 235 and 0x1f2250 413 unchanged each
+// run; control 198). Forms: the direct arm's limited vector declared ahead of delta and assigned from it 198 (no slot
+// moves); the three flag bits as mask tests 198 (same code); the direct arm's normalised length named 564 (3030 B);
+// the general arm's gravity drop moved into the step test's else arm with a separate flying test 555 (3050 B); the
+// input pointer declared after the flags 214.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
