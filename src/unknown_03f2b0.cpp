@@ -1139,29 +1139,9 @@ long function_137650(long model_index, long lod, byte const *permutations);
 void function_137800(long object_index, long model_index, transform4x3f const *nodes,
     byte const *permutations, long lod, bool alternate, s_137801 *result);
 
-struct s_matrix_workspace
-{
-    long size;
-    byte data[0x27000];
-};
-s_matrix_workspace g_487b18;
+#include "render_memory.h"
 
-/* the handle of `bytes` (rounded up to dwords) of the frame's render memory, or NONE when it is full */
-static inline long render_memory_allocate(long bytes)
-{
-    long result = NONE;
-    long whole_size = bytes;
-    long remainder = bytes % 4;
-    if (remainder)
-        whole_size = bytes - remainder + 4;
-    long size = g_487b18.size + whole_size;
-    if (size <= 0x27000)
-    {
-        result = g_487b18.size & 0x0fffffff;
-        g_487b18.size = size;
-    }
-    return result;
-}
+s_matrix_workspace g_487b18;
 
 /* "standard": retail's 0x3e380 is a plain thiscall: this in ecx, five stack arguments, `ret 0x14`.
    1. The body matches byte for byte only with this convention; without the marker LTCG moves this to
@@ -1185,7 +1165,7 @@ long s_model_permutations::function_3e380(long model_index, byte lod, transform4
     if (result != NONE)
     {
         s_137801 *out = NULL;
-        if ((result & 0x80000000) == 0)
+        if (render_memory_handle_valid(result))
             out = (s_137801 *)(g_487b18.data + (result & 0x0fffffff));
         function_137800(NONE, model_index, nodes, (byte const *)indices, lod, false, out);
     }
@@ -1836,7 +1816,7 @@ void function_4b5d0(bool force, long override, long object_index, real distance,
                     nodes = projected;
                 }
                 s_137801 *result = NULL;
-                if (batch->handles[slot] != NONE && (batch->handles[slot] & 0x80000000) == 0)
+                if (render_memory_handle_valid(batch->handles[slot]))
                     result = (s_137801 *)(g_487b18.data + (batch->handles[slot] & 0x0fffffff));
                 function_137800(object_index, batch->tags[slot], nodes, (byte const *)sections,
                     batch->level, batch->cached, result);
@@ -1851,7 +1831,7 @@ void function_4b5d0(bool force, long override, long object_index, real distance,
                 byte *definition = g_4e3b44[batch->tags[slot] & 0xffff].bytes;
                 s_coefficient_layout const *layout = *(s_coefficient_layout **)(definition + 0x78);
                 s_137801 const *vertices = NULL;
-                if (batch->handles[slot] != NONE && (batch->handles[slot] & 0x80000000) == 0)
+                if (render_memory_handle_valid(batch->handles[slot]))
                     vertices = (s_137801 const *)(g_487b18.data + (batch->handles[slot] & 0x0fffffff));
                 success = function_23690(layout, batch->level, batch->objects[slot],
                     vertices, batch->counts[slot], (byte const *)sections, batch->tags[slot]);

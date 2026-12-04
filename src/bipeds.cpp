@@ -5121,6 +5121,18 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // 611/705/621. Building it after rotation for the clamp gave 641. The two wall tests as three coordinate-plane
 // areas scored 561 with scalar sums or 617 with a vector dot. Both kept the 0x78 frame and the result at +0x12.
 // The opening flight threshold already uses +0x18.
+// M3 lane GA r64 (21 compiled fast trials with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360, 0xe1c40, 0x1faf80 all MATCH;
+// control 408 at 2722/2712 B, +0x4e, 650/650 insns, al=425, mk=146; body unchanged): nested `bool special = false`
+// under `mode != 5` with `animation` local 563 (2717 B, mk=121; renamed `anim_special` or `updated` 563 each, same
+// `+0x11`/`+0x12` swap), without `animation` local 405 (2726 B, mk=139); `0.99f` default + override `limit` alone
+// 507 (2724 B, mk=154; + nested `special` 542 at 2719 B); `sizeof(orientation)` unsigned node count with hoisted
+// `a`/`b` alone 568 (2712/2712 B, 648/650 insns, al=415, mk=115: fixes node block and pitch `j` row), without
+// `node_count` local 530 (2721 B, mk=134); nested `special` + `node_count` 570 (2720 B), + `limit` override 538
+// (2712/2712 B, mk=158; + `cross3f` 594 at 2702 B; + `forward` ptr 535 at 2715 B); `forward` ptr alone 527 (2725 B);
+// dropping `heading` ptr 629 (2748 B). With single-exit `changed = true` + nested `bool special` (recovers `+0x11`/`+0x12`):
+// alone 399 (2726 B, +0x52, al=414, mk=139, NOT kept: +4 B longer than 2722/2712 B), + `limit` 498 (2728 B), +
+// hoisted `a`/`b` without `node_count` local 522 (2725 B, al=403, mk=127; + `limit` 531 at 2713 B; + `(k+j)+i` sine
+// 566 at 2721 B), + `node_count` local 561 (2716/2712 B, +0x52, 648/650 insns, al=404, mk=108; + `limit` 537 at 2704 B).
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
