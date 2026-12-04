@@ -7213,7 +7213,7 @@ long unicode_escape_character_lookup(word character, bool *found);
 
 struct s_interface_function_context;
 void function_2c3b0(s_interface_function_context *context);
-void function_3e420(long tag, long object_index, signed char *output, byte level);
+void function_3e420(long object_index, long tag, signed char *output, byte level);
 bool function_3e320(long tag, byte const *indices);
 /* the permutation of each of a model's regions, as 0x3e420 chooses them */
 struct s_model_permutations
@@ -7232,6 +7232,10 @@ void function_151e0(long index);
 bool function_13d9f0(long type);
 extern dword g_4e6494;
 
+// score 177 (was 184; my stand-in image, aligned rows 93 -> 24, size 887 -> 878 of retail 877): 0x3e420 takes the object
+// index before the tag, as retail's call pushes them, and the program's tag goes straight into function_1caa0's
+// argument without a local. Left: the doubled table-handle test, the section pointer's register, jbe for the three
+// word tests and the part type compared as a dword, where retail has them.
 // MiniMax R (11-17): no new form, no lower score (184): the zero constant, the outer counter and the section pointer still sit in ebx, edi and esi where retail has them in edi, esi and ebx, and retail's doubled table handle test is an always-true test that the rules do not let a body keep.
 // MiniMax D (11-17): no new form, no lower score (184): the table handle is still tested once against the zero
 // register where retail tests NONE and then the sign, the zero constant lives in EBX where retail makes it in EDI,
@@ -7289,7 +7293,7 @@ void function_4c690(long tag, transform4x3f const *nodes)
     byte *definition = g_4e3b44[tag & 0xffff].bytes;
     D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, 16);
     function_2c3b0((s_interface_function_context *)context);
-    function_3e420(tag, NONE, permutations.indices, 4);
+    function_3e420(NONE, tag, permutations.indices, 4);
     if (function_3e320(tag, (byte const *)permutations.indices))
     {
         long handle = permutations.function_3e380(tag, 4, nodes, &node_count, 0);
@@ -7338,8 +7342,7 @@ void function_4c690(long tag, transform4x3f const *nodes)
                         byte *entry = *(byte **)(tables + 0x14) + ((*passes & 0x1ff) + pass) * 10;
                         byte *pass_definition = g_4e3b44[*(long *)(entry + 4) & 0xffff].bytes;
                         byte *program = *(byte **)(*(byte **)(pass_definition + 0x20) + 4);
-                        long program_tag = *(long *)(program + 0x100);
-                        if (function_1caa0(program_tag, section + 4, (word const *)part, geometry, 0, 0, 0))
+                        if (function_1caa0(*(long *)(program + 0x100), section + 4, (word const *)part, geometry, 0, 0, 0))
                         {
                             if (*(long *)(definition + 0x14) > 0)
                                 function_1cdd0(*(real **)(definition + 0x18), *(word *)(section + 0x1a));

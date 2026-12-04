@@ -360,8 +360,10 @@ public:
 class c_base_450d40
 {
 public:
-	virtual void v0() {}
-	virtual void v1() {}
+	// Trivial folded default; canonical 0x99810 is marked in src/unknown_072c70.cpp.
+	virtual long v0() { return 0; }
+	// Trivial folded default; canonical 0x2bcc80 is marked in src/unknown_09fe30.cpp.
+	virtual bool v1(long) { return false; }
 	virtual bool v2(bool *a1) { return false; }
 };
 
