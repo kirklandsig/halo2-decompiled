@@ -1251,6 +1251,11 @@ PRIVATE __forceinline void decal_vector_17ef10(transform4x3f const *m,
 // only for a limited placement gives 881, selecting the source or transformed center 946, with vacancy discovery 927,
 // and with a single reservation pass 936. A count bounded by the overlap limit gives 2487 and costs the caller match.
 // One return after admission gives 867. Guarding publication and projection with the admission result gives 850.
+// The 0x90 frame still exceeds retail's 0x60. Sharing the perpendicular after the angle choice scored 880,
+// handling the snapped case first 882, returning each rotated vector 906, and passing it by value 917.
+// Scaling both axes under one test scored 1056, an indexed in-place transform 869, and a shared scale loop 1045.
+// Carrying the winning signed coordinates out of the scan scored 955 with either direct or cached candidate reads.
+// Retail reloads both table entries with the winning index after the scan.
 // @retail 0x17ef10
 bool function_17ef10(transform4x3f const *transform, long tag_index,
     s_decal_placement const *placement, vector3f const *direction, real radius,

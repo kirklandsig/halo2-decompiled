@@ -1895,6 +1895,13 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // index before admission scored 240. Converting the last index to a count after claiming or committing scored
 // 106/105. The full-width claim, commit and prospective-index forms scored 255/245/249. The short forms
 // at 846 bytes first differ at +0x28, before retail loads the iterator handle at +0x9f.
+// M3 lane 13 r194 (fast screen with 0x274a10, 0x274da0 and 0x274470, all MATCH; control 32; body unchanged). Forms
+// on the append block: the appended row through a pointer local for its three stores 150; the iterator's actor
+// index read into a local at the top of the loop body 32 (same code); the vector formed ahead of the actor-index
+// store 46; the row pointer taken with the count stepped in the same expression 153; the pointer-local form with
+// the actor index in a local for the store and the busy query 150. First difference unchanged: retail loads the
+// iterator's actor index into ECX ahead of the count's sign extension. BLOCKED-BY 0xe68c0 (the callee's parameter
+// order, as noted above).
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {

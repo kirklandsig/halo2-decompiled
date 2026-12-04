@@ -5052,6 +5052,12 @@ static void clamp_cached_input(s_cached_input_entry *entry)
 // repeated-test base: the two reloads after pass 4's swap, two decay copies that load `initial` into a second register
 // ahead of the elapsed store (which copies changes with the growth form), the growth step's operand order, and the
 // pads that follow the lengths. Nothing lowers this body (364-383 against 317), so nothing is kept.
+// Remembering the first singly flagged entry by ordinal or address scored 397/428. Handling the
+// trailing fallback separately scored 400, finding the first flagged entry before the pairs 360,
+// and locating the first pair before promoting the rest 521. Counting pairs before swapping scored
+// 345. Bounding promotions by a backward search scored 478, classifying both selections backward
+// 357, and handling the qualifying front record separately 396. The prefix and list still trade
+// EDX and EBP in the opening body.
 // @retail 0x4ac30
 long __stdcall function_4ac30(s_cached_input_list *state, s_cached_input *output, long limit, real step)
 {
@@ -5643,6 +5649,22 @@ PRIVATE __forceinline point2f motion_project_point(point3f const *point)
 // Exchange whole points and advance the displaced value in place 478. Advance the commit snapshot through
 // the setter, its returned pointer, a coordinate loop, or the shared previous-position slot 498/498/580/525.
 // NOT kept: the 478 form grows the frame to 0x68 and the length to 2039 versus retail's 0x38 and 2035.
+// M3 lane 13 r194 (fast screen with 0x36b50 and 0x259d0; control 486 at 2036 B, frame 0x60; body unchanged). Second
+// measure: instructions left unaligned once stack offsets and register names are masked (control 233 of 487, "m"
+// below). The speed test's three reads through a second pointer spelled `state + i * 12 + 0x24` 501 (2019 B, m 247);
+// that pointer for the speed test, the normalize and the scale 501 (2020 B, frame 0x54, m 213: the three velocity
+// spills go and the first root reads the stored velocity as retail), with the moved point through it as well 501
+// (same code); the flags field read at each of its three uses 491 (2029 B, m 254); the delta from the stored view
+// position 513 (2004 B, m 237); both of those on the one-read pointer 518 (2002 B, m 240), on the three-use pointer
+// 522 (1997 B, frame 0x54, m 235); on the three-use pointer, retail's visible phase order (time read for the compare
+// and again for the value, phase stored ahead of the fade, strength read at its use) 505 (2014 B, m 236), the two
+// offsets through indexed addresses 517 (2004 B, m 230), the element's old position kept in `previous` 552
+// (1969 B, frame 0x4c, m 257), the loop as a `for` 502 (2019 B, m 221), the phase order, indexed offsets, per-use
+// flags and stored delta together 523 (1993 B, m 239), with `previous` 523 (frame 0x50, m 245), with the `for` too
+// 524 (1992 B, m 253); the phase order alone on main's body 511 (2010 B, m 258). The three-use pointer is the
+// closest structure reached but 15 B short; every form nearer retail's visible code shortens the body, because
+// retail reloads `state` and `parameters` from their argument homes inside the loop and keeps `view`, the range
+// and the count in stack homes, which this build's register plan never needs.
 // @retail 0x37260
 bool __stdcall function_37260(byte *state, real step, byte const *parameters)
 {
@@ -6382,6 +6404,10 @@ bool function_1321f0(long index, s_1321f0 const *data);
 // as NONE; each of the seven guards as a nested positive test in place of its `continue`, and all seven nested.
 // Diagnostics on 0x2bcd0 (compiled just before this function in the full image): a call dropped, doubled or a test
 // cut there, four ways, 4 each, so that body's small changes do not move the order either.
+// Carrying the palette block or the three placement block headers scored 196/42. Reading the
+// definitions per view or at both lookups scored 210/212, the table per view 83, and the
+// resolved tag handle 151. Acquiring the table after the enable test scored 20, refreshing
+// the view bound 210. Typed palette fields off the original root scored 4 with the same spills.
 // @retail 0x41640
 void function_41640(void)
 {

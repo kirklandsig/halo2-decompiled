@@ -2514,6 +2514,15 @@ real *function_120790(real *out, real const *plane, real const *point, short axi
 // the normalization and the negative ray retail multiplies `scale * direction.i` with the scale first and the other two
 // rows direction first, ours direction first in all three (direction.i ranks 504 against the inverse's 498 and the
 // negated radius's 501). Body unchanged.
+// M3 lane 12 r228 (reduced-image screens with 0x120790, 0x2469b0, 0x16a440, 0xc2d00 and 0x17a380, all MATCH; control 551
+// at 2877 B, aligned 564 of 629; body unchanged). New forms on main's body: the clamped point chosen through a
+// `point3f const *` set in the three arms and copied once 582 (2856 B, aligned 589); the same choice as one nested
+// conditional expression 582 (the same code as the pointer form); the edge loop as a `do`/`while` under an
+// `if (count >= 1)` guard 555 (2877 B, aligned 566); the tiny-magnitude test written `fabs(magnitude) >= 0.0001f`
+// 570 (2879 B, aligned 566: the comparison's sense moves the normalization block); the edge loop counted down by a
+// second `remaining` counter with the vertex index stepped beside it 586 (2892 B, aligned 565: the second counter
+// takes a frame home and the index still is not retail's zero-based EAX with the cursor spilled at +0x98). Nothing
+// lower, nothing kept.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

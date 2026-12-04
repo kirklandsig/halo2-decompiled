@@ -623,6 +623,22 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // re-measured both half extents written converted size first 12 (same code). Diagnostic, not retail's code: a test and
 // `continue` between the half height and the step, so that the step is defined in a later block, 119 (855 B; the
 // block's registers all move). Body unchanged.
+// M3 lane 1 r206 (fast screen with 0x2008fc 0x200891, both MATCH; control 14). Ledger on main, read with the draw block's
+// reference list: before it is cut around the calls the stepped x holds ten units (its copy from the product, the
+// in-place add, the two corner uses and the closing step's read) and ranks 180 under the half width's stamp, which is
+// retail's order (half width XMM2, stepped x XMM3, half height XMM4); the cut at the first call leaves the closing read
+// outside the piece, nine units and 162, level with the half height, whose earlier definition then wins. A tie stamp
+// is the place of a value's first plain assignment in the last block that assigns it (an in-place update sets none,
+// and later blocks stamp higher); a block where a value is live without a reference lowers its rank by that block's
+// count. So retail needs one more register use of the stepped x ahead of the calls, or a half height that is live
+// through one more block. Forms: the stepped x in a named local used by the corners and stored back after them 89
+// (852 B: the closing step reads the local, which gets a home of its own, and the store to the position is dropped);
+// the corners written with the unnamed sum `x + half width * pulse` and the first step stored after them 136 (858 B);
+// the half height formed into corner 2's y ahead of the step and read back into the local after it 96 (853 B: the
+// read is forwarded, the staged value lives across the step and every draw register moves); the corners through a
+// by-value helper with the step written as its x argument and the half height as an expression argument, with the
+// parameters in either order 20/20 (849 B, one code: the height chain is formed after the step, so the pair is
+// retail's but 0.5 takes XMM7 and x XMM4). Body unchanged (14).
 // @retail 0x200462
 void function_200462(long arg_0)
 {

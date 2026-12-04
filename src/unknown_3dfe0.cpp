@@ -565,6 +565,24 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // their registers, and none of the three is retail's source. Stack homes against local names: force renamed `reset`,
 // the object renamed `data`, the pair as `z_force`/`a_object` and as `a_force`/`z_object`, 21 each with the same
 // code, so the two homes do not follow the names. Body unchanged.
+// M3 lane 5 r289 (fast screen with 0xd1850, 0x3d2c0, 0x3db00 and 0x3e4e0, all MATCH; control 21). Allocator reading on
+// the round 175 time-variable entry (re-measured 208): the object's register range is cut by a walk over its blocks in
+// layout order that tracks the registers still free; nothing empties that set in the force arm, so the range runs
+// through it. A forced-ranking search over that walk's cut points: one forced cut at the end of the force arm's block
+// is a byte match (the reload then sits on that arm's exit edge); the cut one block later (the hidden-test arm) puts
+// the reload at the join (6); forced priority changes of the force byte and of the object's pieces leave 208. So
+// retail's object range ends at the force arm's exit and nowhere else. A source form that gives that cut: the force
+// byte used in the force arm. On the time-variable entry, `if (force) update = force;` 32: every instruction is
+// retail's, the force arm's reload included, except that arm's store, `mov [esp + 0x28], al` for retail's
+// `mov byte ptr [esp + 0x28], 1` (the force byte's register range then reaches into the arm and the object's piece
+// is split again when that byte takes EAX). `update |= force` there 32 (same code). The same arm on the kept order 52,
+// on `bool update = false;` after the zero return 161. Forms meant to keep the byte live with a constant store, all
+// on the time-variable entry: `update = true; force = true;` 33 (829 B: a second constant store, no reload);
+// `if (force == true) update = force;` 210 (cmp al, 1); `update = !!force` 208; `__assume(force == true); update =
+// force;` 208 (both fold early, the time-variable entry's code); `update = force;` ahead of a combined `!force &&
+// hidden` return 233. The sample flag: set true in each arm 208 (merged to the join, same code); declared true ahead
+// of the force test 186. Re-measured: the fresh lookup in the force arm on the time-variable entry 5. Reading: the
+// row needs a value in EAX that is live into the force arm while the arm's store stays a constant. Body unchanged.
 // @retail 0x3dfe0
 void function_3dfe0(long cache_index, long object_index, real priority)
 {

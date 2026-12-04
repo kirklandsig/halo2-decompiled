@@ -1759,6 +1759,24 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // +24), so scan 1's bound takes EDI, scan 2's index takes EDI afterwards, the scan-1 index lives in its frame cell
 // (homes +0x10/+0x14 exchanged) and the zero for `nearest = 0` is shared from the function's top; more than one ranking
 // has to move. The 402 form rests on two one-caller helpers and is held as a patch. Body unchanged.
+// M3 lane 12 r228 (reduced-image screens with 0x22750, 0x22c30 and 0x24550, all MATCH; control 418 at 2094 B; body
+// unchanged). Lane GA r13's add-scaled lead rebuilt: 401 with distance_sq3f, 402 with a second difference vector
+// (2124 B, frame 0x2c, 91 aligned rows of 580 against the control's 273). Allocator reading on the 402 form against
+// main: on main the nearest index is one range over both scans ranked +24 and takes EDI last, after which the opposite
+// index's outside-the-loop piece (46) takes ESI as in retail; on the 402 form the nearest index's whole range ranks
+// -23 (references +82: the zero start 12, the block between the scans 22, the five skip tests 8 to 12 each, the
+// unrolled assignments 0; live but unreferenced -105 over 22 blocks, each scan-2 block one candidate heavier for the
+// second walker), so it is skipped, the opposite index's piece (37: the block between the scans 22, the selection 32)
+// takes EDI, and the nearest index is cut to the unrolled skip tests (18) in EBX with scan 1 on its frame cell; the
+// zero for that cell's start is then shared from the function's top (`xor eax, eax; cmp ebx, eax`, `push eax` in the
+// fallback). Retail keeps the nearest index in EDI in both scans with a frame copy written after each scan-1 loop and
+// read back at the scan-2 latch, where EDI is lent to the pass counter. Forms on the 402 lead: the second sample
+// cleared and then set under the opposite test 402 (same code); the closest distance declared ahead of the nearest
+// index 403; the opposite index and its distance declared ahead of the first-sample pointer and the delta 402; the
+// delta formed from the indexed sample with the first-sample pointer named after it 549 (2112 B, the vector homes go);
+// the opposite index declared with the nearest index ahead of scan 1 491 (2122 B, retail's length: the opposite index
+// then starts in a frame cell and the nearest index still has no register in scan 1). None moves the nearest index's
+// whole range above zero; it needs about +24, one more counted reference in the block between the scans.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)
