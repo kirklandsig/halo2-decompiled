@@ -434,6 +434,10 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // handoff 86, failure flag set in both arms 77, failure read from the committed slot 99. Testing the Win32
 // error code directly or with a separate null exit 89/87. NOT kept: the 77 adds repeated test/sete tails
 // and ret 4, and the caller rises from 77 to 96.
+// Byte return with the existing handoff 99, pointer published before the byte test 103, literal byte exits 99,
+// byte carried to the shared store 99. SDK severity to byte 84, low success code to byte 89, signed byte 99,
+// Win32 BOOL 98. Boolean low-code results with direct output 90, staged success exit 81. NOT kept: the 81
+// adds 18 bytes of status handling and still has all 34 differing instruction lines and the out-of-line creator.
 // @retail 0x15b10
 bool function_015b10(
 	long index,

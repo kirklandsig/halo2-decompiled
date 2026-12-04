@@ -1936,6 +1936,10 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // horizontal pair 379. Positive normal impulse scaled before subtraction 501, split into planar and vertical
 // changes 337, shared vector difference 499. Contact/free paths producing both changes 328, separate positive
 // impulse, planar-scale output and vertical change 564. Both 328 forms are 3048 bytes.
+// Carrying the lateral length across fallback axes scored 488, carrying acceptance 197 at 3047 bytes.
+// Bounded fallback-axis scan 621, normalizing in the loop test 627, all three axes in one table 766,
+// scanning while the preceding length is zero 640. Reusing the forward vector for retries 628,
+// a separate candidate workspace 608. NOT kept: the 197 gains one and still extracts damping through ECX.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {

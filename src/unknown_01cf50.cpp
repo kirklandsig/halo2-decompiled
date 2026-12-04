@@ -6316,6 +6316,11 @@ struct s_filter_coordinates
 // retail's code, integer moves and tail merges included); that plus the material at each use 737; both switches 797,
 // with the mode read from the record at each switch as retail does 810 (2772 B); the position switch with the mode read
 // at each use 708. Every one keeps the primitive end expanded (about 60 bytes where retail calls 0x3fb480).
+// Grid coordinates through their declared fields 656, a typed four-real attribute and constant assignment 656,
+// typed offset vectors 656, all three together 656, four offsets added in a counted loop 656. A signed variant
+// table indexed by the active weights 659 (2652 bytes). A direct pass-range test 664. One eligibility predicate
+// 656. Storing each active or skipped filter result directly 656 (2652 bytes). Viewport spans at the rectangle
+// snapshot 668. Both retail-length forms retain the 0x9c frame and the entry MOVSS in place of the dword copy.
 // @retail 0x2d140
 void function_2d140(long tag, real const *weights, long columns, long rows, s_filter_vector const *grid)
 {
@@ -7775,6 +7780,12 @@ void function_0224f0(dword stage, D3DTEXTURESTAGESTATETYPE type, dword value);
 // do-while forms 295. Left in the 283 form: the dot product order, the strength clamp's early store of 1.0, the
 // slot swap and the down-counter. Other forms: named x0/y0/x1/y1 locals used twice 549 (2507 B); the record with
 // member stores 552 (same code); filled through a pointer helper 553.
+// A separate two-real projection extent 553 (frame 0x40). A scoped projection with or without the point-offset helper 553.
+// The point-offset helper alone 552, shared x-z-y basis dot 553. Array-initialized bounds 553, both centers rounded in a
+// loop 586, one rounded interval per axis 614, fixed intervals translated in a loop 583, four shared pass edges 560.
+// Two opposite corners packed before clipping or just after clipping 550 (2507 bytes). Packing at the filter, with
+// corners or packed limits used afterward, 510 (2532 bytes). NOT kept: frame 0x40 against 0x44 and length farther
+// from 2507. The early pack restores the length but still loses the four frame bytes.
 // @retail 0x46ea0
 void function_46ea0(long tag, point3f const *position)
 {

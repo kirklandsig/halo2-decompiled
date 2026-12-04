@@ -4881,6 +4881,10 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // place of `goto accept;` 48 (one more reference to the result: the byte homes rotate, result +9). Reading: whatever
 // its source position, this build lays the accept/return pair out last and copies it into the state-8 arm, where
 // retail's conditional jumps reach the copy at the state-8 arm. Body unchanged.
+// Sharing all three host-identity replies via a reason local, a known-sender guard, a nested sender test,
+// or a non-host receive arm scored 431/415/347/417. Sharing just the identity copy scored 347. Sending the
+// eligible delivery range or conditionally sending on two passes scored 306/450, and taking the ID snapshot
+// inside the sending arm scored 308/448. The 306 form retained 1264 bytes and the early acknowledgement.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)

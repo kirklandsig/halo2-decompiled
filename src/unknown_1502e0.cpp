@@ -2003,6 +2003,10 @@ void function_150820(dword *bits, bool local_only)
 // hand declared after the unit lookup 70 (207 B); one `unit_index` local read once from the player and used at all
 // five places 108 (181 B); the hand as a `bool` 89 (197 B); `result = true` ahead of the 0xa8f80 call 71 (215 B);
 // both success arms as `return true` with `return result` at the end 112 (176 B).
+// Selecting the query cell by branch or index and deriving its hand ordinal scored 85/82. Deriving the
+// ordinal from the held-slot address before the query scored 83/80. Carrying the weapon or permission into
+// a separate dispatch scored 61/61. Carrying the admitted hand or the returned mode cell scored 80/78.
+// The four-byte opening frame and 210-byte extent still put the player in EDI and the hand in ESI.
 // @retail 0x151aa0
 bool function_151aa0(long player_index, bool primary)
 {

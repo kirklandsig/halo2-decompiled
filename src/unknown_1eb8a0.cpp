@@ -2119,6 +2119,11 @@ static __forceinline long function_1ec690_clear_probe(byte const *input, s_state
 // contact count on each test scored 399 each. A bounded contact cursor scored 385, a main-body test before the
 // scan 501, and a returning contact predicate 502. Combined horizontal clamps scored 323, direct bounds 533,
 // absolute horizontal bounds 514, and publishing the accumulated rest counter once 409.
+// Computing the correction only for a usable previous sample gives 466, snapshotting the old sample 457,
+// publishing before comparing 460, and querying straight into the state 439. Carrying squared speed or
+// an optional correction pointer to the end gives 514/480, and subtracting the samples at the end gives 459.
+// Handling the detached state first gives 465 at 2121 bytes, and routing by a saved track handle gives 465
+// at 2169 bytes. The physics object and component getters together reproduce 323 and the +0x58 difference.
 // @retail 0x1ec690
 void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
 {
