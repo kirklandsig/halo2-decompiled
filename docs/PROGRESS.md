@@ -2,6 +2,16 @@
 
 The newest entry comes first.
 
+## 2026-12-04: 11103 functions match
+
+```
+matched 11103 of 11326 game functions (2416115 of 2786206 bytes, 86.72%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, losing only the layout flipper `0x24cf66`, an accepted loss:
+- @andrewnakas's #1796: `0x1fc7e0` enabled in place of its stub (not yet a match); the layout flipper `0x24cf66` drops out (accepted).
+
 ## 2026-12-04: 11104 functions match
 
 ```
