@@ -4403,6 +4403,13 @@ void function_1eb00()
 // code); both ratios at the top of the body 170; constants as five rows of four 121; the extra clear right after x 121;
 // on the direct bind: the flag global declared bool 136, the alpha-blend value as `true` 136, the flag stored after the
 // reset call 135 (all still hoist the constant 1 into EBX).
+// The two coordinate pairs give 104 with a 0xc0 frame. Translating the right and bottom
+// edges gives 112, including through the rectangle-translation routine. Sparse zero
+// initialization gives 247. Initializing the invariant projection rows gives 96, or 94
+// in an eleven-register buffer. Both separate the dword height loads but store eleven
+// zeros before the subtraction. NOT kept: order. One contiguous buffer alone gives 121,
+// chained equal components 120. With the native program bind the pairs give 199, the
+// invariant rows 165 and the translated rectangle 98 (four word loads, 769 bytes).
 // @retail 0x36580
 void function_36580()
 {
@@ -7201,7 +7208,7 @@ long unicode_escape_character_lookup(word character, bool *found);
 
 struct s_interface_function_context;
 void function_2c3b0(s_interface_function_context *context);
-void function_3e420(long tag, long object_index, signed char *output, byte level);
+void function_3e420(long object_index, long tag, signed char *output, byte level);
 bool function_3e320(long tag, byte const *indices);
 /* the permutation of each of a model's regions, as 0x3e420 chooses them */
 struct s_model_permutations
@@ -7220,6 +7227,10 @@ void function_151e0(long index);
 bool function_13d9f0(long type);
 extern dword g_4e6494;
 
+// score 171 (was 187; my stand-in image: 184 -> 177, aligned rows 93 -> 24, size 887 -> 878 of retail 877): 0x3e420 takes the object
+// index before the tag, as retail's call pushes them, and the program's tag goes straight into function_1caa0's
+// argument without a local. Left: the doubled table-handle test, the section pointer's register, jbe for the three
+// word tests and the part type compared as a dword, where retail has them.
 // MiniMax R (11-17): no new form, no lower score (184): the zero constant, the outer counter and the section pointer still sit in ebx, edi and esi where retail has them in edi, esi and ebx, and retail's doubled table handle test is an always-true test that the rules do not let a body keep.
 // MiniMax D (11-17): no new form, no lower score (184): the table handle is still tested once against the zero
 // register where retail tests NONE and then the sign, the zero constant lives in EBX where retail makes it in EDI,
@@ -7277,7 +7288,7 @@ void function_4c690(long tag, transform4x3f const *nodes)
     byte *definition = g_4e3b44[tag & 0xffff].bytes;
     D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, 16);
     function_2c3b0((s_interface_function_context *)context);
-    function_3e420(tag, NONE, permutations.indices, 4);
+    function_3e420(NONE, tag, permutations.indices, 4);
     if (function_3e320(tag, (byte const *)permutations.indices))
     {
         long handle = permutations.function_3e380(tag, 4, nodes, &node_count, 0);
@@ -7326,8 +7337,7 @@ void function_4c690(long tag, transform4x3f const *nodes)
                         byte *entry = *(byte **)(tables + 0x14) + ((*passes & 0x1ff) + pass) * 10;
                         byte *pass_definition = g_4e3b44[*(long *)(entry + 4) & 0xffff].bytes;
                         byte *program = *(byte **)(*(byte **)(pass_definition + 0x20) + 4);
-                        long program_tag = *(long *)(program + 0x100);
-                        if (function_1caa0(program_tag, section + 4, (word const *)part, geometry, 0, 0, 0))
+                        if (function_1caa0(*(long *)(program + 0x100), section + 4, (word const *)part, geometry, 0, 0, 0))
                         {
                             if (*(long *)(definition + 0x14) > 0)
                                 function_1cdd0(*(real **)(definition + 0x18), *(word *)(section + 0x1a));
@@ -7414,6 +7424,11 @@ void geometry_cache_update(void);
 void function_12c600(void);
 void function_1de50(void);
 void function_22850(void);
+// score 134 (was 179; my stand-in image: 74 -> 21, aligned rows 64 -> 30): the two depth
+// values go through depth_value_store, now shared with 0x13450 in depth_parameters_storage.h (the clamps are the same
+// body in both); the two default bounds are read from their globals where they are used, so the far bound is loaded
+// after the near one is stored, as retail does (0x12b12); the gamma ramp's multiplier is 255.0f (retail's dword constant).
+// Left: the far bound's register (xmm1 copied to xmm0 at 0x12b51 in retail) and the stand-in gamma ramp upload.
 // MiniMax I (11-16): no new form, no lower score (153): the timestamp is still copied as a double here, where retail copies one dword into a four-byte global (the shared global is declared as a double in a header this lane may not edit), and the gamma ramp's bytes still go through the device's ramp call where retail uploads them inline against the device's own ramp buffers.
 // MiniMax S (11-15): no new form, no lower score (153); the gamma ramp's 255.0 multiplier is a float in retail's data, and writing 255.0f gives our fmul retail's dword operand width, but the score stays 153, so the body stands.
 // MiniMax H (11-13): no new form, no lower score (153).
@@ -7512,25 +7527,18 @@ void function_22850(void);
 void function_12a50(s_frame_parameters_12a50 const *parameters)
 {
     g_frame_parameters = *parameters;
-    real inverse = 1.0f / g_485ad4.hi;
-    real lower = inverse * g_485ad4.lo * 16777215.0f;
-    real upper = inverse * g_485ad4.hi * 16777215.0f;
-    if (lower < 0.0f) lower = 0.0f;
-    else if (lower > 16777215.0f) lower = 16777215.0f;
-    if (upper < 0.0f) upper = 0.0f;
-    else if (upper > 16777215.0f) upper = 16777215.0f;
-    g_485adc = lower;
-    g_485ae0 = upper;
+    depth_value_store(&g_485adc, (1.0f / g_485ad4.hi) * g_485ad4.lo * 16777215.0f);
+    depth_value_store(&g_485ae0, (1.0f / g_485ad4.hi) * g_485ad4.hi * 16777215.0f);
+    if (g_485ad4.lo == 0.0f) g_485ad4.lo = *(real const *)&g_467014;
+    if (g_485ad4.hi == 0.0f) g_485ad4.hi = *(real const *)&g_467018;
     real lower_bound = *(real const *)&g_467014;
-    real upper_bound = *(real const *)&g_467018;
-    if (g_485ad4.lo == 0.0f) g_485ad4.lo = lower_bound;
-    if (g_485ad4.hi == 0.0f) g_485ad4.hi = upper_bound;
     if (g_5093e0)
     {
         real value = *(real *)((byte *)g_5093e0 + 0x190);
         if (value > 0.0f) lower_bound = value;
     }
     g_485ad4.lo = lower_bound;
+    real upper_bound = *(real const *)&g_467018;
     if (g_5093e0)
     {
         real value = *(real *)((byte *)g_5093e0 + 0x194);
@@ -7562,7 +7570,7 @@ void function_12a50(s_frame_parameters_12a50 const *parameters)
         D3DGAMMARAMP ramp;
         for (long i = 0; i < 256; ++i)
         {
-            byte value = (byte)(long)(pow(i * (1.0f / 255.0f), gamma) * 255.0);
+            byte value = (byte)(long)(pow(i * (1.0f / 255.0f), gamma) * 255.0f);
             ramp.red[i] = value;
             ramp.green[i] = value;
             ramp.blue[i] = value;
@@ -8337,6 +8345,11 @@ PRIVATE __forceinline real clamp_callback(real x, real low, real high);
 // from memory as retail, but no stepped input pointer); the view row through a `point2f const *` element pointer used
 // twice 409 (same code), with the strength read at each use 514; the colour products passed straight to the clamps
 // 463; the colour clamps through PIN 409 (same code).
+// A stage loop for all corner coordinates gives 641, grouped signs 618, a point carried
+// around the four corners 759, and paired horizontal and vertical edges 534. Indexed and
+// pointer vertex submission both give 863, with one call site for the four-float vertex
+// where retail has four. A nested texture-attribute loop gives 856. Paired screen edges
+// give 579, both sets of edges 535, and keeping z and w in each vertex gives 503.
 // @retail 0x37a60
 bool __stdcall function_37a60(void *context)
 {
@@ -8738,6 +8751,11 @@ PRIVATE __forceinline real callback_curve(byte const *curve, real time, real ran
     return value;
 }
 
+// score 253 (was 299; my stand-in image, aligned rows 82 -> 51): the group counter now steps on every group, as retail's
+// does (0x4f795..0x4f79c); the old body stepped it only for a group with points, so a group without points looped forever.
+// The points are written as points[i] (the one-use out_point pointer is gone), which gives retail's point iterator
+// (points[i].field_c in edi). Left: the group counter is sixteen bits wide (movzx) where retail keeps a 32-bit one, the
+// count test is cmp/jl against retail's test/jle, and the loop's zero lives in ebp.
 // MiniMax E (11-15): no new form, no lower score (299): the group index is still sign-extended where retail moves the dword, and the group's counter and the facing float still sit in different homes.
 // MiniMax H (11-13): no new form, no lower score (299): the count's early test is retail's mov eax, [edi + 8]; test
 // eax, eax; jle where ours compares the memory with 1 (cmp dword ptr [edi + 8], 1; jl); spelling the test as
@@ -8906,8 +8924,7 @@ void __stdcall function_4f010(void *payload)
     g_46713c = true;
     g_4670bc = true;
     function_16b10((s_render_reset_state *)g_485b48);
-    word group = 0;
-    while (group < *(long *)(definition + 8))
+    for (word group = 0; group < *(long *)(definition + 8); ++group)
     {
         byte *entry = *(byte **)(definition + 0xc) + group * 0x98;
         if (*(long *)(entry + 0xc) > 0)
@@ -8943,7 +8960,6 @@ void __stdcall function_4f010(void *payload)
             }
             for (long i = 0; i < *(long *)(entry + 0xc); ++i)
             {
-                s_501e0 *out_point = points + i;
                 real position;
                 if (*(dword *)(entry + 0x5c) & 2) position = (real)i * step;
                 else if (*(dword *)(entry + 0x5c) & 1)
@@ -8975,14 +8991,13 @@ void __stdcall function_4f010(void *payload)
                 point.x = state->first.i * length + state->position.x;
                 point.y = state->first.j * length + state->position.y;
                 point.z = state->first.k * length + state->position.z;
-                out_point->field_0 = point;
-                out_point->field_c = width * output[0];
-                out_point->field_10 = width * output[1];
-                out_point->field_14 = pack_color4f(&colour);
+                points[i].field_0 = point;
+                points[i].field_c = width * output[0];
+                points[i].field_10 = width * output[1];
+                points[i].field_14 = pack_color4f(&colour);
             }
             function_4f7e0(*(long *)(entry + 8), points, *(long *)(entry + 0xc), 0,
                 horizontal, vertical, false, false, filtered);
-            ++group;
         }
     }
     if (!g_46713c)

@@ -990,6 +990,15 @@ struct s_227af0
 // Staging the subtracted or positive products scored 20/20, all six cyclically or in plane pairs
 // 10/10. The XY quarter-turn and planar dot on either input scored 344/372. All twelve shared
 // cross changes also raised the matched matrix builder's score.
+// Direct signed areas with two indices, fixed indices or four scalar coordinates scored 10/475/4.
+// Fixed planes with only the normal or reference kept as a vector, or selected by the output axis, scored 403/416/475.
+// Reporting a short preferred tangent, testing both reference axes, returning a candidate pointer, or carrying that
+// pointer to the closing cross scored 4/4/4/6. Normalizing each returned cross destination scored 4.
+// Retaining the returned tangent, replacing it in place, or normalizing the replacement directly scored 10/10/10.
+// Forced inlining of the four fixed-plane forms scored 475/403/416/475. Selecting named members at run time or
+// compile time, or selecting only the normal's or reference's members, scored 4/475/403/416.
+// Native arrays with two indices, cyclic selection on vectors or arrays, and ordinary indices with only the normal
+// or reference kept as a vector scored 10/18/18/4/10. The retained body still reverses the fallback and closing XY products.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,
