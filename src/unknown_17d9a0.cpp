@@ -1643,6 +1643,15 @@ int __stdcall function_1429d0(transform4x3f const *matrix, long count,
 // carries it into the search. Both use a 0x1174 frame. Paired axial probes grouped by axis or by sign scored
 // 431/440, a diagonal-initialized table 447, one signed direction 527, and a pair per axis 470. Consuming
 // each table entry in place as its scaled ray scored 401 and grew the frame to 0x11b4.
+// AO r10 (fast with this file's functions, 0x22bbca, 0x17a8a0 and 0x23aad0, all MATCH each run; control 363). Retail's
+// slots: the collision record and the axes table share +0x6c, the neighbour record is at +0xc8 and the probe record at
+// +0x124; here the neighbour record shares the axes table's slot and the collision record sits above both. Forms: both
+// probe origins through the existing point_offset_along_vector 388 (1791 B); the neighbour origin alone through it 363
+// (same code); the sixth parameter as `bool` with the local kept as its copy 386 (1775 B, frame 0x1174: the copy is
+// propagated and the parameter still gets no register); the body under `if (g_46dd48)` with no early return 363 (same
+// code); the probe record declared once ahead of the axes loop 363; the neighbour record declared once ahead of its loop
+// 395 (1792 B); the neighbour direction through vector3d_from_points3d alone 398 (1773 B); the mesh arm's local
+// direction declared with `direction` 363.
 // @retail 0x17e670
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
     vector3f const *vector, real radius, long unknown0, long unknown1, long unknown2)

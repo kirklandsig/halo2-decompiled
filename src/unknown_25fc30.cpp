@@ -13,6 +13,8 @@
 #include "normalize3d.h"
 #include "unknown_11c010.h"
 
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
+
 typedef bool (__stdcall *firing_position_evaluate_proc)(long, s_type_967e20 *, s_type_b36ac5 *);
 typedef void (__stdcall *firing_position_pre_evaluate_proc)(long, s_type_967e20 *, short, s_type_b36ac5 *);
 
@@ -1086,7 +1088,7 @@ void __stdcall function_25eea0(
 }
 
 #pragma inline_depth(0)
-// score 111 (was 253): GB r31 kept (53 valid fast trials across 5 batches; plain 253 -> 111 at exact 1306/1306 B, 343/343
+// score 87 (was 111): GB r31 kept (53 valid fast trials across 5 batches; plain 253 -> 111 at exact 1306/1306 B, 343/343
 // insns, fd=+0x52, fr=0x24, al 200 -> 48, mk 71 -> 13; 58/58 matched peers/includers MATCH): added the 0x40-byte
 // `s_firing_position_geometry` sub-struct (+0x0c..+0x4b) to `s_type_b36ac5`, used `geometry = &positions[i].geometry`
 // across all three loops with direct `positions[i]` for `unknown4c`/`score`, and used sibling 0x1b0780's `zone` ternary.
@@ -1344,6 +1346,36 @@ void __stdcall function_25eea0(
 // place 100, `factor -= ratio` 68). The leader add's two-instruction form and the cover loop's first add flip together
 // with the expression-node count ahead of them (diagnostic paren pairs 1/2/3: 87/100/68; dead locals 1-7 inert), and the
 // inner/outer preheader loads stay outer-first (outer declared first 68).
+// M3 lane 14 r198 (fast screen with 0x1e5240, 0x1b0710, 0x1b0780, 0x1df560, 0xb9dd0, 0x267a80 and 0x1e1f20, all MATCH;
+// control 111). KEPT 111 -> 89: the weight loop's quotient named and clamped through the maximum macro,
+// `MAX(0.f, 1.f - fraction)`; and the cover ramp in place, `cover_bonus *= 1.f - ...`. The round also had 0x1b0710 taking
+// (actor, object, ...) for 87 (1306 B, first difference +0xca; retail's call sets EAX, then ECX; 0x1b0710 and 0x1b0780
+// still match either way); review held that reorder, since only this function's score picks the order. The macro reads the quotient twice, so the quotient stays a register candidate ranked ahead of
+// the weight and takes XMM1; the weight then takes XMM2 and the loop's 0.0 and 1.0 XMM3 and XMM4: the weight block and
+// the weight loop are retail's except the order of the preheader's two constant loads. Parts: the clamp alone 223 (1322
+// B, the leader add turns to three instructions); with the cover ramp in place 89 (the same with a `factor` local 89);
+// the reorder then 87. The clamp as a plain ternary `0.f > 1.f - fraction ? 0.f : 1.f - fraction` 224, with `weight *=
+// ...` 89, with all three ramps in place 89; the unnamed quotient under the same ternary 111 (the old code).
+// Rank reading of the three score adds (last reassociation pass): the score read weighs 0x0008, 0x4008, 0x8008 or
+// 0xc008. The leader add is retail's (bonus first) only at 0x0008 and the cover loop's first add (ternary first) only at
+// 0x0008 or 0x4008. Each spelling moves the three reads together (parentheses around `1.f - fraction` +0x4000, an
+// in-place cover or leader ramp +0x8000, an in-place weight ramp +0xc000) and the cover read stays 0x8000 above the
+// leader's, so one of the two adds is always off on this body. That distance moved only with: the cover loop without its
+// geometry pointer (0: both adds retail's, but the frame and the entry registers change, 338); a position pointer ahead
+// of the geometry pointer (0x4000; the cover loop then walks +0x4c, 205); a point pointer alone (0x4000; the cover
+// loop's registers change, 207); a score pointer for the three cover adds (0xc000). One to four dead initialised locals ahead
+// of the cover loop, a `type` local used at every test, scalar deltas and a separate move result do not move it.
+// Other forms: one function-scope local carrying the weapon ramp across its test and reused for the loop's quotient 246
+// (the weapon part becomes a candidate in XMM0, the quotient stays a temporary); that local shared with the leader
+// distance or with the cover loop's nearest 246-247; the quotient divided in place in it 112; diagnostics with a value
+// set under a test (quotient 305, leader distance 332, nearest 349).
+// LEAD (match-only, held as a patch): lane 12 r226's lead on this body (the inline-depth pragma dropped, the repeated
+// 0x618 test around the weapon fetch, actor_get, object_get, magnitude3d) 44 at 1306 B, first difference +0x128, 7
+// aligned rows: everything is retail's except the leader preheader's two loads (retail loads inner, then outer) and
+// the leader add's three-instruction form. With the cover ramp written out again 76 (first difference +0x20e, 10
+// aligned rows: the same two loads and the cover loop's first add). The two loads go out in ascending symbol number
+// and outer is numbered first (the call evaluates its last argument first); declaration order or scope, `distance <
+// outer`, nested band tests and `* bonus` do not move them, `distance >= inner` 212.
 // @retail 0x25f290
 void __stdcall function_25f290(
 	long actor_index,
@@ -1394,13 +1426,9 @@ void __stdcall function_25f290(
 
 			if (positions[i].unknown4c && context->unknown18 > geometry->unknown18)
 			{
-				real factor = 1.f - geometry->unknown18 / context->unknown18;
+				real fraction = geometry->unknown18 / context->unknown18;
 
-				if (0.f > factor)
-				{
-					factor = 0.f;
-				}
-				positions[i].score += factor * weight;
+				positions[i].score += MAX(0.f, 1.f - fraction) * weight;
 			}
 		}
 	}
@@ -1522,7 +1550,7 @@ void __stdcall function_25f290(
 
 							if (nearest > 3.f)
 							{
-								cover_bonus = (1.f - (nearest - 3.f) * 0.083333336f) * 10.f;
+								cover_bonus *= 1.f - (nearest - 3.f) * 0.083333336f;
 							}
 							positions[i].score += cover_bonus;
 						}

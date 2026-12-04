@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
 #include "unknown_11c920.h"
 #include "globals.h"
+#include "unknown_075870.h"
 
 struct s_a0c4_object
 {
@@ -16,7 +17,7 @@ struct s_flagged
 	bool field29;
 };
 
-byte g_5291a0[4];
+s_network_observer g_5291a0;
 byte g_450cb8[4];
 byte g_450d60[4];
 s_a0c4_object *g_4d87e8;
@@ -38,7 +39,7 @@ void __stdcall function_78880(void *p);
 // @retail 0x81f80
 void function_81f80(void)
 {
-	function_78880(g_5291a0);
+	function_78880(&g_5291a0);
 
 	if (g_4d87e8)
 	{
