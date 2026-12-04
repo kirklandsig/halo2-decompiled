@@ -1524,6 +1524,20 @@ bool function_151c10(long player_index, s_target_candidate *candidate)
 // Compile-time members on those records scored 62/62 and 69/69. A common fixed-stride record
 // getter taking the pool and full handle scored 5/17, or 5/17 taking storage and slot, with
 // independent or held equipment lookup.
+// M3 lane 4 r306 (fast screen with 0x151aa0, 43 each time, and 0x152bf0, MATCH; control 5, the plain-read form 17). The
+// allocation view of main's form: the shared player sum is a candidate of its own, defined by the add itself, so the add
+// is built in the player's register; retail's add is built in the index's register and copied, which only a sum used
+// once gives. So the lookup's read has to go through the player local and still reach allocation unmerged. Forms that
+// fix the read's position late, on the plain-read form: the index as `(&player->unit_index)[which]` with a block-local
+// `long which = 0` 17; through an inline accessor taking the player and a constant position 17; through a member-pointer
+// local 17 (all three the plain-read code: the constant reaches the read before the early merge). A two-member record
+// (this handle and the previous unit's) copied by value out of an accessor 64 (152 B, the copy takes a frame). LEAD,
+// HELD, not kept: the lookup's index through an accessor returning by value a two-view overlay of the handle (the full
+// value and its two halves, an aggregate copy of the field) matches this function in the screen and in the fast check
+// (0x152bf0 MATCH, 0x151aa0 43); only the full value is read, so it is the one-value record device that is the user's
+// decision (retail shows no store and reload of the value), held as a patch. Control for the mechanism: the one-member
+// record as an aggregate copy of the field matches the same way, the same record filled member by member gives 17, so
+// the copy has to be an aggregate one.
 // @retail 0x151b80
 bool function_151b80(long player_index, bool primary)
 {
