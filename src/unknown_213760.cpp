@@ -2400,6 +2400,11 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // s_file_write_flags without a constructor ({ 0 }, .bits = 0, memset, make_wf helper) 7 (114 on w-form); union bitfield
 // ctor 7 (breaks 0x121120 at 69); uninit default ctor + .bits = 0 7. Setting diagnostic (reverted): /Ox /Gr on 7-form 7.
 // On w-form: a non-const header byte count and forceinline validation helper 114 each. Body unchanged.
+// M3 lane 11 r209 (fast with 0x213760, 0x213800, 0x2138f0, 0x2149c0 and 0x2141f0, all MATCH; control 33; lane 9 r132's
+// 5 form rebuilt at 5, 930 B, aligned 4). On the 5 form, each the 5 form's code: the write-success flag declared at the
+// loop body's top with `valid` 5; the close written as `if (!written) { if (open) ... }` 5; the empty header declared
+// ahead of the resize 5; the range test held in a named bool 5. On main: the write count initialised to zero at its
+// declaration with no else arm 85 (930 B, aligned 18). Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {
