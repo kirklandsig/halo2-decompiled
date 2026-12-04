@@ -907,6 +907,12 @@
 // Selecting the largest scaled component by address scores 596 for scalars, 590 for vector members and
 // 588 with the winning address retained. Per-row ordinals score 606/600, one descending scan 603/597 and
 // separate scans 605/599, with the two selected values compared directly or by retaining the winning address.
+// Using the saved projection rows as shift inputs 603, retaining both complete snapshots
+// 721, constructing them from xyz and the offset 683, keeping both result-row addresses 536
+// (same instructions). Saving the two directions apart from their offsets 631, staging the
+// shifted directions 643. Build both rows in the saved outputs and shift from the result 796
+// or from the saved outputs 781. Carry complete local rows across dispatch 938 (retail 0x60
+// frame, 2840 bytes), or carry only xyz and leave the offsets in the result 798.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,

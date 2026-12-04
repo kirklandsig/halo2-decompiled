@@ -33,16 +33,6 @@ void function_0222d0(D3DRENDERSTATETYPE state, dword value);
 // the SDK's viewport and clear calls outside the link's alignment plan (LIBRARY_OUTSIDE).
 real g_4b893c;
 
-/* stores a depth-buffer value, clamped to the buffer's range. Retail treats the two plane globals as globals whose
-   address is taken: it keeps the far plane's store ahead of the mode read and loads both planes ahead of the device's
-   stores in the inlined depth-clip call, which this helper's pointer gives. */
-static inline void depth_value_store(real *value, real depth)
-{
-    if (depth < 0.0f) depth = 0.0f;
-    else if (depth > 16777215.0f) depth = 16777215.0f;
-    *value = depth;
-}
-
 // @retail 0x13450
 bool function_13450(s_depth_parameters_13450 const *parameters)
 {

@@ -3172,6 +3172,11 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // EBP), then the actor (184, EBX) and only in a later pass the state (91, EDI); with case 4 reading the state's facing in
 // place the state is coloured in the actor's pass (192, ahead of the actor's 179), because the case 6 and case 18 blocks
 // then count ten candidates each (six and five on main); a forced decision lifting the actor one step gives 524, not retail.
+// The dispatch default still jumps past the countdown exit. Unavailable-actor break 540, completion assigned in
+// the two inactive paths 411, inactive post-call break 540, direct entry on successful start 631. Carrying failed
+// completion to the latch read 596, grouping the point test with movement 649, with inactive exits 647, carrying
+// start eligibility 581, sequential motion observers after the unavailable-actor exit 512. Both 2396-byte forms
+// change the prologue at +0x3.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

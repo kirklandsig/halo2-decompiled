@@ -2,6 +2,56 @@
 
 The newest entry comes first.
 
+## 2026-12-03: 11102 functions match
+
+```
+matched 11102 of 11326 game functions (2416762 of 2786206 bytes, 86.74%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @Roasted-Codes's #1785: retail's trivial bodies in six slots of tables 0x450cd0, 0x450cf4 and 0x450d40 for the game build, no new match.
+
+## 2026-12-03: 11102 functions match
+
+```
+matched 11102 of 11326 game functions (2416762 of 2786206 bytes, 86.74%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @andrewnakas's #1783: 0x4c690 187 -> 171 here (0x3e420 takes the object index first and still matches), no new match.
+
+## 2026-12-03: 11102 functions match
+
+```
+matched 11102 of 11326 game functions (2416762 of 2786206 bytes, 86.74%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+3 new matches, none lost:
+- Machine 3's batch 470 (#1784): `0x1161f0`, `0x24cf66` and `0x270d90` match.
+
+## 2026-12-03: 11099 functions match
+
+```
+matched 11099 of 11326 game functions (2412117 of 2786206 bytes, 86.57%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @andrewnakas's #1782: `0x12a50` score note now carries the full check's numbers, no new match.
+
+## 2026-12-03: 11099 functions match
+
+```
+matched 11099 of 11326 game functions (2412117 of 2786206 bytes, 86.57%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, with `0x24cf66` off (layout only, its source unchanged; an accepted loss):
+- @andrewnakas's #1781: `0x12a50` 179 -> 134 through the shared `depth_value_store`, no new match.
+
 ## 2026-12-03: 11100 functions match
 
 ```

@@ -1290,8 +1290,41 @@ struct s_batch_cache_4b5d0
     byte lighting[0x54];
 };
 
+struct s_batch_columns_4b5d0
+{
+    long handles[4];
+    byte unknown10[4];
+    long counts[4];
+    byte unknown24[4];
+    byte totals[4];
+    byte unknown2c[4];
+    long objects[4];
+    byte unknown40[4];
+    s_batch_cache_4b5d0 *caches[4];
+    byte unknown54[4];
+    long tags[4];
+    byte unknown68[4];
+    byte per_object[4];
+    byte unknown70;
+    signed char sections[4][16];
+    byte unknownb1[0x162 - 0xb1];
+    short count;
+    short level;
+    short type;
+    bool cached;
+    byte unknown169[3];
+    dword flags;
+};
+
+typedef char assert_batch_columns_4b5d0[
+    offsetof(s_batch_columns_4b5d0, sections) == 0x71 &&
+    offsetof(s_batch_columns_4b5d0, count) == 0x162 &&
+    offsetof(s_batch_columns_4b5d0, cached) == 0x168 &&
+    offsetof(s_batch_columns_4b5d0, flags) == 0x16c ? 1 : -1];
+
 struct s_133f70;
-// score 93 (was 93): m3 lane 9 r134 (all plain; the earlier 175-base forms re-measured on the 93 base that round 224
+// score 74 (was 93): distance still loads into ECX after the `force` argument is pushed, where retail loads EAX before it.
+// m3 lane 9 r134 (all plain; the earlier 175-base forms re-measured on the 93 base that round 224
 // reached, and the MiniMax C line that sat below the marker moved up into this note): the object-header table read
 // into a local before the count store 349; the type stored through one ternary 93 (same code); the 0x4ed284 entry
 // test nested inside the flag/index test 93 (same code); the failure count declared after the 0x4bcc0 call 375 (1296
@@ -1704,40 +1737,42 @@ struct s_133f70;
 // parameter of 0x4c190 or of 0x23690 357 (the result is then computed, unlike retail). Left on the 72 form: the header
 // global in ECX (retail EDX), the two guard loads, the third object load (retail ESI), the reuse test's ECX/EAX, the
 // 0x4c190 argument registers and the last object load.
+// Direct indexing of the caller-owned scalar columns matches the 0x4c190 setup,
+// including the tag load, the saved section-row address and the count-field address.
+// Named slot pointers score 93, direct fields 74, and direct fields with the saved row
+// pointer also 74 (1309 bytes in all three). Byte-offset indexing independently gives 74.
+// Using the published count as the slot gives 380, or 379 with direct indexing. Early
+// allocation rejection gives 227, or 397 with the published count. Dispatching successes
+// before coefficient work gives 227. A byte-sized previous level gives 322.
 // @retail 0x4b5d0
 void function_4b5d0(bool force, long override, long object_index, real distance, real priority,
     s_133f70 *record, point3f const *unused, bool project_nodes)
 {
-    byte *output = (byte *)record;
+    s_batch_columns_4b5d0 *batch = (s_batch_columns_4b5d0 *)record;
     transform4x3f projected[255];
     long failed = 0;
     signed char initial_level = -1;
-    long entries = function_4bcc0(output, object_index, distance, override,
-        (bool *)(output + 0x168), force, &initial_level);
-    *(short *)(output + 0x164) = initial_level;
-    if (output[0x168] && g_4b9ed8 != NONE && g_4ed284->entries[g_4b9ed8].index != NONE)
+    long entries = function_4bcc0((byte *)batch, object_index, distance, override,
+        &batch->cached, force, &initial_level);
+    batch->level = initial_level;
+    if (batch->cached && g_4b9ed8 != NONE && g_4ed284->entries[g_4b9ed8].index != NONE)
         entries = 0;
-    *(short *)(output + 0x162) = 0;
+    batch->count = 0;
     s_render_object_header *header = &((s_render_object_header *)g_4e0300->data)[object_index & 0xffff];
     short type = NONE;
     if (header->unknown00[3] == 6) type = *(short *)((byte *)header->object + 0x134);
-    *(short *)(output + 0x166) = type;
+    batch->type = type;
     for (long index = 0; index < entries; ++index)
     {
         long slot = index - failed;
         long flags;
         transform4x3f *nodes;
         dword node_count;
-        long *source_object = (long *)(output + 0x30) + slot;
-        long *tag = (long *)(output + 0x58) + slot;
-        long *count = (long *)(output + 0x14) + slot;
-        long *handle = (long *)output + slot;
-        s_batch_cache_4b5d0 **cache_slot = (s_batch_cache_4b5d0 **)(output + 0x44) + slot;
         bool success = true;
-        function_3d4f0(*(bool *)(output + 0x168), (short)index, &flags, source_object,
-            tag, &nodes, &node_count, object_index);
+        function_3d4f0(batch->cached, (short)index, &flags, &batch->objects[slot],
+            &batch->tags[slot], &nodes, &node_count, object_index);
         /* the level the object's cache entry was last drawn at (-1 without a mode) */
-        long drawn_object = *source_object;
+        long drawn_object = batch->objects[slot];
         long previous = -1;
         if (g_4ba050 >= 0 && g_4ba050 < 4)
         {
@@ -1747,44 +1782,44 @@ void function_4b5d0(bool force, long override, long object_index, real distance,
                 levels = g_509434->data + (cache_index & 0xffff) * 0x100;
             previous = (signed char)levels[g_4ba050 + 0xbc];
         }
-        function_3d430(*source_object);
+        function_3d430(batch->objects[slot]);
         s_batch_cache_4b5d0 *cache = NULL;
-        long cache_index = function_3ddd0(*source_object);
+        long cache_index = function_3ddd0(batch->objects[slot]);
         if (cache_index != NONE)
             cache = (s_batch_cache_4b5d0 *)(g_509434->data + (cache_index & 0xffff) * 0x100 + 0x44);
-        *cache_slot = cache;
-        output[slot + 0x6c] = (byte)(flags & 1);
-        bool reuse = previous != -1 && *cache_slot && (*cache_slot)->handle != NONE &&
-            (*cache_slot)->stamp == ((g_4ba034 & 0x3fffffff) | ((dword)g_4ba050 << 30));
+        batch->caches[slot] = cache;
+        batch->per_object[slot] = (byte)(flags & 1);
+        bool reuse = previous != -1 && batch->caches[slot] && batch->caches[slot]->handle != NONE &&
+            batch->caches[slot]->stamp == ((g_4ba034 & 0x3fffffff) | ((dword)g_4ba050 << 30));
         if (reuse)
-            *(short *)(output + 0x164) = previous;
+            batch->level = previous;
         bool fallback;
-        signed char *sections = (signed char *)(output + 0x71 + slot * 16);
-        bool built = function_4c190(count, object_index, *(bool *)(output + 0x168), *tag,
-            (short *)(output + 0x164), previous, sections, &fallback);
+        signed char *sections = batch->sections[slot];
+        bool built = function_4c190(&batch->counts[slot], object_index, batch->cached, batch->tags[slot],
+            &batch->level, previous, sections, &fallback);
         reuse &= !fallback;
-        bool level_changed = *(short *)(output + 0x164) != initial_level;
+        bool level_changed = batch->level != initial_level;
         if (reuse && level_changed) reuse = false;
-        if ((index > 0 && *(short *)(output + 0x164) != initial_level) || !built)
+        if ((index > 0 && batch->level != initial_level) || !built)
         {
             ++failed;
             continue;
         }
-        long total = function_137650(*tag, *(short *)(output + 0x164), (byte const *)sections);
-        output[slot + 0x28] = (byte)total;
-        *handle = NONE;
-        if (!reuse || output[0x168])
+        long total = function_137650(batch->tags[slot], batch->level, (byte const *)sections);
+        batch->totals[slot] = (byte)total;
+        batch->handles[slot] = NONE;
+        if (!reuse || batch->cached)
         {
             long bytes = 0;
             if (total > 0)
                 bytes = total * 48 + 0x44;
-            *handle = render_memory_allocate(bytes);
-            if (*handle != NONE)
+            batch->handles[slot] = render_memory_allocate(bytes);
+            if (batch->handles[slot] != NONE)
             {
-                if (*cache_slot && !output[0x168] && !fallback && !level_changed)
+                if (batch->caches[slot] && !batch->cached && !fallback && !level_changed)
                 {
-                    (*cache_slot)->stamp = (g_4ba034 & 0x3fffffff) | ((dword)g_4ba050 << 30);
-                    (*cache_slot)->handle = *handle;
+                    batch->caches[slot]->stamp = (g_4ba034 & 0x3fffffff) | ((dword)g_4ba050 << 30);
+                    batch->caches[slot]->handle = batch->handles[slot];
                 }
                 if (project_nodes)
                 {
@@ -1792,41 +1827,41 @@ void function_4b5d0(bool force, long override, long object_index, real distance,
                     nodes = projected;
                 }
                 s_137801 *result = NULL;
-                if (*handle != NONE && (*handle & 0x80000000) == 0)
-                    result = (s_137801 *)(g_487b18.data + (*handle & 0x0fffffff));
-                function_137800(object_index, *tag, nodes, (byte const *)sections,
-                    *(short *)(output + 0x164), *(bool *)(output + 0x168), result);
+                if (batch->handles[slot] != NONE && (batch->handles[slot] & 0x80000000) == 0)
+                    result = (s_137801 *)(g_487b18.data + (batch->handles[slot] & 0x0fffffff));
+                function_137800(object_index, batch->tags[slot], nodes, (byte const *)sections,
+                    batch->level, batch->cached, result);
             }
             else
                 success = false;
         }
         if (!reuse && success)
         {
-            if (*(dword *)(output + 0x16c) & 0x40)
+            if (batch->flags & 0x40)
             {
-                byte *definition = g_4e3b44[*tag & 0xffff].bytes;
+                byte *definition = g_4e3b44[batch->tags[slot] & 0xffff].bytes;
                 s_coefficient_layout const *layout = *(s_coefficient_layout **)(definition + 0x78);
                 s_137801 const *vertices = NULL;
-                if (*handle != NONE && (*handle & 0x80000000) == 0)
-                    vertices = (s_137801 const *)(g_487b18.data + (*handle & 0x0fffffff));
-                success = function_23690(layout, *(short *)(output + 0x164), *source_object,
-                    vertices, *count, (byte const *)sections, *tag);
+                if (batch->handles[slot] != NONE && (batch->handles[slot] & 0x80000000) == 0)
+                    vertices = (s_137801 const *)(g_487b18.data + (batch->handles[slot] & 0x0fffffff));
+                success = function_23690(layout, batch->level, batch->objects[slot],
+                    vertices, batch->counts[slot], (byte const *)sections, batch->tags[slot]);
             }
-            function_3dd10(*source_object, false);
-            if (*cache_slot)
-                memcpy((*cache_slot)->lighting, function_3db00(*source_object, priority), 0x54);
+            function_3dd10(batch->objects[slot], false);
+            if (batch->caches[slot])
+                memcpy(batch->caches[slot]->lighting, function_3db00(batch->objects[slot], priority), 0x54);
         }
-        else if (reuse && success && !output[0x168] && g_4ba050 != NONE)
-            *handle = (*cache_slot)->handle;
+        else if (reuse && success && !batch->cached && g_4ba050 != NONE)
+            batch->handles[slot] = batch->caches[slot]->handle;
         if (success)
         {
-            ++*(short *)(output + 0x162);
-            byte *object = (byte *)((s_render_object_header *)g_4e0300->data)[*source_object & 0xffff].object;
+            ++batch->count;
+            byte *object = (byte *)((s_render_object_header *)g_4e0300->data)[batch->objects[slot] & 0xffff].object;
             long cache_index = *(long *)(object + 0xcc);
             if (cache_index != NONE)
             {
                 byte *cache = g_509434->data + (cache_index & 0xffff) * 0x100;
-                if (*(long *)(cache + 4) == *source_object) *(dword *)(cache + 0xc) = g_4ba034;
+                if (*(long *)(cache + 4) == batch->objects[slot]) *(dword *)(cache + 0xc) = g_4ba034;
             }
         }
         else ++failed;

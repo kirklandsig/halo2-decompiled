@@ -1200,6 +1200,10 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // record scores 1408/1361/1413. Both passes with the contact temporary or both writing in place give 1406/1423.
 // Computing wheel/contact velocity before its lever gives 1408/1413, staging that velocity until after the
 // lever store gives 1470/1361, and staging both contact outputs gives 1401. The in-place contact frame is 0x5c0.
+// The component still spills at ESP+0x11c instead of +0xcc. The existing peak setter alone, on typed impacts,
+// or through the full release gives 1398 each. Typed material comparisons and filtering before the pair both give
+// 1344. Searching the collected handles before the material scan gives 1485 (frame 0x5c8), refreshing before the
+// release loop 1441, typed impact lists with the peak setter 1380, and stopping the collected scan on success 1363.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

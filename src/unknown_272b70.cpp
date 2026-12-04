@@ -1886,6 +1886,11 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // call in a block of their own 32; that with `success` declared first 32; `success` declared ahead of the seat and the
 // unit 32; the unit bound as a `const &` to the looked-up object 32 (the same code each); the chosen seat indexed at
 // each use, no seat local, 159 (879 B). Body unchanged; the match still needs the held callee order.
+// Completing the busy key or distance after collection 371/399. Filling both keys from stored handles
+// in one pass 434, separate distance-first or behavior-first passes 530/529. A cursor over the deferred
+// busy key or both keys 391/459. Behavior before distance in the joint pass 438. Zero weight for an
+// unavailable seat at the common best-seat comparison 181. Retail completes both keys before advancing
+// the actor iterator and loads its handle before scaling the row index.
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {

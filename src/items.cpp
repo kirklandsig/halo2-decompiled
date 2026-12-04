@@ -1136,6 +1136,52 @@ struct s_item_collision_bsp
 // const pointer 190 (all the same code); on the helper form `real offset = 0.05f;` at the top or at the marker block with
 // `offset -= distance;` 233 (1360 B: retail's in-place contact products, the rest shifted), the pending spin k product
 // moved into the last angular store 188 (1362 B).
+// M3 lane 12 r227 (fast screen alone and with the four matched file peers and 0x10d710; control 190; body unchanged).
+// HELD LEAD, 16 at retail's 1361 B (first difference +0x24a, aligned 15 of 325), three parts together: (1) the instance
+// transform written in place on the one queried plane, as matched 0x168b40 writes it (`real x = plane.i; real y =
+// plane.j; real z = plane.k;`, then plane.i, plane.j, plane.k each as `= matrix->up * z; += matrix->left * y; +=
+// matrix->forward * x;`, d as one expression of the new members), with no second plane and no copy in the no-instance
+// arm; (2) `real offset = 0.05f;` first assigned ahead of the plane (top of the function or top of the marker block,
+// same code) and `offset -= distance;` at the contact; (3) spin k scaled in each arm with the draw staged (`spin_scale
+// = draw; spin_scale *= speed; spin_scale *= 1.5707964f;`, the same code as the named fraction; in one expression the
+// two constants fold, 68 at 1355 B, also through the existing function_x82e52f). Retail 0x1822f0 holds the same
+// transform instruction for instruction with other registers, the copy of the old j to a second register included, so
+// that copy is the in-place form's (the result overwrites j while the last row still needs it). Not kept: part (2) is a
+// declaration placed by score and the form does not match; without it the same body is 236 (1367 B), with the offset
+// started at the contact (`real offset = 0.05f; offset -= distance;` there) 244, without part (3) 148 (1363 B), part
+// (1) alone through a helper 244, so no rule-clean subset is under 190 and main's body stays. Why (2) matters,
+// measured: a contact product takes as its first operand the symbol first assigned later; with the offset first
+// assigned after the plane it is copied three times, has 10 references against the components' 10 (priority 144
+// against 140) and is coloured first, so the plane lands d XMM0, i XMM1, j XMM2, k XMM3; assigned before the plane the
+// components scale in place (14 references, 188 against the offset's 96) and retail's i XMM0, j XMM1, k XMM2, d XMM3
+// come out.
+// On that lead: the contact distance as `(z*k + i*x) + y*j - d` 14 (plain check 14 at +0x246; a full check with it
+// kept every match), an operand order picked by score; that plus both velocity sums through the existing
+// vector3f_add(item, spin or impulse) 12 (fast check 12; the full check with it loses the layout flipper 0x24cf66), the
+// sums alone 14, with (spin, item) 16.
+// Left at 16 (four places, the last three also on main): the marker's x and y tie for the sixth XMM register, ours
+// keeps y (first referenced earlier in the distance sum), retail keeps x while still adding y*j before i*x; the last
+// cross row loads the up vector's j and multiplies by the impulse's i from memory, ours the reverse; `lea eax, [spin]`
+// sits before `mov edx, edi` ahead of the 0x1462e0 call, ours after; the first angular sum loads spin i and adds the
+// item's, ours the reverse (only the vector3f_add form fixes it).
+// Forms tried, in order (score at size): the helper form of the transform with a separate result 243 (1364 B), in
+// place 244 (1367 B, retail's j copy appears), in place then an aggregate copy to a second plane 331 (1417 B), copy
+// first 351 (1431 B); helper in place with the offset at the top 44, rows spelled forward, left, up 44, rows
+// accumulated 23, copies declared z, y, x 44 and 44, d spelled x, y, z or scale first 23 and 23, d through a local 26;
+// 1..32 unused locals on the 23 form (diagnostic) 23, and 25 at 4, 12, 20, 28; written in the body 16, d spelled x, y,
+// z 16, d through a local 23, each row one expression 16; the contact distance through plane_distance_to_point 20,
+// spelled y, z, x 21, x, y, z 20, y, x, z 20, (x+z)+y 23, z+(x+y) 18, z+(y+x) 18, x+(z+y) 19, y+(z+x) 17, the 14
+// form with its products spelled the other way round 14 and 14; the spin axis through cross3f 22 (on the sums form
+// and the 12 form 20 and 18), cross3f_staged on the 12 form 22, the last cross row spelled impulse first 16 (same
+// code), the first angular sum spelled item first 16 (same code); on the 12 form: a pointer to spin for the two calls
+// 12, the cross rows written through it too 12 (same code both), cross3f through it 14, the up vector through a
+// pointer local 16, 56 and 55 by where it is declared (1362 B), the fallback draw as an inline helper 295 (1398 B),
+// the length test as `== 0.0f` 80 (1365 B), the length in a named local 12; 1..10, 12 and 16 unused locals on the 12
+// form (diagnostic) 12 at 1, 8 and 16, else 14 to 19; on the sums form (main's distance spelling, 14): the contact
+// position through vector3f_add_scaled 16, its three statements in the other five orders 18, 18, 17, 20, 19, the
+// copies declared in the other five orders 23, 22, 20, 21, 23; with the
+// declaration left where main has it: no distance local 236, no offset local 239, the offset as `-(distance - 0.05f)`
+// 237, no distance local on main's spin form 233 (1369 B).
 // @retail 0x10cf80
 void function_10cf80(vector3f const *impulse, long item_index, bool trigger_effect)
 {
