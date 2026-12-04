@@ -1,9 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-// BLOCKED-BY the full check: enabled (M3 lane 15 r183: 1748, 4648/5128 B) it loses matched 0x24cf66 (a layout
+// score 1748 (my stand-in image; was a stub): enabled; a full build loses no matched function (it regains the
+// layout flipper 0x24cf66). Earlier: enabled (M3 lane 15 r183: 1748, 4648/5128 B) it loses matched 0x24cf66 (a layout
 // flipper, score 2). Batch r294 (#574) lost 0x1c83c0 and 0x1e2f50 with it; r183 cleared 0x1e2f50's cost (see the aim
 // push below) and the fast check then kept 0x1c83c0, 0x1e2f50 and all 43 matched callees. fecheck: behaves like retail
-// on 6/6 in-game snapshots (caller 0x1e34e0 pushes actor_index; ret 4). The stub in src/stubs/unknown_0a76b0.cpp stays.
-#if 0
+// on 6/6 in-game snapshots (caller 0x1e34e0 pushes actor_index; ret 4).
 /* UNKNOWN_1FC7E0.CPP: one tick of an actor's combat: its state (+0x6fe), its
    target, its aim and the firing outputs (+0x810, +0x820, +0x824) that
    function_1e4390 hands to the unit (see docs/unknown_1fc7e0.md) */
@@ -293,12 +293,10 @@ static inline short actor_target_visibility(s_actor_combat_view *actor, point3f 
 }
 
 /* one tick of the actor's combat */
-// @retail 0x1fc7e0 disabled
+// @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {
-	/* retail keeps actor_index on the stack (ret 4); its caller pushes it */
-	long const *actor_on_stack = &actor_index;
-	s_actor_combat_view *actor = actor_combat_get(*actor_on_stack);
+	s_actor_combat_view *actor = actor_combat_get(actor_index);
 	long weapon_index = function_1e1f20(actor_index);
 	long secondary_weapon_index = function_1e1fd0(actor_index);
 	s_combat_weapon_entry const *entry = NULL;
@@ -840,4 +838,3 @@ aim:
 		}
 	}
 }
-#endif
