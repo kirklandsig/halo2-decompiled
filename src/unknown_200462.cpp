@@ -639,6 +639,19 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // by-value helper with the step written as its x argument and the half height as an expression argument, with the
 // parameters in either order 20/20 (849 B, one code: the height chain is formed after the step, so the pair is
 // retail's but 0.5 takes XMM7 and x XMM4). Body unchanged (14).
+// M3 lane 2 r192 (fast screen with 0x2008fc 0x200891, both MATCH; control 14; the bounds record through a one-use pointer
+// re-measured 12). Ledger on the pointer base, the draw block's first-pass list read use by use: both half extents are
+// built in place on the bounds record's x1/y1 values and copied into their locals; the product is a copy of the half
+// width multiplied in place, the stepped x a copy of the product added to in place, and the closing step adds x into
+// the product and copies the sum to the running x. Half height: its copy 1, the upper edge 1, the lower sum in place
+// 6, that sum's copy out 1 = 9; the stepped x's draw piece: its copy 1, the sum in place 6, the left edge's copy 1,
+// the right sum 1 = 9 (the closing read is cut off behind the calls); 18 candidates in the block in both passes, so
+// 162 each and the earlier definition wins. Forms on the pointer base: the half height held in the first pass's
+// width-scale local, declared at function scope, 81 (852 B: y moves to XMM5 and the running x to XMM6); held in the
+// first pass's width sum 81 (852 B, the same); the half width in the width-scale local 75 (852 B); both extents in
+// those two locals 94 (855 B); the half height built in place in a second local ahead of the step (`= y1 - y0; *=
+// height; *= 0.5f;`) and copied into the half-height local after the step 18 (849 B: the two multiplies still sink
+// below the step, so the pair is retail's but the 0.5 factor takes XMM7 and the running x XMM4). Body unchanged.
 // @retail 0x200462
 void function_200462(long arg_0)
 {
