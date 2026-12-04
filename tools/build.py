@@ -112,6 +112,16 @@ REDUCED_NAME = 'reduced'  # build(units=...): build/reduced.img, build/reduced.m
 # was found at, so adding code no longer moves the result. See
 # docs/DECOMPILING.md.
 INLINE_THRESHOLD = 81
+# The functions whose stand-ins `entry` calls first, in this order (the others follow in source-file order).
+# LTCG's code generator walks the call graph depth-first from `entry`; the first function of a call cycle the walk
+# reaches is compiled last of the cycle and keeps the declared convention, and the others may get custom ones.
+# Retail's walk did not start at a generated `entry`, so where the source-file order enters a cycle at a function
+# retail compiled with a custom convention, the cycle's entry is listed here. A cycle's entry goes after the
+# entries of the cycles it reaches, so that calling it first does not move theirs.
+#   0xdbc80: the cycle around 0xd6800 (130 functions); with 0xb8540 decompiled the file order enters it at 0xb8540
+#     (ai.cpp), and 0x1ed340 or 0xe18d0, custom in retail, becomes the target of the closing call.
+#   0xbab40, 0xcbf60, 0x20d0c0, 0x25d020: the entries the file order already gives the cycles 0xdbc80 reaches.
+ENTRY_FIRST = [0xbab40, 0xcbf60, 0x20d0c0, 0x25d020, 0xdbc80]
 BALLAST_FUNCTIONS = 9000  # comfortably past the size where inlining changed
 TOOL_TIMEOUT = max(1, int(os.environ.get('HALO2_TOOL_TIMEOUT') or 600))
 # ^ seconds one cl/link/lib run may take before it is killed and retried once;
@@ -811,9 +821,11 @@ def build(root=ROOT, xdk=None, units=None, image=None, include=(), jobs=1, reuse
             depends.append(compiled)
             standins = [f'standin_{stem}_{k}' for k, m in enumerate(marked) if m.kind not in ('vcall', 'adjustor')]
             standins += [f'standin_{stem}_vtable_{j}' for j in range(len(vtable_classes(marked, polymorphic)))]
+            first = {f'standin_{stem}_{k}': ENTRY_FIRST.index(m.retail) for k, m in enumerate(marked)
+                     if m.retail in ENTRY_FIRST and m.kind not in ('vcall', 'adjustor')}
             for standin in standins:
-                entry_decls.append(f'void {standin}(void);')
-                entry_calls.append(f'\t{standin}();')
+                entry_decls.append((first.get(standin, len(ENTRY_FIRST)), f'void {standin}(void);'))
+                entry_calls.append((first.get(standin, len(ENTRY_FIRST)), f'\t{standin}();'))
             if standard_constructors(marked):
                 standard.append((stem, standard_source(text, marked, stem, classes)))
         if _stale(obj, depends, newest_header):
@@ -855,6 +867,8 @@ def build(root=ROOT, xdk=None, units=None, image=None, include=(), jobs=1, reuse
 
     entry_name = 'entry' if units is None else f'entry_{REDUCED_NAME}'
     entry = os.path.join(gen, entry_name + '.cpp')
+    entry_decls = [d for _, d in sorted(entry_decls, key=lambda d: d[0])]  # stable: source-file order otherwise
+    entry_calls = [c for _, c in sorted(entry_calls, key=lambda c: c[0])]
     entry_text = entry_source([*entry_decls, *library_outside()], entry_calls)
     entry_obj = os.path.join(obj_dir, entry_name + '.obj')
     if not os.path.exists(entry) or open(entry, encoding='utf-8').read() != entry_text:

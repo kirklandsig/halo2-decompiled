@@ -137,7 +137,7 @@ void dialog_choice_show(long a, long dialog_id, long b, short user_flags, dialog
 	}
 }
 
-// @retail 0x19b62e
+// @retail 0x19b62e abstract
 c_dialog_screen::c_dialog_screen(long screen_id, long a, long b, word user_flags) :
 	c_class_1473c9(screen_id, a, b, user_flags),
 	dialog_id(0)
