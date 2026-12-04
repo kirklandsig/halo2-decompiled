@@ -81,7 +81,6 @@ s_entry_24a64d *function_24a763(c_list_24a64d *list)
 class c_screen_24a7bf : public c_screen_with_menu
 {
 public:
-	virtual void v19();
 	virtual void v3();
 	virtual void v25(s_screen_focus *arg_0);
 	s_entry_24a64d *function_24a828();
@@ -96,7 +95,7 @@ bool network_session_manager_session_unready(void);
 void function_253c3a(long block_index, long index, c_text_widget_45a5e0 *widget);
 
 // @retail 0x24a7bf
-void c_screen_24a7bf::v19()
+void c_profile_mode_screen::v19()
 {
 	c_text_widget_45a5e0 *text = (c_text_widget_45a5e0 *)find_child(6, 1, true);
 	long index;
