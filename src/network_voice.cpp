@@ -4183,6 +4183,28 @@ static inline long voice_packet_clamp_count(byte count, long minimum, long maxim
 // not the gate; the reduction r322 saw came with a fifth candidate in the delivery blocks, the same count that gives
 // the channel EBP. Left: a statement that adds one referenced candidate (a constant counts) to a delivery block
 // without code or a frame cell.
+// M3 lane 7 r270 (fast with 0x564c0, 0x54810, 0x55b40 and 0x53720, MATCH each run; control 139; body unchanged). The
+// packet-cursor form re-measured 164 (478 B). Two new readings. (1) On this body the loop optimiser does reduce `data +
+// consumed`: the three addresses (packet, packet + 1, packet + 3) become one walking pointer with differences, and a
+// later keep-or-undo step rewrites it back to base + index because its base is the plain data pointer and every use
+// can be an address. In lane 11 r204's diagnostic (both kind arguments 0) one of the two merges does not happen and
+// the pointer that is left is kept, started after the count guard (`add edi, 3`): that is the "compiler walks it
+// itself" case, and it is not retail's, whose cursor starts ahead of the guard (`add edi, 2` in the setup block). So
+// retail's cursor is in the source. (2) A forced-ranking search on the cursor form: the channel ranked above the
+// member (14 -> 21, or the member 20 -> 13) leaves 51 with the whole loop retail's; what is left is the setup block
+// and the third exit. Retail keeps the 2 in ECX from `sub edx, ecx` through the consumed store to the zero-trip exit
+// (`mov eax, ecx` in a block of its own at the end), so its stride is built in EDX and relay is read into BL, and
+// its cursor start is an immediate (`add edi, 2`) although ECX holds 2 there; ours ends the 2 at the consumed store,
+// builds the stride in ECX, starts the cursor with `add edi, ecx` and shares the loop's exit. Forms, none lower: the
+// count test with its own return inside the loop (`for (i = 0; ; i++) { if (i >= data[1]) return consumed; ...`) on
+// the cursor form 164 (same code), on this body 139 (same code); the cursor form under `if (data[1] <= 0) return
+// consumed;` with a do-while 167 (494 B: the zero-trip exit returns ECX as retail but sits in line, and the test is
+// on the byte); the packet as `data + 2 + i * packet_size` 165 (478 B: the reduction is kept, started after the guard
+// with `add edi, ecx`), that with the return as `consumed + i * packet_size` 149 (472 B); the cursor's start written
+// `&data[2]`, as the address of a packets member behind a two-byte header, or `data + consumed` 164 each (same code,
+// still `add edi, ecx`). Diagnostics re-measured: both kind arguments 0 127 (473 B), the relay one only 158 (480 B),
+// the plain one only 155 (476 B); the last two are undone like this body. Open: what keeps the 2 in ECX across the
+// setup block to the zero-trip exit while the cursor's own 2 stays an immediate, and the channel's seven points.
 // @retail 0x55e10
 long __stdcall function_55e10(s_voice_channel *channel, byte *data, long size, bool relay)
 {
