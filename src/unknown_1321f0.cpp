@@ -1279,6 +1279,17 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 // local copied from it and then read from its `lists[3]` 109; the part count named ahead of its test 109; both 109.
 // Each 109 is the late store's 70 plus the first plane test's flipped products (first +0x13f): the new names are
 // forwarded before registers are chosen, so no block's candidate count moves and the index keeps EDI. Body unchanged.
+// M3 lane 1 r206 (fast screen with 0x132fd0, 0x133050, 0x163c80 and 0x163d20, MATCH each run; control 11, the late store
+// plus the named else-arm row rebuilt 70). Allocator reading: the zero-extended index is one value live across the calls
+// up to the append; it is cut when the pool pointer takes EBP, and the piece that is left (loop head, call argument,
+// duplicate search) is walked across the 0x132e60 call, so only EDI is open to it. On this body the centre (244) takes
+// EDI first, the piece is cut again ahead of the call and takes EDX, retail's registers; on the late store the piece
+// (216) is placed ahead of the centre (204) and keeps EDI. A forced-ranking search on the late store (12 builds): the
+// pool pointer ranked under the definition pointer, or either at the top, changes nothing. Forms on the late store plus
+// the named row: the part-count and visible tests joined by `&&` 70 (same code); the call's three output bools as one
+// `bool[3]` 192 (first +0x13f); a named `long` copy of the index for the append alone 109 (the first plane test's
+// products flip); the three bools declared at the function top 70; `long entry;` declared at the function top with the
+// NONE stored at the top of the visible block 70 (same code). Body unchanged (11).
 // @retail 0x134390
 void __stdcall function_134390(s_bit_vector_pool *data)
 {

@@ -187,7 +187,7 @@ static __forceinline long palette_tag_get(short index)
 // The calls are retail's, so no body form keeps them without closing the cycle. The `__asm` fld/fistp below is now
 // slot_handler.h's real_to_long (measured enabled that way; same rounding).
 // Earlier: alone it cost 16 matched functions (b6df0, b7290, b8600, b8890, d6bc0, 10a660, 10cd50, 11a320, 11b520, 1c35f0, 1c3770, 1c39c0, 1ca290, 1d1b60, 1e0d50, 1e1250); with 0xb7b40 (and 0xb7430) enabled too it cost 3: d6bc0, 11a320 (0xd6800 takes the object in ecx; retail pushes all four, ret 0x10) and 1ca290 (ecx/edx; retail esi and the stack) (round reports 27 and 28). Round 157 (m3 lane 5): alone 22; round 179 (m3 lane 14): with 0xb7430 317.
-#if 0
+#if GAME_BUILD
 /* a real drawn between lower and upper from a seed */
 static __forceinline real random_real_range(dword *seed, real lower, real upper)
 {

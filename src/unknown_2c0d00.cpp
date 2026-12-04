@@ -1343,6 +1343,11 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // rejection bits, a combined expression, and wide-first or narrow-first mask branches scored 934/766/932/934.
 // Keeping the heading cosine for just the narrow test or for all wide tests scored 914/924. The no-actor
 // branch still misses the narrow-cone store before the location lookup.
+// The no-actor branch still skips the narrow-cone store. Qualifying the blocking ceiling when
+// loading the settings scored 829, clearing the ceiling after setup 935. Filtering the three wide
+// requests together 925, filtering both cone families 939, three heading bands 797. First eligible
+// positive priority 936, disjoint range above both ceilings 988, exclusive range floor 941,
+// two disjoint blocking intervals 1000. The shared point offset for the raised position scored 718.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

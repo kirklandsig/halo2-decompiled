@@ -74,8 +74,7 @@ struct s_request_move
 {
 	long type;
 	point3f point;
-	real direction_i;
-	real direction_j;
+	point2f direction;
 	bool unknown18;
 	byte unknown19[0x20 - 0x19];
 };
@@ -162,7 +161,7 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 	jump[3] = distance;
 }
 
-// score 1602 (was 1828): with the rotation helper __forceinline and the ternary below (1609, r348; not kept: __forceinline is
+// score 1536 (was 1602): with the rotation helper __forceinline and the ternary below (1609, r348; not kept: __forceinline is
 // match-only, and the ternary alone gives 1854) it still differs: the frame (0x1ac against retail's 0x1b0) and most stack slots; the unit action
 // read (retail adds the state offset before the read); the move requests (retail copies point and forward as dwords);
 // the facing switch (retail switches on the range-tested override value with no bounds check and merges the four
@@ -205,6 +204,27 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // gives 1582 at retail's 7132 bytes and 0x1b0 frame, first +0x3f. Swapping the two axis reads gives 1579,
 // first +0x55: the selected axis is at ESP+0x30 instead of +0x3c. Renaming the override alone gives 1582
 // on the saved-heading form. NOT kept: declaration and read order. The retail-length forms are held as patches.
+// Splitting the inactive axis, facing, or both scored 1621/1638/1575. The paired
+// split emitted 7160 bytes. NOT kept: length. A separate automatic-axis output scored 1602 at 7132
+// bytes. Staging the automatic vector and axis scored 1544 at 7144 bytes, also
+// 1544 with the full collision record (frame 0x1ac). NOT kept: one-use outputs.
+// Reusing the saved facing for zero length scored 1610, the fallback normalizer
+// with the actor or saved facing 1835/1836, in-place throttle scaling 1610, and
+// automatic-first dispatch 1602. An active axis and facing used through throttle
+// scored 1604 with either collision extent. Retail passes the final facing slots.
+// M3 lane GB r61 (27 fast trials across 3 batches + plain check with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x137fe0 all MATCH;
+// control 1602 at 7116/7132 B, al 585, mk 340): kept 1602 -> 1536 (7136/7132 B, 1669/1673 insns, al 501, mk 295; plain
+// check agrees): split the unit-action and mode veto `||` into separate `if` / `else if` arms (retail 0x1f6817..0x1f6849;
+// alone 1598, al 568, mk 325), switched the facing dispatch to `switch (override_axis)` (alone 1614, al 547; with split
+// veto 1590, al 525, mk 315), typed `s_request_move`'s direction as `point2f` for both 0x22 dword copies (with split veto +
+// switch 1542, 7140 B) and copied the 0x30 jump fallback direction as `point2f` (with split veto + switch 1586; all four
+// 1536). Left: frame 0x19c vs 0x1b0, unit-action `add` offset, pending-animation CFG, case 1/6 layout and 16-byte jump
+// copy. Also tried: pending-animation 1-bool/2-bool retail CFG 1630/1630 (with split veto 1657/1658, mk 302/300); unit
+// actions pointer local + split veto 1598 (same code); direct jump-pending stores removing the un-inlined helper 1633 (al
+// 543; both jump sites match retail verbatim); case 1/6 `if/else` wrapping with `moved = true` and ternary/if-else 1641/1616
+// (no-`sete` form 1646, with direct jump 1608, combined with all five 1689/1697, + full 0x5c collision 1689 at fr 0x1ac, +
+// dword/16-byte copies 1661 at al 479, mk 289); `bool moving = false` with split veto 1544 (not kept: retail 0x1f6d16 keeps
+// the `else` store); 16-byte jump copy on 1590/1536 bases 1574/1578.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
@@ -297,8 +317,7 @@ void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f
 					s_request_move request;
 					request.type = 0x22;
 					request.point = position;
-					request.direction_i = forward.i;
-					request.direction_j = forward.j;
+					request.direction = *(point2f *)&forward;
 					request.unknown18 = true;
 					function_e6900(actor->unknown018, (s_unit_request *)&request);
 				}
@@ -319,8 +338,7 @@ void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f
 						s_request_move request;
 						request.type = 0x22;
 						request.point = *start;
-						request.direction_i = end->x;
-						request.direction_j = end->y;
+						request.direction = *(point2f *)end;
 						request.unknown18 = false;
 						function_e6900(unit_index, (s_unit_request *)&request);
 					}
@@ -436,7 +454,12 @@ void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f
 	else
 	{
 		byte const *unit = (byte const *)object_get(actor->unknown018);
-		if (*(short const *)(unit + *(short const *)(unit + 0x346) + 0x36) != 0 || actor->unknown7fc == 0x6000084)
+		if (*(short const *)(unit + *(short const *)(unit + 0x346) + 0x36) != 0)
+		{
+			actor->unknown5d0 = false;
+			actor->unknown6d1 = false;
+		}
+		else if (actor->unknown7fc == 0x6000084)
 		{
 			actor->unknown5d0 = false;
 			actor->unknown6d1 = false;
@@ -515,7 +538,7 @@ void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f
 		if (override_axis >= 0 && override_axis <= 3)
 		{
 			axis = override_axis;
-			switch (axis)
+			switch (override_axis)
 			{
 			case 0:
 				facing.i = v.i;
@@ -941,8 +964,7 @@ void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f
 			}
 			else
 			{
-				request.direction.x = actor->unknown290.i;
-				request.direction.y = actor->unknown290.j;
+				request.direction = *(point2f *)&actor->unknown290;
 				if (normalize2d(&request.direction) == 0.0f)
 					request.direction = *g_468778;
 			}

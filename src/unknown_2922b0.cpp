@@ -1311,6 +1311,10 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // A negative nearest distance for an obstruction 655 at retail length, accepted hits only 668, no more steering
 // samples after the first obstruction 599, rejected distances marked negative 658, four per-ray clearance flags 645.
 // The 599 keeps the early EBX save. The negative-nearest form changes the frame.
+// Typed offsets for all four ray origins 265, paired axis endpoints 628. A single
+// response pass over the hit flags 833, an ordered hit list with indexed distances
+// 942, packed distances and indices 943, packed ray records 943. Separate response
+// measurements with explicit arms 780, with a directional pass 815, packed responses 897.
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)
