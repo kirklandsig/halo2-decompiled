@@ -22,7 +22,11 @@ struct s_223240
 	byte field_c[0x74];
 	byte field_80[0x30];
 	short_rect field_b0, field_b8;
-	byte field_c0[0x58];
+	byte field_c0[0xf4 - 0xc0];
+	real histogram_range[2][3]; // current and smoothed low, high and average
+	real *histogram;
+	long histogram_index;
+	dword frame_count;
 };
 
 struct s_2f800_source;
@@ -47,7 +51,16 @@ extern s_unknown_485a88 g_unknown_485a88;
 extern long g_4e6470, g_4e64a0;
 extern byte g_485ac2;
 extern real g_5234dc;
-s_223240 g_47f0f8[6];
+typedef char assert_render_view_size[(sizeof(s_223240) == 0x118) ? 1 : -1];
+
+#define INITIAL_RENDER_VIEW { 0, 0, 0, {0}, {0}, {0}, {0}, {0}, \
+	{ { 0.0f, 0.75f, 0.4f }, { 0.0f, 0.75f, 0.4f } }, NULL, 0, 0 }
+s_223240 g_47f0f8[6] =
+{
+	INITIAL_RENDER_VIEW, INITIAL_RENDER_VIEW, INITIAL_RENDER_VIEW,
+	INITIAL_RENDER_VIEW, INITIAL_RENDER_VIEW, INITIAL_RENDER_VIEW
+};
+#undef INITIAL_RENDER_VIEW
 
 void function_2f800(s_2f800_view *, s_2f800_source const *, s_2f800_size const *, s_2f800_size const *);
 void __stdcall function_2c8a0(byte const *);

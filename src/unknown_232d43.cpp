@@ -21,6 +21,7 @@
 #include "unknown_19b516.h"
 #include "unknown_234c64.h"
 #include "unknown_2312b4.h"
+#include "postgame_statistics_storage.h"
 
 bool xuid_equal(XUID const *a, XUID const *b, bool compare_guest_number);
 long function_75870(void);
@@ -63,35 +64,6 @@ struct s_name_request
 
 void __stdcall function_148893(s_name_request *request, long flag);
 
-/* a player of the statistics (0x114 bytes) */
-struct s_postgame_player
-{
-	s_postgame_player();
-	word name[0x20];
-	word team_name[0x10];
-	long value60;
-	long value64;
-	long value68;
-	long value6c;
-	short value70;
-	short value72;
-	bool value74;
-	byte unknown75[3];
-	long value78;
-	long medal_count;
-	dword medals;
-	long count;
-	long value;
-	long value2;
-	/* the kills of each player */
-	long values[0x10];
-	dword valued0[4];
-	word texte0[0x10];
-	s_id_triplet id;
-	long value10c;
-	long value110;
-};
-
 struct s_player_ref
 {
 	byte unknown00[4];
@@ -107,7 +79,6 @@ s_postgame_player::s_postgame_player()
 	texte0[0] = 0;
 }
 
-s_postgame_player g_55caf0[16];
 long g_51ec08;
 /* the count of the first tab's rows */
 long g_51ec0c;
@@ -540,17 +511,6 @@ void c_postgame_statistics_screen_459890::v18(void *parameters)
 	}
 }
 
-/* a player of the first tab (0x84 bytes) */
-struct s_postgame_team
-{
-	s_postgame_team();
-	word name[0x20];
-	word score[0x10];
-	short unknown60;
-	short color_index;
-	word place[0x10];
-};
-
 // @retail 0x232d67
 s_postgame_team::s_postgame_team()
 {
@@ -559,7 +519,6 @@ s_postgame_team::s_postgame_team()
 	place[0] = 0;
 }
 
-s_postgame_team g_55dc30[16];
 
 bool function_15dea0();
 bool function_15eaf0();

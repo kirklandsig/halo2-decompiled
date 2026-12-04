@@ -1195,6 +1195,18 @@ bool balance_teams_by_count(long player_count, long const *party_indices, long t
 // code each); the party value named once in the copy loop 68 (190 B: next_party moves to EAX with a `cmovle` and the
 // count to the stack); the fill continuing the copy loop's index, with the copy loop's test written
 // `i != player_count && 0 < player_count` 76 (196 B). Body unchanged.
+// M3 lane 6 r287 (fast screen with 0x91e30 MATCH each run; control 34). Forms: a `do {} while (false);` join marker
+// at eight places (top of the body, after the total, after open_slots, between the loops, ahead of the copy loop, in
+// the copy loop's tail, in the fill body, after the fill) 34 each (same code: the marker folds in straight-line
+// code and the block list does not move). Allocator reading: the count's 56 entry points are its two references
+// times an entry block that references 14 candidates (the ten parameters, the total, open_slots, next_party and the
+// zero); with 10 or 9 candidates there it would rank 47 or 43, inside the window where it is coloured after the copy
+// loop's party value. Diagnostics on that number, reverted (the definition only; the caller was not edited): the
+// four party values as one by-value record 74 (176 B: next_party takes EAX with a `cmovle`); the two team values
+// and the four party values as one record 76 (176 B); the party minimum, maximum and use flag as one record 43
+// (190 B, aligned unmatched rows 38, register-masked 4: the total moves to EBP, the count stays in EDX); all seven
+// stack values as one record 76 (176 B). The entry block's candidate count does move the roles, but no grouping
+// gives retail's, and retail's caller pushes the seven values one by one. Body unchanged.
 // @retail 0x91f00
 bool balance_teams_can_add(long player_count, long const *party_indices, long extra_count, long team_count,
 	long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum, bool use_parties,
