@@ -13,6 +13,7 @@
 #include "unknown_08ad30.h"
 #include "unknown_08b110.h"
 #include "network_streams.h"
+#include "unknown_075870.h"
 #include <new>
 #include <string.h>
 
@@ -31,7 +32,7 @@ struct s_flagged
 	bool field29;
 };
 
-extern byte g_5291a0[4];
+extern s_network_observer g_5291a0;
 extern s_a0c4_object *g_4d87e8;
 extern s_flagged *g_4d87f0;
 extern s_flagged *g_4d87ec;
@@ -353,5 +354,5 @@ void __stdcall function_81780(long stage)
 	network_memory_track(g_4d87fc, g_4d87f4);
 	g_4d87f8 = (s_allocator_globals *)new s_allocator_holder(g_4d87fc, g_4d87f4);
 
-	network_observer_recreate_connections((s_network_observer *)g_5291a0);
+	network_observer_recreate_connections(&g_5291a0);
 }
