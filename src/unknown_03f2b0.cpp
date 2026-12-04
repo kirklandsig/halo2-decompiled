@@ -1744,6 +1744,10 @@ struct s_133f70;
 // Using the published count as the slot gives 380, or 379 with direct indexing. Early
 // allocation rejection gives 227, or 397 with the published count. Dispatching successes
 // before coefficient work gives 227. A byte-sized previous level gives 322.
+// Starting at the end for a suppressed view scores 82, a post-header suppression return 352,
+// returning on the saved view index 89, and selecting the first row through the view entry 90.
+// Carrying the eligible level, cache pointer or handle across section selection gives 377/374/354,
+// or 349 with the handle checked first. Rejecting a changed secondary level in its own arm gives 387.
 // @retail 0x4b5d0
 void function_4b5d0(bool force, long override, long object_index, real distance, real priority,
     s_133f70 *record, point3f const *unused, bool project_nodes)

@@ -1468,6 +1468,10 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // declared with the result 202; the level's ternary with its arms swapped 193 (same code); the not-cached return
 // ahead of the scale 222; `waited` declared with the request flags 193; the priority as `short` 189 (647 B, NOT kept:
 // a type by score, under 8), as `byte` 226; the fallback loop's counter as `short` or `dword` 193. Body unchanged.
+// A type retained through the resident probes scored 208, an early default resource 234, a waiting-miss-only
+// default 203, a provisional default replaced by each hit 217, and retained texture classes 212. Default dispatch
+// at the primary/scan join scored 194, a combined primary-hit/unscaled exit 199, and a pending bitmap pointer 200.
+// The join kept the bitmap in ESI. The early type, resource, class and pending-pointer forms cost the request caller.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

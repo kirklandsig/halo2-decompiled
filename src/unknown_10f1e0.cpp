@@ -2545,6 +2545,11 @@ bool __stdcall function_110ab0(long unit_index)
 // code). Keeping the argument on the stack: the 0xc7070 argument read through a parameter pointer 486 (1821 B, masked
 // aligned 197: the entry and both queries become retail's apart from the pool and parameter registers and the frame),
 // as a volatile read 473 (1813 B; diagnostic, reverted). 0x10ff40 back to 12 on both. Body unchanged.
+// A two-slot walk with per-hand or common positive-count updates scored 454/454. Tracking primary exhaustion
+// and secondary readiness separately scored 501. Collecting both handles before separate tests, a joint
+// predicate, or a ready-slot search scored 523/521/524. Stopping at the first usable weapon scored 461 at
+// 1793 bytes with the retail 0xc frame, but the unit arrives in EAX. Resolving overlay overrides before the
+// primary fallback with returns or a switch default scored 536/506. The opening frame is still 0x08.
 // @retail 0x1103a0
 bool __stdcall function_1103a0(long unit_index, long requested, bool allow)
 {

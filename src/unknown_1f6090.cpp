@@ -197,6 +197,14 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // With the complete collision destination, the shared world direction gives 1595 and the restored heading
 // gives 1596. Both have the retail 0x1b0 frame and first differ at +0x13 on the actor-table load. The
 // restored heading also puts both trace results at ESP+0x68. Both forms are held as patches.
+// Looking up the character before retaining the actor gives retail's indexed load and LEA, 1607. Reading
+// both axes before the lookup gives 1603. Copying the heading before rotating gives 1718, setting each axis
+// through the vector setter 1723, direct dispatch with automatic facing in default 1740, or 1716 with a
+// forward copy. Shared request storage gives 1614, the position query into the payload 1648, one send 1731,
+// and a sixteen-byte jump copy 1626. The lookup with the full collision gives 1607. Adding the saved heading
+// gives 1582 at retail's 7132 bytes and 0x1b0 frame, first +0x3f. Swapping the two axis reads gives 1579,
+// first +0x55: the selected axis is at ESP+0x30 instead of +0x3c. Renaming the override alone gives 1582
+// on the saved-heading form. NOT kept: declaration and read order. The retail-length forms are held as patches.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

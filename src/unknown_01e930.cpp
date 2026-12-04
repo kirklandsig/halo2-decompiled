@@ -758,6 +758,11 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // Sharing both texture failures after protection scored 272 with either block source, or 305 with
 // the shared retry. A texture-ready flag refreshed after protection scored 281, or 299 with the
 // shared retry. The other frames stay at 0x3c against 0x40.
+// Filling gains after the channel-map call scored 283. Testing the selected reserve at admission,
+// choosing it on the pending-load path, or comparing it with the required capacity scored 297/290/298.
+// Carrying the reserve through the shared timed allocator scored 317. Separate writable map and gain
+// arrays for both layouts scored 280 with shared or per-layout map calls (0x6c frame). Sharing just
+// gains or just bins scored 309/308 (0x64 frame). Retail reserves 0x40 and retains the mode for open.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

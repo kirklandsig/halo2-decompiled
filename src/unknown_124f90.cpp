@@ -4777,6 +4777,28 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // 3-point gain, not kept. On that lead: the zone result stored straight 475; the copy made ahead of the transform
 // stores 475; the copy written as an if/else (scaled members or a plain copy) 536; member-wise braces 490; the scale
 // through the existing vector3f_scale 481. Body unchanged.
+// M3 lane 6 r286 (fast screens with 0x220790 and 0x125b40, MATCH each run; control 472, 333 rows unmatched when the
+// listings are aligned; body unchanged). Ledger (own words): the NONE constant is one candidate of priority 26 over the
+// whole player arm, and only four of its eight uses count: the 16-bit compare of the state global in each arm and the
+// two fallback stores (a register compare with NONE counts 0); the 0x155760 result totals -6. A forced-ranking
+// diagnostic that ranks the result above the constant gives 478 at retail's 2290 B and frame 0xe8: the result takes
+// EBX and the player arm compares with immediates, but the constant is then loaded in the fallback block alone
+// (`or eax, -1` ahead of the two stores) and the loop head compares with an immediate, where retail loads it into ESI
+// at the loop head for the head compare and the fallback stores only. So retail's constant spans the loop head and the
+// fallback block and nothing of the player arm; no form here gives that. Forms: the rotate helper's dot through the
+// existing dot3f on the quaternion's vector part, either argument order, 475 at 2300 B (aligned 414: the sum comes out
+// i, j, k; retail sums j, k, i and this body i, k, j); the dot spelled i, j, k or vector-first 472 (same code); the
+// vector's three components named in the helper, or the dot on the quaternion's fields with the locals kept elsewhere,
+// 1018 and 1014 (1757 and 1761 B: the helper is then called, not expanded). With the helper marked __forceinline (a
+// diagnostic only; alone it is the same code, 472): the named vector components 566 (2374 B), the dot on the
+// quaternion's fields in j, k, i order 491 (2323 B, aligned 303). The player index fetched ahead of the in-use test
+// 556 (2322 B); the unit and parent indices as unsigned long 472 (same code); the leaf and cluster through loop-top
+// NONE locals stored once after the branch, re-measured on the kept left-axis form, 539 (2321 B: two NONE registers,
+// the head compares with an immediate, the result still spilled). Diagnostic (reverted): the player arm's two 16-bit
+// NONE compares spelled as unsigned 0xffff compares 512 (2328 B): with those two counted uses gone the constant loses
+// its register at the loop head as well, the result is still spilled and EBX goes to the state address. Also seen:
+// retail's zone test keeps the masked zone index in EBX and copies it (`mov esi, ebx`) before scaling; this body
+// scales it in place.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

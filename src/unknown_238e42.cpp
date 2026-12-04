@@ -1536,6 +1536,12 @@ bool __stdcall function_2399da(long controller_index)
 // the store and set-rank call in an else arm of the rank-3 test 90; the identity test as two nested ifs 90; the member's
 // rank stored at the dispatch head 90 (store early, rank still EAX); the store sequenced in the set-rank call's third
 // argument 90; the have-member flag not named 159 (420 B). Body unchanged.
+// M3 lane 3 r352 (fast screen with 0xac050, 0xac360, 0x2399da, 0x23955e and 0x239a3d, all MATCH; control 90), on the
+// identity copy arm, which earlier rounds left as written: the identity copied as a block copy of the member's size
+// 90; stored through a cast of the member record's own address 90; read through a const reference bound to the pointed-to
+// identity 90 (the same code each: the arm still takes ESI and EDI only on its own path); the own rank read ahead of the
+// identity test 90 (same code); the name copy and its terminator ahead of the identity copy 119 (431 B, first
+// difference +0x7). Identity ECX / rank EAX remain. Body unchanged.
 // @retail 0x2393ae
 void __stdcall function_2393ae(long controller_index, long rank)
 {
