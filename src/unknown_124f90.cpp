@@ -2075,6 +2075,11 @@ long function_2197f0(real gain);
 // is made before allocation. Forms: the release arm as `gain +=` 87, the release and attack arms as `gain +=` 87, the
 // attack arm adding through `.value +=` 87, the release sum named before the store 87 (same code each); all five sums
 // as `+=` re-measured 100 (678 B: the hold arm's by-value copy goes, the join stays).
+// The release sum still survives into the new attack in XMM0. Resolving the previous,
+// active or both optional rows 170/181/176. Dispatching from the outgoing row 193,
+// or from its index 216. Applying a distinct release before the active phase 245.
+// Shared simple attack normalization 232, one incoming interpolation 268, one incoming
+// interpolation after a separate outgoing phase 340.
 // @retail 0x127010
 long function_127010(short class_index)
 {

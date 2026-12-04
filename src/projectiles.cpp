@@ -2408,6 +2408,11 @@ real function_17c900(short function_type, real input);
 // aim pointer's 28 (the lead block's definition read makes it a block where the aim pointer is live with one
 // candidate); on that, the salt named just ahead of the wander clock 367, the wander offset through
 // vector3d_from_points3d 367. Body unchanged.
+// The 0x30 frame agrees. The output still comes from the stack and the index from EAX.
+// Typed point offset on the lead 344, turn 359, wander 343. Writing both active offsets
+// directly 381, one common direction and amount 359 (retail length, 0x34 frame), plain-point
+// exit before offset selection 383. Wrapped yaw from pitch 353, pitch from yaw 342 (two-point
+// gain, not kept). Reusing the line-of-sight vector for the wander output 367.
 // @retail 0xf87f0
 void function_f87f0(long projectile_index, point3f *aim_point)
 {

@@ -1319,6 +1319,10 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // compaction are then retail's, and what is left is `current` read from the scan's EDX copy, the closure's scratch
 // pair and which copy of the return reads the hull count's home (retail: only the classifier path). So the short
 // one-return shape is the nearest source, and the open quantity is what keeps `current` out of ESI when it colours.
+// The classifier exit and provisional seed load still differ. Choosing the y limit by x band
+// 251, selecting x within the y band 250. Refreshing the x, y or both bounds only on a new seed
+// 119/236/233. Choosing the angular threshold by tie preference 195, rejecting by candidate
+// role 256. Outer-y rejection before the x bands 250, heading zero before the y-limit scan 250.
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {
