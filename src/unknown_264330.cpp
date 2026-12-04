@@ -1243,6 +1243,10 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // Sharing the state-0 notification 427, sharing only the zero-progress store across states 465. One state-0
 // saturation store with early guards 451, or with the original positive tests 423. Both recover the 0xa0
 // frame but still load the actor from the stack, at 1640 and 1632 bytes respectively against retail's 1616.
+// The actor index still comes from the stack. Testing both tracking states before dispatch scored 416, one shared
+// validated case 472, and falling through to a shared release 472. Missing-view or distance-based expiry 404,
+// independent timer charges 436, total charge before subtraction 435, final view choosing reset or age 421,
+// age-first final view 421, and separate untimed expiry 423. Both charge forms reach the 0xa0 frame and 1616 bytes.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
