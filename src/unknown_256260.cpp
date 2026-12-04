@@ -83,11 +83,14 @@ s_slot_handler_2 g_47f8f8 =
 	0, 0, function_256680
 };
 
+long g_470b6c = 0x7f8;
+
 // retail sets mask at start-up (0x3785b0) from the constant at 0x470b6c
 s_slot_handler_0 g_47f944 =
 {
-	0x75, 0, 0x7f8, -2, 0, function_256810
+	0x75, 0, 0, -2, 0, function_256810
 };
+static c_slot_mask_initializer initialize_mask_47f944(g_47f944.mask, g_470b6c);
 
 s_slot_child g_470b70[6] =
 {

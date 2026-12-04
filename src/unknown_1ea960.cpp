@@ -3,7 +3,7 @@
 #include "unknown_1eb350.h"
 #include "havok_reference.h"
 #include "physics_part_tables.h"
-#include "impacts.h"
+#include "shape_child_list.h"
 #include <new>
 
 // @flags /O2 /Gr
@@ -110,50 +110,6 @@ c_1ea990::~c_1ea990()
 	__asm int 3
 	__assume(0);
 }
-
-/* a child of a list shape: before the shapes are built, the key of its shape */
-struct s_list_child
-{
-	union
-	{
-		s_physics_model_shape_key key;
-		void *shape;
-	};
-	long filter;
-};
-
-struct s_shape_child_storage
-{
-	s_list_child *data;
-	long count;
-	dword capacity;
-	s_shape_child_storage() {}
-	s_shape_child_storage(s_list_child *storage) : data(storage) {}
-};
-
-struct c_shape_list_members : c_model_shape
-{
-	s_shape_child_storage children;
-	s_list_child inline_children[4];
-
-	c_shape_list_members() {}
-	c_shape_list_members(s_list_child *list) : children(list) {}
-};
-
-struct c_1ea9a0 : c_shape_list_members
-{
-	c_1ea9a0() { unknown06 = 0x80; }
-	c_1ea9a0(s_list_child *list) : c_shape_list_members(list) { unknown06 = 0x80; }
-	virtual ~c_1ea9a0();
-	virtual void *v3() { return 0; }
-	// Trivial folded default; canonical 0xa0250 is marked in src/unknown_09a9f0.cpp.
-	virtual long v5() { return 10; }
-	virtual void v6() {}
-	virtual void v7() {}
-	virtual void v8() {}
-	virtual void v9() {}
-	virtual long child_count() { return 0; }
-};
 
 // @retail 0x1ea9a0
 c_1ea9a0::~c_1ea9a0()

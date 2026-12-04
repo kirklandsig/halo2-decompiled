@@ -2387,6 +2387,19 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // with `handle = &file->handle` 34 (930 B, +0x41) and with `file->handle` at size query 6; `bytes_written = 0` before
 // `if (resized)` + `else if` header read 135; main's `else bytes_written = 0` + `else if` header read 103. Body
 // unchanged.
+// M3 lane GB r63 (33 compiled fast trials + 1 flag diag across 4 batches with 0x213760, 0x213800, 0x2138f0, 0x2149c0,
+// 0x2141f0, 0x2136c0 and 0x1a1050, all MATCH; control 33, 7-form rebuilt 7 at 930 B, al=9, mk=5; body unchanged). On
+// the 7-form: non-const locals for flags_val, the header byte count (write + compare), category/priority (all 5 calls),
+// write_offset, range bounds (1, 1) and bool flush all 7 (same code); non-const INVALID_HANDLE_VALUE 136 (914 B, -1
+// in EDI); re-indexing g_557c90.files[index] at 0x213800, checksum, both or cleanup 162/114/197/169 (spills index*0x804,
+// frame 0x1148; on w-form 161); handle ptr declared after open wait, file->handle without handle local, do-while(false)
+// break (no written flag or goto), forceinline validation/checksum/eq_long/slot-bounds/zero_flags helpers, bytes_written
+// in a local struct, write_flags ctor before header strings, stored_header ptr, typed header view, dword/struct-op==
+// checksums, capturing all 5 task IDs and 0u|0u flags all 7 (same code); nested != checksum 67; 4-byte memcmp checksum
+// 67 (930 B, lea edx takes EDX and checksum load moves to EAX). Shared-header diagnostics (restored): POD
+// s_file_write_flags without a constructor ({ 0 }, .bits = 0, memset, make_wf helper) 7 (114 on w-form); union bitfield
+// ctor 7 (breaks 0x121120 at 69); uninit default ctor + .bits = 0 7. Setting diagnostic (reverted): /Ox /Gr on 7-form 7.
+// On w-form: a non-const header byte count and forceinline validation helper 114 each. Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {

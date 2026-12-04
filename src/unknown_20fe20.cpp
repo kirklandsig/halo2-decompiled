@@ -711,9 +711,10 @@ short function_2108a0(long index)
 	return result;
 }
 /* ---- the axis permutation tables ---- */
-extern short const g_440bb8[4][3] =
+extern short const g_440bb8[6][3] =
 {
-	{ 2, 1, 0 }, { 2, 0, 1 }, { 0, 2, 1 }, { 1, 2, 0 }
+	{ 2, 1, 0 }, { 2, 0, 1 }, { 0, 2, 1 },
+	{ 1, 2, 0 }, { 1, 0, 2 }, { 0, 1, 2 }
 };
 
 // @retail 0x210d10
