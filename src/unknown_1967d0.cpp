@@ -10,7 +10,95 @@
 #include <string.h>
 #include <time.h>
 
-s_counter_bits g_46ddc0[86];
+s_counter_bits g_46ddc0[86] =
+{
+	{ "games-played", 0, 0, 1, 1 },
+	{ "games-quit", 0, 0, 1, 1 },
+	{ "games-disconnected", 0, 0, 1, 1 },
+	{ "games-completed", 0, 0, 1, 1 },
+	{ "games-won", 0, 0, 1, 1 },
+	{ "games-tied", 0, 0, 1, 1 },
+	{ "rounds-won", 0, 0, 32, 6 },
+	{ "kills", 0, 0, 1023, 10 },
+	{ "assists", 0, 0, 1023, 10 },
+	{ "deaths", 0, 0, 1023, 10 },
+	{ "betrayals", 0, 0, 1023, 10 },
+	{ "suicides", 0, 0, 1023, 10 },
+	{ "most-kills-in-a-row", 0, 0, 255, 8 },
+	{ "seconds-alive", 0, 0, 32767, 15 },
+	{ "ctf-flag-scores", 0, 0, 1023, 10 },
+	{ "ctf-flag-grabs", 0, 0, 1023, 10 },
+	{ "ctf-flag-carrier-kills", 0, 0, 1023, 10 },
+	{ "ctf-flag-returns", 0, 0, 1023, 10 },
+	{ "ctf-bomb-scores", 0, 0, 1023, 10 },
+	{ "ctf-bomb-plants", 0, 0, 1023, 10 },
+	{ "ctf-bomb-carrier-kills", 0, 0, 1023, 10 },
+	{ "ctf-bomb-grabs", 0, 0, 1023, 10 },
+	{ "ctf-bomb-returns", 0, 0, 1023, 10 },
+	{ "oddball-time-with-ball", 0, 0, 32767, 15 },
+	{ "oddball-unused", 0, 0, 1023, 10 },
+	{ "oddball-kills-as-carrier", 0, 0, 32767, 15 },
+	{ "oddball-ball-carrier-kills", 0, 0, 1023, 10 },
+	{ "king-time-on-hill", 0, 0, 32767, 15 },
+	{ "king-total-control-time", 0, 0, 32767, 15 },
+	{ "king-unused", 0, 0, 1023, 10 },
+	{ "king-unused", 0, 0, 32767, 15 },
+	{ "unused", 0, 0, 1023, 10 },
+	{ "unused", 1, 0, 32767, 15 },
+	{ "unused", 1, 0, 32767, 15 },
+	{ "unused", 0, 0, 1023, 10 },
+	{ "unused", 0, 0, 1023, 10 },
+	{ "unused", 0, 0, 1023, 10 },
+	{ "unused", 2, 0, 1023, 10 },
+	{ "juggernaut-kills", 0, 0, 1023, 10 },
+	{ "juggernaut-kills-as-juggernaut", 0, 0, 1023, 10 },
+	{ "juggernaut-total-control-time", 0, 0, 32767, 15 },
+	{ "juggernaut-unused", 0, 0, 1023, 10 },
+	{ "juggernaut-unused", 2, 0, 32767, 15 },
+	{ "territories-taken", 0, 0, 1023, 10 },
+	{ "territories-lost", 0, 0, 1023, 10 },
+	{ "damage-kills", 0, 0, 1023, 10 },
+	{ "damage-deaths", 0, 0, 1023, 10 },
+	{ "damage-betrayals", 0, 0, 1023, 10 },
+	{ "damage-suicides", 0, 0, 1023, 10 },
+	{ "damage-shots-fire", 0, 0, 32767, 15 },
+	{ "damage-shots-hit", 0, 0, 32767, 15 },
+	{ "damage-headshots", 0, 0, 32767, 15 },
+	{ "player-vs-player-kills", 0, 0, 1023, 10 },
+	{ "player-vs-player-deaths", 0, 0, 1023, 10 },
+	{ "medeal-multiple-kill-2", 0, 0, 1023, 10 },
+	{ "medeal-multiple-kill-3", 0, 0, 1023, 10 },
+	{ "medeal-multiple-kill-4", 0, 0, 1023, 10 },
+	{ "medeal-multiple-kill-5", 0, 0, 1023, 10 },
+	{ "medeal-multiple-kill-6", 0, 0, 1023, 10 },
+	{ "medeal-multiple-kill-7-or-more", 0, 0, 1023, 10 },
+	{ "medeal-sniper-kill", 0, 0, 1023, 10 },
+	{ "medeal-collision-kill", 0, 0, 1023, 10 },
+	{ "medeal-bash-kill", 0, 0, 1023, 10 },
+	{ "medeal-stealth-kill", 0, 0, 1023, 10 },
+	{ "medeal-killed-vehicle", 0, 0, 1023, 10 },
+	{ "medeal-boarded-vehicle", 0, 0, 1023, 10 },
+	{ "medeal-grenade-stick", 0, 0, 1023, 10 },
+	{ "medeal-5-kills-in-a-row", 0, 0, 1023, 10 },
+	{ "medeal-10-kills-in-a-row", 0, 0, 1023, 10 },
+	{ "medeal-15-kills-in-a-row", 0, 0, 1023, 10 },
+	{ "medeal-20-kills-in-a-row", 0, 0, 1023, 10 },
+	{ "medeal-25-kills-in-a-row", 0, 0, 1023, 10 },
+	{ "ctf-flag-grab", 0, 0, 1023, 10 },
+	{ "ctf-flag-carrier-kill", 0, 0, 1023, 10 },
+	{ "ctf-flag-returned", 0, 0, 1023, 10 },
+	{ "ctf-bomb-planted", 0, 0, 1023, 10 },
+	{ "ctf-bomb-carrier-kill", 0, 0, 1023, 10 },
+	{ "ctf-bomb-defused", 0, 0, 1023, 10 },
+	{ "unused1", 0, 0, 1023, 10 },
+	{ "unused2", 0, 0, 1023, 10 },
+	{ "unused3", 0, 0, 1023, 10 },
+	{ "unused4", 0, 0, 1023, 10 },
+	{ "unused5", 0, 0, 1023, 10 },
+	{ "unused6", 0, 0, 1023, 10 },
+	{ "unused7", 0, 0, 1023, 10 },
+	{ "unused8", 0, 0, 1023, 10 }
+};
 s_input_address g_51e8d4[16];
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
@@ -1284,6 +1372,40 @@ static inline long team_score_195ed0(long team)
 // 0xa4 tested against -0xa4 for the lookup's NONE test, and the device pointer tested `>= 0x511044` for its
 // not-negative test), so retail forms the pointer bound at the first device but not the one 0xa4 below it. Body
 // unchanged.
+// Four-player rows with absolute slot bounds scored 664, row and column indices 324, a destination row base 216,
+// and a record-address walk 601. Resolving all four players before copying scored 389. Deferring the team and counter
+// writes scored 348, staging team indices 349, and deferring only the counter writes 387. The 216 form still loads
+// the teams byte before each copy and expands the third team-score read.
+// M3 lane 13 r194 (fast screen with 0x196470, 0x1587f0, 0x161e60, 0x162030 and 0x199310; control 100; body
+// unchanged). LEAD, HELD as a patch (lane 13's held patch of round 194), a byte match here that keeps 0x196470
+// matched: the results from 0x510cb4 to 0x511bf4 as one object in the shared header (the teams flag, the two session
+// values, the two totals, the input devices and the teams' entries as members, the old names as macros onto them,
+// their separate definitions removed), lane 4 r302's forms in this function, and 0x196470's second player loop
+// reaching its device through a pointer formed from the object's own address plus index times the device size,
+// the device a member 0x380 further (`row->device`). Full check of that tree: 12573 matched, nothing lost, gained
+// this function and the layout-dependent 0x41640. HELD because the object models only part of the block (the three
+// leading bytes, the enable bytes, the counters, the samples and the addresses stay separate globals: coordinator
+// 2026-11-27), because 0x196470's body is another lane's, and because its pointer form needs a ruling.
+// Why every earlier one-object model cost 0x196470 its match, measured in a standalone compile of a reduced copy
+// of both loops: the compiler moves the lookup's `index == NONE` test onto the device pointer only when that pointer
+// variable's own definition, taken at index -1, still lies inside its symbol (a definition 0xa3 bytes in keeps the
+// separate index-times-size counter, 0xa4 loses it); member offsets added at each use do not count. Retail keeps
+// the counter, so its device pointer is defined less than one device into its symbol, and with the players 0x380
+// into the object only a pointer defined at the object's start does that. Forms that did not keep the counter
+// there: nested members, a base type, an overlaid type, an inline member function, an inline accessor, a negative
+// index from a later member (that address is not folded: `mov; sub`); a constant pointer or an extra use of the
+// scaled index keeps the counter but puts all three tests on it, where retail has only the NONE test there.
+// Nothing but one symbol holds the flag read behind the copy: a volatile flag, a one-trip loop, identical if/else
+// arms, an inline helper with its own test and an escaping separate flag object all leave it ahead of the copy; a
+// record pointer loaded from memory holds it only when the flag's own symbol has its address taken, and retail's
+// record addresses are constants.
+// Forms on main's globals this round: lane 4 r302's form re-measured 24 (1210 B); on it, the records through a
+// file-local pointer variable 210 (1226 B: the pointer is loaded and the flag read still rises above the copy),
+// through a file-local constant pointer 182 (1210 B: folded, the pass base one record later), through a file-local
+// reference to the sixteen records 210, through a pointer variable with external linkage 210 (the 210s the same
+// code). Diagnostics (a stand-in object for the flag, the records and the team entries used by both functions):
+// 0x196470 with its plain device pointer 158 (as lanes 10 and 2 measured), with the far pointer MATCH, 0 here in
+// both; the far pointer on main's globals leaves 0x196470 MATCH (the same code) and this function at 100.
 // @retail 0x195ed0
 void function_195ed0(void)
 {

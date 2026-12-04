@@ -2620,6 +2620,13 @@ void function_1f86a0(long actor_index);
 // the same code: retail's early object-data load follows its ESI home, taken as soon as ESI is saved, where ours
 // waits for EAX); the mask local typed `char` 123 (same code); the slot state and selection pointers declared ahead of
 // the actor 126; the early return ahead of those two declarations 234 (862 B). Body unchanged.
+// M3 lane 3 r352 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 123). Forms: the mask
+// as `bool specified = (selection->flags & 0x20) != 0` with truth tests 241 (863 B), as `? true : false` 241; the mask
+// typed `long` 249 (872 B: the frame is then retail's 0x14 and the mask has a stack home, but as a dword at +0x18, and
+// the loaded flags byte takes BL and serves the 0x40 test too); the loop as `for (entry = function_26f0c0(&iterator);
+// entry; entry = function_26f0c0(&iterator))` like this file's sibling slot functions 123, with the entry declared in
+// the for statement 123, with `entry != NULL` 123, as a first lookup ahead of a `while (entry)` with the next lookup
+// at the body's end 123 (all four the same code as the kept loop). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

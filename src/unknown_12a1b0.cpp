@@ -588,6 +588,15 @@ void function_11bed0(s_location *location, point3f const *point);
 // test alone against NONE 80 (same code); 0x125920's spelling (the advance through 0x16bc00 at both ends) 98, the
 // same through next_sound_datum in a `for` 98; round 88's walk as a `for` 161; with a named absolute index 161; the
 // record through datum_get_inlined 191; the first scan written inline 126. Body unchanged.
+// The shared set-bit iterator scored 79 from before word zero, 81 primed, 92 after the first absolute lookup
+// and 169 refreshed from each salted handle. Clipped words scored 129, scan-selected words 215. Locating an
+// isolated bit with the integer logarithm scored 123 across all words and 191 across selected words.
+// NOT kept: the 79 form adds a 0x14-byte frame, calls the bit iterator and still expands the location query.
+// Bounding visits by the live count scored 86. Acquiring the first slot from the allocated prefix scored 103,
+// advancing within that prefix 77, and advancing directly through a dense pool 102. Singleton entry scored 103.
+// Stopping at the last allocated slot scored 78 with an absolute index or 138 with a salted handle. A checked
+// absolute lookup across the allocated span scored 230 and kept the location call. Salted prefix advance scored
+// 148. NOT kept: the three-point prefix gain still expands the query and reads allocator metadata at the latch.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -3510,6 +3519,32 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // address keeps impulse_states in the frame, 0x4c), with the seed as a ternary 613, with the byte bit-0 read 699,
 // with the track pointer declared first 574; start_with_fade written into its test 651; the end arm's
 // current_alternate as a bool 637; end_flags dropped for the field at each use 596; both 656. Body unchanged.
+// Choosing the fade from the selected ending and its impulse scored 601, carrying its channel state
+// into that choice 537, choosing the impulse mask with the ending 567, and one selection for the
+// sound, mask and state 607. Routing sustained channels first scored 630, ending those tracks before
+// a common fade tail 568, selecting the fade time with the ending 638, and sharing the requested and
+// configured fade call 598. All retained the 0x3c frame and the early request-byte load at +4.
+// The seven-phase sustained mask built by excluding or enabling groups scored 653/654. Testing the
+// candidate's three phase groups after finding its reference gave 742. Dispatch by phase, a phase-to-flag table,
+// or dispatch by the selected reference offset gave 688/714/662. Building the original mask only on entry to
+// the walk gave 656. An eight-entry mask table indexed by the definition flags scored 699. BL still takes the
+// request before the definition gate on the forms with the 0x3c frame.
+// M3 lane GC r1 (26 compiled fast trials across 2 batches with both callers and 18 matched callees MATCH, 0x21bd00
+// unchanged at 2; control 506 at 2504/2518 B, fr 0x3c, 767/767 insns, al 229, mk 86; body unchanged). On HEAD: naming
+// `alt_end = track_definition->alternate_end_sound_index` (3 uses, including the weight-16 loop top) moves `track` into
+// EBP at retail's 0x3c frame: 633 (2511/2518 B, al 221, mk 71; + `s_short_bounds *bounds`/`lower` 633, al 218, mk 68;
+// + `fade_in` at loop top 629, al 202, mk 82; + `end_sound` 659; + `start_sound` 652, + `bounds`/`fade_in` 652; without
+// `end_flags` 643 at 2518 B; + `tf` impulse local 678 at fr 0x38; + `start_sound`/`fade_in` without `end_flags` 660).
+// Other HEAD forms: `fade_in` at loop top (3 uses) 658 (fr 0x38); inline `has_next_sound` 669 (+ inline `is_alternate` +
+// `bounds` + `alt_end` 677); shared inline `max_distance` at combine and final listener check 507 (mk 87); inline
+// `track_ref_index` helper 615; `looping_sound_track_definition` bitfield flags + unmerged impulse 615 (mk 86); only
+// `field_c_4 = 0` split per start arm with `next_state = field_c_4` after merge 666. On match-pursuit r104/GB50/GA61
+// stack (`t08` without `end_flags` + `bounds`/`lower` + `word_flags_set` + swapped fade arms): 498 (2520/2518 B, 767/767
+// insns, fr 0x40, al 250, mk 56; the +4 frame is solely `impulse_states` spilling to [esp+0x20] because `track_definition`
+// holds ESI across the transition walk; + `has_next_sound`/`alt_end` 541; split `field_c_4 = 0` only 566, mk 65; + `tf`
+// 549, mk 59; + `tf` + `start_sound` 593, mk 60; + `tf` + `alt_end` 566 at exact 2518 B, 767/767 insns, al 199, mk 64;
+// + `tf` + `start_sound` + `fade_in` 526, mk 61); without split start (`b09` + `bounds`/`word_flags_set`/swapped fade):
+// 541 (fr 0x3c, first +0x1c, mk 65), without `end_flags` 538 (fr 0x3c, first +0x1c, mk 63; + `alt_end` 528 at 2518 B).
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

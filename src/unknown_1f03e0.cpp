@@ -1936,6 +1936,20 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // horizontal pair 379. Positive normal impulse scaled before subtraction 501, split into planar and vertical
 // changes 337, shared vector difference 499. Contact/free paths producing both changes 328, separate positive
 // impulse, planar-scale output and vertical change 564. Both 328 forms are 3048 bytes.
+// Carrying the lateral length across fallback axes scored 488, carrying acceptance 197 at 3047 bytes.
+// Bounded fallback-axis scan 621, normalizing in the loop test 627, all three axes in one table 766,
+// scanning while the preceding length is zero 640. Reusing the forward vector for retries 628,
+// a separate candidate workspace 608. NOT kept: the 197 gains one and still extracts damping through ECX.
+// A fused component walk for both ground tangents scored 462. Weighting the forward tangent in the
+// destination before projecting the lateral scored 493 at retail length, weighting both before their
+// dots 520. Blended motion with two dots and one correction scored 514, one dot 588, or separate
+// corrections 518. A plane-projection matrix scored 708 and a steering basis with a lift axis 499.
+// Every form still extracts damping through ECX. The single-dot body loses 104 bytes of retail code.
+// AO r10 (fast with the file's 12 other markers; the matched ones MATCH, 0x1f1460 235 and 0x1f2250 413 unchanged each
+// run; control 198). Forms: the direct arm's limited vector declared ahead of delta and assigned from it 198 (no slot
+// moves); the three flag bits as mask tests 198 (same code); the direct arm's normalised length named 564 (3030 B);
+// the general arm's gravity drop moved into the step test's else arm with a separate flying test 555 (3050 B); the
+// input pointer declared after the flags 214.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
