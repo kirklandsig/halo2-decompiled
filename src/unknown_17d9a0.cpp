@@ -522,6 +522,11 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // NOT kept: the walk scanned boundary edges and shortened the body. Rejecting the boundary before the scan,
 // enclosing the scan in its guard, or retaining the boundary in the loop test scored 385/385/385 for either
 // result (1800/1800/1779 bytes). The secondary count still takes ESP+0x18.
+// Carrying an edge address through clipping or the rejected-face ring scored 410 each, and through both rings 457.
+// Carrying the successor link's address through clipping scored 323 at retail length, or 326 through both rings.
+// NOT kept: retail loads the successor index at the latch. The 323 form carries its address in EDI and still keeps
+// the clipping pass in EDX. Carrying the previous 3D endpoint or its vertex index scored 494 or 514. Projecting
+// both endpoints from each edge scored 546.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,
