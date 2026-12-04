@@ -1590,6 +1590,15 @@ void function_143250(
 // A shared denominator per 5-wide entry gives 1710, per central 7-wide entry 1594, and its
 // power-of-two part alone 1625. Normalizing every 7-wide entry gives 2014, or 1950 for binary
 // factors across both bands. The last two produce the retail 0x300 frame.
+// M3 lane GB r61 (26 fast trials, 0x143250 and 0x23690 MATCH and 0x22850 173 each run; control 802 at 10777 B, fr=0x2fc):
+// on main with sqrtf, matrix[28] both parens / first paren / second paren 806/806/802, band-two matrix[14] + matrix[28]
+// 1026, all four band groupings 1218, `(real)(s21 * s35)` 838, `(real)(sqrt(21.0) * s35)` 1485 (1771 insns). On the
+// rebuilt 143 lead (143 at 10773 B, +0xd76, al=200, mk=34): matrix[28] both parens / first paren / reversed first paren
+// 204 each (10777 B, emits retail's addss/subss pair but allocates 0.028571429f to XMM4 and evicts 0.021428572f from
+// XMM5), second paren alone 143 (same code); on 143+m28, `r8_r7_r4` after `s21_r5_r7_r7` 1261, `s21_r5` before `r6_r3_r8`
+// 211, operand swaps on `r6_r3_r8`/`s21_r5_r6_r6`/`s21_r5`/`m23..25` 204 each; on 143 alone, `(real)(s21 * s35)` 216
+// (+0xb08), + m28 266, `(real)(sqrt(21.0) * s35)` 1346, `r6_r3_r8`/`s21_r5`/`r8_r7` before `s7_s2_s21` 151/1338/1254,
+// matrix[25] middle pair grouped 851 (10737 B), matrix[23] middle-first order 148 (al=194, mk=32). Body unchanged.
 // @retail 0x143600
 real *function_143600(real *result, real const *rotation, real const *coefficients, unsigned long order)
 {
