@@ -3063,6 +3063,16 @@ PRIVATE __forceinline real vehicle_speed_fraction(real speed, byte const *defini
 // speed's first products); with the typed views added to the 11 form 11. On the 7 form the forward-speed sum with the
 // j term velocity-first 7, all terms velocity-first 7, all forward-first 7, dot3f(&linear_velocity, &vehicle->forward)
 // 9. The 7 form hand-writes the lookup and names a computed offset, so it is match-only and was not applied.
+// M3 lane 13 r194 (fast screen with 0xf0f50, 0x1cb3b0, 0x1c6560, 0x1cb410, 0x1cb490 and 0x1c6470; control 9; body
+// unchanged). Tested whether the symbols this body is short of come from the helpers in the branches that the
+// constant flags remove from the eight channel expansions: `inline` on the definitions of 0x1cb3b0 and 0x1c6560 9
+// (same code, all five callees still MATCH), on 0x1cb3b0 alone 9, on 0x1c6560 alone 9 (same code each);
+// diagnostics, both `__forceinline` 490 (2029 B, 0x1cb410 326, 0x1cb490 21), 0x1cb3b0 alone `__forceinline` 518
+// (1993 B). Reading: a plain inline callee in a branch the constant flags remove is never expanded, and the
+// expanded forms grow the frame past retail's 0x9c, so retail did not expand them either. Retail's two tag lookups
+// in the opening are index first like ours; only the two vehicle-header lookups, whose scaled index is shared
+// across the velocity call, are data first. Left as before: the lookup pair (2), the three reloads after the kind
+// loop (3), the forward-speed sum (4).
 // @retail 0xf0760
 void __stdcall function_f0760(long vehicle_index, vehicle_animation_value_callback callback, void *user)
 {
