@@ -1807,7 +1807,7 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 	out->k = in->j * m->m21 + in->k * m->m22 + in->i * m->m20;
 }
 
-// score 287 (was 325; full build): both rotations through the shared rotation_from_axis_sine_cosine (vector_products.h, also 0x22850) in place of a local copy. Earlier 325 (was 334): GB r44 kept 334 -> 325 (1464/1464 B, frame 0x50, +0x5d first diff, al 311 vs 378): matrix3x3 + 0x1544e0-style squares-first builder + existing function_2477b1 + cross3f_staged + magnitude3d without projected_half. Unity now starts in XMM5 and opening matches through +0x5c; two first-axis squares still spill before fptan and second-axis rotation still differs.
+// score 278 (was 287): second axis through existing cross3f (non-aliasing &axis; retail computes i, j, k; 1476/1464 B, 360/359 insns, frame 0x4c against 0x50, plain-confirmed). Earlier 287 (was 325; full build): both rotations through the shared rotation_from_axis_sine_cosine (vector_products.h, also 0x22850) in place of a local copy. Earlier 325 (was 334): GB r44 kept 334 -> 325 (1464/1464 B, frame 0x50, +0x5d first diff, al 311 vs 378): matrix3x3 + 0x1544e0-style squares-first builder + existing function_2477b1 + cross3f_staged + magnitude3d without projected_half. Unity now starts in XMM5 and opening matches through +0x5c; two first-axis squares still spill before fptan and second-axis rotation still differs.
 // Earlier (346, was 346): Logic walked block by block against retail: every call, constant and field offset agrees.
 // The sums' grouping differs: retail adds the rotation terms in a different order in each of the four
 // rotations (first-axis forward 0x171f17, first-axis up 0x171fb2, second-axis forward 0x17219e, second-axis up
@@ -2159,6 +2159,18 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // before the up-row stores 342 (1467 B); the up.k diagonal ahead of the k products 363 (1449 B). The clamp's `limit`
 // declared at the top 325 and the three squares as `real const` 325 (same code each). A forced-ranking search of three
 // single decisions on main's body gives 325/326 (one long ranking, as listed above). Body unchanged.
+// M3 lane GC r2 (20 fast trials on the 287 rotation_from_axis_sine_cosine baseline with 0x1726d0, 0x170fd0, 0x3ea30,
+// 0x24590 and 0x1c3770 all MATCH, no caveat; control 287 at 1480/1464 B, frame 0x4c, al 164, mk 95): KEPT 287 -> 278
+// plain-confirmed (1476/1464 B, 360/359 insns, al 162, all 30 matched peers in file MATCH): cross3f(&view->forward,
+// &view->up, &axis) in place of cross3f_staged (non-aliasing &axis; retail computes i, j, k). Also tried on 287/278:
+// cross_product_170c00 278 (same code); k,j,i diff stores 278 (al 161); inv*original 278 (same code); sinf/cosf 291
+// (exact 1464 B, mk 92); real angles[2] 334 (fr 0x54); no limit local 338; vector3f_scale+sub 336; dot3f(&view->forward,
+// &original) / swapped 332 each (1469 B, recovers retail's [eax+4]/[eax+8] forward reads); + vector3d_from_points3d +
+// magnitude3d 344 (1464 B; without dot3f 346); + scale in-place/separate + distance3d 350/344 (cross3f_staged 362;
+// recovers retail's interleaved store/fld/fmul via [eax] but in i,j,k order); vector3f squares inside
+// rotation_from_axis_sine_cosine (0x22850 unchanged at 173) 308 (fr 0x54), + cross3f 287 (359/359 insns, fr 0x54, mk 94),
+// + distance3d with/without dot3f 337/338 (fr 0x54). Left: frame 0x4c vs 0x50 (4 B cell for diff/2nd sine_axis), the four
+// transform sum orders, and tail [eax+4]/[eax+8] forward reads.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {
@@ -2177,7 +2189,7 @@ void function_171d90(s_view_setup *view)
 	function_2477b1(&m, &view->up, &view->up);
 
 	vector3f axis;
-	cross3f_staged(&view->forward, &view->up, &axis);
+	cross3f(&view->forward, &view->up, &axis);
 	rotation_from_axis_sine_cosine(&m, &axis, (real)sin(angle_b), (real)cos(angle_b));
 	function_2477b1(&m, &view->forward, &view->forward);
 	function_2477b1(&m, &view->up, &view->up);

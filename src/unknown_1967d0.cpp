@@ -10,7 +10,95 @@
 #include <string.h>
 #include <time.h>
 
-s_counter_bits g_46ddc0[86];
+s_counter_bits g_46ddc0[86] =
+{
+	{ "games-played", 0, 0, 1, 1 },
+	{ "games-quit", 0, 0, 1, 1 },
+	{ "games-disconnected", 0, 0, 1, 1 },
+	{ "games-completed", 0, 0, 1, 1 },
+	{ "games-won", 0, 0, 1, 1 },
+	{ "games-tied", 0, 0, 1, 1 },
+	{ "rounds-won", 0, 0, 32, 6 },
+	{ "kills", 0, 0, 1023, 10 },
+	{ "assists", 0, 0, 1023, 10 },
+	{ "deaths", 0, 0, 1023, 10 },
+	{ "betrayals", 0, 0, 1023, 10 },
+	{ "suicides", 0, 0, 1023, 10 },
+	{ "most-kills-in-a-row", 0, 0, 255, 8 },
+	{ "seconds-alive", 0, 0, 32767, 15 },
+	{ "ctf-flag-scores", 0, 0, 1023, 10 },
+	{ "ctf-flag-grabs", 0, 0, 1023, 10 },
+	{ "ctf-flag-carrier-kills", 0, 0, 1023, 10 },
+	{ "ctf-flag-returns", 0, 0, 1023, 10 },
+	{ "ctf-bomb-scores", 0, 0, 1023, 10 },
+	{ "ctf-bomb-plants", 0, 0, 1023, 10 },
+	{ "ctf-bomb-carrier-kills", 0, 0, 1023, 10 },
+	{ "ctf-bomb-grabs", 0, 0, 1023, 10 },
+	{ "ctf-bomb-returns", 0, 0, 1023, 10 },
+	{ "oddball-time-with-ball", 0, 0, 32767, 15 },
+	{ "oddball-unused", 0, 0, 1023, 10 },
+	{ "oddball-kills-as-carrier", 0, 0, 32767, 15 },
+	{ "oddball-ball-carrier-kills", 0, 0, 1023, 10 },
+	{ "king-time-on-hill", 0, 0, 32767, 15 },
+	{ "king-total-control-time", 0, 0, 32767, 15 },
+	{ "king-unused", 0, 0, 1023, 10 },
+	{ "king-unused", 0, 0, 32767, 15 },
+	{ "unused", 0, 0, 1023, 10 },
+	{ "unused", 1, 0, 32767, 15 },
+	{ "unused", 1, 0, 32767, 15 },
+	{ "unused", 0, 0, 1023, 10 },
+	{ "unused", 0, 0, 1023, 10 },
+	{ "unused", 0, 0, 1023, 10 },
+	{ "unused", 2, 0, 1023, 10 },
+	{ "juggernaut-kills", 0, 0, 1023, 10 },
+	{ "juggernaut-kills-as-juggernaut", 0, 0, 1023, 10 },
+	{ "juggernaut-total-control-time", 0, 0, 32767, 15 },
+	{ "juggernaut-unused", 0, 0, 1023, 10 },
+	{ "juggernaut-unused", 2, 0, 32767, 15 },
+	{ "territories-taken", 0, 0, 1023, 10 },
+	{ "territories-lost", 0, 0, 1023, 10 },
+	{ "damage-kills", 0, 0, 1023, 10 },
+	{ "damage-deaths", 0, 0, 1023, 10 },
+	{ "damage-betrayals", 0, 0, 1023, 10 },
+	{ "damage-suicides", 0, 0, 1023, 10 },
+	{ "damage-shots-fire", 0, 0, 32767, 15 },
+	{ "damage-shots-hit", 0, 0, 32767, 15 },
+	{ "damage-headshots", 0, 0, 32767, 15 },
+	{ "player-vs-player-kills", 0, 0, 1023, 10 },
+	{ "player-vs-player-deaths", 0, 0, 1023, 10 },
+	{ "medeal-multiple-kill-2", 0, 0, 1023, 10 },
+	{ "medeal-multiple-kill-3", 0, 0, 1023, 10 },
+	{ "medeal-multiple-kill-4", 0, 0, 1023, 10 },
+	{ "medeal-multiple-kill-5", 0, 0, 1023, 10 },
+	{ "medeal-multiple-kill-6", 0, 0, 1023, 10 },
+	{ "medeal-multiple-kill-7-or-more", 0, 0, 1023, 10 },
+	{ "medeal-sniper-kill", 0, 0, 1023, 10 },
+	{ "medeal-collision-kill", 0, 0, 1023, 10 },
+	{ "medeal-bash-kill", 0, 0, 1023, 10 },
+	{ "medeal-stealth-kill", 0, 0, 1023, 10 },
+	{ "medeal-killed-vehicle", 0, 0, 1023, 10 },
+	{ "medeal-boarded-vehicle", 0, 0, 1023, 10 },
+	{ "medeal-grenade-stick", 0, 0, 1023, 10 },
+	{ "medeal-5-kills-in-a-row", 0, 0, 1023, 10 },
+	{ "medeal-10-kills-in-a-row", 0, 0, 1023, 10 },
+	{ "medeal-15-kills-in-a-row", 0, 0, 1023, 10 },
+	{ "medeal-20-kills-in-a-row", 0, 0, 1023, 10 },
+	{ "medeal-25-kills-in-a-row", 0, 0, 1023, 10 },
+	{ "ctf-flag-grab", 0, 0, 1023, 10 },
+	{ "ctf-flag-carrier-kill", 0, 0, 1023, 10 },
+	{ "ctf-flag-returned", 0, 0, 1023, 10 },
+	{ "ctf-bomb-planted", 0, 0, 1023, 10 },
+	{ "ctf-bomb-carrier-kill", 0, 0, 1023, 10 },
+	{ "ctf-bomb-defused", 0, 0, 1023, 10 },
+	{ "unused1", 0, 0, 1023, 10 },
+	{ "unused2", 0, 0, 1023, 10 },
+	{ "unused3", 0, 0, 1023, 10 },
+	{ "unused4", 0, 0, 1023, 10 },
+	{ "unused5", 0, 0, 1023, 10 },
+	{ "unused6", 0, 0, 1023, 10 },
+	{ "unused7", 0, 0, 1023, 10 },
+	{ "unused8", 0, 0, 1023, 10 }
+};
 s_input_address g_51e8d4[16];
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
@@ -1318,6 +1406,16 @@ static inline long team_score_195ed0(long team)
 // code). Diagnostics (a stand-in object for the flag, the records and the team entries used by both functions):
 // 0x196470 with its plain device pointer 158 (as lanes 10 and 2 measured), with the far pointer MATCH, 0 here in
 // both; the far pointer on main's globals leaves 0x196470 MATCH (the same code) and this function at 100.
+// M3 lane GB r62 (20 untried fast trials across 2 batches with 0x196470, 0x1587f0, 0x161e60, 0x162030, 0x199310,
+// 0x199460 and 0x23f3e0 all MATCH throughout; control 100 at 1211/1210 B, +0xc; body unchanged): on the unguarded
+// short-team forceinline mixed-3rd-arm base (240), nested outer guards, early outer return, if/else-if/else into a
+// local, score-only forceinline, ternary score (forceinline or plain), and inner-flipped <= 0x7fff all keep arm 3
+// inlined at 240 (1269-1273 B); direct if/else-if/else stores 245 (1275 B); if (>= 0) ternary 283 (1317 B);
+// active-only forceinline 221 (1149 B, outlines arms 1 and 2); direct ranking.teams[rank] 230; guarded do-while
+// diagnostic 242 (1273 B, arm 3 still inlined); short-returning forceinline score 220 (1257 B). On main: split
+// statborg if + ternary score 170 (1225 B); ternary score + nested active 95 (1211 B, same code as ternary alone);
+// short-returning ternary score 160 (1210 B); native PIN over 0x1587f0 with short team 135 (1225 B, frame 0x78);
+// MIN(MAX(...)) / MAX(MIN(...)) inline or native 327/277/314.
 // @retail 0x195ed0
 void function_195ed0(void)
 {

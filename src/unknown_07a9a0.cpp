@@ -2116,6 +2116,17 @@ static inline long ratings_allowed_imbalance(s_surface_description *variant)
 // of the three type compares, both results stored after the divide at 0x7e957), and the initialiser forms repeat the
 // type test and store 0xffffffff immediates, so their gain is the 20 bytes they add ahead of the lower half, not
 // retail's code. Still BLOCKED on the link's inline choices (the opening 0x192e60, 0x193300, 0x193250).
+// M3 lane GA r65 (13 untried fast trials with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250,
+// 0x631f0 and 0x91e30 MATCH unless noted, 0x91f00 34; control 871 at 2780/2828 B, fr 0xd0, jt 6; body unchanged):
+// variant-first opening check (`!variant || cap > 193300 || cap < 1932c0 || !summary || ...`) 933 (2888 B, jt 8:
+// inlines both 0x193300 and 0x1932c0, 0x73530 8); 3-term guard + both `max_cap`/`min_cap` named unconditionally 883
+// (2784 B); 3+2 split with `{ result = false; return result; }` on both 871 and with `return false;` 871 (same code);
+// `variant->type` cached in `add_mask` only 877, in team blocks only 871 (same code); `group_count = out->group_count`
+// for both histogram loops 871 (word histogram) / 936 (long histogram + memset, fr 0xb0); `player_count =
+// summary->player_count` for `available`/`out->player_count`/player loop 868 (2748 B, mk 917 -> 775, 0x73530 8; same
+// with `group_count` 868, 0x73530 8); per-iteration `min_p`/`max_p` in party scan 913; `total_counts[i]++` first with
+// cached `out->player_count` in group inner loop 950 (fr 0xd4); in-place `out->adjusted[i]` 900. Still BLOCKED on the
+// link-wide inlining split (`0x192e60` expanded at entry while `0x193300` and `0x631f0` stay calls).
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
