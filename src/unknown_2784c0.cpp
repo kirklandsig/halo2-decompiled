@@ -1,7 +1,7 @@
 #include "unknown_11c920.h"
 #include "globals.h"
 #include "unknown_1cec30.h"
-#include "havok_reference.h"
+#include "overlap_callback_2784c0.h"
 // @flags /O2 /arch:SSE /Gr
 
 class c_contact_query_allocator
@@ -54,36 +54,12 @@ public:
     void remove(void *);
 };
 
-class c_2784c1 : public c_havok_reference_counted
-{
-public:
-    c_2784c1() { reference_count = 1; }
-};
-class c_2784c2
-{
-public:
-    virtual ~c_2784c2() {}
-    virtual void function_2784c2() {}
-};
-class c_2784c3
-{
-public:
-    virtual void function_2784c3() {}
-    virtual void function_2784c4() {}
-};
 class c_2784c4
 {
 public:
     void function_30cb30(void *arg_0);
 };
 #include "lane_a_overlap_listener.h"
-class c_2784c0 : public c_2784c1, public c_2784c2, public c_2784c3
-{
-public:
-    c_2784c0(c_2784c4 *arg_0);
-    c_2784c4 *field_10;
-};
-
 PRIVATE __forceinline void function_278575(c_2784c4 *arg_0,
     c_2784c3 *arg_1, c_contact_query_bounds_info *arg_2)
 {

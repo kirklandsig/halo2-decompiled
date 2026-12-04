@@ -974,6 +974,22 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // Left on 642: the two flag pairs' schedule (the bit-1 flag declared first, match-only, 628 in round 263), the object
 // type's `movzx`, `arg_1 * field_20` (retail loads the argument first: the field's load ranks lowest there), and the
 // orders in (2).
+// M3 lane 15 r191 (fast screens, single address; control 642 at 4242 B, aligned 168), nothing kept. Real forms: the
+// first rigid body read through the component's body array in place of the getter 642 (same code); the second
+// block's projection written in the body with every member named directly 671 (4232 B, aligned 257), the same with
+// the dot through the float dot helper 671; that block through the shared helpers its own residual step uses (points
+// difference, dot, scale, difference, normalize) 634 (aligned 155: a helper's body copied inline, eight points, not
+// kept), with the scaled direction written into the result first 640 (4241 B, aligned 185); the projection helper's
+// residual through the scale helper and a points difference, its dot written in its own text, or the whole helper
+// built from the shared ones: 642 each (same code); the direction by reference 642 (same code), by value 503 (4284 B,
+// first difference at +0x9, aligned 219: round 270's 12-byte copy and frame again, not retail's). Diagnostics on (2),
+// each restored at once: the two dead reads through a `vector3f const *` local 641 (no effect: the members must be
+// named in the text, not reached through a pointer); dead reads of left.i and left.j, of up.j and up.k, or of the node
+// matrix's forward.i and forward.j 641 each (only the marker's forward.i and forward.j matter); the two reads right
+// after the simulating test 547 (aligned 160), just ahead of the second block's projection 538 (aligned 143; j read
+// first 539), at the top of the third block's body 587 (aligned 158); i, j and k ahead of the projection 574 (aligned
+// 196). With the two reads ahead of the projection the second block's one difference is where forward.k is loaded
+// (retail: with i and j, ahead of the subtractions; this build: at its first product).
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {

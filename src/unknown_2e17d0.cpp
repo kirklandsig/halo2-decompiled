@@ -2,6 +2,7 @@
 // Havok (third-party physics library): arrays that own their storage unless
 // the top bit of their capacity is set.
 #include "physics_allocator.h"
+#include "tagged_objects_2e4ff0.h"
 
 class class_2e17d0
 {
@@ -12,7 +13,6 @@ public:
 
 	void release_2();
 	void release_1();
-	class_2e17d0();
 };
 
 // @retail 0x2e17d0
@@ -34,7 +34,7 @@ void class_2e17d0::release_1()
 }
 
 // @retail 0x2e1830
-class_2e17d0::class_2e17d0()
+words_2e4ff0::words_2e4ff0()
 {
 	data = 0;
 	size = 0;
