@@ -2,6 +2,46 @@
 
 The newest entry comes first.
 
+## 2026-12-04: 11108 functions match
+
+```
+matched 11108 of 11326 game functions (2422476 of 2786206 bytes, 86.95%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #1804, @NiceLikeTryce's #1755: a shared render handle-validity helper for the render memory functions, and retail's input counter-bit table for the game build; the layout-sensitive 0x24cf66 matches again with its source unchanged.
+
+## 2026-12-04: 11107 functions match
+
+```
+matched 11107 of 11326 game functions (2420587 of 2786206 bytes, 86.88%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+3 new matches, none lost:
+- Machine 3's batch 478 (#1805): `0x83610`, `0x224db0` and `0x296e60` match.
+
+## 2026-12-04: 11104 functions match
+
+```
+matched 11104 of 11326 game functions (2417558 of 2786206 bytes, 86.77%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @coldspear's #1779, @NiceLikeTryce's #1780, @NiceLikeTryce's #1773, @NiceLikeTryce's #1776, @NiceLikeTryce's #1777, @NiceLikeTryce's #1763, @coldspear's #1802, @andrewnakas's #1803: retail tables and starting values for the game build, the GAME_BUILD switch for six drafts, and a timed-effect type cleanup; no new match.
+
+## 2026-12-04: 11104 functions match
+
+```
+matched 11104 of 11326 game functions (2417558 of 2786206 bytes, 86.77%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 477 (#1800): `0x19e1c0` match.
+
 ## 2026-12-04: 11103 functions match
 
 ```

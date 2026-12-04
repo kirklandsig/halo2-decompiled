@@ -1075,7 +1075,8 @@ vector3f *random_unit_vector(vector3f *result, dword *seed)
 
 PRIVATE inline void rotate_vector_146320(vector3f *v, vector3f const *axis, real sine, real cosine)
 {
-	real dot = v->k * axis->k + v->j * axis->j + v->i * axis->i;
+	/* i, j, k: 0x146320 matches with any spelling of this sum, 0x296e60 only when j is read ahead of k */
+	real dot = v->i * axis->i + v->j * axis->j + v->k * axis->k;
 	real versine = 1.f - cosine;
 	real projection = dot * versine;
 	real cross_i = v->j * axis->k - v->k * axis->j;

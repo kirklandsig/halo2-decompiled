@@ -1215,6 +1215,14 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // 1427, of the input 1621, and a horizontal self-dot 1599. Ordered compression endpoints give
 // 1394, one signed ratio 1383 at retail length, and bounded interpolation in the interior
 // 1489. Reading the stored bounds together scores 1409 by pointer and 1375 by value.
+// M3 lane GB r61 (10 valid fast trials + 1 flag diagnostic; 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0, 0x2277b0 MATCH
+// each run; control 1344 at 6243 B, fr=0x5d0): duplicate impact search with `bool found` (threads straight to exit)
+// 1344 (1454 insns); wheel loop without local_9/local_10 field pointers 1358 (6238 B), + cross3f_staged 1392;
+// existing havok_component_rigid_body_mass_get 1387 (6211 B, out of line); local_51->m_motion->getMass() directly
+// 1439 (6201 B, al 1552, mk 876); combined dedup + no local_9/10 + local_51->getMass() 1428; dv scale `-rate * x`
+// 1345; powered slip via vector3f_add_scaled 1351 (6259 B); sqrtf on friction roots and site 7 1356 (6238 B);
+// typed s_206090_point array indexed directly in wheel loop 1360; diagnostic `/Ob1` (without `/Oi`) 1344 (same code).
+// Body unchanged.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

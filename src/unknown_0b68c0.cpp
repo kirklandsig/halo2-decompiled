@@ -25,7 +25,17 @@ struct s_data_header_40
 	byte unknown28[0x18];
 };
 
-s_callback_entry g_4674ac[3];
+void __stdcall function_115d80(void);
+void __stdcall function_116a80(void);
+void function_c3ab0(void);
+
+/* in retail, g_4674ac is the unknown14 column of g_467498 (0x467498 + 0x14, stride 0x38) */
+s_callback_entry g_4674ac[3] =
+{
+	{ (void (*)(void))function_115d80, {0} },
+	{ (void (*)(void))function_116a80, {0} },
+	{ function_c3ab0, {0} }
+};
 s_callback_node *g_4e0330;
 s_cluster_partition g_4e0310_partition;
 bool g_4de2f0;
