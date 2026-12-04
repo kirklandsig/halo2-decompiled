@@ -2,6 +2,16 @@
 
 The newest entry comes first.
 
+## 2026-12-04: 11108 functions match
+
+```
+matched 11108 of 11326 game functions (2422476 of 2786206 bytes, 86.95%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #1804, @NiceLikeTryce's #1755: a shared render handle-validity helper for the render memory functions, and retail's input counter-bit table for the game build; the layout-sensitive 0x24cf66 matches again with its source unchanged.
+
 ## 2026-12-04: 11107 functions match
 
 ```
