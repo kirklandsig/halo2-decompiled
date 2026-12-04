@@ -8359,6 +8359,11 @@ bool function_13630();
 // non-2 result at first world phase 292.
 // NOT kept: The cleanup label, nested guards and selected arm first tied. Other forms raised the score. Original admission and pass structure restored.
 // MiniMax H (11-20): no new form, no lower score (269); the second 0x25dc0 call's flag diamond, the weapon tag read and the clear-call transport still differ (BLOCKED-BY 0x44370 and 0x14b60).
+// Score 112 on r1132 after the shared render pass changes. The weapon tag pointer recovers retail's
+// load of the object into ESI and the read of its tag into EAX at 0x2c25c. The second 0x25dc0 call
+// still builds its first flag with setle. Retail sets DL to 1, then branches on the signed group count.
+// Full-build trials with the tag pointer: separate zero/negative tests 110, a bool copied from the
+// enable flag 40, the view byte reused as the first flag 38. Each trial was 1640 B against retail's 1638.
 // @retail 0x2bcd0
 void __stdcall function_2bcd0(long frame_mode, bool draw_ui, bool world_effects, bool finish,
     long context_mode, long filter_mode, real transition)
@@ -8450,10 +8455,10 @@ void __stdcall function_2bcd0(long frame_mode, bool draw_ui, bool world_effects,
                         long weapon = function_cbd50(unit, (signed char)unit_data[0x212]);
                         if (weapon != NONE)
                         {
-                            long tag = *(long *)((s_scalar_object_header *)g_4e0300->data)[weapon & 0xffff].object;
-                            if (tag != NONE)
+                            long const *weapon_tag = (long *)((s_scalar_object_header *)g_4e0300->data)[weapon & 0xffff].object;
+                            if (*weapon_tag != NONE)
                             {
-                                byte *definition = g_4e3b44[tag & 0xffff].bytes;
+                                byte *definition = g_4e3b44[*weapon_tag & 0xffff].bytes;
                                 if (*(real *)(definition + 0x314) != 0.0f && *(real *)(definition + 0x318) != 0.0f)
                                     function_2afa0((point2f *)(definition + 0x314));
                             }
