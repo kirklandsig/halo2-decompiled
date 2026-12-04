@@ -1369,6 +1369,19 @@ struct s_collision_result_buffer_1697c0
 // Using either dot for both turns, or the complement at use, 248/248/248. The rotation sibling rose
 // from 13 to 124. Float trig functions or implicit conversion with the lateral pitch scored 73/64,
 // with the separate pitch dot and complement 256/248. The retained yaw and clear length still exchange j and k.
+// One store for the default and best hit scored 22, and comparing inside the result scored 24.
+// Constructing the empty material after or before the ray, tracing on the result, or also retaining the hit there
+// scored 24/20/20/20. The common store with a caller-built or result-built ray scored 18/18.
+// Returning the hit fraction to the caller scored 301/301 without/with the common store. Returning the hit
+// record scored 277/277. With a j-leading pitch turn and both draw sites, the common store scored 66/292
+// for local and returned fractions. A typed fraction with result-owned selection, early construction, scalar
+// output or hit record scored 24/20/301/277. Returning its address scored 276/276 without/with the common store.
+// Native pitch coordinates, a separate horizontal projection, projection in place, or its returned coordinates
+// scored 24/359/356/368. With the direction and material stores first, native, separate and
+// in-place inputs scored 16/359/356. The j-leading pitch and both draw sites scored 64/357/366/370.
+// Normalizing the setter's return directly or carrying it through the pitch turn scored 24/265, with the early
+// stores 16/265, and with the j-leading pitch and both draw sites 64/255. NOT kept: order. At 16 the yaw
+// projection and clear-path magnitude still exchange j and k.
 // @retail 0x296e60
 PRIVATE bool function_296e60(point3f const *origin, vector3f const *forward, bool test_collision,
 	real yaw_lower, real yaw_upper, real pitch_lower, real pitch_upper, vector3f *direction)

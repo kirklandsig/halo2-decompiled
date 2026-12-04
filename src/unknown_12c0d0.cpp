@@ -1464,6 +1464,10 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // scored 183, or 242 seeded with the shared texture. Selecting a primary success at return scored 185 for both
 // return forms. A primary result with a nested fallback scored 217. NOT kept: the 183 form selects after the
 // scan. Retail installs the result and clears wait on the hit and reloads the same result on a miss.
+// Lane AO r9 (fast with 0x12c960, 0x12c990 and 0x12ccf0, all MATCH; control 193): the restricted and failed flags
+// declared with the result 202; the level's ternary with its arms swapped 193 (same code); the not-cached return
+// ahead of the scale 222; `waited` declared with the request flags 193; the priority as `short` 189 (647 B, NOT kept:
+// a type by score, under 8), as `byte` 226; the fallback loop's counter as `short` or `dword` 193. Body unchanged.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

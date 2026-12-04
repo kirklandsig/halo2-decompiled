@@ -1840,6 +1840,46 @@ static __forceinline long real_to_long(real value);
 // tail, aligned 165), with the near flag set ahead of its copy 471; that with no facing pointer (the view's field read at
 // each use) 475 at 1904 B (masked 77, but the actor and the slot-data pointer swap ESI/EDI); that on lane 6's computed
 // entry result 493 (1911 B, the getter expanded). Still BLOCKED-BY 0x25d740's expansion under the computed result.
+// M3 lane 14 r198 (H2M_FAST with 0x25d740, 0x25d690, 0x1a9d80 and 0x1a9e00, all MATCH each run; control 382, aligned
+// exact/register-masked 155/83; body unchanged). New entry lead without a pragma: lane 6's computed entry result with the
+// body under `if (local_2 && !local_0->field_2d)` (the same with `&& !local_0->field_13`) 394 at 1904 B, first difference
+// +0x147 (aligned 151/89): the repeated flag test leaves no code but puts the getter site one test deeper, so 0x25d740
+// stays a call (21 calls) and the false exit, the 0x58 frame and the first 113 instructions are retail's; it is the same
+// code as the inline-depth diagnostic of lane 12 r210. The whole three-flag chain repeated in that `if` 536 (1918 B, the
+// getter expanded again). A repeated test is match-only, so nothing is kept. Forms on that 394 base (score, bytes,
+// aligned exact/masked): no facing pointer 433 (1938 B, 207/126); an AI object pointer for the velocity reads 416 (1924 B,
+// 207/73); both 435 (1956 B); the facing pointer declared ahead of the second dot, the near arm and the weight reading the
+// view's field 432 (1937 B), with the object pointer 434 (1955 B); no facing pointer, object pointer and two position
+// pointers for the direction rows and both 0xfa1a0 calls 450 (1959 B).
+// With both far-arm flag assignments written `if (...) local_10 = true;` (retail's shared `jbe; mov byte, 1` tail) on
+// that base: main's facing and velocity pointers 409 (1886 B, 143/80), with the two position pointers 307 (1904 B, 151/92);
+// velocity pointer and no facing pointer 330 (1888 B, 145/61), with the position pointers 407 (1904 B); velocity pointer
+// and the late facing pointer 331 (1887 B, 145/60), with the position pointers 408; object pointer with main's facing
+// pointer 367 (1911 B, first +0x2), with the position pointers 379 (1912 B); object pointer and no facing pointer 301
+// (1906 B, 145/53), with the position pointers 279 (1909 B, 154/62); object pointer and the late facing pointer 300 (1905
+// B, 147/51), with the position pointers 259 (1908 B, 154/58). The facing pointer declared bare and assigned at the top of
+// each arm 438 (1914 B), with the position pointers 431; assigned in the near arm and ahead of the second dot 309 (1906
+// B, 151/55); declared at the top of the far arm 437 (1913 B); the late pointer with the dot's k term written off the
+// view 300 (same code as the late pointer: the address is rebased on the pointer once it exists). Second dot spellings
+// with no facing pointer and the object pointer: i, j, k 301; `k + (j + i)` 302 (masked 77); j, k, i 301; `(k + i) + j` 301;
+// dot3f(facing, direction) 375 at 1904 B (152/58); dot3f(direction, facing) 300 (1905 B, 147/51); each product written
+// direction first 301. The facing pointer straight from the getter call (no view local) with the object pointer 370
+// (1912 B, first +0x2), with the position pointers 383 (1913 B), with the velocity pointer 409 (1886 B), with the velocity
+// pointer and the position pointers 305 (1904 B, 150/81), with the object pointer and main's flag assignments 415 (1925 B).
+// Allocator reading on the closest forms (object pointer, no or late facing pointer): local_8 is the top-ranked integer
+// candidate (152) and takes ESI with ESI and EDI both free; the late facing pointer ranks 99 and the actor's entry piece
+// 102, so the actor gets EDI and local_3 ESI from the entry (first difference +0x37). A forced-ranking search of 42 single
+// decisions finds one that matters: local_8 in EDI gives 170 with the first difference at +0x146. Left with it: the
+// weight dot's operand order (retail loads local_8's field first), `local_15 * rate` (retail multiplies in place into the
+// converted count), the order of the three direction rows and the 4-byte homes (retail: magnitude and actor-position
+// pointer +0x1c, object pointer and local_20 +0x20, local_19 +0x24, local_15 with local_25 +0x28). Retail keeps the actor in
+// ESI through the direction rows, forms both position addresses just ahead of the x row (x read through them), reads
+// the second dot's k term off the view and forms the facing address after it (`lea esi, [eax + 0x2c]`) for the j and i
+// terms and the two copies; its object pointer is spilled as the object, not as object + 0x88.
+// LEAD (match-only, held as a patch): the computed result with the repeated field_2d test, the near arm and the weight
+// reading the view's field, the facing pointer declared ahead of the second dot, the object pointer, both position
+// pointers and both flag assignments as tests: 259 at 1908 B. Next: what keeps local_8 out of ESI (a higher-ranked value
+// in ESI over the far arm, or local_8 live across the 0xfa1a0 call, which takes ESI).
 // @retail 0x1aab50
 bool __stdcall function_1aab50(long arg_0, s_slot *arg_1)
 {

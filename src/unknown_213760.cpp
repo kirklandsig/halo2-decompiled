@@ -2351,6 +2351,29 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // On lane 9 r132's 5 form (rebuilt 5): the marker ahead of the close test 5; with a named write handle at the resized
 // block's top 114 (917 B, as listed without it), the marker ahead of the close test 114, after the write's wait 114. The
 // marker adds an empty block but no candidate or scratch step, so the write's flags zero keeps EAX. Body unchanged.
+// M3 lane 13 r193 (reduced-image screens with 0x213800, 0x2138f0, 0x213760, 0x2149c0 and 0x2141f0, all MATCH; control
+// 33; lane 9 r132's 5 form rebuilt at 5, 930 B, aligned 3). On the 5 form: 1-7 unused initialised locals at the top
+// (diagnostic) 5 each (same code: the flags register is not a numbering state); the flags read from a file-scope
+// `static const dword` zero through a pointer cast to the flags type (diagnostic: the read is not folded, so the flags
+// become a scratch temporary) 18 (930 B, aligned 9: flags EDX, header EAX, handle ECX, close copy EDX, retail's
+// rotation one step ahead), with a named size-query handle 14 (aligned 4: the write and close registers all retail's,
+// the flags a load where retail has `xor ecx, ecx`, the resize handle EAX for ECX), with a named resize handle 14 (same
+// code), with a named write handle 17; the flags read from a zeroed local dword through the same cast 5 (same code);
+// the flags from a file-local inline function returning `s_file_write_flags(0)` 5 (same code). On the named
+// write-handle 114 form: the close's argument through an inline by-value accessor, as `s_file_handle(*handle)`, and the
+// close's test through the accessor too 114 each (same code). Allocator trace and a forced-ranking search on the 5 form
+// (59 single decisions): the flags temporary on ECX in place of EAX is a byte match from that one decision (on EDX, ESI
+// or EDI 2; every other decision 5 or worse): the scheduler then lifts the write's handle load to the top of the block
+// by itself, and header EDX, handle EAX, close copy ECX and the checksum's EAX are already retail's. The block's order
+// as the allocator sees it: the four header stores, the flags temporary's definition (ahead of all the pushes), the
+// pushes, the header's address, the handle load last; the scratch temporaries are allocated in that order (resize
+// handle ECX, header address EDX, write handle EAX, close copy ECX), retail's sequence step for step, and the flags
+// zero is not one of them (so the scratch-flags rows above are not retail's shape either). The flags temporary
+// (priority 40, two references, no register scores) must therefore find EAX taken or penalised when it is coloured
+// while the handle stays a scratch temporary: a named or constructed write handle does occupy EAX there and makes the
+// write exact (the 114 forms), but leaves the scratch sequence, so the close's copy lands on EAX and coalesces away.
+// The matched 0x2141f0 names its handle ahead of the same write call in both of its write states. The 5 form reads its
+// checksum through a reference bound to a whole local, so it would not stand even at a match. Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {
