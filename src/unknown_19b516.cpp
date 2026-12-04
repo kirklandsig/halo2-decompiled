@@ -93,10 +93,10 @@ void c_widget::v11()
 }
 
 // @retail 0x22e930
-void c_widget::v13(s_event *event)
+void c_class_1a2c81::v5(s_widget_event *event)
 {
-	function_22e89c(event);
-	for (c_widget *widget = child; widget; widget = widget->next)
+	set_animation((s_type_0cfb31 *)event);
+	for (c_class_1a2c81 *widget = child; widget; widget = widget->next)
 	{
 		widget->v5(event);
 	}
@@ -109,14 +109,14 @@ long c_widget::v14()
 }
 
 // @retail 0x22eb8c
-void c_widget::v15(c_widget *widget)
+void c_class_1a2c81::v7(c_class_1a2c81 *widget)
 {
 	if (widget)
 	{
-		widget->function_22ecb4(true);
-		for (c_widget *item = widget->child; item; item = item->next)
+		widget->function_22ecb4_2(true);
+		for (c_class_1a2c81 *item = widget->child; item; item = item->next)
 		{
-			if (item->function_22e37f())
+			if (item->has_valid_type())
 			{
 				widget->v7(item);
 				break;
@@ -189,15 +189,15 @@ void c_widget::v15(c_widget *widget)
 // Round 158 (m3 lane 5, fast): a for loop with `widget != NULL` 2; the eligibility test negated with the step in
 // the then-arm 2; `while (widget != NULL)` 2; `this->` on the focus call 2; the widget declared, then assigned 2.
 // @retail 0x22ebc3
-void c_widget::v16()
+void c_class_1a2c81::v8()
 {
-	c_widget *widget = next_wrapped();
+	c_class_1a2c81 *widget = next_wrapped();
 	while (widget)
 	{
-		if (widget->function_22e37f())
+		if (widget->has_valid_type())
 		{
-			function_22ecb4(false);
-			widget->function_22ecb4(true);
+			function_22ecb4_2(false);
+			widget->function_22ecb4_2(true);
 			return;
 		}
 		widget = widget->next_wrapped();
@@ -304,15 +304,15 @@ void c_widget::v16()
 // block-scoped copy at the body's top 2; `while ((widget = widget->previous_wrapped()) != NULL)` from this 39; a for
 // loop with break after the focus 2.
 // @retail 0x22ec1b
-void c_widget::v17()
+void c_class_1a2c81::v9()
 {
-	c_widget *widget = previous_wrapped();
+	c_class_1a2c81 *widget = previous_wrapped();
 	while (widget)
 	{
-		if (widget->function_22e37f())
+		if (widget->has_valid_type())
 		{
-			function_22ecb4(false);
-			widget->function_22ecb4(true);
+			function_22ecb4_2(false);
+			widget->function_22ecb4_2(true);
 			return;
 		}
 		widget = widget->previous_wrapped();
@@ -400,15 +400,15 @@ bool c_widget::v18(s_event *event)
 }
 
 // @retail 0x22ec90
-long c_widget::v19()
+long c_class_1a2c81::v11()
 {
-	return function_22eeee()->v20();
+	return get_screen()->v20();
 }
 
 // @retail 0x22ec9e
-long c_widget::v20()
+long c_class_1a2c81::v12()
 {
-	c_class_1473c9 *screen = (c_class_1473c9 *)function_22eeee();
+	c_class_1473c9 *screen = get_screen();
 	if (screen)
 	{
 		return screen->v21();

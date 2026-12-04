@@ -7265,17 +7265,16 @@ struct s_model_permutations
 
     long function_3e380(long model_index, byte lod, transform4x3f const *nodes, long *node_count, long extra_bytes);
 };
-struct s_matrix_workspace
-{
-    long size;
-    byte data[0x27000];
-};
-extern s_matrix_workspace g_487b18;
+#include "render_memory.h"
 void function_151e0(long index);
 bool function_13d9f0(long type);
 extern dword g_4e6494;
 
-// score 171 (was 187; my stand-in image: 184 -> 177, aligned rows 93 -> 24, size 887 -> 878 of retail 877): 0x3e420 takes the object
+// score 171 before this change (my stand-in image: 177 -> 48, aligned rows 24 -> 13, size 877 = retail): the table
+// handle is tested with render_memory_handle_valid (include/render_memory.h, shared with 0x3e380 and 0x4b5d0), which
+// gives retail's NONE test followed by the sign test (0x4c727-0x4c72e), and the part type is read once into a long,
+// so the three type tests compare dwords after one movzx as retail does (0x4c833). Earlier (171, was 187; my stand-in
+// image: 184 -> 177, aligned rows 93 -> 24, size 887 -> 878 of retail 877): 0x3e420 takes the object
 // index before the tag, as retail's call pushes them, and the program's tag goes straight into function_1caa0's
 // argument without a local. Left: the doubled table-handle test, the section pointer's register, jbe for the three
 // word tests and the part type compared as a dword, where retail has them.
@@ -7345,7 +7344,7 @@ void function_4c690(long tag, transform4x3f const *nodes)
         if (available)
         {
             s_shader_transform_table *table = 0;
-            if (available && handle >= 0)
+            if (available && render_memory_handle_valid(handle))
                 table = (s_shader_transform_table *)(g_487b18.data + (handle & 0x0fffffff));
             g_485a5c = table;
             function_1bd50(context);
@@ -7371,7 +7370,8 @@ void function_4c690(long tag, transform4x3f const *nodes)
                     short material_index = *(short *)(part + 4);
                     if (material_index == NONE) continue;
                     byte *material = *(byte **)(definition + 0x64) + material_index * 0x20;
-                    if (*(word *)part == 0 || *(word *)part == 5 || *(word *)part == 1) continue;
+                    long part_type = *(word *)part;
+                    if (part_type == 0 || part_type == 5 || part_type == 1) continue;
                     if (*(long *)(material + 0xc) == NONE) continue;
                     byte *shader = g_4e3b44[*(long *)(material + 0xc) & 0xffff].bytes;
                     byte *shader_definition = g_4e3b44[*(long *)(shader + 4) & 0xffff].bytes;
@@ -7472,11 +7472,14 @@ void geometry_cache_update(void);
 void function_12c600(void);
 void function_1de50(void);
 void function_22850(void);
-// score 134 (was 179; my stand-in image: 74 -> 21, aligned rows 64 -> 30): the two depth
+// score 134 before this change (my stand-in image: 21 -> 11, aligned rows 30 -> 11): the two override bounds are the
+// real fields at 0x190 and 0x194 of s_timed_effect_globals, tested and read from the record (no local copy); that gives
+// retail's registers for the far bound (xmm1 copied to xmm0 at 0x12b51), so in my stand-in image everything up to the
+// gamma ramp upload matches. Earlier (134, was 179; my stand-in image: 74 -> 21, aligned rows 64 -> 30): the two depth
 // values go through depth_value_store, now shared with 0x13450 in depth_parameters_storage.h (the clamps are the same
 // body in both); the two default bounds are read from their globals where they are used, so the far bound is loaded
 // after the near one is stored, as retail does (0x12b12); the gamma ramp's multiplier is 255.0f (retail's dword constant).
-// Left: the far bound's register (xmm1 copied to xmm0 at 0x12b51 in retail) and the stand-in gamma ramp upload.
+// Left: the stand-in gamma ramp upload.
 // MiniMax I (11-16): no new form, no lower score (153): the timestamp is still copied as a double here, where retail copies one dword into a four-byte global (the shared global is declared as a double in a header this lane may not edit), and the gamma ramp's bytes still go through the device's ramp call where retail uploads them inline against the device's own ramp buffers.
 // MiniMax S (11-15): no new form, no lower score (153); the gamma ramp's 255.0 multiplier is a float in retail's data, and writing 255.0f gives our fmul retail's dword operand width, but the score stays 153, so the body stands.
 // MiniMax H (11-13): no new form, no lower score (153).
@@ -7580,18 +7583,10 @@ void function_12a50(s_frame_parameters_12a50 const *parameters)
     if (g_485ad4.lo == 0.0f) g_485ad4.lo = *(real const *)&g_467014;
     if (g_485ad4.hi == 0.0f) g_485ad4.hi = *(real const *)&g_467018;
     real lower_bound = *(real const *)&g_467014;
-    if (g_5093e0)
-    {
-        real value = *(real *)((byte *)g_5093e0 + 0x190);
-        if (value > 0.0f) lower_bound = value;
-    }
+    if (g_5093e0 && g_5093e0->unknown190 > 0.0f) lower_bound = g_5093e0->unknown190;
     g_485ad4.lo = lower_bound;
     real upper_bound = *(real const *)&g_467018;
-    if (g_5093e0)
-    {
-        real value = *(real *)((byte *)g_5093e0 + 0x194);
-        if (value > 0.0f) upper_bound = value;
-    }
+    if (g_5093e0 && g_5093e0->unknown194 > 0.0f) upper_bound = g_5093e0->unknown194;
     g_485ad4.hi = upper_bound;
     function_0206a0();
     geometry_cache_update();
@@ -9924,7 +9919,7 @@ void function_22590()
     view[0x1a] = 0;
     memset(&g_51f408, 0, sizeof(g_render_state_storage));
     for (long i = 0; i < 0x1ff; ++i) function_20e50(i);
-    if (effects) *(real *)effects->unknown190 = 0.0f;
+    if (effects) effects->unknown190 = 0.0f;
     g_485a58 = 0;
 }
 #endif
@@ -10323,7 +10318,7 @@ void function_22590()
     ((byte *)g_5093e4)[0x1a] = 0;
     memset(&g_render_state_storage, 0, sizeof(g_render_state_storage));
     for (long i = 0; i < 0x1ff; ++i) function_20e50(i);
-    if (effects) *(real *)effects->unknown190 = 0.0f;
+    if (effects) effects->unknown190 = 0.0f;
     // Keep the effect write before the pointer clear.
     _ReadWriteBarrier();
     g_485a58 = 0;

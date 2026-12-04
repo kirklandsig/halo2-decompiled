@@ -8498,7 +8498,7 @@ PRIVATE __forceinline real filter_transition_time_289e0()
 
 void function_14ac0();
 
-#if 0
+#if GAME_BUILD
 // Retail 0x289e0
 bool function_289e0()
 {

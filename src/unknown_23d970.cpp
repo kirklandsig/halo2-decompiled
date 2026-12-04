@@ -1196,6 +1196,14 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // symbol-numbering state: they are retail's whenever the count of symbols ahead lands in the right state with one more
 // float node ahead of the camera block. Unused locals and redundant parentheses are not source to keep, so this is a
 // diagnostic lead only. Body unchanged.
+// M3 lane GD r1 (reduced-image screens with 0x1f0870, 0x1c3770, 0x130f60, 0x23dda0, 0x23dd30, 0x23cea0 and 0x23e400;
+// control 45 at 1262 B; 11 new builds): real_to_long on g_510c54->field_2_3 * 0.33f without cast 45; flipped multiply
+// order 45; inline helper computing seconds * the ticks-per-second value into real_to_long 49 (1264 B, shifted symbol state); that
+// helper with cross3f_staged for the second cross 221; dropping the maximum local with real_to_long 45; inlining
+// local_player_state at previous_up (sibling 0x23da00 style) 65; inlining vector3d_from_points3d into direction
+// fields 51; inlining object_node_matrix and object_get 45; the tick-rate helper with fog_direction_from_angles 47
+// (1264 B); inlining local_player_state and direction with the tick-rate helper and fog_direction_from_angles 65;
+// inlining local_player_state and direction with cross3f_staged 235. Body unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {
