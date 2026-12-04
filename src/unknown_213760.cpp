@@ -2374,6 +2374,19 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // write exact (the 114 forms), but leaves the scratch sequence, so the close's copy lands on EAX and coalesces away.
 // The matched 0x2141f0 names its handle ahead of the same write call in both of its write states. The 5 form reads its
 // checksum through a reference bound to a whole local, so it would not stand even at a match. Body unchanged.
+// M3 lane GD r1 (19 compiled fast trials with 0x213760, 0x213800, 0x2138f0, 0x2149c0 and 0x2141f0, all MATCH
+// throughout; control 33 at 930 B; body unchanged). Moving the write into an inline helper called directly inside
+// `if ((!resized || helper(...) != 0x800) && handle->handle != INVALID_HANDLE_VALUE)` with `empty_header` declared in
+// `if (size != expected_size)` (so it does not overlap `header`) eliminates the `written` flag: plain `inline` stays
+// out of line (240 at 850 B, main `else` 241); `__forceinline` taking `s_file_handle const *` hits the 7 plateau (930
+// B, first diff +0x1e1, both dword and bool return; main `else` 83), taking `s_file_handle` by value hits 114 (917 B),
+// and adding a named `size_handle` + named `write_handle` inside it hits 6 (930 B, +0x1a5); a 4-term comma expression
+// in the `if` condition also hits 7 without a flag or helper (match-only / steering, not kept). Other trials: named
+// a separate checksum local (two spellings) on the 7 form 7 each (main 33); inverted `need_close = true` flag 7;
+// `s_cache_initial_header` for both headers on the 114 form 114; `file->handle` at close on the 114 form 114; 6 form
+// with `handle = &file->handle` 34 (930 B, +0x41) and with `file->handle` at size query 6; `bytes_written = 0` before
+// `if (resized)` + `else if` header read 135; main's `else bytes_written = 0` + `else if` header read 103. Body
+// unchanged.
 // @retail 0x213970
 void function_213970(void)
 {

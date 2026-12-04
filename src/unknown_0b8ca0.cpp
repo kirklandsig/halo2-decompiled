@@ -963,6 +963,7 @@ void object_interpolated_values_clear_all(long object_index);
 
 // Disabled: round 18 reactivation with exact bef30 still breaks matched 11a320; retain the complete 14-difference, 190/189-byte draft
 // Disabled: round 35: five new fruitless trials, 14 differences; activation loses matched d6bc0 and 11a320
+// Superseded: 0xb8540 is matched and enabled in src/unknown_0b8540.cpp (ENTRY_FIRST), so this draft stays off in the game build too.
 #if 0
 // Retail 0xb8540
 void __stdcall function_b8540(long object_index)

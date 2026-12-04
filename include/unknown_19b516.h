@@ -112,14 +112,14 @@ public:
 	virtual void v10();
 	virtual void v11();
 	virtual void v12(long a);
-	virtual void v13(s_event *event);
+	virtual void v13(s_event *event) {}
 	virtual long v14();
-	virtual void v15(c_widget *widget);
-	virtual void v16();
-	virtual void v17();
+	virtual void v15(c_widget *widget) {}
+	virtual void v16() {}
+	virtual void v17() {}
 	virtual bool v18(s_event *event);
-	virtual long v19();
-	virtual long v20();
+	virtual long v19() { return 0; }
+	virtual long v20() { return 0; }
 	virtual void v21();
 	virtual void v22(s_event *event, long index) {}
 	virtual void v23() {}
