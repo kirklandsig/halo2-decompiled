@@ -2545,6 +2545,11 @@ bool __stdcall function_110ab0(long unit_index)
 // code). Keeping the argument on the stack: the 0xc7070 argument read through a parameter pointer 486 (1821 B, masked
 // aligned 197: the entry and both queries become retail's apart from the pool and parameter registers and the frame),
 // as a volatile read 473 (1813 B; diagnostic, reverted). 0x10ff40 back to 12 on both. Body unchanged.
+// A two-slot walk with per-hand or common positive-count updates scored 454/454. Tracking primary exhaustion
+// and secondary readiness separately scored 501. Collecting both handles before separate tests, a joint
+// predicate, or a ready-slot search scored 523/521/524. Stopping at the first usable weapon scored 461 at
+// 1793 bytes with the retail 0xc frame, but the unit arrives in EAX. Resolving overlay overrides before the
+// primary fallback with returns or a switch default scored 536/506. The opening frame is still 0x08.
 // @retail 0x1103a0
 bool __stdcall function_1103a0(long unit_index, long requested, bool allow)
 {
@@ -3150,6 +3155,14 @@ PRIVATE __forceinline void project_112070(vector3f const *v, vector3f const *for
 // start through channel_start gives 777, both two-slot starts through it 771 (3403 bytes, five points). Selecting
 // the last id and flags for channel_start gives 832, for set 826, and selecting the id at each use 810.
 // Every form retains the 0xcc frame and the first angle conversion call.
+// Reject a neutral raw overlay ratio before bounding it, before or after channel setup 839/839. Skip neutral
+// ratios only in the unit interval, or use loop exits before bounding or after setup 877/889/889. Finish the
+// two screen weights before sampling 863; let the second sample reject its own small weight 839; promote
+// the remaining weight then test both 853; set both endpoints explicitly 776. Separate the converted and
+// relative angle pairs 776, carry the yaw and pitch differences as scalars 761, or use the shared 2-D
+// difference helper 776. NOT kept: the scalar offsets shrink the frame to 0xc8 and occupy separate slots;
+// retail writes both offsets back to the converter output. The three loop exits inline the first angle conversion
+// but still expand overlay setup. All twelve retain four setup calls against retail's five.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
@@ -3387,360 +3400,41 @@ struct s_request_114b60
 
 __declspec(noinline) bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra);
 
-// score 16 (was 16): only the callee-saved roles differ (ours index ebx,
-// NONE ebp, request priority esi; retail esi, ebx, ebp). Tried: the default
-// extra fill as a shared inline helper 16; other parameter orders 16; the
-// 0x114520 result in a named bool returned once 95; the fallback test joined
-// to the 0x114520 test 22; a success flag set after the fallback block 96.
-// Round 32: the definition index as its own local (priority then a register argument, frame
-// 0x38) 46; entry_index reassigned in place of the index local 16; request priority as long 16;
-// request priority declared before the index 16; NONE-first comparisons 16.
-// Round 15: `priority = NONE;` before the fallback test 23; entry_index reassigned with the request
-// priority declared first 16; the index from a ternary with one NONE test 16; the request record
-// declared at function scope 16; the fallback test un-nested (a second plain NONE test) 16.
-// Round 105: const priority capture 16; combined declarations 16; const final index 16; priority input through its
-// own address 16; chained default NONE stores 16; output NONE between fallback and the common guard 22;
-// entry/priority stores swapped 16; definition stored first 17. Original body restored.
-// Round 135: the 26 combinations of two or more of: request priority declared first, entry_index
-// reassigned, request priority as long, second NONE test un-nested, request record at function scope:
-// 16 each. Extra NONE stores, diagnostic: 54, 59, 66 (251, 256, 261 bytes) with the roles unchanged, so
-// the NONE register is whatever the index and the priority leave free.
-// Round 199: retail's calls set EAX (entry) before EDX (fallback), so the declared order stands. An early
-// `if (!0x114520) return false;` with the request block flat 98 (215 bytes); request priority captured after the
-// fallback block 85 (252 bytes); the request record zero-initialised with `= {0}` 65 (248 bytes); the index
-// declared then assigned after the priority 16; the index from an if/else on entry_index 16.
-// Round 54 (m3 lane 15; one-link harness with src/unknown_1130a0.cpp and src/unknown_20ba00.cpp, same roles, 22 for the check's
-// 16): the colouring order is the cause: the heaviest value takes EBX, the next ESI, the last EBP, and retail colours NONE first,
-// ours index, priority, NONE. Diagnostics with extra volatile NONE stores in the request block: 2 no change, 4 NONE ESI and
-// priority EBP, 8 retail's exact roles (index ESI, NONE EBX, priority EBP). Two more priority stores swap index and priority.
-// Overwritten NONE stores do not count; removing the copy, the memset or the test of extra moves the roles but not to retail's.
-// Real (fast): request setup through a forceinline helper 16; extra fill through one 16; both 16; entry_index tested and reassigned
-// then index declared 16; index from a ternary 16; index set in both arms of a test of entry_index 16; entry store first 16;
-// comparisons against `(short)NONE` 16; output cleared ahead of the fallback test 23; extra copied by struct assignment 16, through
-// a typed pointer 16; memmove 51; memcpy with a literal size 16. Harness (22 base): the call and return in both arms 41, the call in
-// both arms 41, the else as a fall-through 41, inverted arms 32; implied NONE tests in five places 22 to 28 (threaded, roles
-// unchanged); `!= false` 22, `== true` 24, a named bool 22; an empty `do {} while (false);` at all 16 statement boundaries 22;
-// every spelling of each NONE use (-1, typed casts, 0xffffffff) 22, word forms 83 to 88, a long index 31; index defaulting to NONE then set in
-// both arms 22; 72 combinations of an extra local, `!= NULL`, declaration order, memset spelling and priority casts keep our roles, with a
-// one-exit result 91 (224 bytes; index ESI, priority EBP, NONE EAX).
-// A 600 s permuter run (52 tries) none below 16.
-// Round 69 (m3 lane 14, fast): the fallback lookup assigned inside the NONE test's condition 16 (same code); the sound
-// index stored before the delay 23, first after the memset 24; the definition index stored after the delay 44; the
-// output written through a `long &` reference to the priority parameter 16 (same code).
-// Round 69 (m3 lane 13, fast): the fallback result in its own short local copied to the index after its NONE test 17;
-// the extra arms inverted (defaults under `!extra` first) 29; the request value-initialised (`= s_request_114b60()`)
-// for the memset 105 (272 bytes, temporary plus copy); the default arm's NONE stores chained 16 (same code); the index
-// from an if/else on entry_index with extra copied as an aggregate 16; the request cleared before the 0x114520 query 83
-// (254 bytes); the extra filled before the common fields 85 (228 bytes).
-// Round 99 (m3 lane 12, fast): a short priority parameter with a separate `long definition_index = NONE` out
-// value (the out value would then reuse the priority's home, as retail's early priority load suggests) 46 (LTCG then
-// passes the priority and entry in registers, frame 0x38); the sound index stored after the extra block 71 (223 bytes);
-// the submit call written in both extra arms 48 (238 bytes); the 0x114520 test as `== true` 18; the entry-first
-// forwarding function defined above this one 16 (same code).
-// Round 163 (m3 lane 5, fast): the default fill wrapped in `do { } while (false)` 16 (same code); in a one-trip
-// counted loop 16 (same code, the loop is gone before allocation); the fallback lookup joined with `||` around the
-// whole body with one `return false` 16 (same code); request priority declared first re-measured 16 (its load only
-// follows its register's push); request priority captured after the fallback block re-measured 85 (252 bytes).
-// Diagnostic: the default fill inside a real loop on a run-time count 62 (256 bytes), roles unchanged, so the loop
-// depth of the constant's uses does not raise its rank. Plain: the siblings' request idiom (0x1147e0, 0x114710:
-// the three extra defaults stored unconditionally after the sound index) followed by `if (extra) memcpy` 73 (221
-// bytes: the defaults stay unconditional, roles unchanged).
-// Round 91 (m3 lane 11, fast): the delay computed into a local ahead of the clear 45; the delay stored first after the
-// clear 44. Ours colours the NONE constant last (lighter than the index and the priority despite seven uses), so
-// ours treats it as a rematerialisable constant where retail weighs it as a variable; no natural form found that
-// gives a NONE-valued variable (a constant-only local is a reverted form). Every other statement, test and type
-// form above is listed.
-// Round 237 (m3 lane 3, fast): the out value cleared at the top, after or before the index copy, 23/23 (it is stored to
-// the parameter's slot at once: an address-taken parameter is not kept in a register, and the roles stay); the sibling
-// 0x1147e0's order (out value cleared, the fallback lookup without an early return, then `index != NONE && 0x114520`)
-// 23, with the clear after the lookup 22, with the lookup as one conditional expression 22 (the implied test threads
-// away, roles unchanged). Diagnostics (each drops or adds real work) for the colouring order, which is index, request
-// priority, NONE by weight, the first taking EBX, the second ESI, the third EBP: without the request's priority store
-// the priority falls to third (index EBX, NONE ESI, priority EBP, loaded first as in retail) 63; without the entry
-// store the index stays in AX and NONE takes ESI 84; without both NONE takes EBX 88; two more NONE stores 38 (no
-// change of roles), four more 72 (NONE second). So NONE sits just under the priority here and would need the weight of
-// about eight more stores to pass the index, as retail's order (NONE, index, priority) needs.
-// Round 197 (m3 lane 4, fast): the out value in its own `long definition_index = NONE` local with the priority
-// parameter kept long and read once 46 (the convention and frame change; six matched callers move); the default extra
-// fill as a force-inline helper taking the marker and object values as parameters, called with NONE, NONE 16 (same
-// code); the request priority captured first and the index from `entry_index != NONE ? entry_index : 0x20ba00` with one
-// NONE test 16; a pointer to the request's extra part for the copy and the three default stores 16; the request filled by
-// aggregate initialisation in place of the memset and the four stores 101 (277 bytes).
-// M3 lane 2 r86 (fast): the out value in its own `long definition_index = NONE` local (0x1147e0's form) with the priority
-// read straight at both uses 46 (entry in ECX, priority in EAX, frame 0x38); that local with `(void)&priority` 46 (same:
-// the empty address-take is gone before the convention is fixed); that local with the priority read once through a
-// `long const *` to it 16 (main's exact code: the out local takes the priority's dead home, the roles stay); the fallback
-// lookup assigned inside the NONE test's condition with one return 16; the entry parameter filled by a ternary and used
-// as the index 16. Diagnostics: 1 to 7 unused locals 16 each, the index renamed to sort after request_priority 16 (the
-// roles follow neither the symbol count nor the names).
-// Round 129 (m3 lane 12, fast): the fallback lookup in its own named `short fallback` tested and then copied into the
-// index 17, with request priority captured first 17; the index chosen into a named value then copied to the index
-// with one NONE test after 16; entry_index reassigned from the named fallback and copied to the index 17, with the
-// priority captured after the fallback block 85 (252 bytes). The roles stay index EBX, NONE EBP, priority ESI.
-// Round 110 (m3 lane 1, fast): the default fill storing the flags first 17; combinations the list has only singly: the
-// request record at function scope with the extra arms inverted 29; entry_index reassigned with 0x1147e0's order (the
-// lookup without an early return, then `entry_index != NONE && 0x114520`) 22; the request priority as long with the
-// default fill storing the object index first 16; the index set by `if (entry_index != NONE) index = entry_index; else
-// if ((index = lookup) == NONE) return false;` 16. Retail's ranks (NONE 6 uses, then the index, then the priority) are a
-// plain variable's; ours discounts the constant, so the lead is still a NONE-valued variable in Bungie's code.
-// Round 169 (m3 lane 7, fast): entry_index tested in place of the index copy 16 (same code); the index declared bare
-// and set by `if (entry_index != NONE) index = entry_index; else { lookup; NONE test }` 16; a result flag for the request
-// path only 96 (223 B); a result flag for both failures (the lookup un-nested, `index != NONE && 0x114520`) 57 (249 B:
-// index ESI and priority EBP as retail, the result's zero takes EBX and NONE falls to EAX, so retail's NONE ranks like a
-// function-long variable, not a discounted constant); the extra pointer as a typed local named at entry 16 (copy-propagated).
-// Round 134 (m3 lane 12, fast; combinations the list has only singly): request priority as long with entry_index
-// reassigned as the index 16; the request record at function scope with the default fill storing the flags first 17;
-// the index from a ternary with one NONE test and request priority as long 16; the default arm first (`if (!extra)`)
-// with the sound index stored before the delay 36; the default fill storing the object index first 16. Roles unchanged.
-// M3 lane 2 r152 (H2M_FAST): the allocator's ledger: the index ranks 48, the request priority 33 and the NONE constant 14,
-// which earns weight only from its four stores (B3 5, B4 5, the default arm 4: its two compares cost nothing), so it
-// colours last; a forced-ranking search finds one byte match, NONE moved to the top, and no single other decision (index
-// in ESI 12, index or request priority one rank down 12). Forms: the index as `short &` bound to entry_index 40 (248 B);
-// the 0x114520 result in a bool read through a `bool const &` 16; the fallback result bound to a `short const &` and
-// copied after its test 17; the request reached through a `s_request_114b60 *const` passed to memset and 0x114680 16; the
-// out value through a `long &definition_index` bound to the priority parameter 16. Re-measured: the request priority and
-// the out clear ahead of the fallback block 23, the extra arms inverted 29, entry_index reassigned 16.
-// M3 lane 5 r249 (H2M_FAST; control 16). Allocator ledger re-read: index 48 (B1 16, B2 12, B3 10, B4 10), request
-// priority 33, NONE 14 (its compares cost nothing, its stores 1 each); a forced-ranking search finds the index one rank
-// down or the request priority one rank up at 12 each, none at 0. Forms: the fallback result written back to entry_index
-// and the index declared after the fallback block 16 (same code); the default object index copied from the marker just
-// stored 16 (folded); the sound index stored first after the clear 24; the request priority declared first with the
-// default object index stored ahead of the marker 16; the lookup un-nested (`entry_index` reassigned, then `entry_index !=
-// NONE && 0x114520`, the index declared in the request block) 22.
-// M3 lane 11 r173 (H2M_FAST; control 16). The allocator's ledger costs a reference to the NONE constant at half a
-// variable's (its stores 1, its compares 0) where the index's and the request priority's cost 2, so with retail's
-// references it cannot pass the index (14 against 48); costed as a variable (its load and compares at 2 as well) it
-// would reach about 66 and colour first, the one decision the forced-ranking search's match needs. No local spelling
-// keeps it a variable: a `long` local holding NONE 16, bound through a `long const &` 16, assigned through a `long &`
-// 16, read through a pointer 16, given a second NONE definition in the fallback block 16 (each propagated, same
-// code). Forms: the sound index store written in both extra arms 16 (same code: merged after allocation; NONE then
-// has seven references but falls to 9, the arms' blocks being light), at the end of both arms 71 (223 B); the out
-// value's NONE store written in both arms of the fallback test 16 (same code), with the sound index in both extra
-// arms as well 90 (260 B); the definition and sound index stores in both extra arms 69 (254 B).
-// M3 lane 6 r252 (fast screen with 0x114520, 0x114680, 0x20ba00 and 0x1145f0; control 16). Colouring re-read: the
-// index (48) is coloured first and sees ESI scored 1 against EBX 0 (the extra pointer, whose block range overlaps it,
-// wants ESI), so it takes EBX and the request priority takes ESI; retail's roles need the NONE constant coloured ahead
-// of the index (it scores 14: its two compares cost nothing, its stores 1 each in blocks of 5, 5 and 2 values). Forms:
-// the out value in its own local defined after the priority is read through the priority's own address (the local
-// takes the priority's home, frame 0x34) 16; the lookup un-nested with an if/else result 22; the request call's
-// failure as an early return 98 (215 B); the request zeroed by `= {}` 16; the extra copied by aggregate assignment
-// 16. All restored.
-// M3 lane 12 r198 (h2m fast with 0x114520 and 0x20ba00; control 16): the default fill through an
-// `s_request_extra_114b60 &` member reference 16 (same code); the request cleared ahead of the 0x114520 query with
-// the out value written straight into its definition field 82; the index from a file-local inline returning the
-// entry or the fallback lookup, one NONE test after it, 18; the request priority by implicit conversion 16 and the
-// extra test as `!= NULL` 16 (same code each). Re-measured, still 16: the index ternary, the extra by aggregate
-// assignment, the request through a `*const` pointer, the out value through a `long &`. Ledger re-read: index 48,
-// request priority 33, entry_index 32, NONE 14 (B1 holds 8 candidates, its NONE compare costs nothing).
-// M3 lane 6 r255 (fast screen; control 16). Ledger arithmetic: costed as a variable (compares and stores at 2 like the
-// index's) NONE would total 16 + 6 + 10 + 10 + 8 = 50 against the index's 48, colour first into EBX, and leave ESI to
-// the index and EBP to the request priority, which is retail's whole head; so retail's -1 was not yet a constant when
-// registers were chosen. Forms: every invalid value in the body read from one file-scope `static long const` 16; the
-// out value cleared by a four-byte memset with 0xff 16; the default marker and object index copied from the request's
-// just-stored sound index 16 (each folded back to the constant before allocation); the separate declaration's
-// `__declspec(noinline)` dropped (diagnostic) 16; the default arm as an early `if (!extra) { ...; return true; }` ahead
-// of the copy 54 (234 B). Diagnostic: a never-written file global (plain or static) holding NONE read at every use
-// 84 (253 B: the link keeps it a memory load). All restored.
-// M3 lane 2 r164 (fast screen with 0x114520 and 0x20ba00; control 16): the index typed `word` 80 (250 B: the NONE compares
-// become 0xffff word compares); the request priority typed `word` 16; both 80 (250 B); the `word` request priority
-// declared ahead of the index 16; that with the index from a ternary and one NONE test 16 (the 16s the same code). All
-// restored.
-// M3 lane 14 r169 (h2m fast with 0x114520 and 0x20ba00; control 16): the fallback lookup tested as `index == NONE && (index =
-// ...) == NONE` 16 (same code); no request-priority local (`(short)priority` at the query and the store) with the out value
-// in its own NONE-initialised local declared with the index 50 (frame 0x38, the convention then brings the entry index in
-// ECX), declared after the fallback block 46; the delay computed ahead of the priority store 44; the sound index cleared
-// ahead of the delay 23. All restored.
-// M3 lane 15 r161 (h2m fast with 0x114520 and 0x20ba00; control 16), each a forced-inline helper used here only
-// (diagnostics, not keepable): the out value's NONE store and the 0x114520 query inside a helper taking the out
-// pointer 16; the extra arms (aggregate copy or the three defaults) inside a helper taking the source pointer 16; both
-// helpers 16; the fill helper with memcpy from a `void const *` 16; the index as `entry_index != NONE ? entry_index :
-// lookup` declared after the request priority, one NONE test 16 (all the same code: the roles stay). Restored.
-// M3 lane 6 r260 (h2m fast with 0x114520, 0x20ba00 and 0x1147e0, all matched; control 16). Colouring order: the index
-// (48) lists ESI at score 1 (the extra pointer needs ESI in the block of the index's last use), EBX at 0 and EBP at
-// 200, so it takes EBX; the request priority (33) then takes ESI and NONE (14) is left EBP. Retail's roles follow
-// from one change of order only, NONE ahead of both: NONE takes EBX, the index ESI (1 against EBP's 200) and the
-// priority EBP. Forms: the submit call written in both extra arms with the `return true` after them, in both arms,
-// in the copy arm only or in the default arm only 48 each (238 B, the roles unchanged, so the call's EBX argument
-// does not keep the index out of EBX). Diagnostics (restored at once): every NONE read from a local filled by a
-// one-line function of another file given NONE (inlined at link time) 16, the same code, so a constant argument
-// of a link-time-inlined body is still a constant when registers are chosen; the delay as a plain cast in place
-// of the x87 store helper 78 (231 B) and no delay at all 118 (197 B), the roles unchanged in both, so the helper's
-// x87 block is not what ranks the three. Ledger, block by block: NONE earns its store cost 1 times the candidates
-// referenced in the block (5 for the out value's store, 5 for the sound index, 2 + 2 in the default arm) and nothing
-// for its two compares, so 14; at a variable's cost 2, compares included, the same six references give 16 + 6 + 10 +
-// 10 + 8 = 50 against the index's 48. More diagnostics: every NONE read from a `long` local assigned NONE on two
-// paths (an initialiser plus `if (extra) none = NONE;`, or both arms of an if/else) 16 and 16, the same code (equal
-// constants reaching from two definitions are still folded); from a plain `long` local 16 (listed).
-// M3 lane 15 r162 (h2m fast with 0x114520 and 0x20ba00; control 16): the result-flag form (the lookup un-nested,
-// `index != NONE && 0x114520`, one `return result`) rebuilt 57 (249 B; index ESI and request priority EBP as retail, but
-// the zero constant, which the result's false, the NULL argument and the flags store share, takes EBX and NONE stays an
-// immediate); on it the result declared first 57, between the index and the priority 57, after a priority declared
-// first 57 (the same code each); `result = true` set ahead of the 0x114680 call 64 (233 B). Body unchanged.
-// M3 lane 2 r170 (fast screen with 0x114520 and 0x20ba00; control 16). Ledger re-read: NONE 14 (the out store 5, the
-// sound index 5, the default arm 4; both compares 0), the index 48, the request priority 33 (entry block 16, query
-// block 10, request block 10, minus 3 over the fallback block). Forms: the default arm as an aggregate-initialised
-// local record copied by assignment 57 (frame 0x50); every parameter but the priority `const` 16 (same code); the
-// default arm storing the flags first, then `object_index = marker = NONE` 17; the copy taking `extra ? extra :
-// &defaults` from a function-local static const record 108 (213 B); the request priority stored last, after the sound
-// index, 23. Re-measured: the default arm as an early `if (extra == NULL)` block with its own call and return 54
-// (234 B). Body unchanged.
-// M3 lane 15 r165 (h2m fast with 0x114520, 0x20ba00 and 0x1147e0, matched; control 16; the reduced image shows 0x114680
-// at 7 when it is listed, with the control as well, so it was left out of the screen). Ledger re-read: NONE's two
-// compares add 0 in the entry block (8 candidates) and the fallback block (3), its stores 5 + 5 + 4; the index 16 + 12 +
-// 10 + 10. Forms aimed at a NONE that is not yet a literal when registers are chosen: every NONE read from the members
-// of a file-scope `static const` default-extra record 16; the default arm alone filled member by member from that
-// record 16; every NONE read from an element of a file-scope const table 16 (the three the same code: const record
-// members and table elements fold as early as a literal); the default arm as an aggregate copy of that record 107
-// (213 B). Diagnostic (reverted at once): a favour-size optimize pragma around the function 135 (184 B: a frame
-// pointer and `or dword ptr [..], -1`), so the function was not built for size and the constant's low weight is the
-// speed model's. Body unchanged.
-// M3 lane 2 r171 (fast screen with 0x114520, 0x20ba00 and 0x1147e0, all matched; control 16). New reading: retail's roles
-// follow from the NONE constant being limited to EBX in a block where the index and the request priority are live, not
-// from NONE being costed as a variable. Diagnostic (reverted at once): one `char` NONE store into an unused request byte
-// ahead of the sound index gives retail's roles and every other instruction of the function (41 at 250 B, first
-// difference +0x20, only the extra 4-byte store): the constant then needs a byte register, EBX is its last register, the
-// index scores EBX +400 against ESI +1 and takes ESI, the request priority scores EBX +400 against EBP +200 (the unit
-// index's last register) and takes EBP, and NONE gets EBX. The same store in the default arm 38 (251 B, roles ours: the
-// index and the priority are dead there); a byte-sized zero store in the request block 50 (251 B: index ESI but priority
-// EBX, a zero's penalty being under EBP's 200); a byte-sized 1 there 54. Forms looking for a byte-sized -1 reference that
-// leaves no instruction: a byte NONE store overwritten by the sound index's dword store 16, the same on the out value 16,
-// a 16-bit one 16 (each removed before allocation); 0x114520 given a trailing unread `char` parameter with both callers
-// passing NONE 16, 0x20ba00 so 16 (a constant for an unread parameter is gone before allocation; the callees and
-// 0x1147e0 stay matched); the sound index as a short and two chars each NONE 47 (255 B, three stores, roles retail's);
-// the sound index filled by a four-byte memset with 0xff 16; a byte-sized NONE compare of the index with identical arms
-// 16 (folded first; a barred form anyway); the entry test as `(byte)index == 0xff && index == NONE` 80 (251 B); the
-// query's result masked `& 0xff` 16, as `(byte)... & (byte)NONE` 16, tested `(char)... != 0` 16, held in a `char` local
-// tested `& (char)NONE` 16; a `bool result = false` at the top returned at both fail exits 16 (the 16s the same code).
-// Lead: a natural `char` or `byte` value equal to NONE that the request path reads before the `if (extra)` test.
-// B537: validating with priority in the request 85, resolving the entry in the request 79, both inputs and
-// the tag output in the live request 76. After fallback: aggregate header with tag output 102, separate
-// tag output 83, entry field and tag output with priority supplied directly 78. Constructing the three-field
-// header after validation 110, complete default payload 86, aggregate header before fallback 116.
-// Separate header and optional payload clears, or an aggregate default payload 120/127. Explicit reserved
-// and permutation fields with a cleared or assigned extension 126/91. Preparing the extension before the
-// common fields 84. Keeping the admitted entry across priority rejection, across fallback as well, or with
-// a separately cleared extension 92/81/102. Carrying the admitted definition handle 88. Separately copying
-// the caller's event record, clearing the absent event, or both 95/118/162. EBX, ESI and EBP still carry
-// the entry, priority and sentinel in a different order from retail.
-// Selecting a writable request from validation 84, publishing the completed request 91, selecting it
-// after entry resolution and validation 22. One fill for adjacent absent sound and marker keys 88,
-// with an object-key fill 88. Clearing unused fixed fields and the absent event separately 120;
-// initializing its contiguous keys and flag/data tail 128. Prefix clear ending at the sound key
-// 120, with the adjacent-key fill 128. The 22 form keeps the frame and the original register roles.
-// M3 lane 5 r270 (H2M_FAST with 0x114520, 0x20ba00 and 0x1147e0, all matched; control 16). Ledger re-read: NONE 14
-// (its stores cost 1 each in blocks of 5, 5 and 2 values, its two compares 0), the index 48, the request priority 33;
-// costed as a variable (2 per reference, compares included) NONE would total 50 and colour first. Forms: the request
-// priority bound as `short const &` to the narrowed parameter 16; the resolved index kept through a `short const &` for
-// the query and the request 16; the request record declared at the top with that priority reference 16; the definition
-// store read through a `long const &` to the out value 16 (the 16s the same code); the delay stored ahead of the
-// definition index 44. Diagnostic (reverted at once): every NONE read from an `extern long const` defined in another
-// source file 16 (folded at link time, the same code). Body unchanged.
-// The priority, entry and sentinel still rotate through ESI, EBX and EBP. Complete empty request
-// template 118, validation into the template 121, fallback and validation in the template 138,
-// aggregate with selected event 93, prepared event and header 126, branch-filled event and header
-// 105, sound and event from one template 101, validation seed and accepted payload from one
-// template 118, unresolved aggregate after lookup 81.
-// M3 lane 15 r172 (fast screen with 0x114520, 0x20ba00 and 0x1147e0, all matched; control 16): a forced-ranking search
-// (72 decisions) again has exactly one byte match, NONE ranked first (14 -> 49). Forms: the extra's two NONE stores as
-// one chained assignment 16; the extra copied by aggregate assignment 16 (both the same code); the request
-// zero-initialised with `= {0}` 65 (248 B); the query's result in a named bool 16; the index resolved by a ternary on
-// the entry index 18. Body unchanged.
-// Comparing the fallback with the unresolved entry scored 16, also with the explicit entry first.
-// Filling and submitting through the destination returned by the clear scored 72, fixed fields
-// only 73, also with the replacement test. Sizing the clear to the supplied event or sound field,
-// from the start or the first reserved word, scored 110 with either fallback test. A four- or
-// six-byte missing-key fill by size or end pointer scored 110/108, also with the replacement test,
-// or 146/150 with a sized prefix clear. Using the clear result for submission alone, payload and
-// submission, header and submission, or payload alone scored 64/59/68/69. The 59 form puts entry
-// in ESI and priority in EBP at retail length, but compares against an immediate missing value.
-// M3 lane 3 r340 (fast screen with 0x114520, 0x20ba00 and 0x1147e0, all matched; control 16; the allocator still ranks the
-// index 48, the request priority 33, entry_index 32 and the NONE constant 14): the index and the request priority both as
-// long locals (narrowed at the query and the stores) 23 (247 B, movsx loads, 32-bit compares); the unit index read once
-// through a `long const *` to it at the top (0x1147e0's form) 16 (same code); a `bool` for `extra != NULL` taken at the
-// top 94 (261 B: the bool takes BL, so the index gets ESI and the priority EBP as in retail, but NONE becomes an
-// immediate), the same bool taken in the request block 16; the delay stored after the extra block 92 (223 B).
-// M3 lane 16 r223 (fast screen with 0x114520, 0x20ba00 and 0x1147e0, all matched; control 16; colouring unchanged: the
-// index 48 takes EBX, the request priority 33 ESI, NONE 14 EBP): one exit through a result flag with the fallback
-// failure as a `goto` 52 (249 B); the lookup un-nested with nested ifs (no `&&`) 16; the index alone as a `long` local
-// narrowed at the query 16 (movsx loads, 32-bit compares, roles unchanged); the request priority alone as a `long`
-// local 16 (same code); the fallback lookup in its own short local copied to the index after its test 17.
-// M3 lane 16 r232 (fast screen with 0x114520, 0x20ba00 and 0x1147e0, all matched; control 16). Register scores re-read
-// from the colouring listing: a register is charged 100 times the cost of each uncoloured neighbour that has no other
-// register left. EBP's 200 is the unit index's (cost 2, EBP its only register); the byte-store diagnostic's 400 on EBX
-// is the constant's (cost 4, then limited to EBX); the single-exit flag form charges EBX 600 (the result byte, cost 6).
-// So retail's roles need EBX charged above EBP's 200 for the request priority by a value that NONE still beats to EBX,
-// or NONE coloured first; the cost sums allow neither with retail's four stores (the default arm would need about
-// twenty values referenced in it). Forms: every NONE read from the member of a one-member local record 16 (folded, same
-// code); the delay's x87 conversion written in the request block instead of through the helper (diagnostic) 16, with
-// its two locals at function scope 16 (same code each: where that block comes from does not move the roles); the unit
-// index read once through its own address with a `bool result = false` returned at the fallback's failure exit 16
-// (same code); the single-exit flag form re-measured 57 (the result byte takes EBX and the zero joins it).
-// Diagnostics (reverted at once): the unit index read through its address plus a byte zero store in the request 50
-// (251 B), plus a byte NONE store 41 (250 B), the same counts as without that read, so it does not lift the unit
-// index's charge on EBP. Body unchanged.
-// Separating supplied and mapped submissions with caller-owned or private definition output scored
-// 330/328. Joining them first scored 16/46. Separate admission exits 105, a joined admission bool
-// 118, an admitted entry or NONE 93, a bool with entry and definition outputs 16, separately
-// prepared requests 222, and joined admitted entries 88. Returning the completed event from one
-// or two attachment paths scored 16/16. Event byte lengths taken at entry, after lookup, on
-// admission, or after the header scored 110/122/91/73. Word counts at entry or on admission
-// scored 93/77, a byte-span attachment 73. With a common success result, one attachment, two
-// selected attachments, and separately submitted attachments scored 52 each. Exiting after
-// the supplied event scored 28 with the retail prologue but one unit reload before the branch.
-// Attaching and delivering within each event arm scored 52 with a common result or 48 with
-// constant exits. The response and queue tick conversions each scored 16.
-// Returning the submitted entry from the selected index or request member scored 91/91,
-// the submitted definition from the lookup or request member 82/82. Recording the entry
-// or definition at both event deliveries scored 88/83.
-// With one/two event submissions, clearing success on rejection scored 85/73, invalidating
-// the entry 101/101, carrying admission 93/75 and carrying rejection 76/74. Addressing the whole
-// request before validation scored 84/79/87 for one call, two calls or two with one result,
-// or 84/79/81 after validation. Resolving in a two-short key or returning the key scored
-// 101/102 for field stores/a prefix copy in both cases, 84/95 for binding after fallback,
-// 89/89 for in-place/returned keys with a separate definition output. Returning the unit
-// and request pointer from attachment scored 55/77/77/81 (one then two calls, constant then
-// shared results), passing the pair through attachment 73/73/70/81. A signed-byte source
-// choosing the event scored 82/84, set in each event arm 80/53, or tracking explicit/mapped
-// entry 130/71. The 53 form matches the first six instructions and reloads the unit in each
-// arm, but initializes BL and compares SI with an immediate. A word/enum event source scored
-// 84/82, a nonnegative byte/enum test 31/76, returning the event source from both fills
-// 96/90 with one/two calls. The nonnegative byte test recovers the full prologue but
-// hoists the unit load and emits a sign test at both success returns.
+/* The request's definition is a local of its own; the priority argument is kept in a register from entry, so the
+   local takes the argument's stack home. */
 // @retail 0x114b60
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra)
 {
-	short index = entry_index;
-	short request_priority = (short)priority;
-	if (index == NONE)
+	bool result = false;
+	if (entry_index == NONE)
+		entry_index = function_20ba00(fallback_index);
+	if (entry_index != NONE)
 	{
-		index = function_20ba00(fallback_index);
-		if (index == NONE)
-			return false;
-	}
-	priority = NONE;
-	if (function_114520(unit_index, index, request_priority, NULL, &priority))
-	{
-		s_request_114b60 request;
-		memset(&request, 0, sizeof(request));
-		request.priority = request_priority;
-		request.entry_index = index;
-		request.definition_index = priority;
-		request.delay = duration_ticks_1145f0(0.25f);
-		request.sound_index = NONE;
-		if (extra)
+		long definition_index = NONE;
+		if (function_114520(unit_index, entry_index, (short)priority, NULL, &definition_index))
 		{
-			memcpy(&request.extra, extra, sizeof(request.extra));
+			s_request_114b60 request;
+			memset(&request, 0, sizeof(request));
+			request.priority = (short)priority;
+			request.entry_index = entry_index;
+			request.definition_index = definition_index;
+			request.delay = duration_ticks_1145f0(0.25f);
+			request.sound_index = NONE;
+			if (extra)
+			{
+				memcpy(&request.extra, extra, sizeof(request.extra));
+			}
+			else
+			{
+				request.extra.marker = NONE;
+				request.extra.object_index = NONE;
+				request.extra.flags = 0;
+			}
+			function_114680(unit_index, &request);
+			result = true;
 		}
-		else
-		{
-			request.extra.marker = NONE;
-			request.extra.object_index = NONE;
-			request.extra.flags = 0;
-		}
-		function_114680(unit_index, &request);
-		return true;
 	}
-	return false;
+	return result;
 }
 
 /* the same request with the entry first, for callers written in that order */

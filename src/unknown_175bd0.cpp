@@ -2707,6 +2707,28 @@ static inline bool effect_location_in_zone_178c80(s_location const *location, po
 // declared after or between the colours, 43/43 (it folds back, colour A still EBX). Lead (match-only, one-use locals):
 // the 54 form needs colour A read early into a cell of its own, which a register candidate gets only when it ranks
 // below the effect. Body unchanged.
+// M3 lane 6 r286 (h2m fast with 0x178eb0, 0x179020 and 0x177040, MATCH each run unless given; control 128; body
+// unchanged). Lane 3 r345's 42 and 41 forms rebuilt (42 / 41 at 552 B). On the 42 form: colour A held in a one-member
+// record local and read at the call 42 (same code, the record takes EBX). On the 41 form: the definition's location
+// index named ahead of the location-index read (`long definition_location_index = definition->location_index;`) 42,
+// with retail's entry scratch registers (`mov eax, [eax + 8]`, `mov ecx, [ebp + eax*4 + 0x7c]`; the first difference
+// moves from +0x8 to +0x22): the named value is a register candidate that takes EAX, so the definition load reuses
+// it. Direct family (no location local; the zone tests, the cluster test and set_location through `&effect->location`,
+// both queries as the colour call's arguments, colours named after set_location) 190 at 568 B; with the index named
+// 184 (568 B, entry retail's); that with both colours typed `long` 184; with the named colours passed into an inline
+// helper doing both lookups and the colour call 184; with the fields passed straight into that helper 179 (568 B:
+// frame 0x44, colour A in retail's cell, colour B in the `unknown` parameter's home, the system still EDI).
+// Allocator reading on the direct form with the index named: the colours rank 40 each (a def and a use in the
+// ten-candidate join block), the effect 63, and the system's entry piece 58 (cut once the effect has taken EBP: one
+// use in the set_location block, three in the join block), so the piece takes EDI through the colour call and both
+// colours go to the frame; the tint there is a call-crossing temporary given EBX outside the ranking, which is why
+// colour A cannot take EBX in this family. A forced-ranking diagnostic (not source) with colour B placed ahead of the
+// effect gives 6 at 552 B on that form (left: the place of the system's reload ahead of the colour call and the
+// operand order of the two zone products), 29 without the named index; colour A ranked last on the 41 form gives 8.
+// Diagnostic only, reverted at once: the colour call's parameters reordered everywhere with the colours last and
+// passed as direct arguments 53 at 552 B, with 0x177040 71 and 0x174a30 105 (the colours are still read at the call).
+// Lead (match-only, one-use local): the direct form with the index named, which needs colour B ranked at 58 or above
+// (a third counted reference) or the system's colour-call use outside its entry piece.
 // @retail 0x178c80
 void function_178c80(real scale, s_effect_datum *effect, s_particle_system_datum *particle_system, s_effect_particle_system_definition *definition, real unknown, bool field_b4)
 {

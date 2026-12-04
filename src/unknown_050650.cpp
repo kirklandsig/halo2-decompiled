@@ -1382,6 +1382,30 @@ struct s_collision_result_buffer_1697c0
 // Normalizing the setter's return directly or carrying it through the pitch turn scored 24/265, with the early
 // stores 16/265, and with the j-leading pitch and both draw sites 64/255. NOT kept: order. At 16 the yaw
 // projection and clear-path magnitude still exchange j and k.
+// M3 lane 4 r306 (fast screen with 0x146320, 0x297660, 0x24590, 0x2980d0 and 0x297a50 MATCH, 0x297d30 13 in this
+// screen; control 24, the 16 lead rebuilt 16). Base for the round: the 16 lead with the shared helper's dot in its
+// plain i, j, k spelling (0x146320 still MATCH) and the file and line passed to both draws, 248; r205's pair on the
+// head's negation then gives 5 as it does on the j, k, i spelling, the pair on the yaw cosine 8. What the pair does:
+// the frame and colouring views of the 248 and 8 forms agree except that the 8 form has one more compiler temporary
+// (every later temporary's number is one higher), so a pair gives the parenthesised float value a temporary of its
+// own. That one temporary puts the pitch rotation's registers and transfer slots right, and its own store is then
+// scheduled late (the 5 and 8 residues). Other sources of that temporary, each on the 248 base: 1, 2 or 3 dead
+// initialised locals at the function's top, ahead of the loop, at the loop's top, ahead of the candidate copy, after
+// it, between the rotations or after them 248 each (21 builds); a dead float local holding a negation with 0, 1, 2
+// or 3 pairs at the top 248 each, with one pair ahead of the loop or inside it 248; a dead uninitialised local 248;
+// the yaw cosine named between the rotations 252, named ahead of the candidate copy 290; the pitch cosine named
+// 250; both cosines named 253; the head's negated j named 247; the yaw sine named 248; the pitch sine named 136;
+// the yaw or the pitch cosine taken of a `(double)` cast 265 each, all four trig arguments so 146; the yaw cosine
+// without its `(real)` cast, or all four without, 248 (same code); the float-typed cosine call for the yaw 266;
+// inline sine and cosine wrappers at the yaw cosine, the pitch cosine, both cosines, both sines or all four 248
+// each (same code); an inline negation wrapper at the head 248 (same code); an inline angle-taking turn around the
+// shared helper for the yaw 252, for the pitch or for both 136; all four trig arguments with an outer pair or with
+// an inner pair 269 each, with the head's pair as well 274; inside the helpers, a pair on the shared rotation's
+// versine, on its projection, on its dot or on its three rows' first sums, or on the normaliser's reciprocal, 265
+// each (0x146320 MATCH); a pair on the collision fraction's read 248; the shared rotation's projection written
+// `dot * (1.f - cosine)` 248 (0x146320 6), 251 without the two order changes, 24 on this body. So only a pair on a
+// live float value makes the temporary: dead code, named locals, inline returns and helper-body pairs do not. Body
+// unchanged.
 // @retail 0x296e60
 PRIVATE bool function_296e60(point3f const *origin, vector3f const *forward, bool test_collision,
 	real yaw_lower, real yaw_upper, real pitch_lower, real pitch_upper, vector3f *direction)
@@ -2840,6 +2864,34 @@ struct s_actor_looking_structure_view
 // 25; on 13, the dot's products axis first, the score's products forward first, the j row's product as `axis->j *
 // projection`, the j row's projection term written first, and the two pairs spelled the other way round (`(i + j) +
 // k`, `(k + i) + j`) 13 each (the pairs' operand order does not follow the spelling).
+// M3 lane 2 r191 (fast screen with 0x296e60 at 24 and 0x2980d0, 0x297660, 0x24590, 0x2967b0, 0x297a50, 0x146320 matched
+// each run; control 13). Reading of the last operand sort on this body (one level = 0x2000 of weight, eight levels,
+// wrapping; a product ranks first + 2 x second + 0x30 on 16 bits): the candidate's i, j, k sit on levels 4, 2, 6 and the
+// axis's on 1, 4, 0. The candidate's three come from three reduced address temporaries numbered j, i, k, two apart, in
+// the order the dot first reads them; the axis's j and k from two loop-invariant address temporaries; the axis's i from
+// the up-axis global's own number, which no local moves (one unused initialised long leaves all six where they are; a
+// second global tested ahead of the loop moves the axis's i to 2, one tested after the loop does not). All nine
+// products are retail's on these levels. The three pair swaps left are the sums: the dot's axis-j product (4 + 2 x 2
+// levels) wraps to the bottom, so the pair adds the i product first; the j row's axis product carries the projection's
+// large weight (a local of the nested helper) over its cosine product; the score's k product outranks its i product
+// because the candidate's k is two levels above its i. One redundant pair lifts the five temporaries two levels and
+// leaves the axis's i: the dot's and the score's first adds become retail's, but the candidate's k wraps to level 0 and
+// loses its five products (16). Solving retail's nine products and three sums on these weights leaves one assignment,
+// candidate 7, 4, 7 and axis 4, 7, 0 (the candidate's i and k level with the axis's j, its j with the axis's i); the
+// merged helper's weights (projection below cosine) leave none, so retail's projection is a nested helper's local as
+// here. Forms: one, two, three redundant pairs on the clamp product 16/170/144 (927 B at three), on the angle 145
+// (927 B)/169/63 (diagnostics); lane 3 r277's merged helper rebuilt 6 (sine, dot, cosine the same code), with this
+// body's grouped score 53, with the dot written out grouped `(j + i) + k` ahead of the trig 144 (926 B), that with the
+// grouped score 172 (911 B); no angle wrapper, the caller naming the angle and passing `(real)sin(angle)` and
+// `(real)cos(angle)` to the in-place helper 134 (927 B), naming sine and cosine as locals 13 (same code), cosine
+// first 33; the three rows grouped `(v * cosine + projection * axis) - cross * sine` 144 (927 B); the versine or the dot
+// named in the helper 13 each (same code); the actor fetched by the getter's expression written at this function's
+// level 13 (same code; the actor pool stays numbered after the up axis), with one to three clamp pairs 16/170/169.
+// The axis j load is already before the copy, in XMM2 against retail's XMM0. Two-coordinate
+// row dots on input/axis, input/cross or axis/cross score 148/161/167. A signed planar
+// determinant for the axis/cross pair gives 160. Three-weight row dots score 168, the input,
+// axis and cross as transform columns 467, successive scaled columns 464, and a row-matrix
+// multiply 464. The input/axis pair keeps the 0xb8 frame at 928 bytes.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
@@ -3275,6 +3327,13 @@ struct s_actor_looking_turn_request
 // 358); `looking_valid` declared with `valid` 442 (same code); `idle` and `allow_turn` declared in the aiming block 560 (2056
 // B); with `forced` as well 566 (2060 B). Retail calls 0x1fdd90 ahead of the +0x48a test, as this body does. Body
 // unchanged; BLOCKED-BY 0x1fdd90 stands.
+// The combat predicate still expands in the caller. Movement validity from the
+// forced result gives 553, movement or idle at the case join 445, accumulated validity
+// 536, and idle from the admitted sample 548. Direct override and movement results give
+// 546. Resolving validity before a turn request gives 442, the turn permission as the
+// rejection result 466, and a failed idle sample falling back on forced movement 554.
+// A signed side threshold gives 545, the current side after the absolute test 499,
+// all three sources joined before validation 445, and direct forced acceptance 575.
 // @retail 0x298370
 void function_298370(long actor_index)
 {

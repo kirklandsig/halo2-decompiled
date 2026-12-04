@@ -556,6 +556,19 @@ void function_22fba9(c_class_1473c9 *screen)
 // A live suffix length scored 37/72/195. A checked traversal yielding the model ordinal or
 // both final ordinals scored 152/51. Normalizing model count gives the MOV and direct ESI push
 // at 414 bytes, but moves the clear before the count test and adds a branch to the back edge.
+// M3 lane 15 r190 (fast screen with 0x22facd/0x22fa5b/0x22f9bf/0x230427/0x22f6ca, all MATCH; control 23). Allocator
+// reading: the function-wide zero is kept to the byte registers by its byte-wide uses (the five flag tests and the
+// inner loop's count guard; with both made dword-wide, a diagnostic, it may take ESI or EDI). Its range is cut where
+// a walk over the blocks runs out of registers. Ours reaches the text and the model guards holding only EBX, so the
+// model counter's EBX takes the zero's last register there: the cut falls after the counter's `xor`, the model
+// preheader's piece keeps two references (the compare and the reset) and is not coloured (`and`), while the text
+// counter's ESI costs the zero nothing (three references, coloured with the counter: `mov`). Retail is the mirror
+// image, as if the zero reached the text guard holding only ESI. Diagnostics (not keepable): the flag as a dword
+// with the inner count read as a dword 139 (418 B: the model reset becomes retail's `mov`, the text preheader gets
+// a second `xor`, the EAX copy stays); the dword inner count alone 35 (413 B). Forms: no `__stdcall` on the
+// definition and its declaration 23 (the link passes the screen on the stack by itself, same code); the inner guard
+// as `j < (long)block->count` 23 (same code), as `block->count > j` 25; no `__stdcall` with `long i = 0;` above the
+// pane lookup 25; no `__stdcall` with the pane test as an early return 23 (same code). Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

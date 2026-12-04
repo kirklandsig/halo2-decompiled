@@ -2,6 +2,76 @@
 
 The newest entry comes first.
 
+## 2026-12-04: 11103 functions match
+
+```
+matched 11103 of 11326 game functions (2417030 of 2786206 bytes, 86.75%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @Roasted-Codes's #1794: closer scores and notes, no new match.
+
+## 2026-12-04: 11103 functions match
+
+```
+matched 11103 of 11326 game functions (2417030 of 2786206 bytes, 86.75%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 473 (#1793): `0x114b60` match.
+
+## 2026-12-04: 11102 functions match
+
+```
+matched 11102 of 11326 game functions (2416784 of 2786206 bytes, 86.74%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @Roasted-Codes's #1792: closer scores and notes, no new match.
+
+## 2026-12-04: 11102 functions match
+
+```
+matched 11102 of 11326 game functions (2416784 of 2786206 bytes, 86.74%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @Roasted-Codes's #1790: closer scores and notes, no new match.
+
+## 2026-12-03: 11102 functions match
+
+```
+matched 11102 of 11326 game functions (2416784 of 2786206 bytes, 86.74%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- Machine 3's batch 472 (#1789): `0x10d710` and `0x24cf66` match.
+
+## 2026-12-03: 11101 functions match
+
+```
+matched 11101 of 11326 game functions (2414873 of 2786206 bytes, 86.67%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, 0x24cf66 lost (a layout-sensitive function whose loss the maintainer accepted on 12-03):
+- @Roasted-Codes's #1787: closer scores and notes, no new match.
+
+## 2026-12-03: 11102 functions match
+
+```
+matched 11102 of 11326 game functions (2416762 of 2786206 bytes, 86.74%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @andrewnakas's #1786: closer scores and notes, no new match.
+
 ## 2026-12-03: 11102 functions match
 
 ```

@@ -1182,6 +1182,11 @@ struct s_item_collision_bsp
 // copies declared in the other five orders 23, 22, 20, 21, 23; with the
 // declaration left where main has it: no distance local 236, no offset local 239, the offset as `-(distance - 0.05f)`
 // 237, no distance local on main's spin form 233 (1369 B).
+// The instanced transform still loads k before j. The point-offset helper 190, selecting the
+// returned or transformed world plane 281, direct BSP output to the world plane 199,
+// offsetting the marker in place 200, summing three scaled basis vectors 253. Separate
+// transverse axis 259, separate fallback 251, both separate from the spin 238, copying the
+// normalized direction only on success 229.
 // @retail 0x10cf80
 void function_10cf80(vector3f const *impulse, long item_index, bool trigger_effect)
 {
@@ -1477,291 +1482,8 @@ void function_10ca80(long object_index, long owner_index)
 #include <math.h>
 void function_1420f0(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up);
 void function_b92d0(long index, s_object_marker const *old_parent, transform4x3f const *new_parent);
+void quaternion_rotate_point(quaternionf const *q, point3f const *v, point3f *out);
 
-// score 129 (was 130): frame 0xc0 versus 0xb4 and initial product ranks differ. Shared scale 130; inline
-// depth one 130; size preference 277; complete rotated vector 207; fallback vector initializer 130.
-// MiniMax E (11-20): no new form, no lower score (130): our frame is 0xc0 against retail's 0xb4, the dot product associates as i, k, j where retail has j, i, k, and retail keeps the cross product in a register where ours has a stack home; the alignment dot as its own statement gives retail's j, i, k order (175) and writing the cross out in place also gives retail's frame and 848 bytes but scores 173.
-// MiniMax E (11-20): no new form, no lower score: our frame is 0xc0 against retail's 0xb4, the dot product associates as i, k, j where retail has j, i, k, and retail keeps the cross product in a register where ours has a stack home; the inverted threshold test with a split dot scores 199.
-// MiniMax B (11-20): no new form, no lower score (130): the cross result keeps a 12-byte stack home because its address is passed to the scale helper, which makes our frame 0xc0 against retail's 0xb4 and our locals sit 12 bytes higher; retail multiplies the dot as j, i, k and keeps the cross in registers, and a dot written as a separate statement reaches that product order but moves the old vector's components into other registers. Writing the cross out in place gives retail's frame and 848 bytes but scores 159.
-// The axis as three real locals (no cross3f address) gives retail's frame 0xb4 and 848 bytes but 159.
-// The square's products come out i, k, j whatever their source order; retail's j, i, k come only
-// from a separate statement for the dot product, which then folds facing loads into mulss: 173-175.
-// Square-to-root, root through half-root and doubled magnitude, and all four stages each score 130.
-// Named reciprocal with half-root update 204. Separate axial contribution with and without the
-// magnitude update 267/268. Final shared vector sum with and without it 194/194.
-// NOT kept: frame remains 0xc0 and the scaled axis i still spills in the tied forms.
-// Staged fallback side/up/both 130/130/130; fallback first with both staged 163.
-// Named rotation cross numerators 130; named two-term rotation sums 130; named
-// forward-projection products 130; sqrtf 130. The extra vector-sized frame region
-// and the first alignment-product order remain.
-// Staged cross / returned cross / output axis with aggregate / in-place fallback / common branch cross
-// workspace / item dot / native rotation / output axis with setter / returned fallback / separate axis
-// with setter / staged output axis with setter: 130/248/207/160/130/130/133/117/281/130/117.
-// NOT kept: the two 117 forms recover the 0xb4 frame but spill the intermediate axis k to the
-// result k home before its final store. Retail keeps that intermediate in a register.
-// Scaled-axis scalars 130; forward scalars 130; separate shared-scale output 204; cross numerators
-// staged together 130; reciprocal before cross 205; doubled half-root before projection 184;
-// conditional point selections 130; normalized vector value 246.
-// NOT kept: the scalar forms that tie retain frame 0xc0. The separate scaled vector, reciprocal and
-// vector value grow the body, and the earlier doubled half-root regresses.
-// Scalar scale after doubled or undoubled projection 133/130; later forward binding 130;
-// named alignment products with one sum or staged accumulation 148/148; weighted cross
-// contribution, with shared operations, or via the output workspace 224/277/277.
-// NOT kept: the 0xc0 frame remains throughout and weighted cross forms grow the body.
-// Item cross 130, mixed-product scale 130, shared rotation with axial or forward
-// contribution first 273/278, shared i-k-j projection 154, value-returning cross
-// with shared scale 248, and staged cross in place on the marker or facing operand
-// 241/271. NOT kept: the shared projection recovers frame 0xb4 and 848 bytes but
-// raises the score and changes its sum grouping.
-// quaternion vector output 133, quaternion with direct components 133, quaternion scalar before scaling
-// 187, quaternion scalar before cross 144, quaternion cross before root 133, quaternion with staged
-// cross 133, staged quaternion with direct components and early scalar 187, quaternion with shared scale
-// 133.
-// NOT kept: The quaternion forms grow the frame to 0xc4 and raise the score.
-// The 0xc0 frame exceeds 0xb4. The cross product has a separate stack home and the alignment products are scheduled differently.
-// Scoped normalized scalars 206, initialized scaled vector 206, shared setter for scaling 204.
-// Indexed scale 191, descending projection loop 195, first-component projection seed 130.
-// Origin default at transform 174, output workspace with scaled scalars 206.
-// NOT kept: the 0xc0 frame and rotation-axis spill remain. The projection seed ties.
-// Rotation-axis, adjusted-forward and perpendicular names 130 each; transform-forward workspace 153.
-// Projection in three additions, staged diagonal scale, grouped cross rows and interleaved rows 130 each.
-// NOT kept: the transform workspace grows the function. The other forms retain frame 0xc0 and the axis spill.
-// Raw shared or staged cross with scaled scalar, const-vector, setter or component-loop
-// results: 206/206/204/191 for either cross. NOT kept: all retain frame 0xc0 and
-// grow the body. The loop reaches 877 bytes with the axis home still present.
-// Returned unscaled cross with scaled scalar coefficients 245, scaled j/i/k 244, separate alignment dot 237,
-// same-tree projection 245, cross before root 245, early half-root 249, half-root after projection 245,
-// named doubled scalar 245. NOT kept: removing the scaled-axis address this way retains the frame
-// excess and grows the body to 909–919 bytes.
-// Scale and accumulate projection 200 / Native projection-product loop 168 / In-place scale and
-// projection with setter 188 / In-place last-use components 205 / In-place deferred rows 174 / Split
-// alignment with in-place setter 166 / In-place workspace in both branches 161 / Shared cross and
-// uniform rotation loop 220.
-// NOT kept: The both-branch workspace recovers frame 0xb4 and 848 bytes at 161 differences. The
-// alignment and projection-product forms also recover the frame and raise the score. Retail still
-// retains the scaled axis in different registers.
-// The 0xc0 frame and scaled-axis spill remain. Output cross/scale with scalar or vector capture 200/234.
-// Separate cross scaled into output, with a final setter or scalar capture 183/202.
-// Separate alignment via the item/shared dot with output cross 167/167, with separate cross 168/168.
-// NOT kept: the best output-plus-dot forms recover 0xb4 but raise the score and remain seven bytes long.
-// The scaled axis spill and initial product order remain. scale projection in place 151, name lateral subtotal
-// 130, scale final expression from lateral subtotal 130, shared marker transform pointer 165, ordinary dot for
-// alignment 130, shared fallback side cross 130, shared fallback result cross 130, staged axis cross and in-
-// place projection scale 151.
-// Shared double-factor scale with direct or staged cross, in-place or independent output,
-// and rounded or double reciprocal: 197 each at 869 bytes.
-// NOT kept: the 0xc0 frame remains and the scale expands as x87.
-// The scaled axis i still spills and the frame stays at 0xc0. Marker-up-first alignment, axis-first projection,
-// axis-first and forward-first rotation cross products, scalar-first diagonal, reversed axial and weighted cross
-// products, and axis-first rows through the shared setter all score 130.
-// Transform-left axis workspace 212. Common projection home with half-root update, final setter or
-// forward scalars 151 each; separate weighted cross 267, staged cross with common weight 267,
-// scaled-axis initializer 206 and scaled coefficients 206. NOT kept: the 151 forms recover 0xb4
-// and 848 bytes but raise the score. The initial alignment and scaled-axis register order still differ.
-// The 0xc0 frame and scaled-axis spill remain. Cross contribution before projection, with direct,
-// staged, returned or staged-and-scaled cross into a separate vector 206/206/228/231; into the
-// result workspace 190/190/228/228. NOT kept: both workspace families grow the rotation, and
-// neither recovers the 0xb4 frame or the initial alignment-product order.
-// Consume the existing scale helper's returned axis with direct or staged cross, an in-place or
-// separate scale output, and a separate or in-place doubled projection: 205 in all eight forms.
-// NOT kept: the 0xc0 frame and axis spill persist and the body grows to 878 bytes.
-// The 0xc0 frame and scaled axis i spill persist. Parallel weighted cross, second products,
-// final products, weighted cross with second/final products, and per-row scalar accumulation
-// all score 130. Output accumulation in three passes or with the first pair combined scores
-// 239/235. NOT kept: both output accumulations grow the body and retain the spill.
-// Address-free normalized coefficients or scaled scalar numerators with member stores,
-// the shared setter, or named rows and a setter score 159 each. Complete aggregate
-// publication scores 204 with either producer. Shared or paired alignment on the
-// address-free axis scores 159/172.
-// NOT kept: the 159 forms recover frame 0xb4 and 848 bytes but score higher. The
-// initial alignment-product order and the scaled-axis registers still differ.
-// The 0xc0 frame and scaled axis i spill persist. Parallel weighted cross, second products,
-// final products, weighted cross with second/final products, and per-row scalar accumulation
-// all score 130. Output accumulation in three passes or with the first pair combined scores
-// 239/235. NOT kept: both output accumulations grow the body and retain the spill.
-// Address-free axis with marker up, facing or marker forward snapshots 159/213/159. Up/facing,
-// up/forward, facing/forward and all three 213/159/213/213. Up snapshot and in-place projection 159.
-// NOT kept: 159 reaches frame 0xb4 and 848 bytes, with different alignment products and greater score.
-// Standard element-wise scale with direct or staged cross: separate axis and
-// member stores 293, separate axis and setter 293, output axis and setter 298,
-// output axis and complete result 323 for either cross. NOT kept: scale adds calls
-// and grows the frame. The scaled axis still lacks retail's register allocation.
-// Output axis with direct or staged cross and shared fallback side, up, both, or final
-// setter: 117 in all eight forms, 857 bytes with frame 0xb4.
-// NOT kept: each writes the intermediate axis k to the final output slot. Retail keeps
-// that component in a register and writes the slot only after the rotation.
-// Transform up as scaled-axis storage 212 for either cross. As fallback-cross storage 195
-// for either cross. Both lifetimes in transform up 232 for either rotation cross. Transform
-// left or forward for fallback 195/195. NOT kept: the 0xb4 forms expand the body and score
-// higher. Fallback-only forms retain 0xc0.
-// The normalized axis still requires a separate home in the opening body.
-// Scaled axis scalars from planar cross products 215, planar cross products produced before the root
-// 215, scaled vector initializer from planar cross products 218, shared scale on a planar cross
-// initializer 208, planar cross products through the axis setter and shared scale 208, scaled planar
-// cross products through the output workspace 184, scaled axis scalars from planar products with a
-// separate alignment dot 210, shared scale on a planar cross initializer with a separate alignment dot
-// 203.
-// NOT kept: The planar cross producers lengthen the body and increase the score. The output workspace
-// recovers the 0xb4 frame with a higher score.
-// Root as all three cross weights with ordinary/staged axis 170/170, or with the output
-// workspace and setter 170/170. Separate ordinary/staged rotation cross scaled first or at
-// use 257/218 for each helper. NOT kept: both output workspace forms attain 0xb4 and 848
-// bytes but increase the score. The scaled-axis registers and alignment order still differ.
-// M3 lane GB round 5 (32 trials, fast with 0x10c850/0x10cec0/0x10d4e0/0x10d5f0 all MATCH; control 130, fr=0xc0, 859 B, al=94, mask=37):
-// single-write address-free axis (or address-free quaternionf, dot3f, separate raw->scaled scalars, 2.0f*left, cross-last, scale-last, or inline 1/root)
-// recovers exact fr=0xb4, 848/848 B, +0x2b and 0 diffs on all 32 prologue/default and 65 else/epilogue insns, but scores 159 raw (80 vs 82 if-branch insns
-// shifts else/epilogue by 2 lines); naming `real align = ...` before `square = (align + 1.0f) * 2.0f` recovers retail's exact j*j+i*i+k*k dot order at
-// fr=0xb4 (831 B, 173; with j,i,k scaled scalars 848 B, 170); in-place facing-first cross + j,i,k scale 129 (fr=0xc0, -1 below bar); in-place raw->scale /
-// cross-before-sqrt / two-struct raw+axis 130 (fr=0xc0); sequential `align +=` 168-172 (fr=0xb8/0xc0); cross into up 200 (fr=0xbc). Body unchanged.
-// Address-free axis with a seeded projection, named projection products, scalar row
-// results or grouped weighted cross terms, 159 each. With a named alignment dot,
-// 173 each. NOT kept: both groups recover 0xb4 but raise the score. The named
-// alignment also shortens the function to 831 bytes. Rotation scheduling still differs.
-// Cross in output with normalized scalars 206; reciprocal before cross 207; scaled
-// j/i/k order 206; staged cross 206; depth-seeded projection 206; complete alignment
-// local 193; shared doubled scalar after projection 206; independent cross with
-// normalized scalars 206. NOT kept: all retain frame 0xc0 and grow the rotation.
-// The 0xc0 frame and the scaled axis spill still differ.
-// Scalar SSE alignment/projection/both, rotation weights alone or with
-// alignment/projection/both, and all with SSE reciprocal: 249/250/290/234/275/278/314/302.
-// NOT kept: the intrinsic forms align the frame to sixteen bytes,
-// lengthen the body and change matched calls in the reduced image.
-// The scaled axis still spills on the 0xc0 frame.
-// Component-array reads for scaled axis, facing, marker up, marker forward,
-// paired alignment, paired projection or all rotation operands 130 each.
-// All component arrays with a separate alignment sum 178.
-// The scaled axis still spills and the frame remains 0xc0. Half-angle square
-// or full diagonal before the cross 141/189, or between cross and scale 184/190.
-// With a shared cross weight 182/188/128, early diagonal and reciprocal 218.
-// NOT kept: the 128 form gains two and leaves the extra axis frame space.
-// AO r6 (fast with 0x10b850; control 130): the address-free axis (cross written out, scaled by a named reciprocal)
-// re-measured 159 at 848 B; with the reciprocal first in each row 159; with the alignment dot's operands swapped 159;
-// on this body the alignment dot's operands swapped 130, through dot3f 130 (same code: the products stay i, k, j); the
-// marker vectors read through the marker at each use (no up/forward pointer locals) 180 (856 B); the transform declared
-// ahead of up 130; the marker declared at the top of the function 130.
-// M3 lane GA r33 (46 fast trials + 3 phase probes, 0x10c850/0x10cec0/0x10d4e0/0x10d5f0 MATCH; control 130 at 859/848 B,
-// fr=0xc0, body unchanged): address-free quaternion/axis with w = root*0.5f before j,i,k scaling (and quaternion_transform_vector
-// shape) reaches exact fr=0xb4, 848/848 B, 194/194 insns, first diff +0x7a (all 32 prologue/default insns, all jump offsets, and
-// all 63 else/epilogue insns byte-exact; 155 raw, al=108-112, mk=34 with direct marker.matrix or old-only pointer; 80 vs retail 82
-// if-branch insns shift the 63 matching tail rows by 2). Root cause: retail's j,i,k alignment dot with facing->k loaded (not
-// folded) places old.{j,i,k} in xmm3/4/2 so cross lands in xmm0/1/2 and automatically forces retail's 3 movaps (+2 insns).
-// Tested on fr=0xb4: af_base / inline qtv ptr / 1.0f-first / dot3f / item_dot direct / fwd-before-old / direct marker / rot ptr /
-// old-only / m ptr / inline align_up helper 159 (848 B); qtv by-value 270 (930 B, fr=0xc8); parenthesised (j+i)+k 171-172
-// (on main 177); separate align local (direct / item_dot / refs / const one & two / outer side+transform / old-only / 1-3 phase
-// probes) 173 (831 B, j,i,k dot folds facing->k into mulss; + j,i,k scale 170 at 848 B); rot ptr + align 176 (831 B, k,i,j);
-// non-const transform4x3f *m + align 171/175 (fr=0xb8).
-// M3 lane 1 r181 (fast screen, 0x10c850/0x10cec0/0x10d4e0/0x10d5f0 MATCH; body unchanged). Operand ranks of the alignment
-// dot: facing->i ranks by its pointer's symbol, facing->j and facing->k by their numbering (levels 2 and 4, always two
-// apart), so the products sort i, k, j whatever the source order (six term orders, operands swapped and dot3f give the
-// same ranks). Only the marker call's result test and the two default tests ahead of the dot move the levels (one node
-// each); the item tests do not. Retail's j, i, k with facing->k loaded needs j at level 6 and k at 2 or 4, which no
-// shift gives. Tried: both default tests after the dot 184 (862 B; j, i, k but facing->k folded), the position
-// default after it 166 (851 B), an early return on the marker call 130, ternary defaults 130, the flag test through the
-// bit-0 field 130 (same code).
-// M3 lane 1 r183 (fast screens with 0x10c850, 0x10cec0, 0x10d4e0 and 0x10d5f0 MATCH; body unchanged): the origin
-// default moved after the alignment dot (the position default stays ahead) 167 (851 B); the dot as `1.0f + (j + i + k)`
-// 130 (same code); a paren pair around the i and k products 165 (851 B, still i, k, j); the old and forward pointers
-// declared ahead of the default tests 130 (same code); the two default tests in the other order 132.
-// M3 lane 4 r277 (fast screen with 0x10b4d0, 0x10b850 and the four matched file peers; body unchanged). Lead: the
-// parameters as (object index, facing, origin, position), the order of the same item routine in the Halo CE source
-// (definition and both calls changed together; the callers stay at 140 / 813): 129, the dot then
-// k, i, j. Rank reading (pass 2): the dot's facing loads go through pointer temporaries; the facing+4 and facing+8 ones
-// sit at levels 2 and 4 in every form tried and the parameter itself at 4 (this order) or 3 (the lead's), so i moves
-// but j never ranks above k, and retail's j, i, k needs those temporaries renumbered. On the lead: both default tests
-// after the dot 184 (862 B), the position default after it 166 (851 B), the dot through `dot3f(old, facing)` or
-// `dot3f(&marker.matrix.up, facing)` 129. The axis in three scalars (no address; reciprocal, w, then j, i, k scaling)
-// 155 at 848 B and frame 0xb4, with the lead 155; on that: 0-7 dead initialised longs at the top with 0-3 redundant
-// parens on the dot's j product 155/154/154/170 at every count; `TEST_FIELD_BIT(item->flag0)`, the forward pointer first,
-// both pointers ahead of the default tests, ternary defaults, `up` declared at the dot 155 each.
-// M3 lane 6 r263 (h2m fast with 0x10c850, 0x10cec0, 0x10d4e0, 0x10d5f0, 0x10b850 and 0x10b4d0; control 130). Rank reading:
-// each alignment product ranks by its base pointer plus the field offset, so facing+8 always outranks facing+4 and the
-// plain facing (i) ranks lowest, whatever the spelling. Forms: the marker call's result named in a bool ahead of its
-// test 130; one named marker-position pointer for both defaults 130; the facing vector copied into a local for the
-// dot 219 (886 B, the copy goes through memory); the old vector copied into a local 214 (883 B); the forward pointer
-// declared ahead of the old pointer 130 (same code).
-// M3 lane 16 r209 (screens of this address alone agree with those with the peers; body unchanged). Parameters (object index,
-// facing, origin, position) with every call: a separate alignment dot 175, that with the scalar axis scaled j, i, k 170,
-// i, j, k 173, the dot in two steps with the scalar axis 170, `1 + dot` with the scalar axis 155, the dot k, i, j with it
-// 155, a named frame pointer with it 173. 0..31 unused locals (diagnostic; earlier scans stopped at 7): main 130 but 172
-// at 15, 137 at 16 and 17, 141 at 18 and 19, 144 at 20 and 143 at 21 and 22; the scalar axis 159 but 160 at 18..20, 162 at
-// 21 and 22, 164 at 23 and 168 at 24 and 25; the same on that parameter order 155, 157, 159, 164, 168; the separate dot
-// with it 170 up to 21 and 172 from 22. Inside those windows the products reorder but never to retail's j, i, k dot, and
-// no aligned count falls below the zero state's.
-// Eight parameter orders (both calls changed with each) on the scalar axis: facing first 159, every other 155; at 23 and 24
-// unused locals 164 to 179 each, none with retail's dot.
-// M3 lane 14 r176 (fast screens with 0x10b4d0, 0x10b850, 0x10c850, 0x10cec0, 0x10d4e0 and 0x10d5f0; control 130, body
-// unchanged; the register-masked aligned difference is 37 rows, all load order and the frame): the axis scaled in place
-// through normalize3d.h's vector3f_scale 130 (same code); the marker up and forward pointers non-const 130; the axis
-// declared ahead of the square 130; the item test as an early return 130; the square as a double 190 (853 B).
-// M3 lane 13 r180 (fast screens): the parameters as (object index, facing, origin, position), the definition and both
-// calls, kept: retail's call in 0x10b4d0 sets up the facing register before it pushes the object index, which only this
-// order gives (that call then matches), and this body falls 130 -> 129. On it: the cross through the file's
-// item_cross_product 129 (same code); both default tests after the dot 184 (862 B); the dot doubled as `2.0f * (...)` 129
-// (same code); a named alignment dot with the axis written address-free (a named reciprocal, rows j, i, k) 170 at 848 B
-// and frame 0xb4 (the dot is then j, i, k but facing->k is folded into the product where retail loads it); the axis
-// scaled through vector3f_scale 129 (same code).
-// M3 lane GA r53 (50 fast trials with matched peers 0x10c850/0x10cec0/0x10d4e0/0x10d5f0 and caller 0x10b4d0 MATCH;
-// control 129 at 859/848 B, fr=0xc0; body unchanged): on the new parameter order, address-free union vector3f/quaternionf
-// still keeps fr=0xc0/0xc4 (cross-before-inv i,j,k 129, j,i,k 128, quaternionf 132, else-first 184, markers[1] 129,
-// non-union 3-real struct 127 mk=28); scalar cross-before-inv recovers fr=0xb4 and 848/848 B (orig dot 155, +0x7b,
-// k,i,j); direct marker.matrix.up/forward with stepped `square = j*j; square += i*i; square = (square + k*k + 1.0f)*2.0f`
-// recovers retail's exact j,i,k alignment dot with unfolded facing->k at fr=0xb4 and 848 B: j,i,k scale 154 (+0x7f,
-// 194/194 insns, al=109, mk=31..39, 1.0f drops out of xmm7), separate ci/cj/ck -> i,j,k scale 158 (+0x2b, mk=29, 1.0f
-// stays in xmm7 through subss, 4 B short in if-branch without retail's 3 movaps copies); single-expr/stepped projection,
-// scale-first, inline 1/root, named w2, up term reorder, vector3f side, forward ptr, and helper form 154..172.
-// M3 lane 7 r255 (fast screen with 0x10b4d0, 0x10c850, 0x10cec0, 0x10d4e0 and 0x10d5f0, all MATCH; control 129; body
-// unchanged). Frame-packer reading: the axis keeps its 12-byte home only because its k component spills there (three
-// references: one store, two reloads); retail spills only the doubled half-root into the square's cell. Ours keeps the
-// marker forward's i in a register across the three output rows where retail reads it from memory at each use (it keeps
-// only forward j), which is the extra live value; a forced-ranking search (36 single decisions, that load ranked from top
-// to bottom among them) leaves the frame 12 bytes high in every case. Forms: the marker up and forward bound as const
-// references 129, `facing` bound to a const reference for the dot 129, both 129 (same code each); forward read through the
-// marker at each use with the up pointer kept 180 (856 B); the forward pointer declared in each arm 129; one pointer to
-// the marker's matrix for both vectors 129 (same code).
-// M3 lane 13 r185 (fast screens with 0x10b4d0 and the four matched file peers, all MATCH; control 129; body unchanged): the
-// axis address-free with a named reciprocal ahead of the rows, rows i, j, k 155 (848 B, +0x7b: the dot k, i, j and the 1.0
-// constant reloaded for the scale where retail keeps it in a register from the dot); those rows written k, j, i 155 (848 B,
-// fewer aligned rows); that i, j, k form with the stepped dot 168 (848 B); the reciprocal named and passed to the scale
-// helper 204 (889 B); the half-root computed first and the axis scaled by `0.5f / scalar` 134 (862 B); the cross written
-// out unscaled, then the reciprocal and the half-root, then the axis scaled j, i, k in place 128 (859 B, one point).
-// M3 lane 13 r187 (fast screen with 0x10b4d0 and the four matched file peers, all MATCH; control 129): the else arm's two
-// hand-written cross products as cross3f calls (`side = facing x forward`, `up = side x facing`) 129 (the same code, kept);
-// the scale as `2.0f * scalar * scalar - 1.0f` 129 (same code); the half-root ahead of the cross 140 (865 B); the axis
-// declared beside `up` at the top of the marker block 129 (same code); the projection as one three-term sum 128 (859 B);
-// the rotated cross written into `up` by cross3f, then scaled and summed in place, 218 (890 B). Lead: the projection
-// as `dot3f(forward, &axis) * 2.0f` (either argument order) gives retail's frame 0xb4 and 848 B at 152 (aligned rows
-// 116 against 121; the dot then i, k, j); on it the square through dot3f either way 152, `1.0f + dot3f` 152, the
-// scale spelled `2.0f * scalar * scalar` 152, the half-root ahead of the cross 157 (849 B), the scale after the
-// projection 162, the square in three accumulating steps 175 (829 B); a forced-ranking search on it (16 single
-// decisions) gives nothing below 149.
-// M3 lane GB r58 (32 fast trials across 3 batches + plain check of all 20 items.cpp functions and layout flippers
-// 0xc2d00/0x11dbb0/0x185be0/0x1c4590/0x24cf66; all 16 matched file peers and all 5 flippers MATCH, 0x10b850 813,
-// 0x10cf80 190, 0x10c880 23 unchanged): not kept, held as a patch (the gain needs a statement order, counted only
-// with a byte match; dot3f alone 152): 129 -> 105 (-24 pts, exact fr 0xb4, exact 848/848 B, exact 194/194 insns,
-// first diff +0x2b, al 152 -> 149): moving `real scalar = root * 0.5f;` ahead of `item_vector_scale(&axis, 1.0f / root)`
-// (matching retail's `mulss xmm5, 0.5f` before scaling) and replacing the two-step hand-written projection with existing
-// `dot3f(forward, &axis) * 2.0f` eliminates the 12-byte `axis.k` stack spill and aligns all 32 opening and 59 closing
-// insns byte-for-byte (`cross3f_staged`, `w2 = scalar * 2.0f`, `vector3f_scale`, and `quaternionf q` on this form each
-// give identical 105; 1-expr hand-written k,j,i dot 104 not kept over `dot3f`). Also tried: `dot3f` alone 152 (`+cross3f_staged`
-// 152, + stepped direct 148/164, + 2-step 153/175, + `basis_dot_xzy` 175, + `vector3f_scale`/`vector3f_add_scaled`
-// 234-249 fr 0xc0-0xc4, + 2-step k,j,i proj 183 fr 0xc0); existing cross-TU `quaternion_rotate_point` on `quaternionf q`
-// reaches `al=102, mk=19` (142 at 853 B, 195/194 insns) and with stepped direct j,i,k dot reaches `al=84, mk=17` (136 at
-// 852 B, 195/194 insns, 18 consecutive byte-exact rows in `up.i`/`up.j`, +1 insn at `up.y`/`up.z` term order; with
-// `cross3f_staged`/`q.scalar` first 166-168, with `inv` local 210, with `vector3f_scale` 209, with 2-step ptrs 161);
-// scalar stepped dot + `dot3f`/`quaternion_rotate_point` 155-180.
-// M3 lane 16 r226 (fast screen with 0x10b4d0, 0x10c850, 0x10cec0, 0x10d4e0 and 0x10d5f0, all MATCH; control 129): the
-// threshold test as `0.0001f < square` 129, the two defaults as `== NULL` tests 129, the else arm's crosses through the
-// file's item_cross_product 129 (the same code each); GB r58's held lead re-measured 105 (848 B, frame 0xb4), with the
-// else arm through item_cross_product 105 and with the `== NULL` defaults 105; on it the alignment summed in three steps
-// (j, then i, then k with the 1.0f) 177 (832 B). On the 105 lead the alignment products still come out i, k, j and the
-// rotation's registers differ from the first product on. Body unchanged.
-// M3 lane 6 r282 (fast screens with 0x10b4d0, MATCH; control 129; body unchanged). Rank reading: the alignment
-// products sort by the facing loads' ranks (k 0x18008 > i 0x16008 > j 0x14008; a product ranks as its facing load plus
-// twice the old load), and the dot spelled k, i, j keeps those ranks (129, same code). Forms: the marker call folded into
-// the item test with `&&` (the marker declared first) 129 (same code); `scalar * 2.0f` named once for the three rows 185
-// (860 B); the else arm's crosses through cross3f_staged 129 (same code); the old vector's three components read into
-// named scalars for the dot 129. GB r58's held 105 lead re-measured 105; a forced-ranking search on it (40 single
-// decisions) gives nothing below 104, the dot's product order being no allocator decision.
 // @retail 0x10d710
 void function_10d710(long object_index, vector3f const *facing, point3f const *origin, point3f *position)
 {
@@ -1774,28 +1496,22 @@ void function_10d710(long object_index, vector3f const *facing, point3f const *o
             if (!origin) origin = &marker.matrix.position;
             if (!position) position = &marker.matrix.position;
             vector3f up;
-            vector3f const *old = &marker.matrix.up;
-            vector3f const *forward = &marker.matrix.forward;
-            real square = (facing->j * old->j + facing->i * old->i + facing->k * old->k + 1.0f) * 2.0f;
+            real dot = dot3f(facing, &marker.matrix.up);
+            real square = (dot + 1.0f) * 2.0f;
             if (square > 0.0001f)
             {
                 real root = (real)sqrt(square);
+                quaternionf rotation;
                 vector3f axis;
-                cross3f(old, facing, &axis);
-                item_vector_scale(&axis, 1.0f / root);
-                real scalar = root * 0.5f;
-                real scale = scalar * scalar * 2.0f - 1.0f;
-                real projection = forward->k * axis.k + forward->j * axis.j;
-                projection += forward->i * axis.i;
-                real dot = projection * 2.0f;
-                up.i = (forward->k * axis.j - forward->j * axis.k) * (scalar * 2.0f) + forward->i * scale + dot * axis.i;
-                up.j = (axis.k * forward->i - forward->k * axis.i) * (scalar * 2.0f) + axis.j * dot + forward->j * scale;
-                up.k = (forward->j * axis.i - axis.j * forward->i) * (scalar * 2.0f) + axis.k * dot + forward->k * scale;
+                cross3f(&marker.matrix.up, facing, &axis);
+                vector3f_scale(&axis, 1.0f / root, &rotation.vector);
+                rotation.scalar = root * 0.5f;
+                quaternion_rotate_point(&rotation, (point3f const *)&marker.matrix.forward, (point3f *)&up);
             }
             else
             {
                 vector3f side;
-                cross3f(facing, forward, &side);
+                cross3f(facing, &marker.matrix.forward, &side);
                 cross3f(&side, facing, &up);
             }
             function_30bf0(&up);

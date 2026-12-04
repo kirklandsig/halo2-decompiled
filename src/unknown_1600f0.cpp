@@ -2001,6 +2001,14 @@ PRIVATE inline long score_string_list_1608e0()
 // frame and 2879 bytes at 681, but the viewer stayed in EDI. A team cursor scored 696, a shared team-mode result
 // 717, and one effective appearance team 722. Returning the place or the rank from a lookup scored 817/808.
 // Player and team place accessors at all three reads scored 679.
+// Optional caption columns with fixed edges scored 707, advancing edges 723. Three localized columns
+// with fixed edges scored 842, advancing edges 855, all four captions together 875. Complete rectangles
+// for the optional columns scored 698 (0x798 frame), four prepared cells with the original draw calls 1150,
+// fixed widget members with runtime widths 889. All first differed at the frame reservation.
+// Fade ordinals from the display indices scored 710, from the completed team count 714, and traversing by
+// absolute ordinal 719. Section-relative row positions gave 697 (0x79c frame, viewer still in EDI).
+// Placement from the running fade ordinal scored 715, or 684 with fade and placement indexed by section.
+// Opacity in row units or relative to each section's starting alpha scored 738/712 and changed rounding.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {

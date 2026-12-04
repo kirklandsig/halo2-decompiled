@@ -929,6 +929,10 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // 171 (caller 0x1d5bf0 213 for all six). On the single-type form the caller-sized word mask
 // gives 24 at 256 bytes, the word bit member 72 at 260, caller matched. NOT kept: one-use
 // slot and header locals. At 24 the handle is EDX, headers ESI and body ECX at entry.
+// Bounded object-type bit for regular dispatch 117, both kind routes 134, special kind only 98.
+// Body-flag types selected together 114, with kind seven inside the family 118. Vehicle bit first 123,
+// the two types independent of body flags first 110, body lookup inside the flagged family 126.
+// At 98 the length is 256, but the shift takes CL, the body index arrives in EDX and caller 0x1d5bf0 scores 9.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {
