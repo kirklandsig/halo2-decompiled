@@ -31,7 +31,8 @@ inline PRIVATE void copy_vector(vector3f *dest, vector3f const *src)
 vector3f g_4859dc;
 vector3f g_4859ec;
 s_33a0b_view *g_485a58;
-s_33a0b_default *g_4686d4;
+static s_33a0b_default g_440a00 = { 0x3f800000, { 0.0f, 0.0f, 0.0f } };
+s_33a0b_default *g_4686d4 = &g_440a00;
 
 inline PRIVATE real pin_unit(real value)
 {

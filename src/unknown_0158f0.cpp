@@ -108,7 +108,7 @@ struct s_palette_source
 
 
 long g_484dc0[4];
-long g_467000;
+long g_467000 = NONE;
 long g_5093ac;
 dword **g_407488;
 

@@ -445,7 +445,8 @@ local_1:
 color3f *unpack_color3f(dword pixel, color3f *color);
 
 /* the global colours: white first */
-color4f const *g_4686cc;
+static color4f const g_4409e0 = { 1.0f, 1.0f, 1.0f, 1.0f };
+color4f const *g_4686cc = &g_4409e0;
 
 // @retail 0x13be80
 void function_13be80(s_tag_data const *function, real input, color3f *color)
