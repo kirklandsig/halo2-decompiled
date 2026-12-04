@@ -327,11 +327,14 @@ void __stdcall function_1ab3a0(long actor_index, s_slot *slot)
 
 /* ---- the handlers ---- */
 
+long g_470b54 = 0x7e0;
+
 // retail sets mask at start-up (0x378570) from the constant at 0x470b54
 s_slot_handler_0 g_47f7f0 =
 {
-	0x42, 0, 0x7e0, -2, 0, function_1a9b50
+	0x42, 0, 0, -2, 0, function_1a9b50
 };
+static c_slot_mask_initializer initialize_mask_47f7f0(g_47f7f0.mask, g_470b54);
 
 s_slot_handler_0 g_47da7c =
 {

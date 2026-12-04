@@ -654,7 +654,7 @@ long function_1ef810(long index)
 
 /* the key after the given one: the next surface, instance or object choice */
 // @retail 0x1ef6d0
-dword c_shape_global_owner::next_key(dword key)
+dword c_shape_global_owner::next_key(dword key) const
 {
  s_surface_list *world = (s_surface_list *)g_4e0340;
  long count = world->count;
