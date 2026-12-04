@@ -540,6 +540,22 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // it is not retail's shape either. Forms: one result, NONE by default, with a single return (the allocation released
 // when it stays NONE) 640 (2690 B, first +0x1); that with the `word` index 642; the strip count named once at entry
 // as a short for the guard, the count loop and the strip loop 649 (2703 B), as a long 445 (2669 B). Body unchanged.
+// M3 lane 16 r233 (fast screen with 0x180b60 and 0x17cfa0, both MATCH; control 91; lane 7 r226's short-index lead
+// re-measured 51, the forms below are on it). Reading of that lead's call setups (an allocator trace, own words): the
+// scratch registers of single-use values are handed out round robin (EAX, ECX, EDX) from a cursor that only moves when
+// a value takes the register the cursor offers. The lead and retail agree up to the count loop; at the 0x13d370 setup
+// our sign-extended count takes the cursor's EDX and the table pointer EAX, retail's count sits in EAX without moving
+// the cursor and its table pointer takes EDX. That one step is the whole rotation down to the vertex loop's head (the
+// 0x17cfa0 setup, the record address, the 0xd47d0 argument, the loop's base and index registers all follow the
+// cursor), so retail's count there is a value with a register of its own (a coloured piece or a preferred pick), not
+// a cursor pick. Forms: the allocation through a file-local inline wrapper taking the count as a short 51, as a long
+// 51, taking count and element size 51 / 51; the size through an inline helper 51; the multiplier written first 51; a
+// file-scope constant multiplier 51; an unsigned literal multiplier 51; the count sum declared short without its
+// casts 51 (the same code each); the count named once as a short for the size and the 0x2a store 53, for the size
+// only 53, the size named as a long 53, the multiplier as a const local 53 (the setup is unchanged in all four, one
+// vertex sum turns). Centre sums on the lead: the three range differences through an inline helper 292 (2651 B),
+// the three sums through one 292, both 294, the three tests in an inline predicate 293 (2663 B), the three sums in
+// an inline helper taking the vector 51 (same code), predicate and that helper 293. Body unchanged.
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {

@@ -1304,6 +1304,35 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // ECX to `current` and the scan index, EAX to the scan pointer, EBX to the hull count at the pass-loop head and EDX to
 // `next`, so its EDX piece runs from `current = count` through the head test. Retail's piece starts at the scan's
 // pre-test and stops before the head, so neither EDX nor EBX was free at `current = count` when retail cut the count.
+// M3 lane 8 r274 (fast with 0x239d50, 0x239b80, 0x239cb0 and 0x23a6f0; control 119, aligned 25; body unchanged). The
+// retail-shaped body (short hull count, one `return hull_count;`, every exit a break, the heading and the flag ahead of
+// the lowest scan, `hull_count = i - j` feeding the copy size) 216 (0x239d50 80: the count arrives in EAX); with the
+// length named `short span` on it 216 (same code: the copy folds); the compaction's two exits as direct returns 266
+// (739 B), only the inner one 253 (752 B), only the outer one 266 (739 B); `short current = count;` at function scope
+// after or ahead of the hull count on the one-return body 234 / 233 (765 B), on the two direct-return bodies 267 / 254;
+// 0x239d50 80 in every one. Ranking read on the one-return body: `current` (8) colours ahead of the indices (1: the
+// compaction block references four values there against five on main, where `span` is the fifth) and takes ESI, the
+// hull count's entry-to-return piece takes what is left and the whole count (-6) the free EBX. A forced-ranking search
+// on it: the indices ranked above `current` (or `current` at 0) leaves 69 differing instructions, the count back on the
+// stack but cached in EBX through the pass loop; the search's best single decision (one of the closure's two point
+// addresses coloured ESI, so that `current` takes EDI) leaves 37: the prologue, both scans, the departure and the
+// compaction are then retail's, and what is left is `current` read from the scan's EDX copy, the closure's scratch
+// pair and which copy of the return reads the hull count's home (retail: only the classifier path). So the short
+// one-return shape is the nearest source, and the open quantity is what keeps `current` out of ESI when it colours.
+// The classifier exit and provisional seed load still differ. Choosing the y limit by x band
+// 251, selecting x within the y band 250. Refreshing the x, y or both bounds only on a new seed
+// 119/236/233. Choosing the angular threshold by tie preference 195, rejecting by candidate
+// role 256. Outer-y rejection before the x bands 250, heading zero before the y-limit scan 250.
+// M3 lane GB r61 (25 fast trials across 2 batches with 0x239d50, 0x239b80, 0x239cb0 MATCH unless noted, 0x23a6f0 129;
+// control 119 at 784/784 B, +0x28, fr 0x14, al 33, mk 15; body unchanged): `sqrtf`, `atan2f`, both, `i++` lowest scan,
+// `delta = g_55e470 + delta`, `distance_squared` local, and `span << 1` copy size 119 each (same code); `hull_count = i -
+// j` with `(short)hull_count << 1` 124; compaction `i < count` 180 (793 B); dropping line 1415 return 196 (755 B);
+// dropping lines 1411 and 1415, or single-return `break`s with `long hull_count` + `short span`, 256 each (763 B); `word
+// hull_count` 281 (0x239d50 80); `short hull_count = 0` with `long span = i - j` feeding `hull_count = (short)span` and
+// `sizeof(short) * span` 137 (784/784 B, +0x28, first `short hull_count` form preserving 0x239d50 MATCH; with heading
+// ahead of lowest scan 133, al 36, mk 17; dropping line 1415 199 at 752 B; single-return 259 at 760 B, all 0x239d50
+// MATCH), whereas feeding `hull_count` or a `size_t`/`src` local into `memmove` folds `span` and reverts to 281/202/212
+// with 0x239d50 80 (also `short hull_count` + single return + `sqrtf`/`atan2f` 202, 0x239d50 80).
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {

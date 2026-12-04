@@ -5424,9 +5424,11 @@ void function_48010(real const *color);
 // where this build inlines all six; that helper's inline-ness is set in another file.
 // MiniMax R (11-15): no new form, no lower score (244): retail still copies the mode parameter into ebp in the prologue and calls the setter out of line, where this build keeps the mode in esi and inlines the call.
 // MiniMax C (11-17): no new form, no lower score (244, was 244): retail still copies the mode parameter into ebp in the prologue and keeps the flag scratch in esi, where we keep the flag scratch in ebp and load the mode into esi later; retail is still 17 instructions longer and the two drift apart in the mode branch.
-// score 244 (was 244): retail copies the mode parameter into ebp in the prologue and keeps the
-// flag scratch in esi, while we keep the flag scratch in ebp and load the mode into esi later;
-// retail is also 17 instructions longer than ours, and the two drift apart in the mode branch.
+// score 228 (was 244): with the two late flag outputs as plain if/else-if chains the mode parameter is copied into
+// ebp in the prologue and the flag scratch sits in esi, as in retail; the first difference is now at +0x135 (ours
+// 1356 B, retail 1392 B), where retail writes the format as a switch with separate case 0 and default copies; after
+// that retail dispatches the mode with a compare chain (ours a jump table), calls six of its eighteen state setters
+// out of line and expands the program setter in each of the five mode arms.
 // M3 lane 8 r261 (positional score, aligned differing rows in brackets; baseline 244 [186]): the six head states
 // through function_0222d0 244 (same code); every render state through function_0222d0 298 [157]: our link then
 // calls the default arm's four and the trailing alpha-test setter out of line as retail does, and inlines only one
@@ -5475,6 +5477,37 @@ void function_48010(real const *color);
 // scratch, EDI for 0x203), so the zero-extended word kept live for the shifts is what takes EBP, but LTCG then passes
 // flags in EAX and copies it into BX (`push ebx; mov bx, ax`, 1356 B); with that, the mode chain as if/else-if 341,
 // `switch (format)` with case 0 and default copies 302 (1392 B).
+// M3 lane 3 r352 (reduced-image screen with 0x4fe20 listed and matching; control 244 at 1392 B). KEPT: the two late
+// flag outputs as if/else-if chains storing 0x200d0, 0x100d0 or 0xd0 in each arm, in place of the shift expressions
+// (`((flags & 0x10) << 12) | 0xd0`): 228 (1356 B, first difference +0x135; confirmed in the plain check). The compiler
+// turns the chains back into retail's `movzx ecx, bl; and ecx, 0x10; shl ecx, 0xc; or ecx, 0xd0`, re-reading the low
+// byte in each arm; the shift expressions instead share one zero-extended copy of flags with the head, and that copy
+// outranks both flags and the mode for EBP in the first colouring pass (a forced low rank for the copy only spills
+// it to the stack, so retail has no such shared copy). On the kept form: the texture modes
+// as an if/else with two stores 228 (same code); every state through function_0222d0 250 (1336 B); the mode switch
+// as an if/else-if chain 240 (1346 B); both 258 (1327 B). On main's form: the outputs as nested ternaries shifted by
+// 12 287; `(dword)flags` or unsigned masks in the shifts or in the head 244 each (four spellings, same code);
+// re-measured: `(byte)flags` in the shifts 335, the mode chain 288, every state through function_0222d0 298.
+// Match-only composites (not kept: they need the duplicated case 0 and default arms, the non-zero arm written
+// first, and a one-store local for the alpha output): the format switch with case 0 and default copies, `if (mode
+// == 0)` and the compare chain 255 (1370 B); that with both outputs as chains (alpha through a local) 201 (1359 B,
+// first difference +0x21c: the whole head and the 3/5/8 block are then retail's); that with the texture modes as a
+// ternary 257 (1368 B); with every state through function_0222d0 and the program setter written in each of the five
+// arms 190 (1403 B); the same with the non-zero arm first 172 (1392 B, first difference +0x21e); the program setter
+// through the device object's member wrapper in the five arms 214 (1346 B) zero arm first, 194 (1358 B) non-zero
+// first; through function_15180 in the five arms 199 (1366 B) and 183 (1392 B). Diagnostic, reverted: the non-zero
+// part as a separate function, plain or static, is not expanded at its one call (997, 689 B).
+// What is left on the 172 form is the link's choice of expansions. Retail expands twelve state setters (the head's
+// six, the zero arm's two, the 1-3 arm's one, the 4/5 arm's first three: the first twelve in source order with the
+// zero arm first, though it lays the zero arm out last) and all five program setters; each arm loads the device and
+// forms the address at +0x924 itself, stores 1 from EDX (the constant has six stores in the non-zero arms, so it
+// earns a register) and jumps to one merged tail (the +0x92c store with the program's address as an immediate, the
+// +0x928 store, the call). Ours expands thirteen state setters with the zero arm first and fourteen with it last,
+// and one program setter (the first in source order), calling the other four with the address in EDX; through the
+// member wrapper it expands all five, but the wrapper's argument copy then shares a register (EDX) with the
+// address the clear uses, so the constant 1 gets none and the five tails merge whole. One expansion model does not
+// fit both orders (with a per-site cost, the zero-first build needs the program setter to cost more than a state
+// setter and the non-zero-first build less).
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
@@ -5577,9 +5610,19 @@ void function_47930(word flags, long format, long mode)
             g_484f68.PSRGBInputs[0] = 0x8090000;
             g_484f68.PSAlphaInputs[0] = 0x18190000;
             g_484f68.PSRGBInputs[1] = 0x50c0000;
-            g_484f68.PSRGBOutputs[1] = (flags & 0x20) ? 0x200d0 : ((flags & 0x10) << 12) | 0xd0;
+            if (flags & 0x20)
+                g_484f68.PSRGBOutputs[1] = 0x200d0;
+            else if (flags & 0x10)
+                g_484f68.PSRGBOutputs[1] = 0x100d0;
+            else
+                g_484f68.PSRGBOutputs[1] = 0xd0;
             g_484f68.PSAlphaInputs[1] = 0x151c0000;
-            g_484f68.PSAlphaOutputs[1] = (flags & 0x80) ? 0x200d0 : ((flags & 0x40) << 10) | 0xd0;
+            if (flags & 0x80)
+                g_484f68.PSAlphaOutputs[1] = 0x200d0;
+            else if (flags & 0x40)
+                g_484f68.PSAlphaOutputs[1] = 0x100d0;
+            else
+                g_484f68.PSAlphaOutputs[1] = 0xd0;
             g_484f68.PSFinalCombinerInputsABCD = 0xd;
             g_484f68.PSFinalCombinerInputsEFG = 0x1d00;
         }
@@ -6273,6 +6316,11 @@ struct s_filter_coordinates
 // retail's code, integer moves and tail merges included); that plus the material at each use 737; both switches 797,
 // with the mode read from the record at each switch as retail does 810 (2772 B); the position switch with the mode read
 // at each use 708. Every one keeps the primitive end expanded (about 60 bytes where retail calls 0x3fb480).
+// Grid coordinates through their declared fields 656, a typed four-real attribute and constant assignment 656,
+// typed offset vectors 656, all three together 656, four offsets added in a counted loop 656. A signed variant
+// table indexed by the active weights 659 (2652 bytes). A direct pass-range test 664. One eligibility predicate
+// 656. Storing each active or skipped filter result directly 656 (2652 bytes). Viewport spans at the rectangle
+// snapshot 668. Both retail-length forms retain the 0x9c frame and the entry MOVSS in place of the dword copy.
 // @retail 0x2d140
 void function_2d140(long tag, real const *weights, long columns, long rows, s_filter_vector const *grid)
 {
@@ -7424,11 +7472,14 @@ void geometry_cache_update(void);
 void function_12c600(void);
 void function_1de50(void);
 void function_22850(void);
-// score 134 (was 179; my stand-in image: 74 -> 21, aligned rows 64 -> 30): the two depth
+// score 134 before this change (my stand-in image: 21 -> 11, aligned rows 30 -> 11): the two override bounds are the
+// real fields at 0x190 and 0x194 of s_timed_effect_globals, tested and read from the record (no local copy); that gives
+// retail's registers for the far bound (xmm1 copied to xmm0 at 0x12b51), so in my stand-in image everything up to the
+// gamma ramp upload matches. Earlier (134, was 179; my stand-in image: 74 -> 21, aligned rows 64 -> 30): the two depth
 // values go through depth_value_store, now shared with 0x13450 in depth_parameters_storage.h (the clamps are the same
 // body in both); the two default bounds are read from their globals where they are used, so the far bound is loaded
 // after the near one is stored, as retail does (0x12b12); the gamma ramp's multiplier is 255.0f (retail's dword constant).
-// Left: the far bound's register (xmm1 copied to xmm0 at 0x12b51 in retail) and the stand-in gamma ramp upload.
+// Left: the stand-in gamma ramp upload.
 // MiniMax I (11-16): no new form, no lower score (153): the timestamp is still copied as a double here, where retail copies one dword into a four-byte global (the shared global is declared as a double in a header this lane may not edit), and the gamma ramp's bytes still go through the device's ramp call where retail uploads them inline against the device's own ramp buffers.
 // MiniMax S (11-15): no new form, no lower score (153); the gamma ramp's 255.0 multiplier is a float in retail's data, and writing 255.0f gives our fmul retail's dword operand width, but the score stays 153, so the body stands.
 // MiniMax H (11-13): no new form, no lower score (153).
@@ -7532,18 +7583,10 @@ void function_12a50(s_frame_parameters_12a50 const *parameters)
     if (g_485ad4.lo == 0.0f) g_485ad4.lo = *(real const *)&g_467014;
     if (g_485ad4.hi == 0.0f) g_485ad4.hi = *(real const *)&g_467018;
     real lower_bound = *(real const *)&g_467014;
-    if (g_5093e0)
-    {
-        real value = *(real *)((byte *)g_5093e0 + 0x190);
-        if (value > 0.0f) lower_bound = value;
-    }
+    if (g_5093e0 && g_5093e0->unknown190 > 0.0f) lower_bound = g_5093e0->unknown190;
     g_485ad4.lo = lower_bound;
     real upper_bound = *(real const *)&g_467018;
-    if (g_5093e0)
-    {
-        real value = *(real *)((byte *)g_5093e0 + 0x194);
-        if (value > 0.0f) upper_bound = value;
-    }
+    if (g_5093e0 && g_5093e0->unknown194 > 0.0f) upper_bound = g_5093e0->unknown194;
     g_485ad4.hi = upper_bound;
     function_0206a0();
     geometry_cache_update();
@@ -7732,6 +7775,12 @@ void function_0224f0(dword stage, D3DTEXTURESTAGESTATETYPE type, dword value);
 // do-while forms 295. Left in the 283 form: the dot product order, the strength clamp's early store of 1.0, the
 // slot swap and the down-counter. Other forms: named x0/y0/x1/y1 locals used twice 549 (2507 B); the record with
 // member stores 552 (same code); filled through a pointer helper 553.
+// A separate two-real projection extent 553 (frame 0x40). A scoped projection with or without the point-offset helper 553.
+// The point-offset helper alone 552, shared x-z-y basis dot 553. Array-initialized bounds 553, both centers rounded in a
+// loop 586, one rounded interval per axis 614, fixed intervals translated in a loop 583, four shared pass edges 560.
+// Two opposite corners packed before clipping or just after clipping 550 (2507 bytes). Packing at the filter, with
+// corners or packed limits used afterward, 510 (2532 bytes). NOT kept: frame 0x40 against 0x44 and length farther
+// from 2507. The early pack restores the length but still loses the four frame bytes.
 // @retail 0x46ea0
 void function_46ea0(long tag, point3f const *position)
 {
@@ -9626,6 +9675,12 @@ PRIVATE inline void glyph_remove_first_1f5c0(bool *removed)
     }
     g_4b62a2 = (g_4b62a2 + 1) & 0x1ff;
 }
+// Lead (my stand-in image, not kept: match-only until the function matches): with glyph_remove_first_1f5c0
+// __forceinline (retail expands all three removal sites; the third was a call) and the glyph header not volatile,
+// 0x1f5c0 scores 270 (was 328; aligned rows 235 -> 117) at retail's 1133 bytes: with no call before the pixel copy
+// the font pool stays in eax as retail's does. Either change alone is worse (the plain header alone 365 in a full build,
+// the inline alone 348 in a reduced build). Left after both: the parameter in ebp with the -1 sentinel in edi (retail ebx/ebp), the clipped fill's
+// first x kept as a dword spill where retail stores a word at [esp+0x1e], and setne for the wait argument.
 // MiniMax E (11-17): no new form, no lower score (328): the frame is still 0x201c against retail's 0x2020, the stack parameter still arrives in esi where retail keeps it in ebx with the -1 sentinel in ebp, the font pool still rides in edi where retail loads it into eax before its first test, and the three removal sites are still called out of line where retail inlines them.
 // MiniMax G (11-13): no new form, no lower score (328): the diff re-read this round puts the first difference at the prologue's register plan - retail loads the pool into EAX before the pushes and holds the parameter in EBX with the -1 sentinel in EBP, ours in ESI and EBX - and none of the forms tried here moves it, so the body stands.
 // MiniMax I (11-11): score 328 (was 342): a named local for the scaled character offset, used by both the character pointer and the later slot store, adds the dword home retail has; our body is 25 bytes shorter than retail's 1133 and the frame is still 0x201c against retail's 0x2020, and a plain (non-volatile) header local gives 365 and is worse.
@@ -9864,7 +9919,7 @@ void function_22590()
     view[0x1a] = 0;
     memset(&g_51f408, 0, sizeof(g_render_state_storage));
     for (long i = 0; i < 0x1ff; ++i) function_20e50(i);
-    if (effects) *(real *)effects->unknown190 = 0.0f;
+    if (effects) effects->unknown190 = 0.0f;
     g_485a58 = 0;
 }
 #endif
@@ -10263,7 +10318,7 @@ void function_22590()
     ((byte *)g_5093e4)[0x1a] = 0;
     memset(&g_render_state_storage, 0, sizeof(g_render_state_storage));
     for (long i = 0; i < 0x1ff; ++i) function_20e50(i);
-    if (effects) *(real *)effects->unknown190 = 0.0f;
+    if (effects) effects->unknown190 = 0.0f;
     // Keep the effect write before the pointer clear.
     _ReadWriteBarrier();
     g_485a58 = 0;

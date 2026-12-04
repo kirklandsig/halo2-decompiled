@@ -16,7 +16,7 @@ struct s_reference_filter_view;
 bool function_2623a0(s_reference_filter_view const *filter, long actor_index, s_actor_view *actor, s_reference reference);
 void __stdcall function_261510(long actor_index, s_2605d0_request const *request);
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
-	s_261d20_entry *entries, short count, long unknown, long unknown2, byte *scratch, bool *has_path);
+	s_261d20_entry *entries, short count, s_261d20_entry *reported_entry, long *reported_owner, byte *scratch, bool *has_path);
 byte *ai_scratch_buffer_get();
 void ai_scratch_buffer_release(byte *buffer);
 
@@ -51,7 +51,7 @@ bool function_2613d0(long actor_index, s_reference reference, s_prop_search *sea
 				long reported_entry;
 				bool path_found;
 				s_reference selected = function_260670(actor_index, request, &entry, 1,
-					(long)evaluation.output, (long)&reported_entry, scratch, &path_found);
+					(s_261d20_entry *)evaluation.output, &reported_entry, scratch, &path_found);
 				if (REFERENCE_EQUAL(selected, reference))
 					result = true;
 				ai_scratch_buffer_release(scratch);
@@ -97,7 +97,7 @@ s_reference function_261280(s_prop_search *search, long actor_index, s_261d20_en
 	{
 		request->unknown015 = true;
 	}
-	reference = function_2605d0(actor_index, (s_2605d0_request const *)search, (long)entry, (long)b, buffer, c);
+	reference = function_2605d0(actor_index, (s_2605d0_request const *)search, entry, b, buffer, c);
 	if (REFERENCE_EQUAL(reference, g_470fa0) && !REFERENCE_EQUAL(actor->unknown418, g_470fa0) && actor->unknown3f0)
 	{
 		reference = actor->unknown418;

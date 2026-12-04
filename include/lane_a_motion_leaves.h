@@ -56,5 +56,7 @@ class class_31a6b0 : public class_3193c0
 {
 public:
 	class_31a6b0(void const *position, void const *orientation);
+	// Trivial folded default; canonical 0x9b910 is marked in src/unknown_09b910.cpp.
+	virtual long kind() { return 7; }
 };
 #endif

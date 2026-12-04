@@ -1281,6 +1281,33 @@ static inline void input_counter_set_inlined(long c, long a, long b, long value)
 // local `(word)(old_team_mask | present_teams)` 77; that with a plain present 63 (384 B); a plain present with no
 // added-teams local (the counter loop testing the expression) 106; the same on the volatile present 94 (396 B); a plain
 // present updated after the playing test 59 (384 B). No lower score.
+// M3 lane 15 r190 (fast screen with 0xb58c0/0x196780, both MATCH; control 23). Allocator reading on the plain
+// forms: in the first pass the update's OR is `present = present | mask` (the narrowed present side sorts first and
+// the result is assigned to present), so present carries cost 6 in the change block, ranks 15 (84 - 69) and takes EDI
+// ahead of the pool (11) and the globals pointer (2); with the mask as the OR's destination it would rank -13 and
+// stay in memory as retail's does. Dword operands sort by declaration: with a dword mask (diagnostic) and present
+// and playing declared ahead of the globals pointer the OR takes the mask as its destination, present stays in
+// memory and the mask reloads once ahead of the first jne, 112 (378 B: retail's shape but a dword mask); the same
+// with main's order 128 (375 B). With the word mask the narrowed present is the destination every time: a plain
+// present in five declaration orders (main's; present first; present ahead of the mask; playing and present ahead of
+// old playing; both ahead of the globals pointer) times four updates (main's, in place, one expression, an uncast
+// dword local) 63 each of the 20 (384 B, the same code); a dword local copied from the mask and ORed in place, in
+// two orders 63/63; a word local copied from the mask and ORed in place 63; present as `long` 63; the field updated
+// in place through globals, with present declared first, or through the pointer 130/130/130 (374 B); no mask pointer
+// with the one-expression store 139 (368 B); main's volatile body with present and playing declared first 33, that
+// with the copied dword local 35. The two fields as 16-bit bitfields of one dword with dword locals 116 (381 B: the
+// mask is the OR's destination, but the loads become a dword load and an `and`, and matched 0x162060 changes), as
+// word bitfields 140 (368 B). Body unchanged.
+// M3 lane 5 r289 (fast screen with 0xb58c0/0x196780, both MATCH each run; control 23). Reading of retail's rows: the
+// saved mask is written to its slot as a word and read back once as a dword ahead of the first jne, present is
+// read from memory un-narrowed (`mov esi, [esp+0x10]`, `or ecx, [esp+0x10]`), so the forms pair the two-width mask
+// (a dword local, the word written through `*(word *)&old_team_mask` at entry, the compare on `(word)old_team_mask`,
+// the store `(word)(old_team_mask | present_teams)`) with declaration orders that could make the mask the OR's
+// destination. With a plain present: both accumulators declared ahead of the globals pointer 59 (384 B); present
+// alone declared first 59; both first with a named team bit for the present update 59; both first with the OR in
+// place on the mask 59; both first with the mask declared last 59 (the five the same code: present takes EBP for the
+// whole body, the globals pointer is read again after the loop, the mask's word and dword reads stay two loads). On
+// the volatile present with the named team bit 91 (393 B). Body unchanged.
 // @retail 0x158140
 void function_158140(void)
 {

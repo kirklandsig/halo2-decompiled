@@ -935,6 +935,22 @@ struct s_24e9c7_points
 // Projecting the raised pair in a two-vertex loop scored 231. Signed half-widths on both edges
 // scored 174, or 183 with planar scaling and 255 with a two-edge loop. Both loop forms changed
 // the caller. The early transverse-Y spill and returned-height home still differ.
+// Finishing the baseline edge or the raised edge by coordinate scored 184/188. Separate passes for
+// the two longitudinal edges scored 201, or 210 for the raised and baseline edges. Copying all four
+// origins before accumulation scored 192. Negating the side in the pass, scaling it there, or carrying
+// the perpendicular basis for both scales scored 245/251/259. Each enlarged the 0x48 frame and moved
+// the first difference to the frame allocation. The caller also differed in each preview.
+// M3 lane 13 r194 (fast screen with 0x24e59f and 0x22a664, both MATCH; control 125, 96 of 197 left once registers
+// and stack offsets are masked; body unchanged). One side point set to `size * -forward_j`, `size * forward_i`
+// ahead of the scale and scaled in place by the half width, re-measured 144 (746 B); with forward_i named once for
+// the side and the up product 143 (745 B); that with `0.0f - forward_j` 141 (741 B); the first with `0.0f -
+// forward_j` 139 (742 B); the in-place pair as two scalars copied into the side point 143 (738 B). A
+// forced-ranking search on main's body (24 single decisions of 453 evaluated) found nothing below 125. Reading of
+// the instruction order: it is decided after register assignment (a load is placed early, the rest by the length of
+// what depends on it). Retail gives the size sum, across j and the first integer conversion one register (XMM1), so
+// the bounds and dimension chain waits behind the across products and the size load comes first; that needs the j
+// member of the side pair without a register for both of its definitions (its home is [ebp-8]) while the i member
+// keeps registers. In every form here both members get registers.
 // @retail 0x24e9c7
 real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement)
 {

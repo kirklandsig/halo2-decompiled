@@ -619,6 +619,15 @@ static inline long bungienet_user_voice_setting(short kind)
 // Unpacking the controller alongside that status scored 11 with early returns, nested validation or
 // a word copy. Returning the controller and writing the setting scored 32 with a native result, 4
 // with a word copy and 31 with both codes. The paired copy loads via ECX but shifts before comparing AX.
+// M3 lane 5 r288 (fast screen with 0x8c5b0/0x8c660, both MATCH each run; control 4; ledger re-read: request and kind 20
+// each from the entry block, the request ahead on its stamp, 8 against 6; the r104 chain re-traced as a diagnostic ranks
+// the kind 20, 16 from an entry block of four candidates plus 4 from the later compare, over the request's 16). A plain
+// read with the result word classified by a file-local inline into a three-value enum (delivered, absent for 6, failed)
+// and the selector testing delivered 4 (first +0x1; the extra compare is gone before registers are chosen), with a fourth
+// value for 7 4; the lookup, compare, store and notify as a file-local inline setter called in each of the three
+// selection arms, plain read, 71 (134 B: the three tails stay apart); that setter returning the changed flag with the
+// notify left in the handler, existing read, 4 (same code); the whole body as a file-local inline taking the index and
+// the kind by value 105 (22 B: it stays a call). All restored.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
