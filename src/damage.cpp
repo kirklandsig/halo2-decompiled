@@ -2021,6 +2021,12 @@ long function_1e4a10(long index);
 // (857 B); the material's two armor handles through one `string_handle const *` used twice 8 (same code); the shield
 // default re-reading the accumulator's damage 220 (875 B); the stun time declared at the else-if block's top and
 // assigned in the stun block 8; the overflow declared there the same way 8 (both the same code). All restored.
+// M3 lane 3 r352 (reduced-image screen, control 8): the four flag tests as mask tests on the flags word
+// (`object->damage_flags_word & 0x10`, `& 0x80`, `& 8`, `& 2`) 248 (857 B, first difference +0xa: the same code as
+// the bit-fields tested without TEST_FIELD_BIT, so retail's tests go through the bool conversion); those with the
+// shield-damaged flag stored as `damage_flags_word |= 2` 248; that store alone 8 (same code as the bit-field
+// store); the mask tests with the store through word_flags_set 248; the mask tests with the named clamped vitality
+// 248, with it and the word store 248. All restored.
 // @retail 0xd9110
 void function_d9110(long object_index, s_damage_effect_definition const *definition, s_type_1e6529 *data,
 	s_damage_region_accumulator *accumulator)

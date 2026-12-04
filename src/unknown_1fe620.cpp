@@ -573,6 +573,12 @@ static __forceinline long real_to_long(real value);
 // uses 428 (1862 B); the actor looked up again ahead of the tail copies 428 (1871 B); the sign step ahead of the
 // magnitude 372 (retail has it after the magnitude store); the held flag stored from `flag && function_1fdce0(...)`
 // with no clearing branch 468 (1856 B). Body unchanged.
+// M3 lane 3 r352 (fast screen with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH; control 373), on the
+// cap and timer blocks, which earlier rounds left as written: the timer cap's tangent rounded to real ahead of the
+// +0x754 product 378; the rate clamp as a ternary 373 (same code); the final count read once into a `short` for its
+// test and the reciprocal 373 (same code); the timer count local typed `long` 427 (1855 B); the over-limit ratio named
+// ahead of the limit's assignment 427 (1863 B); the first cap's arc tangent rounded to real ahead of its compare 373
+// (same code). Body unchanged; still BLOCKED-BY 0x210850 (retail expands it at this unconditional site only).
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {
