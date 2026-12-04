@@ -407,16 +407,31 @@ real function_d1490(long object_index, long child_index)
 	return result;
 }
 
-/* the callbacks of the unit object type's table at 0x4679c0 that are
-   decompiled (entry 17 is function_d0980) */
+bool __stdcall function_c4410(long unit_index, void const *creation, bool *out_of_memory);
+void __stdcall function_c4820(long unit_index);
+void __stdcall function_c4880(long unit_index);
+bool __stdcall function_c6b30(long unit_index);
+bool __stdcall function_c6b90(long unit_index, long name, real *value, bool *active);
+void __stdcall function_ced30(long unit_index, long object_index);
+void __stdcall function_ceea0(long unit_index, long object_index);
+void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count, struct real_quaternion_transform *transforms);
+void __stdcall function_112dc0(long unit_index, transform4x3f *matrix);
+void __stdcall function_1130f0(long unit_index, long node_count, transform4x3f *nodes);
+void __stdcall function_114710(long arg_0, long arg_1, long arg_2);
+void __stdcall function_72c70(dword value);
+
+/* empty ret-12 handler folded with retail 0x2dae30 (marked on class_2dae30::function_2dae30 in src/unknown_2dae10.cpp) */
+PRIVATE void __stdcall unit_callback_empty_ret12(long, long, long) {}
+
+/* the callbacks of the unit object type's table at 0x4679c0 */
 void *g_4679c0[29] =
 {
 	0, 0, 0, 0, 0,
-	0, 0, 0, 0, 0,
-	0, 0, 0, 0, 0,
-	0, 0, (void *)function_d0980, 0, 0,
-	0, 0, 0, 0, 0,
-	0, 0, 0, 0
+	0, 0, (void *)function_c4410, 0, 0,
+	(void *)function_c4820, (void *)function_c4880, (void *)function_c6b30, 0, 0,
+	(void *)function_c6b90, 0, (void *)function_d0980, (void *)function_ced30, (void *)function_ceea0,
+	(void *)unit_callback_empty_ret12, 0, 0, (void *)function_112070, (void *)function_112dc0,
+	(void *)function_1130f0, 0, (void *)function_114710, (void *)function_72c70
 };
 
 struct s_vertex_block
