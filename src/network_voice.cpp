@@ -4165,6 +4165,24 @@ static inline long voice_packet_clamp_count(byte count, long minimum, long maxim
 // and `lea [edi + 1]` show constant offsets); a payload local per arm 143. Retail-order cursor form with the header
 // consumed in each arm as the writer 0x55c40 does (`packet += 3` / `packet += 1`, `packet += 10` after) 164 (479 B,
 // member in EBP); with the kind test between the member fetch and its NONE test 164 (478 B). Body unchanged.
+// M3 lane 8 r274 (reduced-image screens with 0x564c0, 0x54810, 0x55b40 and 0x53720, MATCH each run unless noted; control
+// 139; body unchanged). The packet-cursor form re-measured 164 (478 B). Its ledger block by block (a candidate's
+// priority is the sum, over the blocks from its first to its last reference, of reference cost x loop weight x the
+// number of candidates the block references, less loop weight x that number for every block in between that does not
+// reference it): the channel +104 (relay talker call +4 at one candidate, relay delivery +32 at four, route block +24
+// at six, plain arm's first talker test +12 at three, plain delivery +32 at four) less 90 over 19 blocks (setup block
+// -10 at ten candidates, the count clamp -11, the clamp's failure exit -5, the loop's size and relay tests -4 each) =
+// 14; the member +40 (fetch and NONE test +16 at two, bit test +12 at three, clear +12 at three) less 20 (kind test -4,
+// members test -6, talker call -2, delivery -8) = 20. Ties go to the member (created later). So the channel needs a
+// net +7: one more candidate referenced in a delivery block gives +8 (and -2 to the member in the relay one), in the
+// relay talker call block +4 and -2, in the route block or the plain arm's first talker test +4 each; a candidate
+// fewer in the setup block gives +1. Diagnostics on this body's indexed form, to see whether the loop's shape gates
+// the compiler's own reduction of `data + consumed` (lane 3 r322): relay talker test removed 176 (465 B), route block
+// removed 281 (368 B, 0x564c0 85), size test removed 211 (437 B, 0x564c0 89), plain talker test removed 198 (433 B),
+// members zero test removed 170 (474 B): each keeps the `[edi + ebp]` reads and the data pointer in EBP. The shape is
+// not the gate; the reduction r322 saw came with a fifth candidate in the delivery blocks, the same count that gives
+// the channel EBP. Left: a statement that adds one referenced candidate (a constant counts) to a delivery block
+// without code or a frame cell.
 // @retail 0x55e10
 long __stdcall function_55e10(s_voice_channel *channel, byte *data, long size, bool relay)
 {

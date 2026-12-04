@@ -360,12 +360,15 @@ public:
 class c_base_450d40
 {
 public:
-	virtual void v0() {}
-	virtual void v1() {}
+	// Trivial folded default; canonical 0x99810 is marked in src/unknown_072c70.cpp.
+	virtual long v0() { return 0; }
+	// Trivial folded default; canonical 0x2bcc80 is marked in src/unknown_09fe30.cpp.
+	virtual bool v1(long) { return false; }
 	virtual bool v2(bool *a1) { return false; }
 };
 
 class c_vtable_450d14;
+struct s_request;
 
 class c_vtable_450cf4 : public c_base_450d40
 {
@@ -374,10 +377,10 @@ public:
 	~c_vtable_450cf4();
 	virtual bool v2(bool *a1);
 	virtual long v3(long a1, long a2);
-	virtual void v4() {}
-	virtual void v5() {}
-	virtual void v6() {}
-	virtual void v7() {}
+	virtual bool v4(long a1, s_bitstream *out, long a3, long reserved_bits);
+	virtual long v5(dword *source, s_request *request);
+	virtual void v6(void *a);
+	virtual void v7(long a, long b);
 
 	byte unknown04[8];
 	c_interface_450c94 *children[3];

@@ -1865,8 +1865,8 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // Still blocked by contributor 0xe68c0's held `(unit_index, type)` parameter order.
 // M3 lane 7 r258 (fast screen with 0x274a10, 0x274da0 and 0x274470, all MATCH; control 32, aligned 31): on main's body
 // the leave type as `0x1d + load` 76 (first +0x11); the seat score as one if/else-if chain with the 0.1 arm ahead of
-// the 1.0 default 33; the two seat clears as one chained assignment 34; the best seat index declared ahead of the best
-// score 32 (same code); the seat loop indexing the array at each use, no seat pointer, 40. Body unchanged; the match
+// the 1.0 default 33; the two seat clears as one chained assignment 34; the best seat index declared ahead of the best score
+// 32 (same code); the seat loop indexing the array at each use, no seat pointer, 40. Body unchanged; the match
 // still needs the held callee order.
 // M3 lane 2 r183 (fast screen with 0x274a10, 0x274da0 and 0x274470, all MATCH; control 32): the append's test
 // inverted into `continue` (the vector declared at the loop top) 32 (same code); the actor loop as a `for` whose
@@ -1886,6 +1886,15 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // call in a block of their own 32; that with `success` declared first 32; `success` declared ahead of the seat and the
 // unit 32; the unit bound as a `const &` to the looked-up object 32 (the same code each); the chosen seat indexed at
 // each use, no seat local, 159 (879 B). Body unchanged; the match still needs the held callee order.
+// Completing the busy key or distance after collection 371/399. Filling both keys from stored handles
+// in one pass 434, separate distance-first or behavior-first passes 530/529. A cursor over the deferred
+// busy key or both keys 391/459. Behavior before distance in the joint pass 438. Zero weight for an
+// unavailable seat at the common best-seat comparison 181. Retail completes both keys before advancing
+// the actor iterator and loads its handle before scaling the row index.
+// With an inclusive last candidate, claiming or committing a short index scored 180/179. Testing the next
+// index before admission scored 240. Converting the last index to a count after claiming or committing scored
+// 106/105. The full-width claim, commit and prospective-index forms scored 255/245/249. The short forms
+// at 846 bytes first differ at +0x28, before retail loads the iterator handle at +0x9f.
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {

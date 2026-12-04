@@ -3627,6 +3627,26 @@ c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 // with the pair fill or complete cursor scored 31/52, a preference and pool-count guard 56/71.
 // NOT kept: the 9 form loads the key into EBX and tests EBX+1 in EAX. The 20 form adds a row
 // load and subtraction to the loop. Retail compares the saved key in EAX and the row in memory.
+// M3 lane 6 r286 (h2m fast with 0x2c9a58 and 0x2c9ac4, matched in each unless noted; control 30). Finding: retail's
+// head is what this build gives when the id is copied first and the guard reads the field again (`long map_id =
+// field; if (field != NONE)`) and the link-time compiler cannot assume that the walk's callees leave the preferences
+// field unchanged. Diagnostics (other functions edited, restored at once): with a call to an empty stub added to
+// 0x19c5f0's own body that form is retail's code row for row at 81 B (1: the call row to the edited callee), and
+// with the stub call added to 0x16bc00 instead (the iterator step's callee) it is a byte MATCH with both companions
+// matched; without either edit the same form is 30 (the field then lives in EBX across the walk and the copy merges
+// with it). On the image with 0x19c5f0 edited: main's form 30 (one value, the direct EBX load); the guard on the
+// field with the id copied inside the block 13 (81 B, the copy after the branch); of 0x19c5f0's 19 callers only
+// 0x194660 changes (44: it reloads its count local after each call where retail reads it once, so retail knew that
+// 0x19c5f0 writes through no pointer). An opaque stub call inside the walk with main's form 20 (85 B, direct EBX
+// load), with the guard on the field and the copy inside 33 (86 B: the EAX load and compare, the copy after the
+// branch); the field's address passed to an opaque function after the walk 39 (90 B, direct EBX load: an escaping
+// address alone does not end the field's register life). Forms on the unedited image, each 30 and the same code: the
+// guard on the field with the copy inside the block; the copy first with the guard on the field; both reads through
+// a file-local inline getter returning the current preferences block's address (copy first with the guard on the
+// field, or main's shape); that address held in a pointer local for both reads; both reads by raw offset from the
+// preferences global. LEAD: no spelling is missing here; in retail one of the walk's calls ends the field's register
+// life, which this build's link-time view of 0x19c5f0 and 0x16bc00 does not (both are matched leaves here, so why
+// retail's compiler did not see through them is open). BLOCKED-BY 0x19c5f0 and 0x16bc00 in that sense. Body unchanged.
 // @retail 0x2c9a73
 void c_custom_game_maps_list::select_last_map()
 {

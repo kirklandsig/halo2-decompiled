@@ -752,6 +752,17 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // `loading` bool for both loading queries 274; both selections on `flags & 0x100` with no `large` local 290 (1087 B);
 // the unknown03 store as one conditional expression 272 (same code). Retail's frame also puts the texture size in the
 // name argument's home and the texture data over the stored 0x100 mask. Body unchanged.
+// Checking and protecting the published block scored 272, or 305 when publishing the shared retry
+// result directly. Publishing inside the admitted branch scored 294 with either an address or a
+// pointer. Handling refusal and timeout at their failure sites scored 281 with a 0x34 frame.
+// Sharing both texture failures after protection scored 272 with either block source, or 305 with
+// the shared retry. A texture-ready flag refreshed after protection scored 281, or 299 with the
+// shared retry. The other frames stay at 0x3c against 0x40.
+// Filling gains after the channel-map call scored 283. Testing the selected reserve at admission,
+// choosing it on the pending-load path, or comparing it with the required capacity scored 297/290/298.
+// Carrying the reserve through the shared timed allocator scored 317. Separate writable map and gain
+// arrays for both layouts scored 280 with shared or per-layout map calls (0x6c frame). Sharing just
+// gains or just bins scored 309/308 (0x64 frame). Retail reserves 0x40 and retains the mode for open.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

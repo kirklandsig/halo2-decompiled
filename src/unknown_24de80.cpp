@@ -1,5 +1,6 @@
 #include "unknown_11c920.h"
 #include "globals.h"
+#include "unknown_1523c0.h"
 
 // @flags /O2 /arch:SSE /Gr
 
@@ -45,14 +46,8 @@ struct s_24de81
 struct s_68a90_entry;
 bool function_688c0(long player_index, s_68a90_entry *entry);
 
-class c_24de80
-{
-public:
-	virtual void function_24de80(short arg_0, dword *arg_1, long arg_2, s_24de80 *arg_3);
-};
-
 // @retail 0x24de80
-void c_24de80::function_24de80(short arg_0, dword *arg_1, long arg_2, s_24de80 *arg_3)
+void c_game_engine::v18(short arg_0, dword *arg_1, long arg_2, s_24de80 *arg_3)
 {
 	long local_0 = arg_0;
 	s_24de81 *local_1 = 0;

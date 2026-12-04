@@ -20,7 +20,8 @@ struct c_shape_global_owner : c_shape_counted_base
 	s_shape_four_values extent;
 	c_shape_global_owner();
 	virtual ~c_shape_global_owner();
- virtual void v5() {}
+ // Trivial folded default; canonical 0x9bec0 is marked in src/unknown_09a5e0.cpp.
+ virtual long v5() { return 2; }
  virtual void v6() {}
  virtual void v7() {}
  virtual void v8() {}

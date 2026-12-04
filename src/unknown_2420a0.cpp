@@ -10,6 +10,7 @@
 #include "unknown_2420a0.h"
 #include "unknown_13927e.h"
 #include "unknown_1523c0.h"
+#include "engine_peer.h"
 #include "game_engine_events.h"
 #include "engine_object_definition.h"
 
@@ -181,7 +182,7 @@ bool function_138880();
 void function_15fe70(long player_index);
 void function_15b3a0(long team, bool a);
 
-/* ---- the game engine class whose vtable is at 0x459d18 ---- */
+/* ---- the markers engine (its class, vtable 0x459d18, is in unknown_2420a0.h) ---- */
 struct s_marker_update;
 
 struct s_ctf_query
@@ -190,61 +191,10 @@ struct s_ctf_query
 	dword flags;
 };
 
-class c_game_engine_markers
-{
-public:
-	virtual long v0();
-	virtual bool v1();
-	virtual void v2() {}
-	virtual void v3() {}
-	virtual bool v4(long index);
-	virtual void v5() {}
-	virtual void v6(long player_index);
-	virtual void v7() {}
-	virtual void v8() {}
-	virtual void v9() {}
-	virtual void v10() {}
-	virtual void v11() {}
-	virtual void v12();
-	virtual void v13(long arg_0);
-	virtual void v14(long arg_0);
-	virtual void v15(long player_index) {}
-	virtual bool v16(long player_index, long object_index);
-	virtual void v17(long player_index, long object_index) {}
-	virtual void v18();
-	virtual real v19(long player_index);
-	virtual long v20(long object_index);
-	virtual void v21(long object_index);
-	virtual void v22() {}
-	virtual void v23(long object_index, long unit_index);
-	virtual void v24(long object_index, long unit_index);
-	virtual long v25(long ticks, bool a, bool b);
-	virtual long v26();
-	virtual void v27() {}
-	virtual void v28() {}
-	virtual void v29() {}
-	virtual void v30(long killer, long victim, bool suicide, long);
-	virtual long v31(long killer, long victim, bool suicide);
-	virtual void v32() {}
-	virtual bool v33(long player_index, s_ctf_query const *query);
-	virtual bool v34(long value);
-	virtual bool v35(long player_index, long type);
-	virtual void v36(long value);
-	virtual long v37(long player_index, byte *flag);
-	virtual void v38() {}
-	virtual void v39() {}
-	virtual bool v40();
-	virtual void v41(s_marker_update *update) {}
-	virtual void v42(dword mask, dword *changed, s_marker_update *update) {}
-	virtual byte v43(dword mask, s_marker_update *update) { return 0; }
-	virtual void v44(long, s_marker_update *update);
-	virtual void v45(dword *flags, long, s_marker_update *update);
-	virtual bool v46(dword flags, long, s_marker_update *update);
-	virtual void v47() {}
-	virtual void v48() {}
-	virtual void v49() {}
-	virtual void v50() {}
-};
+/* Retail stores this engine object at 0x47f788. */
+c_game_engine_markers g_47f788;
+/* the engine pointer that start-up (0x378500) copies into g_55e4d0 */
+c_game_engine *g_470a5c = &g_47f788;
 
 /* the copy of the slot table a client keeps */
 struct s_marker_update
@@ -262,7 +212,7 @@ struct s_marker_update
 };
 
 // @retail 0x2420a0
-bool c_game_engine_markers::v4(long index)
+bool c_game_engine_markers::v26(long index)
 {
 	long none = NONE;
 
@@ -272,7 +222,7 @@ bool c_game_engine_markers::v4(long index)
 }
 
 // @retail 0x2420d0
-long c_game_engine_markers::v37(long player_index, byte *flag)
+long c_game_engine_markers::v7(long player_index, byte *flag)
 {
 	s_player_view *player = (s_player_view *)(g_4e8c24->data + (player_index & 0xffff) * 0x21c);
 	long result = NONE;
@@ -342,15 +292,16 @@ long function_242b60(long value)
 }
 
 // @retail 0x243400
-void c_game_engine_markers::v45(dword *flags, long, s_marker_update *update)
+void c_game_engine_markers::v15(dword *flags, long, long update_)
 {
+	s_marker_update *update = (s_marker_update *)update_;
 	dword changed = 0;
 	dword mask = *flags & 0x1f;
 	s_slot_table *g;
 	long i;
 
 	if (mask)
-		v42(mask, &changed, update);
+		((c_engine_peer *)this)->p42(mask, (long *)&changed, update_);
 
 	g = g_51ec80;
 	if (*flags & 0x20)
@@ -853,13 +804,13 @@ bool function_244680(long team, long unit_index);
 bool function_2447f0();
 
 // @retail 0x240140
-long c_game_engine_markers::v0()
+long c_game_engine_markers::v22()
 {
 	return ctf_options()->engine_type == 9 ? 9 : 1;
 }
 
 // @retail 0x240160
-bool c_game_engine_markers::v1()
+bool c_game_engine_markers::v23()
 {
 	s_slot_table *table = (s_slot_table *)&g_4e9ae8->stats;
 	long i;
@@ -900,7 +851,7 @@ bool c_game_engine_markers::v1()
 }
 
 // @retail 0x240290
-void c_game_engine_markers::v12()
+void c_game_engine_markers::v34()
 {
 	if (ctf_options()->mode != 4)
 	{
@@ -920,7 +871,7 @@ void c_game_engine_markers::v12()
 
 #pragma inline_depth(1)
 // @retail 0x240300
-void c_game_engine_markers::v6(long player_index)
+void c_game_engine_markers::v28(long player_index)
 {
 	s_player_view *player = ctf_player_get(player_index);
 
@@ -940,7 +891,7 @@ void c_game_engine_markers::v6(long player_index)
 
 
 // @retail 0x240e30
-real c_game_engine_markers::v19(long player_index)
+real c_game_engine_markers::v41(long player_index)
 {
 	real result = 1.0f;
 
@@ -964,7 +915,7 @@ real c_game_engine_markers::v19(long player_index)
 }
 
 // @retail 0x240e80
-long c_game_engine_markers::v20(long object_index)
+long c_game_engine_markers::v42(long object_index)
 {
 	long result = NONE;
 	s_slot_object *object = slot_object_get(object_index);
@@ -981,7 +932,7 @@ long c_game_engine_markers::v20(long object_index)
 }
 
 // @retail 0x240ee0
-void c_game_engine_markers::v30(long killer, long victim, bool suicide, long)
+void c_game_engine_markers::v0(long killer, long victim, bool suicide, long)
 {
 	if (killer != NONE && victim != NONE && !suicide && player_find_unit_item_of_type(victim, 1) != NONE)
 	{
@@ -1004,7 +955,7 @@ void c_game_engine_markers::v30(long killer, long victim, bool suicide, long)
 }
 
 // @retail 0x240f90
-long c_game_engine_markers::v31(long killer, long victim, bool suicide)
+long c_game_engine_markers::v1(long killer, long victim, bool suicide)
 {
 	long result = NONE;
 
@@ -1015,13 +966,13 @@ long c_game_engine_markers::v31(long killer, long victim, bool suicide)
 }
 
 // @retail 0x240fe0
-void c_game_engine_markers::v21(long object_index)
+void c_game_engine_markers::v43(long object_index)
 {
 	function_243a20(object_index);
 }
 
 // @retail 0x240ff0
-void c_game_engine_markers::v23(long object_index, long unit_index)
+void c_game_engine_markers::v45(long object_index, long unit_index)
 {
 	if (ctf_options()->mode != 4)
 	{
@@ -1089,7 +1040,7 @@ PRIVATE __forceinline short function_2411b1(short arg_0)
 }
 
 // @retail 0x2411b0
-void c_game_engine_markers::v24(long object_index, long unit_index)
+void c_game_engine_markers::v46(long object_index, long unit_index)
 {
 	if (ctf_options()->mode != 4)
 	{
@@ -1142,7 +1093,7 @@ void c_game_engine_markers::v24(long object_index, long unit_index)
 }
 
 // @retail 0x241320
-long c_game_engine_markers::v25(long ticks, bool a, bool b)
+long c_game_engine_markers::v47(long ticks, bool a, bool b)
 {
 	if ((real)ticks * g_510c54->rate <= 5.0f)
 	{
@@ -1178,7 +1129,7 @@ long c_game_engine_markers::v25(long ticks, bool a, bool b)
 }
 
 // @retail 0x2413c0
-long c_game_engine_markers::v26()
+long c_game_engine_markers::v48()
 {
 	if (g_4e0350->flags & 8)
 		return function_161eb0(NONE);
@@ -1187,8 +1138,9 @@ long c_game_engine_markers::v26()
 }
 
 // @retail 0x2413f0
-bool c_game_engine_markers::v33(long player_index, s_ctf_query const *query)
+bool c_game_engine_markers::v3(long player_index, long query_)
 {
+	s_ctf_query const *query = (s_ctf_query const *)query_;
 	bool result = true;
 	dword flags = query->flags;
 
@@ -1243,7 +1195,7 @@ static inline bool ctf_engine_running()
 }
 
 // @retail 0x241520
-bool c_game_engine_markers::v16(long player_index, long object_index)
+bool c_game_engine_markers::v38(long player_index, long object_index)
 {
 	bool result = true;
 
@@ -1268,7 +1220,7 @@ bool c_game_engine_markers::v16(long player_index, long object_index)
 }
 
 // @retail 0x241fc0
-void c_game_engine_markers::v36(long value)
+void c_game_engine_markers::v6(long value)
 {
 	if (value == 1)
 	{
@@ -1282,7 +1234,7 @@ void c_game_engine_markers::v36(long value)
 }
 
 // @retail 0x242000
-bool c_game_engine_markers::v34(long value)
+bool c_game_engine_markers::v4(long value)
 {
 	bool result = false;
 
@@ -1293,7 +1245,7 @@ bool c_game_engine_markers::v34(long value)
 }
 
 // @retail 0x242010
-bool c_game_engine_markers::v35(long player_index, long type)
+bool c_game_engine_markers::v5(long player_index, long type)
 {
 	bool result = false;
 
@@ -1942,16 +1894,18 @@ void function_2432e0(long team)
 }
 
 // @retail 0x243380
-bool c_game_engine_markers::v40()
+void c_game_engine_markers::v10()
 {
-	return function_2447f0();
+	function_2447f0();
 }
 
 // @retail 0x243390
-void c_game_engine_markers::v44(long, s_marker_update *update)
+void c_game_engine_markers::v14(long, s_stats *update_)
 {
+	s_marker_update *update = (s_marker_update *)update_;
+
 	memset(update, 0, sizeof(s_marker_update));
-	v41(update);
+	((c_engine_peer *)this)->p41(update_);
 	update->l24 = function_161eb0(NONE);
 	update->l28 = 0;
 	memset(update->a, 0xff, sizeof(update->a));
@@ -2395,7 +2349,7 @@ void __stdcall function_240820(long arg_0)
 
 
 // @retail 0x240d70
-void c_game_engine_markers::v18()
+void c_game_engine_markers::v40()
 {
 	s_ctf_engine_state *state = (s_ctf_engine_state *)g_4e9ae8;
 	if (g_55e4d0[state->engine_index] && state->w6c == 1)
@@ -2567,15 +2521,16 @@ static inline long ctf_player_index_from_absolute(long absolute_index)
 }
 
 // @retail 0x2437a0
-bool c_game_engine_markers::v46(dword flags, long, s_marker_update *update)
+bool c_game_engine_markers::v16(dword flags, long, long update_)
 {
+	s_marker_update *update = (s_marker_update *)update_;
 	bool result = true;
 	dword mask = flags & 0x1f;
 	s_slot_table *g;
 	long i;
 
 	if (mask)
-		result = v43(mask, update) != 0;
+		result = ((c_engine_peer *)this)->p43(mask, update_) != 0;
 
 	g = g_51ec80;
 	if ((flags & 0x20) && g->l1f4 != update->l24)
@@ -2781,7 +2736,7 @@ PRIVATE __forceinline void function_2417a1(s_marker_entry const *arg_0, long arg
 }
 
 // @retail 0x2417a0
-void c_game_engine_markers::v13(long arg_0)
+void c_game_engine_markers::v35(long arg_0)
 {
 	point3f local_5;
 	if (ctf_options()->engine_type == 9)
@@ -2828,7 +2783,7 @@ extern color3f *g_468714;
 long function_14de70(long local_player_index);
 
 // @retail 0x2419c0
-void c_game_engine_markers::v14(long arg_0)
+void c_game_engine_markers::v36(long arg_0)
 {
 	s_marker_list local_14;
 	s_marker_list local_31;

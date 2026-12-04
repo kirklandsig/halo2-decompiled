@@ -680,6 +680,12 @@ c_class_1473c9 *__stdcall function_2bb31d(s_screen_parameters *parameters);
 // and 0x13fac0 are expanded in place where retail calls all three, so retail's request was one call per arm that the
 // optimizer merged, not one shared call. On it, the edited name pointer named once 73 (572 B). Not kept (a declaration
 // moved into the branches, and no match). Body unchanged.
+// Publishing the dialog selection once, with a fresh item read after a failed decode,
+// gives 114. Handling decode failure first gives 167. Selecting callback and channel
+// together gives 121, or 142 with the request builder. Separate default and existing
+// decodes give 175 with the common selection store, 178 with failure first, 163 with
+// the shared callback dispatch, and 172 with the request builder. These four lose the
+// biased frame. Sending both missing and failed items directly to the dialog gives 164.
 // @retail 0x2ca284
 void c_class_2c9e69::handle_item(s_controller_reference **controller, long *item)
 {
