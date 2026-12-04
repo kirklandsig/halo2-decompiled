@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// score 1748 (my stand-in image; was a stub): enabled; a full build loses no matched function (it regains the
-// layout flipper 0x24cf66). Earlier: enabled (M3 lane 15 r183: 1748, 4648/5128 B) it loses matched 0x24cf66 (a layout
-// flipper, score 2). Batch r294 (#574) lost 0x1c83c0 and 0x1e2f50 with it; r183 cleared 0x1e2f50's cost (see the aim
+// score 1748 (lane 15 r183, 4648/5128 B; was a stub): enabled in batch r1244 (#1796), whose full check lost matched
+// 0x24cf66 (a layout flipper, score 2; an accepted loss) and gained nothing. Batch r294 (#574) lost 0x1c83c0 and
+// 0x1e2f50 with it; r183 cleared 0x1e2f50's cost (see the aim
 // push below) and the fast check then kept 0x1c83c0, 0x1e2f50 and all 43 matched callees. fecheck: behaves like retail
 // on 6/6 in-game snapshots (caller 0x1e34e0 pushes actor_index; ret 4).
 /* UNKNOWN_1FC7E0.CPP: one tick of an actor's combat: its state (+0x6fe), its
