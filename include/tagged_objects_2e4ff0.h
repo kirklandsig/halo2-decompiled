@@ -13,13 +13,13 @@
 	{ \
 		type *data; \
 		long size; \
-		long capacity_and_flags; \
-		name() : data(0), size(0), capacity_and_flags(0x80000000) {} \
+		unsigned long capacity; \
+		name(); \
 		~name() \
 		{ \
-			if ((capacity_and_flags & 0x80000000) == 0) \
+			if ((capacity & 0x80000000) == 0) \
 			{ \
-				long count = capacity_and_flags & 0x7fffffff; \
+				long count = capacity & 0x7fffffff; \
 				type *block = data; \
 				memory_2d88a0 *allocator = g_memory_2d88a0; \
 				allocator->release_block(block, count * sizeof(type), 0x12); \
@@ -30,6 +30,8 @@
 ARRAY_2E4FF0(shorts_2e4ff0, short)
 ARRAY_2E4FF0(words_2e4ff0, long)
 
+inline shorts_2e4ff0::shorts_2e4ff0() : data(0), size(0), capacity(0x80000000) {}
+
 // an entry of the object's block: two 2-byte values and an array of them
 struct entry_2e4ff0
 {
@@ -38,6 +40,8 @@ struct entry_2e4ff0
 };
 
 ARRAY_2E4FF0(entries_2e4ff0, entry_2e4ff0)
+
+inline entries_2e4ff0::entries_2e4ff0() : data(0), size(0), capacity(0x80000000) {}
 
 // an object of 0x80 bytes: two arrays of its own, three more of words, and
 // a block of entries it frees itself

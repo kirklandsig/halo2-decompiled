@@ -254,7 +254,7 @@ public:
 	long value618;
 	long value61c;
 	bool value620;
-	s_text_256 texts[6];
+	s_7f8a0 texts[6];
 	short value1222;
 	byte unknown1224[0x1424 - 0x1224];
 	c_matchmaking_list list;
