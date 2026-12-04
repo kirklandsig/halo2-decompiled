@@ -4,23 +4,11 @@
 #include "unknown_223b60.h"
 #include "physical_memory.h"
 #include "unknown_080e10.h"
+#include "unknown_18f260.h"
 
 void function_12d520(long a);
 
-struct s_key
-{
-	long a;
-	long b;
-};
-
-class c_resource_lock
-{
-public:
-	virtual long method0(long handle);
-	virtual void method1(long block);
-
-	s_key key;
-};
+c_resource_lock g_47d8e4;
 
 // score 4 (was 4): retail saves edi before it stores the call's arguments,
 // ours stores the handle first and saves edi after it, so the two instructions
