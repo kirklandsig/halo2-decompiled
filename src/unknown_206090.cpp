@@ -1204,6 +1204,12 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // or through the full release gives 1398 each. Typed material comparisons and filtering before the pair both give
 // 1344. Searching the collected handles before the material scan gives 1485 (frame 0x5c8), refreshing before the
 // release loop 1441, typed impact lists with the peak setter 1380, and stopping the collected scan on success 1363.
+// The 0x5d0 frame still exceeds 0x58c. Resolving the static majority before impact cleanup gives 1331 at
+// 6250 bytes, with retail's shift occurring after cleanup. NOT kept: earlier decision and increased length gap.
+// Carrying the combined contact result or scoping the query to its pass gives 1380 each at 6238 bytes with a
+// 0x5c8 frame. Carrying the minimum static count gives 1355, subtracting the static population 1404,
+// transferring contacts between populations 1408, classifying at row end 1343, tracking the signed margin
+// 1409, and counting contacts with relative motion 1412.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
