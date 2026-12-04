@@ -634,6 +634,21 @@ PRIVATE inline bool motion_near_zero_170630(real value)
 // with padding; with both member addresses 101-111); that with the three tests through a forceinline pair-check helper
 // on (forward, up) 103-127 (1395-1408 B). On main's body: both crosses through cross3f_staged 120 (1387 B), with the dot
 // as dot3f(forward, up) 120, with the explicit time cursor 124 (1413 B) either way.
+// M3 lane 14 r198 (fast screen with 0x16fe90, 0x170d70, 0x16ff10, 0xa74c0, 0xa0190 and 0xa0200, MATCH each run; control 64
+// at 1391 B, aligned 65, masked 48; lane 4 r275's lead rebuilt from its patch 6 at 1395 B, first +0x34b; body unchanged).
+// Aimed at how the two vectors are addressed, which no earlier round varied: on the lead, every written-out vector as
+// `(vector3f *)&state->current[13]` / `[10]` 6 (same code); the state's current row declared as an overlay with real
+// `forward` and `up` vector members and every use taking `&state->axes.up` / `&state->axes.forward` 6 (same code), and
+// the same members behind main's two pointer locals 64 (same code). With those members and no pointer locals at all,
+// the natural tail (two length tests, dot3f(up, forward), two crosses, two normalizes): on the lead's loop with cross3f
+// twice 118 (1401 B, first +0x274), staged twice 57 (1397 B, first +0x34b), staged twice with the lead's grouped dot
+// 103 (1395 B); on main's loop staged twice 125 (1398 B). These are the scores earlier rounds had for the cast
+// spellings, so the address form carries no rank of its own. Rank reading of the lead's first cross, last pass (levels
+// 0 to 7, the higher loaded first, ties in text order): forward.i 2 and up.i 4 are their pointers' symbol numbers
+// (26 and 332) mod 8; forward.j 6, forward.k 0, up.j 6, up.k 4. Retail's six products need up.i at or below forward.k
+// and forward.j, and up.k at or above forward.j: the two pairs left are `up.k * forward.j` (4 against 6) and
+// `forward.k * up.i` (0 against 4). A scan of retail for this tail (three finite tests then two square roots within
+// 0x200 bytes) finds only this function, so no matched function carries the same expansion to copy a form from.
 // @retail 0x170630
 void function_170630(long player_index)
 {
