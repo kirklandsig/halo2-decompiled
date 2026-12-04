@@ -61,6 +61,17 @@ value, 139 match except for a pointer value that is not verified yet, 129
 differ, and 18 are zero where retail's value is not. More globals are counted
 than on 2026-12-02 because more of the game is reachable.
 
+### Drafts in the game image (batch r1250)
+
+Since #1802, `tools/game_build.py` defines `GAME_BUILD=1` and the checker does
+not. Six drafts that were behind `#if 0` (`0x2b5d0`, `0x1fbac0`, `0x289e0`,
+`0xb8540`, `0x2902b0` and `0xb7430`) are now behind `#if GAME_BUILD`, and their
+stubs in `src/stubs/` are behind `#if !GAME_BUILD`. So the game image links
+the drafts' code, and the match count is unchanged. The drafts are not matched,
+so from r1250 the game build's missing and unreachable counts say which symbols
+the image has, not that the code behind them matches retail. The tables above
+are from before the switch; the next measurement replaces them.
+
 ## First whole-game link test (2026-12-02)
 
 The test ran on `main` at `225dcec33`. It compiled every source file with the
