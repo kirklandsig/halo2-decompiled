@@ -9,6 +9,16 @@ matched 11104 of 11326 game functions (2417558 of 2786206 bytes, 86.77%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
+0 new matches, none lost:
+- @coldspear's #1779, @NiceLikeTryce's #1780, @NiceLikeTryce's #1773, @NiceLikeTryce's #1776, @NiceLikeTryce's #1777, @NiceLikeTryce's #1763, @coldspear's #1802, @andrewnakas's #1803: retail tables and starting values for the game build, the GAME_BUILD switch for six drafts, and a timed-effect type cleanup; no new match.
+
+## 2026-12-04: 11104 functions match
+
+```
+matched 11104 of 11326 game functions (2417558 of 2786206 bytes, 86.77%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
 1 new matches, none lost:
 - Machine 3's batch 477 (#1800): `0x19e1c0` match.
 
