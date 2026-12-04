@@ -625,6 +625,28 @@ extern real g_4c9798[36];
 // (1493 B, the entry changes at +0x2); the fixed-size arm converting the width limit for its first constant 349 (1501 B).
 // A forced-ranking search on the 143 form (20 builds): nothing below 143, and no single decision moves the flags to
 // EAX. Body unchanged.
+// M3 lane 16 r233 (fast screen with 0x48e70, 0x1cf50 and 0x1ddd0, all MATCH; control 172; body unchanged). The tag test
+// as a one-case switch re-measured 335 (1488 B). Allocator reading of it (own words): the selector becomes a coloured
+// value of the entry block (EAX), not a scratch pick, so the flags word finds the scratch cursor still on EAX, as
+// retail. The price is the entry block's count of referenced values, 3 (the three parameters) to 4: a reference there
+// is worth twice that count, so the state's two references gain 4 and the tag's one gains 2, and the state ranks -2
+// against the tag's entry piece at -4 (the if form: -6 each, the tag taking the tie). Whichever of the two is ranked
+// first takes EDI and the other ECX. A forced-ranking run that puts the state just under the tag on the switch form
+// gives 155 with the first 0xe6 bytes retail's (entry, rows, flags in EAX); left there are the mode and extent homes,
+// the clamp and the reloads round the two rounding calls (BLOCKED-BY 0x48e70). So the switch needs two points for the
+// tag (or off the state) from the blocks between the entry and the size expression, where a block costs each live
+// value the number of values it references: the state pays for the mode's three stores and the limit blocks' flag
+// copies in the first pass, the tag's piece (ranked a pass later) no longer does. Forms on the switch, with the
+// state/tag ranks read from the allocator: a default arm zeroing the offset 335; an empty default 335; the mode as
+// one conditional expression (-2/-4) 335; the tag half nested under the scale test (-1/-2) 340; the else arm as one
+// conditional expression (-2/-4) 335; the mode preset to 2 with the rest under the negated flag test (-2/-3) 216
+// (1486 B, the roles still exchanged); a three-step else chain (-1/-2) 340; the negated flag test first (-2/-4) 334
+// (1490 B); the else arm presetting 0 (-2/-3) 335; the mode preset to 0 (-1/-3) 335; the inverse as an if/else
+// (-2/-4) 335; the distance read ahead of the aspect 335; a long height limit (-2/-4) 250; both limits through one
+// inline function, with a short or a long height (-2/-4 each); the small-target test of the two limits through an
+// inline predicate (+4/-6); the maximum converted between the two limits (-3/-5); the limits on the negated test
+// (-2/-4). Diagnostic: `case 5` compiles to a compare on the tag word in memory (no selector, count 3, -6/-6, the
+// roles and the flags right, the test itself not retail's); `case 2` gives the state +1.
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {

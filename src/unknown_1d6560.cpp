@@ -923,6 +923,16 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // The getter keeps the caller, but moves the kind-six test ahead of the jump table and adds two differing instructions.
 // A two-kind switch scores 110/110, a single result 125/128, type seven handled first 113/113, and the shared
 // vehicle layer handled first 141/144. The second score in each pair uses the shared header table.
+// Body flags as a word at +0x18 96, as its bit-three member 102, with the object bit
+// member too 102. One type before the body, with word mask or bit member 116/116. One header
+// for type and object 132/133. Type-first special-kind policies 116, vehicle fallback first
+// 171 (caller 0x1d5bf0 213 for all six). On the single-type form the caller-sized word mask
+// gives 24 at 256 bytes, the word bit member 72 at 260, caller matched. NOT kept: one-use
+// slot and header locals. At 24 the handle is EDX, headers ESI and body ECX at entry.
+// Bounded object-type bit for regular dispatch 117, both kind routes 134, special kind only 98.
+// Body-flag types selected together 114, with kind seven inside the family 118. Vehicle bit first 123,
+// the two types independent of body flags first 110, body lookup inside the flagged family 126.
+// At 98 the length is 256, but the shift takes CL, the body index arrives in EDX and caller 0x1d5bf0 scores 9.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {

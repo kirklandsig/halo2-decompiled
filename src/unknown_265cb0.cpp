@@ -2553,6 +2553,12 @@ real function_2683f0(long actor_index, long node_index, short type)
 // only this body's own code and its expanded callees count). Forms on the lead: the actor's offset in a named local
 // for the first lookup 1 (the same code: the second use still goes through a temporary); the iterator's start written
 // through that local 703 (2864 B, no reload of the pool data). Lead not applied (every part of it is match-only).
+// The contact-head address still has its base and index reversed. Distance grades give
+// 631 with the outer band first, 530 with the qualified inner band first, and 619 with
+// the view applied after classification. Counting physical and shared-target paths apart
+// gives 620, nesting the inner count 642, and publishing both from the inner path 631.
+// Rejecting missing or weaker views first gives 158. Sampling strength once gives 403.
+// Clearing an ineligible facing score gives 262, and gating its contribution gives 235.
 // @retail 0x266640
 void function_266640(long actor_index)
 {

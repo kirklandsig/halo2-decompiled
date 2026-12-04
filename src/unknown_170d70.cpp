@@ -1614,6 +1614,12 @@ void function_1733e0(long cluster_index, s_view_collection_1733e0 *collection, b
 // pointers. Using the pool record position for the successor scores 140, carrying the record 172, and carrying its
 // list index 142. Publishing the accepted volume position scores 124, 139 through a captured array, and 131 through
 // the entry's stored index. Both camera and volume positions together score 176. Retail retains the original indices.
+// Lane AO r9 (fast with 0x1730a0, 0x163db0, 0x1733e0 and 0x441b0, all MATCH unless said; control 105): the count
+// store as a pre-increment of the field 105, with the plane lookup's index term written first 105; that index-first
+// sum alone 105, the plane read as a long array indexed by `portal_index * 9` 105, the camera sum written table-last
+// 105 (all the same code); the volume address ahead of the count store as matched 0x1733e0 writes it 115, with the
+// index-first plane sum 115; the one-use offset local re-measured 11, with the entry pointer formed ahead of the
+// capacity test as well 127 (427 B, caller 0x1730a0 49). Body unchanged.
 // @retail 0x172ee0
 bool function_172ee0(long *cluster_map, s_pool_lists const *lists, s_pool *pool, byte const *cameras,
 	long group, s_view_collection_1733e0 *collection, long entry_index, long cluster_index)

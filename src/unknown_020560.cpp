@@ -1728,6 +1728,55 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // `samples` declared at the top of the selection block with scan 1 left on `source->entries` 678 (1996 B); the closest
 // distance declared ahead of `nearest` 416; scan 2's offset declared ahead of the `i != nearest` test 418 (same code);
 // the other distance declared ahead of `opposite` 419. Body unchanged.
+// M3 lane 13 r193 (reduced-image screens with 0x22750, 0x22c30 and 0x24550, all MATCH unless named; control 418,
+// aligned 168 rows). "wrapper" = a file-local forceinline (sample, position, out) calling vector3d_from_points3d (one
+// caller, match-only); S = a samples local after scan 1, E = `source->entries[...]` at each use. A 72-cell grid {S, E}
+// x {first ahead, late} x delta {helper, wrapper} x offset {helper, wrapper, fields} x distance {distance_sq3f,
+// length_sq3f(&offset), a second difference vector + length_sq3f}: best 401 (E, first ahead, delta wrapper, offset
+// helper, distance_sq3f: 2124 B, frame 0x2c, aligned 95), 406 with S (2108 B, frame 0x28); the length_sq3f(&offset)
+// cells 531-649 (2021-2057 B, no vector homes). New cells: scan 2's distance from a second difference vector (wrapper)
+// + length_sq3f S/late/helper 416 (2094 B), S/ahead 434-456, E/late/helper 544 (2122 B, aligned 104: retail's k, j, i
+// products but no dead store of offset.i), E/ahead 549-586; the wrapper for both delta and offset S 418 / 439, E 549 /
+// 554 (the vector homes appear only when the delta alone goes through the wrapper); S + delta wrapper with the offset
+// through samples and the distance through source->entries 661 (2209 B), the reverse 644 (2198 B); a loop-local sample
+// pointer with the delta wrapper 632 (2191 B), on samples 438; scan 2's distance through a file-local helper holding
+// its own vector (vector3d_from_points3d + length_sq3f) with the delta wrapper E 402 (2124 B, aligned 85), S 402 (2108
+// B, aligned 144), with the delta through the plain helper E 550 / S 435 (the helper taking two points: the same four
+// counts); `dot3f(&offset, &offset)` for the distance E 635 / S 531 (the length_sq3f(&offset) code); opposite and its
+// distance declared ahead of the delta (E, wrapper) 401 (aligned 94); S for delta/first/second with entries in scan 2
+// 401 (same code as E), first late 564 (2130 B); distance-helper bodies on E + delta wrapper: `sum = k*k; sum += j*j;
+// sum += i*i` 402 (aligned 85), one expression k, j, i 402 (aligned 120), `dot3f(&v, &v)` 402 (aligned 85), the sum i,
+// j, k 402 (aligned 120), three scalars 401 (aligned 95); best structure: the helper's own vector written field by
+// field and summed by length_sq3f (E, delta wrapper, offset plain helper, first ahead) 402 (2124 B, frame 0x2c, aligned
+// 65; S the same code; first late 565, 2130 B, aligned 64). Diagnostic on another function: 0x24550 written through
+// vector3d_from_points3d + length_sq3f (or dot3f) still matches, but this function is then 471 on main (scan 1 loads k
+// first and is no longer retail's) and the best cell on that basis is 406 (2122 B, retail's length, aligned 105); not
+// kept. Reading (allocator traces and a forced-ranking search over 171 single decisions on the 402 form, the search's
+// best 401): on that form scan 2's XMM code is retail's except the k square (`mulss xmm0, xmm3` where retail squares
+// the copy in place, after the j square) and the frame is retail's (offset +0x24, delta +0x30); what is left is integer
+// colouring: retail keeps the scan-1 index in EDI through both scans and gives scan 2's index ESI outside the loop,
+// while every two-cursor form ranks the scan-1 index below zero (first pass -15 against -6 on main, later -23 against
+// +24), so scan 1's bound takes EDI, scan 2's index takes EDI afterwards, the scan-1 index lives in its frame cell
+// (homes +0x10/+0x14 exchanged) and the zero for `nearest = 0` is shared from the function's top; more than one ranking
+// has to move. The 402 form rests on two one-caller helpers and is held as a patch. Body unchanged.
+// M3 lane 12 r228 (reduced-image screens with 0x22750, 0x22c30 and 0x24550, all MATCH; control 418 at 2094 B; body
+// unchanged). Lane GA r13's add-scaled lead rebuilt: 401 with distance_sq3f, 402 with a second difference vector
+// (2124 B, frame 0x2c, 91 aligned rows of 580 against the control's 273). Allocator reading on the 402 form against
+// main: on main the nearest index is one range over both scans ranked +24 and takes EDI last, after which the opposite
+// index's outside-the-loop piece (46) takes ESI as in retail; on the 402 form the nearest index's whole range ranks
+// -23 (references +82: the zero start 12, the block between the scans 22, the five skip tests 8 to 12 each, the
+// unrolled assignments 0; live but unreferenced -105 over 22 blocks, each scan-2 block one candidate heavier for the
+// second walker), so it is skipped, the opposite index's piece (37: the block between the scans 22, the selection 32)
+// takes EDI, and the nearest index is cut to the unrolled skip tests (18) in EBX with scan 1 on its frame cell; the
+// zero for that cell's start is then shared from the function's top (`xor eax, eax; cmp ebx, eax`, `push eax` in the
+// fallback). Retail keeps the nearest index in EDI in both scans with a frame copy written after each scan-1 loop and
+// read back at the scan-2 latch, where EDI is lent to the pass counter. Forms on the 402 lead: the second sample
+// cleared and then set under the opposite test 402 (same code); the closest distance declared ahead of the nearest
+// index 403; the opposite index and its distance declared ahead of the first-sample pointer and the delta 402; the
+// delta formed from the indexed sample with the first-sample pointer named after it 549 (2112 B, the vector homes go);
+// the opposite index declared with the nearest index ahead of scan 1 491 (2122 B, retail's length: the opposite index
+// then starts in a frame cell and the nearest index still has no register in scan 1). None moves the nearest index's
+// whole range above zero; it needs about +24, one more counted reference in the block between the scans.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

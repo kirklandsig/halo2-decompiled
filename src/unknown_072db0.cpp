@@ -2525,6 +2525,18 @@ bool function_1900a5(long index);
 // last_write 629, both 631,  `player->time + value <= now` 642. Still differs: the users cursor (retail's record base
 // in memory, ours the  properties at +0x14), the request loop's register assignment (counts in registers against
 // retail's memory cells and  two carried pointers) and the 0x1900a5 cmovne (file flag).
+// The 0xc0 frame agrees. The logon comparison, user cursor and read-request register allocation still differ.
+// SDK statistics alone, specifications alone, both read buffers, both read and write buffers, and typed identity
+// assignment give 633 each. The SDK count changes only the initializer's signed branch to unsigned. Selecting the
+// owner's identity or publishing it after the team search gives 677, searching up to the insertion pointer 683.
+// Direct publication and the pointer-bound search on game records also give 677 and 683. Skipping nonmatching
+// completion records gives 633 on either layout. Filling through the SDK specification gives 640. Using the six
+// player value slots as the request and completion bound gives 643 on either layout, with a signed immediate test.
+// Completing identity validation before the two slot walks scores 633. An absent descriptor for invalid
+// users scores 761, one shared clear for missing or rebound users 776, direct seeding of fresh slots 734.
+// Invalidating each slot before descriptor lookup scores 803, carrying its prior state 799, copying
+// the two changed keys separately 809, and one traversal for missing, rebound and continuing groups 774.
+// Retail copies both keys together and clears the rebound slots before the descriptor scan.
 // @retail 0x74aa0
 void function_074aa0(void)
 {
