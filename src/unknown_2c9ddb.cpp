@@ -686,6 +686,11 @@ c_class_1473c9 *__stdcall function_2bb31d(s_screen_parameters *parameters);
 // decodes give 175 with the common selection store, 178 with failure first, 163 with
 // the shared callback dispatch, and 172 with the request builder. These four lose the
 // biased frame. Sending both missing and failed items directly to the dialog gives 164.
+// The default decision still spans the shared decode. An optional source name gives
+// 86, a name supplied by the default decode 181, an optional template record 85,
+// and a selected list entry 74. A common request using the optional name gives 99
+// after one decode or 177 after split decodes. Choosing the name after publication
+// gives 80, and passing the successful handle and name to publication gives 108.
 // @retail 0x2ca284
 void c_class_2c9e69::handle_item(s_controller_reference **controller, long *item)
 {

@@ -1123,6 +1123,12 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // zero in EBP (two entry stores, the pointer tests and the word clear use it), where retail stores the two zeros from
 // the actor's EAX, tests each register against itself and so has EBP free for the pool data. Nothing kept: every
 // form is on a match-only base. Body unchanged.
+// The pathfinding pointer and success byte still have different homes at entry. Bounding
+// parent collection gives 742, bounding reverse output 704, and bounding both 766.
+// Popping a pending record pointer gives 733, consuming the staged count 742, and
+// exiting immediately on full output 764. Copying the suffix that fits gives 771,
+// and publishing a local count after bounded replay gives 724. A three-way loop result
+// gives 771, and clearing completion for the first unfinished input step gives 758.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

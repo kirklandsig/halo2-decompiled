@@ -3275,6 +3275,13 @@ struct s_actor_looking_turn_request
 // 358); `looking_valid` declared with `valid` 442 (same code); `idle` and `allow_turn` declared in the aiming block 560 (2056
 // B); with `forced` as well 566 (2060 B). Retail calls 0x1fdd90 ahead of the +0x48a test, as this body does. Body
 // unchanged; BLOCKED-BY 0x1fdd90 stands.
+// The combat predicate still expands in the caller. Movement validity from the
+// forced result gives 553, movement or idle at the case join 445, accumulated validity
+// 536, and idle from the admitted sample 548. Direct override and movement results give
+// 546. Resolving validity before a turn request gives 442, the turn permission as the
+// rejection result 466, and a failed idle sample falling back on forced movement 554.
+// A signed side threshold gives 545, the current side after the absolute test 499,
+// all three sources joined before validation 445, and direct forced acceptance 575.
 // @retail 0x298370
 void function_298370(long actor_index)
 {

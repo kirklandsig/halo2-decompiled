@@ -7665,6 +7665,11 @@ void __stdcall function_b8600(long object_index, long unknown);
 // so retail's arm tests a copy of the request (the by-value parameter of an expanded setter would be one) and reloads
 // the flags because the index, not the flags word, holds ESI there. None kept (no lower score). Still BLOCKED-BY
 // 0xb7430. Body unchanged.
+// The object-table displacement still spills at +0x20 before the last push. Holding the
+// name output and requested value gives 495, a pending animation ID 659, a pending state
+// 670, a pending name output 665, and a deferred hold decision 659. Sharing the wrapped
+// idle count gives 562, elapsed seconds across the join 659, and the count with a pending
+// ID 656. Keeping the masked object slot for all lookups gives 622 as a long or 648 as a word.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {
