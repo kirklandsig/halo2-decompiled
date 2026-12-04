@@ -795,6 +795,28 @@ struct s_visibility_bound_record
 // the entry local: 430, with V+S 429, with Q+V+S 432 (the same code as without it: the two addresses are then two
 // expressions again). The bottom arm's tag read through `g_4ba138[entry_index]` 487 (1796 B), with P 487, with P+V
 // 522, with P+V+S 479, with P+Q+V+S 482. A forced decision search (16 single decisions) found nothing under 419.
+// M3 lane 6 r287 (fast screen with 0x458d0, 0x45a80, 0x44720 and 0x45560, all MATCH each run; control 430 at 1751 B,
+// aligned unmatched rows 267, register-masked 129). Base for the round: lane 16 r231's lead, the visible-mask
+// pointer read beside the tag (V) with the part centre as three reals scaled in place (S), re-measured 429 at
+// retail's 1742 B (aligned 215, masked 83); S alone 432 (1744 B, 221 / 102). Forms on it: V with the centre written
+// as 0x142570's own body (`x = transform->scale * x`, rows up, left, forward) 429 (same code as V+S); V with the
+// scale named after the three reals 430 (1742 B, 258 / 86); V with the scale named between x and y, z (retail's load
+// order) 429 (221 / 91); V+S with the query data read in each arm and both parts tests written plain arm first 432
+// (1742 B, 222 / 96); V+S with the view counter cleared in the count chain 447 (1726 B: the counter takes a
+// register); V+S with the setup written in retail's store order (second list, plane pointer, third, first, fourth;
+// capacity chains second-first and third-first; the plane count last) 429 (1742 B, 215 / 84: the pointer and
+// capacity stores then come out in retail's order with retail's register copies, the four count stores stay
+// fourth-first); that with the counter in the chain 448 (1726 B).
+// Allocator reading on V+S: the geometry has retail's EDI through both arms. At the head the zero constant's stretch
+// (count test, active test, four count stores) ranks 50, ahead of the count value (33), the view state (20) and the
+// tag table (11, two uses), so it takes EAX at the count test, the count goes to EDX, the state to ESI and the
+// table gets no register (loaded in both arms). Retail has all six registers busy at the count test (count EAX,
+// views ECX, state EDX, entry EBX, table ESI, geometry EDI), so its zero starts only at the count stores (EDI) and
+// both head tests are `test`. In the view loop retail keeps the entry in EBX (reloaded after 0x2dd930) and reads
+// the views from their stack home at every use; V+S gives EBX to the views there (stretch ranked 115 against the
+// entry's 82). The table outranking the zero at the head and the entry outranking the views in the view loop are
+// the two counts to move; two forced-ranking searches on V+S (34 single decisions) found nothing under 423.
+// Body unchanged.
 // @retail 0x44e90
 void __stdcall function_44e90(short entry_index, short section_index)
 {
