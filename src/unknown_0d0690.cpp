@@ -1985,6 +1985,16 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // while the lead's hand-ordered rotation products need the phase they were fitted to; no natural rotation spelling
 // comes within 40 rows in any phase; the blend's four registers depend on neither. Nothing under 145, nothing kept.
 // Body unchanged.
+// M3 lane 12 r228 (reduced-image screens with 0xd4080 378, 0x3db00 and 0xd1e10 MATCH, 0x3dfe0 21, all unchanged; control
+// 529, aligned 527 of 566; body unchanged). New forms on main's body: the scan's rejection as a `continue` 529; the
+// scan's selection as one conditional assignment 529; the falloff's product written `length * 0.1f` 529; the blend's
+// complement written first in each channel 529 (the same code each); the blend computed into a local colour and
+// copied to the record 580 (2208 B, aligned 538). Re-measured: constant exits (`return true;` closing the found
+// block, `return false;` last) 566 (frame 0x28, first +0xc, aligned 515); that with the scan as one loop over
+// `block->count` and the mask in its test 580 (2161 B, aligned 505). Reading of the exits: retail clears AL in the
+// entry block for the empty-block path and clears it again for the no-entry path, which is one false result whose
+// range is cut by the mask in EAX, not two constant returns (both of ours jump to one cleared block); that is the
+// held retail-order lead's form, which needs the record kept a stack argument to keep 0x3db00. Nothing kept.
 // @retail 0xd37f0
 bool function_d37f0(s_lighting_parameter_block *block, long type, s_effect_color_query const *query,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)

@@ -1792,7 +1792,7 @@ void function_1d2070(hkEntity const *entity, s_havok_component *component, long 
 					s_component_collision_model_link *model = (s_component_collision_model_link *)g_4e3b44[definition->model_index & 0xffff].bytes;
 					s_component_collision_model *physics = (s_component_collision_model *)g_4e3b44[model->physics_model_index & 0xffff].bytes;
 					s_component_collision_rule *rule = &physics->rules[physics->shapes[shape_index].rule_index];
-					array->data[i] = array->data[--array->size];
+					array->remove_at(i);
 					if (rule->flags & 0x01000000)
 					{
 						s_component_collision_header *header = &((s_component_collision_header *)g_4e0300->data)[other_object_index & 0xffff];

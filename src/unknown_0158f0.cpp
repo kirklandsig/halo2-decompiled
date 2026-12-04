@@ -434,6 +434,15 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // handoff 86, failure flag set in both arms 77, failure read from the committed slot 99. Testing the Win32
 // error code directly or with a separate null exit 89/87. NOT kept: the 77 adds repeated test/sete tails
 // and ret 4, and the caller rises from 77 to 96.
+// Byte return with the existing handoff 99, pointer published before the byte test 103, literal byte exits 99,
+// byte carried to the shared store 99. SDK severity to byte 84, low success code to byte 89, signed byte 99,
+// Win32 BOOL 98. Boolean low-code results with direct output 90, staged success exit 81. NOT kept: the 81
+// adds 18 bytes of status handling and still has all 34 differing instruction lines and the out-of-line creator.
+// Specializing the 256-entry creation scored 95, using the SDK output path for the full size or the
+// dynamic size 64/63, and using it for both sizes 52. A direct caller-slot-three lookup scored 59,
+// specializing the largest and smallest capacities 90. Allocation failure classified by status
+// facility scored 83 through caller output and 81 through a local. NOT kept: the 52 adds dispatch
+// and HRESULT handling. All 34 instruction rows still differ and the library creator stays a call.
 // @retail 0x15b10
 bool function_015b10(
 	long index,

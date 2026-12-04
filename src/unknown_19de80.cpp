@@ -1236,6 +1236,15 @@ static inline bool teams_enabled_19e1c0()
 // by index scored 620/649, and dispatching one selected identifier or field to either fill 689/678.
 // Joining only cause-team with the literal fallback on a source length scored 510 (other arms return)
 // and 610 (pending copy), or 501/607 on the output count. The address after the first fill still differs.
+// After the first name fill, the build copies the buffer register where retail takes its address again.
+// A common event check for both player tokens scored 459, for all four names 464, or through the
+// team-score token 434. Separate name and score buffers scored 498. Sharing the missing-team
+// rule across all names or just the team paths scored 471/467, a common team check 496, and testing
+// a player's token before its missing index 464.
+// Ordered event-member tables for the player names, team names, both scans, or one
+// four-name scan scored 420/426/848/635. Selecting the matching member before the
+// fill scored 566. Looking up the local counters, the counters with the side timer,
+// or the two local scores before formatting scored 606/636/472. All changed the prologue.
 // @retail 0x19e1c0
 long function_19e1c0(s_event *event, long token_length, word const *token, word *destination, long count)
 {

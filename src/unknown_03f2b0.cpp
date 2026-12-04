@@ -1744,6 +1744,15 @@ struct s_133f70;
 // Using the published count as the slot gives 380, or 379 with direct indexing. Early
 // allocation rejection gives 227, or 397 with the published count. Dispatching successes
 // before coefficient work gives 227. A byte-sized previous level gives 322.
+// Starting at the end for a suppressed view scores 82, a post-header suppression return 352,
+// returning on the saved view index 89, and selecting the first row through the view entry 90.
+// Carrying the eligible level, cache pointer or handle across section selection gives 377/374/354,
+// or 349 with the handle checked first. Rejecting a changed secondary level in its own arm gives 387.
+// Collecting the query cache flag separately scores 371 whether admission reads the local or the
+// published byte. An inclusive last row from the call or from view admission gives 361/357,
+// or 382 with the returned flag. Three geometry sources or separate fill/shade bits give 286/323,
+// 392 with the staged flag and three sources, 399 with the inclusive bound and fill/shade bits.
+// None recovers the EAX distance load before the force push.
 // @retail 0x4b5d0
 void function_4b5d0(bool force, long override, long object_index, real distance, real priority,
     s_133f70 *record, point3f const *unused, bool project_nodes)

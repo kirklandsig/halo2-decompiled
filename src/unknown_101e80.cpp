@@ -494,6 +494,20 @@ PRIVATE inline s_object *object_get_102100(long object_index)
 // scratch values to EBX, the link index to DX, the link offset to ESI and index x 12 to ECX, so the lead's whole
 // count is the tag link's one register choice (and behind it the 76/76 pair). None of the five forms moves that
 // choice. Body unchanged.
+// Three timing outcomes 210, separate minimum and maximum results 150, complementary outputs above the minimum 156,
+// branch-local admission with a common maximum store 106. Classifying exhaustion before readiness scored 160,
+// timer readiness only below the maximum 163, an initially open window 159 and a timing phase held through readiness 210.
+// All eight still fold the tag-link base into the duration reads. The two phase-enum forms also cost the caller's match.
+// A runtime array base shared by both links scored 265, selecting between the two peer addresses 185.
+// Selecting the peer from the active runtime or tag element scored 227/208. State-selected blocking
+// under the original flag test scored 200, deferring the flags until state selection 228, a set of
+// blocked states 206, timer-first veto 259. All eight fold the base into the duration loads. Both
+// active-element selections and the state-set and timer-first forms also cost the caller's match.
+// AO r10 (fast with the six file peers and 0xfdfb0; control 31). Only the entry block and the two child lookups' operand
+// order differ; retail's tail also parks the pool's data pointer in the dead out_b argument slot. Forms: no `tag` local
+// 29 (re-measured: both child lookups as retail, the entry fold left); on it, the object's link pointer declared after
+// `object` for every link use 87 (707 B, the links pointer still folds into the three duration reads); a `long` copy of
+// the link index for every element 30; the second link flag named for its two tests 153 (710 B, 0xfdfb0 lost).
 // @retail 0x102100
 bool function_102100(short link_index, long object_index, bool *out_a, bool *out_b)
 {

@@ -3411,6 +3411,16 @@ void function_0222d0(D3DRENDERSTATETYPE state, dword value);
 // site 514 at 2270 B (515 with the block and the aggregate delta): the distance and angle sites need the initialised
 // result on this body. Unchanged reading of the rest: retail stores the 1.0 attenuation default beside the tint
 // (0x2eb2c), ahead of the forward dot, and every lead under 60 rests on that declaration order.
+// Separate visible and context weights from their common attenuation 285; keep that product in decoded alpha 286.
+// Carry context alpha, decode both weights, defer the context weight, compute it per entry, retain decoded alpha
+// for entries, or publish a separate final visible weight 329/328/315/515/321/310. Continue on a failed combined
+// opacity/size test or each ordered test 340; continue on a suppressed texture alone 281; combine all three 340.
+// The 0x94 frame agrees. The forward dot and default attenuation store still differ before either weight is used.
+// Retaining the half-span to the camera axis and doubling per component at draw scored 502 at retail
+// length, doubling the entry displacement 517. Carrying the axial projection to each draw scored 409.
+// An axis snapshot with reflection per entry or once per rendering pass scored 421/603. A half-span
+// doubled on pass admission scored 540, the reversed transverse vector 502, a world-space endpoint 475.
+// The two per-entry projection forms add eight stack bytes. The opening camera-delta schedule remains.
 // @retail 0x2e9e0
 long __stdcall function_2e9e0(byte const *context, s_2e3f0_record const *record)
 {
@@ -5042,6 +5052,12 @@ static void clamp_cached_input(s_cached_input_entry *entry)
 // repeated-test base: the two reloads after pass 4's swap, two decay copies that load `initial` into a second register
 // ahead of the elapsed store (which copies changes with the growth form), the growth step's operand order, and the
 // pads that follow the lengths. Nothing lowers this body (364-383 against 317), so nothing is kept.
+// Remembering the first singly flagged entry by ordinal or address scored 397/428. Handling the
+// trailing fallback separately scored 400, finding the first flagged entry before the pairs 360,
+// and locating the first pair before promoting the rest 521. Counting pairs before swapping scored
+// 345. Bounding promotions by a backward search scored 478, classifying both selections backward
+// 357, and handling the qualifying front record separately 396. The prefix and list still trade
+// EDX and EBP in the opening body.
 // @retail 0x4ac30
 long __stdcall function_4ac30(s_cached_input_list *state, s_cached_input *output, long limit, real step)
 {
@@ -5628,6 +5644,27 @@ PRIVATE __forceinline point2f motion_project_point(point3f const *point)
 // on g_48568c 487; the moved point written `velocity->i * step + old.x` 486 (same code); the
 // offsets updated with `+=` 486 (same code). NOT kept: all raise the score. Retail loads the world rows from memory at
 // each iteration (0x374e6..0x37599) and keeps view in EBX and state in EDX; the 0x60 frame against 0x38 stands.
+// Commit all three world rows as one point with early capture, capture at commit, a setter or memcpy: 505 each.
+// Project the committed local 483. Exchange coordinates with an initialised or setter-filled point 498/497.
+// Exchange whole points and advance the displaced value in place 478. Advance the commit snapshot through
+// the setter, its returned pointer, a coordinate loop, or the shared previous-position slot 498/498/580/525.
+// NOT kept: the 478 form grows the frame to 0x68 and the length to 2039 versus retail's 0x38 and 2035.
+// M3 lane 13 r194 (fast screen with 0x36b50 and 0x259d0; control 486 at 2036 B, frame 0x60; body unchanged). Second
+// measure: instructions left unaligned once stack offsets and register names are masked (control 233 of 487, "m"
+// below). The speed test's three reads through a second pointer spelled `state + i * 12 + 0x24` 501 (2019 B, m 247);
+// that pointer for the speed test, the normalize and the scale 501 (2020 B, frame 0x54, m 213: the three velocity
+// spills go and the first root reads the stored velocity as retail), with the moved point through it as well 501
+// (same code); the flags field read at each of its three uses 491 (2029 B, m 254); the delta from the stored view
+// position 513 (2004 B, m 237); both of those on the one-read pointer 518 (2002 B, m 240), on the three-use pointer
+// 522 (1997 B, frame 0x54, m 235); on the three-use pointer, retail's visible phase order (time read for the compare
+// and again for the value, phase stored ahead of the fade, strength read at its use) 505 (2014 B, m 236), the two
+// offsets through indexed addresses 517 (2004 B, m 230), the element's old position kept in `previous` 552
+// (1969 B, frame 0x4c, m 257), the loop as a `for` 502 (2019 B, m 221), the phase order, indexed offsets, per-use
+// flags and stored delta together 523 (1993 B, m 239), with `previous` 523 (frame 0x50, m 245), with the `for` too
+// 524 (1992 B, m 253); the phase order alone on main's body 511 (2010 B, m 258). The three-use pointer is the
+// closest structure reached but 15 B short; every form nearer retail's visible code shortens the body, because
+// retail reloads `state` and `parameters` from their argument homes inside the loop and keeps `view`, the range
+// and the count in stack homes, which this build's register plan never needs.
 // @retail 0x37260
 bool __stdcall function_37260(byte *state, real step, byte const *parameters)
 {
@@ -6367,6 +6404,10 @@ bool function_1321f0(long index, s_1321f0 const *data);
 // as NONE; each of the seven guards as a nested positive test in place of its `continue`, and all seven nested.
 // Diagnostics on 0x2bcd0 (compiled just before this function in the full image): a call dropped, doubled or a test
 // cut there, four ways, 4 each, so that body's small changes do not move the order either.
+// Carrying the palette block or the three placement block headers scored 196/42. Reading the
+// definitions per view or at both lookups scored 210/212, the table per view 83, and the
+// resolved tag handle 151. Acquiring the table after the enable test scored 20, refreshing
+// the view bound 210. Typed palette fields off the original root scored 4 with the same spills.
 // @retail 0x41640
 void function_41640(void)
 {
@@ -8095,6 +8136,10 @@ extern dword g_4b843c;
 // 0x404b0 104 -> 8 at retail's 946 B. Not kept: a second path to the same data is match-only, and 3 are left here: the
 // 0x4a1e0 call's register setup (retail source EAX, camera ECX, resource EDX; ours resource EAX, source EDX), which
 // 0x4a1e0's own body decides. BLOCKED-BY 0x4a1e0.
+// Ascending chained channel clear 210, value-initialized vector 241, shared zero vector 227. The first bright
+// channel by index scored 145, all three Boolean tests 247, peak intensity 232 and a separate clear-path result 223.
+// A staged vector scored 277, setting the bit on the first bright channel 240, stopping on a Boolean 224.
+// NOT kept: the 145 form rolls three direct comparisons and shortens the body to 916 bytes. The early mask store is still missing.
 // @retail 0x31170
 void function_31170(long tag, s_view_camera *camera, long resource, s_view_source *source, bool enabled, real scale)
 {

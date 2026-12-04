@@ -197,6 +197,22 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // With the complete collision destination, the shared world direction gives 1595 and the restored heading
 // gives 1596. Both have the retail 0x1b0 frame and first differ at +0x13 on the actor-table load. The
 // restored heading also puts both trace results at ESP+0x68. Both forms are held as patches.
+// Looking up the character before retaining the actor gives retail's indexed load and LEA, 1607. Reading
+// both axes before the lookup gives 1603. Copying the heading before rotating gives 1718, setting each axis
+// through the vector setter 1723, direct dispatch with automatic facing in default 1740, or 1716 with a
+// forward copy. Shared request storage gives 1614, the position query into the payload 1648, one send 1731,
+// and a sixteen-byte jump copy 1626. The lookup with the full collision gives 1607. Adding the saved heading
+// gives 1582 at retail's 7132 bytes and 0x1b0 frame, first +0x3f. Swapping the two axis reads gives 1579,
+// first +0x55: the selected axis is at ESP+0x30 instead of +0x3c. Renaming the override alone gives 1582
+// on the saved-heading form. NOT kept: declaration and read order. The retail-length forms are held as patches.
+// Splitting the inactive axis, facing, or both scored 1621/1638/1575. The paired
+// split emitted 7160 bytes. NOT kept: length. A separate automatic-axis output scored 1602 at 7132
+// bytes. Staging the automatic vector and axis scored 1544 at 7144 bytes, also
+// 1544 with the full collision record (frame 0x1ac). NOT kept: one-use outputs.
+// Reusing the saved facing for zero length scored 1610, the fallback normalizer
+// with the actor or saved facing 1835/1836, in-place throttle scaling 1610, and
+// automatic-first dispatch 1602. An active axis and facing used through throttle
+// scored 1604 with either collision extent. Retail passes the final facing slots.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
