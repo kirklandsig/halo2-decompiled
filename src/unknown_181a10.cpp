@@ -1450,6 +1450,10 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // ordinary indices 260. One material across both paths, published before the joined property
 // reads 367 or after the ordinary reads 296. Defer both reads to slope acceptance 299, finish
 // the mesh side test before the joined reads 320, or defer them with a shared material 305.
+// Stage a successful motion vector 335. Carry the direct distance, front-side test or origin projection across
+// the motion query 305/323/305. Front-side test with staged velocity 356. Join the motion-entry field and
+// signed distance 278, the surface record and side predicate 298, or the record, distance and staged velocity 306.
+// The 278 form has retail's 0x44 frame and 1243 bytes. Its second node is at +0x18 against retail's +0x20.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

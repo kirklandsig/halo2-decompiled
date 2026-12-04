@@ -766,6 +766,27 @@ PRIVATE __forceinline real function_29ab91(vector3f arg_0)
 // code); in the 0x47c arm, the length floor tested on the square written twice (aiming at a fourth reference on site
 // 1's length) 286, the floor as the square with a lower clamp 286, and the half-width square divided in one
 // expression 326 (1871 B). Still BLOCKED-BY 0x2b400 for site 1. Body unchanged.
+// M3 lane 14 r198 (fast screen with lane 2 r148's 18-callee set; control 286 at 1865 B, aligned 234, masked 73; body
+// unchanged). Aimed at the blocker itself. Diagnostics on 0x2b400's declaration, restored at once (its file is this
+// machine's and free this round): with the noinline declaration removed and site 1 calling it, this function stays 286 at
+// 1865 B (masked 59) and ten of 0x2b400's 27 matched callers expand it where retail calls it (0x2c2a70 604, 0x1a83e0
+// 406, 0xc98a0 369, 0x1baae0 252, 0x1ff010 157, 0x1c0a30 156, 0x255b10 130, 0xede60 127, 0x296d60 88, and unmatched
+// 0x2922b0 265); all three sites through it the same 286; without the `inline` keyword as well 286 and 22 of the 27
+// differ. So that declaration stays, and what blocks site 1 is the build's inliner calibration (retail expands 0x2b400
+// only here), not a form of this body. Lane 2 r148's lead re-applied on today's file with its same-file helper copy 306
+// (1849 B, first +0x15b, aligned 106, masked 33); with the real 0x2b400 expanded at sites 1 and 3 in the copy's place
+// (diagnostic) 287 at retail's 1863 B but first +0x42 again (aligned 176, masked 37: its two returns give the length a
+// second home and the frame moves back); the same 287 with all three sites or with site 1 alone. New reading of retail's
+// rows at sites 1 and 3: `movaps xmm1, xmm0 / mulss xmm1, [i] / movss [i], xmm1 / movss xmm1, [j] / mulss xmm1, xmm0 /
+// movss [j], xmm1`, the i product stored before j is loaded and the scale left in XMM0. Those are the first two rows of
+// the three-row scale of the 3D normalize (matched 0x26f990 and ten other matched functions carry all three), not
+// 0x2b400's own rows (`mulss xmm1, [i] / mulss xmm0, [j]`, both stored afterwards), which is what site 2 has. On the
+// lead, the helper copy's two rows written scale first, component first, mixed, as `*=`, through a `real *` view, as a
+// two-pass loop, through two references or through a scalar product helper 305 each (1850 B, the same code: both
+// products ahead of both stores); one to eight dead initialised locals ahead of the body (diagnostic) 305, 305, 305,
+// 305, 305, 305, 306, 306 (aligned 107 down to 102, the rows unchanged); site 1, site 3 or both as a three-component
+// vector with a zero third member through the header's normalize3d 412 (1802 B), 394 (1800 B), 522 (1703 B): the third
+// row folds away, the two rows stay as before and the frame moves. Still BLOCKED-BY 0x2b400 (inliner calibration).
 // @retail 0x29ab90
 void __stdcall function_29ab90(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

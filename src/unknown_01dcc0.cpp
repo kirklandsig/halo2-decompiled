@@ -811,6 +811,15 @@ long g_55e6c0;
 // parameter clamped in place by the ternary with the raw request kept in a named local for the format call, named at
 // the arm's top or at the clamp, 51/56 (491 B, frame +4: the count then arrives in EDX, so 0x1db10, 0x1dc40 and 0x1d770
 // change, and the clamp and packing take retail's registers only through that convention). Body unchanged.
+// M3 lane 1 r206 (fast screen with 0x1d6f0/0x1dc40/0x1db10/0x1d770, all MATCH unless noted; control 29; the round-51 signed
+// pitch/packed form re-measured 29 at 484 B). Allocator view re-read on that form: the height's three-reference piece
+// (store, packing, the format call's push) and the whole count are cut when the data pointer takes EBP (the push
+// counts as live at the call, so no scratch register is open to it); what is left of the height is the two-reference top
+// piece, 24, with a point against EAX once the count's piece wants the clamp's register; the clamp, 36, has no such
+// point and takes EAX first. Forms on that form: the size-word select as a mask (`packed & -(long)linear`) 124 (492 B;
+// the linear flag's convention changes, so 0x1db10 7, 0x1dc40 9, 0x1d770 257); the entry bound by reference 29; the data
+// parameter read through a `byte *` local 29; the clamp in an unsigned local stored where main stores it 29 (the three
+// the form's code); the header word stored ahead of the linear flag 31. All restored.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {

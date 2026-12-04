@@ -1583,6 +1583,12 @@ void function_1e3b60(long actor_index);
 // references over the whole loop, priority 54) takes EBX, the last free register, ahead of the actor index, whose
 // loop piece is then left in its stack home. Body unchanged; BLOCKED-BY 0x262ba0 (the link's inline limit one
 // frequency step above retail's, and the index value outranking the actor index).
+// M3 lane 5 r289 (fast screen with 0x262ba0, 0x263210, 0x264330, 0x265680, 0x264210 and 0x2641c0; 25 here in every
+// run). All in 0x262ba0, whose stack argument is the one row left here: its three flags as one three-element bool
+// array 25 (0x262ba0 404 -> 394 at retail's size and frame, a lead recorded there, but the actor index is still
+// read from its stack home); the sample and update flags as a two-element array 25 (405); update copied from
+// sample after the threshold test 25 (438); the prop index at function scope 25 (404); a const copy of the actor
+// index for the loop's calls 25 (404). Still BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {

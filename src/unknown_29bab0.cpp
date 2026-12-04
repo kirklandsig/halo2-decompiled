@@ -1225,6 +1225,11 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // Correcting pitch by mode scored 662, settling both probe results first 653, one probe then corrections 710.
 // Separate probe heading until the turn 667, forward probe only 749, through the planar speed test 571,
 // into both turn calls and the planar test 750. The 571 adds four frame bytes and scores above 462.
+// Taking the radial vector directly from the input displacement scored 816. Recovering travel from the rounded
+// world target scored 702, recovering the offset from the rounded center 759, and recentering both points 651.
+// The rounded-center form restores the position at +0x80 but changes circle admission. Reversing the world
+// radial vector scored 719, reflecting the scaled offset 650, shifting the target before subtracting the origin
+// 742, and orienting the side axis before scaling 714.
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

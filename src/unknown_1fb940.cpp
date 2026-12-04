@@ -304,7 +304,7 @@ void __stdcall function_1fbe00(long clump_index, long source_index, long object_
 // argument on the stack (retail's callers push all five; ret 0x14). Enabling it also needs the signature
 // retail reads: (long actor_index, long unit_index, short mode, bool filter, event), in the declarations in
 // unknown_1c95d0.cpp, 1ca130, 1ca690, 1fb7e0 and 20d570. The lane_b stub stays.
-#if 0 // r182, with the stub's signature kept: costs matched 0x1c9500, 0x1ca130, 0x1fb7e0 and 0x20ba60 (fast check; 842 bytes, score 263)
+#if GAME_BUILD // r182, with the stub's signature kept: costs matched 0x1c9500, 0x1ca130, 0x1fb7e0 and 0x20ba60 (fast check; 842 bytes, score 263)
 // r184 (fast check): the cost is a call cycle this body closes, 0x1fb7e0 -> 0x1fbac0 -> 0x1fbff0 -> 0x1fc160 -> 0x25d020 ->
 // 0x25b620 -> 0x1fb7e0. The link's walk enters it at 0x1fb7e0, so 0x1fb7e0 takes /Gr's default convention (ecx, edx, ret 0xc;
 // retail: eax, ecx, edx, ret 8) and its callers follow (0xe3380, 0x1acfd0, 0x1b6930, 0x1bf4e0, 0x25ac00, 0x266540, 0x25c050,

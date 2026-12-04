@@ -1330,6 +1330,16 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // (377 B, a setne) - in all three the tail's two setters stay calls and the session takes ESI (callers 69/94). On the
 // pair: the tail's 0x5dd0 value read into a live-gated short (0x6ec80's form) 46, and that with the variant preset
 // NULL and fetched under the live test 46 (both the pair's code: the live tests fold). Body unchanged.
+// M3 lane 1 r206 (fast screens with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080; control 22; the NULL-preset pair rebuilt
+// 46, callers 69/94). Ledger on the pair, with the latch's candidates listed: the index 86 (latch +48: two index
+// references among six candidates, the other five being the two walked pointers and the three constants 0xe4, 0x13c
+// and 16) against the session 95 (pair block +16, the latch -12); the index's step is an increment with no constant
+// operand, so a seventh candidate there (index 94, session 93) would have to be another constant or a fourth stepped
+// value. Forms on the pair: a `long team` counter stepped beside the index and passed as the team 46 (merged with the
+// index before the ranking); the player loop bottom-tested (`do ... while (++index < 16)`) 212 (361 B: the tail's two
+// setters stay calls); as a `while` loop stepped by `index = index + 1` at the body's end 212 (361 B, the same); one
+// function-level index for the copy loop and the player loop 46; the index stepped by `i -= -1` 46 (the three 46s the
+// pair's code). Body unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {

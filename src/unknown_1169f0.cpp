@@ -67,10 +67,13 @@ long __stdcall function_116980(long tag_index, long object_index);
 void __stdcall function_116b00(long, long, long, long, long, long, void *);
 void __stdcall function_117060(void *submission);
 
+/* empty ret-8 handler folded with retail 0x24dc50 (marked on c_game_engine::v2 in src/unknown_072c70.cpp) */
+PRIVATE void __stdcall surface_callback_empty(long, long) {}
+
 /* the callbacks of the table at 0x4674d8 that are decompiled */
 void *g_4674d8[12] =
 {
 	(void *)function_116a10, (void *)function_116a50, (void *)function_116a70, (void *)function_116a80, (void *)function_116980,
-	(void *)function_1169f0, (void *)function_1168a0, 0, (void *)function_116b00, (void *)function_117060,
-	(void *)function_116ac0, 0
+	(void *)function_1169f0, (void *)function_1168a0, (void *)surface_callback_empty, (void *)function_116b00, (void *)function_117060,
+	(void *)function_116ac0, (void *)surface_callback_empty
 };

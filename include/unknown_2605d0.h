@@ -50,6 +50,6 @@ inline void request_initialize(s_2605d0_request *request)
 
 short __stdcall function_261d20(long actor_index, s_261d20_entry *entries, long maximum_count, s_2605d0_request const *request);
 /* picks the reference the actor should follow, or g_470fa0 */
-s_reference function_2605d0(long actor_index, s_2605d0_request const *request, long unknown, long unknown2, byte *scratch, bool *unknown3);
+s_reference function_2605d0(long actor_index, s_2605d0_request const *request, s_261d20_entry *reported_entry, long *reported_owner, byte *scratch, bool *unknown3);
 
 #endif
