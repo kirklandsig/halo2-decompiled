@@ -126,6 +126,7 @@ class c_profile_mode_screen : public c_screen_with_menu
 public:
 	c_profile_mode_screen(long a, long b, word user_flags);
 	virtual void v17();
+	virtual void v19();
 	virtual screen_load_proc get_load_proc();
 	c_unknown_249fa3 menu;
 	/* choosing a profile also signs it in online */

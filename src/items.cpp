@@ -1205,6 +1205,18 @@ struct s_item_collision_bsp
 // / `vector3f_add_scaled` / `dot3f` distance (both orders) 18 each (`1361 B`, `+0x24a`), `local_d` + `sqrt(length_sq3f)`
 // 22, `function_2477b1` 261 (`1382 B`). Left at 18: `marker.x`/`y` register tie (10 lines), two cross products (4 lines),
 // `0x1462e0` arg setup order (2 lines; `0x249170` confirms `(result, seed)`), and first angular sum (2 lines).
+// Lane AO r11: that existing-helpers form rebuilt (fast with 0x10c850, 0x10cec0, 0x10d4e0, 0x10d5f0 and 0x10d710, all MATCH;
+// plain check 18 with 0xc2d00, 0x24cf66, 0x185be0 and 0x1c4590 all MATCH), but the full check with it loses the whole-image
+// layout function 0x54590 (2, at +0xff; 0xc2d00's image partner), so it is again a held lead and main's body is restored.
+// The form: the single queried plane rotated in place through
+// matrix_transform_vector with d from dot3f, the distance through plane_distance_to_point, the contact through
+// point_offset_along_vector, the impulse test through length_sq3f and the spin scaled through vector3f_scale in both arms
+// with the draw's three products as separate steps (retail multiplies by 1/65535, the speed and pi/2 in turn; as one
+// expression the two constants fold, 70 at 1355 B). On it: both velocity sums through vector3f_add with the item first 20,
+// with the angular sum spin first 20; the spin axis through cross3f 18 (the first row's loads as retail, the third row's
+// reversed), through cross3f_staged 18; the two up-k products spelled impulse first and the first angular sum item first
+// 18 (same code); with the offset in a named local 18; with the distance through dot3f 18 (all the same code); the contact
+// written back into the marker's position and passed from there 77 (1373 B); the contact through vector3f_add_scaled 18.
 // @retail 0x10cf80
 void function_10cf80(vector3f const *impulse, long item_index, bool trigger_effect)
 {

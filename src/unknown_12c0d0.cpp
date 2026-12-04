@@ -1493,6 +1493,13 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // early `return result` 268 (breaks `0x12c960` 32). On `HEAD` + priority + `failed = true` switch: bitfield flags
 // 191; one-use `fallback` + reused `texture` or `!loaded` first 185 (`658 B`, `al=81/90, mk=40/49`, match-only
 // `fallback`).
+// Lane AO r11 (fast with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0 and 0x12cb80, all MATCH;
+// control 193): the loaded arm returning directly with its own failed test 191 (666 B); the switch's cases in the order
+// 1, 0, default 193; the candidate arm clearing the wait ahead of the result 193; the failed test moved right after the
+// first call (the loop calls never set it) 193 (all three the same code); the direct loaded return with the
+// `if (restricted) priority = 2; else if ...` arm 191 (667 B), with the getter setting its result ahead of the build
+// call 219 (670 B), with both 222 (672 B); the arm, the getter order and the early failed test 209 (651 B). Body
+// unchanged.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
