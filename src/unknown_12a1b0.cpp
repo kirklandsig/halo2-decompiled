@@ -3510,6 +3510,11 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // address keeps impulse_states in the frame, 0x4c), with the seed as a ternary 613, with the byte bit-0 read 699,
 // with the track pointer declared first 574; start_with_fade written into its test 651; the end arm's
 // current_alternate as a bool 637; end_flags dropped for the field at each use 596; both 656. Body unchanged.
+// Choosing the fade from the selected ending and its impulse scored 601, carrying its channel state
+// into that choice 537, choosing the impulse mask with the ending 567, and one selection for the
+// sound, mask and state 607. Routing sustained channels first scored 630, ending those tracks before
+// a common fade tail 568, selecting the fade time with the ending 638, and sharing the requested and
+// configured fade call 598. All retained the 0x3c frame and the early request-byte load at +4.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
