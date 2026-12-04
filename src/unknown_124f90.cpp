@@ -6,6 +6,7 @@
 
 #include "unknown_11c920.h"
 #include "globals.h"
+#include "object_tag_definitions.h"
 #include "unknown_0259d0.h"
 #include "data_array.h"
 #include "unknown_218850.h"
@@ -2075,6 +2076,11 @@ long function_2197f0(real gain);
 // is made before allocation. Forms: the release arm as `gain +=` 87, the release and attack arms as `gain +=` 87, the
 // attack arm adding through `.value +=` 87, the release sum named before the store 87 (same code each); all five sums
 // as `+=` re-measured 100 (678 B: the hold arm's by-value copy goes, the join stays).
+// The release sum still survives into the new attack in XMM0. Resolving the previous,
+// active or both optional rows 170/181/176. Dispatching from the outgoing row 193,
+// or from its index 216. Applying a distinct release before the active phase 245.
+// Shared simple attack normalization 232, one incoming interpolation 268, one incoming
+// interpolation after a separate outgoing phase 340.
 // @retail 0x127010
 long function_127010(short class_index)
 {
@@ -4799,6 +4805,10 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // its register at the loop head as well, the result is still spilled and EBX goes to the state address. Also seen:
 // retail's zone test keeps the masked zone index in EBX and copies it (`mov esi, ebx`) before scaling; this body
 // scales it in place.
+// The typed unit seat block scores 472. Selecting the parent by camera scores 521, the eligible seat 764,
+// the first camera decision as a Boolean 572, the parent by camera and seat 726. Both parent selections
+// recover the 0xe8 frame. A shared fallback selected by seat or parent scores 705 or 700 with a 0x124
+// frame. Carrying the admitted unit through the position and velocity queries scores 514.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {
@@ -4827,8 +4837,8 @@ void function_127400(bool arg_0)
 				if (local_14 != NONE && *(short *)(local_13 + 0x1fc) != NONE && local_4 != 0)
 				{
 					byte *local_16 = *(byte **)(g_4e0300->data + (local_14 & 0xffff) * 12 + 8);
-					byte *local_17 = g_4e3b44[*(long *)local_16 & 0xffff].bytes;
-					byte *local_18 = *(byte **)(local_17 + 0x1cc) + *(short *)(local_13 + 0x1fc) * 0xb0;
+					s_unit_definition const *local_17 = (s_unit_definition const *)g_4e3b44[*(long *)local_16 & 0xffff].bytes;
+					byte *local_18 = (byte *)local_17->unit.seats.address + *(short *)(local_13 + 0x1fc) * 0xb0;
 					point3f local_20;
 					function_caf60(local_3, &local_20);
 					real local_19 = *(real *)(local_18 + 0x40);

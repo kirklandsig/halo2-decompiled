@@ -89,7 +89,8 @@ def main():
     headers = [os.path.join(d, n) for base in ('include', 'src') for d, _, ns in os.walk(os.path.join(ROOT, base))
                for n in ns if n.endswith('.h')]
     newest_header = max((os.path.getmtime(h) for h in headers), default=0)
-    includes = ['/I', os.path.join(ROOT, 'include'), '/I', src]
+    # GAME_BUILD switches on drafts the checker doesn't compile (and their stubs off)
+    includes = ['/DGAME_BUILD=1', '/I', os.path.join(ROOT, 'include'), '/I', src]
     failures = []
 
     def compile_all(jobs):
