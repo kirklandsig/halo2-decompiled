@@ -1290,6 +1290,19 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 // `bool[3]` 192 (first +0x13f); a named `long` copy of the index for the append alone 109 (the first plane test's
 // products flip); the three bools declared at the function top 70; `long entry;` declared at the function top with the
 // NONE stored at the top of the visible block 70 (same code). Body unchanged (11).
+// M3 lane 2 r192 (fast screen with 0x1320f0, 0x163c80, 0x163d20, 0x132fd0, 0x133050, 0x132e60 and 0x134300, MATCH each
+// run; control 11, the late store 70, the late store plus the named else-arm row 70). This function as a member of the
+// pool record (the pool as its object pointer, its one caller calling it on the pool), `__stdcall` or plain: 11 on this
+// body, 70 on the late store, 70 on the late store plus the named row (the free function's code each time), 10 on this
+// body plus the named row (the earlier rounds' 10). The inlined plane test 0x132fd0 as a const member of the pool,
+// called on the pool at its three sites: 11, and 71 on the late store plus the named row (0x132fd0 and 0x133050
+// MATCH). The append helper taking the entry as a `long` and narrowing it at its store: 50 (first +0x13f, the cluster
+// plane test's products flip), 70 on the late store plus the named row. Ledger re-read on the late store plus the
+// named row: the index piece 216 (third pass: loop head +128 at w4 n8, call block +56 at n7, search body +96 at w8 n6,
+// less 12/4/8/32/8) against the centre 204 (first pass: call block +112 at n7, plane test +120 at n5, less 8 and 20),
+// a tie going to the centre by its later stamp; the loop head's eight are the cluster, the instance loop's counter,
+// the word index with its zero-extended and sign-extended copies, the stamp value, the instance and the definition,
+// all of them retail's registers. Body unchanged (11).
 // @retail 0x134390
 void __stdcall function_134390(s_bit_vector_pool *data)
 {

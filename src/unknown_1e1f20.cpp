@@ -1294,6 +1294,20 @@ void swarm_leader_detach(long actor_index);
 // withdrawal function 338 (894 bytes). The pool accessor and named participant fields 58/4. Both four-difference
 // forms reserve 0x20 and reach 980 bytes but still put the slot LEA before the handler load at +0x40.
 // NOT kept: the gain requires the false-then-set counted flag and the reversed actor comparison.
+// M3 lane 15 r191 (fast screens with 0xf0fd0 and 0x1fb360, MATCH each run; control 59; the listed 4 form rebuilt, 4 at
+// 980 B; the handler-named form 297 at 996 B). Allocator ledger of the handler-named form, block by block: constants
+// count as values in a block (0, -1, 4, 0xffff, 1, 0xc and 0x1f are one value each for the whole function), and the
+// constant 4 (the slot bound, the walk's countdown and the counts loop's step) and both parameters are counted in the
+// entry block, which is how it comes to nine values. The actor's 18 is +188 from thirteen blocks (entry 72, slot test
+// 24, slot latch 8, the block after the slot loop 32) less 170 over 31 blocks where it is live and unused; the walk
+// pointer's 15 is +40 (the block ahead of the walk 16, its test 8 over two values, its latch 16 over four) less 25.
+// One more value in the walk's test or latch block, one fewer in the entry block or the slot test block, one more in
+// the prop scan's inner bit loop (weight 4, the shared iterator helper) or two more in any weight-2 block where the
+// actor is live and unused would each put the walk pointer first. Forms on the handler-named form: the handler and the
+// stop held in one `void *` variable assigned twice 4, in one `long` 4 (the handler folds back to a temporary: the 4
+// form's code each); `value` read through a `bool const *` to the parameter at both uses 297 (same code: the address
+// does not escape, so the parameter stays a value in the entry block); the walk's test written `type + 1 != 0` 298, as
+// `(word)type != 0xffff` 298 (the test block still counts two values). Body unchanged (59).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

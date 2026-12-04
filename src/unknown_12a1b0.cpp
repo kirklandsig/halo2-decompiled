@@ -1643,6 +1643,32 @@ void function_126df0(short curve, long new_sound, long old_sound, real duration)
 // with the step as its initialiser and increment 116 (318 B); the promotion index and the curve unnamed 45; the
 // playing element unnamed with the promotion byte passed straight 43; the loop on the step's result with the index
 // read once from the iterator and the curve passed straight 28. All restored.
+// M3 lane 2 r192 (fast screen with 0x21be20, 0x21b870, 0x21b0e0, 0x126df0, 0x12a810, 0x128020, 0x1257b0 and 0x126360,
+// MATCH each run unless given; control 2). Split pass re-read with the fade's flag set respelled: the number the first
+// index draws (14) belongs to the inlined word setter's pointer parameter (the address of the sound's flags word), not
+// to a copy of the fade's index. It leaves the list when the fade sets the flag without the setter, and comes back as
+// 13 when a named pointer or a member's object pointer carries the address. Every such pointer is a symbol, numbered
+// below the step's next-link temporary (21) and freed after it, so the first index always draws the lower number. With
+// the flag set as a field store in place the address is a late temporary numbered above the next link and the two
+// reloads come out in retail's order (first index 21, count 20), but that store no longer waits for the fade's four
+// stores and is emitted ahead of them (retail keeps it last, as the setter's pointer store does). Forms, 0x21bd00 2
+// with the same code unless given: an unread fifth parameter on 0x126df0 at each of the five positions (long), and a
+// trailing bool, real and long passed NONE; the ring iterator's two helpers as members of the iterator defined in its
+// body, as members defined after it, with reference parameters, as `__forceinline`, as plain `inline`; in 0x126df0 the
+// flag as `sound->fading = true` in both arms 8 (0x126df0 11, 0x21be20 5, 0x1257b0 7), in the fade-out arm 8
+// (0x126df0 6, 0x1257b0 7), in the fade-in arm 2 (0x126df0 5, 0x21be20 5), as `sound->flags |= 0x80` in both 8
+// (0x126df0 11, 0x21be20 5, 0x1257b0 7), as `sound->fading = 1` in both 8 (same code as `true`); the setter 0xbfe40
+// with a plain `if (value)` 2 (0xbfe40 18, 0x1c35f0 21), with the value read through `bool const &` 2, without its two
+// `(word)` casts 2 (plain test: 0xbfe40 18, 0x1c35f0 21; with the address read: all MATCH), with the mask in a named
+// word 2 (0xbfe40 11, 0x1c35f0 10); the fade's flag through that file's own three-parameter inline setter in both
+// arms, the fade-out arm or the fade-in arm 2; the flag as a one-bit field store through that file's pointer view of
+// the flags word (the view given the bit), the pointer named at the arm's top, fade-out arm or both 2 (first index 13,
+// count 21), with the cast written at the store 8 (fade-out arm: 0x126df0 6, 0x1257b0 7; both: 0x126df0 11, 0x21be20
+// 5, 0x1257b0 7); the flags address in a named `word *` handed to the setter, declared at the arm's top, at the call,
+// or in both arms 2 (13/21); the setter as a member of a one-word flags record called on the flags word, fade-out arm
+// or both 2 (13/21; diagnostic). All restored; body unchanged. Next: a setter whose pointer is a compiler temporary
+// rather than a symbol (so it numbers above the next link) while its store still waits for the earlier stores, or one
+// more value freed between the pointer and the next link.
 // @retail 0x21bd00
 void __stdcall looping_sound_fade_out(real duration, long first_sound_index)
 {

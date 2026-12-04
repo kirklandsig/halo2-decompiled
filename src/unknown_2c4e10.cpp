@@ -25,16 +25,21 @@ struct s_recorded_field
 	long offset;
 };
 
-long const g_475b00[4] = { -100, 1, 1, -101 };
-s_byte_swap_definition g_475b10 = { "byte", 1, g_475b00, 'bysw', 0 };
-long const g_475b24[4] = { -100, 1, 2, -101 };
-s_byte_swap_definition g_475b34 = { "word", 2, g_475b24, 'bysw', 0 };
-long const g_475b48[4] = { -100, 1, 4, -101 };
-s_byte_swap_definition g_475b58 = { "long", 4, g_475b48, 'bysw', 0 };
-long const g_475b6c[2] = { -4, -4 };
-s_byte_swap_definition g_475b74 = { "real_vector2d", 8, g_475b6c, 'bysw', 0 };
-long const g_475b88[3] = { -4, -4, -4 };
-s_byte_swap_definition g_475b94 = { "real_vector3d", 12, g_475b88, 'bysw', 0 };
+extern char const g_45ca5c[] = "byte";
+long g_475b00[4] = { -100, 1, 1, -101 };
+s_byte_swap_definition g_475b10 = { g_45ca5c, 1, g_475b00, 'bysw', 0 };
+extern char const g_45ca54[] = "word";
+long g_475b24[4] = { -100, 1, 2, -101 };
+s_byte_swap_definition g_475b34 = { g_45ca54, 2, g_475b24, 'bysw', 0 };
+extern char const g_4564e8[] = "long";
+long g_475b48[4] = { -100, 1, 4, -101 };
+s_byte_swap_definition g_475b58 = { g_4564e8, 4, g_475b48, 'bysw', 0 };
+extern char const g_45ca44[] = "real_vector2d";
+long g_475b6c[2] = { -4, -4 };
+s_byte_swap_definition g_475b74 = { g_45ca44, 8, g_475b6c, 'bysw', 0 };
+extern char const g_45ca34[] = "real_vector3d";
+long g_475b88[3] = { -4, -4, -4 };
+s_byte_swap_definition g_475b94 = { g_45ca34, 12, g_475b88, 'bysw', 0 };
 
 /* the fields each recording version adds */
 s_recorded_field g_475ba8[12] =
