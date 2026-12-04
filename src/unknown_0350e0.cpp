@@ -3416,6 +3416,11 @@ void function_0222d0(D3DRENDERSTATETYPE state, dword value);
 // for entries, or publish a separate final visible weight 329/328/315/515/321/310. Continue on a failed combined
 // opacity/size test or each ordered test 340; continue on a suppressed texture alone 281; combine all three 340.
 // The 0x94 frame agrees. The forward dot and default attenuation store still differ before either weight is used.
+// Retaining the half-span to the camera axis and doubling per component at draw scored 502 at retail
+// length, doubling the entry displacement 517. Carrying the axial projection to each draw scored 409.
+// An axis snapshot with reflection per entry or once per rendering pass scored 421/603. A half-span
+// doubled on pass admission scored 540, the reversed transverse vector 502, a world-space endpoint 475.
+// The two per-entry projection forms add eight stack bytes. The opening camera-delta schedule remains.
 // @retail 0x2e9e0
 long __stdcall function_2e9e0(byte const *context, s_2e3f0_record const *record)
 {

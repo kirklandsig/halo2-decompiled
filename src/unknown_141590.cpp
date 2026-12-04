@@ -1585,6 +1585,11 @@ void function_143250(
 // where retail stores `r6_r3_r8` to its home first and reuses XMM7; two independent multiplies by `r0` are taken in
 // the other order; and entries 23 to 25 as described above (retail keeps 0.071428575 in XMM5 and evaluates entry
 // 23's first product ahead of entry 22's store).
+// The 7-wide central terms still spill differently. Constant ratios for both bands score 802,
+// term-wise unit or general divisions 1095, and dividing just the two mirrored entries 802.
+// A shared denominator per 5-wide entry gives 1710, per central 7-wide entry 1594, and its
+// power-of-two part alone 1625. Normalizing every 7-wide entry gives 2014, or 1950 for binary
+// factors across both bands. The last two produce the retail 0x300 frame.
 // @retail 0x143600
 real *function_143600(real *result, real const *rotation, real const *coefficients, unsigned long order)
 {

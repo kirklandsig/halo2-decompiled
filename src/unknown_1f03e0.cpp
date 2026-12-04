@@ -1940,6 +1940,11 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // Bounded fallback-axis scan 621, normalizing in the loop test 627, all three axes in one table 766,
 // scanning while the preceding length is zero 640. Reusing the forward vector for retries 628,
 // a separate candidate workspace 608. NOT kept: the 197 gains one and still extracts damping through ECX.
+// A fused component walk for both ground tangents scored 462. Weighting the forward tangent in the
+// destination before projecting the lateral scored 493 at retail length, weighting both before their
+// dots 520. Blended motion with two dots and one correction scored 514, one dot 588, or separate
+// corrections 518. A plane-projection matrix scored 708 and a steering basis with a lift axis 499.
+// Every form still extracts damping through ECX. The single-dot body loses 104 bytes of retail code.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {

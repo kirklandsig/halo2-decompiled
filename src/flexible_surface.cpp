@@ -1186,6 +1186,10 @@ void function_117c80(vector3f const *input, vector3f *output, real angle)
 // with the limit to the global 218, in place 237, after global normalization 188, or through
 // a separate refresh copy 271 (caller 0x118140 57 in all four). The existing vector sampler
 // for the carried direction alone or for both the direction and turn axis gave 220 each.
+// The turn slot across initial normalization gives 217, both optional slots 231, the turn-table pointer 208,
+// both table pointers 217. A preloaded axis gives 218, with the vector sampler and first slot 234.
+// Keeping the fraction through both slot selections gives 238, or through the first pointer and loaded
+// axis 230. All keep the 0x1c frame. The three preloaded-axis forms take caller 0x118140 to 34.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

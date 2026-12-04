@@ -2887,6 +2887,11 @@ struct s_actor_looking_structure_view
 // first 33; the three rows grouped `(v * cosine + projection * axis) - cross * sine` 144 (927 B); the versine or the dot
 // named in the helper 13 each (same code); the actor fetched by the getter's expression written at this function's
 // level 13 (same code; the actor pool stays numbered after the up axis), with one to three clamp pairs 16/170/169.
+// The axis j load is already before the copy, in XMM2 against retail's XMM0. Two-coordinate
+// row dots on input/axis, input/cross or axis/cross score 148/161/167. A signed planar
+// determinant for the axis/cross pair gives 160. Three-weight row dots score 168, the input,
+// axis and cross as transform columns 467, successive scaled columns 464, and a row-matrix
+// multiply 464. The input/axis pair keeps the 0xb8 frame at 928 bytes.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

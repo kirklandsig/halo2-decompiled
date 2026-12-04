@@ -1244,6 +1244,11 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // step chosen per interval 679; with activation, refresh or both 685/699/701. Upper endpoint first at
 // activation and refresh 574. All retained the 0x24 frame and the direction in EBX at +0x9. Retail
 // keeps the sampled velocity there and multiplies the clamped starting alignment after the branches join.
+// Measuring projected speed only before settlement scored 694, after measuring the target distance 716.
+// Comparing signed stopping distance directly scored 715. Carrying acceleration and stopping distance
+// together scored 689. Qualifying the speed measurement by time and state scored 670, resolving acceleration
+// with admission 684, and measuring only in the positive-speed phase 681. Using remaining clearance scored
+// 662 at 2872 bytes. All eight still load the supplied direction into EBX at entry.
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,

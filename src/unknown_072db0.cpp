@@ -2532,6 +2532,11 @@ bool function_1900a5(long index);
 // Direct publication and the pointer-bound search on game records also give 677 and 683. Skipping nonmatching
 // completion records gives 633 on either layout. Filling through the SDK specification gives 640. Using the six
 // player value slots as the request and completion bound gives 643 on either layout, with a signed immediate test.
+// Completing identity validation before the two slot walks scores 633. An absent descriptor for invalid
+// users scores 761, one shared clear for missing or rebound users 776, direct seeding of fresh slots 734.
+// Invalidating each slot before descriptor lookup scores 803, carrying its prior state 799, copying
+// the two changed keys separately 809, and one traversal for missing, rebound and continuing groups 774.
+// Retail copies both keys together and clears the rebound slots before the descriptor scan.
 // @retail 0x74aa0
 void function_074aa0(void)
 {
