@@ -2357,6 +2357,26 @@ void function_4d720(short, long);
 // closing calls re-measured 444 (1390 B: the prologue registers become retail's, but the part index stays in EAX
 // unspilled and the geometry arms move into EBX); a redundant `bitmap = NONE` after the first arm's 0x4dc60 call on
 // this body 407. All restored.
+// M3 lane 11 r208 (fast screen with 0x4daa0, 0x3bea0, 0x4d720, 0x449e0, 0x4dc60, 0x4d640 and 0x4d9c0, all MATCH;
+// control 370 at 1418 B, aligned 246, register-and-stack-masked 114). Body unchanged. Reading of the mode-3 mapping
+// arms: retail's second arm reads the texture and then the bitmap, both through the scaled table address (`movsx edx,
+// byte ptr [ecx+eax*4+2]; movsx ebx, word ptr [ecx+eax*4]`), and forms the element pointer after them without using it
+// (`lea eax, [ecx+eax*4]; jmp`); its third arm is this body's (bitmap, pointer, texture through the pointer). Forms,
+// with a file-local 4-byte record (short bitmap, signed char texture, pad): the second arm through table indexing with
+// the texture first and the third arm unchanged 358 (aligned 247, masked 112): the second arm's four rows are then
+// retail's but for the register names; the same with the third arm through a typed element pointer 358 (same code). The
+// gain needs the texture-first statement order (bitmap first 360, aligned 237, with the plain arm's row shape and the
+// table in EDI), a form earlier reviews hold as match-only, so it is a lead. Both arms through table indexing 357,
+// texture first in the second arm 357 (aligned 263, masked 115 either way: the second arm's texture read is merged into
+// the third arm's, which retail does not do); each arm's record copied by value 420 (1431 B, one dword read and the
+// fields cut out of it); texture first through the raw element pointer 370 and through a typed element pointer in both
+// arms 370 (same code: the order of two reads through one pointer is the compiler's).
+// Bit-field views in place of the shift-and-mask expressions: the entry's flags word (low 4 bits, section, group) at
+// every use 370 (same code); the entry's first word (0x40, 0x200, 0x1000, 0x4000 and the top three bits) at every use
+// 370 (same code); the shader's 0x100000 flag as a one-bit member read through TEST_FIELD_BIT 398 (retail's `shr edx,
+// 0x14; test dl, 1`, aligned 248, masked 108: the same code and count as the shifted-bool spelling of earlier rounds);
+// all three views 398. Still BLOCKED-BY 0x449e0's per-site expansion and the unread palette byte; both callees that
+// could explain them sit in files this lane may not edit.
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)

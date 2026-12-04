@@ -1237,6 +1237,25 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // whole loop) the last free register EBX; the actor index's loop piece is not coloured after that and is read from
 // its stack home, so it stays a stack argument. Retail has the index value in the iterator's cell and EBX with the
 // actor index from entry. Body unchanged.
+// Early exits for state 0 scored 436, for lost contact in state 4 scored 404, and for both scored 436.
+// A shared increment with separate transitions scored 438 (1620 bytes), or 438 with one state-selected
+// transition (1616 bytes). A saved dispatch state or a positive threshold test gave the same two results.
+// Sharing the state-0 notification 427, sharing only the zero-progress store across states 465. One state-0
+// saturation store with early guards 451, or with the original positive tests 423. Both recover the 0xa0
+// frame but still load the actor from the stack, at 1640 and 1632 bytes respectively against retail's 1616.
+// M3 lane 5 r289 (fast screen with 0x1e34e0 (25 throughout), 0x263210, 0x264330, 0x265680, 0x264210 and 0x2641c0, all
+// MATCH each run; control 404 at 1624 B). LEAD, not kept (a type picked by score; the function does not match): the
+// three flags as one three-element bool array (sample, update, sampled-one in that order, cleared and set by
+// index) 394 at retail's 1616 B and 0xa0 frame (first difference +0x6); the array's first and last members stay in
+// their stack bytes but the update member is still carried in BL through the loop, and the actor index is still
+// read from its stack home. Other forms: the sample and update flags alone as a two-element array 405 (1624 B);
+// update copied from sample after the threshold test in place of the chained store 438 (1616 B); the prop index
+// declared at function scope 404 (same code); the loop's calls reading a const copy of the actor index made ahead
+// of the loop 404 (same code). Body unchanged.
+// The actor index still comes from the stack. Testing both tracking states before dispatch scored 416, one shared
+// validated case 472, and falling through to a shared release 472. Missing-view or distance-based expiry 404,
+// independent timer charges 436, total charge before subtraction 435, final view choosing reset or age 421,
+// age-first final view 421, and separate untimed expiry 423. Both charge forms reach the 0xa0 frame and 1616 bytes.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {

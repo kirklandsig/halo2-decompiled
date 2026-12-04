@@ -5900,6 +5900,47 @@ static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, ve
 // copied member by member in four orders 175 (768 B, float loads from the unit). Operand ranks of the first cross: up.i
 // and forward.i are numbered at the 0xb9fc0 call, then forward.j, up.j, up.k and forward.k; retail's products need
 // forward.j below up.i below forward.k, which no rank of an early-numbered up.i gives.
+// M3 lane 8 r274 (fast with 0xc8290, 0xde190, 0x1fe120, 0xc60c0, 0xc7840, 0x11f0d0 and 0x11df30; control 169 at 768/767 B,
+// aligned 40/36/9 exact, stack-masked and masked; body unchanged). Rank reading: member symbols are numbered in three
+// groups. Members named in this function's own text come first, in text order, wherever the statement stands; the first
+// members of the three vectors come next, when the inlined cross binds their addresses (left.i, forward.i, up.i); the
+// members the inlined cross reads through its pointers come last, by first read (up.j, forward.k, forward.j, up.k,
+// left.j, left.k). Retail's twelve products need forward.j below up.i and left.i and forward.k above them, so in retail
+// forward.j is named in the body's own text and forward.k is not. DIAGNOSTIC (not kept: a statement that does nothing):
+// `real probe = forward.j;` between the aim copy and the first cross 26 (767/767 B, aligned 14/11/8), ahead of the aim
+// copy 26, after the clamped block 20 (aligned 8/8/8: only the three forward terms of the x87 tail and its second final
+// pop are left); `forward.i + forward.j` 26; `forward.i` alone 169; `forward.k` alone 186 (771 B); `forward.i +
+// forward.j + forward.k` 167 (768 B); `forward.j + up.i + forward.k` 165 (768 B). HELD LEAD, a byte match in the fast
+// and the plain check with all seven companions unchanged (0xc7840 491): that reference after the clamped block together
+// with the local rows through a new `__forceinline` helper of this file that reads the direction into three locals i,
+// j, k first (rows forward, left, up, each k + j + i; lane 5 r283's and lane 16 r228's 182 form), so that the transform's
+// members are read only inside helpers. The helper alone 182 (770 B, aligned 28/27/3); the helper with the reference
+// ahead of the first cross matches too. Not kept: the reference is a statement that does nothing. What the next round
+// needs is the real statement that names forward.j (perhaps forward.i too) and not forward.k. Tried for it: the first
+// cross written out k, j, i with the forward operands first 186 (773 B: written-out members are numbered right side
+// first, then the target, so left.i lands above forward.k; no written-out cross can give retail's order); the first
+// cross through the existing vector3f_assign 182 (774 B), both crosses through it 183 (774 B); `forward.j =
+// unit->unknown168.j;` after the aim copy 174 (773 B); the local rows written into forward and the angles read from it
+// 167 (768 B, the same code as naming all three members); on the helper form: the local in forward 182 (same code as
+// the helper alone: a helper's reads are numbered after the crosses), the clamped direction in forward 191 (776 B), in
+// the local 191 (776 B).
+// M3 lane 7 r270 (fast with 0xc8290, 0xde190, 0x1fe120, 0xc60c0, 0xc7840, 0x11f0d0 and 0x11df30; control 169 at
+// 768/767 B; body unchanged). The real statement lane 8 r274 asked for is found: with the local rows written into
+// `forward` through an inline (the direction read into i, j, k first, rows k + j + i), the yaw written in the body's
+// own text on that vector (`angles.i = (real)atan2(forward.j, forward.i);`) and the pitch read through a pointer in
+// a small inline (`return (real)atan2(v->k, sqrt(v->j * v->j + v->i * v->i));`), the function matches byte for byte
+// in the fast screen and the fast check with all seven companions unchanged (0xc7840 491): the yaw names forward.j
+// and forward.i in the body's text and nothing names forward.k. HELD, not kept: the rows inline is a second copy of
+// this file's unit_vector_to_frame in another operand order (a twin, held at review even with a match), and the
+// pitch inline and the written-out yaw are 0x11df30's two statements. Measured for one shared helper: the existing
+// unit_vector_to_frame called here (forceinline or not; its own order, k + j + i or i + j + k through the pointer)
+// 209 (681 B, x87 rows); unit_vector_to_frame itself rewritten with the three locals first (k + j + i or i + j + k,
+// forceinline or not) matches this function but is then expanded in 0xc7840 (2490 B, 621) and costs matched 0xc60c0
+// (376: its call of 0xc7840 changes). So the match here waits on 0xc7840 taking the locals-first helper inline
+// (retail has no call there and is 2483 B against our 2453). Other forms on the rows inline: yaw and pitch both
+// written out on `forward` 180 (770 B: forward.k is then named in the text); the rows inline alone, the local in
+// `forward` or not, 182 (re-measured); on main's rows the yaw written out on the local with the pitch inline 169
+// (same code as main: the local is not `forward`).
 // @retail 0xcba50
 bool __stdcall function_cba50(long unit_index, vector3f *direction, bool looking)
 {
@@ -7942,6 +7983,37 @@ public:
 // first magazine pass where retail re-reads it at each lookup and gives EBP to the pass's count; a flags move is
 // match-only); the hand loop's held index through function_cbd50 511 (masked 283), with the holder lookup in the
 // argument 511 (same code). BLOCKED-BY 0x106030.
+// M3 lane 7 r270 (fast screen with 0xcd0c0, 0xa3420, 0xe9000, 0xe5470, 0x159dd0, 0x106030, 0x1008f0, 0x100b40 and
+// 0xcd6a0, all MATCH; control 508, aligned 331). Body unchanged, 508 -> 508; HELD lead 338 (1770 B, aligned 110, frame
+// 0x3c as retail, 0x106030 still MATCH, confirmed with the fast check). The BLOCKED-BY 0x106030 reading is superseded:
+// the callee's file flags are not the cause. Retail calls 0x106030 at the slot loop and expands it (0x159dd0 with it)
+// at the held loop because the inliner rates each call site by the tests and loops ahead of it. Measured here with
+// extra real tests around each site: every two-way test on the way halves the site's rating, wherever it sits in the
+// enclosing chain; `a || b` written in place rates its body 0.75 where the same test in an inline helper rates 0.5; a
+// `for` loop that only precedes the site raises the rating of everything after it, while a `while` or `do`/`while`
+// loop, or a loop inside a forced-inline helper, does not. Main's slot site is two halvings hotter than retail's (it
+// is expanded with one extra test and called with two: 494, 1785 B; one test of any kind 526-528), and the held site
+// rates 8x the slot site (0x106030 expanded there up to four extra tests, 0x159dd0 inside it up to two). The lead
+// gets both halvings from source: the first magazine pass as a plain `while` over the two flags without the count
+// guard, and the definition-match test of the three places through one forced-inline helper. With these the slot
+// loop is retail's to the byte and the entry and first pass differ by two frame homes 4 bytes off. The rest of the
+// lead: the slot's magazine rounds and the held weapon's total through the existing function_1008f0 (weapon only),
+// the held index through the existing function_cbd50, the first held weapon's two dual-wield flag bits through a
+// second forced-inline helper, the held loop's two lookups named once, and in 0x106030 a local for the player index
+// used as the 0x159dd0 argument only (a field read twice is narrowed at its second read once the callee is expanded
+// with its own callee, which costs a frame slot; the local keeps 0x106030 matched and gives retail's 0x3c frame).
+// HELD, not kept: two new one-caller helpers, a declaration order and a one-use local inside 0x106030, and no
+// helper-free subset is keepable (the existing-function calls only 600; with the `while` pass 575-644; function_cbd50
+// alone 511; the held total through function_1008f0 alone 560). Also measured: 0x106030's body written out at the slot
+// loop 467 (0x159dd0 still a call there; a helper's body written out by hand, not kept); the held site as a direct
+// 0x106030 call 495; no loop form without a helper (do/while, `while` without the guard, a switch, several nestings)
+// stops the slot site's expansion. Left on the lead (110 rows): the unit offset and unit pointer homes 4 bytes off;
+// the entry's flag block (retail looks the weapon up data-first, keeps the definition pointer beside the flags word
+// and reads the word again for the second-hand bit where ours shares the read: eleven forms without effect, the two
+// flag bytes in one aggregate 381); the first hand loop (retail holds the pool global and the definitions table
+// across it and reloads the unit offset from the frame); the held weapon's state byte read after the definition flag
+// test (a read at each use is worse); the modes pointer's register after the hand loop; the weapon-empty block's
+// separate `!has_rounds` store (ours merges it); the pickup tail's join.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
@@ -10445,6 +10517,24 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // direction first; re-measured 123, masked 26: the entry, the loop pads, the i row's sum and the three third products
 // are left) the weapon through unit_weapon_in_slot on the unit pointer 528 (2235 B) and ray and collision declared in
 // the outer loop 519 (2236 B). Body unchanged.
+// M3 lane 7 r270 (fast screens with 0xcfc90, 0xcf040, 0x24f590, 0x185be0, 0xcbd50 and 0xea090, all MATCH each run;
+// control 127 at 2229/2229 B, aligned 40; body unchanged). LEAD 123 (aligned 36; four points, under the bar): the
+// two half angles and the reach read through one pointer to the weapon's melee parameters at +0x1b0 (`real const *`,
+// declared anywhere between the weapon definition pointer and the scales: the same code at four places): the j and k
+// rows' third products are then retail's, aim first. It fits lane 14 r175's ranking (base pointer's number x 0x20 plus
+// twice the offset): the reach at +8 of a later pointer ranks below the aim at +0x16c of the unit, where at +0x1b8 of
+// the definition it ranked above. The i row's third product stays reach first.
+// The i row's sum order follows the number of definitions ahead of the rows with a period of 8 (dead initialised
+// longs, diagnostic, at the function's top, at the block's top or between the cross product and the scales alike):
+// main + 1: 127, + 2: 123 (retail's across-first i row), + 3 to + 5: 127, + 6: 514, + 7: 132, + 8: 127. The lead's
+// pointer counts as one, so the lead + 1 gives 119 (aligned 32; + 5: 514, + 6: 130, + 7: 123), and so does an aim
+// pointer used by the i row alone with the lead (119: it only counts as the second definition; the third product does
+// not move). Not kept: a gain that needs a second new name comes from the symbol count. Other forms: the three rows
+// as one inline taking the unit after the weapon definition, or ahead of it, 509 each (aligned 94); an aim pointer for
+// 0x11d000, the cross product and the rows with the lead 516, for the rows alone 517. Left on the 119 diagnostic: the
+// entry (BLOCKED-BY 0xcbd50, as lane 6 r275 recorded), the scale schedule, the normal's last two stores and the tail's
+// store order (the three statement-scope and statement-order leads above), the two loop pads and the i row's third
+// product.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {

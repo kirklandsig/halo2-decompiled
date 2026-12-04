@@ -1221,6 +1221,15 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // limits before geometry 751, using them to guard geometry 736. Sharing the circle and range exemption after the
 // previous-mode test 672, testing the exemption only for a short or inside-circle approach 671, testing heading
 // before both rejections 688 at the retail length, first +0x60.
+// A common probe with separate mode selection scored 715, demoting the requested mode 794.
+// Correcting pitch by mode scored 662, settling both probe results first 653, one probe then corrections 710.
+// Separate probe heading until the turn 667, forward probe only 749, through the planar speed test 571,
+// into both turn calls and the planar test 750. The 571 adds four frame bytes and scores above 462.
+// Taking the radial vector directly from the input displacement scored 816. Recovering travel from the rounded
+// world target scored 702, recovering the offset from the rounded center 759, and recentering both points 651.
+// The rounded-center form restores the position at +0x80 but changes circle admission. Reversing the world
+// radial vector scored 719, reflecting the scaled offset 650, shifting the target before subtracting the origin
+// 742, and orienting the side axis before scaling 714.
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

@@ -1391,6 +1391,25 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // with cleanup by deletion or presence scored 75/70. An early failure exit scored 69,
 // a byte-output reader with a deletion default or presence first 88/75. The deletion-
 // first forms recovered the data-pointer reload and second AND but kept a missing-value join.
+// M3 lane 5 r288 (fast screens with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8; R = retail's shape, no
+// second store, plain index, 77 at 160 B; F = the field-read form with the store and attach through 0xbb780, 67 at
+// 176 B). Reading of the entry: `value = d` is a load of `d` stored back to `d`'s own incoming slot, which is what an
+// expanded by-value parameter with its address taken leaves, so the body may be an inline taking the six arguments by
+// value. Forms: the whole body as a file-local inline taking the type and the six arguments by value, `&d` given to the
+// creation call, on R 198 (43 B: it stays a call), `__forceinline` 77 (160 B, R's code); the same on F 198 / 67 (F's
+// code: the parameter copies fold before the lookups are merged); the first store written at the head of both arms of
+// the NONE test (no store ahead of it) 68 (179 B); F with the clear arm first 67 (same code); F with the owner value
+// named ahead of the 0xbb780 call 67 (same code). Body unchanged.
+// M3 lane 13 r194 (fast screen with 0xbb780, 0x108e10, 0xa5b10 and 0xa5a00, all MATCH; control 8; body unchanged).
+// Tested whether retail's second lookup comes from a store between the lookups that the compiler removes late. It
+// removes none: the second store as `entity->object_index = entity->object_index;` 42 (176 B, the store kept); the
+// field-read form with that self-store ahead of the attach through 0xbb780 45 (179 B: all retail's but the 3-byte
+// store and `this`/entity in EDI/ESI swapped), without the self-store 67, with the attach written out 46;
+// `entity->field0 = entity->field0;` in place of the second store 77 (160 B: removed early, the lookups merge); the
+// field-read form with a first link store ahead of 0xbb780 76 (185 B), with the base type's own v21 called ahead of
+// it 74 (183 B), with `field_d4 = NONE` ahead of it 71 (187 B); the local form with the first link store 51
+// (183 B), with the qualified v21 56 (181 B). Retail keeps calls to an empty function elsewhere (0x175f40 has
+// callers), so a call that vanished is unlikely too.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {

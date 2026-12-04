@@ -2,6 +2,116 @@
 
 The newest entry comes first.
 
+## 2026-12-04: 11104 functions match
+
+```
+matched 11104 of 11326 game functions (2417558 of 2786206 bytes, 86.77%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @coldspear's #1779, @NiceLikeTryce's #1780, @NiceLikeTryce's #1773, @NiceLikeTryce's #1776, @NiceLikeTryce's #1777, @NiceLikeTryce's #1763, @coldspear's #1802, @andrewnakas's #1803: retail tables and starting values for the game build, the GAME_BUILD switch for six drafts, and a timed-effect type cleanup; no new match.
+
+## 2026-12-04: 11104 functions match
+
+```
+matched 11104 of 11326 game functions (2417558 of 2786206 bytes, 86.77%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 477 (#1800): `0x19e1c0` match.
+
+## 2026-12-04: 11103 functions match
+
+```
+matched 11103 of 11326 game functions (2416115 of 2786206 bytes, 86.72%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @andrewnakas's #1797: closer scores and notes, no new match.
+
+## 2026-12-04: 11103 functions match
+
+```
+matched 11103 of 11326 game functions (2416115 of 2786206 bytes, 86.72%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, losing only the layout flipper `0x24cf66`, an accepted loss:
+- @andrewnakas's #1796: `0x1fc7e0` enabled in place of its stub (not yet a match); the layout flipper `0x24cf66` drops out (accepted).
+
+## 2026-12-04: 11104 functions match
+
+```
+matched 11104 of 11326 game functions (2418004 of 2786206 bytes, 86.78%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 474 (#1795): `0x1af160` match.
+
+## 2026-12-04: 11103 functions match
+
+```
+matched 11103 of 11326 game functions (2417030 of 2786206 bytes, 86.75%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @Roasted-Codes's #1794: closer scores and notes, no new match.
+
+## 2026-12-04: 11103 functions match
+
+```
+matched 11103 of 11326 game functions (2417030 of 2786206 bytes, 86.75%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 473 (#1793): `0x114b60` match.
+
+## 2026-12-04: 11102 functions match
+
+```
+matched 11102 of 11326 game functions (2416784 of 2786206 bytes, 86.74%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @Roasted-Codes's #1792: closer scores and notes, no new match.
+
+## 2026-12-04: 11102 functions match
+
+```
+matched 11102 of 11326 game functions (2416784 of 2786206 bytes, 86.74%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @Roasted-Codes's #1790: closer scores and notes, no new match.
+
+## 2026-12-03: 11102 functions match
+
+```
+matched 11102 of 11326 game functions (2416784 of 2786206 bytes, 86.74%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- Machine 3's batch 472 (#1789): `0x10d710` and `0x24cf66` match.
+
+## 2026-12-03: 11101 functions match
+
+```
+matched 11101 of 11326 game functions (2414873 of 2786206 bytes, 86.67%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, 0x24cf66 lost (a layout-sensitive function whose loss the maintainer accepted on 12-03):
+- @Roasted-Codes's #1787: closer scores and notes, no new match.
+
 ## 2026-12-03: 11102 functions match
 
 ```

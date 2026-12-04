@@ -638,6 +638,11 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // 402 (1570 B), the forwarder without the zeroing move 400 (1572 B). Left there: retail loads the +0xa6c field into EDX
 // ahead of the zeroing and compares registers, with zero in ECX; ours folds the field into the cmp (field-first compare
 // 402, a named local 402). Every combination stays above 376 and uses forms kept only on a match. Body unchanged.
+// Splitting admitted input acquisition after the index, description, or roster scored 376 each. Carrying
+// the admitted session inside the type check also scored 376. The three splits outside it scored 420 each.
+// Scanning the ordered session pair scored 514. Classifying the two failures and success scored 376.
+// A configured index guarding the roster alone or both lookups scored 430/441. Both call the roster getter.
+// The first recovers EAX for the secondary state but adds an index branch and shrinks to 1573 bytes.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {
