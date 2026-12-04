@@ -2460,6 +2460,18 @@ void function_27dd10(void)
 // Passing the source ordinal and the inheritance selector to finish height before storage, after
 // raw storage, or with a multiplier scored 121/4/159. Passing an optional ordinal scored
 // 121/4/159. Both raw-store ordinal forms reverse the translation reloads as well as rotation.
+// The rotation counter still reloads the count before the packet flags. Carrying the mapped mask word
+// scored 447, resolving the transform before the mask or withdrawing it on rejection 403/403.
+// Deriving the mask ordinal, output ordinal or both from the mapped transform scored 418/409/418.
+// Selecting the decoder member after approval, at the map, per packet or before mask rejection scored
+// 2 each for one or both decodes. Each disturbed a matched neighbour. Using the output scale for the
+// weighted difference, raw difference or both stages scored 42/52/52. A scalar output parameter
+// wrote the decoded coordinates into a vector, also served scale, also served destination translation,
+// or served all four blends. Weighted differences scored 245/249/258/262, raw differences 245/249/258/262,
+// both stages 245/249/258/262. With all four blends both passes reload flags first in a 0x34-byte frame.
+// Taking the weight at use, before the first decoder, between decoders
+// or at pass entry scored 2/398/388/442 for frame interpolation, 147/387/378/431 for the
+// destination blend and 147/437/428/466 for both weights.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
