@@ -1477,6 +1477,22 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // the scaled path 228. Late scale evaluation scored 232, ordered fixed-scale overrides 217, bypassing level
 // selection for signed zero 206, and routing the fixed-zero policy directly to level zero 232. The zero
 // bypass retains the bitmap in ESI and costs the request caller its match.
+// M3 lane GC r2 (27 valid fast trials across 3 batches with all 8 peers 0x12c960/0x12ccf0/0x12c990/0x12c450/
+// 0x12c820/0x12cb10/0x12ccb0/0x12cb80 MATCH unless noted; control 193 at 645/658 B, +0x16, al=81, mk=40; body
+// unchanged): on E1 (`0x12c960` `result = texture` before build call) + `if (restricted) priority = 2` + `failed =
+// true` switch + `for`-loop calling `0x12c990` (220, al=91, mk=39): single reused `texture` pointer across
+// shared/loaded/candidate, separate `shared`, `scale`/`result` before flags, `case 2: default:`, bitfield flags view,
+// `bitmap->hardware_common` directly in E1 `0x12c960`, and function-scope `long i` all tie 220 (all 8 peers MATCH);
+// priority ternary 223; switch setting `g_4e647a = true` without return 241 (626 B); nested `mode` + `fallback` 227;
+// negated shared-return + `mode` (with `for` or `do-while`) 221 (same on HEAD 221); `word bitmap_flags` / `+
+// cache_format` 203/221 (`fr=0x14`, still `bmp=ESI`); named `bool no = false` loop args or `(unsigned short)` /
+// `(dword)(word)` in `0x12c990`'s `else if` 301 (572 B, stops inlining `0x12c990`, breaks `0x12c450` and `0x12c990`).
+// Untried `0x12c960` forms: direct-return inner `return texture` / hybrid `result = NULL` + `return texture` 124
+// each (`656 B`, `al=46, mk=20`, snaps `bmp=EBP, res=ESI, g_4e6470=ECX, g_4e6474=EAX`, breaks `0x12c960` 26); top
+// `texture` + direct return 132 (breaks `0x12c960` 25); `hardware_common > 0` fast-path 229 (breaks `0x12c960` 13);
+// early `return result` 268 (breaks `0x12c960` 32). On `HEAD` + priority + `failed = true` switch: bitfield flags
+// 191; one-use `fallback` + reused `texture` or `!loaded` first 185 (`658 B`, `al=81/90, mk=40/49`, match-only
+// `fallback`).
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
