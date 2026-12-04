@@ -215,7 +215,7 @@ void simulation_player_collection_apply_update(s_type_c67652 *collection, const 
 
 /* swaps two players' slots */
 // @retail 0x84e90
-void simulation_player_collection_swap(s_type_c67652 *collection, long player_index, long other_index, s_simulation_player_update *update)
+void simulation_player_collection_swap(s_type_c67652 *collection, long player_index, s_simulation_player_update *update, long other_index)
 {
 	update->type = 1;
 	update->player_index = player_index;

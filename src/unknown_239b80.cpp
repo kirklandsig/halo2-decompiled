@@ -1323,6 +1323,16 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // 251, selecting x within the y band 250. Refreshing the x, y or both bounds only on a new seed
 // 119/236/233. Choosing the angular threshold by tie preference 195, rejecting by candidate
 // role 256. Outer-y rejection before the x bands 250, heading zero before the y-limit scan 250.
+// M3 lane GB r61 (25 fast trials across 2 batches with 0x239d50, 0x239b80, 0x239cb0 MATCH unless noted, 0x23a6f0 129;
+// control 119 at 784/784 B, +0x28, fr 0x14, al 33, mk 15; body unchanged): `sqrtf`, `atan2f`, both, `i++` lowest scan,
+// `delta = g_55e470 + delta`, `distance_squared` local, and `span << 1` copy size 119 each (same code); `hull_count = i -
+// j` with `(short)hull_count << 1` 124; compaction `i < count` 180 (793 B); dropping line 1415 return 196 (755 B);
+// dropping lines 1411 and 1415, or single-return `break`s with `long hull_count` + `short span`, 256 each (763 B); `word
+// hull_count` 281 (0x239d50 80); `short hull_count = 0` with `long span = i - j` feeding `hull_count = (short)span` and
+// `sizeof(short) * span` 137 (784/784 B, +0x28, first `short hull_count` form preserving 0x239d50 MATCH; with heading
+// ahead of lowest scan 133, al 36, mk 17; dropping line 1415 199 at 752 B; single-return 259 at 760 B, all 0x239d50
+// MATCH), whereas feeding `hull_count` or a `size_t`/`src` local into `memmove` folds `span` and reverts to 281/202/212
+// with 0x239d50 80 (also `short hull_count` + single return + `sqrtf`/`atan2f` 202, 0x239d50 80).
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {

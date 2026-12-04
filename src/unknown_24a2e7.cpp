@@ -740,6 +740,16 @@ void c_list_24a64d::v20(c_class_1a2c81 *item, long)
 // reverted: aliasing assumed across calls for this function, with the indexed terminator, 84 (same code). Reading: the
 // product is shared whenever the arm and the terminator read one index variable, across a join, a loop boundary and
 // any number of calls; only a second index value (r193's second counter, a 16-bit index) keeps them apart.
+// M3 lane GD r1 (fast with 0x24a64d/0x24a763/0x24a52b/0x24a7bf/0x24a09b, all MATCH; control 67; 10 source trials + 1
+// setting diagnostic, body unchanged): real header s_profile_list_entry with indexed terminator 84 (197 B); named scalar
+// terminator member at +0x246 84 (197 B); forceinline entry member builder with indexed terminator in caller 83 (198 B);
+// template wide-string wrapper for copy/appends only with indexed terminator outside 87 (183 B); memset(&field_1e4[49],
+// 0, 2) 68 (208 B); split early-breaks with entry pointer between !append and !field_4c[0] 82 (190 B); mismatch continue
+// with nested if(append), entry pointer and indexed terminator 84 (197 B); result from final wcsncat return on plain
+// locals with indexed terminator 60 (197 B, match-only); forceinline 3-pointer formatting helper with indexed terminator
+// in caller 69 (203 B); memset(suffix, 0, sizeof(suffix)) inside append arm with indexed terminator 94 (187 B). Setting
+// diagnostic (reverted): `#pragma optimize("a", on)` on indexed terminator 84 (197 B). Every single-index spelling still
+// CSEs &entries[i] across the five calls.
 // @retail 0x24a691
 word const *c_list_24a64d::function_24a691(long index, bool append)
 {
