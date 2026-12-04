@@ -608,6 +608,21 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // cropped size scored 17/18, directed edges 25/26, returned symmetric intervals 179/176.
 // The 17 recovers the XMM3 advance and XMM4 height but puts the half factor in XMM7 and the
 // incoming x in XMM4. NOT kept: the 12 fixes only the bounds-copy address.
+// M3 lane 5 r288 (fast screen with 0x2008fc 0x200891, both MATCH; control 14; the first sprite through a one-use
+// pointer re-measured 12, only the XMM3/XMM4 pair left). Ledger re-read on main: the half-height local (first pass) and
+// the draw block's piece of the stepped x (second pass) both rank 162, nine units in a block of 18 candidates in both
+// passes; tie stamps inside one block fall in definition order (pulse 254, half width 247, half height 240, product 237,
+// stepped x 234) and rise from block to block, and the higher stamp colours first. Forms on the pointer base: a copy of
+// the running x made after the pulse or between the half extents, stepped in place and written back 12/12; the first
+// step written inside corner 0's x (`(x += product) - half width`) 12; both steps through a pointer to the position's x
+// 12; a lower-edge local copied from the half height after the step and then `+= y`, with the upper edge still from the
+// half height 12, the copy made just ahead of the `+= y` 12, the half-height variable itself `+= y` after corners 0 and
+// 1 12 (the six the pointer base's code: each copy is merged into its source before allocation; the lower-edge copy on
+// main 14, main's code); the lower-edge copy with the upper edge from the copy 18 (the half height then has one use and
+// its product sinks below the step: the pair is retail's but the 0.5 factor takes XMM7 and the running x XMM4);
+// re-measured both half extents written converted size first 12 (same code). Diagnostic, not retail's code: a test and
+// `continue` between the half height and the step, so that the step is defined in a later block, 119 (855 B; the
+// block's registers all move). Body unchanged.
 // @retail 0x200462
 void function_200462(long arg_0)
 {

@@ -1318,6 +1318,18 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // source named as a `const` pointer in the copy loop 46, the two pointers declared players first 46, the member count
 // declared `const` 46, the copy loop as a `__forceinline` file-local helper 46 (all four the same code); the output
 // record walked in the player loop's increment 49. Body unchanged.
+// M3 lane 5 r288 (fast screens with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080; control 22; the NULL-preset pair
+// rebuilt 46, callers 69/94). Ledger re-read on the pair, block by block: the session 95 = its two opening blocks
+// 8 + 6, the pair arm 16, the variant and summary-flag block 16 (two session uses among four candidates), the summary
+// arm 4, the count block and the copy preheader 10 each, the player loop 10 + 12 + 24, the tail 12 + 4 + 12 + 12, less
+// 61 over the 20 blocks it only lives through (copy body 10, latch 12); the index 86 = 10 + 12 + 24 + the latch's 48,
+// less 8. By that arithmetic (computed, not measured) the variant's definition costs the session about ten in any
+// block ahead of the loops, so moving it cannot close the nine points. Forms with one stored-players pointer in place
+// of the pair: assigned under the flag and cleared when the machines address is absent 219 (361 B); through a ternary
+// on the machines address 242 (377 B, a neg/sbb/and select); a `stored` bool with both addresses in block locals 236
+// (377 B, a setne) - in all three the tail's two setters stay calls and the session takes ESI (callers 69/94). On the
+// pair: the tail's 0x5dd0 value read into a live-gated short (0x6ec80's form) 46, and that with the variant preset
+// NULL and fetched under the live test 46 (both the pair's code: the live tests fold). Body unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {
