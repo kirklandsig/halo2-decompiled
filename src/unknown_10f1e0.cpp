@@ -3706,6 +3706,15 @@ __declspec(noinline) bool unit_submit_entry_request(short fallback_index, short 
 // 84/82, a nonnegative byte/enum test 31/76, returning the event source from both fills
 // 96/90 with one/two calls. The nonnegative byte test recovers the full prologue but
 // hoists the unit load and emits a sign test at both success returns.
+// Tracking the failed lookup or priority gate to a common exit scored 158/151/158
+// for byte equality, byte sign and enum equality. Guarding validation and submission
+// with that gate scored 107/103/111, also after resolving the entry first. A byte-valued
+// gate recovers the retail register roles but spills BL in a 0x38-byte frame. Consuming the gate
+// before request construction scored 16 with either status encoding and both widths.
+// Returning the event by value scored 105 with an aggregate default, 74 with one
+// return object, 123 with two builders and 51 with separate submissions. Returning
+// the whole request scored 58/112 for one/two constructions. Returning its header
+// before attaching the event scored 82, or 143 with a returned event as well.
 // @retail 0x114b60
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra)
 {

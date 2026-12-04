@@ -2460,6 +2460,18 @@ void function_27dd10(void)
 // Passing the source ordinal and the inheritance selector to finish height before storage, after
 // raw storage, or with a multiplier scored 121/4/159. Passing an optional ordinal scored
 // 121/4/159. Both raw-store ordinal forms reverse the translation reloads as well as rotation.
+// The rotation counter still reloads the count before the packet flags. Carrying the mapped mask word
+// scored 447, resolving the transform before the mask or withdrawing it on rejection 403/403.
+// Deriving the mask ordinal, output ordinal or both from the mapped transform scored 418/409/418.
+// Selecting the decoder member after approval, at the map, per packet or before mask rejection scored
+// 2 each for one or both decodes. Each disturbed a matched neighbour. Using the output scale for the
+// weighted difference, raw difference or both stages scored 42/52/52. A scalar output parameter
+// wrote the decoded coordinates into a vector, also served scale, also served destination translation,
+// or served all four blends. Weighted differences scored 245/249/258/262, raw differences 245/249/258/262,
+// both stages 245/249/258/262. With all four blends both passes reload flags first in a 0x34-byte frame.
+// Taking the weight at use, before the first decoder, between decoders
+// or at pass entry scored 2/398/388/442 for frame interpolation, 147/387/378/431 for the
+// destination blend and 147/437/428/466 for both weights.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -2988,6 +3000,19 @@ void function_2818e0(void)
 // installing complete intervals by reference/value scored 500/431, exchanging them 483. Packet parity,
 // quotient or both scored 427/429/513. Signed working-word occupancy or remainder fields, or both,
 // scored 2 each. An unsigned remainder scored 279, byte fields with either occupancy test 280.
+// Returning all decoded channels by value, by pointer, only the scale by value, or only the quaternion
+// by pointer scored 491/390/385/422 from either the secondary pose or the active decoder output.
+// A common range check on the mapped index or NONE scored 2, on the signed short 363, with the
+// destination count for an absent entry 364. A nullable map entry or table scored 379/372.
+// Restoring the primary output before blending, after blending, or after the root adjustment scored
+// 379/379/44. Selecting it at each primary decode and restoring it at component or sampler exit scored 381/403.
+// The product sign mask in two 64-bit halves scored 2 (three matched users regressed), in words or
+// bytes 315/338. Clearing its low dwords, half, words or bytes before setting the sign scored 6/6/297/298.
+// Staging the destination scale at admission, between decodes, after the second decode or after blending
+// scored 374/374/360/348, the translation 432/436/432/435, and the active channel 538/539/524/525.
+// Shared scalar scale composition scored 2. Reading the destination scale as a scalar at those four
+// points scored 69/67/12/4. Both early scalar captures restore the rotation reload order but spill the
+// destination scale. The original rotation counter reloads the count before the packet flags.
 // @retail 0x281b60
 void function_281b60(void)
 {
