@@ -39,5 +39,7 @@ struct s_view_source;
 
 
 
+#if !GAME_BUILD
 // @stub 0x289e0
 bool function_289e0() { return false; }
+#endif

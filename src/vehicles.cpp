@@ -3063,6 +3063,16 @@ PRIVATE __forceinline real vehicle_speed_fraction(real speed, byte const *defini
 // speed's first products); with the typed views added to the 11 form 11. On the 7 form the forward-speed sum with the
 // j term velocity-first 7, all terms velocity-first 7, all forward-first 7, dot3f(&linear_velocity, &vehicle->forward)
 // 9. The 7 form hand-writes the lookup and names a computed offset, so it is match-only and was not applied.
+// M3 lane 13 r194 (fast screen with 0xf0f50, 0x1cb3b0, 0x1c6560, 0x1cb410, 0x1cb490 and 0x1c6470; control 9; body
+// unchanged). Tested whether the symbols this body is short of come from the helpers in the branches that the
+// constant flags remove from the eight channel expansions: `inline` on the definitions of 0x1cb3b0 and 0x1c6560 9
+// (same code, all five callees still MATCH), on 0x1cb3b0 alone 9, on 0x1c6560 alone 9 (same code each);
+// diagnostics, both `__forceinline` 490 (2029 B, 0x1cb410 326, 0x1cb490 21), 0x1cb3b0 alone `__forceinline` 518
+// (1993 B). Reading: a plain inline callee in a branch the constant flags remove is never expanded, and the
+// expanded forms grow the frame past retail's 0x9c, so retail did not expand them either. Retail's two tag lookups
+// in the opening are index first like ours; only the two vehicle-header lookups, whose scaled index is shared
+// across the velocity call, are data first. Left as before: the lookup pair (2), the three reloads after the kind
+// loop (3), the forward-speed sum (4).
 // @retail 0xf0760
 void __stdcall function_f0760(long vehicle_index, vehicle_animation_value_callback callback, void *user)
 {
@@ -6004,6 +6014,11 @@ PRIVATE inline void vehicle_cross(vector3f const *a, vector3f const *b, vector3f
 // rows through them were tried before. The type angle has nothing left here: facing, result and state->matrix.rotation
 // are already matrix3x3 (the rotation copy is retail's 9-dword rep movsd) and the velocity is already a vector3f copy
 // from +0x150, so no raw block remains to retype.
+// The shared point difference from projection to up, using the stored or returned projection, scores
+// 118/118 at 795 bytes and moves the first difference to the facing cross at +0x108. Pitch as paired
+// columns 324, up-first columns with one saved coordinate 314. Staged up, forward or both rows
+// 272/297/299. Paired columns from facing 332, with both active branches producing the basis directly 372.
+// The earliest dot operand, the cross-product loads and the trig homes remain in the restored body.
 // @retail 0xf44a0
 bool __stdcall function_f44a0(long vehicle_index, matrix3x3 *facing, s_vehicle_physics_state *state,
 	matrix3x3 *result)
@@ -7215,6 +7230,10 @@ bool __stdcall function_f8070(long bit, word const *flags);
 // 0xd000586, 0x10000585 and the velocity-pointer dot of 0xb000597). Match-only (inline, case order), so not kept.
 // Lead: make retail's zero live in xmm2 only on the arms that do not call (it is dead across the blend and the
 // 0x24590 arms); the allocator, not a source form, has been the limit for every spelling of `result` and `forced`.
+// The entry zero is still in XMM4 against XMM2. Shared Boolean publication before or after the numeric
+// switch 763/816. Discrete on/off for brake, action and boost override 922, with rejected samples 926.
+// A shared ratio after choosing a wheel, engine or axis sample 772/832/753. Wheel and axis samples 835,
+// four one-sided steering and strafe inputs 798. The axis-sample form grows the frame from 0x18 to 0x1c.
 // @retail 0xf6d10
 bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *active)
 {
@@ -8253,6 +8272,11 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // NOT kept: each raises the score or ties. The lateral brake (the `brake` clamp below) is PIN(limit, -|v|, |v|)
 // with the sign of the side speed, close to vehicle_friction but with a different sign and no tick factor, so that
 // helper is not a drop-in.
+// The predicted-velocity loop still unrolls before the side-flip handle reload. Whole stopping delta 1030,
+// separate clipped output 1100, stopping delta with two accepted planar components 1084, two-pass planar
+// crossing flags 2672, component-local planar endpoint 1054. Active flip mode through strafe 1048,
+// scale with strafe permission 1040, three strafe modes 1053. Planar endpoints with a separate relative
+// matrix 1148 at 5030 bytes, frame 0xdc against 0xd8. The entry still exchanges handle and displacement.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {

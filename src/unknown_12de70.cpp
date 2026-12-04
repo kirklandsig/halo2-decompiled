@@ -1023,6 +1023,14 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // observation scored 27/27/27/46. A guarded short displacement, an eager or guarded long,
 // and an offset-field pointer paired with the flag scored 39/124/148/127. A terminal link
 // query with a short or long displacement output scored 51/50.
+// M3 lane 5 r289 (fast screen with 0x12e210 and 0x223e00, both MATCH each run; control 27; round 85's field-pointer
+// form re-measured 14 at 266 B). On the field-pointer form: the arm's pool and page shift named in locals in retail's
+// read order (pool, shift, then the rows) 14 (same code: the rows are still loaded ahead of the shift and the group
+// is a second load into ESI); the test's block in a named local with the arm reading through the pointer 14 (same
+// code); the field bound to a reference instead of the pointer 14 (same code). The test and the arm both through
+// the pointer 27 (the two reads merge again, main's code). On main: the loop's block local declared at function
+// scope and assigned in the loop 27 (same code). Left on the 14 form: retail copies EDX to ESI after reading the
+// shift and before loading the rows, ours loads ESI from the field after the rows. Body unchanged.
 // @retail 0x12e290
 void __stdcall function_12e290(long block_index)
 {

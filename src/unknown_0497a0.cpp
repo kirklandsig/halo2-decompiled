@@ -913,6 +913,22 @@
 // shifted directions 643. Build both rows in the saved outputs and shift from the result 796
 // or from the saved outputs 781. Carry complete local rows across dispatch 938 (retail 0x60
 // frame, 2840 bytes), or carry only xyz and leave the offsets in the result 798.
+// M3 lane GC r1 (24 fast trials across 2 batches with 0x42c50/0x42b20/0x43720/0x43740 MATCH and 0x4a1e0 unchanged at 303;
+// control 536 at 2622/2622 B, fr 0x54, al 420, mk 104; body unchanged). Combined the wave/perspective/in-place-colour
+// forms and tested a k,j,i-storing cross helper (all four retail crosses compute and store k, j, i). On HEAD: all four
+// crosses via staged-into-w + perspective via vector3f_add_scaled/vector3f_scale (inline `-1.0f/f14`, `inv*0.5f`) +
+// camera shifts inline + in-place `vector3f_scale(&c/&d)` 653 (2593 B, fr 0x54, mk 85); with in-place r/s and retail
+// store order 624 (2622 B, al 315, mk 100); inline `pin` helper + in-place c/d 537 (2622 B); k,j,i-storing cross helper
+// on HEAD 626 (fr 0x50), staged-into-w 627, + GA perspective/in-place c/d 633 (fr 0x54, mk 98). Match-pursuit (not
+// keepable without byte match): vector3f wave helper + GA perspective + in-place c/d 583 (2622/2622 B, fr 0x60, al 383,
+// mk 67; with staged k-inline perspective 628, mk 84); point2f wave + dead store into `w->k` (reusing w instead of a 6th
+// 12-byte vector) + staged k-inline 633 (2622 B, fr 0x5c, mk 87), + GA perspective + in-place c/d 636 (2598 B, first
+// +0x18, fr 0x60, al 360, mk 67: matches retail's x87 `fxch st(3)` sequence, late pops, and entire colour-tail schedule/
+// pop placement), wave helper before cross-into-w 640 (first +0x18, al 358, mk 73), + retail store order 684, scalar
+// s0/s1 + dead store into `w->k` 649 (fr 0x58); k,j,i-storing cross on point2f/vector3f wave leads 641..646 (fr 0x50..0x5c,
+// mk 74..82: stops `0.5f` hoisting above `source->type==0` and keeps `0.5f` in xmm7 at both 0x49c40 and 0x49ca9, but
+// shrinks the frame); split-if lead + staged k-inline + in-place c/d 480 (2627 B, 679/679 insns, fr 0x60, mk 94), + GA
+// perspective 634 (first +0x18, mk 82), + k,j,i cross 630/610 (fr 0x58).
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,
@@ -1961,6 +1977,68 @@ PRIVATE __forceinline dword ribbon_pixel(color4f const *color)
 // set first with first.x/first.y copied from it 217 (same code each); case 1/2's second.z set at the top of the case
 // (statement order, lead only: the half width then takes XMM4 but second.z sinks below the case 1/2 temporaries) 229;
 // case 1/2's z read into a two-use local 306 (2600 B); case 0's z read into a two-use local 417 (2600 B). Body unchanged.
+// M3 lane 11 r208 (fast screen with 0x42c50, 0x42b20, 0x43720 and 0x43740, all MATCH each run unless said; control
+// 217 at 2596 B, aligned 138, register-and-stack-masked 43). Body unchanged. LEAD at 6 (2596 B, frame 0xac, first
+// difference at +0x8c8, aligned 7, masked 2); every piece of it is a match-only form and it does not match, so
+// nothing is kept. Findings behind it:
+// (1) Operand ranks. The loads of the point's x, y and z are numbered temporaries; each gets its number where it is
+// first read (case 0) and keeps it in cases 1/2 and 4. A first read steps the number one way, a sum or difference
+// assigned to an edge member steps it back, a repeated read does nothing. A sum of such a load and an offset or
+// product is added in place into the offset's register when the load ranks below it; otherwise the load is read
+// into the destination. Retail adds y in place in cases 1/2 and 4, x in place in case 4 only and z never. That
+// needs y lowest, x between the named offsets and case 4's products, z above both: case 0 reads x, then y, then z,
+// with the numbering one step later than this body has at the switch.
+// (2) That one step: `real half_width = width; half_width *= 0.5f;` supplies it (179 at 2592 B on the frame form
+// of (4); the half width then also takes retail's XMM4). `width *= 0.5f` used as the half width does not (189, the
+// frame form's own code), nor does `real half_width;` declared with the width and assigned `width * 0.5f` later
+// (265 / 276 with the orders of (3)). What retail wrote for it is open; a diagnostic with three extra field reads
+// stored to a scratch local ahead of the switch gives the same in-place rows.
+// (3) Edge rows. Retail assigns the outer vertex's point (`second`) before the first vertex's in all three cases:
+// its loads belong to `second` and `first` takes the copies. Case 0 as second x, y, z then first x, y, z; case 1/2
+// with `offset_x` declared before `offset_y` and the rows second x, y, z then first x, y, z; case 4 with the
+// neighbour lookup ahead of the else arm's view rows (lane 7 r252's lead) and the rows second x, y, z then first
+// x, y, z.
+// (4) Frame. Retail's top object is first's 12-byte home (the case 0 spill at +0xb4 is its y); below it sit an
+// 8-byte home whose upper half is the V end (+0xac, lower half unused) and a 4-byte home for the negated u step
+// (+0xa4). Lane 8 r144's two-member texture scale (i scaled, `real u_step = -texture_scale.i`, j scaled and summed
+// with v, `outer->v = texture_scale.j`) reproduces exactly that: 191 alone on this body (frame 0xac, first
+// difference +0x9e), 189 with the colour chain written `outer->color = vertex[0].color = ...`.
+// The lead is (2) + (3) + (4) + that colour chain order on this body: 6. Ablations of it: without the texture scale
+// 34 (36 without the chain order too: the edge orders, the neighbour order and the two-step half width alone);
+// without the two-step half width 265 (2604 B); without the neighbour order 272 (2592 B); with case 0 left
+// first-then-second 17; the orders alone 276 (2604 B); with main's chain order 8.
+// Left on the lead: two scratch-register picks, each one step of the eax/ecx/edx rotation. The colour pointer
+// stored to the packer's parameter home is `lea eax` for retail's `lea ecx`, and the tail's vertex count is read
+// into ECX for retail's EAX (retail then reloads the definition ahead of the multiply, ours after it). Allocator
+// reading (own words): the last rotating picks ahead of the pointer are the vertex reload, the pushed definition
+// and the shader pointer read through the input (EDX); retail's rotation is one step further at the colour pointer,
+// so either the shader read reused the input's register without stepping, or the normal's address for the call was
+// a rotating pick that landed in EAX. Forms on the lead that do not move it (6 each, the same code): the normal's
+// address in a named pointer; the pixel in a two-use local; the colour's address in a named pointer; the
+// visibility in a named local; the shader word read as an indexed short; the normal passed as a cast of its first
+// member or through a void pointer; the definition passed as a const byte pointer or as the address of its first
+// word; the position passed as a cast of its x; the pixel helper as __fastcall, __cdecl, static, static __cdecl or
+// static inline __cdecl; the matched 0x131e50 called instead with its noinline declaration removed (expanded at
+// link time, same code, as lane 1 r139 found); 0x42c50 declared __stdcall with or without its address statement
+// (0x42c50 stays matched either way, also with no convention and no address statement); the tail count in a named
+// local; the call through an inline four-argument wrapper. Forms that change it: the shader pointer in a named
+// local 57 (it takes EAX and the vertex cursor moves to ESI); the shader word in a named local, or through an
+// inline accessor, 142; 0x42c50 declared __cdecl 111 (2600 B) with 0x42c50 itself at 3; the call through a wrapper
+// that takes the point and reads the definition from the input 627 (2584 B).
+// Other forms measured on the way (on the frame form unless said): case 0's pairs in y, z, x order 333 (2588 B),
+// second-first 331; z, y, x 347; y, x, z 319; second y, z, x followed by first in five orders 318..320; the
+// point's position through a const reference, a const pointer or a by-value copy declared ahead of the switch
+// 489 (2576 B) / 489 / 628 (2624 B), the copy second-first 616; both points as aggregate copies with the z offsets
+// after 693 (2676 B, as lane 3 r315); second as an aggregate copy with first's x and y copied from it 453
+// (2640 B); the V end summed at the outer vertex's store 217 (on main's body 219); `u = u + u_step` 189 (same
+// code). With the two-step half width and case 0 second-first (171): first's x and y copied from second 171 (same
+// code); pairs second-first 172; case 1/2 with only the offset declarations swapped 171; x pair before the y pair
+// 164; second rows then first rows in y, x, z order 151; products written at each use 325 (2588 B); first rows
+// before second rows 268; case 4 neighbour order alone 241 (2600 B: aligned 77, masked 17); case 4 rows grouped
+// second-then-first without the neighbour order 283 (2592 B); with it 17, and 6 once case 1/2's offsets and rows
+// are x first; case 4 rows first-then-second 561.
+// A search over sixteen single register decisions on the lead found no one decision that gives retail's bytes:
+// the two picks left move together, as one step of the rotation.
 // @retail 0x42cf0
 bool __stdcall function_42cf0(s_ribbon_vertex *vertices, long unknown, s_ribbon_input *input)
 {

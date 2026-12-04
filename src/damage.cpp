@@ -4311,6 +4311,17 @@ enum
 // Selecting the optional parent index or slot at the multiplier scored 344/348, or 512 for the
 // index at pass entry. Storing both child exclusions scored 503. Appending the target before its
 // ancestors scored 573, or 577 with a carried parent. The first child-flag store still differs.
+// M3 lane GA r64 (22 fast trials across 2 batches with 0xd9b60/0xdb210/0xd8cb0/0xd82e0/0xd5b60/0xd9490/0xd9640, all
+// peers MATCH unless noted; control 309 at 1885/1880 B, +0x21, al=233, mk=20; body unchanged): unknown84 2-bit bitfield
+// 309; reused info local across initial/loop lookups 309; inverted parent-walk if/else 309; loop-top header local 505
+// (1862 B); embedded effect member on s_damage_definition 309 (breaks 0xdb210 at 64); typed s_damage_effect_definition
+// parameter on 0xd9b60 309; accumulator outer scope 309; kill=(flags&4)!=0 309; next_i=i+1 local 336; d6800 (flags&0x80)==0
+// 309; child (flags&0x10/0x40)==0 309; c_type_47f957 copies at unknown7c 309; combined walk mask (flags&0x205) 473;
+// word unknown7e 310 (mk=19); body block info->flags&2 290 (1881 B, al=255, mk=24: NOT kept, drops retail's [esp+0x38]
+// read and raises al/mk). On r140 lead (283 at 1880 B, +0x32, al=168, mk=10): + (word)unknown7e + count guard 284
+// (1883 B, 533/533 insns, al=166, mk=8, last 170 insns byte-exact); + bitfield+reused info 283; nested event if 283;
+// kill accumulator.field_4_2->flags&0x80 283; kill if-assign 493; direct DAMAGE_OBJECT owner stores 458 (1899 B,
+// recovers lea eax,[esi-1]/test/jl loop head).
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)

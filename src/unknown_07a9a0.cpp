@@ -2104,6 +2104,18 @@ static inline long ratings_allowed_imbalance(s_surface_description *variant)
 // 855/859/856/988/884/860. Full backward first-hit cursor, separate nonpositive exit, suffix count or pointer
 // span 860/861/885/860. NOT kept: retail compares the player rating after a complete index scan. The 855
 // form also costs the matched caller eight differences. The two full-range 860s grow the frame to 0xd4/0xd8.
+// M3 lane 12 r228 (reduced-image screens with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x631f0
+// and 0x91e30, all MATCH throughout, 0x91f00 34; control 871 at 2780 B, aligned 1016; body unchanged). New forms: one
+// `if (!adding_group)` around the excess test and the add-mask block 899 (2752 B); the excess as a difference clamped
+// at zero (`excess = imbalance - allowed; if (excess < 0) excess = 0;`) 992 (2636 B); the team counts under a
+// `switch` on the type (cases 3, 4, 5) 886 (2768 B); the party size test as two nested tests 871 (same code); the
+// team counts as conditional initialisers (`teams = <type test> ? teams : NONE; team_size = teams != NONE ? capacity
+// / teams : NONE;`) 866 (2796 B, aligned 980); both initialisers on the type test 857 (2800 B, aligned 979); the first
+// with the balance block under `teams != NONE` 891 (2764 B); the counts set in an if/else with NONE in the else arm
+// 881. Not kept, 857 included: retail's rows there are this body's statements (`or eax, -1`, both NONE stores ahead
+// of the three type compares, both results stored after the divide at 0x7e957), and the initialiser forms repeat the
+// type test and store 0xffffffff immediates, so their gain is the 20 bytes they add ahead of the lower half, not
+// retail's code. Still BLOCKED on the link's inline choices (the opening 0x192e60, 0x193300, 0x193250).
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

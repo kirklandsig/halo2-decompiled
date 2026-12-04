@@ -1182,6 +1182,11 @@ struct s_item_collision_bsp
 // copies declared in the other five orders 23, 22, 20, 21, 23; with the
 // declaration left where main has it: no distance local 236, no offset local 239, the offset as `-(distance - 0.05f)`
 // 237, no distance local on main's spin form 233 (1369 B).
+// The instanced transform still loads k before j. The point-offset helper 190, selecting the
+// returned or transformed world plane 281, direct BSP output to the world plane 199,
+// offsetting the marker in place 200, summing three scaled basis vectors 253. Separate
+// transverse axis 259, separate fallback 251, both separate from the spin 238, copying the
+// normalized direction only on success 229.
 // @retail 0x10cf80
 void function_10cf80(vector3f const *impulse, long item_index, bool trigger_effect)
 {
