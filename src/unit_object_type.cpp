@@ -5941,6 +5941,17 @@ static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, ve
 // written out on `forward` 180 (770 B: forward.k is then named in the text); the rows inline alone, the local in
 // `forward` or not, 182 (re-measured); on main's rows the yaw written out on the local with the pitch inline 169
 // (same code as main: the local is not `forward`).
+// M3 lane GD r2 (fast with 0xc8290, 0xde190, 0x1fe120, 0xc60c0, 0xc7840, 0x11f0d0 and 0x11df30; control 169 at
+// 768/767 B; body unchanged). Tried existing out-of-line helpers: function_1427f0 into local or forward 300/300
+// (647 B, stays a call); function_142640 for the tail 232 (711 B, stays a call); both 353 (594 B). On main's rows:
+// local matrix pointer 191 (776 B); local rows in `forward` with yaw inline and pitch reading `forward.n[2]` 167
+// (768 B: array subscript still numbers offset +8 like `forward.k`). Diagnostic local pointers (`m = &matrix; v =
+// &forward;`, not keepable): yaw on `forward` + pitch on `v->k` (direct sqrt or existing magnitude2d) 34/34 (773 B:
+// matches every instruction through both crosses, 0x1420f0, the local rows, both atan2/sqrt and all four clamps,
+// differing only in the x87 tail because `m->` still names matrix fields in this body); same with `forward.n[2]` 189
+// (776 B); same with function_11df30(&angles, v) 191 (776 B). Confirms the match remains blocked on sharing one
+// locals-first inverse-transform helper with 0xc7840 without breaking matched 0xc60c0 and obtaining `forward.j`/`.i`
+// ahead of `forward.k` without splitting 0x11df30 or taking a local pointer.
 // @retail 0xcba50
 bool __stdcall function_cba50(long unit_index, vector3f *direction, bool looking)
 {
