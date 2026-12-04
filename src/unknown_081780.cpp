@@ -10,6 +10,7 @@
 #include "unknown_12b400.h"
 #include "unknown_0820f0.h"
 #include "data_array.h"
+#include "unknown_08ad30.h"
 #include "unknown_08b110.h"
 #include "network_streams.h"
 #include <new>
@@ -126,23 +127,16 @@ public:
 
 /* the two dispatchers of the 0xa0c4 byte object at g_4d87e8 (vtables
    0x450d60 and 0x450cb8) */
-class c_dispatcher_450d60_storage
+class c_dispatcher_450d60_storage : public c_entry_table
 {
 public:
-	virtual void v0() {}
-
 	__forceinline c_dispatcher_450d60_storage()
 	{
-		m_unknown04 = 0;
-		m_unknown08 = 0;
-		m_unknown0c = 0;
-		m_unknown10 = 0;
+		initialized = false;
+		unknown08 = 0;
+		unknown0c = 0;
+		handlers = 0;
 	}
-
-	byte m_unknown04;
-	long m_unknown08;
-	long m_unknown0c;
-	long m_unknown10;
 };
 
 class c_dispatcher_450cb8_storage : public c_vtable_450cb8
@@ -162,7 +156,6 @@ struct s_a0c4_storage
 {
 	byte unknown00[0x2098];
 	c_dispatcher_450d60_storage first;
-	byte unknown20ac[0xa0ac - 0x20ac];
 	c_dispatcher_450cb8_storage second;
 };
 
