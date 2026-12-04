@@ -1500,7 +1500,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00083510,89,game,speed,a16 pad,,,00069610 00084a90 00084ad0,src/unknown_083a40.cpp,matched
 00083570,77,game,speed,a16 pad,,,,src/unknown_083a40.cpp,matched
 000835c0,75,game,speed,a16 pad,,,,src/unknown_083a40.cpp,matched
-00083610,1062,game,speed,a16 pad,,,00083570 00083c20 00083c90 00084c90 00084e90,src/unknown_083a40.cpp,todo
+00083610,1062,game,speed,a16 pad,,,00083570 00083c20 00083c90 00084c90 00084e90,src/unknown_083a40.cpp,matched
 00083a40,306,game,speed,a16 pad,,,00084be0,src/unknown_083a40.cpp,matched
 00083b80,77,game,speed,a16 pad,,,,src/unknown_083a40.cpp,matched
 00083bd0,67,game,speed,a16 pad,,,,src/unknown_083a40.cpp,matched
@@ -7907,7 +7907,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00224d70,29,game,speed,a16 pad,,,,src/visual_effects_particle_interfaces.cpp,matched
 00224d90,8,game,speed,a16 pad,,,00224db0,src/visual_effects_particle_interfaces.cpp,matched
 00224da0,7,game,speed,a16 pad,,,,src/visual_effects_particle_interfaces.cpp,matched
-00224db0,544,game,speed,a16 pad,,,0001bbf0 0001bd50 0001c590 0001c620 0001c710 0001cdd0 0002c3b0 0012de70 00137bd0 00173ba0 00175610,src/unknown_2243c0.cpp,todo
+00224db0,544,game,speed,a16 pad,,,0001bbf0 0001bd50 0001c590 0001c620 0001c710 0001cdd0 0002c3b0 0012de70 00137bd0 00173ba0 00175610,src/unknown_2243c0.cpp,matched
 00224fd0,1836,game,unknown,a16,,,0001cf50 00030bf0 0011d000 00142eb0 00173ba0 00246cd0 003faae0 003fafa0 003fb2d0,src/unknown_224fd0.cpp,matched
 00225700,33,game,speed,a16 pad,,,,src/unknown_225700.cpp,matched
 00225730,336,game,speed,a16 pad,,,0018fe9e 003314b0,src/unknown_225700.cpp,matched
@@ -9803,7 +9803,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00296600,421,game,speed,a16 pad,,,0025d690,src/unknown_050650.cpp,matched
 002967b0,1444,game,speed,a16 pad,,,00024590 00030bf0 000b8d30 000badc0 000baf80 000caf60 000cafc0 0016bae0 001caa40 001e1f20 001e3b00 001f8660 001fc710 001ffbd0 001ffe00 00210850 00210be0 0025d690,src/unknown_050650.cpp,matched
 00296d60,253,game,speed,a16 pad,,,0002b400,src/unknown_050650.cpp,matched
-00296e60,1423,game,speed,a16 pad,,,001697c0,src/unknown_050650.cpp,todo
+00296e60,1423,game,speed,a16 pad,,,001697c0,src/unknown_050650.cpp,matched
 002973f0,356,game,speed,a16 pad,,,001e5160 001e5450,src/unknown_050650.cpp,matched
 00297560,150,game,speed,a16 pad,,,,src/unknown_050650.cpp,matched
 00297600,92,game,speed,a16 pad,,,,src/unknown_050650.cpp,matched
