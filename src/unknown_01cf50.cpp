@@ -7265,17 +7265,16 @@ struct s_model_permutations
 
     long function_3e380(long model_index, byte lod, transform4x3f const *nodes, long *node_count, long extra_bytes);
 };
-struct s_matrix_workspace
-{
-    long size;
-    byte data[0x27000];
-};
-extern s_matrix_workspace g_487b18;
+#include "render_memory.h"
 void function_151e0(long index);
 bool function_13d9f0(long type);
 extern dword g_4e6494;
 
-// score 171 (was 187; my stand-in image: 184 -> 177, aligned rows 93 -> 24, size 887 -> 878 of retail 877): 0x3e420 takes the object
+// score 171 before this change (my stand-in image: 177 -> 48, aligned rows 24 -> 13, size 877 = retail): the table
+// handle is tested with render_memory_handle_valid (include/render_memory.h, shared with 0x3e380 and 0x4b5d0), which
+// gives retail's NONE test followed by the sign test (0x4c727-0x4c72e), and the part type is read once into a long,
+// so the three type tests compare dwords after one movzx as retail does (0x4c833). Earlier (171, was 187; my stand-in
+// image: 184 -> 177, aligned rows 93 -> 24, size 887 -> 878 of retail 877): 0x3e420 takes the object
 // index before the tag, as retail's call pushes them, and the program's tag goes straight into function_1caa0's
 // argument without a local. Left: the doubled table-handle test, the section pointer's register, jbe for the three
 // word tests and the part type compared as a dword, where retail has them.
@@ -7345,7 +7344,7 @@ void function_4c690(long tag, transform4x3f const *nodes)
         if (available)
         {
             s_shader_transform_table *table = 0;
-            if (available && handle >= 0)
+            if (available && render_memory_handle_valid(handle))
                 table = (s_shader_transform_table *)(g_487b18.data + (handle & 0x0fffffff));
             g_485a5c = table;
             function_1bd50(context);
@@ -7371,7 +7370,8 @@ void function_4c690(long tag, transform4x3f const *nodes)
                     short material_index = *(short *)(part + 4);
                     if (material_index == NONE) continue;
                     byte *material = *(byte **)(definition + 0x64) + material_index * 0x20;
-                    if (*(word *)part == 0 || *(word *)part == 5 || *(word *)part == 1) continue;
+                    long part_type = *(word *)part;
+                    if (part_type == 0 || part_type == 5 || part_type == 1) continue;
                     if (*(long *)(material + 0xc) == NONE) continue;
                     byte *shader = g_4e3b44[*(long *)(material + 0xc) & 0xffff].bytes;
                     byte *shader_definition = g_4e3b44[*(long *)(shader + 4) & 0xffff].bytes;
