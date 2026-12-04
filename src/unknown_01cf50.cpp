@@ -9667,7 +9667,7 @@ struct s_glyph_header_1f5c0
 
 bool font_cache_character_copy_pixels(long character, void *pixels);
 
-PRIVATE __forceinline void glyph_remove_first_1f5c0(bool *removed)
+PRIVATE inline void glyph_remove_first_1f5c0(bool *removed)
 {
     long first = g_4b62a2;
     *removed = true;
@@ -9680,11 +9680,12 @@ PRIVATE __forceinline void glyph_remove_first_1f5c0(bool *removed)
     }
     g_4b62a2 = (g_4b62a2 + 1) & 0x1ff;
 }
-// score 270 (was 328; my stand-in image, aligned rows 235 -> 117, size 1108 -> 1133 of retail 1133): the removal
-// helper is forced inline, so all three removal sites are expanded as in retail (the third was a call), and the glyph
-// header is a plain local; with no call left before the pixel copy the font pool stays in eax as retail's does.
-// Left: the parameter in ebp with the -1 sentinel in edi (retail ebx/ebp), the clipped fill's first x kept as a dword
-// spill where retail stores a word at [esp+0x1e], and setne for the wait argument where retail branches.
+// Lead (my stand-in image, not kept: match-only until the function matches): with glyph_remove_first_1f5c0
+// __forceinline (retail expands all three removal sites; the third was a call) and the glyph header not volatile,
+// 0x1f5c0 scores 270 (was 328; aligned rows 235 -> 117) at retail's 1133 bytes: with no call before the pixel copy
+// the font pool stays in eax as retail's does. Either change alone is worse (the plain header alone 365 in a full build,
+// the inline alone 348 in a reduced build). Left after both: the parameter in ebp with the -1 sentinel in edi (retail ebx/ebp), the clipped fill's
+// first x kept as a dword spill where retail stores a word at [esp+0x1e], and setne for the wait argument.
 // MiniMax E (11-17): no new form, no lower score (328): the frame is still 0x201c against retail's 0x2020, the stack parameter still arrives in esi where retail keeps it in ebx with the -1 sentinel in ebp, the font pool still rides in edi where retail loads it into eax before its first test, and the three removal sites are still called out of line where retail inlines them.
 // MiniMax G (11-13): no new form, no lower score (328): the diff re-read this round puts the first difference at the prologue's register plan - retail loads the pool into EAX before the pushes and holds the parameter in EBX with the -1 sentinel in EBP, ours in ESI and EBX - and none of the forms tried here moves it, so the body stands.
 // MiniMax I (11-11): score 328 (was 342): a named local for the scaled character offset, used by both the character pointer and the later slot store, adds the dword home retail has; our body is 25 bytes shorter than retail's 1133 and the frame is still 0x201c against retail's 0x2020, and a plain (non-volatile) header local gives 365 and is worse.
@@ -9766,7 +9767,7 @@ void __stdcall function_1f5c0(long character_index)
         return;
     long character_offset = (character_index & 0xffff) * 0x38;
     byte *character = g_54d574->data + character_offset;
-    s_glyph_header_1f5c0 *header = 0;
+    s_glyph_header_1f5c0 *volatile header = 0;
     if (*(long *)(character + 0x10) == 4)
         header = (s_glyph_header_1f5c0 *)(character + 0x1c);
     bool removed = false;
