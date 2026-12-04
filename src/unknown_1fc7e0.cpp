@@ -1,8 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-// BLOCKED-BY the full check (#574, batch r294): enabling this body loses matched 0x1c83c0 and 0x1e2f50
-// under whole-program optimisation; it does not byte-match yet. fecheck: behaves like retail on 6/6 in-game
-// snapshots (caller 0x1e34e0 pushes actor_index; ret 4). The stub in src/stubs/unknown_0a76b0.cpp stays.
-#if 0
+// score 1748 (lane 15 r183, 4648/5128 B; was a stub): enabled in batch r1244 (#1796), whose full check lost matched
+// 0x24cf66 (a layout flipper, score 2; an accepted loss) and gained nothing. Batch r294 (#574) lost 0x1c83c0 and
+// 0x1e2f50 with it; r183 cleared 0x1e2f50's cost (see the aim
+// push below) and the fast check then kept 0x1c83c0, 0x1e2f50 and all 43 matched callees. fecheck: behaves like retail
+// on 6/6 in-game snapshots (caller 0x1e34e0 pushes actor_index; ret 4).
 /* UNKNOWN_1FC7E0.CPP: one tick of an actor's combat: its state (+0x6fe), its
    target, its aim and the firing outputs (+0x810, +0x820, +0x824) that
    function_1e4390 hands to the unit (see docs/unknown_1fc7e0.md) */
@@ -292,12 +293,10 @@ static inline short actor_target_visibility(s_actor_combat_view *actor, point3f 
 }
 
 /* one tick of the actor's combat */
-// Retail 0x1fc7e0, disabled with its blocker above.
+// @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {
-	/* retail keeps actor_index on the stack (ret 4); its caller pushes it */
-	long const *actor_on_stack = &actor_index;
-	s_actor_combat_view *actor = actor_combat_get(*actor_on_stack);
+	s_actor_combat_view *actor = actor_combat_get(actor_index);
 	long weapon_index = function_1e1f20(actor_index);
 	long secondary_weapon_index = function_1e1fd0(actor_index);
 	s_combat_weapon_entry const *entry = NULL;
@@ -743,11 +742,10 @@ aim:
 				direction.k = actor->aim_point.z - origin.z;
 				if (function_30bf0(&direction) > 0.0f)
 				{
-					double push = entry->minimum_range - sqrt(distance_squared);
-
-					actor->aim_point.x = (real)(direction.i * push + actor->aim_point.x);
-					actor->aim_point.y = (real)(direction.j * push + actor->aim_point.y);
-					actor->aim_point.z = (real)(direction.k * push + actor->aim_point.z);
+					/* no named double: one makes LTCG pad 0x1e2f50's frame (0x18 -> 0x1c; retail 0x18) */
+					actor->aim_point.x = (real)(direction.i * (entry->minimum_range - sqrt(distance_squared)) + actor->aim_point.x);
+					actor->aim_point.y = (real)(direction.j * (entry->minimum_range - sqrt(distance_squared)) + actor->aim_point.y);
+					actor->aim_point.z = (real)(direction.k * (entry->minimum_range - sqrt(distance_squared)) + actor->aim_point.z);
 				}
 			}
 
@@ -840,4 +838,3 @@ aim:
 		}
 	}
 }
-#endif

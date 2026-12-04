@@ -77,12 +77,6 @@ PRIVATE __forceinline void function_1d24a3(vector3f *arg_0, vector3f const *arg_
  arg_0->j += arg_1->j;
  arg_0->k += arg_1->k;
 }
-PRIVATE __forceinline void function_1d24a4(vector3f *arg_0, vector3f const *arg_1)
-{
- arg_0->i -= arg_1->i;
- arg_0->j -= arg_1->j;
- arg_0->k -= arg_1->k;
-}
 PRIVATE __forceinline long function_1d24a5(real arg_0)
 {
  long local_0;
@@ -107,7 +101,10 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
  arg_3->k = local_0.k - arg_2->k * local_1;
  return function_30bf0(arg_3);
 }
-// score 705 (was 736): m3 lane 3 r342 kept the angular coefficients read from the record at each use and the three
+// score 642 (was 705): m3 lane 7 r270 kept the swap-remove as a remove_at member of the contact list (used here and by
+// 0x1d2070), the loop head reading the component's list field, and the in-place subtracts through the existing
+// vector3d_from_points3d (its entry at the end).
+// Earlier first line: 705 (was 736): m3 lane 3 r342 kept the angular coefficients read from the record at each use and the three
 // hand-written velocity and position differences through the existing vector3d_from_points3d (its entry at the end).
 // Earlier first line: 736 (was 746): M3 lane GA r8 kept `function_142eb0(&local_24.matrix.rotation, &local_60.rotation, &local_61)`
 // (behaviour fix: 0x142eb0 takes its right matrix in EDX and its left in ECX, and retail's call at 0x1d317e passes
@@ -924,6 +921,59 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // Left on the 628 form: the second flag pair's schedule, the `movzx` of the object type, and the float product and sum
 // orders of the limit blocks (the first block's step product, the projection dot, the second block's scale).
 // Body unchanged.
+// M3 lane 7 r264 (fast screens, single address; control 705, aligned 228, masked 103). Retail evaluates the first block's
+// double-precision dot as spelled (k, then j, then i, the velocity operand first); this build sums i, j, k with the
+// direction operand first, and the reassociation ranks of the nine loads do not follow their spelling. Forms: the dot
+// helper's sum with its first two products parenthesised 714 (4229 B); every product and the pair parenthesised 709
+// (4230 B: j, k, then i); the single-precision dot helper's sum parenthesised 705 (other code, aligned 232), every term
+// parenthesised 705 (same code); the object type in a `long` local tested by both masks (`(1 << type) & 1`, `& 0x1000`)
+// 700 (4234 B; the mask then at each test, match-only, under the bar); the projection residual factor-first (`local_1 *
+// arg_2->i`) 705 and the projection dot's operands swapped 705 (same code each); the residual through the scale helper and
+// vector3d_from_points3d 711 (4236 B); the second limit test spelled `rate * field_28` 705 (same code), with the type
+// local 700. Body unchanged.
+// M3 lane 6 r286 (h2m fast with 0xbadc0, 0x1d2280, 0x1d2070, 0x1cf9f0, 0x1d1260 and 0x142eb0, MATCH each run; control
+// 705 at 4233 B, aligned 228; body unchanged). The tick rate read through a file-local inline accessor (`PRIVATE inline
+// real` returning the rate, as three other files have): at every read 707 at 4243 B (aligned 213); at the second limit
+// block's two reads only (the `field_28 * rate` test and the |field_28| product) 708 at 4241 B (aligned 207: the test
+// then loads the field and multiplies by the rate in memory as retail, `movss xmm2, [ebp + 0x28]; mulss xmm2, [eax +
+// 4]`, and 8 of the 26 missing bytes come back; the positional count rises, so not kept: lead); at that test alone 705
+// (same code as the control); at the first block's `rate * field_20` alone 712 (aligned 234); at the gravity step
+// alone 705 (aligned 230: retail has the gravity factor first there, as the plain spelling gives); at the angular rate
+// product alone 705 (same code). On the every-read form: the second block's absolute value written inside the product
+// (no local) 715 (aligned 213), the product written rate-first 707 (same code). Diagnostic, reverted at once: the
+// float-consistency optimize pragma around the function 805 at 4278 B (aligned 476, first difference +0x9), so retail
+// is not built that way. Left in the second block on the lead: retail keeps zero in XMM0 and the magnitude in XMM1
+// (this build the reverse) and multiplies |field_28| by the rate in place.
+// M3 lane 7 r270 (fast screens with 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x142eb0, all MATCH
+// each run; check.py --fast and a plain listed check agree; control 705 at 4233 B, aligned 228). KEPT 705 -> 642
+// (4242 B, aligned 168): round 253's lead, the swap-remove as a `remove_at(index)` member of the contact list, used by
+// this function and by matched 0x1d2070, with the loop head reading the component's list field (no list local): the
+// head (list in EBX, `shl eax, 3`, the element pointer formed in place and spilled) and the removal are retail's. It
+// was held since round 253 because every full check with the member lost matched 0x24cf66, whose two tied loads follow
+// the number of functions instantiated in files linked ahead of it. This round the file's private in-place subtract
+// (three statements, five uses) goes through the existing vector3d_from_points3d as the three earlier differences
+// already do (the same code, 705 alone), so the file gains one function and loses one: the plain listed check of
+// 0x24cf66, 0x185be0, 0x1c4590, 0x54590, 0xc2d00 and 0x1b2c0 then keeps all six.
+// Not kept, on 642: (1) the double-precision dot helper summed i, j, k with the first block's call taking the
+// direction first: 636 (aligned 154; both x87 dots of the limit blocks are then retail's instruction for instruction:
+// the members a helper reads through its pointers are numbered in the order it reads them, and each product loads its
+// younger member first); six points, under the bar. The helper i, j, k alone 642; the call order alone 640; the angular
+// dot through the helper 635 to 638 with either helper order and either call order, but its sum is then grouped
+// (j + k) + i where retail and the hand-written form group (i + k) + j, so the hand-written form stays.
+// (2) Diagnostics, each reverted at once (dead reads that only number symbols): the compiler's operand ranking shows
+// why the limit blocks' products differ: retail ranks the marker's forward.i and forward.j below the velocity's
+// members, the projection's locals and the dots, and forward.k above them. Two dead reads of forward.i and forward.j
+// in the function's own text give 543 placed ahead of the body position's copy and 534 (4254 B, aligned 134) placed
+// after it (anywhere up to the second block's body): the second block's residual and the whole third block are then
+// retail's. A dead read of forward.k as well 570 or 551, of i alone 636, of j alone 633; eight dead longs 641 (plain
+// locals are numbered apart from members). So retail's text names forward.i and forward.j directly and never
+// forward.k; no real statement that does so was found (the direction passed by value 506 at 4284 B with a 12-byte
+// copy and frame 0x1e0, not retail's; a reference parameter 636, the same code; a dead whole-vector copy 641).
+// (3) The scale helper as a component loop is still rolled here (798); with the list's delete removed (diagnostic) it
+// unrolls, but the projection's order does not change (778 at 4208 B), so the loop is not the cause of (2).
+// Left on 642: the two flag pairs' schedule (the bit-1 flag declared first, match-only, 628 in round 263), the object
+// type's `movzx`, `arg_1 * field_20` (retail loads the argument first: the field's load ranks lowest there), and the
+// orders in (2).
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {
@@ -940,8 +990,7 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
   byte *local_7 = g_4e3b44[*(long *)(local_6 + 0x24) & 0xffff].bytes;
   for (long local_8 = 0; local_8 < arg_0->unknown94->size; ++local_8)
   {
-   s_havok_array08 *local_9 = arg_0->unknown94;
-   s_1d24a0 *local_10 = &((s_1d24a0 *)local_9->data)[local_8];
+   s_1d24a0 *local_10 = &((s_1d24a0 *)arg_0->unknown94->data)[local_8];
    byte *local_11 = *(byte **)(local_7 + 0x44) + local_10->field_0 * 12;
    s_1d24a1 *local_12 = &(*(s_1d24a1 **)(local_7 + 0x2c))[*(short *)(local_11 + 8)];
    byte *local_13 = local_10->field_4 != NONE ? (byte *)function_badc0(local_10->field_4, (dword)-1) : NULL;
@@ -1011,10 +1060,10 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
         {
          real local_42 = local_36 >= 0.0f ? local_36 : 0.0f-local_36;
          function_1d24a2(&local_40, 1.0f - (local_41-local_42)/local_41, &local_40);
-         function_1d24a4(&local_37, &local_40);
+         vector3d_from_points3d((point3f const *)&local_40, (point3f const *)&local_37, &local_37);
         }
         else
-         function_1d24a4(&local_37, &local_40);
+         vector3d_from_points3d((point3f const *)&local_40, (point3f const *)&local_37, &local_37);
        }
        if (!(local_3 > local_34)) local_3 = local_34;
        local_2 = true;
@@ -1041,7 +1090,7 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
         vector3d_from_points3d((point3f const *)&local_52, (point3f const *)&local_30, &local_52);
         vector3f local_53;
         function_1d24a2(&local_43, local_47, &local_53);
-        function_1d24a4(&local_52, &local_53);
+        vector3d_from_points3d((point3f const *)&local_53, (point3f const *)&local_52, &local_52);
         real local_54 = magnitude3d(&local_52);
         if ((local_54 >= 0.0f ? local_54 : 0.0f-local_54) > 0.001f)
         {
@@ -1049,10 +1098,10 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
          {
           real local_55 = local_12->field_28 >= 0.0f ? local_12->field_28 : 0.0f-local_12->field_28;
           function_1d24a2(&local_52, 1.0f-(local_54-local_55*g_510c54->rate)/local_54, &local_52);
-          function_1d24a4(&local_50, &local_52);
+          vector3d_from_points3d((point3f const *)&local_52, (point3f const *)&local_50, &local_50);
          }
          else
-          function_1d24a4(&local_50, &local_52);
+          vector3d_from_points3d((point3f const *)&local_52, (point3f const *)&local_50, &local_50);
         }
         if (!(local_3 > response_fraction)) local_3 = response_fraction;
         local_2 = true;
@@ -1112,8 +1161,7 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
      continue;
     }
    }
-   --local_9->size;
-   ((s_1d24a0 *)local_9->data)[local_8] = ((s_1d24a0 *)local_9->data)[local_9->size];
+   arg_0->unknown94->remove_at(local_8);
    --local_8;
   }
  }

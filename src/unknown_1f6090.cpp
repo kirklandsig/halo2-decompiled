@@ -1,9 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
-// BLOCKED-BY the full check (#581, batch r294): enabling 0x1f38c0 and 0x1f6090 loses matched 0x1c83c0 and
-// 0x1e2f50 under whole-program optimisation; neither byte-matches yet. fecheck: both behave like retail on 6/6
+// Enabled in round 185 (m3 lane 15): with 0x1f38c0 enabled since round 183 and this body enabled as written (stub
+// removed), the full check loses nothing (12556 matched; 0x1c83c0, 0x1e2f50, 0x137fe0 and 0x1f38c0 MATCH; score 1828,
+// 6892 of 7132 bytes). The cost below no longer reproduces; 0x1f38c0's note says what removed it.
+// Earlier: BLOCKED-BY the full check (#581, batch r294): enabling 0x1f38c0 and 0x1f6090 lost matched 0x1c83c0 and
+// 0x1e2f50 under whole-program optimisation; neither byte-matched then. fecheck: both behave like retail on 6/6
 // in-game snapshots (0x1f38c0 takes the actor in eax; 0x1f6090 is __stdcall, 7 pushed arguments, ret 0x1c).
-// The stub for 0x1f38c0 stays.
-#if 0
+// The stub for 0x1f38c0 stayed then.
 /* UNKNOWN_1F6090.CPP: a biped actor moving toward its current path point:
    whether the point is reached, the requests the path entry needs, the
    facing and the throttle, the path entry's own movement, a target object,
@@ -19,7 +21,9 @@
 #include "unknown_26c380.h"
 #include "unknown_0259a0.h"
 #include "object_markers.h"
+#include "object_tag_definitions.h"
 #include "path.h"
+#include "axis_rotation.h"
 #include <math.h>
 #include <string.h>
 
@@ -146,21 +150,6 @@ bool function_1fb7e0(short type, long actor_index, s_1fb7e0_data const *data, lo
 void function_1e4260(long actor_index);
 extern point2f *g_468778;
 
-/* turns a vector about an axis: v cos + a (a . v)(1 - cos) - (v x a) sin */
-static inline void actor_path_rotate(vector3f *vector, vector3f const *axis, real sine, real cosine)
-{
-	real parallel = (vector->i * axis->i + axis->k * vector->k + axis->j * vector->j) * (1.0f - cosine);
-	vector3f cross;
-	cross.i = axis->k * vector->j - axis->j * vector->k;
-	cross.j = axis->i * vector->k - vector->i * axis->k;
-	cross.k = vector->i * axis->j - axis->i * vector->j;
-	vector3f result;
-	result.i = parallel * axis->i + vector->i * cosine - cross.i * sine;
-	result.j = cosine * vector->j + parallel * axis->j - cross.j * sine;
-	result.k = parallel * axis->k + cosine * vector->k - cross.k * sine;
-	*vector = result;
-}
-
 /* marks a jump pending along a direction */
 static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, real distance)
 {
@@ -173,7 +162,58 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 	jump[3] = distance;
 }
 
-// Retail 0x1f6090, disabled with its blocker above.
+// score 1602 (was 1828): with the rotation helper __forceinline and the ternary below (1609, r348; not kept: __forceinline is
+// match-only, and the ternary alone gives 1854) it still differs: the frame (0x1ac against retail's 0x1b0) and most stack slots; the unit action
+// read (retail adds the state offset before the read); the move requests (retail copies point and forward as dwords);
+// the facing switch (retail switches on the range-tested override value with no bounds check and merges the four
+// identical store tails); case 1/6's layout (retail lays the crossing and jump arms after the facing block and re-tests
+// the move result after the crossing arm, threading only the jump arm); the target-object block (retail tests the
+// target index twice and lays the block after the switch); the jump record copy at the end (retail loads ahead of the
+// stores, as for a record of four reals, which the actor field at 0x468 is not typed as). Tried (r348): the rotation
+// helper forceinline 1634; plus the post-transition vector as a ternary 1609; plus the jump helper
+// forceinline 1704; plus case 1/6 with the crossing arm falling into a `moved` re-test and `moved = true` after the
+// jump 1715, with the ternary 1687; `lined_up` as a ternary 1609 (same code), the lined-up test written in the `if`
+// 1615; the last request as one call with a `? 0x28 : 0x27` code 1609 (same code); every facing case setting all three
+// components 1709, with `switch (override_axis)` 1701, plus the jump helper forceinline 1624 (7116 B).
+// M3 lane 7 r268 (fast, then plain with the 43 matched callees and 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x137fe0: all MATCH):
+// the file-local rotation copy replaced by the existing shared axis turn (include/axis_rotation.h, which 0x2551f0 calls
+// for the same turn about the same axis): it is now expanded in place as in retail, 1602 (7116 B). Left: the frame
+// (0x19c against 0x1b0; retail gives the turn's sine and cosine slots of their own and keeps 16 more bytes between the
+// collision record and the object creation record), the turn's operand order, and the items above. On 1602: both move
+// requests' direction as a point2f copy (retail copies them as dwords) 1626 (7092 B: those blocks become retail's, the
+// turn's operand order moves); the jump request's fallback direction as a point2f copy of the facing 1618 (the tail
+// becomes retail's, the turn moves); both 1634; the facing switch with an `__assume(0)` default (no bounds check, as in
+// retail, but every case shares one store tail where retail keeps case 0's own) 1723 (7000 B); with each case storing k
+// as well 1719.
+// The path query writes through collision+0x5a. The complete 0x5c result, as a prefix with its tail or
+// as the producer's type, scores 1602/1602 and gives a 0x1ac frame against 0x1b0. The typed AI block alone
+// and with the complete result score 1602/1602. Separate node-up, converted-normal output, or both give
+// 1603/1608/1608. Named sine/cosine, real trig calls, or named trig with both vectors give 1602/1614/1608.
+// The point-pair helper at the object, marker, both, or both with the full collision gives 1602/1614/1614/1614.
+// Sharing the world direction, sector direction, result, or all three between the two traces gives
+// 1599/1614/1610/1650. Turning the live heading and restoring it on rejection gives 1600. Committing the
+// clear trace first gives 1602. Carrying the facing result, deferring it, or revoking admission gives
+// 1603/1616/1617. The state getter at path entry, at the movement veto, or at both gives 1602/1610/1610.
+// With the complete collision destination, the shared world direction gives 1595 and the restored heading
+// gives 1596. Both have the retail 0x1b0 frame and first differ at +0x13 on the actor-table load. The
+// restored heading also puts both trace results at ESP+0x68. Both forms are held as patches.
+// Looking up the character before retaining the actor gives retail's indexed load and LEA, 1607. Reading
+// both axes before the lookup gives 1603. Copying the heading before rotating gives 1718, setting each axis
+// through the vector setter 1723, direct dispatch with automatic facing in default 1740, or 1716 with a
+// forward copy. Shared request storage gives 1614, the position query into the payload 1648, one send 1731,
+// and a sixteen-byte jump copy 1626. The lookup with the full collision gives 1607. Adding the saved heading
+// gives 1582 at retail's 7132 bytes and 0x1b0 frame, first +0x3f. Swapping the two axis reads gives 1579,
+// first +0x55: the selected axis is at ESP+0x30 instead of +0x3c. Renaming the override alone gives 1582
+// on the saved-heading form. NOT kept: declaration and read order. The retail-length forms are held as patches.
+// Splitting the inactive axis, facing, or both scored 1621/1638/1575. The paired
+// split emitted 7160 bytes. NOT kept: length. A separate automatic-axis output scored 1602 at 7132
+// bytes. Staging the automatic vector and axis scored 1544 at 7144 bytes, also
+// 1544 with the full collision record (frame 0x1ac). NOT kept: one-use outputs.
+// Reusing the saved facing for zero length scored 1610, the fallback normalizer
+// with the actor or saved facing 1835/1836, in-place throttle scaling 1610, and
+// automatic-first dispatch 1602. An active axis and facing used through throttle
+// scored 1604 with either collision extent. Retail passes the final facing slots.
+// @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
 {
@@ -451,7 +491,7 @@ void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f
 					angle = -angle;
 				else if (half > 1)
 					actor->unknown6fa = 0;
-				actor_path_rotate(&turned, g_4687b0, (real)sin(angle), (real)cos(angle));
+				function_x84d9e8(&turned, g_4687b0, (real)sin(angle), (real)cos(angle));
 
 				vector3f direction;
 				function_210770(actor->unknown27c.point.output_index, &turned, &direction);
@@ -813,11 +853,11 @@ void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f
 						approached = true;
 						if (actor->unknown290.k * v.k + actor->unknown290.j * v.j + v.i * actor->unknown290.i > 0.99f)
 						{
-							byte const *definition = (byte const *)g_4e3b44[object->tag_index & 0xffff].bytes;
+							s_object_definition const *definition = (s_object_definition const *)g_4e3b44[object->tag_index & 0xffff].bytes;
 							short shift = 1;
-							if (*(long const *)(definition + 0x5c) > 0)
+							if (definition->ai_properties.count > 0)
 							{
-								short count = *(short const *)(*(byte const *const *)(definition + 0x60) + 0xe);
+								short count = *(short const *)((byte const *)definition->ai_properties.address + 0xe);
 								if (count > 0)
 								{
 									short limited = (count > 6 ? 6 : count) - 1;
@@ -933,4 +973,3 @@ void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f
 		}
 	}
 }
-#endif

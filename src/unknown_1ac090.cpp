@@ -732,8 +732,8 @@ bool __stdcall function_1ad6a0(long arg_0, s_slot *arg_1)
 				local_5.unknown008 = local_6 * 0.5f;
 				local_5.unknown00c = local_6;
 				local_5.unknown010 = local_6 + 10.0f;
-				local_10 = function_2605d0(arg_0, &local_5, (long)&local_7,
-					(long)&local_8, local_4, &local_9);
+				local_10 = function_2605d0(arg_0, &local_5, &local_7,
+					&local_8, local_4, &local_9);
 				local_10 = function_2626b0(arg_0, local_10, local_8, local_4, local_9, true);
 			}
 			s_reference local_11 = g_470fa0;
@@ -1065,8 +1065,8 @@ bool __stdcall function_1acb50(long arg_0, s_slot *arg_1)
 
 	long local_12;
 	bool local_13;
-	s_reference local_14 = function_2605d0(arg_0, &local_8, (long)&local_7.field_00,
-		(long)&local_12, local_10, &local_13);
+	s_reference local_14 = function_2605d0(arg_0, &local_8, (s_261d20_entry *)&local_7.field_00,
+		&local_12, local_10, &local_13);
 	s_reference local_15 = g_470fa0;
 	if (*(long *)&local_14 == *(long *)&local_15)
 	{

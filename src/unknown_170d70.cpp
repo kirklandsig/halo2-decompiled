@@ -603,6 +603,52 @@ PRIVATE inline bool motion_near_zero_170630(real value)
 // as `t <= 0.0f` 66; the group add as `current[i] += value[i]` 64 (same code); the advance count read ahead of the
 // current and target advances 208 (1389 B); the pair check as `||` of negated tests 64 (same code); the last-group test
 // as `group != 5` 337 (1413 B). Body unchanged.
+// M3 lane 4 r299 (fast screen with 0x16fe90 and 0x170d70, MATCH each run; control 64, aligned 65; lane 4 r275's lead
+// re-measured 6, aligned 6). The older engine's observer update checks the orientation in a second loop over the
+// orientation groups (the cursor reset to the orientation row, forward and up formed from it inside the body, the
+// cursor advanced by the group's count); here that loop runs once, for group 5. On main's body 114 at retail's 1395 B
+// (aligned 50; the forward normalize's first product becomes retail's, the dot and the crosses move); with the
+// explicit time cursor 123 (1413 B); with forward and up locals, the grouped dot and both crosses staged 126 (1408 B),
+// and with the cursor 118 (1403 B); with the lead's tail forms (the vectors written from the loop cursor at each use)
+// 120 (1385 B), with the cursor 108 (1408 B), with an up local 150 (1384 B) or with it and the cursor 106 (1408 B). On the
+// 6 lead: the three tests through a forceinline pair check taking (forward, up) as expressions 120 (1402 B), with the
+// forward local passed 114 (1408 B). Body unchanged.
+// M3 lane 6 r281 (fast with 0x16fe90 and 0x170d70, MATCH each run; control 64; lane 4 r275's lead rebuilt from its patch,
+// 6 at 1395 B, first +0x34b). Rank reading of the lead (second pass): the dot's i product sorts up.i 0xc008 over forward.i
+// 0xa008; in the first cross each +4/+8 read is its own temporary, so one component's two reads can weigh differently
+// (up.i 0x0008 against forward.j, 0x8008 against forward.k). On the lead: the up length test through the existing 0xa0190
+// 109 (1407 B), the forward one so 109; the second cross through cross3f 119 (1401 B), with both length tests through
+// 0xa0190 120 (1407 B); the dot through the helper with its i product written forward first 6 (same code). Body unchanged.
+// M3 lane 1 r203 (fast with 0x16fe90 and 0x170d70, MATCH each run; control 64; body unchanged). Lane 4 r275's lead
+// rebuilt on today's tree: 6 at 1395 B (first +0x34b), the same without its unused `up` pointer local. Diagnostic grids
+// on it (not source): forceinline helpers holding 1..7 unused locals placed between the tail's calls shift the number of
+// every later helper symbol. Two ahead of the tests give the dot's i product retail's order; two more ahead of the first
+// cross give its `forward.k * up.i`; three more ahead of the second cross keep the second cross and both normalizes: 2
+// at 1395 B, only the first cross's `up.k * forward.j` left. That pair follows the read levels, not the numbering: extra
+// grouping pairs at the forward length test or the dot move every level (the length tests too, 101-106 at 1395-1406 B);
+// the dot reading `forward` through the local fixes the pair (4 at 1395 B) but creates forward's j and k reads early and
+// swaps the forward normalize's i*i and j*j, and 0..7 unused locals ahead of the `forward` local leave that swap. No
+// padding reached 0. Forms (on the lead unless given): the first cross through cross3f 11 (1396 B; 2 with padding); the
+// dot reading `forward` 13 (1396 B); the three inner loops sharing one function-scope index 13 (1396 B); the repair (left
+// = up x forward, up = forward x left, both normalizes) as a forceinline file-local helper taking (forward, up) 10 (8
+// with padding; with both member addresses 101-111); that with the three tests through a forceinline pair-check helper
+// on (forward, up) 103-127 (1395-1408 B). On main's body: both crosses through cross3f_staged 120 (1387 B), with the dot
+// as dot3f(forward, up) 120, with the explicit time cursor 124 (1413 B) either way.
+// M3 lane 14 r198 (fast screen with 0x16fe90, 0x170d70, 0x16ff10, 0xa74c0, 0xa0190 and 0xa0200, MATCH each run; control 64
+// at 1391 B, aligned 65, masked 48; lane 4 r275's lead rebuilt from its patch 6 at 1395 B, first +0x34b; body unchanged).
+// Aimed at how the two vectors are addressed, which no earlier round varied: on the lead, every written-out vector as
+// `(vector3f *)&state->current[13]` / `[10]` 6 (same code); the state's current row declared as an overlay with real
+// `forward` and `up` vector members and every use taking `&state->axes.up` / `&state->axes.forward` 6 (same code), and
+// the same members behind main's two pointer locals 64 (same code). With those members and no pointer locals at all,
+// the natural tail (two length tests, dot3f(up, forward), two crosses, two normalizes): on the lead's loop with cross3f
+// twice 118 (1401 B, first +0x274), staged twice 57 (1397 B, first +0x34b), staged twice with the lead's grouped dot
+// 103 (1395 B); on main's loop staged twice 125 (1398 B). These are the scores earlier rounds had for the cast
+// spellings, so the address form carries no rank of its own. Rank reading of the lead's first cross, last pass (levels
+// 0 to 7, the higher loaded first, ties in text order): forward.i 2 and up.i 4 are their pointers' symbol numbers
+// (26 and 332) mod 8; forward.j 6, forward.k 0, up.j 6, up.k 4. Retail's six products need up.i at or below forward.k
+// and forward.j, and up.k at or above forward.j: the two pairs left are `up.k * forward.j` (4 against 6) and
+// `forward.k * up.i` (0 against 4). A scan of retail for this tail (three finite tests then two square roots within
+// 0x200 bytes) finds only this function, so no matched function carries the same expansion to copy a form from.
 // @retail 0x170630
 void function_170630(long player_index)
 {
@@ -1536,6 +1582,44 @@ void function_1733e0(long cluster_index, s_view_collection_1733e0 *collection, b
 // portal index widened to long inside the plane product 105 (same code); the cluster count step ahead of the head test
 // 104 (aligned 16); the entry's index stored ahead of the volume's cluster and distance 102 (aligned 12); the entry
 // pointer declared `s_pool_entry *const` 105 (same code). Body unchanged.
+// M3 lane 4 r299 (fast screen with 0x1730a0, 0x163db0, 0x1733e0 and 0x441b0, all MATCH each run; control 105). The
+// camera pointer local between the volume pointer and the call re-measured 22 (match-only). Allocator reading on it:
+// the key (read twice, one candidate, priority 84) colours while EAX holds the camera (168) and takes ECX, the first
+// free register; the cameras parameter is a candidate too but ranks -74 (live and unreferenced in every other block),
+// so the table stays a scratch load that gets EDX. A forced-ranking search: the key in EDX gives 13, and then only the
+// plane lookup is left (ours loads the portal table into ECX ahead of the index product; retail forms the product in
+// ECX first and loads the table into EAX, whose 5-byte load also explains the filler). On the 22 form the plane lookup
+// with the index product first 22, as a long array `[i * 9 + 1]` 22, with `+ 4` ahead of the product 22, through a
+// portal-table pointer local 22, through a byte-offset local 22 (all the same code: the order follows the scratch
+// rotation, not the spelling). Body unchanged.
+// M3 lane 6 r281 (fast with 0x1730a0, 0x163db0, 0x1733e0 and 0x441b0, all MATCH each run; control 105, aligned 14).
+// Retail's own call at 0x1733e0 sets up result, identifier (`push 0`), rectangle (`lea ecx`), camera, which is this
+// declaration's order set up last to first, so a camera-first reorder has no retail evidence. Forms: a rectangle
+// pointer local after the camera on the camera-after-volume form 22, before it 22, on the camera-between form 13 and
+// on the offset form 13 (folds each); the volume address passed in the call and the volume pointer named only in the
+// success arm 105; the next-entry step in the loop condition 105 (same code each); on the camera-between form the key
+// named for both uses 106; the camera pointer, then the volume pointer, then the count store 84 (aligned 40: a
+// one-use local plus a statement order, match-only). Allocator reading of the camera-after form (22): the key ranks
+// 84 and takes ECX, the first free register; no candidate coloured ahead of it holds ECX in the call block, and the
+// camera table stays a scratch load, so retail's key in EDX needs a value there that this source lacks. Body unchanged.
+// M3 lane 16 r231 (fast screen with 0x1730a0, 0x163db0, 0x1733e0 and 0x441b0, all MATCH unless said; control 105): the
+// portal index read at the top of the success arm, ahead of the volume and entry stores, 103 (the read then moves ahead
+// of the distance copy and the plane lookup keeps the table chain first); the plane lookup through a portal byte pointer
+// formed inside the arm 105 (same code); the group head and count updates ahead of the plane lookup 139 (418 B, the
+// caller 2); the entry pointer formed at the top of the loop body, ahead of the volume capacity test, 27 (positional
+// only: the entry address is then scheduled into the capacity test with EBP zeroed first, where retail tests the
+// capacity before forming the entry, and the call setup is unchanged; a moved declaration, not kept); that with a
+// camera pointer local after the volume pointer 127 (427 B, the caller 49). Body unchanged.
+// Recovering the projection identifier from its camera displacement scores 159, or 173 from either byte or row
+// pointers. Using the pool record position for the successor scores 140, carrying the record 172, and carrying its
+// list index 142. Publishing the accepted volume position scores 124, 139 through a captured array, and 131 through
+// the entry's stored index. Both camera and volume positions together score 176. Retail retains the original indices.
+// Lane AO r9 (fast with 0x1730a0, 0x163db0, 0x1733e0 and 0x441b0, all MATCH unless said; control 105): the count
+// store as a pre-increment of the field 105, with the plane lookup's index term written first 105; that index-first
+// sum alone 105, the plane read as a long array indexed by `portal_index * 9` 105, the camera sum written table-last
+// 105 (all the same code); the volume address ahead of the count store as matched 0x1733e0 writes it 115, with the
+// index-first plane sum 115; the one-use offset local re-measured 11, with the entry pointer formed ahead of the
+// capacity test as well 127 (427 B, caller 0x1730a0 49). Body unchanged.
 // @retail 0x172ee0
 bool function_172ee0(long *cluster_map, s_pool_lists const *lists, s_pool *pool, byte const *cameras,
 	long group, s_view_collection_1733e0 *collection, long entry_index, long cluster_index)
@@ -1723,35 +1807,7 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 	out->k = in->j * m->m21 + in->k * m->m22 + in->i * m->m20;
 }
 
-/* the rotation of `angle` about `axis` */
-static __forceinline void rotation_matrix_from_axis_angle_171d90(matrix3x3 *m, vector3f const *axis, real angle)
-{
-	real ii = axis->i * axis->i;
-	real jj = axis->j * axis->j;
-	real kk = axis->k * axis->k;
-	real s = (real)sin(angle);
-	real c = (real)cos(angle);
-	vector3f sine_axis;
-	sine_axis.i = axis->i * s;
-	sine_axis.j = axis->j * s;
-	sine_axis.k = axis->k * s;
-	m->forward.i = (1.0f - ii) * c + ii;
-	real t = 1.0f - c;
-	real tij = (t * axis->i) * axis->j;
-	m->left.i = tij - sine_axis.k;
-	m->forward.j = tij + sine_axis.k;
-	m->left.j = (1.0f - jj) * c + jj;
-	real tk = t * axis->k;
-	real tki = tk * axis->i;
-	m->up.i = tki + sine_axis.j;
-	m->forward.k = tki - sine_axis.j;
-	m->up.k = (1.0f - kk) * c + kk;
-	real tkj = tk * axis->j;
-	m->up.j = tkj - sine_axis.i;
-	m->left.k = tkj + sine_axis.i;
-}
-
-// score 325 (was 334): GB r44 kept 334 -> 325 (1464/1464 B, frame 0x50, +0x5d first diff, al 311 vs 378): matrix3x3 + 0x1544e0-style squares-first builder + existing function_2477b1 + cross3f_staged + magnitude3d without projected_half. Unity now starts in XMM5 and opening matches through +0x5c; two first-axis squares still spill before fptan and second-axis rotation still differs.
+// score 287 (was 325; full build): both rotations through the shared rotation_from_axis_sine_cosine (vector_products.h, also 0x22850) in place of a local copy. Earlier 325 (was 334): GB r44 kept 334 -> 325 (1464/1464 B, frame 0x50, +0x5d first diff, al 311 vs 378): matrix3x3 + 0x1544e0-style squares-first builder + existing function_2477b1 + cross3f_staged + magnitude3d without projected_half. Unity now starts in XMM5 and opening matches through +0x5c; two first-axis squares still spill before fptan and second-axis rotation still differs.
 // Earlier (346, was 346): Logic walked block by block against retail: every call, constant and field offset agrees.
 // The sums' grouping differs: retail adds the rotation terms in a different order in each of the four
 // rotations (first-axis forward 0x171f17, first-axis up 0x171fb2, second-axis forward 0x17219e, second-axis up
@@ -2116,13 +2172,13 @@ void function_171d90(s_view_setup *view)
 	real angle_a = (real)atan(tan(half) * view->scale_x);
 	real angle_b = (real)atan(tan(half) * view->scale_y);
 
-	rotation_matrix_from_axis_angle_171d90(&m, g_4687b0, angle_a);
+	rotation_from_axis_sine_cosine(&m, g_4687b0, (real)sin(angle_a), (real)cos(angle_a));
 	function_2477b1(&m, &view->forward, &view->forward);
 	function_2477b1(&m, &view->up, &view->up);
 
 	vector3f axis;
 	cross3f_staged(&view->forward, &view->up, &axis);
-	rotation_matrix_from_axis_angle_171d90(&m, &axis, angle_b);
+	rotation_from_axis_sine_cosine(&m, &axis, (real)sin(angle_b), (real)cos(angle_b));
 	function_2477b1(&m, &view->forward, &view->forward);
 	function_2477b1(&m, &view->up, &view->up);
 

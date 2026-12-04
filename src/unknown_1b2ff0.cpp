@@ -197,7 +197,7 @@ bool __stdcall function_1b3380(long actor_index, s_slot *slot)
         request.unknown69c = actor->unknown328 <= 2;
         long other_index;
         bool unknown;
-        s_reference reference = function_2605d0(actor_index, &request, 0, (long)&other_index, scratch, &unknown);
+        s_reference reference = function_2605d0(actor_index, &request, 0, &other_index, scratch, &unknown);
         if (REFERENCE_EQUAL(reference, g_470fa0))
         {
             actor_get(actor_index)->unknown040 = false;

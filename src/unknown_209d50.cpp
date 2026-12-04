@@ -55,16 +55,18 @@ static inline s_hs_macro_expression *hs_macro_expression_get(long expression_ind
 }
 
 /* room in the thread's current frame */
-static inline void *function_xc5914d(long thread_index, short size)
+static inline void function_xc5914d(long thread_index, short size, void *&block)
 {
 	s_hs_macro_frame *frame = hs_macro_thread_get(thread_index)->frame;
-	short *frame_size = &frame->size;
-	void *result = frame->data + *frame_size;
-
-	*frame_size += size;
-	return result;
+	block = frame->data + frame->size;
+	frame->size += size;
 }
 
+// Matched (was 12): Codex lane P r700: the frame helper hands each new block back through one reference parameter
+// (`void *&block`) in place of returning it, and the three reservations reuse that one output, so the argument array
+// is copied from EBX to EAX before the second reservation and kept in its stack slot as retail does (+0x39 was the
+// first difference). The existing `volatile` argument pointer is unchanged. Full check 12561 -> 12562, 0 lost;
+// 0x2099f0, 0x2084c0 and 0x208570 still match. Earlier notes:
 // score 12 (was 12): retail copies the argument pointer into EAX and returns it in a
 // register, ours reloads the result from the stack. Tried: no volatile 95 (one register for
 // both, no spill); result NULL first and set on the else path 90; result declared first
@@ -533,14 +535,65 @@ static inline void *function_xc5914d(long thread_index, short size)
 // thread's field 95; the first from `*frame` with the volatile home 12 (same code); the first from `*frame` with the init
 // block re-fetching the thread's frame 78 (278 B). A forced-ranking search on the volatile-free body (30 builds): best 83,
 // nothing near the retail colouring. All restored.
+// Initializing the ordinal at reservation scored 120/131/129 with ordinary storage, the saved array
+// or the allocation as the result. Capturing the frame index, root node, head index, head node or
+// first argument link before/after the array scored 130/157/148/145/142 and 105/120/125/111/110 with ordinary
+// storage, 121/169/164/156/153 and 129/135/147/135/130 with the saved array, 126/136/133/123/120 and
+// 124/130/143/129/128 with the direct result. Clearing the ordinal before capturing the root node, head
+// node or first link scored 110/112/108 and 156/137/136 with ordinary/saved storage.
+// Keeping just the active frame's root handle before the array, after it or after the ordinal
+// scored 102/102/102. Keeping its field address scored 101/84/102 with ordinary storage,
+// 88/88/91 with the direct result. After the array, the root handle spills the array from EDX and
+// reloads it for return. Its field address spills the ordinal instead.
+// M3 lane 13 r190 (fast screen with 0x2099f0, which stays matched; control 12): volatile-free with an evaluated flag set in the
+// arm and `if (evaluated) result = NULL;` after it 95 (266 B); volatile-free with the flag and `return evaluated ? NULL :
+// arguments;` re-measured 102 (291 B); with the volatile, the init block's two lookups as named call/name pointers 58
+// (281 B); the argument index read once into a short local for the test and the element 12 (same code); `result = NULL`
+// right after the call re-measured 23 (280 B); `result` started NULL and set from the pointer in an else arm 88 (277 B).
+// Allocator reading of the volatile-free body: the allocation, the pointer and the result are one candidate spanning the whole
+// function (EAX), so the copy never exists as a second value there. All restored.
+// M3 lane 2 r185 (fast screen with 0x2099f0, which stays matched; control 12, volatile-free 95 at 266 B): the allocator given
+// the frame itself in place of the thread index, volatile-free: the first allocation from `*frame` and the other two from
+// the thread's field 95 (266 B, the first frame load still folds), all three from `*frame` 109 (253 B), all three from the
+// thread's field 95; the first from `*frame` with the volatile home 12 (same code); the first from `*frame` with the init
+// block re-fetching the thread's frame 78 (278 B). A forced-ranking search on the volatile-free body (30 builds): best 83,
+// nothing near the retail colouring. All restored.
+// Recovering the parent's ordinal, expression link or both after a child push scored
+// 110/112/121 with ordinary array storage and 122/151/140 with the saved pointer.
+// Choosing the parent by opcode scored 145/129/142 and 143/170/157. Locating those
+// cursors from the immediate cell or the parent's recorded evaluation destination
+// scored 175/176/167 and 179/184/181. All retain the evaluator call but grow past
+// retail's 277 bytes without the live EBX-to-EAX return copy.
+// With ordinary array storage, the next ordinal from the completed cell, current type or
+// a cell located through the type scored 108/110/121. Measuring the value tail before or
+// after evaluation scored 116/119, the type tail 137. Choosing the cell from the saved
+// parent, the child's parent link or the opcode scored 128/132/164, or 156/159/175
+// by its remaining value span. Publishing frame size from each reservation's end scored
+// 99/91 when returning the byte start/end, 126/116 for typed slots. Evaluating from the
+// typed or byte end scored 96/138, also publishing its ordinal 106/150. The 91 has no
+// entry spill. The typed-start form also changed two matched callers.
+// M3 lane 13 r192 (fast screen with 0x2099f0, which stays matched; volatile-free forms, control 95 at 266 B): the frame's
+// expression index read into a local ahead of the allocations for the init block 102 (260 B); the type read as
+// `*(parameter_types + argument_index)` 95; the parameter-types pointer stepped to the current argument 95; the thread getter
+// returning a reference 95; the allocator reading the frame through a `*const &` bound to the thread's field, bumping
+// `frame->size` 92 (270 B). Re-measured: the parameter type on the left 87 (283 B), `result = NULL` ahead of the index step
+// 95, the element from `result` 95. Retail's listing places `mov eax, ebx` ahead of the `xor ebx, ebx` that starts the
+// second size, so the result copy is a register copy made while the allocation's register still holds the pointer.
 // @retail 0x209d50
 long *__stdcall function_209d50(long thread_index, short parameter_count, short const *parameter_types, bool initialize)
 {
 	s_hs_macro_frame **frame = &hs_macro_thread_get(thread_index)->frame;
-	long *volatile arguments = (long *)function_xc5914d(thread_index, parameter_count * sizeof(long));
-	long *result = arguments;
-	short &argument_index = *(short *)function_xc5914d(thread_index, sizeof(short));
-	long &expression_index = *(long *)function_xc5914d(thread_index, sizeof(long));
+	void *block;
+
+	function_xc5914d(thread_index, parameter_count * sizeof(long), block);
+	long *result = (long *)block;
+	long *volatile arguments = result;
+
+	function_xc5914d(thread_index, sizeof(short), block);
+	short &argument_index = *(short *)block;
+
+	function_xc5914d(thread_index, sizeof(long), block);
+	long &expression_index = *(long *)block;
 
 	if (initialize)
 	{

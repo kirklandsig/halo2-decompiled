@@ -588,6 +588,41 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // ret 4 and breaks matched caller 0x118700). Other HEAD trials: case 6 ahead of 4/5 296 (-6, under bar; +MAX 296, +shr5 306),
 // separate move object_index 307, typed physics struct 302, inlining c_z_capsule_temp directly 352 (breaks 0x1eb6f0/0x1c4b00/
 // 0xb77d0), dropping `default: __assume(0)` 354. Still BLOCKED-BY 0xb7430 (and inlined 0x1c4a80/0xdc370).
+// M3 lane 5 r284 (fast screens with 0x1e5b50, 0x1fc4b0, 0x1c4a80, 0xb7740, 0xb77d0, 0x1c4b00 and 0x118700, all MATCH;
+// control 302). The velocity block as a call to the existing 0xb77d0 with `inline` on its definition (so the link can
+// expand it here as retail does) 312 (1196 B; 0x2056e0 then 434 and 0x118700 6, so not keepable anyway); the same call
+// without `inline` 339 (1100 B, it stays a call). The countdown and the mode switch as a file-local inline taking the
+// state as its own parameter (so that value would end inside the switch, as retail's does) 422 (1045 B: it stays a
+// call), as `__forceinline` 302 (same code: the parameter copy merges with the state), that with the inline 0xb77d0
+// 312. Still BLOCKED-BY 0xb7430. Body unchanged.
+// M3 lane 13 r192 (fast screens with 0x1e5b50, 0x1fc4b0, 0x1c4a80, 0xb7740, 0xb77d0, 0x1c4b00 and 0x118700, all MATCH;
+// control 302): diagnostic, 0x1e5b50 given the parameter while the switch reads the state local 302 (same code: the reads
+// merge); the cases' data pointer named once ahead of the switch 315 (1180 B); the countdown as `!= 0` with a
+// post-decrement re-measured 303; the position through the existing vector3f_add_scaled (the vector header included),
+// with and without the rate local, 302 (same code, not applied: no gain for a new include in this file). Still
+// BLOCKED-BY 0xb7430. Body unchanged.
+// M3 lane 6 r286 (fast screens with 0x1e5b50, 0x1fc4b0, 0x1c4a80, 0xb7740, 0xb77d0, 0x1c4b00, 0x118700 and 0x1eb6f0, all
+// MATCH in every run; control 302 at 1188 B, 341 rows unmatched when the listings are aligned; body unchanged). New form:
+// the 0x20 flag read as a one-bit bit-field after five low bits gives retail's test (dword load, `shr ecx, 5`,
+// `test cl, 1`): alone 312 at 1196 B (the 8 bytes are retail's; the count rises with the shift, so not kept). On the
+// shape-local form (the shape in a local for the null test and the compares, the match one conditional on the compound
+// test; re-measured 321 at 1220 B, aligned 135) the bit-field takes the aligned count to 118 (327, 1224 B), and with case
+// 6 ahead of cases 4 and 5 to 110 (316): these are the 327/118 and 316/110 numbers recorded above. Other forms: that
+// conditional straight in the `if` with no named bool 328 (1224 B, aligned 139); the rate read at each position row
+// with no local 311 at 1196 B, velocity-first 311, velocity-first with the local 302 (same code); on the 316 form the
+// rate without its local 312 (aligned 121, worse). The state (own words): its first piece is the countdown, the switch
+// and the 0x1e5b50 argument at priority 66 and takes ESI; the shape is one candidate of priority 40 (its definition and
+// null test 28, the type-call block -6, the three compares 6, 8 and 8). Diagnostics (reverted): a test that does not
+// read the state placed between the switch and the 0x1e5b50 call 353 (1236 B, the state still in ESI: an unreferenced
+// block does not end the piece); `default: __assume(0)` first in the switch 316 (same code); a forced-ranking
+// diagnostic placing the shape above the state's piece 316 (same code: the two share ESI already, the state's last use
+// comes ahead of the shape's load). So neither ranking nor block layout gives retail's state (EAX through the switch,
+// the parameter read again for 0x1e5b50). 0x1e5b50's parameter order was not tried here (its file belongs to another
+// lane). Still BLOCKED-BY 0xb7430.
+// The state still enters ESI at +0x8f. Separate timed dispatch 349, reset-or-decrement 352, reset before dispatch 351,
+// tracking modes first 361, two dispatch families 320, root-or-child selection 316, and indexed inclusive bounds 306.
+// Scalar absolute bounds 296. NOT kept: indexed absolute bounds 273 at retail length, with a rejection flag and an
+// x87 fabs loop where retail tests both signed limits for each coordinate with six scalar SSE comparisons.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

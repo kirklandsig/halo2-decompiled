@@ -1115,8 +1115,8 @@ void function_245400(s_source_245400 const *source, long index,
 // NOT kept: the 152 forms retain the surface address in ECX and grow to 790 bytes.
 // Indexed surface reads grow to 789 and change the matched caller.
 // On the selected-point form, a sampled direction scale, in-place scaler
-// return, sampled scale with scaler return, and separate scaled direction
-// score 139/139/139/214. Both transforms under one guard give the same scores.
+// return, sampled scale with scaler return, and separate scaled direction score
+// 139/139/139/214. Both transforms under one guard give the same scores.
 // NOT kept: the in-place forms recover frame 0x2c and the entry through the
 // material comparison, with 787 bytes against retail's 783.
 // Packed material code on the selected-point form. Index/side/both/raw
@@ -1257,6 +1257,42 @@ void function_245400(s_source_245400 const *source, long index,
 // call (0x245400's spelling) 163 (same code); the scale read once into a named local for its test and its use 163 (same
 // code); the transformed point chosen by a conditional as 0x245400 does, after the edge block 163 (same code). 0x142640's
 // file is another lane's this round, so its inlining lead was not re-measured. Body unchanged.
+// M3 lane 16 r227 (h2m fast with 0x245aa0, 0x245400 and 0x244de0, MATCH each run; control 163). Lane 5 r213's saved
+// lead re-measured 50 at 789 B (first +0x35; left: the cross's operand sides with the first normal's k loaded twice,
+// the scale-select copy order and both transforms' row orders, all operand-rank ties). On the lead: the two plane
+// normals copied into by-value locals for the cross 255 (823 B); the edge vector declared at function scope 50, with
+// the transformed point there too 50 (same code each); the second plane pointer declared before the first 54 (the
+// plane registers swap); the facing dot written k, j, i cross-first 182 (799 B); the permuter (600 s, 58 tries) best
+// 44 against its own baseline 45, by a constant local for the 0x7fff mask (steering, not kept). Body unchanged.
+// M3 lane 8 r272 (H2M_FAST with 0x245aa0, 0x245400, 0x244de0 and 0x245270, MATCH each run; control 163; 0x142640's file
+// is on this round's avoid list). Reading: retail forms the second material's record address with a `lea` that nothing
+// reads before it is overwritten. Forms: that address as a named record pointer read for the second code 163 (same
+// code), with the surface's first index read after it 163; the side bits as `(code & 0x8000) != 0` on this body 226
+// (760 B); the second code read ahead of the first index (load order) 165; the side bits declared inside the plane
+// test 222 (794 B). Body unchanged; still BLOCKED-BY 0x142640.
+// M3 lane 4 r305 (H2M_FAST with 0x245aa0, 0x245400, 0x244de0 and 0x245270, MATCH each run; control 163; 0x142640's
+// file is on this round's avoid list, so its inlined form was measured with a file-local diagnostic copy of that
+// function, never kept). Lane 3 r271's statement order with the edge rotated by the inlined 0x142640 re-measured
+// 110 at retail's 783 B (first +0x35): only operand ranks are left. Rank reading on it: the cross's loads rank
+// first.i 3, first.j 6, first.k 4, second.i 4, second.j 2, second.k 4 (in steps of 0x2000; the two .i by their
+// pointer's symbol number modulo 8, plane pointers being the 19th and 20th symbols), where retail's sides need
+// first.k > second.j > first.i, first.k >= second.i >= first.j and second.k > first.j; the cross result's i is the
+// 32nd symbol and its j and k open the next block of 32 (at 0x1400), as do the rotation's three scaled components;
+// the rotation's matrix loads rank up/left/forward 6, 6, 0 in the i and k rows and 2, 2, 4 in the j row, where retail
+// sums forward, left, up in the i and k rows and up, forward, left in the j row with only forward.j under the
+// component. On that form: a plane-table local 110, the facing dot through dot3f 110, the cross through
+// cross3f_staged 110 (same code each); the second material read without its record pointer 191 (first +0x11); the
+// first plane index named after the second code's read 112; the edge as three member differences 110 (same code).
+// Diagnostics on it, never kept: one, two or three redundant float paren pairs on those differences 129 / 48 (789 B)
+// / 50 (787 B); 1 to 8 unused initialised longs at the top 110/112/112/112/108/108/108/110, with one pair
+// 129/131/131/133/129/129/129/129, with two 48/48/48/50/46/48/48/48 (789 B), with three 50/50/50/50/46/48/48/50
+// (787 B); one of the longs given a dead 6- to 30-term integer initialiser (it moves where the later symbol blocks
+// sit, not the load levels) 108 to 114 with no pair and 128 to 133 with one: no cell matches, so the rows and the
+// cross still differ in more than the two counts. Body unchanged; still BLOCKED-BY 0x142640.
+// Selecting normal pointers or cross calls by winding order scored 225/265. Orienting both normals
+// independently by negation or scale scored 310/266. Orienting the cross before projection scored 212.
+// Selecting the emitted edge after source scaling, a scale-or-copy output, separate scale and rotation
+// outputs, or transformation of a copied edge scored 220/253/241/243. All four grew the frame to 0x38.
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,

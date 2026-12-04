@@ -1425,6 +1425,35 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // back, but a loop pad then lands ahead of the dead walk loop and shifts the rest); the classifier's data bound to a
 // reference local 238 (same code). A frame trace agrees with the notes above: origin x at +0x38 with the two unused
 // dwords beside it. Body unchanged.
+// M3 lane 14 r194 (H2M_FAST with 0x1829b0, 0x1821d0, 0x182800 and 0x183670, all MATCH; control 238, aligned 180 / masked
+// 104). The material output declared at function scope beside the validity flag 230 (frame 0x44 as retail, first +0x1a: the
+// first and second node homes then sit at +0x14/+0x18 where retail has +0x10/+0x20; a moved declaration, so a lead only);
+// the root's entity as a conditional (`type == 1 ? entity : 0`) then tested 238, the type tested first with the entity in a
+// named local 238 (same code each); the dead second root walk ahead of the property scan 341 (1243 B); the distance sum
+// ahead of the origin and hit copies 305 (1245 B). Body unchanged.
+// M3 lane 4 r303 (H2M_FAST with 0x1829b0, 0x1821d0, 0x182800 and 0x183670, all MATCH; control 238). The decode as
+// `switch (data >> 29)` (the matched decoders of this key, 0x1ef3e0 and the biped one, switch on it) with the instance
+// arm as default first re-measured 238 at retail's 1243 B (the surface index still sinks into the default arm, where
+// retail computes it ahead of the `dec eax`; 0x1ef3e0 computes it ahead because several cases read it). On that
+// switch: the kind-24 shape in a local for the data read and the material lookup 321 (retail keeps such a local in EBX
+// and spills it, ours then reloads the data), with the surface decoded ahead of the entry 321; the material output
+// declared at the kind-24 block's top 238; the surface declared inside the default arm 238; the kind named ahead of
+// the entry and switched on 238 (same code each). Body unchanged.
+// Carrying the accepted result key, validated slot, contact, contact normal or position snapshot
+// across the material lookup gives 287/338/368/367/303 with per-arm normal stores and 323/323/364/359/370 with one
+// normal store. Rejecting just after the mesh material write gives 275, the mesh-scoped validity
+// flag 275, validity from the two plane tests 328, and consecutive plane/normal rejection guards 275.
+// The key with a shared normal store reaches the 0x44 frame at 323. The mesh rejection reaches 1243 bytes at 275.
+// Carrying the ordinary-shape entity across the material join with both NONE defaults 238,
+// pair assigned under one entity test or two conditional expressions 324/324. Publish both
+// indices directly on acceptance 347 (1243 bytes, frame 0x3c). Mesh defaults with conditional
+// ordinary indices 260. One material across both paths, published before the joined property
+// reads 367 or after the ordinary reads 296. Defer both reads to slope acceptance 299, finish
+// the mesh side test before the joined reads 320, or defer them with a shared material 305.
+// Stage a successful motion vector 335. Carry the direct distance, front-side test or origin projection across
+// the motion query 305/323/305. Front-side test with staged velocity 356. Join the motion-entry field and
+// signed distance 278, the surface record and side predicate 298, or the record, distance and staged velocity 306.
+// The 278 form has retail's 0x44 frame and 1243 bytes. Its second node is at +0x18 against retail's +0x20.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

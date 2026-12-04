@@ -7,24 +7,88 @@ s_record_pool *g_4e0300;
 s_game_options_view *g_4e6948;
 s_hud_globals_definition *g_510c94;
 s_tag_instance *g_4e3b44;
-point3f *g_468788;
+color4f const g_4409e0 = { 1.0f, 1.0f, 1.0f, 1.0f };
+color4f const g_4409f0 = { 1.0f, 0.5f, 0.5f, 0.5f };
+color4f const g_440a00 = { 1.0f, 0.0f, 0.0f, 0.0f };
+color4f const g_440a10 = { 1.0f, 1.0f, 0.0f, 0.0f };
+color4f const g_440a20 = { 1.0f, 0.0f, 1.0f, 0.0f };
+color4f const g_440a30 = { 1.0f, 0.0f, 0.0f, 1.0f };
+color4f const g_440a50 = { 1.0f, 1.0f, 1.0f, 0.0f };
+color4f const g_440a70 = { 1.0f, 1.0f, 0.41f, 0.7f };
+color4f const g_440a90 = { 1.0f, 1.0f, 0.5f, 0.0f };
+real const g_440af4[6] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
+transform4x3f const g_440b2c = { 1.0f, { { { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0.0f, 0.0f, 1.0f } } }, { 0.0f, 0.0f, 0.0f } };
+transform4x3f const g_440b60 = { 1.0f, { { { -1.0f, 0.0f, 0.0f }, { 0.0f, -1.0f, 0.0f }, { 0.0f, 0.0f, -1.0f } } }, { 0.0f, 0.0f, 0.0f } };
+point3f *g_468788 = (point3f *)g_440af4;
 s_tag_header_globals *g_4e034c;
-vector3f *g_4687a4;
+vector3f *g_4687a4 = (vector3f *)g_440af4;
 dword g_4ba014;
 long g_5044b4;
 long g_5044b8;
 long g_5044bc;
 s_animation_output *g_5044c0;
-s_object_type_definition *g_468630[16];
-vector3f *g_4687a8;
-vector3f *g_4687ac;
-vector3f *g_4687b0;
-c_data_allocator *g_46875c;
+struct s_biped_type_definition_view;
+struct s_vehicle_type_definition_view;
+struct s_weapon_type_definition_view;
+struct s_equipment_type_definition_view;
+struct s_garbage_type_definition_view;
+struct s_object_type_definition_view;
+struct s_scenery_type_definition;
+struct s_machine_type_definition;
+struct s_control_type_definition_view;
+struct s_light_fixture_type_definition_view;
+struct s_crate_type_definition_view;
+struct s_sound_emitter_type_definition;
+extern s_biped_type_definition_view g_467a78;
+extern s_vehicle_type_definition_view g_467b40;
+extern s_weapon_type_definition_view g_467cd0;
+extern s_equipment_type_definition_view g_467d98;
+extern s_garbage_type_definition_view g_467e60;
+extern s_object_type_definition_view g_467f28;
+extern s_scenery_type_definition g_467ff0;
+extern s_machine_type_definition g_468310;
+extern s_control_type_definition_view g_4683d8;
+extern s_light_fixture_type_definition_view g_4684a0;
+extern s_crate_type_definition_view g_468180;
+extern s_sound_emitter_type_definition g_sound_emitter_type_definition;
+/* the object types' definitions; retail's table has 13 entries (g_468664
+   follows it); entry 10 (0x4680b8) is g_sound_emitter_type_definition
+   (src/sound_emitter.cpp), and entry 12 (0x468568) points at a definition
+   that has no name yet (left zero) */
+s_object_type_definition *g_468630[16] =
+{
+	(s_object_type_definition *)&g_467a78,
+	(s_object_type_definition *)&g_467b40,
+	(s_object_type_definition *)&g_467cd0,
+	(s_object_type_definition *)&g_467d98,
+	(s_object_type_definition *)&g_467e60,
+	(s_object_type_definition *)&g_467f28,
+	(s_object_type_definition *)&g_467ff0,
+	(s_object_type_definition *)&g_468310,
+	(s_object_type_definition *)&g_4683d8,
+	(s_object_type_definition *)&g_4684a0,
+	(s_object_type_definition *)&g_sound_emitter_type_definition,
+	(s_object_type_definition *)&g_468180,
+	0
+};
+vector3f *g_4687a8 = (vector3f *)&g_440b2c.forward;
+vector3f *g_4687ac = (vector3f *)&g_440b2c.left;
+vector3f *g_4687b0 = (vector3f *)&g_440b2c.up;
+extern const void *g_479864;
+c_data_allocator *g_46875c = (c_data_allocator *)&g_479864;
 real g_5476c4;
 s_record_pool *g_4cf78c;
 s_record_pool *g_4e8c24;
 s_mp_globals *g_4e9ae8;
-c_engine_peer *g_55e4d0[256];
+/* the engines, by engine index: start-up (0x378500) copies them from the engines' pointers */
+class c_game_engine;
+extern c_game_engine *g_470a5c, *g_475af0, *g_475af4, *g_475af8, *g_46dd58, *g_475afc;
+c_engine_peer *g_55e4d0[256] =
+{
+	NULL, (c_engine_peer *)g_470a5c, (c_engine_peer *)g_475af0, (c_engine_peer *)g_475af4,
+	(c_engine_peer *)g_475af8, NULL, NULL, (c_engine_peer *)g_46dd58,
+	(c_engine_peer *)g_475afc, (c_engine_peer *)g_470a5c, NULL
+};
 s_index_table *g_4e8c20;
 s_network_heap_globals g_network_heap;
 real g_45dbd8;
@@ -43,7 +107,7 @@ s_input_counters g_511bf4;
 s_input_device_globals g_511000;
 s_creation_weight g_4cef68[1];
 s_sound_globals *g_51ebd4;
-short g_4686c4;
+short g_4686c4 = NONE;
 s_physical_memory_globals g_global_f9ae07;
 byte g_510548;
 long g_51054c;

@@ -414,6 +414,48 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // Projecting both edges as real loads the retail constants in order but adds an x87 multiply after each trig absolute.
 // NOT kept: the 10-point form repeats the absolute at the gate. The subtraction precedes both
 // square roots, but the entry loads and eight stack-slot operands still differ.
+// Selecting the unscaled divisor by one-count projections, by reciprocal branch, by signed projections,
+// in double, or by a projected point scored 543/536/579/545/576. With angular distances at use those
+// scored 540/536/579/542/573. Selecting by raw, unit-space, or shared product samples with a trig
+// comparison on diagonals scored 672/711/693 with either distance form.
+// A minor radius, radial loss, radial slope, or signed radii computed on admission scored 444/435/435/680,
+// before admission 555/559/559/623. Centered and heading-relative windows scored 621/632, translated
+// sector edges 680, reconstructing the sector heading 607. Range decoding for triggers, unit sticks,
+// boosted sticks, centered samples, signed magnitudes, both inputs, or one device count scored
+// 658/710/728/762/852/836/25; with distances at use 635/710/728/762/852/836/2. NOT kept: the
+// two-point form repeats the angular absolutes and still loads unity before the device quantum.
+// With stored / at-use snap distances, direct cardinal pairs scored 656/656, unit limiting
+// projection 734/733, separate horizontal and vertical axes 701/701, and centered pairs 572/591.
+// Cardinal unit gain scored 553/595, inverting only nonunit boundaries 550/549, and an unboosted
+// coordinate when its companion is zero 615/615. The extra negative device code, symmetric
+// sample clipping and both travel endpoints scored 588/595, 543/544 and 608/640.
+// The lesser of two signed response ramps, a reflected half ramp, distance from the nearer window
+// edge, and strength from that edge scored 450/601/604/563. The device step still loads after unity
+// in the opening body, and the first angular subtraction follows the two square roots.
+// Wide unit-coordinate bearings from the device step or full-travel division scored 552/552,
+// sharing the unit inputs with the boosted output 598/598. Diagonal projection and two-sided
+// cone gates scored 586/599, raw or unit amplitudes 654/572, shared wide inputs 564, and a
+// sine gate 529. Reflecting horizontal counts, boosted or clamped values, both pre-snap
+// axes, or both layout inputs scored 622/565/553/516/332. The two entry loads still differ.
+// Selecting the nearer square-face intersection scored 677, with explicit parallel cases 633,
+// with double reaches 701. One-count intersections selecting the divisor scored 709/686
+// in real/double, or 645 as the sample gain. Clipping against the other face in unit, one-count
+// or double one-count space scored 612/624/617. Unit reaches selecting the divisor scored 711.
+// Returning admission and the angular distance, storing distance only on admission, or returning
+// distance with admission as an output scored 25/25/25. Measuring from the center in the query
+// scored 405, signed admission 546, an optional distance or strength 495/516, a clipped distance 25.
+// At 25 the first offset follows both roots. At 516 the entry puts unity in XMM7 and the step in XMM6.
+// M3 lane 5 r287 (fast screen with 0x12b450/0x12b690, both MATCH each run; control 25): case 0 sharing the default arm
+// (their stores are the same) 574 (1939 B); the reverse flag as one `||`/`&&` expression 133 (2020 B); fabsf for both
+// offsets 25 and the magnitudes' squares written x first 25 (each the same code); `long` quadrants 352. No lower score.
+// M3 lane 3 r352 (fast screen with 0x12b450/0x12b690, both MATCH each run; control 25; each form on the 2-point body
+// that writes the two angular absolutes at each use, re-measured 2): the reciprocals with a double literal (`1.0 /`)
+// 561 (2044 B); the device step as a double literal in the four products 606 (2052 B); the products as `step * (raw
+// * gain)` 2 (same code); the step as a `const real` named at the function's top 2, as a plain `real` local set just
+// ahead of the first reciprocal 2 (both the same code: a named constant is not a reference that moves the hoisted
+// load); the products as `raw / larger * step` with the larger of the two absolutes named 20 (2012 B: the compiler
+// forms the same reciprocal itself, still loading 1.0f ahead of the step, and the first stick's registers move);
+// as `raw * step / larger` 20. The two entry loads stay reversed in every one. Body unchanged.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {

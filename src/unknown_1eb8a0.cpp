@@ -1223,6 +1223,32 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // register); the ticks-per-second conversion through one 567 (same code); both 726; the read-only pointer parameters
 // (a, b, d, q, pos) declared const 567 (same code). Diagnostic: the caller passing `state` without its address-taken
 // reference 567 here (0x1eb6f0 4), so the callee does not follow the caller's escape of the state. Body unchanged.
+// M3 lane 11 r203 (fast screens with 0x1eb6f0, 0x1ed4a0 and 0x30bf0, all MATCH unless noted; control 567, aligned
+// 681, register-masked 268). On lane 1 r194's held 524 set (re-measured 524, aligned 518, masked 185): the step helper
+// taking the 12/8 factor as its argument (`ease_step(distance, factor)`, each caller passing `s->fast ? 12.f : 8.f`, so
+// the factor is formed ahead of the 3/8 product with no declaration ahead of the `if`) 557 at 2859 B (aligned 500,
+// masked 171); its two parameters swapped 557 (same code); with qr through a pointer ternary 557 (same code); qr copied
+// in an if/else 612; copied whole, then replaced on the first tick 732 (caller 0x1eb6f0 22); a named source pointer with
+// a member copy 636; main's reassigned q with its member copy 753 (caller 22); the 524 set with main's reassigned q and
+// an aggregate copy 744 (caller 22), with the factor argument as well 754. Held as a patch (557): it still needs qr as
+// a whole-point copy. Left on it: d in EBX at entry (retail q), the clamp's xmm numbering, the ramp's up/down products
+// (retail forms both before halving them) and the output stage.
+// Projecting the published sample scored 669, using it for the working sample 672, both 685, and taking one
+// sample copy for all three uses 649. Scaling the steady, early or settling displacement directly from the
+// working vector scored 716/678/607. A common ramp scale scored 772, a separate ramp displacement 738,
+// and converting all three output speeds from the working vector 725. The existing fallback normalizer
+// at activation, refresh or both scored 731/721/795. It stays out of line where retail calls 0x30bf0.
+// With both sites changed the sampled velocity takes EBX and the zero tick selects its fallback with cmove,
+// as in retail. That form shortens the function to 2808 bytes. The opening body keeps the direction in EBX.
+// Completed angular gains chosen per interval at activation, refresh or both 578/606/602. Settling clock
+// step chosen per interval 679; with activation, refresh or both 685/699/701. Upper endpoint first at
+// activation and refresh 574. All retained the 0x24 frame and the direction in EBX at +0x9. Retail
+// keeps the sampled velocity there and multiplies the clamped starting alignment after the branches join.
+// Measuring projected speed only before settlement scored 694, after measuring the target distance 716.
+// Comparing signed stopping distance directly scored 715. Carrying acceleration and stopping distance
+// together scored 689. Qualifying the speed measurement by time and state scored 670, resolving acceleration
+// with admission 684, and measuring only in the positive-speed phase 681. Using remaining clearance scored
+// 662 at 2872 bytes. All eight still load the supplied direction into EBX at entry.
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,
@@ -1992,7 +2018,9 @@ static __forceinline long function_1ec690_clear_probe(byte const *input, s_state
   return selected;
 }
 
-// score 323 (was 524): the frame is retail's 0xd8 with the probe's rotation and position as one Havok transform (601 ->
+// score 313 (was 323): the rotated planar target feeds the two-point difference. Its components reach
+// the magnitude in XMM0 and XMM1 as in retail. At +0x58 the change byte still clears after the two
+// pointer spills. The frame is retail's 0xd8 with the probe's rotation and position as one Havok transform (601 ->
 // 566), and the rigid-body indices come through the existing inline getter at both sites, which retail expands there
 // (566 -> 524). Left: the moving-object arm now sits below the join where retail keeps it in place (with the first
 // index in a long it stays in place, 515, but retail compares the index in 16 bits: lead, a type picked by score);
@@ -2097,6 +2125,22 @@ static __forceinline long function_1ec690_clear_probe(byte const *input, s_state
 // the existing vector3d_from_points3d with (inherited, velocity, velocity) 323 (same code: the inlined pointers resolve
 // to one base). Lead (a mixed spelling, kept only with a match): only the i subtraction through
 // `*(real *)(output + 0xc)` 316 (the address is shared with `velocity`'s register, the arm is retail's). Body unchanged.
+// The 0xd8 frame and pointer slots agree. The entry still clears the change byte after saving both pointers.
+// Carrying the typed component into the contact scan, reading the inherited Havok vector, or reading the stored
+// contact count on each test scored 399 each. A bounded contact cursor scored 385, a main-body test before the
+// scan 501, and a returning contact predicate 502. Combined horizontal clamps scored 323, direct bounds 533,
+// absolute horizontal bounds 514, and publishing the accumulated rest counter once 409.
+// Computing the correction only for a usable previous sample gives 466, snapshotting the old sample 457,
+// publishing before comparing 460, and querying straight into the state 439. Carrying squared speed or
+// an optional correction pointer to the end gives 514/480, and subtracting the samples at the end gives 459.
+// Handling the detached state first gives 465 at 2121 bytes, and routing by a saved track handle gives 465
+// at 2169 bytes. The physics object and component getters together reproduce 323 and the +0x58 difference.
+// Classifying slow movement first scored 323. Choosing both counter values, the active counter
+// pointer, the previous run length or both counter pointers scored 404/480/405/414. Testing the
+// forced case before the squared-speed helper scored 412. Publishing the planar update in each
+// arm or at one join scored 390/428. Per-path correction availability or carrying lookup success
+// scored 452/476. The two-point difference scored 313 with either output type. Changing the
+// output type alone or naming just the two rotation terms scored 323 each.
 // @retail 0x1ec690
 void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
 {
@@ -2163,9 +2207,11 @@ void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
  {
   if (*(dword *)output & 1) *(dword *)output |= 1;
   else *(dword *)output &= ~1;
+  point2f desired;
+  desired.x = *(real *)(input + 0xf4) * target->i - *(real *)(input + 0xf8) * target->j;
+  desired.y = target->i * *(real *)(input + 0xf8) + *(real *)(input + 0xf4) * target->j;
   vector2f delta;
-  delta.i = *(real *)(input + 0xf4) * target->i - *(real *)(input + 0xf8) * target->j - *(real *)(input + 0x124);
-  delta.j = target->i * *(real *)(input + 0xf8) + *(real *)(input + 0xf4) * target->j - *(real *)(input + 0x128);
+  vector2d_from_points2d((point2f const *)(input + 0x124), &desired, (point2f *)&delta);
   real length = magnitude2d(&delta);
   real x = delta.i;
   real y = delta.j;

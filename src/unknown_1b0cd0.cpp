@@ -69,7 +69,7 @@ __forceinline point2f *point_get(long reference)
 	return (point2f *)&point_entry_get(reference)->location;
 }
 
-vector2f *g_468778;
+vector2f *g_468778 = (vector2f *)&g_440b2c.forward;
 
 static inline real distance2d(point2f const *a, point2f const *b)
 {
@@ -582,7 +582,7 @@ bool __stdcall function_1b13b0(long arg_0, s_slot *arg_1, long arg_2)
             byte *local_7 = ai_scratch_buffer_get();
             long local_8;
             bool local_9;
-            s_reference local_10 = function_2605d0(arg_0, &local_6, 0, (long)&local_8, local_7, &local_9);
+            s_reference local_10 = function_2605d0(arg_0, &local_6, 0, &local_8, local_7, &local_9);
             local_10 = function_2626b0(arg_0, local_10, local_8, local_7, local_9, true);
             if (REFERENCE_EQUAL(local_10, g_470fa0))
                 local_3 = false;

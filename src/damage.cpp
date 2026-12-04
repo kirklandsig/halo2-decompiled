@@ -2021,6 +2021,12 @@ long function_1e4a10(long index);
 // (857 B); the material's two armor handles through one `string_handle const *` used twice 8 (same code); the shield
 // default re-reading the accumulator's damage 220 (875 B); the stun time declared at the else-if block's top and
 // assigned in the stun block 8; the overflow declared there the same way 8 (both the same code). All restored.
+// M3 lane 3 r352 (reduced-image screen, control 8): the four flag tests as mask tests on the flags word
+// (`object->damage_flags_word & 0x10`, `& 0x80`, `& 8`, `& 2`) 248 (857 B, first difference +0xa: the same code as
+// the bit-fields tested without TEST_FIELD_BIT, so retail's tests go through the bool conversion); those with the
+// shield-damaged flag stored as `damage_flags_word |= 2` 248; that store alone 8 (same code as the bit-field
+// store); the mask tests with the store through word_flags_set 248; the mask tests with the named clamped vitality
+// 248, with it and the word store 248. All restored.
 // @retail 0xd9110
 void function_d9110(long object_index, s_damage_effect_definition const *definition, s_type_1e6529 *data,
 	s_damage_region_accumulator *accumulator)
@@ -2553,7 +2559,10 @@ struct s_unit_event_handler
 	bool (__stdcall *handle)(long unit_index, void *event);
 };
 
-s_unit_event_handler *g_467840 = NULL;
+struct s_unit_request_definition;
+extern s_unit_request_definition g_467644;
+
+s_unit_event_handler *g_467840 = (s_unit_event_handler *)&g_467644;
 
 /* a unit event (0x20 bytes) */
 struct s_unit_event
@@ -3082,6 +3091,37 @@ struct s_unit_event
 // as nested ifs 420; `byte at_marker` 467; the vehicle's first flag store through `short` 420; those with
 // `(flags & 0x10000) != 0` and a post-increment seat scan 467. A permuter run's best, 358, needs a local holding the
 // constant 8 at four sites (steering) and the 0x100390 call's two arguments swapped (wrong code): not a lead.
+// M3 lane 14 r192 (fast screen with 0xdaaa0/0xdae60/0xdb760, all MATCH; control 420; body unchanged). Allocator reading: the
+// permutation pointer ranks 66 above the region index's 58 (one reference in each of the entry block, the 0xa8360 block and the
+// destroyed-permutation block); the region index wins ties, so it needs eight points more (three more candidates referenced in
+// the 0xa8360 block would do it). A forced-ranking search: the region index ranked above the permutation gives retail's EBX/EBP
+// but 516 (first +0x59: retail then keeps the constant 1 of the destroyed-permutation shift in a stack home and the object
+// pointer in memory with the datum offset in ESI), so that flip alone is no gain. Forms: the permutation pointer straight from
+// `&info->regions[*region_reference].permutations[...]` 558 (1852 B); 0xa8360's region argument, the destroyed-permutation index
+// or both read through the same address 420 each; region and permutation by pointer arithmetic 420 (same code each).
+// M3 lane 14 r195 (fast with 0xdaaa0/0xdae60/0xdb760, all MATCH; plain at the kept step; control 420, aligned 216,
+// registers masked 51). Kept (cleanup, count unchanged): the section-name search indexes the sections block (`info->unknowne4
+// + i * 0x14 + 4`) instead of walking a cursor in the loop's increment, and the seat scan indexes the seat block from the
+// definition instead of a one-use copy of its address: 420 (aligned 206, masked 47; both loops now load the block address
+// after their guard as retail does). On it: the player datum address named ahead of the controller read 420 (same code);
+// the object pointer defined just ahead of the region-state update (lane 6 r261's 343 lead) 466 (1888 B).
+// M3 lane 11 r206 (fast screen with 0xdaaa0, 0xdae60, 0xdb760, all MATCH; control 420, aligned 187 unmatched rows,
+// registers masked 31). The child walk's flag tested in the `if` with no bool 376 at 1868 B, but aligned 196 and
+// masked 38: retail stores that bool to a stack byte as this body does (`and dl, 1; mov [esp + 0x54], dl`), and the
+// lower count comes only from the loop pads moving, so not kept. Forms: the section name read from the permutation at
+// each use 420; one `barrel_index` declared ahead of both barrel blocks 420; the child walk as a `while` 420 (the
+// three the same code); the mode-4 flag tested with no bool 483 (1852 B: retail stores that bool too). Body
+// unchanged.
+// Taking the region ordinal from the selected record at both consumers, once before notification, at notification
+// alone or at the state update alone scores 625/571/584/560. The same four forms for the permutation score
+// 566/551/575/574, and for both ordinals 648/594/604/575. All remove the region-parameter address read
+// and change the call setup in all four matched callers. The lowest score has a 0x40 frame and returns with ret 0x10.
+// The player request recorder scored 450 with nested or guarded recipients, and 450 with a native request
+// and either callback type. Passing the native request alone scored 420 with either callback type. Clearing
+// just its arguments scored 439. Resolving the optional player, local-user ordinal or history pointer after
+// dispatch scored 690/690/692. These put the region in EBP and first differ at +0x5a, but inline the history
+// write and grow to 2016 bytes. The optional player with the shared recorder scored 677 (2004 bytes).
+// Resolving the occupant object scored 450 with the direct history write and 512 with the player recorder.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -3271,11 +3311,10 @@ void __stdcall function_da110(long permutation_index, s_damage_info *info, long 
 	if (section_name && section_name != NONE)
 	{
 		long section_index = NONE;
-		byte *sections = info->unknowne4;
 
-		for (long i = 0; i < info->unknowne0; i++, sections += 0x14)
+		for (long i = 0; i < info->unknowne0; i++)
 		{
-			if (*(string_handle *)(sections + 4) == section_name)
+			if (*(string_handle *)(info->unknowne4 + i * 0x14 + 4) == section_name)
 			{
 				section_index = i;
 				break;
@@ -3324,11 +3363,10 @@ void __stdcall function_da110(long permutation_index, s_damage_info *info, long 
 		s_unit_definition *definition = (s_unit_definition *)g_4e3b44[object->tag_index & 0xffff].bytes;
 		long seat_count = definition->unit.seats.count;
 		long seat_index;
-		s_unit_seat_definition const *seats = (s_unit_seat_definition const *)definition->unit.seats.address;
 
 		for (seat_index = 0; seat_index < seat_count; ++seat_index)
 		{
-			if (seats[seat_index].label == seat_name)
+			if (((s_unit_seat_definition const *)definition->unit.seats.address)[seat_index].label == seat_name)
 				break;
 		}
 		if (seat_index != seat_count)
@@ -4269,6 +4307,10 @@ enum
 // 311; (word)data->unknown7e != 0xffff 310 (mk=20); nested event/info ifs 309/309; DAMAGE_OBJECT in kill block 370
 // (1914 B); definition_tag pointer local 309; object_count before objects[] 309; on r140's 283 lead: object_definition
 // first 294 (1882 B, mk=15), (word)unknown7e + guard 284 (1883 B, al=166, mk=10, 533/533 insns).
+// Carrying the previous ancestor index or slot at pass end scored 466/541, and at entry 520/497.
+// Selecting the optional parent index or slot at the multiplier scored 344/348, or 512 for the
+// index at pass entry. Storing both child exclusions scored 503. Appending the target before its
+// ancestors scored 573, or 577 with a carried parent. The first child-flag store still differs.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)
@@ -6171,6 +6213,40 @@ struct s_damage_object_creation
 // piece guard as two nested ifs 167; both masks as named `word` locals ahead of the loop 167; the section bit named once
 // for the two tests 167 (same code each); both masks as named `dword` locals ahead of the loop 113 (811 B, first +0x5d,
 // one-use locals: the 112 lead's mechanism, match-only).
+// M3 lane 14 r192 (fast screen with 0xdb810/0xdbb40, both MATCH; control 167; body unchanged). Leads re-measured together on
+// today's body, all match-only: the one-use first-mask local 112 (811 B), with the one-use piece pointer 111 (810 B), with the
+// piece loop as a do-while under the existing guard as well 111, with the named root node as well 111; root node and first mask
+// 112; root node, piece pointer and do-while without the first mask 168 (794 B); lane 12 r128's lead (root node, piece pointer,
+// do-while, the zero declared after 0xba690) 165 (808 B, +0x37), with the first mask 82 (808 B, +0x37: the section registers,
+// pads and creation block are retail's; left the mask sharing the datum offset's slot where retail gives that slot to the node
+// count, the zero-extension ahead of the count guard and the search's NONE start), with the NONE-start for/break search as well
+// 251 (774 B); root node, first mask, piece pointer, do-while and for/break with the zero at the block top 248 (776 B). A
+// forced-ranking search over twelve single decisions: the best 162 (the piece index's register), none lower.
+// M3 lane 14 r195 (fast with 0xdb810/0xdbb40, both MATCH; control 167; allocator ledger re-read: bit 50 against info 48).
+// Forms: both section stores through a `word *` to the object's section-flag pair 167; the definition index named ahead
+// of the definition lookup 167; the section loop as a `while` with its index zeroed in the info block 167 (same code
+// each); the search result as `if (i < node_count) first_node = i;` after a NONE start 170 (810 B); the first mask named
+// in the section loop's `for` initialiser 112 (811 B, the one-use first-mask lead in another spelling). Body unchanged.
+// M3 lane 11 r206 (fast screen with 0xdb810, 0xdbb40, 0xd6800, 0xd8a40 and 0xa6430, MATCH each run; control 167).
+// Ledger re-read: info 48 = +40 in the entry block (two references, ten candidates counted there, the first mask
+// parameter and the constants included) and +8 in the count block (four candidates); the bit 50 = +48 in the test
+// block (w2, four candidates, the constant 1 among them), +8 at the second test, -6 across the first OR. One more
+// candidate counted in the entry block (n 11) would lift info to 52; the second mask parameter is not one (its only
+// read is the hoisted zero-extension). Forms: both mask parameters typed `word` (definition and both declarations,
+// 0xa6430 still matching) 167; `if (info && info->unknowne0 > 0)` 181; the section index declared bare in the
+// info block 167; the count declared bare after the info lookup and assigned in the block 167; `info != NULL` 167
+// (the 167s the same code). Body unchanged.
+// Resuming the piece search at the last root or its successor scores 224/231, or 182/183 with an explicit
+// missing-root result. The latter two probe 0x13e4 bytes. A forward traversal scores 227, or 218 if it ends
+// with the last piece. Collecting active bits and then excluding attached nodes scores 225 with a restarted
+// search, 232 with a resumed search and 218 with a forward traversal. Retail restarts at node zero.
+// The section count still goes to EDI at +0x58, where retail uses EAX and then loads the first
+// mask into EDI. The eight-byte choice record with an indexed active bit gives 208.
+// A single cursor through state bytes gives 210, through choice records 222. Discovering
+// the detached bitmap before clearing gives 246, publishing state bytes after the records
+// 229, and subtracting the attached bitmap from active states 245. Scanning active runs
+// gives 255. Isolating the lowest bit per piece gives 219 at 808 bytes after the indexed
+// clear, or 271 after the two-pass clear. Retail scans the bits again for each piece.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {

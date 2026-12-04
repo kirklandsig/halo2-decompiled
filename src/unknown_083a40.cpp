@@ -554,8 +554,8 @@ bool function_84560(s_simulation_world_owner *watcher)
 
 void simulation_player_collection_swap(s_type_c67652 *collection, long player_index, long other_index, s_simulation_player_update *update);
 
-// score 28 (was 28): the address of the record is computed in EDX and the zero kept in EBX;
-// retail computes it in ECX and stores it first, so the block order differs.
+// score 28 (was 28): the swap reads the update array before pushing the alternate slot.
+// The occupied key adds the inverse offset to the row cursor before it adds the collection.
 // inline/noinline swap declaration 32; apply-update declaration 32; both 32;
 // collection preheader 277; const session 32; const collection 32; array-base key 32;
 // late key pointer 45; occupant reference 45; collection reference 32;
@@ -1263,6 +1263,85 @@ void simulation_player_collection_swap(s_type_c67652 *collection, long player_in
 // temporaries stay at 0x1df40/0x1d840 and only `collection` moves, 0x10180 -> 0x10100, so a large inlined body ahead of
 // the second loop does not supply the missing symbols); the machine fill through a named member pointer 32; the first
 // pass's presence test in a named bool 32; `collection` declared after `source` and `player` 32. All restored.
+// Selecting the removal owner before or after the swap scored 337/333, the resident table
+// 345/324, the resident row 243/328 and its key storage 243/328. Sharing one refresh/removal
+// record with the key selected at publication scored 332 by pending arrival, 347 by kind.
+// Carrying its selected key after relocation scored 284/345. The swap setup and displaced
+// key address still differ. The optional row and its first-member key gave identical code.
+// M3 lane 13 r190 (fast screen with 0x84e90/0x84c90/0x83c90, all MATCH each run; control 28): the occupied record's key
+// through a const occupant pointer named in its block 45; the first pass's tests as `continue` guards on main's swap
+// order 28; `collection` named only after the swap (the slot search, the swap and the first arm's apply given
+// `&watcher->players`) 28; the configuration test as `if (memcmp(...) != 0) { ... }` with no `continue` 28; the last
+// record's machine copied with memcpy 28 (the 28s the same code). All restored.
+// Indexing each record from the opening output suffix scored 294, comparing its endpoints
+// for notification 368. A new suffix for the incoming pass scored 347, for each admitted
+// row 253, after conflict checks 241 and after relocation 220. The scores were the same
+// with the update argument before the alternate slot. The last two kept the 0x90 frame
+// but lengthened the swap and removal path. The occupied key still needs the collection base first.
+// Traversing consecutive session slots with absolute indices scored 433. Using an owner slice,
+// a session slice or both scored 436/465/436. Bounding the pass by its outermost occupied slots
+// scored 557/545/591/548 with the same four layouts. Searching consecutive owner slots for
+// conflicts scored 469 with absolute indices, 493 with a resident slice. The bounded walks
+// enlarged the frame. The occupied key still needs the collection added before the row cursor.
+// The post-swap key still adds the inverse row start to the cursor first. With the opening
+// swap order or the update before the alternate slot, admitting a physical slot or NONE scored
+// 280/279, returning a blocking or requested slot 256/256, and admitting on table exhaustion
+// 305/304. A circular walk ending at the requested slot scored 299/299. Searching below the
+// incoming slot then above scored 349/349, above then below 364/364. The shared membership
+// accessor for machines, the full membership, or a fresh incoming membership each scored
+// 28/32. Requesting just the two table addresses from the live-membership query scored 78/84.
+// Remembering the requested row during the conflict scan scored 272. Clearing that row
+// or its key pointer on conflict scored 293 each. Carrying the observed slot scored 318.
+// Using the lower scan's endpoint for the post-swap key scored 508 by index and 618 by
+// pointer. A two-pass roster loop scored 384 with separate resident tests and 387 with
+// one shared test. The two template walks scored 1158 each. An inlined pass selector
+// scored 284 with a shared test and 28 with separate inputs. The swap argument setup
+// and the order of the three terms in the occupied-key address still differ.
+// Typed key tables indexed by the published or requested slot scored 301/347. Selecting the
+// key by update kind at the copy, at application or with the configuration scored 343/282/369.
+// Passing the source table to the publisher scored 407. All six scores held with the update
+// argument before the alternate slot. Finding the next present slot for arrivals, departures or
+// conflicts scored 472/443/422, for both outer passes 565, for arrivals and conflicts 646, for all three 740.
+// Copying or assigning the native property object scored 28/28, borrowing or snapshotting
+// the network row's property block 113/331. With the update before the alternate slot these
+// scored 32/32/113/331. The occupied key still adds the two cursor terms before the collection.
+// With the opening swap order / update before the alternate slot, copying the native slot
+// and key as one resident identity scored 298/299 by row or table after reservation, 295/298 before.
+// Carrying the incoming identity from the slot search scored 213/222, with a separate refresh
+// identity 261/266, from session admission 318/318. Adding both resident identities scored
+// 383/383 by row or table. Capturing just the post-swap resident scored 209/202. Writing the
+// prefix in place by fields, row key or published slot, for resident or all updates, scored
+// 28/32 throughout. The second order fixes the swap setup but leaves the key sum.
+// Selecting the destination by the session slot mask scored 150/154 for calls, 276/276 for
+// all incoming reads. Returning the destination and writing the row scored 214/214 for
+// calls and 288/288 for the full pass. Returning the row and writing the destination
+// scored 213/213 and 322/322 for those scopes. Selecting
+// the destination at the revision check scored 599/599 for incoming calls, 568/568 for both passes.
+// Taking the arrival slot from the applied removal scored 222/229. Taking it from the saved
+// removal at the arrival store, before reservation or for the new session row scored
+// 205/199, 228/231 and 155/152. Using the last swap or removal scored 219/219, 220/220 and 171/171.
+// M3 lane 4 r306 (fast screen with 0x84e90/0x84c90/0x83c90, all MATCH each run; control 28). What the key sum's ranks
+// are: positions in the function's own allocation area. A named local sits at its symbol slot (the collection is the
+// 12th symbol; from the 32nd on a symbol's slot jumps past 128), the two strength-reduction temporaries sit wherever
+// that area has grown to when the loop pass makes them (57 KB here), and the rank wraps at 64 KB. Retail's
+// collection-first sum therefore needs two things at once: the collection pointer made late, and about 9 KB more
+// intermediate code ahead of the loop pass than this body has. Measured: dead statements, dead locals, block scopes and
+// trivial inline calls all move the temporaries (about 30 dead locals, 33 dead statements or 20 one-argument inline
+// calls per 2 KB step); named locals move a later local's slot, and so do the locals of inline helpers expanded ahead
+// of a helper's parameter, while helper arguments, even expressions, do not; 160 or 400 dead locals in 0x83f00, the
+// function compiled just before this one, move nothing. Forms, each the same code (28, or 32 on the swap order): the
+// else arm's tail (slot search, swap, removal, addition) as a forceinline helper taking the collection, which then is
+// the 25th symbol; an inline update allocator with a result local at the five sites; an inline owner-player getter
+// with a result local at the three sites; an inline session-player getter; an inline present-bit test at the three
+// sites; the machine fill as a forceinline helper (as plain inline 330, 1025 B, not expanded); the conflict scan as a
+// forceinline predicate (as plain inline 385, 971 B); key-copy and configuration-copy helpers; a collection accessor;
+// an inline live-state test; a session present-bit test; all of them together 28, on the swap order (collection,
+// player, update, other) 32. LEAD, a byte match in the screen, not kept because it needs filler: the allocator, both
+// getters, the present test, the fill, the conflict predicate and the tail helper on the swap order, plus 98 to 190
+// dead one-argument inline calls at the function's top, MATCH (97 or fewer 32-33); with the copy helpers, the live
+// test and the session present test as well the filler needed is still 85. So the body's shape and the swap order are
+// right and what is missing is volume: every natural accessor tried supplies about a seventh of it. The helper form on
+// the swap order is saved as a patch.
 // @retail 0x83610
 void __stdcall function_83610(s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates)
 {

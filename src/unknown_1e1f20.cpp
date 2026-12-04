@@ -1263,6 +1263,37 @@ void swarm_leader_detach(long actor_index);
 // the handler-named form: the view index named 295, with the unit index 295, with the unit index and the 0x7c value 295,
 // with the 0x7c value 295 (the actor 20); the prop index named 297; the NULL-or-slot argument named inside the stop test's
 // block 297. Body unchanged (59).
+// M3 lane 5 r282 (H2M_FAST with 0xf0fd0 and 0x1fb360, MATCH each run; control 59; the listed 4 form rebuilt, 4 at 980 B;
+// the handler-named form 297 at 996 B). On the 4 form: a NULL slot pointer set under `slot_index < 4` in the call block
+// 281 (964 B); the handler named and read once into the stop local 4; the loop as a `while` stepped at the bottom 4 (same
+// code each). On the handler-named form: the actor pointer declared const 297; the handler typed const 297. Reading of the
+// last 4: scratch temporaries are handed out round-robin (EAX, ECX, EDX); the pool takes ECX, the slot offset EDX and the
+// type ECX, so the handler load is allocated with the cursor at EDX, which the address `lea` has already freed; retail's
+// handler takes ECX, which needs EDX still busy there (the address formed after the handler load). On the handler-named
+// form the memory walk's stepped pointer ranks 15 (entry +16, test +8, latch +16, its first block -3, the walk body -22)
+// against the actor's 18 (entry block +72 over nine values, slot test block +24 over six). Body unchanged (59).
+// M3 lane 6 r281 (fast with 0xf0fd0 and 0x1fb360, MATCH each run; control 59; the listed 4 form rebuilt, 4 at 980 B).
+// Retail forms the slot address in the type-load block too (its `lea` sits after `test ecx, ecx`, ahead of the `je`), so
+// the address is not formed in the call block there; the 4 form's one left difference is the handler, which takes EDX
+// here (the `lea` has already freed the slot offset) and ECX in retail. On the 4 form: a short type local 4; the
+// argument as `slot_index >= 4 ? NULL : ...` 4; the argument as `actor->slots + slot_index` 4; the NULL-or-slot pointer
+// named inside the stop test's block 4 (same code each); a slot pointer named after the stop read 297 and ahead of it
+// (the type read through it) 297, both at 996 B with the handler in ECX but the slot offset and type swapped (ECX, EDX).
+// Diagnostic, reverted at once: the handler read through a volatile pointer as 0x1e22d0 does 297 (996 B, the same swap).
+// Body unchanged (59).
+// M3 lane 14 r196 (H2M_FAST with 0xf0fd0 and 0x1fb360, MATCH each run; control 59; the listed 4 form rebuilt, 4 at
+// 980 B; the handler-named form 297 at 996 B). On main's body: the definition's flag word as a file-scope bit-field
+// with the counted bit tested (`definition && definition->counted`) 59, with `actor != other` 58. On the 4 form: a short
+// type local 4; the argument as `slot_index >= 4 ? NULL : ...` 4 (same code each); the memory walk's owner looked up
+// ahead of its test and the test read through it 280 (964 B). On the handler-named form: the walk's test as
+// `if (... == NONE) continue;` 297 (same code); the owner looked up ahead of the test 280 (964 B). Body unchanged (59).
+// Splitting physical slots from excess null callbacks 305, or 313 with the counted byte and actor-first comparison.
+// Consuming the physical array by pointer 365/373. Dispatch and invitation release through the slot-owner view
+// 59/4 with the original tests / stored bit and actor-first comparison. The split and pointer walks on that view scored 305 and 365. Clearing
+// the reacquired invitation through its pointer 294/304. Screening by pointer and passing the ordinal to the
+// withdrawal function 338 (894 bytes). The pool accessor and named participant fields 58/4. Both four-difference
+// forms reserve 0x20 and reach 980 bytes but still put the slot LEA before the handler load at +0x40.
+// NOT kept: the gain requires the false-then-set counted flag and the reversed actor comparison.
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

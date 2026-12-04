@@ -177,7 +177,7 @@ bool __stdcall function_1bf230(long actor_index, s_slot *slot)
 			request.unknown056 = true;
 			request.unknown057 = true;
 			request.unknown010 = 10.0f;
-			state->reference = function_2605d0(actor_index, &request, 0, (long)&other_index, scratch, &unknown);
+			state->reference = function_2605d0(actor_index, &request, 0, &other_index, scratch, &unknown);
 			ai_scratch_buffer_release(scratch);
 			if (REFERENCE_EQUAL(state->reference, g_470fa0))
 				goto done;

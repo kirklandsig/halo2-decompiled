@@ -1952,6 +1952,49 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // 529; the mask `dword const` 529; the guard written `count >= 1` 528; the selected pointer `s_lighting_parameters
 // const *` 529 (same code each but the first and the guard). Re-measured: the entries array in a pointer local 565, the
 // count declared ahead of the parameters pointer 529. Body unchanged.
+// M3 lane 12 r223 (fast screen with 0xd4080 378, 0x3db00 MATCH, 0x3dfe0 21, 0xd1e10, 0x117c80 and 0x13b390 MATCH, all
+// unchanged unless named; control 529, aligned 327, masked 174). Retail keeps the length in record's dead argument slot
+// where this body spills the result byte; a local takes that slot only when it is first defined after the parameter's
+// first read: `real length; record->length = length = magnitude3d(input_normal);` 529 (same code); `real length =
+// record->length = magnitude3d(input_normal);` 562. The three colour scalings through the existing vector3f_scale
+// (another file scales a colour that way) 524 (2191 B, aligned 315, masked 166: five points, under the bar), with the
+// first chained form 524, with the second 558; the same helper at 0xd4080's three scalings too 524 (0xd4080 479), at
+// 0xd4080's alone 529 (0xd4080 479); with normalize3d for direction0 / the normal / both 532 / 537 / 536. Body unchanged.
+// M3 lane 16 r229 (fast screen with 0xd4080 378, 0x3db00 MATCH, 0x3dfe0 21 unless named; control 529, aligned 365,
+// register-blind 218). Lane GA r35's retail-order lead re-measured 145 (aligned 63, 0xd4080 180, 0x3db00 MATCH). On
+// main: the adjusted colour copied whole from the lightmap with the bias added at once, at the top of the found block,
+// 565 (2210 B); the length from the local normal copy (`magnitude3d(&normal)`) 508 (aligned 377: the magnitude inlines
+// as SSE code, not retail's x87 sum; 0xd4080 457); a `vector3f *` local for record's direction0 through its negate, pin
+// and normalize 515 (2161 B, aligned 368); every found-block local declared at the block's top and assigned in place
+// 529; the nine colour scalings written `scale * channel` 529 (the same code each). Body unchanged.
+// M3 lane 13 r193 (reduced-image screens with 0xd4080, 0x3db00 and 0x3dfe0; control 529; 52 new builds, all on lane GA
+// r35's held retail-order lead, rebuilt 145 at 2189 B, aligned 63, 0xd4080 180). The lead's remaining rows by pocket:
+// scan test 1, blend 41, rotation 30, second normalize 3, colour scalings 16. Phase map (diagnostic, 32 builds): the
+// rotation written naturally (dot3f on the axis pointer, the cross as three named fields, rows `cosine * input +
+// projection * axis - sine * cross`) with 0-7 unused initialised locals x 0-3 redundant parenthesis pairs on the first
+// channel sum 164-368 (best 164 at 6 locals and 2 pairs): the scan test is 1 row in every cell, the blend 45-46 rows in
+// every cell (register colouring, no phase), the rotation 44-86 rows (never retail's in that spelling), the second
+// normalize 0 rows at 2 or 3 pairs, the scalings 4-6 rows at 3 pairs and 13-37 elsewhere. Node shifts on the lead
+// itself: 1-3 pairs around the pinned k (a conditional) 145 each (same code: a conditional in parentheses is no node);
+// 1, 2, 3 pairs around the first luminance 145 (same code) / 167 / 184; 1 pair around the rotation's angle product 361
+// (aligned 54: scalings 16 -> 5 rows, the colour-0 scaling then retail's, rotation 28), 2 and 3 pairs 236 / 238; the
+// rotation in main's sum order on the axis pointer with the existing cross3f, the dot named ahead of the sine, with 0-3
+// pairs ahead of it 233 / 280 / 164 / 360 (rotation 60-71 rows; with the dot inside the projection the same code each);
+// the natural rotation with 1-3 pairs ahead of it 245 / 166 / 354. Reading: the lead's pockets sit on different node
+// phases: one more float node ahead of the rotation gives retail's colour scalings (all but one `scale * field` side)
+// while the lead's hand-ordered rotation products need the phase they were fitted to; no natural rotation spelling
+// comes within 40 rows in any phase; the blend's four registers depend on neither. Nothing under 145, nothing kept.
+// Body unchanged.
+// M3 lane 12 r228 (reduced-image screens with 0xd4080 378, 0x3db00 and 0xd1e10 MATCH, 0x3dfe0 21, all unchanged; control
+// 529, aligned 527 of 566; body unchanged). New forms on main's body: the scan's rejection as a `continue` 529; the
+// scan's selection as one conditional assignment 529; the falloff's product written `length * 0.1f` 529; the blend's
+// complement written first in each channel 529 (the same code each); the blend computed into a local colour and
+// copied to the record 580 (2208 B, aligned 538). Re-measured: constant exits (`return true;` closing the found
+// block, `return false;` last) 566 (frame 0x28, first +0xc, aligned 515); that with the scan as one loop over
+// `block->count` and the mask in its test 580 (2161 B, aligned 505). Reading of the exits: retail clears AL in the
+// entry block for the empty-block path and clears it again for the no-entry path, which is one false result whose
+// range is cut by the mask in EAX, not two constant returns (both of ours jump to one cleared block); that is the
+// held retail-order lead's form, which needs the record kept a stack argument to keep 0x3db00. Nothing kept.
 // @retail 0xd37f0
 bool function_d37f0(s_lighting_parameter_block *block, long type, s_effect_color_query const *query,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
@@ -2438,6 +2481,14 @@ real function_30bf0(vector3f *vector);
 // 378, aligned 202, masked 116): the limited base as three real locals 450 (1836 B); the limited base pinned inside each
 // colour2 product 989 (2271 B); luminance written red, green, blue 378 (same code); the mobile test as a range 420
 // (1891 B; 0x3db00 12); value1c stored right after the colour0 copy 382. Body unchanged.
+// M3 lane 1 r201 (H2M_FAST with 0xd37f0 529, 0x3db00 MATCH, 0x3dfe0 21 and 0xd1e10 MATCH each run; control 378,
+// aligned rows 320). The unread flag handed on to 0xd37f0 as a seventh parameter (definition and call) with the
+// parameter-address lines kept 378 (same code; 0xd37f0 530), without those lines 446 (1870 B, frame 0x40; re-measure);
+// direction2 copied, negated and rotated in place 460 (1870 B, frame 0x40, aligned rows 293; re-measure), with the
+// seventh parameter as well 460; direction0 written as 0xd37f0 writes it (an aggregate copy of the normal, the in-place
+// negate, then the doubling) 502 (1906 B), with the in-place rotation 511 (1908 B), with the seventh parameter too 511.
+// Compile-only frame symbols (no link): the extra twelve bytes are the `turned` copy; with direction2 rotated in place it is
+// gone and the frame is 0x40 in the full link, as retail's in-place reads at record + 0x44 show. Body unchanged.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {

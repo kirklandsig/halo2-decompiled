@@ -583,6 +583,34 @@ void function_2232a0(void)
 // count's `lea` then reads EDI where retail reads EBP; the base is still added before the six stores; not kept, five
 // points above 30); the source pointer's clear at the loop top dropped 191 (592 B); the view count declared with the
 // top locals and assigned in place 47 (same code). Body unchanged.
+// M3 lane 2 r186 (reduced-image screen with 0x223240 and 0x2232a0 MATCH, 0x223080 2 there as every run; control 47):
+// the view count written `1 + local_2` 47; the terminal record's index through a block-scoped local 47; the view loop
+// as `for (; local_0 < local_2; ++local_0)` 47; the view count declared right after the count clamp 47; the view count
+// declared after the source pointer 47 (the same code each: the base still forms early). Still BLOCKED-BY 0x2b5d0.
+// M3 lane 12 r225 (fast screen with 0x223240 and 0x2232a0, MATCH each run; control 47): the view count declared after the
+// loop 40 (re-measure; a moved declaration, match-only), assigned inside the terminal call's index 40; the player count
+// preset to 1 with the else arm as the only test 172 (first +0x11); the layout preset to 0 without its else 169; the
+// count clamp as an if/else chain 47 (same code). Retail folds the terminal base into the six store displacements and
+// forms it with `lea` after them; the stub still takes the count in EDX (retail EAX). Body unchanged; BLOCKED-BY 0x2b5d0.
+// M3 lane 12 r226 (fast screen with 0x2b5d0, 0x223240, 0x2232a0, 0x223080, 0x12b450, 0x12b690 and 0x137ed0; control 47).
+// 0x2b5d0's disabled body activated with the stub removed: this body 28, with only the terminal record's base fold and
+// `lea` left, and 0x2b5d0 60, but 0x137ed0 42, 0x12b450 120, 0x12b690 23 and 0x223240 19 (their frames pad for its
+// alignment need); the older copy in the /arch:SSE file instead: this body 53, the same four losses. On the activation:
+// the view count declared after the loop 62; taken from the loop counter 62; the terminal record's two NONE fields
+// stored through a pointer ahead of the call 28 (same code). Body unchanged; BLOCKED-BY 0x2b5d0.
+// M3 lane 14 r198 (fast screen with 0x223240, 0x2232a0 and 0x223080; control 47, aligned 20; 0x223080 reads 2 on the
+// reduced image as before). All in 0x223080's body, aimed at how its link-time expansion here sees the record pointer:
+// a local copy of the pointer for the two sentinel stores and the rectangle stores, the parameter kept for the type
+// store, the view and the copy 47; the copy for the type store, the view and the copy, the parameter for the six
+// stores 47; the copy for all nine uses 47; the arm test reading the stored type back (`if (!arg_3->field_0)`) 47 (the
+// same code each, here and in 0x223080); one view pointer declared ahead of the test for both arms and the copy 47
+// (0x223080 150 at 421 B). Read from retail's matched fold-then-`lea` sites (0x44720, 0x13cbf0, 0x196d50, 0x3f970):
+// each has an index-form access of the array element followed by a pointer to the same element that is used in a later
+// block or is a record copy's address, so the scaled index is a shared value and the pointer is formed from it
+// afterwards. Here that reads as six index-form stores sharing the scaled index and a pointer formed after them for
+// the type store, the view and the copy; in this build's generation order the type store comes first and is only
+// scheduled after the six stores. Not tried: the six stores in index form with the rest in a callee expanded at link
+// time (with a same-file helper it is the listed 56, every use folded). Body unchanged; still BLOCKED-BY 0x2b5d0.
 // @retail 0x2234e0
 void function_2234e0(void)
 {

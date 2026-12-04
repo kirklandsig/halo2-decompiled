@@ -143,7 +143,7 @@ bool __stdcall function_1b69e0(long actor_index, long prop_index)
         byte *scratch = ai_scratch_buffer_get();
         /* the other index the callee writes lands in the reference's own slot,
            which its result then overwrites, as in retail */
-        s_reference reference = function_2605d0(actor_index, &request, (long)&entry, (long)&reference, scratch, &unknown);
+        s_reference reference = function_2605d0(actor_index, &request, (s_261d20_entry *)&entry, (long *)&reference, scratch, &unknown);
         if (!REFERENCE_EQUAL(reference, g_470fa0) && !(reference.unknown2 & 0x8000))
         {
             s_type_d4fbfa const *definition = entry.definition;

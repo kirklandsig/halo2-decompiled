@@ -3590,6 +3590,63 @@ c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 // stack. Gating the saved key on pool occupancy or slot extent scored 43/43, checking the preference
 // first 41/41. First-advance and subsequent-advance admission of the requested ID scored 38 with
 // immediate selection, 45 with a saved handle.
+// Scanning live salts with immediate or deferred slot selection scored 37/47 with the saved-map
+// guard and 56/63 with an empty range for NONE. A packed scan for dense pools with a salt-checked
+// sparse path scored 103/114 and 121/132. Resolving the saved key or the first matching list key
+// after traversal scored 42/48 with the iterator handle, 37/37 with its item, 45/47 with a saved
+// handle and 32/34 with a saved item. The saved-item forms kept the 0x10 frame and direct EBX load.
+// M3 lane 13 r190 (fast screen with 0x2c9a58, matched in each; control 30): the iterator's address taken once into a
+// pointer passed only to the step call 30; that with `if (map_id == NONE) return;`, the walk unnested and `return` at the
+// hit 30; the entry and the looked-up definition named as in the file's map-list builder, with the hit's datum index
+// named 30; the iterator at function scope with its pool stored ahead of the guard and its two NONE stores inside it 29
+// (layout only, the id still straight into EBX); the walk ended by a selected index in the loop condition 41 (89 B).
+// All restored.
+// Four-byte comparison with the catalogue or saved key first scored 33/33 for immediate
+// selection, 43/43 with a retained datum, 39/32 with the iterator left on a hit, and
+// 41/41 with the matched definition retained. Copying each examined key for a native
+// comparison scored 36 with the current or saved datum, comparing the copied bytes 62/62.
+// The direct byte comparison loaded and tested the preference in EAX but gave it a stack
+// slot at EBP-4 in a 0x14 frame. Retail carries it in EBX in a 0x10 frame.
+// Testing the previous catalogue definition, list entry or salted handle at the loop head
+// scored 33/27/54. Resolving preference and row at one call site scored 62/70/68 by identity
+// and 69/76/69 by key for immediate selection, a saved handle or a saved definition.
+// Resolving after the first advance instead scored 75/83/81 and 97/104/97.
+// NOT kept: the list-entry form gained three at 84 bytes and still loaded the ID into EBX.
+// M3 lane 16 r230 (H2M_FAST with 0x2c9a58 and 0x2c9ac4, matched in each; control 30): combinations of earlier partial
+// forms. The iterator's pool stored first, then a `long const` id and `if (map_id == NONE) return;` ahead of the two
+// NONE stores 27 (layout only, the id still straight into EBX); that with the id as a `long const &` bound to the field
+// 27; the NONE-default id with the pool stored first at the top 15 (NONE cached in EAX; match-only); the NONE-default id
+// with the NONE stores chained, the compare written id first and `return` at the hit 16; the if/else two-definition id
+// with the pool and index stored first and the datum index taken from `iterator.index` 37 (87 B). All restored.
+// Catalogue difference at the row, at the saved-key guard or at both scored 20/9/26. Selecting the
+// surviving iterator or a saved handle scored 39/41. Carrying the difference, comparing both keys
+// at one site or selecting immediately scored 43/43/28. Sort-order equivalence at the guard, row or
+// both scored 31/33/37, skipping greater rows 33, mixed sort and difference tests 34/29, one search
+// from the absent key 43. One fill for both invalid indices or a fill per index scored 30/35.
+// Moving the initial pool cursor by named fields or as a whole scored 30/49. An absent candidate
+// with the pair fill or complete cursor scored 31/52, a preference and pool-count guard 56/71.
+// NOT kept: the 9 form loads the key into EBX and tests EBX+1 in EAX. The 20 form adds a row
+// load and subtraction to the loop. Retail compares the saved key in EAX and the row in memory.
+// M3 lane 6 r286 (h2m fast with 0x2c9a58 and 0x2c9ac4, matched in each unless noted; control 30). Finding: retail's
+// head is what this build gives when the id is copied first and the guard reads the field again (`long map_id =
+// field; if (field != NONE)`) and the link-time compiler cannot assume that the walk's callees leave the preferences
+// field unchanged. Diagnostics (other functions edited, restored at once): with a call to an empty stub added to
+// 0x19c5f0's own body that form is retail's code row for row at 81 B (1: the call row to the edited callee), and
+// with the stub call added to 0x16bc00 instead (the iterator step's callee) it is a byte MATCH with both companions
+// matched; without either edit the same form is 30 (the field then lives in EBX across the walk and the copy merges
+// with it). On the image with 0x19c5f0 edited: main's form 30 (one value, the direct EBX load); the guard on the
+// field with the id copied inside the block 13 (81 B, the copy after the branch); of 0x19c5f0's 19 callers only
+// 0x194660 changes (44: it reloads its count local after each call where retail reads it once, so retail knew that
+// 0x19c5f0 writes through no pointer). An opaque stub call inside the walk with main's form 20 (85 B, direct EBX
+// load), with the guard on the field and the copy inside 33 (86 B: the EAX load and compare, the copy after the
+// branch); the field's address passed to an opaque function after the walk 39 (90 B, direct EBX load: an escaping
+// address alone does not end the field's register life). Forms on the unedited image, each 30 and the same code: the
+// guard on the field with the copy inside the block; the copy first with the guard on the field; both reads through
+// a file-local inline getter returning the current preferences block's address (copy first with the guard on the
+// field, or main's shape); that address held in a pointer local for both reads; both reads by raw offset from the
+// preferences global. LEAD: no spelling is missing here; in retail one of the walk's calls ends the field's register
+// life, which this build's link-time view of 0x19c5f0 and 0x16bc00 does not (both are matched leaves here, so why
+// retail's compiler did not see through them is open). BLOCKED-BY 0x19c5f0 and 0x16bc00 in that sense. Body unchanged.
 // @retail 0x2c9a73
 void c_custom_game_maps_list::select_last_map()
 {

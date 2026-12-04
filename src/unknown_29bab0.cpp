@@ -1210,6 +1210,26 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // the side point stored y first, then x 706 (3499 B, first +0x4e: the homes move); the signed radius as `r; if (!side)
 // r = -r;` 649 (3502 B); the side point set member by member in each arm of an if/else on the side 750 (3539 B). Body
 // unchanged.
+// M3 lane 2 r186 (plain, with 0x1f38c0, 0x29b2e0, 0x29b990, 0x1f9e70 and 0x1f9760 MATCH; control 462; the reduced
+// image builds this body differently, 656): the speed-floor arm's planar dot with its arguments swapped 462 (same
+// code); the computed side test as `(cross > 0) == local_22` 661; the decision bool defaulted false with the two false
+// arms left empty 680 (3499 B); the side flip through a file-local inline returning bool (for retail's `test al, al;
+// setne al` at the join) 721 (3477 B); a planar left vector `{0 - forward.j, forward.i}` read by dot_product2d at
+// both side dots and by the side point 660 (3499 B). Body unchanged.
+// Position still takes +0x8c in the 0x88 frame. The common short-approach veto after geometry scores 701,
+// before steering selection 711, as a positive gate 711, at collision-query admission 711. Resolving both distance
+// limits before geometry 751, using them to guard geometry 736. Sharing the circle and range exemption after the
+// previous-mode test 672, testing the exemption only for a short or inside-circle approach 671, testing heading
+// before both rejections 688 at the retail length, first +0x60.
+// A common probe with separate mode selection scored 715, demoting the requested mode 794.
+// Correcting pitch by mode scored 662, settling both probe results first 653, one probe then corrections 710.
+// Separate probe heading until the turn 667, forward probe only 749, through the planar speed test 571,
+// into both turn calls and the planar test 750. The 571 adds four frame bytes and scores above 462.
+// Taking the radial vector directly from the input displacement scored 816. Recovering travel from the rounded
+// world target scored 702, recovering the offset from the rounded center 759, and recentering both points 651.
+// The rounded-center form restores the position at +0x80 but changes circle admission. Reversing the world
+// radial vector scored 719, reflecting the scaled offset 650, shifting the target before subtracting the origin
+// 742, and orienting the side axis before scaling 714.
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

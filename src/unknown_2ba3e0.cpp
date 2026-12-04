@@ -33,7 +33,7 @@ public:
 };
 
 // @retail 0x2ba3e0
-void placement_set(s_placement *placement, vector3f const *direction, point3f const *position, vector3f const *up, c_placement_value value)
+void placement_set(s_placement *placement, point3f const *position, vector3f const *direction, vector3f const *up, c_placement_value value)
 {
 	vector3f normal = *direction;
 
@@ -1191,6 +1191,36 @@ real g_55e618 = 0.166666672f;
 // j, i, k). On the lead: the velocity as a reference 26, the i product with the normal first in each row 26, the
 // normal factor ahead of the dot in each row 26 (same code each); keep declared after the tangent rows 198; the
 // perpendicular started as a copy of the normal and scaled in place 226 (1580 B). Body unchanged.
+// M3 lane 4 r303 (H2M_FAST with 0x2ba3e0, 0x2b8da0 and 0x2b8e10, all MATCH each run; with the file's other functions on
+// the lead, all MATCH but 0x2ba100, which the typed record takes to 51). Lane 13 r180's 26 lead (held as a patch)
+// rebuilt on main's current placement order 26 (1538 B; difflib-aligned 3): only the dot's k product (ours loads v.k
+// through the particle ahead of the velocity pointer, retail copies n.k and multiplies by v.k through the pointer) and
+// its byte. Paren pairs in the i row's dot only (the rows then stop sharing one dot): around the i product 186 (1548 B),
+// the k product 184, the i and k products 188, the i and j products 189, the k and j products 188. The same pair in all
+// three rows (the dot still shared): around the i product 133 (1542 B, aligned 7), the k product 148, the j product
+// 152, the i and k products grouped 138. Body unchanged.
+// M3 lane 14 r197 (fast screen with 0x2ba3e0, 0x2b8da0 and 0x2b8e10, all MATCH each run; control 102; all match-only,
+// body unchanged). Lane 13 r180's 26 lead rebuilt on main's current placement order 26 (1538 B, aligned 4): only the
+// dot's k product. Rank reading on it (last reassociation pass): v.i 0x1a008 over n.i 0x12ac0, v.k 0x14008 over n.k
+// 0x12a60, n.j 0x12aa0 over v.j 0x10008, and the sum sorts i, k, j. Retail's sides and sum order together need v.k at
+// 0x12008 exactly (under n.k, with its product still over the j product): one grid step over v.j where ours is two.
+// The three velocity ranks do not move with the tangent rows' order (k, j, i and j, k, i read the same three values).
+// On the lead: the three final velocity stores through the pointer 42; the pointer as `real *` indexed 0, 2, 1 26
+// (same code); tangent rows k, j, i 19 and j, k, i 22, both at 1537 B (retail's length because v.k is then loaded
+// once for the dot and the tangent, but aligned 22 and 18 against the lead's 4: the k product stays as it was and
+// the tangent block is reordered); the +0x34 scale ahead of the final stores 144 (1542 B); the dot's v.k as a named
+// real declared after the pointer or after keep 179 each (1541 B, aligned 5: the product turns to retail's side, n.k
+// copied, but v.k is loaded into a register at the block's top instead of being the product's memory operand), that
+// local in the tangent row too 63 (1531 B), v.j and v.k both named 185 (1545 B); the k read through a second
+// velocity pointer declared ahead of the first 152, behind it 143 (the second pointer is kept apart). Diagnostic
+// (dead initialised locals, reverted): 176 or 184 at the function's top 196 each; 174, 176, 184, 200 between the
+// velocity and normal pointers 196, 196, 196, 193 (the frame drops to 0x118 as on main's body, the k and j products
+// get the normal first and the sum runs k, j, i: a symbol count that high moves more than the one rank); 5, 6 or 7
+// ahead of the second pointer 148 each, 6 or 7 with it behind 143 each (no phase effect on those forms).
+// The sweep and collision homes remain twelve bytes low. After placement, decomposing saved velocity against
+// the impact normal scored 231, keeping the dot 227, keeping the normal component 113, reading live velocity
+// 232, and using the prior dot with live velocity 226. Publishing the copied contact scored 739, offsetting
+// the raw contact in the impact 629, using the shared dot and scale there 235, and using both impact fields 590.
 // @retail 0x2b9060
 void __stdcall function_2b9060(s_particle_properties_2ba const *definition, void *system,
     long first, real scale, long mode)
@@ -1311,7 +1341,7 @@ void __stdcall function_2b9060(s_particle_properties_2ba const *definition, void
                     s_particle_impact impact;
                     impact.index = NONE;
                     /* retail copies the collision's value whole (`mov edx, [esp + x]; push edx`), so it is this class there */
-                    placement_set((s_placement *)&impact, &particle->velocity, &particle->position, normal, *(c_placement_value const *)&collision.value.unknown24);
+                    placement_set((s_placement *)&impact, &particle->position, &particle->velocity, normal, *(c_placement_value const *)&collision.value.unknown24);
                     particle->velocity.i = tangent.i * keep - perpendicular.i * coefficients[1];
                     particle->velocity.j = tangent.j * keep - perpendicular.j * coefficients[1];
                     particle->velocity.k = tangent.k * keep - perpendicular.k * coefficients[1];

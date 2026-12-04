@@ -164,6 +164,38 @@ static __forceinline void havok_vector_distance3(hkVector4 const &a, hkVector4 c
 // 2-call and 3-call `return result` tails 89-92 (630-634 B; no tail-merge); earlier `if (result) goto record;` tail
 // variants (14 trials) 51-99 (`s_havok_entity_property` 8B return drops 0x2002 stores, 189 at 570 B); on clean main:
 // 2-call `return result` tail 176 (617 B), typed object/biped structs 153 (602 B). Body unchanged.
+// M3 lane 1 r200 (fast screen with 0x1cfd10, 0x2792c0, 0x2daae0, 0x277ec0 and 0x182b90, all MATCH; control 149; the 9
+// lead rebuilt, 9). Frame reading on the lead: the absolute speed founds the lowest 4-byte slot (5 references, the first
+// at the property store) ahead of the speed (4). On the lead: the plain test as `result = speed > limit; if (!result)
+// return false;` 48 (606 B); the second-entity test with `part` first 12; `result` declared at the top 9 (same code);
+// the projected minimum started from the speed (`projected = speed; if (approach < projected) projected = approach;`)
+// 54 (603 B); the projected result as `limit < projected` 9 (same code). Body unchanged.
+// M3 lane 1 r204 (fast screen with 0x1cfd10, 0x2792c0, 0x2daae0, 0x277ec0 and 0x182b90; the 9 lead rebuilt, 9; frame
+// view: absolute speed 5, speed 4). On the lead: the 0x2002 property read into an unread long local in a block of its
+// own, the absolute speed then counting 3, 188 (575 B: the dead stores are dropped, so the property must go into the
+// length's own object); the speed chosen by a ternary in the kind arm with the copy in an else 103 (608 B); both length
+// helpers writing through `real &` 9 (same code); both taking the quads by value 106; the relative speed as the length
+// of a named difference vector through the one length helper 9 for this body, but the 16-aligned local moves 0x182b90's
+// fourth argument to the stack (0x182b90 164, 0x1cfd10 23, 0x277ec0 106). Body unchanged.
+// Searching for the first matching property by stopping index, saved record, range cursor, or
+// stopping cursor scores 181/163/172/172 by value and 181/163/172/172 through the output. Copying its four bytes
+// scores 155/159. Copying the shared integer lookup's result scores 155/155 (value/output).
+// Clearing the output on absence, before the scan, or after choosing the record scores 173/206/190.
+// The integer lookup reaches a dword store at ESP+0x14. Retail stores at ESP+0x18 on both paths.
+// Writing the relative length into the absolute-length slot or the selected speed scored 165 (591 bytes).
+// Both spill the selected speed at ESP+0x18 across the virtual kind query. Using the length helper inside
+// the distance helper, or clamping the approach parameter in place, scored 149. Splitting by the limiting
+// speed scored 164, with direct rejection on both paths 156. Gating the contact test on measured speed scored
+// 153, simplifying that gate with the unordered case preserved 150, refining an initial threshold result 162,
+// and returning the projected decision from an inline predicate 158.
+// The existing two-property helper for the moving body scored 155 with a bit copy or a union, and 193
+// with a separate integer output. The dword lands at ESP+0x14. Using the helper for both bodies scored
+// 188/188/163 and retained a second 0x2002 scan. The dedicated second-property and component accessors
+// scored 216/258, and the moving-body pair with the opposing component accessor scored 202.
+// The shared three-lane sum scored 155 at 600 bytes and kept the property at +0x14. The scalar XYZ norm after
+// packed subtraction scored 204, or 224 with the point-difference helper. A scalar self-dot before the SSE root
+// scored 170. Publishing the low lane directly gave 200. Scalar roots of the three-lane sum and the self-dot
+// scored 235/229, and the motion vector's XYZ length scored 193. Those four forms drop the property-value store.
 // @retail 0x279410
 bool __cdecl function_279410(s_component_contact_pair const *pair, hkEntity *moving,
     hkEntity *opposing, real limit, real reduction, real approach)

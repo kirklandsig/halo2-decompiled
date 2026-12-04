@@ -619,6 +619,30 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // == 0x7fffffff` 422 (1595 B); the member count test as `local_19 < local_18` 448 (1579 B); the member scan stopping at
 // the first missing member 435; the transition flag declared ahead of local_12 376 and the data test as `else if` 376
 // (the same code each). Body unchanged; still BLOCKED-BY 0x5b080's call at this site.
+// M3 lane 2 r186 (fast with 0x5b080, 0x706f0, 0x71e00, 0x71ff0 and 0x72140, all MATCH; control 376): the members-ready
+// arm's clear as six field stores and the kind store 409 (the live-state test still stays a call at both sites: 53
+// calls); the ratings record declared ahead of the index array 376; the gather elapsed time as the clock then `-=` the
+// stamp 376; the owner's +0x3c read through a block-local copy of the owner 376; the mode-14 arm's result set before
+// the mode 376 (the same code each). Reading: retail's two live-state tests are the block after the members-ready exit
+// (laid out right there) and the host-id test, both expanded; ours calls the shared test at both. Body unchanged.
+// M3 lane 12 r225 (fast with 0x5b080, 0x706f0, 0x72140, 0x71ff0 and 0x71e00, all MATCH; control 376): both live-state tests
+// written out as `state > 2 && state <= 8` 431 (1602 B, 51 calls: they expand and the data getter still expands); the data
+// getter through the owner's session read again 400; through a file-local inline wrapper 376 (same code); the value
+// getter through the owner's session read again 424 (1597 B); the main arm first under a positive host test 376 (same
+// code). Body unchanged; still BLOCKED-BY 0x5b080's expansion at this site.
+// M3 lane 12 r226 (fast with 0x5b080, 0x706f0, 0x72140, 0x71ff0 and 0x71e00, all MATCH; control 376). The data getter
+// written `!local_3 ? getter : NULL` (local_3 is still false there, so the test folds away) is called as in retail, from
+// plain source: 452 at 1565 B, the same code as the old inline-depth pragma diagnostic; as `= NULL; if (!local_3)` 452.
+// With both live-state tests written out 438 (1555 B, retail's 52 calls); plus the property zeroing ahead of the
+// player-count test 438; plus both elapsed times through a by-value forceinline forwarder (start read before the clock)
+// 402 (1570 B), the forwarder without the zeroing move 400 (1572 B). Left there: retail loads the +0xa6c field into EDX
+// ahead of the zeroing and compares registers, with zero in ECX; ours folds the field into the cmp (field-first compare
+// 402, a named local 402). Every combination stays above 376 and uses forms kept only on a match. Body unchanged.
+// Splitting admitted input acquisition after the index, description, or roster scored 376 each. Carrying
+// the admitted session inside the type check also scored 376. The three splits outside it scored 420 each.
+// Scanning the ordered session pair scored 514. Classifying the two failures and success scored 376.
+// A configured index guarding the roster alone or both lookups scored 430/441. Both call the roster getter.
+// The first recovers EAX for the secondary state but adds an index branch and shrinks to 1573 bytes.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

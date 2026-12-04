@@ -137,8 +137,8 @@ byte g_4ea936;
 byte g_4e6388;
 s_record_pool *g_51ebfc;
 s_record_pool *g_51ec00;
-long g_47f04c;
-byte g_47f059;
+long g_47f04c = NONE;
+byte g_47f059 = 1;
 s_47f048_object *g_47f048;
 void *g_51ecac;
 

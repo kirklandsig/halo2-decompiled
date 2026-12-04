@@ -12,6 +12,10 @@
 #include "unknown_2ae170.h"
 #include "unknown_21e230.h"
 
+// retail .rdata 0x44f70c, 0x44f710
+extern s_decibels const g_44f70c = 0.0f;
+extern s_decibels const g_44f710 = -64.0f;
+
 /* the sound globals (unknown_01e930.h), viewed for their DirectSound object */
 struct s_sound_globals_view
 {
@@ -56,6 +60,9 @@ public:
 	virtual void chunk_finished(s_sound_stream *stream, s_sound_chunk *chunk, long unused);
 	virtual bool can_submit(s_sound_stream *stream, bool submitted);
 };
+
+c_wma_codec g_47f0d0;
+c_pcm_codec g_47f0f0;
 
 PRIVATE DWORD CALLBACK wma_codec_read_callback(LPVOID context, DWORD offset, DWORD byte_count, LPVOID *data);
 

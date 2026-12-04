@@ -712,92 +712,16 @@ static __forceinline real random_real_range_28580(real lower, real upper)
 long g_4b9a00;
 s_28580_view g_4b9a04[5];
 
-// score 151 (was 296) in a full build with stand-in SDK headers: rewritten from retail: the state is addressed as
-// g_4b9a04[view_index].field (no state pointer), the random fractions are float with the exponent 1.0f - turn, the
-// seed steps through an inline helper taking &g_4e7408->seed (retail reloads the seed after the pow call), the sign
-// test is (seed & 0x80000000) > 0, the blend works through a point2f pointer with x/y read before keep = 1.0f -
-// blend, and the first normalize is written in place while the second stays a call to 0x2b400 as in retail. Left:
-// the x row's load order, the == 0 compare after the inlined normalize, the speed lerp's folded load, the order of
-// the target rows and of the out rows' products.
-// Retail compares the first normalize's result at the join (the zero arm copies 0.0f into the result register and
-// falls through to the test), the shape of 0x2b400 expanded at link time; written in place, ours threads the zero arm
-// straight to the (1, 0) stores. 0x2b400 keeps its existing noinline (about fifty retail sites call it), so that part is
-// BLOCKED-BY 0x2b400. Tried: the x blend row reading the element directly 151 (same code), the target pointer taken
-// in the turn block with the blend rows on the element 202; the out rows as (x * speed) * delta 151, through a named
-// speed * delta 155; the cross terms written in place 148 (846 bytes); the side terms named first (side * (0 - y),
-// x * side) 148, with keep = 1.0f - turn named 147 (855 bytes, retail's length), keep named first 147, the side terms
-// over the cross locals 147, the sums written side term first 147.
-// M3 GB r45 (37 fast trials + 3 diags, control 151 at 841/855 B, 0x2b400/0x2f970 MATCH; body unchanged): moving
-// changed_time = time between target_speed and duration matches all 46 insns of 0x287f4..0x28894 verbatim (160 alone
-// from the upstream 2-insn shift; after both 159; with t8 / dir.x-first turn 149 at 855 B); point2f perp with y = dir.x
-// first and keep = 1 - turn 145 (847 B, -6 under bar; with changed_time 153, without keep 155, with split speed lerp
-// 145; perp x-first 152); existing normalize2d_fast 151 (same code; init-zero length 151; diag removing noinline on
-// 0x2b400 still jump-threads at 151, removing inline too 166/161 and drops post-call 0/1 reload); direct definition->blend
-// speed lerp 162 (838 B), mul/add/keep/two-stmt/reuse-blend/split-s variants 151, expired-before-speed 153 (855 B);
-// dropping target ptr 196 or both dir/target 184 (recovers push/lea ebp after target.x via esi, loses [ebp+4]); target
-// after blend 205, blend add order 151, direct blend mul 184, staged bx/by 192; tail two-step out->i/j *= delta 143
-// (859 B, NOT kept: extra stores retail lacks), adjacent *= 151, delta-left/speed-left/vx-vy 151, point2f/vector3f
-// velocity 155, speed local 156; combined struct 167.
-// M3 lane 11 r190 (h2m fast with 0x27aa0, 0x2b400, 0x2f970, 0x22bbca, 0x17d9a0 and 0x25a10; control 151): the first
-// normalize's zero arm and test spelled `magnitude = -0.0f` 151, `if (!magnitude)` 151, an integer zero in both 151,
-// `if (!(magnitude != 0.0f))` 151 (same code each: the zero arm still jumps straight to the (1, 0) stores);
-// `if (fabs(magnitude) == 0.0f)` keeps the test at the join but runs it on x87 with a stored copy, 163 (858 B).
-// Body unchanged.
-// M3 lane 4 r288 (fast screen; control 151). The join: `length` normalized in place (`else length = 0.0f;`) and tested
-// through `real magnitude = length;` gives retail's join (the zero arm copies 0.0f into the result register, the test at
-// the join) 100 (846 B); a separate result set in both arms, the zero arm first, and `do {} while (false);` at the join
-// or in the zero arm 151 each (same code). On 100: `target` declared after the x, y or keep read 82 at 855 B (the x
-// blend row and the tail products in retail's order); after the stores or blend, or between the blend rows, 193. On 82:
-// the side terms named (`side_x = side * cross_x; side_y = cross_y * side;`) 67 (retail's second direction->x load);
-// speed lerp through definition->blend at both uses 110, the old speed named 99, product spellings 82; a point2f
-// perpendicular, direct or through a new inline helper, 82; cross locals ahead of side 129; keep named 124. On 67: a
-// paren pair around the x blend row's product (`(target->x * blend) + x`) ranks speed_blend above the target_speed load
-// (retail's speed lerp) 91; with keep = 1.0f - turn named after the side terms 29; with changed_time stored after
-// target_speed 13 at 855 B (lead held as a patch; every piece is a match-only form: the copy at the join, the
-// declaration move, the paren pair, the statement move). Left at 13: retail forms side * cross_x with side ranked
-// above the negation (a negation outranks any plain local, so retail's cross_x is a local not folded into its use)
-// and schedules 1 - turn after the side terms. On 13 (none below): cross values ahead of the sign's branch 52 / 116;
-// the perpendicular through the existing point2f_set, 20 statement orders 32-101; a perpendicular with side between
-// its two member stores 95 (both side terms ranked as retail, 1 - turn scheduled early); scaled in place (`*= side`)
-// 13 / 100; the negation as `-y` 13; side as an unnamed parenthesized product 13; a forced-ranking search found no
-// single allocator decision below 13.
-// M3 lane 16 r216 (fast screen with 0x2b400; on the 13 form, 13 re-measured; main's body unchanged at 151). Reading:
-// the side term's product sorts `0.0f - direction->y` above `side` because a computed operand outranks every plain
-// local, and named scalars are always folded into their use (renamed, so `cross_x *= side`, a two-statement
-// negation, a reference-bound copy or another declaring scope change nothing); only a member of a two-member local
-// perpendicular stays a plain operand, which gives retail's operand order in both products. Forms on 13: side unnamed
-// in both products 13 (it becomes a shared temporary, still below the negation), `sign * turn * cross_x` 18, side
-// after the cross locals 13; cross_x through a const reference 18, assigned through a reference 18, in two steps 13;
-// cross_x declared in the enclosing block, its own block, ahead of turn, at the turn block's scope initialised, 13 each;
-// in-place scaling of the scalars (four orders) 13; a file-local `side * cross` helper in either parameter order,
-// `inline` or `__forceinline`, 97 (859 B: the product becomes `0 - y * side`). A point2f perpendicular: filled then
-// scaled in place 100 (847 B) or 96 (side first, 858 B), member-wise side terms 39, an initializer list 39, a real[2] 39, the y
-// member first 39, only the x member (scalar y) 13; side between the member stores 95 (both product orders as retail,
-// but the two direction->x loads merge into one and side is copied twice; the y member through the array element or
-// the x keep product through it, the same code); the y member assigned after the x row 97 (858 B: its load then
-// follows the target store), after the x side term 94 (855 B: both product orders and both direction->x loads as
-// retail, but the y side product and 1 - turn are scheduled ahead of the x side product); all 23 statement orders of
-// that form 94-96, none closer than 13 in the cross block (aligned 7 of 22 rows against 10); on it 1 - turn written in
-// both rows 99 (848 B), named first 95, the y side product written in its row 95.
-// M3 lane 3 r339 (fast screen with 0x2b400; 13 form re-measured 13, main 151). Rank reading of the 13 form: the y side
-// term stays a plain temporary because the target x store sits between its definition and its use, while cross_x,
-// cross_y and the x side term fold into their single uses, so the negation outranks side and the folded x side term
-// outranks the x keep product in the sum; retail needs cross_x plain with side above it, cross_y a direct load. Forms on
-// 13: a vector2f perpendicular `{ 0.0f - direction->y, direction->x }` ahead of side, scaled into an offset by the
-// existing planar_scale, 100 (847 B: the x product and the x sum as retail, but the keep row reuses the perpendicular's
-// direction->x load and the y product puts side first); scaled in place 100; the perpendicular after side 96 (858 B);
-// the scale argument written `sign * turn` 100; keep named ahead of the perpendicular 37 (855 B, loads still merged);
-// the keep row through planar_scale on direction 100, through the state element 100; only `cross.x` set ahead of side
-// 13, both members set and only .x read 13 (same code each); cross_x bound to a const reference 18; the side terms in a
-// point2f offset initialiser 19; the keep row scaled by planar_scale into its own vector2f ahead of the perpendicular
-// 21 (855 B: four separate direction loads and [side, cross.i] as retail, but both keep products ahead of the target x
-// store and the y product and x sum the other way); without the cross_y local 13 (same code). On main's body: the
-// planar_scale offset 148 (855 B), with keep named first 152 (842 B).
-// M3 lane 8 r268 (fast screen with 0x2b400; control 151; lane 4 r288's 13 form rebuilt 13 at 855 B, its turn block the
-// only difference: retail forms the negation before side, multiplies side by it, then 1 - turn). On main's body: the
-// blend rows written x + target * blend 151 (same code); the first length's squares y first 151 (same code); the out
-// rows through a two-use speed local 156; the speed lerp spelled speed * (1 - blend) + target * blend 151 (same code);
-// the speed lerp reusing the direction blend's keep and blend locals 183 (834 B). Body unchanged.
+// Matched (was 151): M3 lane 12 r224, finishing lane 4 r288's held form at 13 (its turn block read by lanes 16 r216, 3
+// r339 and 8 r268, and GB r45's changed_time move). What its bytes need: the first normalize written out with its own
+// result (`length` scaled in place or zeroed, then copied into `magnitude` for the test at the join, as retail's zero
+// arm copies 0.0f into the result register; the second stays a call to 0x2b400); `target` taken after the x read (the x
+// blend row then loads the target ahead of the frame push); the x blend product parenthesized (it ranks the speed
+// lerp's blend above the target speed load); the perpendicular's y member written through a pointer to that member
+// ahead of `side`, so the member is numbered at its later direct use: the allocator then sees it live with the sign and
+// gives the sign xmm2, and the y product puts the member ahead of `side` while the x product puts `side` ahead of the x
+// member; the two members scaled in place (retail copies `side` before the x product); changed_time stored after the
+// new target speed.
 // @retail 0x28580
 void function_28580(long tag, real time, vector3f *out)
 {
@@ -809,8 +733,8 @@ void function_28580(long tag, real time, vector3f *out)
     g_4b9a04[view_index].previous_time = time;
     if (definition->speed_high > 0.0f)
     {
-        point2f *target = &g_4b9a04[view_index].target_direction;
         real x = direction->x;
+        point2f *target = &g_4b9a04[view_index].target_direction;
         real y = direction->y;
         real keep = 1.0f - definition->blend;
         x *= keep;
@@ -818,17 +742,18 @@ void function_28580(long tag, real time, vector3f *out)
         direction->x = x;
         direction->y = y;
         real blend = definition->blend;
-        direction->x = target->x * blend + x;
+        direction->x = (target->x * blend) + x;
         direction->y = target->y * blend + y;
-        real magnitude = (real)sqrt(direction->x * direction->x +
+        real length = (real)sqrt(direction->x * direction->x +
             direction->y * direction->y);
-        if (!(fabs(magnitude) < k_real_epsilon))
+        if (!(fabs(length) < k_real_epsilon))
         {
-            real inverse = 1.0f / magnitude;
+            real inverse = 1.0f / length;
             direction->x *= inverse;
             direction->y *= inverse;
         }
-        else magnitude = 0.0f;
+        else length = 0.0f;
+        real magnitude = length;
         if (magnitude == 0.0f)
         {
             direction->x = 1.0f;
@@ -841,18 +766,23 @@ void function_28580(long tag, real time, vector3f *out)
             real turn = (real)pow(random_real_28580(), 1.0f - definition->turn);
             g_4e7408->seed = g_4e7408->seed * 1664525 + 1013904223;
             real sign = (g_4e7408->seed & 0x80000000) > 0 ? -1.0f : 1.0f;
+            point2f perpendicular;
+            perpendicular.x = 0.0f - direction->y;
+            real *perpendicular_y = &perpendicular.y;
+            *perpendicular_y = direction->x;
             real side = sign * turn;
-            real cross_x = 0.0f - direction->y;
-            real cross_y = direction->x;
-            target->x = direction->x * (1.0f - turn) + side * cross_x;
-            target->y = direction->y * (1.0f - turn) + side * cross_y;
+            perpendicular.x *= side;
+            perpendicular.y *= side;
+            real straight = 1.0f - turn;
+            target->x = direction->x * straight + perpendicular.x;
+            target->y = direction->y * straight + perpendicular.y;
             if (normalize2d(target) == 0.0f)
             {
                 target->x = 1.0f;
                 target->y = 0.0f;
             }
-            g_4b9a04[view_index].changed_time = time;
             g_4b9a04[view_index].target_speed = random_real_range_28580(definition->speed_low, definition->speed_high);
+            g_4b9a04[view_index].changed_time = time;
             g_4b9a04[view_index].duration = random_real_range_28580(definition->duration_low, definition->duration_high);
         }
     }
@@ -1230,6 +1160,64 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // the volume guard 799 (3452 B, aligned 331, masked 84) and with it 839 (masked 68, identical to no-/Ob1). Left in the
 // held patch: entry definition preload, non-tail-merged lifetime scaling, transform 1 row 2/3 scheduling, and 5 extra
 // `movaps` in transform 2's scale guard.
+// M3 lane GB r59 (23 untried fast trials across 2 batches with 0x38390, 0x391f0, 0x27aa0 and 0x22bbca MATCH; control
+// 832 at 3491/3483 B, mk=68 held lead re-measured 839 at 3451/3483 B, autojunk-free al=134, mk=68; body unchanged):
+// on the mk=68 lead: `vy = inv * vy` after `vz -= gravity` drops al 134 -> 126 (852, 3437 B, mk=71: snaps all 6
+// pre-lifetime SSE regs `xmm2..xmm7` and puts `vy * inv` after gravity, while MSVC still tail-merges `vx*inv`/`vz*inv`);
+// scalar `sx, sy, sz` copy in transform 2 838 (3452 B, al=220, mk=78: eliminates 3 of 5 `movaps` but recolors T2);
+// `real s = m1->scale` 839 (al=138, mk=72); T2 helper 838 (al=224); staged/2-step/forward-first T1 rows 838/840/839
+// (al=224/228/134); inline scalar T1 852 (3419 B, al=229; + /Ob1 no-guard 832 at 3420 B, al=252); entry fade helper
+// 839 (al=138; on T01 837), `fade_ptr` 838, early `duration` 836 (none preloads `definition` ahead of `push esi`);
+// local `mass` 839 (al=152), single-if `inv` 848 (al=147), arm1 `/` + post-grav `vy` 834, `vector3f_add_scaled`
+// velocity update 834, swapped spawn velocity mul 839 (al=134, same code). Replacing `if (volume_count > 0)` with
+// `if (g_4e0348)` also keeps `call 0x38390` out of line without `/Ob1` at 798 (3453 B, al=239, mk=90; not kept:
+// retail does not null-check `g_4e0348`). Clean main combo (alpha + exclusion + volume compare + inline max-speed,
+// no `/Ob1` or guard) 867 (3491 B, 0x38390 still inlined). Body unchanged.
+// M3 lane 11 r204 (fast screen with 0x38390, 0x391f0 and 0x36b50; control 832). One-file link-time builds searching
+// for the smallest inlining threshold that expands the 0x38390 call (as lane 12 r208): 56 on this body; the forms that
+// keep it a call in the full image read 57 (`if (volume_count > 0)` around the volume loop) and 58 (`!inside &&
+// nearby_count > 0`, or a count test around the particle loop), so the image's limit sits between 56 and 57. At 56 (no
+// change): the body under the geometry test, the velocity clamp's two tests nested, the exclusion flag set in a nested
+// if, the admission tests swapped, the structure read without a local, the volume list read from the global inside the
+// scan, an extra test at the top; the exclusion hit with the scan in an else arm 55, a capacity break in the volume
+// loop 55. Retail has a zero-trip `test ebp, ebp; jle` ahead of the unrolled volume loop that this build lacks; the
+// volume-count test reproduces it. Forms: the volume list read from the global inside the scan (no locals; retail
+// re-reads the list pointer in each loop version) 863 (3507 B); the volume-count test alone 951 (3337 B: the call out
+// of line, the state in EBX, `ret 4`); that with the scan in the else arm of the exclusion hit 851 (3491 B, the call
+// expands again); with the plain `j < start + count` loop 974 (3322 B); the vertex position named once for the
+// exclusion test and the scan 832 (same code), with the volume-count test 951. Body unchanged.
+// M3 lane 4 r302 (fast screen with 0x36b50, 0x38390, 0x391f0, 0x27aa0, 0x22bbca and 0x25a10; control 832, aligned 745):
+// the volume loop on a down counter (`for (i = 0, left = volume_count; left > 0; ++i, --left)`, as the particle loop)
+// 858 at retail's 3483 B (aligned 872; no zero-trip test, the 0x38390 call still expands); 0x38390 written with the
+// existing point-difference, squared-length and plane-distance helpers 832 here (still expanded; 0x38390 itself 11);
+// with the point-difference and plane-distance helpers only 832 (0x38390 2); the admission written inverted (`if (active
+// > limit || inside) age = -1; else ++active;`) 832 and as `active = active + 1` 832 (same code each: retail's
+// `mov eax, edx; inc eax` reuses the compare's load because its flag load goes to AL while the count sits in EDX, an
+// allocator pick that follows the state's register). Body unchanged.
+// M3 lane 12 r227 (fast screen with 0x38390, 0x36b50, 0x391f0, 0x27aa0 and 0x22bbca; control 832, aligned 745 of 856;
+// 0x36b50 stays 242, the others MATCH). Retail reads the structure global three times around the volume scan: once for
+// the count (EBP, with the zero-trip `test ebp, ebp; jle` to the end of both loop versions), and again with the list
+// pointer in the entry of the unrolled version and of the remainder version. The count read once and the list read
+// from the global for each element (`volume = list + i`) 863 (3507 B, aligned 740: both versions then load the list
+// pointer and walk two pointers with the index in memory as retail, but the global is not read again and there is no
+// zero-trip test); the count read in the loop condition too 863 and the count through a structure local 863 (same
+// code); the element fields read through the list expression at each use, no element pointer, 1004 (3603 B). On the
+// 863 form: the admission test as `!inside && active <= limit` 836 (3490 B, aligned 751); the three jitter draws
+// through random_real_range_28580(-1.0f, 1.0f) 884 (3523 B, aligned 687); the volume test as `z*z + y*y + x*x <
+// combined * combined` 878 (aligned 676), that with the jitter draws 899 (3523 B, aligned 623) or with the admission
+// order 851 (3490 B, aligned 687). The 0x38390 call expands in every form and the state stays on the stack. Body
+// unchanged.
+// Inactive-first or continuing after optional spawn scored 837, live-first continuation 832, early quota
+// rejection 837. Remaining quota scored 838, or 848 with either inactive-first form. Dispatching a cached
+// live or spawn decision scored 843/846, immediate live rejection 832. Scanning nearby volumes by pointer,
+// stopping at the first hit, or publishing the end before the particle loop scored 868/873/874. Appending by
+// end pointer scored 853 with a break, 848 with a first-hit search, and 864 with a derived count at 3483
+// bytes. All forms still inline the volume test, zero XMM3 and return with ret 8.
+// A positive source-volume range with a one-past end scored 1470, with an inclusive last element 1014,
+// or with the base as the empty end 1244. Candidate indices scored 869 and a null-terminated list 873.
+// An empty player partition returned before the gather at 978. Rejecting over-quota particles before
+// containment scored 1003, gathering on the first live query 966. The positive ranges and the empty-
+// partition return produce the volume call and ret 4, but shorten the body and raise the caller's score.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

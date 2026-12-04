@@ -46,7 +46,7 @@ color3f *unpack_color3f(dword pixel, color3f *color);
 dword __cdecl pack_color3f(const color3f *color);
 
 /* the last time particle systems ran out */
-long g_47ff88;
+long g_47ff88 = -1000;
 void effect_remove_event_slot(long effect_index, long value);
 void function_1753f0(s_particle_system_datum *particle_system);
 bool function_174a30(s_particle_system_datum *particle_system, real dt);

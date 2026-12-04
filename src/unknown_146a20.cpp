@@ -49,12 +49,12 @@ void function_146de0(void);
 long function_146fd0(void);
 
 bool g_479880;
-long g_479884;
+long g_479884 = NONE;
 long g_47988c;
 long g_479890;
 c_havok_abstract_allocator *g_479894;
 c_havok_abstract_allocator *g_479898;
-long g_4798b4;
+long g_4798b4 = 1;
 bool g_47f05a;
 bool g_47f05b;
 
@@ -532,6 +532,52 @@ bool g_47f05b;
 // only the abstract allocator's vtable store missing): with the fixed base storing the count first (header) 33, but 0x146e30
 // 120 -> 121; with the abstract loop counting down (header) 34, but 0x146b80 and 0x22c3e0 lose their match (2 each); both
 // 32, the same two lost and 0x146e30 125. The vtable store is dropped in every form. Body unchanged.
+// M3 lane 14 r193 (fast screen with 0x146b80, 0x146e30, 0x22c3e0 and 0x146ac0; 0x146b80, 0x22c3e0 and 0x146ac0 MATCH unless
+// given, 0x146e30 120; control 34). Retail's other fixed-memory builds (0x146b80, 0x146e30) and the pool constructor
+// 0x22c3e0 all drop the abstract allocator's vtable store; only this one, placed at the block's start with its buffer at
+// `this + 0x30` and a constant size, keeps it. Forms: the block typed as the fixed allocator with the buffer `fixed + 1`
+// 34 (same code); the fixed fields set in the most-derived constructor in place of the fixed base (header) 31, but
+// 0x146b80 3 (lost) and 0x146e30 121; the size mask applied in the derived constructor's initializer (header) 34 (same
+// code); the fixed base constructor's parameters as (size, buffer) (header) 34 (same code); `g_479888 ? new (block) ...
+// : NULL` 35 (140 B: retail's reload on the constructed arm, the `lea` join and the 1 in EDX, only the abstract vtable
+// store missing; a test the placement's own null check repeats, so a lead only). Body unchanged.
+// M3 lane 14 r195 (fast screen with 0x146b80, 0x146e30, 0x22c3e0 and 0x146ac0; 0x146b80, 0x22c3e0 and 0x146ac0 MATCH unless
+// given, 0x146e30 120; control 34; header restored each time). Forms: the fixed base's three fields set in a member
+// initializer list (header) 34; the reference-count header's 1 set the same way (header) 34; `block` read after the three
+// global stores 34; the construction under an explicit `if (block)` with NULL in the else arm 34 (the same code each, the
+// abstract allocator's vtable store still dropped); the abstract constructor's three zeros in a loop and its NONE stored
+// after it (header) 33, but 0x146b80 3 and 0x22c3e0 6 (both lost) and 0x146e30 121. Body unchanged.
+// M3 lane 14 r196 (fast screen with 0x146b80, 0x146e30, 0x22c3e0 and 0x146ac0; 0x146b80, 0x22c3e0 and 0x146ac0 MATCH
+// throughout, 0x146e30 120; control 34). Forms: a template type derived from c_havok_fixed_memory holding its own
+// a byte array of `k_size` and passing it to the base, built as `new (block) ...<0x15000>` 62 (123 B: its constructor is
+// called out of line, not expanded); that with the pool placed at the rounded-up size of that type 62; that with the
+// three global stores after the fixed construction 62; the plain form with the three global stores after the fixed
+// construction 41 (143 B); the fixed construction in a file-local helper taking the block and the size, its buffer
+// `(byte *)block + sizeof(c_havok_fixed_memory)` 34 (same code). Body unchanged.
+// M3 lane 16 r233 (fast screen with 0x146b80 and 0x22c3e0, MATCH unless given; control 34). Forms: the buffer argument
+// as `block ? (byte *)block + 0x30 : NULL` 36 (146 B by chance: the test folds away ahead of the constructor, the 1s
+// become immediates, the store still dropped), that placed through g_479888 38, placed through g_479888 with the
+// buffer's test on `block` 38; the buffer as a derived-to-second-base conversion of a typed block head 36, placed
+// through g_479888 38 (the same code as the ternary forms: the conversion's null test is folded early too).
+// Diagnostics (file-local copies of the three allocator types, so the shared header stayed as it is; all removed):
+// (a) dead stores are paired only when both go through the same pointer expression: a second store of the reference
+// count in the abstract constructor leaves the count header's own store in the code (13 with another value, 15 with
+// the same), a store in the fixed base to a word the abstract loop wrote leaves the loop's store (34 at 148 B), while
+// plain member stores in two constructors pair up and the earlier one goes (35); (b) a read of the object at a
+// loop-variable index between the two vtable stores (`m8[i] = m8[i - 1]` over the zeros) keeps the abstract vtable
+// store where retail has it, and the read itself disappears when the loop is unrolled (37 with the local copies; in
+// the shared header 38 here with 0x146b80 32 and 0x22c3e0 36, both lost; a conditional read of the first word 43,
+// 0x146b80 36, 0x22c3e0 221): the first barrier-free source form that keeps the store, but it sits in the shared
+// constructor and retail's copies at 0x146b80 and 0x22c3e0 drop the store; (c) the reference count read in the fixed
+// base, through an accessor of the count header or directly, stays in the code and does not keep the store (32 each);
+// (d) the size by const reference bound to a file-scope constant 35 (folded, the store dropped); a polymorphic root
+// above the reference count 35; the abstract words as four plain stores 31 (140 B, store dropped).
+// Finding for 0x146ac0 (not this function): with g_479894's address taken anywhere, or with this file's globals as
+// members of one aggregate that also holds g_479888 (0x146b30 takes that member's address), 0x146ac0 matches in its
+// plain form, without the two barrier intrinsics and the `last` local; an aggregate without the block member does not
+// (3). Retail takes none of these addresses as an immediate, so the aggregate reading fits; it needs the whole block
+// 0x479880..0x4798a0 modelled in every file that uses it, and it leaves this function at 34 (38 placed through the
+// member).
 // @retail 0x146a20
 void function_146a20(void)
 {

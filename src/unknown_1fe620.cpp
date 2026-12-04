@@ -553,6 +553,32 @@ static __forceinline long real_to_long(real value);
 // `local_0` declared after the actor pointer 373; the timer result initialised at its declaration 373 (same code each);
 // the doubled +0x3c limit named for its cap test and its tan 431 (1870 B). Body unchanged; still BLOCKED-BY 0x2104b0's
 // link-time summary (retail reloads the random-state pointer after that call).
+// M3 lane 2 r186 (fast with 0x259d0, 0x1fdce0, 0x1fe410, 0x2104b0 and 0x210850 MATCH; the reduced image agreed with the
+// plain 373 this round): the record pointer typed pointer-to-const 373 (same code); the timer draw through
+// slot_random_range 395; the sign draw stored and tested through the state with no seed local 373 (same code); a seed
+// pointer local shared by the sign draw and draws 1 and 3 423; the record copy to +0x768 from the named record pointer
+// 380. Reading: retail's inlined resolver keeps the record pointer in ESI across the 0x2104b0 call, which ends the third
+// input's ESI web there and frees its stack home for the float scratch (frame 0x48); ours rematerialises the record
+// address after the call, so the third input is never coloured. Still BLOCKED-BY 0x210850. Body unchanged.
+// M3 lane 12 r225 (fast with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH; control 373): a copy of the third
+// input for the early reads only (the 0x7a argument, +0x84/+0x88 and the +0x1c test; the 0x1fe410 argument through the input)
+// 378, the copy for the flagged block and the +0x1c test only 378 (the copy is coalesced away; the random state keeps ESI);
+// the prop flag set inside an if 415 (1855 B); the +0x744 record cast at each use without a pointer local 375 (1863 B); the
+// flag declared at the prop test 395. Body unchanged; still BLOCKED-BY 0x210850 (single-site expansion).
+// M3 lane 14 r196 (H2M_FAST with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH; control 373). Register
+// lifetimes: retail keeps the third input in ESI from the entry to +0x155 (five uses, the +0x1c test its last) and the
+// random state in ECX briefly after each call; ours gives the random state ESI from +0x66. Forms: the head steps
+// (held flags, timer, scales, prop test) in a file-local __forceinline step taking its own copy of the third input 373
+// (same code: the copy is propagated, so ESI is not split); the prop node read through prop_node_get at each of its two
+// uses 428 (1862 B); the actor looked up again ahead of the tail copies 428 (1871 B); the sign step ahead of the
+// magnitude 372 (retail has it after the magnitude store); the held flag stored from `flag && function_1fdce0(...)`
+// with no clearing branch 468 (1856 B). Body unchanged.
+// M3 lane 3 r352 (fast screen with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH; control 373), on the
+// cap and timer blocks, which earlier rounds left as written: the timer cap's tangent rounded to real ahead of the
+// +0x754 product 378; the rate clamp as a ternary 373 (same code); the final count read once into a `short` for its
+// test and the reciprocal 373 (same code); the timer count local typed `long` 427 (1855 B); the over-limit ratio named
+// ahead of the limit's assignment 427 (1863 B); the first cap's arc tangent rounded to real ahead of its compare 373
+// (same code). Body unchanged; still BLOCKED-BY 0x210850 (retail expands it at this unconditional site only).
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {

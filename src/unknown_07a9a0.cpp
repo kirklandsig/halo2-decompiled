@@ -37,9 +37,9 @@ void qos_release(long handle);
 void transport_get_random_bytes(long count, byte *buffer);
 
 /* 0x468758: the allocator the QoS pool and the online tasks
-   (online_tasks.cpp) are built through. Retail's .data holds 0x479860, an
-   allocator object not modelled yet, so it starts zeroed here like g_46875c. */
-c_data_allocator *g_468758;
+   (online_tasks.cpp) are built through. Retail's .data holds 0x479860. */
+extern const void *g_479860;
+c_data_allocator *g_468758 = (c_data_allocator *)&g_479860;
 
 static __inline dword byte_swap_long(dword v)
 {
@@ -2074,6 +2074,48 @@ static inline long ratings_allowed_imbalance(s_surface_description *variant)
 // party scan and the group-mask test 892 (2772 B); the group/add mask clears moved ahead of the party scan 948 (2716 B,
 // 0x73530 8); the NONE stores and rated-count clear that the opening memset already covers dropped 883 (2768 B).
 // Body unchanged; the inline split above stays the cause.
+// M3 lane 14 r192 (fast with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x631f0 and 0x91e30; control
+// 871; body unchanged): the opening test setting `result = false` with the type-5 scan as its `else if` and the rest under `if
+// (result)` 963 (2936 B; 0x73530 MATCH -> 8); the scan under `result &&` 988 (2952 B); the rest (the scan keeping its early
+// return) in the opening test's `else` 886 (2768 B); the first form with the player value through 0x63220 933 (2920 B), the
+// third so 1012 (2608 B).
+// M3 lane 4 r302 (fast screen with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x631f0 and
+// 0x91e30, all MATCH; control 871). Site-frequency probes of the opening lookup: the state test written out with the
+// lookup in each arm (the value's arm calling 0x192e60, the NONE arm calling it with NONE) 902 (2720 B: the value arm's
+// call stays out of line at its lower frequency and the NONE arm folds to NULL); that with the player loop's lookup
+// through 0x192e60 1034 (2588 B); the NONE arm setting the variant NULL with no second call 974 (2656 B), with the loop's
+// lookup through 0x192e60 1023 (2588 B); the loop's lookup through 0x192e60 with the opening exit as `result = false;`
+// and the rest in its else arm 1016 (2620 B). The link keeps the call out of line only below the entry's frequency
+// and the loop's sites stay colder than the entry, so retail's choice (top called, loop expanded) is still not reached.
+// Body unchanged.
+// M3 lane 12 r227 (fast screen with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x631f0 and
+// 0x91e30, all MATCH throughout, 0x91f00 34; control 871 at 2780 B, aligned 1016, register-masked 415; body unchanged).
+// Retail reads the member's rating in the group loop ahead of the rated test (0x7e5e0, between the test and its
+// branch) and lays the balance call's arm ahead of the imbalance clear (0x7e9eb-0x7ea30). Tried: the group loop's
+// rating read into a local ahead of the rated test 906 (2752 B, aligned 989, masked 416); the imbalance arms
+// inverted (`if (type != 5 && type != 3 && type != 4) imbalance = 0; else { call }`) 871 (same code); the imbalance
+// cleared ahead of the team test with no else arm 904 (2764 B, masked 637); the inverted arms with the balance result
+// as `if (!balance) result = false;` 905 (2752 B, masked 413); the early clear with that 906 (2764 B, masked 640); the
+// group rating local with the inverted arms and that 934 (2736 B, masked 415). Each retail-shaped piece shortens the
+// body further below retail's 2828 B and raises the positional count, as in the rounds above. Still BLOCKED on the
+// link's inline choices (the opening 0x192e60 expanded, 0x193300 a call, 0x193250 expanded).
+// Rating floor with a bounded descending index or a full byte cursor 886/872. Bounded forward index,
+// backward first-hit call, backward byte range, one gated accessor, positive-only descent or forward byte range
+// 855/859/856/988/884/860. Full backward first-hit cursor, separate nonpositive exit, suffix count or pointer
+// span 860/861/885/860. NOT kept: retail compares the player rating after a complete index scan. The 855
+// form also costs the matched caller eight differences. The two full-range 860s grow the frame to 0xd4/0xd8.
+// M3 lane 12 r228 (reduced-image screens with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x631f0
+// and 0x91e30, all MATCH throughout, 0x91f00 34; control 871 at 2780 B, aligned 1016; body unchanged). New forms: one
+// `if (!adding_group)` around the excess test and the add-mask block 899 (2752 B); the excess as a difference clamped
+// at zero (`excess = imbalance - allowed; if (excess < 0) excess = 0;`) 992 (2636 B); the team counts under a
+// `switch` on the type (cases 3, 4, 5) 886 (2768 B); the party size test as two nested tests 871 (same code); the
+// team counts as conditional initialisers (`teams = <type test> ? teams : NONE; team_size = teams != NONE ? capacity
+// / teams : NONE;`) 866 (2796 B, aligned 980); both initialisers on the type test 857 (2800 B, aligned 979); the first
+// with the balance block under `teams != NONE` 891 (2764 B); the counts set in an if/else with NONE in the else arm
+// 881. Not kept, 857 included: retail's rows there are this body's statements (`or eax, -1`, both NONE stores ahead
+// of the three type compares, both results stored after the divide at 0x7e957), and the initialiser forms repeat the
+// type test and store 0xffffffff immediates, so their gain is the 20 bytes they add ahead of the lower half, not
+// retail's code. Still BLOCKED on the link's inline choices (the opening 0x192e60, 0x193300, 0x193250).
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

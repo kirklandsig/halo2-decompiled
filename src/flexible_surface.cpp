@@ -1166,6 +1166,30 @@ void function_117c80(vector3f const *input, vector3f *output, real angle)
 // main 206); split `wave * 0.01f * 0.3f` 138 (881 B); `direction` ptr, `function_146650()`, returned init ptr, `static`
 // globals, `random` before definition, swapped time+angle, ternary clamp, and wind/frame global structs 126 each (same
 // code); symbol-count diagnostic K=1..3 126/153/153 (all fr=0x1c).
+// M3 lane 6 r280 (h2m fast with 0x118140, 0x117c80, 0x30bf0 and 0x1462e0, all MATCH; control 130, aligned 93).
+// Same-file inline helper boundaries: the direction turn (axis draw,
+// rotation, limit) 154 (880 B, aligned 108); the starting draw 130 (same code); the gust wave 142 (883 B); both table
+// draws through random_unit_vector re-measured 125 (888 B), with the start and turn helpers 125 (same code), with the
+// wave helper 142 (883 B). Body unchanged.
+// M3 lane 16 r229 (fast screen with 0x118140, 0x117c80 and 0x2551f0, all MATCH; control 130, aligned 65): the axis
+// draw alone through random_unit_vector 154 (880 B), the initial draw alone through it 154 (880 B), the fraction as
+// random_next's result times 1/65535 154 (880 B, the same aligned rows each); the gust wave computed ahead of the refresh
+// test 163 (880 B); the initial-direction block ahead of the time product 206 (880 B). Body unchanged.
+// Carrying a seed value through all three draws scored 212 with table indexing or 227 with vector-output
+// draws. Publishing once before initial normalization gave 219/228. Publishing before each table copy gave
+// 209. With one generator pointer those forms scored 212/210, 219/211 and 209. All ten used a 0x18 frame
+// and the caller at 0x118140 scored 53. Normalizing a sampled local before publishing it scored 205 from
+// the table or 207 from the vector sampler, both with the original 0x1c frame and a matching caller.
+// The first random sample and turn sine share +0x14 instead of separate words. Carry the initial
+// direction to a global limit 220, through an in-place limit and wind scale 265, after global
+// normalization 219, or publish once after both branches 225. Carry it in the wind output
+// with the limit to the global 218, in place 237, after global normalization 188, or through
+// a separate refresh copy 271 (caller 0x118140 57 in all four). The existing vector sampler
+// for the carried direction alone or for both the direction and turn axis gave 220 each.
+// The turn slot across initial normalization gives 217, both optional slots 231, the turn-table pointer 208,
+// both table pointers 217. A preloaded axis gives 218, with the vector sampler and first slot 234.
+// Keeping the fraction through both slot selections gives 238, or through the first pointer and loaded
+// axis 230. All keep the 0x1c frame. The three preloaded-axis forms take caller 0x118140 to 34.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

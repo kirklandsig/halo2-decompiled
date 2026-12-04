@@ -3164,6 +3164,28 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // actor/state exchange); case 4 as `dot3f(&local_2->field_c, &displacement)` 611; case 2's turn vector as an aggregate
 // copy 607 (exchange); `case 13: return 1;` dropped 471 (2400 B); case 20's else arm as `local_3 = b0 == NONE || d1;`
 // 514 (2432 B).
+// M3 lane 5 r282 (H2M_FAST with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130 and 0x259ec0, peers MATCH; control 399; body
+// unchanged): case 7/8's flag test written inline with no named bool 463 (2400 B); the tail's planar facing copy declared
+// at the top of the tail block and assigned in place 399 (same code); case 18's selector stored ahead of the +0x20 value
+// (the order retail reads them) 399 (same code); the 0x465 flag as `? 1 : 0` 399 (2420 B, retail's 32-bit mov/xor there);
+// case 4's dot through the existing dot3f on the facing copy 468 (2432 B). Allocator reading: main colours the datum (227,
+// EBP), then the actor (184, EBX) and only in a later pass the state (91, EDI); with case 4 reading the state's facing in
+// place the state is coloured in the actor's pass (192, ahead of the actor's 179), because the case 6 and case 18 blocks
+// then count ten candidates each (six and five on main); a forced decision lifting the actor one step gives 524, not retail.
+// The dispatch default still jumps past the countdown exit. Unavailable-actor break 540, completion assigned in
+// the two inactive paths 411, inactive post-call break 540, direct entry on successful start 631. Carrying failed
+// completion to the latch read 596, grouping the point test with movement 649, with inactive exits 647, carrying
+// start eligibility 581, sequential motion observers after the unavailable-actor exit 512. Both 2396-byte forms
+// change the prologue at +0x3.
+// Resolving the point command's movement fallback before dispatch scores 612, peeling its point test 778.
+// A shared position query before the switch scores 736, or 608 inside the spatial cases.
+// Classifying a non-owner observer as complete gives 633, a common early return 644, dispatching
+// observers inside the ownership check 637, and leaving on mismatch before selecting the observer 593.
+// The default still reaches the later completed exit. Publishing the nearest handle after the scan
+// scores 438, the winning datum 450, just the active clear 450, and just the handle 450. Testing
+// the final squared-distance improvement gives 448, retaining the absolute player index 466.
+// Sharing the range verdict with the tracked-object path gives 494, or 536 with the delayed handle.
+// The datum form keeps the 0x1c frame. The shared verdict at 494 is 2400 bytes.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

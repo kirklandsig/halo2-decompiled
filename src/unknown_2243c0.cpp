@@ -1142,6 +1142,47 @@ static __forceinline void const *block_element_224db0(byte const *block, long in
 // single-read arg_0 helper 60-133 (0x224d90 36). Two new forms keep arg_0 in EBX (0x224d90 MATCH) with retail's exact late
 // +0xd8 read: helper taking arg_0 with per-arm tag reads 85 (544 B, lines 110-154 exact, loses entry tag load) and
 // delaying `+ 0x1c` to vertex_input_index 81 (551 B, head through +0xaf exact, local_11 spills at fr=0x60).
+// M3 lane 6 r279 (fast screen with 0x2243c0, 0x224d90 and 0x173ba0, MATCH unless given; control 117; body unchanged). Lane 8
+// r256's lookup record filled by a forceinline helper rebuilt 39: every instruction is retail's except the +0xd8 flags read,
+// which retail makes after the two cache tests; read there it gives 60 (551 B, 0x224d90 36). Allocator view of that form:
+// arg_0 124 (entry 20 at n10, head 38 at n19, draw block 90 at n15, flush 16, minus 40 over 13 unread blocks) under
+// local_11 148 (head 114 at n19 with three references, draw block 30, 4), so local_11 takes EBX and arg_0 goes to the
+// stack. Forms: the vertex-input pointer as a field of the record 60 (same code); the record filled in the body as the
+// matched 0x4b2d0 writes the same chain, late read 82 (551 B), early read 91 (first +0xec); the helper keeping the
+// one-use chain values (instance, entry, range, pass) as its own locals 161 (545 B); the flags read just after the vertex
+// search 78 (551 B, 0x224d90 36); the 0x1c620 arguments named 60 (same code). The ranking needs the head block's count at
+// 12 or fewer, or one more arg_0 reference in the head or the draw block.
+// M3 lane 2 r189 (fast screen with 0x2243c0, 0x224d90 and 0x173ba0, all MATCH; control 117; body unchanged). The reference
+// chain rebuilt 8 (first +0x9e): the pass definition in EDX for retail's EAX, the material tag in ECX for EDX, the material
+// definition in EDX for EDI and the zero's `xor` late, all scratch picks; a forced-ranking search over decision pairs (60
+// evaluated) has no form under 8. On the chain: only the pass element bound 152 (first +0x0); the tag-data accessor masking
+// through a word cast 163 (527 B); the two cache pointers zeroed in one chained assignment 10; the material tag through the
+// existing value accessor 8 (same code); the first cache zero ahead of the material lookup 23 (first +0x50).
+// M3 lane 13 r192 (fast screen with 0x2243c0, 0x224d90 and 0x173ba0, all MATCH unless given; control 117; body unchanged).
+// The reference chain rebuilt 8 (first +0x9e, the same eight lines). On it: the shader lookup through the tag-data accessor
+// 8, the material lookup through the tag-data and record-tag accessors 8, both 8 (same code each); the shader definition
+// bound to a `void const *const &` 36 (first +0x50); the material definition so bound 92 (552 B); both 86 (545 B, 0x224d90
+// 36); the material tag as a `long const &` to the record's field, used for the material lookup and the shader-cache call,
+// 111; the middle two cache zeros chained 10 (as r189's chained pair); the pass element as a plain byte pointer in place of
+// the bound temporary 121 (first +0x91). In the chain's listing the three differing loads are rotating scratch picks (the
+// pass definition takes the cursor's EDX, retail EAX; retail's material definition reuses the dying table register EDI).
+// Recovering the submitted stage/pass/both relative indices from the selected addresses scores
+// 171/199/241 at submission or 171/199/241 at selection. Subtracting the range starts from absolute indices
+// scores 153/170/200. Combining the stage address with the absolute pass scores 202. The model's render-tag field, the render
+// tag's shader-reference field or both score 117/117/117.
+// Stage/pass/both address recovery also moves the matched caller to 36/32/34. The fallback still extends DX into EAX.
+// Declared stream fields, the full model-to-stream path, its shader-reference fallback and
+// its typed callback context each give 117 (same instructions). The native value cache with
+// or without its update member also gives 117. The existing stream binder stays out of line,
+// alone or with the cache member 188 at 508 bytes. A full-handle fallback with the model
+// gives 152. Carry its stream and tag through the context 151. Read the mask after both
+// associations into a shared value, at the cache member call, or through the context there
+// 149 each (model in EBP, caller 0x224d90 36, also 36 with the carried stream and tag).
+// Selecting the shader reference or shader tag by the nullable provider scores 195 each.
+// With the inline group resolver those forms score 166 and 170. Rebasing the stage, pass or
+// both ranges after the provider call scores 195 each, also 195 with the model's declared
+// fallback reference. With the original group test the three range forms tie at 117 and
+// still extend DX into EAX. Retail masks the fallback in EDX and keeps the directory in EDI.
 // @retail 0x224db0
 void __stdcall function_224db0(s_interface_definition *arg_0, long arg_1, long arg_2,
 	long arg_3, long arg_4)

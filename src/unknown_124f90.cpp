@@ -6,6 +6,7 @@
 
 #include "unknown_11c920.h"
 #include "globals.h"
+#include "object_tag_definitions.h"
 #include "unknown_0259d0.h"
 #include "data_array.h"
 #include "unknown_218850.h"
@@ -2061,6 +2062,25 @@ long function_2197f0(real gain);
 // with the time sum in two statements, the ambience difference first, 144 (681 B). Diagnostic: the attack arm reading
 // the gain through a cast of its address 87 (same code: the stored release sum is still carried across the join in a
 // register, so a type-punned read does not stop the forwarding). Body unchanged.
+// M3 lane 5 r284 (fast screens with 0x1251e0, 0x221810 and 0x1295e0, all MATCH; control 87). The pragma pair that kept
+// the 0x221810 call out of line dropped, now that the callee sits in a file of its own that expands only inline-marked
+// functions: 87 (same code; kept). Reading (operand ranks): arm 1's final add sorts the interpolation (height 0x109)
+// above the gain's home (a leaf), exactly as in arm 2, so no plain spelling of that add gives retail's gain-first order
+// in arm 1 only. Forms: `elapsed` in two statements (`= ambience_fade; -= previous_ambience_fade`) 87 (same code); the
+// clamps of arm 2 and the attack arm passed straight to the interpolation as ternaries 95; the fade record through a
+// pointer for the gain and the flags 172 (682 B, +0x3); the return through a named `long` 87 (same code).
+// M3 lane 1 r204 (fast screen with 0x1251e0, 0x221810 and 0x1295e0, all MATCH; control 87). Reading of the join: ours
+// carries the release arm's sum across the join into the attack arm in XMM0 (one allocator value from the release
+// sum to the attack add, so the no-release path loads the gain and the release arm jumps past that load); retail adds
+// the gain from memory in the attack arm. A forced-ranking search over cut decisions finds no cut point, so the value
+// is made before allocation. Forms: the release arm as `gain +=` 87, the release and attack arms as `gain +=` 87, the
+// attack arm adding through `.value +=` 87, the release sum named before the store 87 (same code each); all five sums
+// as `+=` re-measured 100 (678 B: the hold arm's by-value copy goes, the join stays).
+// The release sum still survives into the new attack in XMM0. Resolving the previous,
+// active or both optional rows 170/181/176. Dispatching from the outgoing row 193,
+// or from its index 216. Applying a distinct release before the active phase 245.
+// Shared simple attack normalization 232, one incoming interpolation 268, one incoming
+// interpolation after a separate outgoing phase 340.
 // @retail 0x127010
 long function_127010(short class_index)
 {
@@ -2068,10 +2088,7 @@ long function_127010(short class_index)
 
 	if ((byte)~g_502118[class_index].flags & 1)
 	{
-/* retail calls the class lookup out of line here */
-#pragma inline_depth(0)
 		s_sound_promotion_view *sound_class = (s_sound_promotion_view *)function_221810(class_index);
-#pragma inline_depth(255)
 		s_sound_system_view *sound_system = SOUND_SYSTEM;
 
 		if (sound_system->previous_ambience_index != NONE && sound_system->ambience_index == sound_system->previous_ambience_index)
@@ -4751,6 +4768,47 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // blend factor passed to 0x11d950 as the field read instead of its one-use local 449 at 2314 B (frame slots repacked:
 // aligned 295, masked 102, so not a gain). A forced-ranking search over live-range cuts and priorities found nothing
 // below 472. Body unchanged.
+// M3 lane 8 r269 (H2M_FAST with 0x220790 and 0x125b40, MATCH each run; control 472, aligned rows 266, 132 with registers
+// masked). The recorded leads do not add up: the inactive listener first with `continue` 448 (2292 B, frame 0xe8, the
+// result still spilled with NONE in EBX; arms swapped); that with the rotate helper's quaternion locals declared w, j, k,
+// i 448 (same code); that with the blend factor passed as the field read 588 (2351 B); all three 575 (2340 B); the
+// declaration order and the field read without the `continue` 477 (2309 B). Body unchanged.
+// M3 lane 14 r195 (fast screens with 0x220790 and 0x125b40, MATCH each run; control 472, aligned rows 333, 188 with
+// registers masked). Forms: the rotate helper's dot terms written i, k, j 472 (same code: the sum is reordered by the
+// compiler); the left axis crossing the forward row just stored in the listener (`&local_23->forward`) 522 (2287 B);
+// LEAD: the velocity scaled in a named copy (`vector3f local_28 = local_10;`, the scale and the three rows on the copy)
+// 469 at 2335 B (aligned 211, masked 134): the NONE constant loses its register (its weighted cost drops to zero), so
+// the 0x155760 result takes EBX as in retail, the player arm compares with immediates and the scale test is kept, but
+// the copy is a 12-byte stack home (frame 0xf4) moved with integer loads and the loop head's `or esi, -1` is gone; a
+// 3-point gain, not kept. On that lead: the zone result stored straight 475; the copy made ahead of the transform
+// stores 475; the copy written as an if/else (scaled members or a plain copy) 536; member-wise braces 490; the scale
+// through the existing vector3f_scale 481. Body unchanged.
+// M3 lane 6 r286 (fast screens with 0x220790 and 0x125b40, MATCH each run; control 472, 333 rows unmatched when the
+// listings are aligned; body unchanged). Ledger (own words): the NONE constant is one candidate of priority 26 over the
+// whole player arm, and only four of its eight uses count: the 16-bit compare of the state global in each arm and the
+// two fallback stores (a register compare with NONE counts 0); the 0x155760 result totals -6. A forced-ranking
+// diagnostic that ranks the result above the constant gives 478 at retail's 2290 B and frame 0xe8: the result takes
+// EBX and the player arm compares with immediates, but the constant is then loaded in the fallback block alone
+// (`or eax, -1` ahead of the two stores) and the loop head compares with an immediate, where retail loads it into ESI
+// at the loop head for the head compare and the fallback stores only. So retail's constant spans the loop head and the
+// fallback block and nothing of the player arm; no form here gives that. Forms: the rotate helper's dot through the
+// existing dot3f on the quaternion's vector part, either argument order, 475 at 2300 B (aligned 414: the sum comes out
+// i, j, k; retail sums j, k, i and this body i, k, j); the dot spelled i, j, k or vector-first 472 (same code); the
+// vector's three components named in the helper, or the dot on the quaternion's fields with the locals kept elsewhere,
+// 1018 and 1014 (1757 and 1761 B: the helper is then called, not expanded). With the helper marked __forceinline (a
+// diagnostic only; alone it is the same code, 472): the named vector components 566 (2374 B), the dot on the
+// quaternion's fields in j, k, i order 491 (2323 B, aligned 303). The player index fetched ahead of the in-use test
+// 556 (2322 B); the unit and parent indices as unsigned long 472 (same code); the leaf and cluster through loop-top
+// NONE locals stored once after the branch, re-measured on the kept left-axis form, 539 (2321 B: two NONE registers,
+// the head compares with an immediate, the result still spilled). Diagnostic (reverted): the player arm's two 16-bit
+// NONE compares spelled as unsigned 0xffff compares 512 (2328 B): with those two counted uses gone the constant loses
+// its register at the loop head as well, the result is still spilled and EBX goes to the state address. Also seen:
+// retail's zone test keeps the masked zone index in EBX and copies it (`mov esi, ebx`) before scaling; this body
+// scales it in place.
+// The typed unit seat block scores 472. Selecting the parent by camera scores 521, the eligible seat 764,
+// the first camera decision as a Boolean 572, the parent by camera and seat 726. Both parent selections
+// recover the 0xe8 frame. A shared fallback selected by seat or parent scores 705 or 700 with a 0x124
+// frame. Carrying the admitted unit through the position and velocity queries scores 514.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {
@@ -4779,8 +4837,8 @@ void function_127400(bool arg_0)
 				if (local_14 != NONE && *(short *)(local_13 + 0x1fc) != NONE && local_4 != 0)
 				{
 					byte *local_16 = *(byte **)(g_4e0300->data + (local_14 & 0xffff) * 12 + 8);
-					byte *local_17 = g_4e3b44[*(long *)local_16 & 0xffff].bytes;
-					byte *local_18 = *(byte **)(local_17 + 0x1cc) + *(short *)(local_13 + 0x1fc) * 0xb0;
+					s_unit_definition const *local_17 = (s_unit_definition const *)g_4e3b44[*(long *)local_16 & 0xffff].bytes;
+					byte *local_18 = (byte *)local_17->unit.seats.address + *(short *)(local_13 + 0x1fc) * 0xb0;
 					point3f local_20;
 					function_caf60(local_3, &local_20);
 					real local_19 = *(real *)(local_18 + 0x40);
