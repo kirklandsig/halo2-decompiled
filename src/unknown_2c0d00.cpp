@@ -1348,6 +1348,20 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // requests together 925, filtering both cone families 939, three heading bands 797. First eligible
 // positive priority 936, disjoint range above both ceilings 988, exclusive range floor 941,
 // two disjoint blocking intervals 1000. The shared point offset for the raised position scored 718.
+// M3 lane GB r62 (22 fast trials with 0x2c0d00, 0x29a190, 0x29cbb0, 0x2c41b0, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060
+// and 0x25d810, all 7 matched peers MATCH and 0x29cbb0 378 / 0x2c41b0 675 unchanged; control 718 at 3731/3731 B, +0x4a,
+// al=165, mk=75; body unchanged): `bool straight = (previous_direction == NULL)` + `else straight = true` 936 (3752 B);
+// uninit `straight` + negated `if (!previous_direction)` + outer `else` 865 (3731 B); inline 1-arg/2-arg `tag_get_2c`
+// (all 4 or model+physics only) 716 (3731 B, al=163, mk=73: fixes sphere velocity dot operand sides, -2 under keep bar);
+// `tag_try_get_2c` returning NULL on NONE for model+physics 757 (3727 B, 921/921 insns, al=160: reproduces retail's
+// `mov eax, [eax+ecx+8]`, `mov edx, ecx; mov ebp, [eax+edx+8]`, `ba160` setup and sphere-loop entry registers, with two
+// extra NULL checks; nested `if` / ternary `physics_index` without NULL check 718/863, no `mov edx, ecx`); sphere `i,j,k`
+// 1-expr `squared` + `!(squared <= r*r)`, `||` height + `!(squared <= r*r)`, and `if/else if/else` height 718 each
+// (al=161, still reloads `position`); vehicle `vector3d_from_points3d` + `dot3f(&delta, direction)` + direct `+0x248`
+// 843 (3731 B, 921/921 insns, al=145: snaps actor EBX / object EDI and `+0x248` reads); 1-expr / 2-line x-z-y + direct
+// `+0x248` 856/857 (3713 B, al=142); `OBJECT_DATUM_GET` + `tag_get_2c` 864 (3713 B, al=151); + `tag_try_get_2c` + bundle
+// 843 (3726 B, al=127, mk=65); match-pursuit `else straight = true` + `OBJECT_DATUM_GET` + bundle (+ / - `tag_get_2c`)
+// 420 / 426 (al=136/138). Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,
