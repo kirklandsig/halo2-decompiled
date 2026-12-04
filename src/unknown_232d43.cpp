@@ -565,7 +565,12 @@ bool function_15dea0();
 bool function_15eaf0();
 void function_1990b0(long *devices, long *device_count, long *entry_count, long *entries);
 long game_results_get_game_type();
-void function_19eae0(long team, word *buffer);
+struct s_event_name_buffer
+{
+	word text[0x100];
+	void function_19ea60(long player_index);
+	void function_19eae0(long team);
+};
 void unicode_string_copy(word *destination, word const *source, long maximum_count);
 long game_results_get_team_score(long index);
 void function_159130(long value, word *text);
@@ -598,17 +603,18 @@ void function_232d77()
 		g_51ec08 = player_count;
 		g_51ec0c = team_count;
 		g_50224c = game_results_get_game_type();
-		word name[0x100], score[0x100], place[0x100];
+		s_event_name_buffer name;
+		word score[0x100], place[0x100];
 		if (teams)
 		{
 			for (long i = 0; i < team_count; i++)
 			{
 				long team = team_indices[i];
-				name[0] = 0;
+				name.text[0] = 0;
 				score[0] = 0;
 				place[0] = 0;
-				function_19eae0(team, name);
-				unicode_string_copy(g_55dc30[i].name, name, 0x20);
+				name.function_19eae0(team);
+				unicode_string_copy(g_55dc30[i].name, name.text, 0x20);
 				function_159130(game_results_get_team_score(team), score);
 				unicode_string_copy(g_55dc30[i].score, score, 0x10);
 				g_55dc30[i].unknown60 = (short)game_results_get_team_standing(team);

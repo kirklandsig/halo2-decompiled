@@ -2729,6 +2729,31 @@ static inline bool effect_location_in_zone_178c80(s_location const *location, po
 // passed as direct arguments 53 at 552 B, with 0x177040 71 and 0x174a30 105 (the colours are still read at the call).
 // Lead (match-only, one-use local): the direct form with the index named, which needs colour B ranked at 58 or above
 // (a third counted reference) or the system's colour-call use outside its entry piece.
+// M3 lane 12 r228 (reduced-image screens with 0x178eb0, 0x179020 and 0x177040, MATCH each run; control 128 at 556 B;
+// body unchanged). Direct family (no location local, the inline walk step, the owning definition named, both queries
+// as the colour call's arguments): colours named after set_location 187; with the index named 181; that with main's
+// direct walker call 181; index named and the colours read after the three spawn stores 176 (frame 0x44, colour A in
+// retail's cell, colour B in the `unknown` parameter's home, the system still EDI); that with colour B declared first
+// 176; with the location index store first 175; a block boundary ahead of the type lookup (diagnostic) 190, same
+// allocation. Lane 3 r345's leads rebuilt: 130 / 59 / 47 / 42 / 41 as recorded. On the 41 and 47 forms, index named,
+// colour A given a memory home ten ways: a one-member record filled from an inline accessor's return, tint named or
+// queries as arguments, 44 / 44; that record assigned whole through a cast 42; a one-element array 40 / 42; the value
+// written through an inline helper's `dword *` out parameter 41 / 41 / 40 (cluster test through the effect), through a
+// `dword &` out parameter 41; a one-member wrapper with a constructor 43; on the 59 form a two-view 4-byte record 47.
+// In every one the value is promoted to EBX like a plain local, so none gives retail's stored and reloaded cell.
+// Ranking reads (three ledgers here, one of the matched 0x177040). Direct form, index named: the type object 100 takes
+// ESI, the location 78 EBX, the effect 66 EBP; the system's entry piece (58: one use in the set_location block, three
+// in the join block through the colour call) then takes EDI, the only register free over that stretch, ahead of the
+// colours (40 each), and both colours go to the frame. 130 form (colour B declared first): colour B (tie 55) takes
+// EDI, colour A (tie 54) finds only EBP free and takes it, the effect is cut (entry piece 49, ESI) and the system's
+// piece (48) holds EBX up to the 0x1751d0 call; the tint gets BL. 47 form (colour A first): colour A finds EBX and EBP
+// free and takes EBX, colour B EDI, the effect whole (-3) takes EBP late, the system's piece (44, three references,
+// ending at the 0x1751d0 call) takes ESI as in retail, and the tint is left a stack byte. In 0x177040 the type object
+// takes EBX, the system's piece (84) ESI, the effect (117) EBP and colour B (44) the last free EDI; colour A is reached
+// with nothing free. Reading: retail needs colour B coloured before the system's entry piece exists (the piece is then
+// cut at the type object's ESI) and colour A reached once EBP is held; two colours of equal rank and adjacent tie
+// stamps give that in neither order, so colour B needs one more counted reference than colour A (60 against the
+// piece's 58 on the direct form), which no statement tried here supplies without emitting code. Nothing kept.
 // @retail 0x178c80
 void function_178c80(real scale, s_effect_datum *effect, s_particle_system_datum *particle_system, s_effect_particle_system_definition *definition, real unknown, bool field_b4)
 {

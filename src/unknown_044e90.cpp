@@ -778,6 +778,23 @@ struct s_visibility_bound_record
 // three reals scaled in place 429 at retail's 1742 B (first +0x12); its frame cells are then retail's but for two: the
 // entry's spill (3 references) sorts above the plane copy where retail keeps it below, and the view/tag and index/visible
 // cells (equal density) come out in the other order; the three reals alone 432 (1744 B). Body unchanged.
+// M3 lane 16 r233 (fast screen with 0x458d0, 0x45a80, 0x44720 and 0x45560, all MATCH each run; control 430 at 1751 B;
+// body unchanged). Reading of the lookup (own words): retail reads the entry's tag twice, at the head and again in the
+// bottom arm, but loads the tag table once (ESI, from the head). With a lookup taking the entry pointer (a file-local
+// copy, diagnostic, removed) both tag reads are one expression, so this build keeps the tag value from the head and
+// loads the table again in the bottom arm; with the header's lookup by index the two reads stay apart and only the
+// table load is shared, as retail. So retail's lookup takes the index, as main's does, and what is left at the head is
+// the choice of registers alone (entry EBX, table ESI, geometry EDI, the view state and views in scratch registers).
+// Forms with the pointer lookup (P), the query data read in each arm with the plain arm first (Q) or the parts arm
+// first (Q'), the visible-mask pointer read beside the tag (V) and the part centre as three reals scaled in place (S):
+// P 449 (1760 B); P+Q 481 (1777 B); P+Q' 441 (1760 B); P+V 414 (1776 B); P+V+S 444 at retail's 1742 B; P+Q+V 482;
+// P+Q+V+S 458 (1755 B); P+Q'+V+S 444 at 1742 B (the entry is then EBX from the first instruction and spilled to retail's
+// cell, the geometry EDI, and the node loop is retail's instruction for instruction with its counter in memory; the
+// table is loaded in the tag arm and again in the bottom arm, the view state takes ESI and the part counter EBX);
+// P+Q+S 464; Q+V+S 432 at 1742 B; V+S re-measured 429. The pointer lookup handed `&g_4ba138[entry_index]` in place of
+// the entry local: 430, with V+S 429, with Q+V+S 432 (the same code as without it: the two addresses are then two
+// expressions again). The bottom arm's tag read through `g_4ba138[entry_index]` 487 (1796 B), with P 487, with P+V
+// 522, with P+V+S 479, with P+Q+V+S 482. A forced decision search (16 single decisions) found nothing under 419.
 // @retail 0x44e90
 void __stdcall function_44e90(short entry_index, short section_index)
 {

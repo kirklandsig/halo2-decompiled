@@ -1759,6 +1759,38 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // +24), so scan 1's bound takes EDI, scan 2's index takes EDI afterwards, the scan-1 index lives in its frame cell
 // (homes +0x10/+0x14 exchanged) and the zero for `nearest = 0` is shared from the function's top; more than one ranking
 // has to move. The 402 form rests on two one-caller helpers and is held as a patch. Body unchanged.
+// M3 lane 12 r228 (reduced-image screens with 0x22750, 0x22c30 and 0x24550, all MATCH; control 418 at 2094 B; body
+// unchanged). Lane GA r13's add-scaled lead rebuilt: 401 with distance_sq3f, 402 with a second difference vector
+// (2124 B, frame 0x2c, 91 aligned rows of 580 against the control's 273). Allocator reading on the 402 form against
+// main: on main the nearest index is one range over both scans ranked +24 and takes EDI last, after which the opposite
+// index's outside-the-loop piece (46) takes ESI as in retail; on the 402 form the nearest index's whole range ranks
+// -23 (references +82: the zero start 12, the block between the scans 22, the five skip tests 8 to 12 each, the
+// unrolled assignments 0; live but unreferenced -105 over 22 blocks, each scan-2 block one candidate heavier for the
+// second walker), so it is skipped, the opposite index's piece (37: the block between the scans 22, the selection 32)
+// takes EDI, and the nearest index is cut to the unrolled skip tests (18) in EBX with scan 1 on its frame cell; the
+// zero for that cell's start is then shared from the function's top (`xor eax, eax; cmp ebx, eax`, `push eax` in the
+// fallback). Retail keeps the nearest index in EDI in both scans with a frame copy written after each scan-1 loop and
+// read back at the scan-2 latch, where EDI is lent to the pass counter. Forms on the 402 lead: the second sample
+// cleared and then set under the opposite test 402 (same code); the closest distance declared ahead of the nearest
+// index 403; the opposite index and its distance declared ahead of the first-sample pointer and the delta 402; the
+// delta formed from the indexed sample with the first-sample pointer named after it 549 (2112 B, the vector homes go);
+// the opposite index declared with the nearest index ahead of scan 1 491 (2122 B, retail's length: the opposite index
+// then starts in a frame cell and the nearest index still has no register in scan 1). None moves the nearest index's
+// whole range above zero; it needs about +24, one more counted reference in the block between the scans.
+// M3 lane GC r1 (24 fast trials across 2 batches with 0x22750, 0x22c30, 0x24550 and 0x146020 MATCH; control 418 at
+// 2094/2122 B, fr=0x1c, al=205, mk=142; body unchanged). Clean `source->entries` + `first` ahead with `delta` also
+// indexing `source->entries[nearest]` (via `vector3d_from_points3d`, member writes, or `vector3f_add_scaled(-1.0f)` on
+// offset) 618 each (2180 B, fr=0x18; with inline second `vector3f diff` 676 at 2208 B, fr=0x1c; with `0x22c30`'s
+// `vector3f *delta_ref = &delta;` 678 at fr=0x18 / 739 with inline `diff`); `delta_ref` on `samples` grows the frame to
+// 0x28 with `nearest` in EDI (434, 2128 B) and on `entries` + distance helper reaches fr=0x2c (584, 2140 B). On the
+// `401`/`402` (`fr=0x2c`, 580/580 insns, 2124 B) lead (re-measured 401 al=99/mk=44, 402 al=69/mk=34): existing
+// `point_offset_along_vector` with `-1.0f` reproduces the exact 401 code; passing `&source->entries[nearest].position`
+// to `function_022c30` reaches 402 (`al=65`, `mk=33`, `nearest` still off EDI because CSE merges it with `first`);
+// indexing `source->entries[nearest]` in `copy_light_sample` (or both) 617 (fr=0x30); `samples` declared after scan 2
+// 402 (same code); `i < nearest || i > nearest` 574 (fr=0x2c, still off EDI); `(i - nearest) != 0` lifts `nearest`
+// into EDI alongside dual scan-2 walkers (497 at 2138 B, fr=0x28, 5 extra subs); inline `diff` on the 402 lead 801
+// (fr=0x30), `delta` before `first` 776, `samples` after `delta` 773, `&source->entries[nearest]` inside `delta` 676
+// (drops fr=0x2c to 0x1c). Body unchanged.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

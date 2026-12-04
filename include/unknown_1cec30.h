@@ -381,6 +381,13 @@ struct s_havok_array08
 	{
 		g_480118->allocate((long)block, sizeof(s_havok_array08), 0x12);
 	}
+
+	/* the last element takes the removed one's place */
+	void remove_at(long index)
+	{
+		size--;
+		data[index] = data[size];
+	}
 };
 
 struct rigid_transform_scaled;
