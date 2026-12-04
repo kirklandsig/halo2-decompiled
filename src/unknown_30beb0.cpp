@@ -4,6 +4,8 @@
 // it is told, it lets go of the object it holds at 0x54, and its arrays are
 // freed.
 #include "reference_holder_30b3a0.h"
+#include "entity_registry_30beb0.h"
+#include "unknown_1efac0.h"
 #include "entity_listeners_315c00.h"
 
 bool __cdecl function_279740(long value);
@@ -80,6 +82,7 @@ public:
 	// built from a body's description (0x30beb0)
 	class_30bf50(s_311340 const *description);
 	virtual ~class_30bf50();
+	ENTITY_REGISTRY_30BEB0
 
 	long field_3c;
 	unsigned char field_40;
@@ -130,4 +133,16 @@ class_30bf50::~class_30bf50()
 			}
 		}
 	}
+}
+
+// The shape-owner prefix uses the same size and reference words as the
+// registry object. Both operations use that existing implementation.
+unsigned int class_30bf50::v1(char *buffer, unsigned int size)
+{
+	return ((c_a *)this)->c_a::v1(buffer, size);
+}
+
+void class_30bf50::v2(char const *name)
+{
+	((c_a *)this)->c_a::v2(name);
 }

@@ -1329,6 +1329,12 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // fresh ptrs in tail cross 443/442; `vector3f_add` of `vector3f_scale` (with/without `ak`, or `__forceinline` scale)
 // 96/99; clean tail on the lead 76 (match-only `local_6` move and `local_17/18` swap); clean `OBJECT_DATUM_GET` +
 // `k_real_max` + two returns + function-scope `local_13` without moved `local_6` 627.
+// M3 lane 6 r288 (h2m fast with 0x1e5450/0x30bf0/0x1697c0/0x1ecf50 MATCH and 0x1eb8a0 listed; control 265 at 2889 B,
+// aligned 204). The success flag typed long, returned as `!= 0`, 637 (2886 B); the clamp arm clearing the flag ahead
+// of the clamped distance 267; the clamped distance as `0.1f * local_6` 265 (same code); the hit flag stored ahead of
+// the distance 280 (re-measured on this body); the minimum as a ternary 265 (same code). The success flag cannot be
+// read only by an early `return false` after the ray loop: the tail's output transform runs on both paths. Body
+// unchanged.
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)
