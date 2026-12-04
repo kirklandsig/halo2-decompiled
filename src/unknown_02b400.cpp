@@ -1207,6 +1207,12 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // combined * combined` 878 (aligned 676), that with the jitter draws 899 (3523 B, aligned 623) or with the admission
 // order 851 (3490 B, aligned 687). The 0x38390 call expands in every form and the state stays on the stack. Body
 // unchanged.
+// Inactive-first or continuing after optional spawn scored 837, live-first continuation 832, early quota
+// rejection 837. Remaining quota scored 838, or 848 with either inactive-first form. Dispatching a cached
+// live or spawn decision scored 843/846, immediate live rejection 832. Scanning nearby volumes by pointer,
+// stopping at the first hit, or publishing the end before the particle loop scored 868/873/874. Appending by
+// end pointer scored 853 with a break, 848 with a first-hit search, and 864 with a derived count at 3483
+// bytes. All forms still inline the volume test, zero XMM3 and return with ret 8.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

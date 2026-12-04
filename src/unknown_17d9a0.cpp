@@ -516,6 +516,12 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // with the 0x17d900 call first 390; the face as `short` 434 (1836 B), with the call first 428; the output loop's
 // offsets through the existing vector2d_from_points2d 387 (same code); the normal offset written through the
 // vertex at each store 425; both 526; the texture stores through a point pointer 398. Body unchanged.
+// Reporting an adjacent write, an optional face, or a face from one exit scored 387 each. Returning an
+// addition count scored 435. Counting additions after the input prefix scored 438/464/504 for a write,
+// face or count result. Early duplicate exits scored 351 for both face and write results at 1789 bytes.
+// NOT kept: the walk scanned boundary edges and shortened the body. Rejecting the boundary before the scan,
+// enclosing the scan in its guard, or retaining the boundary in the loop test scored 385/385/385 for either
+// result (1800/1800/1779 bytes). The secondary count still takes ESP+0x18.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,
