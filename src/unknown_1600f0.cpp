@@ -2009,6 +2009,16 @@ PRIVATE inline long score_string_list_1608e0()
 // absolute ordinal 719. Section-relative row positions gave 697 (0x79c frame, viewer still in EDI).
 // Placement from the running fade ordinal scored 715, or 684 with fade and placement indexed by section.
 // Opacity in row units or relative to each section's starting alpha scored 738/712 and changed rounding.
+// AO r10 (fast with the file's 23 other markers, all MATCH each run; control 679). Readings: retail evaluates the
+// score-columns test twice (once inside the name width, once for the stored score width; the branchless time test is
+// shared), and retail divides each loop row's ordinal by the row total (`divss [fade count]`) where this build multiplies
+// by the reciprocal it formed for the second header fade. Forms: the row builders' position parameter non-const 679;
+// the header's place bounds' far edges from the row position 679; the four header columns read through a position
+// pointer 681 (still forwarded from registers); the name width written with both column tests and the score and time
+// widths named after it 692 (2879 B: the double test as retail); the loops' fades over `(real)total_rows` 679 (they
+// divide as retail); the last two together 636 (2879 B); with a row counter from 0 for the header fades 692; the double
+// test with all four fades over `(real)total_rows` and no fade-count local 636 (2879 B). NOT kept (held as a patch): the
+// 636 forms write a named value out at each use (the widths, the fade count) and gain only together.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {
