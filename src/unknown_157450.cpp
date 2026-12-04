@@ -1298,6 +1298,16 @@ static inline void input_counter_set_inlined(long c, long a, long b, long value)
 // with the copied dword local 35. The two fields as 16-bit bitfields of one dword with dword locals 116 (381 B: the
 // mask is the OR's destination, but the loads become a dword load and an `and`, and matched 0x162060 changes), as
 // word bitfields 140 (368 B). Body unchanged.
+// M3 lane 5 r289 (fast screen with 0xb58c0/0x196780, both MATCH each run; control 23). Reading of retail's rows: the
+// saved mask is written to its slot as a word and read back once as a dword ahead of the first jne, present is
+// read from memory un-narrowed (`mov esi, [esp+0x10]`, `or ecx, [esp+0x10]`), so the forms pair the two-width mask
+// (a dword local, the word written through `*(word *)&old_team_mask` at entry, the compare on `(word)old_team_mask`,
+// the store `(word)(old_team_mask | present_teams)`) with declaration orders that could make the mask the OR's
+// destination. With a plain present: both accumulators declared ahead of the globals pointer 59 (384 B); present
+// alone declared first 59; both first with a named team bit for the present update 59; both first with the OR in
+// place on the mask 59; both first with the mask declared last 59 (the five the same code: present takes EBP for the
+// whole body, the globals pointer is read again after the loop, the mask's word and dword reads stay two loads). On
+// the volatile present with the named team bit 91 (393 B). Body unchanged.
 // @retail 0x158140
 void function_158140(void)
 {
