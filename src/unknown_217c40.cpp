@@ -456,6 +456,16 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // load); the products as `raw / larger * step` with the larger of the two absolutes named 20 (2012 B: the compiler
 // forms the same reciprocal itself, still loading 1.0f ahead of the step, and the first stick's registers move);
 // as `raw * step / larger` 20. The two entry loads stay reversed in every one. Body unchanged.
+// M3 lane 2 r192 (fast screen with 0x12b450/0x12b690, both MATCH each run; control 25, the at-each-use body re-measured
+// 2: only the two entry loads). The input-state pick through the existing gamepad-state getter 0x1249a0 with `inline`
+// on that getter's definition (its file is built /Ob1, so without the keyword the call stays: 578 at 1980 B) 25, on
+// the at-each-use body 2 (each the same code as the hand-written pick; 0x1249a0, 0x1e83c0 and 0x1907d6 MATCH): a
+// match-only change to the getter, not kept. Diagnostics on the at-each-use body (reverted), looking for a value
+// numbered ahead of 1.0f and removed before allocation that would hand the scale's register copy a lower number: a
+// second pointer to the output block built from the same expression and used for one store 3 (the block's `add`
+// becomes a `lea`), a second pointer to the preferences used for one test 29, one or both of the boolean stores
+// through a file-local inline taking the field's address 2, a second pointer to the input state for one trigger read
+// 2 (the last three the same code). The entry pair does not move in any of them. Body unchanged.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {

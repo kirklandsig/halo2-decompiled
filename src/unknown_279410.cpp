@@ -196,6 +196,17 @@ static __forceinline void havok_vector_distance3(hkVector4 const &a, hkVector4 c
 // packed subtraction scored 204, or 224 with the point-difference helper. A scalar self-dot before the SSE root
 // scored 170. Publishing the low lane directly gave 200. Scalar roots of the three-lane sum and the self-dot
 // scored 235/229, and the motion vector's XYZ length scored 193. Those four forms drop the property-value store.
+// M3 lane GC r2 (29 fast trials across 4 batches with 0x1cfd10, 0x2792c0, 0x2daae0, 0x277ec0 and 0x182b90 all MATCH;
+// control 149 at 600/600 B, +0x28; L9 rebuilt at 9, 600/600 B, 191/191 insns, al 0, mk 0): on L9, separating the 0x2002
+// target via 4B non-POD copy-ctor/dtor/plain-inline/scoped-union return, 2-word/4-byte/union/bitfield/memcpy out-ptr or
+// by-value return, or forward-declared LTCG-inlined helper (defined below function_279410) all drop the dead 0x2002 stores
+// (188 at 575 B, al 7, mk 6, recovering exact retail [esp+0x14]/[esp+0x18]/[esp+0x1c] homes; forward-declared pair
+// helpers stay out of line 264 at 515-520 B); even with `(long *)&absolute_speed`, separating `_mm_store_ss` into a
+// value-returning `length3` local drops the 0x2002 stores (188 at 575 B), proving MSVC keeps the dead 0x2002 stores only
+// when the same 4B slot stays address-taken by `_mm_store_ss`. Also on L9: `pair_out`, `compute_contact_speed` helper,
+// and `real s = speed` copy tie 9 (al 0, mk 0); no-`goto` 2-call/3-call `result = true; return result` tails 84/112/81
+// (630-638 B, no tail-merge); two-`goto` `record:` 74 (602 B); `biped_projected_impact` helper 49 (610 B); early-return
+// `kind == 7` / relative-return speed helpers 107 (612 B) / 109 (591 B, fr 0x14). Body unchanged.
 // @retail 0x279410
 bool __cdecl function_279410(s_component_contact_pair const *pair, hkEntity *moving,
     hkEntity *opposing, real limit, real reduction, real approach)
