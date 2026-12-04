@@ -1523,7 +1523,7 @@ bool function_2469b0(s_shapes const *shapes, point3f const *start,
 
 real *function_120790(real *out, real const *plane, real const *point, short axis, byte side);
 
-// score 551 (was 551): frame 0xb964, plane.j cursor, ESI query zero and initial sum homes agree (551 since 580 before m3 lane 8 r184).
+// score 518 (was 551): 2880 B against 2882 (aligned 552 vs 567, frame 0xb954 vs 0xb964); existing shared helpers replace hand-written bodies (plane_distance_to_point, point_offset_along_vector, vector3d_from_points3d, normalize_inline, distance3d, inline radius * radius and 0.0f - radius). Earlier 551 (was 580): frame 0xb964, plane.j cursor, ESI query zero and initial sum homes agreed; count/clearance homes, zero-based edge loop, normal arm layout, and average divisions still differ.
 // The projected and first point now have retail's stack homes.
 // MiniMax C (11-19): no new form, no lower score (551): the two surface sums grouped with their counts and radii, in
 // either order, give 551 (2877 B) on the reduced image; the count and clearance homes and the radius square after the
@@ -2523,6 +2523,27 @@ real *function_120790(real *out, real const *plane, real const *point, short axi
 // second `remaining` counter with the vertex index stepped beside it 586 (2892 B, aligned 565: the second counter
 // takes a frame home and the index still is not retail's zero-based EAX with the cursor spilled at +0x98). Nothing
 // lower, nothing kept.
+// M3 lane GD r2 (40 fast trials + 1 full check with 0x120790, 0x2469b0, 0x3ea30, 0x24590, 0x1689b0, 0x1696d0,
+// 0x1697c0, all MATCH; control 551 at 2877/2882 B, fr=0xb964, al=567, mk=313). KEPT 551 -> 518 (-33 fast and full
+// plain check; 2880/2882 B, fr=0xb954, al=552, mk=348; 0 lost against HEAD, gains 0x24cf66): replacing hand-written
+// bodies with existing shared helpers only -- plane_distance_to_point, point_offset_along_vector on both projected
+// and candidate, vector3d_from_points3d on relative/edge/difference/direction, normalize_inline, distance3d(&positive,
+// &middle), and inline radius * radius and 0.0f - radius (no moved decls, no arm swaps, no new helpers). Other clean
+// helper variants: point_offset_along_vector alone on main 597 (fr=0xb964); helper set with half+length_sq3f 580 (with
+// main candidate 525, with distance3d + main candidate 528, with main sequential distance + distance3d 519, with i+k+j
+// half root 583, with basis_dot_xzy on perpendicular and along_vec 589, with vector3f_add on ray misses 613, + sum
+// adds 627). Match-pursuit leads on lane GB r54's all-27-homes-exact structural base (not kept, match-only moves/arm
+// swap): replacing perpendicular dot with existing basis_dot_xzy(&perpendicular, &relative) and along with
+// vector3d_from_points3d(&first, &candidate, &along_vec) + basis_dot_xzy(&along_vec, &edge) fixes BOTH lane 13 r193's
+// cross-block operand order (all 6 multiplies of edge x relative match retail: edge.j, .k > relative.* > edge.i) AND
+// the negative ray order (opp * direction.i, direction.j * opp, direction.k * opp) AND edge length_sq3f ((j+i)+k),
+// matching 299 of the last 304 instructions byte for byte (leaving only 1 normalize_inline mul and 4 average-division
+// muls in the second half): with vector3f_add_scaled projected 572 (exact 2882 B, fr=0xb964, al=203, esi at plane.k);
+// with written projected (no offset local) 562 (2879 B, fr=0xb964, esi at plane.j, al=156, mk=67; point-first 562);
+// with sequential distance 561 (2875 B, fr=0xb964, al=152; with point_offset_along_vector candidate 561, dot3f along
+// 561, vector3f_scale avg 563, distance3d 562, dot3f distance 560, 2-step distance 562, edge-first 558, written along
+// i+j+k 559 at mk=57, written along i+k+j + offset projected 596 at mk=58, written candidate 590 at fr=0xb950, dot3f
+// perpendicular 622 at fr=0xb968); with offset local on written projected 643-654 (fr=0xb968).
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)
@@ -2541,18 +2562,12 @@ bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 		real edge_radius = radius;
 		real face_radius = radius;
 		function_16a440(flags, point, radius, 0.0f, 0.0f, ignore_object, ignore_parent, (s_shapes *)&shapes);
-		real radius_squared = radius * radius;
 		for (long index = 0; index < shapes.counts[2]; ++index)
 		{
 			s_prism *prism = &shapes.prisms[index];
-			real distance = point->x * prism->plane.i;
-			distance += point->y * prism->plane.j;
-			distance += prism->plane.k * point->z;
-			distance -= prism->plane.d;
+			real distance = plane_distance_to_point(&prism->plane, point);
 			point3f projected;
-			projected.x = (0.0f - distance) * prism->plane.i + point->x;
-			projected.y = prism->plane.j * (0.0f - distance) + point->y;
-			projected.z = (0.0f - distance) * prism->plane.k + point->z;
+			point_offset_along_vector(point, &prism->plane.n, 0.0f - distance, &projected);
 			nearest_squared_local = 3.4028234663852886e+38f;
 			bool inside = true;
 			long count = prism->point_count > 8 ? 8 : prism->point_count;
@@ -2564,13 +2579,9 @@ bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 				function_120790(first.n, prism->plane.n.n, (real const *)&prism->points[next_vertex - 1], prism->axis, prism->side);
 				function_120790(second.n, prism->plane.n.n, (real const *)&prism->points[next_vertex % prism->point_count], prism->axis, prism->side);
 				vector3f relative;
-				relative.i = projected.x - first.x;
-				relative.j = projected.y - first.y;
-				relative.k = projected.z - first.z;
+				vector3d_from_points3d(&first, &projected, &relative);
 				vector3f edge;
-				edge.i = second.x - first.x;
-				edge.j = second.y - first.y;
-				edge.k = second.z - first.z;
+				vector3d_from_points3d(&first, &second, &edge);
 				vector3f side;
 				cross3f(&edge, &relative, &side);
 				if (dot3f(&prism->plane.n, &side) < 0.0f)
@@ -2583,9 +2594,7 @@ bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 					cross3f(&edge, &prism->plane.n, &perpendicular);
 					real amount = 0.0f - dot3f(&perpendicular, &relative);
 					point3f candidate;
-					candidate.x = perpendicular.i * amount + projected.x;
-					candidate.y = perpendicular.j * amount + projected.y;
-					candidate.z = perpendicular.k * amount + projected.z;
+					point_offset_along_vector(&projected, &perpendicular, amount, &candidate);
 					real along = (candidate.x - first.x) * edge.i +
 						(candidate.z - first.z) * edge.k + (candidate.y - first.y) * edge.j;
 					point3f clamped;
@@ -2596,9 +2605,7 @@ bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 					else
 						clamped = candidate;
 					vector3f difference;
-					difference.i = clamped.x - projected.x;
-					difference.j = clamped.y - projected.y;
-					difference.k = clamped.z - projected.z;
+					vector3d_from_points3d(&projected, &clamped, &difference);
 					real separation = length_sq3f(&difference);
 					if (nearest_squared_local > separation)
 					{
@@ -2612,7 +2619,7 @@ bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 				closest = projected;
 			else
 				separation = nearest_squared_local;
-			if (radius_squared > separation)
+			if (radius * radius > separation)
 			{
 				vector3f direction;
 				point3f positive;
@@ -2622,17 +2629,9 @@ bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 				bool use_normal = true;
 				if (!(fabs(distance) < 0.01f && inside))
 				{
-					direction.i = closest.x - point->x;
-					direction.j = closest.y - point->y;
-					direction.k = closest.z - point->z;
-					real magnitude = (real)sqrt(length_sq3f(&direction));
-					if (!(fabs(magnitude) < 0.0001f))
-					{
-						real inverse = 1.0f / magnitude;
-						vector3f_scale(&direction, inverse, &direction);
-						if (magnitude > 0.01f)
-							use_normal = false;
-					}
+					vector3d_from_points3d(point, &closest, &direction);
+					if (normalize_inline(&direction) > 0.01f)
+						use_normal = false;
 				}
 				if (!use_normal)
 				{
@@ -2646,8 +2645,7 @@ bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 						positive.y = point->y + ray.j;
 						positive.z = ray.k + point->z;
 					}
-					real opposite = 0.0f - radius;
-					vector3f_scale(&direction, opposite, &ray);
+					vector3f_scale(&direction, 0.0f - radius, &ray);
 					if (function_2469b0((s_shapes *)&shapes, point, &ray, &hit))
 						negative = hit.position;
 					else
@@ -2675,11 +2673,7 @@ bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 				middle.x = (negative.x + positive.x) * 0.5f;
 				middle.y = (negative.y + positive.y) * 0.5f;
 				middle.z = (negative.z + positive.z) * 0.5f;
-				vector3f half;
-				half.i = middle.x - positive.x;
-				half.j = middle.y - positive.y;
-				half.k = middle.z - positive.z;
-				real available = (real)sqrt(length_sq3f(&half));
+				real available = distance3d(&positive, &middle);
 				if (use_normal)
 				{
 					face_sum.x += middle.x;
