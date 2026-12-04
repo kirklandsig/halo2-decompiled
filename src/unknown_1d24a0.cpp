@@ -934,6 +934,19 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // arg_2->i`) 705 and the projection dot's operands swapped 705 (same code each); the residual through the scale helper and
 // vector3d_from_points3d 711 (4236 B); the second limit test spelled `rate * field_28` 705 (same code), with the type
 // local 700. Body unchanged.
+// M3 lane 6 r286 (h2m fast with 0xbadc0, 0x1d2280, 0x1d2070, 0x1cf9f0, 0x1d1260 and 0x142eb0, MATCH each run; control
+// 705 at 4233 B, aligned 228; body unchanged). The tick rate read through a file-local inline accessor (`PRIVATE inline
+// real` returning the rate, as three other files have): at every read 707 at 4243 B (aligned 213); at the second limit
+// block's two reads only (the `field_28 * rate` test and the |field_28| product) 708 at 4241 B (aligned 207: the test
+// then loads the field and multiplies by the rate in memory as retail, `movss xmm2, [ebp + 0x28]; mulss xmm2, [eax +
+// 4]`, and 8 of the 26 missing bytes come back; the positional count rises, so not kept: lead); at that test alone 705
+// (same code as the control); at the first block's `rate * field_20` alone 712 (aligned 234); at the gravity step
+// alone 705 (aligned 230: retail has the gravity factor first there, as the plain spelling gives); at the angular rate
+// product alone 705 (same code). On the every-read form: the second block's absolute value written inside the product
+// (no local) 715 (aligned 213), the product written rate-first 707 (same code). Diagnostic, reverted at once: the
+// float-consistency optimize pragma around the function 805 at 4278 B (aligned 476, first difference +0x9), so retail
+// is not built that way. Left in the second block on the lead: retail keeps zero in XMM0 and the magnitude in XMM1
+// (this build the reverse) and multiplies |field_28| by the rate in place.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {
