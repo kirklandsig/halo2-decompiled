@@ -5047,6 +5047,12 @@ static void clamp_cached_input(s_cached_input_entry *entry)
 // repeated-test base: the two reloads after pass 4's swap, two decay copies that load `initial` into a second register
 // ahead of the elapsed store (which copies changes with the growth form), the growth step's operand order, and the
 // pads that follow the lengths. Nothing lowers this body (364-383 against 317), so nothing is kept.
+// Remembering the first singly flagged entry by ordinal or address scored 397/428. Handling the
+// trailing fallback separately scored 400, finding the first flagged entry before the pairs 360,
+// and locating the first pair before promoting the rest 521. Counting pairs before swapping scored
+// 345. Bounding promotions by a backward search scored 478, classifying both selections backward
+// 357, and handling the qualifying front record separately 396. The prefix and list still trade
+// EDX and EBP in the opening body.
 // @retail 0x4ac30
 long __stdcall function_4ac30(s_cached_input_list *state, s_cached_input *output, long limit, real step)
 {
@@ -6377,6 +6383,10 @@ bool function_1321f0(long index, s_1321f0 const *data);
 // as NONE; each of the seven guards as a nested positive test in place of its `continue`, and all seven nested.
 // Diagnostics on 0x2bcd0 (compiled just before this function in the full image): a call dropped, doubled or a test
 // cut there, four ways, 4 each, so that body's small changes do not move the order either.
+// Carrying the palette block or the three placement block headers scored 196/42. Reading the
+// definitions per view or at both lookups scored 210/212, the table per view 83, and the
+// resolved tag handle 151. Acquiring the table after the enable test scored 20, refreshing
+// the view bound 210. Typed palette fields off the original root scored 4 with the same spills.
 // @retail 0x41640
 void function_41640(void)
 {
