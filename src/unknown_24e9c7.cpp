@@ -951,6 +951,24 @@ struct s_24e9c7_points
 // the bounds and dimension chain waits behind the across products and the size load comes first; that needs the j
 // member of the side pair without a register for both of its definitions (its home is [ebp-8]) while the i member
 // keeps registers. In every form here both members get registers.
+// M3 lane GD r2 (26 fast trials with 0x24e59f and 0x22a664 MATCH; control 125 at 743/743 B, +0x17; body unchanged).
+// New frame-packer finding: an 8-byte struct (`across` initialized to perpendicular before `size` and scaled by `size`)
+// paired with 4-byte scalar `side_x`/`side_y` lets scalar `side_y` found `[ebp-8]` above `result` and lets `across`
+// expand `[ebp-8]` in place to `[ebp-0xc..-8]` (`-0xc` untouched, `result=-0x10`, `kind=-0x14`, `bitmap=-0x18`, exact
+// `fr=0x48`). Forms: `side` struct initialized to perpendicular before `size` with `points[0..1] += up` ahead of
+// `half_width` scaling and vector-first sums: scalar `back` 148 (`758 B`, `fr=0x4c`, exact `1.0f` in `xmm5` and early
+// `side.y` spill), struct `back` 148 (`758 B`, `fr=0x50`), + `forward_i` local 143 (`751 B`), via existing `planar_scale`
+// 155 (`762 B`), via full 2D pointer helpers 187 (`778 B`); only `points[0] += up` early (struct/scalar `side`/`back`,
+// late `half_width`, `width` then `width/2`) 147-188 (`T10` hits `fr=0x48`, `result=-0x10` at 159, `765 B`); struct
+// `across` (perpendicular before `size`) + scalar `side_x`/`side_y`: plain corners 134 (`745 B`, `fr=0x44`, exact
+// 10-insn block `0x24ead9..0x24eafd` with `1.0f` in `xmm5` and `scale` in `xmm7`), scalar `back` 134, `points[0..1]` early
+// 165 (`fr=0x4c`), `points[0]` early + scalar `back` 172 (`fr=0x50`), `width/up/half_width` 156, `across` after `size` 159;
+// + `forward_i` local (`T18..T21`, `T23`, with `sprite` local, scalar `back`, late `half_width`) 144-146 (`737-742 B`,
+// `fr=0x44`); + aggregate `forward` copy (`T22`) 152 (`758 B`, exact `fr=0x48`, `1.0f` in `xmm5`, `result=-0x10`,
+// `kind=-0x14`, `bitmap=-0x18`, `[ebp-8]` holding both `across.y` and `side_y`); + scalar `forward_i`/`forward_j` or
+// member-copied `forward` (`T24`/`T26`) 141 (`746/743 B`, exact `fr=0x48`, `-0xc` untouched, `[ebp-8]` holding all 5
+// `across.y`/`side_y` refs, `result=-0x10`, `kind=-0x14`, `bitmap=-0x18`, only `forward_j` held across `height`/`width`
+// where retail reloads it), with `points[0..1]` early (`T25`) 168.
 // @retail 0x24e9c7
 real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement)
 {
