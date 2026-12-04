@@ -5,6 +5,16 @@ The newest entry comes first.
 ## 2026-12-04: 11110 functions match
 
 ```
+matched 11110 of 11326 game functions (2421586 of 2786206 bytes, 86.91%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, `0x24cf66` lost (a layout flipper whose source is unchanged; accepted):
+- @andrewnakas's #1801, #1806: `0xb8540` match: the build script lists call-cycle entry functions first (ENTRY_FIRST), and the debug-size sum in 0x1c4590 goes through `fixed_memory_debug_size`, so 0x1c4590 matches at every layout phase.
+
+## 2026-12-04: 11110 functions match
+
+```
 matched 11110 of 11326 game functions (2423286 of 2786206 bytes, 86.97%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
