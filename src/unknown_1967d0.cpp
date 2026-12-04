@@ -1318,6 +1318,16 @@ static inline long team_score_195ed0(long team)
 // code). Diagnostics (a stand-in object for the flag, the records and the team entries used by both functions):
 // 0x196470 with its plain device pointer 158 (as lanes 10 and 2 measured), with the far pointer MATCH, 0 here in
 // both; the far pointer on main's globals leaves 0x196470 MATCH (the same code) and this function at 100.
+// M3 lane GB r62 (20 untried fast trials across 2 batches with 0x196470, 0x1587f0, 0x161e60, 0x162030, 0x199310,
+// 0x199460 and 0x23f3e0 all MATCH throughout; control 100 at 1211/1210 B, +0xc; body unchanged): on the unguarded
+// short-team forceinline mixed-3rd-arm base (240), nested outer guards, early outer return, if/else-if/else into a
+// local, score-only forceinline, ternary score (forceinline or plain), and inner-flipped <= 0x7fff all keep arm 3
+// inlined at 240 (1269-1273 B); direct if/else-if/else stores 245 (1275 B); if (>= 0) ternary 283 (1317 B);
+// active-only forceinline 221 (1149 B, outlines arms 1 and 2); direct ranking.teams[rank] 230; guarded do-while
+// diagnostic 242 (1273 B, arm 3 still inlined); short-returning forceinline score 220 (1257 B). On main: split
+// statborg if + ternary score 170 (1225 B); ternary score + nested active 95 (1211 B, same code as ternary alone);
+// short-returning ternary score 160 (1210 B); native PIN over 0x1587f0 with short team 135 (1225 B, frame 0x78);
+// MIN(MAX(...)) / MAX(MIN(...)) inline or native 327/277/314.
 // @retail 0x195ed0
 void function_195ed0(void)
 {
