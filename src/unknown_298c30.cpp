@@ -1083,6 +1083,11 @@ __forceinline void function_2992ba(short arg_0, bool arg_1, real arg_2, point2f 
 // the far clamp compared with float literals 398 (1685 B, first +0x6a); the far clamp alone so 365 (1717 B, +0xab); the
 // facing test against `0.0f` 361 (1740 B, first +0x57); the far clamp written as a 1.0 default lowered by `if (arg_6 /
 // local_9 < 1.0f)` 364 (1717 B, +0xab); the negated half width as `0.0f - arg_6` 305 (same code). Body unchanged.
+// Forward direction read directly, scratch only for reverse 470. Facing projection in each sign branch
+// 438, signed unit scale 434, testing the forward projection's sign 414, orienting the reference instead
+// 392. Keeping a reversed vector for both candidates 473, one forward projection for both 414. Emitting
+// the two angles from a list 536, with reverse-only scratch 605. Every form kept unity in XMM1. Retail
+// copies the forward components and takes a separate signed projection before each weight call.
 // @retail 0x298d90
 void function_298d90(long arg_0, long arg_1, s_298c30 const *arg_2, point2f const *arg_3,
 	point2f const *arg_4, point2f const *arg_5, real arg_6, point2f const *arg_7, point2f const *arg_8)

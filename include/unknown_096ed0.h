@@ -181,12 +181,14 @@ public:
 	~c_handle_table_450cd0();
 	virtual bool v0();
 	virtual long v1(long a1, long max_count, void *entries);
-	virtual void v2() {}
+	// Trivial folded default; canonical 0x9a280 is marked in src/unknown_072c70.cpp.
+	virtual long v2() { return 3; }
 	virtual void v3(long a1, long a2, long a3, long a4, long a5, long a6);
 	virtual void v4(long a1, s_bitstream *stream);
 	virtual long v5(dword a1, s_bitstream *stream, long max_blocks, s_handle_block *blocks, long *count_out);
 	virtual void v6(s_request_450cd0 *a1);
-	virtual void v7() {}
+	// Trivial folded default; canonical 0x72c70 is marked in src/unknown_072c70.cpp.
+	virtual void v7(void *) {}
 	virtual void v8(long handle, bool flag);
 
 	void function_97fe0();

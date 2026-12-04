@@ -1231,6 +1231,11 @@ static inline bool teams_enabled_19e1c0()
 // copy 219 (the three the same code: the address is still copied back from ESI); the two fills called through const
 // function-pointer locals (the file's token idiom) 288 (1457 B; 0x19ea60 40 and 0x19eae0 25 as well); the name clamps on
 // `count` itself (`count = wcslen(text); if (count > remaining) count = remaining;`) 276 (1449 B). Body unchanged.
+// Choosing the player before the name fill by index, event field, or second lookup on NONE scored
+// 645/636/649. Selecting team by field or value scored 461/493. Selecting both families by field or
+// by index scored 620/649, and dispatching one selected identifier or field to either fill 689/678.
+// Joining only cause-team with the literal fallback on a source length scored 510 (other arms return)
+// and 610 (pending copy), or 501/607 on the output count. The address after the first fill still differs.
 // @retail 0x19e1c0
 long function_19e1c0(s_event *event, long token_length, word const *token, word *destination, long count)
 {
