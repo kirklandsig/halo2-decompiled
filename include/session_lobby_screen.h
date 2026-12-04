@@ -7,6 +7,7 @@
 
 #include <stddef.h>
 #include "screen_widgets.h"
+#include "lobby_text_buffer.h"
 
 /* a local controller's team on the lobby screen */
 class c_session_lobby_local_team
@@ -81,7 +82,7 @@ public:
 	byte value812;
 	bool value813;
 	c_session_lobby_local_team teams[4];
-	s_text_256 text[6];
+	s_7f8a0 text[6];
 	long countdown_stage;
 	dword countdown_time;
 	short mode;		/* the pane shown: 0 to 2, by the session's state */

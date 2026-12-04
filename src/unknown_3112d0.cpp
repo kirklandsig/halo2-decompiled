@@ -1,13 +1,16 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): returns the address of a static
 // object in .data.
+#include "descriptor_callbacks.h"
+
+extern descriptor_callback const g_414108[6];
 
 struct object_480608
 {
-    long unknown0;
+	registered_descriptor fields;
 };
 
-object_480608 g_480608;
+object_480608 g_480608 = { g_414108 };
 
 struct class_3112d0
 {

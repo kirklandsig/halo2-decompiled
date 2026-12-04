@@ -1231,6 +1231,15 @@ extern "C" void _ReadWriteBarrier(void);
 // and whole slot before adding the array scored 2/2 by value with/without the barrier,
 // 2/2 by reference, or 45 by value with the payload and barrier. The barrier-free
 // two-difference form still reads the pool into EDX. NOT kept: one-caller helper and order.
+// M3 lane 15 r191 (fast screens, single address; control 6). Aimed at the entry load without the barrier: retail's slot
+// load sits ahead of the index mask, where a loop's invariants would be placed, so the body as a one-pass loop, each
+// form without the barrier: `long n = 1; do { ... } while (--n);` 44; `for (long i = 0; i < 1; i++)` 44; the same on
+// a `short` 44; on an `unsigned char` 44; `long n = 1; while (n-- > 0)` 44; the `do` round the two arms and the final
+// 0x450 store only 44; `for (long i = 0; i < 2; i++) { ...; break; }` 44 (208 B each, the barrier-free code: a loop
+// with a constant trip count is removed before any invariant is hoisted, whatever the counter's type or direction).
+// The four other retail functions that open with this sequence (0x1ab880, 0x1b4490, 0x1b7860 and 0x2570f0, all
+// matched) each use the second parameter on every path out of the entry block, so none of them shows a source shape
+// for a conditional use loaded at entry. Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -1660,29 +1669,39 @@ s_slot_handler_0 g_47e968 =
 	0x60, 0, 0xbff, -2, 0, function_1b9500
 };
 
+long g_46fb8c = 0xbfe;
+
 // retail sets mask at start-up (0x377cf0) from the constant at 0x46fb8c
 s_slot_handler_0 g_47e97c =
 {
-	0x5e, 0, 0xbfe, -2, 0, function_1b9540
+	0x5e, 0, 0, -2, 0, function_1b9540
 };
+static c_slot_mask_initializer initialize_mask_47e97c(g_47e97c.mask, g_46fb8c);
+
+long g_46fb90 = 0x7fe;
 
 // retail sets mask at start-up (0x377d00) from the constant at 0x46fb90
 s_slot_handler_0 g_47e990 =
 {
-	0x4d, 0, 0x7fe, -2, 0, function_1b9640
+	0x4d, 0, 0, -2, 0, function_1b9640
 };
+static c_slot_mask_initializer initialize_mask_47e990(g_47e990.mask, g_46fb90);
 
 // retail sets mask at start-up (0x377d10) from the constant at 0x46fb90
 s_slot_handler_0 g_47e9a4 =
 {
-	0x4e, 0, 0x7fe, -2, 0, function_1b9890
+	0x4e, 0, 0, -2, 0, function_1b9890
 };
+static c_slot_mask_initializer initialize_mask_47e9a4(g_47e9a4.mask, g_46fb90);
+
+long g_46fb94 = 0x7fe;
 
 // retail sets mask at start-up (0x377d20) from the constant at 0x46fb94
 s_slot_handler_0 g_47e9b8 =
 {
-	0x4f, 0, 0x7fe, -2, 0, function_1b99d0
+	0x4f, 0, 0, -2, 0, function_1b99d0
 };
+static c_slot_mask_initializer initialize_mask_47e9b8(g_47e9b8.mask, g_46fb94);
 
 // retail sets mask at start-up (0x377d30) from the constant at 0x46fb98
 s_slot_handler_2x g_47e9d0 =

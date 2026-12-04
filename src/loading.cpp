@@ -78,10 +78,14 @@ void function_13f10(long a, long b);
 void function_12b6f0(real progress);
 
 /* the maps the game keeps on the utility drive */
-char const *g_4687fc = "scenarios\\shared\\shared\\shared";
-char const *g_468800 = "scenarios\\shared\\shared\\single_player_shared";
+extern char const g_4533b0[];
+extern char const g_453404[];
+extern char const g_453434[];
+
+char const *g_4687fc = g_453434;
+char const *g_468800 = g_453404;
 char const *g_468804 = "scenarios\\ui\\mainmenu\\mainmenu";
-char const *g_468808 = "scenarios\\solo\\00a_introduction\\00a_introduction";
+char const *g_468808 = g_4533b0;
 
 char const *g_4e9bb8;
 

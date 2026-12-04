@@ -18,7 +18,7 @@ static __forceinline long real_to_long(real value);
 // @flags /O2 /Gr /arch:SSE
 
 /* the 20 icosahedron faces (retail 0x475480..0x475890) */
-s_direction_face g_475480[32] =
+s_direction_face g_475480[20] =
 {
 	{ 1.0f, { { { 0.0f, 0.0f, 1.0f } }, { { 0.934171975f, -0.356822014f, 0.0f } }, { { 0.356822014f, 0.934171975f, 0.0f } } }, { { 0.0f, 1.61803401f, -1.0f } } },
 	{ 1.0f, { { { 0.0f, 0.0f, -1.0f } }, { { -0.934171975f, -0.356822014f, 0.0f } }, { { -0.356822014f, 0.934171975f, 0.0f } } }, { { 0.0f, 1.61803401f, 1.0f } } },
