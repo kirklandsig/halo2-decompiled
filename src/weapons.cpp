@@ -31,7 +31,9 @@ struct s_weapon_magazine_definition
 	long reloading_effect;
 	byte unknown3c[0x48 - 0x3c];
 	long effect_48;
-	byte unknown4c[0x5c - 0x4c];
+	byte unknown4c[0x54 - 0x4c];
+	long conversion_count;
+	struct s_ammo_conversion_entry *conversions;
 };
 
 struct s_weapon_trigger_definition
@@ -103,7 +105,8 @@ struct s_weapon_player_animation
 
 struct s_weapon_definition
 {
-	byte unknown000[0x38];
+	byte object_type;
+	byte unknown001[0x38 - 1];
 	long model_index;
 	byte unknown03c[0x12c - 0x3c];
 	dword flag0 : 1;
@@ -3192,7 +3195,7 @@ struct s_ammo_conversion_entry
     long definition_index;
 };
 
-// score 190 (was 190): Frame 0x20 agrees; destination/tag homes and conversion staging remain.
+// score 144 (was 190): Frame 0x20 agrees; weapon/other saved homes (EDI vs EBP, other spilled vs EBX) and tail weapon_index/other spills remain.
 // MiniMax A (11-18, run 94): no new form, no lower score (190): the permuter's annealed run (300 s) again stops at
 // 190 with the prologue's saved registers as its first difference (retail saves ebx, ebp, esi and holds the
 // destination weapon in ebp and the other weapon's definition index in edi, ours saves ebx, esi, edi, holds the
@@ -3689,8 +3692,6 @@ struct s_ammo_conversion_entry
 // reserve to loaded 190. Exhaust-or-subtract for reserve, loaded, or both 244/200/247. Testing both
 // narrowed balances before subtracting 197. The two-balance form saves EBP at +0x18, then holds the
 // destination in ESI. Retail loads the destination into EBP there.
-// @retail 0xffc60
-bool __stdcall function_ffc60(long weapon_index, long other_index, long player_index, long event_index, short *rounds)
 // M3 lane GA r54 (14 fast trials with 0x150e30, 0xa88a0, 0x1896c0 and 0x101640, all MATCH; control 190 at 731/731 B;
 // rebuilt r157 51 lead at 731 B, +0xa1, aligned 59, masked 2): on the 51 lead, `source->rounds_loaded` first in total,
 // `else if` leftover-rounds test, `<=` if-form loaded clamp, named conversion block fields in
@@ -3698,87 +3699,106 @@ bool __stdcall function_ffc60(long weapon_index, long other_index, long player_i
 // code); both sum operands via `other->magazines[i]` 56, with `source` assigned after total 59; `rem_u`/`rem_l`
 // temporaries 190; `mode != 4` tail inversion 118 (735 B); clean named conversion fields + single exit on main 210
 // (720 B). Body unchanged.
+// M3 lane GB r62 (38 untried fast trials across 3 batches + plain full-LTCG confirmation over all weapons.cpp peers
+// and flippers; 7/7 matched peers MATCH throughout; control 190 at 731/731 B, +0x18, aligned 199, masked 165): kept
+// clean retail-shaped body 190 -> 144 (731/731 B, +0x18, aligned 80, masked 49; positive acquired flag with flags
+// ahead of *rounds = 0, magazine pointer ahead of magazine_definition, source at loop top with both same-def sum
+// operands through source, separate transfer count, typed conversion_count/conversions and object_type fields,
+// direct conversion scan, long loaded clamp via MIN, single exit on mode == 4, ternary retained, per-use object_type
+// reads; matches loop ECX/EDX and all 28 debit instructions). On 144: magazine_definition first 175 (with *rounds = 0
+// first 207); *rounds = 0 first 144 (aligned 82, masked 52); acquired first 143 (aligned 82, masked 51); loaded first,
+// transfer at loop top, source before available/first in loop/function scope, early continue on available <= 0 all 144
+// (same code); early return on mode == 4 164 (720 B); mode != 4 first 249; cached other_type 247 (693 B); direct
+// conversions[j] without conversion local 190. On r157 51 lead: nested delete if, mode-4 goto done, transfer found
+// flag, hoisted weapon->magazines, entry headers pointer, and sound if/else + nested delete if all 51 (same code);
+// && retained 110 (737 B); *rounds = 0 between flags 55 / before other_definition 69; tail shift-2 idiom 95 (737 B);
+// conversion arm first 172; debit short loaded from source 167 (736 B); debit single MIN expr 162 (733 B); loaded
+// first via other->magazines[i] 56; hoisted other->magazines 204 (718 B); mode != 4 first 239 (752 B); transfer init
+// available 213 (738 B); source at loop top + both sum via other->magazines[i] 196 (741 B).
+// @retail 0xffc60
+bool __stdcall function_ffc60(long weapon_index, long other_index, long player_index, long event_index, short *rounds)
 {
     s_weapon *weapon = WEAPON_GET(weapon_index);
     s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
     s_weapon *other = WEAPON_GET(other_index);
     s_weapon_definition *other_definition = WEAPON_DEFINITION(other);
-    *rounds = 0;
     bool other_has_rounds = false;
-    byte unacquired = true;
+    bool acquired = false;
+    *rounds = 0;
     for (short i = 0; i < definition->magazine_count; ++i)
     {
-        s_weapon_magazine_definition *magazine_definition = &definition->magazines[i];
         s_weapon_magazine *magazine = &weapon->magazines[i];
+        s_weapon_magazine_definition *magazine_definition = &definition->magazines[i];
         short available = magazine_definition->rounds_total_maximum - magazine->rounds_unloaded;
         s_weapon_magazine *source = NULL;
         if (available > 0)
         {
+            short transfer = 0;
             if (weapon->definition_index == other->definition_index)
             {
                 source = &other->magazines[i];
                 long total = source->rounds_unloaded + source->rounds_loaded;
-                if (total <= available) available = (short)total;
-                unacquired = available <= 0;
+                transfer = (short)MIN(total, available);
+                acquired = transfer > 0;
             }
             else
             {
-                long count = *(long *)((byte *)magazine_definition + 0x54);
-                s_ammo_conversion_entry *entries = *(s_ammo_conversion_entry **)((byte *)magazine_definition + 0x58);
-                s_ammo_conversion_entry *conversion = NULL;
-                for (short j = 0; j < count; ++j)
+                for (short j = 0; j < magazine_definition->conversion_count; ++j)
                 {
-                    if (entries[j].definition_index == other->definition_index)
+                    s_ammo_conversion_entry *conversion = &magazine_definition->conversions[j];
+                    if (conversion->definition_index == other->definition_index)
                     {
-                        conversion = &entries[j];
+                        transfer = MIN(conversion->count, available);
+                        acquired = true;
                         break;
                     }
                 }
-                if (!conversion) continue;
-                available = conversion->count <= available ? conversion->count : available;
-                unacquired = false;
             }
-            if (available > 0 && g_4e6948->mode != 4)
+            if (transfer > 0 && g_4e6948->mode != 4)
             {
                 if (source)
                 {
-                    short unloaded = source->rounds_unloaded > available ? available : source->rounds_unloaded;
-                    short loaded = (short)(available - unloaded);
-                    loaded = source->rounds_loaded <= loaded ? source->rounds_loaded : loaded;
+                    short unloaded = MIN(source->rounds_unloaded, transfer);
+                    long loaded = transfer - unloaded;
+                    loaded = MIN(source->rounds_loaded, loaded);
                     source->rounds_unloaded -= unloaded;
-                    source->rounds_loaded -= loaded;
+                    source->rounds_loaded -= (short)loaded;
                     if (source->rounds_unloaded > 0 || source->rounds_loaded > 0)
                         other_has_rounds = true;
                 }
-                magazine->rounds_unloaded += available;
-                *rounds += available;
+                magazine->rounds_unloaded += transfer;
+                *rounds += transfer;
             }
         }
     }
-    if (!unacquired)
+    if (acquired)
     {
         function_b7360(weapon_index);
         function_b7360(other_index);
-        if (g_4e6948->mode == 4) return false;
-        byte other_type = *(byte *)other_definition;
-        bool retained = false;
-        if ((bool)((((dword)1 << other_type) >> 2) & 1)) retained = function_101640(other_index);
-        if (!other_has_rounds && !retained) function_b8540(other_index);
-        if (event_index != NONE)
+        if (g_4e6948->mode == 4)
         {
-            long sound = ((1 << other_type) & 4) ? *(long *)((byte *)definition + 0x268) :
-                *(long *)((byte *)WEAPON_DEFINITION(other) + 0x138);
-            if (sound != NONE) function_1896c0(1.0f, sound);
+            acquired = false;
         }
-        function_a88a0(player_index, other->definition_index, weapon->definition_index, *rounds);
-        function_a7cd0(weapon_index);
-        if ((1 << other_type) & 4)
+        else
         {
-            long index = *(long *)((byte *)WEAPON_GET(other_index) + 0xd4);
-            if (index != NONE) function_b58c0(index, 0x2000);
+            bool retained = ((bool)((((dword)1 << other_definition->object_type) >> 2) & 1)) ? function_101640(other_index) : false;
+            if (!other_has_rounds && !retained) function_b8540(other_index);
+            if (event_index != NONE)
+            {
+                long sound = ((1 << other_definition->object_type) & 4) ? *(long *)((byte *)definition + 0x268) :
+                    *(long *)((byte *)WEAPON_DEFINITION(other) + 0x138);
+                if (sound != NONE) function_1896c0(1.0f, sound);
+            }
+            function_a88a0(player_index, other->definition_index, weapon->definition_index, *rounds);
+            function_a7cd0(weapon_index);
+            if ((1 << other_definition->object_type) & 4)
+            {
+                long index = *(long *)((byte *)WEAPON_GET(other_index) + 0xd4);
+                if (index != NONE) function_b58c0(index, 0x2000);
+            }
         }
     }
-    return !unacquired;
+    return acquired;
 }
 
 

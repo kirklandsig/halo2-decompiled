@@ -1190,6 +1190,26 @@ void function_117c80(vector3f const *input, vector3f *output, real angle)
 // both table pointers 217. A preloaded axis gives 218, with the vector sampler and first slot 234.
 // Keeping the fraction through both slot selections gives 238, or through the first pointer and loaded
 // axis 230. All keep the 0x1c frame. The three preloaded-axis forms take caller 0x118140 to 34.
+// M3 lane GD r2 (25 fast trials + 1 full check with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x1ecf50, 0x146320,
+// 0x170d70, 0x2551f0, 0x1ff360, 0x26d570, all MATCH unless noted; control 130 at 889/880 B, fr=0x1c, al=96, mk=71;
+// body and axis_rotation.h unchanged). HELD LEAD (held as a patch): replacing both table draws with existing
+// random_unit_vector, the axis rotation with existing cross-TU rotate_direction, and the wind scaling with existing
+// vector3f_scale(&g_55ecd4, (real)((fabs(g_55ecd0) + 0.0075f) * definition->wind_scale * 0.08000000566244125f),
+// wind) (no new locals, zero header edits, exact x87 tail preserved) drops 0x117dd0 to 121 in fast and plain full
+// check (884/880 B, fr=0x1c, al=91, mk=62; loads g_55ecd4.j and .k early and sums (k+j)+i with .i late; gains
+// 0x41640 and 0x24cf66, all peers MATCH), held because it costs layout flipper 0xc2d00 (2 at +0x12e) in the full
+// build. Same 121 with s_random_globals *random = g_4e7408 + real strength local, or with random + axis-only
+// random_unit_vector (+/- __FILE__, __LINE__ 121/121). Ablations/variants: scale_vector_by_double + rotate_direction
+// (with random + both/axis random_unit_vector or main draws) 121/121/147 (breaks 0x118140 at 50, frame 0x4c);
+// vector3f_scale alone on main 154 (880 B), with random + function_x84d9e8 + both random_unit_vector 126, with
+// rotate_direction + random + main draws 147, with rotate_direction + random + both random_unit_vector (inline
+// strength, + function_146650, or double strength cast) 126 each; rotate_direction + both random_unit_vector +
+// random + __FILE__/__LINE__ or record local 126, + local gust clamp 146; main + record local 130; main + both
+// random_unit_vector + __FILE__/__LINE__ 125; in-place dot3f + cross3f / cross3f_staged / + random_unit_vector +
+// random 163 each (880 B); shared axis_rotation.h: separate dot 152 (breaks 0x1ff360 96), cross j/k/i or inline
+// cross_i 130 each, cached axis_j/axis_k 151 (breaks 0x1ff360 104, 0x2551f0 182, 0x26d570 228). Left at 121:
+// rotate_direction still reloads g_55ecd4.k twice instead of spilling cross_j to +0x18 and keeping axis.i in memory
+// (0x1c vs 0x20), and mov esi, [g_4e7408] stays after push edi.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {
