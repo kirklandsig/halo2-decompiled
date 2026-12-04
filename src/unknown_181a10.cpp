@@ -1444,6 +1444,12 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // normal store. Rejecting just after the mesh material write gives 275, the mesh-scoped validity
 // flag 275, validity from the two plane tests 328, and consecutive plane/normal rejection guards 275.
 // The key with a shared normal store reaches the 0x44 frame at 323. The mesh rejection reaches 1243 bytes at 275.
+// Carrying the ordinary-shape entity across the material join with both NONE defaults 238,
+// pair assigned under one entity test or two conditional expressions 324/324. Publish both
+// indices directly on acceptance 347 (1243 bytes, frame 0x3c). Mesh defaults with conditional
+// ordinary indices 260. One material across both paths, published before the joined property
+// reads 367 or after the ordinary reads 296. Defer both reads to slope acceptance 299, finish
+// the mesh side test before the joined reads 320, or defer them with a shared material 305.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

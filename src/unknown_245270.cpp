@@ -1289,6 +1289,10 @@ void function_245400(s_source_245400 const *source, long index,
 // (787 B); one of the longs given a dead 6- to 30-term integer initialiser (it moves where the later symbol blocks
 // sit, not the load levels) 108 to 114 with no pair and 128 to 133 with one: no cell matches, so the rows and the
 // cross still differ in more than the two counts. Body unchanged; still BLOCKED-BY 0x142640.
+// Selecting normal pointers or cross calls by winding order scored 225/265. Orienting both normals
+// independently by negation or scale scored 310/266. Orienting the cross before projection scored 212.
+// Selecting the emitted edge after source scaling, a scale-or-copy output, separate scale and rotation
+// outputs, or transformation of a copied edge scored 220/253/241/243. All four grew the frame to 0x38.
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,

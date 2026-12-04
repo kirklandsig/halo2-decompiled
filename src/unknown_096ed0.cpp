@@ -525,7 +525,7 @@ static __forceinline void function_97ab1(s_bitstream *arg_0, s_bitstream *arg_1)
 }
 
 // @retail 0x97ab0
-bool c_aggregate_450cf4::v4(long a1, s_bitstream *out, long a3, long reserved_bits)
+bool c_vtable_450cf4::v4(long a1, s_bitstream *out, long a3, long reserved_bits)
 {
 	s_priority_entry_raw list_raw[2000];
 	s_priority_entry *list = (s_priority_entry *)list_raw;
@@ -533,10 +533,10 @@ bool c_aggregate_450cf4::v4(long a1, s_bitstream *out, long a3, long reserved_bi
 	s_bitstream streams[3];
 	long total = 0;
 	bool overflowed = false;
-	long source_value = source->v0();
+	long source_value = ((c_handle_source *)source)->v0();
 	for (long i = 0; i < 3; i++)
 	{
-		c_handle_table_450cd0 *child = children[i];
+		c_handle_table_450cd0 *child = (c_handle_table_450cd0 *)children[i];
 		if (child != 0 && child->v0())
 			total += child->v1(source_value, 2000 - total, &list[total]);
 	}
@@ -567,7 +567,7 @@ bool c_aggregate_450cf4::v4(long a1, s_bitstream *out, long a3, long reserved_bi
 			long which = local_0[-1];
 			if (local_0[1] <= budget)
 			{
-				c_handle_table_450cd0 *child = children[which];
+				c_handle_table_450cd0 *child = (c_handle_table_450cd0 *)children[which];
 				s_bitstream *stream = &streams[which];
 				if (child != 0)
 				{
@@ -585,7 +585,7 @@ bool c_aggregate_450cf4::v4(long a1, s_bitstream *out, long a3, long reserved_bi
 
 	for (long i = 0; i < 3; i++)
 	{
-		c_handle_table_450cd0 *local_1 = children[i];
+		c_handle_table_450cd0 *local_1 = (c_handle_table_450cd0 *)children[i];
 		if (local_1)
 			local_1->v4(a1, &streams[i]);
 	}

@@ -1284,6 +1284,10 @@ static inline long team_score_195ed0(long team)
 // 0xa4 tested against -0xa4 for the lookup's NONE test, and the device pointer tested `>= 0x511044` for its
 // not-negative test), so retail forms the pointer bound at the first device but not the one 0xa4 below it. Body
 // unchanged.
+// Four-player rows with absolute slot bounds scored 664, row and column indices 324, a destination row base 216,
+// and a record-address walk 601. Resolving all four players before copying scored 389. Deferring the team and counter
+// writes scored 348, staging team indices 349, and deferring only the counter writes 387. The 216 form still loads
+// the teams byte before each copy and expands the third team-score read.
 // @retail 0x195ed0
 void function_195ed0(void)
 {

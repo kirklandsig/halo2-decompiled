@@ -1268,6 +1268,21 @@ struct s_physical_block_iterator
 // the first as `offset - best.offset < pages` with the second `best.offset < offset + block pages` 39, and re-measured
 // with the second unchanged 39 (best.offset loaded once into EDI as retail, the second test still reads the frame); the
 // second as `block pages > best.offset - offset` 104 and as `best.offset - offset < block pages` 104. Body unchanged.
+// M3 lane 6 r286 (h2m fast with 0x13d320, 0x13d830, 0x13d8b0, 0x13d950, 0x13d170, 0x13d230 and 0x13d2b0, MATCH each
+// run; control 201; body unchanged). Lane 1 r124's 40 lead rebuilt (40 at 1213 B, first difference +0x356); on it the
+// walk as a forceinline taking the offset and the page count by value 40 (same code). Diagnostics, reverted at once
+// (lane 3 r345's non-escaping base rebuilt on the lead): case 1 given a copy of the best candidate 239 (1244 B, the
+// walk unchanged: the inline case-0 helper still takes the candidate's address); that with case 0 written out 295
+// (1284 B): best.offset and the page count are then both register candidates and the walk is retail's (best.offset
+// loaded first into EDI, the page count into EBX, the handle built in ECX and copied to EBX at the call) except that
+// ours adds the page count into best.offset's register (`add edi, ebx`) and re-reads the frame for the second test,
+// where retail adds best.offset into the page count's register (`add ebx, edi`) and still has it in EDI (`mov edx,
+// edi`). On that base, each 295 and the same code: the sum written `pages + best.offset`; `long start = best.offset;`
+// read by both tests; `long end = pages; end += best.offset;`; the best candidate declared ahead of the page count;
+// the walk as the by-value forceinline. The second test written `best.offset < offset + block pages` there gives
+// `cmp [frame], eax; jge`, so retail's second test has the block end on the left. Open: retail passes the best
+// candidate's address to 0x13d320 in case 1, yet its walk treats best.offset as a candidate; and which register takes
+// the sum is set by neither operand order, a named start or end, nor declaration order.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

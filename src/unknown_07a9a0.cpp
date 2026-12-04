@@ -37,9 +37,9 @@ void qos_release(long handle);
 void transport_get_random_bytes(long count, byte *buffer);
 
 /* 0x468758: the allocator the QoS pool and the online tasks
-   (online_tasks.cpp) are built through. Retail's .data holds 0x479860, an
-   allocator object not modelled yet, so it starts zeroed here like g_46875c. */
-c_data_allocator *g_468758;
+   (online_tasks.cpp) are built through. Retail's .data holds 0x479860. */
+extern const void *g_479860;
+c_data_allocator *g_468758 = (c_data_allocator *)&g_479860;
 
 static __inline dword byte_swap_long(dword v)
 {
@@ -2099,6 +2099,11 @@ static inline long ratings_allowed_imbalance(s_surface_description *variant)
 // group rating local with the inverted arms and that 934 (2736 B, masked 415). Each retail-shaped piece shortens the
 // body further below retail's 2828 B and raises the positional count, as in the rounds above. Still BLOCKED on the
 // link's inline choices (the opening 0x192e60 expanded, 0x193300 a call, 0x193250 expanded).
+// Rating floor with a bounded descending index or a full byte cursor 886/872. Bounded forward index,
+// backward first-hit call, backward byte range, one gated accessor, positive-only descent or forward byte range
+// 855/859/856/988/884/860. Full backward first-hit cursor, separate nonpositive exit, suffix count or pointer
+// span 860/861/885/860. NOT kept: retail compares the player rating after a complete index scan. The 855
+// form also costs the matched caller eight differences. The two full-range 860s grow the frame to 0xd4/0xd8.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

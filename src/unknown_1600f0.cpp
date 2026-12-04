@@ -1996,6 +1996,15 @@ PRIVATE inline long score_string_list_1608e0()
 // player in EBX; retail stores x/y as a word pair at the frame bottom and copies it as one dword into the row
 // position; NOT kept: grouping of named locals, only with a match); the scroll limit named before the pin 738 (2840 B;
 // retail computes it once, after the zero test, from one read of the height slot).
+// Selecting a rank byte before decoding it scored 706, selecting its address 722, and replacing the default place
+// after a bounded team search 685. Deferring both place reads until the team index is known gave the retail 0x79c
+// frame and 2879 bytes at 681, but the viewer stayed in EDI. A team cursor scored 696, a shared team-mode result
+// 717, and one effective appearance team 722. Returning the place or the rank from a lookup scored 817/808.
+// Player and team place accessors at all three reads scored 679.
+// Optional caption columns with fixed edges scored 707, advancing edges 723. Three localized columns
+// with fixed edges scored 842, advancing edges 855, all four captions together 875. Complete rectangles
+// for the optional columns scored 698 (0x798 frame), four prepared cells with the original draw calls 1150,
+// fixed widget members with runtime widths 889. All first differed at the frame reservation.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {
