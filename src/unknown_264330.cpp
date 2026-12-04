@@ -1223,6 +1223,20 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // decides the release site's 0x25c820 expansion) 454 (1632 B, frame 0xa0): the test is not folded, four of the
 // calls stay and 0x25c820 is still expanded at the release site, so it says nothing about a size limit. Body
 // unchanged; BLOCKED-BY 0x2641c0's expansion and the release site's 0x25c820 expansion, as before.
+// M3 lane 15 r190 (fast screen with 0x1e34e0 (25 throughout), 0x264210, 0x2641c0, 0x263210, 0x264330, 0x265680, 0x25c820
+// and 0x25d700; control 404 at 1624 B). Diagnostics, restored (D = a file-local inline predicate returning false,
+// tested for an early return ahead of the loop: it folds away but halves the call-site frequency of everything after
+// it): D with the three inline-depth pragmas kept 464 at 1584 B; D with the pragmas dropped 464, the same code (the
+// three 0x25d700 sites and the release block's 0x25c820 are calls, as retail's); the pragmas dropped without D 613
+// (1784 B); D, no pragmas and 0x2641c0's noinline declaration dropped 443 at 1640 B (the sampler expanded in the loop
+// as retail's; 0x264210 114, and MATCH again with the same folded exit ahead of its own call). One frequency step of
+// the link's inline limit therefore gives retail's choice at all five sites (a build calibration). On that base: the
+// 0x26be00/0x26be30 walk 467 (1648 B, retail's frame 0xa0, first difference +0x6), with a `short` prior state 471,
+// with a plain word maximum too 471; main's loop with a plain word maximum 448. Colouring on the walk form: the node
+// takes EBP (622), the datum ESI, the views EDI, then the walk's index value (priority 54, 17 references, live over the
+// whole loop) the last free register EBX; the actor index's loop piece is not coloured after that and is read from
+// its stack home, so it stays a stack argument. Retail has the index value in the iterator's cell and EBX with the
+// actor index from entry. Body unchanged.
 // Early exits for state 0 scored 436, for lost contact in state 4 scored 404, and for both scored 436.
 // A shared increment with separate transitions scored 438 (1620 bytes), or 438 with one state-selected
 // transition (1616 bytes). A saved dispatch state or a positive threshold test gave the same two results.

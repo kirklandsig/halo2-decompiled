@@ -45,7 +45,7 @@ struct s_1ca693
 };
 
 // @retail 0x1ca690
-void __stdcall function_1ca690(long arg_0, void const *arg_1, long arg_2, long arg_3, long arg_4)
+void __stdcall function_1ca690(long arg_0, void const *arg_1, short arg_2, short arg_3, long arg_4)
 {
  s_1ca693 local_11;
  if (g_4f55d0->active)

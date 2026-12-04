@@ -702,6 +702,22 @@ PRIVATE __forceinline vector3f rotate_axis_vector(matrix3x3 const *matrix, vecto
 // NOT kept: the best (330) is four points under the control, below the 8-point bar, and no form changes the first
 // difference. The lead is unchanged: retail's frame needs four separate trig homes (0x0, 0x4, 0x8, 0xc) which only
 // one-use named trig locals give, and then the axis/square register plan at +0x10 still differs.
+// M3 lane 2 r191 (reduced-image screens with 0x137ed0, MATCH in each; control 334; lane 11 r183's 132 form rebuilt:
+// 132 at 1771 B, aligned 42 / 35 / 32; body unchanged). Reading of the two operand sorts on the 132 form: its inline
+// `(1.0f - cosine)` outranks every axis load in the first sort, so each cross product starts complement * k there and
+// the common-subexpression pass between the sorts shares that product for xz and yz; the last sort keeps the
+// complement first. Retail's (complement * j) * i, (complement * k) * i and (complement * k) * j with the k product
+// formed twice (both matrices, the complement reloaded from its cell in the second) therefore needs the complement
+// under k in the first sort and over the axis loads in the last. A named complement does not give it: the first
+// expansion's local keeps the helper's own small number and ranks under the axis globals in both sorts, (j * i) *
+// complement, while the second expansion's copy is numbered late, heads both sorts and shares again. Forms on the 132
+// form: `real complement = 1.0f - cosine` behind the scale store 335 (1793 B, aligned 92 / 65 / 52); the two axes
+// through pointer locals in the caller 420 (1850 B), with the named complement 440 (1873 B): the first sort then sees
+// pointer loads (j and k over the complement, nothing shared) and the last sort the globals again, so the second
+// builder forms k * complement twice, but the axis is re-read after every store; the two matrices through pointer
+// locals in the caller 317 (1797 B, still shared); lane 15 r166's in-place pairs rebuilt 169 (1773 B, still shared),
+// with the named complement 335 (1783 B), with the matrices through pointer locals 325 (1800 B). Not kept: all are
+// on the held 132 form and none lowers it.
 // @retail 0x39e50
 void __stdcall function_39e50(real step)
 {
@@ -4316,6 +4332,28 @@ real magnitude3d(vector3f const *v);
 // (1058 B), cross3f_staged for the axis 182, cross3f for the rotation's cross terms 186 (1029 B), both crosses 186,
 // vector3f_scale for first and second 190 (1045 B). The retail frame (raw length in its own cell ahead of `a`'s, the
 // float dot and angle re-read from memory) is unchanged by all of them, so the body stays. NOT kept: all raise it.
+// M3 lane 2 r191 (fast screen with 0x24590 and 0x30bf0, both MATCH; control 170 at 1045 B, aligned differing lines
+// 137 exact / 135 with stack offsets masked / 67 with registers masked too). Frame reading from the packing order on
+// this body set against retail's layout: the raw current length is a three-reference temp and joins the newest
+// 4-byte cell that exists when it is placed. Here only b's and a's cells exist then (the sine has three references,
+// the dot, the angle and the cosine two each), so it joins a's at +4. Retail's +8 / +0xc / +0x10 cells follow once
+// the first row's partial sum (two stores, two loads) and the cosine (one store, three loads) are four-reference
+// objects: they take +8 and +0xc ahead of the raw length, which then joins the cosine's cell with the dot and the
+// angle, and the sine takes +0x10. So the +0x30 difference is a consequence of the rotation block's register choices:
+// retail keeps five vector and axis components in registers and reads the cosine, the sine and the first row's
+// partial sum from memory, where this build keeps the cosine, the sine and the rows in registers and reads components
+// from memory. Forms ("copies" = `real cut = dot;` for the arccosine and `real turn = angle;` for the cosine, one-use
+// float copies, kept only with a byte match): `first` rotated in place with the j and k cross terms named 181
+// (1030 B, re-measured), with the angle copy 178 (1032 B), with both copies 178 (1028 B, re-measured); on that, each
+// the same code: the first row as a named accumulator written in three steps, rows j and k written axis first, the
+// axis components as locals, rows j and k accumulated into the axis, a named `1.0f - cosine`, the projection's dot
+// taken ahead of the sine; the j and k cross terms between the sine and the cosine 176 (1031 B); both copies on the
+// unchanged rows 166 (1039 B, re-measured). The vector's components copied into locals ahead of the projection with
+// the rows written in place: 175 without copies (1045 B), 175 with the angle copy (1047 B), 157 with the dot copy
+// (1045 B), 155 with both (1045 B, aligned 141/126/59; HELD as a patch; the axis's components as locals too, or
+// dot3f for the projection, are the same code); the same locals with the rows into `rotated` 170 (the control's
+// code), with both copies 166 (the code of the copies alone). On the 155 form the raw length is still at +4 and the
+// vector's and the axis's homes are exchanged. Body unchanged.
 // @retail 0x3e5a0
 void function_3e5a0(vector3f *current, vector3f const *target, real step)
 {
@@ -6820,6 +6858,25 @@ PRIVATE __forceinline void shadow_corner(transform4x3f const *matrix, point3f co
 // shorter. The other levers named above (calling the real 0x142570, the four-channel colour, `inline` on 0x142570)
 // were measured by earlier lanes and are not repeated; no other matched helper in the repo draws a quad from a
 // matrix and a radius (0x3bf20's submit_quad_vertices and 0x3fdf0's passes share nothing with it).
+// M3 lane 2 r191 (fast screen with 0x141710, 0x1697c0 and 0x142570, all MATCH; control 231 at 1820 B, aligned
+// differing lines 165 exact / 160 with stack offsets masked / 61 with registers masked too). Reading of the row
+// order: each product ranks as entry + 2 x coordinate, so a row's sum order follows the numbers the matrix entries
+// get as stack symbols. In this helper the first row statement's entries are numbered position, forward, left, up
+// with gaps between them and the other two rows up, left, forward, position, whatever term order is written and
+// whichever row is written first; that gives the x row up, left, forward and the y row left, forward, up, where
+// retail has forward, up, left and up, left, forward. Retail's x row needs forward.i numbered at least five symbols
+// after up.i. Forms, all with a file-local `__forceinline` copy of 0x142570's body called from the corner helper
+// (match-only: a second spelling of an existing helper): the copy with its pointer to the matrix parameter 407
+// (1792 B, aligned 162/157/53); without that pointer 407 (162/157/50); with the offset read z, y, x 405 (1791 B);
+// with the alpha ahead of the corners 410 (1794 B, 131/94/37); the corner helper adding the origin and the bias
+// through the pointer the copy returns 367 at retail's 1819 B (164/155/54: the y and z rows then sum in retail's
+// order and the x row up, forward, left, forward.i numbered three symbols after up.i); that with the sum written
+// through the corner parameter 367 (same code); with the copy's rows written forward, left, up 367 (same code);
+// without the pointer to the parameter 433 (1771 B); with the alpha ahead of the corners 389 (1819 B, 112/73/53);
+// with the colour as a color4f (alpha stored, 1.0f passed for the rest) 358 (1822 B, frame 0xe0, 152/150/46); with
+// that colour's alpha ahead of the corners 387 (1821 B, frame 0xe0, 93/80/58: the fewest aligned differences so far,
+// HELD as a patch); the colour without the pointer to the parameter 393 (1794 B). Left on the held form: the x row's
+// order, corner 1's register roles and retail's two offset-y stores into corners 2 and 3. Body unchanged.
 // @retail 0x32ce0
 void function_32ce0(long object_index, real opacity)
 {

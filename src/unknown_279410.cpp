@@ -188,6 +188,10 @@ static __forceinline void havok_vector_distance3(hkVector4 const &a, hkVector4 c
 // speed scored 164, with direct rejection on both paths 156. Gating the contact test on measured speed scored
 // 153, simplifying that gate with the unordered case preserved 150, refining an initial threshold result 162,
 // and returning the projected decision from an inline predicate 158.
+// The existing two-property helper for the moving body scored 155 with a bit copy or a union, and 193
+// with a separate integer output. The dword lands at ESP+0x14. Using the helper for both bodies scored
+// 188/188/163 and retained a second 0x2002 scan. The dedicated second-property and component accessors
+// scored 216/258, and the moving-body pair with the opposing component accessor scored 202.
 // @retail 0x279410
 bool __cdecl function_279410(s_component_contact_pair const *pair, hkEntity *moving,
     hkEntity *opposing, real limit, real reduction, real approach)

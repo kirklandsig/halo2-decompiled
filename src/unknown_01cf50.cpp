@@ -5424,9 +5424,11 @@ void function_48010(real const *color);
 // where this build inlines all six; that helper's inline-ness is set in another file.
 // MiniMax R (11-15): no new form, no lower score (244): retail still copies the mode parameter into ebp in the prologue and calls the setter out of line, where this build keeps the mode in esi and inlines the call.
 // MiniMax C (11-17): no new form, no lower score (244, was 244): retail still copies the mode parameter into ebp in the prologue and keeps the flag scratch in esi, where we keep the flag scratch in ebp and load the mode into esi later; retail is still 17 instructions longer and the two drift apart in the mode branch.
-// score 244 (was 244): retail copies the mode parameter into ebp in the prologue and keeps the
-// flag scratch in esi, while we keep the flag scratch in ebp and load the mode into esi later;
-// retail is also 17 instructions longer than ours, and the two drift apart in the mode branch.
+// score 228 (was 244): with the two late flag outputs as plain if/else-if chains the mode parameter is copied into
+// ebp in the prologue and the flag scratch sits in esi, as in retail; the first difference is now at +0x135 (ours
+// 1356 B, retail 1392 B), where retail writes the format as a switch with separate case 0 and default copies; after
+// that retail dispatches the mode with a compare chain (ours a jump table), calls six of its eighteen state setters
+// out of line and expands the program setter in each of the five mode arms.
 // M3 lane 8 r261 (positional score, aligned differing rows in brackets; baseline 244 [186]): the six head states
 // through function_0222d0 244 (same code); every render state through function_0222d0 298 [157]: our link then
 // calls the default arm's four and the trailing alpha-test setter out of line as retail does, and inlines only one
@@ -5475,6 +5477,37 @@ void function_48010(real const *color);
 // scratch, EDI for 0x203), so the zero-extended word kept live for the shifts is what takes EBP, but LTCG then passes
 // flags in EAX and copies it into BX (`push ebx; mov bx, ax`, 1356 B); with that, the mode chain as if/else-if 341,
 // `switch (format)` with case 0 and default copies 302 (1392 B).
+// M3 lane 3 r352 (reduced-image screen with 0x4fe20 listed and matching; control 244 at 1392 B). KEPT: the two late
+// flag outputs as if/else-if chains storing 0x200d0, 0x100d0 or 0xd0 in each arm, in place of the shift expressions
+// (`((flags & 0x10) << 12) | 0xd0`): 228 (1356 B, first difference +0x135; confirmed in the plain check). The compiler
+// turns the chains back into retail's `movzx ecx, bl; and ecx, 0x10; shl ecx, 0xc; or ecx, 0xd0`, re-reading the low
+// byte in each arm; the shift expressions instead share one zero-extended copy of flags with the head, and that copy
+// outranks both flags and the mode for EBP in the first colouring pass (a forced low rank for the copy only spills
+// it to the stack, so retail has no such shared copy). On the kept form: the texture modes
+// as an if/else with two stores 228 (same code); every state through function_0222d0 250 (1336 B); the mode switch
+// as an if/else-if chain 240 (1346 B); both 258 (1327 B). On main's form: the outputs as nested ternaries shifted by
+// 12 287; `(dword)flags` or unsigned masks in the shifts or in the head 244 each (four spellings, same code);
+// re-measured: `(byte)flags` in the shifts 335, the mode chain 288, every state through function_0222d0 298.
+// Match-only composites (not kept: they need the duplicated case 0 and default arms, the non-zero arm written
+// first, and a one-store local for the alpha output): the format switch with case 0 and default copies, `if (mode
+// == 0)` and the compare chain 255 (1370 B); that with both outputs as chains (alpha through a local) 201 (1359 B,
+// first difference +0x21c: the whole head and the 3/5/8 block are then retail's); that with the texture modes as a
+// ternary 257 (1368 B); with every state through function_0222d0 and the program setter written in each of the five
+// arms 190 (1403 B); the same with the non-zero arm first 172 (1392 B, first difference +0x21e); the program setter
+// through the device object's member wrapper in the five arms 214 (1346 B) zero arm first, 194 (1358 B) non-zero
+// first; through function_15180 in the five arms 199 (1366 B) and 183 (1392 B). Diagnostic, reverted: the non-zero
+// part as a separate function, plain or static, is not expanded at its one call (997, 689 B).
+// What is left on the 172 form is the link's choice of expansions. Retail expands twelve state setters (the head's
+// six, the zero arm's two, the 1-3 arm's one, the 4/5 arm's first three: the first twelve in source order with the
+// zero arm first, though it lays the zero arm out last) and all five program setters; each arm loads the device and
+// forms the address at +0x924 itself, stores 1 from EDX (the constant has six stores in the non-zero arms, so it
+// earns a register) and jumps to one merged tail (the +0x92c store with the program's address as an immediate, the
+// +0x928 store, the call). Ours expands thirteen state setters with the zero arm first and fourteen with it last,
+// and one program setter (the first in source order), calling the other four with the address in EDX; through the
+// member wrapper it expands all five, but the wrapper's argument copy then shares a register (EDX) with the
+// address the clear uses, so the constant 1 gets none and the five tails merge whole. One expansion model does not
+// fit both orders (with a per-site cost, the zero-first build needs the program setter to cost more than a state
+// setter and the non-zero-first build less).
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
@@ -5577,9 +5610,19 @@ void function_47930(word flags, long format, long mode)
             g_484f68.PSRGBInputs[0] = 0x8090000;
             g_484f68.PSAlphaInputs[0] = 0x18190000;
             g_484f68.PSRGBInputs[1] = 0x50c0000;
-            g_484f68.PSRGBOutputs[1] = (flags & 0x20) ? 0x200d0 : ((flags & 0x10) << 12) | 0xd0;
+            if (flags & 0x20)
+                g_484f68.PSRGBOutputs[1] = 0x200d0;
+            else if (flags & 0x10)
+                g_484f68.PSRGBOutputs[1] = 0x100d0;
+            else
+                g_484f68.PSRGBOutputs[1] = 0xd0;
             g_484f68.PSAlphaInputs[1] = 0x151c0000;
-            g_484f68.PSAlphaOutputs[1] = (flags & 0x80) ? 0x200d0 : ((flags & 0x40) << 10) | 0xd0;
+            if (flags & 0x80)
+                g_484f68.PSAlphaOutputs[1] = 0x200d0;
+            else if (flags & 0x40)
+                g_484f68.PSAlphaOutputs[1] = 0x100d0;
+            else
+                g_484f68.PSAlphaOutputs[1] = 0xd0;
             g_484f68.PSFinalCombinerInputsABCD = 0xd;
             g_484f68.PSFinalCombinerInputsEFG = 0x1d00;
         }
