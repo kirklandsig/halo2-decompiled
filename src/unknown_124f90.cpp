@@ -2081,6 +2081,15 @@ long function_2197f0(real gain);
 // or from its index 216. Applying a distinct release before the active phase 245.
 // Shared simple attack normalization 232, one incoming interpolation 268, one incoming
 // interpolation after a separate outgoing phase 340.
+// M3 lane GA r65 (26 untried fast trials across 2 batches with 0x1251e0, 0x221810 and 0x1295e0, all MATCH; control 87
+// at 684/678 B, +0x22, mk 20; body unchanged). Combining arm 3, arm 4 or both nested ifs into `&&` conditions 92 (683 B) /
+// 86 (683 B, -1 under bar, mk 24) / 91 (682 B); 4-caller decibels_add_interpolated helper (pointer, reference or value
+// return) 87 each (same code), interpolation-first pointer helper 171 (651 B, +0x2); 3-caller ducking_attack helper
+// (arms 1/2/4) plain inline 272-293 (535-557 B, arms 1-2 out of line), __forceinline with if-clamp 144 (681 B, mk 19),
+// with ternary / fraction-if / eager / fade-out local / pointer gain / inline time / __forceinline clamp_unit 176-182
+// (640-642 B, arms 2 and 4 merge); decibels_interpolate(b, a, t) 93, (t, a, b) 87 (same code); s_decibels union { value;
+// bits; } with `return gain.bits`, same plus bits-copy operator=, and free-function operator+(const &, value) 87 each
+// (same code); current_index cached ahead of the outer if 118 (684 B, +0x11).
 // @retail 0x127010
 long function_127010(short class_index)
 {

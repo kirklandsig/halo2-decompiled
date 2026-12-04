@@ -1187,6 +1187,24 @@ struct s_item_collision_bsp
 // offsetting the marker in place 200, summing three scaled basis vectors 253. Separate
 // transverse axis 259, separate fallback 251, both separate from the spin 238, copying the
 // normalized direction only on success 229.
+// M3 lane GD r2 (23 fast trials + 1 full check with 0x10c850/0x10cec0/0x10d4e0/0x10d5f0/0x10d710 all MATCH; control
+// 190 at 1366/1361 B, +0x36; body unchanged). HELD LEAD (held as a patch), 190 -> 18 at retail's 1361/1361 B (first
+// difference +0x24a, plain and full check confirmed) with ZERO moved declarations and ZERO new helpers, using only
+// existing shared helpers: single `plane` (no `surface_plane` copy), `matrix_transform_vector(&instance.matrix,
+// &plane.n, &plane.n)` + `plane.d = dot3f((vector3f const *)&instance.matrix.position, &plane.n) +
+// instance.matrix.scale * plane.d`, `plane_distance_to_point(&plane, &marker.matrix.position)`,
+// `point_offset_along_vector(&marker.matrix.position, &plane.n, 0.05f - distance, &position)` (keeping `plane.i/j/k`
+// out of this function's own text makes the offset rank ahead of `plane.n` naturally so all three contact products
+// scale in place without moving `offset` to the top), `length_sq3f(impulse)`, and `vector3f_scale` in both arms with
+// the staged `spin_scale` draw. In the full check it keeps all file peers and `0x24cf66`/`0x185be0`/`0x1c4590` MATCH
+// and gains `0x41640`, but costs the whole-image layout flipper `0xc2d00` (2, at +0x12e), so main's body is restored.
+// Also tested (fast): in-place helper variants (`T1..T5`, `T8`) 18-26 (`1361 B`), `function_259a0` (`T6`) 214 (`1284 B`,
+// stays out of line), `function_x82e52f` (`T23`) 143 (`1326 B`, stays out of line), direct `plane.i/j/k` distance (`T7`)
+// 239 (`1367 B`, confirms keeping `plane.i/j/k` inside helpers is what fixes the rank); on the existing-helpers form
+// (`T9..T22`): without `length_sq3f` 20, with `length_sq3f` + `cross3f` + `vector3f_add` (both orders) / `cross3f_staged`
+// / `vector3f_add_scaled` / `dot3f` distance (both orders) 18 each (`1361 B`, `+0x24a`), `local_d` + `sqrt(length_sq3f)`
+// 22, `function_2477b1` 261 (`1382 B`). Left at 18: `marker.x`/`y` register tie (10 lines), two cross products (4 lines),
+// `0x1462e0` arg setup order (2 lines; `0x249170` confirms `(result, seed)`), and first angular sum (2 lines).
 // @retail 0x10cf80
 void function_10cf80(vector3f const *impulse, long item_index, bool trigger_effect)
 {
