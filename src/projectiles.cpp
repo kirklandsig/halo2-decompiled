@@ -2507,7 +2507,7 @@ bool __stdcall function_bc1d0(long object_index, point3f const *point, long igno
 struct s_damage_owner;
 void function_bc190(long object_index, s_damage_owner *owner);
 void __stdcall function_a84e0(long projectile_index, short *material_index, vector3f const *vector, dword flags);
-void __stdcall function_1ca690(long object_index, void const *data, long a, long b, long c);
+void __stdcall function_1ca690(long object_index, void const *data, short a, short b, long c);
 point3f *function_b9dd0(long object_index, point3f *result);
 real function_259a0(dword *seed);
 void contrail_update(long contrail_index, bool detach, real dt);
@@ -3452,11 +3452,11 @@ void function_f8eb0(long projectile_index, vector3f *displacement)
 			if (function_fc030(projectile_index, &end_point, &collision))
 			{
 				real t = collision.t;
+				vector3f difference;
 
 				remaining = (1.0f - t) * remaining;
-				velocity.i = (velocity.i - projectile->linear_velocity.i) * t + projectile->linear_velocity.i;
-				velocity.j = (velocity.j - projectile->linear_velocity.j) * t + projectile->linear_velocity.j;
-				velocity.k = (velocity.k - projectile->linear_velocity.k) * t + projectile->linear_velocity.k;
+				vector3d_from_points3d((point3f const *)&projectile->linear_velocity, (point3f const *)&velocity, &difference);
+				vector3f_add_scaled(&projectile->linear_velocity, &difference, t, &velocity);
 				projectile->flags.unknown11 = true;
 				if (collision.normal.k > 0.3f)
 					projectile->flags.unknown2 = true;
