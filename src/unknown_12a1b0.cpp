@@ -597,6 +597,25 @@ void function_11bed0(s_location *location, point3f const *point);
 // Stopping at the last allocated slot scored 78 with an absolute index or 138 with a salted handle. A checked
 // absolute lookup across the allocated span scored 230 and kept the location call. Salted prefix advance scored
 // 148. NOT kept: the three-point prefix gain still expands the query and reads allocator metadata at the latch.
+// M3 lane 8 r275 (H2M_FAST with 0x11bed0, 0x11be90, 0x11be50, 0x14a280, 0x1d48f0, 0x125920, 0x1697c0, 0x1e1500,
+// 0x16f120, 0x16bbc0, 0x16bc00, 0x16bb70, 0x219cc0, 0x219d90, 0x21cf80, 0x11bff0, 0x11c010 and 0x17c0e0, all MATCH in
+// the control; control 80). New cause tried: retail expands the next-datum function 0x16bbc0 at both sites of this
+// walk (and 0x16bc00 at the latch), which our link cannot do out of their /Ob1 file. Diagnostics, reverted at once:
+// 0x16bbc0 and 0x16bc00 moved into the /O2 file beside them (the one that already holds 0x16b5d0 for the same
+// reason) with the walk as a plain `for` through record_pool_next_used at both sites 161 (281 B: the link expands
+// both and the scan at the latch, the same code as round 88's walk, and still expands 0x11bed0; every listed peer
+// MATCH); only 0x16bbc0 moved 98 (236 B); both moved with main's body 126 (254 B); both moved with round 88's walk
+// 161. So the link-time expansion of the next-datum function does not use up what makes retail call 0x11bed0.
+// Both moves together (0x11bed0 in its /Ob1 neighbour file, the two next-datum functions in the /O2 file) with the
+// plain `for` walk are a byte match here (217 B) from the natural source, with r350's losses (0x14a280 14, 0x11bed0
+// 19, 0x125920 11, 0x1697c0 111, 0x1e1500 42, 0x17c0e0 137); r350's move re-measured the same. 0x11bed0 moved
+// instead into its aligned caller's own /Ob1 file, or into an /Ob1 file that sorts early, the same match and the
+// same losses, so which /Ob1 file holds it does not matter. 0x1d48f0's body inside an inline helper (0x1d48f0 then a
+// 63-byte call of it) or inside an always-expanded helper (0x1d48f0 still a byte match) with the move: the same
+// losses, so an aligned frame that comes from an expanded helper moves 0x14a280's first parameter to the stack as
+// well when the helper holds the 0x11bed0 call. 0x14a280's own register colouring is identical with and without the
+// move (its first parameter is coloured ECX either way); only where the parameter arrives changes. Body unchanged.
+// Still BLOCKED-BY 0x1d48f0 on the /Ob1 route and BLOCKED-BY 0x11bed0's inline decision otherwise.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -3571,6 +3590,35 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // 549, mk 59; + `tf` + `start_sound` 593, mk 60; + `tf` + `alt_end` 566 at exact 2518 B, 767/767 insns, al 199, mk 64;
 // + `tf` + `start_sound` + `fade_in` 526, mk 61); without split start (`b09` + `bounds`/`word_flags_set`/swapped fade):
 // 541 (fr 0x3c, first +0x1c, mk 65), without `end_flags` 538 (fr 0x3c, first +0x1c, mk 63; + `alt_end` 528 at 2518 B).
+// M3 lane 8 r275 (H2M_FAST with both callers and 16 callees/siblings, all unchanged in every trial; control 506 at
+// 2504 B, aligned differing rows 294; body unchanged). New cause: retail's start arm stores the state byte and reads
+// it back (`mov byte [ebp+0xc], 0` / `mov al, [ebp+0xc]` / `mov [ebp+0xd], al`) and the replacement site copies it
+// through a second register (`mov cl, al`), so the two state bytes behave as a one-byte record assigned as an
+// aggregate: a scalar char assignment is constant-forwarded, an aggregate copy of a one-byte record is not. With the
+// two fields as a one-byte record (a char member with char conversion and assignment) and `next_state = field_c_4`
+// an aggregate copy: 656 (2502 B, aligned 273): retail's store, reload, store in the start arm and retail's copy at
+// the replacement site exactly, and the track pointer takes EBP for the whole loop as in retail; the creation site
+// then gets an extra `mov al, cl` where retail stores AL twice. Stacked on it: + `alternate` inside the definition
+// guard 686 (2486 B, aligned 261); + the creation arm's `if (index == NONE) result = false;` 697 (aligned 264); + the
+// short-counted gains clear 579 (2502 B, aligned 224); + the three alternate-state tests through one inline bool
+// helper 588 (2494 B, aligned 216: the first 201 instructions are retail's except the sound pointer's slot); + the
+// impulse bits built from zero 575 (2511 B, aligned 241); the five + the bounds pointer with a named lower bound +
+// the replacement fade's arms swapped 588 (aligned 208); that without `end_flags` 570 (2511 B, aligned 278: the track
+// definition goes back to EBP), + the replacement index assigned in an else arm 616 (2471 B), + impulse bits from
+// zero 556 (2507 B, frame 0x38, aligned 301). The 588 stack with the track declared ahead of the track definition
+// 586 (2476 B, aligned 183): the state is then held in EBX from the release test and reloaded at the latch as in
+// retail with the track in EBP; on that: + impulse bits from zero 567 (aligned 203), + the loop bit through
+// word_flags_set 586 (aligned 180, the best aligned count), + word_flags_set + impulse bits from zero without
+// `end_flags` 600 (frame 0x38), + the replacement index in an else arm 580 (aligned 184), + the first alternate
+// index named in a local 586 (same code), + the seed as a conditional expression 584 (aligned 190, NONE moves to
+// ECX). Left on the 586 stack: the track definition holds ESI for the pass where retail keeps it in EDX and the
+// second parameter's home, NONE takes EDX at the loop top (retail ESI from the block after the seed) and the old end
+// sound EBX (retail ESI, with the constant 1 in EBX). Allocator reading: the track pointer (priority 140) takes EBP
+// as the last free register, the track definition is then cut and its loop piece (27 references, priority 142, the
+// loop-top block alone +120) is coloured next with only ESI free, ahead of the old end sound (120). A forced-ranking
+// search of single decisions on the 588 and 586 stacks (the piece ranked below the old end sound, 60 register picks,
+// 36 cut points of the piece) found nothing that gives retail's roles (best 526 positional), so the gap is not one
+// count. Every form is above 506: none kept.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
