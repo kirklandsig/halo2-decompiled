@@ -826,7 +826,7 @@ long function_4daa0(bool filtered, bool strip, s_4daa0_geometry const *geometry,
     return result;
 }
 
-void function_40e30(short group, long tag, real distance, long level, short kind,
+void function_40e30(short group, long tag, real distance, long level, long kind,
     dword and_mask, dword or_mask, t_record_fill fill, dword value, void *context);
 
 struct s_cache_record;
@@ -969,7 +969,7 @@ struct s_41490_record
 // globals), so retail's delta.k is probably a frame load (an address-taken delta) or a temporary. Body unchanged (the
 // move is match-only).
 // @retail 0x41490
-void function_41490(short group, long tag, short kind, real distance, t_record_fill fill,
+void function_41490(short group, long tag, long kind, real distance, t_record_fill fill,
     dword value, t_41490_callback callback, void *context, point3f const *position)
 {
     byte *definition = g_4e3b44[tag & 0xffff].bytes;
@@ -1311,142 +1311,34 @@ struct s_render_part_context
 extern real g_4670e4;
 long function_40de0(long index, bool first, bool second);
 
-// score 189 (was 300): logic matches retail block by block. The two parameter volatiles stay: without them 0x44ac0 (a caller)
-// stops matching because index/part_index leave edx/ecx. Retail takes index raw from edx (`or ebp, edx` at 0x410ed), ours
-// zero-extends it ((word)index); the signature is short in every declaring file, so not changed here. Still differs: register
-// allocation (retail keeps g_4e3b44 in ebx and spills entry/part to [esp+0x1c]/[esp+0x10]), retail re-reads *part for kind
-// and orders the 40de0 call after the 40e30 pushes. Tried: no volatiles (291, breaks 0x44ac0), second via if-flag (296),
-// ?: for material (312), long/dword kind (316), kind re-read from part (318), part_index/index swapped (306).
-// Also tried (@coldspear, #104 2026-11-02): index as long in all five declarations: 0x41040 315, and the matched caller
-// 0x44ac0 stops matching (137), 0x44c90 107 -> 149. Not a lead.
-// M3 lane 3 r309 (H2M_FAST with 0x44ac0, 0x44c90 and 0x402b0, MATCH throughout; control 300). Retail ORs the incoming
-// index register into the handle raw (`or ebp, edx`) and sign-extends it only for the entry lookup (`movsx esi, dx`); its
-// callers pass 32-bit loop counters in EDX. Index as `long` in the definition and all four declarations, the three
-// `(short)` casts dropped at the calls, the entry read as `g_4ba138[(short)index]` and the handle OR-ing `index` 315
-// (1076 B: retail's raw `or`, every caller still MATCH); on it a local copy of the tag table for the two lookups ahead
-// of the first call 314, `long kind` 309, the material as a ternary 302 (cmove), all three 316. On the short form: the
-// tag-table local 301 (1079 B: the table load moves to the entry as retail's, the registers stay ours), `long kind`
-// with the material ternary 305, the tag-table local with the ternary 307.
-// M3 lane GA r15 (46 fast trials with 10 peers MATCH; plain confirmed 300 -> 248, 308/308 insns, aligned 163 -> 43, masked
-// 72 -> 30): GA's form, existing visible_entry_geometry(index) (unknown_044e90.h) + direct *(word const *)part + material ?: +
-// *(word const *)(definition + 0x16) + if (record->active), matching retail lines 7-50 and 287-313 verbatim, all callee-saved
-// registers (ebx=g_4e3b44->definition, ebp=handle, edi=material) and all 4 non-delta stack slots ([esp+0x10..0x1c]). Also
-// tried (not kept): without visible_entry_geometry: TFB 305, TFB+no_sec 304, +part direct 315, +ternary 319, +word16 287,
-// +active local 283, +dot jki 283, +entry late 287, +tag first 290/287, +tag table 280, active only 314, word16 only 310,
-// record->active only 314, mat+active 314, mat+word16 310, long kind combos 312/311/308/279, vec helpers 302, member pos
-// 337 (breaks callers), first/second TFB 303, nested if 281, override via material 284 (breaks callers), direct+word16 only
-// 291; with visible_entry_geometry: alone 277 (breaks callers), +part 313 (breaks callers), +mat 313 (breaks callers),
-// +word16 272, +record->active 287, +long kind check 251 (aligned 38), keeping word/long kind local 192/194 (1062/1060 B,
-// 303 insns, aligned 99/98, wrong part/kind spill), dot jki 248, active local 248, entry before geom 248.
-// Review: kept only the existing visible_entry_geometry(index) and the word read of definition + 0x16, with the `kind` local,
-// main's material lines and context->active: 189 (1065/1089 B; 0x44ac0, 0x44c90 and 0x402b0 MATCH). The kind re-reads and
-// record->active are second reads (match-only) and the ternary changed nothing; byte reads of +0x16 on this form give 277
-// and 0x44ac0, 0x44c90 and 0x402b0 stop matching.
-// M3 lane 13 r161 (fast with 0x44ac0, 0x44c90 and 0x402b0, MATCH throughout; control 189): the 24 missing bytes and
-// the 12-byte frame gap are the delta vector: retail keeps it in three stack cells across the 0x40e10 call (each
-// component stored as it is computed, read back for the depth), as if that call clobbered every xmm register; ours
-// keeps it in xmm0-2. Diagnostics, reverted: delta in memory 156 at 1089 B (first difference +0x47); 0x40e10 built
-// without link-time code generation gives the same 156 at 1089 B but 0x40e10 itself then differs (3), so that is not
-// retail's form. Forms: the kind word read through `part` at every use, no local 272 (1077 B); the depth through the
-// existing dot3f 189 (same code); the values copy tested on record->active 192 (1062 B), with the dot3f depth 192;
-// delta declared at function scope 189 (same code).
-// M3 lane 13 r164 (H2M_FAST with 0x44ac0, 0x44c90, 0x402b0 MATCH; control 189). Lead, held as a patch (it needs 0x40e10's
-// build options changed): 0x40e10 moved to an existing file built without link-time code generation, its parameters
-// declared (second, first), matches itself and takes this function to 156 at 1089 B (delta in stack cells); then `long
-// index` in every declaration 266, the kind word read through part at each use 140, a long kind local for the 0/5 test only
-// 122, 0x40e30's kind parameter long (retail's movzx at both calls; 0x174420 and 0x41640 then need NONE for their constant
-// kind) 52, `if (record->active)` 12, delta through the existing vector3d_from_points3d and the depth through the existing
-// dot3f 2 (either helper alone 18/12). Left: the two 0x40e10 argument masks in the other order, a scheduler priority tie
-// broken by creation order: the fastcall to a function built without link-time code generation evaluates the EDX argument
-// first; under link-time code generation the masks come out in retail's order but the delta stays in xmm registers (126),
-// also with 0x40e10 in an /Ob1 or explicit /arch:SSE file (126); an /O1 file breaks 0x40e10 (21). On main's build: the kind
-// through part 272, both existing helpers 201, the points helper alone 189 (same code), all three 282. BLOCKED-BY 0x40e10
-// (retail's callers neither inline it nor trust its register summary).
-// M3 GB r45 (10 main-build fast trials + 4 match-pursuit trials + 1 full check; control 189 at 1065/1089 B, all 10
-// matched peers MATCH; body unchanged). HELD EXACT BYTE MATCH (held as a patch; costs layout flipper 0x24cf66 at 2):
-// moving 0x40e10 as `inline long function_40e10(bool first, bool second)` into a `/O2 /Ob0 /Gr` LTCG file (retail's
-// 0x41040 at 0x41390-0x41428 and 0x41490 call 0x40e10 out of line and spill delta across it with no XMM summary, keeping
-// LTCG `(first, second)` `and cl, 1` before `and dl, 1`) + `long index` on 0x41040 (and callers 0x44ac0/0x44c90/0x402b0/
-// 0x3fdf0) + `long kind` on 0x40e30 (and callers 0x41640/0x174420 passing NONE) + `long kind = *(word const *)part` for
-// the 0/5 test only (`*(word const *)part` at both 0x40e30 calls) + `vector3d_from_points3d` + `dot3f(&delta, &forward)`
-// + `if (record->active)` + dropping BOTH parameter `volatile`s and all 7 `(void)&` statements hits 0 (MATCH, 1089/1089 B;
-// with clean non-volatile 0x41490 dropping 72 -> 18; full check: 0x41040 MATCH, 0x40e10/0x40e30/0x44ac0/0x44c90/0x402b0/
-// 0x41640/0x156b60/0x174420/0x73360 and all other 12,517 matched functions MATCH, losing only layout flipper 0x24cf66;
-// without `long kind` on 0x40e30: 119). Main-build trials (all 10 peers MATCH): `long kind` test-only 275 (+ helpers +
-// record->active 288), `long kind` everywhere 191, `dot3f(&forward, &delta)` 189, unary `-depth` 189, `force` first 192,
-// `TEST_FIELD_BIT` 189, `part` after priority 189, dropping `(void)&` 189, split early returns 189.
-// M3 lane 4 r285 (fast screen with 0x40e10, 0x40de0, 0x40e30, the four callers and 0x41490's callers, all MATCH;
-// control 189). `inline` on 0x40e10's one definition where it stands (no move, no flag change) gives retail's call with
-// no register summary: 156 at 1089 B (delta in three stack cells, first difference +0x47). On it, round GB r45's forms in
-// place (long index in every declaration with the casts dropped at the calls, no parameter volatiles or `(void)&` lines,
-// a long kind for the 0/5 test with the part's kind word at both 0x40e30 calls, the existing points and dot helpers,
-// `if (record->active)`) 119 at 1093 B: the kind word goes to 0x40e30's short parameter as `xor edx,edx; mov dx,[ecx]`
-// where retail has `movzx edx, word ptr [ecx]`; `(long)` on that word 119 (folds), the long local at both calls 193 (the
-// four callers drop to 1), a new inline accessor returning long at the two calls 119 / at every use 137. HELD MATCH
-// (held as a patch): those forms plus 0x40e30's kind parameter long (0x174420 and contributor 0x41640 passing NONE, an
-// edit inside the contributor's body) and 0x41490's kind long match this function with every caller, 0x40e30, 0x41640,
-// 0x174420 and 0x156b60 matching; the full check then loses only layout flipper 0x24cf66 (2). 0x40e30's dead kind read
-// dropped on that form: 0x40e30 6, this function 202. Without the kind change the keyword is a match-only form, so main
-// stays. Diagnostics with the keyword: without the override block, the kind return or the 0x40e30 block (528 / 320 / 482)
-// 0x40e10 is still never expanded here; 0x41490's byte flag arguments 201. BLOCKED-BY 0x40e10.
-// M3 lane 4 r288 (fast screen with 0x40e30's callers and this function's four callers; control 189): 0x40e30's kind
-// parameter `word` (retail's movzx at both calls fits it too) 189, but 0x41640 24, 0x156b60 10 and 0x174420 12: retail
-// pushes -1 at those calls, so the parameter is 32-bit and 0x41640's 0xffff has to become NONE in the held form. On
-// main: `(entry->unknown00 & 4) != 0`, priority with context->priority first, a short kind read, the handle in two
-// statements, 189 each (same code).
-// M3 lane 16 r216 (fast screen with 0x41490, 0x40e10, 0x40e30 and the four callers; control 189). Retail forms the part
-// pointer ahead of the handle and keeps it in a stack cell for the kind reads; ours folds it into the first kind load.
-// On main: the position copied member by member 314 (1072 B; 0x3fdf0, 0x402b0, 0x44ac0 and 0x44c90 lost); the depth
-// as one sum 189 (same code); the handle computed after the priority 281 (the four callers lost); the group test ahead
-// of the two flags in the first call's condition 192; the material test ahead of the kind tests 189 (same code).
-// Still BLOCKED-BY 0x40e10 (expanded here, a call in retail) and the held form's edit of 0x41640's constant.
-// M3 lane 4 r293 (fast screen with 0x41490, 0x40e10, 0x40e30, the four callers, 0x41640, 0x174420 and 0x156b60; control
-// 189). HELD MATCH, re-tested on this day's main (needs the owner's OK for one call line in contributor 0x41640): round
-// 285's held form, applied as it stood, is a byte match in the fast and the full check, and the full check loses only
-// 0xc2d00 (an accepted whole-image flip; 0x24cf66, 0x1c4590 and 0x185be0 stay matched). Retail pushes the kind with
-// `movzx edx, word ptr [ecx]` exactly like the long level argument beside it, and 0x41640 pushes -1, so 0x40e30's kind
-// parameter is 32-bit and 0x41640's 0xffff has to become NONE; that edit inside the contributor's body is why it is held.
-// Ablations on the held form (callers MATCH unless said): the values copy tested on context->active 42 (1092 B); the
-// delta written out by hand 10; the depth written out by hand 16; without `inline` on 0x40e10 126 (1053 B); a word kind
-// local 33; the long kind local passed at both calls 193 (0x44ac0, 0x44c90, 0x402b0 and 0x3fdf0 at 1 each). Every part
-// is needed. Body back to main; the whole form is held as a patch.
-// M3 lane 5 r277 (same screen; control 189): the two direction bools computed ahead of the flags test 216 (1055 B);
-// the handle written with one shift per field 189 (same code); the priority after the kind and material early return
-// 192; a separate local for the override material's groups 189 (same code); the +0x16 word read once into a local for
-// both 0x40e10 arguments 276 (0x44ac0, 0x44c90, 0x402b0 and 0x3fdf0 lost). Body unchanged; with the 0x41490 lead's
-// move of 0x40e10 this function reads 156.
-// M3 lane 6 r280 (h2m fast with 0x41490, 0x40e10, 0x40e30, 0x40de0 and the four callers, all MATCH unless noted;
-// control 189): the entry pointer formed after the kind test 189; the geometry lookup folded into the part pointer's
-// expression 189; the kind read as `short` 189; the depth through the existing dot3f 189 (same code each); the handle
-// OR-ing the short index without the word cast 229 (1063 B; 0x44ac0 45, 0x44c90 14, 0x402b0 18, 0x3fdf0 107 lost).
-// Body unchanged; still BLOCKED-BY 0x40e10 and the held form's call line in 0x41640.
-// M3 lane 16 r232, HELD again (body back to main; the full diff is kept with the coordinator). Round 293's form
-// (the long index and kind, no parameter barriers, the delta and depth through the existing vector helpers, `inline`
-// on 0x40e10's definition, NONE at 0x41640's and 0x174420's calls), applied as it stood to today's tree, is a byte
-// match in the fast screen and the plain check, 1089 of 1089 bytes; 0x44ac0, 0x44c90, 0x402b0, 0x3fdf0, 0x40e10, 0x40e30,
-// 0x40de0, 0x174420, 0x156b60 and 0x73360 stay matched and 0x41490 stays 72. The call line in 0x41640 is no longer a
-// contributor's to keep (that claim was released), but two things hold the form now: the image loses the layout
-// flipper 0x24cf66 (2) with this form alone and with the twins' held form at 0x18d730 beside it (that note has the
-// count map: the two forms together land clean with five or six more instantiated functions in the image, where
-// 0x41640 matches as well); and the long index needs the declaration and the call line in 0x44ac0's file, which
-// another lane holds this round.
+// MATCH (1089 B; full check on r1261, every caller and callee still matching). What each piece does (scores are
+// this function's with that piece taken out, full image):
+// - `long index` here and in the four other declarations, the callers' `(short)` casts dropped, the entry read as
+//   `g_4ba138[(short)index]` and the handle OR-ing `index`: retail ORs the incoming EDX raw (`or ebp, edx`) and
+//   sign-extends it only for the entry lookup. Short index throughout 262; long index with the entry read as
+//   `g_4ba138[index]` 327, and 0x44ac0, 0x44c90, 0x402b0 and 0x3fdf0 stop matching (part_index arrives in EAX);
+//   keeping the casts at the calls matches this function but those callers rise to about 140.
+// - No parameter volatiles or `(void)&` lines.
+// - The part's kind word in a `long` local for the 0/5 test and read again at both 0x40e30 calls, with 0x40e30's kind
+//   parameter `long` (retail pushes `movzx edx, word ptr [ecx]`; its constant callers push -1, so 0x174420 passes NONE).
+// - `inline` on 0x40e10's definition (src/unknown_03f2b0.cpp): retail calls it here without trusting its register
+//   use, so the delta is kept in three stack cells across the call. Without the keyword 126.
+// - The delta through the existing vector3d_from_points3d, the depth through dot3f, and the values copy tested on
+//   record->active.
+// - 0x41490's kind parameter is `long` too: with `short` there, 0x41490 rises 72 -> 77.
+// Cost: 0x41640 (src/unknown_0350e0.cpp, not matched) still passes 0xffff for the kind, now a long: 4 -> 20 (NONE at
+// that call keeps it at 4).
 // @retail 0x41040
-void function_41040(short index, long part_index, long group, byte weight,
+void function_41040(long index, long part_index, long group, byte weight,
     s_render_part_context const *context, long material_override, bool force,
     dword and_mask, dword or_mask)
 {
-    // Keeps index/part_index in edx/ecx and every other parameter on the stack, as retail's callers
-    // pass them (0x44ac0 stops matching without this).
-    part_index = *(long volatile *)&part_index;
-    index = *(short volatile *)&index;
-    (void)&group; (void)&weight; (void)&context; (void)&material_override;
-    (void)&force; (void)&and_mask; (void)&or_mask;
-    s_44940_entry const *entry = &g_4ba138[index];
+    s_44940_entry const *entry = &g_4ba138[(short)index];
     byte const *geometry = visible_entry_geometry(index);
     byte const *part = *(byte **)(geometry + 4) + part_index * 0x48;
-    dword handle = (((dword)weight << 16) | (word)index) << 8 | part_index;
+    dword handle = (((dword)weight << 16) | index) << 8 | part_index;
     real priority = weight * context->priority * g_4670e4 * 4.0f;
-    word kind = *(word const *)part;
+    long kind = *(word const *)part;
     if (kind == 0 || kind == 5 || context->material == NONE) return;
     long material = material_override;
     if (material == NONE) material = context->material;
@@ -1468,10 +1360,10 @@ void function_41040(short index, long part_index, long group, byte weight,
         bool first = (entry->unknown00 & 2) != 0;
         bool second = (entry->unknown00 & 4) && group != 3;
         if (first && second && group != 0)
-            function_40e30(2, material, priority, *(word const *)(definition + 0x3c), kind,
+            function_40e30(2, material, priority, *(word const *)(definition + 0x3c), *(word const *)part,
                 and_mask, or_mask, (t_record_fill)function_4cbf0, (dword)function_4d0b0, (void *)handle);
         function_40e30((short)function_40de0(group, first, second), material, priority,
-            *(word const *)(definition + 0x3c), kind, and_mask, or_mask,
+            *(word const *)(definition + 0x3c), *(word const *)part, and_mask, or_mask,
             (t_record_fill)function_4cbf0, (dword)function_4d0b0, (void *)handle);
     }
     if ((flags & 0x8000) && !force && group == 0)
@@ -1480,21 +1372,17 @@ void function_41040(short index, long part_index, long group, byte weight,
         if (record)
         {
             vector3f delta;
-            delta.i = context->position.x - g_485618.position.x;
-            delta.j = context->position.y - g_485618.position.y;
-            delta.k = context->position.z - g_485618.position.z;
+            vector3d_from_points3d(&g_485618.position, &context->position, &delta);
             record->tag = material;
             record->context = (void *)handle;
             record->type = function_40e10((*(word const *)(definition + 0x16) & 1) != 0, ((*(word const *)(definition + 0x16) >> 1) & 1) != 0);
             record->flags = 0;
             record->callback = function_41020;
-            real depth = delta.k * g_485618.forward.k;
-            depth += delta.j * g_485618.forward.j;
-            depth += delta.i * g_485618.forward.i;
+            real depth = dot3f(&delta, &g_485618.forward);
             record->depth = (0.0f - depth) - context->radius;
             record->position = context->position;
             record->active = context->active;
-            if (context->active) memcpy((byte *)record + 0x10, context->values, sizeof(context->values));
+            if (record->active) memcpy((byte *)record + 0x10, context->values, sizeof(context->values));
         }
     }
 }
@@ -1832,7 +1720,7 @@ bool __stdcall function_3bd00(real height, dword color)
 // Disabled: passing the shared source-list address violates the shared-global rule.
 #if 0
 // Retail 0x40e30
-void function_40e30(short group, long tag, real distance, long level, short kind,
+void function_40e30(short group, long tag, real distance, long level, long kind,
     dword and_mask, dword or_mask, t_record_fill fill, dword value, void *context)
 {
     if (group != NONE && function_1bf50(level, tag, distance, &level))
@@ -2111,11 +1999,11 @@ bool __stdcall function_3c3c0(bool render, bool clear)
 
 
 // @retail 0x40e30
-void function_40e30(short group, long tag, real distance, long level, short kind,
+void function_40e30(short group, long tag, real distance, long level, long kind,
     dword and_mask, dword or_mask, t_record_fill fill, dword value, void *context)
 {
     long const *level_reference = &level;
-    short const *kind_reference = &kind;
+    long const *kind_reference = &kind;
     (void)*kind_reference;
     if (group != NONE && function_1bf50(*level_reference, tag, distance, (long *)&distance))
         function_3b9d0(&g_4c1a48[group], tag, *(long *)&distance, and_mask, or_mask, fill, value, context, 0);
