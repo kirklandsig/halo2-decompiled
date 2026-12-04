@@ -1087,8 +1087,7 @@ void __stdcall function_25eea0(
 	}
 }
 
-#pragma inline_depth(0)
-// score 87 (was 111): GB r31 kept (53 valid fast trials across 5 batches; plain 253 -> 111 at exact 1306/1306 B, 343/343
+// score 44 (was 87): GB r31 kept (53 valid fast trials across 5 batches; plain 253 -> 111 at exact 1306/1306 B, 343/343
 // insns, fd=+0x52, fr=0x24, al 200 -> 48, mk 71 -> 13; 58/58 matched peers/includers MATCH): added the 0x40-byte
 // `s_firing_position_geometry` sub-struct (+0x0c..+0x4b) to `s_type_b36ac5`, used `geometry = &positions[i].geometry`
 // across all three loops with direct `positions[i]` for `unknown4c`/`score`, and used sibling 0x1b0780's `zone` ternary.
@@ -1376,6 +1375,24 @@ void __stdcall function_25eea0(
 // aligned rows: the same two loads and the cover loop's first add). The two loads go out in ascending symbol number
 // and outer is numbered first (the call evaluates its last argument first); declaration order or scope, `distance <
 // outer`, nested band tests and `* bonus` do not move them, `distance >= inner` 212.
+// M3 lane 12 r229 (fast screens with 17 peers MATCH; control 89, 22 aligned rows of 343). KEPT 89 -> 44 (1306 B, first
+// difference +0x128, 7 aligned rows): the inline-depth pragma narrowed from the whole body to the 0x1e5240 call statement
+// (retail calls it out of line here; main's pragma did that for the whole body), so the existing helpers expand: actor_get,
+// object_get(leader)->team, vector3d_from_points3d and magnitude3d for the leader distance; 0x1b0710's two outputs taken
+// into their own squared locals, the radii named from their roots; the leader ramp in place, `bonus *= 1.f - ...`. Parts:
+// the pragma narrowed alone 89 (same code); with the helpers 78 (the hand delta the same, 78; without magnitude3d 217,
+// 1322 B); then the leader ramp in place 46, the cover ramp written out 46, or the weight ramp in place 46; leader and
+// weight in place 65; cover written out and leader in place 78; the radii's two roots swapped 50; the leader add commuted
+// 46; the quotient parenthesised 46; the cover loop's first value named 46 (78 without the leader ramp); distance3d for the
+// leader distance 100 (233 with the leader ramp, 1322 B); then the squared outputs separate 44 (the leader preheader's two
+// loads become retail's); on that, the leader ramp as before 76, the cover ramp written out 44, the weight ramp in place
+// 44, leader and weight in place 63, cover written out and leader in place 76, the leader loop without its geometry
+// pointer 50 (84 with the old leader ramp), the weight loop without it 44. The pragma set again ahead of the next function
+// as well lost 0x25fb60 and 0x25f7b0 (the file already resets the depth after this body). Left: 0x1b0710's register setup
+// (retail sets EAX, then ECX, at both of its retail calls, here and in 0x1b0780) and the leader add's three-instruction
+// form (the leader and cover score reads stay 0x8000 apart, so one of the two adds is off on each ramp spelling). LEAD
+// (held, a 2 gain): 0x1b0710 taking (actor, object, ...) on this body 42 (5 aligned rows, only the leader add left); 44
+// with the radii as before.
 // @retail 0x25f290
 void __stdcall function_25f290(
 	long actor_index,
@@ -1383,7 +1400,7 @@ void __stdcall function_25f290(
 	short count,
 	s_type_b36ac5 *positions)
 {
-	s_actor_firing_view *actor = (s_actor_firing_view *)((s_actor_view *)(g_4f55f0->data + (actor_index & 0xffff) * sizeof(s_actor_view)));
+	s_actor_firing_view *actor = (s_actor_firing_view *)actor_get(actor_index);
 	short i;
 	bool scored = false;
 
@@ -1396,7 +1413,9 @@ void __stdcall function_25f290(
 
 	if (context->unknown618)
 	{
+#pragma inline_depth(0)
 		s_character_weapon *weapon = (s_character_weapon *)function_1e5240(actor_index);
+#pragma inline_depth()
 
 		if (weapon)
 		{
@@ -1440,16 +1459,16 @@ void __stdcall function_25f290(
 
 		if (zone && ((zone->flags & 0x10) || ((zone->flags & 0x20) && zone->unknown4e != NONE)) &&
 			squad->leader_index != NONE &&
-			!function_1df560(actor->unknown024, ((s_unit_team_view *)((s_unit_weapon_view *)((s_object_header_weapon_view *)g_4e0300->data)[squad->leader_index & 0xffff].object))->team))
+			!function_1df560(actor->unknown024, object_get(squad->leader_index)->team))
 		{
 			long leader_index = squad->leader_index;
-			real inner;
-			real outer;
+			real inner_squared;
+			real outer_squared;
 			point3f origin;
 
-			function_1b0710(leader_index, actor_index, &inner, &outer);
-			inner = (real)sqrt((double)inner);
-			outer = (real)sqrt((double)outer);
+			function_1b0710(leader_index, actor_index, &inner_squared, &outer_squared);
+			real inner = (real)sqrt((double)inner_squared);
+			real outer = (real)sqrt((double)outer_squared);
 			function_b9dd0(leader_index, &origin);
 			for (i = 0; i < count; i++)
 			{
@@ -1461,13 +1480,11 @@ void __stdcall function_25f290(
 					real distance;
 					real bonus = 12.f;
 
-					delta.i = geometry->position.x - origin.x;
-					delta.j = geometry->position.y - origin.y;
-					delta.k = geometry->position.z - origin.z;
-					distance = (real)sqrt((double)(delta.i * delta.i + delta.j * delta.j + delta.k * delta.k));
+					vector3d_from_points3d(&origin, &geometry->position, &delta);
+					distance = magnitude3d(&delta);
 					if (!(inner > distance) && outer > distance)
 					{
-						bonus = (1.f - (distance - inner) / (outer - inner)) * 12.f;
+						bonus *= 1.f - (distance - inner) / (outer - inner);
 					}
 					positions[i].score += bonus;
 				}
