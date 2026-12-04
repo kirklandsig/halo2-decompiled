@@ -4403,6 +4403,13 @@ void function_1eb00()
 // code); both ratios at the top of the body 170; constants as five rows of four 121; the extra clear right after x 121;
 // on the direct bind: the flag global declared bool 136, the alpha-blend value as `true` 136, the flag stored after the
 // reset call 135 (all still hoist the constant 1 into EBX).
+// The two coordinate pairs give 104 with a 0xc0 frame. Translating the right and bottom
+// edges gives 112, including through the rectangle-translation routine. Sparse zero
+// initialization gives 247. Initializing the invariant projection rows gives 96, or 94
+// in an eleven-register buffer. Both separate the dword height loads but store eleven
+// zeros before the subtraction. NOT kept: order. One contiguous buffer alone gives 121,
+// chained equal components 120. With the native program bind the pairs give 199, the
+// invariant rows 165 and the translated rectangle 98 (four word loads, 769 bytes).
 // @retail 0x36580
 void function_36580()
 {
@@ -5417,9 +5424,11 @@ void function_48010(real const *color);
 // where this build inlines all six; that helper's inline-ness is set in another file.
 // MiniMax R (11-15): no new form, no lower score (244): retail still copies the mode parameter into ebp in the prologue and calls the setter out of line, where this build keeps the mode in esi and inlines the call.
 // MiniMax C (11-17): no new form, no lower score (244, was 244): retail still copies the mode parameter into ebp in the prologue and keeps the flag scratch in esi, where we keep the flag scratch in ebp and load the mode into esi later; retail is still 17 instructions longer and the two drift apart in the mode branch.
-// score 244 (was 244): retail copies the mode parameter into ebp in the prologue and keeps the
-// flag scratch in esi, while we keep the flag scratch in ebp and load the mode into esi later;
-// retail is also 17 instructions longer than ours, and the two drift apart in the mode branch.
+// score 228 (was 244): with the two late flag outputs as plain if/else-if chains the mode parameter is copied into
+// ebp in the prologue and the flag scratch sits in esi, as in retail; the first difference is now at +0x135 (ours
+// 1356 B, retail 1392 B), where retail writes the format as a switch with separate case 0 and default copies; after
+// that retail dispatches the mode with a compare chain (ours a jump table), calls six of its eighteen state setters
+// out of line and expands the program setter in each of the five mode arms.
 // M3 lane 8 r261 (positional score, aligned differing rows in brackets; baseline 244 [186]): the six head states
 // through function_0222d0 244 (same code); every render state through function_0222d0 298 [157]: our link then
 // calls the default arm's four and the trailing alpha-test setter out of line as retail does, and inlines only one
@@ -5468,6 +5477,37 @@ void function_48010(real const *color);
 // scratch, EDI for 0x203), so the zero-extended word kept live for the shifts is what takes EBP, but LTCG then passes
 // flags in EAX and copies it into BX (`push ebx; mov bx, ax`, 1356 B); with that, the mode chain as if/else-if 341,
 // `switch (format)` with case 0 and default copies 302 (1392 B).
+// M3 lane 3 r352 (reduced-image screen with 0x4fe20 listed and matching; control 244 at 1392 B). KEPT: the two late
+// flag outputs as if/else-if chains storing 0x200d0, 0x100d0 or 0xd0 in each arm, in place of the shift expressions
+// (`((flags & 0x10) << 12) | 0xd0`): 228 (1356 B, first difference +0x135; confirmed in the plain check). The compiler
+// turns the chains back into retail's `movzx ecx, bl; and ecx, 0x10; shl ecx, 0xc; or ecx, 0xd0`, re-reading the low
+// byte in each arm; the shift expressions instead share one zero-extended copy of flags with the head, and that copy
+// outranks both flags and the mode for EBP in the first colouring pass (a forced low rank for the copy only spills
+// it to the stack, so retail has no such shared copy). On the kept form: the texture modes
+// as an if/else with two stores 228 (same code); every state through function_0222d0 250 (1336 B); the mode switch
+// as an if/else-if chain 240 (1346 B); both 258 (1327 B). On main's form: the outputs as nested ternaries shifted by
+// 12 287; `(dword)flags` or unsigned masks in the shifts or in the head 244 each (four spellings, same code);
+// re-measured: `(byte)flags` in the shifts 335, the mode chain 288, every state through function_0222d0 298.
+// Match-only composites (not kept: they need the duplicated case 0 and default arms, the non-zero arm written
+// first, and a one-store local for the alpha output): the format switch with case 0 and default copies, `if (mode
+// == 0)` and the compare chain 255 (1370 B); that with both outputs as chains (alpha through a local) 201 (1359 B,
+// first difference +0x21c: the whole head and the 3/5/8 block are then retail's); that with the texture modes as a
+// ternary 257 (1368 B); with every state through function_0222d0 and the program setter written in each of the five
+// arms 190 (1403 B); the same with the non-zero arm first 172 (1392 B, first difference +0x21e); the program setter
+// through the device object's member wrapper in the five arms 214 (1346 B) zero arm first, 194 (1358 B) non-zero
+// first; through function_15180 in the five arms 199 (1366 B) and 183 (1392 B). Diagnostic, reverted: the non-zero
+// part as a separate function, plain or static, is not expanded at its one call (997, 689 B).
+// What is left on the 172 form is the link's choice of expansions. Retail expands twelve state setters (the head's
+// six, the zero arm's two, the 1-3 arm's one, the 4/5 arm's first three: the first twelve in source order with the
+// zero arm first, though it lays the zero arm out last) and all five program setters; each arm loads the device and
+// forms the address at +0x924 itself, stores 1 from EDX (the constant has six stores in the non-zero arms, so it
+// earns a register) and jumps to one merged tail (the +0x92c store with the program's address as an immediate, the
+// +0x928 store, the call). Ours expands thirteen state setters with the zero arm first and fourteen with it last,
+// and one program setter (the first in source order), calling the other four with the address in EDX; through the
+// member wrapper it expands all five, but the wrapper's argument copy then shares a register (EDX) with the
+// address the clear uses, so the constant 1 gets none and the five tails merge whole. One expansion model does not
+// fit both orders (with a per-site cost, the zero-first build needs the program setter to cost more than a state
+// setter and the non-zero-first build less).
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
@@ -5570,9 +5610,19 @@ void function_47930(word flags, long format, long mode)
             g_484f68.PSRGBInputs[0] = 0x8090000;
             g_484f68.PSAlphaInputs[0] = 0x18190000;
             g_484f68.PSRGBInputs[1] = 0x50c0000;
-            g_484f68.PSRGBOutputs[1] = (flags & 0x20) ? 0x200d0 : ((flags & 0x10) << 12) | 0xd0;
+            if (flags & 0x20)
+                g_484f68.PSRGBOutputs[1] = 0x200d0;
+            else if (flags & 0x10)
+                g_484f68.PSRGBOutputs[1] = 0x100d0;
+            else
+                g_484f68.PSRGBOutputs[1] = 0xd0;
             g_484f68.PSAlphaInputs[1] = 0x151c0000;
-            g_484f68.PSAlphaOutputs[1] = (flags & 0x80) ? 0x200d0 : ((flags & 0x40) << 10) | 0xd0;
+            if (flags & 0x80)
+                g_484f68.PSAlphaOutputs[1] = 0x200d0;
+            else if (flags & 0x40)
+                g_484f68.PSAlphaOutputs[1] = 0x100d0;
+            else
+                g_484f68.PSAlphaOutputs[1] = 0xd0;
             g_484f68.PSFinalCombinerInputsABCD = 0xd;
             g_484f68.PSFinalCombinerInputsEFG = 0x1d00;
         }
@@ -6266,6 +6316,11 @@ struct s_filter_coordinates
 // retail's code, integer moves and tail merges included); that plus the material at each use 737; both switches 797,
 // with the mode read from the record at each switch as retail does 810 (2772 B); the position switch with the mode read
 // at each use 708. Every one keeps the primitive end expanded (about 60 bytes where retail calls 0x3fb480).
+// Grid coordinates through their declared fields 656, a typed four-real attribute and constant assignment 656,
+// typed offset vectors 656, all three together 656, four offsets added in a counted loop 656. A signed variant
+// table indexed by the active weights 659 (2652 bytes). A direct pass-range test 664. One eligibility predicate
+// 656. Storing each active or skipped filter result directly 656 (2652 bytes). Viewport spans at the rectangle
+// snapshot 668. Both retail-length forms retain the 0x9c frame and the entry MOVSS in place of the dword copy.
 // @retail 0x2d140
 void function_2d140(long tag, real const *weights, long columns, long rows, s_filter_vector const *grid)
 {
@@ -7201,7 +7256,7 @@ long unicode_escape_character_lookup(word character, bool *found);
 
 struct s_interface_function_context;
 void function_2c3b0(s_interface_function_context *context);
-void function_3e420(long tag, long object_index, signed char *output, byte level);
+void function_3e420(long object_index, long tag, signed char *output, byte level);
 bool function_3e320(long tag, byte const *indices);
 /* the permutation of each of a model's regions, as 0x3e420 chooses them */
 struct s_model_permutations
@@ -7220,6 +7275,10 @@ void function_151e0(long index);
 bool function_13d9f0(long type);
 extern dword g_4e6494;
 
+// score 171 (was 187; my stand-in image: 184 -> 177, aligned rows 93 -> 24, size 887 -> 878 of retail 877): 0x3e420 takes the object
+// index before the tag, as retail's call pushes them, and the program's tag goes straight into function_1caa0's
+// argument without a local. Left: the doubled table-handle test, the section pointer's register, jbe for the three
+// word tests and the part type compared as a dword, where retail has them.
 // MiniMax R (11-17): no new form, no lower score (184): the zero constant, the outer counter and the section pointer still sit in ebx, edi and esi where retail has them in edi, esi and ebx, and retail's doubled table handle test is an always-true test that the rules do not let a body keep.
 // MiniMax D (11-17): no new form, no lower score (184): the table handle is still tested once against the zero
 // register where retail tests NONE and then the sign, the zero constant lives in EBX where retail makes it in EDI,
@@ -7277,7 +7336,7 @@ void function_4c690(long tag, transform4x3f const *nodes)
     byte *definition = g_4e3b44[tag & 0xffff].bytes;
     D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, 16);
     function_2c3b0((s_interface_function_context *)context);
-    function_3e420(tag, NONE, permutations.indices, 4);
+    function_3e420(NONE, tag, permutations.indices, 4);
     if (function_3e320(tag, (byte const *)permutations.indices))
     {
         long handle = permutations.function_3e380(tag, 4, nodes, &node_count, 0);
@@ -7326,8 +7385,7 @@ void function_4c690(long tag, transform4x3f const *nodes)
                         byte *entry = *(byte **)(tables + 0x14) + ((*passes & 0x1ff) + pass) * 10;
                         byte *pass_definition = g_4e3b44[*(long *)(entry + 4) & 0xffff].bytes;
                         byte *program = *(byte **)(*(byte **)(pass_definition + 0x20) + 4);
-                        long program_tag = *(long *)(program + 0x100);
-                        if (function_1caa0(program_tag, section + 4, (word const *)part, geometry, 0, 0, 0))
+                        if (function_1caa0(*(long *)(program + 0x100), section + 4, (word const *)part, geometry, 0, 0, 0))
                         {
                             if (*(long *)(definition + 0x14) > 0)
                                 function_1cdd0(*(real **)(definition + 0x18), *(word *)(section + 0x1a));
@@ -7722,6 +7780,12 @@ void function_0224f0(dword stage, D3DTEXTURESTAGESTATETYPE type, dword value);
 // do-while forms 295. Left in the 283 form: the dot product order, the strength clamp's early store of 1.0, the
 // slot swap and the down-counter. Other forms: named x0/y0/x1/y1 locals used twice 549 (2507 B); the record with
 // member stores 552 (same code); filled through a pointer helper 553.
+// A separate two-real projection extent 553 (frame 0x40). A scoped projection with or without the point-offset helper 553.
+// The point-offset helper alone 552, shared x-z-y basis dot 553. Array-initialized bounds 553, both centers rounded in a
+// loop 586, one rounded interval per axis 614, fixed intervals translated in a loop 583, four shared pass edges 560.
+// Two opposite corners packed before clipping or just after clipping 550 (2507 bytes). Packing at the filter, with
+// corners or packed limits used afterward, 510 (2532 bytes). NOT kept: frame 0x40 against 0x44 and length farther
+// from 2507. The early pack restores the length but still loses the four frame bytes.
 // @retail 0x46ea0
 void function_46ea0(long tag, point3f const *position)
 {
@@ -8335,6 +8399,11 @@ PRIVATE __forceinline real clamp_callback(real x, real low, real high);
 // from memory as retail, but no stepped input pointer); the view row through a `point2f const *` element pointer used
 // twice 409 (same code), with the strength read at each use 514; the colour products passed straight to the clamps
 // 463; the colour clamps through PIN 409 (same code).
+// A stage loop for all corner coordinates gives 641, grouped signs 618, a point carried
+// around the four corners 759, and paired horizontal and vertical edges 534. Indexed and
+// pointer vertex submission both give 863, with one call site for the four-float vertex
+// where retail has four. A nested texture-attribute loop gives 856. Paired screen edges
+// give 579, both sets of edges 535, and keeping z and w in each vertex gives 503.
 // @retail 0x37a60
 bool __stdcall function_37a60(void *context)
 {
@@ -8736,6 +8805,11 @@ PRIVATE __forceinline real callback_curve(byte const *curve, real time, real ran
     return value;
 }
 
+// score 253 (was 299; my stand-in image, aligned rows 82 -> 51): the group counter now steps on every group, as retail's
+// does (0x4f795..0x4f79c); the old body stepped it only for a group with points, so a group without points looped forever.
+// The points are written as points[i] (the one-use out_point pointer is gone), which gives retail's point iterator
+// (points[i].field_c in edi). Left: the group counter is sixteen bits wide (movzx) where retail keeps a 32-bit one, the
+// count test is cmp/jl against retail's test/jle, and the loop's zero lives in ebp.
 // MiniMax E (11-15): no new form, no lower score (299): the group index is still sign-extended where retail moves the dword, and the group's counter and the facing float still sit in different homes.
 // MiniMax H (11-13): no new form, no lower score (299): the count's early test is retail's mov eax, [edi + 8]; test
 // eax, eax; jle where ours compares the memory with 1 (cmp dword ptr [edi + 8], 1; jl); spelling the test as
@@ -8904,8 +8978,7 @@ void __stdcall function_4f010(void *payload)
     g_46713c = true;
     g_4670bc = true;
     function_16b10((s_render_reset_state *)g_485b48);
-    word group = 0;
-    while (group < *(long *)(definition + 8))
+    for (word group = 0; group < *(long *)(definition + 8); ++group)
     {
         byte *entry = *(byte **)(definition + 0xc) + group * 0x98;
         if (*(long *)(entry + 0xc) > 0)
@@ -8941,7 +9014,6 @@ void __stdcall function_4f010(void *payload)
             }
             for (long i = 0; i < *(long *)(entry + 0xc); ++i)
             {
-                s_501e0 *out_point = points + i;
                 real position;
                 if (*(dword *)(entry + 0x5c) & 2) position = (real)i * step;
                 else if (*(dword *)(entry + 0x5c) & 1)
@@ -8973,14 +9045,13 @@ void __stdcall function_4f010(void *payload)
                 point.x = state->first.i * length + state->position.x;
                 point.y = state->first.j * length + state->position.y;
                 point.z = state->first.k * length + state->position.z;
-                out_point->field_0 = point;
-                out_point->field_c = width * output[0];
-                out_point->field_10 = width * output[1];
-                out_point->field_14 = pack_color4f(&colour);
+                points[i].field_0 = point;
+                points[i].field_c = width * output[0];
+                points[i].field_10 = width * output[1];
+                points[i].field_14 = pack_color4f(&colour);
             }
             function_4f7e0(*(long *)(entry + 8), points, *(long *)(entry + 0xc), 0,
                 horizontal, vertical, false, false, filtered);
-            ++group;
         }
     }
     if (!g_46713c)
