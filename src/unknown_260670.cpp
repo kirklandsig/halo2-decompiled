@@ -576,6 +576,32 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // with that store 524; the sorted loop's exit test as two `if (...) break;` statements 265 (same code, the 0x2600a0
 // site stays expanded); `if (selected == NONE) return result;` ahead of the selected block alone 288 (3042 B). Body
 // unchanged; still BLOCKED-BY 0x262a30.
+// M3 lane 11 r208 (fast screen with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30 and 0x11e000, all MATCH each run; control
+// 266 at 3036/3077 B, aligned 171, register-and-stack-masked 95; body unchanged). Worked the two main-loop differences
+// that do not come from the blocked expansions. (1) The expanded 0x11e000 block: retail loads the target's j and k,
+// then i, and sums the projection k, j, i; this build loads i and k, then j, and sums i, k, j. The compiler's operand
+// ranks (read from two builds) show the sum is ordered by product rank, highest first, and a product's rank is
+// (higher operand + 2 * lower operand + 0x30) mod 0x10000 on the operands' symbol numbers. The i product pairs the
+// first members of the helper's difference (0x15860) and of this function's delta (0x13f00), stays under the wrap
+// (0xd690) and sorts first; the j and k products pair members split off later (0x15a80 and up), wrap (0x1030,
+// 0x10f0) and sort after it. Retail's order is the i product wrapped as well, so that block's order is a symbol-count
+// effect and not a spelling of the call; the squared length just above it (i, k, j in both builds) limits how far
+// the delta's own number can move. Tried: one delta declared at the loop top for both blocks 356 (aligned 195, masked
+// 111), declared at the function's top after the sorter or ahead of the result 356 (the same code); the outer delta
+// declared ahead of the 0x618 block with the block's own kept, and the two as separately named vectors declared at
+// the loop top in either order, 266 (same code each: where a local is declared does not number it). Diagnostics
+// (unused locals ahead of the body, removed at once): 20, 110, 150 or 200 uninitialised ones 266 (same code, they
+// take no number); initialised to zero, 1 to 12 of them 266 (same code), 16 and 24 289 (aligned 193, masked 107: the
+// expansion's perpendicular rows and its fallback arm's rows leave retail's order), 26 275 (aligned 181), 28 266 (the
+// control's code again), 30, 32, 40, 110 and 140 529 (3046 B, frame 0x8a4, first difference +0x2: the projection rows
+// take retail's j, k, i loads and k, j, i sum, but the frame and the delta's own rows move), 170 and 220 535. With 24
+// the delta's number is 0xf00 higher and the helper's locals 0x900 lower, so the numbers move in blocks with the
+// whole body's count and no plain offset suits every row; the count will change again with the two expansions below.
+// (2) The range load: retail computes the three squares with XMM1 as their scratch and loads the range into XMM1
+// after them; here the range is loaded first and the squares use XMM2. The square through a file-local inline helper
+// (`square_real(range)`), the same with the field read as its argument and no local, and that with the comparison
+// turned round 266 (same code each); `!(distance_squared >= range * range)` 268. Still BLOCKED-BY 0x262a30 (retail
+// expands the owner lookup here) and the sorted-loop 0x2600a0 site (expanded here, called in retail).
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, s_261d20_entry *reported_entry, long *reported_owner, byte *scratch, bool *has_path)
