@@ -1502,6 +1502,15 @@ bool function_151c10(long player_index, s_target_candidate *candidate)
 // as retail's colouring needs. Read paths (test, lookup, a9030 call, e68c0 call; getter or player pointer): getter,
 // getter, player, player 64 (150 B); getter, player, getter, getter 68 (154 B); player, getter, player, getter 54
 // (142 B); player, getter, getter, player 54 (142 B); on main's form a `long` slot 35. No lower score.
+// The first player address still loads the array base separately. Clearing or constructing a generation-free
+// key locally or on return scored 64/72/64/72 with halfwords, 17/17/17/17 with packed fields. Removing
+// the generation for both player and unit lookups scored 129/50. A by-value key in the object getter
+// scored 38/17 using the halfword/packed slot, 17/17 masking the full key, 43/43 with a captured recipient.
+// Returning both native fields for lookup, also for dispatch, or using the slot for lookup and the key for
+// dispatch scored 17/17/42 with halfwords, 17/17/17 with packed fields. Binding the pool and unit handle
+// after or before admission scored 17/45 locally, 17/44 on return, 17/43 dispatching through the player.
+// Removing the stored generation in the object getter by subtraction or masking scored 64/64 with halfwords
+// and 44/41 with packed fields. The halfword slot recovers the player address and EDI but zero-extends DI.
 // @retail 0x151b80
 bool function_151b80(long player_index, bool primary)
 {

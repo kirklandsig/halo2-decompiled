@@ -3382,6 +3382,19 @@ void function_0222d0(D3DRENDERSTATETYPE state, dword value);
 // members of their storage aggregates. A new aggregate lever tried on the neighbouring 0x31170 (g_4ba014 as a member
 // of the render view storage at +0x274) does not touch this body. Same lead as the notes above: the front block's
 // operand ranks.
+// M3 lane 7 r269 (fast screen with 0x2df00, 0x2f2d0, 0x2e3f0, 0x222d0 and 0x20d80; control 281 at 2286 B, aligned
+// 142; body unchanged). New cause: the whole block behind the depth flag as one object. The flag byte (0x4c19c0), the
+// four saved records (0x4c19c4) and their count (0x4c1a04) are contiguous, and 0x2df00 and this function are their
+// only users, so the three were declared as the members of one record global and reached through macros under their
+// old names (no body text changes in either function; 0x2df00 keeps its match): 279 (aligned 140), and the tail from
+// the count test to the ret is then retail's instruction for instruction (the incremented count stored ahead of the
+// record's tag, 0x2f280); the count and the record read through a pointer to that record global 278 (aligned 138).
+// HELD as a patch, not kept: 2 to 3 points, no match, and the block's model is the coordinator's decision. On it: the
+// opacity factor chosen by a conditional expression in main's test order 304 at 2288 B (306 without the block); the
+// delta as one aggregate initialiser 278 (aligned 151). The range helper written as one conditional return at every
+// site 514 at 2270 B (515 with the block and the aggregate delta): the distance and angle sites need the initialised
+// result on this body. Unchanged reading of the rest: retail stores the 1.0 attenuation default beside the tint
+// (0x2eb2c), ahead of the forward dot, and every lead under 60 rests on that declaration order.
 // @retail 0x2e9e0
 long __stdcall function_2e9e0(byte const *context, s_2e3f0_record const *record)
 {
@@ -4966,6 +4979,31 @@ static void clamp_cached_input(s_cached_input_entry *entry)
 // include/ does more. The state pointer and the counter still exchange EBP and EDX (retail 0x4ac62: `xor edx, edx`,
 // `mov [esp + 0x10], edx`; ours EBP), the same ranking as every earlier note, and nothing new reaches the retail
 // ranking without the always-true test. Body unchanged.
+// M3 lane 7 r269 (fast screen with 0x4b160, MATCH each run; control 317 at 1324 B, LCS-aligned 133; body and helpers
+// unchanged). New cause: the clamp taking the address of the value field (`real *value, real const *maximum`) in place
+// of the entry's address, so neither loop holds an entry pointer. Scores are positional / aligned, first on the repeated
+// `last >= i` base of R149 (re-measured 227 / 68 at 1305 B; still not keepable), then on this body. Rebuilt first: r172's
+// held recipe now gives 109 at 1335 B and the 12-02 note's form 217 / 18 at 1335 B (their decay copies load `initial`
+// into a second register today), so neither earlier number reproduces. Decay with every access through
+// state->entries[i], the sum `initial = elapsed + initial` on the table and the field clamp: 162 / 28 at 1324 B, and
+// 364 / 85 at 1335 B on this body: the decay base is retail's (`lea eax, [edi + eax*4 + 0x18]`) with no pointer local and
+// three of four copies plus the remainder are retail's; the sum as `+=` or `initial + elapsed` 162 each (same code).
+// Growth as `for (i = 0; i < limit; ++i)` over state->entries[i] with the field clamp: 167 / 67 at 1324 B, 368 / 124 on
+// this body: not unrolled, retail's head and retail's clamp with its reloads, the sum still forwarded. Both together
+// 222 / 19 at 1335 B, 382 / 81 on this body. Growth with the sum through an entry pointer and the field clamp: 166 / 62
+// with this body's decay, 226 / 18 at 1337 B with the table decay (383 / 80 on this body): the growth loop is then
+// retail's but for the step's operand order (`movaps xmm0, xmm2; addss xmm0, [elapsed]`, retail `movss xmm0, [elapsed];
+// addss xmm0, xmm2`); the step as `elapsed = elapsed + step`, as `step + elapsed`, or the sum as `+=` 226 / 18 each
+// (same code). Growth with the entry-pointer sum and the existing entry clamp 165 / 69 (the clamp's second compare is
+// then forwarded), with the table decay 168 / 20 at 1324 B; 372 / 131 on this body. Growth with a `real *initial` local
+// for the sum and the field clamp 227 at 1306 B. Decay with a `real *initial` local for the test, the sum and the field
+// clamp 288 at 1240 B (not unrolled), with the test on the table 295 at 1239 B. Table decay with the sum stored and
+// read through a `real *initial` local (declared in the loop body, in the arm, the test through it, `+=`) 219 / 18, 219 /
+// 18, 218 / 20, 219 / 18 with the entry-pointer growth; 160 / 21 and 210 / 25 with this body's growth. Table decay
+// with the sum through an entry pointer 215 / 77, with the entry-pointer growth 250 / 68. Left at 18 aligned on the
+// repeated-test base: the two reloads after pass 4's swap, two decay copies that load `initial` into a second register
+// ahead of the elapsed store (which copies changes with the growth form), the growth step's operand order, and the
+// pads that follow the lengths. Nothing lowers this body (364-383 against 317), so nothing is kept.
 // @retail 0x4ac30
 long __stdcall function_4ac30(s_cached_input_list *state, s_cached_input *output, long limit, real step)
 {
@@ -7974,6 +8012,32 @@ extern dword g_4b843c;
 // its constant after inlining; nothing in this file or the repo's helpers gives that. The 14-byte shortfall is the
 // store at 0x3124c (5), that copy (3) and the unshared flag loads at 0x31454 (7); the 0x4a1e0 argument registers are
 // the first difference and stay with 0x4a1e0 (see its notes).
+// M3 lane 7 r269 (fast screen; control 210 at 925 B, body unchanged). HELD LEAD: 3 at retail's 939 B, held as a patch
+// (it needs the coordinator's OK: it widens the render view storage by three members and deletes one declaration
+// line in each of three files other lanes hold). The cause of the 14-byte shortfall: the optimiser merges every read
+// of one scalar global whatever the spelling, so retail's separate bit-0 reads (the store kept at 0x3124c with `mov cl,
+// al; test cl, 1` after it, and `test byte ptr [g], 1` followed by a dword reload at 0x31454 / 0x3145d) appear only
+// when the flags word and the active byte (0x4ba018, written at this function's start and end) are members of ONE
+// aggregate global and bit 0 is read through a pointer, a reference or a by-value copy of that aggregate. Measured,
+// bit 0 at both sites each time: `(byte)(g >> 0) & 1` 210; a byte view of the word's address 210; an overlay with a
+// byte member, with a one-bit field, with a byte array 210 each; a one-element word array 210; an inline getter with a
+// bit parameter 210; getters taking a byte pointer, a dword reference, a local reference, a reference to a local
+// pointer 210 each; the existing cross-file test_bit(g, 0) 210; a getter in another file reading the word itself 210;
+// an inline copy of the mode-13 selector's test 210; a 64-bit read 228 (939 B, other code); a volatile read
+// (diagnostic only, reverted at once) 196 at 941 B: the last pass is then retail's, but the first site reads memory
+// again where retail forwards the store. Flags and active as the two members of one record, with a getter taking the
+// record by value 3 (939 B); by const reference 3; by pointer 3; by value with a bit parameter 3; a one-member record
+// 210; a local copy of the record tested 266 (951 B); records of three members, of four, and padded to 24 bytes 3
+// each; {long, active, flags, bool} 3; {active, flags} 196 (941 B); {0x274 bytes, flags} with the active byte a
+// separate global 210; {flags, dword} with the active byte separate 210; the flags word alone as the storage's next
+// member with a pointer getter 210. The consistent form: field_274 (flags), field_278 (active) and field_279 (the next
+// byte, 0x4ba019) appended to the render view storage and reached through the header's macros as 0x4ba010 is, with a
+// header getter that takes the storage's address and returns `view->field_274 & 1` at the enable test and at the
+// mode-13 test: 3 at 939 B here; a full check of it loses nothing and gains nothing (the 22 matched users of the three
+// addresses keep their match), and the same getter at 0x404b0's mode-13 test with `(bool)` on its bit-1 test takes
+// 0x404b0 104 -> 8 at retail's 946 B. Not kept: a second path to the same data is match-only, and 3 are left here: the
+// 0x4a1e0 call's register setup (retail source EAX, camera ECX, resource EDX; ours resource EAX, source EDX), which
+// 0x4a1e0's own body decides. BLOCKED-BY 0x4a1e0.
 // @retail 0x31170
 void function_31170(long tag, s_view_camera *camera, long resource, s_view_source *source, bool enabled, real scale)
 {

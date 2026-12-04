@@ -4403,6 +4403,13 @@ void function_1eb00()
 // code); both ratios at the top of the body 170; constants as five rows of four 121; the extra clear right after x 121;
 // on the direct bind: the flag global declared bool 136, the alpha-blend value as `true` 136, the flag stored after the
 // reset call 135 (all still hoist the constant 1 into EBX).
+// The two coordinate pairs give 104 with a 0xc0 frame. Translating the right and bottom
+// edges gives 112, including through the rectangle-translation routine. Sparse zero
+// initialization gives 247. Initializing the invariant projection rows gives 96, or 94
+// in an eleven-register buffer. Both separate the dword height loads but store eleven
+// zeros before the subtraction. NOT kept: order. One contiguous buffer alone gives 121,
+// chained equal components 120. With the native program bind the pairs give 199, the
+// invariant rows 165 and the translated rectangle 98 (four word loads, 769 bytes).
 // @retail 0x36580
 void function_36580()
 {
@@ -7244,7 +7251,7 @@ long unicode_escape_character_lookup(word character, bool *found);
 
 struct s_interface_function_context;
 void function_2c3b0(s_interface_function_context *context);
-void function_3e420(long tag, long object_index, signed char *output, byte level);
+void function_3e420(long object_index, long tag, signed char *output, byte level);
 bool function_3e320(long tag, byte const *indices);
 /* the permutation of each of a model's regions, as 0x3e420 chooses them */
 struct s_model_permutations
@@ -7263,6 +7270,10 @@ void function_151e0(long index);
 bool function_13d9f0(long type);
 extern dword g_4e6494;
 
+// score 177 (was 184; my stand-in image, aligned rows 93 -> 24, size 887 -> 878 of retail 877): 0x3e420 takes the object
+// index before the tag, as retail's call pushes them, and the program's tag goes straight into function_1caa0's
+// argument without a local. Left: the doubled table-handle test, the section pointer's register, jbe for the three
+// word tests and the part type compared as a dword, where retail has them.
 // MiniMax R (11-17): no new form, no lower score (184): the zero constant, the outer counter and the section pointer still sit in ebx, edi and esi where retail has them in edi, esi and ebx, and retail's doubled table handle test is an always-true test that the rules do not let a body keep.
 // MiniMax D (11-17): no new form, no lower score (184): the table handle is still tested once against the zero
 // register where retail tests NONE and then the sign, the zero constant lives in EBX where retail makes it in EDI,
@@ -7320,7 +7331,7 @@ void function_4c690(long tag, transform4x3f const *nodes)
     byte *definition = g_4e3b44[tag & 0xffff].bytes;
     D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, 16);
     function_2c3b0((s_interface_function_context *)context);
-    function_3e420(tag, NONE, permutations.indices, 4);
+    function_3e420(NONE, tag, permutations.indices, 4);
     if (function_3e320(tag, (byte const *)permutations.indices))
     {
         long handle = permutations.function_3e380(tag, 4, nodes, &node_count, 0);
@@ -7369,8 +7380,7 @@ void function_4c690(long tag, transform4x3f const *nodes)
                         byte *entry = *(byte **)(tables + 0x14) + ((*passes & 0x1ff) + pass) * 10;
                         byte *pass_definition = g_4e3b44[*(long *)(entry + 4) & 0xffff].bytes;
                         byte *program = *(byte **)(*(byte **)(pass_definition + 0x20) + 4);
-                        long program_tag = *(long *)(program + 0x100);
-                        if (function_1caa0(program_tag, section + 4, (word const *)part, geometry, 0, 0, 0))
+                        if (function_1caa0(*(long *)(program + 0x100), section + 4, (word const *)part, geometry, 0, 0, 0))
                         {
                             if (*(long *)(definition + 0x14) > 0)
                                 function_1cdd0(*(real **)(definition + 0x18), *(word *)(section + 0x1a));
@@ -8378,6 +8388,11 @@ PRIVATE __forceinline real clamp_callback(real x, real low, real high);
 // from memory as retail, but no stepped input pointer); the view row through a `point2f const *` element pointer used
 // twice 409 (same code), with the strength read at each use 514; the colour products passed straight to the clamps
 // 463; the colour clamps through PIN 409 (same code).
+// A stage loop for all corner coordinates gives 641, grouped signs 618, a point carried
+// around the four corners 759, and paired horizontal and vertical edges 534. Indexed and
+// pointer vertex submission both give 863, with one call site for the four-float vertex
+// where retail has four. A nested texture-attribute loop gives 856. Paired screen edges
+// give 579, both sets of edges 535, and keeping z and w in each vertex gives 503.
 // @retail 0x37a60
 bool __stdcall function_37a60(void *context)
 {
