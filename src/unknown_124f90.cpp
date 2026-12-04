@@ -6,6 +6,7 @@
 
 #include "unknown_11c920.h"
 #include "globals.h"
+#include "object_tag_definitions.h"
 #include "unknown_0259d0.h"
 #include "data_array.h"
 #include "unknown_218850.h"
@@ -4799,6 +4800,10 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // its register at the loop head as well, the result is still spilled and EBX goes to the state address. Also seen:
 // retail's zone test keeps the masked zone index in EBX and copies it (`mov esi, ebx`) before scaling; this body
 // scales it in place.
+// The typed unit seat block scores 472. Selecting the parent by camera scores 521, the eligible seat 764,
+// the first camera decision as a Boolean 572, the parent by camera and seat 726. Both parent selections
+// recover the 0xe8 frame. A shared fallback selected by seat or parent scores 705 or 700 with a 0x124
+// frame. Carrying the admitted unit through the position and velocity queries scores 514.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {
@@ -4827,8 +4832,8 @@ void function_127400(bool arg_0)
 				if (local_14 != NONE && *(short *)(local_13 + 0x1fc) != NONE && local_4 != 0)
 				{
 					byte *local_16 = *(byte **)(g_4e0300->data + (local_14 & 0xffff) * 12 + 8);
-					byte *local_17 = g_4e3b44[*(long *)local_16 & 0xffff].bytes;
-					byte *local_18 = *(byte **)(local_17 + 0x1cc) + *(short *)(local_13 + 0x1fc) * 0xb0;
+					s_unit_definition const *local_17 = (s_unit_definition const *)g_4e3b44[*(long *)local_16 & 0xffff].bytes;
+					byte *local_18 = (byte *)local_17->unit.seats.address + *(short *)(local_13 + 0x1fc) * 0xb0;
 					point3f local_20;
 					function_caf60(local_3, &local_20);
 					real local_19 = *(real *)(local_18 + 0x40);
