@@ -1230,6 +1230,20 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // The rounded-center form restores the position at +0x80 but changes circle admission. Reversing the world
 // radial vector scored 719, reflecting the scaled offset 650, shifting the target before subtracting the origin
 // 742, and orienting the side axis before scaling 714.
+// M3 lane GB r62 (20 untried fast trials across 3 batches with 15 companions, all 12 matched peers MATCH and
+// 0x110ab0 164 / 0x1eb8a0 567 / 0x2922b0 265 unchanged; control 462 at 3504/3499 B, +0x100, fr=0x88, al=193, mk=118;
+// body unchanged): clean retail bundle (`MIN(1.0f, ratio)` both, `half_r` turn-weight, early `field_50`, early mode-2
+// `local_6.i/j`, `dot3f(&local_7, &local_9)`, drop `local_28`) + `dot_product2d(&local_15, &local_17)` at the 0.99 test
+// + `vector2d_from_points2d` + `dot_product2d(&local_26, &local_26)` keeps `local_2` at retail's `+0x20` (`+0x100`) and
+// cuts diffs to `al=99, mk=63` (`677` at 3474 B, 838/844 insns; without `dot2d` 673 `al=112, mk=75`, without early
+// mode-2 470 at 3507 B `al=169, mk=94`); adding `local_25 = 0.001f; if (sq > local_25) local_25 = sq;` + `byte same`
+// flip keeps `local_2` at `+0x20` (`+0x100`) at `673` (`3480 B`, 840/844 insns, `al=101, mk=60`, leaving only the 4-insn
+// side-select y-duplication; keeping `local_28` 659 at `+0x60`; without `byte same` 634 at 3499 B `+0x60`). On that base:
+// `normalize_inline(&local_9)` 777; `point2f local_25 = *(point2f const *)&local_8` with `if/else +=` 756 (`fr=0x8c`, on
+// main 786); symmetric `if (local_22)` with `point2f_set` (with/without `cy`) 780/784 (`fr=0x8c`, `pos=+0x84`); symmetric
+// `if (local_22)` scalar `cx, cy` 753 (`fr=0x8c`); `point2f_set` with symmetric `0.0f -`/`-` ternaries 666/677 (`+0x60`),
+// asymmetric `y`-full/`x`-signed 607 (`+0x60`, `pos=+0x80`, brace-init 773 `fr=0x8c`); `point2f_set` after ternary +
+// `v2d` + `byte same` 675 (`+0x60`); `v2d` + `byte same` without early mode-2 656 (`3499 B`, `+0x60`). Body unchanged.
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
