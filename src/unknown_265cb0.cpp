@@ -2541,6 +2541,18 @@ real function_2683f0(long actor_index, long node_index, short type)
 // getter (0x1c8180's own statement order) 372, with that vehicle form 122 (LEAD, match-only: it writes 0x1c8180's body
 // out around the getter call); the existing pointer getter called with a __forceinline declaration in this file 636
 // (2846 B: it stays a call and the frame grows to 0x84); the short index with the vehicle form 363.
+// M3 lane 1 r205 (fast with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810, 0x1c8180 and 0x1c8150, MATCH each run;
+// control 158; body unchanged). Lane 5 r284's one-row lead re-applied: 1 (the head's `[offset + data + 0x58]` for
+// retail's `[data + offset + 0x58]`). What sets that row, from the final operand sort: the shared actor offset is a
+// compiler temporary numbered after this function's own intermediate code (rank 0x1e040), and the reloaded pool data
+// ranks by its global's order of first mention, 0x10008 + 0x4000 x ((id >> 1) & 3) (0x18008 here, 0x1c008 at most), so
+// no order of the globals lifts the data above the temporary: only the temporary's number wrapping does (four more
+// 64-entry blocks of intermediate code), or five blocks fewer with the pool mentioned seventh or eighth. Diagnostics
+// on the lead (not source, reverted): 108 dead initialised locals in this body MATCH (re-measured); 300 unreferenced
+// file-scope objects 1; 300 unused prototypes 1; 120 dead initialised locals in the function ahead of this one 1 (so
+// only this body's own code and its expanded callees count). Forms on the lead: the actor's offset in a named local
+// for the first lookup 1 (the same code: the second use still goes through a temporary); the iterator's start written
+// through that local 703 (2864 B, no reload of the pool data). Lead not applied (every part of it is match-only).
 // @retail 0x266640
 void function_266640(long actor_index)
 {

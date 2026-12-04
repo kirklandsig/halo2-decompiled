@@ -551,6 +551,20 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // (a by-value copy of a local record's field folds), with the plain local declared at the top 142 / 24. Reading: the
 // row is a piece boundary of the object's register range at the force arm (a second definition gives the boundary but
 // writes the home); no read of the home survives forwarding there. Body unchanged.
+// M3 lane 15 r190 (fast screen with 0xd1850, 0x3d2c0, 0x3db00 and 0x3e4e0, all MATCH; control 21, aligned 12). The
+// force test with the not-force arm written first (`if (!force) { hidden return } else update = true;`) on the kept
+// order 25 (the hidden test is laid out ahead of the force arm, not retail's layout), on `bool update = false;` right
+// after the zero-elapsed return 216, the same code as that form's re-measure (216). The entry block's ledger on the
+// after-return form names its twelve candidates: the cache, the current time, the update time, update elapsed, the
+// object index, the masked index, the header array, the object, update and the constants 0xffff, 0 and 1 (the 1 is
+// materialised there because that block dominates every use of it). One fewer by a third route, the header index
+// written `(word)object_index`: after the return 235 (aligned 11: the two timestamps then take retail's ESI/EDI as
+// they do with the round 175 time variable, but the index loads as `movzx eax, word ptr [esp + 0x24]` where retail has
+// the dword load and `and eax, 0xffff`, and the force arm's reload is still missing), on the kept order 230. So three
+// different candidates removed from that block (update, the current time, the mask constant) each give the timestamps
+// their registers, and none of the three is retail's source. Stack homes against local names: force renamed `reset`,
+// the object renamed `data`, the pair as `z_force`/`a_object` and as `a_force`/`z_object`, 21 each with the same
+// code, so the two homes do not follow the names. Body unchanged.
 // @retail 0x3dfe0
 void function_3dfe0(long cache_index, long object_index, real priority)
 {

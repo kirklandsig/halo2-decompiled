@@ -1287,6 +1287,13 @@ void swarm_leader_detach(long actor_index);
 // type local 4; the argument as `slot_index >= 4 ? NULL : ...` 4 (same code each); the memory walk's owner looked up
 // ahead of its test and the test read through it 280 (964 B). On the handler-named form: the walk's test as
 // `if (... == NONE) continue;` 297 (same code); the owner looked up ahead of the test 280 (964 B). Body unchanged (59).
+// Splitting physical slots from excess null callbacks 305, or 313 with the counted byte and actor-first comparison.
+// Consuming the physical array by pointer 365/373. Dispatch and invitation release through the slot-owner view
+// 59/4 with the original tests / stored bit and actor-first comparison. The split and pointer walks on that view scored 305 and 365. Clearing
+// the reacquired invitation through its pointer 294/304. Screening by pointer and passing the ordinal to the
+// withdrawal function 338 (894 bytes). The pool accessor and named participant fields 58/4. Both four-difference
+// forms reserve 0x20 and reach 980 bytes but still put the slot LEA before the handler load at +0x40.
+// NOT kept: the gain requires the false-then-set counted flag and the reversed actor comparison.
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

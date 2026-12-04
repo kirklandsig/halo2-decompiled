@@ -1303,6 +1303,14 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // rotations verbatim, 152 at 2886 B, +0x125 due to cross2 symbol phase); retail-order tail cross 22 (without `local_10`
 // 445), inline tail cross 448, basis helper 99, `cross3f_staged_ijk` at cross 1/else/both 436/22/436, `local_9` declared
 // first 22, reusing `local_4`/`local_15` for rays 0/1 99/215/442, split inline/ptr rays 56/188/451. Body unchanged.
+// Entry still saves EBX for the success byte. Measuring hits before a clearance/minimum pass 835, separate
+// nearest-hit pass 733, nearest-hit pass only on success 733. Reusing the requested lengths for clamped hits 697,
+// with later classification 838, with success-only minimum 700. Three ray states and a clearance scan 595,
+// with the minimum in that scan 763, nearest hit retained by index 649.
+// Clearance from the minimum hit fraction 673, last obstructed ray index 684, first rejected stored fraction 665.
+// A negative nearest distance for an obstruction 655 at retail length, accepted hits only 668, no more steering
+// samples after the first obstruction 599, rejected distances marked negative 658, four per-ray clearance flags 645.
+// The 599 keeps the early EBX save. The negative-nearest form changes the frame.
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)

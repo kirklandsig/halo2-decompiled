@@ -2502,6 +2502,29 @@ static __forceinline long player_round_ticks(real value)
 // each); the held-object test ahead of the button test 707 (2746 B); the three `actions &= 0xfffd` as `actions &= ~2`
 // 703; the weapon block's first test on the byte, `input[0x1c] & 4`, 703 (the same code each). Body unchanged; still
 // BLOCKED-BY 0xccd20, 0xe68c0's file flags and 0x151b80.
+// M3 lane 1 r205 (fast with 0x151b80 (5), 0x151aa0 (43), 0x151940 and 0x14e970, unchanged each run; control 703 at 2742 B,
+// aligned 707 rows). The frame, read from the packer's slot list: locals are packed size first, then by reference
+// count, each joining the newest slot it does not overlap, and the three argument homes are tried first; when that
+// first attempt still leaves 0x70 bytes or more of frame, the packing is done again with no argument home used. Retail
+// is that second case: its bytes at +0x12/+0x13, six cells, two vectors and two requests are exactly our objects packed
+// without the homes (cell +0x20 = the lunge value and the first rounding's result, +0x24 = the lunge result, both
+// rounding inputs, the angle and the decay result, +0x28 = the second rounding's result and the decay input), except
+// that retail's unit pointer (10 references) sits below the player pointer (9; ours 13 and 10). Ours packs the two idle
+// bools and five rounding cells into the homes of player_index and input and stops at 0x4c; with a second request it
+// stops at 0x6c, four bytes under the 0x70 that would redo it. Forms: the last request in a local of its own 806 (2844 B,
+// frame 0x6c, a re-measure as the base for the rest); that with the first request block-scoped 806 (the same code);
+// with the decay read at each use 780 (2815 B, frame 0x74 with retail's cells exactly but for the player and unit pair:
+// the first rounding's result takes EBP there and the input is reloaded from its home late, so that home is busy in
+// the first attempt; retail keeps the input in EBP and the decay in XMM2 to the end, so this is not retail's cause); one
+// function-scope bool for the lunge and the armed-weapon flags 703 (the same code: the two ranges are renamed apart),
+// with the second request 806; a second lunge flag set with the first and read after the request call 708 (2747 B, it
+// takes a register), with the second request 820 (2858 B, frame 0x6c). Diagnostics (not source, reverted): that second
+// flag volatile 820, frame 0x6c (its byte joins the input's home and is dead before the lunge value is formed, so the
+// homes still hold everything: retail's stack byte for the lunge flag, stored at both definitions and read after the
+// request call, is not what fills the frame); both parameters read once more at the end through volatile views 823
+// (2861 B, frame 0x78: no home is free, but the reads add a cell). Open: which retail object keeps a home busy in the
+// first attempt (one more four-byte cell is all it takes once the second request exists). Still BLOCKED-BY 0xccd20,
+// 0xe68c0's file flags and 0x151b80.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {
