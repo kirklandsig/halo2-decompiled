@@ -771,8 +771,10 @@ void *voice_get_players(void)
 bool loop_allocate(s_loop_allocator *loop, void **pointer, long size, char const *file, long line);
 void loop_free(s_loop_allocator *loop, void **pointer);
 
+#include "unknown_18f260.h"
+
 /* the memory source of the second pool */
-c_memory_source *g_46dd54;
+c_memory_source *g_46dd54 = (c_memory_source *)&g_47d8e4;
 
 // @retail 0x53290
 void *voice_allocate(long size, long attributes)

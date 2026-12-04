@@ -1538,6 +1538,17 @@ bool function_151c10(long player_index, s_target_candidate *candidate)
 // decision (retail shows no store and reload of the value), held as a patch. Control for the mechanism: the one-member
 // record as an aggregate copy of the field matches the same way, the same record filled member by member gives 17, so
 // the copy has to be an aggregate one.
+// M3 lane 3 r353 (reduced-image screen with 0x152bf0 MATCH each run; control 5, the plain-read form 17). Instruction
+// view of the two forms: with one getter call the pool's data load has a single use and folds into a two-address add
+// on the index register, which is then copied into the player (retail's head); with the second getter call that load
+// is shared first, the shared sum becomes a three-address add on a loaded base, and no later ranking decision changes
+// it (a forced-ranking search of 24 single decisions on main's form: none below 5). So retail needs one getter call
+// and a lookup read through the player that stays apart from the test's until after allocation. On the plain-read
+// body: the lookup's read as an unsigned view of the field 17; the hand set through an inline taking its address,
+// ahead of the lookup, 17; the read through a file-scope member pointer 17 (the three the plain-read code: each
+// merges early); early returns in place of the result local 42 (140 B); diagnostic: a by-value two-view overlay of
+// the handle with only its index half read 38 (the head and EDI are retail's, the lookup zero-extends DI). Body
+// unchanged.
 // @retail 0x151b80
 bool function_151b80(long player_index, bool primary)
 {
