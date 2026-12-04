@@ -1995,6 +1995,18 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // entry block for the empty-block path and clears it again for the no-entry path, which is one false result whose
 // range is cut by the mask in EAX, not two constant returns (both of ours jump to one cleared block); that is the
 // held retail-order lead's form, which needs the record kept a stack argument to keep 0x3db00. Nothing kept.
+// M3 lane GA r65 (21 untried fast trials across 2 batches with 0xd4080, 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80, 0x13b390;
+// control 529 at 2189/2189 B, +0x2, 0xd4080 378, 0x3db00/0xd1e10 MATCH; body unchanged). On main: lighting_pin_color
+// returning color3f by value 716 (2320 B, 0xd4080 594), if/else-if pin 572 (0xd4080 500, 0x3db00 8), non-forceinline
+// pin 529 (same code), double angle on lighting_rotate 528 (0xd4080 462, 0x3db00 143), typed function header struct in
+// lighting_function 529 (same code), 3-argument lighting_scale_color on 0xd37f0 alone 524 (2191 B, -5 under bar, 0xd4080
+// 378, 0x3db00 MATCH). On the held 145 retail-order lead (re-measured 145 at 2189 B, mk 82, 0xd4080 180, 0x3db00 MATCH):
+// pin by value 673 (0xd4080 398), if/else-if pin 465 (0xd4080 261), pinned_real in pin 585 (0xd4080 495, 0x3db00 8),
+// non-forceinline pin 145 (same code), primary local in color2 blend 485, color1 pointer local 189, double angle rotate
+// 155 (0xd4080 281, 0x3db00 143), inline shift with dot3f/cross3f rotate 363 (2189 B, mk 74, 0xd4080 290), inline shift
+// with pin by value 676 or primary blend 484, staged multiply+scale blend 530 (2162 B), in-place limited_base multiply
+// with color1-first blend 463 (2165 B), 3-argument lighting_scale_color 147 / with inline shift 158 (0xd4080 245),
+// cross3f_staged with (k,j,i) dot rotate 284 (2189 B, mk 80, 0xd4080 222).
 // @retail 0xd37f0
 bool function_d37f0(s_lighting_parameter_block *block, long type, s_effect_color_query const *query,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
