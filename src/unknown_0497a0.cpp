@@ -913,6 +913,22 @@
 // shifted directions 643. Build both rows in the saved outputs and shift from the result 796
 // or from the saved outputs 781. Carry complete local rows across dispatch 938 (retail 0x60
 // frame, 2840 bytes), or carry only xyz and leave the offsets in the result 798.
+// M3 lane GC r1 (24 fast trials across 2 batches with 0x42c50/0x42b20/0x43720/0x43740 MATCH and 0x4a1e0 unchanged at 303;
+// control 536 at 2622/2622 B, fr 0x54, al 420, mk 104; body unchanged). Combined the wave/perspective/in-place-colour
+// forms and tested a k,j,i-storing cross helper (all four retail crosses compute and store k, j, i). On HEAD: all four
+// crosses via staged-into-w + perspective via vector3f_add_scaled/vector3f_scale (inline `-1.0f/f14`, `inv*0.5f`) +
+// camera shifts inline + in-place `vector3f_scale(&c/&d)` 653 (2593 B, fr 0x54, mk 85); with in-place r/s and retail
+// store order 624 (2622 B, al 315, mk 100); inline `pin` helper + in-place c/d 537 (2622 B); k,j,i-storing cross helper
+// on HEAD 626 (fr 0x50), staged-into-w 627, + GA perspective/in-place c/d 633 (fr 0x54, mk 98). Match-pursuit (not
+// keepable without byte match): vector3f wave helper + GA perspective + in-place c/d 583 (2622/2622 B, fr 0x60, al 383,
+// mk 67; with staged k-inline perspective 628, mk 84); point2f wave + dead store into `w->k` (reusing w instead of a 6th
+// 12-byte vector) + staged k-inline 633 (2622 B, fr 0x5c, mk 87), + GA perspective + in-place c/d 636 (2598 B, first
+// +0x18, fr 0x60, al 360, mk 67: matches retail's x87 `fxch st(3)` sequence, late pops, and entire colour-tail schedule/
+// pop placement), wave helper before cross-into-w 640 (first +0x18, al 358, mk 73), + retail store order 684, scalar
+// s0/s1 + dead store into `w->k` 649 (fr 0x58); k,j,i-storing cross on point2f/vector3f wave leads 641..646 (fr 0x50..0x5c,
+// mk 74..82: stops `0.5f` hoisting above `source->type==0` and keeps `0.5f` in xmm7 at both 0x49c40 and 0x49ca9, but
+// shrinks the frame); split-if lead + staged k-inline + in-place c/d 480 (2627 B, 679/679 insns, fr 0x60, mk 94), + GA
+// perspective 634 (first +0x18, mk 82), + k,j,i cross 630/610 (fr 0x58).
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,
