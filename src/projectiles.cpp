@@ -2418,6 +2418,18 @@ real function_17c900(short function_type, real input);
 // directly 381, one common direction and amount 359 (retail length, 0x34 frame), plain-point
 // exit before offset selection 383. Wrapped yaw from pitch 353, pitch from yaw 342 (two-point
 // gain, not kept). Reusing the line-of-sight vector for the wander output 367.
+// M3 lane GA r64 (26 fast trials with 0xf8eb0 982 and matched peers 0xf86f0/0xf8db0/0xfa580/0xfbd40/0x146320/0x170d70/0x130f60/0x1ecf50
+// MATCH; control 344 at 1454/1463 B, +0x4; body unchanged): on the match-only 3-exit `(projectile_index >> 16)` + `vector3d_from_points3d`
+// + `normalize3d` + `magnitude3d` + in-place lead clamp + two-step `lead *= time` + `rotate_vector_146320` + `vector3f_add_scaled` base
+// (243 without `up` local, 238 at 1472 B / +0x20d with `up = g_4687b0` and `direction_from_angles`; same 238 with `point_offset_along_vector`,
+// `pitch` rename 243, hand-written `a*b` cross 357): swapping `cross3f` to `cross3f_staged` drops the lead to 229 (1471/1463 B, +0x20d);
+// swapping `direction_from_angles` to `fog_direction_from_angles` with `up = g_4687b0` eliminates the drift rotation spill and recovers
+// retail's 71/71 rotation registers (`xmm1/2/4/5/6/7`), `pitch` at `[esp+0x14]`, and `fcos` ahead of `pop edi` at 1468 B (335, +0x6f;
+// `time_a` and `angles.yaw` still trade `[esp+0x40]`/`[esp+0x10]`, unchanged by `angles` first, `ticks` local, `{ yaw, pitch }` locals,
+// or lexical rename; without `up` 343 at 1475 B; with `vector3d_from_points3d` wander offset 278 at 1476 B; with `rotate_vector_170d70`,
+// `rotate_direction`, or `function_x84d9e8` 368-376 at 1486-1493 B), and with `cross3f_staged` reaches 1464/1463 B (329, +0x6f; same with
+// `point_offset_along_vector` or `ticks` local). Clean single-exit entry-`salt` form with all helpers (`fog_direction_from_angles`) 337
+// (1469 B, frame 0x38, 0xf8eb0 982; not kept: -7 and larger frame).
 // @retail 0xf87f0
 void function_f87f0(long projectile_index, point3f *aim_point)
 {

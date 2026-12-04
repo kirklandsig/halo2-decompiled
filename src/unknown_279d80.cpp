@@ -2483,6 +2483,23 @@ void function_27dd10(void)
 // interpolate_real with a pair round its product 2 (0x281b60 39, eight samplers lost); the blend's sign-bit constant
 // as a function-level static of quaternion_blend 2 (same code everywhere); quaternion_multiply's sign row declared
 // const 2 (same code everywhere). The pair never moves. Body unchanged.
+// M3 lane 3 r353 (fast screen with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/0x2898b0;
+// control 2 / 2). Split view re-read: the two reloads are placed in ascending candidate id. In the split pass that
+// makes them, the eleven marked candidates are split in ascending id (the count's piece second, pass 0's flags fifth,
+// pass 1's last) and take their new ids from the free ids in the order 25, 24, 17, then 55, 52, 44, 42, 15, 12: three
+// ids left over from two passes back, then the ids the pass before freed, highest first. With one or no left-over id
+// ahead of the count's piece the count would take 55 or 52 and pass 0's flags 42 or 15, retail's order, so a matching
+// form has to use up two more ids in the pass before (two more pieces there) without changing any pick. Forms in
+// function_288572: a walk-local copy of the count used by the loop test and the clamp 2 (0x281b60 2, 0x288570 3,
+// 0x289580 78), by the loop test only 2 (0x281b60 95, 0x288570 120), by the clamp only 2 (0x281b60 62, 0x288570 120);
+// a second flags local for the node loop 375 (1742 B; 0x281b60 319, every walk user regresses); the group's flags
+// tested as a byte and widened for the node loop 446 (1776 B; 0x281b60 417); the node loop on a local index written
+// back each step 363 (1766 B; 0x281b60 354); the destination index copied to a named local for the output pointer and
+// the apply 2 (0x281b60 2, same code everywhere); the group end from a named `arg_5 + 8` 2 (0x281b60 62, 0x288570 3,
+// 0x289580 78). In function_288573: blend 1's vector arm given a named source pointer 2, its scale arm written out
+// with a scale local 2 (same code each); blend 2's three sums staged in locals ahead of the three stores 2 here,
+// 0x281b60 121 (1660 B). Re-measured: blend 1's rotation through a named rotation pointer 365 (1742 B), its vector
+// arm with a weight local 147. The pass-0 pair is count first in every form. All restored.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3035,6 +3052,15 @@ void function_2818e0(void)
 // root_offset_scale's product in a redundant pair 62 (five other samplers lost; the reload pair stays and this pass's
 // translation sum changes); component_interpolate's three row results in pairs 39 (eight lost); its channel chain scale
 // first 2 (same code). The pass-0 reload pair is unchanged in every form. All restored.
+// M3 lane 3 r353 (fast screen with 0x27dff0 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/0x2898b0;
+// control 2 / 2). The free-id reading of the split pass and the shared-walk forms are listed above 0x27dff0; measured
+// here: a walk-local copy of the count for the loop test and the clamp 2, for the loop test only 95, for the clamp
+// only 62; a second flags local for the node loop 319 (1685 B); the group's flags tested as a byte and widened 417
+// (1703 B); the node loop on a local index written back 354 (1709 B); the destination index copied to a named local
+// 2 (same code); the group end from a named `arg_5 + 8` 62. Blend 2's own arms in function_288573: the three sums
+// staged in locals ahead of the three stores 121 (1660 B, the stores interleave differently); re-measured: the
+// rotation through a named pointer 352 (1685 B), a named source vector 2 (0x289580 78), a named decoded scale 2, a
+// named destination vector 2, a named destination scale 2. The pass-0 pair is count first in every form. All restored.
 // @retail 0x281b60
 void function_281b60(void)
 {
