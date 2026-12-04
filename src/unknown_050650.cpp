@@ -1382,6 +1382,30 @@ struct s_collision_result_buffer_1697c0
 // Normalizing the setter's return directly or carrying it through the pitch turn scored 24/265, with the early
 // stores 16/265, and with the j-leading pitch and both draw sites 64/255. NOT kept: order. At 16 the yaw
 // projection and clear-path magnitude still exchange j and k.
+// M3 lane 4 r306 (fast screen with 0x146320, 0x297660, 0x24590, 0x2980d0 and 0x297a50 MATCH, 0x297d30 13 in this
+// screen; control 24, the 16 lead rebuilt 16). Base for the round: the 16 lead with the shared helper's dot in its
+// plain i, j, k spelling (0x146320 still MATCH) and the file and line passed to both draws, 248; r205's pair on the
+// head's negation then gives 5 as it does on the j, k, i spelling, the pair on the yaw cosine 8. What the pair does:
+// the frame and colouring views of the 248 and 8 forms agree except that the 8 form has one more compiler temporary
+// (every later temporary's number is one higher), so a pair gives the parenthesised float value a temporary of its
+// own. That one temporary puts the pitch rotation's registers and transfer slots right, and its own store is then
+// scheduled late (the 5 and 8 residues). Other sources of that temporary, each on the 248 base: 1, 2 or 3 dead
+// initialised locals at the function's top, ahead of the loop, at the loop's top, ahead of the candidate copy, after
+// it, between the rotations or after them 248 each (21 builds); a dead float local holding a negation with 0, 1, 2
+// or 3 pairs at the top 248 each, with one pair ahead of the loop or inside it 248; a dead uninitialised local 248;
+// the yaw cosine named between the rotations 252, named ahead of the candidate copy 290; the pitch cosine named
+// 250; both cosines named 253; the head's negated j named 247; the yaw sine named 248; the pitch sine named 136;
+// the yaw or the pitch cosine taken of a `(double)` cast 265 each, all four trig arguments so 146; the yaw cosine
+// without its `(real)` cast, or all four without, 248 (same code); the float-typed cosine call for the yaw 266;
+// inline sine and cosine wrappers at the yaw cosine, the pitch cosine, both cosines, both sines or all four 248
+// each (same code); an inline negation wrapper at the head 248 (same code); an inline angle-taking turn around the
+// shared helper for the yaw 252, for the pitch or for both 136; all four trig arguments with an outer pair or with
+// an inner pair 269 each, with the head's pair as well 274; inside the helpers, a pair on the shared rotation's
+// versine, on its projection, on its dot or on its three rows' first sums, or on the normaliser's reciprocal, 265
+// each (0x146320 MATCH); a pair on the collision fraction's read 248; the shared rotation's projection written
+// `dot * (1.f - cosine)` 248 (0x146320 6), 251 without the two order changes, 24 on this body. So only a pair on a
+// live float value makes the temporary: dead code, named locals, inline returns and helper-body pairs do not. Body
+// unchanged.
 // @retail 0x296e60
 PRIVATE bool function_296e60(point3f const *origin, vector3f const *forward, bool test_collision,
 	real yaw_lower, real yaw_upper, real pitch_lower, real pitch_upper, vector3f *direction)
