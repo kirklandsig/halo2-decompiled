@@ -24,7 +24,8 @@ struct c_d : c_shape_user_base
 	}
 	virtual void *v3() { return 0; }
 	virtual long v5();
-	virtual void v6() {}
+	// Trivial folded default; canonical 0x2dae30 is marked in src/unknown_2dae10.cpp.
+	virtual void v6(long, long, long) {}
 	virtual real v7(long);
 	virtual void v8(byte *, long, long);
 };
