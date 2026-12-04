@@ -1342,6 +1342,30 @@ void simulation_player_collection_swap(s_type_c67652 *collection, long player_in
 // test and the session present test as well the filler needed is still 85. So the body's shape and the swap order are
 // right and what is missing is volume: every natural accessor tried supplies about a seventh of it. The helper form on
 // the swap order is saved as a patch.
+// M3 lane 3 r353 (fast screen with 0x84e90/0x84c90/0x83c90, all MATCH each run; control 28). HELD LEAD: a byte match
+// in the fast screen, the fast check and the plain check (all 29 functions of this file and of the swap callee's file
+// MATCH), not kept because the plain check then loses the layout flipper 0x24cf66 (2: its two reloads at +0x3bd
+// swap). The form: (1) the swap callee takes the update ahead of the other slot (definition, declaration, the one
+// call); (2) one forceinline helper fills all four updates through a switch on the kind (kinds 0 and 2 copy a watcher
+// player's key; kind 4 a session player's key and configuration; kind 3 those and the machine, with the controller
+// and unknown14 read into two locals first); its folded arms supply the missing intermediate code, so the two key-sum
+// temporaries sit past the 64 KB wrap (0x17c0 and 0x1ec0, here 0xd840 and 0xdf40); (3) the else arm's tail is a
+// forceinline add helper taking the watcher, and its occupied block a forceinline remove helper given
+// `&watcher->players`, so the collection of the occupied key is a helper parameter numbered after about 64 other
+// symbols, where its slot jumps (rank 0x3040, against 0x180 for this body's local). Parts measured: the swap order
+// alone 32; the builder alone 41, on the swap order 32 (as an if chain 32; the kind 0 or the kind 4 site filled in
+// place 32; an unused kind 2 label removed 33); with the add helper taking the collection 32; with the nested remove
+// helper 14 when the watcher player's key is passed as a pointer and MATCH when the builder reads it from the
+// player; the add helper with a collection local 32; the remove helper called from this function itself 32; leaf
+// helpers only 292 (1064 B). Other forms: key-only and session-player builders without a switch 28 (same code), a
+// by-value machine getter 28, all three 28, on the swap order 32; the switch builder taking the controller and
+// unknown14 by value, on the swap order, 32 with two named locals at the call, 33 or 44 with the fields as arguments
+// in either order. The flipper: 0x24cf66 flips with every form of this function that holds more symbols after
+// inlining than the builder with the add helper (that form keeps it; one more live symbol or the remove helper flips
+// it), and the match form with three symbols fewer (one loop index and one update local for the whole function) is
+// back at 32, with two fewer it matches and still flips. One new inline function, 130 dead inline calls or the swap
+// order alone do not flip it. So the match and the flip share one threshold: 0x24cf66 needs a form that matches with
+// the threshold crossed, and then this form can be taken. The form is saved as a patch.
 // @retail 0x83610
 void __stdcall function_83610(s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates)
 {

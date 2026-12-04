@@ -1015,6 +1015,13 @@ struct s_227af0
 // whole rows 20, products and rows 8, the k row's products only 14, the k and j rows' 6; the up axis read as the
 // third pointer from the address of the fallback axis's global 4 (one symbol for both, the miss moves to the first
 // cross), both axes indexed that way 4; the fallback axis indexed back from the up axis's global 93. Body unchanged.
+// M3 lane 3 r353 (fast screen with 0x227810 MATCH each run; control 4). Rank view re-read: the pool global of the
+// component getter is numbered 34, after both axis globals, although the source mentions it first, so nothing ahead
+// of the cross arm moves the axes' numbers. Forms: the first component index in a function-scope local used by the
+// shape arm, the bounds arm and the matrix build 407 (the prologue changes); one function-scope component pointer
+// assigned in the shape and bounds arms 4, the shape arm's component in a block local 4 (the same code each);
+// `forward` through a second named pointer in the cross arm 20; the first cross's length in a local reassigned by
+// the fallback 10; the reference axis in one pointer local reassigned ahead of each cross 20. Body unchanged.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,
