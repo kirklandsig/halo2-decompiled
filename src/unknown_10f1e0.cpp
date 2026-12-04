@@ -3163,6 +3163,11 @@ PRIVATE __forceinline void project_112070(vector3f const *v, vector3f const *for
 // difference helper 776. NOT kept: the scalar offsets shrink the frame to 0xc8 and occupy separate slots;
 // retail writes both offsets back to the converter output. The three loop exits inline the first angle conversion
 // but still expand overlay setup. All twelve retain four setup calls against retail's five.
+// AO r10 (fast with the file's 44 other markers, the matched ones MATCH; control 776). Retail tests the 0x9c and 0xbc
+// channels through a channel pointer that then becomes the sample call's `this`, but the 0xdc channel by direct field
+// compares. Forms: the two definition bit tests as mask tests 838 (3409 B); the file's channel test helper at the 0x9c
+// and 0xbc tests only 823 (3414 B); the screen bounds called once on `screen_a ? screen_a : screen_b` 887 (3345 B:
+// retail keeps both expanded copies).
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
