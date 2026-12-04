@@ -6,6 +6,7 @@
 
 #include "unknown_11c920.h"
 #include "globals.h"
+#include "object_tag_definitions.h"
 #include "unknown_0259d0.h"
 #include "data_array.h"
 #include "unknown_218850.h"
@@ -2075,6 +2076,11 @@ long function_2197f0(real gain);
 // is made before allocation. Forms: the release arm as `gain +=` 87, the release and attack arms as `gain +=` 87, the
 // attack arm adding through `.value +=` 87, the release sum named before the store 87 (same code each); all five sums
 // as `+=` re-measured 100 (678 B: the hold arm's by-value copy goes, the join stays).
+// The release sum still survives into the new attack in XMM0. Resolving the previous,
+// active or both optional rows 170/181/176. Dispatching from the outgoing row 193,
+// or from its index 216. Applying a distinct release before the active phase 245.
+// Shared simple attack normalization 232, one incoming interpolation 268, one incoming
+// interpolation after a separate outgoing phase 340.
 // @retail 0x127010
 long function_127010(short class_index)
 {
@@ -4777,6 +4783,32 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // 3-point gain, not kept. On that lead: the zone result stored straight 475; the copy made ahead of the transform
 // stores 475; the copy written as an if/else (scaled members or a plain copy) 536; member-wise braces 490; the scale
 // through the existing vector3f_scale 481. Body unchanged.
+// M3 lane 6 r286 (fast screens with 0x220790 and 0x125b40, MATCH each run; control 472, 333 rows unmatched when the
+// listings are aligned; body unchanged). Ledger (own words): the NONE constant is one candidate of priority 26 over the
+// whole player arm, and only four of its eight uses count: the 16-bit compare of the state global in each arm and the
+// two fallback stores (a register compare with NONE counts 0); the 0x155760 result totals -6. A forced-ranking
+// diagnostic that ranks the result above the constant gives 478 at retail's 2290 B and frame 0xe8: the result takes
+// EBX and the player arm compares with immediates, but the constant is then loaded in the fallback block alone
+// (`or eax, -1` ahead of the two stores) and the loop head compares with an immediate, where retail loads it into ESI
+// at the loop head for the head compare and the fallback stores only. So retail's constant spans the loop head and the
+// fallback block and nothing of the player arm; no form here gives that. Forms: the rotate helper's dot through the
+// existing dot3f on the quaternion's vector part, either argument order, 475 at 2300 B (aligned 414: the sum comes out
+// i, j, k; retail sums j, k, i and this body i, k, j); the dot spelled i, j, k or vector-first 472 (same code); the
+// vector's three components named in the helper, or the dot on the quaternion's fields with the locals kept elsewhere,
+// 1018 and 1014 (1757 and 1761 B: the helper is then called, not expanded). With the helper marked __forceinline (a
+// diagnostic only; alone it is the same code, 472): the named vector components 566 (2374 B), the dot on the
+// quaternion's fields in j, k, i order 491 (2323 B, aligned 303). The player index fetched ahead of the in-use test
+// 556 (2322 B); the unit and parent indices as unsigned long 472 (same code); the leaf and cluster through loop-top
+// NONE locals stored once after the branch, re-measured on the kept left-axis form, 539 (2321 B: two NONE registers,
+// the head compares with an immediate, the result still spilled). Diagnostic (reverted): the player arm's two 16-bit
+// NONE compares spelled as unsigned 0xffff compares 512 (2328 B): with those two counted uses gone the constant loses
+// its register at the loop head as well, the result is still spilled and EBX goes to the state address. Also seen:
+// retail's zone test keeps the masked zone index in EBX and copies it (`mov esi, ebx`) before scaling; this body
+// scales it in place.
+// The typed unit seat block scores 472. Selecting the parent by camera scores 521, the eligible seat 764,
+// the first camera decision as a Boolean 572, the parent by camera and seat 726. Both parent selections
+// recover the 0xe8 frame. A shared fallback selected by seat or parent scores 705 or 700 with a 0x124
+// frame. Carrying the admitted unit through the position and velocity queries scores 514.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {
@@ -4805,8 +4837,8 @@ void function_127400(bool arg_0)
 				if (local_14 != NONE && *(short *)(local_13 + 0x1fc) != NONE && local_4 != 0)
 				{
 					byte *local_16 = *(byte **)(g_4e0300->data + (local_14 & 0xffff) * 12 + 8);
-					byte *local_17 = g_4e3b44[*(long *)local_16 & 0xffff].bytes;
-					byte *local_18 = *(byte **)(local_17 + 0x1cc) + *(short *)(local_13 + 0x1fc) * 0xb0;
+					s_unit_definition const *local_17 = (s_unit_definition const *)g_4e3b44[*(long *)local_16 & 0xffff].bytes;
+					byte *local_18 = (byte *)local_17->unit.seats.address + *(short *)(local_13 + 0x1fc) * 0xb0;
 					point3f local_20;
 					function_caf60(local_3, &local_20);
 					real local_19 = *(real *)(local_18 + 0x40);

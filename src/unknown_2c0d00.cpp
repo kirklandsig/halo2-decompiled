@@ -1324,6 +1324,30 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // direction first in all three). Match pursuit, match-only: `enabled` ahead + squared-first gates + `else straight =
 // true` 383 (3731 B, aligned 155, masked 43; the rest is register picks in the entry dot, the location copy, the `bb050`
 // setup, the loop head's tag lookup and the EBX/EBP swap around the two marker loops). Body unchanged.
+// M3 lane 12 r227 (fast screen with 0x2c0d00, 0x29a190, 0x29cbb0, 0x2c41b0, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060 and
+// 0x25d810; the seven matched peers MATCH, 0x29cbb0 378 and 0x2c41b0 675 throughout; control 718, aligned 165 of 921).
+// Retail's entry, read again: the three flag stores sit in declaration order (straight 1, aligned 1, the third 0), the
+// previous-direction block stores each flag as `mov 1; ja; mov 0`, and the block reached only by the `actor_index ==
+// NONE` jump is one more `mov byte ptr [straight], 1` (0x2c0e9a); aligned has no such store. Match pursuit on the
+// redundant no-actor store (`else straight = true;`, re-measured 544 at 3731 B, first +0x91, aligned 158), every
+// form match-only: plus the object radius sum declared ahead of the offset 550; plus that and the distance gate
+// squared-first 531 (aligned 146); plus those and `enabled` declared ahead of the classification test 364 (aligned
+// 140; without the radius move 383 as listed); the 364 form with the unit's object fetched without the getter 394
+// (3713 B, aligned 127), the fetch alone on the store form 592 (3713 B); the 364 form with the entry dot's arguments
+// swapped 366 (the products keep their operand sides); with the vehicle index read from the object at both uses, as
+// retail reads it, 505 (3713 B, aligned 116: three loop pads are lost), with both 507; the vehicle index at both uses
+// on the store form alone 616 (3713 B). Left on the 364 form: the entry dot's operand sides, the location copy's and
+// the 0xbb050 setup's scratch registers, the loop head's table load, position and direction swapped between EBX and
+// EBP in the two marker loops, and the vehicle block. Body unchanged.
+// Carrying narrow or wide cone failure, or both as booleans, scored 720/720/722 at 3731 bytes. Independent
+// rejection bits, a combined expression, and wide-first or narrow-first mask branches scored 934/766/932/934.
+// Keeping the heading cosine for just the narrow test or for all wide tests scored 914/924. The no-actor
+// branch still misses the narrow-cone store before the location lookup.
+// The no-actor branch still skips the narrow-cone store. Qualifying the blocking ceiling when
+// loading the settings scored 829, clearing the ceiling after setup 935. Filtering the three wide
+// requests together 925, filtering both cone families 939, three heading bands 797. First eligible
+// positive priority 936, disjoint range above both ceilings 988, exclusive range floor 941,
+// two disjoint blocking intervals 1000. The shared point offset for the raised position scored 718.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

@@ -1083,6 +1083,11 @@ __forceinline void function_2992ba(short arg_0, bool arg_1, real arg_2, point2f 
 // the far clamp compared with float literals 398 (1685 B, first +0x6a); the far clamp alone so 365 (1717 B, +0xab); the
 // facing test against `0.0f` 361 (1740 B, first +0x57); the far clamp written as a 1.0 default lowered by `if (arg_6 /
 // local_9 < 1.0f)` 364 (1717 B, +0xab); the negated half width as `0.0f - arg_6` 305 (same code). Body unchanged.
+// Forward direction read directly, scratch only for reverse 470. Facing projection in each sign branch
+// 438, signed unit scale 434, testing the forward projection's sign 414, orienting the reference instead
+// 392. Keeping a reversed vector for both candidates 473, one forward projection for both 414. Emitting
+// the two angles from a list 536, with reverse-only scratch 605. Every form kept unity in XMM1. Retail
+// copies the forward components and takes a separate signed projection before each weight call.
 // @retail 0x298d90
 void function_298d90(long arg_0, long arg_1, s_298c30 const *arg_2, point2f const *arg_3,
 	point2f const *arg_4, point2f const *arg_5, real arg_6, point2f const *arg_7, point2f const *arg_8)
@@ -2055,6 +2060,31 @@ __forceinline void function_2994a1(point2f const *arg_0, real arg_1,
 // the side point's home and the difference shares the transformed direction's; ours packs the difference first, as it
 // has 6 references to the rotation output's 4). LEAD 95, match-only (it keeps the lead's `inline` on 0x2108a0), held as
 // a patch by machine 3. Body unchanged; still BLOCKED-BY 0x2108a0.
+// M3 lane 16 r233 (fast screen with 0x29a190, 0x298c30, 0x2108a0, 0x210770, 0x298d90 and 0x29cbb0, MATCH or unchanged each
+// run), on lane 7 r268's held 95 lead (re-applied: 95 at 3374 B; restored afterwards, main's body unchanged at 569). The
+// obstacle rotation helper taking the two direction components by value 109 (3381 B; both components are then loaded onto
+// the x87 stack once, where retail multiplies by the memory operands), taking the angle and forming the sine and cosine as
+// its own locals 95 (same code), both 109 (3379 B), the trig values first in the signature with by-value components 105
+// (3377 B); double trig parameters with the trig calls as the arguments 156 (3382 B), the sine and cosine calls written
+// in each row with the helper taking the angle, trig first or components first, 128 each (3392 B; the rows go to SSE with
+// the trig values stored), real trig parameters without the double casts in the rows 170 (3387 B). Homes: the rotation
+// output written into the sweep's reverse pair 112, into the centre pair 118, into the reverse pair with the difference in
+// the normalized pair 201, the offset point formed in place in the rotation output with the difference in the normalized
+// pair 187 (3374 B each; the frame then differs from +0x5b or +0xeb on). Reading of the operand ranks on the lead: the
+// four products sort as (cosine, x), (y, sine), (y, cosine), (sine, x); the x load ranks 0x26024, the y load 0x2c024, the
+// sine and cosine temporaries 0x2647c and 0x264bc between them. The loads' ranks come in steps of 0x2000 and follow the
+// pointer and the offset: diagnostic reads (wrong values, not forms) through the other direction parameter rank x 0x28024
+// and y 0x24024, and the first sine product then comes out as retail's `fld st(2); fmul [mem]` while the cosine product
+// turns into load, copy, multiply; through the source point 0x2a024 and 0x2c024; through the direction's second and third
+// members 0x2e024 and 0x28024. So retail's sine-first product needs the y load ranked below the trig temporaries with
+// the x load staying below them, and the by-value forms that rank all four as temporaries lose the memory operands. The
+// second row's sine product keeps its `fld [mem]; fmulp st(2)` shape for either operand order, so retail's `fxch st(1);
+// fmul [mem]` there is not an operand-rank effect. Symbol-phase scan of the lead (one to eight initialized unused
+// locals at the function top, diagnostic): one to three 174 at 3372 B (26 aligned rows), four to eight 232 at 3372 B (27
+// aligned rows, first difference +0x829), against the lead's 16 aligned rows, so the lead sits at its best phase. The
+// scan moves only the trig temporaries (sine numbered 803 on the lead, 772 with one local, 743 with four, 744 with five);
+// the x load's rank comes from its parameter's number (third in reverse parameter order) and the y load's rank stays
+// 0x2c024 throughout, so no count of locals puts the sine above the y load. Body unchanged; still BLOCKED-BY 0x2108a0.
 // @retail 0x299460
 bool function_299460(long arg_0, s_298c46 *arg_1, s_298c30 const *arg_2,
 	point3f const *arg_3, vector3f const *arg_4, vector3f const *arg_5,

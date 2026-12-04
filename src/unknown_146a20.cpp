@@ -554,6 +554,30 @@ bool g_47f05b;
 // three global stores after the fixed construction 62; the plain form with the three global stores after the fixed
 // construction 41 (143 B); the fixed construction in a file-local helper taking the block and the size, its buffer
 // `(byte *)block + sizeof(c_havok_fixed_memory)` 34 (same code). Body unchanged.
+// M3 lane 16 r233 (fast screen with 0x146b80 and 0x22c3e0, MATCH unless given; control 34). Forms: the buffer argument
+// as `block ? (byte *)block + 0x30 : NULL` 36 (146 B by chance: the test folds away ahead of the constructor, the 1s
+// become immediates, the store still dropped), that placed through g_479888 38, placed through g_479888 with the
+// buffer's test on `block` 38; the buffer as a derived-to-second-base conversion of a typed block head 36, placed
+// through g_479888 38 (the same code as the ternary forms: the conversion's null test is folded early too).
+// Diagnostics (file-local copies of the three allocator types, so the shared header stayed as it is; all removed):
+// (a) dead stores are paired only when both go through the same pointer expression: a second store of the reference
+// count in the abstract constructor leaves the count header's own store in the code (13 with another value, 15 with
+// the same), a store in the fixed base to a word the abstract loop wrote leaves the loop's store (34 at 148 B), while
+// plain member stores in two constructors pair up and the earlier one goes (35); (b) a read of the object at a
+// loop-variable index between the two vtable stores (`m8[i] = m8[i - 1]` over the zeros) keeps the abstract vtable
+// store where retail has it, and the read itself disappears when the loop is unrolled (37 with the local copies; in
+// the shared header 38 here with 0x146b80 32 and 0x22c3e0 36, both lost; a conditional read of the first word 43,
+// 0x146b80 36, 0x22c3e0 221): the first barrier-free source form that keeps the store, but it sits in the shared
+// constructor and retail's copies at 0x146b80 and 0x22c3e0 drop the store; (c) the reference count read in the fixed
+// base, through an accessor of the count header or directly, stays in the code and does not keep the store (32 each);
+// (d) the size by const reference bound to a file-scope constant 35 (folded, the store dropped); a polymorphic root
+// above the reference count 35; the abstract words as four plain stores 31 (140 B, store dropped).
+// Finding for 0x146ac0 (not this function): with g_479894's address taken anywhere, or with this file's globals as
+// members of one aggregate that also holds g_479888 (0x146b30 takes that member's address), 0x146ac0 matches in its
+// plain form, without the two barrier intrinsics and the `last` local; an aggregate without the block member does not
+// (3). Retail takes none of these addresses as an immediate, so the aggregate reading fits; it needs the whole block
+// 0x479880..0x4798a0 modelled in every file that uses it, and it leaves this function at 34 (38 placed through the
+// member).
 // @retail 0x146a20
 void function_146a20(void)
 {

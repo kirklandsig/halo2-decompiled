@@ -604,7 +604,7 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // expands the owner lookup here) and the sorted-loop 0x2600a0 site (expanded here, called in retail).
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
-	s_261d20_entry *entries, short count, long reported_entry, long reported_owner, byte *scratch, bool *has_path)
+	s_261d20_entry *entries, short count, s_261d20_entry *reported_entry, long *reported_owner, byte *scratch, bool *has_path)
 {
 	byte *actor = (byte *)actor_get(actor_index);
 	s_type_967e20 *context = (s_type_967e20 *)request;
@@ -801,15 +801,15 @@ s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *
 	if (selected != NONE)
 	{
 		if (reported_entry)
-			memcpy((void *)reported_entry, &positions[selected], sizeof(s_type_b36ac5));
+			memcpy(reported_entry, &positions[selected], sizeof(s_type_b36ac5));
 		result = positions[selected].reference;
 		if (reported_owner)
 		{
 			long owner = function_262a30(result);
 			if (owner != actor_index)
-				*(long *)reported_owner = owner;
+				*reported_owner = owner;
 			else
-				*(long *)reported_owner = NONE;
+				*reported_owner = NONE;
 		}
 		if (actor[0x3f2] && !actor[0x220] && !positions[selected].unknown5b)
 			actor[0x3f2] = false;

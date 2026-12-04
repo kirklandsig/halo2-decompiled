@@ -1180,6 +1180,16 @@ void function_117c80(vector3f const *input, vector3f *output, real angle)
 // 209. With one generator pointer those forms scored 212/210, 219/211 and 209. All ten used a 0x18 frame
 // and the caller at 0x118140 scored 53. Normalizing a sampled local before publishing it scored 205 from
 // the table or 207 from the vector sampler, both with the original 0x1c frame and a matching caller.
+// The first random sample and turn sine share +0x14 instead of separate words. Carry the initial
+// direction to a global limit 220, through an in-place limit and wind scale 265, after global
+// normalization 219, or publish once after both branches 225. Carry it in the wind output
+// with the limit to the global 218, in place 237, after global normalization 188, or through
+// a separate refresh copy 271 (caller 0x118140 57 in all four). The existing vector sampler
+// for the carried direction alone or for both the direction and turn axis gave 220 each.
+// The turn slot across initial normalization gives 217, both optional slots 231, the turn-table pointer 208,
+// both table pointers 217. A preloaded axis gives 218, with the vector sampler and first slot 234.
+// Keeping the fraction through both slot selections gives 238, or through the first pointer and loaded
+// axis 230. All keep the 0x1c frame. The three preloaded-axis forms take caller 0x118140 to 34.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

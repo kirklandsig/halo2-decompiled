@@ -1268,6 +1268,47 @@ struct s_physical_block_iterator
 // the first as `offset - best.offset < pages` with the second `best.offset < offset + block pages` 39, and re-measured
 // with the second unchanged 39 (best.offset loaded once into EDI as retail, the second test still reads the frame); the
 // second as `block pages > best.offset - offset` 104 and as `best.offset - offset < block pages` 104. Body unchanged.
+// M3 lane 6 r286 (h2m fast with 0x13d320, 0x13d830, 0x13d8b0, 0x13d950, 0x13d170, 0x13d230 and 0x13d2b0, MATCH each
+// run; control 201; body unchanged). Lane 1 r124's 40 lead rebuilt (40 at 1213 B, first difference +0x356); on it the
+// walk as a forceinline taking the offset and the page count by value 40 (same code). Diagnostics, reverted at once
+// (lane 3 r345's non-escaping base rebuilt on the lead): case 1 given a copy of the best candidate 239 (1244 B, the
+// walk unchanged: the inline case-0 helper still takes the candidate's address); that with case 0 written out 295
+// (1284 B): best.offset and the page count are then both register candidates and the walk is retail's (best.offset
+// loaded first into EDI, the page count into EBX, the handle built in ECX and copied to EBX at the call) except that
+// ours adds the page count into best.offset's register (`add edi, ebx`) and re-reads the frame for the second test,
+// where retail adds best.offset into the page count's register (`add ebx, edi`) and still has it in EDI (`mov edx,
+// edi`). On that base, each 295 and the same code: the sum written `pages + best.offset`; `long start = best.offset;`
+// read by both tests; `long end = pages; end += best.offset;`; the best candidate declared ahead of the page count;
+// the walk as the by-value forceinline. The second test written `best.offset < offset + block pages` there gives
+// `cmp [frame], eax; jge`, so retail's second test has the block end on the left. Open: retail passes the best
+// candidate's address to 0x13d320 in case 1, yet its walk treats best.offset as a candidate; and which register takes
+// the sum is set by neither operand order, a named start or end, nor declaration order.
+// Lane 7 round 270 (control 201; body unchanged): the walk is solved. With the page count taken from a small inline
+// (`static inline long f(physical, size) { long pages = size >> physical->page_shift; if (size & ((1 <<
+// physical->page_shift) - 1)) pages++; return pages; }`, called as `long pages = f(physical, size);`) the walk is
+// retail's exactly on main's body (best.offset loaded once into EDI, `add ebx, edi`, `mov edx, edi` for the second
+// test): the inline's local is numbered after the function's own, so the sum takes the page count as its loaded
+// operand and best.offset as the memory operand, which is then loaded into the first dead register. Alone on main's
+// body it is 202 (1215 B), not kept. Walk spellings on main's body without it, each 201 and the same code: a named
+// start for the first test, for the second test, a named end, the end built in two statements; best.offset in a
+// scalar beside the record 249 (1229 B). On lane 1 r124's lead: with the inline 94 (flagged insertion); both insertion
+// stages testing `best.previous == NONE` directly 93; that with the inline 37 (1213 B, first difference +0xcc): the
+// walk, the switch and the insertion are then retail's shape. Left on the 37 form: the scan's maximum and bit, and
+// the allocation result and NONE, are exchanged between EBX and EDI (ours `or edi, -1; cmp eax, edi`, result in EBX;
+// retail `cmp eax, -1`, result reloaded into EDI, `or ebx, -1` after the index mask), and the loop-top reloads of the
+// ring's tail and head come in the other order. A forced-ranking search on it: the allocation result's piece (from
+// the reload to the return) given EDI leaves 6 and brings back the loop-top order; the scan's maximum given EDI
+// leaves 31. Cause read from the allocator's costs: the result's piece avoids EDI because the page count's
+// function-wide piece (the top, the walk's sum, the new entry, the limit clamp) has EDI as its last free register
+// and a positive cost; in the flagged form the walk's use is not in that piece, the cost is not positive and the
+// result takes EDI (but the walk is then not retail's and the flag costs `sete; test`). Forms on the 37 base, none
+// kept: the iterator and the block pointer as two locals 52 (frame 4 bytes short, same registers; so retail's frame
+// has them in one record), that with the block pointer reused for the new entry 52; the body from the candidates to
+// the insertion as a forced inline taking the page count 367, taking the size and computing the page count itself
+// 380 (1224 B); the limit clamp as `if (limit > pages) limit = pages;` 344. Open: a form that keeps the walk's use
+// of the page count out of its function-wide piece, or makes that piece cost nothing, while both stages test
+// best.previous directly. The 37 form needs two one-caller inlines and a repeated test, so it is kept only with a
+// match.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

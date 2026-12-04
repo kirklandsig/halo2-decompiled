@@ -1271,6 +1271,53 @@ static inline long team_score_195ed0(long team)
 // 756 (764 B, the player loop rolls). So the flag order needs the flag and the records in one object, which retail's
 // 0x196470 rules out for a whole-block model (its NONE test keeps an index * 0xa4 counter because records - 0xa4 lies
 // outside the records' own symbol there). Body unchanged.
+// M3 lane 12 r227 (fast screen with 0x196470, 0x1587f0, 0x161e60, 0x162030 and 0x199310, all MATCH each time; control
+// 100, aligned 67 of 341). The player loop's record as a cursor started at the first record and advanced with the
+// index 744 (777 B: the loop is no longer unrolled); the record indexed from the first record
+// (`&((...)input_device(0))[index]`) 100; the record formed ahead of the machine player lookup 100; the pass's copy,
+// 0xff store and team block as a file-local inline helper taking the record and the player 100 (the 100s the same
+// code: the flag load still rises above the copy); the team index read ahead of the flag test (diagnostic) 281; the
+// team-rank loop as `if (ranking.team_count > 0) { rank = 0; do ... while (++rank < ranking.team_count); }` reading
+// the count from the ranking each time 156 (1210 B, as the listed form with a count local); the flag test and the
+// NONE test in one condition 301 (as listed). Reading of retail 0x196470's second player loop, which rules the
+// one-object model out: it keeps three induction values for the one index (EBP the index, a stack counter of index *
+// 0xa4 tested against -0xa4 for the lookup's NONE test, and the device pointer tested `>= 0x511044` for its
+// not-negative test), so retail forms the pointer bound at the first device but not the one 0xa4 below it. Body
+// unchanged.
+// Four-player rows with absolute slot bounds scored 664, row and column indices 324, a destination row base 216,
+// and a record-address walk 601. Resolving all four players before copying scored 389. Deferring the team and counter
+// writes scored 348, staging team indices 349, and deferring only the counter writes 387. The 216 form still loads
+// the teams byte before each copy and expands the third team-score read.
+// M3 lane 13 r194 (fast screen with 0x196470, 0x1587f0, 0x161e60, 0x162030 and 0x199310; control 100; body
+// unchanged). LEAD, HELD as a patch (lane 13's held patch of round 194), a byte match here that keeps 0x196470
+// matched: the results from 0x510cb4 to 0x511bf4 as one object in the shared header (the teams flag, the two session
+// values, the two totals, the input devices and the teams' entries as members, the old names as macros onto them,
+// their separate definitions removed), lane 4 r302's forms in this function, and 0x196470's second player loop
+// reaching its device through a pointer formed from the object's own address plus index times the device size,
+// the device a member 0x380 further (`row->device`). Full check of that tree: 12573 matched, nothing lost, gained
+// this function and the layout-dependent 0x41640. HELD because the object models only part of the block (the three
+// leading bytes, the enable bytes, the counters, the samples and the addresses stay separate globals: coordinator
+// 2026-11-27), because 0x196470's body is another lane's, and because its pointer form needs a ruling.
+// Why every earlier one-object model cost 0x196470 its match, measured in a standalone compile of a reduced copy
+// of both loops: the compiler moves the lookup's `index == NONE` test onto the device pointer only when that pointer
+// variable's own definition, taken at index -1, still lies inside its symbol (a definition 0xa3 bytes in keeps the
+// separate index-times-size counter, 0xa4 loses it); member offsets added at each use do not count. Retail keeps
+// the counter, so its device pointer is defined less than one device into its symbol, and with the players 0x380
+// into the object only a pointer defined at the object's start does that. Forms that did not keep the counter
+// there: nested members, a base type, an overlaid type, an inline member function, an inline accessor, a negative
+// index from a later member (that address is not folded: `mov; sub`); a constant pointer or an extra use of the
+// scaled index keeps the counter but puts all three tests on it, where retail has only the NONE test there.
+// Nothing but one symbol holds the flag read behind the copy: a volatile flag, a one-trip loop, identical if/else
+// arms, an inline helper with its own test and an escaping separate flag object all leave it ahead of the copy; a
+// record pointer loaded from memory holds it only when the flag's own symbol has its address taken, and retail's
+// record addresses are constants.
+// Forms on main's globals this round: lane 4 r302's form re-measured 24 (1210 B); on it, the records through a
+// file-local pointer variable 210 (1226 B: the pointer is loaded and the flag read still rises above the copy),
+// through a file-local constant pointer 182 (1210 B: folded, the pass base one record later), through a file-local
+// reference to the sixteen records 210, through a pointer variable with external linkage 210 (the 210s the same
+// code). Diagnostics (a stand-in object for the flag, the records and the team entries used by both functions):
+// 0x196470 with its plain device pointer 158 (as lanes 10 and 2 measured), with the far pointer MATCH, 0 here in
+// both; the far pointer on main's globals leaves 0x196470 MATCH (the same code) and this function at 100.
 // @retail 0x195ed0
 void function_195ed0(void)
 {
