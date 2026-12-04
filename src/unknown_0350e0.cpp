@@ -8105,6 +8105,10 @@ extern dword g_4b843c;
 // 0x404b0 104 -> 8 at retail's 946 B. Not kept: a second path to the same data is match-only, and 3 are left here: the
 // 0x4a1e0 call's register setup (retail source EAX, camera ECX, resource EDX; ours resource EAX, source EDX), which
 // 0x4a1e0's own body decides. BLOCKED-BY 0x4a1e0.
+// Ascending chained channel clear 210, value-initialized vector 241, shared zero vector 227. The first bright
+// channel by index scored 145, all three Boolean tests 247, peak intensity 232 and a separate clear-path result 223.
+// A staged vector scored 277, setting the bit on the first bright channel 240, stopping on a Boolean 224.
+// NOT kept: the 145 form rolls three direct comparisons and shortens the body to 916 bytes. The early mask store is still missing.
 // @retail 0x31170
 void function_31170(long tag, s_view_camera *camera, long resource, s_view_source *source, bool enabled, real scale)
 {

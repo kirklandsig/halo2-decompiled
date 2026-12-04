@@ -588,6 +588,10 @@ void function_11bed0(s_location *location, point3f const *point);
 // test alone against NONE 80 (same code); 0x125920's spelling (the advance through 0x16bc00 at both ends) 98, the
 // same through next_sound_datum in a `for` 98; round 88's walk as a `for` 161; with a named absolute index 161; the
 // record through datum_get_inlined 191; the first scan written inline 126. Body unchanged.
+// The shared set-bit iterator scored 79 from before word zero, 81 primed, 92 after the first absolute lookup
+// and 169 refreshed from each salted handle. Clipped words scored 129, scan-selected words 215. Locating an
+// isolated bit with the integer logarithm scored 123 across all words and 191 across selected words.
+// NOT kept: the 79 form adds a 0x14-byte frame, calls the bit iterator and still expands the location query.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
