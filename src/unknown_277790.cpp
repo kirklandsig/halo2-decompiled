@@ -11,7 +11,7 @@ struct s_actor_type_definition
 	short leader_type;
 };
 
-extern s_actor_type_definition *g_471088[16];
+extern s_actor_type_definition *g_471088[];
 
 // @retail 0x277790
 bool function_277790(long actor_index, long other_actor_index)

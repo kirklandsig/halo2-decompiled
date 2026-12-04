@@ -72,9 +72,9 @@ extern s_crate_type_definition_view g_468180;
 extern s_sound_emitter_type_definition g_sound_emitter_type_definition;
 /* the object types' definitions; retail's table has 13 entries (g_468664
    follows it); entry 10 (0x4680b8) is g_sound_emitter_type_definition
-   (src/sound_emitter.cpp), and entry 12 (0x468568) points at a definition
-   that has no name yet (left zero) */
-s_object_type_definition *g_468630[16] =
+   (src/sound_emitter.cpp), and entry 12 points to the creature definition
+   at 0x468568 in retail */
+s_object_type_definition *g_468630[13] =
 {
 	(s_object_type_definition *)&g_467a78,
 	(s_object_type_definition *)&g_467b40,

@@ -542,7 +542,7 @@ extern s_animation_output *g_5044c0;
 
 /* the object type definitions, indexed by object type (108a90, 108fd0) */
 struct s_object_type_definition;
-extern s_object_type_definition *g_468630[16];
+extern s_object_type_definition *g_468630[13];
 
 /* the game state allocator: game_state_globals (unknown_123b30.h) is at 0x4e6080 */
 

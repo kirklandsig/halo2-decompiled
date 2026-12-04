@@ -548,7 +548,7 @@ struct s_actor_type_definition
 	short leader_type;
 };
 
-extern s_actor_type_definition *g_471088[16];
+extern s_actor_type_definition *g_471088[];
 
 /* unless a clump member is of the type that leads the actor's type */
 PRIVATE __forceinline real function_1b52a1(void)
