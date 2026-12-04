@@ -36,7 +36,7 @@ public:
 	virtual bool_2d9e00 seek_supported();
 	virtual long seek(long offset, long origin);
 	virtual long tell();
-	int refill();
+	int function_2d9850();
 };
 
 #include "service_streams_2d8780.h"
