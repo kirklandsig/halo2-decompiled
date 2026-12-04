@@ -1178,6 +1178,11 @@ static __forceinline void const *block_element_224db0(byte const *block, long in
 // gives 152. Carry its stream and tag through the context 151. Read the mask after both
 // associations into a shared value, at the cache member call, or through the context there
 // 149 each (model in EBP, caller 0x224d90 36, also 36 with the carried stream and tag).
+// Selecting the shader reference or shader tag by the nullable provider scores 195 each.
+// With the inline group resolver those forms score 166 and 170. Rebasing the stage, pass or
+// both ranges after the provider call scores 195 each, also 195 with the model's declared
+// fallback reference. With the original group test the three range forms tie at 117 and
+// still extend DX into EAX. Retail masks the fallback in EDX and keeps the directory in EDI.
 // @retail 0x224db0
 void __stdcall function_224db0(s_interface_definition *arg_0, long arg_1, long arg_2,
 	long arg_3, long arg_4)

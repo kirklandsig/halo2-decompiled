@@ -4246,6 +4246,11 @@ PRIVATE inline point3f *biped_rigid_body_position(s_havok_component *component, 
 // aligned and higher by position, because retail's five flag-byte instructions ahead of the 0xe16b0 call and its
 // frame are still missing. None kept. Still BLOCKED-BY 0xe16b0 (contributor code: its unread second parameter).
 // Body unchanged.
+// First and last events as pending predicates 390, one accumulated predicate 371, maximum event
+// state 356, an endpoint loop 521, a two-bit pending mask 370. Carrying the override across both
+// queries with the two predicates gives 505. Three admission states with the event codes give 390,
+// with accumulated pending 405. The loop and carried override recover the 0x4c frame at 1938 bytes.
+// The predicate byte is saved before the second query. Retail saves flag bit nine before activation.
 // @retail 0xe0ef0
 bool __stdcall function_e0ef0(long arg_159e6d)
 {
