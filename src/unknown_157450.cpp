@@ -1308,6 +1308,12 @@ static inline void input_counter_set_inlined(long c, long a, long b, long value)
 // place on the mask 59; both first with the mask declared last 59 (the five the same code: present takes EBP for the
 // whole body, the globals pointer is read again after the loop, the mask's word and dword reads stay two loads). On
 // the volatile present with the named team bit 91 (393 B). Body unchanged.
+// M3 lane 4 r307 (reduced-image screen with 0xb58c0/0x196780, both MATCH each run; control 23): a forced-ranking search
+// on main's body (62 single decisions evaluated) gives nothing below 22: playing's colour moved from EAX to EDX 22
+// (first difference +0x69), the update local's 24, the rest 23, so no one count is left to find. Forms: present
+// declared ahead of playing 25; the counter loop's `team` declared in its `for` 23 (same code); the update local
+// computed ahead of the playing store 129 (374 B); the engine pointer named for its test 23 (same code); the
+// iterator's NONE index stored ahead of its pool 23 (same code). Body unchanged.
 // @retail 0x158140
 void function_158140(void)
 {
