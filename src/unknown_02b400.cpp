@@ -1235,6 +1235,15 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // `mk=43`; direct `*(long *)((byte *)g_4e0348 + 0x8c)` `795`, `mk=39`; ternary lifetime `849`, `mk=101`; `/Ob1` no-guard
 // diag `768`, `856/856` insns, `mk=59`). Remaining in the held patch: lifetime tail-merge (`delta` in `xmm5` vs `xmm3`),
 // 6 Transform 1 scheduling insns, and 5 Transform 2 scale-guard `movaps`.
+// M3 lane 11 r209 (fast screen with 0x38390, 0x391f0, 0x28580, 0x27aa0 and 0x36b50; control 832, aligned 745, masked
+// 367). The allocator still ranks the seed pointer 1272, the particle 682, the vertex 492 and the state 185, so the
+// state takes EBP and is passed on the stack; retail's order is vertex (ESI), seed pointer (EDI), state (EBX), particle
+// (EBP). Forms: the duration read from the definition at each use 827 (aligned 732: the entry preload as retail; five
+// lower, under the keep bar of eight); on it, the particle pointer declared in each arm of the age test 827 (the state
+// stays on the stack); the spawn ranges without the double conversion 849 (3506 B); the velocity scaled with `*=` 827
+// and the frame delta read from its global at each use 827 (same code each); the wrap test as `if (!wrapped)` with the
+// alpha arm first 852 (3507 B, aligned 707, masked 327: retail's block order, but the alpha product still folds its two
+// constants). Body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
