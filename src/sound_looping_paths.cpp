@@ -1325,6 +1325,12 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // target and override stores back in the old order 551 (3355 B); the repair scan's two flag tests without the
 // shared outer test and the second sound's pointer 739 (3356 B); the target loop bounded by the choice count's
 // member in place of the reused query count 784 (3340 B).
+// The shared clipper taking and returning the decibel value type 461. Its 0x4e0 frame agrees
+// through +0x200, where the inside byte is at +0x1b rather than +0x1f. NOT kept: type.
+// Typed input with an encoded return 511, floating clip result 647, typed targets and live
+// sounds 579, one cell for the two decoded levels 561. Positive-input logarithm 855,
+// floor-first 699, open unit interval 734, default unity 821. Converting the final clipped
+// float once 642, consuming the clipped encoding in the input or in a decibel value 559/559.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

@@ -619,6 +619,10 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // comes ahead of the shape's load). So neither ranking nor block layout gives retail's state (EAX through the switch,
 // the parameter read again for 0x1e5b50). 0x1e5b50's parameter order was not tried here (its file belongs to another
 // lane). Still BLOCKED-BY 0xb7430.
+// The state still enters ESI at +0x8f. Separate timed dispatch 349, reset-or-decrement 352, reset before dispatch 351,
+// tracking modes first 361, two dispatch families 320, root-or-child selection 316, and indexed inclusive bounds 306.
+// Scalar absolute bounds 296. NOT kept: indexed absolute bounds 273 at retail length, with a rejection flag and an
+// x87 fabs loop where retail tests both signed limits for each coordinate with six scalar SSE comparisons.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {
