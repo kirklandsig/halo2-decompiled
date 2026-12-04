@@ -2842,6 +2842,17 @@ s_impact_component_iterator g_5021bc;
 // join test is gone); the salt read ahead of the index store (round GA r61's form) 139 (673 B, aligned 21, 9 masked:
 // the walk's registers are retail's, the found arm folds the salt read and the loop's alignment row is lost).
 // Body unchanged.
+// M3 lane 8 r274 (reduced-image screens with 0x226a60 and 0x226f80 MATCH each run; control 162, aligned 50, 13 with
+// registers masked; body unchanged). Ledger on this body, block by block: the second component 180 = +160 in its
+// lookup arm (five candidates at loop weight 4), +16 in the NULL arm, +16 at its NULL test, +24 at the second find,
+// less 36 for crossing the impact-data block (nine candidates) unread; the component 210 = +324 over eleven blocks
+// (+72 where the iterator forms it, +72 in the impact-data block, where it is the first find's argument) less 114
+// over the eleven blocks it crosses unread (-20 in the lookup arm). Ties go to the second component (created later),
+// so it needs +30: a sixth candidate in the lookup arm gives +32 and -4 to the component; two more in the NULL arm
+// give +32; three fewer in the impact-data block give +12 and -24. Forms, 162 each (the same code): the component
+// declared at function scope; the constraint index declared in the for statement; the impact index declared at the
+// first find; the impact data and the impact index declared ahead of the second component. The count test as matched
+// 0x226f80's ternary re-measured 162 (aligned 48, 11 masked: retail's movsx form, no positional gain).
 // @retail 0x226ce0
 void function_226ce0(void)
 {

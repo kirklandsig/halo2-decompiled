@@ -588,6 +588,10 @@ void function_11bed0(s_location *location, point3f const *point);
 // test alone against NONE 80 (same code); 0x125920's spelling (the advance through 0x16bc00 at both ends) 98, the
 // same through next_sound_datum in a `for` 98; round 88's walk as a `for` 161; with a named absolute index 161; the
 // record through datum_get_inlined 191; the first scan written inline 126. Body unchanged.
+// The shared set-bit iterator scored 79 from before word zero, 81 primed, 92 after the first absolute lookup
+// and 169 refreshed from each salted handle. Clipped words scored 129, scan-selected words 215. Locating an
+// isolated bit with the integer logarithm scored 123 across all words and 191 across selected words.
+// NOT kept: the 79 form adds a 0x14-byte frame, calls the bit iterator and still expands the location query.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -3510,6 +3514,11 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // address keeps impulse_states in the frame, 0x4c), with the seed as a ternary 613, with the byte bit-0 read 699,
 // with the track pointer declared first 574; start_with_fade written into its test 651; the end arm's
 // current_alternate as a bool 637; end_flags dropped for the field at each use 596; both 656. Body unchanged.
+// Choosing the fade from the selected ending and its impulse scored 601, carrying its channel state
+// into that choice 537, choosing the impulse mask with the ending 567, and one selection for the
+// sound, mask and state 607. Routing sustained channels first scored 630, ending those tracks before
+// a common fade tail 568, selecting the fade time with the ending 638, and sharing the requested and
+// configured fade call 598. All retained the 0x3c frame and the early request-byte load at +4.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

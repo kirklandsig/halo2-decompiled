@@ -2545,6 +2545,11 @@ bool __stdcall function_110ab0(long unit_index)
 // code). Keeping the argument on the stack: the 0xc7070 argument read through a parameter pointer 486 (1821 B, masked
 // aligned 197: the entry and both queries become retail's apart from the pool and parameter registers and the frame),
 // as a volatile read 473 (1813 B; diagnostic, reverted). 0x10ff40 back to 12 on both. Body unchanged.
+// A two-slot walk with per-hand or common positive-count updates scored 454/454. Tracking primary exhaustion
+// and secondary readiness separately scored 501. Collecting both handles before separate tests, a joint
+// predicate, or a ready-slot search scored 523/521/524. Stopping at the first usable weapon scored 461 at
+// 1793 bytes with the retail 0xc frame, but the unit arrives in EAX. Resolving overlay overrides before the
+// primary fallback with returns or a switch default scored 536/506. The opening frame is still 0x08.
 // @retail 0x1103a0
 bool __stdcall function_1103a0(long unit_index, long requested, bool allow)
 {
@@ -3150,6 +3155,14 @@ PRIVATE __forceinline void project_112070(vector3f const *v, vector3f const *for
 // start through channel_start gives 777, both two-slot starts through it 771 (3403 bytes, five points). Selecting
 // the last id and flags for channel_start gives 832, for set 826, and selecting the id at each use 810.
 // Every form retains the 0xcc frame and the first angle conversion call.
+// Reject a neutral raw overlay ratio before bounding it, before or after channel setup 839/839. Skip neutral
+// ratios only in the unit interval, or use loop exits before bounding or after setup 877/889/889. Finish the
+// two screen weights before sampling 863; let the second sample reject its own small weight 839; promote
+// the remaining weight then test both 853; set both endpoints explicitly 776. Separate the converted and
+// relative angle pairs 776, carry the yaw and pitch differences as scalars 761, or use the shared 2-D
+// difference helper 776. NOT kept: the scalar offsets shrink the frame to 0xc8 and occupy separate slots;
+// retail writes both offsets back to the converter output. The three loop exits inline the first angle conversion
+// but still expand overlay setup. All twelve retain four setup calls against retail's five.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
@@ -3706,6 +3719,15 @@ __declspec(noinline) bool unit_submit_entry_request(short fallback_index, short 
 // 84/82, a nonnegative byte/enum test 31/76, returning the event source from both fills
 // 96/90 with one/two calls. The nonnegative byte test recovers the full prologue but
 // hoists the unit load and emits a sign test at both success returns.
+// Tracking the failed lookup or priority gate to a common exit scored 158/151/158
+// for byte equality, byte sign and enum equality. Guarding validation and submission
+// with that gate scored 107/103/111, also after resolving the entry first. A byte-valued
+// gate recovers the retail register roles but spills BL in a 0x38-byte frame. Consuming the gate
+// before request construction scored 16 with either status encoding and both widths.
+// Returning the event by value scored 105 with an aggregate default, 74 with one
+// return object, 123 with two builders and 51 with separate submissions. Returning
+// the whole request scored 58/112 for one/two constructions. Returning its header
+// before attaching the event scored 82, or 143 with a returned event as well.
 // @retail 0x114b60
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra)
 {

@@ -935,6 +935,11 @@ struct s_24e9c7_points
 // Projecting the raised pair in a two-vertex loop scored 231. Signed half-widths on both edges
 // scored 174, or 183 with planar scaling and 255 with a two-edge loop. Both loop forms changed
 // the caller. The early transverse-Y spill and returned-height home still differ.
+// Finishing the baseline edge or the raised edge by coordinate scored 184/188. Separate passes for
+// the two longitudinal edges scored 201, or 210 for the raised and baseline edges. Copying all four
+// origins before accumulation scored 192. Negating the side in the pass, scaling it there, or carrying
+// the perpendicular basis for both scales scored 245/251/259. Each enlarged the 0x48 frame and moved
+// the first difference to the frame allocation. The caller also differed in each preview.
 // @retail 0x24e9c7
 real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement)
 {

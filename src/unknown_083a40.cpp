@@ -1305,6 +1305,21 @@ void simulation_player_collection_swap(s_type_c67652 *collection, long player_in
 // Copying or assigning the native property object scored 28/28, borrowing or snapshotting
 // the network row's property block 113/331. With the update before the alternate slot these
 // scored 32/32/113/331. The occupied key still adds the two cursor terms before the collection.
+// With the opening swap order / update before the alternate slot, copying the native slot
+// and key as one resident identity scored 298/299 by row or table after reservation, 295/298 before.
+// Carrying the incoming identity from the slot search scored 213/222, with a separate refresh
+// identity 261/266, from session admission 318/318. Adding both resident identities scored
+// 383/383 by row or table. Capturing just the post-swap resident scored 209/202. Writing the
+// prefix in place by fields, row key or published slot, for resident or all updates, scored
+// 28/32 throughout. The second order fixes the swap setup but leaves the key sum.
+// Selecting the destination by the session slot mask scored 150/154 for calls, 276/276 for
+// all incoming reads. Returning the destination and writing the row scored 214/214 for
+// calls and 288/288 for the full pass. Returning the row and writing the destination
+// scored 213/213 and 322/322 for those scopes. Selecting
+// the destination at the revision check scored 599/599 for incoming calls, 568/568 for both passes.
+// Taking the arrival slot from the applied removal scored 222/229. Taking it from the saved
+// removal at the arrival store, before reservation or for the new session row scored
+// 205/199, 228/231 and 155/152. Using the last swap or removal scored 219/219, 220/220 and 171/171.
 // @retail 0x83610
 void __stdcall function_83610(s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates)
 {

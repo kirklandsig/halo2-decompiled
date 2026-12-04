@@ -5900,6 +5900,30 @@ static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, ve
 // copied member by member in four orders 175 (768 B, float loads from the unit). Operand ranks of the first cross: up.i
 // and forward.i are numbered at the 0xb9fc0 call, then forward.j, up.j, up.k and forward.k; retail's products need
 // forward.j below up.i below forward.k, which no rank of an early-numbered up.i gives.
+// M3 lane 8 r274 (fast with 0xc8290, 0xde190, 0x1fe120, 0xc60c0, 0xc7840, 0x11f0d0 and 0x11df30; control 169 at 768/767 B,
+// aligned 40/36/9 exact, stack-masked and masked; body unchanged). Rank reading: member symbols are numbered in three
+// groups. Members named in this function's own text come first, in text order, wherever the statement stands; the first
+// members of the three vectors come next, when the inlined cross binds their addresses (left.i, forward.i, up.i); the
+// members the inlined cross reads through its pointers come last, by first read (up.j, forward.k, forward.j, up.k,
+// left.j, left.k). Retail's twelve products need forward.j below up.i and left.i and forward.k above them, so in retail
+// forward.j is named in the body's own text and forward.k is not. DIAGNOSTIC (not kept: a statement that does nothing):
+// `real probe = forward.j;` between the aim copy and the first cross 26 (767/767 B, aligned 14/11/8), ahead of the aim
+// copy 26, after the clamped block 20 (aligned 8/8/8: only the three forward terms of the x87 tail and its second final
+// pop are left); `forward.i + forward.j` 26; `forward.i` alone 169; `forward.k` alone 186 (771 B); `forward.i +
+// forward.j + forward.k` 167 (768 B); `forward.j + up.i + forward.k` 165 (768 B). HELD LEAD, a byte match in the fast
+// and the plain check with all seven companions unchanged (0xc7840 491): that reference after the clamped block together
+// with the local rows through a new `__forceinline` helper of this file that reads the direction into three locals i,
+// j, k first (rows forward, left, up, each k + j + i; lane 5 r283's and lane 16 r228's 182 form), so that the transform's
+// members are read only inside helpers. The helper alone 182 (770 B, aligned 28/27/3); the helper with the reference
+// ahead of the first cross matches too. Not kept: the reference is a statement that does nothing. What the next round
+// needs is the real statement that names forward.j (perhaps forward.i too) and not forward.k. Tried for it: the first
+// cross written out k, j, i with the forward operands first 186 (773 B: written-out members are numbered right side
+// first, then the target, so left.i lands above forward.k; no written-out cross can give retail's order); the first
+// cross through the existing vector3f_assign 182 (774 B), both crosses through it 183 (774 B); `forward.j =
+// unit->unknown168.j;` after the aim copy 174 (773 B); the local rows written into forward and the angles read from it
+// 167 (768 B, the same code as naming all three members); on the helper form: the local in forward 182 (same code as
+// the helper alone: a helper's reads are numbered after the crosses), the clamped direction in forward 191 (776 B), in
+// the local 191 (776 B).
 // @retail 0xcba50
 bool __stdcall function_cba50(long unit_index, vector3f *direction, bool looking)
 {
