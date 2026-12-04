@@ -37,9 +37,9 @@ void qos_release(long handle);
 void transport_get_random_bytes(long count, byte *buffer);
 
 /* 0x468758: the allocator the QoS pool and the online tasks
-   (online_tasks.cpp) are built through. Retail's .data holds 0x479860, an
-   allocator object not modelled yet, so it starts zeroed here like g_46875c. */
-c_data_allocator *g_468758;
+   (online_tasks.cpp) are built through. Retail's .data holds 0x479860. */
+extern const void *g_479860;
+c_data_allocator *g_468758 = (c_data_allocator *)&g_479860;
 
 static __inline dword byte_swap_long(dword v)
 {
@@ -2088,6 +2088,17 @@ static inline long ratings_allowed_imbalance(s_surface_description *variant)
 // and the rest in its else arm 1016 (2620 B). The link keeps the call out of line only below the entry's frequency
 // and the loop's sites stay colder than the entry, so retail's choice (top called, loop expanded) is still not reached.
 // Body unchanged.
+// M3 lane 12 r227 (fast screen with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x631f0 and
+// 0x91e30, all MATCH throughout, 0x91f00 34; control 871 at 2780 B, aligned 1016, register-masked 415; body unchanged).
+// Retail reads the member's rating in the group loop ahead of the rated test (0x7e5e0, between the test and its
+// branch) and lays the balance call's arm ahead of the imbalance clear (0x7e9eb-0x7ea30). Tried: the group loop's
+// rating read into a local ahead of the rated test 906 (2752 B, aligned 989, masked 416); the imbalance arms
+// inverted (`if (type != 5 && type != 3 && type != 4) imbalance = 0; else { call }`) 871 (same code); the imbalance
+// cleared ahead of the team test with no else arm 904 (2764 B, masked 637); the inverted arms with the balance result
+// as `if (!balance) result = false;` 905 (2752 B, masked 413); the early clear with that 906 (2764 B, masked 640); the
+// group rating local with the inverted arms and that 934 (2736 B, masked 415). Each retail-shaped piece shortens the
+// body further below retail's 2828 B and raises the positional count, as in the rounds above. Still BLOCKED on the
+// link's inline choices (the opening 0x192e60 expanded, 0x193300 a call, 0x193250 expanded).
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

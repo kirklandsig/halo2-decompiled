@@ -179,19 +179,20 @@ class c_handle_table_450cd0
 public:
 	c_handle_table_450cd0() : unknown08(0) {}
 	~c_handle_table_450cd0();
-	virtual bool v0() { return false; }
+	virtual bool v0();
 	virtual long v1(long a1, long max_count, void *entries);
-	virtual void v2() {}
+	// Trivial folded default; canonical 0x9a280 is marked in src/unknown_072c70.cpp.
+	virtual long v2() { return 3; }
 	virtual void v3(long a1, long a2, long a3, long a4, long a5, long a6);
 	virtual void v4(long a1, s_bitstream *stream);
 	virtual long v5(dword a1, s_bitstream *stream, long max_blocks, s_handle_block *blocks, long *count_out);
 	virtual void v6(s_request_450cd0 *a1);
-	virtual void v7() {}
+	// Trivial folded default; canonical 0x72c70 is marked in src/unknown_072c70.cpp.
+	virtual void v7(void *) {}
 	virtual void v8(long handle, bool flag);
 
 	void function_97fe0();
 	void function_980d0(long handle, dword mask);
-	bool function_98120();
 
 	byte unknown04[4];
 	byte unknown08;
@@ -212,29 +213,6 @@ public:
 	long unknown5034;
 	long unknown5038;
 	long unknown503c;
-};
-
-/* the vtable at 0x450cf4 (8 slots): an aggregate of three handle tables.
-   v2 is 0x97a30, v3 0x97a70 and v4 0x97ab0 */
-struct s_request;
-
-class c_aggregate_450cf4
-{
-public:
-	virtual void v0() {}
-	virtual void v1() {}
-	virtual bool v2(bool *a1) { return false; }
-	virtual long v3(long a1, long a2) { return 0; }
-	virtual bool v4(long a1, s_bitstream *stream, long a3, long reserved_bits);
-	virtual long function_97d80(dword *source, s_request *request);
-	virtual void v6() {}
-	virtual void v7() {}
-
-	byte unknown04[8];
-	c_handle_table_450cd0 *children[3];
-	byte unknown18[0xc];
-	long unknown24;
-	c_handle_source *source;
 };
 
 c_handle_table_450cd0 *function_99690(c_handle_table_450cd0 *self, long index, long new_state);

@@ -2433,6 +2433,33 @@ void function_27dd10(void)
 // `d + (s - d) * w`, 2; the translation rows so 2; both 2 (0x281b60 2 each); in function_288572 the second-frame target
 // set right after the three frame-state saves, ahead of the sets, 14 (0x281b60 14, 0x285750 12, 0x288570 12); the
 // destination-mask test as `arg_2 ? node_flags_test(...) : true` 2 (0x281b60 39, 0x288570 120). All restored.
+// Selecting packet or decoder members from a table, pairing the two members, selecting the callback
+// before calling it, selecting its member conditionally, returning the callback, and selecting the
+// bitmap member conditionally each scored 2. Specializing the pass by channel or bitmap member
+// scored 2000/1995. The codec's three-vector interpolation on decoded, destination, or both
+// translations scored 2/147/147. Its in-place key interpolation scored 228/239/268, and a loop over
+// three unit-spaced scalar keys 372/370/414. Subtracting the reverse displacement in the scale,
+// scalar, or destination-vector blend scored 54/49/166, using the scalar form on both translations
+// 174. The two callback-value forms kept the checked siblings but still reloaded the count first.
+// Advancing the channel at the last decode, at interpolation, after root correction or after
+// application scored 345/312/313/241 with a separate rejected-node advance. One common advance at
+// those four boundaries scored 503/567/552/426 and grew the frame to 0x34. Keeping the mapped
+// destination as a native transform scored 2. Point difference and offset for the decoded,
+// destination or both translations scored 177/181/180, the point setter 2/183/183, and native
+// coordinate writes 2/155/155. A common component blend for both frames and the destination
+// scored 4/147 with a referenced or copied weight, 155/155 with scalar coordinate blends,
+// 183 with the point setter and 180 with point difference and offset. The rotation reloads
+// at the counter still put the node count before the packet bits.
+// Two endpoint weights for both scale blends, decoded translation, destination translation or all
+// four blends scored 69/175/185/235. Blending from the second endpoint scored 68/120/191/241.
+// The scale forms correct both reload pairs but add 22 bytes. Selecting unit or inherited height
+// within mapped translations or all translations scored 156/104. Interpolating height with
+// a root predicate before its store, with a selected multiplier, or with a raw store before
+// correction scored 164/180/176. Deriving the bit from the word origin in the map, mask or
+// both scored 397/406/438. Deriving the word from the aligned ordinal scored 428/410/445.
+// Passing the source ordinal and the inheritance selector to finish height before storage, after
+// raw storage, or with a multiplier scored 121/4/159. Passing an optional ordinal scored
+// 121/4/159. Both raw-store ordinal forms reverse the translation reloads as well as rotation.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -2929,6 +2956,38 @@ void function_2818e0(void)
 // 39 each with a low-lane product. Keeping it in SSE for two scalar assignments or two lane
 // stores scored 68/58. The latter keeps XMM0 across the store and fixes the rotation reloads,
 // but materializes field addresses in the scale pass and loses two matched walk users.
+// M3 lane 14 r197 (fast screen with 0x27dff0 and the four matched walk users; control 2). Allocator reading of the
+// pair: the first float pass leaves the three saved frame fractions (one per pass) without a register and frees their
+// three numbers; the constant 1 (the flags test and the two bit masks, three pieces) takes all three, so the count's
+// piece gets a fresh high number and its reload goes out first. With a fourth float value left without a register there
+// (diagnostic: a `* 2.0f` on the method-2 scale) the count's piece takes the lowest freed number and the pair is
+// retail's. Forms aimed at such a value with no code: `__assume(blend fraction <= 1.0f)` ahead of the interpolation in
+// function_288572 357 (1690 B: the pair is retail's, but the mask test's bool no longer folds, three setne/test pairs),
+// with the destination mask tested through BIT_VECTOR_TEST 62 (0x27dff0 2, 0x288570 245: the tests fold again, the pair
+// is back and method 2's translation rows change), the assume on both bounds with the macro 2 (0x288570 243), the macro
+// alone 2 (same code), the assume at function_288571's top 62 (0x288570 120, 0x289580 2), that with the macro 62. All
+// restored.
+// The rotation join still loads the node count before its packet bits. The shared bitmap test,
+// a raw destination bit or a common raw map and destination bit scored 2 each. Signed/unsigned
+// word quotient and remainder scored 505/8, requiring the full one-bit mask 409. Checking the
+// output mask at each lookup exit, at one common exit, or before publishing the index scored 2
+// each. Returning the admitted bit with the index scored 127. Root correction inside scalar or
+// vector interpolation scored 61/61. Carrying the sampled height to two stores or one selected
+// store scored 163/171: both fix the rotation reloads, then materialize the root test. Correcting
+// the vertical axis in a loop or staging the vector scored 335/366. Passing the source ordinal
+// and a separate inheritance flag scored 76/43 for two stores/one. Returning just the guarded
+// root product scored 2, a scalar SSE product stored or returned 163/163, saving the primary
+// fraction in an SSE lane 236. Passing the inherited ordinal or NONE scored 23/165, passing the
+// applicable graph pointer 176/176.
+// The rotation counter still reloads count before flags. Saving the first scale, translation or rotation
+// across the second decode scored 62/205/523. The scale fixes the reloads but adds a spill in the scale
+// pass. Capturing the whole primary pose before or after decoding scored 568/568, the secondary pose
+// 507, the blend fraction before decoding 363. Returning the decoder's selected output before or after
+// the callback scored 334/332. Reading the first scale after decoding scored 2. Exchanging the active
+// fraction before or after installing the indices scored 11/2 with either restoration. Capturing and
+// installing complete intervals by reference/value scored 500/431, exchanging them 483. Packet parity,
+// quotient or both scored 427/429/513. Signed working-word occupancy or remainder fields, or both,
+// scored 2 each. An unsigned remainder scored 279, byte fields with either occupancy test 280.
 // @retail 0x281b60
 void function_281b60(void)
 {

@@ -1967,6 +1967,24 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // as SSE code, not retail's x87 sum; 0xd4080 457); a `vector3f *` local for record's direction0 through its negate, pin
 // and normalize 515 (2161 B, aligned 368); every found-block local declared at the block's top and assigned in place
 // 529; the nine colour scalings written `scale * channel` 529 (the same code each). Body unchanged.
+// M3 lane 13 r193 (reduced-image screens with 0xd4080, 0x3db00 and 0x3dfe0; control 529; 52 new builds, all on lane GA
+// r35's held retail-order lead, rebuilt 145 at 2189 B, aligned 63, 0xd4080 180). The lead's remaining rows by pocket:
+// scan test 1, blend 41, rotation 30, second normalize 3, colour scalings 16. Phase map (diagnostic, 32 builds): the
+// rotation written naturally (dot3f on the axis pointer, the cross as three named fields, rows `cosine * input +
+// projection * axis - sine * cross`) with 0-7 unused initialised locals x 0-3 redundant parenthesis pairs on the first
+// channel sum 164-368 (best 164 at 6 locals and 2 pairs): the scan test is 1 row in every cell, the blend 45-46 rows in
+// every cell (register colouring, no phase), the rotation 44-86 rows (never retail's in that spelling), the second
+// normalize 0 rows at 2 or 3 pairs, the scalings 4-6 rows at 3 pairs and 13-37 elsewhere. Node shifts on the lead
+// itself: 1-3 pairs around the pinned k (a conditional) 145 each (same code: a conditional in parentheses is no node);
+// 1, 2, 3 pairs around the first luminance 145 (same code) / 167 / 184; 1 pair around the rotation's angle product 361
+// (aligned 54: scalings 16 -> 5 rows, the colour-0 scaling then retail's, rotation 28), 2 and 3 pairs 236 / 238; the
+// rotation in main's sum order on the axis pointer with the existing cross3f, the dot named ahead of the sine, with 0-3
+// pairs ahead of it 233 / 280 / 164 / 360 (rotation 60-71 rows; with the dot inside the projection the same code each);
+// the natural rotation with 1-3 pairs ahead of it 245 / 166 / 354. Reading: the lead's pockets sit on different node
+// phases: one more float node ahead of the rotation gives retail's colour scalings (all but one `scale * field` side)
+// while the lead's hand-ordered rotation products need the phase they were fitted to; no natural rotation spelling
+// comes within 40 rows in any phase; the blend's four registers depend on neither. Nothing under 145, nothing kept.
+// Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(s_lighting_parameter_block *block, long type, s_effect_color_query const *query,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)

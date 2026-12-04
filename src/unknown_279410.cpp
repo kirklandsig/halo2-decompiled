@@ -177,6 +177,17 @@ static __forceinline void havok_vector_distance3(hkVector4 const &a, hkVector4 c
 // helpers writing through `real &` 9 (same code); both taking the quads by value 106; the relative speed as the length
 // of a named difference vector through the one length helper 9 for this body, but the 16-aligned local moves 0x182b90's
 // fourth argument to the stack (0x182b90 164, 0x1cfd10 23, 0x277ec0 106). Body unchanged.
+// Searching for the first matching property by stopping index, saved record, range cursor, or
+// stopping cursor scores 181/163/172/172 by value and 181/163/172/172 through the output. Copying its four bytes
+// scores 155/159. Copying the shared integer lookup's result scores 155/155 (value/output).
+// Clearing the output on absence, before the scan, or after choosing the record scores 173/206/190.
+// The integer lookup reaches a dword store at ESP+0x14. Retail stores at ESP+0x18 on both paths.
+// Writing the relative length into the absolute-length slot or the selected speed scored 165 (591 bytes).
+// Both spill the selected speed at ESP+0x18 across the virtual kind query. Using the length helper inside
+// the distance helper, or clamping the approach parameter in place, scored 149. Splitting by the limiting
+// speed scored 164, with direct rejection on both paths 156. Gating the contact test on measured speed scored
+// 153, simplifying that gate with the unordered case preserved 150, refining an initial threshold result 162,
+// and returning the projected decision from an inline predicate 158.
 // @retail 0x279410
 bool __cdecl function_279410(s_component_contact_pair const *pair, hkEntity *moving,
     hkEntity *opposing, real limit, real reduction, real approach)

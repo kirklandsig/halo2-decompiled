@@ -1192,6 +1192,45 @@ extern "C" void _ReadWriteBarrier(void);
 // or 41/42 when only the point copy was deferred. Pairing the pool with the slot scored
 // 30/52, or 33/49 with the handle included. The whole-slot forms loaded the slot early
 // but folded the pool-data read into the actor address addition.
+// M3 lane 14 r197 (fast screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6), each without the barrier, aimed at a
+// loop around the busy test that is removed only after the slot's load is placed (re-measured: the one-pass counted
+// loop `for (pass = 0; pass < 1 && busy == NONE; pass++)` 75 at 230 B, its first six instructions are retail's;
+// `for (bool pending = true; pending && busy == NONE; pending = false)` folds, 44). `for (;;) { if (busy == NONE)
+// { arms } break; }` with a back edge under a repeated test of a value just tested: `else if (actor->unknown50c)
+// continue;` after the 0x50c arm 46 (205 B: the loop is folded early, the slot loads after the jne and the 0x86 and
+// 0x50c arms are laid out ahead of the flags arm), `else if (actor->unknown086 >= 7) continue;` after the 0x86 arm 44
+// (208 B), `else if (state->flags & 4) continue;` after the flags arm 44, `else if (busy == NONE) continue;` as the
+// busy test's else 44; `while (busy == NONE)` with a `break` at each arm's end and `if (!actor->unknown50c) break;`
+// ahead of the 0x50c arm 44. A repeated test is folded before the loop is seen, so none keeps a loop head ahead of
+// the compare. Body unchanged.
+// Returning the actor storage base with the payload/whole slot scored 50/46, or 53/46 without the barrier.
+// Direct initialization scored 18/10. Advancing the typed storage cursor before returning it scored 47/5.
+// The whole-slot form at 5 is held as a patch: the slot and memory compare are in place, but EDX holds
+// the handle and EAX the pool and data. Returning storage with a slot output scored 29/6 for payload/whole,
+// returning the slot with a storage output 29/6. Returning the whole slot first scored 46/46 with/without
+// the barrier, returning the payload first 50 with it. Capturing handle, storage and slot scored 15/44
+// for whole/payload, 15 for whole without the barrier. An absolute ordinal scored 15/44, a byte offset
+// 52/54. Returning the ordinal or offset with a whole slot/payload, then resolving against live storage,
+// scored 29/50 or 45/49. Whole slot first with ordinal/offset scored 29/45, or 50/45 without the barrier.
+// Resolving the actor with its accessor inside a returned pair, direct initializer or constructor scored
+// 31/6/17, or 49/46 for the return/constructor without the barrier. Resolving by byte cursor or computed
+// offset scored 31/31, or 49/49 without the barrier. Capturing handle, whole slot and storage in callback
+// order scored 2/10 returned/direct, or 2/7 when capturing the absolute ordinal.
+// Reading the pool or storage before the returned capture scored 2/2. Filling handle, storage and slot
+// scored 15/10 returned/direct. Supplying the storage or the pool to the capture scored 2/2.
+// Reading pool/storage before direct capture scored 10/10. Keeping the pool after the arguments and
+// using the typed datum lookup scored 29/6 returned/direct. The score-2 form is held as a patch.
+// NOT kept: one-caller helper and order. The only difference is the pool pointer in EDX, retail ECX.
+// With the pool's backing-storage member borrowed until lookup, payload/whole slot scored
+// 54/32 returned, 29/6 directly initialized, 59/55 with lookup after the barrier and 58/54
+// without it. A separate pool-bound actor handle scored 33/6, returned with the slot
+// 49/33, directly initialized with it 33/6. Capturing the backing array after the handle
+// and slot without the barrier scored 46/2. Consuming the borrowed storage member at
+// capture scored 2/2 for the whole slot with/without the barrier, 45 for the payload.
+// Consuming a pool reference at capture scored 2/2 for the whole slot. Binding the handle
+// and whole slot before adding the array scored 2/2 by value with/without the barrier,
+// 2/2 by reference, or 45 by value with the payload and barrier. The barrier-free
+// two-difference form still reads the pool into EDX. NOT kept: one-caller helper and order.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {

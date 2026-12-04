@@ -21,6 +21,7 @@
 #include "unknown_26c380.h"
 #include "unknown_0259a0.h"
 #include "object_markers.h"
+#include "object_tag_definitions.h"
 #include "path.h"
 #include "axis_rotation.h"
 #include <math.h>
@@ -184,6 +185,18 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // becomes retail's, the turn moves); both 1634; the facing switch with an `__assume(0)` default (no bounds check, as in
 // retail, but every case shares one store tail where retail keeps case 0's own) 1723 (7000 B); with each case storing k
 // as well 1719.
+// The path query writes through collision+0x5a. The complete 0x5c result, as a prefix with its tail or
+// as the producer's type, scores 1602/1602 and gives a 0x1ac frame against 0x1b0. The typed AI block alone
+// and with the complete result score 1602/1602. Separate node-up, converted-normal output, or both give
+// 1603/1608/1608. Named sine/cosine, real trig calls, or named trig with both vectors give 1602/1614/1608.
+// The point-pair helper at the object, marker, both, or both with the full collision gives 1602/1614/1614/1614.
+// Sharing the world direction, sector direction, result, or all three between the two traces gives
+// 1599/1614/1610/1650. Turning the live heading and restoring it on rejection gives 1600. Committing the
+// clear trace first gives 1602. Carrying the facing result, deferring it, or revoking admission gives
+// 1603/1616/1617. The state getter at path entry, at the movement veto, or at both gives 1602/1610/1610.
+// With the complete collision destination, the shared world direction gives 1595 and the restored heading
+// gives 1596. Both have the retail 0x1b0 frame and first differ at +0x13 on the actor-table load. The
+// restored heading also puts both trace results at ESP+0x68. Both forms are held as patches.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
@@ -824,11 +837,11 @@ void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f
 						approached = true;
 						if (actor->unknown290.k * v.k + actor->unknown290.j * v.j + v.i * actor->unknown290.i > 0.99f)
 						{
-							byte const *definition = (byte const *)g_4e3b44[object->tag_index & 0xffff].bytes;
+							s_object_definition const *definition = (s_object_definition const *)g_4e3b44[object->tag_index & 0xffff].bytes;
 							short shift = 1;
-							if (*(long const *)(definition + 0x5c) > 0)
+							if (definition->ai_properties.count > 0)
 							{
-								short count = *(short const *)(*(byte const *const *)(definition + 0x60) + 0xe);
+								short count = *(short const *)((byte const *)definition->ai_properties.address + 0xe);
 								if (count > 0)
 								{
 									short limited = (count > 6 ? 6 : count) - 1;
