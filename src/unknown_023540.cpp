@@ -3113,6 +3113,11 @@ static __forceinline void texture_corner_rotate(real x, real y, real cosine, rea
 // walk 371, and named vertical and horizontal components 364. Dot products against two rotation rows give 259
 // with local rows or 304 with caller-owned rows. Only the horizontal cross gives 280, only the vertical dot 256.
 // Even the vertical-only form brings the second cosine 24 instructions after the first sine against retail's 57.
+// The first layer still issues its x87 store before the SSE subtraction at +0x527. Opposite corners in pairs
+// scored 361, retaining scaled diagonal offsets 349, sharing each repeated coordinate 574, and using scaled
+// sums and differences 613. Horizontal edge pairs scored 281, vertical pairs 251, a quarter-turn walk 384,
+// a scaled quarter-turn walk 435, and four signed diagonal directions 479. Centering normalized input
+// coordinates at each corner scored 326, and transforming two copies of the unit quad in place 508.
 // @retail 0x29b00
 void __stdcall function_29b00(long tag, long first_bitmap, real first_alpha,
     real first_angle, real first_scale, long second_bitmap, real second_alpha,

@@ -1141,7 +1141,12 @@ void game_engine_player_row_build(short const *position, real alpha, long player
 
 long function_11ca80(long value);
 long function_19fd00(long team_index);
-void function_19eae0(long team, word *buffer);
+struct s_event_name_buffer
+{
+	word text[0x100];
+	void function_19ea60(long player_index);
+	void function_19eae0(long team);
+};
 void utf8_string_to_utf16_string(char const *source, word *destination, long count);
 bool function_15f120(long player_index, word *buffer, long size, long suppress_score);
 
@@ -2005,6 +2010,20 @@ PRIVATE inline long score_string_list_1608e0()
 // with fixed edges scored 842, advancing edges 855, all four captions together 875. Complete rectangles
 // for the optional columns scored 698 (0x798 frame), four prepared cells with the original draw calls 1150,
 // fixed widget members with runtime widths 889. All first differed at the frame reservation.
+// Fade ordinals from the display indices scored 710, from the completed team count 714, and traversing by
+// absolute ordinal 719. Section-relative row positions gave 697 (0x79c frame, viewer still in EDI).
+// Placement from the running fade ordinal scored 715, or 684 with fade and placement indexed by section.
+// Opacity in row units or relative to each section's starting alpha scored 738/712 and changed rounding.
+// AO r10 (fast with the file's 23 other markers, all MATCH each run; control 679). Readings: retail evaluates the
+// score-columns test twice (once inside the name width, once for the stored score width; the branchless time test is
+// shared), and retail divides each loop row's ordinal by the row total (`divss [fade count]`) where this build multiplies
+// by the reciprocal it formed for the second header fade. Forms: the row builders' position parameter non-const 679;
+// the header's place bounds' far edges from the row position 679; the four header columns read through a position
+// pointer 681 (still forwarded from registers); the name width written with both column tests and the score and time
+// widths named after it 692 (2879 B: the double test as retail); the loops' fades over `(real)total_rows` 679 (they
+// divide as retail); the last two together 636 (2879 B); with a row counter from 0 for the header fades 692; the double
+// test with all four fades over `(real)total_rows` and no fade-count local 636 (2879 B). NOT kept (held as a patch): the
+// 636 forms write a named value out at each use (the widths, the fade count) and gain only together.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {
@@ -2118,9 +2137,9 @@ void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, r
 		real row_fade = (alpha - (real)row_number / fade_count * 0.5f) * 2.0f;
 		real row_alpha = PIN(row_fade, 0.0f, 1.0f);
 		long team = display.teams[team_row];
-		word name[0x100];
-		name[0] = 0;
-		function_19eae0(team, name);
+		s_event_name_buffer name;
+		name.text[0] = 0;
+		name.function_19eae0(team);
 		++row_number;
 		row_position[1] += 0x14;
 		color3f color;
@@ -2134,7 +2153,7 @@ void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, r
 		bool active = false;
 		if (function_15eaf0() && team >= 0 && team < 8)
 			active = (g_4e9ae8->wc & (1 << team)) != 0;
-		game_engine_score_row_build(row_position, (s_score_row_columns const *)panel, &color, row_alpha, name,
+		game_engine_score_row_build(row_position, (s_score_row_columns const *)panel, &color, row_alpha, name.text,
 			display.team_ranks[team_row] / 2 + 1, *(short *)(entry + 0x1d2), seconds,
 			!active, &panel->teams[team_row]);
 	}

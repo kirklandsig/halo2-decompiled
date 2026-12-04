@@ -929,6 +929,23 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // 171 (caller 0x1d5bf0 213 for all six). On the single-type form the caller-sized word mask
 // gives 24 at 256 bytes, the word bit member 72 at 260, caller matched. NOT kept: one-use
 // slot and header locals. At 24 the handle is EDX, headers ESI and body ECX at entry.
+// Bounded object-type bit for regular dispatch 117, both kind routes 134, special kind only 98.
+// Body-flag types selected together 114, with kind seven inside the family 118. Vehicle bit first 123,
+// the two types independent of body flags first 110, body lookup inside the flagged family 126.
+// At 98 the length is 256, but the shift takes CL, the body index arrives in EDX and caller 0x1d5bf0 scores 9.
+// M3 lane GD r1 (22 fast trials with caller 0x1d5bf0 in brackets and 0x1d6560/0x1d6630/0x1d5ec0 MATCH throughout;
+// control 96 [0]; body unchanged): `__thiscall` member of a component-derived view on long-type 24-form 89 [0],
+// no-entry-rigid-body CSE long 97 [122], hroat long 93 [13], horat long 86 [13]; direct returns (no result local) on
+// 24-form long/byte 89 [0] / 28 [0]; split `rigid_body_index * 9` shifted by 4 on 24-form long/byte 89 [13] / 75 [13];
+// forceinline rigid-body getter `(owner, rigid_body_index)` on 24-form long 89 [0]; no-absolute-index `o,h,r,t` with
+// `(word)object_index` and bit2 long 98 [13], byte direct returns 36 [13]. Deferring `rigid_body` past `if (kind == 7)`
+// on byte-type forms keeps caller 0x1d5bf0 MATCH at 256 B with first diff +0xe and matches all seven retail registers
+// (`headers` EDX, `level` EBX, `object_index` ECX, `rigid_body` ESI via `mov esi, ecx`, `owner` EBP, `type` EAX, `kind`
+// EDI): with `absolute_index` 93 [0], without `absolute_index` (`headers[object_index & 0xffff]` + component case 0)
+// 93 [0], with `(word)object_index` case 0 (zero one-use locals) 96 [0], inverted `if (kind != 7)` 92 [0] (only
+// shrink-wrapped `push ebp` and the deferred `rigid_body` computation sit after `cmp edi, 7`); the same with long type
+// loses the caller 103 [172] (with or without `absolute_index`), and hoisting a `rigid_bodies` array local ahead of the
+// kind test loses the caller 117-125 [153-194]. Body unchanged.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {

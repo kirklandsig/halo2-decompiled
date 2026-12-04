@@ -438,6 +438,19 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // byte carried to the shared store 99. SDK severity to byte 84, low success code to byte 89, signed byte 99,
 // Win32 BOOL 98. Boolean low-code results with direct output 90, staged success exit 81. NOT kept: the 81
 // adds 18 bytes of status handling and still has all 34 differing instruction lines and the out-of-line creator.
+// Specializing the 256-entry creation scored 95, using the SDK output path for the full size or the
+// dynamic size 64/63, and using it for both sizes 52. A direct caller-slot-three lookup scored 59,
+// specializing the largest and smallest capacities 90. Allocation failure classified by status
+// facility scored 83 through caller output and 81 through a local. NOT kept: the 52 adds dispatch
+// and HRESULT handling. All 34 instruction rows still differ and the library creator stays a call.
+// M3 lane GC r1 (11 untried fast trials with 0x1d3f0 at 77 and all 5 matched peers 0x12280, 0x122c0, 0x158f0, 0x159b0
+// and 0x15a60 MATCH; control 99 at 30/95 B; body unchanged): `D3DResource *` and `void *` locals 99/99 (77/77);
+// single pointer local with `created = true; if (result == NULL) created = false;` 104 at 25 B (77); store-then-two-returns
+// 103 at 26 B (96); pre-NULL `D3DDevice_CreatePalette == 0` early return 99 (77); `!= 0x8007000e` ternary store
+// 93 at 36 B (96); ternary `result` local 103 at 26 B (96); `const` size/pointer/flag locals 93 at 36 B (96);
+// `g_43e8d8[index & 7]` 96 at 33 B (77); whole-body `if (out != NULL)` guard 92 at 37 B (77); `(dword)size <=
+// (dword)3` (32 entries) ternary guard 94 at 35 B (77). `D3DDevice_CreatePalette2` stays an out-of-line call in every
+// trial (still BLOCKED by the link-wide inlining threshold).
 // @retail 0x15b10
 bool function_015b10(
 	long index,

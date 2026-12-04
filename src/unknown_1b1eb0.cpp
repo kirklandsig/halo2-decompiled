@@ -213,7 +213,7 @@ bool __stdcall function_1b1f70(long actor_index, s_slot *slot)
             } selected;
             if (state->unknown00)
             {
-                selected.reference = function_2605d0(actor_index, &request, 0, (long)&other_index, scratch, &unknown);
+                selected.reference = function_2605d0(actor_index, &request, 0, &other_index, scratch, &unknown);
                 if (!unknown)
                 {
                     if (!REFERENCE_EQUAL(state->reference, g_470fa0) &&

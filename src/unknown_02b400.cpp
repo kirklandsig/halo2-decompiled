@@ -1213,6 +1213,28 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // stopping at the first hit, or publishing the end before the particle loop scored 868/873/874. Appending by
 // end pointer scored 853 with a break, 848 with a first-hit search, and 864 with a derived count at 3483
 // bytes. All forms still inline the volume test, zero XMM3 and return with ret 8.
+// A positive source-volume range with a one-past end scored 1470, with an inclusive last element 1014,
+// or with the base as the empty end 1244. Candidate indices scored 869 and a null-terminated list 873.
+// An empty player partition returned before the gather at 978. Rejecting over-quota particles before
+// containment scored 1003, gathering on the first live query 966. The positive ranges and the empty-
+// partition return produce the volume call and ret 4, but shorten the body and raise the caller's score.
+// M3 lane GC r1 (46 fast trials across 4 batches with 0x38390, 0x391f0 and 0x28580 MATCH; control 832 at 3491/3483 B,
+// al=565, mk=235; body unchanged). Solved the entry definition preload (`0x38464`): dropping the one-use `duration`
+// local and reading `*(real *)(definition + 0xac)` directly snaps `xorps xmm2, xmm2`, `comiss xmm0, xmm2`, `mov eax,
+// [esp+0xd4]` before `push esi`, and `movss xmm3, [eax+0xac]` to retail (`827` at `+0x17` on clean HEAD, -5 under the
+// keep bar; same with ternary fade `827`, with `point_offset_along_vector` `827`, with `fade` declared between `extent`
+// and `camera` `827`). Direct `g_4e0348` volume scan under `if (volume_count > 0)` alone `946` (`ret 4`). On the
+// match-pursuit lead (held as a patch, match-only because of the repeated volume guard and one-caller helpers):
+// combining the direct duration read, `fade` declared between `extent` and `camera`, direct `g_4e0348` volume scan,
+// jitter preloads, `if (particle->lifetime > 0.0001f)` arms with `vz -= gravity` inside, `point_offset_along_vector`,
+// forward-first row-2/3 Transform 1 helper, `real s = m1->scale` Transform 2, `if (exclusion > 0.0f && ... < ...)
+// inside = true`, `r * (hi - lo) + lo` bounds helper, `random_real_range_28580(0.0f, ...)` spawn velocities, and
+// `if (function_12de70(...)) { ... } return true;` reaches `first=+0xbe` (first 42 insns / 190 B byte-exact), `855/856`
+// insns (`3463/3483 B`), `score=795`, `al=104`, **`mk=39`** (with `vector3f accel` in lifetime arms **`al=88`**, `mk=45`,
+// `795`; with scalar `px, py, pz` Transform 2 **`score=699`**, `856/856` insns, `mk=44`; without `two_ret` `807`,
+// `mk=43`; direct `*(long *)((byte *)g_4e0348 + 0x8c)` `795`, `mk=39`; ternary lifetime `849`, `mk=101`; `/Ob1` no-guard
+// diag `768`, `856/856` insns, `mk=59`). Remaining in the held patch: lifetime tail-merge (`delta` in `xmm5` vs `xmm3`),
+// 6 Transform 1 scheduling insns, and 5 Transform 2 scale-guard `movaps`.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

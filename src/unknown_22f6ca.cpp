@@ -569,6 +569,13 @@ void function_22fba9(c_class_1473c9 *screen)
 // definition and its declaration 23 (the link passes the screen on the stack by itself, same code); the inner guard
 // as `j < (long)block->count` 23 (same code), as `block->count > j` 25; no `__stdcall` with `long i = 0;` above the
 // pane lookup 25; no `__stdcall` with the pane test as an early return 23 (same code). Body unchanged.
+// M3 lane 5 r289 (fast screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH each run; control 23). The zero's first split
+// walk goes breadth first from the pane test with one shrinking set of free registers (EBX alone after the first two
+// calls) and is cut only inside the block-24 and text bodies, where EBX is loaded as a call's register argument; so
+// loop shapes that might put a body block ahead of the next guard in that order, each as `i = 0; if (i < count) do
+// ... while (++i < count);`: the text loop 23; the block-24 loop 23; the bitmap loop (no reset) 23; the text and model
+// loops together 23; the block-18 inner loop on `long j = 0;` 23 (all five the same code as the body: the front end
+// already rotates each `for`). Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {
