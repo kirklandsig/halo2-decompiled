@@ -448,6 +448,14 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // M3 lane 5 r287 (fast screen with 0x12b450/0x12b690, both MATCH each run; control 25): case 0 sharing the default arm
 // (their stores are the same) 574 (1939 B); the reverse flag as one `||`/`&&` expression 133 (2020 B); fabsf for both
 // offsets 25 and the magnitudes' squares written x first 25 (each the same code); `long` quadrants 352. No lower score.
+// M3 lane 3 r352 (fast screen with 0x12b450/0x12b690, both MATCH each run; control 25; each form on the 2-point body
+// that writes the two angular absolutes at each use, re-measured 2): the reciprocals with a double literal (`1.0 /`)
+// 561 (2044 B); the device step as a double literal in the four products 606 (2052 B); the products as `step * (raw
+// * gain)` 2 (same code); the step as a `const real` named at the function's top 2, as a plain `real` local set just
+// ahead of the first reciprocal 2 (both the same code: a named constant is not a reference that moves the hoisted
+// load); the products as `raw / larger * step` with the larger of the two absolutes named 20 (2012 B: the compiler
+// forms the same reciprocal itself, still loading 1.0f ahead of the step, and the first stick's registers move);
+// as `raw * step / larger` 20. The two entry loads stay reversed in every one. Body unchanged.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {

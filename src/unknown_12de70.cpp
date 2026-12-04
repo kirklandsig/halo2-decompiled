@@ -1012,6 +1012,25 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // scored 49 from either installation path, for release and unlink 56/56. Selecting the
 // installed geometry field scored 61/64 for release and 67/85 for both phases. The 61 loads
 // the geometry into EDX but tests the installation pointer too.
+// Testing a linked section pointer with the tested or reloaded owner scored 50/50, also using
+// the pointer for cleanup 62/62. A signed displacement with an absence value scored
+// 53/53/71/71. A snapshot of the displacement and linked flag scored 27/27/27/27.
+// The paired cleanup keeps the cache row in EDI and the terminal owner in ECX but loads the
+// short before the branch. Selecting the displacement field's address scored 49/49/67/67,
+// taking a value copy of the complete geometry header 121/121/153/153 with a 0x24 frame.
+// Publishing the task count and returning the tested owner, the owner for a separate group
+// read, the linked flag or the linked group scored 27/27/27/46. Supplying the count to the
+// observation scored 27/27/27/46. A guarded short displacement, an eager or guarded long,
+// and an offset-field pointer paired with the flag scored 39/124/148/127. A terminal link
+// query with a short or long displacement output scored 51/50.
+// M3 lane 5 r289 (fast screen with 0x12e210 and 0x223e00, both MATCH each run; control 27; round 85's field-pointer
+// form re-measured 14 at 266 B). On the field-pointer form: the arm's pool and page shift named in locals in retail's
+// read order (pool, shift, then the rows) 14 (same code: the rows are still loaded ahead of the shift and the group
+// is a second load into ESI); the test's block in a named local with the arm reading through the pointer 14 (same
+// code); the field bound to a reference instead of the pointer 14 (same code). The test and the arm both through
+// the pointer 27 (the two reads merge again, main's code). On main: the loop's block local declared at function
+// scope and assigned in the loop 27 (same code). Left on the 14 form: retail copies EDX to ESI after reading the
+// shift and before loading the rows, ours loads ESI from the field after the rows. Body unchanged.
 // @retail 0x12e290
 void __stdcall function_12e290(long block_index)
 {

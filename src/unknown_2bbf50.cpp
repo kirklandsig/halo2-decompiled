@@ -33,6 +33,8 @@ s_state_2bbf *g_51ecc0;
 
 /* the engine object (0x47fc80; the engine pointer array at 0x475af0 points at it) */
 c_game_engine_45c6d8 g_47fc80;
+/* the engine pointer that start-up (0x378500) copies into g_55e4d0 */
+c_game_engine *g_475af0 = &g_47fc80;
 
 static inline s_player_2bbf *player_get_2bbf(long player_index)
 {

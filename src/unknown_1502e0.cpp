@@ -1502,6 +1502,42 @@ bool function_151c10(long player_index, s_target_candidate *candidate)
 // as retail's colouring needs. Read paths (test, lookup, a9030 call, e68c0 call; getter or player pointer): getter,
 // getter, player, player 64 (150 B); getter, player, getter, getter 68 (154 B); player, getter, player, getter 54
 // (142 B); player, getter, getter, player 54 (142 B); on main's form a `long` slot 35. No lower score.
+// The first player address still loads the array base separately. Clearing or constructing a generation-free
+// key locally or on return scored 64/72/64/72 with halfwords, 17/17/17/17 with packed fields. Removing
+// the generation for both player and unit lookups scored 129/50. A by-value key in the object getter
+// scored 38/17 using the halfword/packed slot, 17/17 masking the full key, 43/43 with a captured recipient.
+// Returning both native fields for lookup, also for dispatch, or using the slot for lookup and the key for
+// dispatch scored 17/17/42 with halfwords, 17/17/17 with packed fields. Binding the pool and unit handle
+// after or before admission scored 17/45 locally, 17/44 on return, 17/43 dispatching through the player.
+// Removing the stored generation in the object getter by subtraction or masking scored 64/64 with halfwords
+// and 44/41 with packed fields. The halfword slot recovers the player address and EDI but zero-extends DI.
+// The first player address still takes the array base into EDX. Reading the named player and header
+// members from the pool by value scored 88/92/58 with a held player, all reads projected or a captured
+// recipient. Borrowing the members scored 103/111 with the held player or recipient. A typed table and
+// absolute slot scored 119/92 by value or 74 borrowing every member. Output parameters for the
+// captured or independently resolved equipment owner scored 79/128. Choosing hand and request together,
+// slot and request together, or resolving direct success before the event scored 59/62, 67/66,
+// 131/109 with independent or held equipment lookup. Selecting the pool members at compile time
+// scored 81/76/49 by value and 97/55 by reference. Requesting forced inlining for the value, captured value,
+// borrowed and output-parameter projections scored 88/58/103/79. From the resolved player and header,
+// member arguments scored 82/82 by value and 88/88 by reference with ordinary or explicit inlining.
+// Compile-time members on those records scored 62/62 and 69/69. A common fixed-stride record
+// getter taking the pool and full handle scored 5/17, or 5/17 taking storage and slot, with
+// independent or held equipment lookup.
+// M3 lane 4 r306 (fast screen with 0x151aa0, 43 each time, and 0x152bf0, MATCH; control 5, the plain-read form 17). The
+// allocation view of main's form: the shared player sum is a candidate of its own, defined by the add itself, so the add
+// is built in the player's register; retail's add is built in the index's register and copied, which only a sum used
+// once gives. So the lookup's read has to go through the player local and still reach allocation unmerged. Forms that
+// fix the read's position late, on the plain-read form: the index as `(&player->unit_index)[which]` with a block-local
+// `long which = 0` 17; through an inline accessor taking the player and a constant position 17; through a member-pointer
+// local 17 (all three the plain-read code: the constant reaches the read before the early merge). A two-member record
+// (this handle and the previous unit's) copied by value out of an accessor 64 (152 B, the copy takes a frame). LEAD,
+// HELD, not kept: the lookup's index through an accessor returning by value a two-view overlay of the handle (the full
+// value and its two halves, an aggregate copy of the field) matches this function in the screen and in the fast check
+// (0x152bf0 MATCH, 0x151aa0 43); only the full value is read, so it is the one-value record device that is the user's
+// decision (retail shows no store and reload of the value), held as a patch. Control for the mechanism: the one-member
+// record as an aggregate copy of the field matches the same way, the same record filled member by member gives 17, so
+// the copy has to be an aggregate one.
 // @retail 0x151b80
 bool function_151b80(long player_index, bool primary)
 {
@@ -1981,6 +2017,10 @@ void function_150820(dword *bits, bool local_only)
 // hand declared after the unit lookup 70 (207 B); one `unit_index` local read once from the player and used at all
 // five places 108 (181 B); the hand as a `bool` 89 (197 B); `result = true` ahead of the 0xa8f80 call 71 (215 B);
 // both success arms as `return true` with `return result` at the end 112 (176 B).
+// Selecting the query cell by branch or index and deriving its hand ordinal scored 85/82. Deriving the
+// ordinal from the held-slot address before the query scored 83/80. Carrying the weapon or permission into
+// a separate dispatch scored 61/61. Carrying the admitted hand or the returned mode cell scored 80/78.
+// The four-byte opening frame and 210-byte extent still put the player in EDI and the hand in ESI.
 // @retail 0x151aa0
 bool function_151aa0(long player_index, bool primary)
 {

@@ -1566,6 +1566,30 @@ void function_143250(
 // through entry 25's first, with XMM7 for the products between, and so evaluates entry 23's first product, entry
 // 24's bracket and entry 25's first term first (the store of entry 22 then has fewer later definitions of XMM5 in
 // its window and sinks below the next load; ours 96 against 95).
+// M3 lane 2 r191 (reduced-image screens with 0x143250, 0x23690 and 0x22850, 0x143250 and 0x23690 MATCH in each; control
+// 802; body unchanged). The 233 form rebuilt: 233 at 10773 B, first difference +0x117. LEAD 143 at 10773 B (first
+// difference +0xd76, 142 rows after address masking, aligned 41 / 20 with registers and offsets masked), held as a
+// patch: declaration moves on a held form, kept only with a byte match. On the 233 form `r6_r5` is declared straight
+// after `r6_r4`, both behind `s105_s2_s21` (`r5_r1`, `s105_s2_s21`, `r6_r4`, `r6_r5`, `s7_s105`); band three's two
+// XMM7 copies then go out in retail's order and `r6_r5 * s105_s2_s21` loads retail's operand first (of two named
+// products the later-declared one is the first operand). Other orders of those five: `r6_r5` ahead of `r6_r4` 147,
+// `r6_r5` behind `s7_s105` 152, both ahead of `s105_s2_s21` 1419 (10759 B, the frame repacks). On the 143 form, the
+// seven declarations from `s7_s2_s21` to `s21_r5_r7_r7`: `s21_r5_r7_r7` ahead of `r8_r7` 1403 (10759 B), `r8_r7`
+// and `r8_r7_r4` ahead of `s21_r5` 1094 (10776 B), `r8_r7` ahead of `r6_r3_r8` 1251 (10779 B), `r6_r3_r8` behind
+// `s21_r5` 150, behind `s21_r5_r6_r6` 151, `r8_r7` ahead of `s21_r5_r6_r6` 1249 (10776 B). The four cubes' order
+// (written `r0_r0_r0`, `r4_r4_r0`, `r1_r1_r0`, `r3_r3_r0`): the last two exchanged 143 (same count), 0/1/4/3 147,
+// 4/0/1/3 147, 0/3/4/1 167, 1/0/4/3 167, 0/3/1/4 171, 0/1/3/4 173, 3/0/4/1 211. One root at a time back to
+// `(real)sqrt(N.0)` 151 (15, 5), 205 (2, 21, 7), 207 (35, 105); one root at a time with one more multiply by 1.0f
+// 169 (15, 5), 245 (the other five): the window shifts move the three places left, none onto retail. Left on the
+// 143 form (all 21 register values sit where retail's do; twelve stack homes differ): the `r8 * r7` chain uses XMM6
+// where retail stores `r6_r3_r8` to its home first and reuses XMM7; two independent multiplies by `r0` are taken in
+// the other order; and entries 23 to 25 as described above (retail keeps 0.071428575 in XMM5 and evaluates entry
+// 23's first product ahead of entry 22's store).
+// The 7-wide central terms still spill differently. Constant ratios for both bands score 802,
+// term-wise unit or general divisions 1095, and dividing just the two mirrored entries 802.
+// A shared denominator per 5-wide entry gives 1710, per central 7-wide entry 1594, and its
+// power-of-two part alone 1625. Normalizing every 7-wide entry gives 2014, or 1950 for binary
+// factors across both bands. The last two produce the retail 0x300 frame.
 // @retail 0x143600
 real *function_143600(real *result, real const *rotation, real const *coefficients, unsigned long order)
 {

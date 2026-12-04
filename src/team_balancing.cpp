@@ -1183,6 +1183,18 @@ bool balance_teams_by_count(long player_count, long const *party_indices, long t
 // that weight that keeps retail's six uses of the count. On this parameter order, the clamp in one expression
 // without the excess local 45 (192 B); that with the total written `extra_count + player_count` 45 (192 B). Body
 // unchanged.
+// M3 lane 16 r233 (screened with 0x91e30 MATCH; control 34; forms on the r223 lead: the definition's count names
+// exchanged and the clamp in one expression, 46 at 192 B). Allocator reading: the player count's priority 63 is entry
+// +56, loop preheader +10, fill guard +4 and fill block +16 (its two references there), less 23 over the loop blocks;
+// without the fill block's two references it would be 47, inside the 43 to 47 window where lane 12's forced-ranking
+// search gave retail's roles, with next_party's turn (42) right after it: so retail's fill most likely reads its start
+// through a value the allocator keeps apart from the player count (a copy that is not folded back into the
+// parameter), which no spelling here produces. Forms on the lead: the fill on an `int` index of its own 46; the fill as
+// `i = player_count; while (i < total) parties[i++] = next_party;` 46; the copy bound through a `copy_count` local
+// declared first 46; the party read through a `long const &` 46; the fill stepping the parameter itself 46 (the same
+// code each); the party value named once in the copy loop 68 (190 B: next_party moves to EAX with a `cmovle` and the
+// count to the stack); the fill continuing the copy loop's index, with the copy loop's test written
+// `i != player_count && 0 < player_count` 76 (196 B). Body unchanged.
 // @retail 0x91f00
 bool balance_teams_can_add(long player_count, long const *party_indices, long extra_count, long team_count,
 	long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum, bool use_parties,

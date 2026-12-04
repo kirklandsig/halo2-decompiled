@@ -39,7 +39,7 @@ static inline bool slot_flag_clear_2403b0(s_slot_table *table, long team)
    entry exists ? its slot is clear : false), which retail materializes (`not al; and al, 1`) before
    the branch. */
 // @retail 0x2403b0
-void __stdcall function_2403b0(long player_index)
+void c_game_engine_markers::v37(long player_index)
 {
 	s_event event;
 	point3f position;

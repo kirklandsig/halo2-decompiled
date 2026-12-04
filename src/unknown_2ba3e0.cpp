@@ -1217,6 +1217,10 @@ real g_55e618 = 0.166666672f;
 // velocity and normal pointers 196, 196, 196, 193 (the frame drops to 0x118 as on main's body, the k and j products
 // get the normal first and the sum runs k, j, i: a symbol count that high moves more than the one rank); 5, 6 or 7
 // ahead of the second pointer 148 each, 6 or 7 with it behind 143 each (no phase effect on those forms).
+// The sweep and collision homes remain twelve bytes low. After placement, decomposing saved velocity against
+// the impact normal scored 231, keeping the dot 227, keeping the normal component 113, reading live velocity
+// 232, and using the prior dot with live velocity 226. Publishing the copied contact scored 739, offsetting
+// the raw contact in the impact 629, using the shared dot and scale there 235, and using both impact fields 590.
 // @retail 0x2b9060
 void __stdcall function_2b9060(s_particle_properties_2ba const *definition, void *system,
     long first, real scale, long mode)

@@ -990,6 +990,31 @@ struct s_227af0
 // Staging the subtracted or positive products scored 20/20, all six cyclically or in plane pairs
 // 10/10. The XY quarter-turn and planar dot on either input scored 344/372. All twelve shared
 // cross changes also raised the matched matrix builder's score.
+// Direct signed areas with two indices, fixed indices or four scalar coordinates scored 10/475/4.
+// Fixed planes with only the normal or reference kept as a vector, or selected by the output axis, scored 403/416/475.
+// Reporting a short preferred tangent, testing both reference axes, returning a candidate pointer, or carrying that
+// pointer to the closing cross scored 4/4/4/6. Normalizing each returned cross destination scored 4.
+// Retaining the returned tangent, replacing it in place, or normalizing the replacement directly scored 10/10/10.
+// Forced inlining of the four fixed-plane forms scored 475/403/416/475. Selecting named members at run time or
+// compile time, or selecting only the normal's or reference's members, scored 4/475/403/416.
+// Native arrays with two indices, cyclic selection on vectors or arrays, and ordinary indices with only the normal
+// or reference kept as a vector scored 10/18/18/4/10. The retained body still reverses the fallback and closing XY products.
+// M3 lane 4 r306 (fast screen with 0x227810 MATCH each run; control 4). Rank view read per product. An offset-0
+// read takes its pointer symbol's number mod 8: parameters count from the last one (`up` 1, `forward` 7) and global
+// pointers from 32 in order of first mention (the up axis 32, the fallback axis 33). A +4 or +8 read takes the
+// position of its address sum in the expression area, in 32-byte cells, mod 8: here normal+4 0, normal+8 2, the up
+// axis 6 and 0, the fallback axis 2 and 0, forward 4 and 0. Retail's eighteen products then ask, ties allowed:
+// both axes' +4 >= `up` >= forward+4 >= normal+8 >= both axes' own levels, and `up` >= both axes' +8 >= normal+4 >=
+// the axes' own levels and forward+8. With these symbol numbers that means normal+4, normal+8, both axes' +8 and
+// forward+4 all on level 1 and the fallback axis on the up axis's level, where this build has 0, 2, 0, 0, 4 and
+// 1 against 0. Diagnostics (statements that do nothing, removed): the fallback axis mentioned first 4, the miss
+// moving to the first cross; one to eight other globals mentioned between the two axes 4, 6, 6, 6, 6, 6, 2, 4: with
+// seven (the fallback axis then eight numbers above the up axis) the second cross is retail's and only the third
+// cross's `normal->i * forward->j` is left. Forms: the three crosses through a file-local copy of the staged cross 4
+// (same code); that copy with every product in a redundant pair 10, the first products 20, the second products 20,
+// whole rows 20, products and rows 8, the k row's products only 14, the k and j rows' 6; the up axis read as the
+// third pointer from the address of the fallback axis's global 4 (one symbol for both, the miss moves to the first
+// cross), both axes indexed that way 4; the fallback axis indexed back from the up axis's global 93. Body unchanged.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,
@@ -2833,6 +2858,17 @@ s_impact_component_iterator g_5021bc;
 // join test is gone); the salt read ahead of the index store (round GA r61's form) 139 (673 B, aligned 21, 9 masked:
 // the walk's registers are retail's, the found arm folds the salt read and the loop's alignment row is lost).
 // Body unchanged.
+// M3 lane 8 r274 (reduced-image screens with 0x226a60 and 0x226f80 MATCH each run; control 162, aligned 50, 13 with
+// registers masked; body unchanged). Ledger on this body, block by block: the second component 180 = +160 in its
+// lookup arm (five candidates at loop weight 4), +16 in the NULL arm, +16 at its NULL test, +24 at the second find,
+// less 36 for crossing the impact-data block (nine candidates) unread; the component 210 = +324 over eleven blocks
+// (+72 where the iterator forms it, +72 in the impact-data block, where it is the first find's argument) less 114
+// over the eleven blocks it crosses unread (-20 in the lookup arm). Ties go to the second component (created later),
+// so it needs +30: a sixth candidate in the lookup arm gives +32 and -4 to the component; two more in the NULL arm
+// give +32; three fewer in the impact-data block give +12 and -24. Forms, 162 each (the same code): the component
+// declared at function scope; the constraint index declared in the for statement; the impact index declared at the
+// first find; the impact data and the impact index declared ahead of the second component. The count test as matched
+// 0x226f80's ternary re-measured 162 (aligned 48, 11 masked: retail's movsx form, no positional gain).
 // @retail 0x226ce0
 void function_226ce0(void)
 {

@@ -89,6 +89,8 @@ public:
 
 /* Retail stores this engine object at 0x47d8f0. */
 c_juggernaut_engine g_47d8f0;
+/* the engine pointer that start-up (0x378500) copies into g_55e4d0 */
+c_game_engine *g_46dd58 = &g_47d8f0;
 
 static inline s_juggernaut_player *juggernaut_player_get(long player_index)
 {

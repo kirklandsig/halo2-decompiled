@@ -74,12 +74,21 @@ s_object_type_definition *g_468630[16] =
 vector3f *g_4687a8 = (vector3f *)&g_440b2c.forward;
 vector3f *g_4687ac = (vector3f *)&g_440b2c.left;
 vector3f *g_4687b0 = (vector3f *)&g_440b2c.up;
-c_data_allocator *g_46875c;
+extern const void *g_479864;
+c_data_allocator *g_46875c = (c_data_allocator *)&g_479864;
 real g_5476c4;
 s_record_pool *g_4cf78c;
 s_record_pool *g_4e8c24;
 s_mp_globals *g_4e9ae8;
-c_engine_peer *g_55e4d0[256];
+/* the engines, by engine index: start-up (0x378500) copies them from the engines' pointers */
+class c_game_engine;
+extern c_game_engine *g_470a5c, *g_475af0, *g_475af4, *g_475af8, *g_46dd58, *g_475afc;
+c_engine_peer *g_55e4d0[256] =
+{
+	NULL, (c_engine_peer *)g_470a5c, (c_engine_peer *)g_475af0, (c_engine_peer *)g_475af4,
+	(c_engine_peer *)g_475af8, NULL, NULL, (c_engine_peer *)g_46dd58,
+	(c_engine_peer *)g_475afc, (c_engine_peer *)g_470a5c, NULL
+};
 s_index_table *g_4e8c20;
 s_network_heap_globals g_network_heap;
 real g_45dbd8;

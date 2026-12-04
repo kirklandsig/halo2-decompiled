@@ -2492,6 +2492,37 @@ real *function_120790(real *out, real const *plane, real const *point, short axi
 // inverse and multiplies by the sum); the use-normal flag assigned `!(magnitude > 0.01f)` 576 (2876 B); the midpoint
 // sums written positive first 551 (same count and size). Reading: retail's middle and half rows reuse the 0.5
 // constant's register for half.i (stored j, i, k), ours keeps the constant and stores i, j, k. Body unchanged.
+// M3 lane 13 r193 (reduced-image screens with 0x120790, 0x2469b0, 0x3ea30 and 0x24590, all MATCH; control 551; 49 new
+// builds, all on lane GB r54's held match-only leads, rebuilt 497 (2886 B, aligned 113), 209 (edge first, 2884 B,
+// aligned 108) and 171 (the first with two unused locals, 2882 B, aligned 100)). Two-phase grid on the 497 lead
+// (diagnostic; 0-7 unused initialised locals x 0-3 redundant parenthesis pairs on the distance's first product): no
+// pairs 497, 497, 171, 598, 598, 500, 500, 499; one pair 590, 590, 582, 602, 602, 572, 572, 571; two 590, 590, 570,
+// 615, 615, 570, 570, 569; three 584, 584, 576, 604, 604, 571, 571, 570 (no cell under 171). On the 171 form: the first
+// vertex walked by a named `point2f const *` cursor stepped in the loop header with 0, 1, 2 unused locals 634 (2918 B)
+// / 571 / 576 (the cursor still takes EBX, retail EBP); as a `real const *` stepped by 2 the same code;
+// post-incremented in the first reconstruction's argument 578 / 579 / 588 (2867-2869 B); the direction's normalization
+// written out (i, k, j root, a named inverse, rows `direction.i * inverse`) 425 (2880 B, aligned 164), with the first
+// row `inverse * direction.i` 425 (same code: the side follows rank); the negative ray's scale as a named `real
+// opposite = 0.0f - radius` 598 (2885 B), as `0.0f - radius` in the call 171 (same code), with the written-out
+// normalization 425; the direction normalized by the out-of-line 0x30bf0 638 (2845 B). Reading (allocator traces and a
+// forced-ranking search over 36 single decisions on the 171 form): the search's best is 153 with the edge cursor
+// coloured EBP for EBX and 140 with the tie between two of the cross block's values turned (1512 each); no match from
+// one decision, at least three are left. The cursor is a strength-reduced pointer born in the second colouring pass,
+// where EBX carries no penalty, and naming it in the source does not move it to the first pass. Operand ranks in the
+// cross block: the relative vector's values rank above all three of the edge's (0x3da0, 0x3f40, 0x6000 against 0x15e0,
+// 0x16a0, 0x1760) where retail's product sides need edge.j and edge.k above the relative vector and edge.i below it; in
+// the normalization and the negative ray retail multiplies `scale * direction.i` with the scale first and the other two
+// rows direction first, ours direction first in all three (direction.i ranks 504 against the inverse's 498 and the
+// negated radius's 501). Body unchanged.
+// M3 lane 12 r228 (reduced-image screens with 0x120790, 0x2469b0, 0x16a440, 0xc2d00 and 0x17a380, all MATCH; control 551
+// at 2877 B, aligned 564 of 629; body unchanged). New forms on main's body: the clamped point chosen through a
+// `point3f const *` set in the three arms and copied once 582 (2856 B, aligned 589); the same choice as one nested
+// conditional expression 582 (the same code as the pointer form); the edge loop as a `do`/`while` under an
+// `if (count >= 1)` guard 555 (2877 B, aligned 566); the tiny-magnitude test written `fabs(magnitude) >= 0.0001f`
+// 570 (2879 B, aligned 566: the comparison's sense moves the normalization block); the edge loop counted down by a
+// second `remaining` counter with the vertex index stepped beside it 586 (2892 B, aligned 565: the second counter
+// takes a frame home and the index still is not retail's zero-based EAX with the cursor spilled at +0x98). Nothing
+// lower, nothing kept.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)
