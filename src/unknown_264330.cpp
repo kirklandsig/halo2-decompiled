@@ -1252,6 +1252,10 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // update copied from sample after the threshold test in place of the chained store 438 (1616 B); the prop index
 // declared at function scope 404 (same code); the loop's calls reading a const copy of the actor index made ahead
 // of the loop 404 (same code). Body unchanged.
+// The actor index still comes from the stack. Testing both tracking states before dispatch scored 416, one shared
+// validated case 472, and falling through to a shared release 472. Missing-view or distance-based expiry 404,
+// independent timer charges 436, total charge before subtraction 435, final view choosing reset or age 421,
+// age-first final view 421, and separate untimed expiry 423. Both charge forms reach the 0xa0 frame and 1616 bytes.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {

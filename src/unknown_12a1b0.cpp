@@ -592,6 +592,11 @@ void function_11bed0(s_location *location, point3f const *point);
 // and 169 refreshed from each salted handle. Clipped words scored 129, scan-selected words 215. Locating an
 // isolated bit with the integer logarithm scored 123 across all words and 191 across selected words.
 // NOT kept: the 79 form adds a 0x14-byte frame, calls the bit iterator and still expands the location query.
+// Bounding visits by the live count scored 86. Acquiring the first slot from the allocated prefix scored 103,
+// advancing within that prefix 77, and advancing directly through a dense pool 102. Singleton entry scored 103.
+// Stopping at the last allocated slot scored 78 with an absolute index or 138 with a salted handle. A checked
+// absolute lookup across the allocated span scored 230 and kept the location call. Salted prefix advance scored
+// 148. NOT kept: the three-point prefix gain still expands the query and reads allocator metadata at the latch.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -3519,6 +3524,11 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // sound, mask and state 607. Routing sustained channels first scored 630, ending those tracks before
 // a common fade tail 568, selecting the fade time with the ending 638, and sharing the requested and
 // configured fade call 598. All retained the 0x3c frame and the early request-byte load at +4.
+// The seven-phase sustained mask built by excluding or enabling groups scored 653/654. Testing the
+// candidate's three phase groups after finding its reference gave 742. Dispatch by phase, a phase-to-flag table,
+// or dispatch by the selected reference offset gave 688/714/662. Building the original mask only on entry to
+// the walk gave 656. An eight-entry mask table indexed by the definition flags scored 699. BL still takes the
+// request before the definition gate on the forms with the 0x3c frame.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
