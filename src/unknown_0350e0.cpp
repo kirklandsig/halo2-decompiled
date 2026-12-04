@@ -3416,6 +3416,11 @@ void function_0222d0(D3DRENDERSTATETYPE state, dword value);
 // for entries, or publish a separate final visible weight 329/328/315/515/321/310. Continue on a failed combined
 // opacity/size test or each ordered test 340; continue on a suppressed texture alone 281; combine all three 340.
 // The 0x94 frame agrees. The forward dot and default attenuation store still differ before either weight is used.
+// Retaining the half-span to the camera axis and doubling per component at draw scored 502 at retail
+// length, doubling the entry displacement 517. Carrying the axial projection to each draw scored 409.
+// An axis snapshot with reflection per entry or once per rendering pass scored 421/603. A half-span
+// doubled on pass admission scored 540, the reversed transverse vector 502, a world-space endpoint 475.
+// The two per-entry projection forms add eight stack bytes. The opening camera-delta schedule remains.
 // @retail 0x2e9e0
 long __stdcall function_2e9e0(byte const *context, s_2e3f0_record const *record)
 {
@@ -5644,6 +5649,22 @@ PRIVATE __forceinline point2f motion_project_point(point3f const *point)
 // Exchange whole points and advance the displaced value in place 478. Advance the commit snapshot through
 // the setter, its returned pointer, a coordinate loop, or the shared previous-position slot 498/498/580/525.
 // NOT kept: the 478 form grows the frame to 0x68 and the length to 2039 versus retail's 0x38 and 2035.
+// M3 lane 13 r194 (fast screen with 0x36b50 and 0x259d0; control 486 at 2036 B, frame 0x60; body unchanged). Second
+// measure: instructions left unaligned once stack offsets and register names are masked (control 233 of 487, "m"
+// below). The speed test's three reads through a second pointer spelled `state + i * 12 + 0x24` 501 (2019 B, m 247);
+// that pointer for the speed test, the normalize and the scale 501 (2020 B, frame 0x54, m 213: the three velocity
+// spills go and the first root reads the stored velocity as retail), with the moved point through it as well 501
+// (same code); the flags field read at each of its three uses 491 (2029 B, m 254); the delta from the stored view
+// position 513 (2004 B, m 237); both of those on the one-read pointer 518 (2002 B, m 240), on the three-use pointer
+// 522 (1997 B, frame 0x54, m 235); on the three-use pointer, retail's visible phase order (time read for the compare
+// and again for the value, phase stored ahead of the fade, strength read at its use) 505 (2014 B, m 236), the two
+// offsets through indexed addresses 517 (2004 B, m 230), the element's old position kept in `previous` 552
+// (1969 B, frame 0x4c, m 257), the loop as a `for` 502 (2019 B, m 221), the phase order, indexed offsets, per-use
+// flags and stored delta together 523 (1993 B, m 239), with `previous` 523 (frame 0x50, m 245), with the `for` too
+// 524 (1992 B, m 253); the phase order alone on main's body 511 (2010 B, m 258). The three-use pointer is the
+// closest structure reached but 15 B short; every form nearer retail's visible code shortens the body, because
+// retail reloads `state` and `parameters` from their argument homes inside the loop and keeps `view`, the range
+// and the count in stack homes, which this build's register plan never needs.
 // @retail 0x37260
 bool __stdcall function_37260(byte *state, real step, byte const *parameters)
 {
