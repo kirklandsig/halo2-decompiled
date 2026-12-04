@@ -2988,6 +2988,19 @@ void function_2818e0(void)
 // installing complete intervals by reference/value scored 500/431, exchanging them 483. Packet parity,
 // quotient or both scored 427/429/513. Signed working-word occupancy or remainder fields, or both,
 // scored 2 each. An unsigned remainder scored 279, byte fields with either occupancy test 280.
+// Returning all decoded channels by value, by pointer, only the scale by value, or only the quaternion
+// by pointer scored 491/390/385/422 from either the secondary pose or the active decoder output.
+// A common range check on the mapped index or NONE scored 2, on the signed short 363, with the
+// destination count for an absent entry 364. A nullable map entry or table scored 379/372.
+// Restoring the primary output before blending, after blending, or after the root adjustment scored
+// 379/379/44. Selecting it at each primary decode and restoring it at component or sampler exit scored 381/403.
+// The product sign mask in two 64-bit halves scored 2 (three matched users regressed), in words or
+// bytes 315/338. Clearing its low dwords, half, words or bytes before setting the sign scored 6/6/297/298.
+// Staging the destination scale at admission, between decodes, after the second decode or after blending
+// scored 374/374/360/348, the translation 432/436/432/435, and the active channel 538/539/524/525.
+// Shared scalar scale composition scored 2. Reading the destination scale as a scalar at those four
+// points scored 69/67/12/4. Both early scalar captures restore the rotation reload order but spill the
+// destination scale. The original rotation counter reloads the count before the packet flags.
 // @retail 0x281b60
 void function_281b60(void)
 {
