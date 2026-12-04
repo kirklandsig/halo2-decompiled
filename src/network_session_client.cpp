@@ -1340,6 +1340,22 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // setters stay calls); as a `while` loop stepped by `index = index + 1` at the body's end 212 (361 B, the same); one
 // function-level index for the copy loop and the player loop 46; the index stepped by `i -= -1` 46 (the three 46s the
 // pair's code). Body unchanged.
+// M3 lane 2 r192 (fast screens with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080, MATCH unless noted; control 22; rebuilt:
+// the NULL-preset pair 46 (callers 69/94), the plain `for` copy with the reference-bound mask 8, the pair on it 36, the
+// guarded copy with `stored_machines + 1` 4). Ledger on the pair, use by use: its arm block holds four candidates (the
+// session, the two pointers and the zero constant the machines test compares with), so the session's two leas cost 16;
+// a test of a plain address expression references no constant (main's opening: one candidate a block). New opening:
+// only the players pointer preset NULL and set in the flag arm, the machines address tested there (`if
+// (&session->data4f24) stored = true;`, a `stored` bool preset false) and `!stored || !stored_players` after it: the
+// arm block then holds two candidates (session +8). On main's countdown copy 53 and on the plain `for` copy with the
+// reference-bound mask 43 (session ESI in both, callers 69/94); on that copy under `if (member_count > 0)` 10 (483 B,
+// callers MATCH: index 90 over session 89, the second lea ahead of the je and the copy loop retail's; left are the
+// machines address in ECX and the players pointer in EAX, retail's the other way, and the summary lea and mask
+// temporary one scratch step off: the players pointer is coloured first and the machines address is a scratch
+// temporary). So retail's registers need both addresses as candidates, and its ranking then needs 7 to 9 points the
+// forms here do not give. The mirror (machines pointer preset, players address tested in the arm) 149 (495 B: the bool
+// is materialised); the machines test written ahead of the players assignment 152 (495 B, callers 69/94); the pair
+// with the flag read through a bool-typed view 46 (the pair's code and ledger, 95 against 86). Body unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {
