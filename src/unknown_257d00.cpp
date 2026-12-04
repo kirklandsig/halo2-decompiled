@@ -3186,6 +3186,15 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // the final squared-distance improvement gives 448, retaining the absolute player index 466.
 // Sharing the range verdict with the tracked-object path gives 494, or 536 with the delayed handle.
 // The datum form keeps the 0x1c frame. The shared verdict at 494 is 2400 bytes.
+// M3 lane GA r64 (20 fast trials across 2 batches with 0x110ab0 164 and 0x258a00/0x258cf0/0x25a130/0x259ec0 MATCH;
+// control 399 at 2416/2396 B, +0x51, al=313, mk=97; body unchanged): tail unknown456=true before vector copy 397
+// (al=311, mk=95); cases 9/11 unknown018==arg_1 398 (mk=95); both + case 4 k,j,i on facing copy + case 20 k,j,i +
+// iterator index-first 396 (al=352, mk=94, under keep bar); typed pointer globals g_502400/g_5023fc 399 (direct slot
+// writes 401); case 20 k,j,i alone 399; case 20 iterator index-first 399; case 4 k,j,i on copy 399; drop case 13 +
+// case 20 else-or 494 (mk=90); case 18 cached refs 635 (+0x9); case 20 reuse local_14 421; case 1 <=1.f 522; u18 in
+// cases 5/9/11 488 (+ case 4 direct k,j,i + case 2 aggregate 622 at 2384 B, +0x9); case 6 split via global 444; case 5
+// default-zero if 609 (+0x9); case 10 conditional clear 399 (623/623 insns, al=297); case 12 case 2 goto 631 (+0x9);
+// tail !(field_3&8) first 554; GA48 actor-EBX lead with k,j,i direct dot 455 (2396 B, +0x51).
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

@@ -1315,6 +1315,20 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // response pass over the hit flags 833, an ordered hit list with indexed distances
 // 942, packed distances and indices 943, packed ray records 943. Separate response
 // measurements with explicit arms 780, with a directional pass 815, packed responses 897.
+// M3 lane GC r2 (32 fast trials across 4 batches with 0x1e5450/0x30bf0/0x1697c0/0x1ecf50 MATCH and 0x1eb8a0=567;
+// control 265 at 2889/2886 B, +0x1d, al=124, mk=54; body unchanged): on the rebuilt valid 17 lead (2886/2886 B,
+// 667/667 insns, +0x297, al=5, mk=2), `r0 = 0.0f; r1 = 0.0f;` ahead of `local_19` with `*arg_3 = sqrt(...)` directly
+// in `function_2922b4` and per-ray `r2`/`r3` (or `r2, r3` after `local_19`) hits a new record 12 (`2887/2886 B`,
+// `667/667` insns, `al=3, mk=2`: matches all four rays verbatim without breaking `cross2`, leaving only `local_9`
+// reload order, 1-byte rot2 fold and two tail-cross pairs; without `s`/`c` 14; single `local_20` 40 at al=3; inline
+// rays 0/1 + `b4` rays 2/3 14; all 4 inline 40; shared `r01 = 0.0f` 48; uninit `r0, r1` stays `root * angle` at 24/22/50
+// because first-store order sets operand rank; reusing `local_17`/`local_18` for rays 0/1 flips rays 0/1 to
+// `angle * root` at 182/178 but shifts slots by 4 B). Also on the 17 lead: ray 0/1 `+=`/`-=` 158; `k,j,i` cross1/1+2
+// stores 552/589; `cross3f` at cross 3 24, at tail cross 17 (same code); `k,j,i` `add_scaled` on `local_9` 43;
+// `local_11` in tail cross only 19 (swaps `fwd.i*up.k` to retail's order, + `r0,r1` 24); direct `fwd` / both ptrs /
+// fresh ptrs in tail cross 443/442; `vector3f_add` of `vector3f_scale` (with/without `ak`, or `__forceinline` scale)
+// 96/99; clean tail on the lead 76 (match-only `local_6` move and `local_17/18` swap); clean `OBJECT_DATUM_GET` +
+// `k_real_max` + two returns + function-scope `local_13` without moved `local_6` 627.
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)

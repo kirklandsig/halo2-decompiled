@@ -1223,6 +1223,11 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // 1345; powered slip via vector3f_add_scaled 1351 (6259 B); sqrtf on friction roots and site 7 1356 (6238 B);
 // typed s_206090_point array indexed directly in wheel loop 1360; diagnostic `/Ob1` (without `/Oi`) 1344 (same code).
 // Body unchanged.
+// M3 lane GA r65 (held by machine 3): a typed `s_query_batch_result local_36[16]` whose material member is the
+// existing `c_type_47f957` (its constructor gives retail's 16-element store loop), with `c_type_47f957 field_b0` and
+// `point_offset_along_vector` at the impact position, reached 1328 (6238/6238 B, mk 1102 -> 1076). Held because
+// src/unknown_181a10.cpp already defines s_query_batch_result with a `short` material: the record needs one shared
+// definition first. No other form this round went below 1344 without the typed record.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

@@ -1088,6 +1088,18 @@ __forceinline void function_2992ba(short arg_0, bool arg_1, real arg_2, point2f 
 // 392. Keeping a reversed vector for both candidates 473, one forward projection for both 414. Emitting
 // the two angles from a list 536, with reverse-only scratch 605. Every form kept unity in XMM1. Retail
 // copies the forward components and takes a separate signed projection before each weight call.
+// M3 lane GB r62 (25 untried fast trials across 3 batches with 0x298c30, 0x29a190 and 0x22bbca, all MATCH unless
+// noted; control 305 at 1732/1732 B, +0x57, fr=0x64; body unchanged): on main, `sinf`/`cosf` 382 (1759 B, fr=0x70), +
+// `planar_scale`/`function_2994a1`/`vector2d_from_points2d`/`dot_product2d` 404 (1759 B, fr=0x70). On GB r51's `18`
+// (`mk=0`) lead: `dist2d_298` returning `real` or `double` with plain `local_9 < arg_2->field_24` (no `(double)` cast),
+// `arg_2->field_24 > local_9`, `local_9` before `local_10`, and `(local_9 = dist2d_298(...)) < arg_2->field_24` all still
+// emit `fstp [esp+0x1c]; fld` at 191 (exact `[+0x14..+0x28]` slots; inline/single-expr/dy-first `sqrt` 335 at `+0x163`);
+// inline `double dx, dy, d; real local_9 = (real)d;` (no `dist2d_298` helper) with `d < arg_2->field_24` hits `mk=0`
+// (`431/431` insns, `1732/1732 B`) at 131 (`fr=0x68`, `local_9` at `+0x28`; with `local_9 <` 271 `fstp`; `dist2d_298`
+// returning `double` into `double d` 131 `fr=0x68`, `0x29a190` diff); ternary `arg_6 / local_9` (with or without
+// `local_13`), `real const *arg_7` in emitter, outer `local_9`, bool `dist2d_lt`, `real local_9 = 0.0f`, and `real &out`
+// all tie 18 (`local_9` stays at 4 refs / `+0x24`); repeated `arg_6 / local_9` in `if` 329 (`fr=0x68`); inverted far-first
+// `>=` / `!(<)` arms 334 / 333. Body unchanged.
 // @retail 0x298d90
 void function_298d90(long arg_0, long arg_1, s_298c30 const *arg_2, point2f const *arg_3,
 	point2f const *arg_4, point2f const *arg_5, real arg_6, point2f const *arg_7, point2f const *arg_8)
