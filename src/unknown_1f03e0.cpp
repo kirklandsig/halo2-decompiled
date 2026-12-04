@@ -1931,6 +1931,15 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // `if (state->flags & 1)` 623 (3049 B); `d2` swapped + `side.j` first 54 (3048 B); `__forceinline` limiters 249 (3047 B),
 // `__forceinline` slope-band helper by return/ref 108/153 (3047/3037 B), both 322, + `magnitude3d` 423 (plain `inline`
 // stays out of line at 538-859 and breaks 0x1f0450 at 111).
+// Damping still shifts through ECX. Separate horizontal correction after contact 381, with independent vertical
+// change 546, both before contact 328. Planar scale to an output with an undamped fallback 557, in place on the
+// horizontal pair 379. Positive normal impulse scaled before subtraction 501, split into planar and vertical
+// changes 337, shared vector difference 499. Contact/free paths producing both changes 328, separate positive
+// impulse, planar-scale output and vertical change 564. Both 328 forms are 3048 bytes.
+// Carrying the lateral length across fallback axes scored 488, carrying acceptance 197 at 3047 bytes.
+// Bounded fallback-axis scan 621, normalizing in the loop test 627, all three axes in one table 766,
+// scanning while the preceding length is zero 640. Reusing the forward vector for retries 628,
+// a separate candidate workspace 608. NOT kept: the 197 gains one and still extracts damping through ECX.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {

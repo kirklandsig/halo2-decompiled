@@ -2545,6 +2545,11 @@ bool __stdcall function_110ab0(long unit_index)
 // code). Keeping the argument on the stack: the 0xc7070 argument read through a parameter pointer 486 (1821 B, masked
 // aligned 197: the entry and both queries become retail's apart from the pool and parameter registers and the frame),
 // as a volatile read 473 (1813 B; diagnostic, reverted). 0x10ff40 back to 12 on both. Body unchanged.
+// A two-slot walk with per-hand or common positive-count updates scored 454/454. Tracking primary exhaustion
+// and secondary readiness separately scored 501. Collecting both handles before separate tests, a joint
+// predicate, or a ready-slot search scored 523/521/524. Stopping at the first usable weapon scored 461 at
+// 1793 bytes with the retail 0xc frame, but the unit arrives in EAX. Resolving overlay overrides before the
+// primary fallback with returns or a switch default scored 536/506. The opening frame is still 0x08.
 // @retail 0x1103a0
 bool __stdcall function_1103a0(long unit_index, long requested, bool allow)
 {
@@ -3145,6 +3150,19 @@ PRIVATE __forceinline void project_112070(vector3f const *v, vector3f const *for
 // of line), as `__forceinline` 1051 (3574 B: every nested channel_play and both 0x11df30 calls are then expanded, so
 // a `__forceinline` helper cannot hold retail's call list); the five base-channel samples as a plain `inline` helper
 // 1209 (3038 B, out of line), as `__forceinline` 776 (same code). Body unchanged.
+// The final sample uses animation_10c when either weapon slot is empty and animation_110 when both are occupied.
+// Guarded exits give 772 in either branch order, a common start result 772, a default-false result 784. The variable
+// start through channel_start gives 777, both two-slot starts through it 771 (3403 bytes, five points). Selecting
+// the last id and flags for channel_start gives 832, for set 826, and selecting the id at each use 810.
+// Every form retains the 0xcc frame and the first angle conversion call.
+// Reject a neutral raw overlay ratio before bounding it, before or after channel setup 839/839. Skip neutral
+// ratios only in the unit interval, or use loop exits before bounding or after setup 877/889/889. Finish the
+// two screen weights before sampling 863; let the second sample reject its own small weight 839; promote
+// the remaining weight then test both 853; set both endpoints explicitly 776. Separate the converted and
+// relative angle pairs 776, carry the yaw and pitch differences as scalars 761, or use the shared 2-D
+// difference helper 776. NOT kept: the scalar offsets shrink the frame to 0xc8 and occupy separate slots;
+// retail writes both offsets back to the converter output. The three loop exits inline the first angle conversion
+// but still expand overlay setup. All twelve retain four setup calls against retail's five.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
@@ -3673,6 +3691,43 @@ __declspec(noinline) bool unit_submit_entry_request(short fallback_index, short 
 // Diagnostics (reverted at once): the unit index read through its address plus a byte zero store in the request 50
 // (251 B), plus a byte NONE store 41 (250 B), the same counts as without that read, so it does not lift the unit
 // index's charge on EBP. Body unchanged.
+// Separating supplied and mapped submissions with caller-owned or private definition output scored
+// 330/328. Joining them first scored 16/46. Separate admission exits 105, a joined admission bool
+// 118, an admitted entry or NONE 93, a bool with entry and definition outputs 16, separately
+// prepared requests 222, and joined admitted entries 88. Returning the completed event from one
+// or two attachment paths scored 16/16. Event byte lengths taken at entry, after lookup, on
+// admission, or after the header scored 110/122/91/73. Word counts at entry or on admission
+// scored 93/77, a byte-span attachment 73. With a common success result, one attachment, two
+// selected attachments, and separately submitted attachments scored 52 each. Exiting after
+// the supplied event scored 28 with the retail prologue but one unit reload before the branch.
+// Attaching and delivering within each event arm scored 52 with a common result or 48 with
+// constant exits. The response and queue tick conversions each scored 16.
+// Returning the submitted entry from the selected index or request member scored 91/91,
+// the submitted definition from the lookup or request member 82/82. Recording the entry
+// or definition at both event deliveries scored 88/83.
+// With one/two event submissions, clearing success on rejection scored 85/73, invalidating
+// the entry 101/101, carrying admission 93/75 and carrying rejection 76/74. Addressing the whole
+// request before validation scored 84/79/87 for one call, two calls or two with one result,
+// or 84/79/81 after validation. Resolving in a two-short key or returning the key scored
+// 101/102 for field stores/a prefix copy in both cases, 84/95 for binding after fallback,
+// 89/89 for in-place/returned keys with a separate definition output. Returning the unit
+// and request pointer from attachment scored 55/77/77/81 (one then two calls, constant then
+// shared results), passing the pair through attachment 73/73/70/81. A signed-byte source
+// choosing the event scored 82/84, set in each event arm 80/53, or tracking explicit/mapped
+// entry 130/71. The 53 form matches the first six instructions and reloads the unit in each
+// arm, but initializes BL and compares SI with an immediate. A word/enum event source scored
+// 84/82, a nonnegative byte/enum test 31/76, returning the event source from both fills
+// 96/90 with one/two calls. The nonnegative byte test recovers the full prologue but
+// hoists the unit load and emits a sign test at both success returns.
+// Tracking the failed lookup or priority gate to a common exit scored 158/151/158
+// for byte equality, byte sign and enum equality. Guarding validation and submission
+// with that gate scored 107/103/111, also after resolving the entry first. A byte-valued
+// gate recovers the retail register roles but spills BL in a 0x38-byte frame. Consuming the gate
+// before request construction scored 16 with either status encoding and both widths.
+// Returning the event by value scored 105 with an aggregate default, 74 with one
+// return object, 123 with two builders and 51 with separate submissions. Returning
+// the whole request scored 58/112 for one/two constructions. Returning its header
+// before attaching the event scored 82, or 143 with a returned event as well.
 // @retail 0x114b60
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra)
 {
@@ -4308,6 +4363,11 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // 0x400000c) || local_5 == 0x400000c)` 600 (2566 B); that flag form with flag7 read as a plain bit-field 596 (2574 B:
 // `cmp byte, 0; jns` where retail has TEST_FIELD_BIT's `shr al, 7; test al, 1`). Still BLOCKED-BY 0xe6a20. Body
 // unchanged.
+// Four weapon slots through the existing accessor 624, through a typed begin/end 617, indexed on the animation
+// object 557, its member range with a saved handle 617. Mask lookup and rank in their own scope 557; missing-bit
+// fallback first with that scope 548 at 2577 bytes, fallback first alone 557. NOT kept: order. Both still use a 0x7c
+// frame. Using one mask for the shared bit test and rank gives 616 with either lifetime. Guarded node cases 557,
+// the object kind and all four handles through the weapon view 628, inclusive node population across the lookup 617.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {

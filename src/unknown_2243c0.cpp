@@ -1171,6 +1171,13 @@ static __forceinline void const *block_element_224db0(byte const *block, long in
 // scores 153/170/200. Combining the stage address with the absolute pass scores 202. The model's render-tag field, the render
 // tag's shader-reference field or both score 117/117/117.
 // Stage/pass/both address recovery also moves the matched caller to 36/32/34. The fallback still extends DX into EAX.
+// Declared stream fields, the full model-to-stream path, its shader-reference fallback and
+// its typed callback context each give 117 (same instructions). The native value cache with
+// or without its update member also gives 117. The existing stream binder stays out of line,
+// alone or with the cache member 188 at 508 bytes. A full-handle fallback with the model
+// gives 152. Carry its stream and tag through the context 151. Read the mask after both
+// associations into a shared value, at the cache member call, or through the context there
+// 149 each (model in EBP, caller 0x224d90 36, also 36 with the carried stream and tag).
 // @retail 0x224db0
 void __stdcall function_224db0(s_interface_definition *arg_0, long arg_1, long arg_2,
 	long arg_3, long arg_4)

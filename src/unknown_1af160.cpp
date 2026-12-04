@@ -636,6 +636,38 @@ void function_265c30(long arg_0, long arg_1, bool arg_2);
 // EAX, which a block numbered after the if/else gets only if the load ahead of it took EAX (ours: the actor reload
 // for the 0x265c30 argument, EDX), and a pointer carried across the two blocks takes EAX whatever it holds. Body
 // unchanged.
+// M3 lane 15 r190 (fast screen with 0x1e1f20, MATCH; control 12, the same two swapped home pairs). A replay of the
+// packer's reference count, slot packing and density sort over the function's 80 counted references reproduces our
+// frame slot for slot and gives retail's in exactly two ways: (1) the clear block's offset reload counted after the
+// 0x2626b0 argument block (the reading of rounds 175 and 197; any later position but the one right behind the
+// saved-reference compare), or (2) one more counted reference to the bool output of 0x261280 anywhere ahead of the
+// 0x210ac0 argument block: with three references it is packed among the three-reference dwords, ahead of the
+// 0x25d690 pointer, and the unstable sort then leaves all four homes where retail has them. No other single count
+// change (any object, one or two references more or fewer) and no pair without that one does it. The compiler
+// confirms (2): the bool output initialised false ahead of the call (a diagnostic, not kept) 201 at 979 B with one
+// aligned row left, the extra store itself; actor 0x24, offset 0x28, bool output 0x30, node 0x34 and every other row
+// are retail's. So retail counted three references to that byte where its code shows two (the address for 0x261280
+// and the read for 0x2626b0). The in-body fld/fistp adds counted references of its own: each of the two instructions
+// marks every address-taken local a dword access could reach (the long output, the search record, the marker array,
+// the entry record) and leaves the bool output, the 0x1f4a20 flag and the short array unmarked; one such mark on the
+// bool output would be the missing reference and two would not (over all mark sets retail's frame needs exactly one
+// on it, with one or two on the long output, whatever the others get). Operand spellings of the two instructions
+// (`dword ptr` on both, on either one, bracketed) 12 each, same code. The fistp into a fresh long 25, with a separate
+// long for 0x1af530's second output as well 25, that output alone 25 (the fresh long joins the bool output's slot;
+// the long output stays marked by both instructions with a single address-taking left, so the marks do not follow
+// the number of address-takings).
+// Block orders: the locals renamed (actor, node, complete, target; then names sorting the other way) 12 / 12, same
+// code, so names do not order these ties; `if (equal && !unknown227) ... else if (!equal) ... else { clear }` 173
+// (977 B, the clear laid out last); the not-equal arm first, releasing and returning, with the equal arms unnested
+// behind it 190 (974 B: the result is folded into a register); the same under `do ... while (false)` with a break 187
+// (978 B). Re-measured: the equal test inverted 187 (978 B; the frame and the clear block's registers are retail's,
+// the equal arm is laid out last and the 0x1f4a20 argument block is one scratch step off); the result store in the
+// inner else with the clear under `!local_5` after the if/else 31 (frame and block order retail's; the clear block
+// takes EAX, ECX, EDX for retail's ECX, EDX, EAX and the result store sits ahead of the field store); a flag alone in
+// the inner else 173, with `__assume(unknown227)` or `__noop(actor)` beside it 173 / 173, with the result store
+// beside it and again in the late block 173 (the else is emptied before layout each time). Open: what counts a third
+// reference to the bool output without leaving an instruction (a mark from a byte-wide inline instruction, or a
+// reference removed after the count). Body unchanged.
 // @retail 0x1af160
 bool function_1af160(long arg_0, s_1af160 *arg_1)
 {

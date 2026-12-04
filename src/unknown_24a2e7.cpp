@@ -704,6 +704,24 @@ void c_list_24a64d::v20(c_class_1a2c81 *item, long)
 // 77 (197 B: the tag test reads through the scan cursor and the suffix's first word is cleared with `and` as retail
 // does, but the arm's entry address is then kept in EBX across the calls); that pointer for the index test only 67
 // (same count and size); the plain arm first (`!append || !tag`) 67 (same count and size). Body unchanged.
+// M3 lane 13 r193 (reduced-image screens with 0x24a64d, 0x24a763, 0x24a52b, 0x24a7bf and 0x24a09b, all MATCH; control
+// 67). Re-measured: all accesses indexed on plain locals 84 (197 B); entries and count as a two-member view, all
+// indexed 118 (255 B: the base reloaded after every call, the product kept in EBX); the terminator after the if/else
+// under `result == entries[i].field_1e4` 73 (209 B: the address is formed on the plain path too, so the join shares
+// it); loop test and arm through a stepped pointer with the terminator and plain name indexed 83 (196 B). New: a second
+// counter stepped beside i (diagnostic) with the arm through it and the terminator and plain name through i 66 (211 B:
+// retail's body, frame 0x28, base spill at [ebp-8], `and` clears, terminator and plain name multiplying again, with one
+// `inc ecx` and the loop's scratch registers left); the terminator and plain name through the second counter too 67
+// (211 B); only the terminator through it 70 (213 B); the built arm as a file-local forceinline taking (entries,
+// position) with the terminator indexed in the caller 84 (197 B: the parameter copies fold); the tag test and the build
+// as a file-local forceinline taking the entry pointer and returning bool 77 (203 B, entry address kept in EBX); the
+// plain name selected first with the build overriding it and the terminator under `name != entries[i].field_0c` 83 (196
+// B); `bool decorated = append && tag` tested for the build, the terminator and the result 84 (197 B, threaded into the
+// indexed-terminator code); loop test indexed with a pointer stepped in the for increment used only by the built arm 73
+// (206 B: the optimiser's own cursor goes to a frame cell, the stepped pointer stays in ESI), stepped at the body's end
+// 73 (same code). Reading: retail keeps the index in EBX across the five calls and multiplies it three times (arm,
+// terminator, plain name); that needs the arm's index to be a value the optimiser cannot prove equal to the
+// terminator's, and every single-index spelling is shared, also across a join. Body unchanged.
 // @retail 0x24a691
 word const *c_list_24a64d::function_24a691(long index, bool append)
 {

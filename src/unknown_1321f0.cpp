@@ -1271,6 +1271,14 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 // Keeping both sphere field addresses at instance lookup gave 253/253, at geometry admission
 // 109/64. The sorted key field, sorted array base or current context each gave 70/10.
 // A separate key field for instance lighting gave 109/64. The 10 keeps the early NONE store.
+// M3 lane 5 r288 (H2M_FAST with 0x132fd0, 0x133050, 0x163c80 and 0x163d20, MATCH throughout; control 11; the late store
+// rebuilt 70 with the same ledger, the index 216 against the centre 204; a forced-ranking search on the late store alone:
+// the centre at 217 leaves 1, the else arm's entry read, which the named row fixes). On the late store plus the named
+// row: the visible test in a named bool 109; a `short section = (short)i;` named just ahead of the 0x132e60 call for
+// that call and the 0x134300 call 109; both 109; the filter through a pool-typed local for `data->filter` with the list
+// local copied from it and then read from its `lists[3]` 109; the part count named ahead of its test 109; both 109.
+// Each 109 is the late store's 70 plus the first plane test's flipped products (first +0x13f): the new names are
+// forwarded before registers are chosen, so no block's candidate count moves and the index keeps EDI. Body unchanged.
 // @retail 0x134390
 void __stdcall function_134390(s_bit_vector_pool *data)
 {
