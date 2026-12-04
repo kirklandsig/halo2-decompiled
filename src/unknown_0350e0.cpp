@@ -3411,6 +3411,11 @@ void function_0222d0(D3DRENDERSTATETYPE state, dword value);
 // site 514 at 2270 B (515 with the block and the aggregate delta): the distance and angle sites need the initialised
 // result on this body. Unchanged reading of the rest: retail stores the 1.0 attenuation default beside the tint
 // (0x2eb2c), ahead of the forward dot, and every lead under 60 rests on that declaration order.
+// Separate visible and context weights from their common attenuation 285; keep that product in decoded alpha 286.
+// Carry context alpha, decode both weights, defer the context weight, compute it per entry, retain decoded alpha
+// for entries, or publish a separate final visible weight 329/328/315/515/321/310. Continue on a failed combined
+// opacity/size test or each ordered test 340; continue on a suppressed texture alone 281; combine all three 340.
+// The 0x94 frame agrees. The forward dot and default attenuation store still differ before either weight is used.
 // @retail 0x2e9e0
 long __stdcall function_2e9e0(byte const *context, s_2e3f0_record const *record)
 {
@@ -5628,6 +5633,11 @@ PRIVATE __forceinline point2f motion_project_point(point3f const *point)
 // on g_48568c 487; the moved point written `velocity->i * step + old.x` 486 (same code); the
 // offsets updated with `+=` 486 (same code). NOT kept: all raise the score. Retail loads the world rows from memory at
 // each iteration (0x374e6..0x37599) and keeps view in EBX and state in EDX; the 0x60 frame against 0x38 stands.
+// Commit all three world rows as one point with early capture, capture at commit, a setter or memcpy: 505 each.
+// Project the committed local 483. Exchange coordinates with an initialised or setter-filled point 498/497.
+// Exchange whole points and advance the displaced value in place 478. Advance the commit snapshot through
+// the setter, its returned pointer, a coordinate loop, or the shared previous-position slot 498/498/580/525.
+// NOT kept: the 478 form grows the frame to 0x68 and the length to 2039 versus retail's 0x38 and 2035.
 // @retail 0x37260
 bool __stdcall function_37260(byte *state, real step, byte const *parameters)
 {

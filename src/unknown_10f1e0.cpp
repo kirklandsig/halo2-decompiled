@@ -3155,6 +3155,14 @@ PRIVATE __forceinline void project_112070(vector3f const *v, vector3f const *for
 // start through channel_start gives 777, both two-slot starts through it 771 (3403 bytes, five points). Selecting
 // the last id and flags for channel_start gives 832, for set 826, and selecting the id at each use 810.
 // Every form retains the 0xcc frame and the first angle conversion call.
+// Reject a neutral raw overlay ratio before bounding it, before or after channel setup 839/839. Skip neutral
+// ratios only in the unit interval, or use loop exits before bounding or after setup 877/889/889. Finish the
+// two screen weights before sampling 863; let the second sample reject its own small weight 839; promote
+// the remaining weight then test both 853; set both endpoints explicitly 776. Separate the converted and
+// relative angle pairs 776, carry the yaw and pitch differences as scalars 761, or use the shared 2-D
+// difference helper 776. NOT kept: the scalar offsets shrink the frame to 0xc8 and occupy separate slots;
+// retail writes both offsets back to the converter output. The three loop exits inline the first angle conversion
+// but still expand overlay setup. All twelve retain four setup calls against retail's five.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
