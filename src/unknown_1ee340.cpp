@@ -1,3 +1,5 @@
+
+#include "counted_shape_collection.h"
 #include "unknown_11c920.h"
 #include "globals.h"
 #include "normalize3d.h"
@@ -647,57 +649,24 @@ short *function_1ee410(const s_lookup_source *source, short *result)
     return result;
 }
 
-struct s_count_entry
-{
-	dword unknown0;
-	dword flags;
-};
-
-struct s_count_owner
-{
-	byte unknown00[0x28];
-	long count;
-	s_count_entry *entries;
-};
-
-
-struct c_count_interface
-{
-	byte unknown04[8];
-	s_count_owner *owner;
-	byte field_10[0x30 - 0x10];
-	long shape_value;
-
-	virtual void v0() {}
-	virtual void v1() {}
-	virtual void v2() {}
-	virtual void v3() {}
-	virtual void v4() {}
-	virtual void v5() {}
-	virtual void get_bounds(const __m128 *matrix, real expansion, __m128 *output);
-	virtual void v7() {}
-	virtual void v8() {}
-	virtual void v9() {}
-	virtual long get_count();
-	virtual long test_count();
-	virtual long next_index(dword index);
-	virtual c_vertex_shape *make_shape(long index, void *storage);
-	__declspec(noinline) c_vertex_shape *make_transformed_shape(long index, long user_data, void *storage,
-		const transform4x3f *matrix);
-};
-
 void __cdecl function_1ce210(const __m128 *matrix, const __m128 *extent,
 	const __m128 *center, real expansion, __m128 *output);
 
+inline void function_1ce210(__m128 const *matrix, __m128 const *extent,
+	__m128 const *center, real expansion, bounds_2fbcc0 *output)
+{
+	function_1ce210(matrix, extent, center, expansion, &output->lower);
+}
+
 // @retail 0x1ef040
-void c_count_interface::get_bounds(const __m128 *matrix, real expansion, __m128 *output)
+void bounded_shape_collection::get_bounds(const __m128 *matrix, real expansion, bounds_2fbcc0 *output) const
 {
 	function_1ce210(matrix, (const __m128 *)(field_10 + 0x10),
 		(const __m128 *)field_10, expansion, output);
 }
 
 // @retail 0x1ee470
-long c_count_interface::get_count()
+long c_count_interface::child_count()
 {
 	long result = 0;
 	s_count_owner *o = owner;
@@ -716,13 +685,13 @@ long c_count_interface::get_count()
 }
 
 // @retail 0x1ee490
-long c_count_interface::test_count()
+long c_count_interface::first_key() const
 {
 	return get_count() > 0 ? 0 : -1;
 }
 
 // @retail 0x1ee4a0
-long c_count_interface::next_index(dword index)
+dword c_count_interface::next_key(dword index) const
 {
 	if (index != NONE && index < (dword)(get_count() - 1))
 		return index + 1;
@@ -730,7 +699,7 @@ long c_count_interface::next_index(dword index)
 }
 
 // @retail 0x1ee4d0
-c_vertex_shape *c_count_interface::make_shape(long index, void *storage)
+void const *c_count_interface::make_shape(dword index, void *storage) const
 {
 	return new (storage) c_vertex_shape((s_shape_source *)owner, 0, shape_value, index, 0, NULL);
 }
@@ -1134,7 +1103,7 @@ void function_181f80(s_havok_transform *transform, const transform4x3f *matrix);
 c_a *surface_empty_shape(void *storage);
 
 // @retail 0x1ef950
-void *c_shape_global_owner::make_shape(dword key, void *storage)
+void const *c_shape_global_owner::make_shape(dword key, void *storage) const
 {
  if (function_1ef3e0(this, key))
  {

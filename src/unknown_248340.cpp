@@ -1,6 +1,7 @@
 #include "unknown_11c920.h"
 #include "effects.h"
 #include "havok_reference.h"
+#include "counted_shape_collection.h"
 #include <new>
 
 // @flags /O2 /Gr
@@ -40,11 +41,7 @@ void function_248340(s_particle_system_datum *system, s_object_246eb0 *particle,
 }
 
 /* the block whose count 0x246c60 tests (+0x28) */
-struct s_block_246c60
-{
-	byte unknown00[0x28];
-	long count;
-};
+typedef s_count_owner s_block_246c60;
 
 /* the three reference-counted objects 0x246c60 builds in place: each base
    starts its count at 1, and each object ends up flagged 0x80 */
@@ -57,23 +54,7 @@ public:
 	}
 };
 
-class c_object_246c60_a_base : public c_referenced_246c60
-{
-public:
-	__forceinline c_object_246c60_a_base(s_block_246c60 *block) : unknown08(0), block(block) {}
-
-	long unknown08;
-	s_block_246c60 *block;
-};
-
-class c_object_246c60_a : public c_object_246c60_a_base
-{
-public:
-	__forceinline c_object_246c60_a(s_block_246c60 *block) : c_object_246c60_a_base(block)
-	{
-		reference_count = 0x80;
-	}
-};
+typedef c_count_interface c_object_246c60_a;
 
 class c_object_246c60_b_base : public c_referenced_246c60
 {

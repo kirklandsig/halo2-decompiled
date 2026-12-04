@@ -5,7 +5,7 @@
 #include <string.h>
 
 /* the build version (game_state_lifecycle.cpp) */
-extern char g_450698[0x20];
+extern char g_450698[];
 
 struct s_compatible_version
 {
