@@ -2522,6 +2522,43 @@ real function_2683f0(long actor_index, long node_index, short type)
 // alone 363 (aligned 97, the loop head shifts one row), with the arm 363, with the arm and the written-out search shape
 // 113 (aligned 65; not kept: a helper's body written out). A source-permutation search on the 1 lead (52 variants)
 // found nothing lower.
+// M3 lane 5 r284 (fast screens with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810, 0x1c8180 and 0x1c8150, all MATCH;
+// control 158). Lane 15 r179's lead re-applied with its arm form: 1 (match-only, held as a patch). Reading (operand ranks):
+// the head's shared offset is a temporary numbered 0x702, and that number moves only in steps of 64 with the function's
+// whole symbol count; dead initialised locals at the top, at the end of the body or inside an expanded helper all move
+// it alike (10 locals 0x702; 20 and 40 0x742; 60 0x782; 80 and 100 0x7c2; 106 still 1; 108 a byte MATCH), so retail's
+// body numbers at least four more steps, about 250 symbols, than ours. Forms on the lead: the three hand-written dots
+// through the existing dot3f 1 (same code; with 90 dead locals 24, so the three calls add fewer than about 7 symbols);
+// the direction through vector3d_from_points3d 25, with the dots 18. Ablations of the lead: the forward initialiser
+// dropped 191 (2882 B), the vehicle type in one named local again 363, `inline` dropped from 0x1c8180's definition 636
+// (2847 B). Body unchanged.
+// M3 lane 3 r349 (H2M_FAST, control 158). Not kept at review (the __forceinline declaration it needs is match-only)
+// at 158, the same code: both written-out player-slot searches replaced by
+// calls to the existing ai_player_index_get, with a __forceinline declaration of the header's forward-vector helper here
+// (without it the two calls push that helper out of line: 653 at 2686 B, the second search alone through the getter the
+// same 653). Forms on it: the first search's index held in a `long` 367, with the vehicle type read at each of its three
+// compares through a named definition pointer 157; the player pointer started NULL ahead of a `long` index from the
+// getter (0x1c8180's own statement order) 372, with that vehicle form 122 (LEAD, match-only: it writes 0x1c8180's body
+// out around the getter call); the existing pointer getter called with a __forceinline declaration in this file 636
+// (2846 B: it stays a call and the frame grows to 0x84); the short index with the vehicle form 363.
+// M3 lane 1 r205 (fast with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810, 0x1c8180 and 0x1c8150, MATCH each run;
+// control 158; body unchanged). Lane 5 r284's one-row lead re-applied: 1 (the head's `[offset + data + 0x58]` for
+// retail's `[data + offset + 0x58]`). What sets that row, from the final operand sort: the shared actor offset is a
+// compiler temporary numbered after this function's own intermediate code (rank 0x1e040), and the reloaded pool data
+// ranks by its global's order of first mention, 0x10008 + 0x4000 x ((id >> 1) & 3) (0x18008 here, 0x1c008 at most), so
+// no order of the globals lifts the data above the temporary: only the temporary's number wrapping does (four more
+// 64-entry blocks of intermediate code), or five blocks fewer with the pool mentioned seventh or eighth. Diagnostics
+// on the lead (not source, reverted): 108 dead initialised locals in this body MATCH (re-measured); 300 unreferenced
+// file-scope objects 1; 300 unused prototypes 1; 120 dead initialised locals in the function ahead of this one 1 (so
+// only this body's own code and its expanded callees count). Forms on the lead: the actor's offset in a named local
+// for the first lookup 1 (the same code: the second use still goes through a temporary); the iterator's start written
+// through that local 703 (2864 B, no reload of the pool data). Lead not applied (every part of it is match-only).
+// The contact-head address still has its base and index reversed. Distance grades give
+// 631 with the outer band first, 530 with the qualified inner band first, and 619 with
+// the view applied after classification. Counting physical and shared-target paths apart
+// gives 620, nesting the inner count 642, and publishing both from the inner path 631.
+// Rejecting missing or weaker views first gives 158. Sampling strength once gives 403.
+// Clearing an ineligible facing score gives 262, and gating its contribution gives 235.
 // @retail 0x266640
 void function_266640(long actor_index)
 {

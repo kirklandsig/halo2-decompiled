@@ -2023,6 +2023,25 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // first 137; the left type-zero arm y first 226 (that arm then retail's but for XMM6/XMM7); the type-one arm y first
 // 126 (positional only, aligned rows up). The forward minimum (ranked 110) takes XMM6 ahead of the side's i (105);
 // retail's forward minimum is XMM0. A forced-ranking search (30 decisions) has no match. Body unchanged.
+// M3 lane 7 r265 (fast screen with 0x29a190, 0x1f9580, 0x210690, 0x210770 and 0x26ccb0, all MATCH; control 198). Dead
+// initialised locals at the top as a diagnostic, 1 to 32 of them: 198 at every count (2 and 3 move one product's
+// operands), so the radius's XMM4 is not a symbol-count state. Forms: the type-zero centre written product first 198;
+// the not-left arm's products written radius first 198 (the same code each); the not-left arm computing y before x,
+// as retail does there, 237 (the arms' block order moves); one negated-radius local for its four uses 241 (1183 B);
+// the type-one centre as `target - difference * radius` 204 (1184 B, aligned 213 -> 190). Body unchanged.
+// M3 lane 12 r226 (fast screen with 0x29a190, 0x1f9580, 0x210690, 0x210770 and 0x26ccb0, all MATCH; control 198). On the
+// held 132 lead (rebuilt, 132 at 1173 B): retail's left type-zero arm keeps the perpendicular's y in XMM0 and its x in
+// XMM7, ends at `mulss xmm0, xmm5` and shares its `+ target->y` with the type-one arm's tail; ours has x in XMM0 and y in
+// XMM6 and finishes both sums in the arm. A forced-ranking search over 40 picks: best 115, no match. Forms on the lead:
+// the left arm y first 226 (1163 B); both type-zero arms y first 137 (1175 B); the perpendicular assigned y first 132 (same
+// code); the type-zero arms swapped on `!left` 131; one scale `left ? radius : 0 - radius` for the type-zero centre 280
+// (1133 B). Body unchanged.
+// Normalizing the horizontal part of a world-space ray before transforming into a separate path direction scored 258, or 224 with planar_normalize.
+// Keeping a planar heading and transforming the ray in place 223, or 275 with planar_normalize. Subtracting the world
+// origin from a waypoint into the ray 253, with planar_normalize 223, or retaining the heading for an in-place
+// transform 210. Lifting a separate waypoint displacement before normalization 215. These need frames of 0x40 or
+// 0x44. Constructing the waypoint in the planar destination and subtracting the origin there retains 0x3c at 196,
+// still XMM4 for the radius and 1177 bytes against 1173. NOT kept: gain of two and the longer body.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)

@@ -1579,6 +1579,14 @@ bool voice_channels_have_player(s_voice_channels *channels, long player)
 // flag first 283, against a named end pointer with `!=` 290; the player's count read ahead of the membership test
 // 141 (383 B, the load is not sunk into the branch); the contribution summed as `2 + value * size + total` 94 (same
 // code). Body unchanged.
+// M3 lane 12 r224 (fast screen with 0x54990, 0x56160 and 0x56380, all MATCH each run; control 94). Re-measured: lane 5
+// r268's inline with the if/else size on the pointer walk 81 (356 B) and on the index walk 90 (348 B, anchored at
+// channel 1's mask, +0x17c). On the index walk: one to seven extra named locals declared ahead of the total (every
+// local's number moves) 90 each with the same anchor, so the anchor is not a symbol-order choice; the inline's
+// has-player test as an if/else result 90, with the active byte named first 90, as `&&` 107 (328 B), each +0x17c; the
+// values pointer named first 90 (+0xc, as lane 8 r267); `&channel[i]` from a cursor set to channel 0 90 with the anchor
+// two channels up (+0x2ec, channel 2's mask); a copy of the cursor taken before its step 130 (373 B, +0x2e8). Body
+// unchanged.
 // @retail 0x56220
 long voice_channels_get_bandwidth(s_voice_channels *channels, long player)
 {
@@ -2990,6 +2998,28 @@ finish:
 // scored 356/325, with one selected-source copy 339. Reusing its occupied bit scored 350.
 // Publishing that identity before or after the other slots scored 322/333. The mask and
 // player-array reload order after formatting still differs.
+// Publishing the mask only on change scored 184 with the incoming mask, 172 with the published mask.
+// Carrying the cached mask through both walks scored 177/179 with a common/conditional commit.
+// Occupied-first and vacant-first passes scored 238/264 with record comparisons, 181/188 with
+// zero-word tests. Classifying the change before logging scored 153 as a predicate, 40 as three states.
+// Native three-word rows scored 2 indexed, 194/348/357 with a comparison/publication/both row cursors.
+// A pending identity flag, format or destination scored 2 each. Using the returned message buffer
+// for publication scored 126 for each of three format placements. It restored the post-format
+// player-before-mask reload but moved the comparison loop and grew the body to 595 bytes.
+// Typed player-array and mask getters scored 2 singly and together (plain 2 for both). Holding the membership for
+// both player accesses scored 171, or 2 with a pointer to its bounded array. The typed mask getter
+// gave the same 171/2. Reading the live selection mask scored 336 with the original player source,
+// 333 with the membership owner. The shared bit-vector reader scored 325 with either the player
+// source or the bounded array. Refreshing only changed rows scored 248 with separate copies, 353
+// with a selected source and 288 with separate occupied/vacant masks. Selecting the field at the end
+// of the player, mask or both getters scored 157/168/89, or 168 for the mask with the bounded array.
+// Those late selections also changed other getter users. The array and scalar mask still reload in
+// the opposite order after formatting on the two-difference forms.
+// M3 lane 5 r287 (plain checks, the whole image; 0x53610 and every other user of the two lookups MATCH each run;
+// 0xc2d00, this body's image partner, is matched in this image): the players lookup's result local named `players`
+// 2; that with its session pointer named `session` 2; the mask lookup's result named `mask` 2; the two lookups'
+// definitions exchanged 2; both lookups' locals renamed (players/mask, session) 2. Names and definition order do
+// not move the reload pair in this image. Body and lookups unchanged.
 // @retail 0x54590
 void function_54590(void)
 {
@@ -4116,6 +4146,65 @@ static inline long voice_packet_clamp_count(byte count, long minimum, long maxim
 // with the member's NONE test split from it 164; consumed derived from the cursor at the tail (`packet +=
 // packet_size; consumed = packet - data;`) 157 (476 B); the last two together 163 (474 B). On this body the stride
 // spelling 171 (473 B). Body unchanged.
+// M3 lane 11 r204 (fast screen with 0x564c0, MATCH each run; control 139). A colouring trace of the packet-cursor form
+// (rebuilt 164 at 478 B) gives the member 20 against the channel's entry web 14, and each delivery block counts four
+// referenced candidates (the packet, the channel, the settings address and the 10). With both kind arguments as 0
+// (diagnostic, wrong code) the pushed 0 is a fifth candidate there: the channel ranks 32 against the member's 16, the
+// compiler walks `data + consumed` itself (`add edi, 3` after the guard) and spills the member as retail, 127 at 473 B.
+// Forms on the cursor form: the kind byte read into a local inside both delivery blocks 164, inside the relay one only
+// 164 (same code: a named load adds no candidate); the stride computed at the loop-body top 164 (same code); the
+// remaining size as a local `size - consumed` 159 (479 B). On this body: `data` itself advanced as the cursor with the
+// count read through a header pointer 142 (488 B; `data` then arrives in EAX and the function returns `ret 0xc`, a
+// convention change). Body unchanged.
+// M3 lane 16 r229 (fast screen with 0x564c0, 0x54810, 0x55b40 and 0x53720, all MATCH each run; control 139, aligned 70).
+// The packet-cursor form re-measured 164 (478 B). Header-size family (`relay ? 3 : 1`, the packet size as the header
+// size plus 10): one payload pointer at the loop top for the three payload uses on the cursor form 167 (496 B); the
+// same with retail's setup order (consumed, `size -= consumed`, the cursor, then the sizes) 138 (488 B: the member is
+// spilled as in retail, but the payload pointer takes EBP and the channel stays in its slot); that with the cursor
+// advanced as `payload + 10` 142; `packet + header_size` at the three uses 133 (488 B; retail's per-arm `lea [edi + 3]`
+// and `lea [edi + 1]` show constant offsets); a payload local per arm 143. Retail-order cursor form with the header
+// consumed in each arm as the writer 0x55c40 does (`packet += 3` / `packet += 1`, `packet += 10` after) 164 (479 B,
+// member in EBP); with the kind test between the member fetch and its NONE test 164 (478 B). Body unchanged.
+// M3 lane 8 r274 (reduced-image screens with 0x564c0, 0x54810, 0x55b40 and 0x53720, MATCH each run unless noted; control
+// 139; body unchanged). The packet-cursor form re-measured 164 (478 B). Its ledger block by block (a candidate's
+// priority is the sum, over the blocks from its first to its last reference, of reference cost x loop weight x the
+// number of candidates the block references, less loop weight x that number for every block in between that does not
+// reference it): the channel +104 (relay talker call +4 at one candidate, relay delivery +32 at four, route block +24
+// at six, plain arm's first talker test +12 at three, plain delivery +32 at four) less 90 over 19 blocks (setup block
+// -10 at ten candidates, the count clamp -11, the clamp's failure exit -5, the loop's size and relay tests -4 each) =
+// 14; the member +40 (fetch and NONE test +16 at two, bit test +12 at three, clear +12 at three) less 20 (kind test -4,
+// members test -6, talker call -2, delivery -8) = 20. Ties go to the member (created later). So the channel needs a
+// net +7: one more candidate referenced in a delivery block gives +8 (and -2 to the member in the relay one), in the
+// relay talker call block +4 and -2, in the route block or the plain arm's first talker test +4 each; a candidate
+// fewer in the setup block gives +1. Diagnostics on this body's indexed form, to see whether the loop's shape gates
+// the compiler's own reduction of `data + consumed` (lane 3 r322): relay talker test removed 176 (465 B), route block
+// removed 281 (368 B, 0x564c0 85), size test removed 211 (437 B, 0x564c0 89), plain talker test removed 198 (433 B),
+// members zero test removed 170 (474 B): each keeps the `[edi + ebp]` reads and the data pointer in EBP. The shape is
+// not the gate; the reduction r322 saw came with a fifth candidate in the delivery blocks, the same count that gives
+// the channel EBP. Left: a statement that adds one referenced candidate (a constant counts) to a delivery block
+// without code or a frame cell.
+// M3 lane 7 r270 (fast with 0x564c0, 0x54810, 0x55b40 and 0x53720, MATCH each run; control 139; body unchanged). The
+// packet-cursor form re-measured 164 (478 B). Two new readings. (1) On this body the loop optimiser does reduce `data +
+// consumed`: the three addresses (packet, packet + 1, packet + 3) become one walking pointer with differences, and a
+// later keep-or-undo step rewrites it back to base + index because its base is the plain data pointer and every use
+// can be an address. In lane 11 r204's diagnostic (both kind arguments 0) one of the two merges does not happen and
+// the pointer that is left is kept, started after the count guard (`add edi, 3`): that is the "compiler walks it
+// itself" case, and it is not retail's, whose cursor starts ahead of the guard (`add edi, 2` in the setup block). So
+// retail's cursor is in the source. (2) A forced-ranking search on the cursor form: the channel ranked above the
+// member (14 -> 21, or the member 20 -> 13) leaves 51 with the whole loop retail's; what is left is the setup block
+// and the third exit. Retail keeps the 2 in ECX from `sub edx, ecx` through the consumed store to the zero-trip exit
+// (`mov eax, ecx` in a block of its own at the end), so its stride is built in EDX and relay is read into BL, and
+// its cursor start is an immediate (`add edi, 2`) although ECX holds 2 there; ours ends the 2 at the consumed store,
+// builds the stride in ECX, starts the cursor with `add edi, ecx` and shares the loop's exit. Forms, none lower: the
+// count test with its own return inside the loop (`for (i = 0; ; i++) { if (i >= data[1]) return consumed; ...`) on
+// the cursor form 164 (same code), on this body 139 (same code); the cursor form under `if (data[1] <= 0) return
+// consumed;` with a do-while 167 (494 B: the zero-trip exit returns ECX as retail but sits in line, and the test is
+// on the byte); the packet as `data + 2 + i * packet_size` 165 (478 B: the reduction is kept, started after the guard
+// with `add edi, ecx`), that with the return as `consumed + i * packet_size` 149 (472 B); the cursor's start written
+// `&data[2]`, as the address of a packets member behind a two-byte header, or `data + consumed` 164 each (same code,
+// still `add edi, ecx`). Diagnostics re-measured: both kind arguments 0 127 (473 B), the relay one only 158 (480 B),
+// the plain one only 155 (476 B); the last two are undone like this body. Open: what keeps the 2 in ECX across the
+// setup block to the zero-trip exit while the cursor's own 2 stays an immediate, and the channel's seven points.
 // @retail 0x55e10
 long __stdcall function_55e10(s_voice_channel *channel, byte *data, long size, bool relay)
 {

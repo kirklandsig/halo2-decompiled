@@ -1083,6 +1083,11 @@ __forceinline void function_2992ba(short arg_0, bool arg_1, real arg_2, point2f 
 // the far clamp compared with float literals 398 (1685 B, first +0x6a); the far clamp alone so 365 (1717 B, +0xab); the
 // facing test against `0.0f` 361 (1740 B, first +0x57); the far clamp written as a 1.0 default lowered by `if (arg_6 /
 // local_9 < 1.0f)` 364 (1717 B, +0xab); the negated half width as `0.0f - arg_6` 305 (same code). Body unchanged.
+// Forward direction read directly, scratch only for reverse 470. Facing projection in each sign branch
+// 438, signed unit scale 434, testing the forward projection's sign 414, orienting the reference instead
+// 392. Keeping a reversed vector for both candidates 473, one forward projection for both 414. Emitting
+// the two angles from a list 536, with reverse-only scratch 605. Every form kept unity in XMM1. Retail
+// copies the forward components and takes a separate signed projection before each weight call.
 // @retail 0x298d90
 void function_298d90(long arg_0, long arg_1, s_298c30 const *arg_2, point2f const *arg_3,
 	point2f const *arg_4, point2f const *arg_5, real arg_6, point2f const *arg_7, point2f const *arg_8)
@@ -2013,6 +2018,73 @@ __forceinline void function_2994a1(point2f const *arg_0, real arg_1,
 // declared inside the sweep loop 569 (same code). Reading: retail lays the NONE exit's `return true` epilogue out last
 // (`je` to it from the sector test) where ours falls into it in place; retail and ours both re-read nothing XMM across a
 // call inside one block, so the radius held over the 0x2108a0 / 0x210770 calls is still the open point. Body unchanged.
+// M3 lane 8 r269 (H2M_FAST with 0x29a190, 0x298c30, 0x2108a0 and 0x210770, MATCH each run; control 569 at 3333 B, 369
+// rows differing of retail's 810 after alignment, 197 with registers and offsets masked; all restored, body unchanged).
+// Lane 16 r180's held lead (`inline` on 0x2108a0's definition and its body forms) rebuilt on today's file without its
+// header pair: 124 (3373 B, aligned 33, masked 31). On it: the obstacle bounds formed ahead of the distance 104 (3374 B,
+// aligned 27; the bound sum then adds the clearance and the radius to field +0x10 in retail's order); the second
+// difference in a pair of its own 189 (aligned 39); the rotated side declared with the shared difference 124 (same code);
+// the obstacle sine and cosine named ahead of the rotation helper 251 (aligned 48); the clearance sum named once for both
+// bounds 287 (3359 B). LEAD, match-only: that lead with this body's own first distance (two named differences and the
+// `sqrt`, the bounds after it, the second difference's pair declared in the else block) 174 at retail's 3372 B with 18
+// aligned rows left (patch held by machine 3). Its frame homes for the rotated side and the
+// difference agree with retail and the obstacle distance block is retail's; three spots remain: the normalizer keeps y on
+// the x87 stack (`fst`, y squared first) where retail stores it and squares x first; the obstacle dot takes y first; the
+// second product of each rotation row loads the component first (`fld [mem]; fld st(k); fmulp`) where retail copies the
+// trig value and multiplies by memory. On that lead, 174 each (same code): the second difference's pair declared at loop
+// scope ahead of the differences; the normalized pair declared ahead of them; the squares written y first; the dot's
+// arguments swapped; the differences read from a vector2d_from_points2d pair. Main's body stays BLOCKED-BY 0x2108a0.
+// M3 lane 12 r225 (fast screen with 0x29a190, 0x298c30, 0x2108a0 and 0x210770, MATCH each run), on lane 8 r269's held
+// 174 lead (3372 B, 26 aligned rows; restored afterwards): the two differences named y first 178; the distance sum written y
+// first 174 (same code); the far arm's pair declared at the loop top 174 (same code); the facing dot written out on the
+// pair's members y first 241 (3374 B), both dots written out 241; the angle dot alone written out 172, the facing dot
+// alone written out x first 172; the rotation helper taking the cosine first 176; taking the point by value 266. Reading
+// of the compiler's operand ranks: the normalizer's squares and the angle dot take y first because the pair's x
+// member is numbered late (0x300, its square's rank wraps below y's); with the first distance through a pair of its own
+// it is numbered 0x25f and both sums come out x first. Writing the facing dot on the members y first fixes both sums but
+// the scaling then loses its early y load. In the rotation rows, the y load outranks the sine temporary, so its product
+// loads y first where retail copies the sine. Body unchanged; still BLOCKED-BY 0x2108a0.
+// M3 lane 7 r268 (fast screen with 0x29a190, 0x298c30, 0x2108a0 and 0x210770, MATCH each run), on lane 8 r269's held
+// 174 lead (3372 B, 14 masked rows; restored afterwards): one pair for both obstacle differences (the normalized pair
+// reused for the rotated-side difference) 187 (3374 B; the normalizer and the angle dot now take x first as in retail,
+// but the rotated-side length then squares x first where retail squares y first); the rotated-side difference written
+// into the rotation output pair 171 (masked 6; one home for both); the rotated-side difference written in place into
+// the offset point 95 (3374 B, masked 6: the normalizer, angle dot and rotated-side length sums all in retail's order);
+// the offset point written in place into the rotation output with its own difference pair 95 (same code). On that 95
+// form: the rotation output as a vector3f 563 (3372 B; it shares a home with another vector and the frame shifts); the
+// angle dot written out on the members 237, the facing dot written out 237, both 237 (the normalizer's y loses its
+// register). Reading: one point2f local fewer numbers the normalized pair's x member early (0x25f, from 0x300), which
+// fixes both sums; 1 to 32 dead locals (diagnostic) never move the rotation's y load (a +4 temporary ranked 0xc024,
+// above the sine at about 0x6000), so its product still loads y first. Left on 95: the two sine products and the homes
+// of the rotation output and the difference (ours +0x18 and +0x44, retail the reverse: retail's rotation output shares
+// the side point's home and the difference shares the transformed direction's; ours packs the difference first, as it
+// has 6 references to the rotation output's 4). LEAD 95, match-only (it keeps the lead's `inline` on 0x2108a0), held as
+// a patch by machine 3. Body unchanged; still BLOCKED-BY 0x2108a0.
+// M3 lane 16 r233 (fast screen with 0x29a190, 0x298c30, 0x2108a0, 0x210770, 0x298d90 and 0x29cbb0, MATCH or unchanged each
+// run), on lane 7 r268's held 95 lead (re-applied: 95 at 3374 B; restored afterwards, main's body unchanged at 569). The
+// obstacle rotation helper taking the two direction components by value 109 (3381 B; both components are then loaded onto
+// the x87 stack once, where retail multiplies by the memory operands), taking the angle and forming the sine and cosine as
+// its own locals 95 (same code), both 109 (3379 B), the trig values first in the signature with by-value components 105
+// (3377 B); double trig parameters with the trig calls as the arguments 156 (3382 B), the sine and cosine calls written
+// in each row with the helper taking the angle, trig first or components first, 128 each (3392 B; the rows go to SSE with
+// the trig values stored), real trig parameters without the double casts in the rows 170 (3387 B). Homes: the rotation
+// output written into the sweep's reverse pair 112, into the centre pair 118, into the reverse pair with the difference in
+// the normalized pair 201, the offset point formed in place in the rotation output with the difference in the normalized
+// pair 187 (3374 B each; the frame then differs from +0x5b or +0xeb on). Reading of the operand ranks on the lead: the
+// four products sort as (cosine, x), (y, sine), (y, cosine), (sine, x); the x load ranks 0x26024, the y load 0x2c024, the
+// sine and cosine temporaries 0x2647c and 0x264bc between them. The loads' ranks come in steps of 0x2000 and follow the
+// pointer and the offset: diagnostic reads (wrong values, not forms) through the other direction parameter rank x 0x28024
+// and y 0x24024, and the first sine product then comes out as retail's `fld st(2); fmul [mem]` while the cosine product
+// turns into load, copy, multiply; through the source point 0x2a024 and 0x2c024; through the direction's second and third
+// members 0x2e024 and 0x28024. So retail's sine-first product needs the y load ranked below the trig temporaries with
+// the x load staying below them, and the by-value forms that rank all four as temporaries lose the memory operands. The
+// second row's sine product keeps its `fld [mem]; fmulp st(2)` shape for either operand order, so retail's `fxch st(1);
+// fmul [mem]` there is not an operand-rank effect. Symbol-phase scan of the lead (one to eight initialized unused
+// locals at the function top, diagnostic): one to three 174 at 3372 B (26 aligned rows), four to eight 232 at 3372 B (27
+// aligned rows, first difference +0x829), against the lead's 16 aligned rows, so the lead sits at its best phase. The
+// scan moves only the trig temporaries (sine numbered 803 on the lead, 772 with one local, 743 with four, 744 with five);
+// the x load's rank comes from its parameter's number (third in reverse parameter order) and the y load's rank stays
+// 0x2c024 throughout, so no count of locals puts the sine above the y load. Body unchanged; still BLOCKED-BY 0x2108a0.
 // @retail 0x299460
 bool function_299460(long arg_0, s_298c46 *arg_1, s_298c30 const *arg_2,
 	point3f const *arg_3, vector3f const *arg_4, vector3f const *arg_5,

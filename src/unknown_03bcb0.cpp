@@ -171,7 +171,7 @@ PRIVATE inline void matrix_cross(vector3f const *a, vector3f const *b, vector3f 
 }
 
 // @retail 0x3c9a0
-void function_3c9a0(vector3f const *forward, vector3f const *up, s_3c9a0_matrix *matrix)
+void function_3c9a0(s_3c9a0_matrix *matrix, vector3f const *forward, vector3f const *up)
 {
 	matrix->scale = 1.0f;
 	matrix->up = *up;
@@ -220,9 +220,11 @@ struct s_record_source
 };
 
 class c_type_4e7709;
+class c_particle_interface;
+class c_particle_model_interface;
 c_type_4e7709 *function_137bd0(long tag_index);
-extern c_type_4e7709 g_479868;
-extern c_type_4e7709 g_479874;
+extern c_particle_interface g_479868;
+extern c_particle_model_interface g_479874;
 
 class c_record_reference_view
 {
@@ -949,6 +951,23 @@ struct s_41490_record
 // 120 (spilled into dead parameter homes, no frame), the z difference written out in the k product 55 (recomputed after
 // the call), a camera pointer local for all six reads 8, a forward pointer 8, the camera pointer with the points helper
 // and dot3f 8. Body unchanged (the move is match-only).
+// M3 lane 6 r280 (h2m fast with 0x41040, 0x40e10, 0x40e30 and the callers 0xd4cf0/0x244630/0x2be670, all MATCH; control
+// 72), on main's 0x40e10: the type stored after the depth 68 (a store order picked by score, -4, not kept); the delta
+// formed ahead of the record allocation 131 (435 B); the three forward reads through a `vector3f const *` to the
+// camera's forward 72 and all six camera reads through a camera pointer 72 (same code each). Diagnostic: the 0x40e10
+// call under one more enclosing test (the callback) 137 (439 B), 0x40e10 still expanded, so one more level does not
+// make our link call it. Body unchanged; BLOCKED-BY 0x40e10 (expanded here, a call in retail).
+// M3 lane 11 r206 (fast screen with 0x41040, 0x40e10, 0x40e30, 0x28e320 and the callers 0xd4cf0/0x244630/0x2be670,
+// all MATCH each run; control 72). Round GB r23's lead rebuilt (0x40e10 as an `inline` function in the /O2 /Ob0 file
+// src/unknown_28e320.cpp, the plain delta, the word reads of +0x16, the aggregate position copy): 8 at 426 B, 0x41040
+// 156. The operand ranking numbers the camera's forward members after every local (delta i/j/k 16/18/20, forward
+// k/i/j 42/43/45); reading the delta through a pointer local or filling it with the points helper gives the same ranks.
+// On the lead: an unused local reading forward.k ahead of delta.k 8 (diagnostic, dropped before numbering);
+// `(void)&delta;` 8; the delta built in a second vector and copied whole 85 (450 B); `= {0.0f, 0.0f, 0.0f}` ahead of
+// the member writes 8; a partial initialiser with the x difference 56 (436 B); the k product plus the parenthesised
+// i and j products 9. Retail loads delta.k ahead of forward.k, which no local member reaches (locals rank below
+// globals), so retail's delta.k is probably a frame load (an address-taken delta) or a temporary. Body unchanged (the
+// move is match-only).
 // @retail 0x41490
 void function_41490(short group, long tag, short kind, real distance, t_record_fill fill,
     dword value, t_41490_callback callback, void *context, point3f const *position)
@@ -1198,247 +1217,8 @@ byte function_016a90();
 s_3c9a0_matrix g_4c1b68;
 
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
-#define FLOOR(n, floor) ((n) < (floor) ? (floor) : (n))
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
 
-// score 285 (was 291): logic matches retail block by block (constants checked in the XBE: 0.5, 0.04, -12.0, 0.78068578,
-// 1.0, 1.13, 1.5, 0.0001); no behaviour difference found. Retail spills tangent and view_tangent to float stack slots and
-// divides with divss, ours keeps them on the x87 stack (fdiv st(1)); retail also keeps the near_x/near_y/z stores to
-// g_4c1b08 and reloads them in the corner sums, ours forwards them and drops the stores (1330 vs 1387 bytes), and its
-// frame is 0x4c, ours 0x60.
-// Tried: store order z,x,y,scale (291 -> 291), volatile tangent (-6), volatile tangent+view_tangent (-6), writing only
-// g_4c1b08[3].y and keeping the other corners in locals (same code).
-// The shared tangent for the near/far rows is a real local, not a double: retail keeps it unrounded on the x87 stack
-// for both rows, which a real held in a register also gives (same code here but one fadd), and a double local made
-// the caller 0x3c3c0 pad its frame for 8-byte stack parity, which retail's 0x3c3c0 does not (315 -> 291 in the full
-// build, 0x3c3c0 150 -> 136 with it).
-// M3 lane 2 r151 (fast screen; 291 at 1330 B before; the reused pair and the `-12.0f *` form are HELD as a patch at
-// m3 review: computing the far corner after the near stores is statement order and `-12.0f * (angle * 0.04f)` is
-// operand order, both kept only with a byte match; the 0x16a90 call is kept, same code): one pair of corner_x/corner_y locals reused for the near and then the
-// far corner (retail's shared cells: the near values are re-read from g_4c1b08 in the corner sums once the far ones
-// overwrite the locals) 239 at retail's 1387 B; the hand-written aspect test replaced by the existing 0x16a90, which
-// retail expands here, 239 (same code); the near angle as `-12.0f * (angle * 0.04f)`, so the two constant products stay
-// apart as in retail (`angle * 0.04f * -12.0f` folds them into one), 229 (1388 B); without the reused pair that form
-// measures 287 (1336 B). Lead, not kept (0x3c9a0 matches in every order, so only this caller's count moves): 0x3c9a0's
-// parameters as (matrix, forward, up), the order retail's register setup implies (EAX before EBX, last to first), 237 on
-// the 239 form and 227 on the 229 form; (matrix, up, forward) and (up, matrix, forward) also 237. Left: retail rounds the
-// first tangent and the view tangent through stack cells and divides and compares in SSE (1.0 held in XMM0, the
-// distance in XMM5); ours keeps both on the x87 stack (fdiv st(1), fcompi) and keeps the near corner_x there too, where
-// retail stores it at once; frame 0x54 against 0x4c.
-// Tried, none lower: the half-angle local reused for the view tangent 291 (same code); on the 239 form, the width scale
-// as a copy then `/=`, the view tangent as tan then `*=`, the tangent as tan then `*=`, the width scale computed in place
-// of the view tangent, the tangent and corner_x as one local, the aspect and corner_y as one local, 239 each (same code);
-// corner_x/corner_y as members of a point2f local 242; the near angle as `angle * 0.04f * -12.0` 230 (1388 B), as
-// `angle * 0.04 * -12.0` 242, through a named `angle * 0.04f` step 227 (the kept form's code with the lead reorder); on
-// the 227 lead form, position stored z, x, y, then the scale 226; the camera
-// local's z rewritten and copied as a whole, scale first or last, 281 (1408 B); the view tangent through the float tan
-// overload 227, the first tangent through the double overload 227. Diagnostic (reverted): a float-consistency pragma around
-// the body 433 (1545 B: tan becomes a library call, so retail is not built that way, though the divide and compare then
-// turn SSE).
-// M3 lane 3 r309 (H2M_FAST; 0x3c9a0 MATCH and 0x3c3c0 74 throughout; control 291 at 1330 B). Retail gives the first
-// tangent, the view tangent and the near corner_x memory homes (the x87 result stored as a float, then an SSE divide and
-// SSE/integer copies); ours keeps them on the x87 stack. None of these moves it: the tangent or the view tangent as a
-// real product `(real)tan(...) * x` 291 / 291, both 291 (same code); both with no casts 291; every local declared bare
-// at the top 291; the clamp's first test as `!(width_scale > 1.0f)` 306 (1321 B: the second compare folds away, so the
-// `<=` / `>` pair is retail's). On the reused corner pair (r151's held form, re-measured 239 at 1387 B, 229 with the
-// two-multiply angle): tangent2 computed ahead of the near corner 239; the width scale in one expression 239; no casts
-// 239; the `!(... > 1.0f)` test 249; bare top declarations with the two-multiply angle 229. Reading: retail keeps one
-// home for corner_x across its near (x87) and far (SSE copy) values, ours splits the two.
-// GB r14 (fast with 0x3c9a0 MATCH and 0x3c3c0 74; control 291 at 1330/1387 B, fr 0x60, al 283, mk 169; 23 real trials + 1 diag):
-// retail's corner transform computes all four .x, then all four .y, then all four .z (hoisting g_4c1b38[row][2] * 0.0f
-// once per axis): nested `for (row 0..2) for (i 0..3)` recovers exact fr 0x4c but does not unroll (630, 996 B); three
-// separate 4-corner axis loops (x, y, z) cut mk 169 -> 136 (al 240, fr 0x54, 325 at 1297 B); with near corners stored
-// ahead of far (separate locals) 285 (1338 B, 278/280 insns, fr 0x54, al 235, mk 103); with r151's reused x/y + `-12.0f *`
-// 247 (1402 B, 281/280 insns, exact fr 0x4c, al 224, mk 143); with `point2f corner` + `real_point3d_set` 256 (fr 0x50).
-// Diagnostic (reverted): `volatile tangent` + `volatile view_tangent` on the 247 form 215 (1396 B, 279/280 insns, exact
-// fr 0x4c, al 210, mk 132: recovers retail's `fstp` + `divss` + `comiss` across 0x3cb75..0x3cc5c). Also tried (none kept):
-// tangent before aspect 291 (same code), + z,x,y,scale position order & camera.x/y in g_4c1b38 291 (al 280); `real_point3d_set`
-// 291; 2-caller `half_tan` inline helper 293 (mk 162); column-order matrix fill + row loop 630; 2-row `x_values[2]` loop
-// 457 (fr 0x4c); `point3f const *p` loop 291; `(real)tan(...) * scale` with tangent first 291; `for` copy in place of
-// memcpy 298; `if (width_scale > 1.0f)` clamp 306; `fabs` distance 347; `1.0f >= width_scale` 291; `real (*matrix)[4]`
-// pointer 260 (1402 B, 292 insns, mk 215 worse: indirect loads); constant-LHS clamps 291; `transform_point_3x4` helper 291.
-// Body unchanged.
-// M3 lane 15 r149 (h2m fast; 0x3c9a0 MATCH, 0x3c3c0 74; control 291). Retail stores the first tangent as a float at
-// once and divides and compares in SSE; ours keeps it on the x87 stack across the inlined 0x16a90 test. Tried: the clamp
-// as one ternary 306 (1321 B); the near angle through the float tan overload 291; the tangent without casts with the view
-// tangent folded into `tan(half_angle) * aspect / tangent` 291; the field of view (+0x7c) named for its five reads 333;
-// the tangent scale (+0x80) named for its two reads 313.
-// M3 lane 13 r164 (H2M_FAST; control 291): the held reused corner pair re-measured 239 (1387 B), with the two-multiply
-// near angle 229; on the pair form the corner transform written out as 12 statements 239 (same code as the loop), the
-// position stored z, x, y, then the scale 238. Frame reading: retail's seven float cells are reused in turn (height, then
-// the tangent, then corner_x; the distance cell, then the aspect, then corner_y; offset, then the half angle, then the view
-// tangent), so its tangent is stored as a float right after its multiply, ahead of the aspect test's branches.
-// M3 lane 7 r236 (H2M_FAST; 0x3c9a0 MATCH, 0x3c3c0 74 throughout; control 291). Retail's float homes for the tangent
-// and the view tangent come from binding each by const reference (a memory temporary): `real const &tangent` alone 291
-// (same code), `real const &view_tangent` 285, both 285 (retail's fstp/fstp/movss/divss sequence, only frame offsets and
-// xmm numbers differ there). With the held reused corner pair 228 (1376 B), with the pair and the two-multiply near angle
-// 221 (1387 B; view reference only 221, tangent only 247). Adding GB r14's three per-axis corner loops (all .x, then .y,
-// then .z) to the pair and both references: 210 (1390 B, frame 0x4c = retail's, first difference +0x17); with the
-// two-multiply angle 215, the post-call stores as z,x,y,scale 210, scale,z,x,y 209, z,scale,x,y 208. Frame reading on the
-// 210 form (stack packer order: size, then references, newest slot first): four float slots like retail, but height joins
-// slot 2 and offset slot 3 where retail has height/tangent/corner_x in slot 0 and offset/half angle/view tangent in slot
-// 2. The cause is the corner block's spill temps: ours spills four (both rows' z products and both `m * far_x`
-// products), retail two (row 0's z product and `m00 * far_x`), because ours keeps the near corner's y values in
-// registers where retail re-reads them from g_4c1b08; with one fewer reference on the row-1 `m10 * far_x` temp the packer
-// would give retail's layout. A forced-ranking search on the 208 form finds no single decision close (best -7). The
-// references, the pair and the split loops are steering forms, kept only with a byte match.
-// M3 lane GA r31 (34 fast trials, 0x3c9a0/0x16a90 MATCH and 0x3c3c0 74 throughout; control 291): on HEAD, two separate ifs
-// on width_scale 291, tanf/sqrtf 293, column-order g_4c1b38 292, g_4c1b68.scale in g_4c1b38 301, x-before-y in corner loop
-// 291, const-ref divide helper 291, min/max const-ref templates 292 (by value) / 296 (by ref, stays out of line under /Ob1;
-// all three clamps 302), !(width_scale > 1.0f) 306, (real) cast on tangent2 293. On r236's 210 form (1390 B, frame 0x4c):
-// c[1] before c[0] 211, real_point3d_set 210, .x/.z stored ahead of near_y sqrt 222 (1372 B), column-order g_4c1b38 219,
-// x-before-y 210, unrolled 12 axis statements 210, unary -corner_y 210, point3f *p = g_4c1b08 231, real const &tangent2 210,
-// z,x,y,scale + camera.x/y in g_4c1b38 210, !(width_scale > 1.0f) 211 (1387 B, folds second compare), 1.0f >= width_scale 210,
-// swapped corner multiply operands 210; min/max template on pair+3loops 227 (out of line). Diff reading on 210: ours keeps
-// m00/m10/m20 and -near_y/near_y/-far_y in XMM and spills m01/m11/m21, where retail keeps m00/m01/m10/m11/m21 in XMM and
-// reloads g_4c1b08[0..1,3].y from memory. Body unchanged.
-// M3 lane 6 r254 (H2M_FAST; 0x3c9a0 and 0x16a90 MATCH, 0x3c3c0 74 throughout; control 291). The division and the clamp
-// go to x87 because the view tangent is still on the x87 stack (retail stores it and divides in SSE); the first
-// tangent alone in a memory home does not move them: the tangent computed ahead of the 0x3c9a0 call 302 (stored across
-// the call, then `fdiv` from memory); the aspect's 1.5 test ahead of the tangent 303; the view tangent as
-// `(real)tan(half_angle) * aspect` 291 (same code); both 302; both tangents `real const` 291 (same code).
-// M3 lane GB r38 (28 fast trials, 0x3c9a0/0x16a90 MATCH, 0x3c3c0 74 throughout; control 291 at 1330/1387 B, +0x5):
-// on HEAD: 0x3c9a0 param order `(matrix, forward, up)` 289 (0x3c9a0 MATCH), `__forceinline` ref min/max 293 (1354 B),
-// `__forceinline` ref divide 291, `__forceinline` tan*scale 291, `g_4c1b68.position = camera` + z/scale 293 (1351 B),
-// `__forceinline` 3-loop/1-loop corner transform 325/291, 2-iteration edge loop 477 (1594 B), near .x/.z before sqrt +
-// two-mul angle 266 (1396 B; statement/operand order, not kept), double divide cast 300, two separate ifs with
-// `!(width_scale > 1.0f)` or `max` ternary 306 (1321 B, still folds second compare), g_4c1b38 col order 0/2/3/1 301,
-// local scaled forward/left vectors 285 (1341 B). On r236's 210 lead (213 at 1396 B, +0x17, fr=0x4c with two-mul angle):
-// 3-loop helper / `point3f *pts` / direct `g_4c1b68.up`+`camera` / retail near .x/.z order 213 each (same code),
-// `div_ref` replacing const refs 245, two separate ifs / `max` ternary / scoped `half_angle` 211 (1389 B, still folds
-// second compare), col order 0/2/3/1 or 2/3/0/1 221/220 (1-loop 245), local scaled vectors 282 (1445 B), reused
-// `half_angle` 236. Body unchanged.
-// M3 lane 14 r167 (H2M_FAST; 0x3c9a0 and 0x16a90 MATCH, 0x3c3c0 74 throughout; control 291 at 1330 B): the near angle's
-// 0.04 product named first (`real near_angle = fov * 0.04f;`, then `tan(near_angle * -12.0f)`) 285 (1336 B: retail's two
-// separate multiplies, a one-use named part), written `-12.0f * near_angle` 285; the corner rows' products in x, y, z
-// order 291 (same code); the 1.5 aspect scale as a conditional expression 291 (same code); the early return as one
-// guarded block (single exit) 291 (same code). Retail reading (r151's reused pair explains it): retail stores the near
-// corners to g_4c1b08 and keeps those stores because its corner sums read them back, while the far corner's values are
-// forwarded; its near_x and far_x share one cell, as do near_y and far_y.
-// M3 lane 6 r262 (fast screen; 0x3c9a0 and 0x16a90 MATCH, 0x3c3c0 74 throughout; control 291 at 1330 B): the half-angle
-// clamp as a conditional expression 291 (same code); the offset (+0xa8) read at its one use with no local 339 (1319 B);
-// the distance's sign flip as unary minus 291 (same code); the height (+0x84) read at both uses with no local 334 (1322
-// B); the far corner's x (+0x88) read at each use with no local 300 (1441 B). All restored.
-// M3 lane 5 r265 (fast screen; 0x3c9a0 and 0x16a90 MATCH, 0x3c3c0 74 throughout; control 291 at 1330 B): the scale
-// stored after the position 291; the camera copy const 291; tangent2 const 291; the width scale's last product as
-// `distance * width_scale` 291 (the 291s the same code); the camera read from g_485618 at each use with no copy 332
-// (1325 B). Reading: retail's near_y/far_y share one cell and near_x/far_x another, and its corner sums read the near
-// corners back from g_4c1b08 while far_x comes from its cell, the reused-pair shape. Body unchanged.
-// M3 lane 12 r208 (fast screen; 0x3c9a0, 0x16a90 and 0x3c650 MATCH, 0x3c3c0 74 throughout; control 291 at 1330 B; the
-// 229 this note's first line carried was round 151's held reused-pair form, never main's score). Reading: retail's
-// float homes for the two tangents and its SSE divide follow from the quotient being written twice, as a floor or
-// maximum macro writes its first argument in the test and in the result: neither one-use tangent is then substituted
-// into an x87 divide, each is stored as a float where it is computed, and 1.0 becomes a register constant. Kept:
-// `FLOOR(view_tangent / tangent, 1.0f)` followed by a plain `if (width_scale > 1.0f)` 285 (1324 B: retail's store,
-// reload, divss, compare, movaps, compare, mulss sequence but for the first compare's operand order, frame offsets
-// and xmm numbers aside); it replaces the `<=` / `else if >` pair, whose second test the first already implied. The
-// half angle through MIN 285 (same code). LEAD, match-only (the second test's operands the other way round):
-// `MAX(view_tangent / tangent, 1.0f)` followed by `if (1.0f < width_scale)` 284, retail's `comiss q, 1.0` / `ja`
-// and `comiss` / `jbe` pair exactly; with that test spelled `width_scale > 1.0f` the compiler folds it into the
-// maximum's own test 295 (1317 B). Forms: the view tangent through the float tan overload 291; both tangents through
-// the float tan entry without casts 291, the row tangent as well 293; the two tangents as a two-element array
-// (diagnostic) 285 (1324 B); the width scale as a copy then `/=` 291; a named double half field of view for both
-// tangents 318 (1319 B, 0x3c3c0 186); the tangents as tan then `*=` 291; the quotient through a double cast 300;
-// `(real)tan(...)` times the scale 291. The quotient written twice: `<=` ternary, an if/else on it, or a second `<=`
-// test of it 285 each (1324 B: `comiss 1.0, q` / `jb`); `>` ternary then `width_scale > 1.0f` 295; with a double 1.0
-// in the test and result 295, in the result only 259 (1354 B, x87 double code), in the second test 272, a double 1.13
-// 280; `(real)` on the ternary 295; `width_scale = width_scale * 1.13f` 295; `1.0f <` ternary then `width_scale >
-// 1.0f` 284; `< 1.0f` ternary 285 (the kept code); `1.0f >` ternary 285; `1.0f <` in both 295. On the held forms
-// (statement order, match-only): lane 7's reused corner pair with per-axis loops re-measured 210; with a `1.0f <`
-// maximum in place of its const references 209 (1390 B, frame 0x4c); plus the two-multiply near angle 214 (1396 B);
-// plus the post-call stores as z, scale, x, y 207, with the two-multiply angle 212; as z, x, y, scale 209 / 214. Left
-// on the 207 form: retail keeps the matrix products in registers through the corner sums (each is used four times)
-// and reads the near corners back from g_4c1b08, where ours keeps the negated near y in a register and reads the
-// row's second product from memory.
-// M3 lane GB r42 (26 fast trials on the new FLOOR 285 base; 0x3c9a0/0x16a90/0x3bf00 MATCH and 0x3c3c0 61 throughout;
-// body unchanged): dropped tangent2 (CSE'd tan*scale) or inline edge_y helper 285 (mk 156 -> 149); real_point3d_set on
-// g_4c1b68.position before scale, z/x/y/scale, camera.x/y directly in g_4c1b38, real corners[4][3], and [1] before [0]
-// all 285; column-order g_4c1b38 286; named near_angle = fov * 0.04f 279 (1330 B, -6 under bar); existing vector3f_scale
-// 270 (1335 B, NOT kept: frame 0x68 moves away from retail 0x4c, al 290); scoped near/far blocks without tangent2 233
-// (1387 B, breaks fptan CSE, mk=221; 2-call edge setter 233), with tangent2 253; three axis loops 315 (fr=0x54, mk=121),
-// + scoped near/far with tangent2 284 (fr=0x54, mk=105), without tangent2 264; full probe without reused pair 252. On
-// the held 207 frontier (fr=0x4c, 1390 B): column-order g_4c1b38 218 (mk=130), + two-mul angle 202 (1402 B), [1] before
-// [0] 210 (mk=126), swapped mul operands 207, dot3f rows 280, vector3f_scale 286 (fr=0x64).
-// M3 lane 4 r284 (fast screen; 0x3c9a0, 0x16a90 and 0x3c3c0 MATCH throughout; control 285 at 1324 B, frame 0x60,
-// aligned 187, register-masked 139). The forward and left columns scaled into two local vectors through the existing
-// vector3f_scale 270 (1335 B, frame 0x68, aligned 181, masked 145; not kept: the positional gain comes with a frame
-// further from retail's 0x4c and more masked rows), the left one scaled first 274 (aligned 184, masked 148), the left
-// column's scale folded into its call 271 (aligned 181, masked 145); the forward column alone through it 263 (1338 B,
-// frame 0x6c, aligned 170, masked 135; one of two parallel columns, match-only); the distance floor through the
-// file's FLOOR macro 285 (same code). All restored.
-// M3 lane 4 r287 (fast screen; 0x3c9a0, 0x16a90 and 0x3c3c0 MATCH throughout; control 285 at 1324 B, frame 0x60). The
-// matrix filled and read through a row pointer to g_4c1b38 (`real (*matrix)[4]`) 234 at 1396 B with retail's 0x4c frame,
-// but the corner sums then reload matrix elements through the x87 stack (retail keeps them in XMM registers and reloads
-// the near corners instead): a pointer that only changes reloads, match-only; with the reused corner pair as well 330
-// (1482 B). The reused corner pair alone re-measured 228 (1376 B). The corner's three components named once per loop
-// pass 251 (1331 B, frame 0x64, further from retail's: positional only); the corner copied as a whole 512 (1642 B); the
-// loop index short 491 (1111 B, the loop stays rolled); the forward column scaled by the stored scale field 285 (same
-// code). All restored.
-// M3 lane GB r50 (110+ fast trials across 10 batches + 5-min permuter; 0x3c9a0/0x16a90/0x3bf00/0x3c3c0 MATCH throughout;
-// control 285 at 1324 B, frame 0x60; body unchanged). LEAD (held as a patch, plain-confirmed 8 at exact 1387/1387 B,
-// frame 0x4c, 280/280 insns, first diff +0x476, aligned 8, masked 3, 100% exact global targets): combining 0x3c9a0's
-// retail param order `(matrix, forward, up)`, `g_4c1b68.position.{x,y,z}` ahead of `scale`, `MAX(..., 1.0f)` + `1.0f <
-// width_scale`, filling `g_4c1b38` row-by-row through `real (*matrix)[4] = g_4c1b38;` (or `s_material_constants_storage *`,
-// `real *m`, or an unrolled helper; inline direct `g_4c1b38` forwards `position.z` in XMM6, 212; `for (r=0..2)` reads
-// `g_4c1b38[r][2]` instead of `g_4c1b68.up`, 8/40), reused `corner_x`/`corner_y` with `-12.0f * (fov * 0.04f)` and
-// float math entries `tanf`/`sqrtf` (whose inline float conversions align the 81-insn scheduler window and collapse 40 -> 8,
-// fixing the matrix-fill schedule, near .x/.z stores, `fstp st(0)`, row-1 prologue and row-2 tail verbatim), and three
-// natural x,y,z corner loops (or 12 unrolled statements) matches 272/280 insns verbatim; only `corners[2..3].y` adding
-// `m10*far_x` before `m12*0` instead of `m12*0` before `m10*far_x` remains (all 8 dead-local phases, swapped mul, single
-// `long i`, viewport locals, xzy/zxy/txyz, `real_point3d_set`, unary `-corner_y`, and a 26-try permuter pass stay 8;
-// row-1 `(y+z)+x+t` fixes lines 232-243 verbatim but flips `corners[0..1].y`, 14 / al 5). Also tried: clean `for (r=0..2)`
-// matrix fill on HEAD 287 (al 196), `for (r=0..2)` 4-pt transform 230/223 (x87 reloads, mk 178), nested r/i loops 596/534,
-// `dot3f` rows 277, `point3f *pts` 212, `double tangent2` 250 (breaks 0x3c3c0), partial tanf/sqrtf mixes 26-35.
-// M3 lane 12 r217 (fast screen with 0x3c9a0, 0x16a90, 0x3c3c0 and 0x3bf00, all MATCH; GB r50's held form re-measured 8 at
-// 1387 B, main 285). Reading of the last 8: in the y row the four-term sums of corners 2 and 3 sort the two shared
-// temporaries by their numbers, the far-x product (numbered after) ahead of the zero-z product; the x and z rows have the
-// same order and retail keeps it there, so only the y row's pair is the other way round. Dead initialised locals at the
-// top (a diagnostic, reverted) move that pair across the temporaries' numbering wrap between 754 locals (ours) and 758
-// (the x product drops below the zero product and the position term); 16 locals keep 8, 64 and more also move the
-// matrix-fill schedule. So the pair follows the body's whole IL size, not that row's spelling. Forms on the held 8 form:
-// the y loop counting down 105; all three loops counting down 225 (1358 B); the y loop ahead of the x loop 64; the y row
-// written y, z, x, t 140 (1395 B); the corner array declared after the camera copy 8 and the far x stored by one chained
-// assignment after the far y 8 (same code each). Body unchanged.
-// M3 lane GA r56 (12 fast trials + 1 diagnostic across 2 batches with 0x3c9a0, 0x16a90, 0x3bf00 and 0x3c3c0, all MATCH;
-// control 285 at 1324/1387 B, +0x5; body unchanged). Clean HEAD + `tanf`/`sqrtf` + 0x3c9a0 retail param order `(matrix,
-// forward, up)` 283 (-2, under bar). On GB r50's held 8 form (re-measured 8 at 1387/1387 B, +0x476): `matrix[r][c]`
-// in corner loops 303 (1456 B); single corner loop 234 (1408 B); unrolled 0,1,3,2 corner order 45 (1387 B, +0x3d1);
-// `(x+y)+(z+t)` on all three rows 211 (1330 B); `y+(z+x)+t` on all three rows 110 (1387 B); forceinline matrix-fill
-// helper 8, forceinline 3-loop corner-transform helper 8, `[3]` stored before `[2]` 8, `camera.x`/`y` in `matrix[0..1][3]`
-// 8, typed state struct 8, and diagnostic move earlier in file 8 (same code each).
-// M3 lane 6 r274 (fast screen with 0x3c9a0, 0x16a90, 0x3c3c0 and 0x3bf00, all MATCH; GB r50's held form re-measured 8
-// at 1387 B, main 285). Rank view of the held form: corners 2 and 3 of each row sum [far-x product temporary,
-// zero-z product temporary] by their numbers (x 394/314, y 528/448, z 662/582); retail needs the y pair the other
-// way round only. The numbering is not program order of first reads: with the y statements written corners 3, 2,
-// 1, 0 the pair is 162/154 (still far first) while the x row drops to 106/26. Forms on the held form: the y loop
-// counting down 105 (as r217), the y row as four statements in order 2, 3, 0, 1 106, 0, 1, 2, 3 8, 3, 2, 1, 0 105
-// (frame: the corner-block spill temporaries change refs, so half angle and aspect change cells); the y sum written
-// t+x+y+z 8, z+x+y+t 8, x+(y+z)+t 14 (corners 2/3 retail's, 0/1 flipped, as GB r50's (y+z)+x+t), y+x+z+t 134,
-// (x+z)+y+t 125, x+y+(z+t) 144; the field of view named for its five reads 252; the distance sign flip as unary
-// minus 8, the row tangent through tanf 8, the view tangent through tanf 8 (same code each); the camera x/y read
-// from g_485618 at the stores 92; the distance through fabs 296; the far z stores chained 8, both rows' negated y
-// as unary minus 8, corner 3 stored ahead of corner 2 8. Body unchanged.
-// M3 lane 11 r200 (fast screen with 0x3c9a0, 0x16a90, 0x3c3c0 and 0x3bf00, all MATCH; GB r50's held form re-measured 8
-// at 1387 B, main 285). Reading of the compiler's sum sort on the held form: each row's corners 2 and 3 add [their own
-// y product, the shared far-x product, the shared zero-z product, the position] in falling rank; the two shared
-// products are temporaries whose rank is 0x20 per number (x row 0x3140/0x2740, y 0x4200/0x3800, z 0x52c0/0x48c0), the
-// far-x one always numbered 80 after the zero one. Retail's y row needs the zero product first, which only a rank
-// wrap past 0x10000 gives (the far-x temporary wrapped, the zero one not: about 1520 to 1600 more numbered values ahead
-// of them; with that shift the x row stays unwrapped and the z row wraps on both sides, so both keep their order). So
-// the last 8 is the body's total count of numbered values, not a spelling: 1 to 16 dead locals at the top, 1 to 6 ahead
-// of the y loop and 1 or 3 after the corner array change nothing (diagnostic). Forms on the held 8 form: each corner
-// read through a `point3f const &` in the three loops 8; each row through a `real const *` row pointer 303 (1456 B);
-// tangent2 computed ahead of the 0x3c9a0 call 227; the far corner in its own far_x/far_y pair 238 (1342 B); corner_x
-// and corner_y declared bare at the top 8.
-// M3 lane GA r61 (27 fast trials across 2 batches with 0x3c9a0, 0x16a90, 0x3bf00 and 0x3c3c0 all MATCH; control 285 at
-// 1324/1387 B; body unchanged): on HEAD with 0x3c9a0 retail order `(matrix, forward, up)`, position before scale and
-// `tanf`/`sqrtf`: `s_3c9a0_matrix *wm = &g_4c1b68` 282 (-3 under bar), `dot3f` rows in 1-loop 233 (1399 B, al 295/mk 187
-// worse). On GB r50's held 8 form (re-measured 8 at 1387/1387 B, +0x476, al 4, mk 2): `for (r=0..2)` matrix fill through
-// `matrix[r]` and `g_4c1b68.*.n[r]` 8, `point3f.n[0..2]` indexing 8, `s_3c9a0_matrix *wm` 8 (direct `g_4c1b38` 213),
-// scale-first matrix products 8, `x+z+y+t` / `t+x+y+z` / `x+y+t+z` on all three rows 8, point-first products 8, per-pass
-// `in`/`out` pointers 8, `real corners[4][3]` 8 (all same 8 code); `y+x+z+t` on all three rows 98 (fr 0x48), `z+y+x+t`
-// 84, `x+(y+z)+t` on all three rows 80, `point2f corner` 68 (fr 0x50), 2-edge loop 437 (1597 B), `dot3f` (either arg
-// order) 277 (1455 B), `do/while` axis loops 478 (1125 B), `for (r=0..2)` 4-corner unrolled 303 (1456 B), dropping
-// `(short)` viewport casts 12 (+0xef). Body unchanged.
 // @retail 0x3ca90
 void function_3ca90(byte const *state)
 {
@@ -1450,56 +1230,65 @@ void function_3ca90(byte const *state)
 	if (distance < 0.0f) distance = 0.0f - distance;
 	if (distance < 0.0001f) distance = 0.0001f;
 	/* retail passes the view forward vector itself (eax = 0x4b9dac) */
-	function_3c9a0((vector3f const *)&g_4b9dac, g_4687b0, &g_4c1b68);
-	g_4c1b68.scale = distance;
+	function_3c9a0(&g_4c1b68, (vector3f const *)&g_4b9dac, g_4687b0);
 	g_4c1b68.position.x = camera.x;
 	g_4c1b68.position.y = camera.y;
 	g_4c1b68.position.z = height - distance * offset;
+	g_4c1b68.scale = distance;
 	real aspect = ((real)(short)g_48564e - (real)(short)g_48564a) / ((short)g_48564c - (short)g_485648);
-	real tangent = (real)(tan(*(real const *)(state + 0x7c) * 0.5f) * *(real const *)(state + 0x80));
+	real tangent = tanf(*(real const *)(state + 0x7c) * 0.5f) * *(real const *)(state + 0x80);
 	if (function_016a90())
 		aspect *= 1.5f;
 	real half_angle = MIN(g_485640 * 0.5f, 0.7806857824325562f);
-	real view_tangent = (real)(tan((double)half_angle) * aspect);
-	real width_scale = FLOOR(view_tangent / tangent, 1.0f);
-	if (width_scale > 1.0f) width_scale *= 1.13f;
+	real view_tangent = tanf(half_angle) * aspect;
+	real width_scale = MAX(view_tangent / tangent, 1.0f);
+	if (1.0f < width_scale) width_scale *= 1.13f;
 	width_scale *= distance;
-	g_4c1b38[0][0] = g_4c1b68.forward.i * distance;
-	g_4c1b38[0][1] = g_4c1b68.left.i * width_scale;
-	g_4c1b38[0][2] = g_4c1b68.up.i;
-	g_4c1b38[0][3] = g_4c1b68.position.x;
-	g_4c1b38[1][0] = g_4c1b68.forward.j * distance;
-	g_4c1b38[1][1] = g_4c1b68.left.j * width_scale;
-	g_4c1b38[1][2] = g_4c1b68.up.j;
-	g_4c1b38[1][3] = g_4c1b68.position.y;
-	g_4c1b38[2][0] = g_4c1b68.forward.k * distance;
-	g_4c1b38[2][1] = g_4c1b68.left.k * width_scale;
-	g_4c1b38[2][2] = g_4c1b68.up.k;
-	g_4c1b38[2][3] = g_4c1b68.position.z;
-	real near_x = (real)tan(*(real const *)(state + 0x7c) * 0.04f * -12.0f);
-	real tangent2 = tan(*(real const *)(state + 0x7c) * 0.5f) * *(real const *)(state + 0x80);
-	real near_y = (real)(sqrt(near_x * near_x + 1.0f) * tangent2);
-	real far_x = *(real const *)(state + 0x88);
-	real far_y = (real)(sqrt(far_x * far_x + 1.0f) * tangent2);
-	g_4c1b08[0].x = near_x;
-	g_4c1b08[0].y = 0.0f - near_y;
+	real (*matrix)[4] = g_4c1b38;
+	matrix[0][0] = g_4c1b68.forward.i * distance;
+	matrix[0][1] = g_4c1b68.left.i * width_scale;
+	matrix[0][2] = g_4c1b68.up.i;
+	matrix[0][3] = g_4c1b68.position.x;
+	matrix[1][0] = g_4c1b68.forward.j * distance;
+	matrix[1][1] = g_4c1b68.left.j * width_scale;
+	matrix[1][2] = g_4c1b68.up.j;
+	matrix[1][3] = g_4c1b68.position.y;
+	matrix[2][0] = g_4c1b68.forward.k * distance;
+	matrix[2][1] = g_4c1b68.left.k * width_scale;
+	matrix[2][2] = g_4c1b68.up.k;
+	matrix[2][3] = g_4c1b68.position.z;
+	/* the near corners, then the far ones in the same two locals; the sums below read the near corners back */
+	real corner_x = tanf(-12.0f * (*(real const *)(state + 0x7c) * 0.04f));
+	real tangent2 = tanf(*(real const *)(state + 0x7c) * 0.5f) * *(real const *)(state + 0x80);
+	real corner_y = sqrtf(corner_x * corner_x + 1.0f) * tangent2;
+	g_4c1b08[0].x = corner_x;
+	g_4c1b08[0].y = 0.0f - corner_y;
 	g_4c1b08[0].z = 0.0f;
-	g_4c1b08[1].x = near_x;
-	g_4c1b08[1].y = near_y;
+	g_4c1b08[1].x = corner_x;
+	g_4c1b08[1].y = corner_y;
 	g_4c1b08[1].z = 0.0f;
-	g_4c1b08[2].x = far_x;
-	g_4c1b08[2].y = far_y;
+	corner_x = *(real const *)(state + 0x88);
+	corner_y = sqrtf(corner_x * corner_x + 1.0f) * tangent2;
+	g_4c1b08[2].x = corner_x;
+	g_4c1b08[2].y = corner_y;
 	g_4c1b08[2].z = 0.0f;
-	g_4c1b08[3].x = far_x;
-	g_4c1b08[3].y = 0.0f - far_y;
+	g_4c1b08[3].x = corner_x;
+	g_4c1b08[3].y = 0.0f - corner_y;
 	g_4c1b08[3].z = 0.0f;
+	/* each matrix row across the four corners; retail adds the far corners' y and z terms of the middle row first */
 	point3f corners[4];
-	for (long i = 0; i < 4; ++i)
-	{
-		corners[i].x = g_4c1b38[0][1] * g_4c1b08[i].y + g_4c1b38[0][0] * g_4c1b08[i].x + g_4c1b38[0][2] * g_4c1b08[i].z + g_4c1b38[0][3];
-		corners[i].y = g_4c1b38[1][1] * g_4c1b08[i].y + g_4c1b38[1][0] * g_4c1b08[i].x + g_4c1b38[1][2] * g_4c1b08[i].z + g_4c1b38[1][3];
-		corners[i].z = g_4c1b38[2][1] * g_4c1b08[i].y + g_4c1b38[2][0] * g_4c1b08[i].x + g_4c1b38[2][2] * g_4c1b08[i].z + g_4c1b38[2][3];
-	}
+	corners[0].x = g_4c1b38[0][0] * g_4c1b08[0].x + g_4c1b38[0][1] * g_4c1b08[0].y + g_4c1b38[0][2] * g_4c1b08[0].z + g_4c1b38[0][3];
+	corners[1].x = g_4c1b38[0][0] * g_4c1b08[1].x + g_4c1b38[0][1] * g_4c1b08[1].y + g_4c1b38[0][2] * g_4c1b08[1].z + g_4c1b38[0][3];
+	corners[2].x = g_4c1b38[0][0] * g_4c1b08[2].x + g_4c1b38[0][1] * g_4c1b08[2].y + g_4c1b38[0][2] * g_4c1b08[2].z + g_4c1b38[0][3];
+	corners[3].x = g_4c1b38[0][0] * g_4c1b08[3].x + g_4c1b38[0][1] * g_4c1b08[3].y + g_4c1b38[0][2] * g_4c1b08[3].z + g_4c1b38[0][3];
+	corners[0].y = g_4c1b38[1][0] * g_4c1b08[0].x + g_4c1b38[1][1] * g_4c1b08[0].y + g_4c1b38[1][2] * g_4c1b08[0].z + g_4c1b38[1][3];
+	corners[1].y = g_4c1b38[1][0] * g_4c1b08[1].x + g_4c1b38[1][1] * g_4c1b08[1].y + g_4c1b38[1][2] * g_4c1b08[1].z + g_4c1b38[1][3];
+	corners[2].y = g_4c1b38[1][0] * g_4c1b08[2].x + (g_4c1b38[1][1] * g_4c1b08[2].y + g_4c1b38[1][2] * g_4c1b08[2].z) + g_4c1b38[1][3];
+	corners[3].y = g_4c1b38[1][0] * g_4c1b08[3].x + (g_4c1b38[1][1] * g_4c1b08[3].y + g_4c1b38[1][2] * g_4c1b08[3].z) + g_4c1b38[1][3];
+	corners[0].z = g_4c1b38[2][0] * g_4c1b08[0].x + g_4c1b38[2][1] * g_4c1b08[0].y + g_4c1b38[2][2] * g_4c1b08[0].z + g_4c1b38[2][3];
+	corners[1].z = g_4c1b38[2][0] * g_4c1b08[1].x + g_4c1b38[2][1] * g_4c1b08[1].y + g_4c1b38[2][2] * g_4c1b08[1].z + g_4c1b38[2][3];
+	corners[2].z = g_4c1b38[2][0] * g_4c1b08[2].x + g_4c1b38[2][1] * g_4c1b08[2].y + g_4c1b38[2][2] * g_4c1b08[2].z + g_4c1b38[2][3];
+	corners[3].z = g_4c1b38[2][0] * g_4c1b08[3].x + g_4c1b38[2][1] * g_4c1b08[3].y + g_4c1b38[2][2] * g_4c1b08[3].z + g_4c1b38[2][3];
 	memcpy(g_4c1b08, corners, sizeof(corners));
 }
 
@@ -1626,6 +1415,21 @@ long function_40de0(long index, bool first, bool second);
 // 192; a separate local for the override material's groups 189 (same code); the +0x16 word read once into a local for
 // both 0x40e10 arguments 276 (0x44ac0, 0x44c90, 0x402b0 and 0x3fdf0 lost). Body unchanged; with the 0x41490 lead's
 // move of 0x40e10 this function reads 156.
+// M3 lane 6 r280 (h2m fast with 0x41490, 0x40e10, 0x40e30, 0x40de0 and the four callers, all MATCH unless noted;
+// control 189): the entry pointer formed after the kind test 189; the geometry lookup folded into the part pointer's
+// expression 189; the kind read as `short` 189; the depth through the existing dot3f 189 (same code each); the handle
+// OR-ing the short index without the word cast 229 (1063 B; 0x44ac0 45, 0x44c90 14, 0x402b0 18, 0x3fdf0 107 lost).
+// Body unchanged; still BLOCKED-BY 0x40e10 and the held form's call line in 0x41640.
+// M3 lane 16 r232, HELD again (body back to main; the full diff is kept with the coordinator). Round 293's form
+// (the long index and kind, no parameter barriers, the delta and depth through the existing vector helpers, `inline`
+// on 0x40e10's definition, NONE at 0x41640's and 0x174420's calls), applied as it stood to today's tree, is a byte
+// match in the fast screen and the plain check, 1089 of 1089 bytes; 0x44ac0, 0x44c90, 0x402b0, 0x3fdf0, 0x40e10, 0x40e30,
+// 0x40de0, 0x174420, 0x156b60 and 0x73360 stay matched and 0x41490 stays 72. The call line in 0x41640 is no longer a
+// contributor's to keep (that claim was released), but two things hold the form now: the image loses the layout
+// flipper 0x24cf66 (2) with this form alone and with the twins' held form at 0x18d730 beside it (that note has the
+// count map: the two forms together land clean with five or six more instantiated functions in the image, where
+// 0x41640 matches as well); and the long index needs the declaration and the call line in 0x44ac0's file, which
+// another lane holds this round.
 // @retail 0x41040
 void function_41040(short index, long part_index, long group, byte weight,
     s_render_part_context const *context, long material_override, bool force,
@@ -2540,6 +2344,39 @@ void function_4d720(short, long);
 // (that decode order alone 402 again); bitmap and texture declared with their NONE initialisers beside the mask 380, at
 // the top of the body 408. Retail 0x4daa0, 0x4d640 and 0x4d720 all save EDI, so retail's reload of the mode before
 // 0x4d720 is its own split, not a callee clobber. Still BLOCKED-BY 0x449e0's per-site expansion and the unread byte.
+// M3 lane 8 r270 (fast screen with 0x4daa0, 0x3bea0, 0x4d720, 0x449e0, 0x4dc60, 0x4d640 and 0x4d9c0, all MATCH;
+// control 370 at 1418 B). Retail's own load order taken one part at a time: the definition read ahead of the packed
+// decode 383 (the prologue still decodes packed first and value keeps packed's home); with the mapping's texture read
+// ahead of its bitmap 383; with each mask arm's size read ahead of its buffer 386; those with lane 4 r287's per-path
+// bitmap NONE 417, and the size, texture and per-path forms without the definition move 407. The unread palette
+// byte's consumer (0x4d720, round GA r47's form) sits in a file another lane held this round: not re-measured.
+// M3 lane 5 r285 (fast screen with 0x4daa0, 0x3bea0, 0x4d720, 0x4d640, 0x4dc60 and 0x449e0, all MATCH; control 370).
+// The entry pointer formed right after the packed decode 429 (1399 B); the compound flag read right after the
+// definition, ahead of the tag store, 423 (1399 B); the top byte renamed to sort ahead of the compound flag 370 (same
+// code: names do not order these cells); lane 13 r164's long copy of the index for the entry lookup and the three
+// closing calls re-measured 444 (1390 B: the prologue registers become retail's, but the part index stays in EAX
+// unspilled and the geometry arms move into EBX); a redundant `bitmap = NONE` after the first arm's 0x4dc60 call on
+// this body 407. All restored.
+// M3 lane 11 r208 (fast screen with 0x4daa0, 0x3bea0, 0x4d720, 0x449e0, 0x4dc60, 0x4d640 and 0x4d9c0, all MATCH;
+// control 370 at 1418 B, aligned 246, register-and-stack-masked 114). Body unchanged. Reading of the mode-3 mapping
+// arms: retail's second arm reads the texture and then the bitmap, both through the scaled table address (`movsx edx,
+// byte ptr [ecx+eax*4+2]; movsx ebx, word ptr [ecx+eax*4]`), and forms the element pointer after them without using it
+// (`lea eax, [ecx+eax*4]; jmp`); its third arm is this body's (bitmap, pointer, texture through the pointer). Forms,
+// with a file-local 4-byte record (short bitmap, signed char texture, pad): the second arm through table indexing with
+// the texture first and the third arm unchanged 358 (aligned 247, masked 112): the second arm's four rows are then
+// retail's but for the register names; the same with the third arm through a typed element pointer 358 (same code). The
+// gain needs the texture-first statement order (bitmap first 360, aligned 237, with the plain arm's row shape and the
+// table in EDI), a form earlier reviews hold as match-only, so it is a lead. Both arms through table indexing 357,
+// texture first in the second arm 357 (aligned 263, masked 115 either way: the second arm's texture read is merged into
+// the third arm's, which retail does not do); each arm's record copied by value 420 (1431 B, one dword read and the
+// fields cut out of it); texture first through the raw element pointer 370 and through a typed element pointer in both
+// arms 370 (same code: the order of two reads through one pointer is the compiler's).
+// Bit-field views in place of the shift-and-mask expressions: the entry's flags word (low 4 bits, section, group) at
+// every use 370 (same code); the entry's first word (0x40, 0x200, 0x1000, 0x4000 and the top three bits) at every use
+// 370 (same code); the shader's 0x100000 flag as a one-bit member read through TEST_FIELD_BIT 398 (retail's `shr edx,
+// 0x14; test dl, 1`, aligned 248, masked 108: the same code and count as the shifted-bool spelling of earlier rounds);
+// all three views 398. Still BLOCKED-BY 0x449e0's per-site expansion and the unread palette byte; both callees that
+// could explain them sit in files this lane may not edit.
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)

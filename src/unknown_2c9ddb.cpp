@@ -649,6 +649,48 @@ c_class_1473c9 *__stdcall function_2bb31d(s_screen_parameters *parameters);
 // half's top for 0x212380 and both requests 174 (589 B), one exit with a `published` flag set in each arm and the failure
 // call under `if (!published)` 174 (same code), the game type bound to a `long const &` for its three uses 174 (same
 // code). Retail never forms a register candidate for &g_54e4a0 (an immediate at every use). Body unchanged.
+// M3 lane 1 r201 (H2M_FAST with 0x13fac0, 0x212bc0, 0x238c69, 0x2ca244 and 0x2ba9f4, all MATCH each run; control 61).
+// Two load arms with one shared request after them (a `mode` local), each failing load reporting and returning,
+// re-measured 92 (578 B, +0x1: `this` stays in EBX, the frame is unbiased, the copy's address sits in EAX for the copy
+// and the next use, the name copy is expanded). On it: a named count shared by the copy and the request 110 (567 B);
+// the file type taken in each arm into a `type` local for the shared request 162 (587 B); the edited name pointer named
+// once for the copy and the request 110 (567 B); 0x238c69 taking the controller first (definition, both declarations,
+// the three calls) 91 (578 B), that with the named count 110 (567 B). Two load arms each with its own request and an
+// `else` failure call 174 (595 B). Compile-only diagnostics (no link; they reproduce both the frame and the address hoist):
+// the frame keeps its 0x70 bias while the 304-byte variant local has six references or fewer and drops to `mov ebp, esp`
+// at seven (one more 0x19a728 call on main's body flips it; one fewer variant use on the two-arm body restores it; added
+// uses of the name buffer or of the parameters move nothing). Retail's two-arm shape has eight uses (three in the first
+// half, five in the second), so its bias says the two halves had separate variant locals. The variant's address is still
+// one hoisted value for the copy and the builder under a local const pointer, an inline accessor, a file-level reference,
+// a file-level const pointer to the whole record, a local record pointer, memcpy into the variant or its byte view, and the
+// byte view passed to the builder; only a const pointer to the variant itself with static storage (file level or in the
+// arm) leaves an immediate at each use. Body unchanged.
+// M3 lane 7 r266 (fast screens with 0x13fac0, 0x212bc0, 0x238c69, 0x2ca244, 0x2ba9f4, 0x1489b5, 0x216a50; control 61).
+// Ledger on two load arms with a variant local per half (172, 600 B): the variant's address is a constant candidate at
+// 104 (three references in the default arm's success block, the copy among them, 3 x 4 x six candidates = 72; the
+// selected arm 32) against `this` at 84, so the address takes EBX and `this` goes to EDI with a spill; a forced-ranking
+// search that ranks the address below `this` gives 77 (frame unchanged). Diagnostics: the default arm without its copy
+// into g_54e4a0 drops the address to 80, under `this`; the index stored to a separate global leaves it at 104. Forms:
+// 0x238c69 taking the controller first on this body 76 (574 B, as before), on two arms 165 (595 B, ledger unchanged);
+// the selected arm's copy through the record's byte view 172 (the constant follows the address, not the spelling); the
+// default arm's name pointer named once for the copy and the request 173 (585 B), with the controller first 177
+// (580 B); two arms with a request in each and early-return failures 172 (600 B). Re-measured in a full build: two
+// load arms with one shared request after them (a `mode` local), each failing load reporting and returning, the variant
+// declared in each half, 52 (583 B, retail's frame; 0x238c69 and 0x2ba9f4 MATCH). In that build 0x238c69, 0x1489b5
+// and 0x13fac0 are expanded in place where retail calls all three, so retail's request was one call per arm that the
+// optimizer merged, not one shared call. On it, the edited name pointer named once 73 (572 B). Not kept (a declaration
+// moved into the branches, and no match). Body unchanged.
+// Publishing the dialog selection once, with a fresh item read after a failed decode,
+// gives 114. Handling decode failure first gives 167. Selecting callback and channel
+// together gives 121, or 142 with the request builder. Separate default and existing
+// decodes give 175 with the common selection store, 178 with failure first, 163 with
+// the shared callback dispatch, and 172 with the request builder. These four lose the
+// biased frame. Sending both missing and failed items directly to the dialog gives 164.
+// The default decision still spans the shared decode. An optional source name gives
+// 86, a name supplied by the default decode 181, an optional template record 85,
+// and a selected list entry 74. A common request using the optional name gives 99
+// after one decode or 177 after split decodes. Choosing the name after publication
+// gives 80, and passing the successful handle and name to publication gives 108.
 // @retail 0x2ca284
 void c_class_2c9e69::handle_item(s_controller_reference **controller, long *item)
 {

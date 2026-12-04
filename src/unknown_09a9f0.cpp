@@ -9,6 +9,8 @@
 #include "unknown_xa19f52.h"
 #include <string.h>
 
+c_turret_entity_definition g_479848;
+
 #define OBJECT_HEADER(index) (&((s_object_header *)g_4e0300->data)[(index) & 0xFFFF])
 #define OBJECT(index) (OBJECT_HEADER(index)->object)
 
@@ -1345,6 +1347,69 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // Not kept: that lookup is a second, file-local accessor for the object header beside OBJECT_HEADER (a pool-and-handle
 // pair made only for this function), and in the full link it also costs 0x24cf66 (two frame loads
 // exchange order).
+// Writing a changed creation handle before validation scored 73 through the return value
+// or 60 through the entity. Writing only a changed accepted handle scored 60/65 through
+// those two paths. Clearing only a different rejected binding scored 64, guarding both
+// accepted and rejected writes 68. Filtering then publishing a change scored 65/64.
+// Guarding the reverse link scored 68, guarding both endpoints 57, using the base link
+// method with a changed forward/reverse link 76/58. All saved EBP at entry.
+// The accepted lookup still repeats the handle store and zero-extends the slot.
+// Getting the slot from the checked header's position scored 97 for association,
+// 101 for a single accepted publication, 113 for a shared slot join and 83 for
+// publishing the recovered key while dispatching the original. Intersecting the
+// requested state with the creation output in its slot at admission or creation
+// scored 63/65, in a separate mask at admission or notification 74/73. Checking
+// consumed bits scored 64, cancelling rejected updates 64 and carrying the
+// accepted subset of the incoming request 72.
+// M3 lane 8 r271 (fast screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8). The attach through the
+// existing 0xbb780 (retail inlines its body here: the object read masks with `and`) on this body, second store kept, 42;
+// retail's flow with 0xbb780 and the header read through a file-local (pool, index) inline 77 (160 B: an inline's
+// parameter copies are merged like the macro's); the flagged clear as its own test with 0xbb780 under a retest of the
+// field 53 (177 B, the retest stays); the header test on the stored field with 0xbb780 on the local 77; the flagged arm
+// clearing and returning false, 0xbb780 after it 75 (160 B). Body unchanged.
+// Selecting the entity identity address for attachment, filtered handle publication
+// or the success result scored 75/83/79. Selecting the forward object field for
+// the same roles scored 69/74/56. Carrying the forward field to the optional update
+// before or after dispatch scored 34/34 at retail length. Both merged the header
+// lookups. Selecting it only for pending state scored 72, and using it for success 44.
+// M3 lane 2 r190 (fast screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8): the object read and
+// attach through the existing 0xbb780 with no second store 77 (160 B: its inlined body shares the header address),
+// with the second store 42 (re-measured); the header test as `switch (flags & 0x10)` (case 0 attach, default clear)
+// with the second store and word index 33, with neither 75 (160 B), through 0xbb780 75, the flagged case first 77;
+// the header test as `(flags >> 4) & 1` with neither 77 (160 B). Body unchanged.
+// Scope-exit rollback released before or after attachment scored 77/77. Publishing on
+// construction scored 51, ending the scope before attachment 84. Registering rejection
+// for cleanup scored 77, deferring successful association to scope exit 72.
+// Keeping the created handle and remaining state together locally, returning the pair,
+// or filling it through an output scored 67/68/67. Returning the admitted pair,
+// the attached result with remaining state, or acceptance with an output pair scored
+// 116/165/108, and 76/65/67 with the stages forced inline.
+// The full flag byte or NONE tested for presence first scored 66, deletion first 62.
+// The rejected bit or NONE scored 70, publishing from the optional flags 70.
+// Distinguishing a rejected byte by the original handle scored 62, with deletion as
+// the missing default 64, or by the nonnegative byte range 61. A separate missing bit
+// with cleanup by deletion or presence scored 75/70. An early failure exit scored 69,
+// a byte-output reader with a deletion default or presence first 88/75. The deletion-
+// first forms recovered the data-pointer reload and second AND but kept a missing-value join.
+// M3 lane 5 r288 (fast screens with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8; R = retail's shape, no
+// second store, plain index, 77 at 160 B; F = the field-read form with the store and attach through 0xbb780, 67 at
+// 176 B). Reading of the entry: `value = d` is a load of `d` stored back to `d`'s own incoming slot, which is what an
+// expanded by-value parameter with its address taken leaves, so the body may be an inline taking the six arguments by
+// value. Forms: the whole body as a file-local inline taking the type and the six arguments by value, `&d` given to the
+// creation call, on R 198 (43 B: it stays a call), `__forceinline` 77 (160 B, R's code); the same on F 198 / 67 (F's
+// code: the parameter copies fold before the lookups are merged); the first store written at the head of both arms of
+// the NONE test (no store ahead of it) 68 (179 B); F with the clear arm first 67 (same code); F with the owner value
+// named ahead of the 0xbb780 call 67 (same code). Body unchanged.
+// M3 lane 13 r194 (fast screen with 0xbb780, 0x108e10, 0xa5b10 and 0xa5a00, all MATCH; control 8; body unchanged).
+// Tested whether retail's second lookup comes from a store between the lookups that the compiler removes late. It
+// removes none: the second store as `entity->object_index = entity->object_index;` 42 (176 B, the store kept); the
+// field-read form with that self-store ahead of the attach through 0xbb780 45 (179 B: all retail's but the 3-byte
+// store and `this`/entity in EDI/ESI swapped), without the self-store 67, with the attach written out 46;
+// `entity->field0 = entity->field0;` in place of the second store 77 (160 B: removed early, the lookups merge); the
+// field-read form with a first link store ahead of 0xbb780 76 (185 B), with the base type's own v21 called ahead of
+// it 74 (183 B), with `field_d4 = NONE` ahead of it 71 (187 B); the local form with the first link store 51
+// (183 B), with the qualified v21 56 (181 B). Retail keeps calls to an empty function elsewhere (0x175f40 has
+// callers), so a call that vanished is unlikely too.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {
@@ -1525,7 +1590,10 @@ public:
 	virtual const char *v1();
 	virtual void v10(s_creation_request *request, long parameter, long size, char *buffer);
 	virtual bool v28(long index);
+	virtual long v0() { return 11; }
+	virtual void v36(long a, long b, long c, long d) {}
 };
+c_generic_type g_479810;
 
 // @retail 0xa0690
 const char *c_generic_type::v1()
@@ -2091,8 +2159,10 @@ bool c_device_type::v14(long a1, long a2, long a3, long a4, long a5, long a6, lo
  return result;
 }
 
+/* by address this sits among the device type's functions (0xa40a0-0xa4410); retail's item, weapon,
+   projectile and device tables all hold it, so it is the item type's and the other three inherit it */
 // @retail 0xa4170
-bool c_device_type::v13(long a, s_entity_info *info, s_bitstream *stream)
+bool c_item_type::v13(long a, s_entity_info *info, s_bitstream *stream)
 {
  c_object_type_definition const *volatile definition = this;
  bool valid = function_a6810(info, stream);

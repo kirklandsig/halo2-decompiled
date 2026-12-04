@@ -1978,6 +1978,37 @@ PRIVATE inline long score_string_list_1608e0()
 // M3 lane 12 r222 (fast screen with 0x161420 and 0x1600f0, MATCH each run; control 679, aligned 412, masked 133): x
 // declared `long` 703 (2856 B); y declared `short` 707 (2856 B); the time flag as `flag1128 || score_to_win != 1` 687;
 // the score flags' else arm storing the alternate flag first 681; the width and x both `long` 703 (2856 B). Body unchanged.
+// M3 lane 4 r299 (fast screen with 0x161420 and 0x1600f0, MATCH each run; control 679). Reading: x ranks 140 against
+// the viewer's 63 and takes EBX, the only register left when it colours; retail's x lives in DI only until its word
+// store. Forms: the viewer bound by reference 679; the viewer as a const pointer 679 (both the same code); the scroll
+// test's arms swapped (`height >= screen_height` first) 707 (2856 B); the team gap added last in the height 679; the
+// row total written constant first 679 (both the same code). Body unchanged.
+// M3 lane 6 r283 (H2M_FAST with 0x161420, MATCH each run; control 679): the field_270 clear moved ahead of the header
+// columns 710 (2856 B); the screen height declared short 682; no x local, the row position's x element computed in
+// place and read for the title's left and right edges 690 (2856 B); the halving written first at all four fades with
+// the fade-count local kept 685 (the reciprocal stays, one division); `++row_number` right after the row alpha in both
+// loops 679. Reading: retail's inlined team query keeps the same dead stack byte as this build; the header's place
+// bounds share retail's origin cell at +0x10 (the origin dies at the title). Body unchanged.
+// AO r8 (fast with 0x161420; control 679): the title bounds read from the row position 679 (same code); x and y
+// replaced by a two-short origin copied into the row position with memcpy 704 (frame 0x79c, 2888 B), plus plain
+// height 717 (2856 B), the origin renamed 704; x and y kept and copied into the origin first 677; that with the title
+// bounds and the row's y step read from the origin 671 (frame 0x79c, retail's prologue through +0x45 with the local
+// player in EBX; retail stores x/y as a word pair at the frame bottom and copies it as one dword into the row
+// position; NOT kept: grouping of named locals, only with a match); the scroll limit named before the pin 738 (2840 B;
+// retail computes it once, after the zero test, from one read of the height slot).
+// Selecting a rank byte before decoding it scored 706, selecting its address 722, and replacing the default place
+// after a bounded team search 685. Deferring both place reads until the team index is known gave the retail 0x79c
+// frame and 2879 bytes at 681, but the viewer stayed in EDI. A team cursor scored 696, a shared team-mode result
+// 717, and one effective appearance team 722. Returning the place or the rank from a lookup scored 817/808.
+// Player and team place accessors at all three reads scored 679.
+// Optional caption columns with fixed edges scored 707, advancing edges 723. Three localized columns
+// with fixed edges scored 842, advancing edges 855, all four captions together 875. Complete rectangles
+// for the optional columns scored 698 (0x798 frame), four prepared cells with the original draw calls 1150,
+// fixed widget members with runtime widths 889. All first differed at the frame reservation.
+// Fade ordinals from the display indices scored 710, from the completed team count 714, and traversing by
+// absolute ordinal 719. Section-relative row positions gave 697 (0x79c frame, viewer still in EDI).
+// Placement from the running fade ordinal scored 715, or 684 with fade and placement indexed by section.
+// Opacity in row units or relative to each section's starting alpha scored 738/712 and changed rounding.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {

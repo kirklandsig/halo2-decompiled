@@ -1471,6 +1471,40 @@ PRIVATE inline void initial_cross(const vector3f *a, const vector3f *b, vector3f
 // `up` parameter (the rotation keeping the state's copy) 201 (1369 B, frame 0x24); the state's scale read ahead of the
 // sample call 373 (1400 B); the rotated copy declared, then assigned 111; the two crosses declared one by one at their
 // calls 111 (same code each); the component pointer declared at its one use 403 (1419 B). Body unchanged.
+// M3 lane 4 r300 (H2M_FAST with 0x1e5af0, MATCH each run; control 111 at 1393 B). Rank reading unchanged: the axis' j
+// and k loads 0x14008, the copy's i, j, k 0x11ee0, 0x11fa0, 0x11fe0; retail needs the copy's j and k some 260 to 265
+// symbols later with its i still under the axis. Forms: the rotation and goal test in a file-local `__forceinline`
+// helper 167 (retail's 1382 B; every rotation product then loads the axis first, the copy's i numbered above its j and
+// k); the state set-up (every statement ahead of the animation test) in such a helper 185 (1390 B); the shared
+// include/axis_rotation.h helper in the classic shape (no k capture, axis-first dot, cosine-first rows) 112 (1389 B,
+// and matched 0x2551f0, 0x1ff360 and 0x26d570 lost); the six flag updates as set-or-clear conditional expressions 111
+// (same code); the goal test as a `__forceinline` predicate with the snap and the rotated store in one if/else 211
+// (1371 B). Diagnostic: 255 to 270 unused initialised locals at the top 147 to 192 (1360 to 1393 B). Body unchanged.
+// M3 lane 8 r272 (H2M_FAST with 0x1e5af0 and 0x1eb640, MATCH each run; control 111 at 1393 B). The moved-away flag as a
+// conditional expression (`alignment > 0.99f ? alignment > dot3f(...) : false`) 111 (same code: no preset false); that
+// with the single store (goal copied into the rotated vector, no early return) 111; the single store alone re-measured
+// 111. Lane 3 r302's preset-flag single-store form re-measured 108 at 1391 B (aligned 49: both exits and the flag's
+// preset are retail's; left the moved-away dot's association, the side dots' order and the rotation's four products);
+// on it the moved-away dot written rotated-first 108 (same code). Body unchanged.
+// M3 lane 4 r305 (fast screen with 0x1e5af0 and 0x1eb640, MATCH each run; control 111 at 1393 B). What sets the
+// rotation's product sides, read from the reassociation ranks (the same in the reduced and the full image): a
+// local's rank is the low 16 bits of where its symbol record sits, and the records come in blocks of 32 with other
+// allocations between the blocks. Block 0 holds the 26 parameters, state, animation, component and angle; the 33rd
+// symbol (scale) opens block 1 at 0x1c00 and the 65th opens block 2 at 0x3800. The rotated copy's i is numbered
+// when its address is first bound (55th here), its j and k later (61st and 63rd), all three in block 1 and under
+// the axis' j and k loads (0x4008). Retail's sides need j and k in a block above 0x4008 with i and the projection
+// below it, and the axis pointer's symbol at a multiple of 8 (its offset-0 load ranks by that number's low three
+// bits). Diagnostics, never kept: 3 unused initialised locals, one of them with a 24-term integer initialiser, put
+// j and k at 0x4800 and 0x4840 and turn the dot's two products to retail's copy-first form (the dead expression
+// moves the blocks, not the node levels); 8 such locals with a 32-term initialiser give retail's side in every
+// rotation product and in the new cross's k * goal.j at retail's 1382 B (142: the XMM numbers of the copy's j and k
+// and the old cross's two forward.i products are still not retail's); 8, 38, 39, 40 and 104 plain unused locals
+// 112/163/147/114/112; 8 locals against 0 to 32 terms 112/112/122 six times/142; the same on both crosses staged
+// 114, 122 six times, 169/169/166/166/166 (2 to 46 terms). Forms: the component through the existing
+// havok_component_get with bit_vector_test for its bit 111, with the crosses through cross3f 111, with the typed
+// channel fields as well 111 (same code and the same ranks: getters without locals add no symbols); the component's
+// bit through the bitfield member 336 (1391 B); both crosses through cross3f_staged 112 (1389 B: its three locals
+// per call push the copy's j and k into block 2, at 0x3460 and 0x34a0, three blocks short of 0x4008). Body unchanged.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,

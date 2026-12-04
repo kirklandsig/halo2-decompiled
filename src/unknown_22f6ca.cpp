@@ -519,6 +519,63 @@ void function_22fba9(c_class_1473c9 *screen)
 // or widget for model animation scored 82/72/87. Including grid attachments before the text
 // pass scored 122/128/133/116/140 in the same order. The two carried-child factory forms
 // push the type directly from ESI but add a parent selection before the model loop.
+// M3 lane 13 r190 (fast screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23): the model local `*const` 23; the
+// model loop on its own `short` counter stored straight to value0a 152 (421 B); the model's value0a store written in
+// both arms of the flag test 23 (tail-merged, same code); the text loop's tests nested flag first 26; the text loop's
+// call and type read through a parent pointer named ahead of the loop 23. Allocator reading: the screen's three loop pieces stay
+// uncoloured (weighted cost <= 0), so the model loop's push base is a scratch copy. All restored.
+// The text/model offset clears are reversed and the model animation still copies the screen.
+// Computing ordinals from the factory input and its captured table base scored 180 for
+// models, 106 for grids, 130 for groups, 180 for bitmaps and 248 for all four.
+// Taking the vacant link before model creation scored 202 for animation, 201 for the
+// ordinal and 201 for both. Texts by that link scored 108. Carrying the link between
+// allocations scored 102 for models and 120 for texts.
+// One byte cursor with the ordinal recovered for models, texts, both, grids, groups,
+// bitmaps or every list scored 84/68/98/100/134/157/217. Using a signed wide byte
+// extent for models, texts or both scored 244/234/326. Resolving the model's insertion
+// ordinal before or after creation scored 188/91, for animation alone 54/48, for
+// numbering alone 191. Resolving both bitmaps and models scored 203. The final push
+// uses ESI but the child lookup remains. The offset clears are still exchanged.
+// A closed last ordinal for models, texts, both, grid cells, grids with their cells, groups,
+// bitmaps or all lists scored 37/68/75/86/103/124/160/205. The model alone gives the MOV
+// reset and direct ESI animation push, with extra branches for the empty interval. A wide
+// last ordinal for models, texts or both scored 92/114/170, a wide remaining count
+// 54/68/99 and a wide required count for models or texts 57/75. Reading the pane-selection
+// delegate's owner for model animation scored 171. Using it for creation and animation of
+// models, texts, both or all children scored 33/43/146/182. The model adds an owner load.
+// M3 lane 5 r287 (fast screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH each run; control 23), pairs of forms that gave
+// the same code alone: a const pane pointer with a const flag 23; the model and the text declared in their if conditions
+// (text animation nested) 23; the counter zeroed above the pane lookup with the text loop's `if (!text) continue;` 25;
+// every definition as pointer plus index 23; the flag and the zeroed counter both above the pane lookup 31. No lower score.
+// Typed pane cursors for text and model or all lists scored 150/151. Live range views scored
+// 177/236. Explicit inline requests gave the same four scores. Consuming the ordinal at
+// model publication, text dispatch or both scored 24/36/34, or 159 for all three single-child
+// publications with or without text dispatch. Resetting the cursor on exhaustion across the last
+// two, last three or all five lists scored 55/115/170. Nonnegative unsigned sizes for models,
+// both final lists or all lists scored 30/60/168. Signed sizes for models or both scored 30/60.
+// A live suffix length scored 37/72/195. A checked traversal yielding the model ordinal or
+// both final ordinals scored 152/51. Normalizing model count gives the MOV and direct ESI push
+// at 414 bytes, but moves the clear before the count test and adds a branch to the back edge.
+// M3 lane 15 r190 (fast screen with 0x22facd/0x22fa5b/0x22f9bf/0x230427/0x22f6ca, all MATCH; control 23). Allocator
+// reading: the function-wide zero is kept to the byte registers by its byte-wide uses (the five flag tests and the
+// inner loop's count guard; with both made dword-wide, a diagnostic, it may take ESI or EDI). Its range is cut where
+// a walk over the blocks runs out of registers. Ours reaches the text and the model guards holding only EBX, so the
+// model counter's EBX takes the zero's last register there: the cut falls after the counter's `xor`, the model
+// preheader's piece keeps two references (the compare and the reset) and is not coloured (`and`), while the text
+// counter's ESI costs the zero nothing (three references, coloured with the counter: `mov`). Retail is the mirror
+// image, as if the zero reached the text guard holding only ESI. Diagnostics (not keepable): the flag as a dword
+// with the inner count read as a dword 139 (418 B: the model reset becomes retail's `mov`, the text preheader gets
+// a second `xor`, the EAX copy stays); the dword inner count alone 35 (413 B). Forms: no `__stdcall` on the
+// definition and its declaration 23 (the link passes the screen on the stack by itself, same code); the inner guard
+// as `j < (long)block->count` 23 (same code), as `block->count > j` 25; no `__stdcall` with `long i = 0;` above the
+// pane lookup 25; no `__stdcall` with the pane test as an early return 23 (same code). Body unchanged.
+// M3 lane 5 r289 (fast screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH each run; control 23). The zero's first split
+// walk goes breadth first from the pane test with one shrinking set of free registers (EBX alone after the first two
+// calls) and is cut only inside the block-24 and text bodies, where EBX is loaded as a call's register argument; so
+// loop shapes that might put a body block ahead of the next guard in that order, each as `i = 0; if (i < count) do
+// ... while (++i < count);`: the text loop 23; the block-24 loop 23; the bitmap loop (no reset) 23; the text and model
+// loops together 23; the block-18 inner loop on `long j = 0;` 23 (all five the same code as the body: the front end
+// already rotates each `for`). Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

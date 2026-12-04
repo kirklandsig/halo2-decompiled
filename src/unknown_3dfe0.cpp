@@ -484,6 +484,105 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // one prior position or cache for refresh admission and movement gave 260/248 or 239/244.
 // Testing the slowest pair by its shorter or longer age first gave 239/220 or 238/220
 // with late/early replacement. Testing the three slowest at their minimum ages gave 233/230.
+// Carrying the child, its position, the current record or the target record from visibility
+// admission to interpolation scored 234/236/166/184. Retaining each at entry and clearing it
+// on replacement scored 235/235/178/235. Admitting each after the clock tests scored
+// 222/182/202/175. The child then loaded in EBX with the clocks in ESI/EDI, but the frame
+// shrank to 0x10 and the force byte moved to +0x24. Keeping the original force arm scored
+// 235/213 for the child/position selected after replacement and 213/214 when admitted by
+// the early replacement decision and update stamp together.
+// M3 lane 8 r271 (fast screen with 0xd1850 and 0x3d2c0, both MATCH; control 21): declaration places, to test whether the
+// slot or candidate creation order moves the object and reinitialise-flag homes: `bool sample = true;` at the function
+// top 255 (852 B); `stationary` declared at the top and cleared at the sample block's top 21; `special` and `type`
+// declared bare at the top 21; both elapsed times declared together ahead of the first subtraction 21; the reinitialise
+// flag declared bare at the top 21
+// (the 21s the same code). Body unchanged.
+// Rebuilding the child handle from its slot and caller generation scored 233/233 with
+// late/early replacement. Taking the ordinal from the resolved header before visibility
+// scored 276/275, after the cadence tests 282/280, or only for a moving sample 293/285.
+// Carrying the reconstructed sample handle into motion testing scored 294/317, recovering
+// it from the 12-byte header displacement 256/261. The separate slot and generation
+// give the initial child load EBX but enlarge the frame to 0x1c.
+// M3 lane 4 r301 (H2M_FAST with 0xd1850 and 0x3db00, both MATCH; control 21). Allocator reading of main: `update` stays
+// a candidate that is never coloured, but EBX is its only free register, so the candidates coloured before it score
+// EBX +800; the object's whole candidate is never coloured and only its piece from the force test onward takes EBX.
+// Forms: `if (force) update = true;` then `if (!update && hidden) return;` 21 (same code); force computed ahead of the
+// object lookup, `if (!force && hidden) return;` right after the lookup, then update, the clamp and `if (force) update
+// = true;` 78; `bool update = false;` right after the zero-elapsed return, then the object lookup, update elapsed and
+// force 187; the clamp written `elapsed <= 0` 22 (jg for jge only); that clamp on the update-first order 219. Body
+// unchanged.
+// Carrying a replacement slot (cache or child, late/early update) gave 241/159/161/224, a forced slot
+// 246/244/239/237, a reusable slot 246/244/239/238. Sampling by slot, a slot per priority tier, blending
+// by slot, sample plus blend, or copying through the replacement slot gave 224/268/218/256/289, with
+// early update 218/265/253/256/278. The forced child slot saves EBX at ESP+0x14 and compares the sample time in memory.
+// The effective visibility byte before/after setting update, the optional flag field in either branch order,
+// or its absence at the query gave 223/225/227/227/250, with early update 167/206/209/209/232. Update from readiness gave 241.
+// At 206 the early zero, ESI/EDI clocks, both homes and the forced EBX reload all agree. The forced arm
+// clears AL and tests it, and the normal arm fetches the visibility byte separately (831 bytes).
+// Testing the bit at the read, short-circuit rejection/admission, or assigning the byte/rejection/admission in
+// both arms gave 207/216/216/207/208/138. Clear byte or predicate by default gave 222/208, reuse arm first 207/207.
+// A bypass outside the flag range (absent, negative, high bit, greater than the maximum, one past) and
+// carrying absence or the high bit into the query gave 210/209/212/121/121/238/243 for a byte and 211/121/215/122/122/238/241 for a word.
+// Alternating age/priority tests starting fast or slow, intersecting the limits fast or slow, and rejecting
+// at the first failed limit gave 220/221/220/221/221, with early update 133/133/133/133/196.
+// On the effective byte, clamping after the flags, after marking update, after admission, or inside the
+// prior-sample test gave 177/222/222/222. A separate clamped age before/after flags or after admission gave 219/187/230.
+// Taking the field address at lookup, at the clamp or in the reuse arm, then reading the flags in the reuse arm,
+// gave 216/216/216/216 for a byte and 216/216/216/216 for a word. Original child lookup and branch retained.
+// M3 lane 14 r197 (fast screen with 0xd1850 and 0x3d2c0, both MATCH; control 21). Lead 1, not kept (three match-only
+// parts, one row still differs; the fast check agrees): (a) the round 175 diagnostic entry, one variable carrying the
+// current time (`long update_elapsed = g_4ba034; long elapsed = update_elapsed - cache->sample_time; if (!elapsed)
+// return; bool update = false; update_elapsed -= cache->update_time;`), re-measured 208; (b) the force flag and the
+// object pointer as the two fields, in that order, of one local record (`state.force`, `state.object`): the homes
+// are then retail's (force 0x10, object 0x14) whatever their reference counts; (c) `state.object` assigned again from
+// a fresh lookup in the force arm ahead of `update = true`. With all three every instruction is retail's except the
+// force arm's `mov [esp + 0x14], ebx`, where retail has `mov ebx, [esp + 0x14]` (the same bytes but the opcode): our
+// second definition stores the register to the home, retail loads the register from it. Parts alone and other
+// combinations: (b) on the kept order 19 (homes right, the object still loads into EAX and reloads ahead of the
+// force branch), on `bool update = false;` after the zero return 216, on (a) 208; (a)+(c) without the record 5 (homes
+// swapped back); (a)+(b) with the fresh lookup after `update = true` 2, in the else arm after the hidden return 6
+// (the store moves there), in both arms 138 (829 B), the hidden test through a fresh lookup 214; (a) with a plain
+// object local beside the record and `object = state.object` in the force arm 214 (the record's field is forwarded
+// and dropped, frame 0x10). For the load: `__assume(object != NULL)` in the force arm on the after-return order 216,
+// on (a) 208 (same code each); a second pointer for the three position uses set in both arms on (a), from the object
+// and a fresh lookup 140 either way round, from two fresh lookups 140, from the object twice 208; the hidden test
+// through a fresh lookup on (a) 208; on (a)+(b) a one-pointer record nested in the record and read by value through
+// a file-local inline in the force arm, into a plain local, into the position uses, or copied onto itself, 208 each
+// (a by-value copy of a local record's field folds), with the plain local declared at the top 142 / 24. Reading: the
+// row is a piece boundary of the object's register range at the force arm (a second definition gives the boundary but
+// writes the home); no read of the home survives forwarding there. Body unchanged.
+// M3 lane 15 r190 (fast screen with 0xd1850, 0x3d2c0, 0x3db00 and 0x3e4e0, all MATCH; control 21, aligned 12). The
+// force test with the not-force arm written first (`if (!force) { hidden return } else update = true;`) on the kept
+// order 25 (the hidden test is laid out ahead of the force arm, not retail's layout), on `bool update = false;` right
+// after the zero-elapsed return 216, the same code as that form's re-measure (216). The entry block's ledger on the
+// after-return form names its twelve candidates: the cache, the current time, the update time, update elapsed, the
+// object index, the masked index, the header array, the object, update and the constants 0xffff, 0 and 1 (the 1 is
+// materialised there because that block dominates every use of it). One fewer by a third route, the header index
+// written `(word)object_index`: after the return 235 (aligned 11: the two timestamps then take retail's ESI/EDI as
+// they do with the round 175 time variable, but the index loads as `movzx eax, word ptr [esp + 0x24]` where retail has
+// the dword load and `and eax, 0xffff`, and the force arm's reload is still missing), on the kept order 230. So three
+// different candidates removed from that block (update, the current time, the mask constant) each give the timestamps
+// their registers, and none of the three is retail's source. Stack homes against local names: force renamed `reset`,
+// the object renamed `data`, the pair as `z_force`/`a_object` and as `a_force`/`z_object`, 21 each with the same
+// code, so the two homes do not follow the names. Body unchanged.
+// M3 lane 5 r289 (fast screen with 0xd1850, 0x3d2c0, 0x3db00 and 0x3e4e0, all MATCH; control 21). Allocator reading on
+// the round 175 time-variable entry (re-measured 208): the object's register range is cut by a walk over its blocks in
+// layout order that tracks the registers still free; nothing empties that set in the force arm, so the range runs
+// through it. A forced-ranking search over that walk's cut points: one forced cut at the end of the force arm's block
+// is a byte match (the reload then sits on that arm's exit edge); the cut one block later (the hidden-test arm) puts
+// the reload at the join (6); forced priority changes of the force byte and of the object's pieces leave 208. So
+// retail's object range ends at the force arm's exit and nowhere else. A source form that gives that cut: the force
+// byte used in the force arm. On the time-variable entry, `if (force) update = force;` 32: every instruction is
+// retail's, the force arm's reload included, except that arm's store, `mov [esp + 0x28], al` for retail's
+// `mov byte ptr [esp + 0x28], 1` (the force byte's register range then reaches into the arm and the object's piece
+// is split again when that byte takes EAX). `update |= force` there 32 (same code). The same arm on the kept order 52,
+// on `bool update = false;` after the zero return 161. Forms meant to keep the byte live with a constant store, all
+// on the time-variable entry: `update = true; force = true;` 33 (829 B: a second constant store, no reload);
+// `if (force == true) update = force;` 210 (cmp al, 1); `update = !!force` 208; `__assume(force == true); update =
+// force;` 208 (both fold early, the time-variable entry's code); `update = force;` ahead of a combined `!force &&
+// hidden` return 233. The sample flag: set true in each arm 208 (merged to the join, same code); declared true ahead
+// of the force test 186. Re-measured: the fresh lookup in the force arm on the time-variable entry 5. Reading: the
+// row needs a value in EAX that is live into the force arm while the arm's store stays a constant. Body unchanged.
 // @retail 0x3dfe0
 void function_3dfe0(long cache_index, long object_index, real priority)
 {

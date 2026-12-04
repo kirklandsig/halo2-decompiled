@@ -1093,6 +1093,42 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // 754, renamed `success` 754 and `valid` 754 (same code: the name does not move the byte's home in this 0x1f88 frame);
 // `final_complete` declared const 675; the previous node and point declared at the top ahead of the result 675 (same
 // code each). Body unchanged.
+// M3 lane 3 r347 (H2M_FAST with 0x270930 and 0x2c4030, both MATCH each run; control 675, difflib-aligned exact/masked
+// 418/276). Reading: retail's [esp+0x68] is first_output (zeroed at entry from the actor's EAX zero, word-stored at each
+// step's end) and the pathfinding pointer's EBX at entry is only the load-to-store scratch, taken because EAX already
+// holds that zero. Forms: the step loop under a repeated `if (count > 0)` 731 (2992 B, masked 273); the entry cache
+// read into its own local and the in-loop cache as a block local (no reused variable) 675 (same code); the source
+// radius named first and compared with the 0.2f radius 754 (aligned 419); that with `bool result` 774 (masked 270);
+// the output count through a `short &` bound to the out parameter at every use 675 (same code); `bool result`
+// re-measured 754 (aligned 428, masked 270). Body unchanged.
+// M3 lane 8 r272 (H2M_FAST with 0x270930 and 0x2c4030, both MATCH each run; control 675). Reading of retail's result:
+// its byte home (+0x13) is stored once (1, at entry) and read at the out-count and truncation exits, while the failure
+// exit returns a literal false; ours keeps a register 1 (EBX) and a dword home. Forms: the actor through the existing
+// actor_get view (its 0x26c, 0x86 and 0x290 members) 675 (same code); `flags` typed dword 675 (same code); `bool
+// result` re-measured 754, with the actor view as well 754 (the state pointer's head web then spans 19 references and
+// ranks 118 for ESI); `last` typed bool 736 (2959 B); the search pointer declared ahead of `last` and the obstacle
+// pointer after it (retail's loop-head order) 675 (same code). Body unchanged.
+// M3 lane 4 r305 (fast screen with 0x270930, 0x2c4030 and 0x2c3900, MATCH each run unless said; control 675). Lane 6
+// r204's structural form rebuilt on this file only (the 0x2c0d60 parameter move left out: that file is on this round's
+// avoid list): 794 (3018 B, first +0xa, 784 instructions against retail's 775). On it: the actor through the pool
+// data written out 795; first_output zeroed ahead of the step loop 795; the actor NULL after the completion byte 798;
+// the radius as an if 797 (3034 B); a long result 754 (3000 B, first +0x1: the actor then takes EAX but the state
+// takes ECX); an 8-bit integer return type on the definition and its one declaration 794 (same code here, and the
+// caller 0x270930 loses its match, 173), with a byte result as well 794. Reading of the prologue on that form: the
+// result byte's entry-to-return range (the zero-trip path) asks for EAX, and every candidate that overlaps it is
+// charged one point for EAX, so the actor pointer takes ECX, the actor index EDX and the state EBX with NONE left to
+// EAX. A forced-ranking search confirms it: the one decision actor-to-EAX gives retail's head through +0x36 (state
+// EDX, actor index ECX, NONE and the two entry loads through EBX), and so does a result byte that is no register
+// candidate at all (a volatile diagnostic, 811 at 3025 B, first +0x36). What is left in the head there is a cached
+// zero in EBP (two entry stores, the pointer tests and the word clear use it), where retail stores the two zeros from
+// the actor's EAX, tests each register against itself and so has EBP free for the pool data. Nothing kept: every
+// form is on a match-only base. Body unchanged.
+// The pathfinding pointer and success byte still have different homes at entry. Bounding
+// parent collection gives 742, bounding reverse output 704, and bounding both 766.
+// Popping a pending record pointer gives 733, consuming the staged count 742, and
+// exiting immediately on full output 764. Copying the suffix that fits gives 771,
+// and publishing a local count after bounded replay gives 724. A three-way loop result
+// gives 771, and clearing completion for the first unfinished input step gives 758.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

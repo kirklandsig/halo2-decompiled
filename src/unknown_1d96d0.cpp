@@ -198,6 +198,70 @@ PRIVATE __forceinline long function_1d96d4()
 // bound alone that way 976, the link bound alone 976; the impulse threshold as `!(local_20 < 0.001f)` 932 (positional
 // only: `movss; comiss; ja` where retail has `comiss; jb`, aligned 499, masked 142); the fixed-body flag assigned from
 // its test inside the `if` 990. Body unchanged.
+// M3 lane 4 r299 (fast screen with the same eleven peers, MATCH each run; control 976). Diagnostics (reverted at once):
+// the fixed-body flag volatile 988 (3675 B: its home becomes retail's stack byte at +0x13, but all three main-loop
+// indices stay stepped); the flag set through a pointer by an inline helper 976 (same code: the address folds); the
+// flag set through a `bool &` bound to it 933 (positional only: aligned rows 831 -> 834, reductions unchanged). So
+// keeping the flag in memory is not what leaves retail's loop unreduced. Forms: the other component chosen by an
+// if/else 976; the strongest-contact update with its two tests nested 976; the contact pointer const 976 (all the
+// same code); the update's tests in the other order 978; the other component's ternary on `== NONE` 976. Body
+// unchanged.
+// M3 lane 6 r281 (fast with the same eleven peers, MATCH each run; control 976, aligned 831, masked 578). The main loop's
+// branch kinds and counts are retail's (67 jumps each side but for retail's two `jae`), so the gap is the strength
+// reduction alone. Forms: the contact's fields read through `data[local_16]` at each use with no contact pointer 981
+// (3691 B; the offset is still stepped); the existing 0x1cfdf0 called at the two late recency tests 1040 (3579 B: both
+// stay calls; retail expands those two and calls the first two); that with `inline` on 0x1cfdf0's definition 1027
+// (3739 B, all four expanded, and matched 0x1da6d0 drops to 162); the other object's flag computed ahead of the
+// fixed-body block 954 (3691 B: a statement order, match-only; retail sets the flag's `true` ahead of the fixed test
+// but extracts the bit after it); the rigid body read through the component at both uses 994 (3675 B). Diagnostics,
+// reverted at once: the damage count's address held in a volatile pointer 1087 (the damage pointer is still stepped),
+// both counts 1081, the contact index 975 (the contact address is then formed from the index as retail), so the
+// counts' memory homes are not what stops the reduction. Retail forms the mass total's reciprocal once per loop (three
+// divides), so one named reciprocal would not be its shape. Body unchanged.
+// M3 lane 11 r208 (fast screen with the same eleven peers, MATCH each run; control 976 at 3659 B, aligned 831,
+// register-and-stack-masked 578). Body unchanged. Finding: what leaves retail's main loop unreduced is the loop's count
+// of conditional blocks at the loop stage, and a condition held as a value counts there where the same test written
+// into the `if` does not. Measured with ruler branches in the loop body (`if (local_18 == 77) function_1c58a0();`):
+// three distinct ones stop all three reductions, two do not, three on one constant merge into one and do not, three new
+// constants and locals with no branch do not; conditional calls and conditional stores to a local count alike. One
+// named condition (`bool x = a && b && c; if (x)`) or one bool-returning inline helper used as the condition (three
+// returns, or one `&&` return) plus two ruler branches also stops them, and each compiles to the plain test's code when
+// alone, so earlier "same code" forms may still have moved the count. A nested `if`, a `MAX` ternary and the fixed-body
+// test's `||` held as a value do not count. So retail's loop holds about three more conditions as values (named bools
+// or small bool helpers, as the later build's many small callees here would give) than this body, with no trace in its
+// final code.
+// Diagnostics on that (reverted; one-use locals): the strongest-contact, link and damage conditions each as a named
+// bool 1033 at 3627 B, but masked 201: both entry addresses are formed by `imul`, the damage count steps by `inc dword
+// ptr` and the loop is retail's row for row. Any one or two of the three 976 (same code); the fixed-body test named
+// with any two of them 976 (same code).
+// Leads built on the three named conditions, all match-only forms (one-use locals, declarations moved, statement
+// order), so nothing is kept without a byte match. (a) With the three earlier declaration leads (`bool local_23 =
+// true;` ahead of `if (local_19)`, `real local_11 = 0.0f;` ahead of the speed, `long local_7 = 0;` beside `local_8`)
+// and both bounds as the arrays' element counts: 790 (3675 B, aligned 700, masked 168). (b) On that, the contact's
+// impulse read into a named local ahead of the mass expression in all three contact loops (retail loads it right after
+// the rigid-body index, `movsx eax, byte ptr [esi+0x45]; movss xmm2, [esi+0x38]`, and its unrolled searches walk +0x45
+// with the impulse at -0xd): 831 positional, but retail's exact 3691 B and frame 0xc5c, first difference at +0x56,
+// aligned 290, masked 74; with the index named too 834 (masked 78). A three-caller by-value helper for the product is
+// the plain expression's code (the argument is substituted); a by-value accessor for the impulse 745 on (a) (masked
+// 427: the load stays late) and 984 on main. (c) On (b), the object definition looked up ahead of the speed and the
+// damageable flag after it (definition, speed, counts, flag, mass total): 807, aligned 260, masked 39, the function top
+// then retail's but for the stack homes and the definition's store (retail sinks it below the two count stores); flag
+// ahead of the counts 807 (masked 41), mass total ahead of the speed 807 (masked 45), speed ahead of the definition 834
+// (masked 73), counts first 807 (masked 39).
+// Left on the 807 form: retail keeps local_20 in xmm3 (the mass ternary writes it directly; this build computes in xmm0
+// and copies to xmm7, with 1.0f in xmm3) and adds the recency bonus in place (`addss xmm3, [ebp+0x14]`; this build
+// loads the field and stores the sum back); retail compares the damage count in memory and reloads it for the multiply;
+// the homes of the counts, flags, definition, speed and mass total differ; a few schedule rows at the tail. The operand
+// ranks at the reassociation sort put the field load (0x1c008) ahead of every named local (0x101c0-0x102c0), so
+// retail's in-place adds are a register outcome, not a term order. Forms on the 807 lead: the bonus field through a
+// by-value accessor at its five reads 815 (masked 49; on main 976, same code); the product as three statements 807
+// (masked 38), as two 807, as `mass / total * impulse` 807 (same code).
+// Other forms on main: the damage entries and their count as one record (array, then count) 990 (3641 B: frame 0xc5c,
+// `inc dword ptr` on the count and the entry address by `imul`, but the record sits below the link array and aligned
+// rises to 944); count first in that record 968 (aligned 945, positional only and a grouping record: not kept); the
+// keyframed test through an (index, component) inline helper 996 (3675 B, the body pointer is read again); the
+// fixed-or-keyframed test as a three-return inline helper 976 (same code); the impulse named in the three loops without
+// the conditions 1068 (3675 B, masked 179).
 // @retail 0x1d96d0
 void function_1d96d0(long arg_0)
 {

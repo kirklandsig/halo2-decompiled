@@ -4864,6 +4864,27 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // More on the 32 form: the accept label at the end of the acknowledgement block 32, and `if (!acknowledge) goto done;`
 // with accept falling into done 32 (same code each: ours keeps one accept copy, laid out last); `if (!acknowledge)
 // return result;` 337; the state-8 arm returning true itself 332, or testing `sender == NONE` first 330 (else or not).
+// M3 lane 14 r194 (H2M_FAST with 0x5e3f0, MATCH each run; control 295). On the single-return form (every exit through
+// `done`, re-measured 313, 1280 B): reason 2 as one `state <= 2 || state > 8` arm 354 (1264 B), with a named `owner` for
+// the timeout call 359 (1270 B), with one `dword bit` for both received arms 357; one `dword bit` alone 292 (1267 B, a
+// gain of 3, under the bar); `owner` alone 295 (1264 B: the reason-2 exit reads the byte back as retail, the
+// acknowledgement block still follows the reason-5 exit); bit and owner 309 (1236 B); on the bit form reason 9 as the
+// received block's `else` 292 (same code), with `owner` 309, the host index read at both uses 292 (same code). Main
+// with that reason-2 arm re-measured 370 (1245 B). Body unchanged.
+// M3 lane 16 r231 (fast screen with 0x5e3f0, MATCH each run; control 295). Lane 1 r196's 32 lead rebuilt from its
+// source, 32 (1264 B, first difference +0x94; left as before: our true exits jump to the accept copy laid out last,
+// retail's enter the state-8 copy). On the 32 form: the accept and done labels written inside the state-8 arm, the
+// tail `goto done;`, 330 (the accept/return pair is still laid out last, and the state-8 test becomes a `je` to it plus
+// a `jmp` to the acknowledgement); that with `sender == NONE` tested first 330 (same code); either with the
+// post-disconnect false edge as `goto done;` 324 (the read and test stay, the edge jumps to the last copy); the state-8
+// arm jumping straight into the acknowledgement block 324; the acknowledgement ending `result = true; goto done;` in
+// place of `goto accept;` 48 (one more reference to the result: the byte homes rotate, result +9). Reading: whatever
+// its source position, this build lays the accept/return pair out last and copies it into the state-8 arm, where
+// retail's conditional jumps reach the copy at the state-8 arm. Body unchanged.
+// Sharing all three host-identity replies via a reason local, a known-sender guard, a nested sender test,
+// or a non-host receive arm scored 431/415/347/417. Sharing just the identity copy scored 347. Sending the
+// eligible delivery range or conditionally sending on two passes scored 306/450, and taking the ID snapshot
+// inside the sending arm scored 308/448. The 306 form retained 1264 bytes and the early acknowledgement.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)

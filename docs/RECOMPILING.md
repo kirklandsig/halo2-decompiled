@@ -22,6 +22,45 @@ Libraries are not decompiled: the C runtime, Direct3D, DirectSound, Xbox Live,
 Bink and the rest of the SDK. A console build links the SDK's own libraries,
 and the native port replaces them (see [Native port](#native-port)).
 
+## Latest whole-game build (2026-12-04)
+
+`python tools/game_build.py` on `main` at `482003341`, with the same counts as
+the first test below:
+
+| Step | 2026-12-02 | 2026-12-04 |
+| --- | --- | --- |
+| Compile | all 1883 objects compile | all 1884 objects compile |
+| Link with the stub files | links | links |
+| Symbols left unresolved without the stub files | 36 | 25 |
+| Game functions with source that the build cannot reach | 2357 | 994 |
+| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 |
+
+The 25 unresolved symbols:
+
+| Count | What |
+| --- | --- |
+| 8 | game functions whose source is not in the build yet: `0x195a40`, `0x1fbac0`, `0x1fc7e0`, `0x289e0`, `0x2902b0`, `0x2b5d0`, `0xb7430`, `0xb8540` |
+| 11 | the Bink video library |
+| 5 | other library code |
+| 1 | a data constant that only the stub files define (`g_444ae0`) |
+
+The 994 unreachable functions:
+
+| Functions | Why |
+| --- | --- |
+| 541 | only retail's read-only tables hold their address (1451 on 2026-12-02) |
+| 384 | called only by other unreachable functions (811) |
+| 46 | inlined into every caller |
+| 16 | no caller found yet |
+| 7 | referenced from initialised data |
+
+Most of the drop came from building retail's virtual and dispatch tables.
+
+Of the 2499 named `g_` globals in the game image, 2213 hold retail's starting
+value, 139 match except for a pointer value that is not verified yet, 129
+differ, and 18 are zero where retail's value is not. More globals are counted
+than on 2026-12-02 because more of the game is reachable.
+
 ## First whole-game link test (2026-12-02)
 
 The test ran on `main` at `225dcec33`. It compiled every source file with the

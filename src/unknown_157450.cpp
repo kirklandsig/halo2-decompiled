@@ -1246,6 +1246,68 @@ static inline void input_counter_set_inlined(long c, long a, long b, long value)
 // Filling one or both collected sets scored 22, also with the intersection. Capturing the engine
 // before the stores scored 111/88, between stores 88. Union before either store scored 130/131,
 // before the guard 133 with either saved-width comparison.
+// Comparing the observed low word and upper half separately scored 48/69, testing word
+// representability first 97/113, or combining upper bits with changed low bits 119/109
+// (original/plain presence storage). Folding high teams to one bit in presence or both sets
+// scored 54/75 or 40/60. A separate overflow flag with word or dword rosters scored 113/112,
+// or 142/145 with full playing bits. Moving overflow to the playing comparison scored
+// 102/110, carrying it into publication 101/110, or 102/77 with a playing word.
+// M3 lane 1 r200 (fast screen with 0xb58c0/0x196780, both MATCH; control 23). Allocator reading: on main the data-array
+// pointer (11) takes EDI and the engine-globals pointer (2) EBP, as retail; with a plain present accumulator, present
+// ranks 15 (+18 at its zeroing in the entry block of nine candidates, +20 at the loop update, +4 and +42 after the loop,
+// minus 69 over the eleven loop blocks it spans unreferenced), takes EDI for the whole body and leaves the globals
+// pointer uncoloured. Forms: present plain 63 (384 B, frame 0xc); plain with the update OR uncast 63; plain, declared and
+// zeroed after the iterator setup 63 (the three the same code); the loop update as `present_teams = (1 << team) |
+// present_teams;` 23 and as `present_teams = present_teams | (1 << team);` 23 (both main's code). Body unchanged.
+// M3 lane 13 r191 (h2m fast with 0xb58c0/0x196780, both MATCH; control 23): the mask stored through the field instead
+// of the pointer 23 (same code); the engine read as `g_55e4d0[globals->engine_index]` (diagnostic) 37, with the field
+// store too 37 (the engine index load stays below both stores in every form, volatile present or plain); the field
+// updated in place (`globals->team_mask |= present_teams;`, or through the pointer, with or without a word cast) 130
+// (the old mask is then re-read from the field, 375 B); the present bit shifted as `1u << team` or `(dword)1 << team`
+// 23 (same code); a plain present with the in-place dword copy, the uncast or word-cast OR, the mask updated in place
+// as a word or stored as one expression, present declared first in the function or ahead of playing: 63 each (the
+// same code). Allocator reading on the plain forms: present ranks 15 against the globals pointer's 3; in the change
+// block the OR's result is assigned to present itself (a use, a def and the store's use, cost 6 of its +42 there), so
+// it outranks the globals pointer and takes EDI. Body unchanged.
+// Comparing the stored presence word by representation with a separate upper-bit test scored
+// 119/119/121, the playing word 126, both words 146/147/147. Native-word copies scored 119/119/147.
+// Full playing or presence storage compared alone scored 96/117, with the union or copies 103/120/110.
+// Separating the eight scoring and nine mapped teams at comparison scored 137/172/179/137/157/142.
+// Splitting out the ninth presence bit scored 149/139, collecting it separately 179/178,
+// and collecting the eight or nine low teams separately 141/109. Scalar tests with word transfers
+// at publication scored 77/77/23/24, at entry 23/58, at both ends 77. Transferring the word from
+// the in-place bitset union scored 21 with either transfer pattern. ECX still reloads observed presence.
+// M3 lane 5 r287 (fast screen with 0xb58c0/0x196780, both MATCH each run; control 23): the updated mask as a `word`
+// local `(word)(old_team_mask | present_teams)` 77; that with a plain present 63 (384 B); a plain present with no
+// added-teams local (the counter loop testing the expression) 106; the same on the volatile present 94 (396 B); a plain
+// present updated after the playing test 59 (384 B). No lower score.
+// M3 lane 15 r190 (fast screen with 0xb58c0/0x196780, both MATCH; control 23). Allocator reading on the plain
+// forms: in the first pass the update's OR is `present = present | mask` (the narrowed present side sorts first and
+// the result is assigned to present), so present carries cost 6 in the change block, ranks 15 (84 - 69) and takes EDI
+// ahead of the pool (11) and the globals pointer (2); with the mask as the OR's destination it would rank -13 and
+// stay in memory as retail's does. Dword operands sort by declaration: with a dword mask (diagnostic) and present
+// and playing declared ahead of the globals pointer the OR takes the mask as its destination, present stays in
+// memory and the mask reloads once ahead of the first jne, 112 (378 B: retail's shape but a dword mask); the same
+// with main's order 128 (375 B). With the word mask the narrowed present is the destination every time: a plain
+// present in five declaration orders (main's; present first; present ahead of the mask; playing and present ahead of
+// old playing; both ahead of the globals pointer) times four updates (main's, in place, one expression, an uncast
+// dword local) 63 each of the 20 (384 B, the same code); a dword local copied from the mask and ORed in place, in
+// two orders 63/63; a word local copied from the mask and ORed in place 63; present as `long` 63; the field updated
+// in place through globals, with present declared first, or through the pointer 130/130/130 (374 B); no mask pointer
+// with the one-expression store 139 (368 B); main's volatile body with present and playing declared first 33, that
+// with the copied dword local 35. The two fields as 16-bit bitfields of one dword with dword locals 116 (381 B: the
+// mask is the OR's destination, but the loads become a dword load and an `and`, and matched 0x162060 changes), as
+// word bitfields 140 (368 B). Body unchanged.
+// M3 lane 5 r289 (fast screen with 0xb58c0/0x196780, both MATCH each run; control 23). Reading of retail's rows: the
+// saved mask is written to its slot as a word and read back once as a dword ahead of the first jne, present is
+// read from memory un-narrowed (`mov esi, [esp+0x10]`, `or ecx, [esp+0x10]`), so the forms pair the two-width mask
+// (a dword local, the word written through `*(word *)&old_team_mask` at entry, the compare on `(word)old_team_mask`,
+// the store `(word)(old_team_mask | present_teams)`) with declaration orders that could make the mask the OR's
+// destination. With a plain present: both accumulators declared ahead of the globals pointer 59 (384 B); present
+// alone declared first 59; both first with a named team bit for the present update 59; both first with the OR in
+// place on the mask 59; both first with the mask declared last 59 (the five the same code: present takes EBP for the
+// whole body, the globals pointer is read again after the loop, the mask's word and dword reads stay two loads). On
+// the volatile present with the named team bit 91 (393 B). Body unchanged.
 // @retail 0x158140
 void function_158140(void)
 {
@@ -6374,7 +6436,6 @@ void function_225a40(void);
 void function_225a80(void);
 void function_225f80(void);
 void function_225fc0(void);
-void function_3361a4();
 
 s_subsystem_440dd8 const g_440dd8[68] =
 {
@@ -6429,7 +6490,7 @@ s_subsystem_440dd8 const g_440dd8[68] =
     { function_2229d0, function_175f40, function_222a10, function_222a60, NULL, NULL, NULL, NULL, NULL },
     { function_153870, function_175f40, function_1538b0, function_175f40, NULL, NULL, NULL, NULL, NULL },
     { function_1476c7, function_14783f, function_14784e, function_147920, NULL, NULL, NULL, NULL, NULL },
-    { function_13e5c7, function_3361a4, interface_initialize_for_new_map, interface_dispose_from_old_map, NULL, NULL, NULL, NULL, NULL },
+    { function_13e5c7, function_175f40, interface_initialize_for_new_map, interface_dispose_from_old_map, NULL, NULL, NULL, NULL, NULL },
     { function_175f40, function_175f40, function_175f40, function_175f40, NULL, NULL, NULL, NULL, NULL },
     { function_13bf00, function_175f40, function_13bf60, function_13bfc0, NULL, NULL, NULL, NULL, NULL },
     { hs_init, script_nodes_dispose, hs_map_begin, hs_map_end, NULL, NULL, NULL, NULL, NULL },

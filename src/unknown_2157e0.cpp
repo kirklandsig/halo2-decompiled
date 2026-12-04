@@ -5,16 +5,6 @@
 #include <xtl.h>
 #include <string.h>
 
-// The allocator methods are shared with the memory source at 0x476fbc.
-class c_physical_memory_source : public c_memory_source
-{
-public:
-	virtual void *allocate(long size);
-	virtual void release(void *block) {}
-
-	long unknown04;
-};
-
 struct s_profile_location_bytes
 {
 	byte data[0x40];

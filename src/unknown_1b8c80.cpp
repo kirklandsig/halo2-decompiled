@@ -1143,6 +1143,11 @@ extern "C" void _ReadWriteBarrier(void);
 // 48 with its address selected by eligibility. Preserving null for either payload view scored 60.
 // The whole flags byte or NONE scored 43/41 (whole slot/payload). Testing its point bit before
 // an out-of-range sentinel scored 54, or 53 with actor eligibility kept separately.
+// M3 lane 14 r190 (fast with 0x1ba3f0/0x1ba5c0, both MATCH; control 6): the slot parameter typed as a reference
+// (`s_slot &`, the table entry cast, the state from its address) with/without the barrier 6/44 (208 B); the parameter
+// as an `s_slot_4c &` used directly with no state local, with/without the barrier 6/44 (the 6s the same code);
+// `__restrict` on the state or the actor does not build with this compiler; the read-only barrier is no intrinsic
+// here (an out-of-line call, 48, 210 B). Body unchanged.
 // Returning the slot with the full occupancy handle scored 40 at 207 bytes with or without the lookup
 // barrier. The slot loads into ECX before the index mask. The only aligned instruction difference is a
 // separate load of the occupancy field into EDX followed by a register comparison (held as a patch).
@@ -1167,6 +1172,65 @@ extern "C" void _ReadWriteBarrier(void);
 // Using a typed payload on the declared slot itself scored 6/29 through direct members or a payload
 // pointer, 44/50 without the barrier. The native slot returned with the occupancy handle scored 40/40
 // without or with the barrier.
+// Deferring both actor fallbacks, just the low fallback, or its already-eligible receiver
+// scored 36 through the slot payload and 14 through the whole slot in each case. Carrying
+// the eligibility field instead scored 41/20. An ordinary actor lookup scored 46 for both
+// fallbacks or the low fallback alone. Publishing the common command before the deferred
+// receiver's test scored 56/59 (payload/whole slot), or 56/58 with eligibility decided first.
+// The payload hoisted the slot before the index mask but also saved ESI ahead of the gate.
+// M3 lane 14 r195 (fast with 0x1ba3f0/0x1ba5c0, both MATCH; control 6): the flags arm's point copied through a
+// `u_actor_target *` to the actor's 0x424 target formed in the arm 9; actor, state, then a `point3f const *` to the
+// slot's point ahead of the barrier 6; the state as a const reference bound to the slot after the barrier, used through
+// its address 6; the vehicle index read into a named long after the actor and state, ahead of the barrier 49 (210 B);
+// a `byte const *` view of the slot ahead of the barrier with the state cast from it at the head of the busy block 6
+// (the 6s the same code). Body unchanged.
+// Returning the unresolved actor handle with the slot payload or whole slot scored 50/29,
+// or 55/50 with an ordinary lookup. Forming either slot view after the lookup scored 29.
+// Pairing the handle with the flag and point addresses scored 43 for both views, or 50
+// without the barrier. Returning the actor from target installation scored 218/221.
+// Carrying the selected source past both fallbacks scored 38/41 (whole slot/payload),
+// or 41/42 when only the point copy was deferred. Pairing the pool with the slot scored
+// 30/52, or 33/49 with the handle included. The whole-slot forms loaded the slot early
+// but folded the pool-data read into the actor address addition.
+// M3 lane 14 r197 (fast screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6), each without the barrier, aimed at a
+// loop around the busy test that is removed only after the slot's load is placed (re-measured: the one-pass counted
+// loop `for (pass = 0; pass < 1 && busy == NONE; pass++)` 75 at 230 B, its first six instructions are retail's;
+// `for (bool pending = true; pending && busy == NONE; pending = false)` folds, 44). `for (;;) { if (busy == NONE)
+// { arms } break; }` with a back edge under a repeated test of a value just tested: `else if (actor->unknown50c)
+// continue;` after the 0x50c arm 46 (205 B: the loop is folded early, the slot loads after the jne and the 0x86 and
+// 0x50c arms are laid out ahead of the flags arm), `else if (actor->unknown086 >= 7) continue;` after the 0x86 arm 44
+// (208 B), `else if (state->flags & 4) continue;` after the flags arm 44, `else if (busy == NONE) continue;` as the
+// busy test's else 44; `while (busy == NONE)` with a `break` at each arm's end and `if (!actor->unknown50c) break;`
+// ahead of the 0x50c arm 44. A repeated test is folded before the loop is seen, so none keeps a loop head ahead of
+// the compare. Body unchanged.
+// Returning the actor storage base with the payload/whole slot scored 50/46, or 53/46 without the barrier.
+// Direct initialization scored 18/10. Advancing the typed storage cursor before returning it scored 47/5.
+// The whole-slot form at 5 is held as a patch: the slot and memory compare are in place, but EDX holds
+// the handle and EAX the pool and data. Returning storage with a slot output scored 29/6 for payload/whole,
+// returning the slot with a storage output 29/6. Returning the whole slot first scored 46/46 with/without
+// the barrier, returning the payload first 50 with it. Capturing handle, storage and slot scored 15/44
+// for whole/payload, 15 for whole without the barrier. An absolute ordinal scored 15/44, a byte offset
+// 52/54. Returning the ordinal or offset with a whole slot/payload, then resolving against live storage,
+// scored 29/50 or 45/49. Whole slot first with ordinal/offset scored 29/45, or 50/45 without the barrier.
+// Resolving the actor with its accessor inside a returned pair, direct initializer or constructor scored
+// 31/6/17, or 49/46 for the return/constructor without the barrier. Resolving by byte cursor or computed
+// offset scored 31/31, or 49/49 without the barrier. Capturing handle, whole slot and storage in callback
+// order scored 2/10 returned/direct, or 2/7 when capturing the absolute ordinal.
+// Reading the pool or storage before the returned capture scored 2/2. Filling handle, storage and slot
+// scored 15/10 returned/direct. Supplying the storage or the pool to the capture scored 2/2.
+// Reading pool/storage before direct capture scored 10/10. Keeping the pool after the arguments and
+// using the typed datum lookup scored 29/6 returned/direct. The score-2 form is held as a patch.
+// NOT kept: one-caller helper and order. The only difference is the pool pointer in EDX, retail ECX.
+// With the pool's backing-storage member borrowed until lookup, payload/whole slot scored
+// 54/32 returned, 29/6 directly initialized, 59/55 with lookup after the barrier and 58/54
+// without it. A separate pool-bound actor handle scored 33/6, returned with the slot
+// 49/33, directly initialized with it 33/6. Capturing the backing array after the handle
+// and slot without the barrier scored 46/2. Consuming the borrowed storage member at
+// capture scored 2/2 for the whole slot with/without the barrier, 45 for the payload.
+// Consuming a pool reference at capture scored 2/2 for the whole slot. Binding the handle
+// and whole slot before adding the array scored 2/2 by value with/without the barrier,
+// 2/2 by reference, or 45 by value with the payload and barrier. The barrier-free
+// two-difference form still reads the pool into EDX. NOT kept: one-caller helper and order.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -2540,6 +2604,29 @@ void function_1f86a0(long actor_index);
 // read and the accept read 123; the entry read through a `const &` at the loop top 123; the iterator and the loop in a
 // block of their own (the found block then outside the iterator's scope) 123 (same code each but the first). Body
 // unchanged.
+// M3 lane 4 r300 (H2M_FAST with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 123). Two forced compiles
+// (not source): the entry ranked 100, alone or with the mask ranked 40, 135 each: the loop then has retail's allocation
+// (the entry in EBX, the mask stored to +0x13 at its definition and re-read for the later test), but the first root's
+// result splits the actor in EDI where retail splits the entry, and the head is unchanged; so the loop needs the entry
+// some 44 above its 45 (or the mask that far below its 88). A forced-ranking search (40 single decisions) gave nothing
+// below 123. Forms: the same-root test as a file-local inline predicate on the selection and the element, the decline
+// testing the 0x20 bit again (no mask local) 243 (867 B: the mask is spilled to +0x13 as retail, the shared flags byte
+// takes BL for the 0x40 test; `__forceinline` the same code); that with the mask truth-tested in both places 244 (868
+// B); that with the 0x40 bit read through the slot state view 235 (866 B: the shared 0x20 mask then takes BL); the
+// object headers' data read into a pointer local ahead of the actor lookup 123 (same code); the actor looked up again
+// in the found block 264 (881 B). Body unchanged.
+// M3 lane 2 r190 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 123), on the head:
+// the unit read written as the object-table expression in place 123; through the existing object_header_get 123 (both
+// the same code: retail's early object-data load follows its ESI home, taken as soon as ESI is saved, where ours
+// waits for EAX); the mask local typed `char` 123 (same code); the slot state and selection pointers declared ahead of
+// the actor 126; the early return ahead of those two declarations 234 (862 B). Body unchanged.
+// M3 lane 3 r352 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 123). Forms: the mask
+// as `bool specified = (selection->flags & 0x20) != 0` with truth tests 241 (863 B), as `? true : false` 241; the mask
+// typed `long` 249 (872 B: the frame is then retail's 0x14 and the mask has a stack home, but as a dword at +0x18, and
+// the loaded flags byte takes BL and serves the 0x40 test too); the loop as `for (entry = function_26f0c0(&iterator);
+// entry; entry = function_26f0c0(&iterator))` like this file's sibling slot functions 123, with the entry declared in
+// the for statement 123, with `entry != NULL` 123, as a first lookup ahead of a `while (entry)` with the next lookup
+// at the body's end 123 (all four the same code as the kept loop). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

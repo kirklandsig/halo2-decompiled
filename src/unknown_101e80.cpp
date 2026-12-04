@@ -470,6 +470,39 @@ PRIVATE inline s_object *object_get_102100(long object_index)
 // `0x101f20` inlined shape 31, two separate child locals 31, `object_get_102100(other_index)` 99 (704 B), post-`flag9`
 // `link` local 172 (716 B); diagnostic dropping `/Ob1` (keeping `/Gr`) + calling `0x101f20` 29 (al=22, all 6 peers
 // MATCH, both child-lookup SIBs exact, not kept: flag + -2 under keep bar), + `0xcbd50` 203 (699 B). Body unchanged.
+// M3 lane 8 r271 (fast screen with the six file peers, all MATCH; control 31). Reading: ours computes the 0xec product on a
+// copy of the extended index and the 0x34 product in place (the index's last use), retail the reverse, so retail met the
+// object link's offset first. Forms: the tag link as `tag->links + link_index` 31, through a `links` local 31, indexed by
+// `(long)link_index` 31; the link's rate read into a named local ahead of the tag link 31 (sunk back into the mulss);
+// the extended index named once (`long index = link_index;`) for every array use 30 (the entry unchanged), with the
+// duration's three reads through `tag->links[index]` 30, with the tag link declared ahead of `result` 30; `result`
+// declared after `blocked` 33. Body unchanged.
+// M3 lane 4 r302 (fast screen with the six file peers and 0xfdfb0, all MATCH; control 31). On the object link pointer
+// form (object, link, tag, result, tag link, blocked; re-measured 87 at 707 B) the orders object, tag, link, result, tag
+// link, blocked; object, link, result, tag, tag link, blocked; object, link, tag, result, blocked, tag link 87 each, and the
+// duration written start-first 87 (all the same code); a `long` index named at the top for both element pointers 245
+// (740 B; 0xfdfb0 then 48). Allocator reading on the 87 form: the 0xec product chain is coloured first (priority 224)
+// and takes ECX with the tag link (115) beside it, and the links pointer is its own five-reference candidate (160, EAX)
+// because the sum is already folded into the three duration reads before colouring; retail forms the sum as one value
+// in EAX (the links pointer only a memory operand) and copies it, so the sum is not folded there. Body unchanged.
+// M3 lane 12 r227 (fast screen with the six file peers, all MATCH, and 0xfdfb0; control 31, aligned 24 of 206). On the
+// held link-pointer lead (object, link, tag, tag link, result, blocked; re-measured 211 at 714 B, 0xfdfb0 then 1):
+// the object through object_get_102100 211 (same code); the rate started at zero with no else arm 209 (712 B); flag9
+// read ahead of the duration 205 (709 B); the tag link's minimum and maximum in named locals 209; the two child
+// lookups without the getter 211 (695 B). A web comparison of the lead with retail shows one five-register rotation
+// from +0x1e (retail EAX / EBX / EDX / ESI / ECX = ours EBX / EDX / ESI / ECX / EAX): the tag link in EAX pushes the
+// scratch values to EBX, the link index to DX, the link offset to ESI and index x 12 to ECX, so the lead's whole
+// count is the tag link's one register choice (and behind it the 76/76 pair). None of the five forms moves that
+// choice. Body unchanged.
+// Three timing outcomes 210, separate minimum and maximum results 150, complementary outputs above the minimum 156,
+// branch-local admission with a common maximum store 106. Classifying exhaustion before readiness scored 160,
+// timer readiness only below the maximum 163, an initially open window 159 and a timing phase held through readiness 210.
+// All eight still fold the tag-link base into the duration reads. The two phase-enum forms also cost the caller's match.
+// A runtime array base shared by both links scored 265, selecting between the two peer addresses 185.
+// Selecting the peer from the active runtime or tag element scored 227/208. State-selected blocking
+// under the original flag test scored 200, deferring the flags until state selection 228, a set of
+// blocked states 206, timer-first veto 259. All eight fold the base into the duration loads. Both
+// active-element selections and the state-set and timer-first forms also cost the caller's match.
 // @retail 0x102100
 bool function_102100(short link_index, long object_index, bool *out_a, bool *out_b)
 {

@@ -1448,6 +1448,35 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // alone, 193; that with the getter setting its result ahead of the build call 220, with that and the repeated
 // priority arm 209 (651 B); with the priority arm alone 190 (646 B). Allocator reading unchanged: the result's
 // loop-spanning webs weigh <= 0 and stay in memory, the bitmap is coloured last into ESI. Body unchanged.
+// M3 lane 3 r347 (H2M_FAST with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450 and 0x12cb80, all MATCH; control 193). Ledger
+// reading: the bitmap's first-pass priority is -37 because the fallback loop's weight-2 blocks (live, unreferenced)
+// take 45 off it; retail colours it EBP ahead of the result and cuts it before the loop (the switch then reads the
+// parameter slot), so its first-pass rank there must be positive. Forms: the loaded result bound by a const reference
+// for its test and copy 193; the switch reading the type through a const reference to the bitmap 193; the loop's
+// candidate bound by a const reference 193; the getter's result named and bound by a const reference for the copy and
+// the else-if test 193; the loaded pointer declared uninitialised beside the result 193 (all the same code); the
+// priority as an else-if chain with a final `else` re-measured 214. Body unchanged.
+// Carrying wait in the request word scored 226. Resolving wait from the throttle and shared texture together
+// scored 221, or 222 across separate request paths. Holding the last resident texture through the scan scored
+// 185, or 184 when preferred at return. A common success assignment with the wait clear scored 190, a pending
+// default 218, dropping the wait clear 199, an immediate primary return 204, and a distinct shared fallback 214.
+// With the per-hit wait clear, returning the loaded value conditionally scored 190. A separate last resident
+// scored 183, or 242 seeded with the shared texture. Selecting a primary success at return scored 185 for both
+// return forms. A primary result with a nested fallback scored 217. NOT kept: the 183 form selects after the
+// scan. Retail installs the result and clears wait on the hit and reloads the same result on a miss.
+// Lane AO r9 (fast with 0x12c960, 0x12c990 and 0x12ccf0, all MATCH; control 193): the restricted and failed flags
+// declared with the result 202; the level's ternary with its arms swapped 193 (same code); the not-cached return
+// ahead of the scale 222; `waited` declared with the request flags 193; the priority as `short` 189 (647 B, NOT kept:
+// a type by score, under 8), as `byte` 226; the fallback loop's counter as `short` or `dword` 193. Body unchanged.
+// A type retained through the resident probes scored 208, an early default resource 234, a waiting-miss-only
+// default 203, a provisional default replaced by each hit 217, and retained texture classes 212. Default dispatch
+// at the primary/scan join scored 194, a combined primary-hit/unscaled exit 199, and a pending bitmap pointer 200.
+// The join kept the bitmap in ESI. The early type, resource, class and pending-pointer forms cost the request caller.
+// Resolving the primary level before shared acquisition scored 224. Admitting the shared texture before
+// the throttle scored 227, classifying its eligibility before acquisition 208, finishing level selection in
+// the scaled path 228. Late scale evaluation scored 232, ordered fixed-scale overrides 217, bypassing level
+// selection for signed zero 206, and routing the fixed-zero policy directly to level zero 232. The zero
+// bypass retains the bitmap in ESI and costs the request caller its match.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

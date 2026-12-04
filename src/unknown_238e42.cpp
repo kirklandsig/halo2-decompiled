@@ -1521,6 +1521,27 @@ bool __stdcall function_2399da(long controller_index)
 // that moves it. Forms: the over-rank test with its operands swapped (`>=`) 90; one named team-identity pointer for
 // both dispatch calls 90; the own rank declared const 90; the may-change flag as a ternary on the 0x800 bit 90; the
 // rank store with an unsigned 32-bit cast 90 (the same code each but the first). Identity ECX / rank EAX remain.
+// M3 lane 7 r265 (fast screen with 0xac050, 0xac360, 0x2399da, 0x23955e and 0x239a3d, all MATCH; control 90).
+// Allocator reading: the identity's second-pass piece (priority 12, from the getter to the removal) has a spill cost
+// below zero and is passed over, so the rank's dispatch piece (15) sees no wish for EAX from it and takes EAX; the
+// identity's test-to-removal piece exists only in the third pass. Retail's colours need that piece live, with a
+// positive cost, in the second pass. Forms: the task index initialised to NONE 90; the progress call written in each
+// arm with its own task index 90; the member's rank named for the permission test 90; the requested rank read once
+// through its own address ahead of the dispatch 90, and at the top 90 (the same code each). Body unchanged.
+// M3 lane 12 r226 (fast screen with 0xac050, 0xac360, 0x2399da, 0x23955e and 0x239a3d, all MATCH; control 90). The
+// colouring order is one list by priority: the rank (15; the member store alone gives 9, cost 3 times the three candidates
+// in its block) goes long before the identity's test-to-removal piece (6). With the rank placed below 4 in a forced-ranking
+// search the identity takes EAX as retail, but the own rank (4) then takes ECX and the rank EDX (24), so retail's order
+// needs the rank between 6 and 4. Forms: the dispatch as a switch with a NONE case and the rest in the default 95 (437 B);
+// the store and set-rank call in an else arm of the rank-3 test 90; the identity test as two nested ifs 90; the member's
+// rank stored at the dispatch head 90 (store early, rank still EAX); the store sequenced in the set-rank call's third
+// argument 90; the have-member flag not named 159 (420 B). Body unchanged.
+// M3 lane 3 r352 (fast screen with 0xac050, 0xac360, 0x2399da, 0x23955e and 0x239a3d, all MATCH; control 90), on the
+// identity copy arm, which earlier rounds left as written: the identity copied as a block copy of the member's size
+// 90; stored through a cast of the member record's own address 90; read through a const reference bound to the pointed-to
+// identity 90 (the same code each: the arm still takes ESI and EDI only on its own path); the own rank read ahead of the
+// identity test 90 (same code); the name copy and its terminator ahead of the identity copy 119 (431 B, first
+// difference +0x7). Identity ECX / rank EAX remain. Body unchanged.
 // @retail 0x2393ae
 void __stdcall function_2393ae(long controller_index, long rank)
 {

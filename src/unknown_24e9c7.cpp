@@ -911,6 +911,46 @@ struct s_24e9c7_points
 // 139-146 (739-752 B, across still lacks an early spill); interleaving `points[0]`/`points[1] += up` ahead of `side`/`back`
 // on `0.0f -` `side` 130-166 (with named `forward_i` + y-first 130 at 748 B); on main's scalar across + `sprite` 147 (762 B,
 // exact `fr=0x48`, `result=-0x10`, `kind=-0x14`, `bitmap=-0x18`, spilling `(real)half_width` at `-8` while across still sinks).
+// M3 lane 6 r279 (fast screen with 0x22a664 and 0x24e59f, both MATCH each run; control 125; body unchanged). Reading of retail's
+// float block: at the across j spill seven XMM values are live (zero, both bounds extents, forward i held for the up product,
+// across i, the scale and across j itself), so across j goes to [ebp-8]; the 1.0 in XMM5 dies at the size sum (the alpha
+// reloads it). On the side pair set in place (`side.x = size * (0.0f - forward_j)`, `side.y = size * forward_i`, then
+// `side.x = (real)half_width * side.x` and the same for y; re-measured 139, 742 B; this build forms side j first and
+// reloads forward i for the up product): the size summed `1.0f + size` 139; the side declared ahead of the size 139; the
+// bounds extents named ahead of the size 139; side j written `forward_i * size` 139 (the four the same code); side i
+// written `-forward_j * size` 144 (746 B).
+// M3 lane 2 r189 (fast screen with 0x22a664 and 0x24e59f, both MATCH each run; control 125; body unchanged). On main the
+// across products fold into the side products before allocation, so their lives are short and back y is the only value
+// left without a register. Forms: the across pair as a two-real array 144 (746 B; the products stay ahead of the height
+// chain, still unspilled); the side pair as an array 125 (same code); the side array set to the across products and
+// scaled in place 144 (746 B); across i as `size * (0.0f - forward_j)` on the across array 139 (742 B), with forward_i
+// read once into a local 141 (741 B; it keeps a register as retail does, but eight values still fit, so across j stays
+// in a register); the in-place side array with `0.0f -` 139 (742 B).
+// M3 lane 13 r192 (fast screen with 0x22a664 and 0x24e59f, both MATCH each run; control 125; body unchanged): the across
+// products as `real const` 125; the scale read ahead of the size 125; the across products declared just before the side
+// point 125; the height conversion assigned straight to the result (no height local) 125; the bounds set by an aggregate
+// initialiser 125 (all five the same code).
+// The shared point difference in place on the raised pair, left pair, or both scored 151/167/184.
+// Forming the raised pair, lower left, or both directly from the origin scored 178/182/221.
+// Projecting the raised pair in a two-vertex loop scored 231. Signed half-widths on both edges
+// scored 174, or 183 with planar scaling and 255 with a two-edge loop. Both loop forms changed
+// the caller. The early transverse-Y spill and returned-height home still differ.
+// Finishing the baseline edge or the raised edge by coordinate scored 184/188. Separate passes for
+// the two longitudinal edges scored 201, or 210 for the raised and baseline edges. Copying all four
+// origins before accumulation scored 192. Negating the side in the pass, scaling it there, or carrying
+// the perpendicular basis for both scales scored 245/251/259. Each enlarged the 0x48 frame and moved
+// the first difference to the frame allocation. The caller also differed in each preview.
+// M3 lane 13 r194 (fast screen with 0x24e59f and 0x22a664, both MATCH; control 125, 96 of 197 left once registers
+// and stack offsets are masked; body unchanged). One side point set to `size * -forward_j`, `size * forward_i`
+// ahead of the scale and scaled in place by the half width, re-measured 144 (746 B); with forward_i named once for
+// the side and the up product 143 (745 B); that with `0.0f - forward_j` 141 (741 B); the first with `0.0f -
+// forward_j` 139 (742 B); the in-place pair as two scalars copied into the side point 143 (738 B). A
+// forced-ranking search on main's body (24 single decisions of 453 evaluated) found nothing below 125. Reading of
+// the instruction order: it is decided after register assignment (a load is placed early, the rest by the length of
+// what depends on it). Retail gives the size sum, across j and the first integer conversion one register (XMM1), so
+// the bounds and dimension chain waits behind the across products and the size load comes first; that needs the j
+// member of the side pair without a register for both of its definitions (its home is [ebp-8]) while the i member
+// keeps registers. In every form here both members get registers.
 // @retail 0x24e9c7
 real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement)
 {

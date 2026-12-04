@@ -562,6 +562,83 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // Projecting the opposite row by the full height scored 61/59 or 40 before the step. A common
 // next position for all or admitted slots scored 120/113, trailing distance 155, shared half-step
 // for all or admitted slots 135/148, and common next position with the shared half-step 53.
+// Using the rectangle returned by memcpy for sizing and drawing, sizing alone or drawing alone
+// scored 14/14/14 from the sprite byte range, 12/12/12 from its named bounds member. Measuring
+// texture endpoints in texels on X, Y, both axes, or by point difference scored 114/117/111/135.
+// Cropped size and half-size pairs before/after the pulse gave 110/16. Cropped size with a
+// separate occupied half gave 68/68. Measuring texel endpoints or a texel interval in both
+// passes scored 248/253. NOT kept: the two-point gain still exchanges XMM3 and XMM4.
+// M3 lane 1 r200 (fast screen with 0x2008fc 0x200891, both MATCH; control 14). Allocator reading re-taken on main's body:
+// the half-height local (first pass, tie 240) and the draw block's piece of the stepped x (second pass, tie 234) both
+// rank 162 in the draw block of 18 candidates, so the half height colours first. Forms: the half height computed after
+// the first x step 20 (the running x then takes XMM4 and the 0.5 factor XMM7); the bottom-edge sums spelled half height
+// first 14; the half height declared bare ahead of the half width and assigned in place 14; the first step's product as
+// `local_23 * local_24` alone 14 (the three the same code); corners 2 and 3 copying their x from corners 1 and 0 32.
+// Body unchanged.
+// M3 lane 13 r191 (h2m fast with 0x2008fc 0x200891, both MATCH; control 14; the first sprite through a one-use pointer
+// re-measured 12, only the XMM3/XMM4 pair left), all on that pointer: the running position as three reals with the
+// advance stored in the third (memory-homed, the pulse bound by `real const &`), diagnostic only, 12 (the same code: the
+// spilled product is the same web either way); the half height written at each use with all four corner y values
+// stored ahead of the x step and the x values after it 35; named top and bottom edges with no half-height local, after
+// the step 38, ahead of it 23 (the hh product then lands in XMM3 and the step in XMM4); the repeated corner values read
+// back from corners 0 and 2 / 1 and 0 28. Body unchanged.
+// Taking the trailing step from the submitted right or left edge scored 30 after drawing,
+// 94/97 before it. Half the submitted width scored 46/161. Interpolating the incoming center
+// scored 106, with the outgoing edge 100/104. Retaining the two columns scored 101/106/126.
+// Signed local edges scored 126, scaled 175. Splitting the occupied span into two bearings
+// scored 150/189/170/123/155/91. Centering the bearings on the texture midpoint scored 236/246.
+// Either submitted edge recovered the draw registers but saved the pulse instead of the product.
+// M3 lane 11 r206 (fast screen with 0x2008fc 0x200891, both MATCH; control 14). Allocator reading on main: the half
+// height's copy and the stepped x's draw-block piece both rank 162 (9 units in the draw block of 18 candidates); equal
+// ranks go to the value whose first definition comes earlier in the block, and the half height's copy (made where it
+// is assigned) precedes the step, so it takes XMM3. Re-measured: the half height computed after the first step 20
+// (the pair is then retail's, but the 0.5 factor lives across the step and takes XMM7 and the running x XMM4). Forms:
+// the corner array declared at function scope 14; both half extents declared bare at function scope 14 (both the
+// same code); the draw loop with its own index copied into `entry_index` 38; the corners written rows 2, 3 first 90
+// (852 B); the pulse call after the half extents 55. Body unchanged.
+// A two-half cell walk drew at its midpoint for 202/202 or measured height there for 207/210.
+// Staging the cell coordinates scored 112. Chaining the top and right edges and copying the
+// closing coordinates scored 30, or 28 with the sprite named. Directed rows scored 20, returned
+// rows 110, columns 18, shared horizontal or vertical intervals 39/34. A cell scope storing
+// the advance, width and pulse, or center scored 153/151/159. Splitting the rows at the tint,
+// both state copies or all state scored 37/37/49, directed rows or columns 39/38, and the
+// named sprite with a tint split 35. Mapping the unit fan in one or two passes scored 156/197.
+// Fixed projected points written or returned scored 14/151, or 12/149 with the sprite named.
+// Streaming points or their edge intervals scored 206/196. Half-unit corners with the full
+// cropped size scored 17/18, directed edges 25/26, returned symmetric intervals 179/176.
+// The 17 recovers the XMM3 advance and XMM4 height but puts the half factor in XMM7 and the
+// incoming x in XMM4. NOT kept: the 12 fixes only the bounds-copy address.
+// M3 lane 5 r288 (fast screen with 0x2008fc 0x200891, both MATCH; control 14; the first sprite through a one-use
+// pointer re-measured 12, only the XMM3/XMM4 pair left). Ledger re-read on main: the half-height local (first pass) and
+// the draw block's piece of the stepped x (second pass) both rank 162, nine units in a block of 18 candidates in both
+// passes; tie stamps inside one block fall in definition order (pulse 254, half width 247, half height 240, product 237,
+// stepped x 234) and rise from block to block, and the higher stamp colours first. Forms on the pointer base: a copy of
+// the running x made after the pulse or between the half extents, stepped in place and written back 12/12; the first
+// step written inside corner 0's x (`(x += product) - half width`) 12; both steps through a pointer to the position's x
+// 12; a lower-edge local copied from the half height after the step and then `+= y`, with the upper edge still from the
+// half height 12, the copy made just ahead of the `+= y` 12, the half-height variable itself `+= y` after corners 0 and
+// 1 12 (the six the pointer base's code: each copy is merged into its source before allocation; the lower-edge copy on
+// main 14, main's code); the lower-edge copy with the upper edge from the copy 18 (the half height then has one use and
+// its product sinks below the step: the pair is retail's but the 0.5 factor takes XMM7 and the running x XMM4);
+// re-measured both half extents written converted size first 12 (same code). Diagnostic, not retail's code: a test and
+// `continue` between the half height and the step, so that the step is defined in a later block, 119 (855 B; the
+// block's registers all move). Body unchanged.
+// M3 lane 1 r206 (fast screen with 0x2008fc 0x200891, both MATCH; control 14). Ledger on main, read with the draw block's
+// reference list: before it is cut around the calls the stepped x holds ten units (its copy from the product, the
+// in-place add, the two corner uses and the closing step's read) and ranks 180 under the half width's stamp, which is
+// retail's order (half width XMM2, stepped x XMM3, half height XMM4); the cut at the first call leaves the closing read
+// outside the piece, nine units and 162, level with the half height, whose earlier definition then wins. A tie stamp
+// is the place of a value's first plain assignment in the last block that assigns it (an in-place update sets none,
+// and later blocks stamp higher); a block where a value is live without a reference lowers its rank by that block's
+// count. So retail needs one more register use of the stepped x ahead of the calls, or a half height that is live
+// through one more block. Forms: the stepped x in a named local used by the corners and stored back after them 89
+// (852 B: the closing step reads the local, which gets a home of its own, and the store to the position is dropped);
+// the corners written with the unnamed sum `x + half width * pulse` and the first step stored after them 136 (858 B);
+// the half height formed into corner 2's y ahead of the step and read back into the local after it 96 (853 B: the
+// read is forwarded, the staged value lives across the step and every draw register moves); the corners through a
+// by-value helper with the step written as its x argument and the half height as an expression argument, with the
+// parameters in either order 20/20 (849 B, one code: the height chain is formed after the step, so the pair is
+// retail's but 0.5 takes XMM7 and x XMM4). Body unchanged (14).
 // @retail 0x200462
 void function_200462(long arg_0)
 {

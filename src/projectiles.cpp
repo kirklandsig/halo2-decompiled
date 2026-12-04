@@ -7,6 +7,7 @@ detonation. */
 
 #include "unknown_11c920.h"
 #include "globals.h"
+#include "object_tag_definitions.h"
 #include "impacts.h"
 #include "data_array.h"
 #include "unknown_0259d0.h"
@@ -123,7 +124,7 @@ struct s_projectile_attachment_state
 /* the projectile definition tag (proj) fields read here */
 struct s_projectile_definition
 {
-	byte unknown00[0xbc];
+	s_object_definition object;
 	union
 	{
 		dword flags;
@@ -1389,6 +1390,26 @@ extern vector3f *g_4687ac;
 // use with no local 188 (737 B); the first query negated with the radius block inside it and `return true` last 164
 // (757 B, aligned 119; the return-true block still goes last). BLOCKED-BY 0x16a040 (retail expands it here; its
 // noinline declaration stays for 0x1c8df0's calls at this link's inline threshold).
+// M3 lane 16 r225 (H2M_FAST with 0x16a040 and 0x1c8df0 MATCH; control 163). Retail forms the normalise test's zero in
+// XMM7 (`xorps`, then `ucomiss xmm0, xmm7`) and keeps it for the `0 - radius` products; ours compares against a memory
+// constant and forms the zero again later. Forms: `!function_30bf0(&side)` 163 (same code); the zero on the left of
+// the test 167 (756 B, retail's length: the zero is then a register, but the compare's operands are the other way
+// round); a `real const zero` for the test and the four negated radii 163 (same code); the radius read from the field
+// in the test and into a local after the normalise 193 (735 B), that with `!` 193, with the named zero 184 (743 B).
+// Still BLOCKED-BY 0x16a040 (retail expands it here; its out-of-line declaration is in another lane's file).
+// M3 lane 3 r351 (H2M_FAST with 0x16a040 and 0x1c8df0 MATCH; control 163 at 757 B, frame 0x48). Frame reading: ours
+// packs six 12-byte objects (side with the side queries' vector, opposite start, opposite end, start, the first
+// query's vector, end); retail's 0x34 is the negated radius, side sharing with the opposite end, opposite start,
+// start and one vector cell for all three queries, as three expanded copies of 0x16a040 give it. The return-true
+// block: with three `return true` statements our build keeps the block at the last one and sends the first query's
+// hit forward to it; retail keeps it after the first call and sends the later hits back. Forms: both side vectors
+// formed ahead and `return first_side || second_side` 192 (743 B, frame 0x3c: the block is then after the first call,
+// but the expression's result is formed in EAX with its own two exits); a `bool result` set by the two side queries
+// with the second in the first's else and `return result` 166 (756 B, frame 0x50: the block after the first call, the
+// result a stack byte); the result set only by the last side query 172; the radius block as a file-local inline
+// function returning the side queries' result, as `return helper(...)` 722 and as `if (helper(...)) return true` 726
+// (217/213 B: called, not expanded; diagnostic). None kept. Still BLOCKED-BY 0x16a040's out-of-line declaration,
+// whose file another lane holds this round. Body unchanged.
 // @retail 0xfc030
 bool function_fc030(long projectile_index, point3f const *point, s_collision_result_1697c0 *collision)
 {
@@ -1918,6 +1939,25 @@ PRIVATE inline long projectile_object_root(long object_index)
 // prologue changes; aligned 121, masked 79), with the `speed` store as well 343. The allocator ranks both speed
 // products' operands equal, so the stable order keeps the definition's load first where retail loads the
 // projectile's first. BLOCKED-BY 0xfbfd0. Body unchanged.
+// M3 lane 14 r190 (fast screens with 0xfaa60 and 0xf8eb0; control 280). Lead, not kept (a second path to the same
+// object): the definition taken from its own fresh lookup, `PROJECTILE_DEFINITION_GET(PROJECTILE_GET(projectile_index)
+// ->tag_index)`, declared ahead of the projectile or after it 263/263 (first +0xb: the pool global goes to EDX at entry
+// and the tag is read again for the 0xfd8b0 call, both as retail; the definition then declared bare ahead of the
+// projectile with no second lookup 280). Forms: object_flags bits 16 and 17 as named one-bit members set in turn
+// 280 (still one merged `or`); the water test's centre through a typed member at +0x30 280; the velocity add through
+// the forward member 280; the tag in a named local for the definition and the 0xfd8b0 call 280 (the 280s the same
+// code). BLOCKED-BY 0xfbfd0. Body unchanged.
+// M3 lane 6 r284 (fast screens with 0xfaa60 1146, 0xfbfd0, 0xfbd40 and 0xfd8b0 MATCH; control 280). Retail keeps the
+// index * 12 in EBP from the entry for its copy of the speed setter (the pool read again there), so EBP is not free for
+// the pool and NONE as in ours; this file inlines only functions marked `inline`, and retail calls the setter from
+// 0xfaa60, so its copy here needs the setter's owner. Forms: the two equal timer arms joined with `||` 361 (1175 B);
+// the attachment scan's index as `long` 280 (1195 B); the forward pointer declared ahead of `speed` 280 (same code);
+// the cluster table read from the global at each use 280 (same code); the random-range selection as a conditional
+// expression 286. BLOCKED-BY 0xfbfd0. Body unchanged.
+// The typed object attachment block and tag group score 280. Scanning to a match or exhaustion scores 277.
+// The unit eligibility helper scores 280. Testing the returned root, with or without that helper, scores 272.
+// NOT kept: the emitted parent walk retests its terminal handle after the loop. Retail proceeds to the header.
+// Refetching the datum after both updates scores 347, retaining its header 342, retaining its slot number 347.
 // @retail 0xf8200
 bool __stdcall function_f8200(long projectile_index, byte const *data, long unused)
 {
@@ -1965,9 +2005,9 @@ bool __stdcall function_f8200(long projectile_index, byte const *data, long unus
 		*(real *)((byte *)projectile + 0x164) = 1.0f / arming_ticks;
 
 	projectile->attachment_index = NONE;
-	for (short i = 0; i < *(long *)(((byte *)definition) + 0x94); i++)
+	for (short i = 0; i < definition->object.attachments.count; i++)
 	{
-		if (*(long *)(*(byte **)(((byte *)definition) + 0x98) + i * 0x18) == 'cont')
+		if (((s_tag_reference const *)((byte const *)definition->object.attachments.address + i * 0x18))->group_tag == 'cont')
 		{
 			projectile->attachment_index = i;
 			break;
@@ -2082,7 +2122,7 @@ real function_17c900(short function_type, real input);
 // MiniMax E (11-20): no new form, no lower score (348): the frame is retail's 0x30 and the body four bytes long, with
 // the index in a register where retail keeps it on the stack and the normalization and the rotation scheduled in
 // another order.
-// score 348 (was 348): Frame 0x30 recovered; index EAX/output-stack contract and normalization/rotation scheduling remain, four bytes long.
+// score 344 (was 348): Frame 0x30 recovered; index EAX/output-stack contract and normalization/rotation scheduling remain, four bytes long.
 // Earlier 382 (was 382): Frame 0x2c versus 0x30 and index EAX versus stacked index remain.
 // Consistent parameter reorder 382; common exit 382; lead field at every use 376 (six-point gain dropped);
 // shared target pointer 382; point/direction role names 382; shared cross 382; shared point differences 383;
@@ -2354,6 +2394,30 @@ real function_17c900(short function_type, real input);
 // `from_pts` + `mag3d` + `dist3d` 297, in-place `axis` on `axis_rotation.h` 316, `lead` `vector3f_add_scaled` 342/376,
 // inline `11d180`/expr/head rotation 360-368, `head_inline` cross 341-368, `wander_top`/`wander_late` `salt` 398-411,
 // entry `salt` with all helpers 383-404 (0xf8eb0 1013).
+// M3 lane 1 r202 (fast and plain; control 348, 0xf8eb0 1013 and 0xfaa60 1146 unchanged, the file's 28 matched peers
+// MATCH): KEPT 344 (1454 B): the target direction normalized by the header's normalize3d in place of the file's own
+// normaliser (same behaviour, -4), and the drift axis as the existing cross3f of the up vector and that direction in
+// place of its body written out (same code). On that: the drift turn through the axis-rotation header's helper 361;
+// with the wander direction through direction_from_angles as well 359 (1470 B), without normalize3d 379; the wander
+// direction alone 343 (1470 B, -1); magnitude3d for the projectile speed or the wander range, the wander offset
+// through vector3d_from_points3d 344 each (same code).
+// M3 lane 6 r284 (on the 348 body, before lane 1 r202's form above landed; fast screens with 0xf8eb0 1013 and 0xf86f0
+// MATCH). Retail's convention: the index on the stack (read at entry and again in the wander arm), the aim point in EBX
+// (no save; the drift and wander arms store through it and return, the plain path copies the local point). Forms: the
+// salt as the wander arm's first statement 366 (1472 B; the index then ranks 22 and takes EBP); the output written in
+// each arm (re-measured) 377; both 332 (1468 B, the entry retail's through the 0xf86f0 call, first difference +0x4f;
+// 0xf8eb0 1013 -> 1027 at 4699 B, its call then pushes the index and passes the point in EBX): a lead, match-only (a
+// declaration moved into a branch); that with normalize3d 336 (1455 B, +0x51: the normalizer has retail's shape, but
+// retail carries j and k in XMM registers from before the test); with the lead field read at each use as retail as well
+// 367 (1472 B), without normalize3d 380: the convention turns back because the target pointer then ranks 29 above the
+// aim pointer's 28 (the lead block's definition read makes it a block where the aim pointer is live with one
+// candidate); on that, the salt named just ahead of the wander clock 367, the wander offset through
+// vector3d_from_points3d 367. Body unchanged.
+// The 0x30 frame agrees. The output still comes from the stack and the index from EAX.
+// Typed point offset on the lead 344, turn 359, wander 343. Writing both active offsets
+// directly 381, one common direction and amount 359 (retail length, 0x34 frame), plain-point
+// exit before offset selection 383. Wrapped yaw from pitch 353, pitch from yaw 342 (two-point
+// gain, not kept). Reusing the line-of-sight vector for the wander output 367.
 // @retail 0xf87f0
 void function_f87f0(long projectile_index, point3f *aim_point)
 {
@@ -2374,7 +2438,7 @@ void function_f87f0(long projectile_index, point3f *aim_point)
 	to_target.j = arg_0e6828.y - center->y;
 	to_target.k = arg_0e6828.z - center->z;
 
-	real distance = projectile_normalize(&to_target);
+	real distance = normalize3d(&to_target);
 	real lead_factor = *(real *)((byte *)definition + 0x198);
 
 	if (lead_factor > 0.0f)
@@ -2402,9 +2466,7 @@ void function_f87f0(long projectile_index, point3f *aim_point)
 		vector3f const *up = g_4687b0;
 		vector3f axis;
 
-		axis.i = to_target.k * up->j - up->k * to_target.j;
-		axis.j = up->k * to_target.i - to_target.k * up->i;
-		axis.k = up->i * to_target.j - to_target.i * up->j;
+		cross3f(up, &to_target, &axis);
 		function_30bf0(&axis);
 
 		real time = (g_510c54 && g_510c54->active) ? (real)g_510c54->game_time * g_510c54->rate : 0.0f;
@@ -2455,7 +2517,7 @@ bool __stdcall function_bc1d0(long object_index, point3f const *point, long igno
 struct s_damage_owner;
 void function_bc190(long object_index, s_damage_owner *owner);
 void __stdcall function_a84e0(long projectile_index, short *material_index, vector3f const *vector, dword flags);
-void __stdcall function_1ca690(long object_index, void const *data, long a, long b, long c);
+void __stdcall function_1ca690(long object_index, void const *data, short a, short b, long c);
 point3f *function_b9dd0(long object_index, point3f *result);
 real function_259a0(dword *seed);
 void contrail_update(long contrail_index, bool detach, real dt);
@@ -2749,6 +2811,41 @@ vector3f const g_45326c[1] = { { 0.0f, 0.0f, -1.0f } };
 // members destination first (their store address is formed before the loads), so only x follows the argument order.
 // Retail needs x and y in argument order and z destination first, which no spelling of one in-place add gives. Body
 // unchanged; still BLOCKED-BY 0x1ca690 (its held 16-bit parameters).
+// M3 lane 16 r226 (fast screen with 0x1ca690 and 0xf8eb0; the held 16-bit parameters with the three store orders, the
+// centre scaled through vector3f_scale and the add's inputs as (child, centre) rebuilt 2, 0xf8eb0 1017 at 4683 B).
+// Reading: the operand temporaries of the add follow the members' symbol numbers, and a member named directly in the
+// source (`child_position.y`) is numbered when the source is read, under every member the add creates, wherever the
+// mention stands. LEAD (diagnostic, not keepable: a dead read): `real child_y = child_position.y;` with `(void)child_y;`
+// on that 2 base gives a byte MATCH (ahead of the add or after it alike; 17 without the held parameters), so retail's
+// source names the child position's y member (and not its z) somewhere. Same mention of x 2, of z 4. Forms on the 2
+// base: the add as vector3f_add_scaled(child, centre, 1.0f, centre) 4; the child passed as `&child_position.x` 2; the
+// add written as a local three-member macro 188 (frame moves); x and y summed into locals ahead of the stores with z
+// in place 4. Body unchanged; BLOCKED-BY 0x1ca690 (its held 16-bit parameters).
+// M3 lane 7 r267 (fast screen; control 29; the held 16-bit parameters with the three store orders, the centre scaled
+// through vector3f_scale and the add's inputs as (child, centre) rebuilt 2, 0x1ca690 MATCH, 0xf8eb0 1017 at 4683 B).
+// On that 2 base: the add's three pointers spelled through the union's `n` arrays 2; the child position declared at its
+// first use, after the flag sets and clears, 2; the collision's NONE store written ahead of the whole probe vector (as
+// matched 0xde9d0 writes it) in place of the held form's store between j and k 2 (the same code: that order needs no
+// j/k split). On the main body: the three Boolean locals declared at the function's top 509 (2217 B);
+// declared after the early return, ahead of the definition lookup, 29 (same code; only the damage scale declared after
+// them gives retail's entry store order). Body unchanged; BLOCKED-BY 0x1ca690 (its held 16-bit parameters).
+// M3 lane 15 r190 (fast screen with 0x1ca690, 0xf8eb0 and the matched peers; control 29, 0xf8eb0 1013 at 4682 B; the
+// held 16-bit parameters re-measured 12 (0xf8eb0 1017 at 4683 B), with the three store orders, the centre scaled
+// through vector3f_scale and the add's inputs as (child, centre) 2, and that with the dead read of the child's y a
+// byte match, as recorded). Whole-image re-test of the held pair on today's main: the 16-bit parameters together with
+// 0xf8eb0's blend through vector3d_from_points3d and vector3f_add_scaled (12 here, 0xf8eb0 982 at 4682 B, 0x1ca690
+// MATCH) lose 0x24cf66 in a full check (2 at +0x3bd, one swapped reload pair); 0x1c4590 and 0x185be0 stay matched
+// this time. Still held as a patch. Other spellings of that blend are in 0xf8eb0's note (none both gains and keeps
+// the image). On the 2 base: one block-scope position used for the children and for the projectile's prior position
+// (retail keeps both in one frame slot) 13 with the add (child, centre) and 15 with (centre, child): the y pair is
+// unchanged and the owner record and the centre exchange homes, so an aggregate copy does not number the member and
+// the two are separate variables. Diagnostics (not keepable): the child's y named only inside `sizeof` 2 and only
+// inside `__noop` 2 (a mention that is parsed but not evaluated does not number the member, so a compiled-out check
+// would not explain retail); the natural call order (centre, child) with both the child's x and y read into dead
+// locals gives a byte match as well, so retail's call is most likely the natural one and its source names the
+// child's x and y (the planar pair) and not its z. Operand numbers read on the 2 form: child x 0xa2b, centre x
+// 0xa2c, centre y 0xa30, child y 0xa31, centre z 0xa34, child z 0xa35; the higher one of a pair is loaded. Body
+// unchanged; BLOCKED-BY 0x1ca690 (its held 16-bit parameters) and by 0xf8eb0's blend costing 0x24cf66.
 // @retail 0xfc330
 void __stdcall function_fc330(long projectile_index, bool detach_contrail, real contrail_time)
 {
@@ -3165,6 +3262,28 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // case-1 exit as `break` (single exit) 1013 (same code); both turns' incoming components as one aggregate copy
 // (`vector3f incoming = velocity;` / `= up;`) 1136 (4829 B). Body unchanged; BLOCKED-BY 0xfaa30 (contributor code:
 // retail expands it at two of its five sites here).
+// M3 lane 16 r225 (H2M_FAST with 0xfaa30, 0xfc330, 0xfaa60, 0x1ca690 and 0x24590; control 1013 at 4682 B, aligned
+// rows 669). Retail's site map for 0xfaa30 (expanded at the arming test before the loop and in the predicted case;
+// called in each arm of the range test, at the tenth collision and for action 2), with the two expansions through a
+// file-local inline copy of its body (diagnostic only, a copy of contributor code): both expansions 1061 (4748 B,
+// aligned 652), with the per-arm range calls 1059 (4746 B, 652); the first expansion alone 1049 (4742 B, 643), with
+// the per-arm calls 1047 (4740 B, 643); the predicted-case expansion alone 1023 (4688 B, 671); the per-arm range calls
+// alone 1015 (4682 B, 669). The first expansion's own instructions are retail's (the data array re-read, `mov eax, 1`,
+// the word compare and store); the growth comes after it (a loop-head pad and the guidance rotation's schedule).
+// Still BLOCKED-BY 0xfaa30 (contributor code in this /Ob1 file). Body unchanged.
+// M3 lane 15 r190 (fast screen with 0xfc330, 0x1ca690, 0xfaa60, 0xfaa30, 0x24590, 0xf8de0 and 0xfa100; control 1013 at
+// 4682 B). Whole-image re-test of the held blend on today's main: 0x1ca690's 16-bit parameters with the collision
+// velocity blend through vector3d_from_points3d and vector3f_add_scaled 982 at 4682 B (0xfc330 12), and the full check
+// loses 0x24cf66 (2 at +0x3bd) while 0x1c4590 and 0x185be0 stay matched; still held as a patch. With the 16-bit
+// parameters: the difference as member rows and the sum through vector3f_add_scaled 1031 (4665 B); collision.t at each
+// use with no local 982 and the two helper calls ahead of the remaining-time product 982 (the same code as the held
+// form); the sum into the difference with an aggregate copy to the velocity 1042 (4714 B). The blend without the
+// parameters 1048 (4706 B). Body unchanged.
+// At the measured 982, staging the outgoing time until loop end scores 987. Consuming the budget
+// before the query scores 1057. Carrying elapsed time or closing the interval after both callbacks
+// scores 1023 or 1051. Scoping movement to the query and continuing on cap or stop each score 1077.
+// Deciding movement before the query scores 1064, computing trail time at the hit 1021. Each reserves
+// 0x110 bytes. Retail stores the rounded remainder before the callbacks and subtracts it at trail update.
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {
@@ -3373,11 +3492,11 @@ void function_f8eb0(long projectile_index, vector3f *displacement)
 			if (function_fc030(projectile_index, &end_point, &collision))
 			{
 				real t = collision.t;
+				vector3f difference;
 
 				remaining = (1.0f - t) * remaining;
-				velocity.i = (velocity.i - projectile->linear_velocity.i) * t + projectile->linear_velocity.i;
-				velocity.j = (velocity.j - projectile->linear_velocity.j) * t + projectile->linear_velocity.j;
-				velocity.k = (velocity.k - projectile->linear_velocity.k) * t + projectile->linear_velocity.k;
+				vector3d_from_points3d((point3f const *)&projectile->linear_velocity, (point3f const *)&velocity, &difference);
+				vector3f_add_scaled(&projectile->linear_velocity, &difference, t, &velocity);
 				projectile->flags.unknown11 = true;
 				if (collision.normal.k > 0.3f)
 					projectile->flags.unknown2 = true;
@@ -3731,6 +3850,32 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // parameters in the effect section's own block 1246 (4728 B, aligned 675). That block alone re-measures 1211 (4748 B):
 // its 80 missing bytes are displacement sizes only (the parameter slot moves from +0x68 to +0x50, so more of its
 // references take one-byte offsets); masked, it differs from this body in under 20 rows. Body unchanged.
+// M3 lane 14 r190 (fast screens with 0xf8200 and 0xf8eb0; control 1146 at 4828 B). Retail reads the damage
+// definition index (+0x14c) at each of its two uses, the second after reloading the definition from its slot, where
+// ours keeps it in a stack local: read at each use 1201 (4840 B, frame still 0x21c; the second read becomes retail's).
+// The falloff's distance through the existing distance3d 1440 (5016 B); with a named falloff fraction 1167 (4808 B,
+// the same as the named fraction alone); the named fraction with the read at each use 1198 (4840 B), with distance3d
+// as well 1198. Allocator view: the definition's first piece covers only the entry blocks and takes EDX (free EDX and
+// EDI), so the drift test's flags word gets EDI and is kept for its `or`; retail keeps the definition in EDI through
+// the first damage block and ORs the flags in memory. Body unchanged.
+// M3 lane 3 r351 (H2M_FAST with 0xf8eb0 and 0xf8200; control 1146 at 4828 B, frame 0x21c). The falloff block is
+// retail's instruction for instruction (apart from the squared sum's order) when the damage scale is assigned in both
+// arms of the falloff test and the fraction is stored through it first: `damage_scale = 1.0f - (...) / speed;
+// damage_scale = PIN(projectile->unknown188 * damage_scale, 0.0f, 1.0f);` with `else damage_scale =
+// projectile->unknown188;` (the read is hoisted above the test into XMM0, the x87 fraction goes into the scale's own
+// home, the multiply reads it back, and the else arm's store is merged with the clamp's last store, which the
+// skipping branch then targets). Scores: that form alone 1223 (4856 B); with the header's normalize3d and both
+// effect scales initialised ahead of it 1164 (4828 B, 1190/1199 instructions, aligned 695, 344 masked); with the
+// damage definition index read at each use as well 1147 (4808 B); with the effect section's own block and the stop
+// arm's bit_vector_set as well 1213 (4776 B, frame 0x214, aligned 725; the scale's home is then retail's +0x28);
+// that stack with a named fraction in place of the both-arms form 1212 (4792 B, aligned 742). None kept (no lower
+// score). The rest stays behind 0xfaa30: retail's copies are the plain function expanded by the compiler at three of
+// the four calls (each re-reads the projectile through the index's saved offset), which this file's /Ob1 never does
+// for a plain function, and `inline` on it expands all four (0xfaa30 is contributor code). Body unchanged.
+// The typed model index scores 1146. One object-contact guard for drift and damage scores 1188,
+// a conditional struck-object handle 1220, and mode-first object dispatch 1209. Selecting the model
+// pointer scores 1177. Selecting its tag index by branch or conditional scores 1146 in both forms.
+// Sending regular damage first with the sampled mode scores 1180. All retain the extra frame dword.
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
 	point3f *end_point, vector3f *displacement, short collision_count)
@@ -3796,7 +3941,7 @@ void function_faa60(vector3f *velocity, long projectile_index, s_collision_resul
 
 				if (vitality > 0.0f && !(TEST_FIELD_BIT((object[0x10a] >> 2) & 1)) && *(long *)((byte *)projectile + 0xc8) != object_index)
 				{
-					long model_index = *(long *)(g_4e3b44[*(long *)object & 0xffff].bytes + 0x38);
+					long model_index = ((s_object_definition const *)g_4e3b44[*(long *)object & 0xffff].bytes)->model_tag_index;
 
 					if (model_index != NONE)
 					{
