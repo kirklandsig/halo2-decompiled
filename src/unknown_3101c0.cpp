@@ -34,15 +34,8 @@ public:
 extern error_handler_2d97d0 *g_480178;
 
 // the dispatcher of pair queries (0x2e5fd0)
-class dispatcher_2e5fd0 : public referenced_2d88a0
-{
-public:
-	REFERENCED_NEW_2D88A0(0x22)
-
-	char unknown8[0x4da8 - 8];
-
-	dispatcher_2e5fd0(void *default_entry_, referenced_2d88a0 *empty);
-};
+#include "agent_table_2e5d50.h"
+typedef s_1c3a40 dispatcher_2e5fd0;
 
 // the world's settings for the bodies it steps (0x30c770)
 class class_30c770
@@ -119,11 +112,7 @@ public:
 	}
 
 // The world's pair notification handler for its special matrix entries.
-class empty_entry_3101c0 : public dispatcher_315e70
-{
-public:
-	BLOCK_NEW_3101C0(0x1c)
-};
+typedef dispatcher_315e70 empty_entry_3101c0;
 
 // the parts of the solver settings that answer queries
 class settings_part_a_3101c0

@@ -64,6 +64,12 @@ struct pair_315e70
 class dispatcher_315e70 : public pair_handler_30dc80
 {
 public:
+	// The world allocates this four-byte handler with tag 0x1c.
+	static void *operator new(unsigned int size)
+	{
+		return g_memory_2d88a0->allocate_block(size, 0x1c);
+	}
+	virtual ~dispatcher_315e70();
 	virtual void slot_1(void const *pair);
 	virtual void slot_2(void const *pair);
 };

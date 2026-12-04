@@ -26,7 +26,7 @@ struct s_direction_face
 	vector3f origin;
 };
 
-extern s_direction_face g_475480[32];
+extern s_direction_face g_475480[20];
 
 /* 0x24f590: the quantized index of a direction */
 long __fastcall function_24f590(vector3f const *direction);

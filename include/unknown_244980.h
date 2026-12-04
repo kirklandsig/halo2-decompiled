@@ -4,6 +4,8 @@
 struct c_244980_base : c_a
 {
     virtual void *v3();
+
+    static __forceinline __declspec(noreturn) void unsupported_query() { __asm { int 3 } __assume(0); }
 };
 
 struct c_marker_base : c_244980_base
@@ -34,7 +36,7 @@ struct c_marker_object : c_marker_base
         g_480118->allocate((long)block, ((c_a *)block)->flags, 0x22);
     }
     virtual long v5() { return 2; }
-    virtual void v6() { __asm { int 3 } __assume(0); }
+    virtual void v6() { unsupported_query(); }
     virtual void v7() { __asm { int 3 } __assume(0); }
     virtual void v8() { __asm { int 3 } __assume(0); }
     virtual void v9() { __asm { int 3 } __assume(0); }
