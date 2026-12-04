@@ -820,6 +820,16 @@ long g_55e6c0;
 // the linear flag's convention changes, so 0x1db10 7, 0x1dc40 9, 0x1d770 257); the entry bound by reference 29; the data
 // parameter read through a `byte *` local 29; the clamp in an unsigned local stored where main stores it 29 (the three
 // the form's code); the header word stored ahead of the linear flag 31. All restored.
+// M3 lane 2 r192 (fast screen with 0x1dc40, 0x1db10, 0x1d770 and 0x1d6f0, MATCH each run; control 29; round 51's signed
+// pitch/packed lead re-measured 29 at 484 B, with the late levels store 29 at 484 B). Ledger on the lead: the clamp's
+// value 36 in the first pass (4 in each of its three arm blocks at n2, 24 at its store with twelve candidates in the
+// join block), the height's top piece 24 in the fourth (12 in the top block at n6, 20 at the packing at n10, less 8
+// across the four clamp blocks), the count's top piece 20 (it then follows the clamp into EAX). The gap is 8 plus
+// twice the join block's first-pass count less its fourth-pass count, whatever that block holds, so only the top
+// block's count (it would need more than ten) or a third height reference closes it. Forms on the lead: the two
+// shifted terms as multiplies by 0x1000000 and 0x1000 29 (484 B, the lead's code), the height term alone so 29 (same
+// code), the multiply form on dword locals 97 (479 B: a `dec` ahead of each shift); the three zero stores (+0x7c, +8,
+// +0xc) written after the packing 47 (484 B, first +0x7), the same with the late levels store 47. Body unchanged.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {
