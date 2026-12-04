@@ -43,6 +43,13 @@ ELEMENTS_2D91D0_ALIGNED(registrations_2e5d50, registration_2e5d50);
 // the registrations, owning their storage unless its top bit says otherwise
 struct owned_registrations_2e5d50 : registrations_2e5d50
 {
+	owned_registrations_2e5d50()
+	{
+		data = 0;
+		size = 0;
+		capacity_and_flags = 0x80000000;
+	}
+
 	~owned_registrations_2e5d50()
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
@@ -65,6 +72,13 @@ ELEMENTS_2D91D0(alternate_types_2e5d50, alternate_type_2e5d50);
 
 struct owned_alternate_types_2e5d50 : alternate_types_2e5d50
 {
+	owned_alternate_types_2e5d50()
+	{
+		data = 0;
+		size = 0;
+		capacity_and_flags = 0x80000000;
+	}
+
 	~owned_alternate_types_2e5d50()
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
@@ -72,21 +86,31 @@ struct owned_alternate_types_2e5d50 : alternate_types_2e5d50
 	}
 };
 
+class dispatcher_base_2e5fd0 : public c_sized_reference_a9ef0
+{
+public:
+	dispatcher_base_2e5fd0(void *entry) : default_entry(entry) {}
+	void *default_entry;
+};
+
 // the collision dispatcher (retail table 0x412704 over the reference base
 // 0x452c30): an 8 by 8 table of reference-counted objects for pairs of
 // response types at +0xc, the handler tables, the alternate shape types and
 // the registrations
-struct s_1c3a40 : c_sized_reference_a9ef0
+struct s_1c3a40 : dispatcher_base_2e5fd0
 {
-	static void operator delete(void *object)
-	{
-		g_memory_2d88a0->release_block(object, ((s_1c3a40 *)object)->memory_size, 0x22);
-	}
+	REFERENCED_NEW_2D88A0(0x22)
+
+	s_1c3a40(void *default_entry, referenced_2d88a0 *empty);
 	virtual ~s_1c3a40();
 
-	long unknown8;
-	c_sized_reference_a9ef0 *response_objects[8][8];
-	char unknown10c[0x18c - 0x10c];
+	// The constructor retains each reference and the destructor releases it.
+	union
+	{
+		referenced_2d88a0 *shared[8][8];
+		c_sized_reference_a9ef0 *response_objects[8][8];
+	};
+	unsigned long type_mask[32];
 	handler_2e5d50 handler_tables[4][32][32];
 	pair_record_2e5a90 pair_records[32][32];
 	unsigned char field_4d8c;
@@ -102,5 +126,7 @@ struct s_1c3a40 : c_sized_reference_a9ef0
 	// records that shape type `type` is handled as `alternate`
 	void function_2e5e70(long type, long alternate);
 };
+
+typedef char assert_dispatcher_2e5fd0_size[sizeof(s_1c3a40) == 0x4da8 ? 1 : -1];
 
 #endif

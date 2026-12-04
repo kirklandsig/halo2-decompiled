@@ -691,6 +691,14 @@ c_class_1473c9 *__stdcall function_2bb31d(s_screen_parameters *parameters);
 // and a selected list entry 74. A common request using the optional name gives 99
 // after one decode or 177 after split decodes. Choosing the name after publication
 // gives 80, and passing the successful handle and name to publication gives 108.
+// M3 lane 15 r191 (fast screens with 0x13fac0, 0x212bc0, 0x238c69, 0x2ca244 and 0x2ba9f4, all MATCH each run; control 61,
+// aligned 45), aimed at the frame: a second variant local for the second half declared at the function's top (not in
+// the halves). Two load arms with one shared request after them (a `mode` local) and that local 93 (578 B, first
+// difference +0x1, aligned 62), with the local declared after the name buffer 93 (same code); the same arms with one
+// variant local re-measured 92 (578 B, aligned 61); two load arms each with its own request and that local 174
+// (595 B, aligned 83); this one-load body with that local 99 (574 B, first difference +0x1, aligned 61). The frame
+// is unbiased in all five: two function-scope locals do not share storage, so only locals scoped to the halves give
+// retail's bias back (the 52 of round 266, a moved declaration). Body unchanged.
 // @retail 0x2ca284
 void c_class_2c9e69::handle_item(s_controller_reference **controller, long *item)
 {
