@@ -2036,6 +2036,12 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // the left arm y first 226 (1163 B); both type-zero arms y first 137 (1175 B); the perpendicular assigned y first 132 (same
 // code); the type-zero arms swapped on `!left` 131; one scale `left ? radius : 0 - radius` for the type-zero centre 280
 // (1133 B). Body unchanged.
+// Normalizing the horizontal part of a world-space ray before transforming into a separate path direction scored 258, or 224 with planar_normalize.
+// Keeping a planar heading and transforming the ray in place 223, or 275 with planar_normalize. Subtracting the world
+// origin from a waypoint into the ray 253, with planar_normalize 223, or retaining the heading for an in-place
+// transform 210. Lifting a separate waypoint displacement before normalization 215. These need frames of 0x40 or
+// 0x44. Constructing the waypoint in the planar destination and subtracting the origin there retains 0x3c at 196,
+// still XMM4 for the radius and 1177 bytes against 1173. NOT kept: gain of two and the longer body.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)

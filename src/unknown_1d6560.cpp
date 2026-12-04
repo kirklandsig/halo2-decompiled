@@ -919,6 +919,16 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // with case 0 through headers at the object index 133 [213] and through the component 94 [13]. Whenever case 0 stops
 // reading the component the body shrinks to 220-224 B and the caller loses; the only [0] form under 96 still needs the
 // one-use absolute index. Body unchanged.
+// Resolving both kind overrides before type dispatch scores 86 with the component getter or a shared header table.
+// The getter keeps the caller, but moves the kind-six test ahead of the jump table and adds two differing instructions.
+// A two-kind switch scores 110/110, a single result 125/128, type seven handled first 113/113, and the shared
+// vehicle layer handled first 141/144. The second score in each pair uses the shared header table.
+// Body flags as a word at +0x18 96, as its bit-three member 102, with the object bit
+// member too 102. One type before the body, with word mask or bit member 116/116. One header
+// for type and object 132/133. Type-first special-kind policies 116, vehicle fallback first
+// 171 (caller 0x1d5bf0 213 for all six). On the single-type form the caller-sized word mask
+// gives 24 at 256 bytes, the word bit member 72 at 260, caller matched. NOT kept: one-use
+// slot and header locals. At 24 the handle is EDX, headers ESI and body ECX at entry.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {

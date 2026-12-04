@@ -485,6 +485,19 @@ PRIVATE inline s_object *object_get_102100(long object_index)
 // and takes ECX with the tag link (115) beside it, and the links pointer is its own five-reference candidate (160, EAX)
 // because the sum is already folded into the three duration reads before colouring; retail forms the sum as one value
 // in EAX (the links pointer only a memory operand) and copies it, so the sum is not folded there. Body unchanged.
+// M3 lane 12 r227 (fast screen with the six file peers, all MATCH, and 0xfdfb0; control 31, aligned 24 of 206). On the
+// held link-pointer lead (object, link, tag, tag link, result, blocked; re-measured 211 at 714 B, 0xfdfb0 then 1):
+// the object through object_get_102100 211 (same code); the rate started at zero with no else arm 209 (712 B); flag9
+// read ahead of the duration 205 (709 B); the tag link's minimum and maximum in named locals 209; the two child
+// lookups without the getter 211 (695 B). A web comparison of the lead with retail shows one five-register rotation
+// from +0x1e (retail EAX / EBX / EDX / ESI / ECX = ours EBX / EDX / ESI / ECX / EAX): the tag link in EAX pushes the
+// scratch values to EBX, the link index to DX, the link offset to ESI and index x 12 to ECX, so the lead's whole
+// count is the tag link's one register choice (and behind it the 76/76 pair). None of the five forms moves that
+// choice. Body unchanged.
+// Three timing outcomes 210, separate minimum and maximum results 150, complementary outputs above the minimum 156,
+// branch-local admission with a common maximum store 106. Classifying exhaustion before readiness scored 160,
+// timer readiness only below the maximum 163, an initially open window 159 and a timing phase held through readiness 210.
+// All eight still fold the tag-link base into the duration reads. The two phase-enum forms also cost the caller's match.
 // @retail 0x102100
 bool function_102100(short link_index, long object_index, bool *out_a, bool *out_b)
 {

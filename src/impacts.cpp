@@ -977,6 +977,28 @@ struct s_227af0
 // second-component flag read from the field at each use 389 (1694 B, the prologue changes); the loop counter declared
 // in its `for` 4, the two dot results declared at their initialisers 4, the centre locals declared at their
 // initialisers 4 (the same code each); re-measured: the constraint point read in place 15. Body unchanged.
+// The staged basis and matrix crosses for both reference axes, the closing tangent, or all three
+// scored 4 in all six forms. Constructing the empty bounds scored 50. Separating the rigid arm,
+// the contact scan arm, or both scored 4/26/26. A per-contact bounds operation scored 247 with
+// either initialization. Scanning from the bounds record scored 263/260. Common publication of
+// the projected footprint scored 10. A complete single-contact footprint scored 6, three separate
+// geometry arms 30. Publishing the stored normal and position together scored 4, or 6/30 with
+// the single-contact or three-arm split. Both reference crosses then agree but reverse their
+// first i product. The closing tangent still reverses normal.i and forward.j.
+// Capturing the normal, the reference, or both as scalar coordinates scored 325/328/331;
+// paired coordinate reads 324, publishing directly after either six-scalar capture 331/324.
+// Staging the subtracted or positive products scored 20/20, all six cyclically or in plane pairs
+// 10/10. The XY quarter-turn and planar dot on either input scored 344/372. All twelve shared
+// cross changes also raised the matched matrix builder's score.
+// Direct signed areas with two indices, fixed indices or four scalar coordinates scored 10/475/4.
+// Fixed planes with only the normal or reference kept as a vector, or selected by the output axis, scored 403/416/475.
+// Reporting a short preferred tangent, testing both reference axes, returning a candidate pointer, or carrying that
+// pointer to the closing cross scored 4/4/4/6. Normalizing each returned cross destination scored 4.
+// Retaining the returned tangent, replacing it in place, or normalizing the replacement directly scored 10/10/10.
+// Forced inlining of the four fixed-plane forms scored 475/403/416/475. Selecting named members at run time or
+// compile time, or selecting only the normal's or reference's members, scored 4/475/403/416.
+// Native arrays with two indices, cyclic selection on vectors or arrays, and ordinary indices with only the normal
+// or reference kept as a vector scored 10/18/18/4/10. The retained body still reverses the fallback and closing XY products.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,
@@ -2802,6 +2824,35 @@ s_impact_component_iterator g_5021bc;
 // the unlinked-constraint arm 162, after the second component's lookup 162, after the impact data set 162, after the
 // iterator's NULL test 162 (same code each: a marker in straight-line code merges into its block); after the
 // constraint loop 186 (674 B). Body unchanged.
+// M3 lane 3 r351 (H2M_FAST with 0x226a60 and 0x226f80 MATCH each run; control 162; the count ternary with the impact
+// pointer ahead of the store re-measured 164, aligned 40, 4 with registers masked). Reading: the second component's
+// lookup block counts five candidates (its index, the masked index, the constant 0xffff, the second component and the
+// pool value carried through the constraint loop from its head). A statement written in both arms of the lookup counts
+// in each arm when registers are assigned and is merged into the join afterwards, leaving the same code. Diagnostics
+// on the 164 form (a statement duplicated in both arms, steering; none kept): the lookup as an if/else whose arms each
+// also read the constraint's first material word into a local handed to the data set 20 (672 B, 198/198 instructions,
+// aligned 20, 4 masked: the component in EBP with retail's `mov esi, ebp`, the second component in ESI; the lookup
+// block then counts seven and the second component ranks 260 over the component's 192); the second material word read
+// that way 18 (aligned 18, 2 masked); the second rigid body index read that way 52; the component's datum index read
+// that way 38 (the load is hoisted above the test); the data's second index set in both arms (NONE in the else arm)
+// 149 (675 B). Left on the 18: the outer walk's pool in ESI where retail has EDX (seven instructions), the second
+// component's index in ECX where retail has EDX, and the first material word in DX where retail has CX with the index
+// store one row later. The outer walk on the 20 form: the iterator step with the current datum stored in each arm
+// (0 in the not-found arm) and the result read back 186 (674 B: the not-found arm goes straight to the exit and the
+// join test is gone); the salt read ahead of the index store (round GA r61's form) 139 (673 B, aligned 21, 9 masked:
+// the walk's registers are retail's, the found arm folds the salt read and the loop's alignment row is lost).
+// Body unchanged.
+// M3 lane 8 r274 (reduced-image screens with 0x226a60 and 0x226f80 MATCH each run; control 162, aligned 50, 13 with
+// registers masked; body unchanged). Ledger on this body, block by block: the second component 180 = +160 in its
+// lookup arm (five candidates at loop weight 4), +16 in the NULL arm, +16 at its NULL test, +24 at the second find,
+// less 36 for crossing the impact-data block (nine candidates) unread; the component 210 = +324 over eleven blocks
+// (+72 where the iterator forms it, +72 in the impact-data block, where it is the first find's argument) less 114
+// over the eleven blocks it crosses unread (-20 in the lookup arm). Ties go to the second component (created later),
+// so it needs +30: a sixth candidate in the lookup arm gives +32 and -4 to the component; two more in the NULL arm
+// give +32; three fewer in the impact-data block give +12 and -24. Forms, 162 each (the same code): the component
+// declared at function scope; the constraint index declared in the for statement; the impact index declared at the
+// first find; the impact data and the impact index declared ahead of the second component. The count test as matched
+// 0x226f80's ternary re-measured 162 (aligned 48, 11 masked: retail's movsx form, no positional gain).
 // @retail 0x226ce0
 void function_226ce0(void)
 {

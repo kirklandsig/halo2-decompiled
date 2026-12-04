@@ -1349,6 +1349,39 @@ struct s_collision_result_buffer_1697c0
 // normalizing the lateral direction before or after saving it 342/388, sharing the first draw's seed
 // 409. Recording both draw locations on the seeded and two lateral forms gave 371/342/388.
 // NOT kept: order. The 16s retain the yaw projection and clear-path length differences.
+// An axis-and-angle table walked forwards, indexed at fixed positions, or walked in draw order
+// backwards scored 500/316/492. Paired trig values with a loop or two fixed turns gave 333/286,
+// and a table owning the axes gave 498/377. A counted interval draw with direct turns scored 251,
+// with a reverse axis walk 496, with a separate trig pass 234. The world axis copied at yaw or
+// before pitch gave 418/422. Copying the clear direction, keeping an immutable sample through
+// the trace, or copying the tested direction after the trace scored 344/381/343 on either store
+// order. The yaw projection and clear length still exchange j and k.
+// A fixed-size copy of the turn input, or of every whole vector, scored 24/24. Passing the two-turn
+// input by value, returning a local, or writing a caller destination scored 808/836/851. Drawing inside
+// the returned or destination form 973/1001, with a block copy 973. The lateral pitch helper in the
+// by-value or sampling destination form scored 808/1001. Forced inlining scored 356/356/252/356/253.
+// The horizontal quarter-turn with a setter, aggregate or planar length scored 24/329/347.
+// NOT kept: order. The fixed-size input copy or the horizontal quarter-turn with direction first and
+// sentinel before ray scored 16/16. A j-leading lateral pitch with the recorded draws on either
+// input scored 64/64. It recovered the yaw sum and clear-path length but exchanged the draw scratch.
+// The shared dot-first turn on pitch or both scored 248/248, the cross-first turn 248/253.
+// Separating the pitch dot and complement, finishing the dot with i, or using dot3f scored 248/248/248.
+// Using either dot for both turns, or the complement at use, 248/248/248. The rotation sibling rose
+// from 13 to 124. Float trig functions or implicit conversion with the lateral pitch scored 73/64,
+// with the separate pitch dot and complement 256/248. The retained yaw and clear length still exchange j and k.
+// One store for the default and best hit scored 22, and comparing inside the result scored 24.
+// Constructing the empty material after or before the ray, tracing on the result, or also retaining the hit there
+// scored 24/20/20/20. The common store with a caller-built or result-built ray scored 18/18.
+// Returning the hit fraction to the caller scored 301/301 without/with the common store. Returning the hit
+// record scored 277/277. With a j-leading pitch turn and both draw sites, the common store scored 66/292
+// for local and returned fractions. A typed fraction with result-owned selection, early construction, scalar
+// output or hit record scored 24/20/301/277. Returning its address scored 276/276 without/with the common store.
+// Native pitch coordinates, a separate horizontal projection, projection in place, or its returned coordinates
+// scored 24/359/356/368. With the direction and material stores first, native, separate and
+// in-place inputs scored 16/359/356. The j-leading pitch and both draw sites scored 64/357/366/370.
+// Normalizing the setter's return directly or carrying it through the pitch turn scored 24/265, with the early
+// stores 16/265, and with the j-leading pitch and both draw sites 64/255. NOT kept: order. At 16 the yaw
+// projection and clear-path magnitude still exchange j and k.
 // @retail 0x296e60
 PRIVATE bool function_296e60(point3f const *origin, vector3f const *forward, bool test_collision,
 	real yaw_lower, real yaw_upper, real pitch_lower, real pitch_upper, vector3f *direction)
@@ -2807,6 +2840,29 @@ struct s_actor_looking_structure_view
 // 25; on 13, the dot's products axis first, the score's products forward first, the j row's product as `axis->j *
 // projection`, the j row's projection term written first, and the two pairs spelled the other way round (`(i + j) +
 // k`, `(k + i) + j`) 13 each (the pairs' operand order does not follow the spelling).
+// M3 lane 2 r191 (fast screen with 0x296e60 at 24 and 0x2980d0, 0x297660, 0x24590, 0x2967b0, 0x297a50, 0x146320 matched
+// each run; control 13). Reading of the last operand sort on this body (one level = 0x2000 of weight, eight levels,
+// wrapping; a product ranks first + 2 x second + 0x30 on 16 bits): the candidate's i, j, k sit on levels 4, 2, 6 and the
+// axis's on 1, 4, 0. The candidate's three come from three reduced address temporaries numbered j, i, k, two apart, in
+// the order the dot first reads them; the axis's j and k from two loop-invariant address temporaries; the axis's i from
+// the up-axis global's own number, which no local moves (one unused initialised long leaves all six where they are; a
+// second global tested ahead of the loop moves the axis's i to 2, one tested after the loop does not). All nine
+// products are retail's on these levels. The three pair swaps left are the sums: the dot's axis-j product (4 + 2 x 2
+// levels) wraps to the bottom, so the pair adds the i product first; the j row's axis product carries the projection's
+// large weight (a local of the nested helper) over its cosine product; the score's k product outranks its i product
+// because the candidate's k is two levels above its i. One redundant pair lifts the five temporaries two levels and
+// leaves the axis's i: the dot's and the score's first adds become retail's, but the candidate's k wraps to level 0 and
+// loses its five products (16). Solving retail's nine products and three sums on these weights leaves one assignment,
+// candidate 7, 4, 7 and axis 4, 7, 0 (the candidate's i and k level with the axis's j, its j with the axis's i); the
+// merged helper's weights (projection below cosine) leave none, so retail's projection is a nested helper's local as
+// here. Forms: one, two, three redundant pairs on the clamp product 16/170/144 (927 B at three), on the angle 145
+// (927 B)/169/63 (diagnostics); lane 3 r277's merged helper rebuilt 6 (sine, dot, cosine the same code), with this
+// body's grouped score 53, with the dot written out grouped `(j + i) + k` ahead of the trig 144 (926 B), that with the
+// grouped score 172 (911 B); no angle wrapper, the caller naming the angle and passing `(real)sin(angle)` and
+// `(real)cos(angle)` to the in-place helper 134 (927 B), naming sine and cosine as locals 13 (same code), cosine
+// first 33; the three rows grouped `(v * cosine + projection * axis) - cross * sine` 144 (927 B); the versine or the dot
+// named in the helper 13 each (same code); the actor fetched by the getter's expression written at this function's
+// level 13 (same code; the actor pool stays numbered after the up axis), with one to three clamp pairs 16/170/169.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

@@ -1210,6 +1210,39 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // declared at function scope 404; case 2's position at function scope 404 (both the same code); `sampled_one` as
 // `long` 408 (1628 B); `next` declared bare after the actor pointer 404. Bisect readings are in 0x1e34e0's note.
 // Body unchanged.
+// M3 lane 6 r285 (H2M_FAST with 0x1e34e0 (25 each time), 0x263210, 0x264330, 0x265680, 0x264210, 0x2641c0 and
+// 0x25c820, all MATCH; control 404 at 1624 B, 435 rows against retail's 443, aligned exact / stack-masked /
+// register-masked 317 / 294 / 251, 35 calls against retail's 34). The walk as an explicit top-tested loop, `for (;;)
+// { long index = next; if (index == NONE) break; ... }`, 437 at retail's 1616 B and 0xa0 frame (first difference
+// +0x6, 333 / 316 / 250): the loop is still rotated (guard, `push ebp`, bottom test), the tested copy takes EBX for
+// the loop and the actor index is still a stack argument; with a `short` prior state 436 (326 / 309 / 245); with the
+// sample and update flags at function scope cleared per pass 439 (334 / 316 / 250); with case 2's distance through
+// the existing vector2d_from_points2d and dot_product2d 435 (323 / 308 / 249; on main's loop re-measured 416, 315 /
+// 291 / 247); the same loop testing `next` ahead of the copy 404 (the same code as the `while`). Diagnostic,
+// restored: five calls under `if (index == NONE)` at the loop top (to see whether the caller's size at link time
+// decides the release site's 0x25c820 expansion) 454 (1632 B, frame 0xa0): the test is not folded, four of the
+// calls stay and 0x25c820 is still expanded at the release site, so it says nothing about a size limit. Body
+// unchanged; BLOCKED-BY 0x2641c0's expansion and the release site's 0x25c820 expansion, as before.
+// M3 lane 15 r190 (fast screen with 0x1e34e0 (25 throughout), 0x264210, 0x2641c0, 0x263210, 0x264330, 0x265680, 0x25c820
+// and 0x25d700; control 404 at 1624 B). Diagnostics, restored (D = a file-local inline predicate returning false,
+// tested for an early return ahead of the loop: it folds away but halves the call-site frequency of everything after
+// it): D with the three inline-depth pragmas kept 464 at 1584 B; D with the pragmas dropped 464, the same code (the
+// three 0x25d700 sites and the release block's 0x25c820 are calls, as retail's); the pragmas dropped without D 613
+// (1784 B); D, no pragmas and 0x2641c0's noinline declaration dropped 443 at 1640 B (the sampler expanded in the loop
+// as retail's; 0x264210 114, and MATCH again with the same folded exit ahead of its own call). One frequency step of
+// the link's inline limit therefore gives retail's choice at all five sites (a build calibration). On that base: the
+// 0x26be00/0x26be30 walk 467 (1648 B, retail's frame 0xa0, first difference +0x6), with a `short` prior state 471,
+// with a plain word maximum too 471; main's loop with a plain word maximum 448. Colouring on the walk form: the node
+// takes EBP (622), the datum ESI, the views EDI, then the walk's index value (priority 54, 17 references, live over the
+// whole loop) the last free register EBX; the actor index's loop piece is not coloured after that and is read from
+// its stack home, so it stays a stack argument. Retail has the index value in the iterator's cell and EBX with the
+// actor index from entry. Body unchanged.
+// Early exits for state 0 scored 436, for lost contact in state 4 scored 404, and for both scored 436.
+// A shared increment with separate transitions scored 438 (1620 bytes), or 438 with one state-selected
+// transition (1616 bytes). A saved dispatch state or a positive threshold test gave the same two results.
+// Sharing the state-0 notification 427, sharing only the zero-progress store across states 465. One state-0
+// saturation store with early guards 451, or with the original positive tests 423. Both recover the 0xa0
+// frame but still load the actor from the stack, at 1640 and 1632 bytes respectively against retail's 1616.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {

@@ -746,7 +746,8 @@ void function_1dd1c0(s_graph_tag *graph, transform4x3f *matrices, rigid_transfor
 }
 
 /* the identity transform */
-real_quaternion_transform *g_4687d8;
+real_quaternion_transform const g_440b0c = { { { 0.0f, 0.0f, 0.0f, 1.0f } }, { { 0.0f, 0.0f, 0.0f } }, 1.0f };
+real_quaternion_transform *g_4687d8 = (real_quaternion_transform *)&g_440b0c;
 
 PRIVATE __forceinline void first_frame_rotation_unpack(s_animation_first_frame const *a, real_quaternion_transform *transform)
 {

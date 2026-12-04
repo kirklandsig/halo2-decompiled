@@ -3684,6 +3684,11 @@ struct s_ammo_conversion_entry
 // the loop 95 (first +0x2); `source` assigned after the clamp and the flag, both sum operands through
 // `other->magazines[i]`, 60; `*rounds = 0` ahead of the four lookups 201 (first +0x3); the rounds pointer indexed
 // `rounds[0]` at the entry and the call 51 (same code). Body unchanged.
+// Both signed post-debit balances before the stores 209, tested before the stores 208, each balance
+// finished in turn 208. Recording retention after each debit 226. Passing the remaining demand from
+// reserve to loaded 190. Exhaust-or-subtract for reserve, loaded, or both 244/200/247. Testing both
+// narrowed balances before subtracting 197. The two-balance form saves EBP at +0x18, then holds the
+// destination in ESI. Retail loads the destination into EBP there.
 // @retail 0xffc60
 bool __stdcall function_ffc60(long weapon_index, long other_index, long player_index, long event_index, short *rounds)
 // M3 lane GA r54 (14 fast trials with 0x150e30, 0xa88a0, 0x1896c0 and 0x101640, all MATCH; control 190 at 731/731 B;
@@ -4904,6 +4909,57 @@ struct s_weapon_projectile_creation
 // existing 0x10a bit view, `TEST_FIELD_BIT(...->bit2)`, 1121 (retail's byte load, `shr dl, 2` and `test dl, 1` exactly),
 // with the position pointer too 1121; the parent walk through a `long const *` to the parent field 1160 (5190 B: the
 // pointer folds back, retail's `add eax, 0x24c` does not appear); the game mode read at both compares with no local 1125.
+// M3 lane 6 r285 (H2M_FAST with 0x1055b0, MATCH each run; control 1120 at 5212 B, 1193 rows against retail's 1198,
+// aligned exact / stack-masked / register-masked 1151 / 705 / 488; body unchanged). Forms: the inherited-speed dot
+// product written i, k, j (the order retail sums every dot here) 1120 (other code, masked 509); k, j, i 1137
+// (5229 B); j, k, i 1153 (5245 B); through the existing dot3f 1149 (5184 B); with the motion member on the left of
+// each product 1121. The float zero's sites did not move in any of the five. Lane 8's lead rebuilt on today's file
+// 1039 (5212 B, 859 / 631 / 463), the zero still one XMM7 piece over both loops.
+// Readings, which correct two earlier lines. (1) Retail does keep XMM registers across calls in this function: the
+// zero in XMM7 across the 0x1055b0 call (set at 0x104eb1, call at 0x105066, `je 0x105171` at 0x1050c2, compared at
+// 0x105177; 0x105130 only sets it again after XMM7 served as a temporary at 0x105113), and direction i, k, j in
+// XMM5, XMM3, XMM2 across the 0x106400 and 0x106320 calls (the 0x104831 path joins at 0x10494d, past the reloads at
+// 0x10493b). So "no XMM value is kept across a call here" does not hold; only the piece's start is open. (2) The
+// allocator's cost for the zero is 2 x block weight x (references - places where it is set again): 3 loop-top
+// resets at weight 2 and 11 loop references at weight 4 against 8 weight-2 and 8 weight-4 places, 100 - 96 = 4, so
+// the one piece over both loops is taken by a margin of one reference. With one of the three resets as an integer
+// store (a diagnostic) the cost is 0 and no zero register is used anywhere, the loop included (1142, 5188 B, masked
+// 416): a failed piece is not split, so the margin is not the cause. (3) Retail's first XMM7 zero sits at its
+// first use (0x104d91, in the block after the `or` at 0x104d84), not right after a call, while every later one
+// follows a call or a temporary at once; that is how a piece that begins there looks, and a call that clobbers
+// every XMM register put (a diagnostic) either right after the second 0x101fb0 call, ahead of the loop (1150,
+// 5179 B, 913 / 691 / 442), or right after the 0xb7930 call (1136, 5197 B, 898 / 667 / 419) gives exactly retail's
+// sites: XMM0 at the marker loop top, XMM1 at the speed clamp, memory compares for the aim test and after the
+// creation call, XMM7 at the first loop use, after the cone call and in the unit-velocity block. With it all three
+// direction components count 9 references and take registers (XMM2, XMM3, XMM4) and the actor block is in line; on
+// main's body they count 9, 7 and 6, and the third, at 6, has cost 0 and stays in memory. So the preheader's
+// 0x101fb0 call is as good a candidate for the unknown call as 0xb7930, and it has no retail caller that keeps an
+// XMM register across it (four call sites, none on the straight path after the call), where 0xb7930 has 0x293130
+// (zero set at 0x29319c, call at 0x293344, compared at 0x293365). 0x101fb0 writes no XMM register and calls only
+// the leaf 0xbadc0, as 0xb7930 does.
+// BLOCKED-BY 0x101fb0 or 0xb7930: one of the two calls between the rotation and 0x104d91 must clobber every XMM
+// register here; no source form of this function reaches that.
+// M3 lane 11 r208 (fast screen with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000 and 0x138880, all
+// MATCH; control 1120 at 5212 B, aligned exact / register-and-stack-masked 1151 / 495; body unchanged). Two readings.
+// (1) The unknown call: `inline` on 0x101fb0's one definition (a diagnostic; that function is a contributor's, so it
+// could only be held) 1155 (5168 B, aligned 921 / 452), 0xfdfb0 and 0x103e60 still MATCH (its third caller 0x102fb0
+// reads 539 in this reduced image and 523 with it): the zero is then set where retail sets it, so 0x101fb0 seen
+// without its register summary is enough and 0xb7930 need not change.
+// (2) Retail sums every dot here i, k, j and holds the direction's components in registers because of the order the
+// members are first named: a sum's terms are sorted by rank, a member's rank is the ordinal of its first reference, and
+// this function's own statements are numbered ahead of anything an expanded helper names. Retail's order needs j
+// numbered first, then k, then i, with the motion member ahead of the direction member in each product. The
+// inherited-speed dot written `motion.j * direction.j + motion.k * direction.k + motion.i * direction.i` gives
+// retail's block instruction for instruction (direction i, k, j loaded into registers and copied, the motion members
+// as memory operands, the direction at retail's +0x28) 1151 (5245 B, frame 0x1ea8, aligned 1163 / 513: the rest of the
+// body shifts); direction first in the same j, k, i order 1153 (5245 B); motion first written i, j, k 1121 (k, j, i with
+// the direction in registers); through the existing dot3f, (direction, motion) 1149 (5184 B) and (motion, direction)
+// 1151 (5182 B): k, j, i, the helper's members are numbered late; through the vector type's array member, direction
+// first 1136 (5228 B), motion first 1134 (5226 B): k, j, i. The unit-velocity dot through dot3f in either argument order
+// 1120 (same code). Retail's unit-velocity block shows the same numbering (forward i above the unit velocity's i, the
+// unit velocity's j and k above forward's; forward j and k loaded before i and held, i read from memory at each use),
+// which no statement order of the three velocity rows gives, so the i member's late number has a cause not found yet.
+// Term orders are match-only forms: leads for a round that can match the whole body.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {

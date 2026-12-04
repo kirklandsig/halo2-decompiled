@@ -21,7 +21,7 @@ static __forceinline long event_team(short team)
 }
 
 // @retail 0x241620 standard
-void __stdcall function_241620(long player_index, long unit_index)
+void c_game_engine_markers::v39(long player_index, long unit_index)
 {
 	s_event_player *player = event_player_get(player_index);
 	long absolute_index = player_index & 0xffff;

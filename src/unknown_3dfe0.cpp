@@ -529,6 +529,42 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // prior-sample test gave 177/222/222/222. A separate clamped age before/after flags or after admission gave 219/187/230.
 // Taking the field address at lookup, at the clamp or in the reuse arm, then reading the flags in the reuse arm,
 // gave 216/216/216/216 for a byte and 216/216/216/216 for a word. Original child lookup and branch retained.
+// M3 lane 14 r197 (fast screen with 0xd1850 and 0x3d2c0, both MATCH; control 21). Lead 1, not kept (three match-only
+// parts, one row still differs; the fast check agrees): (a) the round 175 diagnostic entry, one variable carrying the
+// current time (`long update_elapsed = g_4ba034; long elapsed = update_elapsed - cache->sample_time; if (!elapsed)
+// return; bool update = false; update_elapsed -= cache->update_time;`), re-measured 208; (b) the force flag and the
+// object pointer as the two fields, in that order, of one local record (`state.force`, `state.object`): the homes
+// are then retail's (force 0x10, object 0x14) whatever their reference counts; (c) `state.object` assigned again from
+// a fresh lookup in the force arm ahead of `update = true`. With all three every instruction is retail's except the
+// force arm's `mov [esp + 0x14], ebx`, where retail has `mov ebx, [esp + 0x14]` (the same bytes but the opcode): our
+// second definition stores the register to the home, retail loads the register from it. Parts alone and other
+// combinations: (b) on the kept order 19 (homes right, the object still loads into EAX and reloads ahead of the
+// force branch), on `bool update = false;` after the zero return 216, on (a) 208; (a)+(c) without the record 5 (homes
+// swapped back); (a)+(b) with the fresh lookup after `update = true` 2, in the else arm after the hidden return 6
+// (the store moves there), in both arms 138 (829 B), the hidden test through a fresh lookup 214; (a) with a plain
+// object local beside the record and `object = state.object` in the force arm 214 (the record's field is forwarded
+// and dropped, frame 0x10). For the load: `__assume(object != NULL)` in the force arm on the after-return order 216,
+// on (a) 208 (same code each); a second pointer for the three position uses set in both arms on (a), from the object
+// and a fresh lookup 140 either way round, from two fresh lookups 140, from the object twice 208; the hidden test
+// through a fresh lookup on (a) 208; on (a)+(b) a one-pointer record nested in the record and read by value through
+// a file-local inline in the force arm, into a plain local, into the position uses, or copied onto itself, 208 each
+// (a by-value copy of a local record's field folds), with the plain local declared at the top 142 / 24. Reading: the
+// row is a piece boundary of the object's register range at the force arm (a second definition gives the boundary but
+// writes the home); no read of the home survives forwarding there. Body unchanged.
+// M3 lane 15 r190 (fast screen with 0xd1850, 0x3d2c0, 0x3db00 and 0x3e4e0, all MATCH; control 21, aligned 12). The
+// force test with the not-force arm written first (`if (!force) { hidden return } else update = true;`) on the kept
+// order 25 (the hidden test is laid out ahead of the force arm, not retail's layout), on `bool update = false;` right
+// after the zero-elapsed return 216, the same code as that form's re-measure (216). The entry block's ledger on the
+// after-return form names its twelve candidates: the cache, the current time, the update time, update elapsed, the
+// object index, the masked index, the header array, the object, update and the constants 0xffff, 0 and 1 (the 1 is
+// materialised there because that block dominates every use of it). One fewer by a third route, the header index
+// written `(word)object_index`: after the return 235 (aligned 11: the two timestamps then take retail's ESI/EDI as
+// they do with the round 175 time variable, but the index loads as `movzx eax, word ptr [esp + 0x24]` where retail has
+// the dword load and `and eax, 0xffff`, and the force arm's reload is still missing), on the kept order 230. So three
+// different candidates removed from that block (update, the current time, the mask constant) each give the timestamps
+// their registers, and none of the three is retail's source. Stack homes against local names: force renamed `reset`,
+// the object renamed `data`, the pair as `z_force`/`a_object` and as `a_force`/`z_object`, 21 each with the same
+// code, so the two homes do not follow the names. Body unchanged.
 // @retail 0x3dfe0
 void function_3dfe0(long cache_index, long object_index, real priority)
 {

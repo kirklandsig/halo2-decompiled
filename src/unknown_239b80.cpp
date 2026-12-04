@@ -1290,6 +1290,35 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // the indices take EBP, its pieces go uncoloured (weighted cost at or below zero) and the whole count (-6) takes the
 // last free register, EBX, so it becomes a register argument. Only six webs sit elsewhere than retail's: an EAX/ECX
 // scratch swap from the first-index exit through the closure, and the compaction's span and size pair.
+// M3 lane 1 r205 (fast with 0x239d50, 0x239b80 and 0x239cb0, the last two MATCH each run; control 119; body unchanged).
+// Retail read again: one return (the fail path reads the hull count's home as a word), a short hull count (the
+// compaction stores the unextended `i - j` and sign-extends it for the copy size), the count never coloured at entry.
+// Forms: a short hull count with one `return hull_count;` and every exit a `break` 202 (784 B; 0x239d50 80); that with
+// the heading zeroed ahead of the lowest scan in three declaration orders 216 each (0x239d50 80); `next` declared at
+// the top of the pass body 240 (793 B); all four pass locals there 252 (809 B). Diagnostics (not source, reverted): the
+// short one-return body with the count's address escaping through a zero-length copy 115 at 793 B with 0x239d50
+// MATCH (the count stays a stack argument, but its loop piece takes EBX and the hull count EAX); main's body with that
+// escape 234 (802 B); both addresses escaping 218; the classifier argument and the scan bound from a separate volatile
+// read of the count 258 (796 B) on main and 243 on the short body. Ranking read: the count is cut by a walk from its
+// first use that keeps the registers free so far; on main it starts at `current = count` with five free, loses EDI and
+// ECX to `current` and the scan index, EAX to the scan pointer, EBX to the hull count at the pass-loop head and EDX to
+// `next`, so its EDX piece runs from `current = count` through the head test. Retail's piece starts at the scan's
+// pre-test and stops before the head, so neither EDX nor EBX was free at `current = count` when retail cut the count.
+// M3 lane 8 r274 (fast with 0x239d50, 0x239b80, 0x239cb0 and 0x23a6f0; control 119, aligned 25; body unchanged). The
+// retail-shaped body (short hull count, one `return hull_count;`, every exit a break, the heading and the flag ahead of
+// the lowest scan, `hull_count = i - j` feeding the copy size) 216 (0x239d50 80: the count arrives in EAX); with the
+// length named `short span` on it 216 (same code: the copy folds); the compaction's two exits as direct returns 266
+// (739 B), only the inner one 253 (752 B), only the outer one 266 (739 B); `short current = count;` at function scope
+// after or ahead of the hull count on the one-return body 234 / 233 (765 B), on the two direct-return bodies 267 / 254;
+// 0x239d50 80 in every one. Ranking read on the one-return body: `current` (8) colours ahead of the indices (1: the
+// compaction block references four values there against five on main, where `span` is the fifth) and takes ESI, the
+// hull count's entry-to-return piece takes what is left and the whole count (-6) the free EBX. A forced-ranking search
+// on it: the indices ranked above `current` (or `current` at 0) leaves 69 differing instructions, the count back on the
+// stack but cached in EBX through the pass loop; the search's best single decision (one of the closure's two point
+// addresses coloured ESI, so that `current` takes EDI) leaves 37: the prologue, both scans, the departure and the
+// compaction are then retail's, and what is left is `current` read from the scan's EDX copy, the closure's scratch
+// pair and which copy of the return reads the hull count's home (retail: only the classifier path). So the short
+// one-return shape is the nearest source, and the open quantity is what keeps `current` out of ESI when it colours.
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {

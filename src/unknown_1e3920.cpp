@@ -1566,6 +1566,23 @@ void function_1e3b60(long actor_index);
 // (404, same code); case 2's position at function scope 25 (404); `sampled_one` as `long` 25 (408); `next` declared
 // bare after the actor pointer 25 (404); its three inline-depth pragmas dropped (diagnostic) 25 (613, 1784 B).
 // Still BLOCKED-BY 0x262ba0.
+// M3 lane 15 r190 (fast screen with 0x262ba0, 0x264210, 0x2641c0, 0x263210, 0x264330, 0x265680, 0x25c820 and 0x25d700;
+// 25 here in every form; 0x262ba0 control 404 at 1624 B). New reading of the blocker: the four places where our link
+// expands a callee that retail calls (0x25d700 three times, held off on main by the three inline-depth pragmas, and
+// 0x25c820 at the release block) and the one where it would without 0x2641c0's noinline declaration (0x264210's call)
+// are all one step of call-site frequency apart. Diagnostic, restored (a file-local inline predicate returning false,
+// tested for an early return ahead of the loop, which folds away but halves every later site's frequency): with it
+// and no pragmas 0x262ba0 is 464 at 1584 B, byte for byte the code it gives with the pragmas kept (all three 0x25d700
+// sites and the release 0x25c820 are then calls, as retail's); the pragmas dropped without it 613 (1784 B); with it,
+// no pragmas and 0x2641c0's noinline declaration dropped 443 at 1640 B (the sampler expanded in the loop as retail's)
+// with 0x264210 114, and with the same folded exit in 0x264210 that function matches again with its call. So one
+// frequency step of the link's inline limit gives retail's choice at all five sites: a calibration of the build,
+// not a source form. On that base (all five sites as retail's): the walk through 0x26be00/0x26be30 467 (1648 B,
+// frame 0xa0), with a `short` prior state 471, with a plain word maximum as well 471; main's loop with a plain word
+// maximum 448. The actor index is still pushed in each: in the loop's colouring pass the walk's index value (17
+// references over the whole loop, priority 54) takes EBX, the last free register, ahead of the actor index, whose
+// loop piece is then left in its stack home. Body unchanged; BLOCKED-BY 0x262ba0 (the link's inline limit one
+// frequency step above retail's, and the index value outranking the actor index).
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {
@@ -2449,6 +2466,14 @@ PRIVATE inline long equipment_secondary_weapon_r21(long unit_index)
 // 278 (1191 B), on the kept form 267 (1191 B); the maximum fraction named instead 244; both bounds named 262 (listed);
 // the kept form with the minimum rounds (+0x94) named too, three uses, 318 (1219 B); the minimum fraction declared at the
 // top of the pass ahead of the weapon test 256. Body unchanged.
+// M3 lane 16 r232 (fast screen with 0x1e53e0, 0x2758b0, 0x1e04a0, 0x1e5380, 0x1e5240, 0x1e5280, 0x1e3b60, 0xcbd50,
+// 0x1e1f20 and 0x1e1fd0, all MATCH; control 251). The tail's counter through the existing element_502420_get on main's
+// form, postfix or prefix, 251 (1216 B each); through a named element pointer 253; block 1's two slot reads through
+// the existing unit_weapon_view_get fields 251 (listed, re-measured), with that tail 251. Loop diagnostics (reverted
+// at once): three extra conditional stores in the weapon pass leave the short counter reduced to a cursor and a
+// countdown (348, 1259 B, frame 0x18), so the size of the pass is not what keeps retail's index whole; on the `long`
+// counter two, three and five of them 320 / 324 / 431. Still BLOCKED-BY 0x259a0 (its file's no-LTCG flag). Body
+// unchanged.
 // @retail 0x1e2a90
 void function_1e2a90(long actor_index)
 {

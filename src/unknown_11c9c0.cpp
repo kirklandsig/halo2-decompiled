@@ -75,6 +75,9 @@ const s_memory_callbacks g_453300 =
 	function_11ca50,
 };
 
+const void *g_479860 = (const void *)&g_453300.allocate;
+const void *g_479864 = (const void *)&g_453300;
+
 // @retail 0x11ca80
 long function_11ca80(long value)
 {

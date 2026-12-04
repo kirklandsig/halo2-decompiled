@@ -16,6 +16,21 @@ public:
 	virtual void release(void *block) {}
 };
 
+/* the memory source the voice and UI pools are built from (0x476fbc and 0x47d924,
+   vtable 0x4508fc): whole pages from the top of the physical memory map;
+   releasing does nothing */
+class c_physical_memory_source : public c_memory_source
+{
+public:
+	/* retail's g_476fbc and g_47d924 hold 2 here in the file; this inline
+	   constructor folds to static data (no run-time initializer) */
+	c_physical_memory_source() : unknown04(2) {}
+	virtual void *allocate(long size);
+	virtual void release(void *block) {}
+
+	long unknown04;
+};
+
 /* a block of a loop allocator: its size (header included), the pointer
    that owns it, and its neighbours; with debug headers, a 'head' header
    (file, line, time) comes first */

@@ -54,8 +54,7 @@ PRIVATE inline void particle_scale_position(real scale, vector3f const *directio
 }
 
 vector3f *random_unit_vector(vector3f *result, dword *seed);
-point2f const g_440af4 = { 0.f, 0.f };
-point2f const *g_468760 = &g_440af4;
+point2f const *g_468760 = (point2f const *)g_440af4;
 
 PRIVATE __forceinline void particle_random_fraction(dword *seed, real &result)
 {

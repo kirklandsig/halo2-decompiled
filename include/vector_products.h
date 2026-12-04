@@ -131,4 +131,12 @@ static inline void rotation_from_axis_sine_cosine(matrix3x3 *matrix, vector3f co
 	matrix->left.k = tkj + sine_axis.i;
 }
 
+/* result = point + vector * t (shared by 0x1a83e0 and 0x2e540) */
+static inline void point_offset_along_vector(point3f const *point, vector3f const *vector, real t, point3f *result)
+{
+	result->x = vector->i * t + point->x;
+	result->y = vector->j * t + point->y;
+	result->z = vector->k * t + point->z;
+}
+
 #endif

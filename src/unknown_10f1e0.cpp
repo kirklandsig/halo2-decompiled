@@ -2545,6 +2545,11 @@ bool __stdcall function_110ab0(long unit_index)
 // code). Keeping the argument on the stack: the 0xc7070 argument read through a parameter pointer 486 (1821 B, masked
 // aligned 197: the entry and both queries become retail's apart from the pool and parameter registers and the frame),
 // as a volatile read 473 (1813 B; diagnostic, reverted). 0x10ff40 back to 12 on both. Body unchanged.
+// A two-slot walk with per-hand or common positive-count updates scored 454/454. Tracking primary exhaustion
+// and secondary readiness separately scored 501. Collecting both handles before separate tests, a joint
+// predicate, or a ready-slot search scored 523/521/524. Stopping at the first usable weapon scored 461 at
+// 1793 bytes with the retail 0xc frame, but the unit arrives in EAX. Resolving overlay overrides before the
+// primary fallback with returns or a switch default scored 536/506. The opening frame is still 0x08.
 // @retail 0x1103a0
 bool __stdcall function_1103a0(long unit_index, long requested, bool allow)
 {
@@ -3145,6 +3150,19 @@ PRIVATE __forceinline void project_112070(vector3f const *v, vector3f const *for
 // of line), as `__forceinline` 1051 (3574 B: every nested channel_play and both 0x11df30 calls are then expanded, so
 // a `__forceinline` helper cannot hold retail's call list); the five base-channel samples as a plain `inline` helper
 // 1209 (3038 B, out of line), as `__forceinline` 776 (same code). Body unchanged.
+// The final sample uses animation_10c when either weapon slot is empty and animation_110 when both are occupied.
+// Guarded exits give 772 in either branch order, a common start result 772, a default-false result 784. The variable
+// start through channel_start gives 777, both two-slot starts through it 771 (3403 bytes, five points). Selecting
+// the last id and flags for channel_start gives 832, for set 826, and selecting the id at each use 810.
+// Every form retains the 0xcc frame and the first angle conversion call.
+// Reject a neutral raw overlay ratio before bounding it, before or after channel setup 839/839. Skip neutral
+// ratios only in the unit interval, or use loop exits before bounding or after setup 877/889/889. Finish the
+// two screen weights before sampling 863; let the second sample reject its own small weight 839; promote
+// the remaining weight then test both 853; set both endpoints explicitly 776. Separate the converted and
+// relative angle pairs 776, carry the yaw and pitch differences as scalars 761, or use the shared 2-D
+// difference helper 776. NOT kept: the scalar offsets shrink the frame to 0xc8 and occupy separate slots;
+// retail writes both offsets back to the converter output. The three loop exits inline the first angle conversion
+// but still expand overlay setup. All twelve retain four setup calls against retail's five.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
@@ -3659,6 +3677,57 @@ __declspec(noinline) bool unit_submit_entry_request(short fallback_index, short 
 // failure as a `goto` 52 (249 B); the lookup un-nested with nested ifs (no `&&`) 16; the index alone as a `long` local
 // narrowed at the query 16 (movsx loads, 32-bit compares, roles unchanged); the request priority alone as a `long`
 // local 16 (same code); the fallback lookup in its own short local copied to the index after its test 17.
+// M3 lane 16 r232 (fast screen with 0x114520, 0x20ba00 and 0x1147e0, all matched; control 16). Register scores re-read
+// from the colouring listing: a register is charged 100 times the cost of each uncoloured neighbour that has no other
+// register left. EBP's 200 is the unit index's (cost 2, EBP its only register); the byte-store diagnostic's 400 on EBX
+// is the constant's (cost 4, then limited to EBX); the single-exit flag form charges EBX 600 (the result byte, cost 6).
+// So retail's roles need EBX charged above EBP's 200 for the request priority by a value that NONE still beats to EBX,
+// or NONE coloured first; the cost sums allow neither with retail's four stores (the default arm would need about
+// twenty values referenced in it). Forms: every NONE read from the member of a one-member local record 16 (folded, same
+// code); the delay's x87 conversion written in the request block instead of through the helper (diagnostic) 16, with
+// its two locals at function scope 16 (same code each: where that block comes from does not move the roles); the unit
+// index read once through its own address with a `bool result = false` returned at the fallback's failure exit 16
+// (same code); the single-exit flag form re-measured 57 (the result byte takes EBX and the zero joins it).
+// Diagnostics (reverted at once): the unit index read through its address plus a byte zero store in the request 50
+// (251 B), plus a byte NONE store 41 (250 B), the same counts as without that read, so it does not lift the unit
+// index's charge on EBP. Body unchanged.
+// Separating supplied and mapped submissions with caller-owned or private definition output scored
+// 330/328. Joining them first scored 16/46. Separate admission exits 105, a joined admission bool
+// 118, an admitted entry or NONE 93, a bool with entry and definition outputs 16, separately
+// prepared requests 222, and joined admitted entries 88. Returning the completed event from one
+// or two attachment paths scored 16/16. Event byte lengths taken at entry, after lookup, on
+// admission, or after the header scored 110/122/91/73. Word counts at entry or on admission
+// scored 93/77, a byte-span attachment 73. With a common success result, one attachment, two
+// selected attachments, and separately submitted attachments scored 52 each. Exiting after
+// the supplied event scored 28 with the retail prologue but one unit reload before the branch.
+// Attaching and delivering within each event arm scored 52 with a common result or 48 with
+// constant exits. The response and queue tick conversions each scored 16.
+// Returning the submitted entry from the selected index or request member scored 91/91,
+// the submitted definition from the lookup or request member 82/82. Recording the entry
+// or definition at both event deliveries scored 88/83.
+// With one/two event submissions, clearing success on rejection scored 85/73, invalidating
+// the entry 101/101, carrying admission 93/75 and carrying rejection 76/74. Addressing the whole
+// request before validation scored 84/79/87 for one call, two calls or two with one result,
+// or 84/79/81 after validation. Resolving in a two-short key or returning the key scored
+// 101/102 for field stores/a prefix copy in both cases, 84/95 for binding after fallback,
+// 89/89 for in-place/returned keys with a separate definition output. Returning the unit
+// and request pointer from attachment scored 55/77/77/81 (one then two calls, constant then
+// shared results), passing the pair through attachment 73/73/70/81. A signed-byte source
+// choosing the event scored 82/84, set in each event arm 80/53, or tracking explicit/mapped
+// entry 130/71. The 53 form matches the first six instructions and reloads the unit in each
+// arm, but initializes BL and compares SI with an immediate. A word/enum event source scored
+// 84/82, a nonnegative byte/enum test 31/76, returning the event source from both fills
+// 96/90 with one/two calls. The nonnegative byte test recovers the full prologue but
+// hoists the unit load and emits a sign test at both success returns.
+// Tracking the failed lookup or priority gate to a common exit scored 158/151/158
+// for byte equality, byte sign and enum equality. Guarding validation and submission
+// with that gate scored 107/103/111, also after resolving the entry first. A byte-valued
+// gate recovers the retail register roles but spills BL in a 0x38-byte frame. Consuming the gate
+// before request construction scored 16 with either status encoding and both widths.
+// Returning the event by value scored 105 with an aggregate default, 74 with one
+// return object, 123 with two builders and 51 with separate submissions. Returning
+// the whole request scored 58/112 for one/two constructions. Returning its header
+// before attaching the event scored 82, or 143 with a returned event as well.
 // @retail 0x114b60
 bool unit_submit_entry_request(short fallback_index, short entry_index, long unit_index, long priority, void const *extra)
 {
@@ -4294,6 +4363,11 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // 0x400000c) || local_5 == 0x400000c)` 600 (2566 B); that flag form with flag7 read as a plain bit-field 596 (2574 B:
 // `cmp byte, 0; jns` where retail has TEST_FIELD_BIT's `shr al, 7; test al, 1`). Still BLOCKED-BY 0xe6a20. Body
 // unchanged.
+// Four weapon slots through the existing accessor 624, through a typed begin/end 617, indexed on the animation
+// object 557, its member range with a saved handle 617. Mask lookup and rank in their own scope 557; missing-bit
+// fallback first with that scope 548 at 2577 bytes, fallback first alone 557. NOT kept: order. Both still use a 0x7c
+// frame. Using one mask for the shared bit test and rank gives 616 with either lifetime. Guarded node cases 557,
+// the object kind and all four handles through the weapon view 628, inclusive node population across the lookup 617.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {
@@ -4620,7 +4694,7 @@ static inline real channel_elapsed_seconds(c_animation_channel const *channel)
 // still first 205 (the animation then needs a home and the frame grows to 682 bytes), and the lookup
 // written as a ternary with the flags before it 207 (681 bytes) are all worse than the kept 12.
 // MiniMax R (11-16): no new form, no lower score (12): the animation still takes a four-byte home at +0x14, so the set, control and mode homes sit four bytes above retail's, and the two flag bytes are still cleared after the lookup's branch where retail clears them before it (retail +0x11, then +0x10).
-// score 12 (was 12): earlier 12 (was 44): earlier BLOCKED-BY 0xe70b0 (its return type) for the frame 0x3c versus 0x38, lifted in lane 16 r97. Measured from
+// score 0 (was 12): matches retail (m3 lane 16 r232, the last paragraph of this note). Earlier header: score 12 (was 12): earlier 12 (was 44): earlier BLOCKED-BY 0xe70b0 (its return type) for the frame 0x3c versus 0x38, lifted in lane 16 r97. Measured from
 // MiniMax b (11-06): no new form, no lower score; the action short's four-byte slot is the whole frame
 // difference, and it can only be a two-byte compiler temporary if 0xe70b0 returns its two-byte result
 // through a hidden pointer in EAX, as retail's 0xe70b0 does (its definition is in src/unknown_0a76b0.cpp
@@ -4914,6 +4988,22 @@ static inline real channel_elapsed_seconds(c_animation_channel const *channel)
 // With early clears, using the base channel directly for timing and copying scored 158/193
 // on retirement/set dispatch, or 167 when selected at the probe. The corresponding
 // scratch receiver forms scored 158/213/179.
+// M3 lane 16 r232 (fast screen with its nine callers and callees, each matched but 0x1103a0; control 12): MATCH, plain
+// check with every function of this file, 0xc98a0 and the callees. Two changes, both needed. (1) The set reset written
+// in each rename arm (`animation = 0x600008b; set = NONE;` / `animation = 0x600008d; set = NONE;`, the `else goto done`
+// as before) instead of once after the chain: 12 -> 6 at 668 B, and the definition and control homes become retail's
+// (the reset written first in each arm 6, same code). (2) `bool force_overlay = false; bool result = false;` declared
+// ahead of `long animation = NONE;`, retail's clear order ahead of the lookup branch: 6 -> 0. Without (1) that
+// declaration order is 205 (682 B). On (1): the flags between `animation = NONE` and the lookup test 192 (the control
+// pointer loses EBX to the animation as in retail, but the second colouring pass then cuts the entry block off from
+// every memory value's range: the control pointer's entry piece ends at its store, and its later piece takes EBP from
+// the set); the force flag alone early 191, the result alone early 190; the flags first with the animation as a
+// conditional expression 208 (681 B); the flags in the other order where main had them 6 (same code); the flags
+// declared ahead of the `*flag = false` store 0 as well (not the kept spelling). Earlier this round, on main's body:
+// both flags memory-resident (diagnostics, reverted at once) cleared early force first 111 (670 B), late 116, early
+// result first 112; the early clears with the unit index, the flag pointer, the two out pointers (0xc98a0 then 29) or
+// the side and value read through their own addresses 203 each (same code as the early form), those reads on main's
+// form 12 (same code).
 // @retail 0x10ff40
 bool function_10ff40(long unit_index, long type, short side, short value,
     bool *flag, short *side_out, short *value_out)
@@ -4926,10 +5016,10 @@ bool function_10ff40(long unit_index, long type, short side, short value,
     long set = g_440918[type];
     long mode = g_440938[type];
     long lookup = g_4408f8[type];
+    bool force_overlay = false;
+    bool result = false;
     long animation = NONE;
     if (lookup != NONE) animation = g_46fc30[lookup];
-    bool result = false;
-    bool force_overlay = false;
     c_animation_channel *overlay;
     if (set != NONE)
     {
@@ -4956,10 +5046,18 @@ bool function_10ff40(long unit_index, long type, short side, short value,
         }
         if (force_overlay)
         {
-            if (animation == 0x600008c) animation = 0x600008b;
-            else if (animation == 0x600008e) animation = 0x600008d;
-            else goto done;
-            set = NONE;
+            if (animation == 0x600008c)
+            {
+                animation = 0x600008b;
+                set = NONE;
+            }
+            else if (animation == 0x600008e)
+            {
+                animation = 0x600008d;
+                set = NONE;
+            }
+            else
+                goto done;
         }
     }
     if (set == NONE)
