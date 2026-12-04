@@ -1141,7 +1141,12 @@ void game_engine_player_row_build(short const *position, real alpha, long player
 
 long function_11ca80(long value);
 long function_19fd00(long team_index);
-void function_19eae0(long team, word *buffer);
+struct s_event_name_buffer
+{
+	word text[0x100];
+	void function_19ea60(long player_index);
+	void function_19eae0(long team);
+};
 void utf8_string_to_utf16_string(char const *source, word *destination, long count);
 bool function_15f120(long player_index, word *buffer, long size, long suppress_score);
 
@@ -2132,9 +2137,9 @@ void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, r
 		real row_fade = (alpha - (real)row_number / fade_count * 0.5f) * 2.0f;
 		real row_alpha = PIN(row_fade, 0.0f, 1.0f);
 		long team = display.teams[team_row];
-		word name[0x100];
-		name[0] = 0;
-		function_19eae0(team, name);
+		s_event_name_buffer name;
+		name.text[0] = 0;
+		name.function_19eae0(team);
 		++row_number;
 		row_position[1] += 0x14;
 		color3f color;
@@ -2148,7 +2153,7 @@ void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, r
 		bool active = false;
 		if (function_15eaf0() && team >= 0 && team < 8)
 			active = (g_4e9ae8->wc & (1 << team)) != 0;
-		game_engine_score_row_build(row_position, (s_score_row_columns const *)panel, &color, row_alpha, name,
+		game_engine_score_row_build(row_position, (s_score_row_columns const *)panel, &color, row_alpha, name.text,
 			display.team_ranks[team_row] / 2 + 1, *(short *)(entry + 0x1d2), seconds,
 			!active, &panel->teams[team_row]);
 	}
