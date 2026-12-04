@@ -576,6 +576,15 @@ void function_22fba9(c_class_1473c9 *screen)
 // ... while (++i < count);`: the text loop 23; the block-24 loop 23; the bitmap loop (no reset) 23; the text and model
 // loops together 23; the block-18 inner loop on `long j = 0;` 23 (all five the same code as the body: the front end
 // already rotates each `for`). Body unchanged.
+// M3 lane 15 r191 (fast screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH each run; control 23). Allocator ledger: the
+// text counter ranks 15 and takes ESI, the model counter 10 and takes EBX, both in the first pass; the zero ranks -14
+// there and is split later, and the screen's two references in the model loop (call block and start block) never
+// form a piece of their own, so the `mov eax, esi` copy is a scratch temporary. Forms: `text` and `model` declared
+// bare at the function's top, ahead of the pane lookup 23; `bool animating;` declared bare there and assigned in the
+// pane block 23; `long j;` declared there 23; every local declared bare at the top and assigned in order 23 (all the
+// same code); the text test written `pane->text_count > i` re-measured 25 (only the latch compare flips); the text
+// array read into a `texts` local inside the loop body, ahead of the call 51 (422 B); the model array read into a
+// `models` local inside the loop body 77 (425 B). Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {
