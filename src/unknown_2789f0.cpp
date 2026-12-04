@@ -1,5 +1,6 @@
 // @flags /O2 /Gr /arch:SSE
 #include "unknown_1cec30.h"
+#include "overlap_callback_2784c0.h"
 
 struct s_2789f0
 {
@@ -15,17 +16,11 @@ struct s_2789f1
 	s_2789f0 *field_4;
 };
 
-class c_2789f0
-{
-public:
-	virtual void function_2789f0(s_2789f1 *arg_0);
-};
-
 bool function_a7670(long arg_0);
 void __stdcall function_b8540(long arg_0);
 
 // @retail 0x2789f0
-void c_2789f0::function_2789f0(s_2789f1 *arg_0)
+void c_2784c0::function_2789f0(s_2789f1 *arg_0)
 {
 	if (arg_0->field_4->field_18 == 1)
 	{

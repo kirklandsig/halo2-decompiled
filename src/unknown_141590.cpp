@@ -319,7 +319,7 @@ void function_1421b0(
 }
 
 real g_45dbdc = 0.0001f;
-static const real g_45dbc0 = 1.f;
+extern const real g_45dbc0 = 1.f;
 __declspec(align(16)) static const unsigned long g_453750[4] = {0x80000000, 0, 0, 0x80000000};
 
 // @retail 0x1421f0

@@ -869,10 +869,11 @@ PRIVATE bool __stdcall network_configuration_initialize_defaults(s_online_file *
 	return true;
 }
 
-s_online_file_definition const g_467140 =
+extern wchar_t const g_450ab0[];
+s_online_file_definition g_467140 =
 {
 	0,
-	L"network_configuration.dat",
+	g_450ab0,
 	0x23,
 	0,
 	network_configuration_initialize_defaults,

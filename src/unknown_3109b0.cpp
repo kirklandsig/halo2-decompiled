@@ -34,10 +34,7 @@ public:
 };
 
 // the static class objects
-struct object_480608
-{
-	long unknown0;
-};
+struct object_480608;
 
 struct object_480af0
 {
