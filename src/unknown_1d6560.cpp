@@ -994,6 +994,15 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // 256 B, all 7 retail registers exact, zero one-use locals, under 8-point bar), with `switch (kind)` + `long type` +
 // `if (type == 1)` 93 [0], with no `rigid_body` local 92 [122]; plain `inline` `rigid_body` getter on 24-form 28 [0];
 // `inline` type getter after/before `rigid_body` 141/117 [213]; HEAD direct returns + `bit2` view 96 [0].
+// M3 lane 6 r293 (H2M_FAST with the caller 0x1d5bf0 in brackets and 0x1d6560/0x1d6630/0x1d5ec0, MATCH; control 96 [0]).
+// Allocator reading of the one-read form (object index, absolute index, rigid body, header array, byte type; case 0
+// through the component; rebuilt 28 at 256 B [0]): the rigid body ranks 94, 88 of it from its definition in the entry
+// block (cost 8 there against 4 each for the object index and the header array, eleven candidates in that block), so it
+// colours before the object index (73) and the header array (53) and keeps the incoming index's ECX; coloured after both
+// it would leave them ECX/EDX and take ESI, retail's permutation. Forms on that body: the rigid body as the body array
+// plus an in-place `+= rigid_body_index` 28 (same code); as `(byte *)` array plus `index * 0x90` with the byte type 28
+// (same code); the body array named and the rigid body formed from it 96 [0]; the body array named ahead and the rigid
+// body formed after the type read 126 (276 B) [189]; on main's body the body array named 108 [0]. Body unchanged.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {

@@ -713,6 +713,11 @@ extern real g_4c9798[36];
 // max_area 16, max_area + per-axis names 16 (+ z_distance/a_extent 16, all same code: max_width/max_height slot order is
 // driven by first-use order, not name tie-break); max_area + max_height declared first 327 (fr 0x24); typed structs on
 // 3-store mode 328 (still flips state/tag); point_offset_along_vector on both planes 158 (1461 B). Still BLOCKED-BY 0x48e70.
+// M3 lane 15 r196 (fast screens with 0x48e70, 0x1cf50 and 0x1ddd0, all MATCH each run; control 155; body unchanged; still
+// BLOCKED-BY 0x48e70, whose file is on this round's avoid list): 0x48e70 declared `inline` in this file only 155 (same
+// code: the size and the aspect still stay in XMM registers across both calls where retail reloads them); the two
+// rounding inputs named ahead of the first call 155, or each just ahead of its call 155; the clamp as a three-arm chain
+// from a raw size local 155; the overflow test written `height < width` 157.
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {

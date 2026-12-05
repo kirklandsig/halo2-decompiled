@@ -2033,6 +2033,12 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // `scaled = *input` (no `speed` local) 611; 2-site `project_onto_plane` helper (inline/forceinline) 360/360; history
 // `relative` via `vector3d_from_points3d` 88 (3047 B). On main (198): Arm 1 `vector3f_scale` return chained 614;
 // 2-site `project_onto_plane` helper 444. Body unchanged.
+// M3 lane 3 r356 (fast screen with the ten matched file peers, all MATCH; control 198, aligned 153, masked 113): the three
+// flag bits without `!= 0` 196 (3050 B, aligned 192), with the flying test without `!= 0` as well 196; the three bits as
+// `(bool)((state->flags >> n) & 1)` 196 (3050 B), with `(bool)` on the flying test 196; damping alone so 592 (3025 B).
+// Reading the first arm's side cross: retail multiplies up.k first in both rows that use it (against facing.j and
+// facing.i) and up.i first against facing.k and facing.j, facing first only against up.j, the order a symbol ranking of
+// up.j, facing.k, facing.j/i, up.k/i gives; ours ranks up.k ahead of facing.j and facing.i. Body unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
