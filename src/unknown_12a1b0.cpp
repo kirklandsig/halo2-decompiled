@@ -626,6 +626,11 @@ void function_11bed0(s_location *location, point3f const *point);
 // `mode > 0 && mode < 2` 64 (217/217 B, al 15: extra `jbe`/`jae`). On the 80 body: guarded do-while 80, hoisted pool
 // base pointer 85, base-pointer index loop 86, `short index` with sound pointer 85, local `s_location` copy 104, and
 // `loc`/`pos` pointers 80 (0x11bed0 still expands in all). Still BLOCKED-BY 0x11bed0 / 0x1d48f0.
+// Lane AO r12 (fast with 0x11bed0, 0x16bc00, 0x219d90, 0x125920, 0x14a280 and 0x1d48f0, all MATCH; control 80; body
+// unchanged): round 88's walk re-measured 161 (281 B), with the handle `dword` 161, as a `for` with an empty increment
+// 161; that walk with the latch start written without the ternary 138 (265 B); with the sound as `&base[(word)index]`
+// 149 (270 B); main's body with `while (sound)` 80, with a named location pointer in the arm 80, as a `for` forming the
+// next sound in its increment 80 (all the same code). 0x11bed0 stays expanded in all eight. Still BLOCKED-BY 0x11bed0.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -3646,6 +3651,13 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // 528; no `end_flags` 522; + `alt_end` 613, fr 0x40; `(byte)impulse_flags & 1` + `track` first + no `end_flags` 526, fr
 // 0x40). On HEAD without `s_track_phase`: `sound_class` after copy + `else replacement = NONE` 606, + unmerged impulse
 // 609, + no `end_flags` 592 (2518 B). Body unchanged at 506.
+// Lane AO r12 (fast with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070 and 0x21cf80, all MATCH; control 506; body unchanged):
+// `alternate` as `(byte)flags & 1` 506 and as `flags & 1` 506 (same code); the track seed as an if/else with no
+// initialiser 563 (2499 B); the four impulse-bit ifs as two with the combined masks 0x44 and 0x28 633 (2549 B); the
+// final listener check through `&sound->source` with no `stored_source` pointer 507; `impulse_states` as `long` 506;
+// the sound_class store after the 0x21d060 call 510, after the source copy 499 (r274's lead re-measured; NOT kept: order).
+// The sound class read once into a named `short` local for the creation call and the store, at the top or ahead of
+// the lookup, 506/506, as `word` 506 (the local folds back into the parameter, so the dead-home order does not move).
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
