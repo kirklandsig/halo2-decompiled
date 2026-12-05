@@ -649,6 +649,12 @@ void function_11bed0(s_location *location, point3f const *point);
 // test, the native iterator, `while ((sound = ...) != NULL)`) 97 (198 B), the same without the pool test 107 (187 B);
 // the first sound picked by if/else with no NULL initialiser 80 (same code). 0x11bed0 stays expanded in all five.
 // Still BLOCKED-BY 0x11bed0's inline decision. Body unchanged.
+// M3 lane 1 r212 (fast screen with 0x11bed0, 0x16bc00, 0x219d90, 0x125920, 0x14a280 and 0x1d48f0, all MATCH each run;
+// control 80 at 222 B, aligned 98, register-masked 65). On main's walk: the latch through the file's do-while scan
+// helper data_find_index 80 and the latch's `index + 1` as a separate `index++` 80 (same code each); the sound as
+// `data->data + (word)index` at both sites 84 (225 B); the sound through datum_get_absolute_inlined at both sites 131
+// (256 B), at the latch only 106 (240 B). 0x11bed0 stays expanded in all five. Still BLOCKED-BY 0x11bed0's inline
+// decision. Body unchanged.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -1720,6 +1726,13 @@ void function_126df0(short curve, long new_sound, long old_sound, real duration)
 // unchanged); the walk's index declared after the iterator's set-up 2; the masked flag named as a word ahead of the
 // curve 2; the definition as a raw byte pointer with the promotion byte read at +2 2 (the same code each). Body
 // unchanged.
+// M3 lane 8 r280 (fast screen with 0x126df0, 0x12a810, 0x21be20 and 0x21b870, MATCH each run, and 0x21b0e0, which
+// now matches too; control 2; split pass as before: first index piece 14, count 21). Forms: in 0x126df0's fade-in arm
+// (the constant NONE arm here) the index copied into a named local for the lookup and the gain call 2 (same code);
+// the duration converted once at 0x126df0's top into a named real used by both arms 2 (0x126df0 45, 0x21be20 46);
+// diagnostic, reverted: 0xbfe40's bit argument read through its own address 2 (0xbfe40 16, 0x1c35f0 11); the
+// fade-out arm's flag set ahead of its curve and time stores 7 (0x126df0 5); the shared step's links pointer
+// const-qualified 2 (same code, all four users MATCH). All restored; body unchanged.
 // @retail 0x21bd00
 void __stdcall looping_sound_fade_out(real duration, long first_sound_index)
 {

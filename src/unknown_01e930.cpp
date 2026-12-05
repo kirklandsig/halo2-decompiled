@@ -775,6 +775,15 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // `format` bitmap locals 279, clean non-flag `skippable` 300 (frame 0x3c), no `large` local 293 (1087 B); on the
 // `g_4e9188.permanent_memory_size` read-back SSE lead (294 at 1087 B, frame 0x40, al=19): pre-surround `short format`
 // 294, pre-surround texture outs 294, inline `bink_fill_mem_status(&status)` helper 300 (frame 0x50).
+// M3 lane 2 r198 (fast screen with the body in the /arch:SSE Bink file as the exception allows; round 200's lead rebuilt
+// reads 294 at 1087 B, that file's other eight functions MATCH; in place 282 at 1088 B). Reading: retail clears EBX (the
+// body's zero register) inside the memory-status clear and stores it twice to the record's 0x18 dword ahead of the
+// clear's own store there; the lead clears EBX only after the status call. Forms in the memory-status helper there: the
+// record zeroed by its initialiser `= { 0 }` with the length stored after 302 (1083 B: the first dword's zero store
+// goes), the record initialised `= { sizeof(status) }` 302 (1083 B), the platform's zero-fill macro 294 (same code).
+// Diagnostics, removed at once: an address-taken dword zeroed twice through an inline setter at the top, in one block or
+// in two sibling blocks, 294 (both stores removed: an inlined address does not keep them); a second record whose 0x18
+// member is stored twice before its own status call 195 (1100 B, one store kept, a behaviour change). Not moved.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {
