@@ -36,6 +36,9 @@ struct s_network_session_player;
 
 
 
+typedef void *(__stdcall *block_allocate)(void *, long, long);
+typedef void (__stdcall *block_free)(void *, void *);
+
 /* the zlib inflate routines below src/unknown_2cb5b0.cpp's stream code */
 struct s_inflate_stream;
 struct s_block_state;
@@ -52,19 +55,10 @@ unsigned long __stdcall function_2ce7b0(unsigned long checksum, unsigned char co
     return 0;
 }
 
-/* the zlib deflate routines under src/unknown_2cb510.cpp's compressor */
-struct s_deflate_stream;
-
-// @stub 0x2cb640
-long __stdcall function_2cb640(s_deflate_stream *stream, long level, long method, long window_bits, long memory_level, long strategy, char const *version, long stream_size)
+// @stub 0x2cb510
+long __stdcall function_2cb510(unsigned char *destination, long *destination_size, unsigned char const *source, long source_size, long level, block_allocate allocate, block_free release, void *opaque)
 {
-    return -2;
-}
-
-// @stub 0x2cb960
-long __stdcall function_2cb960(s_deflate_stream *stream, long flush)
-{
-    return -2;
+    return -1;
 }
 
 
