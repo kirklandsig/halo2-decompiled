@@ -1643,6 +1643,12 @@ void function_143250(
 // root written `(real)sqrt(N.0)` (s15, s5, s2, s35, s105, s21, s7) 10/10/69/71/71/69/69, all seven 230 (the
 // scheduler's windows move). On 0/3/4/1: matrix[34]'s group written out `(r3_r1_r4 * c + r3_r3_r0 * c + r4_r4_r0 *
 // c) * s21_s35` first 35, in the middle 598; left-associated first 35, middle 675; on the lead, first 37.
+// M3 lane 8 r278 (fast with 0x143250 and 0x23690, MATCH each run; control 802; the score-2 lead rebuilt from its patch
+// at 2, 10773 B, first difference +0x119b). On the lead: the 0/3/4/1 cube order re-measured 26; the r3 cube term of
+// matrix[34] written as `r3_r3 * r0 * s21_s35 * 0.021428572f` 1370 (10741 B) with either cube order, the r4 term that
+// way 1329 (10738 B) with either; the square roots of 15 and 5 as `(real)sqrt(N.0)` 10 each (first difference +0x445:
+// two new scheduler ties earlier, the cube tie unchanged), both 56, each with one of 2, 21, 7 77, with 35 or 105 79.
+// The cube tie does not follow those window shifts. Body unchanged.
 // @retail 0x143600
 real *function_143600(real *result, real const *rotation, real const *coefficients, unsigned long order)
 {

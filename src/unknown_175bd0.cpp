@@ -2787,6 +2787,16 @@ static inline bool effect_location_in_zone_178c80(s_location const *location, po
 // A EBP, the effect EDI), both colours ahead of it 166, that with the zone tests through the effect 186; the direct
 // family with the 41 form's colour block 179 (572 B), without the named index 184. Reading as before: the tint needs
 // colour A ranked below both the tint and the effect (15 on this form), which no statement order tried gives.
+// M3 lane GD r9 (17 compiled fast trials with 0x178eb0, 0x179020, 0x177040, 0x176f60, 0x178bc0 and 0x175a80, all MATCH
+// unless given; control 128 at 556/552 B): on the direct early-colour base (definition_location_index, spawn stores before
+// colour_a/colour_b, owning_definition, queries as arguments, effect_particle_system_location_next,
+// location_point_in_zone_inline: 178 at 568 B, fr 0x44, +0x1a, colour B spilled to unknown's dead arg slot while
+// particle_system takes EDI): particle_object_for_tag 218 (600 B; on main 233, 604 B: expands inline); thiscall method on
+// effect 178 (callers MATCH), on particle_system 180 (breaks both callers); scale at param pos 5/6 178/178; spawn
+// constructors (3-arg / system-taking) 178/178; for-loop / explicit pre-loop+latch while 178/178; particle_system
+// set_colors method 178 (same code each); continue-switch without spawn_here 175 (576 B); if/else placement 187 (571 B);
+// plain inline placement helper 430 (275 B, stays out of line); colours ahead of spawn.scale/unknown 185 (fr 0x48).
+// Body unchanged.
 // @retail 0x178c80
 void function_178c80(real scale, s_effect_datum *effect, s_particle_system_datum *particle_system, s_effect_particle_system_definition *definition, real unknown, bool field_b4)
 {
