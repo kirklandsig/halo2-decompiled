@@ -12,17 +12,8 @@ inline __m128 splat_319df0(float value)
 	return _mm_shuffle_ps(single, single, 0);
 }
 
-// Solver view of the two accumulator vectors following the shared motion state.
-class c_motion_solver_view : public class_3114d0
-{
-public:
-	__m128 force;
-	__m128 torque;
-	void *write_state(lane_a_motion_step const *step, __m128 const *gravity, lane_a_motion_output *out);
-};
-
 // @retail 0x319df0
-__forceinline void *c_motion_solver_view::write_state(lane_a_motion_step const *step, __m128 const *gravity, lane_a_motion_output *out)
+void *c_motion_solver_view::write_state(lane_a_motion_step const *step, __m128 const *gravity, lane_a_motion_output *out)
 {
 	float const delta_time = step->delta_time;
 	linear_velocity.add_product(splat_319df0(delta_time * inverse_mass), force);
@@ -55,9 +46,4 @@ __forceinline void *c_motion_solver_view::write_state(lane_a_motion_step const *
 	out->axes.set_diagonal_one();
 	out->flag_c = 1;
 	return out + 1;
-}
-
-void *class_311890::write_state(lane_a_motion_step const *step, __m128 const *gravity, lane_a_motion_output *out)
-{
-	return ((c_motion_solver_view *)this)->write_state(step, gravity, out);
 }

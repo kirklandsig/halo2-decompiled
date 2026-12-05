@@ -1,4 +1,5 @@
 // @flags /O2 /GL-
+#include "contact_volume_30bb50.h"
 // Havok (third-party physics library): adds an item to an object's list,
 // unless the item is empty, a listener objects or (when asked to check) it is
 // there already.
@@ -44,4 +45,9 @@ void class_30bab0::function_30bab0(item_30bab0 *item, bool check)
 			items.next_slot() = item;
 		}
 	}
+}
+
+void c_contact_query_transform_volume::add_body(void *item, bool check)
+{
+	((class_30bab0 *)this)->function_30bab0((item_30bab0 *)item, check);
 }

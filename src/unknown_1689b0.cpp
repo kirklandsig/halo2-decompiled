@@ -2576,6 +2576,14 @@ real *function_120790(real *out, real const *plane, real const *point, short axi
 // the averages as `sum.x * (1.0f / count)` per row 609 (2897 B, frame 0xb960, aligned 482); that with the shapes buffer
 // declared inside the radius test 609; the shapes buffer there alone 518 (same code); the inverse from an explicit
 // `(real)` count 518 (same code); the half distance measured from the negative end 522 (2885 B). Body unchanged.
+// M3 lane 2 r196 (fast with 0x120790, 0x2469b0, 0x16a440 and 0x17a380, all MATCH; control 518). Lane 7 r271's
+// structural lead (held as a patch) re-measured 211 at 2882 B (+0x3e) and its four-dead-locals cell 171. On the 211
+// form the plane distance takes XMM2 and the float zero XMM1 (retail the reverse); a forced-ranking search over both
+// priorities (down, up, top, bottom) leaves 211 or 223, so that exchange is not a ranking. The lead with main's
+// existing helpers in place of its written-out rows: the distance through plane_distance_to_point 522 (2891 B); the
+// projection through point_offset_along_vector 573 (2871 B); both 568 (2865 B); both with the relative vector ahead of
+// the edge vector 409 (2885 B); that with the candidate through point_offset_along_vector too 409; both helpers and
+// that candidate without the reorder 568. Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)
