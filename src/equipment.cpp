@@ -98,9 +98,9 @@ void function_f8160(long equipment_definition_index)
 		function_1896c0(1.0f, definition->pickup_sound_index);
 }
 
-/* Prefix of the actual equipment type definition at 0x467d98, through
-   its placement callback. The remaining callbacks and parent-type list
-   are outside this view. Retail calls this slot with the stdcall ABI. */
+/* The actual equipment type definition at 0x467d98: callbacks through its
+   placement callback, then the type list (object, item, equipment).
+   Retail calls the placement slot with the stdcall ABI. */
 struct s_equipment_type_definition_view
 {
 	char const *name;
@@ -111,11 +111,22 @@ struct s_equipment_type_definition_view
 	short unknown0e;
 	void *unknown10[8];
 	void (__stdcall *place)(long, s_scenario_equipment_view *);
+	void *unknown34[20];
+	void *types[3];
+	byte unknown90[0xc8 - 0x90];
 };
+
+struct s_object_type_definition_0bb760;
+extern s_object_type_definition_0bb760 g_4678e8;
+struct s_item_type_definition;
+extern s_item_type_definition g_467c08;
+extern s_equipment_type_definition_view g_467d98;
 
 s_equipment_type_definition_view g_467d98 =
 {
 	"equipment", 'eqip', 0x184, 0x80, 0x88, 0x38,
 	{ NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL },
-	function_f8090
+	function_f8090,
+	{ NULL },
+	{ &g_4678e8, &g_467c08, &g_467d98 }
 };
