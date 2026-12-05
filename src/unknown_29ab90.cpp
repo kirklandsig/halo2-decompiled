@@ -787,6 +787,36 @@ PRIVATE __forceinline real function_29ab91(vector3f arg_0)
 // 305, 305, 305, 306, 306 (aligned 107 down to 102, the rows unchanged); site 1, site 3 or both as a three-component
 // vector with a zero third member through the header's normalize3d 412 (1802 B), 394 (1800 B), 522 (1703 B): the third
 // row folds away, the two rows stay as before and the frame moves. Still BLOCKED-BY 0x2b400 (inliner calibration).
+// M3 lane 5 r290 (body unchanged, 286; two leads held as patches, 82 and 62): what sets retail's three planar
+// normalizes apart is whether the body names the planar local's members. Sites 1 and 3 are the single-exit planar
+// normalize that src/unknown_0a76b0.cpp already has (0xedff0's `planar_normalize(point2f *)`: j squared first, each
+// scaled member stored before the next is loaded), and those rows only appear when local_13 / local_20 are planar
+// copies (`*(vector2f const *)p`) whose members the body never names, so the turn dot has to go through dot_product2d
+// as well; one direct mention (a list initialiser, the dot written out) gives both products ahead of both stores,
+// which is what site 2 has. Forms, on lane 2 r148's lead rebuilt on today's file (306): the dot through dot_product2d
+// 306; local_13 as the planar copy with it 174 (1854 B); local_15 that way too 266; the 0x668 store and a `real` read
+// of +0x50 ahead of local_20's copy, the call's result multiplied into it afterwards, 131 at retail's 1863 B (the read
+// alone moved 136): the settings pointer then stays out of ESI across 0x1f9e70; `local_25 = local_5.i - ...` (the
+// difference taken from the output member) 81; the sums local_6 first 140, both 92; the blend history first 81,
+// through vector3f_add / vector3f_scale / vector3f_add_scaled 152 and 151, the sums in place 92 and 92, the weight
+// read ahead of the complement 83; site 2's helper in the dot form, with its operands swapped or as 0x2b400's body 81
+// each; site 2's members assigned i then j 81, j then i 77 (retail's i-first squares; an order picked by count); the
+// 0xa76b0-file helper through a plain declaration here in place of the same-file copy 81 (same code). LEAD A 82 (fast
+// and plain checks; 0xedff0 and the 19 neighbours still match). On it: local_5 written by three direct stores, or
+// main's local_22, in place of `vector3f_scale(&forward, ...)` on a constant forward vector 198 (1880 B, the frame
+// moves at +0xbb); the gain's `* 4.0f` as its own statement 226 (1866 B), three other groupings 227; local_26 declared
+// ahead of the +0x47c test 224; the dot after the second halving 87; those three together LEAD B 63, first difference
+// +0x28d, and with the gain as `(1.0f - local_26) * 0.5f` then `* local_20 * 4.0f` 62 (the dot's operands swapped 63).
+// Neither lead is kept: each needs local_15 as a list beside two planar copies, the constant-vector local, and the
+// weight read into a local beside a direct read of the same field (B also a moved declaration and reordered
+// statements), and without them the count is back at main's or above: all three as planar copies 279 (site 2 through
+// the same helper), 284 (through normalize2d_fast) or 279 (through the header's vector2f planar_normalize), with the
+// sums local_6 first 277; all three as lists 341 (1850 B); main's blend 135; the weight read first and the complement
+// taken from it 94; uniform planar copies with main's blend 237, and with the direct stores or local_22 on top 306 and
+// 309 (1883 / 1886 B); the header's two-exit vector2f planar_normalize at sites 1 and 3 322. Left on lead B: site 2
+// squares j first (retail i), the gain's 1.0 and 0.5 sit in each other's registers with the dot's two products the
+// other way round, the zero after 0x1f9e70 takes XMM2 (retail XMM1), and the blend numbers 1.0 and the weight XMM6 and
+// XMM5 (retail XMM7 and XMM6) and copies the complement per row (retail: two copies ahead, the k row first).
 // @retail 0x29ab90
 void __stdcall function_29ab90(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

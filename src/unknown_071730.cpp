@@ -650,6 +650,14 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // (1600 B, first +0x7); both 430 (1601 B); the deadline test written `local_27 > local_17` with the property arm first
 // 393 (1589 B, aligned 190/113 unchanged: only the block order moves); all three 417. Body unchanged; still BLOCKED-BY
 // 0x5b080's expansion at this site.
+// M3 lane 4 r308 (fast screen with 0x5b080, 0x706f0, 0x72140, 0x71ff0 and 0x71e00, all MATCH each run; control 376).
+// Forms: the data getter fetched only when the surface lookup succeeded (`local_8 ? getter : NULL`) 427 (1573 B; the
+// getter is then called as in retail, 54 calls: both live-state sites still calls); the field_360 and player-count exits
+// joined under one `||` 445 (1557 B), with the players-match exit joined too 429 (1564 B), both 53 calls (`||` does not
+// make the live-state sites expand); `__forceinline` on the header's live-state helper 431 (1602 B, 51 calls), with the
+// conditional getter 411 at retail's 1589 B and retail's set of 52 calls (first +0xf: the owner then takes ESI, so the
+// result byte's whole-function range gets EBX where retail keeps the owner in EBX and the result in memory). All above
+// 376 and match-only forms. Body unchanged; still BLOCKED-BY 0x5b080's expansion at this site.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

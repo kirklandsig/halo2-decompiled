@@ -763,6 +763,18 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // Carrying the reserve through the shared timed allocator scored 317. Separate writable map and gain
 // arrays for both layouts scored 280 with shared or per-layout map calls (0x6c frame). Sharing just
 // gains or just bins scored 309/308 (0x64 frame). Retail reserves 0x40 and retains the mode for open.
+// M3 lane GC r4 (22 untried fast trials across 2 batches with 12 peers MATCH; in-place control 282 at 1088/1098 B;
+// body and file unchanged): in this file (10 trials), `function_80e14` dropping entry `block = NULL` 313 (1068 B),
+// with clean retail shapes (no flag-in-test `skippable`) 301 (1085 B, al=61); late `block = NULL` on baseline 291,
+// with `direct_sound` local and positive texture tail 299, with `MEMORYSTATUS status = {}` 292 (frame 0x4c), with
+// `short format = 10` / `dword copy_flags = 3` 284 (1101 B); explicit `((flags & 0x100) | 0x40) << 16` 289; shared
+// `s_bink_sound_settings *sound` 296; `void *m` movie local 279 (1098 B, -3 under bar, al=194); `byte *mat` local 282.
+// Screened in `/arch:SSE` `src/unknown_1564e0.cpp` (12 trials, restored): `dword large = flags & 0x100` 278 (1098 B,
+// frame 0x40, al=43), same with top `format`/`copy_flags` 278, diagnostic pre-`memset` zero store to one status field
+// twice 278 (both stores cleanly DSE'd), a zero-fill call + swapped texture outs 278, tight `movie` scope 278, `w`/`h`/
+// `format` bitmap locals 279, clean non-flag `skippable` 300 (frame 0x3c), no `large` local 293 (1087 B); on the
+// `g_4e9188.permanent_memory_size` read-back SSE lead (294 at 1087 B, frame 0x40, al=19): pre-surround `short format`
+// 294, pre-surround texture outs 294, inline `bink_fill_mem_status(&status)` helper 300 (frame 0x50).
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

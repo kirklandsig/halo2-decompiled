@@ -588,6 +588,13 @@ bool g_47f05b;
 // refcount header initialized in abstract constructor ahead of forward loop 34, fixed base `if (size & 3)` split mask
 // 34 (35 with MI buffer; 0x146b80 lost), `method6`/`method7` in fixed base + MI buffer 35, `++i` + MI buffer 35. The
 // abstract allocator's base vtable store stays dropped in all 14 forms. Body unchanged at 34.
+// M3 lane 6 r289 (fast screen with 0x146b80 and 0x22c3e0, both MATCH; control 34). The block's offsets fit one record
+// exactly: the fixed allocator (0x30), its 0x15000-byte buffer, 0x10 of padding, the pool (0xf03d0, ending at 0x105410),
+// then the two fixed allocators 0x146b80 and 0x146e30 build (0x30 each, ending at the allocation's 0x105470). Forms with
+// that record (file-local, the global cast to it): the fixed placed at its member with the buffer member and its size,
+// the pool through the global 34 (same code as main); the pool through the same local 40 (135 B); every access through
+// the global 38 (144 B); the pool member aligned to 16 in place of the padding 34; the buffer as an array of longs 34.
+// The abstract allocator's vtable store drops in each. Body unchanged.
 // @retail 0x146a20
 void function_146a20(void)
 {
