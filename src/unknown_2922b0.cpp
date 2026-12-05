@@ -1335,6 +1335,14 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // the distance 280 (re-measured on this body); the minimum as a ternary 265 (same code). The success flag cannot be
 // read only by an early `return false` after the ray loop: the tail's output transform runs on both paths. Body
 // unchanged.
+// M3 lane GB r66 (27 compiled fast trials across 2 batches with 0x1e5450/0x30bf0/0x1697c0/0x1ecf50 all MATCH and
+// 0x1eb8a0=567; control 265 at 2889/2886 B, +0x1d, fr=0x108; body unchanged): on HEAD, non-dead-store rays 0/1 reusing
+// local_17/local_18 487 (2859 B), tail reusing local_11 673 or local_10+local_11 274, local_19 after min-distance 576
+// (2886 B), 4-iteration ray for+switch loops (b4/inline/eq) 833/874/833 (2636..2672 B, not unrolled). On rebuilt GC2
+// 12 lead (12 at 2887/2886 B, +0x91, 667/667 insns, al=8, mk=8): non-dead-store rays 0/1 490, shared r23 40, no s/c 14,
+// local_11 in tail cross 14 (with cross3f 133), local_10+local_11 in tail cross 451 (all 473), cross3f at tail cross
+// 131 / inline tail cross 452, kji cross1/cross2/fallback 554/154/407, cross3f at cross2 135; on GA61 17 lead, ray
+// for+switch/if loops 794..837 (2637..2676 B), b4 returning root with turn out-param 32 (exact 2886/2886 B, +0x297).
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)
