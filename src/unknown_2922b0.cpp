@@ -1366,6 +1366,25 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // `local_10` in both tail cross and dot `103`; manual retail-order tail cross `105`; `cross3f` at cross 1/2/3/tail
 // `135`/`135`/`135`/`131..133` (`293` on `z_dist`); `cos` before `sin` in `function_2922b5` `150` (`152` on `z_dist`);
 // `local_7, local_9, local_8` declaration order `12` (same code).
+// M3 lane GD r10 (66 compiled fast trials across 6 batches with 0x1e5450/0x30bf0/0x1697c0/0x1ecf50 MATCH and
+// 0x1eb8a0=567; control 265 at 2889/2886 B, +0x1d; body unchanged): rebuilt the valid 17 lead (2886/2886 B, +0x297,
+// 667/667 insns, al=8, mk=4). New all-time record dead-store-free match-pursuit lead (held as a patch; match-only due
+// to declaration moves, one-caller `steering_max_angle_local`, asymmetric rays 0/1 vs 2/3, manual `up_part`, and
+// `local_10` tail-cross reuse): combining `steering_max_angle_local` (`real limit = ...; return limit;`) + inline
+// per-ray `r0`/`r1` clamped via a shared `real t;` for rays 0/1 + `function_2922b4` with per-ray `r2`/`r3` for rays
+// 2/3 + `function_2922b3` for the minimum-distance clamp reaches **10** (`2887/2886 B`, `+0x91`, `667/667` insns,
+// `al=4, mk=2` — matching all 153 opening/basis insns including cross 2, all 180 ray-setup/loop insns, all four rays'
+// operand order without dead stores, all 63/63 Rotation 1 insns, 55/57 Rotation 2 insns, 5/6 tail-cross products, and
+// all 35 final dot/store/epilogue insns, leaving only `local_9`'s 3-line join reload order `i,k,j` vs `k,j,i`, the
+// 1-byte Rotation 2 fold, and 1 tail-cross operand pair `up.j * fwd.i`; same 10 with tail `cross3f`, `vector3f_assign`
+// zeroing, `point_offset_along_vector`, `b4` inline clamp, or `if/else` max angle; without `s`/`c` or `s`-only 12;
+// tail `local_11` + `cross3f` 14; with shared `local_20` or `PIN` min clamp 12 at `al=4, mk=2`, without `s`/`c` 14).
+// Also tried on the `steering_max_angle_local` lead: per-ray `t0`/`t1` + `PIN` min clamp 451 (`al=11, mk=9`: matches
+// all 4 rays and all 6 tail-cross products verbatim, 4-line cross2 phase shift; `b4` direct `*arg_3` 22/26 fixing
+// cross2 but flipping rays 2/3; dropping `t0`/`t1` into `local_17`/`local_18` 135 at `mk=6`, fixing cross2 and tail
+// cross while shifting `local_17` slot; 2-caller `clamp_turn` helper 451/152; 2-caller positive-ray helper 463/270;
+// dropping `ak` 180; `vector3f_scale` up_part 329; `k,j,i` `local_9` fallback 559/418; `local_9` after `local_11` 17;
+// `k,j,i` `local_13[1]/[3]` 619; clean HEAD + `steering_max_angle_local` + `s`/`c` 265, same code).
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)

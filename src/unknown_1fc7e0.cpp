@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-// score 1748 (lane 15 r183, 4648/5128 B; was a stub): enabled in batch r1244 (#1796), whose full check lost matched
+// score 1547 (4688/5128 B; was 1696, 4700 B): TEST_FIELD_BIT on weapon/seat/unit flags, x87 dx^2+dz^2+dy^2 order in actor_target_visibility, flags default check, vector3d_from_points3d + vector3f_add_scaled prop follow/lead, and fsubr minimum_range adjust. fecheck: behaves like retail
 // 0x24cf66 (a layout flipper, score 2; an accepted loss) and gained nothing. Batch r294 (#574) lost 0x1c83c0 and
 // 0x1e2f50 with it; r183 cleared 0x1e2f50's cost (see the aim
 // push below) and the fast check then kept 0x1c83c0, 0x1e2f50 and all 43 matched callees. fecheck: behaves like retail
@@ -21,6 +21,7 @@
 #include "unknown_1e3920.h"
 #include <math.h>
 #include "vector_products.h"
+#include "units.h"
 
 /* the actor (0x888 bytes) as its combat update reads it */
 struct s_actor_combat_view
@@ -134,6 +135,13 @@ static inline s_actor_combat_view *actor_combat_get(long actor_index)
 }
 
 /* the unit object as the update reads it */
+struct s_combat_unit_flags_134
+{
+	dword unknown0 : 25;
+	dword bit25 : 1;
+	dword unknown26 : 6;
+};
+
 struct s_combat_unit_view
 {
 	byte unknown000[0x14];
@@ -141,11 +149,20 @@ struct s_combat_unit_view
 	byte unknown018[0xaa - 0x18];
 	byte type;
 	byte unknown0ab[0x134 - 0xab];
-	dword flags_134;
+	s_combat_unit_flags_134 flags_134;
 	byte unknown138[0x1fc - 0x138];
 	short parent_seat_index;
 	byte unknown1fe[0x2c4 - 0x1fe];
 	real unknown2c4;
+};
+
+struct s_combat_weapon_object_view
+{
+	long tag_index;
+	byte unknown004[0x16c - 0x4];
+	word bit0 : 1;
+	word bit1 : 1;
+	word unknown16c : 14;
 };
 
 static inline s_combat_unit_view *combat_unit_get(long object_index)
@@ -265,24 +282,31 @@ static inline short actor_target_visibility(s_actor_combat_view *actor, point3f 
 {
 	s_collision_result_1697c0 collision;
 	short visibility;
-	long flags;
+	long flags = 0x15808c2f;
 	vector3f vector;
+	point3f const *origin = &actor->look_position;
 
 	collision.unknown24 = NONE;
-	flags = actor->unknown26c != NONE ? 0x15808c0f : 0x15808c2f;
-	vector.i = target->x - actor->look_position.x;
-	vector.j = target->y - actor->look_position.y;
-	vector.k = target->z - actor->look_position.z;
-	if (!function_1697c0(flags, &actor->look_position, &vector, NONE, NONE, &collision))
+	if (actor->unknown26c != NONE)
+		flags = 0x15808c0f;
+	vector.i = target->x - origin->x;
+	vector.j = target->y - origin->y;
+	vector.k = target->z - origin->z;
+	if (!function_1697c0(flags, origin, &vector, NONE, NONE, &collision))
 	{
 		visibility = 0;
 	}
 	else
 	{
-		real dx = target->x - actor->look_position.x;
-		real dy = target->y - actor->look_position.y;
-		real dz = target->z - actor->look_position.z;
-		real distance = (real)sqrt(dx * dx + dy * dy + dz * dz);
+		real dx = target->x - origin->x;
+		real dy = target->y - origin->y;
+		real dz = target->z - origin->z;
+		real d2 = dx * dx;
+		real distance;
+
+		d2 += dz * dz;
+		d2 += dy * dy;
+		distance = (real)sqrt(d2);
 
 		/* the hit's fraction of the ray (+4) */
 		if (1.0f > distance || !(1.0f > distance * *(real *)(collision.unknown00 + 4)))
@@ -325,11 +349,11 @@ void __stdcall function_1fc7e0(long actor_index)
 	}
 	if (weapon_index != NONE)
 	{
-		byte const *weapon = (byte const *)moving_object_get(weapon_index);
+		s_combat_weapon_object_view const *weapon = (s_combat_weapon_object_view const *)moving_object_get(weapon_index);
 
 		weapon_tag_data = (s_combat_weapon_data const *)function_1fe0e0(actor_index);
-		entry = (s_combat_weapon_entry const *)function_1e5280(actor_index, *(long const *)weapon);
-		if ((weapon[0x16c] >> 1) & 1)
+		entry = (s_combat_weapon_entry const *)function_1e5280(actor_index, weapon->tag_index);
+		if (TEST_FIELD_BIT(weapon->bit1))
 			actor->unknown6fc |= 1;
 	}
 
@@ -358,9 +382,8 @@ void __stdcall function_1fc7e0(long actor_index)
 		actor->value620--;
 
 	if (unit && unit->parent_index != NONE && unit->parent_seat_index != NONE &&
-		((*(dword const *)(*(byte * const *)(g_4e3b44[*(long const *)combat_unit_get(unit->parent_index) & 0xffff].bytes + 0x1cc) +
-			unit->parent_seat_index * 0xb0) >> 12) & 1) &&
-		((combat_unit_get(actor->unit_index)->flags_134 >> 25) & 1))
+		TEST_FIELD_BIT((*(s_unit_seat_definition * const *)(g_4e3b44[*(long const *)combat_unit_get(unit->parent_index) & 0xffff].bytes + 0x1cc))[unit->parent_seat_index].flags.bit12) &&
+		TEST_FIELD_BIT(combat_unit_get(actor->unit_index)->flags_134.bit25))
 	{
 		actor->target_type = 0;
 		function_1fb7e0(0x38, actor_index, NULL, NONE, NONE);
@@ -699,22 +722,24 @@ aim:
 				{
 					point3f base;
 					point3f prop_point;
+					vector3f delta;
 
 					function_210850(&actor->aim_base, &base);
 					function_200110(actor_index, actor->target.prop_reference, &prop_point, NULL);
-					actor->aim_point_base.x += (prop_point.x - base.x) * blend.field_4;
-					actor->aim_point_base.y += (prop_point.y - base.y) * blend.field_4;
-					actor->aim_point_base.z += (prop_point.z - base.z) * blend.field_4;
+					vector3d_from_points3d(&base, &prop_point, &delta);
+					vector3f_add_scaled((vector3f *)&actor->aim_point_base, &delta, blend.field_4, (vector3f *)&actor->aim_point_base);
 				}
 				if (blend.field_8 >= 1.0f || blend.field_8 > 0.0f)
 				{
 					/* the prop's velocity */
 					vector3f const *velocity = (vector3f const *)((byte const *)state + 0x1c);
 					real time = weapon_barrel_estimate_time_to_target(weapon_index, actor->second_barrel != 0, actor->aim_distance);
+					vector3f lead;
 
-					actor->aim_point_base.x += velocity->i * time * blend.field_8;
-					actor->aim_point_base.y += velocity->j * time * blend.field_8;
-					actor->aim_point_base.z += velocity->k * time * blend.field_8;
+					lead.i = velocity->i * time;
+					lead.j = velocity->j * time;
+					lead.k = velocity->k * time;
+					vector3f_add_scaled((vector3f *)&actor->aim_point_base, &lead, blend.field_8, (vector3f *)&actor->aim_point_base);
 				}
 			}
 
@@ -740,9 +765,11 @@ aim:
 				if (function_30bf0(&direction) > 0.0f)
 				{
 					/* no named double: one makes LTCG pad 0x1e2f50's frame (0x18 -> 0x1c; retail 0x18) */
-					actor->aim_point.x = (real)(direction.i * (entry->minimum_range - sqrt(distance_squared)) + actor->aim_point.x);
-					actor->aim_point.y = (real)(direction.j * (entry->minimum_range - sqrt(distance_squared)) + actor->aim_point.y);
-					actor->aim_point.z = (real)(direction.k * (entry->minimum_range - sqrt(distance_squared)) + actor->aim_point.z);
+					real adjust = entry->minimum_range - (real)sqrt(distance_squared);
+
+					actor->aim_point.x += direction.i * adjust;
+					actor->aim_point.y += direction.j * adjust;
+					actor->aim_point.z += direction.k * adjust;
 				}
 			}
 

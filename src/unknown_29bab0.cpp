@@ -1289,6 +1289,22 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // `s` / inline helper / copy `+=` 772/772/773/773/785; direct `local_26` `ji`/`ij` 712/712 (`fr=0x88`, `mk=82`,
 // `pos=+0x8c`); `planar_scale` ternary 694 (`3499 B`); `point2f_set` left-mul 671; diag `s, cy` no `local_25` (plain
 // `-local_23`) 336 (`844/844` insns, `fr=0x90`, `mk=80`, NOT kept). Body unchanged.
+// M3 lane GC r9 (61 untried fast trials across 6 batches + plain confirmation with 15 companions, all 12 matched peers
+// MATCH and 0x110ab0 164 / 0x1eb8a0 567 / 0x2922b0 265 unchanged; control 462 at 3504/3499 B, +0x100, al=153, mk=38).
+// Best form (held by machine 3: the `offset` arms repeat the same two statements; plain confirmed 462 -> 157, -305, exact 3499/3499 B, +0x100, fr=0x88, al=99, mk=21): retail turn-weight (`0.001f`-first
+// MAX, `local_26 = (local_26 * local_26) / local_25 * 0.5f;`, `dot = dot_product2d(&local_17, &local_15); local_27 = dot < 0.0f ? 0.0f : dot;`,
+// 3-line `local_24` eliminating the extra `movaps` without folding `0.5f * 4.0f`), both `MIN(1.0f, ratio)` clamps, early
+// `field_50`, early mode-2 `local_6.i/j`, `byte same` flip with implicit `local_21 = same`, symmetric `vector2f offset` in
+// `if (local_22)` (`neg = -local_23` in else), drop `local_28` with axis-first dot 1 (`dot3f(local_4, &local_1->velocity)`),
+// and tail `dot3f(&local_7, &local_9)`. Other untried trials: `0.0f - local_23` in `offset` with `dot_product2d` at 0.99
+// 439 (3517 B, without `sq` 432, without `0.99` 484 `mk=21`, + `basis_dot_xzy` 441); product-first `+ local_8` in `point2f` /
+// `vector2f` / `cx,cy` 736-765 (`fr=0x8c`, `pos=+0x84`, `mk=25` on outer `s` / `neg2`); direct `local_26` `if/else` 740;
+// `offset` + direct `local_26` 480 (`fr=0x8c`); `planar_scale` (`vector2f perp`) 690-718 (`mk=26-28`); `offset` `i` then `j`
+// 707-718; `point2f offset` `xy`/`yx` 727/160; 1-line / 2-line / `if` turn-weight 484-510 (`B3_06` 498 `mk=16` folding `0.5f * 4.0f`);
+// `dot > 0.0f ? dot : 0.0f` / `MAX(dot, 0.0f)` / `0.0f`-first `dot` 158-160; `offset` with arm-1 `s` 160; orig side select 667;
+// without `byte same` 640; on 157: `function_29bab3` mul swap 157, `basis_dot_xzy` + `vector3f_scale` 159 (`al=97`).
+// Machine 3 check (12-05, fast, reduced image): the shared `local_22 ? local_23 : -local_23` scalar with every other change
+// above 667, also without `byte same` 642, both worse than 462, so the gain rests on the repeated arms. Body unchanged.
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
