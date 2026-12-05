@@ -1804,8 +1804,8 @@ void impact_material_effects_get(
 		function_2284c1(impact->component_a)->footstep_effects.tag_index == NONE &&
 		function_2284c1(impact->component_b)->footstep_effects.tag_index != NONE)
 	{
-		first_material = material_a;
 		second_material = material_b;
+		first_material = material_a;
 		component_index = impact->component_b;
 	}
 	else

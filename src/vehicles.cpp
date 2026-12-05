@@ -3105,6 +3105,11 @@ PRIVATE __forceinline real vehicle_speed_fraction(real speed, byte const *defini
 // scope beside the velocity 9; overlay 1's dot grouped `k + (j + i)` 9; its quotient added as `1.0f + q` 9 (the three
 // 9s the same code); arm 3's forward speed through a `vector3f const &` bound to the velocity 13 (the cross flips,
 // SIB pair and reloads stay); overlay 1's dot spelled k, i, j 27. Body unchanged.
+// M3 lane 11 r210 (fast screen with caller 0xf0f50 MATCH each run; control 9). Rank reading: the forward members load as
+// height-2 nodes and the velocity members are height-1 locals, so each forward-speed product sorts forward first; retail's
+// i product has the velocity first. Forms: the shared counter declared at the function's top 9; declared first in the
+// animation block 9; arm 3's speed passed straight to the fraction 9 (the three 9s the same code); the channel declared
+// ahead of `state` 28; the channel declared at the function's top 615 (2118 B). Body unchanged.
 // @retail 0xf0760
 void __stdcall function_f0760(long vehicle_index, vehicle_animation_value_callback callback, void *user)
 {

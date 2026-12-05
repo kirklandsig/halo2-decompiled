@@ -3228,6 +3228,11 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // 0x2c after the first store. Forms: case 20's else arm as `local_3 = unknownb0 == NONE || unknownd1` 514 (2432 B);
 // case 6's second flag OR after the 0x20 flag store 402 (2416 B); case 4 through the existing dot3f (state facing
 // first) 611 (2400 B, first +0x9); with the else arm 635 (2416 B); all three 637. Body unchanged.
+// m3 lane 13 r197 (H2M_FAST with 0x110ab0, 0x258a00, 0x258cf0 and 0x25a130; control 399 at 2416 B; body unchanged): case 4
+// reading the state's facing at each use, re-measured on the r261 dot, 611 (2400 B, first +0x9, exchanged); that with
+// the actor's held unit index passed in cases 5, 9 and 11 471 (2400 B, registers back, aligned 126 against 114); plus
+// case 2's turn vector as an aggregate copy 622 (2384 B, +0x9); the tail's two planar copies member by member 471
+// (2428 B); case 5's zoom level named before the rate test 399 (same code).
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

@@ -939,6 +939,13 @@
 // the second cross 536 each (same code: the repeated test is folded); both displacements through the existing
 // point_offset_along_vector (v1 is a point) 536, the first only 536, the second only 536, that with the plain sine
 // ahead of the first cross 536, with the first cross through cross3f_staged 536 (the same code each).
+// M3 lane 5 r293 (reduced-image screens with 0x4a1e0 at 303 and 0x42c50/0x42b20/0x43720/0x43740 MATCH; control 536 at 2622 B):
+// the special test as `(flags->flags & 0x20) && (flags->flags & 0x40000)` 536 (same code); the type block as a switch on
+// `source->type` with an empty case 1 541 (2627 B); the perspective `k = inv * 0.5f` named ahead of the two crosses 626
+// (2640 B); case 1's half-height as `(f2c - f28) * 0.025f * 0.5f` 594 (2608 B); the camera shifts read at their use 537.
+// Retail's 0x60 frame holds nine 4-byte cells (inv, the shape pointer, the two wave values, the first cross's j and k
+// and its three shared products) with the cross's i in w's slot, and the colour tail keeps two scaled inputs in those
+// cells (+0x28/+0x2c) where ours uses the dead v3 slot. Body unchanged.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,
