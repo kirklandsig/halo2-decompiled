@@ -56,7 +56,7 @@ c_y_menu_friends_list::c_y_menu_friends_list(word user_flags) :
 }
 
 /* marks a friends or players list existing outside the main menu */
-// @retail 0x2b2e6b
+// @retail 0x2b2e6b abstract
 c_y_menu_list::c_y_menu_list(word user_flags) :
 	c_list_widget_with_items(user_flags),
 	value88(NONE)
