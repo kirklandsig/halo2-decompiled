@@ -278,6 +278,20 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // later blocks shift. The include alone 1509 (same code); with the override axis declared first 1579. The override
 // axis declared first alone 1507 (retail's load order, homes unchanged); the 0x6d1 flag of the first arm set by an
 // if/else 1562 (its true store merges with a later arm's). Body unchanged.
+// M3 lane GD r11 (28 compiled fast trials across 3 batches with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x137fe0, 0x26c590 and
+// 0x26d100 all MATCH; control 1509 at 7132/7132 B, fr=0x1ac, al=567, mk=352; body unchanged): pending-animation block
+// rewritten with `bool play = false; if (!actor->unknown6cc) play = true; else { ... }` clearing 0x6c8/0x6cc on invalid
+// arms and ending `if (play) { ... } else if (actor->unknown6cc) actor->unknown44d = true;` matches the entire
+// pending-animation and veto block verbatim (including retail's `xor esi, esi` zero register and 0x6cc re-read: 1620,
+// al=535, mk=325; with `valid` bool 1614, al=550; with `play = !unknown6cc` 1624, al=543). `__forceinline` jump helper
+// taking `point2f const *` matches retail's integer moves at both jump sites: alone 1491 (7192 B, mk=336; NOT kept: +60 B
+// off retail length); with pending-animation CFG 1684 (mk=304); + facing `k` per case 1585 (mk=283); + `normalize3d` 1586
+// (mk=275); + no-sete `lined_up` ternary + `if (moved) if (...)` 1585 (al=468, mk=272); + `current->unknown5ac != NONE`
+// target double-test **1553** at exact 7132/7132 B and 1685/1685 insns (al=447, mk=260, -120 aligned / -92 masked; held as
+// a patch). Also tried: case 1/6 `if/else` without `break` 1523 (no-`lined_up` ternary 1520, + pending CFG 1614, +
+// `__forceinline` jump 1667/1710); `rotate_vector_170d70` 1596 (+ `normalize3d` 1581); `switch (override_axis)` with
+// automatic facing in `default:` 1724 (+ pending CFG 1678, + jump 1610); shared vector helpers 1596; `jump_p2f` +
+// facing `k` 1645 (+ `normalize3d` 1637); pending CFG + facing `k` + `normalize3d` 1655.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

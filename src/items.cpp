@@ -2285,6 +2285,12 @@ struct s_item_flags_view_10b850
 // lift + direct node 878 (fr=0x144, mk 461); full non-helper clean combo 865 (4096 B, fr=0x144, mk 456); clean flow +
 // word_flags_set + cross3f_staged + case 4: only 945 (4011 B, fr=0x13c, mk 389). Blocked on entry dead-byte stores,
 // double gravity reload and noinline 0x16a040.
+// M3 lane 11 r211 (H2M_FAST with 0x10b190, 0x10b360, 0x10d5f0, 0x10ca80, 0x109a00, 0x10b4d0 and 0x10d710, all MATCH;
+// control 813). Frame reading: the written-out ray stays live from the query to the end of its block, so it cannot
+// share the flow's home as retail's does (there it is a local of the expanded two-point query). Forms: the flow side
+// declared, then assigned from item_cross 813; the settle arm's projection under its own name 813; the side computed
+// ahead of the push amount 850; the flow lookup's result in a named bool 813; angular declared ahead of velocity 813
+// (the same code where 813). Body unchanged; BLOCKED-BY 0x16a040.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {
