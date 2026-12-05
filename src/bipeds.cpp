@@ -5218,6 +5218,12 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // `turned = facing; turned.k = 0.0f;` 624 (2742 B); that arm with the up reset stored after the three turned stores
 // 407 (2722 B); the planar rotation with both rows named before the stores 621 (2739 B); the overshoot test as
 // `(left && 0 > overshoot) || (!left && overshoot > 0)` 408 (same code). Body unchanged.
+// M3 lane 6 r293 (H2M_FAST with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360, 0xe1c40 and 0x1faf80, all MATCH; control 408,
+// aligned 344, register-masked 164): on the current body, `special` as a bool from the comparison 600 (2719 B); as a bool
+// started false and set under the test 406 (2726 B; the false store still follows the 0x6000084 test); the wall side's
+// three rows written goal first 408 (same code); that with the false-then-set flag 406 (2726 B); the facing goal bound
+// to a `vector3f const &` for the wall side's rows 560 at retail's 2712 B (aligned 338, masked 147: a lead for the
+// length only). Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
