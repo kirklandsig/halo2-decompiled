@@ -693,6 +693,17 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // 0x7fffffff` 413 (1589 B), split `local_21` 415 (1589 B), no `local_25` 410, swapped `local_12`/`transition` 317,
 // flipped timeout 322, inverted `0x1934b0` 396, no `local_18` 317, late `local_14` 317, `if (transition)` first 421
 // (`+0x32`). Left: `0x5b080` expansion, `arg_0`/`owner` EBX/EBP swap, `kind3` after `members_ready`, `session_state_is_live` calls.
+// M3 lane 2 r197 (h2m fast with 0x5b080 and 0x75890, all MATCH; control 317 at 1597 B). The two later live tests
+// written as `state > 2 && state <= 8 && flag49e8` (they expand, as in retail) 432 (1605 B, the data getter still
+// expanded); that with the data getter under a folded `local_2 ?` ternary (a call, as in retail) 437 (1564 B: the
+// state tests move to EAX with retail's two dead-store slots); plus both elapsed times through 0x75890 with `inline` on
+// its definition (expanded with the start field read ahead of the clock, as in retail) 390 (1593 B; the entry block
+// and both state exits now exact to +0x32). Left on that 390 form: the value getter's result slot (0x20 against
+// retail's 0x2c), the property clear scheduled ahead of the two flag bytes, the owner's +0x3c pointer stored where
+// retail keeps it in EBX, and the kind-3 arm laid out after the members-ready arm. On it: the player-count test with
+// the stored count first 390, the kind-3 arm as the else of the negated deadline test 390 (both the same code). All
+// three steps are match-only (a helper body by hand, a folded test, `inline` on another file's helper): held as a
+// patch, body unchanged.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

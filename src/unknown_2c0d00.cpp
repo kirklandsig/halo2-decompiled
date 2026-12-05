@@ -1376,6 +1376,13 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // location block's arms the other way round 718 (aligned 183); the inflation initialiser moved after the skips 613
 // (aligned 168: its zero store leaves the loop head where retail keeps it, so the gain is positional only); the cone
 // flags as `0.95f < dot` 718 (same code). Body unchanged.
+// M3 lane 3 r356 (fast screen with the nine companions, control 718, aligned 165, masked 68). Allocator reading: in both
+// marker loops the position and direction pieces tie at priority 20 (each +48 in its own test block, -28 live across
+// four others) and direction, created later (tie 27 against 26), is coloured first and takes EBX; retail gives
+// position EBX and direction EBP, so a cost differs there. Forms (both loops): the left-axis dot as
+// dot3f(direction, &left) 718 (aligned 167); the up dot as dot3f(&offset, &up) 718; the marker test as `if
+// (!function_26f8f0(marker)) continue;` 718; that with the left-axis swap 718; the marker as `first_markers + m` 718
+// (all the same allocation). Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

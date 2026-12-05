@@ -1331,6 +1331,17 @@ void function_245400(s_source_245400 const *source, long index,
 // pointer 163; the surface bound as a const reference first 163 (the same code each); the surface's first index read
 // from the surface at each use 205 (0x245aa0 DIFF); the side flags ahead of the plane pointers 208 (0x245aa0 DIFF).
 // Body unchanged; still BLOCKED-BY 0x142640.
+// M3 lane GA r75 (27 untried fast trials with 0x245270, 0x244de0, 0x245400, 0x245850 and 0x245aa0 MATCH unless noted;
+// control 163 at 783/783 B, +0x2): on main's body, `matrix3x3 const *rot = &arg_2->rotation` in edge / both 180 / 179,
+// direct `plane3f` `.i/.j/.k` cross 163, `vector3f_assign` edge 163, `transform4x3f const &xform` 212. On the 0x2c-frame
+// flat-row lead (110 at 783 B, +0x35): `arg_2->rotation.` union syntax / `plane3f` `.i/.j/.k` / `vector3f_assign` /
+// separate `local_4 = &local_14` all 110; `matrix3x3 const *rot = &arg_2->rotation` in edge (or both, or before scale,
+// or with `pos`, or with `k*k+j*j+i*i`, swapped `dot3f`, `vector3d_from_points3d`) drops 110 -> 71 (791 B, shifting
+// `[edx+4]`/`[edx+0xc]` out of level-0 memory-operand rank in both transforms and locking the point-scale and tail),
+// with `cross3f_staged` 73, `rot` only in point helper 70 (790 B), axis pointers `fwd`/`lft`/`up` 66 (790 B), `rot` +
+// 2-step edge 67 (791 B), + 2-step point 59 (`0x245400` 13), `rot` + accumulated edge and point 60 (787 B, shifting
+// `left.i`/`left.j` into level 0), `rot` + `scale` local 150, `rot` + in-place `vector3f_scale` 156, `rot` vec helper
+// 150. Body unchanged at 163; still BLOCKED-BY 0x142640.
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,
