@@ -4207,6 +4207,18 @@ static inline long voice_packet_clamp_count(byte count, long minimum, long maxim
 // still `add edi, ecx`). Diagnostics re-measured: both kind arguments 0 127 (473 B), the relay one only 158 (480 B),
 // the plain one only 155 (476 B); the last two are undone like this body. Open: what keeps the 2 in ECX across the
 // setup block to the zero-trip exit while the cursor's own 2 stays an immediate, and the channel's seven points.
+// M3 lane GC r3 (20 fast trials across 2 batches with 0x564c0, 0x54810, 0x55b40, 0x54a20, 0x565c0, 0x56df0, 0x53890,
+// 0x53720 and 0x57360 all MATCH; control 139 at 488/488 B, +0x7, 159/162 insns, fr=0x10, al=58, mk=36; body unchanged):
+// wrapping the body in `if (voice_packet_clamp_count(data[1], 1, 16) == data[1]) { ... return consumed; } return NONE;`
+// on cursor 160 (488 B, al=45, mk=24, moves clamp fail exit past loop; + czsp+0x55c40 stride 160 at mk=23; on main 163
+// at 479 B; + plain-first 163; + `size -= 2` before clamp 159 with `add edi, 2`; + stride before clamp 161; + both
+// before clamp 162 with `add edi, 2`; + `header_size` unused 158, symmetric in both arms 161 at fr=0x14); 0x55c40-style
+// single-exit `result = NONE` + `bool failed` 158 (488 B); 0x55c40 inline clamp on cursor 160 (479 B); nested valid
+// `if`s instead of early `return NONE` 164 (478 B, mk=21); `#pragma pack(1)` relay/plain wire structs 164 (478 B,
+// mk=20); `long talker = channel->index` inside both delivery blocks 160 (480 B); `if (data[1] > 0)` wrapping `for`
+// without 2nd return 166 (494 B, al=42, mk=21); `consumed = 0; ... += 2` 164; `size -= 2; data + 2` 162; `while` with
+// `i` declared first 164; explicit casts/`&packet[3]` 164; `long count = data[1]` in clamp only 155 (488 B). None moves
+// `channel` into EBP or emits retail's zero-trip `mov eax, ecx` epilogue.
 // @retail 0x55e10
 long __stdcall function_55e10(s_voice_channel *channel, byte *data, long size, bool relay)
 {
