@@ -1020,6 +1020,15 @@ struct s_24e9c7_points
 // across i product written into side x's scaling 138; across j copied into side y beside the half width, then scaled
 // in place 138; side y set before the across i scalar 138. Re-measured: across as an early point, side from it 139.
 // Body unchanged.
+// M3 lane GD r10 (22 compiled fast trials across 2 batches with 0x24e59f and 0x22a664 MATCH; control 125 at 743 B,
+// al=119; body unchanged): rebuilt GD r5's 121 form (`121`, 743 B, +0x60, `fr=0x48`, al=115; with `planar_scale` on
+// `across` 121, same code). Using `planar_scale` + `negate` for `up` drops aligned diffs to **95** (`135`, 741 B,
+// `fr=0x44`, exact `1.0f` in `xmm5`, `across.i` in `xmm6`, `side.y` at `[ebp-8]`, `placement->y` in `edx`; same `135`
+// al=95 with vector-on-left corner sums and without `forward_i`/`forward_j` locals; with `scale` ahead of `across`
+// **130** at 742 B, **`al=94`**; with split `width`/`half_width` **124** at 750 B, `fr=0x48`, 197/197 insns, al=115;
+// on main 123 at 743 B, al=116). Also tried: double in-place `planar_scale` on `across` (no/with `forward_j`, with
+// pure 2D `perp`/`negate`/`point_add_vec2f`, early `points[0]`, `dy`/`dx` first) 135..162; early `points[0].y += up.y`
+// 131 (`fr=0x50`, al=112); `0.0f -` explicit `up` + `scale` first + split `half_width` 142. Body unchanged.
 // @retail 0x24e9c7
 real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement)
 {
