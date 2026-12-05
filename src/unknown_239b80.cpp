@@ -1408,6 +1408,38 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // `if (hull_count >= count)` first 166; `switch` 159; separate `lowest` 211 (0x239d50 80); `long current` 245 (0x239d50
 // 34); `long i` lowest scan 658; `byte_count`/`count_copy`/`(long)hull_count` 203 (0x239d50 80); `long span` on 99
 // base 118.
+// M3 lane GB r76 (142 valid compiled fast trials + 16 diagnostics across 10 batches with 0x239b80/0x239cb0/0x239d50/
+// 0x23a160/0x23a220 MATCH unless noted and 0x23a6f0=129; control 119 at 784/784 B, +0x28; body unchanged): solved
+// Epilogue 3 (`mov ax, word ptr [esp+0x10]` instead of `xor ax, ax`) and dropped `bool done`: a single `return
+// hull_count;` at function end with `done_loop:;` right after `do-while` (inside `if (== 2)`), `if (j < i) goto
+// done_loop;` and `break;` at the end of `else` keeps Epilogue 1 before compaction, Epilogue 2 after `for (i)`, cold
+// `memmove` after Epilogue 2, and Epilogue 3 at `!= 2` (matching all 40 tail insns `0x23a0ff..0x23a15d`). On clean
+// HEAD + `if (!left_start)` this single-exit form scores 114 at 785/784 B (-5 under bar, +1 B; 115 without `if
+// (!left_start)`; 122 with `short hull_count` + `sizeof(short) * (i - j)`). Match-only leads (held as patches): on
+// GB r74's `short hull_count` + hoisted `short target = indices[i]` + `(from, to)` equality (or inline closure), this
+// single-exit form reaches **93** (`784/784 B`, +0x40, al=11, mk=11, 0x239d50 MATCH; `current` first in `if (== 2)`
+// reaches **92**, al=11, mk=11; identical 93 with `if (hull_count >= count)` first, `bool done`, `while` lowest scan,
+// `point2f lowest`, `while (!left_start || !eq)`, `if (!= 2) {} else`, `count > ...`, `next` outer/post-scan, shared
+// `i`, `PRIVATE`, `__stdcall`, TU reorder, lowest-scan ptr, forceinline lowest helper, `short current;` at top; 94-95
+// with other decl orders or forceinline candidate helper; 96 with `switch`; 98 at 785 B with `short const *pi =
+// &indices[i]` moving load after `jle`; 170 with `short current = count` before `if (== 2)`; 210 with two `break`s and
+// no `goto`; 226 with `done_loop:` outside `if (== 2)` or `if (j < i) return` 229). Without hoisted `target` on single-
+// exit (`CL=1, E3=1, 0x239d50 MATCH`): `long hull_count` + `short span` reaches **96** (`785/784 B`, al=11, mk=8, held
+// as a patch; same with `unsigned long` or `(long)span << 1`; 99 at 784 B with `long hull_count` + `(short)hull_count`
+// or `short hull_count` + `int span` + `(short)span`; 104 with `sizeof(short) * (i - j)`; 116 with `long/int span`; 117
+// with `sizeof(short) * (short)(i - j)` or `<< 1`), whereas pure `short hull_count` + `sizeof(short) * hull_count`
+// (`target` inside `for (j)`, `if (i > 0)`, `short/unsigned short span`, `src`/`bytes`/`(long)hull_count`, `limit = i`,
+// `while (j < i)`, `__stdcall`, postinc/preinc, forceinline compaction/candidate helpers) drops `0x239d50` to 80
+// (203-236; `for (j = 0; j < i && indices[j] != indices[i]; j++)` 253; `short const *pc`/`&rc = count` 253 fr=0x10;
+// `first = indices[0]` 314). Diagnostics (reverted): on the 93 base, making ONLY `current = count` a volatile read
+// (plain `hull_count < count`!) drops to **7** (`784/784 B`, al=6, mk=6: 241/247 insns exact, `hull_count < count`
+// automatically flips to `cmp bx, word ptr [esp+0x28]` with zero back-edge `edx` reload; **10** with al=6, mk=3 on
+// the 96 base; **12** on `pi`; **31** on `(short)(i - j)`), and non-volatile value-changing `current = 0` or `NONE`
+// also flips `hull_count < count` to `cmp bx, word ptr [esp+0x28]` (al=7), whereas `current = count + 1` keeps the
+// back-edge `edx` reload (93) and unreachable `memmove(&count, &count, 0)` regresses (267/282), proving the two
+// remaining pockets are (1) any direct `count` read for `current` in BB2 pulling `hull_count < count` into `count`'s
+// `edx` split, and (2) `short hull_count` needing a fifth compaction value to keep `indices` above `current` without
+// hoisting `indices[i]` above `test di, di; jle`.
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {
