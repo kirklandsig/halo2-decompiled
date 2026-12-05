@@ -442,6 +442,13 @@ match: the function is `near` when one or two fields differ, otherwise
 `todo`, and the `DIFF` names each field, our target and retail's. An
 unverified field does not count.
 
+After a full build, `python tools/d3d_call_audit.py` screens matched game
+functions for direct calls to unexpected D3D8 library targets. It compares
+retail callee bodies with uniquely matching linked bodies after masking
+relocations and lists how many other matching source files agree. Inspect
+the call sites before using a result; this diagnostic does not assign names
+or change the checker report.
+
 ## Naming and readability
 
 Readability work changes names, types and file layout but never a byte of the

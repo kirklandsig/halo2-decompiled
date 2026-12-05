@@ -1247,6 +1247,20 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // 1425/1440/1396) flips the contact loop back to retail's exact 3 `imul`s (`0xd8/0x4c/0x3c`) and exact head/tail,
 // whereas 1 extra loop in the wheel loop does not (1559/1527, 1 imul). Open: the 4th dead/inlined loop inside the
 // contact loop and last 4 B of frame (`0x590 -> 0x58c`).
+// M3 lane GA r69 (19 compiled untried fast trials across 2 batches with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and
+// 0x2277b0, all MATCH; control 1344 at 6243/6238 B, fr=0x5d0, +0x2; body unchanged): on the clean direct-magnitude /
+// straight-line-scale / paired-`2079f0(false/true)` / `impact_data_set(..., NULL)` / `impact_release` rebuild (`1668`
+// at `5980 B`, `fr=0x590`, `imul=0`), replacing site-6 `function_206097` with existing `normalize_inline` recovers
+// retail's exact **`0x58c` frame** and `+0x4e` first diff (`1618` at `5970 B`, `1451/1455` insns, 47/51 prologue insns
+// exact, `local_4` at retail's `[esp+0xb8]`). Adding a 3rd dead `function_2079f0(..., true)` in `else` of the impact
+// gate (`1620`, `5996 B`, `imul=0`; without `normal_copy` `1730` at `fr=0x580`; keeping `magnitude_input` `1397` at
+// `6201 B`, `fr=0x5c8`; early kinetic `sqrt` `1596`, without `normal_copy` `1683` at `fr=0x588`; direct friction
+// projections `1535` at `6098 B`; direct `local_51->getMass()` `1605`; site-7 `function_206093` `1624`), `else` of
+// `normalize(&local_56)` (`1624`, `imul=0`), or `else` of `local_74 != NONE` (`1650`, `imul=0`) does not disable
+// contact-loop strength reduction once scale is straight-line. On `HEAD` (`1344`): `contact` ptr `1461` (`fr=0x5c8`),
+// + in-place `field_4c` `1410` (`fr=0x5c0`), paired `2079f0` + impact-gate `else` `2079f0(true)` `1711` (`imul=3`),
+// direct `return` + float wave `1390`, `cross3f_staged` both torques `1377`, `vector3f_add_scaled` projections +
+// `point_offset_along_vector` `1503` (+ `contact` ptr + direct `return` + float wave `1580`).
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
