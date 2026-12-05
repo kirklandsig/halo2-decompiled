@@ -2603,6 +2603,12 @@ bool function_1900a5(long index);
 // fourth request 660 (2846 B); the record taken as `read_records[records_used++]` 662 (2894 B). Retail jumps straight to
 // the next player when the scan finds a duplicate, with the scan index, the record count and the variant all re-read
 // from the stack each pass. Body unchanged.
+// M3 lane 13 r202 (H2M_FAST with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x75890, 0x80940, 0x80bf0, 0x80aa0, 0x80d70,
+// 0x73ca0 and 0x741f0, all MATCH each run; control 633 at 2862 B, aligned 253, masked 273). Forms: the scanned record as
+// a const reference local with `if (existing < records_used) continue;` after the type-5 scan 659 (2878 B, masked 252);
+// that reference with the last read time in a two-use local ahead of the request test 636 (masked 241); the user flags'
+// 0xbad00000 test ahead of the low-bits test 637; the slot state test ahead of the type/team test 640; both users-loop
+// clear loops counted by a `dword` index 633 (same code). Body unchanged.
 // @retail 0x74aa0
 void function_074aa0(void)
 {

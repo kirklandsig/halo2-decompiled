@@ -2,7 +2,7 @@
 // Havok (third-party physics library): the bounding box of a set of spheres
 // (centre in the first three floats, radius in the fourth) placed by a
 // transform.
-#include <xmmintrin.h>
+#include "sphere_set_shape.h"
 
 struct transform_2fc890
 {
@@ -16,22 +16,10 @@ struct bounds_2fc890
 	__m128 upper;
 };
 
-class spheres_2fc890
-{
-public:
-	long field_0;
-	long field_4;
-	long field_8;
-	long count;
-	__m128 spheres[8];
-
-	void function_2fc890(transform_2fc890 const *transform, float tolerance, bounds_2fc890 *out) const;
-};
-
 // every centre placed by the transform, the box around the spheres there,
 // grown by the tolerance
 // @retail 0x2fc890
-void spheres_2fc890::function_2fc890(transform_2fc890 const *transform, float tolerance, bounds_2fc890 *out) const
+void c_sphere_set_shape::get_bounds(transform_2fc890 const *transform, float tolerance, bounds_2fc890 *out) const
 {
 	__m128 centres[8];
 	__m128 const *sphere = spheres;
