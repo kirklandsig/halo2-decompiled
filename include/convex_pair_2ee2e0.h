@@ -99,10 +99,10 @@ class convex_pair_2ee2e0 : public c_valued_pair_query
 {
 public:
 	pair_state_2fefd0 state;
-	long field_18;
+	union { long field_18; int count; };
 	char unknown1c[0x20 - 0x1c];
 	union { __m128 separation; struct { float normal[3]; float field_2c; }; };
-	point_302a10 points[4];
+	union { point_302a10 points[4]; point_302a10 entries[4]; };
 
 	convex_pair_2ee2e0(description_2ed170 const *first, description_2ed170 const *second, long arg_3);
 	virtual void function_2ee3f0(body_2ee3f0 const *a, body_2ee3f0 const *b, void const *input, collector_2ee3f0 *collector);
@@ -121,6 +121,15 @@ public:
 	found_2ee610 function_2ee610(body_2ee3f0 const *a, body_2ee3f0 const *b, void const *input, kept_contact_2ee610 *out)
 	{
 		return convex_pair_2ee2e0::find_contact(a, b, input, out);
+	}
+private:
+	// A set low bit on the deleting destructor returns the pair allocation.
+	void destroy(unsigned int flags)
+	{
+		if (flags & 1)
+			delete this;
+		else
+			this->~convex_pair_2ee2e0();
 	}
 };
 
