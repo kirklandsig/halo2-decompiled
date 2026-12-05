@@ -2039,7 +2039,7 @@ static inline dword voice_get_player_mask_inlined(void)
 static inline bool voice_has_remote_talker_inlined(long id)
 {
 	bool result = false;
-	if (voice_available())
+	if (g_4c9878.initialized && g_476fc8.initialized)
 		result = voice_xhv_has_remote_talker(&g_476fc8, id);
 	return result;
 }
@@ -3478,7 +3478,13 @@ static inline long voice_packet_clamp_count(byte count, long minimum, long maxim
  return count;
 }
 
-// score 139 (was 139): the member takes EBP (retail: the channel from entry, the member spilled), the cursor and route
+// score 51 (was 139): M3 lane GD r13 dropped the two `volatile` casts from `voice_has_remote_talker_inlined`
+// (`g_4c9878.initialized && g_476fc8.initialized`, matching `voice_get_mode`/`voice_mode_is_active`/`function_56df0`;
+// its only other caller `0x54030` stays MATCH) on the packet-cursor form (`consumed = 2; size -= consumed; packet =
+// data + 2; packet_size = relay ? 13 : 11;`), putting `channel` in EBP from entry, spilling `member` to `[esp+0x1c]`,
+// placing `route` in `[esp+0x24]`, and matching all 117 loop-body instructions (`0x55e86..0x55fe9`) byte-for-byte
+// (475/488 B, +0x39, al=28, mk=14). Left: setup block (`add edi, ecx` vs `add edi, 2`) and the 13-byte zero-trip
+// epilogue (`mov eax, ecx`). Earlier at 139: the member takes EBP (retail: the channel from entry, the member spilled), the cursor and route
 // homes differ.
 // MiniMax A (11-20): no new form, no lower score (139): retail keeps the channel in EBP and walks a packet cursor in EDI, ours keeps the data base in EBP with base+offset addressing
 // MiniMax B (11-18, round 2): no new form, no lower score (139): the rewrite that advances the packet cursor on its
@@ -4336,17 +4342,32 @@ static inline long voice_packet_clamp_count(byte count, long minimum, long maxim
 // named after the first delivery call 164 (same code); the plain payload named ahead of the kind test 167; the 56df0
 // mode argument in a named `long` 164 (same code). On this body the plain payload named ahead of the talker test 139
 // (same code). Body unchanged.
+// M3 lane GD r13 (45 fast trials across 5 batches with 0x54030, 0x564c0, 0x54810, 0x55b40, 0x54a20, 0x565c0, 0x56df0,
+// 0x53890 and 0x53720 all MATCH; control 139 at 488/488 B, +0x7, al=84, mk=47): dropping `volatile` inside
+// `voice_has_remote_talker_inlined` on the packet-cursor form hits **51** (`475/488 B`, `+0x39`, `fr=0x10`, `al=28,
+// mk=14`, `chEBP=1`, 139/162 insns byte-exact, **kept**; dropping `volatile` on `g_4c9878.initialized` alone also 51, on
+// `g_476fc8.initialized` alone 164; inlining `bool has_talker` locally 72; `data + 2 + i * packet_size` strength-reduced
+// 38 at 476 B, `al=30, mk=17`, `add edi, 2` after `jle` and `add edi, esi` late — not kept over the 0-diff loop body).
+// Match-only diagnostic on the 51 base: two-return guarded `for` or `do-while` (`long i = 0; if (i < data[1]) { ...
+// return consumed; } return consumed;`) hits **17** at exact `488/488 B` (`+0x4f`, **`al=2, mk=2`**, `chEBP=1, retECX=1`,
+// **161/162 insns byte-exact** — only `add edi, ecx` vs retail's `add edi, 2` and 1 trailing `int3` remain; `2u`,
+// struct-member offset, `(word *)data + 1`, `packet++; packet++;`, `consumed = 0; consumed += 2`, helper `adv2`, and
+// `return 2` all tie 17 with `add edi, ecx`; `data + 2 + i * packet_size` with two-return guard 29, `al=5`; `0x55c40`
+// stride setup 153 with `add edi, 2` / 133 with two-return guard; `packet = data + 2` first 103..105; clamp wrap 146;
+// indexed `data + consumed` with no-volatile talker 158..167). Also tried on main's `voice_has_remote_talker_inlined`:
+// ternary/single-ret/byte clamp 164/163/171 (main 139), direct `&&` talker 164, plain inline `&&` 165, `*(bool *)packet`
+// 164 (main 139), `^=`/`(word)~` clear 161/164, `route = {0, 0}`/`memset` 164/172.
 // @retail 0x55e10
 long __stdcall function_55e10(s_voice_channel *channel, byte *data, long size, bool relay)
 {
  if (voice_packet_clamp_count(data[1], 1, 16) != data[1])
   return NONE;
- long packet_size = relay ? 13 : 11;
- size -= 2;
  long consumed = 2;
+ size -= consumed;
+ byte *packet = data + 2;
+ long packet_size = relay ? 13 : 11;
  for (long i = 0; i < data[1]; i++)
  {
-  byte *packet = data + consumed;
   if (size < packet_size) return NONE;
   if (relay)
   {
@@ -4384,6 +4405,7 @@ long __stdcall function_55e10(s_voice_channel *channel, byte *data, long size, b
   }
   size -= packet_size;
   consumed += packet_size;
+  packet += packet_size;
  }
  return consumed;
 }

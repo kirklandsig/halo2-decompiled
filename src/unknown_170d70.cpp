@@ -666,6 +666,14 @@ PRIVATE inline bool motion_near_zero_170630(real value)
 // stores move); that shared index with the explicit time cursor stepped last 127 (1412 B, first difference +0x2b8).
 // The frame gives the group counter and the time temporary four counted references each; the counter reaches its
 // count first, so it takes the lower home (retail has them the other way round). Body unchanged.
+// M3 lane 16 r238 (fast screen with 0x16fe90 and 0x170d70, MATCH each run; control 64). New cause: the time step g_4e9bd0
+// sits directly ahead of the player array (0x4e9bd0 + 4), so the two may be one global block whose stores alias the step.
+// The state formed from the step's address with the step read plainly 64, with the const read kept 64 (same code each:
+// the alias alone gives retail's per-use step reads, so the const read could go once both are one global; the player
+// array's users include files other lanes hold this round, so not changed); lane 4 r275's lead (rebuilt, 6) with either
+// 6 (same code); the explicit time cursor with it 125 (1413 B). New cause: both normalizes through the existing
+// out-of-line normalize 0x30bf0 551 (1069 B: our link keeps it a call, and 0x16fe90 drops to 15), on the lead 454;
+// through the header's other normalize copy 80, on the lead 38. Body unchanged.
 // @retail 0x170630
 void function_170630(long player_index)
 {
