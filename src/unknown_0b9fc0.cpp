@@ -683,7 +683,8 @@ bool __stdcall function_11bd60(long object_index, long key, long value, long pos
 	return result;
 }
 
-/* the machine object type definition (through its last callback) */
+/* the machine object type definition: its callbacks, the empty callback at
+   +0x80, and its type list (object, device, then machine) */
 struct s_machine_type_definition
 {
 	char const *name;
@@ -700,7 +701,18 @@ struct s_machine_type_definition
 	void *unknown44;
 	bool (__stdcall *handler48)(long, dword const *, bool *);
 	bool (__stdcall *handler4c)(long, long, long, long);
+	void *unknown50[12];
+	void (__stdcall *handler80)(dword);
+	void *types[3];
+	byte unknown90[0xc8 - 0x90];
 };
+
+void __stdcall function_72c70(dword value);
+struct s_object_type_definition_0bb760;
+extern s_object_type_definition_0bb760 g_4678e8;
+struct s_device_type_definition;
+extern s_device_type_definition g_468248;
+extern s_machine_type_definition g_468310;
 
 s_machine_type_definition g_468310 =
 {
@@ -717,7 +729,10 @@ s_machine_type_definition g_468310 =
 	function_1152e0,
 	0,
 	function_115a40,
-	function_11bd60
+	function_11bd60,
+	{ 0 },
+	function_72c70,
+	{ &g_4678e8, &g_468248, &g_468310 }
 };
 
 
