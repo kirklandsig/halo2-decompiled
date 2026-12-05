@@ -250,7 +250,7 @@ void c_list_24a64d::v24()
 	}
 }
 
-// @retail 0x249f0d
+// @retail 0x249f0d abstract
 c_list_24a64d::c_list_24a64d(word arg_0) :
 	c_list_widget_with_items(arg_0),
 	field_88(0),
