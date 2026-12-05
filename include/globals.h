@@ -6,6 +6,7 @@ src/globals.cpp) */
 #define GLOBALS_H
 
 #include "unknown_0259d0.h"
+#include "unknown_0662e0.h"
 #include "data_array.h"
 #include <stddef.h>
 #include <string.h>
@@ -827,15 +828,7 @@ inline s_input_device_view *input_device(long index)
 }
 
 /* g_4cef68: the creation weights of the object types, 0x4c bytes per entry (turret and vehicle entity definitions) */
-struct s_creation_weight
-{
-	real weight;
-	real maximum_distance;
-	byte unknown08[8];
-	byte update[0x3c];       /* the update weights (src/unknown_0aa4d0.cpp) */
-};
-
-extern s_creation_weight g_4cef68[1];
+#define g_4cef68 (g_network_configuration.creation_weights)
 
 /* g_51ebd4: the sound permutation tables (219110: the sets, chances, entries
    and bit data) and the entries at +0x4c (03d380) */
