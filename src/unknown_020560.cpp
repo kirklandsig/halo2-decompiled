@@ -1865,6 +1865,13 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // `vector3f_add_scaled(-1.0f)` on `offset`), while by-value/copy-struct `offset` blows up to 751 (2284 B, fr=0x28);
 // `opposite != NONE && opposite != nearest` 565 (2130 B, fr=0x2c, still `edi=0`); dual `source->entries[nearest]`
 // between scans drops `fr=0x2c` to `0x18` (618, 2180 B). Body unchanged at 418.
+// M3 lane 3 r358 (H2M_FAST with 0x24550, 0x22750, 0x22c30, 0x23690 and 0x146020, MATCH each run; control 418 at 2094 B).
+// Reading from a colouring trace: in the second scan each pass's offset components and products colour ahead of the
+// delta, so the delta's i and k take XMM6/XMM7 and its j is left uncoloured, where retail colours all three delta
+// components and leaves the offset's i to its home (the store at +0x14 each pass). Forms: the count as a const local
+// 418; the interpolation call reading the nearest sample's position directly 418; the second scan's index unsigned 431
+// (2097 B); the fraction's zero declared ahead of the second scan 418; the fraction declared beside the opposite index
+// 418. Body unchanged.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)
