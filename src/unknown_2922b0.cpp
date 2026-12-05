@@ -1394,6 +1394,23 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // vector's declaration 656; local_17 declared first 14; both left uninitialised with an else arm zeroing each 399
 // (2871 B); the arg_6 arm's cross read from the object's fields with the basis pointers set after it 623; the fallback
 // arm's basis pointers set at its top 611.
+// M3 lane GB r74 (44 valid compiled fast trials across 4 batches with 0x1e5450/0x30bf0/0x1697c0/0x1ecf50 MATCH and
+// 0x1eb8a0=567; control 265 at 2889/2886 B, +0x1d; body unchanged): rebuilt the dead-store-free 10 lead (2887/2886 B,
+// +0x91, al=6, mk=6) and pushed it to a new all-time record **5** (held as a patch; match-only; exact 2886/2886 B,
+// +0x297, 667/667 insns, al=4, mk=4; 662/667 insns verbatim, matching both Rotation 1 63/63 and Rotation 2 57/57
+// verbatim, leaving only `local_9`'s 3-line join reload order `i,k,j` vs `k,j,i` and 1 tail-cross pair `up.j * fwd.k`)
+// by adding +1 symbol after `local_19` (`real c = function_2922b3(local_4 / local_6, 0.0f, 1.0f);` or `real d0 = 1.0f -
+// local_15[0] / local_6;` in ray 0; `steering_max_angle_val(local_2->field_30)` / `deg` copy inside the helper reaches
+// **7** at exact 2886/2886 B, +0x297, flipping only `mulss/movaps` in the angle multiply; with tail `cross3f` 7,
+// `local_11` tail cross 11, no `s`/`c` 12, direct tail cross 449). Other trials on the 10 lead: `cross3f_staged`
+// `__forceinline`, `j,k,i` local order (cross 1 or all 4), `b`-first subtracted terms (cross 1 or all 4), `n[0..2]`
+// array fields, `degrees_to_radians`, `clamp_unit`, and `res` local in `b3` all tie 10 (same `i,k,j` reloads); `if
+// (!arg_6)` swapped basis 552 (495 on HEAD), `vector3f` temp/by-value cross 704/830, `i,j,k` all crosses 436, `k,j,i`
+// corners 36, inline cross 1 346, `cross3f` at cross 3 22, `b3` in rays 0/1 152, symmetric `NEW_B4` across all 4 rays
+// 162 (2886 B), `NEW_B4` on rays 2/3 165, `k,j,i` cross 2 stores 582, `local_11` before `local_10` in cross 1 547,
+// `steering_max_angle_ptr`/`ref` 150, `if` max-angle 376, direct max-angle 445, shared `r` for rays 0/1 182,
+// `vector3f_add_scaled` up term with `ak` 239, `inv`/`ratio` min locals 485/423, `d0`+`d1` 150, `b4` `d`/`turn` local
+// 150/152, `ai`/`aj` tail locals 98.
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)

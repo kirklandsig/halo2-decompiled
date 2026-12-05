@@ -502,6 +502,17 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // false ahead of the success store and `return true` 103 at 26 B (77); the index read as a dword 99 (77); the result
 // and flag preset (flag first) with one success arm 90 at 38 B (72: padding, the form lane 11 r202 recorded). The library
 // call stays out of line in each: still BLOCKED by the link-wide inlining threshold (a build setting).
+// M3 lane GB r74 (12 untried fast trials with 0x1d3f0 at 77 and all 8 matched peers 0x12280, 0x122c0, 0x158f0,
+// 0x159b0, 0x15a60, 0x15b70, 0x15c90 and 0x15cd0 MATCH throughout; control 99 at 30/95 B; body unchanged): the
+// table declared as a const array of the format type 99 (77); the format as a `3 - index` formula (diagnostic, no
+// table load) 99 (0x1d3f0 98); the create call spelled three other ways (the plain call, the device's C call and the
+// method call), each ignoring the result code, with the 2-arm tail 99/99/99 (77 each); the plain call testing its
+// result code for success and the palette for NULL with the 2-arm tail 99 (77); the method call with an early return
+// on a failed result code 99 (77); one shared 4-caller `__forceinline` finish helper across `0x158f0` to `0x15b10` 99
+// (77, all three texture siblings MATCH); an index-taking `__forceinline` wrapper 99 (77); `if ((*out = ...) == NULL)
+// return false;` 103 (26 B, 0x1d3f0 96); comma-expression `return (*out = ..., ...)` arms 103 (26 B, 77); an
+// `(index >= 0) ? ... : NULL` ternary around the call 95 (34 B, 77, a guard retail does not have). The create call
+// stays an out-of-line call in every non-loop form; still BLOCKED by the link-wide inlining threshold.
 // @retail 0x15b10
 bool function_015b10(
 	long index,
