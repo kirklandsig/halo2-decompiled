@@ -1367,6 +1367,12 @@ void swarm_leader_detach(long actor_index);
 // `prop_walk` without entry local, wrapper structs on `prop_walk`/`prop_iterator`, reused `node` across `0x26be30` and
 // `prop_node_get`, `slot_handler_get`, `actor_slot_get`, `for` counts loop, `++memory_index`, and `prop_pool` local all
 // 297 (same allocation).
+// M3 lane 8 r281 (fast screens with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150 and 0x1e23c0, all MATCH; control 59; the 4
+// form rebuilt 4 at 980 B). The counted bit written directly (the rule's direct form of the 4 form's flag): as a
+// conditional `bool` 53 (976 B), as a conditional `dword` 52 (980 B: `shr; and eax, 1; je` with no byte store, where
+// retail stores `al` to the dead parameter home before its `je`), as `definition != NULL && bit` 58. On the 4 form: the
+// slot argument as `slot_index >= 4 ? NULL : ...` 4, the slot argument named inside the `if (stop)` block 4 (same code
+// each: the slot address stays ahead of the handler loads). Body unchanged.
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

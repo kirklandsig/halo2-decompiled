@@ -2291,6 +2291,14 @@ struct s_item_flags_view_10b850
 // declared, then assigned from item_cross 813; the settle arm's projection under its own name 813; the side computed
 // ahead of the push amount 850; the flow lookup's result in a named bool 813; angular declared ahead of velocity 813
 // (the same code where 813). Body unchanged; BLOCKED-BY 0x16a040.
+// M3 lane 4 r312 (fast screen with 0x10b190, 0x10b360, 0x10d5f0, 0x10ca80, 0x109a00, 0x10b4d0, 0x10d710 and 0x54590;
+// 0x54590 2 in the control too; control 813). Frame reading: retail's three entry-test byte stores and the store of
+// 0x109a00's result all go to one stack byte, which is read back for the carrier add, so one bool variable holds the
+// three tests and then the carrier result. Forms: one bool assigned the three tests and then 0x109a00's result 813; the
+// three tests in one bool and the carrier result in another 813; each with the second collision-type switch written
+// `case 4:` plus `default: __assume(0)` 813 and 844; the shared variable typed byte 813, with that switch 813 (the same
+// code where 813: the variable is split per assignment, and the dead stores are dropped). Body unchanged; still
+// BLOCKED-BY 0x16a040.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {

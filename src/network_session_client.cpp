@@ -1382,6 +1382,12 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // form from the note above 8; on that 8 form: the summary held as the getter's byte pointer, cast at the call, 8 (same
 // code); the variant named after the summary 42 (the session leaves EBX; 0x6e500 69, 0x72700 94); `result = true` at
 // the top of the state block 92 (491 B). Body unchanged.
+// M3 lane 1 r213 (fast screens with 0x6e500 and 0x72700, MATCH unless noted; control 22). Ledger on the NULL-preset pair
+// (rebuilt 46, callers 69/94): the session 95 against the player index 86, the variant's definition being the session's
+// second use in the summary-flag block (+16 among four candidates). Forms: on the pair, the variant declared at the
+// function's top 46 (session 97: the entry block then holds two session uses among five candidates, +20, and the summary
+// block +6), declared after the result ahead of the state test 46, declared ahead of the pair 46; on main, the variant
+// declared at the function's top 52 (session ESI). Body unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {
