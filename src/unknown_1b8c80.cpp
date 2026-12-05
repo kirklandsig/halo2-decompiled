@@ -2686,6 +2686,12 @@ void function_1f86a0(long actor_index);
 // code; single-exit `if (unit->parent_index == NONE)` with `joint_index` at top 135; `same` set in `if (specified ==
 // 0x20 && ...)` 141 (869 B, +0x4); no mask local with bit-6 shift `((flags >> 6) & 1)` 243 (867 B, +0x4: folds back
 // to `test bl, 0x40`); `bool decline` via `if (unknown86) ... else if (specified == 0x20)` 238 (868 B, masked 58).
+// M3 lane 15 r194 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 123). A forced-ranking
+// search (57 single decisions) gave nothing below 123. Forms: the loop rotated by hand (the first lookup ahead of an
+// `if`, then a `do { } while` with the next lookup in its condition) 240 (862 B); the loop's element bound to a
+// reference 123; `same` inverted into a `different` bool (`specified != 0x20 ||` the roots differ) read by both decline
+// tests 125 (861 B); the selection bound to a reference for the whole body 123; the loop as `for (;;)` with the lookup
+// and a NULL `break` at its top 123. Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {
