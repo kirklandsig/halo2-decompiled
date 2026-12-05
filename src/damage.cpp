@@ -2947,6 +2947,11 @@ struct s_unit_event
 // region and permutation pointers 437 (first +0x4); the section kind read once ahead of the section test and used by
 // the switch 495 (1904 B); the seat-eject loop's NONE seat as `continue` 420; the mode-4 bool read as a dword test
 // 420 (the three 420s are the same code).
+// m3 lane 13 r200 (H2M_FAST with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60 and 0xd9e70 MATCH each run; control 420,
+// aligned 186; body unchanged). Forms: the vehicle block's flags through the function's object pointer 529 (1884 B);
+// the two marker notifies through the object pointer (no reload after 0xa8360) 559 (1836 B); the seat-eject walk as
+// a `for` starting the iterator in its init clause 420; the damage-source call under nested mode and NONE tests 420;
+// the marker flag as `(flags & 0x100000) != 0` 420 (the 420s the same code).
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -6120,6 +6125,10 @@ struct s_damage_object_creation
 // as a for loop with a break and the NONE choice after it 167 (same code); the search with `first_node = i; break;`
 // in the loop 223 (793 B, frame 0x13dc: the object's datum offset loses its frame cell); a guard `if (section_count >
 // 0)` around the loop (match-only) 181; one counter declared at function scope for all three loops 167 (same code).
+// m3 lane 13 r200 (H2M_FAST with 0xdb810, 0xdbb40, 0xd6800 and 0xd8a40 MATCH; control 167, aligned 37; body unchanged).
+// Forms on the section loop: its test written count-first 167; both ORs as plain assignments of the or 167; the
+// info test with `&& info->unknowne0 != 0` 181 (aligned 39); both mask tests with the mask first 167; `info !=
+// NULL` 167 (the 167s the same code).
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {
