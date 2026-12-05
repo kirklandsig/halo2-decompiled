@@ -3671,6 +3671,12 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // the sound_class store after the 0x21d060 call 510, after the source copy 499 (r274's lead re-measured; NOT kept: order).
 // The sound class read once into a named `short` local for the creation call and the store, at the top or ahead of
 // the lookup, 506/506, as `word` 506 (the local folds back into the parameter, so the dead-home order does not move).
+// M3 lane 13 r196 (fast with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070 and 0x21cf80, all MATCH; control 506 at 2504 B,
+// frame 0x3c; body unchanged): the update phase byte read once into a local for the combine test and the store 721
+// (2500 B); bit 7 of the definition flags through TEST_FIELD_BIT 710 (2499 B); the end arm's fade-out duration as a
+// default plus an `if` 602 (2518 B); the stop test with the playing count first 642 (2520 B); the energy loops'
+// counter as `short` 536 (2501 B); `source->audible` without `!= 0`, `minimum < distance` and the clamp written
+// `0.001f < minimum` are the same code (506).
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
