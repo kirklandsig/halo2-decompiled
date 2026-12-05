@@ -1314,6 +1314,16 @@ void swarm_leader_detach(long actor_index);
 // actor lookup 298 (996 B); the slot index as long 292 (964 B); the argument as `actor->slots + slot_index` 4 (as listed).
 // The matched creation side (0x1dfb90) also stores its bit into a dead parameter home before the count step. Body
 // unchanged (59).
+// M3 lane GD r7 (fast screen with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, all MATCH; control 59; 4 form
+// rebuilt 4 at 980 B; handler-named form rebuilt 297 at 996 B): on handler-named form, direct prop_node_get without
+// node local 295 (CSE drops node from the release block, same +2 actor swing as naming view_index), with prop_index
+// local 295, with memory_index <= 3 295, with clump_index + unit_index locals 295; clump_index + unit_index alone 297;
+// prop_iterator.datum_index = NONE 297; memory_index <= 3 / != 4 / unsigned short 297 each; s_joint_invitation struct
+// in memory walk 297; s_clump_node in prop walk 297; s_clump_prop in prop_iterator 297; the actor walk comparing
+// iterator.actor without other local 297; inline counted-bit helper 297 (4 on the 4 form); batch 2 on handler-named:
+// short type local in memory test 297, stepped walk pointer 297, while memory walk 297, other_index / walk_node /
+// iter_pool / owner_slot / view_pool locals 297 each (combo 297), prop_pool local 316, counts array pointers 286.
+// Body unchanged (59).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

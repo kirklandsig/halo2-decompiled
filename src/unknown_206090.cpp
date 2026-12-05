@@ -538,7 +538,7 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // P449: Dominant-force/positive-force, moving-surface and friction-sign outcomes in bool/long:
 // eight 1364 fast (control 1367; full 1391). NOT kept: three-point context-relative gain; no exact frame/result repair.
 
-// score 1344 (was 1346): Frame 0x5d0 versus retail 0x58c. Component and velocity stack homes still differ (an earlier
+// score 1327 (was 1344): Frame 0x5d0 versus retail 0x58c. Component and velocity stack homes still differ (an earlier
 // Earlier header line, a second stacked score line merged here in m3 lane 13 r149: 1346 (was 1346; m3 lane 2 r139, m3 lane 8 r221 and m3 lane 1 r154 unchanged, their lines just above the marker): Frame 0x5d0 versus retail 0x58c. Component and velocity stack homes still differ (an earlier
 // Earlier header line, a stack merged here in m3 lane 2 r139: 1346 (was 1346; m3 lane 8 r221 and m3 lane 5 r234 unchanged, its line just above the marker): Frame 0x5d0 versus retail 0x58c. Component and velocity stack homes still differ (an earlier
 // header line, 1375 (was 1375), sits further up this file).
@@ -1261,6 +1261,15 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // + in-place `field_4c` `1410` (`fr=0x5c0`), paired `2079f0` + impact-gate `else` `2079f0(true)` `1711` (`imul=3`),
 // direct `return` + float wave `1390`, `cross3f_staged` both torques `1377`, `vector3f_add_scaled` projections +
 // `point_offset_along_vector` `1503` (+ `contact` ptr + direct `return` + float wave `1580`).
+// M3 lane 12 r230 (fast, plain-confirmed, with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, all MATCH; control
+// 1344, aligned 1353/1408/943 raw/stack-masked/register-masked). Kept 1344 -> 1327 (6243 B, 1355/1421/930): the friction
+// vector picked by a conditional expression on the contact's two flags, the condition named once and read again for the
+// magnitude recompute (the same 1327 with the pointer compared instead of the name). Also tried: the contact-query
+// arrays and everything after the first loop in their own block 1344 (frame still 0x5d0); the three friction limits as
+// one if/else 1337 (6238 B), with the kept form 1326 (6243 B); the steering sign as `if (...) local_11 = -local_11` 1401
+// (6238 B), with the if/else limits 1371; on 1327: the brake fraction as an if 1366 (6238 B), the trigger fraction's
+// arms as nested ifs 1383 (6259 B), the damping term as an if/else 1327 (same code), the impact count as an if 1327, the
+// friction limit compare with its operands swapped 1327 (same code).
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
@@ -1423,12 +1432,10 @@ bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, 
                     real local_62 = local_0->field_b10[local_38].field_82 ? *(real *)(local_40 + 0x1c) : *(real *)(local_1 + 0x10);
                     real local_63 = local_0->field_b10[local_38].field_82 ? *(real *)(local_40 + 0x20) : *(real *)(local_1 + 4);
                     real local_64 = local_0->field_b10[local_38].field_82 ? *(real *)(local_40 + 0x24) : *(real *)(local_40 + 0x18);
-                    vector3f *local_65 = &local_60;
-                    if (local_0->field_b10[local_38].field_82 || local_0->field_b10[local_38].field_83)
-                    {
-                        local_65 = &local_58;
+                    bool use_planar_velocity = local_0->field_b10[local_38].field_82 || local_0->field_b10[local_38].field_83;
+                    vector3f *local_65 = use_planar_velocity ? &local_58 : &local_60;
+                    if (use_planar_velocity)
                         local_66 = function_206093(local_65);
-                    }
                     real local_67 = 1.0f - PIN((*(real *)(local_1 + 0x14) - local_46->k) / (*(real *)(local_1 + 0x14) - *(real *)(local_1 + 0x18)), 0.0f, 1.0f);
                     if (local_66 > local_64)
                     {
