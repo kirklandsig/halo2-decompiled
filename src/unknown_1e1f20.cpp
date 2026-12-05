@@ -1346,6 +1346,15 @@ void swarm_leader_detach(long actor_index);
 // a `continue` arm, 297 with a helper), the counted bit as a bool started false and set under `if (definition)`,
 // `actor != other`, and the slot handler named once and used twice. The same call copied into both arms is held under
 // the review rules, so the body is unchanged.
+// M3 lane 16 r236 (H2M_FAST with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150 and 0x1e23c0, all MATCH; control 59; the 4 form
+// rebuilt 4 at 980 B; the handler-named form 297 at 996 B). Allocator ranking on the handler-named form re-read: the
+// actor 18 against the memory walk's stepped pointer 15 (a tie goes to the walk pointer, created later). On it: the
+// memory walk's body behind a file-local always-inline copy of the existing 0x26ed40 helper (a diagnostic, reverted at
+// once) 297 (59 on main's body, 4 on the 4 form: the inline boundary is not the lever); the slot loop and the `current`
+// store in a new static inline helper with its own actor lookup, called ahead of the body's lookup 367 or after it 364
+// (894 B, the helper stays a call); one `short index` shared by the slot loop and the memory walk 297 (same code); the
+// prop scan's iterator initialised as an aggregate `{ g_50241c, NONE, NONE }` 297 (4 on the 4 form, same code).
+// Body unchanged (59).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {
