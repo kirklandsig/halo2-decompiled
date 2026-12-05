@@ -2024,6 +2024,16 @@ struct s_actor_looking_structure_view
 // helper's parameters ordered (vector, axis, cosine, sine) with the wrapper passing the cosine first 33; that with the
 // row form 164 (930 B); `i <= 7` with the row form 163 (930 B); the cosine-first parameters with `i <= 7` 35. Body
 // unchanged.
+// M3 lane 7 r274 (fast screen with 0x2980d0, 0x297660, 0x296e60 and 0x146320 MATCH each run; control 13): the in-place
+// helper's cross_j computed ahead of the projection 153 (928 B); the helper's dot read k first, `k + (i + j)`, 13 (same
+// code: the candidate's leaf weights stay i 0x8008, j 0x4008, k 0xc008, so the text read order does not number them);
+// diagnostic, the loop score through 0x26db50's file's two-vector dot 124 (928 B). Lane 6 r275's merged-helper lead
+// rebuilt: with the grouped score 53, with a plain i + j + k score 8 (left: cross i's `v.k * axis.j` operand order and
+// the score's order). Rank reading of that 8 form: the candidate's three leaves all weigh 0x4008, so the loop score's
+// products sort by forward's member ranks (j 0x2c0, i 0x280, k 0x120), while the selected test's dot needs forward's j
+// above its k and retail's loop needs i > k > j; both read the same three members, so no order of first references
+// gives both. On the 8 form: the candidate array at function scope 8; forward's k cleared through a pointer to the
+// member 52. Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

@@ -1359,6 +1359,14 @@ struct s_physical_block_iterator
 // >> shift) + 1` 383 `ms=14`; `base` init + `if` stays 383 with `result=EBX`) drops `pages`'s cost below zero and snaps
 // all 326 tail instructions (loop-top order, bit-scan `EDI/EBX`, walk `add ebx, edi` + `mov edx, edi`, and insertion
 // `result=EDI` / `NONE=EBX`) to retail verbatim, at the cost of losing `ESI` for `pages` at entry (`[esp+0x14]`).
+// M3 lane 13 r199 (H2M_FAST with the seven file peers, all MATCH each run; control 201, aligned 87; body unchanged).
+// The 37 form rebuilt 37 (1213 B). A colouring trace of it: the allocation result's piece sees EDI at 600 and takes
+// EBX, and the same 600 shows on every candidate the page count's uncoloured piece overlaps (that piece is later
+// "not coloured", its weighted cost not positive, but its plain cost of 6 still weighs on its last free register).
+// On the 37 form: the new entry's page count stored as soon as the entry is formed 94 (1229 B); all three entry
+// stores there 75 (1216 B); the allocation assigned inside its test 37 (same code). On this body: the scan's
+// successor written `(i + 1) % 256` at both uses 201 (aligned 86); the insertion in two stages with the first-block
+// test repeated 201 (aligned 89).
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {
