@@ -1589,6 +1589,14 @@ bool voice_channels_have_player(s_voice_channels *channels, long player)
 // values pointer named first 90 (+0xc, as lane 8 r267); `&channel[i]` from a cursor set to channel 0 90 with the anchor
 // two channels up (+0x2ec, channel 2's mask); a copy of the cursor taken before its step 130 (373 B, +0x2e8). Body
 // unchanged.
+// M3 lane 8 r276 (H2M_FAST with 0x54990, 0x56160 and 0x56380, all MATCH each run; control 94). Allocator reading on
+// main: the four unrolled copies' has-player results (priority 40 each) are coloured before the flag (18: five
+// references over fifteen blocks) and take EAX, leaving the flag EBX; retail's flag in AL needs it coloured ahead of
+// them. A forced-ranking search of 56 decisions: best 89 (the total's priority lowered below the results, distance
+// 71 -> 39) or the last copy's result in EBX 89; no single decision matches. Forms: the total declared without an
+// initialiser and cleared in an else arm 109; the total local to the block with two returns 109; the flag read through
+// a const reference 94 (same code); the size as a `long` local in the branch 94 (same code); the flag cleared and set by
+// an `if` 93. Body unchanged.
 // @retail 0x56220
 long voice_channels_get_bandwidth(s_voice_channels *channels, long player)
 {
@@ -4219,6 +4227,27 @@ static inline long voice_packet_clamp_count(byte count, long minimum, long maxim
 // without 2nd return 166 (494 B, al=42, mk=21); `consumed = 0; ... += 2` 164; `size -= 2; data + 2` 162; `while` with
 // `i` declared first 164; explicit casts/`&packet[3]` 164; `long count = data[1]` in clamp only 155 (488 B). None moves
 // `channel` into EBP or emits retail's zero-trip `mov eax, ecx` epilogue.
+// M3 lane GC r5 (28 compiled fast trials across 3 batches with 0x564c0, 0x54810, 0x55b40, 0x54a20, 0x565c0, 0x56df0,
+// 0x53890, 0x53720 and 0x57360 all MATCH unless noted; control 139 at 488/488 B, +0x7, 159/162 insns, fr=0x10; body
+// unchanged): on `clamp_wrap` (`if (clamp == data[1]) { ... return consumed; } return NONE;`), stride computed in loop
+// 160 (`czp` 160), guarded 2-return (`return consumed` or `return 2`) 173 each (`retECX=1`, 500 B, mk=23), `word_flags_set`
+// clear 160, `*(bool *)packet` to `0x56df0` 160 (early-return cursor 164), loop-top `routing` ptr 160, entry `settings`
+// ptr 160, single `fail:` goto after loop 170 (478 B), unsigned `1u << member` 160, `(members >> member) & 1` +
+// `word_flags_set` 160, 2-byte `s_voice_wire_hdr` with `sizeof` 160 (early-return 164), route `{ 0, 0 }` 160, plain-arm
+// `byte`/`word` kind 160/160 (early-return `byte` 167), both-arm `payload` ptrs 163 (fr=0x14). Changing `0x56df0`'s 3rd
+// parameter to `byte`/`bool` breaks `0x56df0` (147 on `0x55e10`). New zero-spill `chEBP=1` findings at `fr=0x10`: (1)
+// `0x55c40`-style single-exit (`result = NONE`, `packet_size = 11; consumed = 2; size -= 2; packet_size += 2*(relay!=0);
+// packet = data + 2;` — alone 170 with `add edi, 2`) + plain-arm `byte kind = packet[0];` hits `chEBP=1` AND `add edi, 2`
+// at `fr=0x10` (172 at 474 B, al=48, mk=21: all 61 relay-arm insns + all 16 loop-tail insns match retail byte-for-byte,
+// member at +0x1c, route at +0x24); (2) early-return `czps` cursor + plain-arm `byte *payload = packet + 1;` ahead of
+// `voice_has_remote_talker_inlined` hits `chEBP=1` at `fr=0x10` and first diff `+0x39` (138 at 468 B, first 22 insns
+// byte-exact; match-only one-use local, not kept; with `0x55c40` setup 163 `add2=1` `chEBP=0`, guarded `55c40`/`szcp`/
+// `czsp` 160 each at `retECX=1`, mk=17..18).
+// M3 lane 6 r290 (H2M_FAST with 0x564c0, 0x54810, 0x55b40 and 0x53720, MATCH each run; control 139; body unchanged).
+// The packet-cursor form re-measured 164 (478 B). On it: both kind tests written `packet[0] > 1` 164 (478 B, a different
+// listing, no closer); the size test inverted (`if (size >= packet_size) { ... } else return NONE;`) 164 and the bit
+// test written `(1 << member) & members` 164 (both the same code). On this body: both kind tests `packet[0] > 1` 167
+// (477 B); the size test inverted the same way 139 (same code).
 // @retail 0x55e10
 long __stdcall function_55e10(s_voice_channel *channel, byte *data, long size, bool relay)
 {

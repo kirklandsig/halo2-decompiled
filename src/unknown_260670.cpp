@@ -613,6 +613,24 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // 0x262a30's expansion with 0x13e2d0 left a call (with `inline` on 0x262a30 this link expands 0x13e2d0 too: the
 // link-time inliner's limit, not a source form) and the sorted-loop 0x2600a0 site (its file is another lane's this
 // round).
+// M3 lane 15 r192 (fast screen with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30 and 0x13e2d0, all MATCH; control 266 at
+// 3036/3077 B). Frame packer reading: our two flag bytes pack first (4 and 3 references) and the result home sits at
+// the top of the 4-byte group (4 references), where retail has the flags at +6/+7 and the result at +8, so retail's
+// result carries more references (the expanded owner lookup, BLOCKED-BY 0x262a30, as before). Forms in the owner
+// block: `*reported_owner = owner != actor_index ? owner : NONE;` 619 (3031 B); `if (owner == actor_index) owner =
+// NONE;` then one store 318 (3031 B); the lookup stored through the out pointer and compared there 315 (3034 B);
+// `selected` as long 356 (3027 B); the two history resets through one two-caller file-local inline 855 (2988 B).
+// Body unchanged.
+// M3 lane GB r68 (12 compiled trials, fast with 0x2605d0/0x2613d0/0x2600a0/0x262a30/0x13e2d0/0x260060/0x2600e0/
+// 0x11e000/0x260160 all MATCH; control 266 at 3036/3077 B, +0x2a, al=173, mk=152): swapped if/else in main loop
+// (0x11e000 first) 266 and nested post-loop `actor[0x5e8]` guard 266 (same code each); swapped 0x618/0x53 loop
+// if/else + early `source.unknown4c = 0.0f` 263 (al=171, mk=150; -3 from statement order, under bar); dropping
+// `path` local in `parameters[0x56]` tail 270; `entries[selected]` memcpy + nested `actor[0x3f2]` guard 270;
+// `bool stop` sorted loop 304 (3054 B); deep-nested sorted loop (`if (position->score > best_score)` inside
+// `if (function_2600a0(...))`) 317 (3032 B, site 2 still expands 0x2600a0); `basis_dot_xzy` in main loop 458
+// (3052 B); ternary `target_object` + `*has_path = function_2715a0(scratch)` 588; 2-use `score` local in sorted
+// loop 610; `for (long i = 0; i < 4; i++)` history resets 726 (3078 B); reusing `actor` in history resets 858
+// (2988 B). Still BLOCKED-BY 0x262a30 and site-2 0x2600a0 inlining. Body unchanged.
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, s_261d20_entry *reported_entry, long *reported_owner, byte *scratch, bool *has_path)

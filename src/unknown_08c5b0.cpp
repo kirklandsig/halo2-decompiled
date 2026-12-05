@@ -628,6 +628,19 @@ static inline long bungienet_user_voice_setting(short kind)
 // selection arms, plain read, 71 (134 B: the three tails stay apart); that setter returning the changed flag with the
 // notify left in the handler, existing read, 4 (same code); the whole body as a file-local inline taking the index and
 // the kind by value 105 (22 B: it stays a call). All restored.
+// M3 lane 2 r193 (fast screen with 0x8c5b0/0x8c660, both MATCH each run; control 4): the selector taking `short const *`
+// with the kind's address passed, plain read 32 (95 B, folded), with the existing read 4 (same code), with a plain copy
+// bound by `short const &` 4 (same code); the lookup reading the request's index field while the notify call uses the
+// early index local, existing read 4, reference-bound plain read 4 (both the same code: the two index reads merge before
+// registers are chosen, so the request's last use stays in the entry block); diagnostic, `__assume(request != 0)` after
+// the notify call 4 (same code: it does not keep the request live past the entry block). Body unchanged.
+// M3 lane 16 r235 (fast screen with 0x8c5b0/0x8c660, both MATCH each run; control 4). Allocator view re-read: request and
+// kind 20 each from the entry block (n5), request ahead on its stamp (8 against 6); a forced-ranking search's one match is
+// the request picking ECX, so EAX would have to be taken by a value live beside the request but not beside the kind. All
+// with the existing kind read: the kind compared with a file-local enumerator 4; the selector writing a `long &` out
+// parameter in both arms 4; `changed` declared between the kind and index reads 33 (94 B); the payload read through an
+// inline accessor returning its address 4; the availability helper single-exit with one `&&` test 4 (the 4s the same
+// code). All restored.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

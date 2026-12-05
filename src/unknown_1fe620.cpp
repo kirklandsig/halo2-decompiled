@@ -579,6 +579,34 @@ static __forceinline long real_to_long(real value);
 // test and the reciprocal 373 (same code); the timer count local typed `long` 427 (1855 B); the over-limit ratio named
 // ahead of the limit's assignment 427 (1863 B); the first cap's arc tangent rounded to real ahead of its compare 373
 // (same code). Body unchanged; still BLOCKED-BY 0x210850 (retail expands it at this unconditional site only).
+// M3 lane 5 r290 (fast screen with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850, 0x259d0 and 50 of 0x210850's 51 calling
+// functions; control 373, the 48 matched callers MATCH). The real 0x210850 called here 445 (1807 B; it stays a call);
+// with `inline` on its definition 466 (1889 B): it is expanded here with the NONE path's copy laid out at the end as
+// in retail, but 28 matched callers expand it as well, and the head does not move (the random state still takes ESI
+// and the record address is still formed again after the 0x2104b0 call). With that keyword, 0x210850's own body
+// written five other ways leaves the same 28 callers expanding it: the lookup's result in a named bool 466; the
+// output index in a named short 466; the output through a result pointer 466; the stored point through a named
+// pointer with the named bool 466 (0x210850 MATCH in all four); the NONE test first with an early return 457
+// (0x210850 28); both copies member by member 510 (0x210850 41, and 35 matched callers differ). So no spelling of the callee
+// separates this unconditional site from the callers that reach theirs under one test. Ranking ledger of the
+// integer registers: one random-state value runs from the timer draw to the three range draws across the 0x2104b0
+// call (priority 63: the range draws' block 60, the timer draw 24, the sign draw 12, less 33 for 17 blocks spanned
+// unread) and takes ESI after the actor record (306) and the second input (76); the third input is only placed
+// afterwards (3, EDX, from its second read to the +0x1c test). Retail ends the random-state value at the 0x2104b0
+// call (reloaded on the call's two paths only; the NONE path jumps past the reload with the head's value still in
+// ECX), so its pieces need no saved register and ESI is the third input's from the entry. Body unchanged; still
+// BLOCKED-BY 0x210850 (single-site expansion) and by what ends the random-state value at the 0x2104b0 call.
+// M3 lane GA r71 (fast with 0x1fdce0/0x1fe410/0x2104b0/0x210850/0x259d0, all MATCH each run; control 373, 18 trials;
+// body unchanged): existing `&g_440b2c.up` with `cross3f` / `cross3f_staged` 378/378, with `vector3f_scale` +
+// `vector3f_add_scaled` + `vector3f_negate_ab` for `local_25`/`local_26` 487 (1911 B), full helper combo 483 (1905 B),
+// `-local_15` scale + `basis_dot_xzy` 457; `basis_dot_xzy(&local_5, &local_5)` alone 373 (same code); typed struct
+// views for `arg_1` (blend) 373 (same code), `arg_2` (weapon) 415 (1852 B), both 373; typed blend view with all three
+// range draws through `function_259d0(&local_10->unknown0, ...)` 438 (1856 B: confirms MSVC 7.1 still aliases typed
+// `blend->field_14`/`18` against `local_10->unknown0`, storing the seed before draw 3); `slot_random_range` for draws
+// 1+2 395 (`+0x4`, frame `0x48`, `g_4e7408` still in ESI), draws 2+3 378, all four draws 412 (`+0x4`, frame `0x48`),
+// head draw through `slot_random_range` + all three range draws through `function_259d0` 436; clean helper combo
+// (`basis_dot_xzy` + `vector3f_scale` + `vector3f_add`) 376 (1854 B), plus `(local_11 & 0x80000000) > 0` 372 (1861 B,
+// 1-point gain rejected), plus `(real)(local_12 / local_19)` 426, plus named `+0x38` 375. Still BLOCKED-BY 0x210850.
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {

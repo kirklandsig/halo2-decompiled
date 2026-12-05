@@ -2763,6 +2763,30 @@ static inline bool effect_location_in_zone_178c80(s_location const *location, po
 // colors inside the type block 43 (`+0x22`, 552 B), color_a ahead of `if` with effect_location before while 183 (`fr 0x48`),
 // with case 2 through `&effect->location` (diag) 183, on direct family with unnamed tinted 189; inlined 0x178020 placement
 // switch helper with named/unnamed tinted 187/190 (`fr 0x48`). Body unchanged.
+// Lane AO r12 (fast with 0x178eb0, 0x179020, 0x177040, 0x176f60, 0x178bc0 and 0x175a80, all MATCH; control 128; body
+// unchanged). Lane 3 r345's 41 form rebuilt from the note (an `s_location *` local for set_location and both zone tests
+// through location_point_in_zone_inline, the walk through 0x177040's effect_particle_system_location_next, colour A then
+// colour B named after set_location, the owning definition named, the tint named, `multiplied()` as the argument) 41 at
+// 552 B; left on it: colour A takes EBX and the tint a stack byte in the effect's dead home, the location index a frame
+// cell (retail: tint BL, colour A frame+0x00, the location index in the effect's home). On it: colour B named first 42;
+// set_location through `&effect->location` 41; colour A named ahead of the cluster test 130 (the tint then takes BL, but
+// colour A takes EBP), also as the first statement 130, with set_location through the effect 130; no location local
+// (both zone tests and set_location through the effect) 184 (572 B), with colour A ahead of the test 186; zone tests
+// through the effect with the local for set_location 186; both queries as the colour call's arguments 46, with colour B
+// first 129, colour B ahead of the test 49, both colours ahead of the test 52; colour B ahead of the test with the tint
+// named 44; both ahead of it 166 (556 B); the location index renamed 41, the tint renamed 41; the location-index store
+// first, the colours between the spawn stores or after the location-index store 41 each (same code). Lead only (one-use
+// colour, tint and owning-definition locals, match-only): the 41 form.
+// M3 lane 6 r290 (H2M_FAST with 0x178eb0, 0x179020 and 0x177040, MATCH each run; control 128; body unchanged). Lane 3
+// r345's 41 form rebuilt (41 at 552 B). A forced-ranking search on it (24 single decisions) found nothing below 41; the
+// decisions it reached touch only the cluster and entry scratch picks. On the 41 form: the effect parameter renamed and
+// copied into an `effect` local at the top 43; both colours read through a `dword const *` to the effect's colour pair
+// 168; colour A declared with the spawn record and assigned after set_location 41; the spawn record declared after
+// set_location 41; the location pointer declared in the loop condition 41 (the last three the same code); the multiplied
+// query named as a bool beside the tint 181 (568 B). Re-measured: colour A ahead of the cluster test 130 (tint BL, colour
+// A EBP, the effect EDI), both colours ahead of it 166, that with the zone tests through the effect 186; the direct
+// family with the 41 form's colour block 179 (572 B), without the named index 184. Reading as before: the tint needs
+// colour A ranked below both the tint and the effect (15 on this form), which no statement order tried gives.
 // @retail 0x178c80
 void function_178c80(real scale, s_effect_datum *effect, s_particle_system_datum *particle_system, s_effect_particle_system_definition *definition, real unknown, bool field_b4)
 {

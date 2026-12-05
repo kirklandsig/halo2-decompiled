@@ -5,25 +5,12 @@
 #include "unknown_11c920.h"
 #include "data_array.h"
 
+/* steps to the next used datum through the pool iterator's own step, as the player
+   iterators do; written this way its callers treat the call as one that may write
+   memory, which retail's 0x2c9a73 shows (it reads its guard's field again) */
 // @retail 0x6b380
 bool data_datum_iterator_next(s_data_datum_iterator *iterator)
 {
-	s_record_pool *data = iterator->data;
-	long index = function_16bc00(data, iterator->index + 1);
-	byte *datum;
-
-	if (index != NONE)
-	{
-		datum = data->data + data->size * index;
-		iterator->index = index;
-		iterator->datum_index = (*(short *)datum << 16) | index;
-	}
-	else
-	{
-		iterator->index = data->maximum_count;
-		iterator->datum_index = NONE;
-		datum = 0;
-	}
-	iterator->datum = datum;
-	return datum != 0;
+	iterator->datum = data_iterator_next_calling((s_record_pool_iterator *)&iterator->data);
+	return iterator->datum != 0;
 }

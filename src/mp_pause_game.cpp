@@ -18,6 +18,8 @@ public:
 	c_mp_pause_game_screen(long a, long b, word user_flags);
 
 	virtual void v3();
+	virtual bool v10(s_widget_event *event);
+	virtual void v18(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
 	c_mp_pause_game_list list;
@@ -47,6 +49,39 @@ c_mp_pause_game_screen::c_mp_pause_game_screen(long a, long b, word user_flags) 
 screen_load_proc c_mp_pause_game_screen::get_load_proc()
 {
 	return mp_pause_game_open;
+}
+
+/* B or back closes the pause screen (the same body as c_pause_game_screen's,
+   which it folds onto) */
+bool c_mp_pause_game_screen::v10(s_widget_event *event)
+{
+	bool result;
+
+	if (event->type == 5 && (event->param == 13 || event->param == 1))
+	{
+		start_animation(3);
+		result = true;
+	}
+	else
+	{
+		result = c_class_1473c9::v10(event);
+	}
+	return result;
+}
+
+void function_253bc9(c_text_widget_458940 *widget, long subtitle_type);
+
+/* the subtitle of a player who is not signed in to Live (the same body as
+   c_pause_game_screen's, which it folds onto) */
+void c_mp_pause_game_screen::v18(void *parameters)
+{
+	c_screen_with_menu::v18(parameters);
+
+	c_text_widget_458940 *text = (c_text_widget_458940 *)find_child(6, 1, false);
+	if (text && function_6c7e0() && !function_1900a5(get_controller_index()))
+	{
+		function_253bc9(text, 14);
+	}
 }
 
 // @retail 0x232091 deleting c_mp_pause_game_screen

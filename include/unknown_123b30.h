@@ -51,6 +51,16 @@ static inline void const *buffer_after_header(void const *buffer, long header_si
 void *function_123d40(char const *name, char const *type, long size);
 void *game_state_malloc_aligned(char const *name, char const *type, long size, long alignment_bits);
 
+#include "data_array.h"
 #include "allocator_storage.h"
+
+/* the allocator of the data arrays kept in the game state (its vtable is at
+   0x453498; the deallocation slot, 0x72c70, is shared with other allocators) */
+class c_game_state_allocator : public c_data_allocator
+{
+public:
+	virtual void *allocate(long size);
+	virtual void deallocate(void *block) { }
+};
 
 #endif

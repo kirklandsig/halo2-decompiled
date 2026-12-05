@@ -626,6 +626,11 @@ void function_11bed0(s_location *location, point3f const *point);
 // `mode > 0 && mode < 2` 64 (217/217 B, al 15: extra `jbe`/`jae`). On the 80 body: guarded do-while 80, hoisted pool
 // base pointer 85, base-pointer index loop 86, `short index` with sound pointer 85, local `s_location` copy 104, and
 // `loc`/`pos` pointers 80 (0x11bed0 still expands in all). Still BLOCKED-BY 0x11bed0 / 0x1d48f0.
+// Lane AO r12 (fast with 0x11bed0, 0x16bc00, 0x219d90, 0x125920, 0x14a280 and 0x1d48f0, all MATCH; control 80; body
+// unchanged): round 88's walk re-measured 161 (281 B), with the handle `dword` 161, as a `for` with an empty increment
+// 161; that walk with the latch start written without the ternary 138 (265 B); with the sound as `&base[(word)index]`
+// 149 (270 B); main's body with `while (sound)` 80, with a named location pointer in the arm 80, as a `for` forming the
+// next sound in its increment 80 (all the same code). 0x11bed0 stays expanded in all eight. Still BLOCKED-BY 0x11bed0.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -1679,6 +1684,19 @@ void function_126df0(short curve, long new_sound, long old_sound, real duration)
 // or both 2 (13/21; diagnostic). All restored; body unchanged. Next: a setter whose pointer is a compiler temporary
 // rather than a symbol (so it numbers above the next link) while its store still waits for the earlier stores, or one
 // more value freed between the pointer and the next link.
+// M3 lane 2 r193 (fast screen with 0x21be20, 0x21b870 and 0x21b0e0, MATCH each run; control 2; 0x126df0's file was held
+// by another lane, so only this body was respelled, looking for a pointer value in the loop body numbered above the next
+// link): the curve through a file-local inline taking the flags word's address and the mask 2; the definition looked up
+// through a file-local inline taking the address of the playback's definition index 2; the promotion flags bound by
+// `word const &` 2; the promotion flags through a `word const *` local 2; a pointer to the iterator passed to both ring
+// helpers 2 (all five the same code: the pointer parameters and locals are gone before the split pass, unlike the
+// inlined setter's). Body unchanged.
+// M3 lane 1 r209 (fast screen with 0x21be20, 0x21b870, 0x126df0, 0x12a810, 0xbfe40 and 0x1c35f0, MATCH each run unless
+// given; control 2; 0x126df0's file was held by another lane): the first index read once through its own address for
+// the iterator set-up 2; the playing element bound by const reference 2 (both the same code); in 0xbfe40 (inlined
+// here through the fade) one conditional store expression 2 (0xbfe40 19, 0x1c35f0 10), the arms swapped on the negated
+// value 2 (0xbfe40 6), the flags read into a word local and stored back once 26 (297 B; 0x126df0 53, 0x21be20 35,
+// 0xbfe40 33, 0x1c35f0 65). All restored; body unchanged.
 // @retail 0x21bd00
 void __stdcall looping_sound_fade_out(real duration, long first_sound_index)
 {
@@ -3646,6 +3664,19 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // 528; no `end_flags` 522; + `alt_end` 613, fr 0x40; `(byte)impulse_flags & 1` + `track` first + no `end_flags` 526, fr
 // 0x40). On HEAD without `s_track_phase`: `sound_class` after copy + `else replacement = NONE` 606, + unmerged impulse
 // 609, + no `end_flags` 592 (2518 B). Body unchanged at 506.
+// Lane AO r12 (fast with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070 and 0x21cf80, all MATCH; control 506; body unchanged):
+// `alternate` as `(byte)flags & 1` 506 and as `flags & 1` 506 (same code); the track seed as an if/else with no
+// initialiser 563 (2499 B); the four impulse-bit ifs as two with the combined masks 0x44 and 0x28 633 (2549 B); the
+// final listener check through `&sound->source` with no `stored_source` pointer 507; `impulse_states` as `long` 506;
+// the sound_class store after the 0x21d060 call 510, after the source copy 499 (r274's lead re-measured; NOT kept: order).
+// The sound class read once into a named `short` local for the creation call and the store, at the top or ahead of
+// the lookup, 506/506, as `word` 506 (the local folds back into the parameter, so the dead-home order does not move).
+// M3 lane 13 r196 (fast with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070 and 0x21cf80, all MATCH; control 506 at 2504 B,
+// frame 0x3c; body unchanged): the update phase byte read once into a local for the combine test and the store 721
+// (2500 B); bit 7 of the definition flags through TEST_FIELD_BIT 710 (2499 B); the end arm's fade-out duration as a
+// default plus an `if` 602 (2518 B); the stop test with the playing count first 642 (2520 B); the energy loops'
+// counter as `short` 536 (2501 B); `source->audible` without `!= 0`, `minimum < distance` and the clamp written
+// `0.001f < minimum` are the same code (506).
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

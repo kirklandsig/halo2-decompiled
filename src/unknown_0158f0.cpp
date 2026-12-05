@@ -459,6 +459,21 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // Repeats of listed forms gave the listed scores (ternary flag store 93, conditional declaration 99, preset flag
 // cleared on NULL 104). The SDK's palette call stays out of line in every trial: still BLOCKED by the link-wide
 // inlining threshold.
+// M3 lane GC r4 (11 compiled untried fast trials with 0x1d3f0 77 and all 5 matched peers 0x12280, 0x122c0, 0x158f0,
+// 0x159b0 and 0x15a60 MATCH; control 99 at 30/95 B; body unchanged): `int g_43e8d8[6]` 99 (77), `long const &size_ref`
+// 99 (77), a reference-to-slot 2-arm store 103 (26 B, 77), asymmetric preset `created = false` / `result = NULL`
+// / `result = palette; created = true` tails 99/99/99 (77), `bool failed = (palette == NULL)` single-`if` `!failed` 88
+// (41 B, 0x1d3f0 96, non-retail padding, NOT kept), a size-enum pointer read of `g_43e8d8 + index` success-first tail
+// 99 (77), `if (index >= 0)` branch around call 95 (34 B, 77), `extern "C"` linkage across both TUs 99 (77), and
+// a size-enum cast through `unsigned int` with a const palette pointer 99 (77). The palette create call stays an
+// out-of-line call in every straight-line form: still BLOCKED by the link-wide inlining threshold.
+// M3 lane 14 r200 (H2M_FAST with 0x1d3f0, 0x158f0, 0x159b0, 0x15a60, 0x12280 and 0x122c0, the five peers MATCH each run;
+// control 99 (0x1d3f0 77)). The function's translation unit as the cause: the body moved into the allocation
+// overrides' file (same flags) after the free override 99 (77), ahead of the allocation override's declaration 99
+// (77); moved into the caller's file ahead of 0x1d3f0 (diagnostic of placement, that file's flags) 99 (77), there
+// without the separate noinline declarations 99 (77; it stays out of line in that file too); the noinline
+// declaration here moved below the definition 99 (77). The SDK call stays out of line wherever the body sits: still
+// BLOCKED by the link-wide inlining threshold. Body unchanged.
 // @retail 0x15b10
 bool function_015b10(
 	long index,

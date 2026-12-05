@@ -2038,6 +2038,13 @@ void function_150820(dword *bits, bool local_only)
 // ordinal from the held-slot address before the query scored 83/80. Carrying the weapon or permission into
 // a separate dispatch scored 61/61. Carrying the admitted hand or the returned mode cell scored 80/78.
 // The four-byte opening frame and 210-byte extent still put the player in EDI and the hand in ESI.
+// M3 lane GC r4 (12 untried fast trials with 0x151b80 5 and 0x151940/0x152bf0/0x151c10/0xa8f80/0xcd4e0 MATCH; control
+// 43 at 210/210 B; body unchanged): 2-caller shared `player_hand_held_weapon(player, hand)` 43 (0x151b80 17), 2-caller
+// shared `player_pickup_unit_get(player)` 43 (0x151b80 17), `((dword)player->unit_index << 16) >> 16` shift mask 43,
+// real 2-field `unit_indices[2]` union (covering `unit_index` and `previous_unit_index`) read at `[0]` 43, existing
+// `s_pickup_hands hands[2]` buffer 43, `function_cd4e0(...) != 0` ternary 43, and `unit_weapon_view_get` with
+// `(&unit->current_weapon_index)[hand]` 43 (all same code); `~player->unit_index != 0` 74 (210 B), `unit_index + 1 !=
+// 0` 70 (211 B), `slot >= 0` 46 (210 B), `~slot != 0` 76 (216 B), and `char slot` cast to `(short)` 49 (207 B).
 // @retail 0x151aa0
 bool function_151aa0(long player_index, bool primary)
 {

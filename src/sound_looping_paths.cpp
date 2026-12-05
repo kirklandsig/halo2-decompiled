@@ -154,9 +154,13 @@ __forceinline s_decibels loop_path_logarithmic(real gain)
 	real value = gain < 0.0f ? 0.0f : (gain > 1.0f ? 1.0f : gain);
 	real decibels;
 
-	if (gain > 0.0f && (value = (real)(20.0f * log10(value)), !(value < g_44a0b4.value)))
+	if (gain > 0.0f)
 	{
-		decibels = value > 0.0f ? 0.0f : value;
+		real raw = (real)(20.0f * log10(value));
+		if (!(raw < g_44a0b4.value))
+			decibels = raw > 0.0f ? 0.0f : raw;
+		else
+			decibels = g_44a0b4.value;
 	}
 	else
 	{
@@ -196,7 +200,12 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 	return index;
 }
 
-// score 324 (was 424): frame 0x4e0, 3327/3327 B, and leading 512 bytes (+0x200) match retail; pool in EDI, 0xfdff in
+// score 302 (was 324): frame 0x4e0, 3327/3327 B, and leading 678 bytes (+0x2a6) plus override block and fade tail match
+// retail; inside byte now at +0x1f, spill/decibel homes at +0x10/+0x14/+0x18, pool in EDI, 0xfdff in EBP,
+// targets.elements in EBP, g_4e0348 in EBX, both loop_path_start sites single-pointer. Remaining: fraction in XMM2
+// (retail XMM0), portal load ahead of je, used/existing.count tail-merge, 0x100 hoisted into EBX from inlined 0x188f90
+// instead of NONE (-1), g_44a0b4 load vs immediate 0xc2800000 at new-target init, and approach_126660 addss operand order.
+// Earlier score 324 (was 424): frame 0x4e0, 3327/3327 B, and leading 512 bytes (+0x200) match retail; pool in EDI, 0xfdff in
 // EBP, targets.elements in EBP, g_4e0348 in EBX, both loop_path_start sites single-pointer, and 0xc2800000 no longer
 // hoisted in EBP. Remaining: inside byte at +0x1b (retail +0x1f), 0x100 hoisted into EBX from inlined 0x188f90 instead
 // of NONE (-1), g_44a0b4 load vs immediate 0xc2800000 at new-target init, and existing.count++ / used-bit RMW shape.
@@ -1367,6 +1376,28 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // + memset 522 at al=111/mk=81; + detail single-ptr 524), g_44a0b4 inside loop_path_decibels 592; s_decibels(-64.0f)
 // variants 597-641 (fr=0x4e4); decibels.value = -64.0f variants 483-624 (single-ptr + .value=-64.0f 546 at 3334 B,
 // al=142, mk=97; + pre-inc + level 554 at al=124, mk=82); rename inside 424; operator+ alone 486.
+// M3 lane GB r66 (40 compiled fast trials across 3 batches + plain full-LTCG confirmation over all 16 matched peers
+// and flippers 0x185be0, 0x1c4590, 0x24cf66, 16/16 MATCH, 0 lost; control 324 at 3327/3327 B, +0x200, fr=0x4e0,
+// al=139, mk=104): KEPT 324 -> 302 (-22 pts, exact 3327/3327 B, +0x2a6, fr=0x4e0, al=103, mk=68): clean nested-if
+// loop_path_logarithmic with a distinct multi-use `real raw = (real)(20.0f * log10(value))` local (matching retail's
+// separate fld/fst homes at sites 1, 3, and 4 and removing the embedded comma assignment; fixes inside at +0x1f and all
+// +0x10/+0x14/+0x18 slots; comma-assign raw ties 302, reusing decibels 363 at mk=68, default-first nested if 578).
+// Also found lead: existing.count = 0 ahead of memset(used, 0, sizeof(used)) matches all 25 insns of the first iterator
+// setup, bit_vector_set load-modify-store, and target sound->gain addss (475 at al=98, mk=65; + pre-inc 376 at 928/928
+// insns, al=78, mk=47; + saved slot 469 at 3334 B, al=69, mk=40; not kept while 0x100 from matched 0x188f90 holds EBX).
+// Other trials on 324 / 302: drop portal local 395/371, gain if/else 321, level without portal 371, existing before used
+// init 324 (used[0..1]=0 302), used memset alone 527, blend sq/paren/const-first 328/325/302, fraction if-assign 694,
+// range first 445, inv range if 445, outer inside 324, used RMW 328/324 (flips 0x24cf66), datum flag_bits 526 (flips
+// 0x24cf66), 3-ret loop_path_decibels 626, plain inline loop_path_start 647, s_decibels(0xc2800000ul) init 517/532,
+// inline PIN macro 302 (flips 0x24cf66) / frac-only 302, no candidate local 469, value-first approach diag 302/469.
+// M3 lane 13 r196 (fast with 0x18bb80, 0x188f90, 0x18a5a0, 0x18a5e0, 0x18a720, 0x16b840, 0x2195f0, 0x2197f0, 0x2197b0,
+// 0x219650, 0x18d730, 0x18dc90, 0x185be0, 0x24cf66, 0x1c4590 all MATCH; control 302; body unchanged). The target loop's
+// EBX goes to the inlined allocator's 0x100 bit (one use, ranked last) only because NONE is never a loop-wide value in
+// this build (retail keeps NONE in EBX there: `mov ecx, ebx`, the two word stores from BX), so the bit set becomes a
+// word OR from BX instead of `or byte [ecx+5], 1`. Retail also stores the new target's floor as a dword immediate. The
+// floor as `= g_44a0b4.value` 360 (fr 0x4e4); as `.value = g_44a0b4.value` 508 (stored from XMM4); as
+// `= loop_path_logarithmic(0.0f)` 585 (3349 B); as `= loop_path_decibels(g_44a0b4)` 533 (3350 B); loop_path_start
+// returning NONE early for a NONE tag 565 (3280 B).
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

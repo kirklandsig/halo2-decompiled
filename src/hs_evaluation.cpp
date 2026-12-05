@@ -16,15 +16,38 @@
 /* the names of an enum type's values */
 struct s_hs_enum_names
 {
-	const char **names;
 	long count;
+	const char * const *names;
 };
 
-/* the enum types' name tables, indexed by script value type (retail's
-   entries for _hs_type_game_difficulty onwards are its first used ones):
-   retail's data, read as [8 * type + 0x4456fc], so the declaration names
-   that base address */
-s_hs_enum_names g_4456fc[1];
+/* the enum types' name tables, starting at 0x445858 with one {count, names}
+   pair per enum type from _hs_type_game_difficulty on */
+static const char * const g_hs_game_difficulty_names[4] = { "easy", "normal", "heroic", "legendary" };
+static const char * const g_hs_team_names[16] =
+{
+	"default", "player", "human", "covenant", "flood", "sentinel", "heretic", "prophet",
+	"unused8", "unused9", "unused10", "unused11", "unused12", "unused13", "unused14", "unused15"
+};
+static const char * const g_hs_actor_type_names[20] =
+{
+	"elite", "jackal", "grunt", "hunter", "engineer", "assassin",
+	"player", "marine", "crew", "combat_form", "infection_form", "carrier_form",
+	"monitor", "sentinel", "none", "mounted_weapon", "brute", "prophet",
+	"bugger", "juggernaut"
+};
+static const char * const g_hs_hud_corner_names[6] = { "top_left", "top_right", "bottom_left", "bottom_right", "center", 0 };
+static const char * const g_hs_model_state_names[5] = { "standard", "minor damage", "medium damage", "major damage", "destroyed" };
+static const char * const g_hs_network_event_names[6] = { "verbose", "status", "message", "warning", "error", "critical" };
+
+s_hs_enum_names const g_445858[6] =
+{
+	{ 4, g_hs_game_difficulty_names },
+	{ 16, g_hs_team_names },
+	{ 20, g_hs_actor_type_names },
+	{ 6, g_hs_hud_corner_names },
+	{ 5, g_hs_model_state_names },
+	{ 6, g_hs_network_event_names }
+};
 
 // @retail 0x208cc0
 void __stdcall hs_boolean_format(long type, bool value, char *buffer, long maximum_count)
@@ -72,7 +95,7 @@ void __stdcall hs_string_format(long type, const char *value, char *buffer, long
 // @retail 0x208dd0
 void __stdcall hs_enum_format(short type, short value, char *buffer, long maximum_count)
 {
-	strncpy(buffer, g_4456fc[type].names[value], maximum_count);
+	strncpy(buffer, g_445858[type - _hs_type_game_difficulty].names[value], maximum_count);
 	buffer[maximum_count - 1] = 0;
 }
 

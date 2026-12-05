@@ -982,6 +982,25 @@ struct s_24e9c7_points
 // zero register right after the size; with `-forward_j` 125 (same code); without the forward_j local 150 (734 B); without
 // either local 131 (742 B); with the upper y reading the field 150 (734 B). Not kept: a tie, resting on one-use named
 // locals and a statement order.
+// M3 lane GD r5 (18 real fast trials across b1-b2 with 0x24e59f and 0x22a664 MATCH; control 125 at 743 B, +0x17,
+// fr=0x48, al=119; body unchanged): on the `fr=0x48` / `[ebp-8]` 5-ref form (`across` perpendicular struct + scalar
+// `side_x`/`side_y` + `points[0]` between `up.x` and `up.y`, re-measured 123 at 743 B, +0x60, al=109): vector-first
+// corner sums 123 (same code); + `sprite` ptr 121 (743 B, +0x60, al=107, exact first 96 B and tail, not kept: -4 and
+// one-use locals); member-copied `forward` struct + `sprite` ptr 121 (743 B, +0x60, al=107); `dy`/`dx`/`scale` before
+// `1.0f + size` + `sprite` ptr 123 (al=107); `side` struct + `back_x`/`back_y` scalars + `sprite` ptr 124 (al=112);
+// inline `point2d_add` helper (struct/scalar side) 126/123; `points[0] += up` early 169 (`fr=0x4c`); `width` before
+// `up.x` with `half_width = width / 2` after `up.y` 142 (746 B, `fr=0x48`, al=105). Without `forward_j` local (`across`
+// after `size` 146, late `forward_i` 148, early `points[0]` 162, early `dy`/`dx`/`scale` with `forward_i` only / no
+// `forward_i`/`forward_j` / + `sprite` ptr / size-then-across / late `half_width` 146/131/129/147/158) `across.y` still
+// stays in a register (`fr=0x44`).
+// M3 lane 14 r200 (H2M_FAST with 0x22a664 and 0x24e59f, both MATCH each run; control 125). Base: lane 12 r229's
+// frame-exact form (across set to the perpendicular ahead of the size and scaled by it, forward_i and forward_j
+// locals, the side as two scalars, the first corner's base copy between the upper x and y), re-measured 125 at 743 B
+// (first difference +0x60, aligned 109). Retail forms across i first, subtracting the forward_j field from the zero
+// register right after the size sum, and reloads forward_j for the upper y. Forms: the perpendicular reading the field
+// with the forward_j local kept for the upper y 150 (734 B); the size ahead of the perpendicular 139 (741 B); that with
+// the forward_j local read after the size 139 (same code); the side formed in place in across (its j then shares
+// retail's [ebp-8] home) 128 (743 B); that with the size first 139 (741 B). Body unchanged.
 // @retail 0x24e9c7
 real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement)
 {

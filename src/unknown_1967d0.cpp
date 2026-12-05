@@ -1421,6 +1421,27 @@ static inline long team_score_195ed0(long team)
 // and team tests as one condition with the team read at each use 301; with the `(word)` index 304; the rank declared at
 // the team-rank loop 100 (same code); the team rank divided into a named local ahead of the entry 100 (same code); the
 // rank counter as `dword` 102. Body unchanged.
+// M3 lane GD r4 (19 untried fast trials + 1 diag across 2 batches with 0x196470, 0x1587f0, 0x161e60, 0x162030,
+// 0x199310, 0x199460 and 0x23f3e0, all MATCH throughout; control 100 at 1211/1210 B, +0xc; body unchanged):
+// `team_score_195ed0(short team)` with `short team = ranking.teams[rank]` hits 147 (1221 B, first form without a
+// repeated loop test that reproduces retail's `xor ebp, ebp; cmp word ptr [esp + 0x82], bp; jle` entry test, full
+// Arm 1/2 inline expansion with repeated Arm 2 tests, and an out-of-line Arm 3 call, though calling the private `short`
+// helper rather than `0x1587f0`); same with `long team` 171 (`cmpBP=False`), with `team_is_active_195ed0(short)` too
+// 173 (1193 B, `cmpBP=True`), with mixed 3rd arm `0x1587f0` 228 (`0x1587f0` still inlines); `team_is_active_195ed0(short)`
+// alone 221; `short team` on main's 100 base 227 (1259 B), with plain inline mixed 3rd arm 240, with split `statborg`
+// `if` 227, with `statborg` local 227, with real `0x161e60` 165 (1210 B), with `__forceinline` active + inline score
+// 322 (1051 B); on `__forceinline` + `short team` + mixed 3rd arm: inline clamp helper 344 (1029 B), inline rank-loop
+// helper 407 (965 B), `long rank = 0;` init 241, `MAX(0, MIN(0x7fff, ...))` 315, `while` pre-inc 240, `team_count -
+// rank > 0` 319; direct `g_4e9ae8->flags` 100; native `PIN(0x1587f0)` without `entry` ptr 192. Diagnostic `#pragma
+// auto_inline(off)` around `0x195ed0` on `__forceinline` + `short team` + mixed 3rd arm 240 (does not stop LTCG from
+// inlining cross-TU `0x1587f0`).
+// M3 lane 6 r290 (H2M_FAST with 0x196470, 0x1587f0, 0x161e60 and 0x162030, all MATCH; control 100; body unchanged).
+// Diagnostics: one more enclosing test (`if (team != NONE)`) around the rank loop's clamp 155 (1210 B: the third read
+// becomes a call, to the file's out-of-line copy of the score helper, and the second read's team test is called), so
+// the third read follows site frequency and ours expands one level deeper than retail; that over the real 0x1587f0 175
+// (1197 B); the guard with `__forceinline` on the file's team test 312 (1061 B, all three reads called). Forms: the
+// clamp with the upper bound tested first 248 (1277 B); the clamp into a named `long score` stored narrowed 100 (same
+// code).
 // @retail 0x195ed0
 void function_195ed0(void)
 {

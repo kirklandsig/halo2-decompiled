@@ -2537,6 +2537,22 @@ static __forceinline long player_round_ticks(real value)
 // one-read form (17 there, retail's code but for ESI/EDI) leaves the first call expanded here: 701 at 2740 B, so that
 // expansion does not follow from 0x151b80's own form. Still BLOCKED-BY 0xe68c0's file flags (retail expands it at the
 // last request), 0x151b80 and 0xccd20 (what cools the 0x80 site in retail's source is not known). Body unchanged.
+// Lane AO r12 (fast with 0x151c10, 0x151c90, 0x151940, 0x151aa0, 0x151b80 and 0xccd20; 0x151b80 5 and 0x151aa0 43 as
+// at baseline; control 703; body unchanged): the 0x80 test written as an outer `if` around the 0x151aa0 / 0x151b80
+// condition 703 (0x151b80 stays expanded: one more written level does not cool its first call site); the 0xccd20 site
+// under a nested `if` 703; both 703; the weapon-presence test and the 0x20 test as nested ifs 703/703 (all the same
+// code); a request local in each block 806 (2844 B, frame 0x6c), with the swap test nested too 806, with the second
+// request named apart 806.
+// M3 lane 1 r208 (H2M_FAST with 0x151b80 (5), 0x151aa0 (43), 0x151940 and 0x14e970, unchanged each run; control 703 at
+// 2742 B). Reading: after each flag-word `or` retail leaves a dead `add eax, edi` (the player record's own address) and
+// at both 0x20 sites reads the user index through that same register (`mov ax, [eax + 0x28]`); ours leaves a dead `lea
+// eax, [edx + edi + 2]` (the flags union's address) and fetches the record again inside the view-clearing helper. Forms:
+// one record pointer per 0x20 site for the flag and the view helper (the helper taking the record) 699 (2727 B, both
+// sites then retail's exactly: `or`, `add eax, edi`, the user read; a gain of four, under the bar); the helper setting
+// the flag itself on one fetched record 699 (the same code); a record pointer at all six flag sites 700 (2721 B, every
+// dead op retail's); SET_FLAG at every site 703 (the same code); on the 0x20-pair form the attack target preset NONE
+// 700, `(short)(lunge + 1)` 700, the clamped decay 702, target and lunge 700; on the all-sites form 701/701/703/701 (they
+// do not add up). Body unchanged; still BLOCKED-BY 0xccd20, 0xe68c0's file flags and 0x151b80.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

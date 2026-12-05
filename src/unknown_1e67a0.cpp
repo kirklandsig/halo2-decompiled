@@ -1515,6 +1515,19 @@ PRIVATE inline void initial_cross(const vector3f *a, const vector3f *b, vector3f
 // dots, the same sweep, 209/209/210/208/192/216/206/190 (1363 to 1371 B, the frame changes at +0x2); the moved-away
 // flag computed between the two crosses 191 (1359 B). Re-measured: the new cross first 124, the flag ahead of both
 // crosses 190. Body unchanged.
+// M3 lane 4 r308 (H2M_FAST with 0x1e5af0 and 0x1eb640, MATCH each run; control 111 at 1393 B): the rotated copy taken
+// from the `forward` parameter 191 (1399 B, first +0x122); the rotation angle written `rate * angle` 111 (same code); the
+// snap exit's flag update ahead of the goal copy 95 (1388 B: positional only, the flags become one `or [mem], 0x20` where
+// retail loads, ors and stores them, and a statement order picked by score is match-only); the velocity rows reading
+// `state->scale` at each use, no scale local, 194 (1391 B); the two side dots named ahead of their product 150 (1382 B).
+// Body unchanged.
+// M3 lane GD r7 (fast with 0x1e5af0 and 0x1eb640, both MATCH; control 111 at 1393 B, fr 0x18, +0x1f3, al 68, mk 141):
+// vector3f_scale for velocity with scale local or state->scale 163/163 (1382 B, al 163, mk 170), with speed_scale 361
+// (+0x20); moved_away first in || 98 (1383 B, al 73, mk 145: drops dl flag and branches early, positional only, not
+// kept); !(side_prod > 0.0f) 112; cross-first side dots 111, swapped side-dot factors 111, both 111, 0.0f >= side_prod
+// 111, dot3f(&rotated, facing_goal) < alignment 111 (same code each); forward/rotated-first crosses 133 (1390 B);
+// !(fabsf(angle) < 0.0001f) 194 (1362 B); single-exit rotated = *facing_goal + swapped side dots 111 (al 52, mk 131),
+// plus preset moved_away and `<` 108 (al 49, mk 116). Body unchanged.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,
