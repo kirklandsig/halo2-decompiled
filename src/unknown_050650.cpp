@@ -2449,6 +2449,16 @@ struct s_actor_looking_turn_request
 // rejection result 466, and a failed idle sample falling back on forced movement 554.
 // A signed side threshold gives 545, the current side after the absolute test 499,
 // all three sources joined before validation 445, and direct forced acceptance 575.
+// M3 lane 5 r291 (fast screen with the nineteen callees; control 442, aligned 260/223/115 exact, stack-masked, fully
+// masked). Lane 5 r275's out-of-line lead (0x1fdd90 in an /Ob1 file of its own, held as a patch) re-measured 516 at
+// 2016 B (first +0x44, aligned 184/162/61): its entry is retail's through the 0x297600 call; left are the animation state
+// (both builds compare it as 16 bits, but the lead zero-extends it into EDI with a dword home where retail keeps DI and a
+// word home), the three flag stores' order, the turn arm's block placement and the shared constant 4 of the three word
+// compares (main keeps it in a register as retail does, the lead compares with immediates). On the lead: the state as
+// `long` 474 (2012 B, aligned 190/168/66: sign-extended, still a dword home), as `word` or `unsigned short` 516 (same
+// code as `short`). On main: the signed-angle call with the forward copy first (retail's argument order, the held
+// behaviour fix) re-measured 442 (aligned 259). The output word's bit 8 at the tail has no existing setter (the +0x810
+// setters cover bits 2, 0x800 and 0x08000000), so the re-get there stays written out. BLOCKED-BY 0x1fdd90 stands.
 // @retail 0x298370
 void function_298370(long actor_index)
 {
