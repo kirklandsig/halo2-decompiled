@@ -3,6 +3,7 @@
 // Havok (third-party physics library): the transform contact-query volume as
 // Havok's own code sees it, a reference-counted object of 0xd0 bytes that its
 // allocator hands out with tag 0x2c, over the listened object (0x315950).
+#include "contact_volume_slots.h"
 #include "listened_object_315950.h"
 
 struct c_contact_query_transform_info;
@@ -12,6 +13,7 @@ class c_contact_query_transform_volume : public class_315950
 public:
 	c_contact_query_transform_volume(c_contact_query_transform_info const *info);
 	virtual ~c_contact_query_transform_volume();
+	CONTACT_VOLUME_SLOTS
 
 	REFERENCED_NEW_2D88A0(0x2c)
 
@@ -19,5 +21,8 @@ public:
 	words_315950 bodies;
 	char unknowncc[0xd0 - 0xcc];
 };
+
+typedef char assert_transform_volume_size[(sizeof(c_contact_query_transform_volume) == 0xd0) ? 1 : -1];
+typedef char assert_transform_volume_bodies[(offsetof(c_contact_query_transform_volume, bodies) == 0xc0) ? 1 : -1];
 
 #endif
