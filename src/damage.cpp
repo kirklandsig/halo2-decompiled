@@ -1798,244 +1798,20 @@ struct s_globals_element;
 s_globals_element *function_188690(c_type_47f957 index);
 long function_1e4a10(long index);
 
-/* damages an object's shield: scales the damage by the shield material's
-   armor, takes it off the shield, passes what is left over to the body
-   (accumulator->damage) and stuns the shield's recharge */
-// score 8 (was 8): only the reload order after three calls differs: after function_d5bc0 retail reloads 1.0f, the
-// zero, the maximum and the inverse (ours the zero, maximum, inverse, then 1.0f); after function_d6a70 and
-// function_176780 retail reloads the spilled shield damage before the zero (ours the zero first).
-// MiniMax B (11-06, run 42): no new form and no lower score (8); after the call to function_d5bc0 retail reloads the
-// 1.0f constant before the `xorps` of zero and the spilled locals, ours reloads it last; moving the declaration of
-// the multiplier only makes the constant take a stack home and scores far worse.
-// Earlier (8, was 8): only the schedule differs: after the call to function_d5bc0 retail reloads the 1.0f
-// MiniMax D (11-06, run 49): no new form, no lower score (8); after the call to function_d5bc0 the 1.0f constant is still reloaded last, retail reloads it before the `xorps` of zero and the spilled locals.
-// MiniMax A (11-04, run 41): no new form, no lower score (10); assigning the multiplier in an else arm instead
-// of at the declaration scores 156, and the reload order after the d5bc0 and d6a70 calls stays as it was.
-// Earlier (8, was 10): only the schedule differs: after the call to function_d5bc0 retail reloads the 1.0f
-// constant before the `xorps` of zero and the spilled locals (ours reloads 1.0f last). The `lea ebx, [edi + 8]`
-// schedule for function_176780 was its parameter order (round 74, m3 lane 1). Tried: owner pointer in
-// a local for the function_176780 call (no change), the tail's unknownd4 handle in a long local (12).
-// Also tried: `multiplier = 1.0f` declared at the function top (228) or first in the else-if block (206, both
-// give it a stack home), declared after the in-radius subtraction (38), `multiplier = cond ? d5bc0(...) : 1.0f`
-// (156), the inverse maximum as an if/else statement (10, the same code).
-// Round 489: separate scaled damage / conditional multiplier result / named reciprocal,
-// seven subsets 30/156/160/10/30/156/160; all with named depletion expression 160.
-// Original damage phases, reciprocal expression and whole body restored.
-// M404: complete stun admission in positive bool/byte/word/long and
-// complementary bool/byte/word/long forms: 8/8/8/8/8/8/8/8. Original damage phases,
-// constants and body restored; the post-call reload schedule remains.
-// MiniMax A (11-04, run 41): no new form, no lower score (10); assigning the multiplier in an else arm instead
-// of at the declaration scores 156, and the reload order after the d5bc0 and d6a70 calls stays as it was.
-// Round 139 (m3 lane 8, fast): the reload order after each call is the same at function_d6a70 and function_176780:
-// retail reloads the spilled shield damage before the zero, ours the zero first. Diagnostic, reverted: one 1.0f clamp
-// of the body damage ahead of the first 0.0f (real code, 254) gives retail's shield-then-zero order at both later calls
-// and puts 1.0f first after function_d5bc0 (with the zero last, retail has it second); the same clamp with 5.0f leaves
-// every order as ours, so the order follows where 1.0f is first used. Real: the shield clamp as an if 10; multiplier
-// declared before the material lookup 14, before the inverse 48, before the maximum 206; `0.0f < maximum_shield` 8;
-// the first zero, or every zero ahead of function_d5d80, written as integer 0 8/8 (same code). The 1.0f clamp moved
-// after the early zeros (just ahead of function_d5d80, 209, or of the inverse, 198) flips no order.
-// Round 58 (m3 lane 2, fast): the d5bc0 reload order follows the function's total symbol count, wherever the extra
-// symbols sit (diagnostic dead locals, reverted): +6/+7 give retail's d5bc0 order (4), +8/+9 7, +10 to +64 8; no count
-// flips the shield/zero order and renames change nothing. Real: the end lookup into a fresh `damaged` local as 0xd8cb0
-// writes it 8 (same code); an `info` local for the five field_4_2 reads 220 (883 bytes; it flips shield/zero to
-// retail's); the category test passed directly 189 (874 bytes); the stun ticks through slot_handler.h's real_to_long
-// 7 (also with `seconds` named, 7); the actor through actor_get 8 (same code); 18 combinations of those with the
-// inverse as an if/else 7 or 8 each.
-// Round 157 (m3 lane 5): the permuter (15 tries in 600 s, best 8); the stun ticks through slot_handler.h's real_to_long
-// 7 (after function_d5bc0 the order becomes zero, inverse, maximum, 1.0f); every asm rounding block of the file's
-// non-contributor functions through real_to_long 7, or through one shared seconds-to-ticks inline helper 7 (d5de0
-// 400 -> 393, the rest unchanged); not kept (one point). `shield_damage *= multiplier` 8 (same code); the side effect 3
-// and in-radius test as one named bool used at both places 231 (895 bytes).
-// Round 67 (m3 lane 15, fast): 0xd6a70 matched through word_flags_set (0x54590 lost, not kept) 8 (same reload orders);
-// both object lookups through slot_handler.h's object_get 8 (same code); the stun block's actor index in a local used at
-// the test and the lookup 23 (883 bytes, read ahead of the type test), declared inside the type test 8; the multiplier
-// declared uninitialised at the block top and assigned 1.0f at its old place 8 (same code); the shield default as
-// `shield_damage = body_damage; if (shield_damage <= 0.0f) shield_damage = 0.0f;` 10 (the compare flips).
-// Round 172 (m3 lane 6, plain-confirmed 4): kept six named values, each compiling to the same code alone: the clamped
-// vitality (store and test), the absorbed damage (accumulator store and subtraction), the actor index in the type test
-// (test and lookup), the end lookup in a fresh `damaged` local, and two parts named where they are computed: the
-// depletion below zero and the multiplier's reciprocal. Together they give retail's function_d5bc0 reload order (8 -> 4,
-// round 58's symbol-count lead): five of them 8, four 8, seven 4; the shield-damaged block's field_4_2 read into an info
-// pointer under a nested test in place of the depletion 4, with a second info pointer for the stun block in place of the
-// reciprocal too 4 (field copies mixed with direct reads, not kept); one info pointer for all five reads, re-measured on the
-// kept set, 223 (876 bytes); slot_handler.h's real_to_long for the ticks with five 7, with seven 4. Tried (fast): the object lookup
-// after the two damage locals 139 (876 bytes); shield damage declared first, read from the accumulator 220 (889); the
-// material's armor handles named 168, all four handles named 239 (907). On the info-pointer set (the same code as the
-// kept one): the stun threshold compare as
-// `threshold < shield` 4, the zero arguments of function_176780 as integer 0 4, `real shield_damage;` declared above
-// body damage 4 (all the same code); `0.0f == vitality && 0.0001f < body` 72 (878); one info pointer for the damaged
-// and stun blocks 206 (871); the in-radius subtraction ahead of the material lookup 145 (897); the overflow test
-// with the multiplier first 32; the side-effect test with the radius flag first 10. Diagnostic: a dead `1.0f` local
-// at the top moves nothing.
-// NOT kept (coordinator, lane 6 r172): 8 -> 4 needs all six named locals together (shield_vitality, absorbed,
-// actor_index, damaged, deficit, inverse_multiplier; five give 8). deficit and inverse_multiplier are one-use, and the
-// gain comes from the symbol count, so the set is match-only: re-apply it only with a form that reaches a byte match.
-// M3 lane 16 r114 (fast): the shield default as `shield_damage = body_damage; if (!(shield_damage > 0.0f)) shield_damage = 0.0f;` 8 (same
-// code); the actor stun-bounds lookup as an inline shared with 0xd8cb0 (the same lookup stands in both and in 0xd5de0): plain inline
-// 270 (834 bytes: kept out of line; shield then reloads before zero), forced inline 8 (same code). Diagnostics re-run (probe locals
-// `long p = object_index;`, k = 1..16): 8 8 8 8 8 4 4 7 7 8 8 8 8 8 8 8, shield/zero never flips; unreferenced locals count for nothing;
-// an `info` local for the five reads 220 (declared first) / 216 (after the shield default). The order after function_d5bc0 permutes
-// among the four values as the count changes (zero, maximum, inverse, 1.0f tie), while zero stays ahead of the shield damage at every
-// count, so that pair is not a tie in our build.
-// Round 172 lead 4 (match-only, not kept): only the reload order after function_d6a70 and function_176780 differs: retail reloads the spilled
-// shield damage before the zero, ours the zero first (the function_d5bc0 order is now retail's).
-// Round 168 (m3 lane 7, fast, each on the six-name set at 4): the scaled shield damage as its own local 25; the depletion
-// block as two tests (`vit < 0` overflow block, then `vit <= 0 && !depleted`) 231 (874 bytes); the overflow block's zero
-// store ahead of its test 29; the shield-damaged flag set before the function_176780 call 141 (880 bytes); the stun
-// test's body-damage term ahead of the vitality zero test 12; the side-effect zeroing as a nested in-radius test 4 (same
-// code). Diagnostics (reverted): probe-symbol chains at the top (k = 1..8: 4 4 4 7 8 8 8 8) and right after the shield
-// default (k = 9/12/16/24: 8 each) never flip the zero/shield pair; on this set round 139's 1.0f clamp no longer flips it
-// either (257); the function_176780 call's first zero as 1.0f 176.
-// M3 lane 11 r160 (fast): the overflow as `-object->shield_vitality * maximum_shield` 120 (886 bytes), as `maximum_shield *
-// (0.0f - vitality)` 8 (same code); the body damage stored ahead of the end lookup and the 0xb58c0 call 43 (883 bytes);
-// the stun bounds into a NULL-initialised local tested after the type test 8 (same code); the vitality clamp as an
-// if/else store 206 (885 bytes).
-// M3 lane 5 r241 (H2M_FAST), at 8: the shield damage store as `shield_damage * inverse_maximum_shield` 8, the stun test
-// as `threshold < shield_damage` 8, the multiplier test as nested ifs 8, the stun seconds as `stun_time * rate` 8 (all
-// four the same code); the tail through `DAMAGE_OBJECT(object_index)` at both uses with no `object` refresh 10 (the
-// reload orders stay); re-measured: the multiplier declared right after the category bool 206 (901 bytes).
-// M3 lane 7 r228 (fast). Reading: the reload order after each call follows split-piece numbers: pieces are made in
-// ascending candidate number and draw their numbers from a last-in-first-out pool of seven freed temporaries, then fresh
-// ones, so a later-numbered value gets the lower piece number while the pool lasts. On the six-name set (round 172) body
-// damage is numbered after the constants, which leaves 1.0f a pooled number (retail's function_d5bc0 order), but the
-// scaled shield damage web is still numbered ahead of the zero constant, so the zero reloads first after function_d6a70
-// and function_176780. Forms: the scaled damage written `multiplier * shield_damage` at the accumulator store and the
-// stun test (no reassignment) 28 (the product takes the inverse's slot), on the six-name set 25, with the absorbed damage
-// named 28, with the end lookup fresh too 28; the stun ticks through real_to_long 7 (re-measured), with the product form
-// 27, on the six-name set 4, with both 25; the scaled damage as its own named local 28, with the clamped vitality and the
-// fresh end lookup 28.
-// M3 lane 4 r261 (fast screen, 8). The float split: on main the values are numbered 15-22 (inverse 17, maximum 18,
-// shield 19, scaled shield 20, body 21) ahead of the constants (zero 24, 1.0f 25, 0.0001f 26); the pieces take freed
-// numbers handed out 37, 35, 34, 31, 30, 29, 28, then new ones from 44, so after function_d5bc0 zero 28 < maximum 35 <
-// inverse 37 < 1.0f 45, and after function_d6a70 and function_176780 zero 28 < scaled shield 31. Round 172's six names
-// number body damage after the constants (zero 33/32, 1.0f 31: retail's function_d5bc0 order) but keep the scaled
-// shield (piece 34) ahead of zero; retail needs the scaled shield numbered after the zero constant. Forms: the
-// six-name set re-measured 4; on it `shield_damage *= multiplier` 4, the absorbed product's operands swapped 4, both
-// 4; on main `shield_damage *= multiplier` 8 (same code), the clamped vitality named alone 8. All restored.
-// M3 lane 2 r152 (H2M_FAST, 8): the inverse maximum as a zero default then a conditional reciprocal 150 (880 B); the
-// in-radius flag read once into a bool for its three tests 222 (896 B); the six-name set re-measured 4, with the actor
-// index declared inside the type test and tested in a nested if (no assignment in the condition) 4; on it the shield
-// damage renamed, and the body and shield damage both renamed, 4/4 (names do not reorder the split pieces). All restored.
-// M3 lane 5 r254 (reduced-image screen, control 8). Back-end trace: each float value that lives across a call is
-// split and the pieces come back after the call in ascending piece number; the pieces are made in ascending candidate
-// number and take the free numbers from the top down (37, 35, 34, 31, 30, 29, 28 here), then new ones. This body
-// numbers the inverse 17, the maximum 18, the shield 19, the scaled shield 20, the body damage 21 and then the
-// constants (zero 24, 1.0f 25, 0.0001f 26); retail's two orders need inverse, maximum, zero and then the scaled shield
-// and 1.0f, so the scaled shield would have to be numbered after the zero constant, which no local is. Forms:
-// everything after the scaling in a forced-inline helper taking `multiplier * shield_damage` as an argument
-// (diagnostic) 28 (the parameter is numbered among the locals; the value moves to the inverse's stack home); the
-// product unstored at the accumulator store and the stun test (the listed 28) is a temporary numbered after the
-// constants, but its piece is made last and gets a new number, so the zero still comes back first; the store written
-// `(multiplier * shield_damage) * inverse` 28, the product as `shield_damage * multiplier` at both places 28 / 28, a
-// three-factor product either way round 184 / 184. Diagnostics: the unstored product with 1 to 12 dead probe locals 28
-// each, 25 at 6 and 7 (function_d5bc0's order then retail's, the zero still first after the other two calls); this
-// body with 6 probes ahead of the body damage (the listed 4): the body damage moves behind the constants (zero 22,
-// 1.0f 23, 0.0001f 24, body 25) and the scaled shield keeps 20; the probes declared after the shield damage instead,
-// 5 / 6 / 7 / 8 / 13 / 14 of them, 8 / 4 / 4 / 7 / 8 / 8 (the numbering follows the count of symbols, not their place).
-// M3 lane 13 r167 (fast screen, control 8): a forced-ranking search on the six-name set (4) finds one single decision
-// that halves it, a scheduling height step for one reload after function_d6a70 (4 -> 2), so each of the two shield/zero
-// pairs is its own tie. Forms on main: the shield-damaged compare as `vitality < threshold` 8; the overflow sum as
-// `overflow * (1.0f / multiplier) + body_damage` 8, as `(1.0f / multiplier) * overflow` 8; the scaled shield damage
-// through a `real &` bound to the shield damage 8; the maximum as a `real const &` bound to the call result 8 (all the
-// same code). All restored.
-// M3 lane 6 r256 (h2m fast, control 8; every register and stack cell agrees with retail, only the three reload orders
-// differ). Existing-helper forms: the shield-damaged flag set through the file's word_flags_set idiom on the flags word
-// 8 (same code); the accumulator's flag through bit_vector_set 8 (same code); both 7; the stun ticks through
-// real_to_long with the first, the second or both setters 7 / 7 / 7, alone 7 (re-measured); slot_handler.h included
-// with nothing else changed 8. No combination below 7; all restored.
-// M3 lane 16 r202 (fast screen, control 8). Reading: the reloads after each call are equal-priority loads in the call's
-// scheduling region, emitted in the order the split inserted them (ascending piece number); the split takes the
-// candidates in number order (inverse, maximum, shield, scaled shield, body, then zero, 1.0f, 0.0001f) and hands out
-// the seven pooled numbers 37, 35, 34, 31, 30, 29, 28 (body takes two, the zero 28), then 44 up. Forms: the scaled
-// shield damage as its own local declared at the function top 28, right after the shield damage 28, at the top of the
-// else-if block 28 (it takes the inverse's stack home each time); the shield default's zero written as integer 0 8;
-// the shield damage declared (uninitialised) above the body damage 8. All restored.
-// M3 lane 15 r160 (H2M_FAST, control 8). Split reading: the pieces draw the pooled numbers 37, 35, 34, 31, 30, 29, 28
-// (inverse, maximum, shield, scaled shield, the body damage twice, the zero's first piece) and then fresh 44 (the
-// zero's second piece), 45 (1.0f) and 46 (0.0001f), so after function_d5bc0 the 1.0f comes back last. Forms: the
-// multiplier as one ternary declared after the in-radius subtraction 157; the inverse as `maximum <= 0.0f ? 0.0f :
-// 1.0f / maximum` 45; the scaled shield written `shield_damage * multiplier` 8, the multiplier test as `0.0f <
-// shield_damage` 8, the vitality-zero test as `!vitality` 8 (same code each); the overflow sum as `1.0f / multiplier *
-// overflow` with no parentheses 178. All restored.
-// M3 lane 16 r205 (reduced-image screen, control 8; slot_handler.h included for each): existing inline helpers together, testing
-// whether more expanded helpers lengthen the freed-number pool enough for the unstored product: the stun ticks through
-// real_to_long with both object lookups through object_get 7, with the stun actor through actor_get as well 7; the
-// object lookups and actor_get without real_to_long 8 (same code); real_to_long with actor_get 7; the product unstored
-// (written `multiplier * shield_damage` at the accumulator store and the stun test) with real_to_long 27, with
-// real_to_long and object_get 27, with all three 27, with object_get and actor_get 28 (first difference +0xce).
-// M3 lane 2 r169 (reduced-image screen, control 8). Back-end trace of the split pieces (the reloads after a call come
-// back in ascending piece number; the pieces take their numbers in candidate order from ten freed numbers, here handed
-// out 37, 35, 34, 31, 30, 29, 28 and then 44, 45, 46): this body hands them to the inverse, the maximum, the shield,
-// the scaled shield, two body pieces, the zero, the zero's entry piece and 1.0f. Retail's three orders need the
-// inverse, the maximum, the zero, its entry piece, 1.0f and only then the scaled shield, with the scaled shield still
-// inside the first seven numbers. Forms: the clamped vitality named (store and test) 8 (same code); with the absorbed
-// damage named 8; with the absorbed damage, the actor index (declared inside the type test) and a fresh end lookup, all
-// used twice, 8; the stun ticks through slot_handler.h's real_to_long with the named vitality 7, with the vitality and
-// the absorbed damage 7, with all four names 7 (first difference +0x13c in each: the function_d5bc0 order). Diagnostics
-// with dead probe locals (restored at once), k probes: the count alone moves the constants up through the candidate
-// list in steps: 6-7 gives 4 (the constants ahead of the body pieces only), 8-9 gives 7 (ahead of the maximum as
-// well), 10 and more 8 (first difference +0x13f); probes that are float locals holding a new literal count the same
-// as integer ones. With the named vitality the 4 holds for 6-9 extra symbols (10 gives 7), and at 8-9 of them the
-// candidate order is the one retail needs (inverse, maximum, zero, entry zero, 1.0f, a body piece, the shield, the
-// scaled shield: function_d5bc0's reloads are then retail's), but the scaled shield is the eighth piece and draws 44,
-// above the zero's 35, so the two shield/zero pairs stay (4): one freed number more, or one piece fewer ahead of it,
-// would be the match. The other two-use names (absorbed damage, actor index, fresh end lookup) only count as symbols:
-// every subset with the vitality gives 4 at 7-9 extra symbols and 7 at 10. With real_to_long the three high numbers
-// are handed out first (46, 45, 44, then the low ones), the 4 holds from 7 probes (5 with the vitality) up to 20 at
-// least, and the scaled shield stays ahead of the zero in every one (44 against 29, or 27 against 26). On the 4 forms
-// (vitality, 8 probes, with or without real_to_long): the shield damage declared uninitialised first, declared
-// between the object and the body damage, both damages declared uninitialised at the top in either order, 4 each
-// (same code: the declaration order does not enter the numbering); both damages declared ahead of the object lookup
-// 136 (876 B).
-// M3 lane 8 r257 (reduced-image screen, control 8; the split is as the rounds above read it: inverse, maximum, shield,
-// scaled shield and the body's two pieces take 37, 35, 34, 31, 30, 29, the zero 28 and then the fresh 44, 1.0f 45,
-// 0.0001f 46). Forms: the side-effect test that the body writes twice (`side_effect == 3 && in_unknown_radius`) as a
-// file-local two-site inline predicate taking (definition, data) 8, as a forceinline 8, taking (data, definition) 8, at
-// the stun test only 8, at the vitality test only 8 (all the same code: the inlined parameters do not move the float
-// values' numbers); the predicate with the stun ticks through real_to_long 7, with the named clamped vitality 8, with
-// both 7; real_to_long with the named vitality 7 (re-measured, as listed). All restored.
-// M3 lane 13 r177. HELD LEAD, a byte match not kept (it costs layout flipper 0x24cf66): nine forms together give 0 in
-// the plain check of this file's 57 functions (0xd9110 MATCH, every other function as before): the named clamped
-// vitality (store and test), the named absorbed damage (accumulator store and subtraction), `real deficit = 0.0f -
-// vitality` and `real inverse_multiplier = 1.0f / multiplier` (one use each), the actor index in a local inside the
-// type test (test and lookup), the end lookup in a fresh `damaged` local, the shield-damaged flag through
-// word_flags_set, the accumulator's flag through bit_vector_set, and the stun ticks through slot_handler.h's
-// real_to_long. Any eight of the nine give 4 (6 without real_to_long); either one-use name can be swapped for a
-// block-local info pointer used twice (the shield-damaged block's threshold and effect, the stun block's threshold
-// and time) with the same bytes. In the full check the set gains this function and loses 0x24cf66 (2) and the
-// accepted 0x41640 (4): the three helper instances and the new include change what is created ahead of that file.
-// Held as a patch. How it was found: a one-file link-time harness (this file's generated unit plus the four callee
-// objects, 1 s a variant, exact here) over all 3072 subsets of twelve code-neutral forms (those nine, object_get,
-// actor_get, a named `seconds`): 8 subsets at 0 (the nine with any of the other three), 452 at 4, 52 at 6, 1932 at
-// 7, 628 at 8. Reading: the float pieces take the numbers of removed single-block byte and word temporaries from
-// the top down (seven here; word_flags_set adds an eighth), then fresh numbers upward, in candidate order; the
-// candidate order is the float locals plus one batch (the first global, 0.0f, 1.0f, 0.0001f) whose place among them
-// moves with the function's symbol count, and with the rounding inside an inlined helper the locals are listed by
-// first definition. Retail's three orders need the batch ahead of the damage locals with the scaled shield still
-// inside the removed numbers. Diagnostics (restored): the named vitality with 8 dead copy-chain probes 4; 3 / 4 / 6
-// / 8 probes after the shield default 8 / 8 / 4 / 7; real_to_long with the vitality and 6 or 8 probes 4 / 4; the
-// shield damage declared first (uninitialised) with real_to_long and 0 / 4 / 6 / 8 / 10 probes 7 / 7 / 7 / 4 / 4;
-// the vitality and 8 probes with word_flags_set 4, with bit_vector_set 6, with both 6; `short side_effect` read
-// once for its two tests 152 (225 instructions).
-// M3 lane 14 r180 (fast screen, control 8): the four flag tests on the bit-fields directly, without TEST_FIELD_BIT, 248
-// (857 B); the material's two armor handles through one `string_handle const *` used twice 8 (same code); the shield
-// default re-reading the accumulator's damage 220 (875 B); the stun time declared at the else-if block's top and
-// assigned in the stun block 8; the overflow declared there the same way 8 (both the same code). All restored.
-// M3 lane 3 r352 (reduced-image screen, control 8): the four flag tests as mask tests on the flags word
-// (`object->damage_flags_word & 0x10`, `& 0x80`, `& 8`, `& 2`) 248 (857 B, first difference +0xa: the same code as
-// the bit-fields tested without TEST_FIELD_BIT, so retail's tests go through the bool conversion); those with the
-// shield-damaged flag stored as `damage_flags_word |= 2` 248; that store alone 8 (same code as the bit-field
-// store); the mask tests with the store through word_flags_set 248; the mask tests with the named clamped vitality
-// 248, with it and the word store 248. All restored.
-// M3 lane 4 r307 (reduced-image screen, control 8). Lane 13 r177's held nine-form set re-applied on today's main: still
-// a byte MATCH (0xd8cb0, 0xd5de0 and 0xdaaa0 matched as before), and the full check now keeps 0x24cf66 but loses
-// 0x54590 (2 at +0xff, one exchanged reload pair), so it stays held as a patch. Diagnostic (restored): slot_handler.h
-// included with nothing else changed loses both 0x54590 and 0x24cf66 in a full check, so the include that brings
-// real_to_long is what moves the image, and the rest of the set only happens to bring 0x24cf66 back. Without the
-// include: the eight other forms with the rounding block kept 6 (first difference +0x14a), the six two-use forms alone
-// (no deficit, no reciprocal name) 7; the eight with 1, 2, 3 dead copy-chain probes 6 each, with 4, 5, 6, 7, 8 and 10
-// probes 8 each, so no symbol count stands in for the rounding inside an inlined helper. LEAD: the match needs the
-// stun ticks rounded through an inline helper; it is blocked by the header that helper lives in.
+/* rounds as the x87 does (fld/fistp) */
+static __forceinline long damage_real_to_long(real value)
+{
+	long result;
+
+	__asm
+	{
+		fld value
+		fistp result
+	}
+	return result;
+}
+
+/* damages an object's shield, passes overflow to the body, and stuns shield recharge */
 // @retail 0xd9110
 void function_d9110(long object_index, s_damage_effect_definition const *definition, s_type_1e6529 *data,
 	s_damage_region_accumulator *accumulator)
@@ -2044,8 +1820,9 @@ void function_d9110(long object_index, s_damage_effect_definition const *definit
 	real body_damage = accumulator->damage;
 	real shield_damage = MAX(body_damage, 0.0f);
 
-	object->shield_vitality = MAX(object->shield_vitality, 0.0f);
-	if (object->shield_vitality == 0.0f)
+	real vitality = MAX(object->shield_vitality, 0.0f);
+	object->shield_vitality = vitality;
+	if (vitality == 0.0f)
 		shield_damage = 0.0f;
 
 	if (TEST_FIELD_BIT(object->damage_flags.shield_double_charged))
@@ -2070,8 +1847,9 @@ void function_d9110(long object_index, s_damage_effect_definition const *definit
 		}
 
 		shield_damage = multiplier * shield_damage;
-		accumulator->shield_damage = inverse_maximum_shield * shield_damage;
-		object->shield_vitality -= accumulator->shield_damage;
+		real absorbed = inverse_maximum_shield * shield_damage;
+		accumulator->shield_damage = absorbed;
+		object->shield_vitality -= absorbed;
 		if (object->shield_vitality > 0.0f && definition->side_effect == 3 && data->in_unknown_radius)
 			object->shield_vitality = 0.0f;
 
@@ -2088,49 +1866,51 @@ void function_d9110(long object_index, s_damage_effect_definition const *definit
 			if (!TEST_FIELD_BIT(object->damage_flags.shield_depleted))
 			{
 				function_d6a70(object_index);
-				accumulator->flags |= 8;
+				bit_vector_set(&accumulator->flags, 3, true);
 			}
 		}
 
-		if (!TEST_FIELD_BIT(object->damage_flags.shield_damaged) &&
-			accumulator->field_4_2->shield_damaged_threshold > object->shield_vitality)
+		if (!TEST_FIELD_BIT(object->damage_flags.shield_damaged))
 		{
-			function_176780(object_index, (s_effect_owner const *)&data->owner, 0.0f,
-				accumulator->field_4_2->shield_damaged_effect, 0.0f, NULL, NULL);
-			object->damage_flags.shield_damaged = true;
+			s_damage_info *info = accumulator->field_4_2;
+			if (info->shield_damaged_threshold > object->shield_vitality)
+			{
+				function_176780(object_index, (s_effect_owner const *)&data->owner, 0.0f,
+					info->shield_damaged_effect, 0.0f, NULL, NULL);
+				word_flags_set(&object->damage_flags_word, _damage_object_flag_shield_damaged_bit, true);
+			}
 		}
 
-		if (shield_damage > accumulator->field_4_2->shield_stun_damage_threshold ||
-			object->shield_vitality == 0.0f && body_damage > 0.0001f ||
-			definition->side_effect == 3 && data->in_unknown_radius)
 		{
-			real stun_time = accumulator->field_4_2->shield_stun_time;
-
-			if (((1 << object->type) & 3) && object->unknown12c != NONE)
+			s_damage_info *info = accumulator->field_4_2;
+			if (shield_damage > info->shield_stun_damage_threshold ||
+				object->shield_vitality == 0.0f && body_damage > 0.0001f ||
+				definition->side_effect == 3 && data->in_unknown_radius)
 			{
-				byte *bounds = (byte *)function_1e4a10(*(long *)(g_4f55f0->data + (object->unknown12c & 0xffff) * 0x888 + 0x54));
+				real stun_time = info->shield_stun_time;
 
-				if (bounds)
-					stun_time = *(real *)(bounds + 0x48);
-			}
-			if (object->shield_stun_ticks != 0x7fff)
-			{
-				real seconds = g_510c54->field_2_3 * stun_time;
-				long ticks;
-
-				__asm
+				if ((1 << object->type) & 3)
 				{
-					fld seconds
-					fistp ticks
+					long actor_index = object->unknown12c;
+					if (actor_index != NONE)
+					{
+						byte *bounds = (byte *)function_1e4a10(*(long *)(g_4f55f0->data + (actor_index & 0xffff) * 0x888 + 0x54));
+
+						if (bounds)
+							stun_time = *(real *)(bounds + 0x48);
+					}
 				}
-				object->shield_stun_ticks = (short)ticks;
+				if (object->shield_stun_ticks != 0x7fff)
+				{
+					object->shield_stun_ticks = (short)damage_real_to_long(g_510c54->field_2_3 * stun_time);
+				}
 			}
 		}
 	}
 
-	object = DAMAGE_OBJECT(object_index);
-	if (object->unknownd4 != NONE)
-		function_b58c0(object->unknownd4, 0x80);
+	s_damage_object *damaged = DAMAGE_OBJECT(object_index);
+	if (damaged->unknownd4 != NONE)
+		function_b58c0(damaged->unknownd4, 0x80);
 	accumulator->damage = body_damage;
 }
 
