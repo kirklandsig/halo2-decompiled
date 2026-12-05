@@ -894,6 +894,10 @@ struct s_visibility_bound_record
 // `planes[j].i/j/k/d` and `plane3f_set` all tie 411 (al 92..110, mk 27..37); `lists` declared before `if (!parts)` 421
 // (+0x57, mk 69); scale local / `x *= transform->scale` 415..416 (mk 26..27). Clean ablations without match-only V
 // regress (469, 431, 488 without S). Body unchanged at 430 (best leads held as patches).
+// M3 lane 12 r235 (fast screen with 0x458d0, 0x45a80, 0x44720, 0x45560, 0x1428b0, 0x165010 and 0x2dd930, all MATCH;
+// control 430, aligned 267, masked 129): the view count read once into a named local for the outer loop 432 (1744 B);
+// the frustum range count named per view 483 (1783 B); both 436 (1760 B); the part count named once in the bottom arm
+// 444 (1764 B); all three 459 (1766 B). Body unchanged.
 // @retail 0x44e90
 void __stdcall function_44e90(short entry_index, short section_index)
 {
