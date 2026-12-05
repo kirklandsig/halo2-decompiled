@@ -66,6 +66,7 @@ public:
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return 8; }
 	/* slot 22 is the friends list's too (folded in retail) */
+	virtual void *get_items(long *count);
 
 	void handle_item(s_controller_reference **controller, long *item);
 

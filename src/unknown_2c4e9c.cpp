@@ -2868,6 +2868,32 @@ c_auto_level_settings_edit_list::c_auto_level_settings_edit_list(word user_flags
 	delegate_register(&item_handlers, &handler);
 }
 
+/* the item texts (the same body as c_invert_look_settings_edit_list's, which it
+   folds onto) */
+void c_auto_level_settings_edit_list::v20(c_class_1a2c81 *widget, long index)
+{
+	c_text_widget_45a5e0 *text = (c_text_widget_45a5e0 *)widget->find_child(6, 0, false);
+
+	if (text)
+	{
+		long string_handle;
+
+		switch (((short)widget_item(widget)->value70))
+		{
+		case 0:
+			string_handle = 0x6000308;
+			break;
+		case 1:
+			string_handle = 0x7000309;
+			break;
+		default:
+			string_handle = NONE;
+			break;
+		}
+		text->function_253b1a(string_handle);
+	}
+}
+
 // @retail 0x2c66b5
 void c_auto_level_settings_edit_list::handle_item(s_controller_reference **controller, long *item)
 {
