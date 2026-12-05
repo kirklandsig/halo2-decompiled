@@ -2083,6 +2083,10 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // unary minus on side/perpendicular/result 198 (same code); aggregate 2D copy into local_direction/local_origin 240;
 // folded left adjustment in type-0 arms 330; type-1 vector2d_from_points2d + subtract 204; both arms subtract 240;
 // zero-goto nested ifs 248 (1155 B). Still BLOCKED-BY 0x210690/0x210770 call summaries; body unchanged.
+// M3 lane 15 r195 (H2M_FAST with 0x29a190, 0x1f9580, 0x210690, 0x210770 and 0x26ccb0, all MATCH; control 198): the side
+// vector built member by member 198; the type-zero perpendicular member by member 198; the side test written side
+// first 198; the object's definition index named ahead of the 0x1e5450 call 198 (the same code each); one planar_scale
+// call with its scale chosen by the side test 217 (1152 B). Body unchanged; still BLOCKED-BY 0x210690/0x210770.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)

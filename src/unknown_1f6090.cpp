@@ -270,6 +270,14 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // re-measured 1492 (7208 B, frame 0x1ac, 888/594/342). Left on the 1625 form: retail keeps a zero in ESI through the
 // pending-animation block (stores and compares read it), re-reads the 0x6cc flag before setting 0x44d, and stores the
 // 0x6d1 result from two arms; the case 1/6 move CFG. Body unchanged.
+// M3 lane 12 r232 (fast with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x137fe0, 0x26c590 and 0x26d100, all MATCH; control 1509):
+// LEAD: the input direction through the existing normalize3d (one return, the length zeroed in its else arm; with
+// normalize3d.h included) in place of normalize_inline gives retail's normalize block and radius test instruction for
+// instruction (the length stays in XMM2 for the radius test and is not stored twice; the head's differences fall
+// from 58 to 40), but 1581 overall (7112 B): the shared axis turn's operand order loses an instruction and the
+// later blocks shift. The include alone 1509 (same code); with the override axis declared first 1579. The override
+// axis declared first alone 1507 (retail's load order, homes unchanged); the 0x6d1 flag of the first arm set by an
+// if/else 1562 (its true store merges with a later arm's). Body unchanged.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

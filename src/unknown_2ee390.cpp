@@ -139,13 +139,12 @@ struct input_302eb0;
 struct contact_302eb0;
 struct world_contacts_302eb0;
 class id_owner_302eb0;
-struct s_3029d0_entry;
-class class_3029d0_owner;
+typedef point_302a10 s_3029d0_entry;
+typedef contact_owner_2f0100 class_3029d0_owner;
 
 void __cdecl function_302c70(void const *a, void const *b, void const *input, candidate_302c70 const *candidate, owner_302a10 *owner, point_302a10 *points, int *count);
 void __cdecl function_302eb0(body_302eb0 const *a, body_302eb0 const *b, input_302eb0 const *input, float minimum,
 	contact_302eb0 *contacts, int *count, world_contacts_302eb0 **out_list, id_owner_302eb0 *ids);
-void __cdecl function_3029d0(s_3029d0_entry *entries, int *count, class_3029d0_owner *owner);
 
 // score 14 (was 202): only the stack slots differ: retail keeps the kept
 // contact at esp+0x20 and the search's closest points at esp+0x70, here the
