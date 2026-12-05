@@ -2173,6 +2173,17 @@ static inline long ratings_allowed_imbalance(s_surface_description *variant)
 // clearing the result with the type-5 scan in its else arm and one exit test 964 (2908 B, 0x73530 8); the opening as
 // two early returns (null tests, then the capacity pair) 1012 (same code as one). So one test fewer ahead of the loop
 // is enough to expand 0x63220, and that same change moves this function's session argument out of EAX.
+// M3 lane GA r77 (13 compiled untried fast trials with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0, 0x1931a0,
+// 0x193250, 0x631f0 and 0x91e30 all MATCH throughout; control 871 at 2780/2828 B, fr 0xd0, al 1211, mk 508; body
+// unchanged): split opening early returns (2-way or 3-way, or nested positive with else return false) 871 each (same
+// code); split opening with `{ result = false; return result; }` + excess same 895 (2752 B, al 1184); split opening
+// with real 0x63220 1012 (2608 B, fr 0xc4, 0x63220 stays a call); `long excess = 0; if (imbalance > allowed) excess =
+// ...;` 872 (al 1178); that + result-first `ratings_allowed_imbalance` + `if (!balance_teams_by_count) result = false;`
+// 908 (2744 B, al 1165, mk 488), + excess `{ result = false; return result; }` 925 (al 1124), + opening same 908;
+// indexed `for` loops for both histogram passes (word histogram) 940 (2716 B, fr 0xd4, al 1076, mk 478); combined
+// retail-shaped lower half with indexed `for` word histogram 894 (2764 B, al 1139, mk 434); scoped `machine_ids` +
+// `long histogram[16]` memset + `if` excess 944 (2704 B, fr 0xb0, mk 462); excess tested inline without local 871
+// (same code). Still BLOCKED on the link-wide inlining split.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

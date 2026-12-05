@@ -1268,6 +1268,12 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // one draws through it 853 (3495 B); every draw through the float helpers 886 (3519 B); the 0.1 to 0.8 lifetime
 // through random_real_range_28580 824; that with the jitter draws 856 (3499 B); the three spawn velocities as
 // random_real_28580() times the scale 822 (same score).
+// M3 lane 16 r237 (fast screen with 0x38390, 0x391f0, 0x28580, 0x27aa0 and 0x36b50; control 822, aligned 741): the
+// volume count read from the structure in the loop condition 822 (same code); the scan as `for (k ...) if (call) {
+// inside = true; break; }` under `if (!inside)` 827 (3491 B); the wrap test as `if (!wrapped) { alpha } else {
+// transform }`, retail's block order, 839 (3499 B, aligned 715), with the alpha product as `distance / (0.2f * 0.2f)
+// * fade * 256.0f` 839 (same code); the structure pointer read ahead of the radius (retail reads the global there)
+// 822, with the count as well 822. The 0x38390 call expands in every form (`ret 8`). Body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
