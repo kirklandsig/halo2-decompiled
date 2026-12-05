@@ -1539,6 +1539,31 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // and E1). Other untried forms: `result = shared` ahead of nested `g_4e6470` 224 (`bmp=ESI, pri=ECX`), `short`/`dword`
 // priority before `if` 232/220 (HEAD 191), `if (shared) result = shared` after 216, `0x12c990` `s_physical_block *block`
 // 122 / `(word)local_4` touch 123 (breaks `0x12c990`), non-volatile `resident` on clean forms 220/121.
+// M3 lane 4 r310 (fast with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0 and 0x12cb80, all
+// MATCH; control 193). GC r8's both-arm 65 form rebuilt: 65 (656 B, aligned 35, masked 18). Left on it: retail's zero
+// register after the load call (`xor ebx, ebx`, then `cmp eax, ebx`, `cmp byte ..., bl`, `mov byte [wait], bl` in the
+// candidate loop and `sub eax, ebx` in the switch), which also moves the inlined touch's loads in the loop, and the
+// result/restricted slot swap. On it: `bool waited = false;` 65 (same code); `if (!result && wait)` 65 (aligned 38);
+// `g_4e647a |= failed;` 142 (613 B); the loop's `wait = false` ahead of `result = candidate` 65. On main's body: `bool
+// waited = false;` 193 (same code). A forced-ranking search on the 65 form (12 single decisions) found nothing below 65.
+// Body unchanged.
+// M3 lane GA r76 (10 untried clean fast trials + 2 diagnostics with all 8 peers 0x12c960/0x12ccf0/0x12c990/0x12c450/
+// 0x12c820/0x12cb10/0x12ccb0/0x12cb80 MATCH throughout; control 193 at 645/658 B, +0x16, al=155, mk=55; body unchanged):
+// `if (!loaded)` first + `failed = true` switch 186 (662 B, al=253, mk=79, NOT kept: under keep bar and worse aligned);
+// clean nested `if (g_4e6470 > 0)` with `!restricted` wait clear 193 (same code), + `failed = true` switch 191 (663 B);
+// split `use_shared` bool 193 (same code), `result && use_shared` 191 (662 B); `throttle` bool 193 (same code); `case 2:
+// default:` + `failed = true` switch 191; inline level ternary arg (priority before level) 190 (645 B, al=163, mk=72);
+// nested `g_4e6470` with duplicated `else if` + `failed = true` switch (no E1/shared) 214; nested `shared` without E1 +
+// `failed = true` switch 138 (658/658 B, mk=24, NOT kept: duplicated arm). Diagnostics on GC r8's 65 lead: non-volatile
+// `resident` in `0x12c990` (with `&waited, &failed` or `NULL, NULL`) stays 65 (656/658 B, mk=18, `0x12c990` still MATCH;
+// emits `sub eax, esi` in switch but still allocates `g_4e6464->time` in EBX instead of zero register and stays 1xAND).
+// M3 lane 13 r200 (H2M_FAST with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0 and 0x12cb80,
+// all MATCH; control 193, aligned 81). Colouring trace on main: the result splits into eight webs and only the
+// getter block's is coloured (EBP), the bitmap (14 references over B1..B52) is coloured after a recount into ESI
+// with a 599 penalty there. Forms: the scalable-format test named for the shared-texture return 193; the three
+// request bits as `flags & 1` and `(flags >> n) & 1` 193; the fallback test as `!result && wait` 193 (aligned 82);
+// the loaded arm braced with `!= NULL` 193; the candidate arm clearing the wait first with `!= NULL` 193 (the 193s
+// the same code). Body unchanged.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

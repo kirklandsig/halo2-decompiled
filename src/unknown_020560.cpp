@@ -1830,6 +1830,41 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // + 2nd diff 594 (`fr=0x2c`, `edi=0`); `point_offset_along_vector(-1.0f)` + `dot3f(&offset, &delta)` + `basis_dot_xzy`
 // 402 (`fr=0x2c`, `580/580` insns, `edi=0`); early `s1 = source->entries` ahead of scan 1 restores `edi=1` (`577`,
 // `fr=0x30`, `al=187`, `mk=104`) but shifts ABI (`0x23690` lost). Body unchanged.
+// M3 lane GC r9 (16 compiled untried fast trials with 0x22750, 0x22c30, 0x24550, 0x146020 and caller 0x23690 all MATCH
+// each run; control 418 at 2094/2122 B, +0x2, fr=0x1c; body unchanged). On the `402` (`fr=0x2c`, `580/580` insns,
+// `al=64, mk=33`) lead: `point3f const *nearest_pos` ahead with late `first` (on `entries` / `samples`) 565 / 562
+// (`fr=0x2c`, `al=67/98`, `nearest` still off EDI); direct `delta` `k,i,j` with `light_sample_dist_sq` 585 (`fr=0x20`);
+// `__forceinline` sample getter, BSP count helper, shared `closest_distance` cutoff, `>` compares, `s_light_sample const
+// &` in scan 2, and field-by-field `fallback` all tie `402` (`al=64, mk=33`, `edi=0`); 4-arm `if/else if` outer chain
+// 586 (`2106 B`, `fr=0x2c`); `&source->entries[nearest]` in blend 620 (`fr=0x30`). Scan-2 distance `z *= z` (`y2` first),
+// `sq(x)` helper (k-first or j-first), and `y,z,x` scalar `z *= z` all tie `402` (`al=64, mk=33`, still `mulss xmm0,
+// xmm3` before `mulss xmm3, xmm2`); `z,y,x` scalar `z *= z` gives `y*y` left (`402`, `al=98, mk=52`, shifting `esi/ecx`
+// by -4). Body unchanged.
+// M3 lane 6 r293 (fast screen with 0x23690, 0x22750, 0x22c30, 0x24550 and 0x146020, all MATCH; control 418, 2094/2122
+// B): scan 2's offset filled into a difference vector and then copied 654 (2306 B); that with the distance as the
+// length of the difference vector 640 (2302 B); the position copied into a point3f local ahead of scan 2 for the
+// offset and the distance 461 (2152 B); the distance as the offset's dot with itself 646 (2039 B); the offset
+// brace-initialised from the three differences 433 (2122 B); the distance computed ahead of the projection test 668
+// (2220 B). Body unchanged.
+// M3 lane GB r74 (40 valid compiled untried fast trials across 3 batches with 0x23690, 0x22750, 0x22c30, 0x24550 and
+// 0x146020 all MATCH throughout; control 418 at 2094/2122 B, +0x2, fr=0x1c, al=276, mk=364, ms=265; body unchanged):
+// on HEAD (`samples`), `vector3f_add_scaled(-1.0f)` for `delta` or `offset` alone 418/418 (same code); shared 2-caller
+// `dot3f_kji` + `length_sq3f_kji` (shared with 0x22c30, which stays MATCH) 646 (2039 B, fr=0x1c), on `source->entries`
+// 635 (2051 B, fr=0x20); dual `delta_ref` + `offset_ref` pointer writes with 2-caller `k,j,i` helpers 562 on `entries`
+// (2103 B, fr=0x20) and 533 on `samples` (2021 B, fr=0x1c, `edi=1`); `vector3f *`-returning `vector3d_from_points3d`
+// chained into `dot3f` on `entries` 554 (`distance_sq3f`, fr=0x20) and 635 (`length_sq3f(op)`, fr=0x20, `ms=77`: emits
+// retail's exact `j*j` then in-place `k*k` (`mulss reg, reg`) then `i*i` scan-2 distance sequence). On the `402`
+// (`fr=0x2c`, 580/580 insns, 2124 B, `al=94, mk=68, ms=63`) lead: `opposite`/`other_distance` ahead of `first` 402
+// (`al=93, mk=67, ms=63`), ahead of scan 1 561 (2111 B, fr=0x2c, 575 insns); 2-caller `dot3f_kji`, `v.i/j/k` expr,
+// `i != nearest && dot3f(..., ret)` combined `if`, `first = NULL` pre-scan-1, `second = NULL` pre-scan-2, and
+// early-return tail all tie 402 (`al=94, mk=68, ms=63`); `v` field-write orders (`j,k,i` 402 `al=134`, `k,j,i` 402
+// `al=148`, `k,i,j` 402 `al=138`, `i,k,j` 402 `al=128`, `j,i,k` 401 `al=124`), `vector3f_add_scaled`/`point_offset_along_vector`
+// distance helpers 402 (`al=114, ms=73`), and `scaled_difference3f` delta 584 (2140 B, fr=0x2c) all leave `mulss xmm0,
+// xmm3` before `j*j` and `nearest` off EDI; reading `offset` directly via `length_sq3f(&offset)` or field copy recovers
+// retail's in-place `k*k` square after `j*j` (`ms=77`) but collapses `fr=0x2c` to `0x20` (635; same with symmetric
+// `vector3f_add_scaled(-1.0f)` on `offset`), while by-value/copy-struct `offset` blows up to 751 (2284 B, fr=0x28);
+// `opposite != NONE && opposite != nearest` 565 (2130 B, fr=0x2c, still `edi=0`); dual `source->entries[nearest]`
+// between scans drops `fr=0x2c` to `0x18` (618, 2180 B). Body unchanged at 418.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

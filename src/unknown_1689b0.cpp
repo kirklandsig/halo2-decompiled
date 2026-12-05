@@ -2576,6 +2576,36 @@ real *function_120790(real *out, real const *plane, real const *point, short axi
 // the averages as `sum.x * (1.0f / count)` per row 609 (2897 B, frame 0xb960, aligned 482); that with the shapes buffer
 // declared inside the radius test 609; the shapes buffer there alone 518 (same code); the inverse from an explicit
 // `(real)` count 518 (same code); the half distance measured from the negative end 522 (2885 B). Body unchanged.
+// M3 lane 2 r196 (fast with 0x120790, 0x2469b0, 0x16a440 and 0x17a380, all MATCH; control 518). Lane 7 r271's
+// structural lead (held as a patch) re-measured 211 at 2882 B (+0x3e) and its four-dead-locals cell 171. On the 211
+// form the plane distance takes XMM2 and the float zero XMM1 (retail the reverse); a forced-ranking search over both
+// priorities (down, up, top, bottom) leaves 211 or 223, so that exchange is not a ranking. The lead with main's
+// existing helpers in place of its written-out rows: the distance through plane_distance_to_point 522 (2891 B); the
+// projection through point_offset_along_vector 573 (2871 B); both 568 (2865 B); both with the relative vector ahead of
+// the edge vector 409 (2885 B); that with the candidate through point_offset_along_vector too 409; both helpers and
+// that candidate without the reorder 568. Body unchanged.
+// M3 lane GD r11 (30 compiled fast trials across 3 batches with 0x120790, 0x2469b0, 0x16a440, 0x17a380, 0x1689b0,
+// 0x1696d0 and 0x1697c0 all MATCH; control 518 at 2880/2882 B, fr=0xb954, al=439, mk=219; body unchanged): plain
+// average divisions `sum / count` match retail's `movss sum; mulss inv` order at both exits (609, fr=0xb960, al=378,
+// mk=178; + `magnitude3d` half 622, + `basis_dot_xzy` perp 608 / both 587, + `-radius` 609, + `vector3f_add` ray
+// misses 637, + `separation` set in both arms 609 at al=367/mk=174, + `vector3f_add_scaled` candidate/projected 609/609,
+// + zero-based edge loop 590 at fr=0xb964/+0x2e, + `if (use_normal)` arm first 596 at al=287/mk=84). Combining plain
+// divisions + zero-based loop + `if (use_normal)` while keeping main's shared helpers (`plane_distance_to_point`,
+// `point_offset_along_vector`, `cross3f`, `dot3f`) hits fr=0xb964 (+0x2e, 583, al=320, mk=82; without divisions 616;
+// + `separation` in both arms 585, mk=78); adding `long next = (vertex + 1) % prism->point_count` cuts aligned diffs
+// to 160 (mk=62, score 602, fr=0xb958; + `edge` before `relative` 547, al=157; + `cross3f_staged` perp 603; +
+// `basis_dot_xzy` 641); plus `(i*i + k*k) + j*j` half-distance restores fr=0xb964 (+0x2e) and reaches **al=146, mk=57**
+// (591, 2897 B, held as a patch; with retail tally order and prism-scope vertices 589, al=148, mk=59). Written-out
+// distance/projection on that base regress (`599..632`, al=201..478; with `edge` first 554, al=188).
+// M3 lane 12 r234 (fast with 0x120790, 0x2469b0, 0x16a440, 0x17a380, 0x1689b0, 0x1696d0 and 0x1697c0, all MATCH;
+// control 518 at 2880/2882 B, frame 0xb954). Retail stores the tallies count, radius, count, radius (homes +0x8c,
+// +0x88, +0x84, +0x90, prism index +0xa4); ours count, count, radius, radius (+0x90, +0x94, +0x88, +0x8c, index +0x98).
+// Forms on main: the tallies declared edge count, edge radius, face count, face radius 517 (2880 B; retail's store
+// order with our homes, a one-point move, not kept); face count, face radius, edge count, edge radius 518; the nearest
+// reset between the plane distance and the projection 518 (its constant load moves ahead of the projection as in
+// retail, but into XMM1 and stored at once); the point-count clamp written `point_count <= 8 ? point_count : 8` 518
+// (same code; retail loads 8 first and copies the count under `jg`); the edge loop zero-based with `(vertex + 1) %
+// point_count` 630 (2900 B), with that clamp too 630. Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

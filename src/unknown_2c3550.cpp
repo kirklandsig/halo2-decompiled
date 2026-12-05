@@ -1160,6 +1160,48 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // same code: argument order is inert); the ninth with the flag clear ahead of the cache reset 659 / 764. Not kept: the
 // ninth position is retail's, but 0x2c0d60 then needs its dots re-fitted (a combination screen of its product orders
 // on that order) before the pair is a gain. Body unchanged; still BLOCKED-BY 0x2c0d60.
+// M3 lane 13 r198 (fast screen with 0x270930, 0x2c4030, 0x2c3900 and 0x29a190 MATCH unless said, 0x2c0d60 718 and
+// 0x29cbb0 378 listed and unchanged; control 675, 360 aligned rows). Lane 4 r305's structural form re-measured on
+// today's file: 806 (3018 B, 215 aligned rows by this round's count). On it: the search's flag as a byte parameter 794
+// (208 aligned rows; retail's zero-extended push at both searches, but matched 0x2c4030 then reads 108: the search
+// record's field is a bool now, so its store normalises the byte); that with the state-point add through the existing
+// obstacle_list_add 811 (3022 B, 170 aligned rows, first +0x1); with each transform loop reading the centre's x through
+// the index ahead of its element pointer 802 (213 aligned rows); all three 835 (3038 B, 180 aligned rows); the byte
+// parameter alone on this body 729 (2960 B, 0x2c4030 108). None is below 675, and the byte parameter is out while the
+// record's field stays a bool. The parameter order of 0x2c0d60 was not tried again: it is held for a byte match only.
+// Body unchanged; still BLOCKED-BY 0x2c0d60.
+// M3 lane 1 r212 (H2M_FAST with 0x270930, 0x2c4030 and 0x2c3900, all MATCH each run; control 675, masked aligned 468).
+// Lane 4 r305's structural form rebuilt with the search flag a bool and 0x2c0d60's order as on main: 806 (3018 B,
+// masked aligned 129). New on it: the inserted steps appended through `*out_count` with no local output count 659
+// (2970 B, first +0x2c, masked 128: the head is then retail's through +0x29 but for the count loaded into BP and the
+// zeros of flags and first_output stored from EBX before NONE, where retail stores both from EAX after the height);
+// on that, the actor read once from the pool (no second getter read) 659 (masked 129, kept in the lead). Ablations
+// of the 659 form back to main's spellings: `long result` 737; the actor declared after the previous point 726;
+// first_output declared after the actor block 714; flags declared ahead of the height 659 (kept in the lead); the
+// radius as an assignment and an if 715; the enable bit as main's shift 669; `last` a byte 666; `last` first in the
+// loop body 746; `ignored` long 679. So the 659 needs three moved declarations (the actor and first_output earlier,
+// `last` after the step's aggregates) and is a match-only lead, held as a patch. Body unchanged.
+// M3 lane GA r78 (40 fast trials; 0x270930/0x2c4030/0x2c3900/0x29a190 MATCH throughout and 0x2c0d60/0x29cbb0 listed in
+// batches 2-3 with zero caveats on 0x2c41b0; control 675, aligned 522, masked 467). On main's 675 body: failure flag
+// test moved inside the obstacle loop 675, `(bool)((g_557c40[0] >> 9) & 1)` 702, all five obstacle loop counters short
+// 738 (+0x1), three-sibling `input->type == NONE` alone 749 (2972 B), `word entry_flags` before the type chain 675,
+// `long first_output` 676, `short *type_out` 675, `dot_product2d` in sqrt 675, direct `*out_count >= 4` return with
+// `truncated` break 680 (2992 B), `long step` 775 (2947 B), combined non-order set 746, `bool result` with
+// `step < count && result` and break exits 754, `bool result` with `return result` at out-count and failure exits 776
+// (fr 0x1f84), `vector3f delta` + `avoidance_normalize2d` + `delta.k = 0.0f` + single `if (i == 0)` 703 (fr 0x1f90).
+// On the three-sibling structural shape without local output_count (lane 1 r212's 659 lead, rebuilt here at 671 / fr
+// 0x1f8c with separate `goal_node`): `return result` at `*out_count >= 4` with `result = false; break;` and `truncated`
+// break 650 (exact 2986/2986 B, fr 0x1f88, +0x2c, 774/775 insns, aligned 223, masked 118); `return result` at both
+// out-count and failure 656 (2970 B, fr 0x1f88); reusing `previous_node = input->node_index` as the goal node 650
+// (2970 B, fr 0x1f88, +0x2c, exact 775/775 insns, aligned 229, masked 118); on that 650: `maximum_height`,
+// `first_output`, `flags` declaration order 650, with `actor_get` 650, with `long first_output` 650, explicit
+// `previous_node` in `value28` arm 653, combined with break exits 676 (fr 0x1f8c), local `output_count` 810 (3021 B),
+// without `goal` pointer 694 (2938 B), `actors` pool base + `offset` local 747 (drops `mov bp, count` at +0x2c and
+// restores retail's height/first_output/flags store order, but rotates state/actor_index), `obstacle_list_add` on state
+// point 674 (fr 0x1f90). Other variants on the 671 shape: `step < count && result` 671, without `goal` pointer 678,
+// y-first inline normalize2d 694, `while (step < count)` 671, `do/while` step loop 659 (fr 0x1f88). Restoring main's
+// declaration order (`actor`, `first_output`, `last`) on the 650 forms raises them to 731/728 (and 778 on 671), so the
+// 650 forms remain match-only leads (held as patches); still BLOCKED-BY 0x2c0d60 and 0x2c0d00. Body unchanged.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

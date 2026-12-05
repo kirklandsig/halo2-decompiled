@@ -41,7 +41,7 @@ long function_1e4a50(long index);
 long function_262a30(s_reference reference);
 real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 
-// score 266 (was 298): frame 0x8a0 agrees (3036/3077 B, +0x2a); opposite inlining at site 2 (0x2600a0) and owner lookup (0x262a30) remains.
+// score 257 (was 266): frame 0x8a0 agrees (3038/3077 B, +0x2a); opposite inlining at site 2 (0x2600a0) and owner lookup (0x262a30) remains.
 // Earlier 421 (was 440): r216 unchanged. The frame and flag homes differ, and the sorted evaluator and owner lookup have opposite inlining decisions (round 196's forms at the end of this note).
 // M3 lane 15 r124 (H2M_FAST with 0x2605d0, 0x2613d0, 0x2600a0, all MATCH each run; control 440): the within-limit test
 // named once for both uses 582 (3081 B; the flags then pack at +0xe/+0xf, in the order opposite to retail's, frame 0x8a4);
@@ -640,6 +640,28 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // `else` + nested sorted loop 610 (3169 B, `0x13e2d0` still expands), + `selected == NONE`/`!parameters[0x56]` early
 // returns 364 (3155 B, `al=283, mk=80`, snaps `result`/`within_limit`/`finite_distance`/`selected`/`best_score` homes to
 // retail, `0x13e2d0` and site-2 `0x2600a0` still expand). Still BLOCKED-BY 0x262a30 and site-2 0x2600a0. Body unchanged.
+// M3 lane 4 r310 (fast with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0, 0x260060, 0x2600e0, 0x11e000, 0x260160,
+// 0x2623a0 and 0x261280, all MATCH; control 266 at 3036/3077 B, aligned 171, masked 93): the sorted index as `long
+// index = (short)sorted_indices[i];` 322 (3032 B); read without the cast 266 (same code); the sorted loop's counter
+// `long` 320 (3045 B); the index fill loop's counter `long` 322; the position as `positions + index` 266 (same code).
+// Retail keeps the sorted loop's counter in a stack cell and the index in SI (stored to `selected` with a dword store);
+// ours keeps the counter in EAX and spills the index. Still BLOCKED-BY 0x262a30 and site-2 0x2600a0. Body unchanged.
+// M3 lane GA r76 (12 untried clean fast trials + plain confirm with 0x2605d0/0x2613d0/0x2600a0/0x262a30/0x13e2d0/
+// 0x260060/0x2600e0/0x11e000/0x260160/0x2623a0/0x261280 and all 3 layout flippers MATCH; control 266 at 3036/3077 B,
+// al=310, mk=85): KEPT 266 -> 257 (-9 plain, 3038/3077 B, frame 0x8a0, al=285, mk=65): setting `selected = NONE;` on
+// `!function_260160(...)` removes the 16-byte duplicate epilogue and matches retail's `je 0x261264; jmp 0x2610b9` plus
+// 48 consecutive instructions verbatim (alone 260, al=287, mk=67), combined with setting `source.unknown4c = 0.0f;` ahead
+// of `function_270590(...)` as retail does at 0x2607d0 (alone 263, `0x270590` only writes +0x10..+0x27). Also tried:
+// direct `dot3f < range * range` 530 (with `selected = NONE` 530); `distance_squared < range * range` 266 (same code);
+// `chosen` pointer after / before `memcpy` 610 / 744 (with `selected = NONE` 610 / 744, + early `unknown4c` 607);
+// `short candidate` assigned on positive `function_260160` 338 (3022 B); `return result` in `count == 0` 804; `while`
+// sorted loop with `short i = 0;` 260 (same code as `selected = NONE`). Still BLOCKED-BY 0x262a30 and site-2 0x2600a0.
+// M3 lane 13 r200 (H2M_FAST with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0, 0x260060 and 0x2600e0, all MATCH;
+// control 257 at 3038/3077 B, aligned 73). Forms: the finite-distance test as `position->unknown18 < FLT_MAX` 257;
+// the reported entry copied by aggregate assignment 257; the idle-flag clear as nested ifs (selected entry's flag
+// inner) 257; the two flags declared in one statement 257 (the 257s the same code); the empty-count history reset
+// through the entry actor pointer 804 (first +0xd). Still BLOCKED-BY 0x262a30 (its file is /Ob1, retail expands the
+// owner lookup here) and the site-2 0x2600a0 call. Body unchanged.
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, s_261d20_entry *reported_entry, long *reported_owner, byte *scratch, bool *has_path)
@@ -686,8 +708,8 @@ s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *
 			source.unknown04 = actor[0x3e4];
 			source.object_index = NONE;
 			source.unknown0c = NONE;
-			function_270590(&source, (s_type_c3b527 *)(parameters + 0x650), *(long *)(parameters + 0x64c));
 			source.unknown4c = 0.0f;
+			function_270590(&source, (s_type_c3b527 *)(parameters + 0x650), *(long *)(parameters + 0x64c));
 			source.unknown45 = true;
 			source.unknown48 = 20.0f;
 			function_1f9240(actor_index, &settings);
@@ -808,7 +830,7 @@ s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *
 			history += 6;
 		} while (--remaining);
 		if (!function_260160(actor_index, (s_prop_search *)context, &entries[selected]))
-			return result;
+			selected = NONE;
 	}
 	else
 	{

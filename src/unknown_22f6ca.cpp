@@ -598,6 +598,17 @@ void function_22fba9(c_class_1473c9 *screen)
 // screen parameter `*const` 23; the text, the model or both starts through the widget's inline old-name wrapper of
 // start_animation 23/23/23; the model's start reading the type through a `const &` bound to the screen's animation
 // record 23 (all the same code). Body unchanged.
+// M3 lane 7 r273 (fast screen with 0x22facd/0x22fa5b/0x22f9bf/0x22f6ca, all MATCH; control 23): a forced-ranking search over
+// thirty single allocator decisions (pane and model ranks, cuts, reload flags, register picks) finds no match. Forms: the
+// text test as `animating && text` 26; the model element as `pane->models + i` 23 (same code); a named copy of the screen
+// ahead of the model loop for its call and its animation 23, inside the model's animation arm only 23 (both propagated,
+// same code); the model's value0a store ahead of its animation start 11 (414 B, not kept: retail stores it after the call;
+// ours then keeps the model in EAX, the direct ESI push appears, and the two offset resets stay swapped). Body unchanged.
+// M3 lane 5 r295 (fast screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23 at 416 B): a forced-ranking search
+// two decisions deep finds no match. On the store-first model form (11, 414 B, retail stores after the call): the text
+// test nested 11; the text result typed as 0x22f9bf's return type 11; `long i = 0;` above the pane lookup 13 (414 B).
+// The model helper's screen cast to the base widget 23 (same code); the model result declared ahead of its loop 23; the
+// model definition local 23; `animating && text` 26. Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

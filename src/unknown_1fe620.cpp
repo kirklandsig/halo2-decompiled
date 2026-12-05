@@ -616,6 +616,28 @@ static __forceinline long real_to_long(real value);
 // 340 (al=137, mk=33), `length_sq3f(&local_5)` / `.n[0/1/2]` cross / `g_440b2c.up` direct rows all 340 (same code),
 // 2-step `vector3f_scale` for `local_25`/`local_26` 247 (1861 B, +0xa3, worse al=198/mk=116/ms=60). Still BLOCKED-BY
 // 0x210850 single-site expansion and 0x1697c0 point capture.
+// M3 lane 15 r195 (H2M_FAST with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH; control 373): the
+// prop flag declared just ahead of the prop test 395; the +0x30 scale read once into a named local for its test and
+// store 440 (1851 B); the prop flag set by `if (...) local_0 = true;` 415 (1855 B); the timer's result local dropped 373
+// (same code); the prop flag declared after the actor pointer 373 (same code); the +0x84 multiplier read once into a
+// named local 430. Re-measured: the held flag from `flag && function_1fdce0(...)` 468. Body unchanged.
+// M3 lane 1 r212 (H2M_FAST with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH each run; control 373,
+// aligned 324, masked 112). The sign step through the existing random_next on the state's first word, testing bit 15
+// of its result 417 (1861 B: retail tests the full seed's top bit, `test eax, 0x80000000`); the prop test spelt
+// `<= 0 || !flag` 373; the stored point's record pointer const 373; the 0x70e clear written as 0 373 (same code each);
+// the sign test as a signed `< 0` 417. Retail keeps the random-state global in ECX and reloads it after the 0x2104b0
+// and 0x1fe410 calls (their write summaries reach it there), so the third input gets ESI; still BLOCKED-BY 0x210850
+// (single-site expansion) and 0x1697c0's parameter-address locals. Body unchanged.
+// M3 lane GA r78 (15 fast trials + composite control with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH
+// unless noted; control 373 at 1861/1861 B): on main's body, typed actor struct view `s_actor_1fe620` 373 (same code),
+// cross-TU typed blend/weapon parameters in both `0x1fe620` and `0x1fc7e0` 438 (`1856 B`, confirms LTCG still aliases
+// `arg_1` against `g_4e7408->unknown0` and shifts `0x1fc7e0`), draw 1 alone via `slot_random_range` 395 (`1861 B`, frame
+// `0x48`, `+0x4`), local `{0, 0, 1}` up vector in `local_25`/`local_26` 373, interleaved trig (`cos`/`sin` per vector)
+// 379, inline subtraction without `vector3d_from_points3d` 378, nested `if` on `0x70e` 373, nested `if`s on both angular
+// caps 373, post-scaled `local_25`/`local_26` with `-local_15` 430, `memcpy` for `0x768` copy 378; on Lane 6 r204's
+// match-only composite (`340` at `1861 B`, `+0x1ad`), interleaved trig 348 (`+0xa3`), inline `k, j, i` subtraction 340,
+// local `{0, 0, 1}` up vector for both cross and outputs 340, `vector3f *side = &local_6` 340. Body unchanged; still
+// BLOCKED-BY 0x210850 and 0x1697c0.
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {

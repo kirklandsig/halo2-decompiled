@@ -519,6 +519,20 @@ PRIVATE inline s_object *object_get_102100(long object_index)
 // of its own 31; the rate's scaling as `rate *= field_184 * field_258 + 1.0f` 31 (all the same code); `rate` started at
 // zero with only the positive arm assigning it 197 (707 B: only the zero copy moves ahead of the branch; the entry's
 // fold stays). Body unchanged.
+// M3 lane 3 r356 (fast screen with the six file peers and 0xfdfb0, all MATCH unless noted; control 31). Allocator
+// reading of the 87 lead (the link pointer after `object`, `result` declared after the tag link, here 211): its entry
+// is already retail's, but the tag link (priority 115) wins EAX in a tie, where retail gives it ECX; with that one
+// change the lead reads 73. The link index arrives there in DX, retail AX, which plausibly adds the EAX cost that
+// sends the tag link to ECX. Forms on the lead: the duration written rate-first 211; the time named 211; the link
+// count tested first 210 (0xfdfb0 48). On main: the time named 157 (712 B); the count first 219 (0xfdfb0 48).
+// Body unchanged.
+// M3 lane GC r12 (60 fast trials and 2 plain checks; all six file peers and caller 0xfdfb0 MATCH): MATCH 0 (707/707
+// B; full check 12599, 0 lost) on the `link` pointer-local shape with two changes: the dual-wield partner block sets
+// `result = false` instead of returning (one exit, the accumulator update guarded by `result`), and the holder's child
+// read through a file-local copy of 0x101f20's body, which the file's /Ob1 expands as retail does at 0x1022cf to
+// 0x1022f6. Best form (held by machine 3): the copy is a second definition of 0x101f20's body. Calling 0x101f20 itself
+// also reads 0 once the file drops /Ob1, but that breaks four other callers. Untried: `inline` on 0x101f20's own
+// definition (match-only, kept with a byte match and 0 lost). Body unchanged.
 // @retail 0x102100
 bool function_102100(short link_index, long object_index, bool *out_a, bool *out_b)
 {

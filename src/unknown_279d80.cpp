@@ -2517,6 +2517,17 @@ void function_27dd10(void)
 // `quaternionf *` local 365 (1742 B), through a `quaternionf &` 365 (1742 B); the decoded rotation through a `quaternionf
 // const &` 307 (1731 B); the vector arm tested first (`arg_1 == 1`, then the rotation) 2; the vector and scale arms
 // nested in an else block 2 (both the same code). All restored.
+// M3 lane 7 r273 (fast screen with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/0x2898b0;
+// control 2 / 2). The pass-0 pair is a scheduler tie in the counter block that ends the bit-set arm: both reloads have
+// height 2 and one successor, so code-generation order (count first) decides; a forced-ranking search finds one byte
+// match, the flags reload's height raised to 3 (0x281b60 the same). The shared forms listed above 0x281b60 this round,
+// measured here: the component parameter `short` 2, the method and node-kind parameters `short` 2 (0x281b60 61), the
+// apply's method and component `short` 2, all three 2, the in-place predicate at each use 4. Body unchanged.
+// M3 lane 5 r295 (fast screen with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0; control 2 / 2):
+// function_288572 plain `inline` 1995 (kept out of line, a 124-byte body; every walk user regresses); function_288571
+// plain `inline` 2105 (14 bytes; every walk user regresses); blend 1's chain with the scale arm tested ahead of the
+// translation 2; blend 1's rotation blend through `(quaternionf *)arg_2` 2; function_288571 defined ahead of
+// function_288572/3 with forward declarations of both 2 (the three 2s the same code). Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3095,6 +3106,20 @@ void function_2818e0(void)
 // `quaternionf *` local 352 (1685 B), through a `quaternionf &` 352 (1685 B); the translation rows through a `vector3f *`
 // to the output's vector 2 (same code); the scale through a `real &` to the output's scale 39; the arm as a switch on
 // the component 2 (same code). All restored.
+// M3 lane 7 r273 (fast screen with 0x27dff0 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/0x2898b0;
+// control 2 / 2). Scheduler view: in the pass-0 counter block (the `g_5044b4++` block that ends the bit-set arm) the
+// count and flags reloads tie at the scheduler's priority (height 2, one successor, the load bonus) and the tie goes to
+// code-generation order, count first; a forced-ranking search over single decisions finds one byte match, the flags
+// reload's height raised from 2 to 3, the same as for 0x27dff0. No cut, rank or register pick in thirty does it. Forms:
+// function_288572's component parameter `short` 2 (0x289580 78); the method and node-kind parameters of function_288571
+// and function_288572 `short` 61 (0x27dff0 2, 0x288570 3); function_288573's method and component parameters `short` 2;
+// those three together 2 (0x288570 120); the in-place predicate written at each of its five uses with no local 4
+// (0x27dff0 4, 0x288570 120). Body unchanged.
+// M3 lane 5 r295 (fast screen with 0x27dff0 and the matched 0x285750/0x288570/0x289580/0x28aaa0; control 2 / 2). The walk
+// helpers' place in the file: function_288571/2/3 defined ahead of compute_component_orientations 2; at the end of the
+// helper block 2; node_destination_get and node_flags_test ahead of quaternion_blend 2; interpolate_real and the two
+// orientation blends ahead of quaternion_blend 2 (all four the same code: definition order is not an input of the pair);
+// function_288573 plain `inline` 2 (same code). Body unchanged.
 // @retail 0x281b60
 void function_281b60(void)
 {

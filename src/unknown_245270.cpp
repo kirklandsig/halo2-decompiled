@@ -1326,6 +1326,34 @@ void function_245400(s_source_245400 const *source, long index,
 // `vector3f_scale` 166 (785 B, mk=168); on the `0x2c`-frame clean-helper head, split `if (arg_2)` 219 (764 B, mk=61),
 // bitfield sides 233 (749 B), `.n[0/1/2]` cross 202 (783 B, al=116, mk=64), and `scale * x` without `vector3f_scale`
 // 192 (783 B). Still BLOCKED-BY 0x142640 (`/Ob1`) and match-only statement-order move.
+// M3 lane 15 r195 (H2M_FAST with 0x245aa0, 0x245400, 0x244de0, 0x245270 and 0x142640, MATCH unless noted; control
+// 163): the material test written second code first 163; the final call's material fields through a named material
+// pointer 163; the surface bound as a const reference first 163 (the same code each); the surface's first index read
+// from the surface at each use 205 (0x245aa0 DIFF); the side flags ahead of the plane pointers 208 (0x245aa0 DIFF).
+// Body unchanged; still BLOCKED-BY 0x142640.
+// M3 lane GA r75 (27 untried fast trials with 0x245270, 0x244de0, 0x245400, 0x245850 and 0x245aa0 MATCH unless noted;
+// control 163 at 783/783 B, +0x2): on main's body, `matrix3x3 const *rot = &arg_2->rotation` in edge / both 180 / 179,
+// direct `plane3f` `.i/.j/.k` cross 163, `vector3f_assign` edge 163, `transform4x3f const &xform` 212. On the 0x2c-frame
+// flat-row lead (110 at 783 B, +0x35): `arg_2->rotation.` union syntax / `plane3f` `.i/.j/.k` / `vector3f_assign` /
+// separate `local_4 = &local_14` all 110; `matrix3x3 const *rot = &arg_2->rotation` in edge (or both, or before scale,
+// or with `pos`, or with `k*k+j*j+i*i`, swapped `dot3f`, `vector3d_from_points3d`) drops 110 -> 71 (791 B, shifting
+// `[edx+4]`/`[edx+0xc]` out of level-0 memory-operand rank in both transforms and locking the point-scale and tail),
+// with `cross3f_staged` 73, `rot` only in point helper 70 (790 B), axis pointers `fwd`/`lft`/`up` 66 (790 B), `rot` +
+// 2-step edge 67 (791 B), + 2-step point 59 (`0x245400` 13), `rot` + accumulated edge and point 60 (787 B, shifting
+// `left.i`/`left.j` into level 0), `rot` + `scale` local 150, `rot` + in-place `vector3f_scale` 156, `rot` vec helper
+// 150. Body unchanged at 163; still BLOCKED-BY 0x142640.
+// M3 lane 3 r357 (fast screen with 0x245aa0, 0x245400, 0x244de0, 0x245270 and 0x142640, all MATCH each run; control
+// 163). On lane 3 r271's statement order (match-only), re-measured 136 (787 B, +0x35): the edge scaled and rotated by
+// one call of 0x142640 with `inline` on its definition 170 (791 B); plus the facing dot through dot3f 110 (783 B), with
+// cross3f_staged 110 (same code); the 170 form with the cross product and the dot written as one triple-product
+// expression (no cross local) 55 (787 B: the edge in XMM3-5 and the 1.0 constant in XMM6, as retail); its terms written
+// i, j, k or edge first 55/55 (same code); its sum grouped (k + (j + i)) or ((k + j) + i) 117/117 (783 B); the two
+// normals as const reference locals 213 (789 B, +0x2); the cross components as three named reals, then the dot k, j, i
+// 55 (787 B). Allocator reading of the 170 form: the cross local's three components are colour candidates in the cross
+// block and are coloured ahead of the dot result, which takes XMM3; the edge (live across the cross and the rotation)
+// then gets XMM4-6 and the 1.0 constant XMM3/XMM7. Without a cross local the dot result takes XMM0 after the rotation
+// and the edge falls to XMM3-5, retail's. Left on 55: the cross block's product order (retail forms the three cross
+// components first, then the dot k, j, i), both transforms' row operand orders, and 4 B. Body unchanged.
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,

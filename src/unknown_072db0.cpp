@@ -2575,6 +2575,34 @@ bool function_1900a5(long index);
 // scan 541; `properties_used += 6` mid-fill or ahead of record setup 557..604 (2878..2910 B). Remaining diffs on the
 // 19-masked-row lead: `mov edx, [esp+0x18]` hoist ahead of `variant->type == 5`, `cmp [mem], reg` on `record->type` at
 // both sites, `properties_used` in EDI ahead of record stores, and `0x749b0` clamp copy in EDX. Body unchanged.
+// M3 lane GA r74 (22 clean local-only fast trials + 1 /arch:SSE diagnostic across 2 batches with 12 peers MATCH; control
+// 633 at 2862/2862 B, mk=251; body unchanged): reading `unknown10` ahead of `memcpy(properties, ...)` alone or with outer
+// locals 633 (same code, anchor stays `[esp+0x14]` at `+0x14`), via `s_session_interface_user *user` 741 (`2862 B`,
+// `mk=228`, anchor moves to `ebp` at `+1`, confirming `0x647d0`'s inlined boundary is needed for `+0`); clean local-only
+// combinations (nested `last_read`/`last_write`, `remaining_records`/`remaining_properties`, `if (records_used > 0)` dup
+// scan with `existing_record` pointer or `for`, `j < 6` fill, direct completion with `type == 0 ? 0 : ...` and `failed =
+// true` in `else`, `switch` read/write polls, single-return `if/else` or `if/return` `query_time_now()`): with `goto`-free
+// `if (records_used > 0)` 646 (`2894 B`, `mk=128`, 1-arm write switch 645, `mk=140`; with `goto` 646, `mk=123`; `properties_used
+// += 6` before fill 683), original dup/fill + tail clean + `if/return` `query_time_now()` 636 (`2862 B`, `mk=192`; with
+// original `query_time_now()` 709), original dup + new fill/times/space 682 (`2878 B`, `mk=139`; without times 696),
+// pointer completion 669 (`2846 B`), logon switch 835 (`2928 B`); `/arch:SSE` diagnostic on clean base 774 (`mk=121`).
+// Lines 384-776 lock into retail's stream (off by one alignment NOP at `0x7519c`), still blocked by `0x647d0`/`0x75890`
+// `/Ob1` inlining and `/arch:SSE` `cmovne`.
+// M3 lane 2 r197 (h2m fast with 0x6cd50, 0x1900a5, 0x192e60, 0x749b0, 0x647d0 and 0x75890, all MATCH; control 633 at
+// 2862 B). The users loop's cursor is the record's properties (+0x14) where retail's is the record itself, and the two
+// spilled cursors swap homes (users cursor 0x14 here, 0x18 in retail; the request loop's variant cursor the reverse);
+// the users loop is otherwise retail's. Forms: the properties copied ahead of the identity 635; the identity copied by
+// `memcpy` 633 (same code); no properties copy, the record's bytes read in place 798 (2829 B, the cursor moves to +0x70);
+// the request loop's variant fetched in a nested `if` instead of the assignment inside the condition 633 (same code);
+// the two flags declared ahead of the value-group pointer 633. Body unchanged.
+// M3 lane 6 r294 (H2M_FAST with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x75890, 0x80940, 0x80bf0, 0x80aa0, 0x80d70, 0x73ca0
+// and 0x741f0, all MATCH each run; control 633 at 2862 B, aligned 411, masked 246). Forms: the duplicate scan's index
+// declared beside the two counts and assigned per player 633 (same code); the scanned record read through a const
+// reference local 633 (aligned 411, masked 213: the scan pointer starts at the record base as retail's 0x50c474 cursor,
+// type compared at +0xc; lead, no positional gain); the request loop's `added < 4` bound replaced by a break after the
+// fourth request 660 (2846 B); the record taken as `read_records[records_used++]` 662 (2894 B). Retail jumps straight to
+// the next player when the scan finds a duplicate, with the scan index, the record count and the variant all re-read
+// from the stack each pass. Body unchanged.
 // @retail 0x74aa0
 void function_074aa0(void)
 {

@@ -3233,6 +3233,35 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // the actor's held unit index passed in cases 5, 9 and 11 471 (2400 B, registers back, aligned 126 against 114); plus
 // case 2's turn vector as an aggregate copy 622 (2384 B, +0x9); the tail's two planar copies member by member 471
 // (2428 B); case 5's zoom level named before the rate test 399 (same code).
+// M3 lane GD r11 (52 compiled fast trials across 5 batches with 0x110ab0 (164) and 0x258a00, 0x258cf0, 0x25a130,
+// 0x259ec0 all MATCH; control 399 at 2416/2396 B, +0x51, act=ebx, !! 379, al=157, mk=99; body unchanged). Structural
+// findings: (1) case 5 as `!function_e70e0(...) ? 0 : g_510c54->field_2_3` matches retail's `jne; mov [edi], ax`
+// without `xor eax, eax` (`489` on main, `al=153, mk=95`); (2) writing case 20 with no runtime assignment to `local_3`
+// (`if (unknownac || d0) local_3 = false; else if (unknownb0 != NONE && !unknownd1) local_3 = false;`, zero `goto`)
+// with `default: break;` (dropping `case 13: return 1;`) moves the post-switch `if (local_3)` exit back to retail's
+// exact slot immediately after case 7/8 and case 0 (`0x2597ee`), restoring all three retail case 5 reload arms,
+// case 7/8, case 0, case 10, and case 20's `if` arm verbatim: on main 464 (`2424 B, act=ebx, mk=94`; `+ c5/c78/c6/minor`
+// 506 at `al=143, mk=97`), and on the direct-facing + `unknown018` (cases 5, 9, 11) + case 5 `!0xe70e0` + case 7/8
+// ternary base **419 at exact 2396/2396 B** (`act=ebx, +0x51, al=167, mk=96`, held as a patch; `+ case 6 split OR` 421
+// at `2396 B, mk=94`, `+ minor` 424 at `2400 B, mk=92`, `i,j,k` dot 421 at `2396 B, al=159, mk=94`; `+ case 18 refs`
+// 615 at `2396 B, mk=84, +0x9`; `+ case 2 aggregate` 599 at `2384 B, mk=87, +0x9`). (3) Without moving the exit,
+// direct-facing `k,j,i` + `unknown018` (cases 5, 9, 11) + case 5 `!0xe70e0` + case 7/8 ternary gives 466 (`2384 B,
+// act=ebx, al=146, mk=88`), and with case 6 split OR + minor retail (`9/11 unknown018 == arg_1`, `tail 456`,
+// `0x465 ? 1 : 0`, `c20 index-first`) 460 (`2404 B, act=ebx, al=139, mk=83`, held as a patch). Other trials: `case 13`
+// as `break;` / `default: break;` / `local_3 = true; break;` / `local_30 = 1; goto local_31;` 471 each (`2400 B`;
+// `+ c5/c78/minor` 465 at `2396 B, al=149`), eliminating `local_30`/`goto` 480 (`2400 B`), `unknown018` subsets
+// (c5 / c5+c9 / c5+c11 / c9+c11 / c11 alone) all exchange actor/state (`+0x9`, `584..628`), proving all three cases
+// are needed to hold `actor=EBX` without case 4's facing copy (while case 9's `unknown018` drops one instruction
+// shifting cases 9-20 by 1 line in the 419 lead).
+// M3 lane 12 r234 (H2M_FAST with 0x258a00, 0x258cf0, 0x25a130 and 0x259ec0 MATCH, 0x110ab0 164; control 399, aligned
+// 125, register-masked 69). Allocator ranking on main: the datum 227 (EBP), the actor 184 (EBX), the state 91 (EDI,
+// with a second two-use web of the state parameter); with case 4 through dot3f the state is one web at 192 and passes
+// the actor's 179, hence the exchange. Retail reads the same actor and state fields as that form (per-offset counts
+// agree) but joins the state into EDI six times (`mov edi, edx` after a reload from the parameter's home: both case 5
+// arms repeat the `field_0 == 0` test with the reloads, and the case 5 ternary, case 9 and later arms do the same),
+// so its state webs are split where ours is one. Forms: case 4 through dot3f 611 (2400 B, +0x9); case 5's ternary
+// negated alone 489; with the dot 603; the dot with case 2's turn vector as an aggregate copy 623 (2384 B); the dot
+// with the displacement declared ahead of the point 611 (same code as the dot). Body unchanged.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

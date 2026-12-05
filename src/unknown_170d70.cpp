@@ -659,6 +659,21 @@ PRIVATE inline bool motion_near_zero_170630(real value)
 // loads forward.i) and the forward normalize's k product (not kept: 7 below, and the dot's argument order is the
 // scored one; 0xa74c0 takes (forward, up), 65); that tail inside the orientation loop, the vectors from its cursor at
 // each use 116 (1408 B); with `left` declared ahead of the test 57 (same code). Body unchanged.
+// M3 lane 3 r355 (fast screen with 0x16fe90, 0x170d70, 0x16ff10 and 0xa74c0, MATCH each run; control 64 at 1391 B,
+// 75 aligned differences): the time difference in two steps 134 (1403 B); the time table as a local pointer indexed
+// by the group 99 (1389 B, first difference +0x16); the time declared once ahead of the loop 64 (same code); one index
+// shared by the inner loops 112 (1396 B, 58 aligned: the loop is unchanged, only the orientation tail's products and
+// stores move); that shared index with the explicit time cursor stepped last 127 (1412 B, first difference +0x2b8).
+// The frame gives the group counter and the time temporary four counted references each; the counter reaches its
+// count first, so it takes the lower home (retail has them the other way round). Body unchanged.
+// M3 lane 16 r238 (fast screen with 0x16fe90 and 0x170d70, MATCH each run; control 64). New cause: the time step g_4e9bd0
+// sits directly ahead of the player array (0x4e9bd0 + 4), so the two may be one global block whose stores alias the step.
+// The state formed from the step's address with the step read plainly 64, with the const read kept 64 (same code each:
+// the alias alone gives retail's per-use step reads, so the const read could go once both are one global; the player
+// array's users include files other lanes hold this round, so not changed); lane 4 r275's lead (rebuilt, 6) with either
+// 6 (same code); the explicit time cursor with it 125 (1413 B). New cause: both normalizes through the existing
+// out-of-line normalize 0x30bf0 551 (1069 B: our link keeps it a call, and 0x16fe90 drops to 15), on the lead 454;
+// through the header's other normalize copy 80, on the lead 38. Body unchanged.
 // @retail 0x170630
 void function_170630(long player_index)
 {
@@ -1360,7 +1375,7 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 	out->k = in->j * m->m21 + in->k * m->m22 + in->i * m->m20;
 }
 
-// score 278 (was 287): second axis through existing cross3f (non-aliasing &axis; retail computes i, j, k; 1476/1464 B, 360/359 insns, frame 0x4c against 0x50, plain-confirmed). Earlier 287 (was 325; full build): both rotations through the shared rotation_from_axis_sine_cosine (vector_products.h, also 0x22850) in place of a local copy. Earlier 325 (was 334): GB r44 kept 334 -> 325 (1464/1464 B, frame 0x50, +0x5d first diff, al 311 vs 378): matrix3x3 + 0x1544e0-style squares-first builder + existing function_2477b1 + cross3f_staged + magnitude3d without projected_half. Unity now starts in XMM5 and opening matches through +0x5c; two first-axis squares still spill before fptan and second-axis rotation still differs.
+// score 199 (was 278): vector3f squares in shared rotation_from_axis_sine_cosine (vector_products.h; 0x22850 unchanged at 177) + point2f angles + sinf/cosf for both rotations (1468/1464 B, exact frame 0x50, +0x2a, al 135, mk 76, plain-confirmed; 170 of the first 174 insns match verbatim; remaining: second cross3f xmm0 forwarding/register choice, second rotation squares/sine_axis slot swap, and tail [eax+4]/[eax+8] + diff order). Earlier 278 (was 287): second axis through existing cross3f (non-aliasing &axis; retail computes i, j, k; 1476/1464 B, 360/359 insns, frame 0x4c against 0x50, plain-confirmed). Earlier 287 (was 325; full build): both rotations through the shared rotation_from_axis_sine_cosine (vector_products.h, also 0x22850) in place of a local copy. Earlier 325 (was 334): GB r44 kept 334 -> 325 (1464/1464 B, frame 0x50, +0x5d first diff, al 311 vs 378): matrix3x3 + 0x1544e0-style squares-first builder + existing function_2477b1 + cross3f_staged + magnitude3d without projected_half. Unity now starts in XMM5 and opening matches through +0x5c; two first-axis squares still spill before fptan and second-axis rotation still differs.
 // Earlier (346, was 346): Logic walked block by block against retail: every call, constant and field offset agrees.
 // The sums' grouping differs: retail adds the rotation terms in a different order in each of the four
 // rotations (first-axis forward 0x171f17, first-axis up 0x171fb2, second-axis forward 0x17219e, second-axis up
@@ -1741,6 +1756,31 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // second rotation's sine-axis vector and the difference; the second rotation's squares j/k sit at +0x24/+0x28 inside
 // the copies' cell, so they are a vector's fields. Left on the 283 form: the first rotation's XMM4/XMM6 choice for the
 // sine products and the transforms' sum orders.
+// M3 lane 12 r232 (fast with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, all MATCH; control 278): the second
+// rotation (cross axis, builder and both transforms) in its own block 278, the matrix declared at the first builder
+// call 278, the difference vector under a name that sorts after the original copy 278, the deviation as the square
+// root of length_sq3f 278 (all the same code); both angles through `atan2((double)(tan(half) * scale), 1.0)` as the
+// field-of-view line 323 (1494 B). Body unchanged.
+// M3 lane GC r11 (43 fast trials across 3 batches + plain full-LTCG confirmation over 0x171d90, 0x22850, 0x1726d0,
+// 0x170fd0, 0x3ea30, 0x24590, 0x1c3770, 0x185be0, 0x1c4590, 0x24cf66; all 7 matched peers/flippers MATCH, 0x22850
+// unchanged at 177; control 278 at 1476/1464 B, fr=0x4c, +0x2): KEPT 278 -> 199 (-79 pts, 1468/1464 B, exact fr=0x50,
+// +0x2a, al=135, mk=76): vector3f squares in shared rotation_from_axis_sine_cosine (include/vector_products.h) +
+// point2f angles + sinf/cosf on both rotations (matches 170 of the first 174 insns verbatim). Ablations & other trials
+// on vector3f squares + point2f angles (283 at 1465 B, fr=0x50, +0x2a, al=188, mk=94): original at top/mid/late
+// 283/284/284, dot3f + vector3f_scale + distance3d 315/314 (exact 1464 B; without dot3f 322; scaled copy 320;
+// vector3d_from_points3d + magnitude3d 312), fwd return ptr + kji diff / distance3d 333/319, cross3f_staged 305,
+// vector3f_rotate_into_axes 324. On the kept 199 form: original mid/late 200 (al=133, mk=74), tanf+atanf 315 (1464 B),
+// atanf only 319 (1464 B), dot3f + scale + distance3d 346 (without dot3f 344; vector3d_from_points3d 335), dot3f only
+// 302/302 (1464 B), scale + magnitude3d 307, kji diff 201, standard a*b cross3f diag 199 (same code; + distance3d 346),
+// cross3f_staged 205 (al=134), fwd return ptr 289, ternary dot clamp 275, chained cross3f(function_2477b1) 309/367,
+// sinf/cosf 1st-only/2nd-only/sin-only/cos-only 294/318/339/339; rotation builder diags: (t*axis->j)*axis->i 208,
+// sine_axis first 341 (1464 B), jki squares 344 (1464 B), scalar squares 334 (fr=0x54).
+// M3 lane 7 r275 (H2M_FAST with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, all MATCH each run; control 199):
+// the ratio stored after the vertical field of view 199; a forward pointer local for the closing dot and difference
+// 288 (1475 B); the second angle's sine and cosine named ahead of the cross product 280 (1464 B); the second rotation's
+// up transform ahead of the forward one 196 (retail transforms forward first); the second axis in its own block 199.
+// Reading: the second cross product takes the up transform's just-stored k from XMM0 where retail reloads it from
+// memory, which re-colours the whole second rotation (retail's cross components XMM0/XMM1/XMM2, ours XMM2/XMM0/XMM1).
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {
@@ -1751,16 +1791,17 @@ void function_171d90(s_view_setup *view)
 	view->vertical_field_of_view = (real)(atan2((double)(tan(view->field_of_view * 0.5f) / view->aspect), 1.0) * 2.0);
 
 	real half = view->vertical_field_of_view * 0.5f;
-	real angle_a = (real)atan(tan(half) * view->scale_x);
-	real angle_b = (real)atan(tan(half) * view->scale_y);
+	point2f angles;
+	angles.x = (real)atan(tan(half) * view->scale_x);
+	angles.y = (real)atan(tan(half) * view->scale_y);
 
-	rotation_from_axis_sine_cosine(&m, g_4687b0, (real)sin(angle_a), (real)cos(angle_a));
+	rotation_from_axis_sine_cosine(&m, g_4687b0, sinf(angles.x), cosf(angles.x));
 	function_2477b1(&m, &view->forward, &view->forward);
 	function_2477b1(&m, &view->up, &view->up);
 
 	vector3f axis;
 	cross3f(&view->forward, &view->up, &axis);
-	rotation_from_axis_sine_cosine(&m, &axis, (real)sin(angle_b), (real)cos(angle_b));
+	rotation_from_axis_sine_cosine(&m, &axis, sinf(angles.y), cosf(angles.y));
 	function_2477b1(&m, &view->forward, &view->forward);
 	function_2477b1(&m, &view->up, &view->up);
 

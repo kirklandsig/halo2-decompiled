@@ -270,6 +270,35 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // re-measured 1492 (7208 B, frame 0x1ac, 888/594/342). Left on the 1625 form: retail keeps a zero in ESI through the
 // pending-animation block (stores and compares read it), re-reads the 0x6cc flag before setting 0x44d, and stores the
 // 0x6d1 result from two arms; the case 1/6 move CFG. Body unchanged.
+// M3 lane 12 r232 (fast with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x137fe0, 0x26c590 and 0x26d100, all MATCH; control 1509):
+// LEAD: the input direction through the existing normalize3d (one return, the length zeroed in its else arm; with
+// normalize3d.h included) in place of normalize_inline gives retail's normalize block and radius test instruction for
+// instruction (the length stays in XMM2 for the radius test and is not stored twice; the head's differences fall
+// from 58 to 40), but 1581 overall (7112 B): the shared axis turn's operand order loses an instruction and the
+// later blocks shift. The include alone 1509 (same code); with the override axis declared first 1579. The override
+// axis declared first alone 1507 (retail's load order, homes unchanged); the 0x6d1 flag of the first arm set by an
+// if/else 1562 (its true store merges with a later arm's). Body unchanged.
+// M3 lane GD r11 (28 compiled fast trials across 3 batches with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x137fe0, 0x26c590 and
+// 0x26d100 all MATCH; control 1509 at 7132/7132 B, fr=0x1ac, al=567, mk=352; body unchanged): pending-animation block
+// rewritten with `bool play = false; if (!actor->unknown6cc) play = true; else { ... }` clearing 0x6c8/0x6cc on invalid
+// arms and ending `if (play) { ... } else if (actor->unknown6cc) actor->unknown44d = true;` matches the entire
+// pending-animation and veto block verbatim (including retail's `xor esi, esi` zero register and 0x6cc re-read: 1620,
+// al=535, mk=325; with `valid` bool 1614, al=550; with `play = !unknown6cc` 1624, al=543). `__forceinline` jump helper
+// taking `point2f const *` matches retail's integer moves at both jump sites: alone 1491 (7192 B, mk=336; NOT kept: +60 B
+// off retail length); with pending-animation CFG 1684 (mk=304); + facing `k` per case 1585 (mk=283); + `normalize3d` 1586
+// (mk=275); + no-sete `lined_up` ternary + `if (moved) if (...)` 1585 (al=468, mk=272); + `current->unknown5ac != NONE`
+// target double-test **1553** at exact 7132/7132 B and 1685/1685 insns (al=447, mk=260, -120 aligned / -92 masked; held as
+// a patch). Also tried: case 1/6 `if/else` without `break` 1523 (no-`lined_up` ternary 1520, + pending CFG 1614, +
+// `__forceinline` jump 1667/1710); `rotate_vector_170d70` 1596 (+ `normalize3d` 1581); `switch (override_axis)` with
+// automatic facing in `default:` 1724 (+ pending CFG 1678, + jump 1610); shared vector helpers 1596; `jump_p2f` +
+// facing `k` 1645 (+ `normalize3d` 1637); pending CFG + facing `k` + `normalize3d` 1655.
+// M3 lane 12 r234 (H2M_FAST with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x137fe0, 0x26c590 and 0x26d100, all MATCH; control
+// 1509). Reading: retail shares one 0x27/0x28 request call at the end of the request block and lays the 0x27 arm
+// first (`mov ecx, 0x27; jmp` at both 0x27 sites, 0x28 falling into the call), as one call with a chosen code would;
+// ours lays the 0x28 arm first and merges the first site into the 0x27 arm. Forms: the last request as one call with
+// `? 0x28 : 0x27` 1596 (7116 B: the request block is the same code, only the axis turn's operand order moves); the code
+// in a local set by the test 1561 (7132 B); the test negated with the 0x27 arm first 1509, the action read as `unit +
+// 0x36 + offset` 1509, the surface test with no first pointer local 1509 (the same code each). Body unchanged.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

@@ -8,6 +8,7 @@
 
 #include <xtl.h>
 #include "unknown_11c920.h"
+#include "unknown_0662e0.h"
 #include "globals.h"
 #include "bitstream.h"
 
@@ -234,20 +235,13 @@ public:
 	s_datums_450cb8 *datums;
 };
 
-/* g_4ced60: a table of 20-byte definitions indexed by the handler's v0 */
-struct s_definition_4ced60
-{
-	real unknown00;
-	long unknown04;
-	long unknown08;
-	real unknown0c;
-	real unknown10;
-};
+#define g_4ced44 (g_network_configuration.reald04)
 
-extern s_definition_4ced60 g_4ced60[];
+/* g_4ced60: a table of 20-byte definitions indexed by the handler's v0 */
+#define g_4ced60 (g_network_configuration.event_definitions)
 
 /* a global tunable of 0x450c94 and the time source */
-extern long g_4cf474;
+#define g_4cf474 (g_network_configuration.value1434)
 
 
 inline long time_now()

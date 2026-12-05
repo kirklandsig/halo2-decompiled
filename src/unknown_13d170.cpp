@@ -1346,6 +1346,51 @@ struct s_physical_block_iterator
 // `limits[limit_index] > pages` 39, the scan test as `pages <= candidate->pages` 39, the walk sum as `pages +
 // best.offset` 37 (same code), the clamp test as `pages < limits[limit_index]` 39, the new entry's pages stored before
 // its offset 39. Open: a form that brings the page count's cost in that piece to zero before the result is coloured.
+// M3 lane GB r71 (41 untried fast trials across 3 batches with 0x13d320 and the 6 file peers, all MATCH; control 201 on
+// HEAD, 37 at 1213 B on the match-only lead; body unchanged): on the 37 base, inline `min_long` (`<`/`>`) 38/37,
+// `pin_long` + `min_long` 37, nested `if (result == NONE) { if (type == limit_index) ... }` 37, `type == limit_index &&
+// result == NONE` 370 (1235 B), `size_to_pages` shift/mask/dword/`+=1`/uninit decl 37 each, `now` local in default 37,
+// `busy` via `if` 378 (1184 B), inline `ring_next` 37, `pool` local in oldest eviction 37, `record_pool_iterator_step`
+// 213 (1165 B), stage-1 `before` ptr 37, `bool better = true` / `if (!have_best)` take 37/37, `if/else if` `limit_index`
+// 37, `limit_index` before `result` 178, `tail` or `offset` before `head` 54/54 (restores loop-top `head`/`tail` order
+// but moves `push edi` to entry), `for (long offset = 0; ...)` / outer `segment_*` / plain `inline` case-0 / inline
+// `block_overlaps_range` 37 each, `current != NONE` first 378. Separating `pages`'s read from its def inside
+// `size_to_pages` (`return pages + 1` 306, `if/else` 383 `al=40 ms=15`, `base` + `if/else` or ternary 369, `pages = (size
+// >> shift) + 1` 383 `ms=14`; `base` init + `if` stays 383 with `result=EBX`) drops `pages`'s cost below zero and snaps
+// all 326 tail instructions (loop-top order, bit-scan `EDI/EBX`, walk `add ebx, edi` + `mov edx, edi`, and insertion
+// `result=EDI` / `NONE=EBX`) to retail verbatim, at the cost of losing `ESI` for `pages` at entry (`[esp+0x14]`).
+// M3 lane 13 r199 (H2M_FAST with the seven file peers, all MATCH each run; control 201, aligned 87; body unchanged).
+// The 37 form rebuilt 37 (1213 B). A colouring trace of it: the allocation result's piece sees EDI at 600 and takes
+// EBX, and the same 600 shows on every candidate the page count's uncoloured piece overlaps (that piece is later
+// "not coloured", its weighted cost not positive, but its plain cost of 6 still weighs on its last free register).
+// On the 37 form: the new entry's page count stored as soon as the entry is formed 94 (1229 B); all three entry
+// stores there 75 (1216 B); the allocation assigned inside its test 37 (same code). On this body: the scan's
+// successor written `(i + 1) % 256` at both uses 201 (aligned 86); the insertion in two stages with the first-block
+// test repeated 201 (aligned 89).
+// M3 lane 14 r203 (H2M_FAST with the seven file peers, all MATCH each run; control 201; body unchanged). On the second
+// age as `MAX(physical->time - best.time, 0)` (209 alone): case 0 as `if (...) better = true;` 209 (1228 B); the scan's
+// successor written `(i + 1) % 256` at both uses 209; the switch written default, case 1, case 0 194 (1229 B: default and
+// case 1 then sit in retail's place, case 0 is still threaded past the loop); that with `better` an `unsigned char` 194
+// (same code). LEAD (match-only: a copied flag plus a case reorder): lane 8's block (`bool older = false; if (older test)
+// older = true; better = older;`) in default, case 1, case 0 order on the same clamp 115 (1194 B, first difference
+// +0x2f9), the same score, length and first difference as lane 16's comparator lead but with no new helper. Left on it:
+// the walk's count/bit registers (ours EBX/EDI, retail EDI/EBX) and the insertion's data reload.
+// M3 lane GA r77 (43 untried compiled fast trials across 3 batches with 0x13d320, 0x13d170, 0x13d230, 0x13d2b0,
+// 0x13d830, 0x13d8b0 and 0x13d950 all MATCH; control 201 on HEAD, true 37 base rebuilt at 37, 1213/1213 B, +0xcc,
+// al 96, mk 8; body unchanged): on HEAD, existing `function_13d8b1` iterator 201 (same code). On the 37 base (and its
+// `next`-local 71 twin): `size_to_pages` taking `(size, shift)` / `__forceinline` / `z_pages` / `mask` / `shift` /
+// `rem` / `bool extra` / `else pages += 0` / `const long pages` / uninit `pages` assign / renamed `pages` or `result` /
+// `function_13d8b1` / `physical_block_iterator_new` / walk `continue` / `end` or `start` local inside walk / outer
+// De Morgan / nested eviction / direct `physical->blocks->data` insert / `!(candidate->pages < pages)` / commuted
+// `block->offset + block->pages` / `next_block` local / `entry->previous = best.previous` all tie (37 or 71);
+// `size_to_pages` two-return (`if (rem) { pages++; return pages; } return pages;` or `if (!rem) return pages; return
+// ++pages;`) 365 (1213 B, loses ESI at entry, snaps tail), split shift `if/else` 383, `pages += rem ? 1 : 0` 384;
+// `long end = best.offset + pages;` ahead of walk 383 (1219 B); `blocks.block->offset - best.offset < pages` in walk
+// 99 (1213 B, al 78, mk 7: keeps `pages` in ESI at entry AND drops its function-wide cost below zero, snapping both
+// the bit-scan EDI/EBX and the entire insertion result=EDI/NONE=EBX/epilogue to retail verbatim, leaving only L63-64
+// and the walk's sub); `candidate_older` replaced by in-body `bool older` 210; `current` declared first / before head /
+// before offset / after tail 39 / 38 / 37 / 37; `prefetch` ahead of step 340 (1196 B); `offset` ahead of `previous` 50;
+// stage-1/2 `!= NONE` first 72 / 76.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

@@ -1324,6 +1324,21 @@ static inline void input_counter_set_inlined(long c, long a, long b, long value)
 // 63 each (with 0..7 tried before, no numbering phase moves the OR's destination). Forms on this body: the saved mask
 // `word const` 23, present `volatile long` 23, the saved mask declared after both accumulators 23 (each the same
 // code); the saved mask read from `globals->team_mask` at entry 131 (374 B). Body unchanged.
+// M3 lane 7 r274 (fast screen with 0xb58c0 and 0x196780 MATCH each run; control 23). Colouring reading: the post-loop
+// pieces of old_playing (EBX) and playing (EAX) take registers, the old team mask's pieces and the volatile present
+// never do; retail colours a post-loop piece of the old mask (ECX, one dword reload ahead of the first jne) and one of
+// present (ESI), with present's loop update split into EBX. Forms: the player scan as a file-local `__forceinline`
+// helper with present and playing through out-pointers (no volatile) 63 (384 B; present takes EDI for the whole body);
+// the updated mask as a dword copy of the old mask ORed in place with the volatile present 25 (the old mask becomes the
+// OR's destination as retail, but present loads into ECX, the mask still reloads with movzx and the engine-index load
+// moves after the stores); that copy with a plain present 63; the copy made ahead of the change test 134 (374 B, the
+// field is re-read); the copy with one named team bit for both loop updates 37 (383 B). Body unchanged.
+// M3 lane 1 r213 (fast screen with 0xb58c0/0x196780, both MATCH; control 23). Forms: the two field stores swapped (mask
+// first) 131 (374 B); the old mask and its field pointer read ahead of the old playing teams 28; the field pointer as a
+// `word &` 23 (same code); the update as a word copy of the old mask ORed in place with the cast present 77, with the
+// uncast present 77; the old mask itself ORed in place and stored 77 (cast or not), both with a plain present 63 (384 B);
+// on a plain present, the OR with present's low word read through its address 63, stored in one expression 63, through
+// a named word copy of present 63 (each the plain-present code). Body unchanged.
 // @retail 0x158140
 void function_158140(void)
 {

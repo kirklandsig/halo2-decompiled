@@ -1314,6 +1314,22 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 // outer counter as `short i` with its casts dropped 270 (1343 B), on the late store plus the named row 242 (1343 B);
 // `flags` typed `word` 12, on the late store plus the named row 71; the else arm's row as `*(list->shorts_d + index)` 11
 // (same code). Body unchanged (11).
+// M3 lane 1 r211 (fast screen with 0x132fd0/0x133050/0x163c80/0x163d20, all MATCH each run; control 11): the late NONE
+// store plus the named else-arm row re-measured 70; on it the duplicate search's index taken after the loop as `k - 1`
+// (no store in the loop body; the same value for every count, NONE when the list is empty) 123, that alone on main 80;
+// the search as a `while` loop 70; `found` declared ahead of `index` 70. Allocator reading on the late-store form: the
+// centre pointer ranks 204 (tie 258) against the zero-extended instance index's 216 (tie 231), so twelve more for the
+// centre (it then wins on its tie) or three fewer candidates in the plane-flag block would give the centre EDI. Body
+// unchanged.
+// M3 lane 15 r197 (fast screen with 0x132fd0 and 0x133050, MATCH; control 11; the late store plus the named else-arm
+// row rebuilt 70 with the same ledger: the zero-extended index piece 216, third pass, against the centre 204, first
+// pass; the early store's NONE and entry are the two extra call-block candidates that lift the centre to 244 over the
+// index's 232). Forms on the late store plus the named row: the instance's centre and radius as one bounding-sphere
+// member reached through a sphere pointer local for both calls 367 (1342 B: the pointer is not folded into the
+// instance); the entry left unset at the top of the visible block and given NONE in an else of the flag test 219
+// (1342 B); the else arm's flag test and row read through `data->lists[3]` 70 (same code); the stamped arm first
+// under `==` ending in `continue`, the rest unindented, 209 (first +0x11); the part-count test as an early `continue`
+// 70 (same code). Body unchanged (11).
 // @retail 0x134390
 void __stdcall function_134390(s_bit_vector_pool *data)
 {

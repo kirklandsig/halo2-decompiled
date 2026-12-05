@@ -1381,6 +1381,33 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // 0x239d50 80); the candidate read through a const reference to points[j] 119 (same code); the lowest scan's point
 // through a const reference 119 (same code); the short count with the candidate reference 281 (748 B, 0x239d50 80);
 // the current point as a const reference ahead of the candidate scan 262 (763 B, frame 0x10).
+// M3 lane 12 r233 (fast with 0x239b80, 0x239cb0 and 0x239d50 MATCH unless noted, 0x23a6f0 129; control 119 at
+// 784 B; body unchanged): lane 7 r262's 102 (the heading zeroed first in the `== 2` block, the equality helper on
+// (from, to)), held as a patch, rebuilds at 102, both parts match-only; on it the count's piece keeps EDX from
+// `current = count` through the pass head, and a forced-ranking search (40 of 880 decisions) finds nothing under 100
+// (the search's best keeps that span in EBX: 100). On that patch a short `current = count` copy at function scope
+// ahead of the classifier call 125 (795 B, the count then stays in ESI from entry; the same on main 197, 792 B) and a
+// short hull count with one return 236 (762 B, 0x239d50 80: the count arrives in EAX). On main the lowest-point state
+// in a block of its own around the scan 119 and the classifier's result in a named local tested on the next line 119
+// (same code each).
+// M3 lane GB r74 (46 valid compiled fast trials across 4 batches with 0x239b80/0x239cb0/0x239d50/0x23a160/0x23a220
+// MATCH unless noted and 0x23a6f0=129; control 119 at 784/784 B, +0x28; body unchanged): `if (!left_start) left_start
+// = points2d_differ(&points[indices[0]], &points[current]);` matches retail's `jne 0x23a089` skip (118 alone; + early
+// `previous_angle = 0.f` 113 at al=28, mk=11; + retail decl order `previous_angle, left_start, current, lowest_y,
+// lowest_x` 112 at 784/784 B, al=26, mk=11; + inline closure or `(from, to)` equality helper 100 at 784/784 B, al=14,
+// mk=11; on HEAD `if (!left_start)` + inline closure 106 at 784 B, NOT kept: helper body written out). Adding a
+// hoisted `short target = indices[i];` ahead of `for (j)` on pure `short hull_count = 0` + `hull_count = i - j;
+// memmove(..., sizeof(short) * hull_count);` keeps `0x239d50 MATCH` and matches all 34 compaction/memmove insns
+// verbatim (`mov ebx, edi; sub ebx, esi; movsx edx, bx; shl edx, 1`), scoring 118 alone, 117 with `if (!left_start)`,
+// 111 with retail decl order (NOT kept: hoisted `target` moves load above `test di, di; jle` plus decl order), and
+// new record **99** (held as a patch; match-only; 784/784 B, +0x40, al=15, mk=15, 0x239d50 MATCH) with `(from, to)`
+// equality or inline closure (`target` inside `for (j)` folds back to 203-281 with 0x239d50 80; `outer_tgt`/`else
+// return` tie 99; `c1brk` 133; `no1482` 178-188; `1ret` 229; `bool done` 130; `early_ret != 2` 232). Other trials:
+// `memcpy` + `if (!left_start)` 255/241; `short hull_count` + `sizeof(short)*(i-j)` + `if (!left_start)` 128/123/122
+// (`1ret` 257/229, `goto` 190, `no1482` 189, `bool compacted` 162 at 789 B); `long hull_count` + `span` + `goto` 188;
+// `if (hull_count >= count)` first 166; `switch` 159; separate `lowest` 211 (0x239d50 80); `long current` 245 (0x239d50
+// 34); `long i` lowest scan 658; `byte_count`/`count_copy`/`(long)hull_count` 203 (0x239d50 80); `long span` on 99
+// base 118.
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {
@@ -2128,6 +2155,21 @@ bool function_23a220(point2f const *points, short count, point2f const *point, r
 // `result < 3 || !positive` 281 (900 B); both capacity tests as `>=` 129 (the two `je` become `jge`); the crossing's
 // numerator as the loop's `distance` 256 (853 B: retail computes the distance again in the crossing), with that
 // numerator as one conditional expression 255 and as an if/else 255 (853 B each). Body unchanged.
+// M3 lane 8 r279 (fast screen with 0x239e50, 0x239d50, 0x239b80 and 0x17dd80, their counts unchanged in every run;
+// control 129; the 42 form rebuilt, 42 at 888 B, aligned 28). On the 42 form: `real fraction = 0.f;` declared at
+// function scope right after the alias copy and assigned in both arms at the crossing 189 at retail's 887 B (aligned
+// 31: the zero is then made at retail's place, the top of the join block, but in XMM3 where retail has XMM2; dx XMM2
+// for retail's XMM3, dy XMM1 for XMM0, the fraction XMM0 for XMM1), the same with dx declared ahead of dy 189 (same
+// code); a named `real const zero = 0.f` for every zero in the function, declared after the alias copy or with the top
+// locals, 42 (same code each); the two deltas computed ahead of the `clipped` publication 49 (aligned 35). Reading:
+// retail's x store sits between the denominator and the y output and may alias the points, so the y difference cannot
+// be shared across it as an expression; retail's dy is a value made before the stores that still outranks the +4
+// load in `dy * n.j`. Body unchanged.
+// M3 lane 1 r212 (fast screens with 0x239e50, 0x239d50 and 0x239b80; control 129, aligned 85, register-masked 20):
+// the kept point copied field by field 129 and the loop end's previous point as `&points[i]` 129 (same code each);
+// the two epsilon tests as separate ifs (no else) 265 (875 B); both dedupes through one inline helper that takes the
+// output and the count and returns the new count 443 (725 B: the helper stays out of line); the point mask read once
+// into a local at entry (`point_mask ? *point_mask : 0`) and tested per point 282 (879 B). Body unchanged.
 // @retail 0x23a6f0
 short function_23a6f0(point2f *output, short count, point2f const *points,
 	plane2f const *plane, short capacity, dword *point_mask, bool *clipped, real epsilon)

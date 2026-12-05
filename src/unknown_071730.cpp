@@ -65,7 +65,7 @@ bool balance_teams(long arg_0, long arg_1, bool arg_2, long arg_3, long arg_4,
 void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 	const s_match_player_list *arg_2, const long *arg_3);
 
-// score 342 (was 376; r239 unchanged; 387 before round 127): The secondary state lives in ESI rather than EAX, both dead state stores share a slot, and the existing data getter expands at its call site.
+// score 317 (was 342; 376 before GC r7; r239 unchanged; 387 before round 127): The secondary state lives in ESI rather than EAX, both dead state stores share a slot, and the existing data getter expands at its call site.
 // MiniMax G (11-20): no new form, no lower score (376): retail calls 0x5b080 out of line for the session data where this
 // build expands it at the call site, and the second session state still sits in ESI where retail keeps it in EAX; the
 // 0x5b080 body lives in another file, so the two paths diverge from the first difference on. BLOCKED-BY 0x5b080.
@@ -677,6 +677,42 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // pointer read beside the two session pointers at the top 451 (1595 B); the deadline test written `local_27 > local_17`
 // with the property arm first 343 (same length); that with the conditional getter 421. Body unchanged; still
 // BLOCKED-BY 0x5b080's expansion at this site.
+// M3 lane GB r72 (48 untried fast trials across 4 batches with 0x5b080, 0x5b040, 0x58d20, 0x706f0, 0x71e00, 0x71ff0
+// and 0x72140, all MATCH each run; control score 342 (was 376; r239 unchanged; 387 before round 127) at 1598/1589 B,
+// al=249, mk=179, ms=133). KEPT 342 -> 317 (-25, plain confirmed, 1597/1589 B, 463/463 insns, al=185, mk=133, ms=99): replacing the three `goto local_30` jumps around the
+// not-ready/success split with structured `if (!transition) { ... } else { ... if (transition) { ... if (transition)
+// { function_71ff0(...); goto local_31; } } }` snaps the entire 182-instruction second half (`host_set_id`, `0x72140`,
+// `balance_teams`, timeout, identity loop, `0x71ff0`, `kind2`, `set_data49cc`, the mode 12 setter) into retail's block
+// layout. Other trials: sequential `if (transition)` checks with `if (transition)` first + `goto local_31` 410 (1569 B,
+// +0x32, `al=138, mk=79, ms=76`: restores retail's `arg_0=EBP, owner=EBX`, `mov ebx, 1` tail and inline `kind3`, but
+// tail-merges four `transition = false` stores and pulls the 9-insn timeout compare ahead of the success arm; hybrid
+// `local_21` check 410 same code; `if (!transition)` first 443 at 1566 B); structured `if (!transition)` timeout with no
+// `goto local_31` 367/426/384 (`ms=82` with sequential checks + `if (transition)` first, 463/463 insns); zero-goto
+// `else if (!0x7e210 || ...)` 435/421/416/421/419/426/437 (`+0x32` with `if (!transition)` first, 412 at 1589 B without
+// `local_25`); on 317: `local_21 != 0x7fffffff && local_21 <= local_17` 317, `local_21 > local_17 || local_21 ==
+// 0x7fffffff` 413 (1589 B), split `local_21` 415 (1589 B), no `local_25` 410, swapped `local_12`/`transition` 317,
+// flipped timeout 322, inverted `0x1934b0` 396, no `local_18` 317, late `local_14` 317, `if (transition)` first 421
+// (`+0x32`). Left: `0x5b080` expansion, `arg_0`/`owner` EBX/EBP swap, `kind3` after `members_ready`, `session_state_is_live` calls.
+// M3 lane 2 r197 (h2m fast with 0x5b080 and 0x75890, all MATCH; control 317 at 1597 B). The two later live tests
+// written as `state > 2 && state <= 8 && flag49e8` (they expand, as in retail) 432 (1605 B, the data getter still
+// expanded); that with the data getter under a folded `local_2 ?` ternary (a call, as in retail) 437 (1564 B: the
+// state tests move to EAX with retail's two dead-store slots); plus both elapsed times through 0x75890 with `inline` on
+// its definition (expanded with the start field read ahead of the clock, as in retail) 390 (1593 B; the entry block
+// and both state exits now exact to +0x32). Left on that 390 form: the value getter's result slot (0x20 against
+// retail's 0x2c), the property clear scheduled ahead of the two flag bytes, the owner's +0x3c pointer stored where
+// retail keeps it in EBX, and the kind-3 arm laid out after the members-ready arm. On it: the player-count test with
+// the stored count first 390, the kind-3 arm as the else of the negated deadline test 390 (both the same code). All
+// three steps are match-only (a helper body by hand, a folded test, `inline` on another file's helper): held as a
+// patch, body unchanged.
+// M3 lane 6 r294 (H2M_FAST with 0x5b080, 0x5b040, 0x58d20, 0x706f0, 0x71e00, 0x71ff0 and 0x72140, all MATCH each run;
+// control 317 at 1597 B). Allocator reading (own words): the parameter colours first (22) and takes EBX because EBP
+// carries a 1200 neighbour penalty, so the owner (10) gets EBP; retail's tail keeps the constant 1 in EBX (the result
+// byte, the +8 state compare and store, the return), which is not a candidate here at all. Forms: the data getter's
+// statement moved after the three time reads (diagnostic for a per-caller inline budget) 355 (1589 B, the getter is
+// still expanded); the reset arm returning true itself 350 (1584 B); the reset arm setting the result before its state
+// store 336; the not-ready and ready arms as two separate tests (`!transition && live && flag`, then `if (transition)`)
+// 421 (1590 B); the second live test negated per operand 317 (same code). Body unchanged; still BLOCKED-BY 0x5b080's
+// expansion at this site.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {
@@ -779,8 +815,8 @@ bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 				{
 					if (session_state_is_live(local_2) && local_2->flag49e8)
 						local_12 = true;
-					goto local_30;
 				}
+				else
 				{
 					if (!(session_state_is_live(local_2) && local_2->flag49e8))
 					{
@@ -791,44 +827,48 @@ bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 					if (*(long *)(local_11 + 8) != 1)
 						*(long *)(local_11 + 8) = 1;
 					transition = function_72140(arg_0);
-					if (!transition)
-						goto local_30;
-					if (function_1934b0(local_8))
+					if (transition)
 					{
-						long local_24;
-						bool local_25 = false;
-						if (balance_teams_by_count(local_16.field_c, local_16.field_194,
-							function_193440(local_8), function_193370(local_8), function_1934d0(local_8),
-							function_1933d0(local_8), function_1933a0(local_8), true, &local_24) &&
-							local_24 <= function_193400(local_8))
-							local_25 = balance_teams(function_193440(local_8), function_193370(local_8),
-								function_1934d0(local_8), function_1933d0(local_8), function_1933a0(local_8),
-								true, local_16.field_c, local_16.field_194, local_16.field_d4, true, local_15);
-						if (!local_25 && !function_193470(local_8))
+						if (function_1934b0(local_8))
 						{
+							long local_24;
+							bool local_25 = false;
 							if (balance_teams_by_count(local_16.field_c, local_16.field_194,
 								function_193440(local_8), function_193370(local_8), function_1934d0(local_8),
-								function_1933d0(local_8), function_1933a0(local_8), false, &local_24) &&
+								function_1933d0(local_8), function_1933a0(local_8), true, &local_24) &&
 								local_24 <= function_193400(local_8))
 								local_25 = balance_teams(function_193440(local_8), function_193370(local_8),
 									function_1934d0(local_8), function_1933d0(local_8), function_1933a0(local_8),
-									false, local_16.field_c, local_16.field_194, local_16.field_d4, true, local_15);
+									true, local_16.field_c, local_16.field_194, local_16.field_d4, true, local_15);
+							if (!local_25 && !function_193470(local_8))
+							{
+								if (balance_teams_by_count(local_16.field_c, local_16.field_194,
+									function_193440(local_8), function_193370(local_8), function_1934d0(local_8),
+									function_1933d0(local_8), function_1933a0(local_8), false, &local_24) &&
+									local_24 <= function_193400(local_8))
+									local_25 = balance_teams(function_193440(local_8), function_193370(local_8),
+										function_1934d0(local_8), function_1933d0(local_8), function_1933a0(local_8),
+										false, local_16.field_c, local_16.field_194, local_16.field_d4, true, local_15);
+							}
+							if (!local_25)
+							{
+								transition = false;
+								local_12 = true;
+							}
 						}
-						if (!local_25)
+						else
 						{
-							transition = false;
-							local_12 = true;
-							goto local_30;
+							for (long local_26 = 0; local_26 < local_16.field_c; local_26++)
+								local_15[local_26] = local_26;
+						}
+						if (transition)
+						{
+							function_71ff0(arg_0, local_7, (const s_match_player_list *)&local_16, local_15);
+							goto local_31;
 						}
 					}
-					else
-					{
-						for (long local_26 = 0; local_26 < local_16.field_c; local_26++)
-							local_15[local_26] = local_26;
-					}
-					function_71ff0(arg_0, local_7, (const s_match_player_list *)&local_16, local_15);
-					goto local_31;
 				}
+				goto local_30;
 			local_28:
 				if (arg_0->mode == 3)
 					local_12 = true;

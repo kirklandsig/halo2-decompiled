@@ -79,6 +79,9 @@ struct s_24e9c7_points
 };
 
 /* Draws one marker's sprite at its placement; returns the sprite's height. */
+// score 125 (was 125): The result home remains eight bytes high, and the early across-axis product still lacks its retail spill.
+// Positive corners before negative corners, all upper vertices first, origins first, or separate components by side:
+// in-place negation 149/149/149/154. Separately initialized negative displacement 149/146/148/148.
 // MiniMax E (11-20): no new form and no lower score (125): retail computes the across-j product right after the size and
 // spills it at once to [ebp-8], later reusing that slot for the side point's y, so its result float sits at [ebp-0x10];
 // this build sinks both across products into the side computation, so they never get a stack home, the result stays at
@@ -94,9 +97,6 @@ struct s_24e9c7_points
 // across products into the side computation, so they never get a stack home and the frame slots stay high. The
 // corner sums written with the other operand first give the same code, and `back + (up + origin)` grows the body
 // to 749 bytes (137). No form found this round.
-// score 125 (was 125): The result home remains eight bytes high, and the early across-axis product still lacks its retail spill.
-// Positive corners before negative corners, all upper vertices first, origins first, or separate components by side:
-// in-place negation 149/149/149/154. Separately initialized negative displacement 149/146/148/148.
 // Earlier 125 (was 125): round 112 (m3 lane 12) note at the end. The frame size, the bounds stores and the marker copy agree; what is
 // left is the result, kind and bitmap homes eight bytes above retail's, the 1.0 constant in
 // xmm4 where retail uses xmm5, and the geometric SSE schedule — no source form found this round.
@@ -1020,6 +1020,35 @@ struct s_24e9c7_points
 // across i product written into side x's scaling 138; across j copied into side y beside the half width, then scaled
 // in place 138; side y set before the across i scalar 138. Re-measured: across as an early point, side from it 139.
 // Body unchanged.
+// M3 lane GD r10 (22 compiled fast trials across 2 batches with 0x24e59f and 0x22a664 MATCH; control 125 at 743 B,
+// al=119; body unchanged): rebuilt GD r5's 121 form (`121`, 743 B, +0x60, `fr=0x48`, al=115; with `planar_scale` on
+// `across` 121, same code). Using `planar_scale` + `negate` for `up` drops aligned diffs to **95** (`135`, 741 B,
+// `fr=0x44`, exact `1.0f` in `xmm5`, `across.i` in `xmm6`, `side.y` at `[ebp-8]`, `placement->y` in `edx`; same `135`
+// al=95 with vector-on-left corner sums and without `forward_i`/`forward_j` locals; with `scale` ahead of `across`
+// **130** at 742 B, **`al=94`**; with split `width`/`half_width` **124** at 750 B, `fr=0x48`, 197/197 insns, al=115;
+// on main 123 at 743 B, al=116). Also tried: double in-place `planar_scale` on `across` (no/with `forward_j`, with
+// pure 2D `perp`/`negate`/`point_add_vec2f`, early `points[0]`, `dy`/`dx` first) 135..162; early `points[0].y += up.y`
+// 131 (`fr=0x50`, al=112); `0.0f -` explicit `up` + `scale` first + split `half_width` 142. Body unchanged.
+// M3 lane 3 r356 (fast screen with 0x22a664 and 0x24e59f, both MATCH; control 125, aligned 119, masked 94; the score
+// line moved to the head of this note): across i written `-placement->forward_j * size` 125 and `-(placement->forward_j
+// * size)` 125, that with across j written `placement->forward_i * size` 125 (all the same code: ours negates the
+// product and forward-substitutes both across terms into the side products, retail negates forward j first and
+// keeps the terms, spilling across j at [ebp-8]); the height converted straight into the result (no `height` local)
+// 125 (same code); the scale read from the placement at both uses 141 (740 B). Body unchanged.
+// M3 lane GC r12 (44 compiled fast trials across 3 batches with 0x24e59f and 0x22a664 MATCH; control 125 at 743/743 B,
+// +0x17, al=119, mk=94; body unchanged): `point2f_normalize.h` `planar_scale` on both `across` (perp before `size`) and
+// `up` (`points[0]` copied between `planar_scale(&forward, result, &up)` and `up = -up`) with `scale` first, `forward`
+// `point2f` copy, scalar `side_x`/`side_y`, `back` struct, and `sprite` ptr reaches **121** (743/743 B, `+0x60`, exact
+// `fr=0x48`, `first_bitmap=-4`, all 5 `across.y`/`side_y` refs at `-8`, `-0xc` untouched, `result=-0x10`, `kind=-0x14`,
+// `bitmap=-0x18`, `placement->y` in `edx`, `al=106, mk=85`, same code with `bitmap_scaled_dims` helper, `dy`/`dx` before
+// `across`, or vector-on-left corner sums; `scale` after `across` 121, al=108, mk=88; not kept: -4 under keep bar and
+// uses `sprite`/`forward` copies). Also tried: nested pointer-returning 2D helpers (`scale(perp(...))`, `negate(scale(...))`,
+// `point2d_add`) with `vector2f forward; point2f position;` placement and struct/in-place/scalar `side` 135-145; `vector2f`
+// `planar_scale` + `negate` `up` (`t13`, `b2_01`/`b2_02`, `b2_15`) 135-137 (al=118-120, mk=94-97, `side_y` hits 4 refs and
+// moves above `first_bitmap` to `-4`); `half_width` before `result` (`t04` matches retail's 7-insn `size`/`across` block
+// `addss xmm1, xmm5 .. mulss xmm1, xmm4` register-for-register but stays `fr=0x44`, 145; on `b2_07` 152 at `fr=0x44`, or
+// 127 at `fr=0x48` with `scale` after `across`); `points[0]`/`points[1]` += `up` early 154-171 (`fr=0x4c..0x50`); multi-use
+// `origin_y` local 177-191 (`699-704 B`); `size` before `across` 136/143; `forward_i`-only 144-160 (`fr=0x44`). Body unchanged.
 // @retail 0x24e9c7
 real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement)
 {

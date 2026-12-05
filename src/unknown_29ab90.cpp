@@ -42,7 +42,8 @@ PRIVATE __forceinline real function_29ab91(vector3f arg_0)
 }
 #define PIN(n,floor,ceiling) ((n)<(floor) ? (floor) : ((n)>(ceiling)?(ceiling):(n)))
 
-// score 87 (was 286): first diff +0x28d at retail's 1863 B; prologue, frame homes, sites 1 and 3 and the entire tail past +0x2dc (0x1f9e70, forward scale, velocity sqrt, blend, clamps, epilogue) match retail. Left: site 2's planar copy emits j-first squares and 5-insn divide (retail i-first and 4-insn divide), single-line gain folds 0.5*4.0 into 2.0, and one velocity-dot operand order at +0x5f4.
+// score 4 (was 87): first diff +0x28d at retail's 1863 B; everything else matches retail. Left: site 2's copy of the
+// direction's i and j loads them into EDX and ECX where retail uses ECX and EDX (loads, stores and squares in retail's order).
 // M3 lane 13 r148 (plain checks; the fast screen builds 0x29b2e0 at 1309 bytes here): local_20 built from local_4 ahead of
 // the 0x29b2e0 call with no local_27 copy 378 (1816 bytes); each local_5 component computed and clamped in one PIN 338;
 // local_6 copied from local_5 (the 0x4687a4 vector read once) 286 (same code); the 0x30bf0 fallback copying +0x290 directly
@@ -857,6 +858,39 @@ PRIVATE __forceinline real function_29ab91(vector3f arg_0)
 // stepwise `planar_normalize` at all 3 sites flips sites 1 and 3 to i-first (16); single-expression `y*y + x*x` at all 3
 // sites 8; `local_15` brace-init + `dot_product2d_stepwise` + site-2 stepwise `planar_normalize` 9 (matches all of sites
 // 1-3 and turn dot; only one blend `mulss` operand order flips). Body unchanged at 87.
+// M3 lane 4 r310 (fast with the same 21-VA set, all 19 matched peers MATCH; 0x2922b0 265 throughout; control 87). Kept:
+// GD r9's 4 form, with 0x1f9e70's `dot_product2d_stepwise` moved from its file into vector2f_products.h (both files
+// already include it; 0x1f9e70 still MATCH) and called here, `local_15` copied member by member j then i, `local_20`
+// squared, divided and halved in three statements as sibling 0x29bab0 does, and the gain in two statements: 87 -> 4
+// (1863/1863 B, aligned 4, masked 0). The copy's order sets both its schedule and its registers: written j, i the
+// second statement's load (i) is issued first and takes EDX, the first (j) ECX; written i, j (8) the registers are
+// retail's (i ECX, j EDX) but j is loaded, stored and squared first. Tried for the last four rows: the site-1 copy
+// member by member j, i 305 or i, j 297 (frame moves); the source read through a named pointer or a `real const &`
+// 4 / 4; one component read into a named `real` first (j or i) 4 / 4; i, j with `local_15` declared ahead of
+// `local_13` 8; i, j with the dot's arguments swapped 8. The score line before this round (87, was 286) read: first diff
+// +0x28d at retail's 1863 B; prologue, frame homes, sites 1 and 3 and the entire tail past +0x2dc (0x1f9e70, forward
+// scale, velocity sqrt, blend, clamps, epilogue) match retail. Left: site 2's planar copy emits j-first squares and
+// 5-insn divide (retail i-first and 4-insn divide), single-line gain folds 0.5*4.0 into 2.0, and one velocity-dot operand
+// order at +0x5f4.
+// M3 lane 15 r196 (fast screens with 0xedff0, 0x1f38c0, 0x1f9e70 and 0x29b2e0 MATCH each run; control 4): site 2's two
+// loads take registers in statement order (the first copied member ECX), while planar_normalize's squares go in falling
+// rank and a member ranks by its first reference, so the member copied second is squared, stored and loaded first:
+// written j, i the registers are swapped; written i, j the squares are. A forced-ranking search found no single
+// decision below 4 (best 10). Tried: `point2f_set` at site 2 330 (1879 B); `local_15.j = (local_15.i = local_3->i,
+// local_3->j);` 8; `local_15.i = local_3->i, local_15.j = local_3->j;` 8; both members read through
+// `((vector3f const *)(local_0 + 0x290))` 23 (1866 B); a `real &` bound to local_15.j ahead of an i, j copy 280 (1867 B).
+// Lead, not kept (a dead store kept only to shape the code): `local_15.j = 0.0f;` ahead of the i, j copy emits no code
+// and gives j its rank first: MATCH on the fast screen with all four peers MATCH. A source form that refers to local_15.j
+// ahead of the i copy without a dead store would carry it.
+// M3 lane 7 r275 (H2M_FAST with 0xedff0, 0x1f38c0, 0x1f9e70 and 0x29b2e0, all MATCH each run; control 4). Reading: the
+// allocator's colouring and scratch-cursor lists are identical for the j, i copy, the i, j copy and the dead-store lead
+// (which matches here too), so site 2's registers follow the order of the two stores into local_15 (the first stored
+// member's load takes ECX) and the squares' order follows which member is referenced first; retail needs the i store
+// first with local_15.j referenced before it. Forms: i read into a named real ahead of a j, i copy 4; an extra
+// self-assignment of j after an i, j copy 8 (diagnostic, removed: the reference count does not order the squares, only
+// the first reference); the copy through the vector's array members, i then j 17, j then i 13 (first +0x15b: the array
+// spelling renumbers earlier code); local_15 declared at the top of its block 4 (same code); local_15 as a point2f
+// copied x then y 8. Body unchanged at 4.
 // @retail 0x29ab90
 void __stdcall function_29ab90(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
@@ -895,7 +929,9 @@ void __stdcall function_29ab90(long arg_0, long arg_1, vector3f *arg_2,
 		function_26c180(arg_0);
 		vector2f local_13 = *(vector2f const *)arg_2;
 		real local_14 = planar_normalize((point2f *)&local_13);
-		vector2f local_15 = *(vector2f const *)local_3;
+		vector2f local_15;
+		local_15.j = local_3->j;
+		local_15.i = local_3->i;
 		planar_normalize((point2f *)&local_15);
 		local_4 = *arg_2;
 		real local_16 = 1.0f;
@@ -912,10 +948,13 @@ void __stdcall function_29ab90(long arg_0, long arg_1, vector3f *arg_2,
 			real local_25 = local_14 * local_14;
 			if (local_25 > local_24) local_24 = local_25;
 			real local_20 = local_2->field_1c * 0.5f;
-			local_20 = (local_20 * local_20) / local_24 * 0.5f;
-			real local_21 = dot_product2d(&local_13, &local_15);
+			local_20 *= local_20;
+			local_20 /= local_24;
+			local_20 *= 0.5f;
+			real local_21 = dot_product2d_stepwise(&local_13, &local_15);
 			real local_26 = local_21 > 0.0f ? local_21 : 0.0f;
-			local_18 = (1.0f - local_26) * 0.5f * local_20 * 4.0f;
+			local_18 = (1.0f - local_26) * 0.5f;
+			local_18 = local_18 * local_20 * 4.0f;
 		}
 		if (local_2->field_4c > local_19) local_19 = local_2->field_4c;
 		local_18 = PIN(local_18, local_19, 1.0f);

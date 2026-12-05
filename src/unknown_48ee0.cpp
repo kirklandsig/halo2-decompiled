@@ -700,6 +700,30 @@ extern real g_4c9798[36];
 // 16; the tangent sum spelled distance-first, 2-first, extent-last or as one conditional assignment 16 each; the field
 // of view named 273. Without the `inline` the 16 body scores 234 (1463 B) and the clamp alone on today's body 155.
 // Still BLOCKED-BY 0x48e70 (its `inline` also moves 0x184440).
+// M3 lane GB r71 (19 untried HEAD fast trials + 8 restored inline-0x48e70 diagnostics across 2 batches with 0x48e70,
+// 0x1cf50, 0x1ddd0 MATCH; control 155 at 1486/1479 B, +0xe9, fr 0x28, al 105, mk 72; body unchanged). On HEAD:
+// existing point_offset_along_vector on plane 1 / plane 2 / both / both + vector3f_negate_ab 194 / 155 / 199 / 177
+// (plane 2 + vector3f_negate_ab 156 at 1489 B, al 73, mk 66); vector3f_negate_ab directly into plane->n 239 (1436 B);
+// max_width/max_height renamed to per-axis names 155 (+ distance/extent renamed 155, same code); 3-use long max_area =
+// max_width * max_height 155 (+ long max_height 222); near_distance reused in scale 168 (+ clean lead 335, fr 0x24);
+// 2-use far_distance local 155 (same code); typed state/tag struct views 157; switch on tag+0x14 340; 3-store mode
+// tag-first or g-first 335/335; clean lead + point_offset_along_vector + max_area 253 (1445 B, mk 58); HEAD +
+// vector3f_negate_ab + point_offset_along_vector + near_distance reused + mul-first border 182 (1479 B). Restored
+// diagnostics on lane 7 r272's 16-point inline-0x48e70 lead (re-measured 16 at 1479 B, al 17, mk 17): per-axis names 16,
+// max_area 16, max_area + per-axis names 16 (+ z_distance/a_extent 16, all same code: max_width/max_height slot order is
+// driven by first-use order, not name tie-break); max_area + max_height declared first 327 (fr 0x24); typed structs on
+// 3-store mode 328 (still flips state/tag); point_offset_along_vector on both planes 158 (1461 B). Still BLOCKED-BY 0x48e70.
+// M3 lane 15 r196 (fast screens with 0x48e70, 0x1cf50 and 0x1ddd0, all MATCH each run; control 155; body unchanged; still
+// BLOCKED-BY 0x48e70, whose file is on this round's avoid list): 0x48e70 declared `inline` in this file only 155 (same
+// code: the size and the aspect still stay in XMM registers across both calls where retail reloads them); the two
+// rounding inputs named ahead of the first call 155, or each just ahead of its call 155; the clamp as a three-arm chain
+// from a raw size local 155; the overflow test written `height < width` 157.
+// M3 lane 7 r275 (H2M_FAST with 0x48e70, 0x1cf50 and 0x1ddd0, all MATCH each run; control 155; 0x48e70's file is on
+// this round's avoid list). The border as `(real)((real)width * 0.75f) / maximum` 155 (the border then multiplies
+// before it divides, as retail; held as a lead); the near plane's normal copied straight into the plane with the dot
+// on the plane 334 (1470 B, first +0x2); the raw size with one nested conditional clamp plus that border 155; with
+// those, the height limit as a long 222 (1481 B); the two size limits computed ahead of the extent 185 (first +0x29).
+// Still BLOCKED-BY 0x48e70. Body unchanged.
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {

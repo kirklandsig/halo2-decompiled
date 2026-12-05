@@ -1366,6 +1366,51 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // `local_10` in both tail cross and dot `103`; manual retail-order tail cross `105`; `cross3f` at cross 1/2/3/tail
 // `135`/`135`/`135`/`131..133` (`293` on `z_dist`); `cos` before `sin` in `function_2922b5` `150` (`152` on `z_dist`);
 // `local_7, local_9, local_8` declaration order `12` (same code).
+// M3 lane GD r10 (66 compiled fast trials across 6 batches with 0x1e5450/0x30bf0/0x1697c0/0x1ecf50 MATCH and
+// 0x1eb8a0=567; control 265 at 2889/2886 B, +0x1d; body unchanged): rebuilt the valid 17 lead (2886/2886 B, +0x297,
+// 667/667 insns, al=8, mk=4). New all-time record dead-store-free match-pursuit lead (held as a patch; match-only due
+// to declaration moves, one-caller `steering_max_angle_local`, asymmetric rays 0/1 vs 2/3, manual `up_part`, and
+// `local_10` tail-cross reuse): combining `steering_max_angle_local` (`real limit = ...; return limit;`) + inline
+// per-ray `r0`/`r1` clamped via a shared `real t;` for rays 0/1 + `function_2922b4` with per-ray `r2`/`r3` for rays
+// 2/3 + `function_2922b3` for the minimum-distance clamp reaches **10** (`2887/2886 B`, `+0x91`, `667/667` insns,
+// `al=4, mk=2` — matching all 153 opening/basis insns including cross 2, all 180 ray-setup/loop insns, all four rays'
+// operand order without dead stores, all 63/63 Rotation 1 insns, 55/57 Rotation 2 insns, 5/6 tail-cross products, and
+// all 35 final dot/store/epilogue insns, leaving only `local_9`'s 3-line join reload order `i,k,j` vs `k,j,i`, the
+// 1-byte Rotation 2 fold, and 1 tail-cross operand pair `up.j * fwd.i`; same 10 with tail `cross3f`, `vector3f_assign`
+// zeroing, `point_offset_along_vector`, `b4` inline clamp, or `if/else` max angle; without `s`/`c` or `s`-only 12;
+// tail `local_11` + `cross3f` 14; with shared `local_20` or `PIN` min clamp 12 at `al=4, mk=2`, without `s`/`c` 14).
+// Also tried on the `steering_max_angle_local` lead: per-ray `t0`/`t1` + `PIN` min clamp 451 (`al=11, mk=9`: matches
+// all 4 rays and all 6 tail-cross products verbatim, 4-line cross2 phase shift; `b4` direct `*arg_3` 22/26 fixing
+// cross2 but flipping rays 2/3; dropping `t0`/`t1` into `local_17`/`local_18` 135 at `mk=6`, fixing cross2 and tail
+// cross while shifting `local_17` slot; 2-caller `clamp_turn` helper 451/152; 2-caller positive-ray helper 463/270;
+// dropping `ak` 180; `vector3f_scale` up_part 329; `k,j,i` `local_9` fallback 559/418; `local_9` after `local_11` 17;
+// `k,j,i` `local_13[1]/[3]` 619; clean HEAD + `steering_max_angle_local` + `s`/`c` 265, same code).
+// M3 lane 13 r199 (H2M_FAST with 0x1e5450, 0x30bf0, 0x1697c0 and 0x1ecf50 MATCH each run; control 265; body
+// unchanged). The 10 lead (held as a patch) rebuilt 10 (2887 B, aligned 3). A colouring trace of it: the side vector's
+// three components from the arg_6 arm's cross are candidates i 31, k 63 and j 73, and the fallback arm's reloads at
+// the join come out in that candidate order (i, k, j); retail's k, j, i is the helper's own k, j, i definition order,
+// so in ours the i component's candidate is created early. Forms on the lead: the two angle totals renamed 10 (same
+// code); declared at function scope 664 (2853 B); at the active block's top 656 (frame 0x110); after the side
+// vector's declaration 656; local_17 declared first 14; both left uninitialised with an else arm zeroing each 399
+// (2871 B); the arg_6 arm's cross read from the object's fields with the basis pointers set after it 623; the fallback
+// arm's basis pointers set at its top 611.
+// M3 lane GB r74 (44 valid compiled fast trials across 4 batches with 0x1e5450/0x30bf0/0x1697c0/0x1ecf50 MATCH and
+// 0x1eb8a0=567; control 265 at 2889/2886 B, +0x1d; body unchanged): rebuilt the dead-store-free 10 lead (2887/2886 B,
+// +0x91, al=6, mk=6) and pushed it to a new all-time record **5** (held as a patch; match-only; exact 2886/2886 B,
+// +0x297, 667/667 insns, al=4, mk=4; 662/667 insns verbatim, matching both Rotation 1 63/63 and Rotation 2 57/57
+// verbatim, leaving only `local_9`'s 3-line join reload order `i,k,j` vs `k,j,i` and 1 tail-cross pair `up.j * fwd.k`)
+// by adding +1 symbol after `local_19` (`real c = function_2922b3(local_4 / local_6, 0.0f, 1.0f);` or `real d0 = 1.0f -
+// local_15[0] / local_6;` in ray 0; `steering_max_angle_val(local_2->field_30)` / `deg` copy inside the helper reaches
+// **7** at exact 2886/2886 B, +0x297, flipping only `mulss/movaps` in the angle multiply; with tail `cross3f` 7,
+// `local_11` tail cross 11, no `s`/`c` 12, direct tail cross 449). Other trials on the 10 lead: `cross3f_staged`
+// `__forceinline`, `j,k,i` local order (cross 1 or all 4), `b`-first subtracted terms (cross 1 or all 4), `n[0..2]`
+// array fields, `degrees_to_radians`, `clamp_unit`, and `res` local in `b3` all tie 10 (same `i,k,j` reloads); `if
+// (!arg_6)` swapped basis 552 (495 on HEAD), `vector3f` temp/by-value cross 704/830, `i,j,k` all crosses 436, `k,j,i`
+// corners 36, inline cross 1 346, `cross3f` at cross 3 22, `b3` in rays 0/1 152, symmetric `NEW_B4` across all 4 rays
+// 162 (2886 B), `NEW_B4` on rays 2/3 165, `k,j,i` cross 2 stores 582, `local_11` before `local_10` in cross 1 547,
+// `steering_max_angle_ptr`/`ref` 150, `if` max-angle 376, direct max-angle 445, shared `r` for rays 0/1 182,
+// `vector3f_add_scaled` up term with `ak` 239, `inv`/`ratio` min locals 485/423, `d0`+`d1` 150, `b4` `d`/`turn` local
+// 150/152, `ai`/`aj` tail locals 98.
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)

@@ -4,31 +4,49 @@
 #include "object_tag_definitions.h"
 #include <float.h>
 #include <math.h>
-#include <new>
 // @flags /O2 /Ob1 /arch:SSE /Gr
 
-struct s_1d96d8
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
+
+struct s_havok_object_type_header
 {
- byte field_0[0x10a];
- word field_10a : 2;
- word field_10b : 1;
+ byte unknown00[3];
+ byte type;
+ byte unknown04[8];
 };
-struct s_type_1e6529;
 struct s_damage_owner
 {
  long player_index;
  long object_index;
  short team;
+ short unknown0a;
 };
-struct s_1d96d1
+struct s_collision_object_view
 {
- point3f field_0;
- long field_c;
- real field_10;
- vector3f field_14;
- long field_20;
- real field_24;
- real field_28;
+ long definition_index;
+ byte unknown04[0xc2 - 0x04];
+ short owner_team;
+ long owner_player_index;
+ long owner_object_index;
+ byte unknowncc[0x10a - 0xcc];
+ word : 2;
+ word immune_to_collision_damage : 1;
+ word : 13;
+};
+struct s_collision_model_view
+{
+ byte unknown00[0x60];
+ long material_count;
+};
+struct s_collision_force_entry
+{
+ point3f position;
+ long target_object_index;
+ real impulse;
+ vector3f direction;
+ long source_object_index;
+ real speed_b;
+ real speed_a;
 };
 bool havok_component_any_rigid_body_active(s_havok_component *arg_0);
 bool function_1c58a0();
@@ -39,33 +57,59 @@ void __stdcall object_get_damage_owner(long arg_0, s_damage_owner *arg_1);
 bool function_1da6d0(long arg_0, long arg_1, real arg_2, real arg_3, real arg_4);
 bool function_1da9e0(long arg_0, point3f const *arg_1, real arg_2, real arg_3,
  real arg_4, bool arg_5, long arg_6);
+struct s_type_1e6529;
 void function_184060(long arg_0, long arg_1, s_type_1e6529 *arg_2, long arg_3);
 
 typedef void *(__fastcall *constructor_proc)(void *);
 void __stdcall vector_constructor_iterator(void *arg_0, unsigned arg_1, int arg_2, constructor_proc arg_3);
 
-PRIVATE __forceinline real function_1d96d2(hkRigidBody *arg_0)
+PRIVATE __forceinline real havok_rigid_body_clamped_mass(hkRigidBody *body)
 {
- return 1.0f > arg_0->m_motion->getMass() ? 1.0f : arg_0->m_motion->getMass();
+ return MAX(1.0f, body->m_motion->getMass());
 }
-PRIVATE __forceinline real function_1d96d3(vector3f const *arg_0)
+real magnitude3d(vector3f const *v);
+PRIVATE inline bool collision_damage_recent_inlined(s_havok_component const *component)
 {
- return (real)sqrt(arg_0->i * arg_0->i + arg_0->j * arg_0->j + arg_0->k * arg_0->k);
-}
-PRIVATE __forceinline real function_1d96d6(vector3f const *arg_0)
-{
- return (real)sqrt(arg_0->i * arg_0->i + (arg_0->j * arg_0->j + arg_0->k * arg_0->k));
-}
-PRIVATE __forceinline long function_1d96d4()
-{
- real local_0 = g_510c54->field_2_3 * 0.35f;
- long local_1;
+ long game_time = g_510c54->game_time;
+ real seconds = g_510c54->field_2_3 * 0.35f;
+ long ticks;
  __asm
  {
-  fld local_0
-  fistp local_1
+  fld seconds
+  fistp ticks
  }
- return local_1;
+ return game_time - component->unknown10 < ticks;
+}
+PRIVATE inline bool valid_index_u16(long index)
+{
+ if ((dword)index < 16)
+  return true;
+ return false;
+}
+PRIVATE inline s_havok_component *havok_component_try_get(long component_index)
+{
+ if (component_index != NONE)
+  return havok_component_get(component_index);
+ return NULL;
+}
+PRIVATE inline real contact_effective_impulse(s_havok_component const *component,
+ s_havok_component_element48 const *contact, real total_mass)
+{
+ real impulse = contact->impulse;
+ return havok_rigid_body_clamped_mass(havok_component_rigid_body_get(contact->rigid_body_index_a, component)) *
+  (1.0f / total_mass) * impulse;
+}
+PRIVATE inline bool above_threshold(real value, real threshold)
+{
+ if (value >= threshold)
+  return true;
+ return false;
+}
+PRIVATE inline bool object_definition_is_damageable(s_object_definition const *definition)
+{
+ if ((definition->flags & (1 << 5)) == 0)
+  return true;
+ return false;
 }
 
 // score 976 (was 986): BLOCKED-BY 0x20670 until r197: the full build expands the compiler's array-constructor helper for
@@ -320,159 +364,164 @@ PRIVATE __forceinline long function_1d96d4()
 // test with the impulse compare ahead of the NONE test 978; the entry-count bound ahead of the contact bit 976 (same
 // code); the link-count bound ahead of the 0.001 threshold 975; the link count post-incremented in the last field
 // store 976 (same code). All three main-loop reductions stay. Body unchanged.
+// score 885 (was 976, 3659/3691 B, 1000/1073 masked-matched): multi-return/inline helpers (`valid_index_u16`, `havok_component_try_get`,
+// `contact_effective_impulse` reading `impulse` first, `above_threshold`, `object_definition_is_damageable`, `magnitude3d`,
+// `collision_damage_recent_inlined`, `MAX`, typed object/model/contact views, and direct `other_immovable` assignment) stop
+// all three main-loop strength reductions (`imul=2`), recover both retail `jae` bounds, and fix the prologue zero register (`ebx`).
+// Remaining diffs: frame `0xc58` vs `0xc5c` and declaration-order / `local_21` spill (`[esp+0x13]` vs `bl`).
 // @retail 0x1d96d0
-void function_1d96d0(long arg_0)
+void function_1d96d0(long havok_component_index)
 {
- long local_7 = 0;
- s_havok_component *local_0 = havok_component_get(arg_0);
- if (local_0->unknown88.size == 0 || !havok_component_any_rigid_body_active(local_0) || function_1c58a0())
+ long damage_entry_count = 0;
+ s_havok_component *component = havok_component_get(havok_component_index);
+ if (component->unknown88.size == 0 || !havok_component_any_rigid_body_active(component) || function_1c58a0())
   return;
- long local_1 = local_0->object_index;
- if (local_1 != NONE)
+ long object_index = component->object_index;
+ if (object_index != NONE)
  {
-  byte *local_2 = (byte *)g_4e0300->data;
-  if (((1 << local_2[(local_1 & 0xffff) * 12 + 3]) & 1) && function_e58e0(local_1))
+  s_havok_object_type_header *object_headers = (s_havok_object_type_header *)g_4e0300->data;
+  if (((1 << object_headers[object_index & 0xffff].type) & 1) && function_e58e0(object_index))
    return;
  }
- s_collision_damage_entry local_3[16];
- vector_constructor_iterator(local_3, sizeof(s_collision_damage_entry), 16, function_1da540);
- byte *local_4 = (byte *)havok_object_get(local_1);
- s_object_definition const *definition = (s_object_definition const *)g_4e3b44[*(long *)local_4 & 0xffff].data;
- bool local_6 = (definition->flags & (1 << 5)) == 0;
- long local_8 = 0;
- s_1d96d1 local_9[16];
- real local_10 = function_1d96d3(&local_0->rigid_bodies.data[0].linear_velocity);
- if (havok_component_unknown10_recent(local_0))
-  local_10 += local_0->unknown14;
- real local_11 = 0.0f;
- for (long local_12 = 0; local_12 < local_0->rigid_bodies.size; ++local_12)
-  local_11 += function_1d96d2(local_0->rigid_bodies.data[local_12].rigid_body);
- real local_13 = 0.0f;
- real local_14 = 0.0f;
- long local_15 = NONE;
- for (long local_16 = 0; local_16 < local_0->unknown88.size; ++local_16)
+ s_collision_damage_entry damage_entries[16];
+ vector_constructor_iterator(damage_entries, sizeof(s_collision_damage_entry), 16, function_1da540);
+ s_collision_object_view *object = (s_collision_object_view *)havok_object_get(object_index);
+ s_object_definition const *definition = (s_object_definition const *)g_4e3b44[object->definition_index & 0xffff].data;
+ bool object_damageable = object_definition_is_damageable(definition);
+ long force_entry_count = 0;
+ s_collision_force_entry force_entries[16];
+ real object_speed = magnitude3d(&component->rigid_bodies.data[0].linear_velocity);
+ if (havok_component_unknown10_recent(component))
+  object_speed += component->unknown14;
+ real total_mass = 0.0f;
+ for (long body_index = 0; body_index < component->rigid_bodies.size; ++body_index)
+  total_mass += havok_rigid_body_clamped_mass(component->rigid_bodies.data[body_index].rigid_body);
+ real max_fixed_impulse = 0.0f;
+ real max_object_impulse = 0.0f;
+ long best_object_index = NONE;
+ for (long contact_index = 0; contact_index < component->unknown88.size; ++contact_index)
  {
-  s_havok_component_element48 *local_17 = &local_0->unknown88.data[local_16];
-  long local_18 = *(long *)&local_17->unknown18;
-  s_havok_component *local_19 = local_17->component_b != NONE ? havok_component_get(local_17->component_b) : NULL;
-  real local_20 = function_1d96d2(local_0->rigid_bodies.data[local_17->rigid_body_index_a].rigid_body) *
-   (1.0f / local_11) * local_17->impulse;
-  bool local_21 = local_19 == NULL;
-  if (local_19)
+  s_havok_component_element48 *contact = &component->unknown88.data[contact_index];
+  long other_object_index = contact->object_index_b;
+  s_havok_component *other_component = havok_component_try_get(contact->component_b);
+  real effective_impulse = contact_effective_impulse(component, contact, total_mass);
+  bool other_immovable = other_component == NULL;
+  if (other_component)
   {
-   hkRigidBody *local_22 = local_19->rigid_bodies.data[local_17->rigid_body_index_b].rigid_body;
-   if (local_22->m_fixed || local_22->m_motion->kind_code() == 6)
-    local_21 = true;
+   hkRigidBody *other_body = havok_component_rigid_body_get(contact->rigid_body_index_b, other_component);
+   other_immovable = other_body->m_fixed || other_body->m_motion->kind_code() == 6;
   }
-  if (local_21 && !(local_13 > local_20))
-   local_13 = local_20;
-  bool local_23 = true;
-  if (local_18 != NONE)
+  if (other_immovable)
+   max_fixed_impulse = MAX(max_fixed_impulse, effective_impulse);
+  bool other_damageable = true;
+  if (other_object_index != NONE)
   {
-   byte *local_24 = (byte *)havok_object_get(local_18);
-   s_object_definition const *other_tag = (s_object_definition const *)g_4e3b44[*(long *)local_24 & 0xffff].data;
-   local_23 = (other_tag->flags & (1 << 5)) == 0;
+   s_collision_object_view *other_object = (s_collision_object_view *)havok_object_get(other_object_index);
+   s_object_definition const *other_tag = (s_object_definition const *)g_4e3b44[other_object->definition_index & 0xffff].data;
+   other_damageable = object_definition_is_damageable(other_tag);
   }
-  if (!local_21 && local_23 && (local_15 == NONE || local_20 > local_14))
+  if (!other_immovable && other_damageable && (best_object_index == NONE || effective_impulse > max_object_impulse))
   {
-   local_14 = local_20;
-   local_15 = local_18;
+   max_object_impulse = effective_impulse;
+   best_object_index = other_object_index;
   }
-  if ((((byte *)local_17)[0x44] & 8) && local_7 < 16 &&
-   function_1da550(local_0->object_index, local_16, &local_3[local_7]))
-   ++local_7;
-  if (local_21 && local_6 && local_18 != NONE && local_20 >= 0.001f && local_8 < 16)
+  if ((contact->flags44 & 8) && valid_index_u16(damage_entry_count) &&
+   function_1da550(component->object_index, contact_index, &damage_entries[damage_entry_count]))
+   ++damage_entry_count;
+  if (other_immovable && object_damageable && other_object_index != NONE &&
+   above_threshold(effective_impulse, 0.001f) && valid_index_u16(force_entry_count))
   {
-   real local_26 = local_13;
-   real local_27 = -FLT_MAX;
-   long local_28 = NONE;
-   if (havok_component_unknown10_recent(local_0))
+   real adjusted_fixed_impulse = max_fixed_impulse;
+   real best_contact_impulse = -FLT_MAX;
+   long best_contact_index = NONE;
+   if (havok_component_unknown10_recent(component))
    {
-    local_26 += local_0->unknown14;
-    local_20 += local_0->unknown14;
+    adjusted_fixed_impulse += component->unknown14;
+    effective_impulse += component->unknown14;
    }
-   for (long local_29 = 0; local_29 < local_0->unknown88.size; ++local_29)
+   for (long search_index = 0; search_index < component->unknown88.size; ++search_index)
    {
-    s_havok_component_element48 *local_30 = &local_0->unknown88.data[local_29];
-    real local_31 = function_1d96d2(local_0->rigid_bodies.data[local_30->rigid_body_index_a].rigid_body) *
-     (1.0f / local_11) * local_30->impulse;
-    if (*(long *)&local_30->unknown18 == local_18 && local_31 > local_27)
+    s_havok_component_element48 *search_contact = &component->unknown88.data[search_index];
+    real search_impulse = contact_effective_impulse(component, search_contact, total_mass);
+    if (search_contact->object_index_b == other_object_index && search_impulse > best_contact_impulse)
     {
-     local_28 = local_29;
-     local_27 = local_31;
+     best_contact_index = search_index;
+     best_contact_impulse = search_impulse;
     }
    }
-   local_9[local_8].field_0 = local_0->unknown88.data[local_28].position;
-   local_9[local_8].field_c = local_18;
-   local_9[local_8].field_14 = *g_4687a4;
-   local_9[local_8].field_10 = 0.0f;
-   local_9[local_8].field_20 = local_1;
-   local_9[local_8].field_24 = local_20;
-   local_9[local_8].field_28 = local_26;
-   ++local_8;
+   force_entries[force_entry_count].position = component->unknown88.data[best_contact_index].position;
+   force_entries[force_entry_count].target_object_index = other_object_index;
+   force_entries[force_entry_count].direction = *g_4687a4;
+   force_entries[force_entry_count].impulse = 0.0f;
+   force_entries[force_entry_count].source_object_index = object_index;
+   force_entries[force_entry_count].speed_b = effective_impulse;
+   force_entries[force_entry_count].speed_a = adjusted_fixed_impulse;
+   ++force_entry_count;
   }
  }
- if (local_15 != NONE)
+ if (best_object_index != NONE)
  {
-  long local_32 = havok_object_get(local_15)->havok_component_index;
-  if (local_32 != NONE)
+  long other_component_index = havok_object_get(best_object_index)->havok_component_index;
+  s_havok_component *other_component = havok_component_try_get(other_component_index);
+  if (other_component != NULL)
   {
-   s_havok_component *local_33 = havok_component_get(local_32);
-   real local_34 = function_1d96d6(&local_33->rigid_bodies.data[0].linear_velocity);
-   if (g_510c54->game_time - local_33->unknown10 < function_1d96d4())
-    local_34 += local_33->unknown14;
-   if (local_34 > local_10)
+   real other_speed = magnitude3d(&other_component->rigid_bodies.data[0].linear_velocity);
+   if (collision_damage_recent_inlined(other_component))
+    other_speed += other_component->unknown14;
+   if (other_speed > object_speed)
    {
-    s_damage_owner local_35;
-    object_get_damage_owner(local_33->object_index, &local_35);
-    *(long *)(local_4 + 0xc4) = local_35.player_index;
-    *(long *)(local_4 + 0xc8) = local_35.object_index;
-    *(short *)(local_4 + 0xc2) = local_35.team;
+    s_damage_owner damage_owner;
+    object_get_damage_owner(other_component->object_index, &damage_owner);
+    object->owner_player_index = damage_owner.player_index;
+    object->owner_object_index = damage_owner.object_index;
+    object->owner_team = damage_owner.team;
    }
   }
  }
- if ((local_13 >= 0.001f || local_14 >= 0.0f) && !TEST_FIELD_BIT(((s_1d96d8 *)local_4)->field_10b))
+ if ((above_threshold(max_fixed_impulse, 0.001f) || above_threshold(max_object_impulse, 0.0f)) &&
+  !TEST_FIELD_BIT(object->immune_to_collision_damage))
  {
-  long local_36 = definition->model_tag_index;
-  if (local_36 != NONE && *(long *)((byte *)g_4e3b44[local_36 & 0xffff].data + 0x60) > 0)
+  long model_tag_index = definition->model_tag_index;
+  if (model_tag_index != NONE && ((s_collision_model_view *)g_4e3b44[model_tag_index & 0xffff].data)->material_count > 0)
   {
-   long local_37 = NONE;
-   long local_38 = NONE;
-   real local_39 = -FLT_MAX;
-   real local_40 = -FLT_MAX;
-   if (g_510c54->game_time - local_0->unknown10 < function_1d96d4())
+   long best_object_contact_index = NONE;
+   long best_overall_contact_index = NONE;
+   real best_object_contact_impulse = -FLT_MAX;
+   real best_overall_contact_impulse = -FLT_MAX;
+   if (collision_damage_recent_inlined(component))
    {
-    local_13 += local_0->unknown14;
-    local_14 += local_0->unknown14;
+    max_fixed_impulse += component->unknown14;
+    max_object_impulse += component->unknown14;
    }
-   for (long local_41 = 0; local_41 < local_0->unknown88.size; ++local_41)
+   for (long contact_i = 0; contact_i < component->unknown88.size; ++contact_i)
    {
-    s_havok_component_element48 *local_42 = &local_0->unknown88.data[local_41];
-    real local_43 = function_1d96d2(local_0->rigid_bodies.data[local_42->rigid_body_index_a].rigid_body) *
-     (1.0f / local_11) * local_42->impulse;
-    if (local_43 > local_40)
+    s_havok_component_element48 *entry_contact = &component->unknown88.data[contact_i];
+    real entry_impulse = contact_effective_impulse(component, entry_contact, total_mass);
+    if (entry_impulse > best_overall_contact_impulse)
     {
-     local_38 = local_41;
-     local_40 = local_43;
+     best_overall_contact_index = contact_i;
+     best_overall_contact_impulse = entry_impulse;
     }
-    if (*(long *)&local_42->unknown18 == local_15 && local_43 > local_39)
+    if (entry_contact->object_index_b == best_object_index && entry_impulse > best_object_contact_impulse)
     {
-     local_37 = local_41;
-     local_39 = local_43;
+     best_object_contact_index = contact_i;
+     best_object_contact_impulse = entry_impulse;
     }
    }
-   if ((local_15 == NONE || local_37 != NONE) && local_38 != NONE)
+   if ((best_object_index == NONE || best_object_contact_index != NONE) && best_overall_contact_index != NONE)
    {
-    point3f local_44 = local_0->unknown88.data[local_38].position;
-    bool local_45 = local_15 != NONE && function_1da6d0(local_0->object_index, local_15, local_13, local_14, local_10);
-    function_1da9e0(local_0->object_index, &local_44, local_14, local_13, local_10, local_45, local_15);
+    point3f impact_position = component->unknown88.data[best_overall_contact_index].position;
+    bool applied_other_force = best_object_index != NONE &&
+     function_1da6d0(component->object_index, best_object_index, max_fixed_impulse, max_object_impulse, object_speed);
+    function_1da9e0(component->object_index, &impact_position, max_object_impulse, max_fixed_impulse,
+     object_speed, applied_other_force, best_object_index);
    }
   }
  }
- for (long local_46 = 0; local_46 < local_7; ++local_46)
-  function_184060(local_3[local_46].instance_index, local_3[local_46].material_index,
-   (s_type_1e6529 *)&local_3[local_46], local_3[local_46].surface_index);
- for (long local_47 = 0; local_47 < local_8; ++local_47)
-  function_1da6d0(local_9[local_47].field_c, local_9[local_47].field_20,
-   local_9[local_47].field_28, local_9[local_47].field_24, local_9[local_47].field_10);
+ for (long damage_i = 0; damage_i < damage_entry_count; ++damage_i)
+  function_184060(damage_entries[damage_i].instance_index, damage_entries[damage_i].material_index,
+   (s_type_1e6529 *)&damage_entries[damage_i], damage_entries[damage_i].surface_index);
+ for (long force_i = 0; force_i < force_entry_count; ++force_i)
+  function_1da6d0(force_entries[force_i].target_object_index, force_entries[force_i].source_object_index,
+   force_entries[force_i].speed_a, force_entries[force_i].speed_b, force_entries[force_i].impulse);
 }

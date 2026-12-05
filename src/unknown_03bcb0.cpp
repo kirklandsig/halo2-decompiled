@@ -852,186 +852,73 @@ struct s_41490_record
     point3f position;
 };
 
-// score 72 (was 72): the build inlines 0x40e10 (27 bytes, defined in unknown_03f2b0.cpp) where retail calls it with
-// cl/dl = definition[0x16] bits 1/0; with `// @flags /O2 /Ob1 /Gr` on unknown_03f2b0.cpp (a trial only) ours calls it too and
-// the size is retail's (426), score 127. record->position as a struct copy gives retail's `add esi,0x64` then three stores
-// but scores 75 in the full build (122 with the call kept), so the member copies stay. With the call kept, ours takes `position` in ebx
-// (ret 0x1c) where retail has it on the stack (ret 0x20, loaded into ebp at entry, its slot reused for `pass`). Tried with the
-// call kept: volatile read of position at its first use (119; ret 0x20 but distance moves to ebx), that plus a volatile read of
-// distance at the 0x40e30 call (83; group then travels in ecx), that plus a volatile read of group (113), (void)&position (no change).
-// Permuter (25 min on r643): 8 below its own baseline, only with a float product truncated through a word and
-// 0x40e10's two flags swapped (a behaviour change); not kept.
-// With 0x40e10 kept out of line as a trial (noinline at its definition, or /Ob1 on its file: same code), reading
-// position once through its address (`point3f const *const *position_reference = &position;`, then
-// `point3f const *point = *position_reference;`) keeps it on the stack (ret 0x20, 426 bytes, 51), and with the
-// position copied as one aggregate 40; left: point and definition swap ebx/ebp, the flag byte is read once (retail
-// twice), and the volatile delta reads turn the depth products (retail folds the spilled delta as memory operands).
-// Retail spills the delta across the call where ours keeps it in xmm0-2 (the plain delta then gives 148): retail's
-// callers get no register summary for 0x40e10. `inline` on it alone still expands here (131 plain delta, 75).
-// Tried with the call expanded: the flag arguments as `? true : false` 72 or `!= 0` 72 (same code), the position
-// address read 72, the aggregate copy 75, both 75.
-// M3 GB r14 (fast with 0x40e10, 0x41040, 0xd4cf0, 0x244630, 0x2be670, 0x40e30; control 72). Match-pursuit lead (NOT kept:
-// requires moving 0x40e10 out of line, uses position_reference, raises 0x41040 300 -> 335 though cutting 0x41040 mk 74 -> 65,
-// and still 8 away from a byte match): putting 0x40e10 as an `inline` function in its own `/O2 /Ob0 /Gr` LTCG file keeps it
-// out of line with no XMM register summary (so plain non-volatile `vector3f delta` spills cleanly across `call 0x40e10` and
-// folds `[esp+0x10]`/`[esp+0x14]` into `mulss`) AND keeps LTCG `(first, second)` order (`and cl, 1` before `and dl, 1`);
-// combining that with `*(word *)(definition + 0x16)` bit tests (fixes both `ebx=definition`/`ebp=position` and the double
-// `mov cl/dl, [ebx+0x16]` loads), `position_reference` (`ret 0x20`, all 3 callers MATCH), and `record->position = *point`
-// reaches 8 at retail's exact 426/426 B and 117/117 insns (first diff `+0x13e`, `al=3`, `mk=4`: only `movss xmm0, [esp+0x18];
-// mulss xmm0, [0x48562c]` vs `movss xmm0, [0x48562c]; mulss xmm0, [esp+0x18]` remains). With `/GL-` `__fastcall(second, first)`
-// instead: plain delta + `position_reference` 34 (`+0x8`), + `*(word *)(definition + 0x16)` + staged depth 10 (`+0x12e`, `al=5`,
-// `and dl, 1` before `and cl, 1`), + `dot3f` 11, + `word` bitfield `TEST_FIELD_BIT` 10, `dword` flags 12, `vector3d_from_points3d`
-// 10, `basis_dot_xzy` 10, 3 scalar `real` deltas 119-120; on the 8 lead: `depth` before `flags`/`callback` 11, flat dot / `dot3f`
-// / `k,j,i` / `-dot3f` 9, `i,k,j` / `basis_dot_xzy` / `delta` at top / `delta[3]` / init-list / `delta.k` first / 1..4 unused
-// locals 8, `delta.k` after `tag` 15, `delta.k *=` 15; `#pragma inline_depth(0)` around 0x41490 stops `record_format_groups`
-// inlining (196/224), around 0x40e10 in unknown_03f2b0.cpp still expands 0x40e10 (131); 0x40e10 moved into this `/Ob1` file
-// keeps the register summary (154). On HEAD (call expanded): `*(word *)(definition + 0x16)` 70 (-2, under bar), flat dot 72.
-// M3 GB r17, NOT KEPT (moving a function into a file with other flags is kept only with a byte match of the target; the
-// same body without the move is 73; the 12 form is held as a patch). Fast and plain checked with 0x40e10, 0x41040, callers
-// 0xd4cf0/0x244630/0x2be670 and all file peers:
-// moving 0x40e10 into this `/Ob1` file (next to its retail neighbours and its only two callers 0x41040/0x41490) + `*(word *)(definition + 0x16)`
-// + `record->position = *position` + `0.0f - (delta.i * forward.i + delta.j * forward.j + delta.k * forward.k)` keeps `position`
-// on the stack (`ret 0x20`, no `position_reference`), keeps `0x40e10` and all 3 callers MATCH and `0x41040` unchanged at 300,
-// and drops 0x41490 72 -> 12 at retail's exact 426/426 B (`+0x12d`; only `delta.k` spill order before `and cl/dl, 1` and
-// volatile `delta.i/j` non-folded `mulss` remain). Also tried on HEAD (call expanded): word+aggpos 73, plain v3d+dot3f 131,
-// word bitfield / nested if / neg dot / dword flags 70, scalar volatile deltas 127, `depth = delta.k; depth *=` 75; with 0x40e10
-// moved here: main body 127 (breaks callers), word+aggpos+staged depth 17 (kij/kji/ijk/neg/bitfield 17, flat kij 13, sym ijk 12).
-// M3 GB r23 (44 fast trials with 0x41040, 0x40e10, 0x40e30, 0xd4cf0, 0x244630, 0x2be670, 0x44ac0, 0x44c90, 0x402b0, 0x1bf50,
-// 0x1e2d0; control 72, 0x41040 189): on inline `0x40e10` in a `/O2 /Ob0 /Gr` file (no XMM summary; non-inline `/Ob0` stays 146/189),
-// plain non-volatile `vector3f delta` + `*(word *)(definition + 0x16)` + `record->position = *position` + staged `k,i,j` depth
-// drops `0x41490` 72 -> 8 (`426/426 B`, `+0x13e`) with NO `position_reference` and NO `volatile` AND simultaneously drops `0x41040`
-// 189 -> 156 (`1089/1089 B`, `+0x47`), keeping all 10 peers/callers (incl. `0x40e10`) MATCH (NOT kept: moving `0x40e10` to a
-// different-flags file is match-only). On that score-8 base: all operand orders of staged `k,i,j` / unary `-depth` / `forward` ptr
-// / `vector3d_from_points3d` / plain struct / `depth = delta.k; depth *=` / `basis_dot_xzy` / staged `i,k,j` / `type` local /
-// renamed `delta` / plain global camera diag / parenthesized `(k+i)+j` / `/O2 /arch:SSE /Ob0` / `delta` ptr / top/mid `delta` /
-// `real delta[3]` / `.n[]` all stay 8 (`movss xmm0, [forward.k]; mulss xmm0, [esp+0x18]`); flat sums / `dot3f` / 3 term locals 9;
-// depth before callback/flags 11-12; `delta.k` after tag 15; 3 scalar reals 120 (`sub esp, 0`); `/O1 /Ob0` 54 (breaks `0x40e10`);
-// diag volatile read on `delta.k` only 7 (`+0x16d`, matches lines 94-101 verbatim but flips `addss xmm1, xmm0`). Restored at 72.
-// M3 lane 11 r174 (h2m fast with 0x40e10, 0x41040, 0x40e30 and the callers 0xd4cf0/0x244630/0x2be670; control 72),
-// all with 0x40e10 moved into this file (its retail neighbour 0x40e30 is here, and retail calls it from both callers):
-// the main body 127 (415 B, ret 0x1c, the three callers lost); without the volatile 156 (387 B, callers lost); round
-// GB r17's word-read flag bits, aggregate position copy and flat negated dot with the volatile delta re-measured 12
-// (426 B, callers kept), without it 146 (396 B); the staged k, i, j depth on that form 17 / 146; the delta through the
-// existing vector3d_from_points3d 146, with the depth through dot3f 146, with the staged depth 146; 0x40e10 defined at the
-// end of this file instead of ahead of its callers 146 / 12 (same code). Without the volatile every form keeps the delta
-// in xmm0-2 across the call (the call carries a register summary). BLOCKED-BY 0x40e10: retail's callers neither inline
-// it nor trust its register summary; the only form known to give both (an `inline` 0x40e10 in a file without inlining)
-// adds `inline` to an existing function, which waits for the user's decision.
-// M3 lane 4 r285 (same screen; control 72): with `inline` on 0x40e10 where it stands (0x41040 156) this function still
-// expands it: plain delta 132 (411 B); on that, early returns, nested 0x8000 and group tests, `record != NULL`, repeated
-// tests in front of the call (`group == 0 && group == 0`, the flag test twice, `record && record`) 132, the flag
-// arguments as 0x41040's word reads 131, the existing points and dot helpers 132, a second groups read 213, three or
-// thirteen 0x40e30 calls 222 / 844 all keep it expanded, so neither test spelling, site depth nor caller size decides it;
-// only a module without inlining (rounds GB r23/r45) keeps the call. On 0x41040's held form (0x40e30's kind long) this
-// function's kind parameter long keeps 72 (short: 77, a movsx for the long parameter).
-// M3 lane 4 r288 (fast screen with 0x40e10; control 72), on main's 0x40e10 without the keyword (round 285 measured site
-// forms with it): the group test repeated, the 0x8000 test repeated, `record && record`, the two tests nested, and an
-// early return for them, 72 each (same code, 0x40e10 still expanded).
-// M3 lane 16 r216 (fast screen with 0x41040, 0x40e10 and the callers 0xd4cf0/0x244630/0x2be670; control 72): the type
-// computed into a local ahead of the delta 75 (443 B); the flag byte read once into a local for both arguments 72; the
-// delta computed after the record stores 131 (435 B, the delta leaves its stack cells); the second flag as `& 2` 72;
-// the depth as one negated sum 72 (the same code each where 72). 0x40e10 is expanded in all five: BLOCKED-BY 0x40e10.
-// M3 lane 4 r293 (fast screen with 0x40e10, 0x41040, 0x40e30, 0x40de0, the callers 0xd4cf0/0x244630/0x2be670 and
-// 0x41040's four callers, all MATCH; control 72). Retail's body is ours up to the record block (+0xc9); from there the
-// only cause is the expanded 0x40e10. The keyword in place with the plain delta re-measured 132 (411 B); 0x40e10 moved
-// as an `inline` function into this file, next to 0x40e30 as retail places it, 72 (still expanded here, 0x41040 calls
-// it: 156), with the plain delta 132; that definition after this function instead of ahead of it 72; `static inline`
-// there 72 (and 0x41040 expands it too, 189). So neither the callee's file flags nor its position decides it: our link
-// expands an `inline` 0x40e10 at this site's depth where retail's calls it (an inline-threshold calibration, as for
-// 0x41040's held match at a deeper site). Still BLOCKED-BY 0x40e10.
-// M3 lane 5 r277 (fast screen with 0x40e10, 0x41040, 0x40e30, 0x40de0, the callers 0xd4cf0/0x244630/0x2be670 and
-// 0x41040's four callers; control 72): `inline` on 0x40e10 where it stands 72 (still expanded here, 0x41040 156);
-// 0x40e10's body with `inline` as a nested ternary, early returns, a full if/else or `return !second` 67/72/67/67
-// (0x40e10 itself 14 in all four, still expanded here). Round GB r23's lead rebuilt: 0x40e10 as an `inline` function
-// in the existing /O2 /Ob0 file src/unknown_28e320.cpp, the plain delta, the word reads of +0x16 and the aggregate
-// position copy give 8 at 426 B with every caller matching. Left: the compiler's operand ranking numbers delta i/j/k
-// 16/18/20 and the forward k/i/j 42/43/45, so the k product loads forward.k and folds delta.k, where retail reloads
-// delta.k after the call (retail needs delta.k ranked above forward.k but delta i/j below forward i/j). On the 8 form:
-// dot3f either way 9, the points helper with either dot3f 9, the points helper alone 8, the products written
-// forward.k * delta.k, delta.i * forward.i, delta.j * forward.j (with or without the helper) 8, three scalar components
-// 120 (spilled into dead parameter homes, no frame), the z difference written out in the k product 55 (recomputed after
-// the call), a camera pointer local for all six reads 8, a forward pointer 8, the camera pointer with the points helper
-// and dot3f 8. Body unchanged (the move is match-only).
-// M3 lane 6 r280 (h2m fast with 0x41040, 0x40e10, 0x40e30 and the callers 0xd4cf0/0x244630/0x2be670, all MATCH; control
-// 72), on main's 0x40e10: the type stored after the depth 68 (a store order picked by score, -4, not kept); the delta
-// formed ahead of the record allocation 131 (435 B); the three forward reads through a `vector3f const *` to the
-// camera's forward 72 and all six camera reads through a camera pointer 72 (same code each). Diagnostic: the 0x40e10
-// call under one more enclosing test (the callback) 137 (439 B), 0x40e10 still expanded, so one more level does not
-// make our link call it. Body unchanged; BLOCKED-BY 0x40e10 (expanded here, a call in retail).
-// M3 lane 11 r206 (fast screen with 0x41040, 0x40e10, 0x40e30, 0x28e320 and the callers 0xd4cf0/0x244630/0x2be670,
-// all MATCH each run; control 72). Round GB r23's lead rebuilt (0x40e10 as an `inline` function in the /O2 /Ob0 file
-// src/unknown_28e320.cpp, the plain delta, the word reads of +0x16, the aggregate position copy): 8 at 426 B, 0x41040
-// 156. The operand ranking numbers the camera's forward members after every local (delta i/j/k 16/18/20, forward
-// k/i/j 42/43/45); reading the delta through a pointer local or filling it with the points helper gives the same ranks.
-// On the lead: an unused local reading forward.k ahead of delta.k 8 (diagnostic, dropped before numbering);
-// `(void)&delta;` 8; the delta built in a second vector and copied whole 85 (450 B); `= {0.0f, 0.0f, 0.0f}` ahead of
-// the member writes 8; a partial initialiser with the x difference 56 (436 B); the k product plus the parenthesised
-// i and j products 9. Retail loads delta.k ahead of forward.k, which no local member reaches (locals rank below
-// globals), so retail's delta.k is probably a frame load (an address-taken delta) or a temporary. Body unchanged (the
-// move is match-only).
-// M3 lane GA r70 (32 fast trials with 0x41040, 0x40e10, 0x40e30, 0x40de0, 0x1bf50, 0x1e2d0 and callers
-// 0xd4cf0/0x244630/0x2be670, all MATCH each run; control 72, 441/426 B, +0xc9, al=37, mk=23). On main's `inline`
-// 0x40e10 in unknown_03f2b0.cpp (where 0x41040 calls it out of line and matches): moving 0x41490 right after 0x41040
-// (and after `#pragma inline_depth()`) with main body 72, with 0x41040-style plain delta + word flags + aggregate
-// position + staged depth or `dot3f` 131 each (412 B, 0x40e10 still expanded); in-place plain body with `dot3f` /
-// staged depth / `inline` decl / `bool` flag locals / nested `if` / early returns 131 each. On the match-pursuit
-// `/O2 /Ob0` score-8 base (inline 0x40e10 in `/O2 /Ob0` unknown_28e320.cpp, or `/O2 /Ob0 /Gr` diagnostic on
-// unknown_03f2b0.cpp: 8 at 426/426 B, +0x13e, al=3, mk=4, 0x41040 and all 10 peers MATCH): moving after 0x41040 8,
-// `vector3f_assign` 8, `point2f` + scalar `dz` 22 (frame 8, spills `dz` to `[esp+0x24]`), `vector3f` + `dz` 9 (spills
-// `dz` to `[esp+0x28]`), `dot3f` forward-first or delta-first 9, `-dot3f` 9, flat `j+i+k` (either operand order) 8
-// (reassociates to retail's `(k+i)+j`), unary `-depth` 8, outer-scope `delta` 8, `dk` or `delta` const ref 8, inline
-// `dot_kij` 8, `cam_pos`/`cam_fwd` const refs before call 36 (flips `delta.i` to left-loaded but spills `cam_fwd`),
-// by-value `dot` 72 (450 B), by-value `point_sub` 85 (450 B), late `delta.k` 15, and 0x41040-style `- distance` /
-// earlier `priority` diagnostics 33 / 90: every form keeps `forward.k` loaded ahead of `delta.k`. Body unchanged at 72.
-// M3 lane GD r8 (45+ fast trials + 1 plain check; control 72, 441/426 B, +0xc9, all 9 peers MATCH). Held 0-diff byte
-// match (best form, held by machine 3; restored because moving `0x40e10` into a new `/O2 /Ob0 /Gr` file costs layout flipper
-// `0x185be0` at score 2): retail calls `0x40e10` out of line at both callers (`0x413e1` in `0x41040`, `0x415c9` in
-// `0x41490`) and spills `delta` across both (`0x413db`/`0x413e6`, `0x415c3`/`0x415ce`), showing an `inline` callee kept
-// out of line without an XMM summary. Putting `inline long function_40e10` in a `/O2 /Ob0 /Gr` file + sharing four
-// inline helpers across `0x41490` and `0x41040` (the tag lookup, `record_shader_level`, `record_pass_flags`,
-// `record_sort_type`, leaving `record_format_groups` untouched) + `vector3d_from_points3d` + `dot3f_kij` + aggregate
-// `record->position = *position` crosses the operand-rank threshold for `delta.k` only (`movss xmm0, [esp+0x18]` hoisted
-// after `call 0x40e10`, `mulss xmm0, [0x48562c]`, while `delta.i`/`delta.j` stay folded) and reaches 0 (MATCH, 426/426 B)
-// in both `--fast` and plain check (79/83 match: `0x41490`, `0x41040`, `0x40e10`, `0x73360`, `0x1c4590`, `0x24cf66`, and
-// all file peers/callers MATCH; only `0x185be0` drops to 2). Also tried on main (`0x40e10` in unknown_03f2b0.cpp):
-// `0x40e10` if/else 131 (still expanded), both ternaries 135 (`0x40e10` 14), switch 19 (`0x40e10` 42), diagnostic
-// `#pragma auto_inline(off)` 131; on `/O2 /Ob0`: `dk` copy 9, staged `i,j,k` / `j,i,k` 9, `byte const *` 9,
-// `real_point3d_set` 8, 2-part `ki` / `k_term` locals 8, `0.0f - (k+i+j)` 9, `.n[]` 8, `memcpy` position 8, top `delta`
-// 8, no `depth` local 9, `neg_dot_kij` 8, `tag_index` local 8, `def_flags` ptr 8, post-call `fwd` ptr 8, `dot3f` at
-// threshold 2 (`+0x169`, `i`/`j` swapped), `basis_dot_xzy` at threshold 7 (`+0x16d`). Body restored unchanged at 72.
+/* the definition bytes of a material tag */
+PRIVATE __forceinline byte *record_definition(long tag_index)
+{
+    long index = tag_index & 0xffff;
+    return g_4e3b44[index].bytes;
+}
+
+/* the level word of a material definition (+0x3c) */
+PRIVATE __forceinline word record_definition_level(byte const *definition)
+{
+    return *(word const *)(definition + 0x3c);
+}
+
+/* the flags of one pass (10 bytes each) of a material's format groups */
+PRIVATE __forceinline dword record_pass_flags(byte const *groups, long pass)
+{
+    byte const *passes = *(byte *const *)(groups + 4);
+    byte const *entry = passes + pass * 10;
+    return *(dword const *)(entry + 2);
+}
+
+/* the sort type of a material definition, from its two flag bits at +0x16 */
+PRIVATE __forceinline long record_definition_sort_type(byte const *definition)
+{
+    bool first = (*(word const *)(definition + 0x16) & 1) != 0;
+    bool second = ((*(word const *)(definition + 0x16) >> 1) & 1) != 0;
+    return function_40e10(first, second);
+}
+
+/* the dot product a . b summed k, then i, then j (the order 0x41490 sums its depth in) */
+PRIVATE __forceinline real dot3f_kij(vector3f const *a, vector3f const *b)
+{
+    real result = a->k * b->k;
+    result += b->i * a->i;
+    result += b->j * a->j;
+    return result;
+}
+
+/* queues a material's render records for one group and, for a group-0 pass with flag 0x8000, a depth-sorted
+   record at the position (its depth along the camera's forward axis, its sort type from the definition's flags) */
 // @retail 0x41490
 void function_41490(short group, long tag, long kind, real distance, t_record_fill fill,
     dword value, t_41490_callback callback, void *context, point3f const *position)
 {
-    byte *definition = g_4e3b44[tag & 0xffff].bytes;
+    byte *definition = record_definition(tag);
     long pass;
-    function_1bf50(*(word *)(definition + 0x3c), tag, distance, &pass);
+    function_1bf50(record_definition_level(definition), tag, distance, &pass);
     byte *groups = record_format_groups(tag);
-    dword flags = *(dword *)(*(byte **)(groups + 4) + pass * 10 + 2);
+    dword flags = record_pass_flags(groups, pass);
     if (flags & 0x10006e)
-        function_40e30(group, tag, distance, *(word *)(definition + 0x3c), kind,
+        function_40e30(group, tag, distance, record_definition_level(definition), kind,
             0xffffffff, 0, fill, value, context);
     if ((flags & 0x8000) && group == 0)
     {
         s_41490_record *record = (s_41490_record *)function_1e2d0();
         if (record)
         {
-            vector3f volatile delta;
-            delta.i = position->x - g_485618.position.x;
-            delta.j = position->y - g_485618.position.y;
-            delta.k = position->z - g_485618.position.z;
+            vector3f delta;
+            vector3d_from_points3d(&g_485618.position, position, &delta);
             record->context = context;
             record->tag = tag;
-            record->type = function_40e10((bool)(definition[0x16] & 1), (bool)((definition[0x16] >> 1) & 1));
+            record->type = record_definition_sort_type(definition);
             record->flags = 0;
             record->callback = callback;
-            real depth = delta.k * g_485618.forward.k;
-            depth += g_485618.forward.i * delta.i;
-            depth += g_485618.forward.j * delta.j;
+            real depth = dot3f_kij(&delta, &g_485618.forward);
             record->depth = 0.0f - depth;
-            record->position.x = position->x;
-            record->position.y = position->y;
-            record->position.z = position->z;
+            record->position = *position;
         }
     }
 }
@@ -1357,15 +1244,15 @@ void function_41040(long index, long part_index, long group, byte weight,
     if (kind == 0 || kind == 5 || context->material == NONE) return;
     long material = material_override;
     if (material == NONE) material = context->material;
-    byte const *definition = g_4e3b44[material & 0xffff].bytes;
+    byte const *definition = record_definition(material);
     long pass;
-    function_1bf50(*(word const *)(definition + 0x3c), material, priority, &pass);
+    function_1bf50(record_definition_level(definition), material, priority, &pass);
     byte const *groups = record_format_groups(material);
-    dword flags = *(dword const *)(*(byte **)(groups + 4) + pass * 10 + 2);
+    dword flags = record_pass_flags(groups, pass);
     if (material_override != NONE)
     {
         groups = record_format_groups(context->material);
-        dword source_flags = *(dword const *)(*(byte **)(groups + 4) + pass * 10 + 2);
+        dword source_flags = record_pass_flags(groups, pass);
         groups = record_format_groups(material_override);
         if ((source_flags & 0x8080) && !(source_flags & 0xa) &&
             (*(dword const *)(*(byte **)(groups + 4) + 2) & 0x200000)) return;
@@ -1375,10 +1262,10 @@ void function_41040(long index, long part_index, long group, byte weight,
         bool first = (entry->unknown00 & 2) != 0;
         bool second = (entry->unknown00 & 4) && group != 3;
         if (first && second && group != 0)
-            function_40e30(2, material, priority, *(word const *)(definition + 0x3c), *(word const *)part,
+            function_40e30(2, material, priority, record_definition_level(definition), *(word const *)part,
                 and_mask, or_mask, (t_record_fill)function_4cbf0, (dword)function_4d0b0, (void *)handle);
         function_40e30((short)function_40de0(group, first, second), material, priority,
-            *(word const *)(definition + 0x3c), *(word const *)part, and_mask, or_mask,
+            record_definition_level(definition), *(word const *)part, and_mask, or_mask,
             (t_record_fill)function_4cbf0, (dword)function_4d0b0, (void *)handle);
     }
     if ((flags & 0x8000) && !force && group == 0)
@@ -1390,7 +1277,7 @@ void function_41040(long index, long part_index, long group, byte weight,
             vector3d_from_points3d(&g_485618.position, &context->position, &delta);
             record->tag = material;
             record->context = (void *)handle;
-            record->type = function_40e10((*(word const *)(definition + 0x16) & 1) != 0, ((*(word const *)(definition + 0x16) >> 1) & 1) != 0);
+            record->type = record_definition_sort_type(definition);
             record->flags = 0;
             record->callback = function_41020;
             real depth = dot3f(&delta, &g_485618.forward);
@@ -2389,6 +2276,18 @@ PRIVATE inline void *primitive_mask_get(s_primitive_data_4d0b0 *data, long index
 // On 290: `short part_index` alone 419; `visible_entry_geometry` alone 434 (mk=60); definition first alone 397 (mk=64);
 // `entry->tag == NONE` first in mode 3 298; `texture` declared before `bitmap` 290; direct texture-first 297; typed
 // 12-byte bitmap-ref struct 299. Still BLOCKED-BY 0x449e0's per-site expansion and the unread byte at [esp+0x58].
+// M3 lane 15 r196 (fast screens with 0x4daa0, 0x41490 and 0x41040 MATCH; control 290): the record pointer named at the
+// top 290; the top byte masked with 0xff 290; the compound flag through TEST_FIELD_BIT 290; the filtered terms compared
+// with zero 290; the mask and stream declared separately 290 (the same code each). Round GA r47's byte match still needs
+// its three steering pieces (a `__forceinline` copy of 0x449e0, an unread parameter on 0x4d720, a redundant store).
+// M3 lane 7 r275 (H2M_FAST with 0x4daa0, 0x3bea0, 0x4d720, 0x449e0, 0x4dc60, 0x4d640 and 0x4d9c0, all MATCH; control
+// 290): the packed word read through its own address for the three decodes 290 (same code); the second mask arm's
+// texture read ahead of its bitmap with the bitmap published ahead of the texture call 421 (1430 B, a diagnostic: the
+// order of that publication against the call is behaviour); the constant-initialised extra, mask and stream pointers
+// declared at the top 396 (1427 B); the compound flag read right after the definition lookup 398 (1398 B); the
+// definition pointer as a pointer to const 290 (same code). Reading: retail keeps the mask arm's bitmap in EBX across
+// the texture call and stores the unread byte 1 into packed's home right after that call; ours spills the bitmap.
+// Body unchanged; still BLOCKED-BY 0x449e0's per-site expansion and the unread byte.
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)

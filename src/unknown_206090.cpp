@@ -3,6 +3,7 @@
 #include "globals.h"
 #include "unknown_1cec30.h"
 #include "impacts.h"
+#include "unknown_181a10.h"
 #include <math.h>
 #include "slot_handler.h"
 static __forceinline long real_to_long(real value);
@@ -14,7 +15,6 @@ static __forceinline long real_to_long(real value);
 struct s_vehicle_physics_state;
 struct s_vehicle_ray;
 struct s_vehicle_contact_result;
-struct s_query_batch_result;
 struct s_impact;
 struct s_unknown_1eb550;
 extern s_unknown_1eb550 *g_51e9c4;
@@ -34,8 +34,7 @@ void function_207ab0(long arg_0, s_vehicle_physics_state *arg_1, s_vehicle_conta
 void havok_component_rigid_body_linear_velocity_change(long arg_0, s_havok_component *arg_1, vector3f const *arg_2);
 long function_2078f0(long const *arg_0, s_impact_data const *arg_1, vector3f const *arg_2, real arg_3, bool arg_4);
 void function_2079f0(long const *arg_0, long arg_1, bool arg_2);
-void impact_rigid_body_indices_get(s_impact const *arg_0, long arg_1, long *arg_2, long *arg_3);
-void function_2294a0(long arg_0, long arg_1, long arg_2, s_impact *arg_3);
+void impact_release(long arg_0, s_impact *arg_1);
 void impact_set_contact_from_component(s_impact *arg_0);
 
 struct s_206090_contact
@@ -52,7 +51,7 @@ struct s_206090_contact
     real field_84, field_88, field_8c, field_90;
     vector3f field_94, field_a0;
     byte padding_ac[4];
-    short field_b0;
+    c_type_47f957 field_b0;
     byte field_b2, field_b3;
     byte padding_b4[0x24];
 };
@@ -1338,8 +1337,8 @@ bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, 
                     *(real *)(local_7 + 0x9c) * *(real *)(local_8 + 8) * local_0->field_6c * local_25;
                 if (*(real *)(local_7 + 0xa0) > 0.0f)
                 {
-                    real local_29 = (real)(((double)((local_6 + 1) / *(long *)(local_1 + 0x3c)) * 0.10000002384185791f + 0.9f) *
-                        g_510c54->game_time * g_510c54->rate * 0.3f + (double)local_6 * 42.0f);
+                    real local_29 = (((local_6 + 1) / *(long *)(local_1 + 0x3c)) * 0.10000002384185791f + 0.9f) *
+                        g_510c54->game_time * g_510c54->rate * 0.3f + local_6 * 42.0f;
                     local_28 *= 1.0f - *(real *)(local_7 + 0xa0) * (function_17c900(8, local_29) * 0.55f + 0.45f);
                 }
                 vector3f local_30;
@@ -1357,11 +1356,9 @@ bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, 
     long local_31 = 0, local_32 = 0, local_33 = 0;
     bool local_34 = false;
     long local_35[32];
-    byte local_36[16 * 0x3c];
-    for (long local_37 = 0; local_37 < 16; local_37++)
-        *(short *)(local_36 + local_37 * 0x3c + 8) = NONE;
+    s_query_batch_result local_36[16];
     if (*(long *)(local_1 + 0x44) > 0)
-        function_1821d0(*(long *)(local_2 + 0xb4), *(real *)(local_1 + 0x18), (s_query_batch_result *)local_36, *(long *)(local_1 + 0x44));
+        function_1821d0(*(long *)(local_2 + 0xb4), *(real *)(local_1 + 0x18), local_36, *(long *)(local_1 + 0x44));
     for (long local_38 = 0; local_38 < *(long *)(local_1 + 0x44); local_38++)
     {
         if (!local_0->field_b10[local_38].field_b3)
@@ -1375,7 +1372,7 @@ bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, 
             function_206095(&contact_velocity, &local_4);
             local_0->field_b10[local_38].field_4c = contact_velocity;
             local_32++;
-            byte *local_45 = local_36 + local_38 * 0x3c;
+            s_query_batch_result *local_45 = &local_36[local_38];
             function_207ab0(local_38, arg_0, (s_vehicle_contact_result *)local_45);
             if (local_0->field_b10[local_38].field_70)
             {
@@ -1391,10 +1388,10 @@ bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, 
                 local_0->field_b10[local_38].field_88 = local_0->field_6c * (*(real *)g_51e9c4 / *(real *)(local_1 + 8) * local_0->field_b10[local_38].field_84 - *(real *)(local_1 + 0xc) * local_47);
                 function_206096(local_46, local_0->field_b10[local_38].field_88, &local_0->field_b10[local_38].field_94);
                 vector3f local_48 = *g_4687b0;
-                if (*(long *)(local_45 + 0x24) != NONE && local_0->field_b10[local_38].field_88 > 0.0f)
+                if (local_45->index != NONE && local_0->field_b10[local_38].field_88 > 0.0f)
                 {
-                    s_havok_component *local_49 = havok_component_get(*(long *)(local_45 + 0x24));
-                    long local_50 = *(long *)(local_45 + 0x28);
+                    s_havok_component *local_49 = havok_component_get(local_45->index);
+                    long local_50 = local_45->other_index;
                     hkRigidBody *local_51 = local_49->rigid_bodies.data[local_50].rigid_body;
                     if (!local_51->m_fixed && local_51->m_motion->kind_code() != 6)
                     {
@@ -1437,9 +1434,19 @@ bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, 
                     }
                     real local_66 = function_206093(&local_60);
                     local_0->field_b10[local_38].field_90 = local_66;
-                    real local_62 = local_0->field_b10[local_38].field_82 ? *(real *)(local_40 + 0x1c) : *(real *)(local_1 + 0x10);
-                    real local_63 = local_0->field_b10[local_38].field_82 ? *(real *)(local_40 + 0x20) : *(real *)(local_1 + 4);
-                    real local_64 = local_0->field_b10[local_38].field_82 ? *(real *)(local_40 + 0x24) : *(real *)(local_40 + 0x18);
+                    real local_62, local_63, local_64;
+                    if (local_0->field_b10[local_38].field_82)
+                    {
+                        local_62 = *(real *)(local_40 + 0x1c);
+                        local_63 = *(real *)(local_40 + 0x20);
+                        local_64 = *(real *)(local_40 + 0x24);
+                    }
+                    else
+                    {
+                        local_62 = *(real *)(local_1 + 0x10);
+                        local_63 = *(real *)(local_1 + 4);
+                        local_64 = *(real *)(local_40 + 0x18);
+                    }
                     bool use_planar_velocity = local_0->field_b10[local_38].field_82 || local_0->field_b10[local_38].field_83;
                     vector3f *local_65 = use_planar_velocity ? &local_58 : &local_60;
                     if (use_planar_velocity)
@@ -1469,7 +1476,7 @@ bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, 
                         local_48 = *g_4687b0;
                     real local_71 = -(*(real *)(local_40 + 0xc) - local_0->field_b10[local_38].field_84 - 0.0001f);
                     point3f local_100;
-                    vector3f_add_scaled((vector3f const *)&local_0->field_b10[local_38].field_34, local_46, local_71, (vector3f *)&local_100);
+                    point_offset_along_vector(&local_0->field_b10[local_38].field_34, local_46, local_71, &local_100);
                     s_impact_data local_72;
                     local_72.unknown00 = false;
                     local_72.component_a = *(long *)(local_2 + 0xb4);
@@ -1477,7 +1484,7 @@ bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, 
                     local_72.material_a.m_index = *(short *)(local_40 + 0x40);
                     local_72.component_b = NONE;
                     local_72.unknown14 = NONE;
-                    local_72.material_b.m_index = local_0->field_b10[local_38].field_b0;
+                    local_72.material_b = local_0->field_b10[local_38].field_b0;
                     local_72.position = local_100;
                     local_72.normal = *local_46;
                     local_72.type = local_38;
@@ -1553,27 +1560,7 @@ bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, 
         if (!local_85)
         {
             while (*(short *)(local_84 + 8) > 0)
-            {
-                if (*(short *)(local_84 + 8) == 1 && PIN((char)local_84[0x10], 1, 1) == (char)local_84[0x10])
-                {
-                    long local_90, local_91;
-                    impact_rigid_body_indices_get((s_impact *)local_84, local_83, &local_90, &local_91);
-                    real local_92 = *(real *)(local_84 + 0x14);
-                    if (!local_84[0x11] || local_92 > *(real *)(local_84 + 0x18))
-                    {
-                        real local_93 = g_510c54->field_2_3 * 0.2f;
-                        long local_94 = real_to_long(local_93);
-                        if (*(long *)(local_84 + 0x94) == NONE || g_510c54->game_time - *(long *)(local_84 + 0x94) > local_94 ||
-                            local_92 > *(real *)(local_84 + 0x98) * 1.3f)
-                        {
-                            local_84[0x11] = true;
-                            *(real *)(local_84 + 0x18) = local_92;
-                        }
-                    }
-                    function_2294a0(local_83, local_90, local_91, (s_impact *)local_84);
-                }
-                (*(short *)(local_84 + 8))--;
-            }
+                impact_release(local_83, (s_impact *)local_84);
         }
         else
             impact_set_contact_from_component((s_impact *)local_84);

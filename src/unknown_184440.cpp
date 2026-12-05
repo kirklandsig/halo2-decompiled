@@ -723,6 +723,40 @@ __forceinline bool function_184448(long arg_0)
 // retail holds that long in ESI and adds with cvtsi2ss/addss after storing the offset); that with the axes read from
 // g_440b94 at each use 1034 (4635 B); the system loop without its element pointer (the element indexed at each use) 989
 // (4608 B); the projected sample point set by two statements 965 (same code). Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 13 r198 (fast screen with the callers 0x9cca0/0x184060/0x184250, 0x14a300 and 0x48e70 in the image, all MATCH
+// each run; control 965 at 4590 B, 579 aligned rows; 0x48e70's file is on this round's avoid list). The getter with the
+// axes read from g_440b94 at each use re-measured 967 (4591 B, frame 0x11cc, 544 aligned rows). New combinations on it:
+// with the per-face bounds declared at the face-loop top and the plane transform on three scalars 971 (4559 B, frame
+// 0x11c4, 521 aligned rows: the four bounds stores then sit ahead of the flip test and the transform reads the flipped
+// components from their registers as retail's, but its first row sums up, left, forward where retail sums forward, up,
+// left); that with the plane side named as a bool ahead of the table index (retail's `mov dl, 1` / `xor dl, dl` /
+// `movzx edx, dl` / `lea ecx, [edx + edi*2]`) 965 (4563 B, 515 aligned rows; a tie on another body with a one-use
+// local and two homes fewer than retail, not kept); that with the table index typed long 968; with the start face
+// through an element pointer 965 (same code as the bool form); with the else arm setting the list ahead of the
+// record 965 (other code in that arm, same count); the bool alone on the getter-and-axes form 986 (4595 B). Body
+// unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 1 r212 (H2M_FAST with the callers 0x9cca0/0x184060/0x184250 and 0x48e70/0x48ee0, all MATCH each run but
+// 0x48ee0; control 965, 0x48ee0 155). 0x48e70 is this machine's now, so the legal spelling of lane 16 r176's callee
+// diagnostic was measured: `inline` on 0x48e70's own definition with lane 7 r224's structural lead (A and C) rebuilt on
+// today's file 900 (4590 B, masked aligned 217; the same 900 as the same-file noinline copy, which no longer gives 822
+// here), 0x48ee0 156; the lead without either 952 (4524 B). On that 900 form: the worklist cursor declared and zeroed
+// ahead of the world-bounds loop 900 (aligned 683, other code); the start face's group read through an element pointer
+// 903; the per-face bounds as four statements in member order 900 (same code); as a two-pass loop 913. Retail keeps the
+// two bounds constants from the world-bounds stores live into the first face iteration (reloaded only on the back edge),
+// where every form here loads them again at the loop top. Body unchanged; `inline` on 0x48e70 is a match-only lead.
+// M3 lane GA r78 (18 fast trials across two batches with 0x9cca0, 0x184060, 0x184250, 0x14a300 and 0x48e70, all MATCH;
+// control 965 at 4590/4590 B): `particle_object_for_tag` from effects.h 986 (`4573 B`); `do/while` worklist loop 965
+// (`4573 B`); `do/while` + `local_14 = 0` + aggregate `local_3[3]` + aggregate `local_33[2]` at the top of the `do` loop
+// 976 (`4590 B`: reproduces retail's exact `FLT_MAX`/`-FLT_MAX` carryover from the world-bounds stores into the first
+// face iteration with reload only on the back edge); with direct `g_440b94` axes (`frame 0x11cc`, `+0x1c`) 986, plus
+// `bsp3d_get_plane` 978, with aggregate `local_33[2]` right after `local_16` (`4590 B`, `frame 0x11cc`, exact
+// `[esp+0xa0..0xac]` stores before `jns`) 974, as a `for` loop 992 (`4573 B`); `do/while` + four-statement `local_33` at
+// loop top / before flip 983/983; 4-scalar plane transform without `local_0` copy 1021 (`4529 B`, `frame 0x11c4`, all
+// four stores at end); plane transform via temp `plane3f` 981; 3-scalar point transform 1021 (`4523 B`); `if/else` clamp
+// 1000 (`4560 B`); 3-use vertex element pointer in edge loop 977; sound midpoint `0.5f * (lo + hi)` 965; combined
+// `bsp3d_get_plane`/`particle_object_for_tag`/`do/while`/4-scalar plane/axes 1007 (`4546 B`), with aggregate `local_3`
+// 995 (`4550 B`), plus `function_259d0` sample offsets and early force lookup 1021 (`4533 B`). Body unchanged; still
+// BLOCKED-BY 0x48e70.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {

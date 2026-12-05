@@ -845,6 +845,55 @@ struct s_visibility_bound_record
 // dword-typed address (diagnostic) 463 (same code: the reread still folds into the head's value); the query count
 // named once for the count and parts tests 457 (same code); the view counter declared ahead of the lists 460. Body
 // unchanged.
+// M3 lane 13 r198 (fast screen with 0x458d0, 0x45a80, 0x44720 and 0x45560, all MATCH each run; control 430). Angle:
+// retail's +0x20 home serves the geometry and then the query data, and the parts byte is stored and read again from the
+// home the containment byte also uses. The query data written back into the geometry local in two arms, `!parts` arm
+// first 456 (1763 B), parts arm first 449 (1760 B); the parts arm loading the tree into the geometry local with the
+// query data separate 456, the arms swapped 449; a block-local tree with the geometry written back 456; one
+// function-scope flag for parts and containment with the two-arm query 456 (the parts test is still threaded into the
+// arms), that flag alone 430 (same code); a file-local inline returning the query data and writing the flag through a
+// `bool *` out-parameter 456, through a `bool &` 456, with the shared flag 456; a bool-returning parts inline plus a
+// picker inline 456. Body unchanged.
+// M3 lane GA r75 (144 untried fast trials across 9 batches with 0x458d0, 0x45a80, 0x44720, 0x45560, 0x1428b0, 0x165010
+// and 0x2dd930 all MATCH; control 430 at 1751/1742 B, +0x10, al=243, mk=132, verified 0 diffs vs full build):
+// Major structural breakthrough combining matched 0x45560's `long index = entry_index; visible_entry_geometry(&g_4ba138[index],
+// g_4ba138[index].unknown00)` lookup + `(short)index` at the 0x458d0/0x45a80 calls + non-template RAII `second, first` (1024)
+// and `third, fourth` (2048) inplace list objects with `transform4x3f transforms[255]` in `else` (no union, exact 0x74a4 frame)
+// + two-step frustum indexing (`s_visibility_frustum` of size 0x108 or `views + 0x1974 + frustum_index * 0x108`) + inline
+// `1 << (part & 31)` (no `bit` local) + visible-top V (match-only read ahead of 0x142a60 calls) + 0x142570 scalar center S
+// (`x = transform->scale * x`, rows up/left/forward; 0x142570 is /Ob1) + inner `contained`:
+// - This locks 53/53 head insns (0x44e90..0x44f56, first diff +0x10 -> +0xc7), 20/20 insns of both 0x458d0/0x45a80 calls,
+//   56/56 insns of all four destructors, and 128/128 insns of the entire bottom arm (setup, node loop with `lea edx,[edx+esi+0x28]`,
+//   and all 97 insns of the part loop with part=esi, bit=ebx through `ret 8`) byte for byte.
+// - Using existing `vector3f_assign(&planes[j].n, p.i, p.j, p.k); planes[j].d = -p.d;` (or `real_point3d_set`, `hkVector4::set`,
+//   or a 4-real setter) matches `lea edx, [esp+0x58]` and all four plane stores `[edx-8], [edx-4], [edx], [edx+4]` in retail's
+//   exact order (`i, j, k, -d`), differing in the 75-insn inlined 0x1428b0 block only by a pure `(k,j,i)` vs retail `(i,k,j)`
+//   XMM rotation (`al=74, mk=19`, 455/456 insns, 1742/1742 B, +0xc7, score 398, held as a patch; with `planes[j].i/.k/.j/.d`
+//   diagnostic all 75 insns of 0x1428b0 match verbatim leaving only 2 swapped `movss` lines: `al=44, mk=21`, 1742 B, score 397;
+//   on single-load `query_data` + `if (parts)` `al=57, mk=23`, 1742 B, score 391).
+// - Only two small mechanisms remain (19 masked insns total): (1) `xor eax, eax` hoists to `count > 0` instead of retail's
+//   `test eax, eax` / `test ecx, ecx` and `xor edi, edi` at 0x44fd4 covering all five zeroes including `view = 0` (tested early
+//   return, reversed outer if, ctor field orders `i0c/ic0/0ic`, base class, plain inline vs `__forceinline`, `while (view < ...)`,
+//   `view` before lists, `tree_count`/`state` locals, `0 < count`, `count >= 1`, `ranges` first/inside/between, `/G6`/`/G7`/`/Op`/`/Ox`/no-`/Gr`:
+//   none keeps `xor edi, edi` at 0x44fd4 once `entry=ebx, geometry=edi, table=esi` lock); (2) placing `planes`/`query` after the
+//   four lists jump-threads `if (!parts)` across all tested forms (`if (!parts)`, `if (parts)`, `!parts ? :`, `parts ? :` 358 at
+//   456/456, `bool parts = false; if (...) parts = true;`, nested `if`, `chain if`, De Morgan `!(||)`, `byte parts`, outer `parts`,
+//   `parts == false`, inline/const-ref picker helpers, uninit `query` between), whereas `query.planes = planes;` before `if (!parts)`
+//   prevents jump-threading (`al=44, mk=21`, 455/456). Without match-only V, clean forms regress (436 with S, 476 without S).
+// Body unchanged (best 19-masked / 44-aligned leads held as patches).
+// M3 lane GD r12 (30 fast trials with 0x458d0, 0x45a80, 0x44720, 0x45560, 0x1428b0, 0x165010, 0x2dd930, all MATCH;
+// control 430 at 1751/1742 B, al 267, mk 129; body unchanged): rebuilt GA r75's match-only V+S+RAII base (411, 1756 B,
+// +0xc7, al 102, mk 27) and tested new causes: clean aggregate/field/ctor `query = { 6, planes }` before `if (!parts)`
+// stops jump-threading without splitting `query.planes`/`query.count` (409, al 103, mk 28); single-load `query_data =
+// *(byte **)(geometry + 0x2c); if (parts) query_data = ...;` with post-list `planes`/`query` also stops jump-threading
+// (412, al 103, mk 26); `byte *query_data = NULL;`, `vis_use_parts` helper, and `if/else parts` still jump-thread (417,
+// al 111, mk 43); indexing `frustum->planes[j]` via `s_vis_frustum_108 const *frustum` reproduces retail's exact two-step
+// `lea` (`lea eax, [ecx+edx+0x1974]; ...; lea esi, [eax+0x78]`) verbatim, and with `real pi/pk/pj` + `vector3f_assign`
+// leaves 0 masked diffs across the entire 6-plane loop (415, al 102, mk 24; with single-load `query_data` 412, mk 25);
+// inherited `s_vis_array_base`, flat plain-`inline` RAII, `__m128 planes[6]`, countdown `plane3f *dest`, direct
+// `planes[j].i/j/k/d` and `plane3f_set` all tie 411 (al 92..110, mk 27..37); `lists` declared before `if (!parts)` 421
+// (+0x57, mk 69); scale local / `x *= transform->scale` 415..416 (mk 26..27). Clean ablations without match-only V
+// regress (469, 431, 488 without S). Body unchanged at 430 (best leads held as patches).
 // @retail 0x44e90
 void __stdcall function_44e90(short entry_index, short section_index)
 {

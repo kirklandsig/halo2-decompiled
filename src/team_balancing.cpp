@@ -1233,6 +1233,42 @@ bool balance_teams_by_count(long player_count, long const *party_indices, long t
 // Diagnostics, reverted at once: the maximum's address stored in a global at its declaration 59 / after the call 56
 // (still a first-pass candidate at 42, so an escaping address does not take a local out of the pass), a volatile
 // maximum 58 (the fill becomes a plain loop). Body unchanged.
+// M3 lane 8 r279 (fast screen with 0x91e30 and 0x91fc0 MATCH and 0x7e210 871 unless noted; control 34; lane 16 r223's
+// lead re-measured 46 at 192 B). Aimed at a fill value kept apart from the loop's maximum: the copy loop as a new
+// inline helper returning the maximum 34 (same code), on the lead 46 (same code); the same helper writing the maximum
+// through a pointer to the caller's local 34, on the lead 46 (same code each: the helper's local folds back into the
+// one home); both loops in a new inline helper whose fill steps its own count parameter 144 (115 B: the helper stays
+// out of line and 0x7e210 goes to 962), on the lead 137 (121 B). Body unchanged.
+// M3 lane GA r75 (18 untried fast trials + /G6 /G7 flag diagnostic with 0x91e30 and 0x91fc0 MATCH each run; control 34
+// at 190/190 B, +0x14; on lane 16 r223's lead, 46 at 192 B): `__forceinline long const &` max helper on copy / both
+// 87 (204 B) / 102 (217 B); `dword extra_count`, swapped `maximum_team_size * team_count`, `capacity` before `total`,
+// `s_party_roster::fill` member method, `*(ptr + i)` dereferences, `next_party & next_party`, `next_party +
+// (next_party ^ next_party)`, `next_party | (next_party & 0)`, empty `if (next_party > ...) {} else`, `dword j` with
+// `(long)j < total`, and `__fastcall __forceinline` fill all 46 (192 B, same code, `player_count` in EDX); `i - total
+// < 0` fill bound 72 (190 B, breaks rep stosd); `i - player_count < 0` copy bound 60 (190 B); `template __forceinline`
+// fill by `const &` on lead / main 51 / 51 (190 B, outlined under `/Ob1`, moving `player_count` to EAX), by value 70
+// (190 B, outlined); `/G6` and `/G7` diagnostics on main 34 each. Body unchanged at 34.
+// M3 lane GA r77 (29 untried compiled fast trials across 2 batches with 0x91e30/0x91fc0 MATCH and 0x7e210 updated in
+// lockstep for parameter-order trials; control 34 at 190/190 B, r223 lead rebuilt 46 at 192 B; body unchanged): all
+// four remaining permutations of `(player_count, party_indices, extra_count)` with 1-expr clamp / `excess` local:
+// `(parties, extra, player)` 46 / 35, `(parties, player, extra)` 45 / 34, `(player, extra, parties)` 45 / 34, `(extra,
+// player, parties)` 46 / 35 (all keep `player_count` in EDX and 0x7e210 871); continuing `i` into fill without reset
+// (`for (; i < total; i++)` on r223 / HEAD 69 / 70, `while (i < total) parties[i++] = next_party` 69, 190 B,
+// `player_count` moves to ECX, `next_party` in EAX with `cmovle`, 0x7e210 879); pointer fill loops `<` / `!=` /
+// `fill_start..fill_end` 67 (201 B) / 69 (190 B) / 67 (201 B); `dst = &parties[player_count]` with `extra_count` loop
+// 67 (191 B, moves `player_count` into EAX while `extra_count` stays on stack); `fill = parties + player_count` with
+// `total - player_count` 46, `parties[player_count + i]` with `total - player_count` 55 (194 B); pre-inc separate `i`,
+// uninit `next_party`, local renames (`a_next_party`/`z_imbalance` and reverse), `src`/`dst` copy pointers, `dword i`
+// in both loops, `fill_party = next_party`, and `while` copy loop all 46 (same code); `i != total`, `i != player_count`,
+// and `party_indices[i] + 1 > next_party` all 47.
+// M3 lane 15 r198 (H2M_FAST with 0x91e30 MATCH; control 34; lane 16 r223's lead, its parameter order with the clamp in
+// one expression, 46 at 192 B). Allocator reading on the lead: the player count's 63 is the entry block's two references
+// x 14 candidates (+56), the preheader (+10) and the fill (+16), less 20 over the loop; for retail's EAX it has to be
+// coloured after the cursor (61), the total (58) and the party value (48), and the total cannot rank above it with this
+// reference shape. Forms: the copy loop stepping the party-list parameter itself 82 (172 B), on the lead 81 (174 B); both
+// loops in a new `__forceinline` helper taking the list, the source, the count and the total 34 (same code), on the lead
+// 46 (same code); the two counts as `long const` by-value parameters 34, on the lead 46 (same code each); `register` on
+// the count parameter does not build here. Body unchanged.
 // @retail 0x91f00
 bool balance_teams_can_add(long player_count, long const *party_indices, long extra_count, long team_count,
 	long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum, bool use_parties,

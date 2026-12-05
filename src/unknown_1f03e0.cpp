@@ -2021,6 +2021,39 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // clean-ups from 65: main's flag order 69, `input` first 67, the first arm's speed inline 85, the direct arm's 82, the
 // direct length inline 459, the general length 435, the direct output through vector3f_assign 572, the general 566.
 // Body unchanged.
+// M3 lane GD r10 (23 compiled fast trials across 2 batches with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0, 0x2b400
+// MATCH and 0x1f1460 235 / 0x1f2250 413 unchanged except b2_t08; control 198 at 3047 B; body unchanged): rebuilt the
+// 67/65 double-`magnitude3d` leads (`67` al=47, `65` al=45, 626/626 insns, 3049/3047 B). On the 65 lead: reused `d`
+// in low-normal 428 (`al=41`, fixes `d1 * normal.i` operand order); `vector3f_scale` + `vector3f_add` in low-normal
+// 359; low-normal cross on `&forward` 192, with `forward` copied after cross 248, through `cross3f_staged` 67; `d2`
+// before `d1` 94; `left.j` first in `d2` 284; `shape_dot` 95; flying #1..#3 `contact_cross` + #4 `cross3f_staged` +
+// low `contact_cross` 411 (`al=39`); return-value cross helpers passed directly into `function_30bf0` (staged/plain)
+// 67/417; flying `forward` assigned after decl or combined `&&` fallback 65/65 (same code); local `normal` copy in
+// flying #4 685 (breaks `0x1f0450`); Arm 1 `vector3f_scale` return chained into `add_scaled` 503; Arm 1 in-place
+// `scaled = *input` (no `speed` local) 611; 2-site `project_onto_plane` helper (inline/forceinline) 360/360; history
+// `relative` via `vector3d_from_points3d` 88 (3047 B). On main (198): Arm 1 `vector3f_scale` return chained 614;
+// 2-site `project_onto_plane` helper 444. Body unchanged.
+// M3 lane 3 r356 (fast screen with the ten matched file peers, all MATCH; control 198, aligned 153, masked 113): the three
+// flag bits without `!= 0` 196 (3050 B, aligned 192), with the flying test without `!= 0` as well 196; the three bits as
+// `(bool)((state->flags >> n) & 1)` 196 (3050 B), with `(bool)` on the flying test 196; damping alone so 592 (3025 B).
+// Reading the first arm's side cross: retail multiplies up.k first in both rows that use it (against facing.j and
+// facing.i) and up.i first against facing.k and facing.j, facing first only against up.j, the order a symbol ranking of
+// up.j, facing.k, facing.j/i, up.k/i gives; ours ranks up.k ahead of facing.j and facing.i. Body unchanged.
+// M3 lane GC r12 (29 compiled fast trials across 2 batches with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0 and
+// 0x2b400 MATCH unless noted, 0x1f1460 235 and 0x1f2250 413 unchanged; control 198 at 3047 B; body unchanged): rebuilt
+// the 65 double-`magnitude3d` lead (`65`, 3049 B, `+0x74`, al=30, mk=21). Inlining `d1` into `vector3f_add_scaled`
+// drops aligned diffs to al=23, mk=19 (429, 3054 B, snapping 59/60 low-normal `d1`/`d2` insns including `normal.j` in
+// `xmm6` and `left.j` first, plus flying #4 `normal.i * left.k`, leaving only `d2 * normal.i` in low-normal), and
+// dropping Arm 1's one-use `speed` local on it reaches al=22, mk=19 (430, 3054 B, also fixing Arm 1's speed load slot);
+// inlining both `d1`/`d2` 418 (al=39; without Arm 1 speed 436, al=41; + flying #4 `cross3f_staged` 418, al=42); on the
+// `d1`-inlined lead: flying #4 `cross3f` 429 (same), `cross3f_staged`/`function_1f087b` 432 (al=37), Arm 1 `cross3f` 429,
+// low-normal `contact_cross` 434 (al=35), main flags 435 (al=28), reused `d` without Arm 1 speed 429 (al=30). Also on 65:
+// swapped `d1` / `d2` `dot3f` 65 / 275; unary `-dot3f` 65; `d2` inlined 433 (al=40); `left` update j,i,k 284; low/flying
+// desired `vector3f_scale`+`vector3f_add_scaled` 407/408; flying #1..#3 / #2..#3 `cross3f` 411 (al=28) / 413; push
+// `vector3f_add_scaled` 329 (3047 B); `__forceinline` 2D/3D limiters 298 (3048 B); shared `normal` / `out_vel` pointers
+// 758 / 641 (break `0x1f0450`). On main (198): shared `normal` / `out_vel` / `facing` pointers 776 / 617 (break
+// `0x1f0450`) / 650; clean rule-compliant double-`magnitude3d` + inlined `d1`/`d2` + `planar_scale` 443 (3047 B, al=56,
+// mk=33). Body unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {

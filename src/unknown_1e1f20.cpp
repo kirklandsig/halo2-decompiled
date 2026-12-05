@@ -1340,6 +1340,39 @@ void swarm_leader_detach(long actor_index);
 // memory index 297 each, `handlers` table local 297, `prop_iterator`/`slot` `continue` 297 each, `s_actor_iterator` `for`
 // 297, `prop_iterator` `for` 405, flipped `00a`/`007` 298, `object_header_get` unit 297, `short type` + `handler` 297,
 // `function_146650()` 297, combined clean forms 297.
+// Lane 15 r195 BYTE MATCH, held by machine 3 (2026-12-05; apply only on the user's word): 59 -> 0 in the plain and
+// full checks, nothing lost, with: the node release `record_pool_release(g_502418, prop_walk.index)` written in both
+// arms of the view-index test (an extra release before it in the first arm; 297 with the single shared call, 183 with
+// a `continue` arm, 297 with a helper), the counted bit as a bool started false and set under `if (definition)`,
+// `actor != other`, and the slot handler named once and used twice. The same call copied into both arms is held under
+// the review rules, so the body is unchanged.
+// M3 lane 16 r236 (H2M_FAST with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150 and 0x1e23c0, all MATCH; control 59; the 4 form
+// rebuilt 4 at 980 B; the handler-named form 297 at 996 B). Allocator ranking on the handler-named form re-read: the
+// actor 18 against the memory walk's stepped pointer 15 (a tie goes to the walk pointer, created later). On it: the
+// memory walk's body behind a file-local always-inline copy of the existing 0x26ed40 helper (a diagnostic, reverted at
+// once) 297 (59 on main's body, 4 on the 4 form: the inline boundary is not the lever); the slot loop and the `current`
+// store in a new static inline helper with its own actor lookup, called ahead of the body's lookup 367 or after it 364
+// (894 B, the helper stays a call); one `short index` shared by the slot loop and the memory walk 297 (same code); the
+// prop scan's iterator initialised as an aggregate `{ g_50241c, NONE, NONE }` 297 (4 on the 4 form, same code).
+// Body unchanged (59).
+// M3 lane GA r77 (29 untried compiled fast trials across 3 batches with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150 and
+// 0x1e23c0 all MATCH; control 59, 4 form rebuilt 4 at 980/980 B, handler-named form rebuilt 297 at 996/980 B; body
+// unchanged): on the 4 form, direct `g_46eeb8[actor->slots[slot_index].type]->stop` without `stop` or `handler` local
+// 4 (same code), with `short type` local 297 (same code as handler-named); inline `actor_slot_get`, `handlers` table,
+// `(long)slot_index` in call, `slots` pointer, and `&(&actor->slots[0])[slot_index]` all 4 (same code). On the
+// handler-named form: real cross-TU `joint_decline` (`0x26ed40`) 392 (868 B, stays out of line); `long memory_index`
+// 494 (1172 B); `joint_index` + `participant` locals in memory walk body 281 (980 B, frame 0x24); `m =
+// &actor->memory[memory_index]` in test, `prop_ref = function_26be30(...)`, `ref_pool`/`view_pool` inside `prop_walk`,
+// `slot_index <= 3`, typed `s_ai_counts_view` struct, `owner_ptr` in `prop_iterator`, `slot_index++`, `for` on
+// `prop_walk` without entry local, wrapper structs on `prop_walk`/`prop_iterator`, reused `node` across `0x26be30` and
+// `prop_node_get`, `slot_handler_get`, `actor_slot_get`, `for` counts loop, `++memory_index`, and `prop_pool` local all
+// 297 (same allocation).
+// M3 lane 8 r281 (fast screens with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150 and 0x1e23c0, all MATCH; control 59; the 4
+// form rebuilt 4 at 980 B). The counted bit written directly (the rule's direct form of the 4 form's flag): as a
+// conditional `bool` 53 (976 B), as a conditional `dword` 52 (980 B: `shr; and eax, 1; je` with no byte store, where
+// retail stores `al` to the dead parameter home before its `je`), as `definition != NULL && bit` 58. On the 4 form: the
+// slot argument as `slot_index >= 4 ? NULL : ...` 4, the slot argument named inside the `if (stop)` block 4 (same code
+// each: the slot address stays ahead of the handler loads). Body unchanged.
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

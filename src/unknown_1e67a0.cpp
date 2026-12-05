@@ -1528,6 +1528,19 @@ PRIVATE inline void initial_cross(const vector3f *a, const vector3f *b, vector3f
 // 111, dot3f(&rotated, facing_goal) < alignment 111 (same code each); forward/rotated-first crosses 133 (1390 B);
 // !(fabsf(angle) < 0.0001f) 194 (1362 B); single-exit rotated = *facing_goal + swapped side dots 111 (al 52, mk 131),
 // plus preset moved_away and `<` 108 (al 49, mk 116). Body unchanged.
+// M3 lane 6 r292 (fast screen with 0x1e5af0 and 0x1eb640, MATCH each run; control 111 at 1393 B). Rank reading, added to
+// the earlier ones: a load at offset 0 through a pointer ranks by its pointer's symbol number modulo 8 (the goal
+// parameter, number 4, gives 0x8008; the rotation's axis, number 48, gives 0x0008), and the rotated copy's i, j and k
+// are temporaries the optimiser makes (0x1ee0, 0x1fa0, 0x1fe0, the last three it makes in block 1), so only earlier
+// first uses renumber them. Six forms, all 111 with the same code, so a local is numbered where it is first used, not
+// where it is declared: the moved-away flag declared at the function's top; the two crosses declared there; the
+// movement vector and its angle declared there; the movement, angle and flag; all of them; the crosses ahead of the
+// movement and angle. Body unchanged.
+// M3 lane 4 r311 (fast screen with 0x1e5af0 and 0x1eb640, MATCH each run; control 111 at 1393 B, aligned 73, masked 57):
+// a `vector3f *` to the state's up named at its copy and used as the rotation's axis and in both side dots 203 (1353 B);
+// that pointer for the rotation's axis only 187 (1366 B); the velocity scale local read from `speed_scale` 365 (1369 B,
+// first +0x20); the rotation angle computed ahead of the rotated copy 122 (1392 B). Re-measured: the guard as
+// `fabs(angle) >= 0.0001f` 211 (1395 B); the velocity rows `scale * movement.x` 111 (same code). Body unchanged.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,

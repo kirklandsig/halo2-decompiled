@@ -2024,6 +2024,23 @@ struct s_actor_looking_structure_view
 // helper's parameters ordered (vector, axis, cosine, sine) with the wrapper passing the cosine first 33; that with the
 // row form 164 (930 B); `i <= 7` with the row form 163 (930 B); the cosine-first parameters with `i <= 7` 35. Body
 // unchanged.
+// M3 lane 7 r274 (fast screen with 0x2980d0, 0x297660, 0x296e60 and 0x146320 MATCH each run; control 13): the in-place
+// helper's cross_j computed ahead of the projection 153 (928 B); the helper's dot read k first, `k + (i + j)`, 13 (same
+// code: the candidate's leaf weights stay i 0x8008, j 0x4008, k 0xc008, so the text read order does not number them);
+// diagnostic, the loop score through 0x26db50's file's two-vector dot 124 (928 B). Lane 6 r275's merged-helper lead
+// rebuilt: with the grouped score 53, with a plain i + j + k score 8 (left: cross i's `v.k * axis.j` operand order and
+// the score's order). Rank reading of that 8 form: the candidate's three leaves all weigh 0x4008, so the loop score's
+// products sort by forward's member ranks (j 0x2c0, i 0x280, k 0x120), while the selected test's dot needs forward's j
+// above its k and retail's loop needs i > k > j; both read the same three members, so no order of first references
+// gives both. On the 8 form: the candidate array at function scope 8; forward's k cleared through a pointer to the
+// member 52. Body unchanged.
+// M3 lane 13 r201 (h2m fast with 0x296e60, 0x297660, 0x2980d0, 0x146320 and 0x24590, MATCH each run; control 13): the
+// direction loop's body (copy, rotation, trace and clamped score) as a `__forceinline` helper returning the weighted
+// score, the copy inside it 145 (928 B), the copy left in the loop 59, the copy inside on lane 3 r277's merged-helper
+// lead (re-measured 6) 142 (927 B); without the `__forceinline` declaration that helper stays out of line (506 B). The
+// loop score through the existing basis_dot_xzy (the shared i, then k, then j dot) with the candidate first 59, with
+// forward first 58 (the candidate cursor moves to the j member and the rotation's loads follow it), the same on the
+// merged-helper lead 146 (928 B) / 144 (927 B); the header's include alone 13 (same code). Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
@@ -2486,6 +2503,32 @@ struct s_actor_looking_turn_request
 // `looking_valid = true; direction = field_xe66477;` 442; nested `if (animation_state == 5)` in turn block 442;
 // inverted `if (!allow_turn) valid = false;` 442; De Morgan override/movement guards 442; ternary `request.side` and
 // `output_mode` 442 (same code each). BLOCKED-BY 0x1fdd90 stands.
+// M3 lane 6 r292 (fast screen with the nineteen callees; control 442, 27 calls for retail's 28). 0x298370 is 0x1fdd90's
+// only caller in retail too (one call site in the whole image), so retail's call is the site's rating, not a second
+// caller: two tests stand ahead of it in both builds (the 0x2973f0 result and the state's 6) and one more makes ours a
+// call. Forms of 0x1fdd90's own body, to see whether a heavier callee cools the site (all still expanded here): its
+// result set under the timer test with the timer test repeated in the assignment 548 (1992 B, 0x1fdd90 still MATCH);
+// the timer and the state through named shorts 442 (same code, MATCH); the comparison as `? true : false` 442 (same
+// code, MATCH); the result set in both arms of an if/else 442 here, 0x1fdd90 10. Re-measured: the combat test with the
+// state's `!= 6` repeated (implied) 591 at 1952 B with the call made (28 calls); the byte test as the query's
+// conditional arm 531 (2024 B, still expanded). BLOCKED-BY 0x1fdd90 stands. Body unchanged.
+// M3 lane 5 r294 (fast screen with 0x1fdd90, 0x297600, 0x2973f0, 0x2967b0, 0x2982f0, 0x2980d0, 0x296d60 and 0x297560, all
+// MATCH; control 442 at 2016 B, aligned 356, masked 179): the turn angle as `yaw > a || yaw < -a` in place of fabs 492
+// (2012 B); the override timer's decrement as a nested if 442 (same code); the two normalize2d lengths named before the
+// test 494 (2028 B); the 0x8000 target-point flag through the re-got output view 459 (2008 B); the planar aiming and
+// forward pairs filled member by member 450 (2032 B). Still BLOCKED-BY 0x1fdd90. Body unchanged.
+// M3 lane 2 r199 (fast screen with the nineteen callees, MATCH each run; control 442): the turn block as a file-local
+// `__forceinline` helper with early returns 431 (2020 B, with or without retail's 0x11cc90 argument order, which alone
+// gives 442); its side as `switch (first) { case A: side = true; break; case B: side = false; break; default: return; }`
+// 425 (2020 B; the side block is then retail's, the `je` to the true store placed last); the helper as a plain static
+// 809 (kept out of line). On lane 5 r275's held out-of-line lead (0x1fdd90 alone in a file built /Ob1, re-measured 516,
+// aligned 247), one hunk left out at a time: the idle cosines array with the bool flag 520, the override arm 541, the
+// case 2-4 arm 551, the per-path looking output 595, retail's 0x11cc90 argument order 516, the flag as a `long` 519 (only
+// the whole lead gives the state a register: EDI, zero-extended to a dword home where retail keeps DI in a word home).
+// On that lead: the side test as `if (first == A || first == B) { bool current_side = first == A; ...` 514; `first` and
+// `second` declared ahead of the unit index 514 (same code); the `__forceinline` turn helper 512, with the switch 512
+// (aligned 241). The switch helper is held as a patch (a one-caller helper and a layout switch are match-only). Still
+// BLOCKED-BY 0x1fdd90. Body unchanged.
 // @retail 0x298370
 void function_298370(long actor_index)
 {

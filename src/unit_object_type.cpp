@@ -5992,6 +5992,14 @@ static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, ve
 // angle helper's rows i, k, j 181 (770 B, 0xc7840 493) and j, i, k 176 (767 B, the forward terms still `fld st(n);
 // fmul [m]`, 0xc7840 495); the from-frame helper's rows with the left term first 169, with the forward term in the
 // middle 169 (same code each). Body unchanged.
+// M3 lane 14 r202 (fast screens with 0xc8290, 0xde190, 0x1fe120, 0xc60c0, 0x11f0d0 and 0x11df30 MATCH, 0xc7840 491;
+// control 169 at 768/767 B). The result flag declared ahead of the unit lookup 169; `left` declared with the two basis
+// vectors 169; both 169 (same code each); the direction read through its pointer at each use in the local rows 262
+// (682 B, x87 rows); the direction copied into a local vector and the rows read from it 228 (716 B). Body unchanged.
+// M3 lane 8 r281 (fast screens with 0xc8290, 0xde190, 0x1fe120 and 0xc60c0 MATCH, 0xc7840 491; control 169): the up
+// vector's length named before its zero test 169; `left` declared first, ahead of up and forward, at the enabled
+// block's top 169; the transform declared at that block's top 169; the direction read into k, j, i in that order 169;
+// the local vector declared ahead of the three direction reads 169 (the same code each). Body unchanged.
 // @retail 0xcba50
 bool __stdcall function_cba50(long unit_index, vector3f *direction, bool looking)
 {
@@ -10879,6 +10887,12 @@ void __stdcall function_72c70(dword value);
 struct s_object_type_definition_0bb760;
 extern s_object_type_definition_0bb760 g_4678e8;
 
+/* empty three-argument stdcall stub folded with the library's 0x2dae30
+   (`ret 0xc`) in retail */
+void __stdcall function_2dae30(long arg_0, long arg_1, long arg_2)
+{
+}
+
 extern s_unit_type_definition_view g_4679b0;
 s_unit_type_definition_view g_4679b0 =
 {
@@ -10893,7 +10907,7 @@ s_unit_type_definition_view g_4679b0 =
 		NULL, NULL, (void *)function_c4820, (void *)function_c4880,
 		(void *)function_c6b30, NULL, NULL, (void *)function_c6b90,
 		NULL, (void *)function_d0980, (void *)function_ced30, (void *)function_ceea0,
-		NULL /* retail 0x2dae30: an empty three-argument function no source defines yet */, NULL, NULL, (void *)function_112070,
+		(void *)function_2dae30, NULL, NULL, (void *)function_112070,
 		(void *)function_112dc0, (void *)function_1130f0, NULL, (void *)function_114710,
 		(void *)function_72c70
 	},

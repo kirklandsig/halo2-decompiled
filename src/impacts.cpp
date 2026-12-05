@@ -1036,6 +1036,19 @@ struct s_227af0
 // file-local cross with the result parameter first 4 (the same rows); a file-local cross staged into one local vector
 // copied out whole 432 (1777 B); a pointer to the impact's normal at the top for the `up` copy with the crosses
 // through `up` 419 (1692 B). Body unchanged.
+// M3 lane 3 r355 (fast screen with 0x227810 MATCH each run; control 4): the else-if's flag test with the parameter
+// first, `!(unknown && impact->unknowne)` 7 (+0x101). Diagnostics, not keepable: the three axis pointers read as
+// members of one file-local record (forward, left, up at +0, +4, +8) 6: both axis crosses then come out alike, as in
+// retail, but both with `normal->j * axis->i` reversed, and the closing cross unchanged; that record with 1 to 7
+// unused locals at the top 6, 16, 16, 16, 16, 6, 6; the fallback axis through a file-local inline returning the
+// global 4 (same code); both axes through one file-local inline taking a selector 6 (the same rows as the record).
+// So one symbol for both axes couples the two crosses; the level of that symbol's reads is then the one count left
+// for them. Body unchanged.
+// M3 lane 16 r237 (fast screen with 0x227810 MATCH each run; control 4): `up` read once through its own address for
+// `normal` 239 (`up` then travels on the stack, `ret 0x24`, where retail passes it in EAX); `up`, `forward` or both
+// declared as const pointers 4 (same code); `normal` as a pointer to the impact's normal, also used for the top copy,
+// 325 (1714 B). Diagnostics, removed: 1 to 8 dead initialised locals between the two top copies 4, 14, 14, 14, 14, 4,
+// 4, 10, and the same at the top of the body 4, 14, 14, 14, 14, 4, 4, 10 (their place does not matter). Body unchanged.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,
@@ -2926,6 +2939,25 @@ s_impact_component_iterator g_5021bc;
 // store-first both arms 143 (678 B, al=23, mk=7; + `salt` first 66 at +0x74; + `iterator.data->data` 138 at al=14;
 // clean inner 125); `bool`-returning / direct-global-test / two-return store-last 120 (ret mid-function); on 45:
 // `if/else`, `component_b_index`, material deref, reversed add 45 each; inverted ternary 54; `salt` first 63.
+// M3 lane 12 r232 (fast with 0x226a60, 0x226f80, 0x2264a0, 0x2276d0 and 0x22a560, MATCH each run; control 162 at
+// 672 B, +0x1c). Round 186's 42 lead (the first find handed the global's component field, the count ternary, the
+// impact pointer ahead of the store) re-measured 42 (675 B: left the outer walk's pool in ESI and bitmap in EDX, the
+// second component's index in ECX and the first material word in DX, and the extra global load). On it: the second
+// component looked up through the iterator's pool 42; its index named for the test, the lookup and the data 42; the
+// component set by a chained assignment with the global 42; the make-room call handed the global's component 91
+// (681 B); the impact add handed it 51 (678 B). Body unchanged.
+// M3 lane 15 r196 (fast screen with 0x226a60 and 0x226f80 MATCH each run; control 162). Ledger re-read on main: the
+// component 210 (found arm +72 at three candidates, the impact-data block +72 at nine), the second component 180 (its
+// lookup arm +160 at five, less 36 across the impact-data block). Forms: the reference count bumped through the stored
+// field read back (`impact_get(constraint->impact_index)`) 162 (forwarded, same code); the loop test as `++count <=
+// 0x20` 162; the data's contact view named once for both finds 162 (same code each); the count's impact-list index
+// named for its two uses 162. Diagnostic (a steering form, restored): the constraint loop wrapped in a once-through
+// `do ... while (false)` 273 (748 B, the component still in ESI), so the inner loop's depth is not the lever.
+// M3 lane 11 r212 (H2M_FAST with 0x226a60 and 0x226f80 MATCH each run; control 162, aligned 57, 12 masked). Retail's
+// outer walk has the shape of data_iterator.h's datum iterator (the bounded do/while scan, the datum stored once at the
+// join). Forms: the walk through that iterator with the component read back from it 162 (same code); the second
+// component set by an if/else with no initialiser 162; constraints that already have an impact skipped by `continue`
+// 162; the datum iterator with the count test as 0x226f80's ternary 162 (aligned 54, masked 9). Body unchanged.
 // @retail 0x226ce0
 void function_226ce0(void)
 {

@@ -1005,7 +1005,10 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
     return result;
 }
 
-// score 832 (was 832): the 0xd0 frame agrees. Retail uses XMM2 for zero and receives the state
+// score 822 (was 832): the duration read from the definition at each use and the volume scan written as a search
+// loop (`while (k < nearby_count && !function_38390(...)) ++k; inside = k < nearby_count;`), m3 lane 3 r356, at
+// retail's 3483 B. Left: the 0x38390 call still expands, so the state stays on the stack where retail passes it in
+// EBX. Earlier at 832: the 0xd0 frame agrees. Retail uses XMM2 for zero and receives the state
 // in EBX, while the build uses XMM3 and loads the state into EBP. Named fade progress 832; fade
 // from separate progress branches 833; geometry-success scope 850; promoted player divisor 857;
 // radius through the extent view 832; horizontal radius local 860 at retail length; partition-relative
@@ -1245,6 +1248,32 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // point_offset_along_vector (the vertex position is a point, so no casts) 827, the particle pointer declared ahead of
 // the vertex pointer 841, the three jitter clamps through PIN 827 (same code); the point helper alone 832 (same code).
 // Body unchanged.
+// M3 lane GD r10 (31 compiled fast trials across 3 batches with 0x38390/0x391f0/0x28580 MATCH and 0x36b50 listed;
+// control 832 at 3491/3483 B, +0x8; body unchanged): on the `if (volume_count > 0)` + direct-duration + `fade`-first
+// match-pursuit lead (`+0xbe`, 0xd0 frame), capturing `real life = random_real_range_28580(0.1f, 0.8f); particle->lifetime
+// = life;` before `1.0f / life` matches Arm 2's `fst [esp+0xc]; divss xmm, [esp+0xc]; fstp [ebp+0x18]` verbatim; per-arm
+// `vector3f_scale` + `accel.k -= gravity` + `vector3f_add_scaled` snaps all eight lifetime SSE registers (`xmm0..xmm7`)
+// and Arm 1's `divss xmm0, [ebp+0x18]` (`807`, `al=98, mk=60`), while MSVC still tail-merges `vx*inv` and `vz*inv` even
+// with per-arm `/` by `particle->lifetime` vs `life` (`807`, `al=114..130`), scalar `vx/vy/vz` per-arm velocity updates
+// (`825`), or separate `inv` in both arms (`689`, `3483/3483 B`, `al=213`). Direct `g_48568c[13]` eliminates all five
+// extra `movaps` in Transform 2's scale guard (`798`, `3419 B`, `al=160`; `transforms` pointer `869`, inline T1 `820`,
+// `vector3f_rotate_into_axes` / `matrix_transform_vector` T1 `818` each, T2 `vector3f_scale`/`vector3f_rotate_into_axes`
+// `816`/`809`, `px/py/pz` copy `811..842`), though raw `g_48568c[14..25]` folds Transform 2 row loads where `m1->` matches
+// them; capturing `real r = random_real_28580()` in the bounds helper and spawn velocities matches the entire spawn block
+// verbatim (clean main + direct duration + float spawn velocities `827`, -5 under the keep bar, `0x38390` still inlined).
+// M3 lane 3 r356 (fast screen with 0x38390, 0x391f0, 0x28580, 0x27aa0 and 0x36b50; control 832, aligned 745): the
+// duration read at each use 827 and the search loop alone 827 (3483 B) re-measured; together 822 (3483 B, aligned
+// 741; plain check 822, kept); the lifetime test written `<= 0.0001f` 846, with the duration form 841. On the kept
+// form: the three jitter draws through random_real_range_28580(-1.0f, 1.0f) 824 (aligned 726); all nine plus-or-minus-
+// one draws through it 853 (3495 B); every draw through the float helpers 886 (3519 B); the 0.1 to 0.8 lifetime
+// through random_real_range_28580 824; that with the jitter draws 856 (3499 B); the three spawn velocities as
+// random_real_28580() times the scale 822 (same score).
+// M3 lane 16 r237 (fast screen with 0x38390, 0x391f0, 0x28580, 0x27aa0 and 0x36b50; control 822, aligned 741): the
+// volume count read from the structure in the loop condition 822 (same code); the scan as `for (k ...) if (call) {
+// inside = true; break; }` under `if (!inside)` 827 (3491 B); the wrap test as `if (!wrapped) { alpha } else {
+// transform }`, retail's block order, 839 (3499 B, aligned 715), with the alpha product as `distance / (0.2f * 0.2f)
+// * fade * 256.0f` 839 (same code); the structure pointer read ahead of the radius (retail reads the global there)
+// 822, with the count as well 822. The 0x38390 call expands in every form (`ret 8`). Body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
@@ -1255,9 +1284,8 @@ bool __stdcall function_38450(byte *state, byte const *definition, real remainin
     long nearby_count = 0;
     if (remaining > 0.0f)
     {
-        real duration = *(real *)(definition + 0xac);
-        if (duration > 0.0f)
-            fade = 1.0f - (remaining / duration < 1.0f ? remaining / duration : 1.0f);
+        if (*(real *)(definition + 0xac) > 0.0f)
+            fade = 1.0f - (remaining / *(real *)(definition + 0xac) < 1.0f ? remaining / *(real *)(definition + 0xac) : 1.0f);
         else fade = 0.0f;
     }
     *(real *)(state + 0x80) += g_509418;
@@ -1367,8 +1395,12 @@ bool __stdcall function_38450(byte *state, byte const *definition, real remainin
                 inside = exclusion * exclusion > dz * dz + dy * dy + dx * dx;
             }
             if (!inside)
-                for (long k = 0; k < nearby_count; ++k)
-                    if (function_38390(&vertex->position, nearby[k])) { inside = true; break; }
+            {
+                long k = 0;
+                while (k < nearby_count && !function_38390(&vertex->position, nearby[k]))
+                    ++k;
+                inside = k < nearby_count;
+            }
             if (active <= limit && !inside) ++active;
             else particle->age = -1.0f;
         }
