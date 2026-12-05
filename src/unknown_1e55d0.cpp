@@ -623,6 +623,15 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // tracking modes first 361, two dispatch families 320, root-or-child selection 316, and indexed inclusive bounds 306.
 // Scalar absolute bounds 296. NOT kept: indexed absolute bounds 273 at retail length, with a rejection flag and an
 // x87 fabs loop where retail tests both signed limits for each coordinate with six scalar SSE comparisons.
+// M3 lane 16 r234 (H2M_FAST with 0x1e5b50, 0x1fc4b0, 0x1c4a80, 0xb7740, 0xb77d0, 0x1c4b00 and 0x118700, all MATCH
+// unless noted; control 302 at 1188/1164 B, aligned 341, masked 312). Retail calls 0x1c4a80 with two pushed zeros (the
+// expanded 0xb7430 decided that call before its constant arguments folded); ours passes the same constants and the link
+// expands it. Forms: the position move as a call to the existing 0xb7430 (its stub here) 488 (944 B); that with the
+// velocity block as a call to the existing 0xb77d0 582 (856 B; 0x118700 146); the state local declared just before
+// the countdown 302 (same code: the head piece still takes ESI). Reading: retail's ESI carries the output into the
+// 0x1e5b50 call and then the input shape; its state is read from the parameter's home at the countdown, for 0x1e5b50
+// and at both object-index reads, as an address-exposed parameter would be. 0xb7430's draft loses seven matched
+// functions when enabled (its note), so still BLOCKED-BY 0xb7430. Body unchanged.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

@@ -1998,6 +1998,15 @@ struct s_actor_looking_structure_view
 // determinant for the axis/cross pair gives 160. Three-weight row dots score 168, the input,
 // axis and cross as transform columns 467, successive scaled columns 464, and a row-matrix
 // multiply 464. The input/axis pair keeps the 0xb8 frame at 928 bytes.
+// M3 lane 6 r288 (h2m fast with 0x2980d0, 0x297660, 0x296e60 (now MATCH), 0x24590 and 0x146320; control 13). Round
+// 275's lead (the in-place rotation merged into the angle helper, the dot through dot3f ahead of the sine and cosine;
+// held as a patch, a one-use local moved ahead of calls, so match-only) rebuilt on today's body: with this body's
+// grouped dot and score 53 (the rotation's loads move), with the loop score written plain `i + j + k` 8 (924 B; left:
+// cross i's `v.k * axis.j` and the score's (j + i) + k for retail's (i + k) + j); the dot kept written out grouped
+// in the merged helper with the plain score 144 (926 B). On the 8 form: forward's i and j copied as a planar pair before
+// the k clear 213 (912 B; also with the grouped score 213); the selected direction indexed at each use 18; the loop
+// score through dot3f 145 (928 B); the loop score written forward-first 8 and cross i written axis-first 8 (same code
+// each). Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

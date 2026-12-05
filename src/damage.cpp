@@ -2027,6 +2027,15 @@ long function_1e4a10(long index);
 // shield-damaged flag stored as `damage_flags_word |= 2` 248; that store alone 8 (same code as the bit-field
 // store); the mask tests with the store through word_flags_set 248; the mask tests with the named clamped vitality
 // 248, with it and the word store 248. All restored.
+// M3 lane 4 r307 (reduced-image screen, control 8). Lane 13 r177's held nine-form set re-applied on today's main: still
+// a byte MATCH (0xd8cb0, 0xd5de0 and 0xdaaa0 matched as before), and the full check now keeps 0x24cf66 but loses
+// 0x54590 (2 at +0xff, one exchanged reload pair), so it stays held as a patch. Diagnostic (restored): slot_handler.h
+// included with nothing else changed loses both 0x54590 and 0x24cf66 in a full check, so the include that brings
+// real_to_long is what moves the image, and the rest of the set only happens to bring 0x24cf66 back. Without the
+// include: the eight other forms with the rounding block kept 6 (first difference +0x14a), the six two-use forms alone
+// (no deficit, no reciprocal name) 7; the eight with 1, 2, 3 dead copy-chain probes 6 each, with 4, 5, 6, 7, 8 and 10
+// probes 8 each, so no symbol count stands in for the rounding inside an inlined helper. LEAD: the match needs the
+// stun ticks rounded through an inline helper; it is blocked by the header that helper lives in.
 // @retail 0xd9110
 void function_d9110(long object_index, s_damage_effect_definition const *definition, s_type_1e6529 *data,
 	s_damage_region_accumulator *accumulator)

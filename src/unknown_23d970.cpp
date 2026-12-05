@@ -1204,6 +1204,15 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // fields 51; inlining object_node_matrix and object_get 45; the tick-rate helper with fog_direction_from_angles 47
 // (1264 B); inlining local_player_state and direction with the tick-rate helper and fog_direction_from_angles 65;
 // inlining local_player_state and direction with cross3f_staged 235. Body unchanged.
+// M3 lane 11 r209 (fast screen with 0x1f0870 (198), 0x1c3770, 0x130f60, 0x23dda0, 0x23dd30, 0x23cea0 and 0x23e400, the
+// matched ones MATCH, and one matched function from each helper's file; control 45 at 1262 B, aligned 26). Whether the
+// link-time expansion of a cross helper from another file is what function_1f087b brings: the first product through
+// the existing plain cross helpers of four other files (the contact, view-matrix, facing and vehicle ones, and the
+// mixed-side one of src/unknown_11cb00.cpp) 45 each (same code); the second product through them 57 each (1264 B, as
+// cross3f): so only the staged row shape matters, not where the helper lives. The flipped pair matched 0xb91d0 uses
+// (`left` = forward x previous_up, then up = left x forward; the same values bit for bit): function_1f087b for the second
+// 224 (1270 B), for both 224, cross3f for both 57 (1264 B), cross3f_staged for both 59 (1262 B, aligned 36), function_1f087b
+// then cross3f_staged 59. Body unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {

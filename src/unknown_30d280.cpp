@@ -2,6 +2,7 @@
 // Havok (third-party physics library): the destructor of an object built on
 // the reference object and two interfaces; it does nothing of its own.
 #include "unknown_0a9f20.h"
+#include "pair_filter_class.h"
 
 class valued_30d280 : public c_reference_a9f20
 {
@@ -9,17 +10,8 @@ public:
 	long field_8;
 };
 
-class first_30d280
-{
-public:
-	virtual ~first_30d280() {}
-};
-
-class second_30d280
-{
-public:
-	virtual ~second_30d280() {}
-};
+typedef pair_collection_filter first_30d280;
+typedef pair_ray_collection_filter second_30d280;
 
 class class_30d280 : public valued_30d280, public first_30d280, public second_30d280
 {
