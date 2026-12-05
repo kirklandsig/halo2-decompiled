@@ -8,6 +8,7 @@
 #include "unknown_0259d0.h"
 #include "vector_products.h"
 #include "normalize3d.h"
+#include "axis_rotation.h"
 #include "globals.h"
 #include "unknown_0d0690.h"
 #include "geometry_cache.h"
@@ -2119,7 +2120,6 @@ bool function_d37f0(s_lighting_parameter_block *block, long type, s_effect_color
 real g_467484 = 15.0f;
 real g_467494 = 5.0f;
 real function_30bf0(vector3f *vector);
-void rotate_vector_170d70(vector3f *v, vector3f const *axis, real sine, real cosine); /* inline in src/unknown_170d70.cpp */
 
 // MiniMax R (11-17): no new form, no lower score (378): the normalize's k product with the inverse first measures 372, the same as
 // the squared length summed as (k, i, j), both under the keep bar; the frame is still 0x4c against retail's 0x40 and retail still

@@ -12,6 +12,7 @@
 #include "vector_products.h"
 #include "unknown_11cc90.h"
 #include "matrix_transform.h"
+#include "axis_rotation.h"
 real magnitude3d(vector3f const *v);
 
 /* limits read by the range checks below (zero in the retail image; set at run time) */
@@ -214,17 +215,6 @@ void function_170bb0(real const *second, real const *first, real *out)
 		first += 6;
 		difference += 3;
 	}
-}
-
-PRIVATE inline void rotate_vector_170d70(vector3f *v, vector3f const *axis, real sine, real cosine)
-{
-	real cross_i = v->j * axis->k - v->k * axis->j;
-	real projection = (axis->i * v->i + axis->j * v->j + axis->k * v->k) * (1.f - cosine);
-	real cross_j = v->k * axis->i - v->i * axis->k;
-	real cross_k = v->i * axis->j - v->j * axis->i;
-	v->i = v->i * cosine + projection * axis->i - cross_i * sine;
-	v->j = v->j * cosine + projection * axis->j - cross_j * sine;
-	v->k = v->k * cosine + projection * axis->k - cross_k * sine;
 }
 
 // @retail 0x170d70
@@ -655,6 +645,20 @@ PRIVATE inline bool motion_near_zero_170630(real value)
 // 111; the range test ahead of the finite test 63 (1380 B); as two signed bounds 176 (1369 B); as a result cleared and
 // set under the finite test 13 at 1395 B (first +0x3b5: the dot's i product becomes retail's, but the first cross's
 // two pairs stay and the second cross and the up normalize each gain one). Body unchanged.
+// M3 lane 12 r231 (fast screen with 0x16fe90, 0x170d70, 0xa74c0, 0xa0190 and 0xa0200, MATCH each run unless said;
+// control 64). New cause tried: the older engine's second loop over the orientation groups (lane 4 r299's reading)
+// written with a call of the existing pair check 0xa74c0 inside it, so the call sits at loop frequency (retail expands
+// 0xa0190 twice and 0xa0200 here but calls them from 0xa74c0's own body): a loop from group 5 over a cursor reset to
+// the orientation row, main's repair rows in the arm, 175 (1360 B: 0xa0190 is expanded at both tests, 0xa0200 stays a
+// call through main's noinline declaration); that with the noinline declarations dropped (diagnostic, restored at once)
+// 651 (973 B: 0xa74c0 itself is then called, and 0xa74c0 drops to 57, 0x16fe90 to 15). Lane 14 r185's natural tail
+// rebuilt on the explicit time cursor (0xa0190 twice, the near-zero test of dot3f(up, forward), both crosses through
+// cross3f_staged, the two normalizes, the vectors as the cast member addresses at each use) 57 at 1397 B, first
+// difference +0x34b: the loop and the tests are retail's, left are the dot's i and j terms, the first cross's
+// `up.k * forward.j` and `forward.k * up.i`, the second cross's two `forward.i` products (copied left, where retail
+// loads forward.i) and the forward normalize's k product (not kept: 7 below, and the dot's argument order is the
+// scored one; 0xa74c0 takes (forward, up), 65); that tail inside the orientation loop, the vectors from its cursor at
+// each use 116 (1408 B); with `left` declared ahead of the test 57 (same code). Body unchanged.
 // @retail 0x170630
 void function_170630(long player_index)
 {

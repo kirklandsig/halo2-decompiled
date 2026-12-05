@@ -2147,6 +2147,12 @@ static inline long ratings_allowed_imbalance(s_surface_description *variant)
 // (`b2_t3`) both inline 0x63220 with all nested callees and all 7 matched accessors and hit retail's exact frame 0xb4 at
 // 912 (2892 B, +0x7, 0x73530 8; raw player loop 945; two separate `if`s 1039 at 2980 B, fr 0xb4, 0x73530 8; one early
 // return + `if (result)` 1121, 0x73530 MATCH). Still BLOCKED on the link-wide inlining split.
+// M3 lane 6 r291 (fast screen with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x631f0 and
+// 0x91e30, all MATCH throughout, 0x91f00 34; control 871 at 2780 B, aligned 1016, masked 415; body unchanged): the
+// machine ids declared at the top 871 (same code); the team counts declared at the top 871 (same code); the word
+// histogram with its initialiser at the top 904 (2768 B, aligned 883, masked 398: its first clear moves ahead of the
+// opening lookup); both arrays at the top 904 (the same); adding_group declared beside the result 881. Still BLOCKED on
+// the link's inline choices (the opening 0x192e60 expanded, 0x193300 and 0x631f0 calls; retail the reverse).
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
