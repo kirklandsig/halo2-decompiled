@@ -1419,6 +1419,13 @@ extern vector3f *g_4687ac;
 // the block form with `end` scoped into the first side query's block 185 (741 B); with one block vector shared by both
 // side queries 166; with a plain named negated radius 166. Still BLOCKED-BY 0x16a040 (retail expands it three times;
 // its out-of-line declaration is in a file another lane holds). Body unchanged.
+// M3 lane 13 r203 (fast screen with 0xf8eb0, 0x16a040, 0x1c8df0, 0x1697c0 and 0x30bf0; control 163, aligned 145). Kept,
+// the same code (163, fast and a full check with nothing lost): the start and end points through the existing
+// point_offset_along_vector and the side through the existing cross3f(up, &delta, &side), in place of hand-written
+// copies of their bodies. The opposite pair stays written out: retail's x product takes the negated radius first,
+// and the helper there gives 180 (769 B), for all four points 180. The side formed from the first query's vector
+// (no delta) 180 (747 B). Still BLOCKED-BY 0x16a040 (retail expands it three times; its out-of-line declaration is
+// in a file another lane holds this round).
 // @retail 0xfc030
 bool function_fc030(long projectile_index, point3f const *point, s_collision_result_1697c0 *collision)
 {
@@ -1440,9 +1447,7 @@ bool function_fc030(long projectile_index, point3f const *point, s_collision_res
 		vector3f delta;
 
 		vector3d_from_points3d(origin, point, &delta);
-		side.i = delta.k * up->j - up->k * delta.j;
-		side.j = up->k * delta.i - up->i * delta.k;
-		side.k = up->i * delta.j - delta.i * up->j;
+		cross3f(up, &delta, &side);
 		if (function_30bf0(&side) == 0.0f)
 			side = *g_4687ac;
 
@@ -1452,12 +1457,8 @@ bool function_fc030(long projectile_index, point3f const *point, s_collision_res
 		point3f opposite_end;
 		vector3f offset_vector;
 
-		start.x = side.i * radius + origin->x;
-		start.y = side.j * radius + origin->y;
-		start.z = side.k * radius + origin->z;
-		end.x = side.i * radius + point->x;
-		end.y = side.j * radius + point->y;
-		end.z = side.k * radius + point->z;
+		point_offset_along_vector(origin, &side, radius, &start);
+		point_offset_along_vector(point, &side, radius, &end);
 		opposite_start.x = (0.0f - radius) * side.i + origin->x;
 		opposite_start.y = side.j * (0.0f - radius) + origin->y;
 		opposite_start.z = side.k * (0.0f - radius) + origin->z;

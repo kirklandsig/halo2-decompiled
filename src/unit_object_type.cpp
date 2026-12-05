@@ -3417,6 +3417,16 @@ void function_c5740(long unit_index, bool start)
 // through const references bound at the top 97 (the same code; 98 on the callee diagnostic). Evidence for the typed
 // material: 0xcf3d0 already holds a c_type_47f957 and passes its member here. Still BLOCKED-BY 0x1012c0 (its file is
 // another lane's this round) and 0xcf040's call line.
+// M3 lane 13 r203 (fast screen with 0x1012c0, 0xcf040, 0xcf3d0, 0x188180, 0x189060 and 0xbaf80; control 97, aligned 50).
+// Diagnostic, restored at once: 0x1012c0 alone in its own /GL- file with weapons.cpp's other flags 89 (355 B, aligned
+// 37), but this function then re-reads the pool global itself after the call where retail keeps it in EDI and re-reads
+// only its data, takes a register argument, and is expanded into matched contributor 0xcf040 (253); a callee the link
+// cannot see is more opaque than retail's. Forms: the weapon block's two lookups through one header array local 97
+// (same code); 0x1012c0 written as an early return 97 (0x1012c0 itself 19 at 61 B); one function-scope tag index for
+// the weapon, material and definition tags 97 (same code), with a pool pointer local for the weapon block's two
+// lookups as well 98 (aligned 36). The allocator ranks the material 27 (EBP), the weapon path's tag 44 (EBX) and the
+// unit index's whole-body piece 7 (EBX); the definition index's whole-body piece has no positive weight, where retail
+// loads it into EBP at entry and leaves the unit index and the material in their stack homes. Body unchanged.
 // @retail 0xceee0
 void __stdcall function_ceee0(long unit_index, long definition_index, short material_index, point3f const *point,
 	vector3f const *forward)
@@ -7887,7 +7897,7 @@ public:
 // MiniMax E (11-15): no new form, no lower score (492): the call boundaries agree with retail's except that 0x106030 (src/weapons.cpp) is expanded here where retail calls it out of line, and that file is not this lane's. What is left in this file is the pool register, the base and index order of the first lookup and the frame slot layout.
 // MiniMax E (11-20): no new form, no lower score (508): the frame agrees (0x3c) and the body is 1799 bytes against retail's 1785, but the first block still loads the pool global into eax and the unit into ebp where retail loads the global into ecx and takes the first unit's row pointer in edx, so the frame homes differ (+0x38/+0x40/+0x14 against +0x28/+0x2c/+0x24); the call to 0x106030 (src/weapons.cpp, another file) is expanded here where retail calls it out of line: BLOCKED-BY 0x106030.
 // MiniMax A (11-20): no new form, no lower score (508): the head still loads the object pool into EAX and the table into ECX where retail loads the pool into ECX and keeps it in that register, the unit's pointer goes to EBP and a frame slot where retail keeps it in EDX, and the 0x106030 call boundary and the frame's flag bytes still differ.
-// score 508 (was 508; Codex M455's 493 not kept at review, see below): Early object and tag homes differ.
+// score 494 (was 508; Codex M455's 493 not kept at review, see below): Early object and tag homes differ.
 // Early object/tag spills, magazine flags, later register/slot choices and the
 // expanded 0x106030 call remain. The ordinary whole-file check confirmed the
 // indexed pass and native countdown at 492 (530 before), then at retail length.
@@ -8078,6 +8088,16 @@ public:
 // loop's player index read from the unit at each use 508 (same code); the dual-wield pair stored second first 527
 // (1815 B); the hand loop's holder lookups through the entry's `unit` 533 (1825 B); the held weapon's state byte as
 // `byte` 508 (same code). Body unchanged.
+// M3 lane 13 r203 (fast screen with 0xcd0c0, 0xa3420, 0xe9000, 0xe5470, 0x159dd0, 0x106030, 0x1008f0 and 0xcd6a0, all
+// MATCH; control 508). Kept 508 -> 494 (1785 B, retail's length; fast and plain): the first held weapon's NONE test and
+// its two dual-wield bits in one `||` condition over one copy of the two stores. Retail shares that block: the NONE
+// `je` and the failed bit tests both reach the one `mov ebx, [esp + 0x58]` / two byte stores block. On it: the
+// second-hand bit read through a fresh lookup 494 (same code); the weapon's own two bits read in place without the
+// flags local 494 (same code); the hand loop's held index through the existing function_cbd50 498 (aligned 222 ->
+// 202, positional rise); empty/loaded declared inside the first pass's count test 494 (same code); the held-total
+// block with the held weapon and its count named ahead of the definition compare (a nested if) 488 (1799 B, aligned
+// 253), with the definition pointer named there instead 492 (1799 B, aligned 247; retail forms the held definition
+// before that compare). Still BLOCKED-BY 0x106030 (expanded at the slot loop where retail calls it).
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
@@ -8199,20 +8219,12 @@ bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 		*(word *)dual = 0;
 		if (dual_wieldable)
 		{
-			if (held[0] == NONE)
+			if (held[0] == NONE ||
+				(!TEST_FIELD_BIT((*(dword *)(UNIT_DEFINITION_GET(UNIT_GET(held[0])) + 0x12c) >> 22) & 1) &&
+				!TEST_FIELD_BIT((*(dword *)(UNIT_DEFINITION_GET(UNIT_GET(held[0])) + 0x12c) >> 23) & 1)))
 			{
 				modes[1] = false;
 				modes[3] = false;
-			}
-			else
-			{
-				dword held_flags = *(dword *)(UNIT_DEFINITION_GET(UNIT_GET(held[0])) + 0x12c);
-
-				if (!TEST_FIELD_BIT((held_flags >> 22) & 1) && !TEST_FIELD_BIT((held_flags >> 23) & 1))
-				{
-					modes[1] = false;
-					modes[3] = false;
-				}
 			}
 			if (second_hand_only)
 			{

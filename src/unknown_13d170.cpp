@@ -1391,6 +1391,11 @@ struct s_physical_block_iterator
 // and the walk's sub); `candidate_older` replaced by in-body `bool older` 210; `current` declared first / before head /
 // before offset / after tail 39 / 38 / 37 / 37; `prefetch` ahead of step 340 (1196 B); `offset` ahead of `previous` 50;
 // stage-1/2 `!= NONE` first 72 / 76.
+// M3 lane 13 r203 (H2M_FAST with 0x13d320 and the six file peers, all MATCH each run; control 201; the 37 form rebuilt 37 at
+// 1213 B, registers masked 9: result/NONE and the scan's maximum/bit in each other's EBX/EDI, the loop-top head/tail order).
+// To end the page count's function-wide piece early, on the 37 form: the new entry's page count recomputed through the
+// size-to-pages inline 84 (1236 B, not merged), the deletion walk's end recomputed so 198 (1244 B), both 248 (1267 B); the
+// loop-top test as `head != next_tail` 38, on this body 202. Body unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {
