@@ -4144,6 +4144,12 @@ enum
 // 384 (1887 B); the larger body damage named ahead of the shield comparison 309 (same code); the parent count as a
 // `short` 346 (1889 B); the first pass's damage taking the damage call's result, the amount copied from it, 484 (1880 B,
 // aligned 98). Body unchanged.
+// M3 lane 2 r198 (fast screen with 0xd9b60, 0xdb210 and 0xd8cb0, all MATCH; control 309 at 1885 B). Allocator reading:
+// the kill flag ranks 78 and takes EBX first; its live range runs to the kill test's block, so the kill block's object
+// cannot take EBX as retail's does. A forced-ranking search over 32 single decisions: the count in EDI alone 302, no other
+// below 304. Forms: the kill test split as nested ifs after the first two tests 309, after the third 309, after the first
+// 309 (all the same code); the owner-store pointer in its own `{}` block 309 (same code); the pass loop tested `i != NONE`
+// 314 (1892 B). Body unchanged.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)
