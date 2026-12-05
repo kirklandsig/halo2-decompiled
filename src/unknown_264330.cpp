@@ -1320,6 +1320,13 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // code); tail `target_view` `if/else` with shared maximum store 421 (1644 B, al 312, mk 272, ms 249); `byte` sample
 // and update flags 404 (same code); case 1 nested `if (!p[0x27])` 404 (same code). Blockers unchanged (`0x2641c0`
 // noinline in another file, release-site `0x25c820` expansion, stacked `actor_index`).
+// M3 lane 11 r211 (H2M_FAST with 0x1e34e0 (25 each time), 0x2641c0, 0x264210, 0x1be120, 0x1fba10, 0x25c230, 0x25d020,
+// 0x265680 and 0x263210, all MATCH unless given; control 404). On 0x2641c0's inline split (retail expands it here and
+// calls it in 0x264210): its noinline declaration dropped 509 (1696 B), 0x264210 114 (139 B); on that, an
+// `__assume(sample != 0)` in 0x2641c0 509 / 114, with `&& point != 0` 509 / 114 (an assumption adds no inline weight);
+// 0x264210's prop lookup through the existing prop_ref_get 509 / 114, also written inside the 0x25d690 argument
+// 509 / 114; with the declaration kept, that lookup 404 and 0x264210 MATCH (same code). The actor index in
+// 0x1e34e0's note has this round's allocator reading. Body unchanged; blockers as before.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
