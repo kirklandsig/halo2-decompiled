@@ -1455,6 +1455,14 @@ static inline long team_score_195ed0(long team)
 // 3rd arm 215, local 320; plain inline `short team_score_195ed0(short)` with `short team` hits 86 (`1213/1210 B`,
 // `341/341` insns, `cmpBP=1`, `al=37, mk=14`, repeating arm 2 tests and outlining arm 3 without a repeated loop guard,
 // NOT kept: calls private `team_score_195ed0` instead of `0x1587f0` and narrows score compares to 16-bit).
+// M3 lane 4 r310 (fast screen with 0x196470, 0x1587f0, 0x161e60, 0x162030 and 0x199310, all MATCH; control 100,
+// aligned 67, masked 45). On main's long-team base: the score copy testing the team through the real team query
+// 180 (1225 B); the score copy spelled as 0x1587f0's own body (real team query, the statistics getter for the read)
+// 192 (1241 B); the teams flag typed `bool` 100 (same code); the player loop's index a `short` 727 (795 B: the four
+// passes no longer unroll); the team-active copy `__forceinline` alone 322 (1051 B, all three reads called). Reading:
+// ours calls the team test (0x161e60) in the third read and expands the score, where retail expands the second
+// read's team test and calls the whole 0x1587f0 in the third, so the split is the link-time inliner's (calibration),
+// and the flag order still needs the results block as one object (the held forms above). Body unchanged.
 // @retail 0x195ed0
 void function_195ed0(void)
 {

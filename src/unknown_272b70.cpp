@@ -1932,6 +1932,15 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // leave calls 58 (853 B, `mk=11`); on main's 32-base, indexed `candidates[candidate_index]`, 2-use `candidate_unit` for
 // `object_get` + leave, and `best_score < score` + prefix `++` all 32 (same code). Still BLOCKED-BY contributor
 // 0xe68c0's held parameter order.
+// M3 lane GB r72 (12 untried fast trials with 0x274a10, 0x274da0, 0x274470, 0xe68c0, 0xe6900, 0x1a80e0, 0x1b8c80,
+// 0x2116f0 and 0xc8200, all MATCH; control 32 at 846/846 B, +0x9f, al=32, mk=17; body unchanged): on main's 32-base,
+// wrapping `qsort` + candidate loop under `if (candidate_count > 0)` 173 (862 B), guarding only the candidate loop 32
+// (same code), reversed `vector3d_from_points3d(&position, &actor->position, &vector)` 176 (862 B), direct ternary
+// priority chain on `seat->definition->flags` 33 (846 B), `!(score <= best_score)` 106 (854 B), `k*k + j*j + i*i` squared
+// distance 44 (846 B). On r209's `{slot, iterator}` + inline request + `0x274470` slot order 65-base (without touching
+// contributor `0xe68c0`): `0x1d ^ (load ? 3 : 0)` 65, `0x1d - (load ? -1 : 0)` 71 (846 B, al 9, mk 8: `neg/sbb/sub`
+// 1 B shorter), `(load & 1) + 0x1d` 73, `(load != false) ? 0x1e : 0x1d` 65, `leave_type = 0x1e; if (!load) = 0x1d` 77,
+// outer-scope `request` 68. Still BLOCKED-BY contributor 0xe68c0's held parameter order.
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {
