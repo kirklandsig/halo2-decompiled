@@ -579,6 +579,23 @@ static __forceinline long real_to_long(real value);
 // test and the reciprocal 373 (same code); the timer count local typed `long` 427 (1855 B); the over-limit ratio named
 // ahead of the limit's assignment 427 (1863 B); the first cap's arc tangent rounded to real ahead of its compare 373
 // (same code). Body unchanged; still BLOCKED-BY 0x210850 (retail expands it at this unconditional site only).
+// M3 lane 5 r290 (fast screen with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850, 0x259d0 and 50 of 0x210850's 51 calling
+// functions; control 373, the 48 matched callers MATCH). The real 0x210850 called here 445 (1807 B; it stays a call);
+// with `inline` on its definition 466 (1889 B): it is expanded here with the NONE path's copy laid out at the end as
+// in retail, but 28 matched callers expand it as well, and the head does not move (the random state still takes ESI
+// and the record address is still formed again after the 0x2104b0 call). With that keyword, 0x210850's own body
+// written five other ways leaves the same 28 callers expanding it: the lookup's result in a named bool 466; the
+// output index in a named short 466; the output through a result pointer 466; the stored point through a named
+// pointer with the named bool 466 (0x210850 MATCH in all four); the NONE test first with an early return 457
+// (0x210850 28); both copies member by member 510 (0x210850 41, and 35 matched callers differ). So no spelling of the callee
+// separates this unconditional site from the callers that reach theirs under one test. Ranking ledger of the
+// integer registers: one random-state value runs from the timer draw to the three range draws across the 0x2104b0
+// call (priority 63: the range draws' block 60, the timer draw 24, the sign draw 12, less 33 for 17 blocks spanned
+// unread) and takes ESI after the actor record (306) and the second input (76); the third input is only placed
+// afterwards (3, EDX, from its second read to the +0x1c test). Retail ends the random-state value at the 0x2104b0
+// call (reloaded on the call's two paths only; the NONE path jumps past the reload with the head's value still in
+// ECX), so its pieces need no saved register and ESI is the third input's from the entry. Body unchanged; still
+// BLOCKED-BY 0x210850 (single-site expansion) and by what ends the random-state value at the 0x2104b0 call.
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {
