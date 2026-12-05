@@ -2065,6 +2065,13 @@ PRIVATE inline long score_string_list_1608e0()
 // Forms: the fades with the row counted from 0 over the converted total at each use 684; that with the point 700;
 // plus height not volatile 716; the per-use fades with height not volatile 738; on the probe: screen height before
 // x 695, per-use fades 684, both 697, both with height not volatile 717, height not volatile alone 737.
+// M3 lane 6 r293 (H2M_FAST with 0x161420, 0x1600f0 and 0x1603f0, MATCH each run; control 679): height not volatile with
+// the screen height computed ahead of the panel flags 737 (2840 B); that with the width and x moved there too 738 (2840
+// B); the volatile height with the screen height ahead of the panel flags 696; height not volatile with the width and x
+// ahead of the panel flags 738 (2840 B); the three caption lookups through one file-local inline (list, NONE test, string
+// call) 679 (same code). Held lead: the three caption lookups calling the existing function_161ef0 (main's hand-written
+// copy of its body removed) 679, the same code, with 0x161ef0 and the file's other functions MATCH in the fast and plain
+// checks, but the full check loses the layout flipper 0x185be0 (11127 against 11128), so main's body stays.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {
