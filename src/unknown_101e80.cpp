@@ -508,6 +508,12 @@ PRIVATE inline s_object *object_get_102100(long object_index)
 // 29 (re-measured: both child lookups as retail, the entry fold left); on it, the object's link pointer declared after
 // `object` for every link use 87 (707 B, the links pointer still folds into the three duration reads); a `long` copy of
 // the link index for every element 30; the second link flag named for its two tests 153 (710 B, 0xfdfb0 lost).
+// M3 lane 11 r209 (fast screen with the six file peers and 0xfdfb0, all MATCH; control 31, aligned 24). Retail loads the
+// tag table's base first, ahead of the object table, as if the tag lookup's expression were evaluated before the
+// object local. Forms: the tag looked up from `OBJECT_HEADER(object_index)->object` ahead of the object local's
+// declaration 29 (aligned 22: only the two child lookups move, the entry is unchanged); the same through
+// object_get_102100 at both 29 (aligned 27); the object assigned inside the tag's initialiser 31; the tag's table
+// indexed in place of OBJECT_TAG 31; the first form with the rate scaled in place 31. Body unchanged.
 // @retail 0x102100
 bool function_102100(short link_index, long object_index, bool *out_a, bool *out_b)
 {

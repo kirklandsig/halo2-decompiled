@@ -1,8 +1,10 @@
 // @flags /O1 /Gr
-/* USER_INTERFACE_LIST_METHODS.CPP: two small virtual methods that several
-   list widgets' vtables share (retail folded the identical bodies: 0x230612
-   sits in six vtables, 0x230f31 in five). One placeholder class per vtable
-   until the classes are written. */
+/* USER_INTERFACE_LIST_METHODS.CPP: four small virtual methods that several
+   list widgets' vtables share (retail folded the identical bodies: 0x19b516,
+   the address of the items at +0x88, sits in 44 vtables, 0x230612 in six,
+   0x232d3f in three and 0x230f31 in five). Each is defined once, on one of the
+   lists whose vtable holds it; the other lists declare the same body inline,
+   and the linker folds them onto this one. */
 
 #include "unknown_11c920.h"
 #include "main_globals.h"
@@ -11,58 +13,30 @@
 #include "screen_widgets.h"
 #include "user_interface_lists.h"
 
-/* the list widgets' 22 slot vtables (0x458a74, 0x458b48 ...) */
-class c_list_vtable
+/* the items, which every list keeps at +0x88 */
+// @retail 0x19b516
+void *c_legalese_acceptance_list::get_item_data()
 {
-public:
-	virtual ~c_list_vtable() {}
-	virtual void v1() {}
-	virtual void v2() {}
-	virtual void v3() {}
-	virtual void v4() {}
-	virtual void v5() {}
-	virtual void v6() {}
-	virtual void v7() {}
-	virtual void v8() {}
-	virtual void v9() {}
-	virtual bool v10(s_event *event) { return false; }
-	virtual void v11() {}
-	virtual void v12() {}
-	virtual void v13() {}
-	virtual void v14() {}
-	virtual void v15() {}
-	virtual void v16() {}
-	virtual void v17() {}
-	virtual void v18() {}
-	virtual long v19() { return 0; }
-	virtual void v20() {}
-	virtual void v21() {}
-};
-
-/* the list of the screen at 0x458a00 (vtable 0x458a74) */
-class c_list_458a74 : public c_list_vtable
-{
-public:
-	virtual long v19();
-};
-
-/* the lists whose slot 10 is 0x230f31 (vtable 0x458b48 and others) */
-class c_list_458b48 : public c_list_vtable
-{
-public:
-	virtual bool v10(s_event *event);
-};
+	return items;
+}
 
 /* a constant 5 */
 // @retail 0x230612
-long c_list_458a74::v19()
+long c_main_menu_list::get_item_count()
 {
 	return 5;
 }
 
-/* passes the event to the widget's own handler */
-// @retail 0x230f31
-bool c_list_458b48::v10(s_event *event)
+/* a constant 16 */
+// @retail 0x232d3f
+long c_matchmaking_list::get_item_count()
 {
-	return ((c_widget *)this)->c_widget::v18(event);
+	return 0x10;
+}
+
+/* passes the event to the list base's own handler */
+// @retail 0x230f31
+bool c_xbox_live_menu_list::v10(s_widget_event *event)
+{
+	return c_class_1474e8::v10(event);
 }

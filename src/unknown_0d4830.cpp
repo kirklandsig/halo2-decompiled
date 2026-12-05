@@ -21,7 +21,7 @@ typedef bool (__stdcall *t_record_fill)(long, void *, long, long, long, void *, 
 typedef void (__stdcall *t_41490_callback)(void *);
 
 long function_15d70(long tag, long stage, long pass, bool first, bool second);
-void function_41490(short group, long tag, short kind, real distance, t_record_fill fill,
+void function_41490(short group, long tag, long kind, real distance, t_record_fill fill,
 	dword value, t_41490_callback callback, void *context, point3f const *position);
 
 // @flags /O2 /Gr

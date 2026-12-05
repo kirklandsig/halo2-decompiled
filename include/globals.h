@@ -293,7 +293,7 @@ extern s_mp_globals *g_4e9ae8;
 
 /* the engine objects, indexed by g_4e9ae8->engine_index (engine_peer.h) */
 class c_engine_peer;
-extern c_engine_peer *g_55e4d0[256];
+extern c_engine_peer *g_55e4d0[11];
 
 /* g_4e8c20: a table of indices (entries at +0xc) */
 struct s_index_table
@@ -542,7 +542,7 @@ extern s_animation_output *g_5044c0;
 
 /* the object type definitions, indexed by object type (108a90, 108fd0) */
 struct s_object_type_definition;
-extern s_object_type_definition *g_468630[16];
+extern s_object_type_definition *g_468630[13];
 
 /* the game state allocator: game_state_globals (unknown_123b30.h) is at 0x4e6080 */
 
