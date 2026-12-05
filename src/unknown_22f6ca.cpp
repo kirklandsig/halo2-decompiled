@@ -609,6 +609,10 @@ void function_22fba9(c_class_1473c9 *screen)
 // test nested 11; the text result typed as 0x22f9bf's return type 11; `long i = 0;` above the pane lookup 13 (414 B).
 // The model helper's screen cast to the base widget 23 (same code); the model result declared ahead of its loop 23; the
 // model definition local 23; `animating && text` 26. Body unchanged.
+// M3 lane 8 r283 (fast screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH each run; control 23): the pane declared in
+// the `if` condition, with `long i = 0;` above it 25 (the listed counter-above-the-lookup code), as the block's first
+// statement 66, after the flag 66; the model's index store as `(short)(i & 0xffff)` 23; the flag getter's widget
+// through a named `c_widget *` 23 (both the same code). Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {
