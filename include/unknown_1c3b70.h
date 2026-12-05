@@ -1,35 +1,26 @@
 #ifndef UNKNOWN_1C3B70_H
 #define UNKNOWN_1C3B70_H
-#include "unknown_1efac0.h"
+#include "counted_shape_collection.h"
 #include "havok_reference.h"
 struct c_shape_counted_base : c_a
 {
 	c_shape_counted_base() { unknown06 = 1; }
 };
 
-struct s_shape_four_values
+struct referenced_bounds_collection : bounded_shape_collection
 {
-	volatile real x, y, z, w;
+	referenced_bounds_collection() { unknown06 = 1; }
 };
 
-struct c_shape_global_owner : c_shape_counted_base
+struct c_shape_global_owner : referenced_bounds_collection
 {
-	long field_8;
-	long field_c;
-	s_shape_four_values center;
-	s_shape_four_values extent;
 	c_shape_global_owner();
 	virtual ~c_shape_global_owner();
- // Trivial folded default; canonical 0x9bec0 is marked in src/unknown_09a5e0.cpp.
- virtual long v5() { return 2; }
- virtual void v6() {}
- virtual void v7() {}
- virtual void v8() {}
- virtual void v9() {}
- virtual void v10() {}
- virtual void v11() {}
- virtual dword next_key(dword key);
- virtual void *make_shape(dword key, void *storage);
+	virtual long child_count() { unsupported_query(); }
+	virtual long first_key() const { unsupported_query(); }
+	virtual dword next_key(dword key) const;
+	virtual void const *make_shape(dword key, void *storage) const;
+
 	void operator delete(void *block)
 	{
 		g_480118->allocate((long)block, ((c_shape_global_owner *)block)->flags, 0x22);

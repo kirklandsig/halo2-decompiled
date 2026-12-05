@@ -1,15 +1,11 @@
 // @flags /O2 /GL-
+#include "motion_dispatch.h"
 // Havok (third-party physics library): returns a constant; builds a diagonal
 // matrix of reciprocals.
 #include <xmmintrin.h>
 
-struct class_31aac0
-{
-    long function_31aac0();
-};
-
 // @retail 0x31aac0
-long class_31aac0::function_31aac0()
+long c_motion_dispatch::output_size()
 {
     return 0x80;
 }

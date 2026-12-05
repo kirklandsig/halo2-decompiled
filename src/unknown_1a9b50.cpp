@@ -1135,6 +1135,28 @@ extern point2f *g_468778;
 // and the prop's NULL in the absent arm 389 (1536 B); the facing pointer straight from the 0x25d740 call with the
 // member-wise copies 419 (1573 B), plus the index at each call 298 (1559 B, masked 39), plus the absent-arm NULL instead
 // 439 (1590 B). Body unchanged.
+// M3 lane 6 r287 (fast screen with 0x265d30, 0x25d740, 0x25d690, 0x1e4f90, 0x1a9d80 and 0x1a9e00, all MATCH each run;
+// control 280 at 1557 B, aligned unmatched rows 101, register-masked 41). Forms: every facing read through the view
+// with the unit index read at each call, no facing pointer, 392 (1564 B); that with the first dot through dot3f 386
+// (1558 B); the index at each call with the first dot named ahead of the facing pointer through the view's fields 401
+// (1571 B); the pointer assigned inside the dot's i term 392 (1568 B); the k and j terms in a statement of their own
+// ahead of the pointer 402 (1573 B): in all three the pointer's definition is still the first thing in the dot block,
+// so the view and the pointer overlap and take two registers, and no statement order moves the definition behind the
+// k and j reads. Lane 3 r321's form with both planar copies member by member re-measured 305 (1549 B): the ranking
+// turns to actor 150, slot 145, facing 132; only the angle test's copy or only the request's copy member by member
+// 406 each (1549 B). The angle test's dot written i term first 276 (1557 B, aligned 97, masked 39: retail's operand
+// sides for that dot; a gain of 4, not kept). The index at each call re-measured 389 (1563 B); lane 12 r217's lead
+// 364 (1560 B, aligned 91, masked 42), with the first dot through dot3f 362 (1550 B, aligned 191, masked 25; ranking
+// facing 176, slot 156, actor 122), with the i-first angle dot 364 (masked 40); on the 362 form the two planar
+// copies, the three facing copies or all five as block copies 362 each (same code).
+// Allocator reading: 44 of the facing candidate's 176 points come from two integer candidates for the copy vector's
+// first two components (defined at the four copies into the vector, read by the two planar copies), which raise the
+// candidate count of the three facing-copy blocks and of the 0.8 arm; float copies remove them but are not retail's
+// (it moves integers). The slot and the actor can only take ESI or EBP (EDI is 0xe6900's register argument, EBX
+// 0x1a9d80's and 0x1a9e00's), so retail's roles need the slot coloured ahead of both the actor and the facing
+// pointer: 21 points on the 362 form. Retail keeps arg_0 in EDI across the field_12 arm and the absent-prop path
+// (their jumps land behind the EDI reload), which only the forms without the hoisted index local reproduce, and its
+// 0.8-arm copy takes ECX, EDX, EAX because the field_12 arm's index read reuses EBP. Body unchanged.
 // @retail 0x1aa0d0
 bool __stdcall function_1aa0d0(long arg_0, s_slot *arg_1)
 {
@@ -1883,6 +1905,22 @@ static __forceinline long real_to_long(real value);
 // reading the view's field, the facing pointer declared ahead of the second dot, the object pointer, both position
 // pointers and both flag assignments as tests: 259 at 1908 B. Next: what keeps local_8 out of ESI (a higher-ranked value
 // in ESI over the far arm, or local_8 live across the 0xfa1a0 call, which takes ESI).
+// M3 lane 6 r287 (fast screen with 0x25d740, 0x25d690, 0x1a9d80 and 0x1a9e00, all MATCH each run; control 382 at
+// 1904 B, aligned unmatched rows 155, register-masked 83). Forms: one, two or three earlier mentions of the lookup
+// tables at the top of the body (diagnostic for the globals' numbering) 382 each (same code: the tick rate is not a
+// member-0 read, so the mention order does not move the `count * rate` operand sides); the 0.95 angle test's dot
+// written i term first 382 (aligned 153, masked 82: retail's operand sides for that dot, every row behind the exit
+// still four off; not kept); the first prediction's time from the count conversion itself with the speed local
+// assigned beside it 382 (same code); both 382 (the dot's code).
+// Diagnostics, reverted: this file at /Ob1, on this body and on lane 6's computed entry result, keeps all 17
+// functions of the file as they are and gives 382 and 508 (1921 B): the getter 0x25d740 is still expanded, so
+// whether it can be expanded follows its own file. The getter's file at /Ob1 (its 46 functions and their 125
+// outside callers screened, control 163 of 171 MATCH) loses 25 matched callers and gains none, so that file is not
+// /Ob1 in retail and no flag gives this site: the getter is an ordinary candidate and retail's site is one level
+// colder than three tests. On the computed result, two or six dead inline actor lookups or six dead dot3f
+// expansions ahead of the getter site 508 each (same code): earlier expansions do not use up anything the getter's
+// expansion needs. Reading: the fourth level has to be a test in the source that leaves no code, between the result
+// test and the getter. Body unchanged.
 // @retail 0x1aab50
 bool __stdcall function_1aab50(long arg_0, s_slot *arg_1)
 {

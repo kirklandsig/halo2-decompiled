@@ -25,6 +25,8 @@ public:
 	c_screen_45a250(long a, long b, word user_flags);
 
 	virtual void v3();
+	/* folded with function_2523b7 (unknown_250155.cpp) */
+	virtual bool v10(s_widget_event *event) { return true; }
 	virtual screen_load_proc get_load_proc();
 };
 

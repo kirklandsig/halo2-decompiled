@@ -742,7 +742,7 @@ void __stdcall function_39e50(real step)
 
 struct s_frustum_1648d0;
 struct s_camera_163db0;
-bool function_163db0(s_camera_163db0 const *camera, box2f const *rectangle, long identifier, s_frustum_1648d0 *result);
+bool function_163db0(s_camera_163db0 const *camera, long identifier, box2f const *rectangle, s_frustum_1648d0 *result);
 void function_141590(transform4x3f const *in, transform4x3f *out);
 real function_30bf0(vector3f *vector);
 
@@ -6343,7 +6343,7 @@ void __stdcall draw_placement_type_5(long tag, long context, long first, long se
     function_4ede0(tag, context, first, second, third, handle, material);
 }
 
-void function_40e30(short group, long tag, real distance, long level, short kind,
+void function_40e30(short group, long tag, real distance, long level, long kind,
     dword and_mask, dword or_mask, t_41640_fill fill, dword value, void *context);
 point3f *function_3f220(dword a, dword b, dword c, point3f *out);
 struct s_frustum_set_view;
@@ -6471,7 +6471,7 @@ void function_41640(void)
                 {
                     handle.fields.record = *(long *)(range + 0x14) + i;
                     handle.fields.distance = distance_class;
-                    function_40e30(0, material, 10000.0f, 0, 0xffff, NONE, 0,
+                    function_40e30(0, material, 10000.0f, 0, NONE, NONE, 0,
                         fill[part[4]], (dword)draw[part[4]], (void *)handle.value);
                 }
             }
