@@ -1396,6 +1396,13 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // vehicle `dot3f` 458 (`al=100, mk=28`, new low aligned count; with `dword all_flags` 443 at exact 3731 B, al=101;
 // `(j+k)+i` / stepwise sphere dot 458/458, wrapped height guard 458, `word`/`dword` moving 459/458, `!blocking` first
 // 453). Body unchanged.
+// M3 lane 12 r235 (fast screen with 0x2c0d00, 0x29a190, 0x29cbb0, 0x2c41b0, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060 and
+// 0x25d810; the seven matched peers MATCH, 0x29cbb0 378 and 0x2c41b0 675 throughout; control 718, aligned 165, masked 68).
+// Retail's byte at [esp+0x13] stored again on the no-actor path is the straight flag itself (read once, by the first
+// marker test). Forms: the object type as a `char` local (for the `long` of a char read) 828; the object radius sum
+// declared after the squared distance 718 (same code); that with the char type 828; the sphere's combined radius
+// declared ahead of its difference rows 718 (same code); the self-unit test as `!unit[0xaa]` 718 (same code). Body
+// unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,
