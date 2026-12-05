@@ -1429,6 +1429,14 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // variants: target-arg 305, value-return 282 (+ sep iter 282), local-v 277 (+0x259, al=94 worse than control 78, moves
 // 1.0f to XMM6; 0x126660 disasm confirms shared approach_126660 already emits both folded addss and movss+addss by
 // operand rank), if/else 424.
+// M3 lane 12 r234 (H2M_FAST with the same companions, all MATCH; control 302, aligned 78, register-masked 45). Reading:
+// retail stores the new target's floor as the immediate 0xc2800000 while its compares read the per-file float constant
+// at 0x44a0b4, the shape of a -64 literal; that literal (`decibels.value = -64.0f`) is hoisted into XMM5 here and
+// stored from it, 541 (3334 B, masked 59), and with the existing count cleared ahead of the used words 541. Retail can
+// store it as an immediate only because NONE holds EBX from the target loop's preheader to the fade scan's iterator
+// start (the existing scan's NONE tests stay immediates in both builds). Forms: the existing scan's source in a `long
+// source` local as the fade scan has it 302 (same code); the existing scan in its own block with its own iterator (the
+// fade scan declaring the other) 305, with the literal 544. Body unchanged.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)
