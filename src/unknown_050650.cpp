@@ -2476,6 +2476,16 @@ struct s_actor_looking_turn_request
 // code as `short`). On main: the signed-angle call with the forward copy first (retail's argument order, the held
 // behaviour fix) re-measured 442 (aligned 259). The output word's bit 8 at the tail has no existing setter (the +0x810
 // setters cover bits 2, 0x800 and 0x08000000), so the re-get there stays written out. BLOCKED-BY 0x1fdd90 stands.
+// M3 lane GB r69 (12 fast trials with its 26 callees and neighbours, 22/22 matched peers MATCH; control 442 at
+// 2016/2020 B, aligned 357 / reg-masked 226 / reg+stack-masked 183; body unchanged). Tried on main (0x1fdd90 stayed
+// expanded in all 12): looking_mode switch as `if (mode == 0 || mode == 1) ... else if (mode == 2)` 440 (2016 B,
+// aligned 356, under bar), as `mode >= 0 && mode <= 1` 529 (2012 B); aiming case 2-4 as `if (0x2967b0(...)) { valid
+// = true; ... }` 541 (2036 B, aligned 327 / reg+stack-masked 162), plus combat `if (0x30bf0 > 0.f) valid = true` 541;
+// default-forward `direction` without `looking_valid` 568 (2064 B, recovers 0xc8 frame, first +0xc, `&forward` still
+// spills); `long side` ternary for `first == A/B` 501 (2032 B); nested `else { if (0x1fdd90...) }` 442; reversed
+// `looking_valid = true; direction = field_xe66477;` 442; nested `if (animation_state == 5)` in turn block 442;
+// inverted `if (!allow_turn) valid = false;` 442; De Morgan override/movement guards 442; ternary `request.side` and
+// `output_mode` 442 (same code each). BLOCKED-BY 0x1fdd90 stands.
 // @retail 0x298370
 void function_298370(long actor_index)
 {

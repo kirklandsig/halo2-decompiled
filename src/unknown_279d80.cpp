@@ -2512,6 +2512,11 @@ void function_27dd10(void)
 // then the pointer stepped in its own statement 2; the node lookup's result in a named bool 2 (0x281b60 2 each, the same
 // code everywhere); the inheritance mapping passed as a plain pointer 399 (1745 B; 0x281b60 389, 0x285750 427, 0x28aaa0
 // 228); the interpolation test's arms swapped (plain apply first) 4 (0x281b60 4, 0x285750 184). Body unchanged.
+// M3 lane 2 r194 (fast screen with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/0x2898b0;
+// control 2): in function_288573's blend-1 arm, which only this function reaches: the rotation destination through a
+// `quaternionf *` local 365 (1742 B), through a `quaternionf &` 365 (1742 B); the decoded rotation through a `quaternionf
+// const &` 307 (1731 B); the vector arm tested first (`arg_1 == 1`, then the rotation) 2; the vector and scale arms
+// nested in an else block 2 (both the same code). All restored.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3085,6 +3090,11 @@ void function_2818e0(void)
 // then the pointer stepped in its own statement 2; the node lookup's result in a named bool 2 (0x27dff0 2 each, the same
 // code everywhere); the inheritance mapping passed as a plain pointer 389 (1688 B; 0x27dff0 399, 0x285750 427, 0x28aaa0
 // 228); the interpolation test's arms swapped (plain apply first) 4 (0x27dff0 4, 0x285750 184). Body unchanged.
+// M3 lane 2 r194 (fast screen with 0x27dff0 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/0x2898b0;
+// control 2): in function_288573's blend-2 arm, which only this function reaches: the rotation destination through a
+// `quaternionf *` local 352 (1685 B), through a `quaternionf &` 352 (1685 B); the translation rows through a `vector3f *`
+// to the output's vector 2 (same code); the scale through a `real &` to the output's scale 39; the arm as a switch on
+// the component 2 (same code). All restored.
 // @retail 0x281b60
 void function_281b60(void)
 {
