@@ -1655,6 +1655,10 @@ int __stdcall function_1429d0(transform4x3f const *matrix, long count,
 // code); the probe record declared once ahead of the axes loop 363; the neighbour record declared once ahead of its loop
 // 395 (1792 B); the neighbour direction through vector3d_from_points3d alone 398 (1773 B); the mesh arm's local
 // direction declared with `direction` 363.
+// W2 r1318 (same fast list, control 363; body unchanged): the flag as a `byte` local copy of the low byte 383, and no
+// local with `(byte)unknown0 != 0` at each use 383. Retail pushes the whole dword it loaded into EBX at the first
+// 0x17ee20 call (0x17e7fb) and re-reads the byte at 0x17ed47; that needs a `bool` parameter, whose declarations
+// are in other files (unknown_175bd0.cpp, unknown_23aa70.cpp), so it is out of this lane's scope.
 // @retail 0x17e670
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
     vector3f const *vector, real radius, long unknown0, long unknown1, long unknown2)
