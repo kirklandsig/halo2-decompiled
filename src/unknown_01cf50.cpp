@@ -6697,7 +6697,8 @@ void __stdcall function_4ebd0(long tag, long context, long first, long second,
             constants[2] = 0.0f;
             constants[3] = 1.0f;
             function_1bd50(0);
-            D3DDevice_SetVertexShaderConstant(-43, constants, 1);
+            // Retail calls the one-vector Fast setter at 0x3f7230 here.
+            D3DDevice_SetVertexShaderConstantFast(-43, constants, 1);
             function_1cdd0(0, 0);
             function_1c590((s_shader_cache *)g_51f0f0,
                 *(long *)(*(byte **)(material + 0x10) + 0x100), 0);
