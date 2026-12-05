@@ -4143,81 +4143,7 @@ bool function_14600()
     return result;
 }
 
-// MiniMax E (11-16): no new form, no lower score (32): the XDK's device-call inline still hoists the flag byte into al before the two divisions, so this build takes the width difference in dx and the width quotient in xmm0 where retail takes them in ax and xmm2, and retail's four shader programs still come from tables this project does not have.
-// MiniMax D (11-14): no new form, no lower score (32): the XDK's device-call inline still hoists the flag byte into al
-// before the two divisions, so this build takes the width difference in dx and the width quotient in xmm0 where retail
-// takes them in ax and xmm2, and retail's four shader programs still come from tables this project does not have.
-// MiniMax E (11-14): no new form, no lower score (32 in this lane's measurement set; the earlier note records 40 under
-// its own set): the XDK's device-call inline still takes the width difference in dx and the width quotient in xmm0 where
-// retail takes them in ax and xmm2, and retail's four shader programs still come from tables this project does not have.
-// MiniMax B (11-13): no new form, no lower score (32): the XDK's D3DDevice_SetVertexShaderConstant hoists its flag byte into al, so this build takes the width difference in dx and the width quotient in xmm0 where retail takes them in ax and xmm2, and retail's four shader programs still come from tables this project does not have.
-// MiniMax H (11-12): no new form, no lower score (32): retail still takes the width difference in ax and the height difference in ecx and turns both into floats before the divisions where we take the width difference in dx and turn them into floats after the first division; retail's four shader programs also come from tables this project does not have.
-// MiniMax H (11-11): no new form, no lower score (32): retail takes the width difference in ax and the height difference in ecx and turns both into floats before the divisions, ours takes the width difference in dx and turns the two into floats after the first division; retail's four shader programs also come from tables this project does not have, and an XDK inline helper hoists the flag byte into al here where retail tests it in memory.
-// MiniMax I (11-11): no new form, no lower score (32): retail divides the width's quotient into xmm2 and multiplies it into xmm0 where we divide into xmm0 and multiply into xmm3, and the flag byte is still tested in memory in retail where an XDK inline helper hoists it into al here, so ax is taken.
-// MiniMax D (11-11): no new form, no lower score (32).
-// MiniMax S (11-10): no new form, no lower score (32): retail divides the width's quotient into xmm2 and multiplies it into xmm0 where we divide into xmm0 and multiply into xmm3, and retail tests the flag byte in memory where an XDK inline helper hoists it into al, so ax is taken.
-// MiniMax A (11-10): no new form, no lower score (32): retail writes the render-state cache slots
-// and pushes the D3D push-buffer commands itself, copies the twenty constants to the shadow at
-// 0x408248 unless bit 4 of the device's flag byte at 0x404fe8 is set, and builds a draw structure
-// with its own command word that this project does not have.
-// MiniMax E (11-10): no new form, no lower score: retail keeps the width quotient in xmm2 and the
-// scaled value in xmm3, ours uses xmm4 and xmm0 for the same two, so the constants land in other
-// stack slots.
-// MiniMax R (11-10): no new form, no lower score (32): the ratio block's order and the two divisions agree with retail, but the XDK's D3DDevice_SetVertexShaderConstant inline hoists the flag byte into al before the divisions here while retail tests that byte in memory, so ax is taken, and retail's four shader programs come from tables this project does not have.
-// MiniMax R (11-09): score 32 (was 40): the ratio block now runs in retail's order - the width
-// ratio is computed first, the -1.0f is taken off it before the double, and the height ratio is
-// divided only after that; what still differs is that the width quotient lands in xmm0 where
-// retail divides into xmm2, the -1.0f lands in xmm2 where retail keeps it in xmm3, and the flag
-// test reads al here and the flag byte in memory in retail.
-// MiniMax H (11-05): no new form, no lower score; retail's ratio block keeps the width difference
-// in EDX and the height difference in EAX and reuses xmm2 for the height quotient, ours uses the
-// other pair of registers and xmm0, so the two blocks stay different whatever the source order.
-// MiniMax D (run 37): no new form, no lower score; the width reciprocal first gives 74, the
-// width first with constants[3] first gives 78 and the full retail order gives 43.
-// score 40 (was 40): this round's width-first form with the constants stored in retail's order
-// scores 38 but still computes the quotient in xmm0 rather than xmm2 and loads the height
-// before the width; the gain is under the keep bar, so the original body stands.
-// score 40 (was 40): this round found no gain - retail computes the width ratio first and keeps it in
-// xmm2; declaring x before y gives 74 and reordering the constants gives 78, so the original order stands.
-// MiniMax G (11-12): no new form tried this round, no lower score (32): the width quotient still lands in xmm0
-// where retail keeps it in xmm2, and retail's four shader programs come from tables this project does not have.
-// MiniMax S (11-14): no new form, no lower score (32): the four shader programs come from tables the
-// project does not have, and the hoisting of the flag byte happens inside an XDK header rather than in
-// this file, so the rest of the gap is not reachable from here.
-// MiniMax D (11-14, run 90): no new form, no lower score (32): retail loads the width pair first and only then the
-// height ratio, while this build computes the quotient into xmm0 and loads the height later; what is left of the
-// difference sits in the callee at 0x221810, whose frame this file cannot change; re-measured at 32 (612 bytes, as
-// retail's). BLOCKED-BY 0x221810.
-// MiniMax R (11-15): no new form, no lower score (32): the XDK's device-call inline still hoists the flag byte into al before the two divisions, so this build takes the width difference in dx and the width quotient in xmm0 where retail takes them in ax and xmm2, and retail's four shader programs come from tables this project does not have.
-// score 32 (was 73): retail loads the width pair first and only then the
-// height pair, ours loads the height pair first; the conversions of the two
-// differences into EDX and EAX now agree
-// MiniMax D (11-06): no new form, no lower score.
-// MiniMax E (11-08): no new form, no lower score: retail keeps the width quotient in xmm2 and the scaled value in xmm3, ours uses xmm4 and xmm0 for the same two, so the constants land in other stack slots.
-// MiniMax E (11-09): no new form, no lower score: retail keeps the width quotient in xmm2 and the scaled value in xmm3, ours uses xmm4 and xmm0 for the same two, so the constants land in other stack slots.
-// MiniMax D (11-09): the score-32 body still differs in two places: retail takes the width's
-// difference in ax and keeps the width's quotient in xmm0, while we take the difference in dx and
-// keep the quotient in xmm2; the cause is the XDK's D3DDevice_SetVertexShaderConstant inline, which
-// hoists the flag byte into al before the two divisions in our build, while retail tests that byte
-// in memory, so ax is taken.
-// MiniMax D (11-09): score 32 (was 40): the width's ratio comes first, the third constant is stored
-// before the first and the height's ratio is declared after the fourth constant; the length is now
-// retail's 612 bytes and the two divisions run in retail's order.
-// MiniMax D (11-09): no new form, no lower score: the body is unchanged at 40 (613 bytes against retail's 612); the width and height differences are read as thirty-two bits in retail and the quotient and the scaled value live in xmm2 and xmm3, while ours reads them another way and uses xmm4 and xmm0; six forms of the ratio block (the reciprocals together, the height first, the signed dimensions first, the height's end first, the constant array's initializer and the width first) all score worse or tie.
-// MiniMax B (11-13): no new form, no lower score (32): the XDK's D3DDevice_SetVertexShaderConstant hoists its flag byte into al, so our width difference lands in dx and the width quotient in xmm0 where retail takes them in ax and xmm2; an explicit float cast, the ratio written out at each use and the ratio kept in a separate float local all give the same 32, both ratios declared first give 78, the zero-th constant before the third gives 75, and the permuter cannot search this function (the reduced image scores it 170 against 32).
-// MiniMax G (11-13): no new form, no lower score (32): the XDK's D3DDevice_SetVertexShaderConstant hoists its
-// flag byte into al, so this build takes the width difference in dx and the width quotient in xmm0 where retail
-// takes them in ax and xmm2; the forms in the note below all give the same 32.
-// MiniMax C (11-15): no new form, no lower score (32).
-// MiniMax S (11-15): no new form, no lower score (32): the ratio of the two counters is still divided into xmm0
-// where retail divides into xmm2 and takes the second ratio's constant early, and the inlined vertex-constant helper
-// still loads its flag into al before the test where retail tests the memory directly; that helper is in an XDK
-// header this lane may not edit.
-// MiniMax C (11-16): no new form, no lower score (32): the XDK inline still hoists its flag byte into al, which takes the width difference
-// MiniMax C (11-16): into ax where retail keeps it in dx, and retail's four shader programs still come from tables this project does not
-// MiniMax C (11-16): have.
-// MiniMax R (11-17): no new form, no lower score (32): the XDK inline still hoists its flag byte into al, which takes the width difference into ax where retail keeps it in dx, and retail's four shader programs still come from tables this project does not have.
-// MiniMax S (11-17): no new form, no lower score (32): the XDK inline still hoists its flag byte into al, which takes the width difference into ax where retail keeps it in dx, and retail's four shader programs still come from tables this project does not have.
+// MATCH (was 32): compute short width/height locals and brace-initialize constants[20] with 1.0f / width and 1.0f / height.
 // @retail 0x1eb00
 void function_1eb00()
 {
@@ -4228,29 +4154,15 @@ void function_1eb00()
     function_0222d0(D3DRS_ZBIAS, 0);
     function_1c590((s_shader_cache *)g_51f0f0, *(long *)(*(byte **)(g_485a80 + 0x5c) + 0x6c), 0);
     function_1c710(g_51f0f0);
-    real constants[20];
-    real x = 1.0f / (short)(g_48564e - g_48564a);
-    constants[3] = -1.0f - x;
-    constants[0] = x * 2.0f;
-    constants[1] = 0.0f;
-    constants[2] = 0.0f;
-    constants[4] = 0.0f;
-    real y = 1.0f / (short)(g_48564c - g_485648);
-    constants[5] = y * -2.0f;
-    constants[6] = 0.0f;
-    constants[7] = y + 1.0f;
-    constants[8] = 0.0f;
-    constants[9] = 0.0f;
-    constants[10] = 0.0f;
-    constants[11] = 0.5f;
-    constants[12] = 0.0f;
-    constants[13] = 0.0f;
-    constants[14] = 0.0f;
-    constants[15] = 1.0f;
-    constants[16] = 1.0f;
-    constants[17] = 1.0f;
-    constants[18] = 0.0f;
-    constants[19] = 1.0f;
+    short width = g_48564e - g_48564a;
+    short height = g_48564c - g_485648;
+    real constants[20] = {
+        2.0f * (1.0f / width), 0.0f, 0.0f, -1.0f - 1.0f / width,
+        0.0f, -2.0f * (1.0f / height), 0.0f, 1.0f + 1.0f / height,
+        0.0f, 0.0f, 0.0f, 0.5f,
+        0.0f, 0.0f, 0.0f, 1.0f,
+        1.0f, 1.0f, 0.0f, 1.0f
+    };
     D3DDevice_SetVertexShaderConstant(81, constants, 5);
     memset(&g_484f68, 0, sizeof(g_484f68));
     g_484f68.PSTextureModes = 0;
@@ -5011,29 +4923,18 @@ bool function_45ce0(short index, byte *out, short part, short transform_index)
 
 __declspec(noinline) dword __cdecl pack_color4f(color4f const *color);
 
-// score 67 (was 67): retail is 8 bytes longer because it pushes the eight zero vertex arguments as immediates and
-// keeps the width in ESI (height EDI); ours keeps a zero in ESI from the z-state block to the end and the width in
-// EBX. The allocator gives every candidate of the tail block a penalty on ESI (the out-of-line alpha-test call there
-// takes its state in ESI; with that call removed, diagnostic, the zeros are immediates), so the width avoids ESI; a
-// forced-ranking search's best is the width in ESI, 35 (then the jump table, the vertex tail and the x/y block's
-// registers line up). Also differs: the colour block loads the alpha global third in retail (ours the green one),
-// and the pixel-shader stores run alpha inputs, count, constant, outputs, rgb inputs in retail. Tried (M3 lane 15
-// r158): the vertex calls through the device's method wrappers 67 (same code); the alpha set by a chained
-// assignment to both colours with no local 68; the width declared before the height 69; the z-state block through
-// the device's render-state inline 81 (1360 B); the body under `if (g_485870)` with no early return 67 (same code).
-// Diagnostic (pragma interplay, reverted): the alpha-test call written in each case 308 (1324 B).
+// MATCH (was 67): ARGB scale order, short width/height locals in constants[20] and vertex tail, and retail pixel-shader store order.
 #pragma inline_depth(0)
 // @retail 0x40890
 void function_40890(void)
 {
 	if (!g_485870) return;
 	color4f color, inverse;
+	color.alpha = g_485874 * g_485878;
 	color.red = g_485874 * g_48587c;
-	real alpha = g_485878 * g_485874;
 	color.green = g_485874 * g_485880;
-	color.alpha = alpha;
-	inverse.alpha = alpha;
 	color.blue = g_485874 * g_485884;
+	inverse.alpha = color.alpha;
 	inverse.red = (1.0f - g_48587c) * g_485874;
 	inverse.green = (1.0f - g_485880) * g_485874;
 	inverse.blue = (1.0f - g_485884) * g_485874;
@@ -5112,27 +5013,28 @@ void function_40890(void)
 	}
 	function_1cc30(13);
 	function_1c710(g_51f0f0);
-	real x = 1.0f / (short)(g_48564e - g_48564a);
+	short width = g_48564e - g_48564a;
+	short height = g_48564c - g_485648;
 	real constants[20] = {
-		2.0f * x, 0, 0, -1.0f - x,
-		0, -2.0f * (1.0f / (short)(g_48564c - g_485648)), 0, 1.0f + 1.0f / (short)(g_48564c - g_485648),
-		0, 0, 0, 0.5f,
-		0, 0, 0, 1.0f,
-		0, 0, 0, 1.0f
+		2.0f * (1.0f / width), 0.0f, 0.0f, -1.0f - 1.0f / width,
+		0.0f, -2.0f * (1.0f / height), 0.0f, 1.0f + 1.0f / height,
+		0.0f, 0.0f, 0.0f, 0.5f,
+		0.0f, 0.0f, 0.0f, 1.0f,
+		0.0f, 0.0f, 0.0f, 1.0f
 	};
 	D3DDevice_SetVertexShaderConstantNotInline(81 + 96, constants, 4 * 5);
 	memset(&g_484f68, 0, sizeof(g_484f68));
 	g_484f68.PSAlphaInputs[0] = local_617c45;
-	g_484f68.PSRGBInputs[0] = rgb_inputs;
 	g_484f68.PSCombinerCount = 1;
 	g_484f68.PSConstant0[0] = constant;
 	g_484f68.PSAlphaOutputs[0] = 0xc00;
+	g_484f68.PSRGBInputs[0] = rgb_inputs;
 	g_484f68.PSRGBOutputs[0] = 0xc00;
 	g_484f68.PSFinalCombinerInputsABCD = 0xc;
 	g_484f68.PSFinalCombinerInputsEFG = 0x1c00;
 	function_15180(&g_484f68);
-	short height = g_48564c - g_485648;
-	short width = g_48564e - g_48564a;
+	width = g_48564e - g_48564a;
+	height = g_48564c - g_485648;
 	function_1cf50();
 	D3DDevice_Begin(D3DPT_TRIANGLEFAN);
 	D3DDevice_SetVertexData2s(0, 0, 0);
