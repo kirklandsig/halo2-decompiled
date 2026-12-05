@@ -88,6 +88,9 @@ public:
 	virtual void v1();
 	virtual void v2();
 	virtual void v3();
+	virtual void *get_item_data() = 0;
+	virtual long get_item_count() = 0;
+	virtual void *get_items(long *count) = 0;
 	virtual void v20(c_class_1a2c81 *item, long);
 	virtual void *function_24a64d(long index);
 	virtual void v24();

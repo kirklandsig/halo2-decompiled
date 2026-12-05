@@ -64,7 +64,7 @@ c_class_1473c9 *__stdcall online_y_menu_open(s_screen_parameters *parameters);
 /* ---- the tabs ---- */
 
 /* the tabs share the menu's screen kind */
-// @retail 0x23148e
+// @retail 0x23148e abstract
 c_y_menu_tab_screen::c_y_menu_tab_screen(long a, long b, word user_flags) :
 	c_class_1473c9(g_54d5a8 == 2 ? 0x1a : 0x1c, a, b, user_flags),
 	shows_online_status(false)
@@ -209,9 +209,10 @@ void c_y_menu_tab_screen::v3()
 	}
 }
 
-/* the tabs only lay out their children */
+/* the tabs only lay out their children (the players and recent players tabs
+   declare the same body, which folds onto this one) */
 // @retail 0x2312b4
-void c_y_menu_tab_screen::v18(void *parameters)
+void c_y_menu_friends_screen::v18(void *parameters)
 {
 	c_class_1a2c81::v1();
 }
