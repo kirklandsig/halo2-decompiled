@@ -1040,6 +1040,11 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // above): the local as a const pointer 27; the release argument re-read from the cache block 27; the local typed as the
 // fixup group 27; the block read ahead of the task count's call and store 71 (the local holds ESI across the count loop
 // and the count moves to EDI). Body unchanged.
+// M3 lane 11 r210 (fast screen with 0x12e210 and 0x223e00, both MATCH each run; control 27): the release base's physical
+// block indexed by the block's own cache block index (the apply sibling's spelling) 71; the physical block fetched
+// beside the cache block ahead of the guard 27 (same code); that with the time fix written on the field 67; the loop's
+// linked flag read into a named bool before its test 27 (same code); re-measured: the time fix on the field alone 45.
+// Body unchanged.
 // @retail 0x12e290
 void __stdcall function_12e290(long block_index)
 {

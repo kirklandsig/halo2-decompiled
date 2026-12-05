@@ -822,6 +822,15 @@ PRIVATE inline real shape_dot(vector3f const &a, vector3f const &b);
 // pairs computed in place (`contact_cross(old_forward, &up, &forward); cross3f_staged(&up, &forward, &forward);`,
 // the fallback pair likewise) 252; the in-place forward pairs alone 235 (re-measure of lane 3 r297's form, same
 // count); those with the rows held in three named reals stored i, j, k 232 (1237 B; named one-use parts, match-only).
+// M3 lane 13 r197 (H2M_FAST with 0x1e5af0 and 0x30bf0, both MATCH each run; control 235 at 1242 B; body unchanged).
+// Operand-order reading: the rotation dot's six members are sorted by the order they are first read in the dot, so
+// main's limited-first k, j, i spelling copies axis in each product and adds the j product first. Spelled
+// `(axis.j * limited.j + axis.k * limited.k) + axis.i * limited.i` (the same (k + j) + i value) it copies limited
+// and adds k first as retail, but 239 (1243 B: limited.i then folds from memory and the cross terms take the other
+// operand sides). Retail's cross and row sides need both i components sorted below the dot and the j and k
+// components above it, which no in-place spelling of the dot gives. Forms: that dot 239; with the rows i, j, k 243
+// (1248 B); with the rotation cross through cross3f_staged 239 (same code); with `(1.0f - cosine)` as the first
+// factor 239 (same code); the dot as `axis.i * limited.i + (axis.j * limited.j + axis.k * limited.k)` 253 (1248 B).
 // @retail 0x1f1460
 void function_1f1460(s_shape_state const *ground, vector3f *up_result, vector3f *forward_result,
     s_shape_carrier_contact const *state)
