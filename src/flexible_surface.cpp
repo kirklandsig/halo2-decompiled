@@ -1274,6 +1274,16 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // Shared `rotate_direction` (restored): `vector_j`+`vector_k` copies recover fr=0x20 and +0x35 (148, 893 B, al=38, mk=23)
 // but break all 4 matched callers (0x1ecf50 197, 0xd0080 96, 0x1faa20 250, 0x28dbd0 87); `vector_k` only 119 (breaks all 4);
 // `(j+k)+i` dot / `cross_j,k,i` order / `projected` first all tie 114 (all 4 MATCH). Body unchanged.
+// M3 lane 12 r234 (H2M_FAST with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x1ecf50 and 0x2551f0, all MATCH; control 114).
+// The rotation's XMM registers come from the per-block scratch allocator, not the global ranking: retail uses the
+// axis's i member from its stack home at all four uses and keeps the vector's k in a register, ours loads the i member
+// once and reads the vector's k from the global again. Unused initialised longs at the top (diagnostic only, not
+// kept): 1-3 119 (887 B), 4 146 (880 B), 5-12 131 (882 B), 16-32 156 (891 B), so no symbol-count state beats the
+// body. Forms: the time product ahead of the draw with the `short` rate 121 (retail's movsx load and the store and
+// reload of the time, but the seed pointer loads after the tick count's fild where retail loads it between the
+// pushes); that spelled rate first 121 (same code); a seed-state pointer local for the three draws with that order,
+// declared first or after the definition, 126 each (887 B; the pointer load does not move); the draw inside the
+// angle after the oscillation with no fraction local 191 (880 B). Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {
