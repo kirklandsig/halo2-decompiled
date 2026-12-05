@@ -570,6 +570,14 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // counter/base 102 (2683 B, exact [esp+0x10]/[esp+0x14] slots), + PIN + rbg luminance 100 (2683 B), + short+shared 107
 // (2683 B, +0x29), + shared count/strip/base 277, short v 976/988 (not unrolled), ptr loop 679 (pipelines next vertex
 // load ahead of z-store, proving retail wrote the 4 calls separately).
+// M3 lane 1 r208 (H2M_FAST with 0x180b60 and 0x17cfa0, both MATCH; control 91; lane 7 r226's leads re-measured 40 and
+// 51). Reading: this build evaluates the three luminance products in the reverse of their written order (green, blue,
+// red written gives red, blue, green; red, green, blue gives blue, green, red), where retail's follow the written green,
+// blue, red. Forms: the luminance written constant first in blue, green, red order 92; constant first in green, blue, red
+// order 91; red, green, blue 91 (blue, green, red emitted); red, blue, green 89 (retail's product order, a gain of two by
+// a reordered sum, match-only), constant first in that order 89; the count loop as a `while` with its index reused for
+// the allocation 91 (same code); the three bound pairs at +0x8c typed as the existing two-real bounds record read as
+// `.hi - .lo` 91 (same code), on the 51 lead 51 (same code: the centre sums stay lower field first). Body unchanged.
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {

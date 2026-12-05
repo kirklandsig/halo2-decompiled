@@ -2,6 +2,7 @@
 // Havok (third-party physics library): a query of a shape holding a tree of
 // parts against another shape, the two sides swapped for the tree query,
 // into a collector of the nearest result.
+#include "bounded_pair_queries.h"
 #include "pair_agents_2eab70.h"
 #include "side_swap_collectors_2eb1d0.h"
 #include "swapped_query_2ed2a0.h"
@@ -64,7 +65,7 @@ void __cdecl function_2eb2f0(void const *a, void const *b, void const *input, vo
 // the query with the two sides the other way round: its direction turned
 // around, and each collector wrapped in one that turns its results back
 // @retail 0x2eb3f0
-void class_2ea530::function_2eb3f0(void const *a, void const *b, void const *input, void *collector, void *second_collector)
+void derived_2eb4e0::linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector)
 {
 	query_2ed2a0 const *query = (query_2ed2a0 const *)input;
 	query_2ed2a0 swapped;

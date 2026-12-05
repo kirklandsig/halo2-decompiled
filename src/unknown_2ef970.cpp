@@ -7,25 +7,7 @@
 #include <math.h>
 #include <xmmintrin.h>
 
-class valued_2ef970
-{
-public:
-	valued_2ef970(long value_) : value(value_) {}
-	virtual ~valued_2ef970() {}
-	unsigned short memory_size;
-	unsigned short reference_count;
-	long value;
-};
-
-class indexed_2ef970 : public valued_2ef970
-{
-public:
-	REFERENCED_NEW_2D88A0(0x1a)
-
-	short index;
-
-	indexed_2ef970(long value_) : valued_2ef970(value_), index(-1) {}
-};
+#include "sphere_pair_2ef970.h"
 
 // @retail 0x2ef970
 indexed_2ef970 *__cdecl function_2ef970(long arg_0, long arg_1, long arg_2, long value)
@@ -92,11 +74,7 @@ public:
 	virtual void add_contact(contact_2ef9a0 const *contact) {}
 };
 
-class sphere_pair_2ef9a0
-{
-public:
-	void function_2ef9a0(body_2ef9a0 const *a, body_2ef9a0 const *b, input_2ef9a0 const *input, collector_2ef9a0 *collector);
-};
+
 
 static __forceinline bool __cdecl report_contact_2ef9a0(body_2ef9a0 const *a, body_2ef9a0 const *b, input_2ef9a0 const *input, contact_2ef9a0 &contact)
 {
@@ -134,7 +112,7 @@ static __forceinline bool __cdecl report_contact_2ef9a0(body_2ef9a0 const *a, bo
 }
 
 // @retail 0x2ef9a0
-void sphere_pair_2ef9a0::function_2ef9a0(body_2ef9a0 const *a, body_2ef9a0 const *b, input_2ef9a0 const *input, collector_2ef9a0 *collector)
+void indexed_2ef970::get_closest_points(body_2ef9a0 const *a, body_2ef9a0 const *b, input_2ef9a0 const *input, collector_2ef9a0 *collector)
 {
 	timer_add_2ebc80("TtSphereSphere");
 	contact_2ef9a0 contact(a, b);

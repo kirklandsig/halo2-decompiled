@@ -25,7 +25,7 @@ struct s_hs_external_global
 };
 
 extern s_record_pool *g_4f9380;
-extern s_hs_external_global *g_473468[1];
+extern s_hs_external_global *g_473468[1053];
 extern char const *g_470010;
 
 void function_20a2e0(short global_index);
