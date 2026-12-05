@@ -1359,6 +1359,18 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // early `!= 2` return `243`, `(long)(short)hull_count * sizeof(short)` `124`, `!clip_points_equal_23a6f0` departure
 // `189`, lowest-scan `point` ptr `119`, reordered pass locals `118` (-1, order-only, not kept), `long span` with
 // `(short)span` copy size `278` (0x239d50 80).
+// M3 lane GA r69 (23 compiled untried fast trials across 2 batches with 0x239b80, 0x239cb0, 0x239d50 MATCH unless
+// noted, 0x23a6f0 129; control 119 at 784/784 B, +0x28, fr 0x14; body unchanged): on pure `short hull_count = 0` +
+// `sizeof(short) * (i - j)` (0x239d50 MATCH throughout), early `previous_angle = 0.f` + `lowest_y` first `125` (784 B,
+// mk 22, same with signed `2 * (i - j)`), + `current = count` first `122` (784 B, mk 25), `indices[hull_count++]` `129`;
+// on pure `short hull_count` single-return with early `previous_angle`, `bool compacted` in `for (i)` `163` (792 B,
+// 0x239d50 MATCH: recovers retail `mov ax, word [esp+0x10]` fail epilogue and `sub/movsx/shl` compaction), in both
+// loops `230` (761 B, MATCH); `long hull_count` single-return + `bool compacted` `166` (784 B, MATCH); `short hull_count`
+// + `long span` + `goto done` `199` (752 B, MATCH); `while` + `goto done` compaction-after forms `266-274` (743-758 B,
+// MATCH); `short hull_count` single-return with `bool done`, top `if (hull_count >= count)`, `point2f lowest`, or
+// lowest-scan ptr `216` each (784 B, 0x239d50 80), `goto done` `243` (762 B, 0x239d50 80). On HEAD: dropping `span` to
+// `sizeof(short) * (i - j)` `153` (784 B) or `2 * (short)hull_count` `124` (784 B, +0x2c), compaction `break`s keeping
+// post-loop return `174` (784 B), outer `short next` `119`, shared `short i` `119`.
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {

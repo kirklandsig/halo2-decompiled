@@ -1549,6 +1549,12 @@ bool function_151c10(long player_index, s_target_candidate *candidate)
 // merges early); early returns in place of the result local 42 (140 B); diagnostic: a by-value two-view overlay of
 // the handle with only its index half read 38 (the head and EDI are retail's, the lookup zero-extends DI). Body
 // unchanged.
+// M3 lane 3 r354 (reduced-image screen with 0x152bf0 MATCH and 0x151aa0 43 each run; control 5): on main's getter-reload
+// form, the unit through the header's unit_weapon_view_get and the test as `unit_weapon_in_slot(unit,
+// (&unit->current_weapon_index)[hand]) != NONE` 5 (same code); the hand computed ahead of the unit-index test 28; the
+// slot as `char` 40 (137 B); matched 0x1509e0's slot-test idiom (`unit_weapon_in_slot(unit_weapon_view_get(
+// player->unit_index), (pickup unit through the getter reload)->held_slots[hand]) != NONE`) 59 (154 B), with the two
+// reads exchanged 88 (165 B). Body unchanged.
 // @retail 0x151b80
 bool function_151b80(long player_index, bool primary)
 {
@@ -2032,6 +2038,13 @@ void function_150820(dword *bits, bool local_only)
 // ordinal from the held-slot address before the query scored 83/80. Carrying the weapon or permission into
 // a separate dispatch scored 61/61. Carrying the admitted hand or the returned mode cell scored 80/78.
 // The four-byte opening frame and 210-byte extent still put the player in EDI and the hand in ESI.
+// M3 lane GC r4 (12 untried fast trials with 0x151b80 5 and 0x151940/0x152bf0/0x151c10/0xa8f80/0xcd4e0 MATCH; control
+// 43 at 210/210 B; body unchanged): 2-caller shared `player_hand_held_weapon(player, hand)` 43 (0x151b80 17), 2-caller
+// shared `player_pickup_unit_get(player)` 43 (0x151b80 17), `((dword)player->unit_index << 16) >> 16` shift mask 43,
+// real 2-field `unit_indices[2]` union (covering `unit_index` and `previous_unit_index`) read at `[0]` 43, existing
+// `s_pickup_hands hands[2]` buffer 43, `function_cd4e0(...) != 0` ternary 43, and `unit_weapon_view_get` with
+// `(&unit->current_weapon_index)[hand]` 43 (all same code); `~player->unit_index != 0` 74 (210 B), `unit_index + 1 !=
+// 0` 70 (211 B), `slot >= 0` 46 (210 B), `~slot != 0` 76 (216 B), and `char slot` cast to `(short)` 49 (207 B).
 // @retail 0x151aa0
 bool function_151aa0(long player_index, bool primary)
 {

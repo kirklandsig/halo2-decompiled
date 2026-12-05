@@ -243,6 +243,22 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // 1600 (al=731, mk=573; + full coll + case 1/6 1591); full coll + named sine/cosine locals 1534 (al=748, mk=589);
 // facing switch k inside each case 1680 (7040 B); on 1509: post-transition ternary 1618 (7096 B), last request ternary
 // 1596 (7116 B).
+// M3 lane GB r66 (33 compiled fast trials across 3 batches with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x137fe0, 0x26c590,
+// 0x26d100 all MATCH; control 1509 at 7132/7132 B, +0x2, fr=0x1ac, 1696/1698 insns, al=839, mk=634; body unchanged):
+// on the 1509 base (with full 0x5c collision), sharing `probe_dir` between weave and second trace reaches retail's
+// 0x1b0 frame and drops aligned diffs (`1570`, `7148 B`, `+0x13`, `al=713`; + prologue block-first `1578` at `+0x36`;
+// + swapped axes `1575`; + named sin/cos drops back to `fr=0x1ac` `1511`; saved-heading + block-first `1503` at `7148 B`,
+// `+0x36`, `fr=0x1b0`, alone `1580`). Making `actor_path_jump_pending` `__forceinline` scores `1492` (`mk=622`, `7208 B`,
+// NOT kept: length moves away from 7132 B; + shared `probe_dir` `1681` / saved-heading `1694` / + double target `1680`,
+// + 16-byte jump copy `1638` at `7192 B`, + shared `probe_dir` + 16-byte jump copy `1494` at `7216 B`, `fr=0x1b0`,
+// `al=738`). Combining `__forceinline actor_path_jump_pending` + `facing.k = v.k` inside each switch case (`1628` at
+// `7092 B`, `mk=604`; `facing.k` alone `1711` at `7008 B`; + `case 0: facing = v` `1611`/`1598`; + `unit_action_get`
+// `1628`; + shared `probe_dir` `1597`, + block-first `1596` at `fr=0x1b0`, `+0x36`, `al=653`) + retail pending-animation
+// `cancel` CFG (alone `1619`, + `__forceinline` jump `1696`, + shared `probe_dir` + block-first `1611`) hits `1574` at
+// exact `7132/7132 B` (`1695/1698` insns, `al=817`, `mk=579`), `1474` with shared `probe_dir` + block-first (`7144 B`,
+// `al=821, mk=595`), and `1479` with 16-byte jump struct copy (`7120 B`, `al=808, mk=575`; jump copy alone `1604` at
+// `7108 B`; all NOT kept: individual parts regress and sub-1509 combos move length off 7132 B). `unit_action` paren add,
+// inverted weave `if`, and `case 5` before `case 1/6` all tie `1509` (same code).
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

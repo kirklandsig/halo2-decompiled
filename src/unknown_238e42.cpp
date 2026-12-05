@@ -1542,6 +1542,19 @@ bool __stdcall function_2399da(long controller_index)
 // identity 90 (the same code each: the arm still takes ESI and EDI only on its own path); the own rank read ahead of the
 // identity test 90 (same code); the name copy and its terminator ahead of the identity copy 119 (431 B, first
 // difference +0x7). Identity ECX / rank EAX remain. Body unchanged.
+// M3 lane 5 r290 (fast screen with 0xac050, 0xac360, 0x2399da, 0x23955e and 0x239a3d, all MATCH; control 90). The
+// ranking ledger block by block (a reference counts its cost times the candidates referenced in its block; a block
+// spanned unread costs that count): the rank's 15 is its three tests at 2 each (the rank and the other operand, which
+// for NONE and 3 is a shared-constant candidate) plus the member store at 9 (cost 3, three candidates: rank, controller
+// index, task index); the controller index's 11 is eight referencing blocks at 3 less 13 for the eight it spans unread
+// (the identity's id test, the three permission blocks, the three rank tests, the task test). Retail's order needs the
+// controller index ahead of the rank, so 16 against 15 or 11 against 10; with NONE and 3 made unshared values
+// (diagnostic, wrong code) the totals are 13 and 12, and 13 and 14 but for the 2 that diagnostic then shared. An
+// unsigned task index with an unsigned NONE keeps the shared constant (the same ledger). Forms: the five ok dialogs
+// through a file-local inline taking the controller index and the dialog id, either parameter order, 156 (396 B: it
+// stays a call); the two 0x5d refusals alone through it 121 (430 B); the six `1 << controller_index` masks through an
+// inline returning long 90, one returning short 90, each mask cast to short 90 (the same code each). Identity ECX /
+// rank EAX remain. Body unchanged.
 // @retail 0x2393ae
 void __stdcall function_2393ae(long controller_index, long rank)
 {

@@ -2507,6 +2507,11 @@ void function_27dd10(void)
 // the transform table plus the index before the cast 2 (all four the same code everywhere); quaternion_blend and
 // quaternion_multiply static 2 (same code); interpolate_real as a macro 2 (0x281b60 5, seven samplers lost). The pass-0
 // pair is count first in every form. All restored.
+// M3 lane 3 r354 (reduced-image screen with 0x281b60 and the matched 0x285750, 0x288570, 0x289580, 0x28aaa0, 0x27f530,
+// 0x2898b0; control 2 / 2). In function_288572: the output-cursor choice as an if/else 2; the group's flags byte read,
+// then the pointer stepped in its own statement 2; the node lookup's result in a named bool 2 (0x281b60 2 each, the same
+// code everywhere); the inheritance mapping passed as a plain pointer 399 (1745 B; 0x281b60 389, 0x285750 427, 0x28aaa0
+// 228); the interpolation test's arms swapped (plain apply first) 4 (0x281b60 4, 0x285750 184). Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3075,6 +3080,11 @@ void function_2818e0(void)
 // the transform table plus the index before the cast 2 (all four the same code everywhere); quaternion_blend and
 // quaternion_multiply static 2 (same code); interpolate_real as a macro 5 (0x27dff0 2, seven samplers lost). The pass-0
 // pair is count first in every form. All restored.
+// M3 lane 3 r354 (reduced-image screen with 0x27dff0 and the matched 0x285750, 0x288570, 0x289580, 0x28aaa0, 0x27f530,
+// 0x2898b0; control 2 / 2). In function_288572: the output-cursor choice as an if/else 2; the group's flags byte read,
+// then the pointer stepped in its own statement 2; the node lookup's result in a named bool 2 (0x27dff0 2 each, the same
+// code everywhere); the inheritance mapping passed as a plain pointer 389 (1688 B; 0x27dff0 399, 0x285750 427, 0x28aaa0
+// 228); the interpolation test's arms swapped (plain apply first) 4 (0x27dff0 4, 0x285750 184). Body unchanged.
 // @retail 0x281b60
 void function_281b60(void)
 {

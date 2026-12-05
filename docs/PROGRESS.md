@@ -2,6 +2,26 @@
 
 The newest entry comes first.
 
+## 2026-12-04: 11117 functions match
+
+```
+matched 11117 of 11326 game functions (2429903 of 2786206 bytes, 87.21%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+3 new matches, none lost:
+- @ultragi-st's #1825, @coldspear's #1826: 0x2e540 matched (the four corners are floored with `floorf`), and UI lists phase 3, step 2 (seven table slots get their own copy of the folded host body; UI slot compare 50 -> 43 differing slots). The layout flippers `0x41640` and `0x24cf66` match again, their source unchanged. Nothing lost.
+
+## 2026-12-04: 11114 functions match
+
+```
+matched 11114 of 11326 game functions (2426015 of 2786206 bytes, 87.07%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @andrewnakas's #1824: 0x1fc7e0 1748 -> 1696 (the aim offset step and the minimum-range direction go through the shared `vector3f_add` and `vector3d_from_points3d`; same arithmetic). No new matches; nothing lost.
+
 ## 2026-12-04: 11114 functions match
 
 ```
