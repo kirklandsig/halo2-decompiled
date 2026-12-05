@@ -1003,6 +1003,19 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // shifts block 2 only); type getter helper 650; typed object header 642; direct type masks 860; block-2 abs inline 642
 // (with tick-rate accessor 640); block 3 via `vector3f_add_scaled` 642 (4239 B, aligned 148); shared `vector3f_scale` /
 // `vector3f_add` / `dot3f` 642; `matrix.rotation.forward` 642; block 1 `field_20 * arg_1` 642.
+// M3 lane GA r70 (fast screens with 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x142eb0, all MATCH
+// each run; control 642 at 4242 B, aligned 319, masked 106; 26 real trials, body unchanged). New leads (NOT kept: new
+// one-caller tick-rate helper / under bar without it): tick-rate inline accessor + existing 3-site i,j,k double-dot
+// (dir-first) + `function_1d24a7(transform4x3f const *)` 629 at retail's exact 4259/4259 B and 982/982 insns (al 292,
+// mk 92; without tick-rate 637 at 4249 B; with `(j+i)+k` SSE dot 633, al 284, mk 91, or 635 without tick-rate; alone
+// `(j+i)+k` SSE dot 635; 3-site double-dot + tick-rate in i+k+j 634, i+j+k 635, k+j+i 638, j+k+i 641; 4-caller abs +
+// tick-rate 641). `transform4x3f const *` flips `forward.i` to right-operand order because block 4's
+// `&local_24.matrix.rotation` shares offset +0x3c with `forward.i`. Object-type `movzx`: a `dword`/`long` type local
+// shifted in both tests (`(1 << type) & 1` / `& 0x1000`) reproduces retail's exact `movzx ecx, byte ptr [...]; mov edx,
+// 1; shl edx, cl; test dl, 1; ...; test dh, 0x10`, but swaps `local_14` to ESI (705 alone, 692 on the 635 lead; `byte`
+// local 712 without `movzx`; dropping `local_26` 642; inline mask helper 882; inline long getter 650). Also: 5-use
+// `axis` ptr 641 (on 635 lead 515 at 4219 B, spills ptr, al 465/mk 137, not retail); 7-use `marker_matrix` ptr 650;
+// plain `inline` on file vector helpers 642; 2-caller `perpendicular_to_axis` helper 652; `n[0..2]` dot 642.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {

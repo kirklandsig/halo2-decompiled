@@ -2,6 +2,46 @@
 
 The newest entry comes first.
 
+## 2026-12-05: 11123 functions match
+
+```
+matched 11123 of 11326 game functions (2436835 of 2786206 bytes, 87.46%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- Machine 3's batch 491 (#1840): `0x516d0` and `0x298d90` match.
+
+## 2026-12-05: 11121 functions match
+
+```
+matched 11121 of 11326 game functions (2432719 of 2786206 bytes, 87.31%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @ultragi-st's #1835: 0xfc330 12 -> 4 (retail declaration and store orders); not a match yet, its score note updated.
+
+## 2026-12-05: 11121 functions match
+
+```
+matched 11121 of 11326 game functions (2432719 of 2786206 bytes, 87.31%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 490 (#1836): `0x25f290` match.
+
+## 2026-12-05: 11120 functions match
+
+```
+matched 11120 of 11326 game functions (2431413 of 2786206 bytes, 87.27%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+4 new matches, `0x41640` lost (a layout flipper whose match comes and goes; its source is unchanged; accepted):
+- @ultragi-st's #1827, @NiceLikeTryce's #1764, @ultragi-st's #1828, @ultragi-st's #1830, @NiceLikeTryce's #1831, @NiceLikeTryce's #1833, @NiceLikeTryce's #1665: 0x1eb00 and 0x40890 matched (short width/height locals), 0x2902b0 matched (per-case request locations, callee parameter orders aligned) and 0xd9110 matched (x87 rounding helper and flag setters); the HaloScript enum name tables are filled in for the game build; 0x508d0 776 -> 750; 0x4ebd0 uses the fast shader-constant setter, as retail does; and a tools check, with tests, for direct graphics calls in matched functions.
+
 ## 2026-12-04: 11117 functions match
 
 ```
