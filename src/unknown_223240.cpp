@@ -663,6 +663,15 @@ void function_2232a0(void)
 // 47 at 575/575 B, +0x13a). The view count written `1 + local_2` 47; the view loop as a `for` 47; the terminal call's
 // source as NULL 47; the view count declared after the source pointer 47; the stub's views as `g_47f0f8 + 1` 47 (the
 // same code each: the base is still added ahead of the six terminal stores). Body unchanged; still BLOCKED-BY 0x2b5d0.
+// M3 lane 4 r312 (fast screen; 0x2b5d0's disabled body in src/unknown_02b5a0.cpp switched on in place of its stub): 47 ->
+// 28 (575 B; left: the terminal record's base, still added ahead of the six stores), 0x2b5d0 60 with retail's own
+// `and esp, -8` frame, but 0x137ed0 42, 0x12b450 120, 0x12b690 23 and 0x223240 19 (each gains an entry pad). Taken apart
+// under that switch, the pads come from two 8-byte values below 0x2b790 (0x2b790 -> 0x2ba10 -> 0x13680 -> 0x2bcd0 ->
+// 0x36b50 -> 0x37260): 0x36b50's `double now` and the two double parameters of 0x37260's random-step helper. Either one
+// written as real keeps all four losses; both written as real clears them, but then 0x2b5d0 loses its aligned frame
+// (107), 0x25820 its pad (12: `sub esp, 0x34` against retail's 0x38) and this function goes to 53. So retail carries
+// the 8-byte need up to 0x2b5d0 and 0x25820 but not on into 0x223240's callers; the switch stays off. Body unchanged;
+// still BLOCKED-BY 0x2b5d0.
 // @retail 0x2234e0
 void function_2234e0(void)
 {
