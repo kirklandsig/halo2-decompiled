@@ -1326,6 +1326,11 @@ void function_245400(s_source_245400 const *source, long index,
 // `vector3f_scale` 166 (785 B, mk=168); on the `0x2c`-frame clean-helper head, split `if (arg_2)` 219 (764 B, mk=61),
 // bitfield sides 233 (749 B), `.n[0/1/2]` cross 202 (783 B, al=116, mk=64), and `scale * x` without `vector3f_scale`
 // 192 (783 B). Still BLOCKED-BY 0x142640 (`/Ob1`) and match-only statement-order move.
+// M3 lane 15 r195 (H2M_FAST with 0x245aa0, 0x245400, 0x244de0, 0x245270 and 0x142640, MATCH unless noted; control
+// 163): the material test written second code first 163; the final call's material fields through a named material
+// pointer 163; the surface bound as a const reference first 163 (the same code each); the surface's first index read
+// from the surface at each use 205 (0x245aa0 DIFF); the side flags ahead of the plane pointers 208 (0x245aa0 DIFF).
+// Body unchanged; still BLOCKED-BY 0x142640.
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,
