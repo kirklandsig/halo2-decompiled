@@ -1638,6 +1638,7 @@ class c_screen_45bcd0 : public c_class_1473c9
 public:
 	c_screen_45bcd0(long a, long b, word user_flags);
 
+	virtual void v18(void *parameters);
 	virtual screen_load_proc get_load_proc();
 };
 
@@ -1656,6 +1657,24 @@ c_class_1473c9 *__stdcall function_2b7333(s_screen_parameters *parameters)
 	screen->m6c = true;
 	screen->v18(parameters);
 	return screen;
+}
+
+/* builds the screen from its definition (the same body as
+   c_session_joining_screen's, which it folds onto) */
+void c_screen_45bcd0::v18(void *parameters)
+{
+	volatile long definition_index = function_1480ff(screen_id);
+	s_screen_layout layout =
+	{
+		0,
+		1,
+		{
+			{ 0, 0, 0, 0 }
+		}
+	};
+
+	build(&layout);
+	c_class_1a2c81::v1();
 }
 
 // @retail 0x2b732d
