@@ -42,8 +42,8 @@ void __stdcall function_11bdc0(long object_index, s_scenario_light_fixture_view 
 	local_d958a2->cutoff_angle = placement->cutoff_angle;
 }
 
-/* Actual light fixture type-definition prefix at 0x4684a0, through
-   placement. Later fields and parent types are outside this view. */
+/* Actual light fixture type definition at 0x4684a0: callbacks through
+   placement, then the type list (object, device, light fixture). */
 struct s_light_fixture_type_definition_view
 {
 	char const *name;
@@ -55,12 +55,23 @@ struct s_light_fixture_type_definition_view
 	void *unknown10[7];
 	void *create;
 	void (__stdcall *place)(long, s_scenario_light_fixture_view *);
+	void *unknown34[20];
+	void *types[3];
+	byte unknown90[0xc8 - 0x90];
 };
+
+struct s_object_type_definition_0bb760;
+extern s_object_type_definition_0bb760 g_4678e8;
+struct s_device_type_definition;
+extern s_device_type_definition g_468248;
+extern s_light_fixture_type_definition_view g_4684a0;
 
 s_light_fixture_type_definition_view g_4684a0 =
 {
 	"light_fixture", 'lifi', 0x1e4, 0xc8, 0xd0, 0x54,
 	{ NULL, NULL, NULL, NULL, NULL, NULL, NULL },
 	NULL,
-	function_11bdc0
+	function_11bdc0,
+	{ NULL },
+	{ &g_4678e8, &g_468248, &g_4684a0 }
 };

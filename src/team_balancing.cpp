@@ -1248,6 +1248,19 @@ bool balance_teams_by_count(long player_count, long const *party_indices, long t
 // < 0` fill bound 72 (190 B, breaks rep stosd); `i - player_count < 0` copy bound 60 (190 B); `template __forceinline`
 // fill by `const &` on lead / main 51 / 51 (190 B, outlined under `/Ob1`, moving `player_count` to EAX), by value 70
 // (190 B, outlined); `/G6` and `/G7` diagnostics on main 34 each. Body unchanged at 34.
+// M3 lane GA r77 (29 untried compiled fast trials across 2 batches with 0x91e30/0x91fc0 MATCH and 0x7e210 updated in
+// lockstep for parameter-order trials; control 34 at 190/190 B, r223 lead rebuilt 46 at 192 B; body unchanged): all
+// four remaining permutations of `(player_count, party_indices, extra_count)` with 1-expr clamp / `excess` local:
+// `(parties, extra, player)` 46 / 35, `(parties, player, extra)` 45 / 34, `(player, extra, parties)` 45 / 34, `(extra,
+// player, parties)` 46 / 35 (all keep `player_count` in EDX and 0x7e210 871); continuing `i` into fill without reset
+// (`for (; i < total; i++)` on r223 / HEAD 69 / 70, `while (i < total) parties[i++] = next_party` 69, 190 B,
+// `player_count` moves to ECX, `next_party` in EAX with `cmovle`, 0x7e210 879); pointer fill loops `<` / `!=` /
+// `fill_start..fill_end` 67 (201 B) / 69 (190 B) / 67 (201 B); `dst = &parties[player_count]` with `extra_count` loop
+// 67 (191 B, moves `player_count` into EAX while `extra_count` stays on stack); `fill = parties + player_count` with
+// `total - player_count` 46, `parties[player_count + i]` with `total - player_count` 55 (194 B); pre-inc separate `i`,
+// uninit `next_party`, local renames (`a_next_party`/`z_imbalance` and reverse), `src`/`dst` copy pointers, `dword i`
+// in both loops, `fill_party = next_party`, and `while` copy loop all 46 (same code); `i != total`, `i != player_count`,
+// and `party_indices[i] + 1 > next_party` all 47.
 // @retail 0x91f00
 bool balance_teams_can_add(long player_count, long const *party_indices, long extra_count, long team_count,
 	long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum, bool use_parties,

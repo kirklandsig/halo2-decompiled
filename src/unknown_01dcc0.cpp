@@ -849,6 +849,13 @@ long g_55e6c0;
 // (count < 0) ... else if (count > 4)` 166 (497 B); nested with the lower bound outside (`count >= 0 ? (count <= 4 ?
 // count : 4) : 0`) 32; computed right before its store, after the packing, 32; main's folded packing with the `levels`
 // store after the packing 29. Body unchanged.
+// M3 lane 15 r197 (fast screen with 0x1dc40/0x1db10/0x1d770, all MATCH each run; control 29; round 51's signed
+// pitch/packed lead rebuilt 29 at 484 B with the same ledger: the clamp 36 in the first pass, three arm blocks at 4 and
+// the join-block store at 24, against the height's top piece 24 in the fourth, 12 at its store and 20 at the packing,
+// less 8). Forms on the lead: the pitch as `(width * sizeof(dword)) >> 6` 29; the terms as `(pitch << 24) - 0x1000000`
+// and `(height << 12) - 0x1000` 29; the pitch and packing placed after the linear flag's store 41; the busy test
+// inverted (`!entry->data && !entry->flag95` with the work arm first, the false result in the else) 29; the height's
+// part named (`long rows = height - 1;`) 29 (the 29s the lead's code). Body unchanged.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {

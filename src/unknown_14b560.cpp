@@ -2578,6 +2578,20 @@ static __forceinline long player_round_ticks(real value)
 // (`al=403, mk=161`), direct candidate pointer 698 (`mk=154`), direct target fields (no references) 695, two function-scope
 // requests + `bool moving = false; if (...) moving = true;` 711 (`2780 B, +0xf, fr=0x74, al=339`). Still BLOCKED-BY 0xccd20,
 // 0xe68c0's file flags and 0x151b80.
+// M3 lane GD r11 (29 compiled fast trials across 3 batches with 0x151b80 (5), 0x151aa0 (43) and 5 matched peers MATCH
+// throughout; control 693 at 2721/2740 B, +0x2, fr=0x4c, 34/33 calls, !! 674, al=455, mk=304; body unchanged): retail's
+// three flag tests as `(bool)((... >> k) & 1)` (seat >> 11, weapon def +0x12c >> 12 and >> 3, matching retail's `shr;
+// test r8, 1` verbatim) 686 (exact 2740/2740 B, !! 686, al=509, mk=301: length term only, -7 under gate); adding
+// `bool moving = false; if (...) moving = true;` (matching retail's `jbe; ... mov [esp+0x13], 1`) 685 (2740 B, fr=0x50,
+// !! 685, al=520, mk=295: NOT kept; length term only, `!!` lines 674 -> 685, and `moving` if-form alone regresses 695
+// or ties 693 when declared at top of settings block); `{ idle = 0; rest = 0; }` on top 685/686; `moving` at top with
+// three shr 686 (`+ local_85417d` if 686, `+ double field_2_3` 687); branchless `|` activity bools using `shr` + `input[0] & 1`
+// alone 702 (`mk=271`, matching all 38 retail activity insns verbatim) and with `three_shr` + `local_85417d` if + double
+// `field_2_3` + `rest = 0` first 718 (2734/2740 B, `mk=248`, -56 masked insns, held as a patch); double `field_2_3` alone
+// 694 (`mk=301`), `local_85417d` if alone 693 (`al=451, mk=302`), `(buttons & 0x20) || (buttons & 0x40)` 694 (`mk=294`,
+// with three shr 695), double `player_current_weapon` 694 (`al=452`), `lunge ? 2 : 1` with three shr 687, `rest = 0` first
+// with three shr 691, 4-/5-/6-part clean retail bundles 710/725/743/758 (`mk=249`), `+ 2 requests + movif` 817 (`fr=0x74`,
+// `+0x18`). Still BLOCKED-BY 0xccd20, 0xe68c0's file flags and 0x151b80.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

@@ -2193,6 +2193,11 @@ __forceinline void function_2994a1(point2f const *arg_0, real arg_1,
 // Natural forms tried for that: the position pointer declared ahead of the first block 851 (3325 B), the cached width
 // declared ahead of it 783 (3359 B), the position pointer and a sector-index pointer ahead of it 790 (3353 B): each
 // changes the registers of the function's start. Body unchanged; still BLOCKED-BY 0x2108a0.
+// M3 lane 5 r294 (fast screen with 0x29a190, 0x298c30, 0x2108a0 and 0x210770, MATCH each run; control 569), on lane 7
+// r268's held 95 lead (re-applied: 95 at 3374 B, aligned 16; restored afterwards): the result flag declared inside the
+// trace block 182; the reversed direction declared and scaled inside the trace block 114; the three sweep points declared
+// with the trace results 95 (same code); the entry pivot's negated radius named in its false arm 95 (same code); the
+// definition width read after the 0x2108a0 lookup 105. Body unchanged; still BLOCKED-BY 0x2108a0.
 // @retail 0x299460
 bool function_299460(long arg_0, s_298c46 *arg_1, s_298c30 const *arg_2,
 	point3f const *arg_3, vector3f const *arg_4, vector3f const *arg_5,
