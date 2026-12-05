@@ -4235,6 +4235,11 @@ static inline long voice_packet_clamp_count(byte count, long minimum, long maxim
 // `voice_has_remote_talker_inlined` hits `chEBP=1` at `fr=0x10` and first diff `+0x39` (138 at 468 B, first 22 insns
 // byte-exact; match-only one-use local, not kept; with `0x55c40` setup 163 `add2=1` `chEBP=0`, guarded `55c40`/`szcp`/
 // `czsp` 160 each at `retECX=1`, mk=17..18).
+// M3 lane 6 r290 (H2M_FAST with 0x564c0, 0x54810, 0x55b40 and 0x53720, MATCH each run; control 139; body unchanged).
+// The packet-cursor form re-measured 164 (478 B). On it: both kind tests written `packet[0] > 1` 164 (478 B, a different
+// listing, no closer); the size test inverted (`if (size >= packet_size) { ... } else return NONE;`) 164 and the bit
+// test written `(1 << member) & members` 164 (both the same code). On this body: both kind tests `packet[0] > 1` 167
+// (477 B); the size test inverted the same way 139 (same code).
 // @retail 0x55e10
 long __stdcall function_55e10(s_voice_channel *channel, byte *data, long size, bool relay)
 {
