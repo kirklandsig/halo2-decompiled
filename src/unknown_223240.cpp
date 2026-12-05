@@ -624,6 +624,17 @@ void function_2232a0(void)
 // the type store, the view and the copy; in this build's generation order the type store comes first and is only
 // scheduled after the six stores. Not tried: the six stores in index form with the rest in a callee expanded at link
 // time (with a same-file helper it is the listed 56, every use folded). Body unchanged; still BLOCKED-BY 0x2b5d0.
+// M3 lane 5 r290 (fast screen with 0x223240, 0x2232a0 and 0x223080, plus 0x12b450, 0x12b690, 0x137ed0, 0x25820 and 0x2b790
+// on the activation runs; control 47). 0x2b5d0's disabled body activated with the stub off, re-measured: this body 28,
+// 0x2b5d0 60, and the same four losses (0x223240 19, 0x12b450 120, 0x12b690 23, 0x137ed0 42). On the activation, the
+// named doubles of three unmatched functions below 0x2b790 narrowed to `real`, one at a time and together (0x37260's
+// magnitude, 0x36b50's time, 0x2d140's scale; a diagnostic): the four callers lose identically each time, so those
+// three are not what pads them. In 0x223080's body on the stub build: the type store moved into each arm, after the
+// rectangle stores 47 and ahead of them 47 (the same code here; 0x223080 32 and 35); the type store removed (a
+// diagnostic) 85, with the base still added ahead of the stores, so the type store is not what forms the pointer early;
+// 0x223080 defined in this file ahead of its callers 47 (the same code). Retail passes 0x2b5d0 its mode in ECX and its
+// count in EAX, so the standard-convention marker cannot go on it before it matches. Body unchanged; still BLOCKED-BY
+// 0x2b5d0.
 // @retail 0x2234e0
 void function_2234e0(void)
 {

@@ -2430,6 +2430,16 @@ real function_17c900(short function_type, real input);
 // `rotate_direction`, or `function_x84d9e8` 368-376 at 1486-1493 B), and with `cross3f_staged` reaches 1464/1463 B (329, +0x6f; same with
 // `point_offset_along_vector` or `ticks` local). Clean single-exit entry-`salt` form with all helpers (`fog_direction_from_angles`) 337
 // (1469 B, frame 0x38, 0xf8eb0 982; not kept: -7 and larger frame).
+// M3 lane GA r68 (18 fast trials across b1/b2 on 344 with 0xf8eb0 and 8 matched peers all MATCH, no caveat; body unchanged):
+// on the match-only 3-exit `(projectile_index >> 16)` lead, in-place wander `amount` clamp (`amount = (range - 2.0f) * 0.1f; if/else if`)
+// matches retail's entire wander clamp byte-for-byte and with `fog_direction_from_angles` + `rotate_vector_170d70`/`146320` +
+// `cross_product_170c00` drops to 299 (1456/1463 B, fr 0x30, +0x6f, al 125, mk 32, 0xf8eb0 1025; with `PIN` wander amount 306,
+// 1450 B, mk 33; with `distance3d(&arg_0e6828, center)` 277 at 1454 B, al 145, mk 52, same with `cross3f_staged` or `function_x84d9e8`;
+// with `normalize_inline` 326, mk 41). With scalar `direction_from_angles`: `cross3f` + `PIN` wander hits exact 1463/1463 B
+// (312, +0x61, mk 69; `yaw` takes retail's `[esp+0x40]`); + `distance3d` 317; + in-place wander & `cross_product_170c00` with
+// `rotate_vector_170d70`/`146320`/`function_x84d9e8` or inline `time_b` 319 each (1468 B, mk 67); inline `direction_from_angles`
+// args eliminate drift spill (`mk 42`, `1456 B`, `fr 0x2c`, evaluates `pitch` before `yaw` right-to-left; with `rotate_vector_146320`
+// 324 at `fr 0x30`); `normalize_inline` 340; wander-scoped `salt` keeps `0xf8eb0 982` at 369/358 (`+0x4`/`+0x2`).
 // @retail 0xf87f0
 void function_f87f0(long projectile_index, point3f *aim_point)
 {

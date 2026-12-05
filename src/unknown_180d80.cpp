@@ -556,6 +556,20 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // vertex sum turns). Centre sums on the lead: the three range differences through an inline helper 292 (2651 B),
 // the three sums through one 292, both 294, the three tests in an inline predicate 293 (2663 B), the three sums in
 // an inline helper taking the vector 51 (same code), predicate and that helper 293. Body unchanged.
+// M3 lane GD r4 (fast with 0x180b60, 0x180c60, 0x17cfa0, 0x439d0, 0xd47d0, 0x131c20, 0x30bf0, 0x13d830, 0x142570,
+// all MATCH; control 91 at 2683 B, +0xa, aligned 130 / masked 26; 26 trials; body unchanged): dropping /Ob1 and
+// trailing #pragma inline_depth(255) to match the other decal files 91 (same code), with real 0x142570 still out of
+// line 1352 (1929 B), with short count index + shared counter/base 292 (2667 B), both 1358; plain PIN macro without
+// volatile or function_180d81 91 (same code, proves volatile is not needed for retail's 3x evaluation), with .k store
+// moved into vertex loop 545 (2695 B, still not hoisted by LICM), with no /Ob1 + shared base + rbg luminance 279 (ry=4/4);
+// function_180d81 returning real by value 412, with .k in loop 544, with short+shared+rbg 357; vertex loop through
+// existing vector3f_add + vector3d_from_points3d + length_sq3f 508 (same without /Ob1), distance helpers alone 504,
+// + short+shared 509; vector3f_rotate_into_axes + vector3f_add 906 (3085 B); unrolled `for (long v = 0; v < 4; v++)`
+// over the 4 transform calls shifts the mod-4 phase naturally without paren pairs: alone 284 (2663 B, all 4 x-rows
+// exact), + y/z single-expr 109 (2683 B, 4/4 x-rows), + 3 accumulators 284, + short index 289 (4/4 x-rows), + shared
+// counter/base 102 (2683 B, exact [esp+0x10]/[esp+0x14] slots), + PIN + rbg luminance 100 (2683 B), + short+shared 107
+// (2683 B, +0x29), + shared count/strip/base 277, short v 976/988 (not unrolled), ptr loop 679 (pipelines next vertex
+// load ahead of z-store, proving retail wrote the 4 calls separately).
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {
