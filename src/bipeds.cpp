@@ -5157,6 +5157,21 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // 571; `rigid_transform_scaled orientation` 408 (same code); inline `biped_rotate` 567 (2715 B); right-associated triple
 // products diagnostic 511 / full balanced diagnostic 647 (al=197); 3-case `switch(physics_mode)` + `dot_product2d`
 // variants 653-684 (2738-2756 B).
+// M3 lane GA r69 (22 compiled untried fast trials across 2 batches with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0,
+// 0x27a100 and 0x1faf80, all MATCH; control 408 at 2722/2712 B, 650/650 insns, fr=0x78, +0x4e, al=425, mk=244; body
+// unchanged): replacing both wall triple products with existing `cross3f(&facing, &other, &cross)` + `dot3f` evicts
+// `facing.k` from `XMM5` while keeping `fr=0x78`, recovering retail's `XMM5=0.0f`/`XMM6=facing.i`/`XMM7=facing.j`,
+// dropping the spurious `facing.k` load in `nonwall`, recovering `turn_cosine=XMM4` in `planar_turn` and byte-exact
+// `clamp` `side = up x facing` (25/25 insns): alone 642 (2752 B, 659 insns, al=402, mk=248; `basis_dot_xzy` 646;
+// + `turned_j`-first 638 at mk=234), + `wall1`/`clamp` `cross3f` 620 (2741 B, `dot3f(&cross, &up)` same 620;
+// `cross3f_staged` 642), + `limit` override + `sizeof(orientation)` `node_count` 642 (al=404, mk=217; `dot3f(&cross,
+// &up)` 635; `cross3f_staged` 646), + single-exit nested `bool special` 637 (al=392, mk=204; `dot3f(&cross, &up)` 634
+// at al=378, mk=197), + `vector2f_products.h` 658 / 619 (`al=377, mk=187`) / 592 (`2723 B`, `652/650` insns,
+// `+0x52`, `al=381, mk=187`, 83-insn mid + 49-insn planar/clamp + 107-insn node/mode-6 masked-eq, shifted +3 by
+// `rotate_direction`). Also tried: `turned_j`-first alone 621 (2739 B), + retail triple order 619, + all 4 `cross3f`
+// 542 (2715 B, 650/650), + `limit` + `node_count` 511 (2720 B, 650/650), + single-exit `special` 578 (649/650); both
+// `rate` and `limit` overrides 435 (2722 B, 650/650); diagnostic inline triple helper alone 574 (2718 B, 649/650,
+// al=398) / full combo 513 (2729 B, 650/650, +0x52).
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {

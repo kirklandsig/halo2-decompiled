@@ -1042,6 +1042,14 @@ PRIVATE inline void vehicle_normalize2d(point2f *v, point2f const *fallback)
 // definition reads were never part of the gap (0xef413 and 0xef44f already agree). What differs is the colouring of
 // the 1.0 constant (retail XMM3, loaded at 0xef0ec between the fsqrt and the z*z product; ours XMM2 after it) and the
 // entry's x87/SSE interleave.
+// M3 lane GA r68 (21 compiled fast trials across b1/b2 on 107 with 0xef4f0, 0xeec90, 0x2053c0, 0x2054b0 MATCH; body
+// unchanged): typing all seven 2D locals as union `vector2f` 107 (y-first 106, + `vector2f_scale`/`dot_product2d` 107);
+// `point2f_scale` inside `vehicle_normalize2d` 107 (y-first 106, returning `real` 107), `else`-structured normalizer 314
+// (1152 B), `__forceinline` normalizer 107, `/= length` inside normalizer 107 (y-first 106, all four normalizes 107),
+// `point2f_dot` + y-first scale 106; `point2f_perp` 111; `point2f_add_scaled` (x-first or y-first) and `blend.y` before
+// `blend.x` 217 each (1145 B, mk 32->28, recovers retail's `fxch st(1)` in reversing `atan2`); clean lexical rename, named
+// `dot`, named `atan2` args, and `x`-first reversing `atan2` 107 each (same code); `forward` copy before `input` 117.
+// Across all 21 forms `forward.y` stays in XMM7 (retail XMM0, preloaded before `divss`) and `1.0f` in XMM2 (retail XMM3).
 // @retail 0xef070
 void function_ef070(long vehicle_index)
 {
@@ -3082,6 +3090,10 @@ PRIVATE __forceinline real vehicle_speed_fraction(real speed, byte const *defini
 // at the top of that 7 form 11 11 15 11 11 7 7 11 11 7 7 7 7 (k = 1-6, 8, 10, 12, 16, 24, 32, 48), never below 7 and
 // always first at +0x1dd, so the reload order after the kind loop is not a symbol-count state there either. Body
 // unchanged.
+// M3 lane 15 r192 (fast screen with caller 0xf0f50 MATCH each run; control 9): `vector3f left;` declared at function
+// scope beside the velocity 9; overlay 1's dot grouped `k + (j + i)` 9; its quotient added as `1.0f + q` 9 (the three
+// 9s the same code); arm 3's forward speed through a `vector3f const &` bound to the velocity 13 (the cross flips,
+// SIB pair and reloads stay); overlay 1's dot spelled k, i, j 27. Body unchanged.
 // @retail 0xf0760
 void __stdcall function_f0760(long vehicle_index, vehicle_animation_value_callback callback, void *user)
 {
@@ -4558,6 +4570,24 @@ real g_47ff30 = 2.5f;
 // and {0x22c, 0x230, ...} are the 16-byte rate blocks that vehicle_approach and 0x2053c0 take as `real const *`, so a
 // typed rates struct would only rename the casts at 0x22c; it cannot change the code (the callee reads rates[0..3]).
 // The first difference is still the 0x100 frame against 0xfc (every stack offset below it moves).
+// M3 lane GA r68 (58 fast trials across b1-b6, plain-confirmed at 650 with all 48 matched functions in src/vehicles.cpp +
+// 0x2056e0 MATCH; 672 -> 650, -22, 3244/3244 B, fr=0xfc, +0x58, al 720->569, mk 479->435, 1.0f=XMM7): best form (held by machine 3): direct
+// `PIN(...) / maximum_speed` + `speed / maximum_speed` (drops bounded_* and inverse_maximum; MSVC CSEs 1/max after 1st PIN
+// at retail +0x4c), vehicle->unknown25c in 3 directional masses + vector3f_scale(&force/torque, vehicle->unknown25c, ...)
+// (drops mass local -> fr=0xfc and exact 32-insn tail), existing dot3f for all 3 projected speeds (-> 1.0f=XMM7, +0x40),
+// vehicle_friction taking `real const *friction` (reloads field on negative arm, recovers EDX=rates and EBX=state), shared
+// vehicle_transform_from_vectors for transform & desired (2 callers, 0.0f stores, late scale=1.0f), and inline torque scaling
+// `(rotation_axis * rate - angular_velocity) * (angular_scale * state->unknown6c)` (no torque_scale local). Also tried:
+// direct /max alone 704 (keep bounded 737; +pos0/nomass/vscale 714, +dot3f 669, +const&/const* friction 665, +5-arg accel last
+// 665/651, +tr_early 650/651, +masses_before_up 649/653, +normalize3d 652/655, inline transform 654); local mass for 3
+// directional masses 703; scoped angular_velocity 669; vector2f/point2f planar copies 690/666 (fr=0x104/0x100); on 650:
+// k,j,i up/left dots 702/713, MAX(MIN) clamp 728 (3288 B, al=485, first 1.0f=XMM7 + 0.0f=XMM4 together!), non-duplicating
+// MIN then MAX 663 (3258 B, fr=0x100, al=509, 1.0f=XMM7 + 0.0f=XMM4), MAX then MIN 697, swapped-cmp/local PIN 693, inline
+// vehicle_pin 718 (all 6 sites 670), staged force_add_scaled 650 (same code), bank scale+add_scaled 674, cross3f_staged 661
+// (mk=431), transform before bank rotation 680 (fr=0xf8).
+// Held by machine 3 (not on main): that form needs vehicle_friction to take its field as `real const *` so the
+// negative arm reads it again (a re-read form, kept only with a byte match); without it the rest scores 678 at
+// 3248 B (+0x2), worse than main.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {

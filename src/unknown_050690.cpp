@@ -170,7 +170,7 @@ static __forceinline real noise_curve_value(const s_noise_curve *curve, real inp
 /* the payload of a queued liquid record (unknown_01cf50.cpp's 0x429a0) */
 struct s_liquid_draw_payload
 {
-	byte type;
+	bool type;
 	byte opacity;
 	byte unknown02[2];
 	long a;
@@ -333,13 +333,12 @@ void __stdcall function_508d0(void *payload_data)
 			function_507e0(NULL, (const s_random_draw_definition *)arc, 1.0f / 30.0f);
 
 		bases[0].scale = 1.0f;
-		bases[0].origin[0] = payload->position.x;
-		bases[0].origin[1] = payload->position.y;
-		bases[0].origin[2] = payload->position.z;
+		*(point3f *)bases[0].origin = payload->position;
 		vector3f *up = (vector3f *)bases[0].up;
 		vector3f *left = (vector3f *)bases[0].left;
 		vector3f *forward = (vector3f *)bases[0].forward;
-		*up = payload->first;
+		vector3f const *first = &payload->first;
+		*up = *first;
 		if (arc->flags & 1)
 		{
 			*left = payload->second;
@@ -356,9 +355,9 @@ void __stdcall function_508d0(void *payload_data)
 			}
 		}
 		bases[1] = bases[0];
-		bases[1].origin[0] = payload->first.i * arc->length + bases[0].origin[0];
-		bases[1].origin[1] = payload->first.j * arc->length + bases[0].origin[1];
-		bases[1].origin[2] = payload->first.k * arc->length + bases[0].origin[2];
+		bases[1].origin[0] = first->i * arc->length + bases[0].origin[0];
+		bases[1].origin[1] = first->j * arc->length + bases[0].origin[1];
+		bases[1].origin[2] = first->k * arc->length + bases[0].origin[2];
 
 		for (long j = 0; j < copies; j++)
 		{
@@ -369,9 +368,9 @@ void __stdcall function_508d0(void *payload_data)
 				if (arc->period != 0.0f)
 					angle = draw->reals[0] * 6.2831855f + angle;
 				double radius = tan(arc->cone_angle) * arc->length;
-				real dx = payload->first.i * arc->length + bases[0].origin[0];
-				real dy = payload->first.j * arc->length + bases[0].origin[1];
-				real dz = payload->first.k * arc->length + bases[0].origin[2];
+				real dx = first->i * arc->length + bases[0].origin[0];
+				real dy = first->j * arc->length + bases[0].origin[1];
+				real dz = first->k * arc->length + bases[0].origin[2];
 				real along = (real)(cos(angle) * radius);
 				dx += along * forward->i;
 				dy += along * forward->j;
@@ -426,7 +425,7 @@ void __stdcall function_508d0(void *payload_data)
 
 			real amplitude = noise_curve_value(&arc->amplitude_curve, fraction);
 			real alpha_scale = noise_curve_value(&arc->alpha_curve, fraction);
-			long count = function_516d0(payload->type != 0, j << 8, (const s_noise_draw_definition *)arc,
+			long count = function_516d0(payload->type, j << 8, (const s_noise_draw_definition *)arc,
 				draw, bases, amplitude, points);
 			if (count <= 1)
 				continue;
@@ -436,8 +435,8 @@ void __stdcall function_508d0(void *payload_data)
 				s_liquid_strip *strip = &arc->strips[m];
 				real alpha = (real)payload->opacity * alpha_scale * fade * (1.0f / 255.0f);
 				alpha = noise_curve_value(&strip->index_curve, (real)m + draw->reals[1]) * alpha;
-				real facing = (real)fabs((double)g_4b9dac.i * payload->first.i + g_4b9dac.j * payload->first.j +
-					g_4b9dac.k * payload->first.k);
+				real facing = (real)fabs((double)g_4b9dac.i * first->i + g_4b9dac.j * first->j +
+					g_4b9dac.k * first->k);
 				alpha = noise_curve_value(&strip->facing_curve, facing) * alpha;
 				for (long k = 0; k < count; k++)
 				{

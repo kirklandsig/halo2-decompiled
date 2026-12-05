@@ -3118,6 +3118,14 @@ static __forceinline void texture_corner_rotate(real x, real y, real cosine, rea
 // sums and differences 613. Horizontal edge pairs scored 281, vertical pairs 251, a quarter-turn walk 384,
 // a scaled quarter-turn walk 435, and four signed diagonal directions 479. Centering normalized input
 // coordinates at each corner scored 326, and transforming two copies of the unit quad in place 508.
+// M3 lane 7 r271 (reduced-image screens with 0x144f0, 0x1cc30 and 0x2a2f0, all MATCH; control 54, 45 aligned rows):
+// the corner helper's two sign parameters as `double` 377 (1989 B); each angle's cosine and sine as the two elements
+// of a local array read by value at the helper calls 165 (2010 B, the code of the by-pointer form); the sine declared
+// ahead of the cosine and both assigned in separate statements 54 (same code); the first pair's two locals assigned
+// again for the second set (no second pair) 57 (the schedule is main's, but the second cosine then shares the
+// first's home where retail gives it the first scale's parameter slot); only the sine assigned again 127. Reading
+// kept from the listing: retail's two sines share one home and its two cosines do not, as two separate pairs give.
+// Body unchanged.
 // @retail 0x29b00
 void __stdcall function_29b00(long tag, long first_bitmap, real first_alpha,
     real first_angle, real first_scale, long second_bitmap, real second_alpha,
