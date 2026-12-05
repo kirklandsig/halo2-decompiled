@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-// score 1269 (5116/5128 B; was 1696, 4700 B): inlined actor_target_visibility (x87 dx^2+dz^2+dy^2 order), 3x inline function_1e4220 + out-of-line function_1fe0e0, TEST_FIELD_BIT on weapon/seat/unit flags, vector3f_add_scaled prop follow/lead, and fsubr minimum_range adjust. fecheck: behaves like retail
+// score 1547 (4688/5128 B; was 1696, 4700 B): TEST_FIELD_BIT on weapon/seat/unit flags, x87 dx^2+dz^2+dy^2 order in actor_target_visibility, flags default check, vector3d_from_points3d + vector3f_add_scaled prop follow/lead, and fsubr minimum_range adjust. fecheck: behaves like retail
 // 0x24cf66 (a layout flipper, score 2; an accepted loss) and gained nothing. Batch r294 (#574) lost 0x1c83c0 and
 // 0x1e2f50 with it; r183 cleared 0x1e2f50's cost (see the aim
 // push below) and the fast check then kept 0x1c83c0, 0x1e2f50 and all 43 matched callees. fecheck: behaves like retail
@@ -278,7 +278,7 @@ bool function_1c8d20(long actor_index, long excluded_object, point3f const *orig
 
 /* whether a ray from the actor's eyes reaches the target point: 0 when
    nothing is hit, 2 when the hit is short of a unit of distance, else 4 */
-static __forceinline short actor_target_visibility(s_actor_combat_view *actor, point3f const *target)
+static inline short actor_target_visibility(s_actor_combat_view *actor, point3f const *target)
 {
 	s_collision_result_1697c0 collision;
 	short visibility;

@@ -53,7 +53,7 @@ void function_1e36d0(long actor_index)
 }
 
 // @retail 0x1e4220
-inline void function_1e4220(long actor_index, bool enabled)
+void function_1e4220(long actor_index, bool enabled)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	*((bool *)actor + 0x6d0) = enabled;
