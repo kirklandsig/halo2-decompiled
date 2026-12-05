@@ -750,6 +750,16 @@ c_class_1473c9 *__stdcall function_2bb31d(s_screen_parameters *parameters);
 // failure early returns 173 (all 585 B, identical `&g_54e4a0` hoist). On F52 with 3-caller inline ref setter 52 (583 B,
 // same as plain F52). Every distinct spelling of the same `g_54e49c_storage` global still folds to one `&g_54e4a0`
 // constant before CSE.
+// M3 lane 2 r197 (h2m fast with 0x13fac0, 0x212bc0, 0x238c69, 0x2ca244, 0x2ba9f4, 0x1489b5 and 0x216a50, all MATCH; control
+// 61; the fast check warns that callee 0x19a728 builds differently on the reduced image). Second half as two load arms,
+// each failing load reporting and returning, with a named `name_length = 0x20` for the name copy and the request (the
+// copy then stays a call, as in retail): one shared request through a `mode` local, the variant still declared at the
+// top, 110 (567 B, frame bias lost); with a variant declared in each half 73 (572 B, re-measured: the mode is pushed
+// ahead of the shared tail and popped, where retail pushes every argument in each arm and shares only the controller
+// load and the call); a request in each arm with a variant in each half 173 (585 B, retail's length and tail merge,
+// re-measured), with the named length only in the default arm 173, with the selected arm first 172. In the 173 form the
+// allocator ranks the edited record's address (five references in the default arm's success blocks) at 104 above
+// `this` at 69, and only EBX is free across that range, so the address takes EBX. Body unchanged.
 // @retail 0x2ca284
 void c_class_2c9e69::handle_item(s_controller_reference **controller, long *item)
 {

@@ -1840,6 +1840,12 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // `sq(x)` helper (k-first or j-first), and `y,z,x` scalar `z *= z` all tie `402` (`al=64, mk=33`, still `mulss xmm0,
 // xmm3` before `mulss xmm3, xmm2`); `z,y,x` scalar `z *= z` gives `y*y` left (`402`, `al=98, mk=52`, shifting `esi/ecx`
 // by -4). Body unchanged.
+// M3 lane 6 r293 (fast screen with 0x23690, 0x22750, 0x22c30, 0x24550 and 0x146020, all MATCH; control 418, 2094/2122
+// B): scan 2's offset filled into a difference vector and then copied 654 (2306 B); that with the distance as the
+// length of the difference vector 640 (2302 B); the position copied into a point3f local ahead of scan 2 for the
+// offset and the distance 461 (2152 B); the distance as the offset's dot with itself 646 (2039 B); the offset
+// brace-initialised from the three differences 433 (2122 B); the distance computed ahead of the projection test 668
+// (2220 B). Body unchanged.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

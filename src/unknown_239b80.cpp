@@ -1381,6 +1381,15 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // 0x239d50 80); the candidate read through a const reference to points[j] 119 (same code); the lowest scan's point
 // through a const reference 119 (same code); the short count with the candidate reference 281 (748 B, 0x239d50 80);
 // the current point as a const reference ahead of the candidate scan 262 (763 B, frame 0x10).
+// M3 lane 12 r233 (fast with 0x239b80, 0x239cb0 and 0x239d50 MATCH unless noted, 0x23a6f0 129; control 119 at
+// 784 B; body unchanged): lane 7 r262's 102 (the heading zeroed first in the `== 2` block, the equality helper on
+// (from, to)), held as a patch, rebuilds at 102, both parts match-only; on it the count's piece keeps EDX from
+// `current = count` through the pass head, and a forced-ranking search (40 of 880 decisions) finds nothing under 100
+// (the search's best keeps that span in EBX: 100). On that patch a short `current = count` copy at function scope
+// ahead of the classifier call 125 (795 B, the count then stays in ESI from entry; the same on main 197, 792 B) and a
+// short hull count with one return 236 (762 B, 0x239d50 80: the count arrives in EAX). On main the lowest-point state
+// in a block of its own around the scan 119 and the classifier's result in a named local tested on the next line 119
+// (same code each).
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {
