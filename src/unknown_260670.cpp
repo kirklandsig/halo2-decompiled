@@ -662,6 +662,15 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // inner) 257; the two flags declared in one statement 257 (the 257s the same code); the empty-count history reset
 // through the entry actor pointer 804 (first +0xd). Still BLOCKED-BY 0x262a30 (its file is /Ob1, retail expands the
 // owner lookup here) and the site-2 0x2600a0 call. Body unchanged.
+// M3 lane 2 r200 (fast screen with 0x2605d0, 0x2613d0, 0x2600a0 and 0x262a30, all MATCH each run; control 257).
+// Diagnostic, restored: 0x262a30 moved unchanged into the neighbouring /O2 file (no /Ob1) 585 at 3166 B (it and
+// 0x2623a0, 0x2628f0, 0x13e2d0 still MATCH): the owner lookup then expands here as in retail, but 0x13e2d0 expands
+// inside it as well, while the out-of-line 0x262a30 keeps 0x13e2d0 a call at its top level, so that call is not set by
+// this site's nesting alone; with the source's distance pair through an inline setter on top 661 (same decisions).
+// Forms: the source's `unknown45`/`unknown48` pair through one file-local inline setter at both sites 257 (same code);
+// the source's goal block through one two-site inline helper 605 (the second arm's +0x14/+0x10 store order is lost);
+// the random seed as `&g_4e7408->unknown0` 257 (same code); both history resets through the actor view's typed
+// `unknown3fe` and `unknown400[]` entries in the same walk 607 (3039 B). Body unchanged.
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, s_261d20_entry *reported_entry, long *reported_owner, byte *scratch, bool *has_path)

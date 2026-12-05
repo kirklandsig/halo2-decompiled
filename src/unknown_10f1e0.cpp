@@ -2053,6 +2053,18 @@ long function_cbd50(long unit_index, short weapon_index);
 // pool copy 341 (1269 B); the first query's unit named 347 (1258 B); the second query's index through the parameter
 // pointer and the controlling field read ahead of the name and overlay 40 each (same code); the second weapon's
 // clear guarded by `depleted` 318 (1291 B). Body unchanged; the 40 stays held with the one rotation left.
+// M3 lane 8 r282 (H2M_FAST with 0x1103a0/0xcbd50/0x10ff40/0x111650; control 164; old 40 lead re-measured 40).
+// The depletion pair as one inline helper shared with 0x1103a0 (current hand sets, next hand clears, its own pool
+// copy for the slot and weapon reads): `static inline` 466 (1143 B: kept out of line; 0x1103a0 589, 0x10ff40 211),
+// `__forceinline` 344 (1259 B; the second query then reuses the entry's unit), weapon reads through the macro 466.
+// New lead: both queries through one `__forceinline` `unit_weapon_in_hand(unit_index, hand)` (its own pool copy, the
+// hand indexing the +0x212 slot bytes): on the old lead 40 (same code), hand `short` 40, returned by a ternary 40,
+// with the unit read once into a local 347, without the pool copy 347; then no entry pool copy is needed: main's
+// body with the helper and the && depletion 359 (1316 B), with set/clear depletion 172, plus `bool result` 45
+// (1286 B, aligned 43), plus the name read before the overlay 40 (aligned 34; the old lead's one EAX/ECX/EDX
+// rotation left); helper + set/clear + name first, byte result 169; helper + && + bool + name first 327. Held as
+// a patch: a new one-caller helper (0x1103a0 through it goes 445 -> 494 and 0x10ff40 MATCH -> 145) and a declaration
+// order are match-only. Body unchanged.
 // @retail 0x110ab0
 bool __stdcall function_110ab0(long unit_index)
 {
@@ -2587,6 +2599,13 @@ bool __stdcall function_110ab0(long unit_index)
 // the join, the true default read from the first argument's slot), and the switch is 32 B longer. The shared
 // current-weapon helper given a pool copy (one or two lookups) does not help here: 445 either way, and it costs
 // 0xe5bc0 its match (126; retail merges that helper's unit load with the caller's lookup there). Body unchanged.
+// M3 lane 8 r282 (H2M_FAST with 0x110ab0/0xcbd50/0x10ff40/0x111650; control 445, aligned 337 by this round's row
+// count). The weapon-in-hand routine of 0x110ab0's new lead (`__forceinline`, its own pool copy) for both weapon
+// queries here: alone 494 (1817 B, aligned 305; 0x10ff40 MATCH -> 145); with round 280's parameter read through its
+// address for the 0xc7070 call 486 (1821 B; 0x10ff40 MATCH again); plus the result preset true, no default arm,
+// `bool depleted` and the interruptibility set by an `if` 461 (1825 B, aligned 202); the same with an entry pool
+// copy for the weapon reads 461 (same code); with the overlay flag as one direct `bool` expression 463. No form
+// with the routine comes back to retail's 1793 B, so the queries' spelling is not what is left here. Body unchanged.
 // @retail 0x1103a0
 bool __stdcall function_1103a0(long unit_index, long requested, bool allow)
 {
@@ -4188,6 +4207,12 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // shape (ours materialises it with `sete`), NONE hoisted into ESI ahead of the periodic test, the resource request's
 // two field reads in the other order, and the tail's registers (retail holds the unit index in EBX and re-reads the
 // control pointer at each channel block). Body unchanged.
+// M3 lane 8 r282 (H2M_FAST with 0x111590/0x113910/0x10eef0/0xe6a20/0xe6b00/0x10dc70/0x10eaf0 MATCH each run;
+// control 557, aligned 208). Tried whether the name-change tests and the restart decision were small inline
+// routines of their own: local_29's two tests through one `requested != playing && requested != 0x7000101`
+// helper 557 (same code); the decision as a helper taking local_6 and the channel 623 (2563 B, aligned 201), the
+// same with the name helper too 623, both helpers with the decision computed first 771 (2480 B, aligned 362);
+// the decision as a helper taking local_6 and local_28 557 (same code). Still BLOCKED-BY 0xe6a20. Body unchanged.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {

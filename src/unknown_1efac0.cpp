@@ -4,6 +4,7 @@
 #include "unknown_1efac0.h"
 #include "unknown_1c3b70.h"
 #include "word_holder_2df1f0.h"
+#include "shape_contact_listener.h"
 
 // @flags /O2 /Gr
 
@@ -761,3 +762,8 @@ struct s_lookup_ray_result
 
 void function_141590(const transform4x3f *matrix, transform4x3f *inverse);
 bool __stdcall function_1de6d0(s_1de6d0 *query, long root, real start, real end);
+
+void c_shape_contact_listener::clear_hit(byte *answer, long ray, long hit)
+{
+	((c_d *)this)->c_d::v8(answer, ray, hit);
+}

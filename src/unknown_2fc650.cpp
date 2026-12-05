@@ -2,32 +2,18 @@
 // Havok (third-party physics library): an accessor that returns a small
 // descriptor by value (hidden return pointer).
 
-struct descriptor_2fc650
-{
-	long kind;
-	bool flag;
-	long stride;
+#include "sphere_set_shape.h"
+#include "shape_bounds_projection.h"
 
-	descriptor_2fc650(long kind_, long stride_, bool flag_)
-	{
-		kind = kind_;
-		stride = stride_;
-		flag = flag_;
-	}
-};
-
-class class_2fc650
-{
-public:
-	long field_0;
-	long field_4;
-	long field_8;
-	long field_c;
-	descriptor_2fc650 get_descriptor() const;
-};
+typedef descriptor_2fcb50 descriptor_2fc650;
 
 // @retail 0x2fc650
-descriptor_2fc650 class_2fc650::get_descriptor() const
+descriptor_2fcb50 c_sphere_set_shape::get_descriptor() const
 {
 	return descriptor_2fc650(field_c, 0x10, false);
+}
+
+float c_sphere_set_shape::reach(__m128 const &direction) const
+{
+	return ((shape_2df220 const *)this)->function_2df220(direction);
 }
