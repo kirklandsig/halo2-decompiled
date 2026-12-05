@@ -12,6 +12,7 @@
 #include "vector_products.h"
 #include "unknown_11cc90.h"
 #include "matrix_transform.h"
+#include "axis_rotation.h"
 real magnitude3d(vector3f const *v);
 
 /* limits read by the range checks below (zero in the retail image; set at run time) */
@@ -214,17 +215,6 @@ void function_170bb0(real const *second, real const *first, real *out)
 		first += 6;
 		difference += 3;
 	}
-}
-
-PRIVATE inline void rotate_vector_170d70(vector3f *v, vector3f const *axis, real sine, real cosine)
-{
-	real cross_i = v->j * axis->k - v->k * axis->j;
-	real projection = (axis->i * v->i + axis->j * v->j + axis->k * v->k) * (1.f - cosine);
-	real cross_j = v->k * axis->i - v->i * axis->k;
-	real cross_k = v->i * axis->j - v->j * axis->i;
-	v->i = v->i * cosine + projection * axis->i - cross_i * sine;
-	v->j = v->j * cosine + projection * axis->j - cross_j * sine;
-	v->k = v->k * cosine + projection * axis->k - cross_k * sine;
 }
 
 // @retail 0x170d70
