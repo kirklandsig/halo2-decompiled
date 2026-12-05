@@ -10,7 +10,7 @@
 #include <string.h>
 #include <time.h>
 #if GAME_BUILD
-#include "game_results.h"
+#include "game_results_object.h"
 #endif
 
 s_counter_bits g_46ddc0[86] =
@@ -1782,7 +1782,7 @@ static inline bool record_identifier_equal(void const *a, void const *b)
 // compare against it. Taking the records from a symbol at 0x511034 matches
 // again, so retail reaches them through a symbol starting between 0x510fa1 and
 // 0x511034. The game build binds the pieces to one object instead
-// (include/game_results.h).
+// (include/game_results_object.h).
 /* the players changed: moves each player's devices, counters and samples
    from the slot of its identifier to its own index */
 // @retail 0x196470

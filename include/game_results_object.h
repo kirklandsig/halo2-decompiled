@@ -1,13 +1,13 @@
-/* GAME_RESULTS.H: the game results object at 0x510cb0 (0xdcd8 bytes), for the
-   game build. Retail keeps it as one object: 0x195a40 clears it whole, and
-   0xb3e90, 0x196390, 0x196430, 0x196470 and 0x199460 take its base as the
-   whole object. The check build's source keeps its pieces as separate globals
-   (docs/unknown_510cb0.md), which the checker matches. With GAME_BUILD,
-   g_game_results is the one object and those globals are references to its
-   fields, so the game image lays it out as retail does. */
+/* GAME_RESULTS_OBJECT.H: the game results object at 0x510cb0 (0xdcd8
+   bytes), for the game build. Retail keeps it as one object: 0x195a40 clears
+   it whole, and 0xb3e90, 0x196390, 0x196430, 0x196470 and 0x199460 take its
+   base as the whole object. The check build's source keeps its pieces as
+   separate globals (docs/unknown_510cb0.md), which the checker matches. With
+   GAME_BUILD, g_game_results is the one object and those globals are
+   references to its fields, so the game image lays it out as retail does. */
 
-#ifndef GAME_RESULTS_H
-#define GAME_RESULTS_H
+#ifndef GAME_RESULTS_OBJECT_H
+#define GAME_RESULTS_OBJECT_H
 
 #if GAME_BUILD
 

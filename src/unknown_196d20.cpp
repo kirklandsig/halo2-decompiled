@@ -8,7 +8,7 @@
 #include <string.h>
 #include <time.h>
 #if GAME_BUILD
-#include "game_results.h"
+#include "game_results_object.h"
 #endif
 
 struct s_196d20_sample

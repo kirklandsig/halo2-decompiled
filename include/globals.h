@@ -787,7 +787,7 @@ struct s_input_device_view
 
 extern byte g_510ca0;
 #if GAME_BUILD
-/* fields of the game results object (include/game_results.h) */
+/* fields of the game results object (include/game_results_object.h) */
 extern byte &g_510cb0;
 extern byte &g_510cb1;
 extern dword &g_510e2c;

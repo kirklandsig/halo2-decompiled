@@ -2,7 +2,7 @@
 #include "globals.h"
 #include "input_record.h"
 #if GAME_BUILD
-#include "game_results.h"
+#include "game_results_object.h"
 #endif
 
 // @flags /O2 /Gr

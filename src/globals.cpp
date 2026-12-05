@@ -2,7 +2,7 @@
 #include "unknown_11c920.h"
 #include "globals.h"
 #if GAME_BUILD
-#include "game_results.h"
+#include "game_results_object.h"
 #endif
 
 /* Read-only paths used by the network and map loaders. */
@@ -136,7 +136,7 @@ s_player_4e9bd4 g_4e9bd4[4];
 byte g_510ca0;
 #if GAME_BUILD
 /* the game results object as one global; the names below are its fields
-   (include/game_results.h) */
+   (include/game_results_object.h) */
 s_game_results g_game_results;
 byte &g_510cb0 = g_game_results.valid;
 byte &g_510cb1 = g_game_results.final;
