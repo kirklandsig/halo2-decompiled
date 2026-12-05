@@ -1258,6 +1258,22 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // the time product and the rotation's registers move); that with the oscillation ahead of the draw 142 (880 B, the
 // time kept with `fst` again); that with a seed pointer local for the three draws 166; on the current body the rate
 // as `long` 185 (881 B); the turn through the header's function_x84d9e8 118 (888 B). Body unchanged.
+// M3 lane GC r11 (38 untried fast trials across 3 batches on the 114 base with 0x118140, 0x117c80, 0x30bf0, 0x1462e0,
+// 0x1ecf50 and 0x2551f0 MATCH, plus 0xd0080, 0x1faa20 and 0x28dbd0 for rotate_direction; control 114 at 884/880 B,
+// fr=0x1c, +0x2, al=45, mk=25; bodies unchanged): `s_random_globals *random = g_4e7408` (top or after definition) +
+// `time = field_2_3 * (real)game_time` (or `game_time` first) 121 (884 B, al=46, mk=26: recovers retail's `movsx` and
+// `fstp/fld [esp+8]` but `mov esi, [g_4e7408]` stays after `fild`; + `vector3f_scale` 121, + `function_146650()` 126,
+// + `oscillation` before draw 187 at 880 B, no `fraction` local 191 at 880 B); `random` pointer / `record` local /
+// `function_146650()` on 114 give 119 (887 B, al=42, mk=23: matches retail's `axis.j/k/i` store order and `(j+k)+i` dot
+// while keeping `g_55ecd4.k` in `xmm5`, `axis.i` still takes `xmm6`); `vector3f_scale`, outer `axis`, ternary clamp,
+// `(real)rate` cast all tie 114; `sinf`/`cosf` 114 (al=48, mk=28); `fraction` ahead of `time` (no `rate` local) 163
+// (881 B, mk=24; with `random` / `long rate` / `short rate` after draw 185); `long rate` before `time` + `random` 126;
+// `clock` ptr + `random` 126; nested `random_unit_vector` / named `sine`+`cosine` (before or after) 162 (863 B, fr=0x18);
+// `double time` 174 (880 B, fr=0x20, wrong `fstp qword`); local `dir` copy 172 (901 B, fr=0x24); `rotate_vector_170d70`
+// 140 (+ `random` 155 at 880 B, fr=0x18); one-statement `wave` 119 (880 B); `>= 0.0001f` 162; `(osc*osc)*fraction` 189.
+// Shared `rotate_direction` (restored): `vector_j`+`vector_k` copies recover fr=0x20 and +0x35 (148, 893 B, al=38, mk=23)
+// but break all 4 matched callers (0x1ecf50 197, 0xd0080 96, 0x1faa20 250, 0x28dbd0 87); `vector_k` only 119 (breaks all 4);
+// `(j+k)+i` dot / `cross_j,k,i` order / `projected` first all tie 114 (all 4 MATCH). Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

@@ -2045,6 +2045,20 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // basis_dot_xzy on normal/direction0/both 529/522/524, 4-use color1 ptr 500 (-1), drop primary 624 (0x3db00 lost), drop
 // scale locals 522, drop angle local 523, agg normal 467 (2197 B, 0xd4080 422), pinned_real on direction0.k/luminance 530;
 // on HEAD: rotate_vector_170d70 alone 544, + vector3f_negate_ab 567, + vector3f_scale 557, live-axis lighting_rotate 563.
+// M3 lane GC r11 (53 fast trials across 4 batches with 0xd4080=215, 0x3db00/0xd1e10/0x117c80/0x13b390/0x30bf0/0x170d70/
+// 0x209520 MATCH and 0x3dfe0=21; control 501 at 2189/2189 B, fr 0x28, +0x2b; body unchanged): on 501 without moving body
+// blocks: luminance = lighting_pin(luminance, 0, 1) 525 (al 198, mk 116), + normalize3d on direction0 / both 524 / 516,
+// lightmap * base blend 515, scale1+scale2 together + attenuation local 518, limited_lightmap first 478 (2194 B, order),
+// top order (adjusted + bias + agg normal before normalize) 500, all four retail body orders with ordered normalize 422
+// (al 81, mk 52; length first 520; normalize3d on d0 356, normalize_inline both 324, jki + norm3d d0 350). New clean
+// match-only lead (NOT kept: order + attenuation local, held as a patch; zero 0xd4080 edits, existing normalize3d on both
+// + rotate_vector_170d70 + luminance = lighting_pin(luminance, 0, 1)): with lightmap * base blend 369 at 2189/2189 B,
+// 566/566 insns, fr 0x28, al 47, mk 23 (lines 1..186 verbatim minus test ebx,eax and 1 faddp swap; lines 307..565 verbatim
+// minus 3 single-insn mulss commutes; remaining pocket is limited_base/complement xmm3/1/0/2 vs xmm1/3/2/0 and 10 rotation
+// lines; if/else luminance pin ties 369, complement local 374..439, c1 first / mask LHS tie 369, rbg 373 at mk 22, flat
+// 234, product struct 463, blend helper 516, mixed add 370 at mk 22, base into color2 414 losing 0x3db00); with base *
+// lightmap blend 147 at 2189/2189 B (al 61, mk 29; without luminance assign 169 at al 75, mk 41; with lighting_mix_channel
+// helper 140 at al 58, mk 26; function_x84d9e8 434/402, rotate_direction 629). Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
