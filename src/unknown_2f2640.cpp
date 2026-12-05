@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): queries between the two sides of a
 // pair passed on to the function that runs them, with the sides changed.
-#include "pair_agents_2eab70.h"
+#include "sphere_box_pair.h"
 #include "side_swap_collectors_2eb1d0.h"
 #include "swapped_query_2ed2a0.h"
 
@@ -40,7 +40,7 @@ void __cdecl function_2f26a0(void const *a, void const *b, void const *input, vo
 // with the two sides the other way round, the normals of the hits it adds
 // flipped back
 // @retail 0x2f27a0
-void class_2f1b80::function_2f27a0(void const *a, void const *b, void const *input, hit_collector_2f88a0 *collector)
+void indexed_2f1b50::process_contacts(void const *a, void const *b, void const *input, hit_collector_2f88a0 *collector)
 {
 	int i = collector->hits->size;
 	function_2f1b80(b, a, input, collector);

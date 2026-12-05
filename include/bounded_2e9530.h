@@ -87,10 +87,4 @@ public:
 	void function_2fac30(typed_2e9210 **other, description_2e9210 const *description, context_2e9210 const *context);
 };
 
-class derived_2eb4e0 : public bounded_2e9530
-{
-public:
-	derived_2eb4e0(long value_) : bounded_2e9530(value_) {}
-};
-
 #endif
