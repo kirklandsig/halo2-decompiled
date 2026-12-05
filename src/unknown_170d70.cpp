@@ -649,6 +649,12 @@ PRIVATE inline bool motion_near_zero_170630(real value)
 // and forward.j, and up.k at or above forward.j: the two pairs left are `up.k * forward.j` (4 against 6) and
 // `forward.k * up.i` (0 against 4). A scan of retail for this tail (three finite tests then two square roots within
 // 0x200 bytes) finds only this function, so no matched function carries the same expansion to copy a form from.
+// M3 lane 8 r276 (H2M_FAST with 0x16fe90, 0x170d70, 0x16ff10, 0xa74c0, 0xa0190 and 0xa0200, MATCH each run; control 64
+// at 1391 B; lane 4 r275's lead rebuilt from its patch, 6 at 1395 B, first +0x34b). On the lead, the near-zero helper
+// spelled: with its absolute value in a named local 111 (1407 B), that with the dot's i product written `b->i * a->i`
+// 111; the range test ahead of the finite test 63 (1380 B); as two signed bounds 176 (1369 B); as a result cleared and
+// set under the finite test 13 at 1395 B (first +0x3b5: the dot's i product becomes retail's, but the first cross's
+// two pairs stay and the second cross and the up normalize each gain one). Body unchanged.
 // @retail 0x170630
 void function_170630(long player_index)
 {
