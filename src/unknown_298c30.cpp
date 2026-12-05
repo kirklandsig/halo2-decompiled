@@ -2163,6 +2163,17 @@ __forceinline void function_2994a1(point2f const *arg_0, real arg_1,
 // unchanged), declared at the function top 174; the angle local as double 98 (3374 B); the rotation output declared
 // ahead of the angle 95 (same code). The lead's body without the callee's `inline` 782 (3358 B). Body unchanged; still
 // BLOCKED-BY 0x2108a0.
+// M3 lane 12 r231 (fast screen with 0x2108a0, 0x210770, 0x298c30 and 0x29a190, MATCH each run unless said; control 569).
+// New cause tried: 0x2108a0 built without link-time code generation (moved to a file of its own with `/GL-`, declared
+// `__stdcall` as its `ret 4` shows; diagnostic, removed): this function then has retail's exact length, 3372 B, and its
+// first difference moves from +0x14 to +0xd0, but scores 749, and 0x2108a0 itself drops to 36 (its index goes to EDI and
+// is loaded after the first two tests, where retail pushes EBP and loads it there): retail built 0x2108a0 with
+// link-time code generation, so its missing register summary at this call is the keyword the lead uses, not `/GL-`. On
+// lane 7 r268's held 95 lead (re-applied: 95 at 3374 B, one block left, the two sine products and the swapped homes of
+// the rotation output and the difference; restored afterwards): the rotation helper reading the direction as its own
+// three-member type 95 (same code); the rotation written into the offset point's pair, the offset then formed in
+// place 171; separate pairs for the offset point and the difference 174 (3372 B), declared difference first 174. Body
+// unchanged; still BLOCKED-BY 0x2108a0.
 // @retail 0x299460
 bool function_299460(long arg_0, s_298c46 *arg_1, s_298c30 const *arg_2,
 	point3f const *arg_3, vector3f const *arg_4, vector3f const *arg_5,

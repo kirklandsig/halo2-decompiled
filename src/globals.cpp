@@ -182,3 +182,7 @@ long g_47ff38 = NONE;
 
 s_record_pool *g_502418;
 s_record_pool *g_50241c;
+
+#if GAME_BUILD
+extern long const g_444ae0 = 0;
+#endif
