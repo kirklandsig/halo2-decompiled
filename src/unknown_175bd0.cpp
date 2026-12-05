@@ -2777,6 +2777,16 @@ static inline bool effect_location_in_zone_178c80(s_location const *location, po
 // named 44; both ahead of it 166 (556 B); the location index renamed 41, the tint renamed 41; the location-index store
 // first, the colours between the spawn stores or after the location-index store 41 each (same code). Lead only (one-use
 // colour, tint and owning-definition locals, match-only): the 41 form.
+// M3 lane 6 r290 (H2M_FAST with 0x178eb0, 0x179020 and 0x177040, MATCH each run; control 128; body unchanged). Lane 3
+// r345's 41 form rebuilt (41 at 552 B). A forced-ranking search on it (24 single decisions) found nothing below 41; the
+// decisions it reached touch only the cluster and entry scratch picks. On the 41 form: the effect parameter renamed and
+// copied into an `effect` local at the top 43; both colours read through a `dword const *` to the effect's colour pair
+// 168; colour A declared with the spawn record and assigned after set_location 41; the spawn record declared after
+// set_location 41; the location pointer declared in the loop condition 41 (the last three the same code); the multiplied
+// query named as a bool beside the tint 181 (568 B). Re-measured: colour A ahead of the cluster test 130 (tint BL, colour
+// A EBP, the effect EDI), both colours ahead of it 166, that with the zone tests through the effect 186; the direct
+// family with the 41 form's colour block 179 (572 B), without the named index 184. Reading as before: the tint needs
+// colour A ranked below both the tint and the effect (15 on this form), which no statement order tried gives.
 // @retail 0x178c80
 void function_178c80(real scale, s_effect_datum *effect, s_particle_system_datum *particle_system, s_effect_particle_system_definition *definition, real unknown, bool field_b4)
 {
