@@ -2719,9 +2719,11 @@ vector3f const g_45326c[1] = { { 0.0f, 0.0f, -1.0f } };
 // splitting two-role `point` into `child_position` (inside the loop `if`) and block-scoped `prior_position` around
 // `function_b75a0`/`function_bc1d0` (matching `0xe7900`'s `{ point3f ...; function_bc1d0(...); }` idiom), dropping
 // 40 -> 29 (2190/2190 B, +0x37): recovers retail's `forward` (+0x1c) / `owner` (+0x30) slot packing without variable
-// reuse. Left: `0x1ca690` short/word arg3 (17; raises `0xf8eb0` 1013 -> 1017 even for arg3 alone, held as a patch),
-// entry `damage_scale` store order (4), `vector3f_add` x/y operand order (4), `data.scale`/`flags` order (2),
-// `collision.unknown24` init order (2). Also tried: split `point` without `{ ... }` around `prior_position` 59 (with
+// reuse. Kept on the plain tree (no held patch): `damage_scale` after the bools, `data.scale` before `flags`, and the
+// `collision.unknown24` init before `vector.k` (retail's three orders; 12 -> 4 at 2190/2190 B, +0x1f5). Left:
+// `0x1ca690` short/word arg3 (17; raises `0xf8eb0` 1013 -> 1017 even for arg3 alone, held as a patch),
+// the `vector3f_add` x/y operand order (4; both operand orders give the same code, and the z component already
+// loads the point first). Also tried: split `point` without `{ ... }` around `prior_position` 59 (with
 // uninit `prior_position` 59, swapped add 59, `vector3f_scale` 59, both 58, `child_position` at block top or before
 // `b9dd0` 59, `center` assign 59, `projectile->position` 59, `damage_scale` order 55); on kept 29: `vector3f_scale`
 // 29, `vector3f_add_scaled(..., 1.0f)` 29, both 27 (not kept: `1.0f` scale rewrite), `vector3f_scale` + swapped add 27
@@ -2899,10 +2901,10 @@ void __stdcall function_fc330(long projectile_index, bool detach_contrail, real 
 
 	s_projectile_definition *definition = PROJECTILE_DEFINITION_GET(projectile->tag_index);
 	byte *definition_bytes = (byte *)definition;
-	real damage_scale = *(real *)((byte *)projectile + 0x188);
 	bool attached = false;
 	long attached_parent = NONE;
 	bool airburst = true;
+	real damage_scale = *(real *)((byte *)projectile + 0x188);
 
 	bit_vector_set((dword *)&projectile->flags, 12, true);
 	if (TEST_FIELD_BIT(definition->flag_bits.unknown3) && !(TEST_FIELD_BIT(projectile->flags.unknown6)) &&
@@ -3018,8 +3020,8 @@ void __stdcall function_fc330(long projectile_index, bool detach_contrail, real 
 
 			function_d6660(&data, damage_index);
 			data.unknown84 = (*(definition_bytes + 0x128) & 0x3f) | 0x80;
-			data.flags |= 0x1008;
 			data.scale = damage_scale;
+			data.flags |= 0x1008;
 			function_b9fc0(projectile_index, &data.direction, NULL);
 			function_b9dd0(projectile_index, &data.position);
 			data.origin = data.position;
@@ -3048,8 +3050,8 @@ void __stdcall function_fc330(long projectile_index, bool detach_contrail, real 
 
 			vector.i = probe->i * probe_length;
 			vector.j = probe->j * probe_length;
-			vector.k = probe->k * probe_length;
 			collision.unknown24 = NONE;
+			vector.k = probe->k * probe_length;
 			if (function_1697c0(0x2480000f, &position, &vector, projectile_index, NONE, &collision))
 			{
 				material_index = c_type_47f957(collision.unknown24);
