@@ -1031,6 +1031,11 @@ struct s_227af0
 // (normal, fallback, axis, forward) 4 at +0x1a8, (forward, normal, axis, fallback) 4 at +0x13c, (axis, fallback, normal,
 // forward) 4 at +0x13c: the two axis symbols always sit one level apart, so one of the two crosses misses in every order.
 // Body unchanged.
+// M3 lane 7 r272 (fast screen with 0x227810 MATCH each run; control 4): a file-local cross taking const references
+// at all three sites 4 (the same four rows); the two reference axes in a local pointer array read per cross 264; a
+// file-local cross with the result parameter first 4 (the same rows); a file-local cross staged into one local vector
+// copied out whole 432 (1777 B); a pointer to the impact's normal at the top for the `up` copy with the crosses
+// through `up` 419 (1692 B). Body unchanged.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,
