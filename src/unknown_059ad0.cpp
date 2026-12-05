@@ -4922,6 +4922,16 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // test 295 (the same code each); the tie-break as one condition 301 (first +0x26); the newer-version arm as `better =
 // selected != NONE ? true : false;` 314 (1241 B, the listed `better = selected != NONE` form's code). The
 // acknowledgement block's place and the separate rejection exits are as before. Body unchanged.
+// M3 lane 4 r311 (fast screen with 0x5e3f0, 0x58d90 and 0x58d20, MATCH each run; control 295 at 1264 B, aligned 149,
+// 28 differing runs), on main's body. Reading: in the received block this build keeps the old map's selected member
+// (+0x4c) in ESI for the tie-break and rebuilds `map` with a `lea`, where retail keeps `map` in ESI, reads the old bit
+// mask as `[esi + 0xb8]` and reads +0x4c again after the two bit counts; our pending-bit `or` is then a load, or and
+// store where retail ors memory. Forms: the old bit mask read through `map` for its bit count 299 (1264 B, aligned 147,
+// 20 differing runs: the whole received-block region becomes retail's, the pending `or [mem]`, `[esi + 0xb8]`, the
+// re-read and `mov eax, esi`; left are the reason-2 constant fold, the acknowledgement block's place and the kept arm's
+// result handling; a positional rise, so not kept); the tie-break's old selected member read through `map` 302; both
+// 302 (1264 B each); every old-map read through `map` 311 (1240 B); no `old_version` local 295 (same code). Body
+// unchanged.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)
