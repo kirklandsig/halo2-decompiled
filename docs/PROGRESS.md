@@ -9,6 +9,16 @@ matched 11125 of 11326 game functions (2439487 of 2786206 bytes, 87.56%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
+0 new matches, none lost:
+- @NiceLikeTryce's #1837: Game build (NiceLikeTryce): c_game_state_allocator moves into its header and 0x124750 builds it in place on g_510c2c, so the game build gets the real table at 0x453498 in place of a zeroed placeholder; 0x124750, 0x124700 and 0x72c70 stay matched, count even, nothing lost.
+
+## 2026-12-05: 11125 functions match
+
+```
+matched 11125 of 11326 game functions (2439487 of 2786206 bytes, 87.56%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
 1 new matches, none lost:
 - Machine 3's batch 492 (#1843): `0x24cf66` match.
 
