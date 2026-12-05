@@ -711,6 +711,18 @@ c_class_1473c9 *__stdcall function_2bb31d(s_screen_parameters *parameters);
 // selected arm uses immediates, but the default arm still CSEs `&g_54e4a0` into EAX between `rep movsd` and `push`,
 // 8 B vs retail's 10 B); `#pragma inline_depth(0)` around the function 173 on two arms and 73 on F52 (same code).
 // Verified 0 pointers to 0x54e49c/0x54e4a0/0x54e4a4 exist in retail `.rdata`/`.data`.
+// M3 lane GA r70 (fast screens with the same ten peers, all MATCH each run; control 61 at 579/585 B, al 82, mk 36;
+// 20 compiled real trials, body unchanged). On the two-arm per-half `variant` + `max_len` shape (173 at 585 B, biased
+// frame, `this` evicted from EBX by `&g_54e4a0`): `publish_edited_variant` inline helper 173, inline reference getter
+// `s_game_variant &` 173, struct `assign` wrapper using `memcpy` 173, `memcpy` into `variant_bytes` 173,
+// `s_variant_item const &` 173 (all identical code: address still hoists to EBX); `memmove` copies 188 (604 B);
+// non-type template pointer slot `template <s_54e49c *>` stays out-of-line under `/O1` 171 (600 B, `this` in EBX);
+// function-local `static s_game_variant &` adds a once-init guard 218 (640 B, `this` in EBX). On `F52 + max_len` (73
+// at 572 B, biased frame, `this` in EBX, mk 25): `publish_edited_variant`, inline ref getter, `variant_bytes` arg to
+// `build_default`, struct `assign` wrapper, and shared `max_len` 73 each (same code: default arm still CSEs `&g_54e4a0`
+// into EAX); copy before index store 76 (576 B); selected arm first 72 (al 93, mk 43); `memmove` in default arm 172
+// (574 B, evicts `this`); function-local `static &` 199 (626 B). On main's one-load body: per-half `variant` 61 (same
+// code).
 // @retail 0x2ca284
 void c_class_2c9e69::handle_item(s_controller_reference **controller, long *item)
 {
