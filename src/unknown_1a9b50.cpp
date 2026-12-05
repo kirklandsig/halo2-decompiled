@@ -2029,6 +2029,17 @@ static __forceinline long real_to_long(real value);
 // orders, `vector3f_add_scaled` 23, `magnitude3d` 488 [22 calls], `direct_ijk` 70, `into_l11` 72, `init_direct` 279,
 // `two_ifs` 25, `actor_pos` ptr 358) and 9 scratch-register lines (`ecx/eax/edx` vs `edx/ecx/eax`) at the final 3 calls
 // (`tail_flip`/`tail_mul_swap` 23, `inline_l32` 72, `l30_inside` 41).
+// M3 lane 7 r276 (fast screens with 0x25d740, 0x25d690 and six matched peers; body unchanged at 23): the first
+// `function_fa1a0` call's input speed as its own `real speed = local_3->field_28;` (`local_19` left as the vertical-speed
+// output only) clears the +0x1c/+0x20/+0x24 slot permutation: 13; with `local_31` folded into `real_to_long(...)` 11
+// (folding `local_26` instead also 11; the fold alone on main 70). A one-use field copy, so not kept without a match.
+// The 11 left on it: the ecx/edx reload pair after the position copy and the scratch registers of the last three calls
+// (edx/ecx/eax wanted). Both come from the entry's `local_0->field_2d` read: its address is shared with the tail's
+// `&local_0->field_2d` argument, which then does not advance the scratch rotation. An entry test on another flag (a
+// diagnostic, not the same meaning) gives 1, only the entry offset differing. Not moved by: the tail address through
+// `arg_1` 11; the entry test in an inline helper 11; the tail if/else swapped 11; the entry test through `arg_1` with the
+// typed pointer declared inside 11; one combined entry flag 495. The final `field_2d` read takes no part (11 with it
+// changed). Next: an entry form whose `field_2d` read does not share the tail argument's address.
 // @retail 0x1aab50
 bool __stdcall function_1aab50(long arg_0, s_slot *arg_1)
 {

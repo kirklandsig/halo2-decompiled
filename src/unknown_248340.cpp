@@ -2,6 +2,8 @@
 #include "effects.h"
 #include "havok_reference.h"
 #include "counted_shape_collection.h"
+#include "unknown_1c3b70.h"
+#include "tag_shape_tree.h"
 #include <new>
 
 // @flags /O2 /Gr
@@ -45,54 +47,16 @@ typedef s_count_owner s_block_246c60;
 
 /* the three reference-counted objects 0x246c60 builds in place: each base
    starts its count at 1, and each object ends up flagged 0x80 */
-class c_referenced_246c60 : public c_havok_reference_counted
-{
-public:
-	__forceinline c_referenced_246c60()
-	{
-		reference_count = 1;
-	}
-};
-
 typedef c_count_interface c_object_246c60_a;
 
-class c_object_246c60_b_base : public c_referenced_246c60
+typedef c_1ea9b0 c_object_246c60_b;
+
+class c_object_246c60_c : public c_1c5910
 {
 public:
-	__forceinline c_object_246c60_b_base(void *owner, void *data) : unknown08(0), owner(owner), data(data) {}
-
-	long unknown08;
-	void *owner;
-	void *data;
-};
-
-class c_object_246c60_b : public c_object_246c60_b_base
-{
-public:
-	__forceinline c_object_246c60_b(void *owner, void *data) : c_object_246c60_b_base(owner, data)
+	c_object_246c60_c(c_object_246c60_b *child) : c_1c5910((c_havok_reference_counted *)child)
 	{
-		reference_count = 0x80;
-	}
-};
-
-class c_object_246c60_c_base : public c_referenced_246c60
-{
-public:
-	__forceinline c_object_246c60_c_base(c_havok_reference_counted *child) : unknown08(0), child(child)
-	{
-		child->reference_count++;
-	}
-
-	long unknown08;
-	c_havok_reference_counted *child;
-};
-
-class c_object_246c60_c : public c_object_246c60_c_base
-{
-public:
-	__forceinline c_object_246c60_c(c_havok_reference_counted *child) : c_object_246c60_c_base(child)
-	{
-		reference_count = 0x80;
+		unknown06 = 0x80;
 	}
 };
 

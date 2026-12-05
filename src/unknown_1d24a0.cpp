@@ -1057,6 +1057,14 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // written with their operands the other way round 640 each (same code: the products follow ranks). Lead (not kept,
 // a gain of 2): move the existing accessor into the shared header and read the rate through it everywhere here. Body
 // unchanged.
+// M3 lane 13 r202 (H2M_FAST with 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x142eb0, all MATCH each
+// run; control 642 at 4242 B, aligned 95). The flag block and the zero vector copy differ from retail as one step of the
+// scratch register rotation (retail's flag word in EAX with the copy in ECX and the vector pointer in EDX, ours one
+// register on). The record's flag word through a `dword const &` for the bit-2/bit-1 pair 644 (4238 B); for the
+// bit-25/bit-26 pair 644 (4238 B); one reference for all four bits 634 (4242 B); a reference per pair 638 (4241 B); the
+// four bits through a const reference to the whole record 634 (the same code as one reference for all four). The flag
+// block and the vector copy keep their registers in each; the 634 forms change only the float blocks' schedules (the
+// added name shifts symbol ranks), a steering lead, not kept. Body unchanged.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {

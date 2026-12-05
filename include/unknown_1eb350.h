@@ -9,6 +9,13 @@ struct s_244980_ray;
 struct s_244980_output;
 class c_244c10;
 
+struct result_2df6e0
+{
+	result_2df6e0() {}
+
+	bool hit;
+};
+
 struct c_shape_library_base_a
 {
 	c_shape_library_base_a() {}
@@ -17,6 +24,7 @@ struct c_shape_library_base_a
 	word allocation_size;
 	word references;
 	byte field_8[0x14 - 8];
+	result_2df6e0 function_2df6e0(void const *ray, void *output);
 	void function_2df720(s_244980_ray const *ray, s_244980_output *output, c_244c10 *callback);
 
 	void operator delete(void *block)
