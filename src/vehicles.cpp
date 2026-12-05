@@ -1050,6 +1050,12 @@ PRIVATE inline void vehicle_normalize2d(point2f *v, point2f const *fallback)
 // `blend.x` 217 each (1145 B, mk 32->28, recovers retail's `fxch st(1)` in reversing `atan2`); clean lexical rename, named
 // `dot`, named `atan2` args, and `x`-first reversing `atan2` 107 each (same code); `forward` copy before `input` 117.
 // Across all 21 forms `forward.y` stays in XMM7 (retail XMM0, preloaded before `divss`) and `1.0f` in XMM2 (retail XMM3).
+// M3 lane 16 r235 (fast screen with 0xef4f0 and 0x2053c0, both MATCH each run; control 107): the normalize helper
+// with its reciprocal declared ahead of the length 107 (same code), and with its y row first 106; the reciprocal
+// written to a caller local through a pointer parameter, each local declared between its vector's x and y copies,
+// 217 (1145 B), the same with the three locals declared at the top 217 (so the local numbers at the call, not at its
+// declaration, and every row stays reciprocal-first); the helper's parameters in (fallback, vector) order 107. The
+// 1.0 web (73) still ranks above the normalised heading x (68).
 // @retail 0xef070
 void function_ef070(long vehicle_index)
 {
@@ -4588,6 +4594,11 @@ real g_47ff30 = 2.5f;
 // Held by machine 3 (not on main): that form needs vehicle_friction to take its field as `real const *` so the
 // negative arm reads it again (a re-read form, kept only with a byte match); without it the rest scores 678 at
 // 3248 B (+0x2), worse than main.
+// M3 lane 16 r235 (fast screen with 0x2056e0, 0x2053c0, 0xef4f0, 0xf42f0 and 0xf4360, all MATCH each run; control
+// 672): the up reciprocal declared ahead of the length 672 (same code); the facing pointer declared at the top, after
+// the definition, 676; the speed fraction as `speed * inverse_maximum` 672; the slip's two products with their operands
+// reversed 672; the up fallback written in the short-length arm (no zeroed length, no second test) 742 (3200 B). The
+// frame is still 0x100 against 0xfc.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -8408,6 +8419,10 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // `function_11d790` 1189 (`idx=esi`), default `boost = 1.0f` + scaled brakes 1134, float `sinf`/`cosf`/`sqrtf`/
 // `atan2f`/`fabsf` 1110. Every build still reserves 4 dead unused bytes at the top of the frame (`esp+0xe8` above
 // `flipped` at `0xc4..0xe7`, `fr=0xdc` vs `0xd8`).
+// M3 lane 16 r235 (fast screen with 0x2056e0, 0x2053c0, 0xef4f0, 0xf42f0 and 0xf4360, all MATCH each run; control
+// 959): the forward pointer declared at the top 1158; `definition` set at its declaration 1173; the dive sign written
+// inside the climb product (no `dive` local) 1122; the mass scale's operands reversed 959 (same code); the first strafe
+// target row as `facing.left.i * strafe` 959 (same code).
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {

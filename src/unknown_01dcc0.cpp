@@ -835,6 +835,14 @@ long g_55e6c0;
 // (linear)` store 168 (454 B), on the lead 165 (457 B) (each of those four also changes the callers: 0x1dc40 9, 0x1db10
 // 10, 0x1d770 198); the size zeroed for a non-linear entry (`if (!linear) packed = 0;`) and stored plainly 119 (479 B), on
 // the lead 116 (480 B). Retail's `neg; sbb; and` select is the conditional expression's. Body unchanged.
+// M3 lane 16 r235 (fast screen with 0x1dc40/0x1db10/0x1ddd0, all MATCH each run; control 29; round 51's signed pitch/packed
+// lead rebuilt 29 at 484 B). Allocator view of the lead: the merged clamp 36 is coloured ahead of the height's top piece
+// 24 and takes EAX; a forced-ranking search finds the clamp's pick moved to EDX (or the clamp ranked last) leaves 7, all in
+// the packing's order (the height term's subtraction scheduled after the pitch term, the width term in EDX). Forms: the
+// packing through a new inline size-word helper shared with 0x1ddd0 (0x1ddd0 still MATCH), `dword` parameters 29, `long`
+// parameters 29 (the lead's code each); on the dword helper the clamp in a `levels` local stored after the packing 29, with
+// the header pointer for the header word and the register call 31; on the lead the clamp's bound as a file-local
+// enumerator 29 (same code). All restored.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {

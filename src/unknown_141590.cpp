@@ -1632,6 +1632,17 @@ void function_143250(
 // 32, `0/1/4/3` 6, `4/0/1/3` 6, `4/0/3/1` 6, `4/1/3/0` 34, `1/4/0/3` 24, `1/4/3/0` 31, `1/0/4/3` 26), moving cubes
 // after `matrix[0]`/`matrix[1]` (14/52/24/42) or earlier (9/10/11/12), `r7_r7_r0`/`s105_r1_r1_r6`/`r3_r3` moves
 // (6/478/512), CSE-inlining cubes (1267-1539), and `matrix[0..2]`/`matrix[48]` tweaks (2-1471) do not close to 0.
+// M3 lane 13 r196 (fast with 0x143250 and 0x23690 MATCH; body unchanged). The score-2 lead's last pair is a scheduler
+// tie: the r4_r4_r0 and r3_r3_r0 multiplies are ready together at equal priority (73) and go out in the order they
+// are computed; retail needs r3 first. Computing r3 first (0/3/4/1) moves a second tie in matrix[34]: the r3_r1_r4,
+// r3 and r4 cube terms are summed as one group times s21_s35, sorted by the cubes' first-reference ranks, so the r4
+// term then leads. Both ties follow the same order. Retail's call setups (out in EAX set before n in EBX at all three
+// calls) support the lead's (n, a, b, out). On the lead: the remaining cube orders 1/0/3/4 51, 1/3/0/4 54, 1/3/4/0
+// 50, 3/0/1/4 70, 3/0/4/1 70, 3/1/0/4 86, 3/1/4/0 86, 3/4/0/1 70, 3/4/1/0 86, 4/1/0/3 27, 4/3/1/0 32 (all 24 orders
+// now measured); 4/3/0/1 re-measured 16, but it also changes four constant operands, so it is not closer; each square
+// root written `(real)sqrt(N.0)` (s15, s5, s2, s35, s105, s21, s7) 10/10/69/71/71/69/69, all seven 230 (the
+// scheduler's windows move). On 0/3/4/1: matrix[34]'s group written out `(r3_r1_r4 * c + r3_r3_r0 * c + r4_r4_r0 *
+// c) * s21_s35` first 35, in the middle 598; left-associated first 35, middle 675; on the lead, first 37.
 // @retail 0x143600
 real *function_143600(real *result, real const *rotation, real const *coefficients, unsigned long order)
 {
