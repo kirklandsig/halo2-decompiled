@@ -1047,6 +1047,16 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // header pointer formed ahead of the zero vector copy 642; the attachment offset written straight into local_31 with
 // no local_75 862 (4200 B, re-measured on this base); the first limit's clamp written `MIN(local_39, local_38)` 644.
 // Body unchanged.
+// M3 lane 6 r294 (H2M_FAST with 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x142eb0, all MATCH each
+// run; control 642 at 4242 B, aligned 168, masked 77). Byte reading: the 17 missing bytes sit mostly in the second limit
+// block (ours loads the rate and multiplies by |field_28| in a register, retail multiplies by the rate in memory) and
+// the two dot-product orders. The Havok component file already reads the tick length through its own accessor
+// (component_time_step, used by 0x1d2280); that accessor at every rate read here 640 (4249 B, aligned 149, masked 65: the
+// whole second limit block becomes retail's), at the second limit block's two reads only 632 (4250 B, a mixed spelling,
+// not kept), at both limit blocks' reads 640; on the every-read form the gravity product and both limit products
+// written with their operands the other way round 640 each (same code: the products follow ranks). Lead (not kept,
+// a gain of 2): move the existing accessor into the shared header and read the rate through it everywhere here. Body
+// unchanged.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {

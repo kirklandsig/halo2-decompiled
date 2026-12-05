@@ -704,6 +704,15 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // the stored count first 390, the kind-3 arm as the else of the negated deadline test 390 (both the same code). All
 // three steps are match-only (a helper body by hand, a folded test, `inline` on another file's helper): held as a
 // patch, body unchanged.
+// M3 lane 6 r294 (H2M_FAST with 0x5b080, 0x5b040, 0x58d20, 0x706f0, 0x71e00, 0x71ff0 and 0x72140, all MATCH each run;
+// control 317 at 1597 B). Allocator reading (own words): the parameter colours first (22) and takes EBX because EBP
+// carries a 1200 neighbour penalty, so the owner (10) gets EBP; retail's tail keeps the constant 1 in EBX (the result
+// byte, the +8 state compare and store, the return), which is not a candidate here at all. Forms: the data getter's
+// statement moved after the three time reads (diagnostic for a per-caller inline budget) 355 (1589 B, the getter is
+// still expanded); the reset arm returning true itself 350 (1584 B); the reset arm setting the result before its state
+// store 336; the not-ready and ready arms as two separate tests (`!transition && live && flag`, then `if (transition)`)
+// 421 (1590 B); the second live test negated per operand 317 (same code). Body unchanged; still BLOCKED-BY 0x5b080's
+// expansion at this site.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {
