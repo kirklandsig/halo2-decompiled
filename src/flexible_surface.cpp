@@ -1284,6 +1284,16 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // pushes); that spelled rate first 121 (same code); a seed-state pointer local for the three draws with that order,
 // declared first or after the definition, 126 each (887 B; the pointer load does not move); the draw inside the
 // angle after the oscillation with no fraction local 191 (880 B). Body unchanged.
+// M3 lane GA r79 (17 untried fast trials across 2 batches checking 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x1ecf50,
+// 0xd0080, 0x1faa20 and 0x28dbd0, all MATCH unless noted; control 114 at 884/880 B, fr=0x1c, +0x2; bodies unchanged):
+// on 114 base: time before fraction without rate local (game_time first / cast rate) 147/147 (884 B); time via
+// function_146650() or clock ptr before fraction (no rate local) 121/121 (884 B, movsx + fstp/fld, mov esi still late);
+// swapped draws (init random_unit_vector, axis table) 114; cross-TU rotate_vector_146320 119 (887 B, retail axis.j/k/i
+// order and g_55ecd4.k in xmm5, g_55ecd4.j in memory); 2-use direction ptr in refresh block 119; late g_55ecd4 def 114.
+// Shared rotate_direction (restored): inline cross_i keeps all 4 matched callers and all 3 g_55ecd4 components in XMM
+// (140, 884 B, spills axis.k instead of cross_j); versine local 119 (breaks 0x1ecf50); no dot local 140 (breaks 3);
+// cross3f / cross3f_staged 135/135 (880 B, break all 4); all cross inline 153, staged out 162, local vector copy 153
+// (fr=0x24), local axis copy 155 (880 B) all break all 4 callers. Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {
