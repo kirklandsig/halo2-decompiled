@@ -605,6 +605,13 @@ bool g_47f05b;
 // init 38 (144 B) or setting m_buffer in derived body 33 (149 B, keeps dead NULL buffer store ahead of g_479888 read, same
 // 33 with MI second base); storage derived setting m_buffer in body 35 (140 B); inline factory taking `void * const &`
 // bound to g_479888 38 (144 B). Abstract vtable store 0x453760 still dropped in all 14 forms. Body unchanged at 34.
+// M3 lane 6 r292 (fast screen with 0x146b80, 0x22c3e0 and 0x146ac0, all MATCH throughout, 0x146e30 120; control 34). Six
+// call-site forms, none below 34: the block read through a file-local inline accessor at each use 38 (144 B: retail's arm
+// reload and join, the 1s immediates); the accessor's result in the `block` local with the pool through the accessor 34
+// (same code); a local reference to g_479888 for all three uses 38 (the accessor form's code); one inline builder per
+// allocator, the fixed one taking the memory and the size 36 (146 B by chance, the 1s immediates); a builder taking the
+// block, an offset and the size, the pool placed directly 34 (same code); an accessor for the pool's address alone 34
+// (same code). The abstract allocator's vtable store drops in each. Body unchanged.
 // @retail 0x146a20
 void function_146a20(void)
 {

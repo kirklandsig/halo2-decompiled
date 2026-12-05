@@ -31,7 +31,7 @@ public:
 	virtual ~lane_b_cd_body_pair_collector() {}
 	virtual void add(body_2ea940 const *a, body_2ea940 const *b) = 0;
 
-	bool early_out;
+	union { bool early_out; bool field_4; };
 };
 
 // collects points found between two bodies (retail table 0x453b70)

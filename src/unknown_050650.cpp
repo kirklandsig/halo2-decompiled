@@ -2486,6 +2486,15 @@ struct s_actor_looking_turn_request
 // `looking_valid = true; direction = field_xe66477;` 442; nested `if (animation_state == 5)` in turn block 442;
 // inverted `if (!allow_turn) valid = false;` 442; De Morgan override/movement guards 442; ternary `request.side` and
 // `output_mode` 442 (same code each). BLOCKED-BY 0x1fdd90 stands.
+// M3 lane 6 r292 (fast screen with the nineteen callees; control 442, 27 calls for retail's 28). 0x298370 is 0x1fdd90's
+// only caller in retail too (one call site in the whole image), so retail's call is the site's rating, not a second
+// caller: two tests stand ahead of it in both builds (the 0x2973f0 result and the state's 6) and one more makes ours a
+// call. Forms of 0x1fdd90's own body, to see whether a heavier callee cools the site (all still expanded here): its
+// result set under the timer test with the timer test repeated in the assignment 548 (1992 B, 0x1fdd90 still MATCH);
+// the timer and the state through named shorts 442 (same code, MATCH); the comparison as `? true : false` 442 (same
+// code, MATCH); the result set in both arms of an if/else 442 here, 0x1fdd90 10. Re-measured: the combat test with the
+// state's `!= 6` repeated (implied) 591 at 1952 B with the call made (28 calls); the byte test as the query's
+// conditional arm 531 (2024 B, still expanded). BLOCKED-BY 0x1fdd90 stands. Body unchanged.
 // @retail 0x298370
 void function_298370(long actor_index)
 {
