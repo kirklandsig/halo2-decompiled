@@ -1129,6 +1129,21 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // exiting immediately on full output 764. Copying the suffix that fits gives 771,
 // and publishing a local count after bounded replay gives 724. A three-way loop result
 // gives 771, and clearing completion for the first unfinished input step gives 758.
+// M3 lane 13 r195 (fast screen with 0x270930, 0x2c4030 and 0x2c3900, all MATCH each run; control 675, aligned 601).
+// Lane 4 r305's structural form rebuilt on today's file (the search's value04 is a bool now): 806 (3018 B, first
+// +0xa, 786 instructions against retail's 775, aligned 344, 161 with registers and offsets masked); its no-register
+// result diagnostic re-measured 811 (3025 B, first +0x36, aligned 307; a volatile, never kept). Reading: retail's
+// three returns are the out-count exit (`*complete = false`, then the result byte read from its home, in its own
+// epilogue copy), the failure exit (`xor al, al`) and the shared exit; the result byte's address is never taken (no
+// lea of its home anywhere), so it is an ordinary local that the allocator left in memory. Head forms on the
+// structural form: the actor pointer declared ahead of the result 806 (aligned 345); the result declared last of the
+// entry defaults 803 (aligned 348; its store then leaves the entry block, which retail's does not); the linked-index
+// test through the actor pointer just formed 807 (aligned 341); that test ahead of the pointer's assignment 806; the
+// pathfinding pointer read after the radius 805; that with the result last 805; the test first with the result last
+// 804. In every one the actor pointer still takes ECX with the state in EBX and a cached zero in EBP, where retail
+// has the actor in EAX (its zero also stores first_output and flags), the state in EDX and the pool data in EBP. None
+// is a gain on this body (675), and the structural form still needs 0x2c0d60's parameter order, whose file is on
+// this round's avoid list: BLOCKED-BY 0x2c0d60. Body unchanged.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

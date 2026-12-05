@@ -1293,6 +1293,16 @@ void function_245400(s_source_245400 const *source, long index,
 // independently by negation or scale scored 310/266. Orienting the cross before projection scored 212.
 // Selecting the emitted edge after source scaling, a scale-or-copy output, separate scale and rotation
 // outputs, or transformation of a copied edge scored 220/253/241/243. All four grew the frame to 0x38.
+// M3 lane 13 r195 (fast screen with 0x245aa0, 0x245400, 0x244de0 and 0x245270, MATCH each run; control 163; 0x142640's file
+// is on this round's avoid list, so its inlined form was again a file-local diagnostic copy, never kept). Lane 3
+// r271's statement order with that copy and the edge as three member differences re-measured 110 at retail's 783 B.
+// Diagnostic two-axis grid on it, 0 to 3 redundant paren pairs on the edge differences (ahead of the cross) against 0
+// to 3 on the facing dot (between the cross and the rotation): the 16 cells follow the pairs' sum alone, 110 (783 B)
+// at 0 and 4, 129 to 133 at 1 and 5, 46 to 48 (789 B) at 2 and 6, 48 to 50 (787 B) at 3, so the cross and the rotation
+// rows read one node phase and no placement separates them. Reading of the best cells (46, aligned 44): the cross's
+// sides are retail's but retail loads the first normal's k once ahead of the two products and copies it (`movaps`),
+// where this build loads it for each product; the rotation's rows sum in another order (retail forward, up, then
+// left in the i row) and the point transform's rows likewise. Body unchanged; still BLOCKED-BY 0x142640.
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,
