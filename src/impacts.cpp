@@ -1036,6 +1036,14 @@ struct s_227af0
 // file-local cross with the result parameter first 4 (the same rows); a file-local cross staged into one local vector
 // copied out whole 432 (1777 B); a pointer to the impact's normal at the top for the `up` copy with the crosses
 // through `up` 419 (1692 B). Body unchanged.
+// M3 lane 3 r355 (fast screen with 0x227810 MATCH each run; control 4): the else-if's flag test with the parameter
+// first, `!(unknown && impact->unknowne)` 7 (+0x101). Diagnostics, not keepable: the three axis pointers read as
+// members of one file-local record (forward, left, up at +0, +4, +8) 6: both axis crosses then come out alike, as in
+// retail, but both with `normal->j * axis->i` reversed, and the closing cross unchanged; that record with 1 to 7
+// unused locals at the top 6, 16, 16, 16, 16, 6, 6; the fallback axis through a file-local inline returning the
+// global 4 (same code); both axes through one file-local inline taking a selector 6 (the same rows as the record).
+// So one symbol for both axes couples the two crosses; the level of that symbol's reads is then the one count left
+// for them. Body unchanged.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,

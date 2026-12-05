@@ -4860,6 +4860,14 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // head's in-use test and the inactive arm's two stores only, and the 0x155760 result in EBX; this body still holds
 // NONE in EBX across the player arm's compares and spills the result. BLOCKED-BY 0x1420f0 and 0x1427f0 (their file was
 // another lane's again this round) and 0x16f3a0 as before.
+// M3 lane 3 r355 (fast screens with 0x220790 and 0x125b40, MATCH each run, and every matched caller of 0x1420f0 and
+// 0x1427f0; control 466, aligned 286, register-masked 121). The listener frame through the existing 0x1420f0 and
+// the velocity rows through the existing 0x1427f0, with `inline` on both definitions (their file is built /Ob1)
+// 468 at 2297 B (aligned 358), and six matched callers of 0x1420f0 lose their match (0x107ed0, 0xee090, 0xaaca0,
+// 0xba160, 0xb92d0, 0x112e20: the keyword expands it even past their noinline declarations); only 0x1420f0 so 469
+// (2285 B, the same six lost); both as plain calls 886 (1921 B). The rotate helper in the vector-rotate spelling of
+// src/unknown_141590.cpp's file-local helper (w squared named, the doubled w after the dot) 473 (2306 B), the same with
+// the four quaternion locals kept 1014 (1761 B: the helper is then called). Body unchanged.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {
