@@ -23,7 +23,7 @@ public:
 	{
 		((class_2fa2f0 *)this)->function_2fa2f0(a, b, input, collector);
 	}
-	virtual void update_filter(void const *a, void const *b, context_2e9210 const *context)
+	virtual void update_filter(description_2e9210 const *a, typed_2e9210 **b, context_2e9210 const *context)
 	{
 		function_2fac30((typed_2e9210 **)a, (description_2e9210 const *)b, context);
 	}

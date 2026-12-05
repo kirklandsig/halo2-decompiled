@@ -1233,6 +1233,12 @@ bool balance_teams_by_count(long player_count, long const *party_indices, long t
 // Diagnostics, reverted at once: the maximum's address stored in a global at its declaration 59 / after the call 56
 // (still a first-pass candidate at 42, so an escaping address does not take a local out of the pass), a volatile
 // maximum 58 (the fill becomes a plain loop). Body unchanged.
+// M3 lane 8 r279 (fast screen with 0x91e30 and 0x91fc0 MATCH and 0x7e210 871 unless noted; control 34; lane 16 r223's
+// lead re-measured 46 at 192 B). Aimed at a fill value kept apart from the loop's maximum: the copy loop as a new
+// inline helper returning the maximum 34 (same code), on the lead 46 (same code); the same helper writing the maximum
+// through a pointer to the caller's local 34, on the lead 46 (same code each: the helper's local folds back into the
+// one home); both loops in a new inline helper whose fill steps its own count parameter 144 (115 B: the helper stays
+// out of line and 0x7e210 goes to 962), on the lead 137 (121 B). Body unchanged.
 // @retail 0x91f00
 bool balance_teams_can_add(long player_count, long const *party_indices, long extra_count, long team_count,
 	long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum, bool use_parties,

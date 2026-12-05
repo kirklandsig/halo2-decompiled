@@ -2110,6 +2110,17 @@ long function_2197f0(real gain);
 // (frame grows 0x10 vs 0xc, not kept), + lvalue delta / `decibels_sum` / `decibels_add` / `decibels_interpolate` bits 124-247,
 // `long gain` + one-caller `decibels_add_bits` 12 (678/678 B, +0x11b, only `pop esi` order at exits). Held because 0x2aefe0
 // is outside this queue and must not lose its match.
+// M3 lane 12 r232 (fast with 0x1251e0, 0x221810, 0x1295e0, 0x128ca0, 0x21ece0 and 0x2aefe0; control 87): GD r6's
+// form re-measured MATCH (0 at 678 B) with only 0x2aefe0 at 7; arm 1 with a `time` local and both divisions written
+// out inside the ternary 144. 0x2aefe0's case 1 under the `const &` operator: `m_settings.gain + offset` gives retail's
+// sides there (case 1 exact) but the rear block's two sums then load the level first, 69; `offset + m_settings.gain`
+// 132; `s_decibels(m_settings.gain) += offset` 137; `+= s_decibels(m_settings.gain)` 153; a `const &` gain local 7; the
+// rear sums written `(send_level + level) + m_settings.level04` 88; the first offset as `level_offset + level` 96; the
+// operator body as a named copy plus `+=` 7, as `s_decibels(other) += value` 145 here (0x1251e0 23, 0x128ca0 165,
+// 0x21ece0 4). A rank read over 39 spellings (case 1, both offsets, `.value` tests, block sum order, a `const &` level)
+// shows the field load's side follows its temporary's number modulo 8; three combinations put every pair on retail's
+// side, but each changes other code: second offset as `level + level_offset` 122 (its load is no longer hoisted above
+// the flag test), level00 sums outer-first 68, a `const &` level in the second branch 223. Held; header and body unchanged.
 // @retail 0x127010
 long function_127010(short class_index)
 {
@@ -4860,6 +4871,14 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // head's in-use test and the inactive arm's two stores only, and the 0x155760 result in EBX; this body still holds
 // NONE in EBX across the player arm's compares and spills the result. BLOCKED-BY 0x1420f0 and 0x1427f0 (their file was
 // another lane's again this round) and 0x16f3a0 as before.
+// M3 lane 3 r355 (fast screens with 0x220790 and 0x125b40, MATCH each run, and every matched caller of 0x1420f0 and
+// 0x1427f0; control 466, aligned 286, register-masked 121). The listener frame through the existing 0x1420f0 and
+// the velocity rows through the existing 0x1427f0, with `inline` on both definitions (their file is built /Ob1)
+// 468 at 2297 B (aligned 358), and six matched callers of 0x1420f0 lose their match (0x107ed0, 0xee090, 0xaaca0,
+// 0xba160, 0xb92d0, 0x112e20: the keyword expands it even past their noinline declarations); only 0x1420f0 so 469
+// (2285 B, the same six lost); both as plain calls 886 (1921 B). The rotate helper in the vector-rotate spelling of
+// src/unknown_141590.cpp's file-local helper (w squared named, the doubled w after the dot) 473 (2306 B), the same with
+// the four quaternion locals kept 1014 (1761 B: the helper is then called). Body unchanged.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {
