@@ -1549,6 +1549,12 @@ bool function_151c10(long player_index, s_target_candidate *candidate)
 // merges early); early returns in place of the result local 42 (140 B); diagnostic: a by-value two-view overlay of
 // the handle with only its index half read 38 (the head and EDI are retail's, the lookup zero-extends DI). Body
 // unchanged.
+// M3 lane 3 r354 (reduced-image screen with 0x152bf0 MATCH and 0x151aa0 43 each run; control 5): on main's getter-reload
+// form, the unit through the header's unit_weapon_view_get and the test as `unit_weapon_in_slot(unit,
+// (&unit->current_weapon_index)[hand]) != NONE` 5 (same code); the hand computed ahead of the unit-index test 28; the
+// slot as `char` 40 (137 B); matched 0x1509e0's slot-test idiom (`unit_weapon_in_slot(unit_weapon_view_get(
+// player->unit_index), (pickup unit through the getter reload)->held_slots[hand]) != NONE`) 59 (154 B), with the two
+// reads exchanged 88 (165 B). Body unchanged.
 // @retail 0x151b80
 bool function_151b80(long player_index, bool primary)
 {
