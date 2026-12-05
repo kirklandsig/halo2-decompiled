@@ -23,9 +23,9 @@ struct s_decibels
 	s_decibels(real decibels) : value(decibels) {}
 	explicit s_decibels(dword bits) { *(dword *)&value = bits; }
 
-	s_decibels operator+(s_decibels other) const
+	s_decibels operator+(s_decibels const &other) const
 	{
-		return other += *this;
+		return s_decibels(other) += *this;
 	}
 
 	s_decibels &operator+=(s_decibels const &other)
