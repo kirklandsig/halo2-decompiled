@@ -2038,6 +2038,13 @@ long function_cbd50(long unit_index, short weapon_index);
 // retail keeps the pool in EAX from entry through the second query (unit and index in ECX, index*12 in EDX); the
 // allocator ranks the pool 42 against the unit's 192 and gives it EDX. A forced-ranking search (380 single decisions)
 // finds nothing under 22; the five entry picks as forced decisions leave 11 (both query results then in ECX).
+// M3 lane 8 r277 (H2M_FAST with 0x1103a0/0xcbd50/0x10ff40/0x111650; control 164; the held 40 lead re-measured at 40,
+// 1286 B, on this base). Forms on the lead: the first query through the existing slot helper `unit_weapon_in_slot`
+// over a block pool copy 347 (1258 B), and through the existing `unit_get_current_weapon` 347 (same code: the slot and
+// the weapon are then read from one unit pointer, where retail re-derives the unit for each); the first depletion as
+// `first != NONE && count <= 0` 317; the second query's seat byte through the entry pool copy 354 (1325 B); the first
+// weapon object through the macro 315. The helpers' header included alone 164 (same code). Body unchanged; the 40
+// stays held (its written-out first query and second pool copy are match-only) with the one rotation left.
 // @retail 0x110ab0
 bool __stdcall function_110ab0(long unit_index)
 {
@@ -3190,6 +3197,15 @@ PRIVATE __forceinline void project_112070(vector3f const *v, vector3f const *for
 // mk 252); with existing function_111651 on channel_9c/channel_bc (or all three) 761 (al 466, mk 211; + active=false if
 // 848, + nested animation_114 id 830, + both 843, + in-place project_112070 839 at al 409, + whole angles copy 869, +
 // 2-step ratio 855, + full retail bundle 857 at al 325, mk 180; without seat2 763); overlay channel_start directly 776.
+// M3 lane 8 r277 (fast screens with 0x10f890, 0x111590, 0x1130f0, 0x113410 MATCH and 0x111650 557; control 755, aligned
+// 468). Call lists: retail calls channel_play out of line at every flags-0 site (overlay default, overlay loop, both
+// aiming channels, the 0x114 channel) and expands it at the 0x400/0x800 sites; at the final animation_10c start (variable
+// flags) it expands channel_play but calls channel_start; ours expands the overlay loop's site and both levels at the
+// final start, and calls the first angle conversion that retail expands. Forms: the activity clear as retail's
+// `if ((... == 0x700005c || ... == 0x700005d) && !finished) active = false;` re-measured on this body 842 (3380 B); the
+// projection output as a separate vector in each of its two blocks 767 (3380 B); both 852 (3371 B); the 0x114 id read
+// from the control at both uses (no `id` local) 809 (3403 B); the two screen lookups as ternary initialisers re-measured
+// 859 (3377 B). Body unchanged.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)

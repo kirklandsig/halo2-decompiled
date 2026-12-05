@@ -1435,6 +1435,13 @@ static inline long team_score_195ed0(long team)
 // rank > 0` 319; direct `g_4e9ae8->flags` 100; native `PIN(0x1587f0)` without `entry` ptr 192. Diagnostic `#pragma
 // auto_inline(off)` around `0x195ed0` on `__forceinline` + `short team` + mixed 3rd arm 240 (does not stop LTCG from
 // inlining cross-TU `0x1587f0`).
+// M3 lane 6 r290 (H2M_FAST with 0x196470, 0x1587f0, 0x161e60 and 0x162030, all MATCH; control 100; body unchanged).
+// Diagnostics: one more enclosing test (`if (team != NONE)`) around the rank loop's clamp 155 (1210 B: the third read
+// becomes a call, to the file's out-of-line copy of the score helper, and the second read's team test is called), so
+// the third read follows site frequency and ours expands one level deeper than retail; that over the real 0x1587f0 175
+// (1197 B); the guard with `__forceinline` on the file's team test 312 (1061 B, all three reads called). Forms: the
+// clamp with the upper bound tested first 248 (1277 B); the clamp into a named `long score` stored narrowed 100 (same
+// code).
 // @retail 0x195ed0
 void function_195ed0(void)
 {
