@@ -3749,6 +3749,16 @@ struct s_ammo_conversion_entry
 // (index, count, first, second) at its definition, declaration and call, as retail's setup order would imply, 59 (same
 // code: the count is still pushed after the index's load); no destination-magazine local 194; the total's operands
 // swapped 59 (same code).
+// M3 lane 4 r309 (fast with 0xa88a0, 0x1896c0, 0x150e30, 0x101640, 0xb7360, 0xa7cd0 and 0xb58c0, all MATCH; control 59).
+// Reading of the tail: in the scratch order the sound block's three temporaries take ECX, EDX, EAX in both builds, and
+// retail then loads the rounds pointer into EAX, which fits only if that piece is coloured (first free register) and
+// not drawn from the cycle; every later scratch value then lands where retail has it. Its ledger is -3 (entry +32, the
+// 0xa88a0 block +12 with six candidates, live only -47, the loop head's share -16 with eight candidates and the latch's
+// -6), so the loop head's candidate count sits in both open items. Forms: the mixed sum re-measured 51; the other
+// weapon's magazine named at the loop top as the matched 0x101740 does, with `source` set from it, 93 (715 B), the same
+// pointer inside the same-definition arm 162 (733 B); the same-definition minimum as `total <= available ? total :
+// available` 59 (same code); the tail's last field read through `other` 232 (699 B). A forced-ranking search on the
+// 51 lead (20 single decisions) finds nothing lower. Body unchanged.
 // @retail 0xffc60
 bool __stdcall function_ffc60(long weapon_index, long other_index, long player_index, long event_index, short *rounds)
 {

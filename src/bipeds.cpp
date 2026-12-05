@@ -5213,6 +5213,11 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // 668 (2760 B); a pointer to the forward vector for the wall sine and cosine only 596 (2728 B); one forward pointer for
 // the whole walking block (both sines and cosines, the turn copy, the 0.98 dot, the final store) 609 (2697 B); that
 // with the mode local 627 (2712 B). Body unchanged.
+// M3 lane 4 r309 (fast with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360 and 0xe1c40, all MATCH; control 408 at 2722 B,
+// register-masked aligned 164): `left` declared where it is first set 408 (same code); the clamp's planar arm as
+// `turned = facing; turned.k = 0.0f;` 624 (2742 B); that arm with the up reset stored after the three turned stores
+// 407 (2722 B); the planar rotation with both rows named before the stores 621 (2739 B); the overshoot test as
+// `(left && 0 > overshoot) || (!left && overshoot > 0)` 408 (same code). Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {

@@ -822,6 +822,15 @@ PRIVATE inline real shape_dot(vector3f const &a, vector3f const &b);
 // pairs computed in place (`contact_cross(old_forward, &up, &forward); cross3f_staged(&up, &forward, &forward);`,
 // the fallback pair likewise) 252; the in-place forward pairs alone 235 (re-measure of lane 3 r297's form, same
 // count); those with the rows held in three named reals stored i, j, k 232 (1237 B; named one-use parts, match-only).
+// M3 lane 13 r197 (H2M_FAST with 0x1e5af0 and 0x30bf0, both MATCH each run; control 235 at 1242 B; body unchanged).
+// Operand-order reading: the rotation dot's six members are sorted by the order they are first read in the dot, so
+// main's limited-first k, j, i spelling copies axis in each product and adds the j product first. Spelled
+// `(axis.j * limited.j + axis.k * limited.k) + axis.i * limited.i` (the same (k + j) + i value) it copies limited
+// and adds k first as retail, but 239 (1243 B: limited.i then folds from memory and the cross terms take the other
+// operand sides). Retail's cross and row sides need both i components sorted below the dot and the j and k
+// components above it, which no in-place spelling of the dot gives. Forms: that dot 239; with the rows i, j, k 243
+// (1248 B); with the rotation cross through cross3f_staged 239 (same code); with `(1.0f - cosine)` as the first
+// factor 239 (same code); the dot as `axis.i * limited.i + (axis.j * limited.j + axis.k * limited.k)` 253 (1248 B).
 // @retail 0x1f1460
 void function_1f1460(s_shape_state const *ground, vector3f *up_result, vector3f *forward_result,
     s_shape_carrier_contact const *state)
@@ -1998,6 +2007,20 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // bit through the existing bit_vector_set 196 (3050 B, aligned 192); the general arm's two copies of delta member by
 // member 480 (3017 B); the direct arm's two 597 (3015 B); the flying arm's desired rows read through `input` 223
 // (3038 B), the low-normal arm's 242 (3038 B), both 274 (3029 B). Body unchanged.
+// M3 lane 15 r194 (fast screen with 0x1f0450, 0x24590 and 0x1f03e0, all MATCH each run; control 198). Frame reading:
+// the general arm's bounded copy ties the flying arm's forward copy at 13 counted references and the forward copy
+// reaches that count first; a restated `limited.k = delta.k;` (14) gives retail's general-arm homes (limited +0x18,
+// delta +0x24) but emits its own store, 560 (3040 B). Forms: an unread fifth parameter (the caller passing 0) at each
+// of the five positions 483 each (3053 B); the general arm's delta started as a copy of `scaled` and reduced in place
+// 579 (3117 B); the direct arm's delta started as a copy of `rotated` and scaled in place 611 (3088 B). The
+// double-magnitude lead rebuilt on this body 67 (3049 B); a 128-form grid of its six cross sites (contact_cross or
+// function_1f087b at each) and the first arm's speed local: flying cross 4 through contact_cross with the low-normal
+// cross through function_1f087b 65 (3049 B, held as a patch), the next 67-73; on 65, cross3f_staged for flying crosses
+// 2/3 and cross3f for 4 the same code, the first arm's speed read after its cross 70, the low-normal d2 dot with its
+// arguments swapped 275-280 (3053 B). The 65 form with every match-only part taken out 566-569 (3052-3055 B); single
+// clean-ups from 65: main's flag order 69, `input` first 67, the first arm's speed inline 85, the direct arm's 82, the
+// direct length inline 459, the general length 435, the direct output through vector3f_assign 572, the general 566.
+// Body unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {

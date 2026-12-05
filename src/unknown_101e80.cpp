@@ -514,6 +514,11 @@ PRIVATE inline s_object *object_get_102100(long object_index)
 // declaration 29 (aligned 22: only the two child lookups move, the entry is unchanged); the same through
 // object_get_102100 at both 29 (aligned 27); the object assigned inside the tag's initialiser 31; the tag's table
 // indexed in place of OBJECT_TAG 31; the first form with the rate scaled in place 31. Body unchanged.
+// M3 lane 4 r309 (fast screen with the six file peers and 0xfdfb0, all MATCH; control 31, aligned 24): the tag link as
+// `tag->links + link_index` 31; the duration written start-first 31; the tag link declared, then assigned in a statement
+// of its own 31; the rate's scaling as `rate *= field_184 * field_258 + 1.0f` 31 (all the same code); `rate` started at
+// zero with only the positive arm assigning it 197 (707 B: only the zero copy moves ahead of the branch; the entry's
+// fold stays). Body unchanged.
 // @retail 0x102100
 bool function_102100(short link_index, long object_index, bool *out_a, bool *out_b)
 {
