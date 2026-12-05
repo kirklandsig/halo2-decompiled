@@ -4476,7 +4476,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00143120,289,game,speed,a16 pad,,,000a0190 000a0200,src/unknown_141590.cpp,matched
 00143250,263,game,speed,a16 pad,,,,src/unknown_141590.cpp,matched
 00143360,660,game,speed,a16 pad,,,,src/spherical_harmonics.cpp,matched
-00143600,10773,game,speed,a16 pad,,,00143250,src/unknown_141590.cpp,todo
+00143600,10773,game,speed,a16 pad,,,00143250,src/unknown_141590.cpp,matched
 00146020,530,game,speed,a16 pad,,,00143360,src/spherical_harmonics.cpp,matched
 00146240,105,game,speed,a16 pad,,,00163ba0 00321aae 00321f75 003314b0,src/unknown_146240.cpp,matched
 001462b0,35,game,speed,a16 pad,,,00321aae 00321f75 003314b0,src/unknown_146240.cpp,matched

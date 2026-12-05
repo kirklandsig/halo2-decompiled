@@ -845,6 +845,15 @@ struct s_visibility_bound_record
 // dword-typed address (diagnostic) 463 (same code: the reread still folds into the head's value); the query count
 // named once for the count and parts tests 457 (same code); the view counter declared ahead of the lists 460. Body
 // unchanged.
+// M3 lane 13 r198 (fast screen with 0x458d0, 0x45a80, 0x44720 and 0x45560, all MATCH each run; control 430). Angle:
+// retail's +0x20 home serves the geometry and then the query data, and the parts byte is stored and read again from the
+// home the containment byte also uses. The query data written back into the geometry local in two arms, `!parts` arm
+// first 456 (1763 B), parts arm first 449 (1760 B); the parts arm loading the tree into the geometry local with the
+// query data separate 456, the arms swapped 449; a block-local tree with the geometry written back 456; one
+// function-scope flag for parts and containment with the two-arm query 456 (the parts test is still threaded into the
+// arms), that flag alone 430 (same code); a file-local inline returning the query data and writing the flag through a
+// `bool *` out-parameter 456, through a `bool &` 456, with the shared flag 456; a bool-returning parts inline plus a
+// picker inline 456. Body unchanged.
 // @retail 0x44e90
 void __stdcall function_44e90(short entry_index, short section_index)
 {

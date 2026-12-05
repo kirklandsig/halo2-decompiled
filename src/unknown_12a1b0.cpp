@@ -1715,6 +1715,11 @@ void function_126df0(short curve, long new_sound, long old_sound, real duration)
 // here through the fade) one conditional store expression 2 (0xbfe40 19, 0x1c35f0 10), the arms swapped on the negated
 // value 2 (0xbfe40 6), the flags read into a word local and stored back once 26 (297 B; 0x126df0 53, 0x21be20 35,
 // 0xbfe40 33, 0x1c35f0 65). All restored; body unchanged.
+// M3 lane 3 r355 (fast screen with 0x126df0, 0x12a810, 0x21be20 and 0x21b870, MATCH each run; control 2): the curve
+// as `word` 28 (first difference +0xc), as `char` 3 (movsx for movzx at the curve's widening, the two reloads
+// unchanged); the walk's index declared after the iterator's set-up 2; the masked flag named as a word ahead of the
+// curve 2; the definition as a raw byte pointer with the promotion byte read at +2 2 (the same code each). Body
+// unchanged.
 // @retail 0x21bd00
 void __stdcall looping_sound_fade_out(real duration, long first_sound_index)
 {
@@ -3695,6 +3700,13 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // default plus an `if` 602 (2518 B); the stop test with the playing count first 642 (2520 B); the energy loops'
 // counter as `short` 536 (2501 B); `source->audible` without `!= 0`, `minimum < distance` and the clamp written
 // `0.001f < minimum` are the same code (506).
+// M3 lane 12 r232 (fast with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070 and 0x21cf80, all MATCH; control 506):
+// `alternate` formed inside the definition guard, re-measured on this body, 655 (2488 B: the entry is retail's for 69
+// instructions, EBX = 1 and the flags byte masked after the gate, then the creation compare, the source copy's
+// registers and the gains clear differ); `created = true` ahead of the creation call 505 (an order only; retail's
+// compare ahead of the stores is not reached); the second impulse bit formed after the first pair of updates, as
+// retail orders its shift, 635 (2507 B); the track pointer declared ahead of the track definition 615 (2503 B); no
+// `alternate` local, the bit read from the flags at both uses, 762 (2505 B). Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
