@@ -2107,15 +2107,20 @@ void refresh_results_195ed0(s_results_update_storage *results)
 	}
 }
 
+#endif
+
+#if GAME_BUILD
 extern dword g_510ca4, g_510ca8;
 struct s_surface_description;
 s_surface_description *function_192e60(long index);
 void utf8_string_to_utf16_string(char const *source, word *destination, long destination_count);
 
-// Disabled: the contiguous 0xdcd8-byte results object still has split shared bindings.
-// Retail 0x195a40; results exposes the missing contiguous storage binding.
-void function_195a40(byte *results)
+// Retail 0x195a40, for the game build only (not matched): it clears and fills
+// the game results object, which only the game build has as one object
+// (include/game_results_object.h); &g_510cb0 is its base there.
+void function_195a40(void)
 {
+    byte *results = (byte *)&g_510cb0;
     memset(results, 0, 0xdcd8);
     g_510ca4 = 0;
     g_510ca8 = (long)time(NULL);

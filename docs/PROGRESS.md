@@ -10,6 +10,16 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
+- @coldspear's #1871: for the game build only, `0x195a40` built from its draft in place of its stub (the check build is unchanged; the function stays unmatched).
+
+## 2026-12-05: 11131 functions match
+
+```
+matched 11131 of 11326 game functions (2453168 of 2786206 bytes, 88.05%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
 - Machine 3's batch 503 (#1869): no new matches.
 
 ## 2026-12-05: 11131 functions match
