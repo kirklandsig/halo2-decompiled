@@ -1463,6 +1463,15 @@ static inline long team_score_195ed0(long team)
 // ours calls the team test (0x161e60) in the third read and expands the score, where retail expands the second
 // read's team test and calls the whole 0x1587f0 in the third, so the split is the link-time inliner's (calibration),
 // and the flag order still needs the results block as one object (the held forms above). Body unchanged.
+// M3 lane GA r76 (11 untried clean fast trials + 1 diag with all 7 peers 0x196470/0x1587f0/0x161e60/0x162030/0x199310/
+// 0x199460/0x23f3e0 MATCH throughout; control 100 at 1211/1210 B, +0xc, al=166, mk=45; body unchanged): short-returning
+// non-ternary `team_score_195ed0(long)` 147 (1210 B, mk=42); `short team` + separate `if/else-if/else` stores calling
+// `team_score_195ed0` 243 (1273 B) or real `function_1587f0` 182 (1227 B); nested `if` / `word mask` local inside
+// `team_is_active_195ed0` 100 / 100 (same code); direct `ranking.teams[rank]` everywhere in rank loop on main / ternary
+// score 216 (1257 B, mk=40) / 213 (1257 B, mk=38); ternary score without `entry` pointer 104 (1213 B); struct-assigned
+// 0x90-byte config copy 100 (same code, `g_510ddb` load still ahead of copy); ternary score + shift-mask active 160;
+// ternary score + real `0x161e60` 165 (1210 B). Diagnostic `#pragma inline_depth(1)` around `0x195ed0` calling real
+// `function_1587f0` 192 (1241 B, cross-TU `0x1587f0` still expands at all three arms).
 // @retail 0x195ed0
 void function_195ed0(void)
 {
