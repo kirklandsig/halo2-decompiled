@@ -1274,6 +1274,18 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // transform }`, retail's block order, 839 (3499 B, aligned 715), with the alpha product as `distance / (0.2f * 0.2f)
 // * fade * 256.0f` 839 (same code); the structure pointer read ahead of the radius (retail reads the global there)
 // 822, with the count as well 822. The 0x38390 call expands in every form (`ret 8`). Body unchanged.
+// M3 lane GD r13 (32 fast trials across 4 batches with 0x38390, 0x391f0 and 0x28580 MATCH; control 822 at 3483/3483 B,
+// +0x17; body unchanged): on clean HEAD (822): combined point_offset_along_vector + `<` volume/exclusion + `/(0.2f*0.2f)`
+// alpha 869 (3499 B), split lifetime arms 854 (3499 B), direct g_509418 + point_offset_along_vector 822 (same code). On the
+// `if (volume_count > 0)` lead (`b3_t06`: `al=75, mk=43`; `b4_t01`: `al=74, mk=53`; `3435..3451/3483 B`, `+0xbe`,
+// `0x38390` out-of-line, `3/3` calls): `1.0f / (particle->lifetime = random_real_range_28580(0.1f, 0.8f))` drops `al`
+// `90 -> 84` (`mk 58 -> 52`); direct `g_509418` + `vector3f_scale(&particle->velocity, scale, &particle->velocity)` +
+// `r * *(real *)(state + 0x30..0x38)` eliminates all 11 spawn diffs and reaches **0 masked diffs across the entire
+// second half (`R[498..855]`, 358 insns)** (`al=75, mk=43`, `825`); `vector3f_scale(&accel, g_509418, &accel)` +
+// `vector3f_add` snaps `length_sq3f`, velocity clamp `.j`, and position step `.j` verbatim (`al=74`, `809`); raw `g_48568c`
+// Transform 1 sinks `pz` past the extent guard (`798`, `al=185, mk=97`); Arm 1/2 `vz * inv`, `vz` before `vy`, `/=`,
+// post-gravity `vector3f_scale`, outside `inv`, and ternary `inv` all still tail-merge `vx*inv`/`vz*inv` (`791..841`,
+// `mk=54..101`); dropping the volume guard still inlines `0x38390` (`942`, `3596 B`). Body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
