@@ -4915,6 +4915,13 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // channel-7 `result = true; goto done;` 239/253; `if (!result && !acknowledge) return result;` and `if (!result) { if
 // (!acknowledge) return result; ... }` 252/298; `if (same || better) return (result = true);` 336/369; `if (!same &&
 // !better)` disconnect without `goto disconnected` 242 (same code). Body unchanged.
+// M3 lane 6 r292 (fast screen with 0x5e3f0, 0x58d90 and 0x58d20, MATCH each run; control 295 at 1264 B, first
+// difference +0x2a), on main's body, the version comparison and the tie-break only: the two order values (+0x50) named
+// ahead of their tests 295; the map's selected member (+0x4c) named for the same test and the tie-break 295; the received
+// selected member named for the refusal test and the tie-break 295; the tie-break under one `new_count >= old_count`
+// test 295 (the same code each); the tie-break as one condition 301 (first +0x26); the newer-version arm as `better =
+// selected != NONE ? true : false;` 314 (1241 B, the listed `better = selected != NONE` form's code). The
+// acknowledgement block's place and the separate rejection exits are as before. Body unchanged.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)
