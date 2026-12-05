@@ -18,6 +18,7 @@ The handlers of the unit request table at 0x467564
 #include "matrix_transform.h"
 #include "vector_products.h"
 #include "normalize3d.h"
+#include "point2f_normalize.h"
 #include "unknown_1cec30.h"
 #include "bit_vector.h"
 #include "local_players.h"
@@ -4831,27 +4832,6 @@ void function_edfa0(long unit_index, point2f const *facing)
 		vector3f_assign(&unit->forward, facing->x, facing->y, 0.0f);
 		unit->up = *g_4687b0;
 	}
-}
-
-/* v scaled by s into result (v and result may be the same point): the planar
-   counterpart of vector3f_scale */
-PRIVATE inline point2f *planar_scale(point2f const *v, real s, point2f *result)
-{
-	result->x = s * v->x;
-	result->y = s * v->y;
-	return result;
-}
-
-/* scales v to unit length and returns its old length, or 0 for a vector too
-   short to normalize: the planar counterpart of normalize3d */
-PRIVATE inline real planar_normalize(point2f *v)
-{
-	real m = (real)sqrt(v->x * v->x + v->y * v->y);
-	if (!(fabs(m) < 0.0001f))
-		planar_scale(v, 1.f / m, v);
-	else
-		m = 0.f;
-	return m;
 }
 
 /* faces a unit along its aiming direction */

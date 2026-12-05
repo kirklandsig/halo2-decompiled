@@ -1511,6 +1511,13 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // in `0x12c990` `else if` 193; 4-caller `texture_cache_entry_touch` inline 193 (`0x12ccf0`/`0x12c990` break) /
 // `__forceinline` 193 (`0x12ccf0` 40); 3-caller `texture_cache_bitmap_touch_level` inline / `__forceinline` 194 each
 // (both break `0x12ccf0`/`0x12c990`). Diagnostic `#pragma optimize("s", on)` 436 (445 B, confirms `/O2`).
+// M3 lane 12 r230 (fast with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0 and 0x12cb80, all
+// MATCH; control 193, aligned 109/104/55). Allocator reading: the bitmap (ESI 599, EBP and EDI -1) is coloured after a
+// recount with only ESI free; the getter's result takes EBP (ESI 1), and a forced-ranking search's best single decision
+// is the priority into ECX (189). Forms: the switch reading the type through the parameter's address 193 (same code);
+// the early return inside the `!unscaled` block 227 (651 B, first +0x4); with the getter setting its result ahead of
+// the build call 230 (647 B); with the fallback switch setting `failed` for the single exit 232 (669 B); with that and
+// the repeated priority arm 234 (677 B); all four 234 (678 B). Body unchanged.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
