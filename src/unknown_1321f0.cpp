@@ -1303,6 +1303,17 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 // a tie going to the centre by its later stamp; the loop head's eight are the cluster, the instance loop's counter,
 // the word index with its zero-extended and sign-extended copies, the stamp value, the instance and the definition,
 // all of them retail's registers. Body unchanged (11).
+// M3 lane 2 r193 (fast screen with 0x1320f0, 0x163c80, 0x163d20, 0x132fd0, 0x133050, 0x132e60 and 0x134300, MATCH each
+// run; control: the late store plus the named else-arm row 70). Declaration scope on that form, each 70 (same code): the
+// three call bools declared at the instance loop's top, at the function's top; the instance pointer const-qualified;
+// `long entry;` declared at the instance loop's top with `entry = NONE;` at the visible block's top; the bools and the
+// entry both at the loop's top. None of them changes a block's candidate count, so the index keeps EDI. Body unchanged (11).
+// M3 lane 16 r235 (fast screen with 0x132fd0, 0x133050, 0x163c80 and 0x163d20, MATCH each run; control 11, the late store
+// plus the named else-arm row rebuilt 70 with the same colouring: the zero-extended index piece 216 takes EDI, the only
+// free register, ahead of the centre's 204, which then takes EBX, and the flag chain and duplicate search follow). The
+// outer counter as `short i` with its casts dropped 270 (1343 B), on the late store plus the named row 242 (1343 B);
+// `flags` typed `word` 12, on the late store plus the named row 71; the else arm's row as `*(list->shorts_d + index)` 11
+// (same code). Body unchanged (11).
 // @retail 0x134390
 void __stdcall function_134390(s_bit_vector_pool *data)
 {

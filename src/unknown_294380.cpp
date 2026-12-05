@@ -500,6 +500,23 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // through the clamp helper with the still-zero total 215 (3718 B; it renumbers the first site, which breaks); the path
 // step's add through vector3f_add_scaled 212 (same code); that clamp with the previous dot vector-first 410 (3716 B); the
 // previous dot vector-first re-measured 408 (3716 B). Body unchanged.
+// M3 lane 5 r291 (fast screen listing the same six, all MATCH; control 212, aligned 17 rows). Diagnostic scan, unused
+// initialised locals (removed): on this body the walk's alignment i term is retail's only at 5 extra, the first steering
+// site at 6-8, the second at 2-4, the scaled centre at none; 1-7 placed after the walk instead of at the top give the
+// same codes as 6-12 at the top, so the phase follows the count wherever the locals sit, not their place. Ranks: the
+// first site's current/previous loads take grid slots 1/2 and the second's 5/6, with nothing numbered between them;
+// retail's operand sides need 0/1 and 7/0, i.e. three more numbered temporaries between the two sites (or five fewer).
+// Lane 16 r213's form (centroid sum through vector3f_add, reciprocal unnamed, request's speed vector stored first)
+// re-measured 389 at 3720 B (aligned 10); on it the walk term and first site are retail's only at 0 extra, the second
+// site only at 3-4. With the initialisers ordered count, the two zero vectors, nearest distance, speed: 385 (aligned 6),
+// left only the second site and the reload of the scaled forward vector after the walk (retail i, k, j; ours k, j, i).
+// On that 385 form: the k drop written field-first 385 and the path add through vector3f_add_scaled 385 (same code
+// each: neither adds a numbered temporary), the path strength summed before the add 422, the second site called before
+// the strength sum 419, the scaled forward copied then scaled in place 778 (3731 B). Body unchanged.
+// M3 lane 8 r278 (fast screen listing the same six, all MATCH; control 212). Statements between the two steering helper
+// sites, to change the temporaries numbered there: the k drop as `local_19.k = local_19.k - ...` 212, the path strength
+// summed as `local_5 = local_5 + path_strength` 212, both 212, the avoidance strength summed that way 212 (each the same
+// code), the path minimum declared with the path strength 727 (3719 B). Body unchanged.
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {

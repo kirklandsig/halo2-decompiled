@@ -874,11 +874,11 @@ struct s_unit_request;
 long __stdcall function_28dab0(long character_index, s_28dab2 const *placement);
 void function_2036c0(long character_index, short mode, bool *enabled, bool *forced, real *value);
 bool function_203900(short squad_index, real probability);
-long __stdcall function_1e02f0(long squad_index, long entry_index, long unit_index, long perception_index, bool flag);
-long __stdcall function_1e0160(long squad_index, long entry_index, long unit_index, bool flag);
+long __stdcall function_1e02f0(long entry_index, long squad_index, long unit_index, long perception_index, bool flag);
+long __stdcall function_1e0160(long entry_index, long squad_index, long unit_index, bool flag);
 long function_1e06b0(long tag_index);
 point3f *function_210850(s_type_c3b527 const *point, point3f *out);
-void function_11dfb0(vector2f const *rotation, vector3f *forward, vector3f *up);
+void function_11dfb0(vector3f *forward, vector3f *up, vector2f const *rotation);
 void function_b9fc0(long object_index, vector3f *forward, vector3f *up);
 real function_30bf0(vector3f *vector);
 point3f *function_b9dd0(long object_index, point3f *position);
@@ -934,7 +934,7 @@ long __stdcall function_1e0850(long character_index, long squad_index, s_203780 
 				long variant = *(long *)(data + 0x30);
 				if (!variant) variant = function_1e06b0(character_index);
 				*(long *)(creation + 0xc) = variant;
-				function_11dfb0((vector2f const *)(data + 0x14), (vector3f *)(creation + 0x28), (vector3f *)(creation + 0x34));
+				function_11dfb0((vector3f *)(creation + 0x28), (vector3f *)(creation + 0x34), (vector2f const *)(data + 0x14));
 				unit_index = function_b7b40(creation);
 				if (unit_index != NONE)
 				{
@@ -953,11 +953,11 @@ long __stdcall function_1e0850(long character_index, long squad_index, s_203780 
 					if (grenade_index - 1 != NONE) grenade = grenade_index - 1;
 					else if (squad && *(short *)(squad + 0x40) - 1 != NONE) grenade = *(short *)(squad + 0x40) - 1;
 					function_1e04a0(primary, character_index, unit_index, secondary, grenade);
-					actor_index = function_1e0160(squad_index, character_index, unit_index, flag);
+					actor_index = function_1e0160(character_index, squad_index, unit_index, flag);
 				}
 			}
 			if (perception_index != NONE)
-				actor_index = function_1e02f0(squad_index, character_index, NONE, perception_index, flag);
+				actor_index = function_1e02f0(character_index, squad_index, NONE, perception_index, flag);
 			if (actor_index != NONE)
 			{
 				s_actor_view *actor = actor_get(actor_index);
@@ -974,7 +974,6 @@ long __stdcall function_1e0850(long character_index, long squad_index, s_203780 
 				}
 				if (actor->unknown018 != NONE)
 				{
-					byte request[0x20];
 					switch (*(short *)(data + 0x3e))
 					{
 					case 2:
@@ -982,6 +981,7 @@ long __stdcall function_1e0850(long character_index, long squad_index, s_203780 
 						byte *movement = (byte *)function_1e4a50(actor->unknown054);
 						if (movement && (*movement & 0x20))
 						{
+							byte request[0x20];
 							*(long *)request = 0x2c;
 							request[4] = true;
 							function_e6900(actor->unknown018, (s_unit_request *)request);
@@ -995,6 +995,7 @@ long __stdcall function_1e0850(long character_index, long squad_index, s_203780 
 						forward.k = 0.0f;
 						if (function_30bf0(&forward) > 0.0f)
 						{
+							byte request[0x20];
 							*(long *)request = 0x22;
 							function_b9dd0(actor->unknown018, (point3f *)(request + 4));
 							*(real *)(request + 0x10) = forward.i * -1.0f;
@@ -1596,6 +1597,22 @@ void function_1e3b60(long actor_index);
 // true` 404 (all five the same code). 0x2641c0 sits at frequency one in 0x264210 (called there in retail) and in the
 // loop under one test here (expanded in retail), so its split decision is the link's inline threshold, as the earlier
 // readings say. Still BLOCKED-BY 0x262ba0 (stacked actor index).
+// M3 lane 15 r192 (fast screen with 0x262ba0, 0x264210, 0x2641c0, 0x263210, 0x264330 and 0x265680, all but 0x262ba0
+// MATCH; 25 here in every form; 0x262ba0 control 404). Allocator ledger of 0x262ba0 on main: the actor index's loop
+// piece is not refused a register by the update flag; it is left uncoloured because its weighted cost is -40 (its
+// in-loop uses are pushes of a stack argument, which cost nothing from memory: +68 from four blocks, the other
+// thirteen +0, against -24 over six unreferenced blocks), so it only gets a register where it arrives in one. Forms in
+// 0x262ba0 (each 25 here): `update` set directly from the sampling test 439 (1616 B); the sampler's failure as
+// `if (!sample-call) sample = false; else if (...)` 460 (1652 B), the same nested 460; the walk as `for (index = first;
+// index != NONE; index = next)` 473 (1580 B); `update` as long 408; the flags declared after the 0x263670 call 404 (same
+// code). Body unchanged; BLOCKED-BY 0x262ba0.
+// M3 lane 2 r195 (h2m fast with 0x262ba0, 0x263210 and 0x265680; 25 here in every form; 0x262ba0 control 404 at 1624 B;
+// 0x2641c0's noinline declaration is in another lane's file again). In 0x262ba0: the unsampled arm's two counter adds
+// as one sum with the tracked-prop bonus as a conditional term 417 (1620 B); `update` assigned false in the unsampled
+// arm instead of at its declaration (`sample` kept there) 439 (1616 B); case 2's third-flag arm as an early `break`
+// instead of the else chain 404 (same code); case 1 as early `break`s (`if (p[0x27] || !0x25d610) break;`, the
+// 0x25c820 call in its own failing arm) 407; that with the one-sum adds 426 (1616 B). The actor index stays a stack
+// argument in each. Still BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {
@@ -2487,6 +2504,24 @@ PRIVATE inline long equipment_secondary_weapon_r21(long unit_index)
 // countdown (348, 1259 B, frame 0x18), so the size of the pass is not what keeps retail's index whole; on the `long`
 // counter two, three and five of them 320 / 324 / 431. Still BLOCKED-BY 0x259a0 (its file's no-LTCG flag). Body
 // unchanged.
+// M3 lane GB r68 (13 compiled trials, fast with 0x1e53e0/0x2758b0/0x1e04a0/0x1e5380/0x1e5240/0x1e5280/0x1e3b60/
+// 0xcbd50/0x1e1f20/0x1e1fd0 all MATCH; control 251 at 1216/1216 B, +0x12, al=183, mk=125): two-site `clamp_real` helper
+// for probability/delay 286 (1199 B, al=188, mk=133: CSEs repeated field reads retail keeps); `opt_prob` local 256 (1216 B,
+// al=191); `short span` on 251 255 (1216 B, al=190, mk=127); Block-1 `long unit_index = actor->unknown018` (alone, both
+// blocks, or nested `if (unit_index != NONE)`) 349 each (1182 B, al=228, mk=185); on the 244 `minimum_fraction` lead
+// (frame 0x18, al=192, mk=141): typed `s_weapon_options_1e2a90`, ternary `increased`, and `for (short i = 0; i < 2; i++)`
+// all 244 (same code), + `element_502420_get` tail 256, + `short halved` 262, + `opt_prob` 296, + `upper_rounds` 319
+// (1220 B). Still BLOCKED-BY 0x259a0 (its file's no-LTCG flag). Body unchanged.
+// M3 lane GB r70 (12 untried fast trials with 0x1e53e0, 0x2758b0, 0x1e04a0, 0x1e5380, 0x1e5240, 0x1e5280, 0x1e3b60,
+// 0xcbd50, 0x1e1f20 and 0x1e1fd0, all MATCH; control 251 at 1216/1216 B, +0x12, fr=0x14, al=183, mk=87, ms=74; body
+// unchanged): pre-initialised `real probability = 0.1f;` (no `else`) 288 (1216 B, mk=85); `if/else if/else` clamps
+// for probability/delay 251 (same code); existing `slot_random_range` for fraction 251 (al=196, mk=99), for both delay
+// and fraction 342 (1180 B), + `slot_random()` for grenade 377 (1145 B); both `short lo` and `short hi` before rounds
+// test 323 (fr=0x18, 1216 B); 2-use `long clump_index` 251 (al=185); result-first `equipment_current_weapon_r21`/
+// `equipment_secondary_weapon_r21` on main's `unit_index` signature 280 (1216 B, mk=80); `__FILE__, __LINE__` args,
+// `real const max_prob = 0.6f`, and `for (short i = 0; i < 2; i++)` with `if (weapons[i] == NONE) continue;` all 251
+// (same code); `for (long i = 0; i < 2; i++)` with `continue` 278 (fr=0x10, 1191 B, al=168, mk=71, ms=62). Still
+// BLOCKED-BY 0x259a0 (its file's no-LTCG flag) and `g_4e0300->data` CSE.
 // @retail 0x1e2a90
 void function_1e2a90(long actor_index)
 {

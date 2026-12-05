@@ -7,7 +7,8 @@
 
 class c_311ba0;
 class object_3171a0;
-class class_2e4ff0;
+class class_2e1090;
+typedef class_2e1090 class_2e4ff0;
 struct s_1c3a40;
 class slot_table_372a40;
 class dispatcher_315e70;

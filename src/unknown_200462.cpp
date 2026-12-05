@@ -652,6 +652,18 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // those two locals 94 (855 B); the half height built in place in a second local ahead of the step (`= y1 - y0; *=
 // height; *= 0.5f;`) and copied into the half-height local after the step 18 (849 B: the two multiplies still sink
 // below the step, so the pair is retail's but the 0.5 factor takes XMM7 and the running x XMM4). Body unchanged.
+// M3 lane 14 r199 (fast screen with 0x2008fc 0x200891, both MATCH; control 14). Allocator view on main: the half height
+// (cost 9, priority 162, stamp 240) and the stepped x's draw-block piece (cost 6, priority 162, stamp 234) tie, and the
+// higher stamp colours first (XMM3, then XMM4). Forms: the position's y read into a per-iteration local
+// for the four corner y values, declared just ahead of the first x step 14, ahead of the pulse query 14, at the loop
+// body's top 14, after the step 14 (all four the same code: the copy folds into the position read); the first of them
+// with the bounds record through a one-use pointer 12 (the pointer's own gain, the XMM3/XMM4 pair unchanged). Body
+// unchanged.
+// M3 lane 2 r194 (fast screen with 0x2008fc 0x200891, both MATCH; control 14): the four corners as one aggregate initialiser
+// 14; the draw pass's pulse pointer formed at the loop body's top (the first pass's place) 14; the corner array declared
+// at the loop body's top 14 (the three the same code); the corners' four x values written ahead of their four y values 89
+// (846 B); the first step's product as `pulse * half width` with the closing step's unchanged 14, the closing step's alone
+// so 14 (both the same code: the two products are still merged). Body unchanged.
 // @retail 0x200462
 void function_200462(long arg_0)
 {

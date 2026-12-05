@@ -1314,6 +1314,16 @@ static inline void input_counter_set_inlined(long c, long a, long b, long value)
 // declared ahead of playing 25; the counter loop's `team` declared in its `for` 23 (same code); the update local
 // computed ahead of the playing store 129 (374 B); the engine pointer named for its test 23 (same code); the
 // iterator's NONE index stored ahead of its pool 23 (same code). Body unchanged.
+// M3 lane 3 r354 (reduced-image screen with 0xb58c0/0x196780, both MATCH; control 23): the player scan as a file-local
+// inline returning present with the playing teams through an out-parameter 271 (237 B: left out of line), with
+// `__forceinline` 63 (384 B, the plain-present code); the playing update ahead of present's in the loop 34 (392 B); the
+// added-teams loop with an early `continue` 23 (same code); the engine and index tests nested 23 (same code). Body
+// unchanged.
+// M3 lane 1 r210 (fast screen with 0xb58c0/0x196780, both MATCH; control 23). Diagnostic: a plain present (63 at 384 B,
+// present the OR's destination) with 8, 9, 10, 11, 12, 13, 14, 16, 20, 24 or 32 dead initialised locals at the top
+// 63 each (with 0..7 tried before, no numbering phase moves the OR's destination). Forms on this body: the saved mask
+// `word const` 23, present `volatile long` 23, the saved mask declared after both accumulators 23 (each the same
+// code); the saved mask read from `globals->team_mask` at entry 131 (374 B). Body unchanged.
 // @retail 0x158140
 void function_158140(void)
 {

@@ -2007,6 +2007,23 @@ struct s_actor_looking_structure_view
 // the k clear 213 (912 B; also with the grouped score 213); the selected direction indexed at each use 18; the loop
 // score through dot3f 145 (928 B); the loop score written forward-first 8 and cross i written axis-first 8 (same code
 // each). Body unchanged.
+// M3 lane 3 r354 (reduced-image screen with 0x296e60, 0x297660, 0x2980d0, 0x146320 MATCH; control 13). Operand-rank
+// reading of the control: the candidate's i, j, k loads weigh 0x8008, 0x4008, 0xc008 and the axis's 0x2008, 0x8008,
+// 0x0008 (lane 2 r191's levels 4, 2, 6 and 1, 4, 0), so the dot's j product wraps to 0x0048 under its i product's
+// 0xc048, the j row's projection product (0xb878) stays over its cosine product (0x46f8) and the score's k product
+// (0xc278) over its i product (0x8538); forward's members rank as locals (0x280, 0x120, 0x2c0) and cannot flip the
+// score. Forms: the angle wrapper calling the shared rotation 0x146320 (its dot now i, j, k) in place of the in-place
+// copy 124 (928 B); that with the loop score through dot3f(&directions[i], &forward) 32 (924 B), through
+// dot3f(&forward, &directions[i]) 32, with the rotation called at the site on a named angle 32 (same code each); the
+// site call with the grouped score 123 (928 B); on the dot3f form the shared helper's dot spelled j, i, k 32 (same code,
+// 0x296e60 and 0x146320 still MATCH: a flat sum is sorted by rank). A rank reading of the dot3f form lists no rotation
+// product among this function's sorts (only the two three-term dots), so the cross-file rotation's operand order is not
+// set by this function's ranks. Body unchanged.
+// M3 lane 11 r210 (reduced-image screen with 0x296e60, 0x297660, 0x2980d0, 0x146320 MATCH; control 13). Forms: the loop
+// test `i <= 7` 15; no projection local, each row adding `dot * (1.f - cosine) * axis->x` 163 (930 B); the in-place
+// helper's parameters ordered (vector, axis, cosine, sine) with the wrapper passing the cosine first 33; that with the
+// row form 164 (930 B); `i <= 7` with the row form 163 (930 B); the cosine-first parameters with `i <= 7` 35. Body
+// unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
@@ -2449,6 +2466,26 @@ struct s_actor_looking_turn_request
 // rejection result 466, and a failed idle sample falling back on forced movement 554.
 // A signed side threshold gives 545, the current side after the absolute test 499,
 // all three sources joined before validation 445, and direct forced acceptance 575.
+// M3 lane 5 r291 (fast screen with the nineteen callees; control 442, aligned 260/223/115 exact, stack-masked, fully
+// masked). Lane 5 r275's out-of-line lead (0x1fdd90 in an /Ob1 file of its own, held as a patch) re-measured 516 at
+// 2016 B (first +0x44, aligned 184/162/61): its entry is retail's through the 0x297600 call; left are the animation state
+// (both builds compare it as 16 bits, but the lead zero-extends it into EDI with a dword home where retail keeps DI and a
+// word home), the three flag stores' order, the turn arm's block placement and the shared constant 4 of the three word
+// compares (main keeps it in a register as retail does, the lead compares with immediates). On the lead: the state as
+// `long` 474 (2012 B, aligned 190/168/66: sign-extended, still a dword home), as `word` or `unsigned short` 516 (same
+// code as `short`). On main: the signed-angle call with the forward copy first (retail's argument order, the held
+// behaviour fix) re-measured 442 (aligned 259). The output word's bit 8 at the tail has no existing setter (the +0x810
+// setters cover bits 2, 0x800 and 0x08000000), so the re-get there stays written out. BLOCKED-BY 0x1fdd90 stands.
+// M3 lane GB r69 (12 fast trials with its 26 callees and neighbours, 22/22 matched peers MATCH; control 442 at
+// 2016/2020 B, aligned 357 / reg-masked 226 / reg+stack-masked 183; body unchanged). Tried on main (0x1fdd90 stayed
+// expanded in all 12): looking_mode switch as `if (mode == 0 || mode == 1) ... else if (mode == 2)` 440 (2016 B,
+// aligned 356, under bar), as `mode >= 0 && mode <= 1` 529 (2012 B); aiming case 2-4 as `if (0x2967b0(...)) { valid
+// = true; ... }` 541 (2036 B, aligned 327 / reg+stack-masked 162), plus combat `if (0x30bf0 > 0.f) valid = true` 541;
+// default-forward `direction` without `looking_valid` 568 (2064 B, recovers 0xc8 frame, first +0xc, `&forward` still
+// spills); `long side` ternary for `first == A/B` 501 (2032 B); nested `else { if (0x1fdd90...) }` 442; reversed
+// `looking_valid = true; direction = field_xe66477;` 442; nested `if (animation_state == 5)` in turn block 442;
+// inverted `if (!allow_turn) valid = false;` 442; De Morgan override/movement guards 442; ternary `request.side` and
+// `output_mode` 442 (same code each). BLOCKED-BY 0x1fdd90 stands.
 // @retail 0x298370
 void function_298370(long actor_index)
 {

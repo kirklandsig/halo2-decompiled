@@ -4885,6 +4885,36 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // or a non-host receive arm scored 431/415/347/417. Sharing just the identity copy scored 347. Sending the
 // eligible delivery range or conditionally sending on two passes scored 306/450, and taking the ID snapshot
 // inside the sending arm scored 308/448. The 306 form retained 1264 bytes and the early acknowledgement.
+// M3 lane 7 r271 (reduced-image screens with 0x5e3f0, 0x58d90 and 0x58d20, MATCH each run; control 295; lane 1 r196's
+// 32 form rebuilt from its diff, 32 at 1264 B). With jump targets masked the 32 form differs from retail in ten rows:
+// the kept arm tests `same` and `better` through AL and stores an immediate 1 where retail tests them through CL
+// with `mov al, 1` and the store from AL ahead of the first jump; the false edge after the disconnect has an `xor al,
+// al` retail lacks; and the true edges' target. Reading: retail's state-8 exit (store 1, reload, epilogue) is the
+// plain shared return reached after `result = true`, and its other true edges arrive behind that reload with AL
+// already holding the result. On the 32 form: the result as a byte or a char local 412 each (1311 B: every exit
+// then normalises the byte); `same` and `better` as bytes 32, the acknowledgement and proceed flags as bytes 32
+// (same code each); the function's own return type a byte, with the result a byte or a bool, 32 (same code, the
+// caller 0x94520 still matching); the kept arm ending `return true;` 92; the post-disconnect edge as `if (result)
+// return true; return result;` 97; both 101; the kept arm `return result;` with a plain `return result;` after the
+// disconnect 100; the post-disconnect edge as `if (result) goto accept; goto done;` 94. Body unchanged.
+// M3 lane 1 r208 (H2M_FAST with 0x5e3f0, 0x58d90 and 0x58d20, MATCH each run; control 295), on main's body: the
+// acknowledgement block written after `done: return result;` (last in the source) 295 (the same code: this build
+// still lays it out after the reason-5 exit); the acknowledgement ending `goto done;` 304 (1271 B); the reason-1 exit
+// through `done` 301 (1267 B), with the acknowledgement last as well 301; the tick-count store as an if/else on the
+// override flag 295 (the same code); `result = true;` set ahead of the same/better arms 314. Body unchanged.
+// M3 lane GB r69 (44 fast trials with 0x5e3f0, 0x58d90, 0x58d20, 0x769a0, 0x62ca0 and 0x75870, all MATCH; control 295
+// at 1264/1264 B, aligned 149 / reg-masked 139 / reg+stack-masked 133; body unchanged). On main: `if (!same && !better)`
+// disconnect block with `refused:` jumping in 299 (1265 B); `kept` returning `result` inside `if (same)` / `else if
+// (better)` 318 (1265 B); `acknowledge` split on `state == 7` returning directly with non-7 `goto done` 296 (1264 B);
+// `remote` before `local` and `map` after first `update_reachable` 298 (aligned 124), plus `host_state` before
+// `host_identity` 329. On the `proceed`/`acknowledge` flag base (242/292, aligned 37-38, match-only): combining `if
+// (result) return true;` or `if (!result) { if (acknowledge) ... done: return result; } return true;` with `state == 8`
+// jumping to `accept: result = true; goto done;` 234 (1264 B, aligned 39, exact byte homes +9/+a/+b, keeps state-8 and
+// acknowledge store+reload, but post-disconnect turns into `je done; mov al, 1` instead of `jne <epilogue>`, showing
+// retail's post-disconnect `jne` is not a `return true;` tail merged with a folded state-8); with `state == 8` and
+// channel-7 `result = true; goto done;` 239/253; `if (!result && !acknowledge) return result;` and `if (!result) { if
+// (!acknowledge) return result; ... }` 252/298; `if (same || better) return (result = true);` 336/369; `if (!same &&
+// !better)` disconnect without `goto disconnected` 242 (same code). Body unchanged.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)

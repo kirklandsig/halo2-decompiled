@@ -3118,6 +3118,28 @@ static __forceinline void texture_corner_rotate(real x, real y, real cosine, rea
 // sums and differences 613. Horizontal edge pairs scored 281, vertical pairs 251, a quarter-turn walk 384,
 // a scaled quarter-turn walk 435, and four signed diagonal directions 479. Centering normalized input
 // coordinates at each corner scored 326, and transforming two copies of the unit quad in place 508.
+// M3 lane 7 r271 (reduced-image screens with 0x144f0, 0x1cc30 and 0x2a2f0, all MATCH; control 54, 45 aligned rows):
+// the corner helper's two sign parameters as `double` 377 (1989 B); each angle's cosine and sine as the two elements
+// of a local array read by value at the helper calls 165 (2010 B, the code of the by-pointer form); the sine declared
+// ahead of the cosine and both assigned in separate statements 54 (same code); the first pair's two locals assigned
+// again for the second set (no second pair) 57 (the schedule is main's, but the second cosine then shares the
+// first's home where retail gives it the first scale's parameter slot); only the sine assigned again 127. Reading
+// kept from the listing: retail's two sines share one home and its two cosines do not, as two separate pairs give.
+// Body unchanged.
+// M3 lane 1 r208 (H2M_FAST with 0x144f0, 0x1cc30 and 0x2a2f0, all MATCH; control 54). A grid of the 24 orders of the
+// first set's four corner calls, each with the second cosine respelled `(real)cos` (the one-call respelling that
+// starts the second set as retail's): the written order 52, 0-2-1-3 and 2-0-1-3 55, every other order 204-231 (2001
+// to 2015 B: the frame changes); the same 24 with the second sine respelled instead: 52, 55, 55, the rest 204-231. So
+// no call order fixes the first set's one-cycle lag on top of the second set's fix. The corner rows halved by `/
+// 2.0f` (both rows, or the u row only) 54 and written `1.0f + (...) * scale` 54 (the same code each). Body unchanged.
+// GA r73 (12 compiled untried fast trials with 0x144f0/0x1cc30/0x2a2f0/0x222d0/0x131fc0 all MATCH; control 54 at
+// 2022/2022 B, +0x527, al=166, mk=35): `union u_uv_pair` coordinate array (`.u/.v` or `.n[0..1]`) 54 each; `box2f`
+// bounds 54; `s_quad_uv` 4-corner struct helper 54; single two-quad struct 54; `(real)((...) + 1.0f) * 0.5f` cast
+// before `* 0.5f` 54; on `(real)cos(second_angle)` base (`52`, `al=163, mk=32`): `u_uv_pair` 52, stmt-2 cast before
+// `* 0.5f` 52, `0.5f * (...)` 91 (`+0x524`); `__forceinline` trig wrappers 89 (`2025 B`); extra parens around stmt-2
+// `+ 1.0f` 82; `[0,1]` UV inputs centered by `u * 2.0f - 1.0f` 326 (`1934 B`). Reading: on the 52 base Set 2 matches
+// retail verbatim through `movaps xmm7, xmm1` and then hits the same 1-slot `fmul -> fstp` lag against register-only
+// `subss xmm7, xmm6` (no memory operand), ruling out a memory anti-dependence edge on the sine slot. Body unchanged.
 // @retail 0x29b00
 void __stdcall function_29b00(long tag, long first_bitmap, real first_alpha,
     real first_angle, real first_scale, long second_bitmap, real second_alpha,

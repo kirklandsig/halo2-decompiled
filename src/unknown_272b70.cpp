@@ -1172,7 +1172,7 @@ struct s_scenario_273040_view
 	s_scenario_entry_273040 *entries;
 };
 
-long __stdcall function_1e0160(long squad_index, long entry_index, long unit_index, bool flag);
+long __stdcall function_1e0160(long entry_index, long squad_index, long unit_index, bool flag);
 void function_201df0(void);
 
 /* puts a unit into a squad */
@@ -1193,7 +1193,7 @@ void function_273040(long unit_index, long squad_index)
 				long entry_index = entry->index;
 				if (entry_index != NONE)
 				{
-					function_1e0160(index, entry_index, unit_index, (bool)((squad->flags >> 10) & 1));
+					function_1e0160(entry_index, index, unit_index, (bool)((squad->flags >> 10) & 1));
 					function_201df0();
 				}
 			}
@@ -1913,6 +1913,25 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // `(long)(word)(load ? 1 : 0) + 0x1d` 22/22 (847 B), `long exit_type = (short)/(word)(load ? 0x1e : 0x1d)` (also with
 // staged `u`) 18/18/18 (847/846 B, 222/222 insns, al 4, mk 2: only `movsx`/`movzx ecx, ax` vs `mov ecx, eax` and
 // `dl`/`bl`; NOT kept: width cast + aggregate without match). Still BLOCKED-BY contributor 0xe68c0's held order.
+// M3 lane 6 r289 (fast screen with 0x274a10, 0x274da0 and 0x274470, all MATCH; control 32): the busy query reading the
+// appended row's actor index back 32 (same code); the iterator and the actor pointer declared with the outer block's
+// locals 32; the vector formed ahead of the actor-index store 46 (as before); the vector declared beside the position 32;
+// the candidate's unit index named once from the lookup and used at its four uses 150 (830 B). Body unchanged; the
+// match still needs the held callee order.
+// M3 lane 1 r209 (fast screen with 0x274a10, 0x274da0 and 0x274470, all MATCH; control 32): the load parameter
+// declared `bool const` 32; the sorted candidate and its actor as const pointers 32; the chosen seat's unit view const
+// 32; the busy flag as `!(... == NONE)` 32; the outer guard split into two nested ifs 32 (all five the same code).
+// Allocator reading unchanged: in the append block the count's sign extension (84) takes ECX ahead of the iterator's
+// actor-index load (56), retail's takes ESI. Body unchanged; the match still needs the held callee order.
+// M3 lane GB r70 (12 untried fast trials with 0x274a10, 0x274da0, 0x274470, 0xe68c0, 0xe6900, 0x1a80e0, 0x1b8c80,
+// 0x2116f0 and 0xc8200, all MATCH; control 32 at 846/846 B, +0x9f, al=32, mk=17; body unchanged): scoping `request`
+// inside `if (load)` without the `{slot, iterator}` aggregate (outer `slot`+`iterator`, inner `slot`+`iterator`, or
+// main's scopes) overlays `request` onto `iterator` (`fr=0x68c`, 193/193/193, `ms=13`); eliminating `bool success` by
+// duplicating seat clears in both arms 97 (862 B) on main and 91 (860 B) on r209's 65-base; on r209's 65-base, shared
+// 2-use `long`/`short` `exit_type` or `load_flag` across leave and `if (load)` 89/87/93 (846 B), split `if (load)`
+// leave calls 58 (853 B, `mk=11`); on main's 32-base, indexed `candidates[candidate_index]`, 2-use `candidate_unit` for
+// `object_get` + leave, and `best_score < score` + prefix `++` all 32 (same code). Still BLOCKED-BY contributor
+// 0xe68c0's held parameter order.
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {

@@ -668,6 +668,38 @@ extern real g_4c9798[36];
 // stand-in for 0x48e70 + kept switch + lane 7 r178 body forms scores 122 (1480 B) and with `near_distance` at each use
 // 88 (1486 B, first 264 instructions match retail except swapped mode/size and distance/extent homes). Left: mode/size
 // homes, clamp store-back and rounding reloads (still BLOCKED-BY 0x48e70's LTCG register summary) and second plane.
+// M3 lane GB r67 (39 compiled fast trials across 3 batches + 1 in-file opaque-0x48e70 diagnostic with 0x48e70/0x1cf50/
+// 0x1ddd0 MATCH; control 155 at 1486/1479 B, +0xe9, fr=0x28, al=105, mk=100; body unchanged). Clean lead (held as a
+// patch, positional 234 at 1463 B while blocked on 0x48e70 reloads, al=32, mk=31): existing vector3f_negate_ab(&direction,
+// &normal) for plane 1 + long max_height + border = (0.75f * (real)width) / maximum + direct plane->n = direction and
+// dot3f(&plane->n, (vector3f const *)&point) in plane 2 recovers frame 0x28 and matches all 53 entry instructions (0..52)
+// and all 122 second-half instructions (202..325: border mul-before-div, plane 1, plane 2 with scale in XMM5 and
+// read-back plane->k/j/i, g_485a0c copy, and tail) verbatim (same with vector3f_scale or PIN clamp 234; without
+// near_distance 236, al=41). On HEAD (short max_height): vector3f_negate_ab alone 156 (al=80, mk=68, scale XMM5; + yzx
+// or vector3f_scale 156; + no near_distance + mul-first border 153); no near_distance alone 152 (1484 B, + mul-first
+// border 151, under keep bar); border mul-first / 2-stmt / raw PIN / vector3f_scale / d-first all 155; border * (0.75/max)
+// 207; width <= height flip 162; direct plane 2 on short max_height shrinks frame to 0x24 (334..352, + memcpy tail 411).
+// Diagnostic (restored): opaque 0x48e70 pointer on the clean lead hits exact retail 1479 B with mode/size/maximum/limits
+// all in retail slots (only distance/extent swap, PIN clamp, and indirect-call XMM shift left). Still BLOCKED-BY 0x48e70.
+// M3 lane 7 r272 (fast screens with 0x48e70, 0x1cf50 and 0x1ddd0, all MATCH each run; control 155). LEAD (held as a
+// patch, match-only): `inline` on 0x48e70's definition (diagnostic, restored) with lane GB r67's held body forms (the
+// near normal through vector3f_negate_ab, a long height limit, the border product first, the far plane straight from
+// the direction) 219 at 1479 B; that with the computed size in its own `raw_size` local and the clamped size as one
+// nested conditional of it 16 at 1479 B: the clamp is then retail's (maximum stored ahead of `ja`, the 128 arm
+// joining the stored-size store), and only two pairs of homes stay exchanged, mode/size and distance/extent. Frame
+// reading (own words): homes pack by reference count, newest compatible slot first. Mode carries four stores in the
+// intermediate code (both zero arms) against retail's three, so it packs ahead of the size (5 references, the raw
+// size 3 more); extent (3) packs ahead of distance (2) and takes the height limit's slot. Forms on the 16 lead: the
+// mode chain with one zero store (`else if (g > 0 && !tag14) mode = 1; else mode = 0;`) 328, `else { mode = 0; if
+// (...) mode = 1; }` 328, an inner conditional 330, the else arm presetting 1 with one combined zero test 328, an
+// initialised mode 332, a nested zero preset 276 (each with one zero store the size packs first, but the state and
+// tag exchange registers at entry: the allocator ranks state -2 against tag -4 there, -4 against -3 on the kept chain;
+// a forced-ranking search with tag above state leaves only the distance/extent rows, 5); the offset test as a plain if, a
+// switch with a default arm, or a conditional, on the one-zero-store chain 328/328/330; the clamp through a file-local
+// pin helper 16 (or 219 in place); the raw size built in two statements 16; the near distance read into `distance`
+// 16; the tangent sum spelled distance-first, 2-first, extent-last or as one conditional assignment 16 each; the field
+// of view named 273. Without the `inline` the 16 body scores 234 (1463 B) and the clamp alone on today's body 155.
+// Still BLOCKED-BY 0x48e70 (its `inline` also moves 0x184440).
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {

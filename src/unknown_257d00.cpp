@@ -3211,6 +3211,28 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // `+0x468/+0x470` still exchanges actor/state (+0x9: 624, without case 18 locals 591, with case 4 copy 643, with
 // direct case 20 sub 591); restoring GA r33's `pub2_member` with `unknown018` + case 6 fill + case 7/8 ternary +
 // case 20 direct sub + minor retail forms keeps `act=ebx` at exact 2396/2396 B (`+0x51`, 527, 615/623 insns).
+// M3 lane GC r4 (20 compiled fast trials across 2 batches with 0x110ab0 164 and 0x258a00/0x258cf0/0x25a130/0x259ec0
+// MATCH; control 399 at 2416/2396 B, +0x51, al=157, mk=99; body unchanged): on the 399 base, unsigned flag masks
+// (`4u`/`8u`/`0x10u`/`0x20u`), `(byte)` masks, `case 20` `target` local, `case 20` top-scoped iterator, `case 2` typed
+// fields with nested `case 6`, `case 2` `dot_product2d` operand swap, and tail `byte tail_flags` local all tie 399
+// (same code: unsigned/byte masks fold to the same shared constant candidates); early `local_30 = 1; goto local_31;`
+// exits in case 1 (582), case 4 (497), cases 1+4 (646), cases 1+4+20 with case 13 dropped (647, + case 12 665 at +0x9;
+// + `!d1` else 614), and request cases 6/18/21/14 (580) all regress; `case 4` k/j/i subtraction with facing copy 447
+// (2432 B, al=139); `case 20` `!unknownac` first 497. On the clean zero-volatile zero-swap retail-shaped base (case 2
+// typed aggregate copy, case 4 `dot3f`, case 18 held refs, case 13 dropped, case 20 else-or): unsigned masks 566, early
+// request gotos 566, tail `tail_flags` local 563, and cases 1+4+12+20 gotos 631 all keep actor EDI / state EBX (+0x9).
+// M3 lane 12 r230 (fast with 0x258a00, 0x258cf0, 0x25a130 and 0x259ec0, all MATCH; control 399, aligned 162/161/106).
+// Readings: the first difference is the tail's 0x6d4 pair copied through EAX/ECX where retail uses ECX/EDX (the
+// scratch cursor one step behind; temporaries are given out walking the code backward, so the cause lies after it);
+// case 18 reads all four datum fields ahead of every store into the shared record, where ours re-reads 0x6, 0x28 and
+// 0x2c after the first store. Forms: case 20's else arm as `local_3 = unknownb0 == NONE || unknownd1` 514 (2432 B);
+// case 6's second flag OR after the 0x20 flag store 402 (2416 B); case 4 through the existing dot3f (state facing
+// first) 611 (2400 B, first +0x9); with the else arm 635 (2416 B); all three 637. Body unchanged.
+// m3 lane 13 r197 (H2M_FAST with 0x110ab0, 0x258a00, 0x258cf0 and 0x25a130; control 399 at 2416 B; body unchanged): case 4
+// reading the state's facing at each use, re-measured on the r261 dot, 611 (2400 B, first +0x9, exchanged); that with
+// the actor's held unit index passed in cases 5, 9 and 11 471 (2400 B, registers back, aligned 126 against 114); plus
+// case 2's turn vector as an aggregate copy 622 (2384 B, +0x9); the tail's two planar copies member by member 471
+// (2428 B); case 5's zoom level named before the rate test 399 (same code).
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

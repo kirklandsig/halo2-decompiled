@@ -591,6 +591,21 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // On that entry: `bool update = false;` after the force flag 59; the update time subtracted ahead of the update
 // declaration 32 (same code); `update` assigned in both arms (force, false) 59, (true, false) 228; the object
 // lookup ahead of the update declaration 164. Body unchanged.
+// M3 lane 15 r192 (fast screen with 0xd1850, 0x3d2c0, 0x3db00 and 0x3e4e0, all MATCH; control 21). Frame packer reading
+// on main: the 4-byte objects pack by references, object 4 (its store, the force arm's reload, the hidden test's read
+// and the distance call's read) ahead of force 3 (its two arm stores and the 0xd1850 argument), so the object takes
+// the lower home; retail's object is read from its home three times (store, the reload in the force arm, distance call; the
+// hidden test reads EBX), which ties force at 3, and force reaches 3 first: retail's order follows from that one
+// register-held read, not from a declaration. Forms: `bool force = false; if (!initialized || !valid) force = true;`
+// 49 (830 B); force by an if/else on `initialized && valid` 21 (same code); one `now` read of the time with `bool
+// update = false;` right after the zero return 216; that with force by default 235; force by default after `bool
+// update = false;` on the kept order 237. Body unchanged.
+// M3 lane 11 r210 (fast screen with 0xd1850, 0x3d2c0, 0x3db00 and 0x3e4e0, all MATCH; control 21). Allocator reading on
+// main: `update` is a candidate that is never coloured (its weighted cost is not positive), and the object's main piece
+// takes EBX only once every other register is gone. Forms: the force arm as `update = !update;` 21 and as `update =
+// (bool)(force != 0);` 21 (both the same code: each folds to the constant store); `bool update = false;` after the
+// elapsed clamp 24; `update = update || force;` followed by a combined not-force hidden return 223; a third arm `else
+// update = false;` after the hidden return 222. Body unchanged.
 // @retail 0x3dfe0
 void function_3dfe0(long cache_index, long object_index, real priority)
 {

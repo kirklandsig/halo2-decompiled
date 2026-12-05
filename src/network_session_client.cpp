@@ -1356,6 +1356,23 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // forms here do not give. The mirror (machines pointer preset, players address tested in the arm) 149 (495 B: the bool
 // is materialised); the machines test written ahead of the players assignment 152 (495 B, callers 69/94); the pair
 // with the flag read through a bool-typed view 46 (the pair's code and ledger, 95 against 86). Body unchanged.
+// M3 lane 14 r199 (fast screens with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080, all MATCH; control 22). Aimed at the
+// copy loop's colouring apart from the opening: on main the member count ranks 40 under the two walked copy pointers
+// (49 each), so the destination takes ECX and the count is stored to the countdown ahead of the two leas; retail's
+// order needs the count coloured first (ECX), leaving EDX to the destination. A forced-ranking search on main, run to
+// the end (369 single decisions), gives nothing below 22: either copy pointer ranked last 26/111, the countdown ranked
+// first 27, the member count given EAX 116. Forms: the countdown declared beside the member count 111; the countdown
+// declared ahead of the guard and the guard written on it 24; the countdown initialised from the session's field 22
+// (same code); the countdown's test as `--members_remaining > 0` 113; the guard as `member_count >= 1` 141 (479 B).
+// Re-measured (listed above): the plain `for` copy with and without the guard 100/100 (477 B), the walked member and
+// output pointers 26, the address pointer ahead of the mask store 22. Body unchanged.
+// M3 lane 2 r194 (fast screen with 0x6e500, 0x72700, 0x6e910, 0x5c5c0, 0x5b080, all MATCH; control 22). Scratch cursor on
+// main: the two opening leas are the first two scratch temporaries (EAX, ECX), so the summary lea takes EDX and the mask
+// EAX; retail's summary EAX and mask EDX are one cursor step later (or two earlier, as with the stored pair), and the copy
+// loop's destination still ranks above the member count (ECX). Forms: the copy loop's destination element bound to a
+// `s_session_machine &` 22; its source bound to a `const &` 22; the copy guard as `0 < member_count` 22; the summary held
+// as the getter's byte pointer with the cast at the call 22; the countdown's test as `--members_remaining != 0` 22 (all
+// the same code). Body unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {

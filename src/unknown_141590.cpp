@@ -1614,6 +1614,41 @@ void function_143250(
 // or outer parens) gives 204 (10777 B, al=92, mk=50) and two-statement `matrix[28]` `+=` 207 (al=90, mk=51), still
 // hoisting `0.028571429f` into xmm4 and evicting `0.021428572f` from xmm5. On main's 802 body, `((A + B) + C) + D - E`
 // and `((B + A) + C) + D - E` tie 802 (same code).
+// M3 lane GC r4 (130 fast trials across 12 batches with 0x143250 and 0x23690 MATCH; control 802 at 10777 B; body
+// unchanged): on the rebuilt 143 held lead (`((A + B) + C) + D - E` in `matrix[25]`), either writing `matrix[25]`'s
+// first product `0.071428575f * (r6_r0_r8 * s7_s2_s21)` or dropping the `r8_r7` local (`(r8 * r7)` inlined so CSE
+// hoists it) solves all 50 instructions of `matrix[22..25]` (`0.071428575f` held in XMM5; 422 alone). Adding
+// `matrix[28]` with `-(0.028571429f * (r5_r5_s21_s35 * r3) + r4_r0_r1 * s21_s35 * 0.014285714f)` and the factored
+// `(...)* s21_s35` drops score to 12 (`10773/10773 B`, `1768/1768` insns, `al=11, mk=8`, all 49 matrix expressions
+// rows 742..1768 byte-exact; keeping `r8_r7` with constant-first `matrix[25]` ties 12). On the inlined-`r8*r7` 12
+// form, moving `r8_r7_r4` ahead of `s21_r5_r6_r6` solves the `r8*r7` XMM6/XMM7 hunk -> LEAD score 2 (`10773/10773 B`,
+// `+0x119b`, `1768/1768` insns, `al=2, mk=0`, held as a patch: match-only declaration moves and float parens), leaving
+// only the 2-insn `mulss xmm0, xmm3` / `mulss xmm6, xmm3` (`r4_r4_r0` vs `r3_r3_r0`) swap at rows 743..744. On that
+// score-2 form: cube order `0/3/4/1` fixes rows 743..744 (`+0x23a7`, 26, `al=3, mk=3`: swaps `r3_r3_r0`/`r4_r4_r0` in
+// `matrix[34]`, proved VN-driven via split decl/assign both ways and renames 26/2 each; any paren or local inside
+// `matrix[34]`'s 3-term sum evaluates `r2_r2*r0` ahead of `T1-T2-T3`, repacking `+0x3b` to 10742-10756 B, 826-980,
+// while flat orders/const-left tie 26); `0/4/3/1` ties 2; `4/3/0/1` matches all 1,768 insns and registers (`al=0,
+// mk=0`, 16: only `[0x28]`/`[0x38]`/`[0xa8]` stack offsets swapped); other cube permutations (`0/3/1/4` 30, `0/1/3/4`
+// 32, `0/1/4/3` 6, `4/0/1/3` 6, `4/0/3/1` 6, `4/1/3/0` 34, `1/4/0/3` 24, `1/4/3/0` 31, `1/0/4/3` 26), moving cubes
+// after `matrix[0]`/`matrix[1]` (14/52/24/42) or earlier (9/10/11/12), `r7_r7_r0`/`s105_r1_r1_r6`/`r3_r3` moves
+// (6/478/512), CSE-inlining cubes (1267-1539), and `matrix[0..2]`/`matrix[48]` tweaks (2-1471) do not close to 0.
+// M3 lane 13 r196 (fast with 0x143250 and 0x23690 MATCH; body unchanged). The score-2 lead's last pair is a scheduler
+// tie: the r4_r4_r0 and r3_r3_r0 multiplies are ready together at equal priority (73) and go out in the order they
+// are computed; retail needs r3 first. Computing r3 first (0/3/4/1) moves a second tie in matrix[34]: the r3_r1_r4,
+// r3 and r4 cube terms are summed as one group times s21_s35, sorted by the cubes' first-reference ranks, so the r4
+// term then leads. Both ties follow the same order. Retail's call setups (out in EAX set before n in EBX at all three
+// calls) support the lead's (n, a, b, out). On the lead: the remaining cube orders 1/0/3/4 51, 1/3/0/4 54, 1/3/4/0
+// 50, 3/0/1/4 70, 3/0/4/1 70, 3/1/0/4 86, 3/1/4/0 86, 3/4/0/1 70, 3/4/1/0 86, 4/1/0/3 27, 4/3/1/0 32 (all 24 orders
+// now measured); 4/3/0/1 re-measured 16, but it also changes four constant operands, so it is not closer; each square
+// root written `(real)sqrt(N.0)` (s15, s5, s2, s35, s105, s21, s7) 10/10/69/71/71/69/69, all seven 230 (the
+// scheduler's windows move). On 0/3/4/1: matrix[34]'s group written out `(r3_r1_r4 * c + r3_r3_r0 * c + r4_r4_r0 *
+// c) * s21_s35` first 35, in the middle 598; left-associated first 35, middle 675; on the lead, first 37.
+// M3 lane 8 r278 (fast with 0x143250 and 0x23690, MATCH each run; control 802; the score-2 lead rebuilt from its patch
+// at 2, 10773 B, first difference +0x119b). On the lead: the 0/3/4/1 cube order re-measured 26; the r3 cube term of
+// matrix[34] written as `r3_r3 * r0 * s21_s35 * 0.021428572f` 1370 (10741 B) with either cube order, the r4 term that
+// way 1329 (10738 B) with either; the square roots of 15 and 5 as `(real)sqrt(N.0)` 10 each (first difference +0x445:
+// two new scheduler ties earlier, the cube tie unchanged), both 56, each with one of 2, 21, 7 77, with 35 or 105 79.
+// The cube tie does not follow those window shifts. Body unchanged.
 // @retail 0x143600
 real *function_143600(real *result, real const *rotation, real const *coefficients, unsigned long order)
 {

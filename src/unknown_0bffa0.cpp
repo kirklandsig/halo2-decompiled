@@ -1469,6 +1469,19 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // cross): k,j,i : i,j,k and j,k,i : i,j,k forward (1,2,1) left (3,1,3) up (1,1,2); i,j,k : k,j,i forward (1,1,2) left
 // (3,0,3) up (1,3,2); i,j,k : j,k,i forward (1,2,1) left (3,1,3) up (1,2,1). None gives retail's set. Re-measured: the
 // position and scale stored ahead of the up negate 517 (2840 B), the cross block's operand orders as the body's.
+// M3 lane 8 r276 (H2M_FAST with 0xc1a80/0x141590/0x163db0/0x11f5f0/0x30bf0, all MATCH; control 290 at 2830 B, aligned
+// 273). Reading of the tail: retail keeps the entry pointer in ECX for the flag stores and re-reads its stack home after
+// the 0x141590 call, where ours holds it in EDI across the call. Forms: the false flag stored ahead of the two true
+// flags 290 (same code); the sphere arm's two false flags stored after the matrix scale 572 (2830 B); the cone arm's
+// orthogonal test as `(short)shape->kind == 1` 599 (2778 B); the cone arm's plane flag stored ahead of the orthogonal
+// flag 301; the plane flag as `0.0f < shape->origin_offset` 290 (same code). Body unchanged.
+// M3 lane 14 r201 (H2M_FAST with 0xc1a80/0x141590/0x163db0/0x11f5f0/0x30bf0, all MATCH; control 290). Tail reading: retail
+// holds the entry pointer in ECX for the three flag stores and reloads its home after the 0x141590 call for both the
+// pushed camera and the frustum; ours keeps it in EDI across the call and reloads it only for the push. Forms: lane 13
+// r181's plane pointer with the cone scale local dropped re-measured 292 (2827 B); on it the dot's arguments normal
+// first 292, the bounds stored after the corner points as x0, y0, x1, y1 292; the tail call through `&entries[i]` and
+// its frustum (diagnostic: a second path to the entry) 604 (2795 B, first difference +0x1e), the same on the 292 form
+// 607; only the frustum through `entries[i]` 557 (2799 B). Body unchanged.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {

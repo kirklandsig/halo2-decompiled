@@ -1323,6 +1323,29 @@ struct s_physical_block_iterator
 // of the page count out of its function-wide piece, or makes that piece cost nothing, while both stages test
 // best.previous directly. The 37 form needs two one-caller inlines and a repeated test, so it is kept only with a
 // match.
+// M3 lane GD r6 (14 untried fast trials with 0x13d320, 0x13d170, 0x13d230, 0x13d2b0, 0x13d830, 0x13d8b0 and 0x13d950,
+// all MATCH each run; control 201 on HEAD, 37 on the match-only lead; body unchanged): on the match-only lead without
+// size_to_pages, declaring `s_block_candidate best` before `pages` 93 (+0x338, same code as without size_to_pages: so
+// size_to_pages's walk fix requires an inline-expanded temp numbered after all caller locals, not just after best), C89
+// uninitialized top decls (`best`, `result`, `pages`, `limit_index`) 93, `best` + `blocks` before `pages` 93; on HEAD
+// alone, `best` before `pages` 201 (same code). On the 37 base: `best` before `pages` 37, `best` + `result` at top 37,
+// 3-use `needed = pages` inside `if (pages < ...)` 37, 2-use `req_pages = pages` inside `if (have_best)` 37, 2-use
+// `limit` pointer 37, reusing `size` parameter for `pages` 37, diagnostic `size_to_pages_out(..., &pages)` 37 (C2
+// scalar-promotes `&pages` away, all identical code to 37); early `return result` inside `if (result != NONE)` 349;
+// `result` declared inside `if (pages < ...)` 397 (1230 B); `long allocated = record_pool_allocate(...)` assigned to
+// `result` at end 182 (1213 B, frame drops to 0x1050 as `allocated` stays in EAX without spilling to [esp+0x20], proving
+// retail stores directly to `result` at [esp+0x20] and reloads it into EDI).
+// M3 lane 6 r291 (fast screen with the seven file peers, all MATCH; control 201, the 37 form 37 at 1213 B, aligned 31;
+// body unchanged). Allocator reading on the 37 form: the offset is coloured first (EBX); then the allocation result
+// (B72..B81) and the scan's maximum each see EDI at a cost of 600 and EBX at 0, so both take EBX, and current, coloured
+// after them, gets EDI. The 600 shows on every piece the page count is live across (the size at entry and the limit
+// clamp too), read as the page count's piece, still uncoloured, with EDI its last free register and a cost of 6. With
+// the result and the scan's maximum both in EDI the code is retail's but for the loop-top reload order (2). Forms on
+// the 37 base, none lower: current declared after previous and oldest_time 184, previous before current 184, the block
+// arm's prefetch through block->next 37 (aligned 42), result declared after the limit clamp 178, the top test as
+// `limits[limit_index] > pages` 39, the scan test as `pages <= candidate->pages` 39, the walk sum as `pages +
+// best.offset` 37 (same code), the clamp test as `pages < limits[limit_index]` 39, the new entry's pages stored before
+// its offset 39. Open: a form that brings the page count's cost in that piece to zero before the result is coloured.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

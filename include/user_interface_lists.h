@@ -432,6 +432,7 @@ public:
 	virtual void *get_item_data() { return items; }
 	/* folded with c_dialog_choice_list's (unknown_19b510.cpp) */
 	virtual long get_item_count() { return 2; }
+	virtual void v20(c_class_1a2c81 *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
 

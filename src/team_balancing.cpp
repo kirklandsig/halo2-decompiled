@@ -1207,6 +1207,32 @@ bool balance_teams_by_count(long player_count, long const *party_indices, long t
 // (190 B, aligned unmatched rows 38, register-masked 4: the total moves to EBP, the count stays in EDX); all seven
 // stack values as one record 76 (176 B). The entry block's candidate count does move the roles, but no grouping
 // gives retail's, and retail's caller pushes the seven values one by one. Body unchanged.
+// M3 lane GA r70 (25 fast trials with 0x91e30/0x91fc0 MATCH and 0x7e210 871; control 34, 190/190 B, +0x14, al=28,
+// mk=4): `__cdecl` on main / r223 lead (`(extra_count, party_indices, player_count)` + one-expression clamp) 37 / 44
+// (emits `ret` instead of `ret 0x1c`); `__stdcall` on main / r223 34 / 46; on r223 lead: non-const `long *party_indices`
+// 46, stack-first parameter orders (`balance_teams`-style before `maximum_imbalance` or all-stack-first, with
+// extra-first or player-first) 46 / 46 / 45, `template max_val` 71 (193 B, out-of-line call), inline `raise_max` +
+// `clamp_nonneg` 35 (190 B), `c_party_array` wrapper 46, `i - player_count < extra_count` fill bound 78 (198 B),
+// `extra_count + player_count` fill bound 46, `open_slots` before `total` 71, `return balance_teams_by_count(...) &&
+// clamp` (no `result` local) on r223 / main 68 / 67 (207 B), retail TU order (`0x91e30, 0x91f00, 0x91fc0`) 46, guarded
+// copy loop 46, `MAX` macro for both 46, `dword next_party` 46, `party_slots` alias 46, `long` bool params in both
+// `0x91e30` and `0x91f00` 46 (breaks `0x91e30`), flag diagnostics `/O2 /Ob1 /arch:SSE` (no `/Gr`), `/Ob2`, `/Ox` 46
+// each. Every form keeps `player_count` in EDX (or regresses). Body unchanged at 34.
+// M3 lane 15 r193 (fast screen with 0x91e30 and 0x91fc0, MATCH each run; control 34). Trace re-read on lane 16
+// r223's lead (46 unaided, a byte match under one forced decision in a forced-ranking search, 40 decisions tried):
+// the player count (priority 63) is coloured second and sees EAX 1 / EDI 1 / EDX 0, the point on EAX being the
+// party maximum (42, coloured later), which is the fill's value operand itself; a local leaves the first pass only at
+// priority 0 or less and the maximum's is 2 x n(entry) + 14, so it cannot be left out; needed is a fill value that is
+// a block-local temporary. On the lead, each 46 with the same code: the maximum as a one-element array, a one-member
+// aggregate, an overlay of a long with a dword / two shorts / four chars, a one-member record with a constructor or
+// a destructor, a reference to a storage local, the fill through a const reference, the fill value as
+// `(long)(__int64)`, `(long)(unsigned __int64)`, `(long)(void *)`, `(long)(dword)`, unary plus, a comma expression,
+// a dword party array, the fill as a new inline helper taking the value by const reference or by value, the maximum
+// update as a new inline helper taking references, both helpers. Maximum and imbalance as one two-member aggregate
+// 54 (frame 0x4c). A 64-bit maximum 107 (221 B), an unsigned 64-bit maximum read as long 69 (190 B, frame 0x50).
+// Diagnostics, reverted at once: the maximum's address stored in a global at its declaration 59 / after the call 56
+// (still a first-pass candidate at 42, so an escaping address does not take a local out of the pass), a volatile
+// maximum 58 (the fill becomes a plain loop). Body unchanged.
 // @retail 0x91f00
 bool balance_teams_can_add(long player_count, long const *party_indices, long extra_count, long team_count,
 	long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum, bool use_parties,

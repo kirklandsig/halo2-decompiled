@@ -12,6 +12,7 @@
 #include "vector_products.h"
 #include "unknown_11cc90.h"
 #include "matrix_transform.h"
+#include "axis_rotation.h"
 real magnitude3d(vector3f const *v);
 
 /* limits read by the range checks below (zero in the retail image; set at run time) */
@@ -214,17 +215,6 @@ void function_170bb0(real const *second, real const *first, real *out)
 		first += 6;
 		difference += 3;
 	}
-}
-
-PRIVATE inline void rotate_vector_170d70(vector3f *v, vector3f const *axis, real sine, real cosine)
-{
-	real cross_i = v->j * axis->k - v->k * axis->j;
-	real projection = (axis->i * v->i + axis->j * v->j + axis->k * v->k) * (1.f - cosine);
-	real cross_j = v->k * axis->i - v->i * axis->k;
-	real cross_k = v->i * axis->j - v->j * axis->i;
-	v->i = v->i * cosine + projection * axis->i - cross_i * sine;
-	v->j = v->j * cosine + projection * axis->j - cross_j * sine;
-	v->k = v->k * cosine + projection * axis->k - cross_k * sine;
 }
 
 // @retail 0x170d70
@@ -649,6 +639,26 @@ PRIVATE inline bool motion_near_zero_170630(real value)
 // and forward.j, and up.k at or above forward.j: the two pairs left are `up.k * forward.j` (4 against 6) and
 // `forward.k * up.i` (0 against 4). A scan of retail for this tail (three finite tests then two square roots within
 // 0x200 bytes) finds only this function, so no matched function carries the same expansion to copy a form from.
+// M3 lane 8 r276 (H2M_FAST with 0x16fe90, 0x170d70, 0x16ff10, 0xa74c0, 0xa0190 and 0xa0200, MATCH each run; control 64
+// at 1391 B; lane 4 r275's lead rebuilt from its patch, 6 at 1395 B, first +0x34b). On the lead, the near-zero helper
+// spelled: with its absolute value in a named local 111 (1407 B), that with the dot's i product written `b->i * a->i`
+// 111; the range test ahead of the finite test 63 (1380 B); as two signed bounds 176 (1369 B); as a result cleared and
+// set under the finite test 13 at 1395 B (first +0x3b5: the dot's i product becomes retail's, but the first cross's
+// two pairs stay and the second cross and the up normalize each gain one). Body unchanged.
+// M3 lane 12 r231 (fast screen with 0x16fe90, 0x170d70, 0xa74c0, 0xa0190 and 0xa0200, MATCH each run unless said;
+// control 64). New cause tried: the older engine's second loop over the orientation groups (lane 4 r299's reading)
+// written with a call of the existing pair check 0xa74c0 inside it, so the call sits at loop frequency (retail expands
+// 0xa0190 twice and 0xa0200 here but calls them from 0xa74c0's own body): a loop from group 5 over a cursor reset to
+// the orientation row, main's repair rows in the arm, 175 (1360 B: 0xa0190 is expanded at both tests, 0xa0200 stays a
+// call through main's noinline declaration); that with the noinline declarations dropped (diagnostic, restored at once)
+// 651 (973 B: 0xa74c0 itself is then called, and 0xa74c0 drops to 57, 0x16fe90 to 15). Lane 14 r185's natural tail
+// rebuilt on the explicit time cursor (0xa0190 twice, the near-zero test of dot3f(up, forward), both crosses through
+// cross3f_staged, the two normalizes, the vectors as the cast member addresses at each use) 57 at 1397 B, first
+// difference +0x34b: the loop and the tests are retail's, left are the dot's i and j terms, the first cross's
+// `up.k * forward.j` and `forward.k * up.i`, the second cross's two `forward.i` products (copied left, where retail
+// loads forward.i) and the forward normalize's k product (not kept: 7 below, and the dot's argument order is the
+// scored one; 0xa74c0 takes (forward, up), 65); that tail inside the orientation loop, the vectors from its cursor at
+// each use 116 (1408 B); with `left` declared ahead of the test 57 (same code). Body unchanged.
 // @retail 0x170630
 void function_170630(long player_index)
 {
@@ -1714,6 +1724,23 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // rotation_from_axis_sine_cosine (0x22850 unchanged at 173) 308 (fr 0x54), + cross3f 287 (359/359 insns, fr 0x54, mk 94),
 // + distance3d with/without dot3f 337/338 (fr 0x54). Left: frame 0x4c vs 0x50 (4 B cell for diff/2nd sine_axis), the four
 // transform sum orders, and tail [eax+4]/[eax+8] forward reads.
+// M3 lane GA r68 (18 fast trials on 278 with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590, 0x1c3770 all MATCH, no caveat; body
+// unchanged): original initialized after ratio/vertical_field_of_view 275/275 (1477 B, mk 168, under bar), + sinf/cosf
+// 290 (exact 1464 B, mk 164); vector3f_scale + distance3d without dot3f (in-place/swapped/separate) 337/345/338 (1469-1481 B,
+// recovers interleaved subss [eax]/fld/fmul in i,j,k order, fr 0x4c); vector3f_scale + vector3d_from_points3d + magnitude3d
+// without dot3f 346; k,j,i diff + inline sqrt 333, scalar dk/dj/di + inline sqrt 336; diff/axis declared at top 278/278
+// (same code); separate matrix3x3 m1/m2 335; vector3f_rotate_into_axes 348 (+ dot3f/distance3d 357); forward pointer 370
+// (+ k,j,i sqrt 367), forward+up pointers 378, chained cross3f(function_2477b1...) 364. All 18 keep fr 0x4c (diff still
+// packs onto original once original's components enter XMM for dot).
+// M3 lane 13 r196 (fast with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590, 0x1c3770 all MATCH; control 278; body unchanged):
+// the two angles as one point2f pair 333 (1481 B, fr 0x54); + original copied after the field-of-view lines 330; + the
+// difference vector in its own block 333 (same code); that block alone 278 (same code); angle_b computed just before
+// the cross product 345 (1448 B); the shared rotation helper's squares as one vector3f (0x22850 unchanged at 173) 287
+// (fr 0x54); that + the point2f pair 283 (1465 B, fr 0x50 = retail's, first diff +0x2a). Frame reading: retail's
+// 12-byte cell at +8 is founded by an 8-byte object whose second word is the second angle (+0xc) and shared with the
+// second rotation's sine-axis vector and the difference; the second rotation's squares j/k sit at +0x24/+0x28 inside
+// the copies' cell, so they are a vector's fields. Left on the 283 form: the first rotation's XMM4/XMM6 choice for the
+// sine products and the transforms' sum orders.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

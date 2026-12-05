@@ -624,6 +624,31 @@ void function_2232a0(void)
 // the type store, the view and the copy; in this build's generation order the type store comes first and is only
 // scheduled after the six stores. Not tried: the six stores in index form with the rest in a callee expanded at link
 // time (with a same-file helper it is the listed 56, every use folded). Body unchanged; still BLOCKED-BY 0x2b5d0.
+// M3 lane 5 r290 (fast screen with 0x223240, 0x2232a0 and 0x223080, plus 0x12b450, 0x12b690, 0x137ed0, 0x25820 and 0x2b790
+// on the activation runs; control 47). 0x2b5d0's disabled body activated with the stub off, re-measured: this body 28,
+// 0x2b5d0 60, and the same four losses (0x223240 19, 0x12b450 120, 0x12b690 23, 0x137ed0 42). On the activation, the
+// named doubles of three unmatched functions below 0x2b790 narrowed to `real`, one at a time and together (0x37260's
+// magnitude, 0x36b50's time, 0x2d140's scale; a diagnostic): the four callers lose identically each time, so those
+// three are not what pads them. In 0x223080's body on the stub build: the type store moved into each arm, after the
+// rectangle stores 47 and ahead of them 47 (the same code here; 0x223080 32 and 35); the type store removed (a
+// diagnostic) 85, with the base still added ahead of the stores, so the type store is not what forms the pointer early;
+// 0x223080 defined in this file ahead of its callers 47 (the same code). Retail passes 0x2b5d0 its mode in ECX and its
+// count in EAX, so the standard-convention marker cannot go on it before it matches. Body unchanged; still BLOCKED-BY
+// 0x2b5d0.
+// M3 lane 1 r208 (H2M_FAST with 0x223240, 0x2232a0 MATCH and 0x223080 2 on the reduced image, each run; control 47),
+// aimed at the terminal record's address form: `g_47f0f8 + view_count` 47; byte arithmetic on the array with the
+// record size 47; a named const record pointer passed to the call 47 (the same code each: the base is still added
+// ahead of the six stores); `&g_47f0f8[1 + local_2]` 183 (583 B); the view count and both terminal calls in a block
+// of their own after the loop 40 (the moved-declaration lead re-measured; match-only, under the bar). Body unchanged;
+// still BLOCKED-BY 0x2b5d0.
+// M3 lane GB r69 (12 fast trials with 0x223240 and 0x2232a0, both MATCH; control 47 at 575/575 B, +0x13a, aligned 23 /
+// reg-masked 22; body unchanged): `g_47f0f8[6]` wrapped in a struct 47, forward-declared `extern` and defined after
+// `function_2234e0` 47, `if (local_2 > 0)` guard ahead of the `while` 47 (same code each); `head + tail[5]` struct
+// indexed by `local_2` 183 (583 B); `view_count` assigned in the player-count branches 172 (585 B); separate loop
+// record pointer with `&g_47f0f8[view_count]` kept for the terminal call 51 (+0xa7); inner scan as `while (++local_1 <
+// 4 && !local_player_exists(local_1))` 309 (439 B); found arm ternary `g_4686c4 != NONE ? ... : 0` on the `while` loop
+// 90; nested default-1 layout `if` 144; `short local_2` 146; `local_1` and `local_0` moved before the loop 98 and 161.
+// Base still adds ahead of the six terminal stores; still BLOCKED-BY 0x2b5d0.
 // @retail 0x2234e0
 void function_2234e0(void)
 {

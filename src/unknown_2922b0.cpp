@@ -1335,6 +1335,37 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // the distance 280 (re-measured on this body); the minimum as a ternary 265 (same code). The success flag cannot be
 // read only by an early `return false` after the ray loop: the tail's output transform runs on both paths. Body
 // unchanged.
+// M3 lane GB r66 (27 compiled fast trials across 2 batches with 0x1e5450/0x30bf0/0x1697c0/0x1ecf50 all MATCH and
+// 0x1eb8a0=567; control 265 at 2889/2886 B, +0x1d, fr=0x108; body unchanged): on HEAD, non-dead-store rays 0/1 reusing
+// local_17/local_18 487 (2859 B), tail reusing local_11 673 or local_10+local_11 274, local_19 after min-distance 576
+// (2886 B), 4-iteration ray for+switch loops (b4/inline/eq) 833/874/833 (2636..2672 B, not unrolled). On rebuilt GC2
+// 12 lead (12 at 2887/2886 B, +0x91, 667/667 insns, al=8, mk=8): non-dead-store rays 0/1 490, shared r23 40, no s/c 14,
+// local_11 in tail cross 14 (with cross3f 133), local_10+local_11 in tail cross 451 (all 473), cross3f at tail cross
+// 131 / inline tail cross 452, kji cross1/cross2/fallback 554/154/407, cross3f at cross2 135; on GA61 17 lead, ray
+// for+switch/if loops 794..837 (2637..2676 B), b4 returning root with turn out-param 32 (exact 2886/2886 B, +0x297).
+// M3 lane 6 r290 (H2M_FAST with 0x1e5450, 0x30bf0, 0x1697c0 and 0x1ecf50 MATCH and 0x1eb8a0 listed; control 265; body
+// unchanged). The root helper's square root as `sqrtf` 265; the helper's `1.0f - arg_0 / arg_1` named once 265; the hit
+// distance's product written `local_16.field_4 * local_14[local_17]` 265; the clamp helper's tests written `arg_0 <
+// arg_1` and `arg_2 < arg_0` 265 (all four the same code, and the same code again on the 76 lead, rebuilt 76 at 2888 B).
+// On the 76 lead: rays 0 and 1 given zero-initialised roots declared ahead of the angle limit and rays 2 and 3 roots
+// declared after it, with the helper writing the root through its out pointer and multiplying by it, 66 (the dead
+// stores are match-only); the same roots with the helper unchanged 76.
+// M3 lane GC r8 (36 fast trials across 3 batches with 0x1e5450/0x30bf0/0x1697c0/0x1ecf50 all MATCH and 0x1eb8a0=567;
+// control 265 at 2889/2886 B, +0x1d, al=148, mk=52; body unchanged): on the rebuilt GC2 12 lead (`2887/2886 B`, `+0x91`,
+// `667/667` insns, `al=7, mk=6`), eliminating the dead `r0`/`r1` zero stores by reusing the ray-loop hit-distance local
+// (`real hit_dist;` declared ahead of `do`) as the out-param for rays 0 and 1 with per-ray `r2`/`r3` hits **`40`**
+// (`2887/2886 B`, `+0x31`, `667/667` insns, `al=35, mk=6`: matches all four rays' operand order and `fwd.i * up.k`
+// without dead stores, shifting only the `+0x17..+0x20` slots due to `hit_dist` refcount; renaming `hit_dist` -> `z_dist`
+// or moving its declaration after `local_6`/function top stays `40`; with `local_11` in tail cross `40` at `mk=6`
+// flipping only the complementary two subtracted tail-cross pairs; without `s`/`c` `42`; with single `local_20` `455`;
+// inline rays 0/1 `192` / `70` with `local_20` at `2886 B`; reusing `hit_dist` in all 4 rays `438`; `if` max angle `386`).
+// Also without dead stores on the 12 lead: reusing `local_4` via `&local_4` in rays 0/1 hits `89` (`667/667`, `mk=6`;
+// inline `225` / `123` with `local_20`; `&local_4` + `local_20` `485`); inline non-address-taken `local_17`/`local_18`
+// rays 0/1 `125` (`667/667`, `mk=13`, puts `fstp` in `+0x14`/`+0x1c`). Other trials on the 12 lead: shared
+// `point_offset_along_vector` `12` (same code; on HEAD `265`, same code); `local_11` in tail cross `14` (both `52`);
+// `local_10` in both tail cross and dot `103`; manual retail-order tail cross `105`; `cross3f` at cross 1/2/3/tail
+// `135`/`135`/`135`/`131..133` (`293` on `z_dist`); `cos` before `sin` in `function_2922b5` `150` (`152` on `z_dist`);
+// `local_7, local_9, local_8` declaration order `12` (same code).
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)

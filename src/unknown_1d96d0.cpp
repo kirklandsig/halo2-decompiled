@@ -286,6 +286,40 @@ PRIVATE __forceinline long function_1d96d4()
 // (3675 B); `valid_index_16` replacing `cond_d` and `cond_l` 838 (3707 B, aligned 225, masked 49: emits signed `jl`/`jge`
 // instead of `jae`); three multi-return inline predicates replacing all three `cond_*` bools 837 (3707 B, aligned 225,
 // masked 48).
+// M3 lane GA r70 (fast screens with the same eleven peers, all MATCH each run; control 976 at 3659 B, al 988, mk 788;
+// 22 real trials, body unchanged). New structural finding (leads, NOT kept: one-caller helpers / positional only):
+// replacing GA r67's signed `valid_index_16` with an unsigned 2-return `(dword)i < 16` helper (`valid_index_u16`, 2
+// sites) alongside 2-site `havok_component_try_get`, 3-site `contact_effective_impulse`, and 2-site 2-return
+// `above_threshold` stops all three main-loop strength reductions (`imul=2`) while preserving BOTH retail `jae` bounds
+// (`jae=2`, no one-use `bool` locals): 956 on main's declaration order (3659 B, mk 351), and 818 with retail's
+// declaration order (exact 3691/3691 B, exact 0xc5c frame, +0x56, al 685, mk 79; sequential `local_20` multiply-assign
+// 818, mk 78; `local_6` ahead of `local_10` 837, mk 109; nested damage `if` 837; pointer-arg `valid_index_u16` 857;
+// signed `i >= 0 && i < 16` 2-return helper 1028, loses `jae`). Direct `/ local_11` instead of `* (1.0f / local_11)`
+// gives 930 on main (positional only: 1074 vs 1075 insns, al 988 unchanged, mk 786, not kept) and identical 956/818 on
+// the helper forms; direct `>= 0 && < 16` bounds 990 (with `/ local_11` 989; 3-site div helper + direct bounds 1520 at
+// 3147 B, not inlined); `getMass()` if/else + `/ local_11` 971; `valid_index_u16` + `try_get` + impulse without
+// `above_threshold` 1069 (still reduces); adding 2-return `object_is_damageable_def` 956 (same code). Copying `local_20`
+// into a `link_impulse` local beside `local_26 = local_13` grows the frame by 4 B (`0xc60`/`0xc64`, 987 on main, 857 at
+// 3707 B on the 818 lead, same with nested `if`/ptr-u16/seq20/`< 1.0f`) and does not flip `xmm3`/`xmm4`, confirming
+// retail mutates `local_20` in place.
+// M3 lane 7 r272 (fast screens with the same ten peers, MATCH each run; control 976 at 3659 B, aligned 831). Forms:
+// the three contact products and the mass total through the component's existing mass getter (0x1d0bb0) 2461 (2299 B:
+// the getter's file is built /Ob1, so it stays a call where retail expands it); the other body's keyframed test
+// through the component's existing keyframed member 983 (aligned 855). Flag shapes for the fixed-body flag and the
+// other object's flag (a flag set by a test: kept only with a match): the fixed-body flag started true and cleared
+// when the body is neither fixed nor keyframed 971 (3627 B, aligned 704); the other object's flag set in an else arm
+// instead of its initializer 966 (aligned 833); the fixed-body flag started false, set true in a no-component arm and
+// by the test in the else arm 895 (3659 B, aligned 838: positional, the reductions stay); that with the other flag's
+// else arm 897; the first with it 1000 (aligned 702); the 895 form with the keyframed member 999. Its direct forms do
+// not hold the gain: the flag assigned in both arms of an if/else 980 (3643 B, aligned 867), one `||` expression over
+// the other body 1006 (3643 B, retail's 1073 instructions, aligned 722). All keep the three stepped pointers (no
+// `imul`) and frame 0xc60. Body unchanged.
+// M3 lane 2 r195 (fast screen with the same eleven peers, MATCH each run; control 976 at 3659 B, masked aligned 536
+// equal rows). Forms: the damage-entry call taking the object index kept at entry 963 (3659 B, positional only: 523
+// equal rows, and retail reads the component's field at the call, `mov eax, [ebp+8]`; not kept); the strongest-link
+// test with the impulse compare ahead of the NONE test 978; the entry-count bound ahead of the contact bit 976 (same
+// code); the link-count bound ahead of the 0.001 threshold 975; the link count post-incremented in the last field
+// store 976 (same code). All three main-loop reductions stay. Body unchanged.
 // @retail 0x1d96d0
 void function_1d96d0(long arg_0)
 {

@@ -8,6 +8,7 @@
 #include "unknown_0259d0.h"
 #include "vector_products.h"
 #include "normalize3d.h"
+#include "axis_rotation.h"
 #include "globals.h"
 #include "unknown_0d0690.h"
 #include "geometry_cache.h"
@@ -2031,6 +2032,19 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // first). 0x3db00 matched in each. The early copy as an aggregate assignment (`vector3f normal = *input_normal;`) 583
 // (2170 B; 0x3db00 lost, 8; 0xd4080 508). The block's register follows any reference to the query ahead of the scan,
 // so the swap is the query's rank over the scan, not the block's.
+// M3 lane GD r6 (20 untried fast trials across 2 batches with 0xd4080, 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80 and 0x13b390;
+// control 529 at 2189/2189 B, fr 0x2c, 0xd4080 378, 0x3db00 MATCH; body unchanged): retail body-order elements on HEAD
+// without editing 0xd4080: `scale1`+`scale2` computed before scaling color1/color2 539 (2204 B, fr 0x2c), + `attenuation`
+// before `luminance` and `scale0` 529 (2196 B, fr 0x2c); `limited_lightmap` pinned before `limited_base` with early
+// `square` 547 (2189 B, fr 0x2c); `direction0` negated directly from `normal` 566 (2150 B, fr 0x30); retail top order
+// (`adjusted = *lightmap`, `normal = *input_normal`, `adjusted += bias` after normalize) 559 (2189 B, fr 0x30, 0xd4080
+// 504, 0x3db00 8). All four retail body orders combined on HEAD: 496 (2189 B, fr 0x30, 0xd4080 378, 0x3db00 MATCH),
+// with lightmap-first blend 468 (2191 B, fr 0x30, 0xd4080 378, 0x3db00 MATCH), with brace-init normal 477 (2190 B, fr 0x30),
+// without `attenuation` local 498 / with brace-init normal 486 (fr 0x30, 0xd4080 378, 0x3db00 MATCH); dropping direct
+// `direction0` negation drops 0x3db00 to 8 (565-576, fr 0x30), keeping HEAD top with rest retail 571 (fr 0x30) / without
+// direct negation 567 (fr 0x2c); with nested or flat constant returns (fr 0x2c) 562 / + two-return `lighting_function` 563 /
+// + lightmap-first blend 573 (0xd4080 378, 0x3db00 MATCH); with nested `bool result = false` 506 (fr 0x2c, 0xd4080 508,
+// 0x3db00 8). None kept: every sub-529 form on HEAD grows the frame to 0x30 (away from retail's 0x28) or loses 0x3db00.
 // @retail 0xd37f0
 bool function_d37f0(s_lighting_parameter_block *block, long type, s_effect_color_query const *query,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
@@ -2153,7 +2167,7 @@ real function_30bf0(vector3f *vector);
 // MiniMax G (11-19): no new form, no lower score (378): the frame is still 0x4c against retail's 0x40 and the normal
 // copy and the limited, rotation and colour homes are still in other slots; the permuter over 300 s made ten tries and
 // reached no lower score than its own 370, and the test-set mobile flag measures 362 (kept only with a byte match).
-// score 378 (was 378; MiniMax B's 356 not kept at review, see below): Frame 0x4c versus 0x40; normal-copy and limited/rotation/color homes remain.
+// score 276 (was 378): frame 0x40 and 1872/1870 B recovered (aligned 364 -> 227, masked 306 -> 160) with existing shared helpers (normalize3d, rotate_vector_170d70 in place on direction2, vector3f_negate_ab for direction0, vector3f_scale for color0/1/2), both-arm tag lookup and select-store color2 floors; mobile clear in entry, normalize x87 order, 0xd37f0 block/query registers, early square, hoisted angle load, scale order and final pin interleave remain.
 // M3 lane 13 r148 (h2m fast, 0x3db00 matching unless noted): the shared normalize's j/k products as `*=` 378 (same code);
 // the shared normalize as an in/out helper, every call passing the same vector, 378 and 0xd37f0 529 -> 530 (once inlined
 // the two pointers are known equal, so retail's per-component load/multiply/store order is not from that); `mobile`
@@ -2525,6 +2539,18 @@ real function_30bf0(vector3f *vector);
 // negate, then the doubling) 502 (1906 B), with the in-place rotation 511 (1908 B), with the seventh parameter too 511.
 // Compile-only frame symbols (no link): the extra twelve bytes are the `turned` copy; with direction2 rotated in place it is
 // gone and the frame is 0x40 in the full link, as retail's in-place reads at record + 0x44 show. Body unchanged.
+// M3 lane GD r7 (fast and plain verified, 0xd37f0 529, 0x3db00/0xd1e10/0x170d70/0x153950/0x29b2e0/file peers MATCH,
+// 0x3dfe0 21; control 378 at 1880 B, frame 0x4c, aligned 364, masked 306): kept 276 (1872 B, frame 0x40, +0x1c,
+// aligned 227, masked 160) using existing normalize3d, both-arm tag lookup, select-store color2 floors, in-place
+// direction2 copy/negate + rotate_vector_170d70, vector3f_negate_ab on direction0, and vector3f_scale on color0/1/2.
+// Drop-one ablations on 276 all regress (score/al/mk): no normalize3d 459 (264/184), no both-arm lookup 408 (266/191),
+// no select floors 300 (247/176), no in-place rotate_vector_170d70 463 (559/220), no vector3f_negate_ab 475 (239/183),
+// no vector3f_scale 412 (245/191). Also tried on 276: inline angle in rotate_vector_170d70 402, no scale locals 335,
+// no tag_index local 282, normalize_inline 419, vector3f_negate_ab on direction1->direction2 447, on direction1 in place
+// 270 (asymmetric, 1873 B, al 232), on all three negates 393, ternary tag lookup 276 (same code), named brightness 403;
+// on orig: function_x84d9e8 476, with inline angle 479, pinned_real 446, vector3f_scale without both-arm lookup 408.
+// Match-only lead on 276 (test-set mobile, early square, in-turn scales, per-field pins): 115 (1872 B, +0x57, al 68,
+// mk 85, held as a patch; with pinned_real 129, with function_x84d9e8 153).
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {
@@ -2536,14 +2562,16 @@ void function_d4080(long type, s_effect_color_query const *query, long flag, s_l
 	real length = magnitude3d(input_normal);
 	bool mobile = type == 0 || type == 1 || type == 2;
 	vector3f normal = *input_normal;
-	record->length = lighting_normalize_ordered(&normal, (normal.i * normal.i + normal.k * normal.k) + normal.j * normal.j);
+	record->length = normalize3d(&normal);
 	color3f base, lightmap;
 	unpack_color3f(query->color_a, &base);
 	unpack_color3f(query->color_b, &lightmap);
 	long tag_index = *(long *)(context + 0x33c);
-	if (tag_index == NONE)
-		tag_index = *(long *)((byte *)g_4e034c + 0x184);
-	s_lighting_parameter_block *block = (s_lighting_parameter_block *)g_4e3b44[tag_index & 0xffff].bytes;
+	s_lighting_parameter_block *block;
+	if (tag_index != NONE)
+		block = (s_lighting_parameter_block *)g_4e3b44[tag_index & 0xffff].bytes;
+	else
+		block = (s_lighting_parameter_block *)g_4e3b44[*(long *)((byte *)g_4e034c + 0x184) & 0xffff].bytes;
 	if (!block || !function_d37f0(block, type, query, record, &base, &lightmap))
 	{
 		record->color1 = lightmap;
@@ -2556,20 +2584,19 @@ void function_d4080(long type, s_effect_color_query const *query, long flag, s_l
 		record->color2.red = lighting_pin((lightmap.red * limited.red) * 2.0f, 0.0f, 1.0f);
 		record->color2.green = lighting_pin((lightmap.green * limited.green) * 2.0f, 0.0f, 1.0f);
 		record->color2.blue = lighting_pin((lightmap.blue * limited.blue) * 2.0f, 0.0f, 1.0f);
-		if (!(record->color2.red > 0.0f)) record->color2.red = 0.0f;
-		if (!(record->color2.green > 0.0f)) record->color2.green = 0.0f;
-		if (!(record->color2.blue > 0.0f)) record->color2.blue = 0.0f;
+		record->color2.red = record->color2.red > 0.0f ? record->color2.red : 0.0f;
+		record->color2.green = record->color2.green > 0.0f ? record->color2.green : 0.0f;
+		record->color2.blue = record->color2.blue > 0.0f ? record->color2.blue : 0.0f;
 		real square = length * length;
 		record->color2.red = (1.0f - square) * record->color1.red + record->color2.red * square;
 		record->color2.green = (1.0f - square) * record->color1.green + record->color2.green * square;
 		record->color2.blue = (1.0f - square) * record->color1.blue + record->color2.blue * square;
-		vector3f turned = record->direction1;
-		lighting_negate(&turned);
-		lighting_rotate(&turned, g_467494 * 0.01745329238474369f, &record->direction2);
+		record->direction2 = record->direction1;
+		lighting_negate(&record->direction2);
+		real angle = g_467494 * 0.01745329238474369f;
+		rotate_vector_170d70(&record->direction2, g_4687b0, (real)sin(angle), (real)cos(angle));
 		record->color0 = lightmap;
-		record->direction0.i = 0.0f - normal.i;
-		record->direction0.j = 0.0f - normal.j;
-		record->direction0.k = 0.0f - normal.k;
+		vector3f_negate_ab(&normal, &record->direction0);
 		record->direction0.k *= 2.0f;
 		function_30bf0(&record->direction0);
 		real k = mobile ? 1.18f : 0.75f;
@@ -2577,15 +2604,9 @@ void function_d4080(long type, s_effect_color_query const *query, long flag, s_l
 		real scale0 = (1.0f - (0.1f * length + 0.6f)) * ((k - 0.7f) * luminance + 0.7f);
 		real scale1 = 0.05f * length + 0.4f;
 		real scale2 = 0.4f - 0.05f * length;
-		record->color0.red *= scale0;
-		record->color0.green *= scale0;
-		record->color0.blue *= scale0;
-		record->color1.red *= scale1;
-		record->color1.green *= scale1;
-		record->color1.blue *= scale1;
-		record->color2.red *= scale2;
-		record->color2.green *= scale2;
-		record->color2.blue *= scale2;
+		vector3f_scale((vector3f *)&record->color0, scale0, (vector3f *)&record->color0);
+		vector3f_scale((vector3f *)&record->color1, scale1, (vector3f *)&record->color1);
+		vector3f_scale((vector3f *)&record->color2, scale2, (vector3f *)&record->color2);
 		record->value1c = 1.0f;
 	}
 	color3f lower = { 0.0f, 0.0f, 0.0f };

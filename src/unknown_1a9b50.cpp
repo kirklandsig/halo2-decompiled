@@ -1157,6 +1157,28 @@ extern point2f *g_468778;
 // pointer: 21 points on the 362 form. Retail keeps arg_0 in EDI across the field_12 arm and the absent-prop path
 // (their jumps land behind the EDI reload), which only the forms without the hoisted index local reproduce, and its
 // 0.8-arm copy takes ECX, EDX, EAX because the field_12 arm's index read reuses EBP. Body unchanged.
+// M3 lane 6 r289 (fast screen with 0x265d30, 0x25d740, 0x25d690, 0x1a9d80 and 0x1a9e00, all MATCH each run; control
+// 280 at 1557 B). Allocator reading on main: the prop pointer's main piece is left uncoloured (its weighted cost falls
+// to zero over the blocks it only crosses), so it lives in the second argument's home where retail holds it in EBX
+// from a NULL start. Forms: the prop pointer declared with its NULL at the function top 262 (1561 B, first +0x9: the
+// roles swap, the definition pointer takes EBX and the prop pointer a frame home; a moved declaration, not kept); the
+// unit index read at the arm's call and named in the other arm 364 (1560 B); the prop lookup ahead of the time and
+// limit locals 285; the NULL assigned in the no-prop arm in place of the declaration's initialiser 266 (1561 B, the
+// pointer still spilled; an initialiser moved into a branch, not kept); that NULL added to the arm with the
+// initialiser kept 266 (same code). Body unchanged.
+// M3 lane GC r7 (24 compiled fast trials with 0x265d30, 0x25d740, 0x25d690, 0x1e4f90, 0x1a9d80, 0x1a9e00, 0x1a9ec0
+// and 0x1aa750, all MATCH each run; control 280 at 1557/1549 B, al 73, mk 23; body unchanged). On main:
+// point_offset_along_vector + vector3d_from_points3d predictions 342 (1554 B); prop_node_state/prop_node_view 280;
+// weight zero in else 313 (frame 0x3c); single fallback copy 381 (1535 B); direct final return expr 287 (1576 B);
+// two-use planar pointer 280. On direct-unit + dot3f (414 at 1549 B, frame 0x44, al 192, mk 37): point_offset
+// predictions 413 (1549 B, mk 33); prop helpers 414; weight zero in else 418 (1534 B, frame 0x40); late local_8 in
+// else (+ all dot3f) 424/424; all-3 copies via view 414; arm1 RHS scale + i-first angle + sep scale2 414; two-use
+// planar pointer (late/early) 414/411 (mk 22); dst pointer for 3 facing copies 377 (mk 29); split local_1/local_2
+// 414; no local_20 412 (1527 B, frame 0x40); local_14 member copy 389; arm2 vector3f_assign diag 407; outer local_14
+// 414; single fallback copy in else 312 (1513 B, frame 0x40, al 84: drops facing below slot and recovers all four
+// retail callee-saved registers ESI=slot, EBP=actor, EBX=prop, EDI=arg_0/view/facing with add edi, 0x2c). On C3
+// (facing-arm unit_index + dot3f): point_offset predictions 357 (1549 B, al 183, mk 22); two-use planar pointer 362
+// (1550 B, al 166, mk 15: lowest masked diff, only the ESI/EBP/EDI rotation and 4 pred2 loads remain).
 // @retail 0x1aa0d0
 bool __stdcall function_1aa0d0(long arg_0, s_slot *arg_1)
 {
@@ -1921,6 +1943,27 @@ static __forceinline long real_to_long(real value);
 // expansions ahead of the getter site 508 each (same code): earlier expansions do not use up anything the getter's
 // expansion needs. Reading: the fourth level has to be a test in the source that leaves no code, between the result
 // test and the getter. Body unchanged.
+// M3 lane 6 r289 (fast screen with 0x25d740, 0x25d690, 0x1a9d80 and 0x1a9e00, all MATCH each run; control 382 at
+// 1904 B). The listing agrees row for row up to the rejection's exit block, which retail places after the first
+// `goto`'s jump and ours after the main exit (every row behind it is shifted 8 bytes). Forms: the near arm's facing
+// copy read through the view 397 (1905 B); the facing pointer declared after the arm flag and the copy vector 382 (same
+// code); the velocity length through magnitude3d 468; the prop block written without the goto and the arm flag (the
+// rejected test's store in an else arm, the state test nested in the other) 491; the speed conversion read for the
+// prediction before the speed local is set 382. Body unchanged.
+// M3 lane GC r7 (34 compiled fast trials with 0x25d740, 0x25d690, 0x1a9d80, 0x1a9e00, 0x1a9ec0, 0x1aa750, 0x1ab2c0 and
+// 0x1ab300, all MATCH each run; control 382 at 1904/1904 B, aligned 127, masked 58; body unchanged): calling the existing
+// shared helpers `point_offset_along_vector` + `vector3d_from_points3d` for the far-arm prediction with `dot3f` for the
+// alignment weight, direction sign test and second velocity dot, `s_ai_object *object` for the velocity reads, no early
+// facing pointer, `if (...) local_10 = true;` for both far-arm flag updates, i-first velocity/angle dots and `local_20`
+// declared ahead of `local_19` automatically puts the actor in ESI and `local_8` in EDI across the full function without
+// forced ranking: on main's entry 450 at 1904/1904 B (21 calls, frame 0x58, aligned 52, masked 25; without `local_20`
+// swap 450, al 54/mk 27; without `dot3f` 453, al 69/mk 34; helpers alone on main 478); on the match-only repeated
+// `field_2d` entry (held as a patch) 345 at 1904/1904 B, first difference +0x147 (aligned 48, masked 21, with `k,j,i`
+// late position pointers 294 at +0x37). Zero-redundancy entry splits (2+1, 1+2, nested 2+1, 1+1+1, early `return false`)
+// keep 0x25d740 a call (21 calls) alone 476..503; 1+2 split with late position/facing/object pointers and `if` flag updates
+// scores 321 (317 with `dot3f` and i-first dots, aligned 78, masked 36: not kept, adds `sete` + byte store at +0x9 to
+// shift alignment); computed `bool local_2` without `else` on the helpers body still expands 0x25d740 (493, 20 calls).
+// Body unchanged at 382.
 // @retail 0x1aab50
 bool __stdcall function_1aab50(long arg_0, s_slot *arg_1)
 {

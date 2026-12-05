@@ -1250,6 +1250,45 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // `local_22 >= 2` 519 (3499 B, masked 70) and as `local_22 != 1` 520 (3499 B); the turn-weight floor as `if (local_24 <
 // local_23)` 654 (3500 B); the steering offset added through the existing vector3f_add 664 (3499 B, first +0x60); the
 // unreachable mode-1 weight arm removed 664 (3488 B). Body unchanged.
+// M3 lane GB r66 (21 untried fast trials across 2 batches with 15 companions, all 12 matched peers MATCH and
+// 0x110ab0 164 / 0x1eb8a0 567 / 0x2922b0 265 unchanged; control 462 at 3504/3499 B, +0x100, fr=0x88, al=193, mk=118;
+// body unchanged): on main, `0.001f`-first MAX 478 (`+0x100`), `j*j + i*i` mode-2 dot 664 (`+0x60`), existing
+// `point_offset_along_vector` 664 (`+0x60`); on GB28's 456 base, `0.001f`-first MAX 472, + `j*j + i*i` mode-2 dot 662
+// (+ early `field_50` 662), `dot_product2d(&local_26, &local_26)` alone 473, `dot_product2d(&local_17, &local_15)` +
+// early `field_50` + `dot3f(&local_7, &local_9)` 456 (tie, under keep bar). On GB62's `T14` clean retail bundle (`673`,
+// `3480 B`, `+0x100`, `840/844` insns, `al=101, mk=60`): `basis_dot_xzy(&local_9, &local_9)` + `vector3f_scale` cuts
+// diffs to `al=94, mk=53` (`673`, `3481 B`, `+0x100`); `local_24 = local_23; if (!local_22) local_24 = -local_24;`
+// (or `0.0f - local_23`) hits `al=96, mk=56` (`673`, `839/844` insns, `+0x100`; positive arm `673`, `al=103`); two-ternary
+// side-select in `local_25` / direct `local_26` 718 (`+0x4e`) / 567 (`+0x60`); with axis-first velocity + `j*j + i*i`
+// mode-2 dot 665 (`+0x60`, + `basis_dot_xzy` 667, + two-ternary `local_25`/`local_26` 719/576, + `point_offset_along_vector`
+// in `if/else` 768 `fr=0x94` `pos=+0x80`, + `if (!local_22)` 543 `844/844` insns, + `local_9` declared ahead of `local_7`
+// diagnostic 665 same code). Body unchanged.
+// M3 lane 14 r200 (H2M_FAST with 0x29b2e0, 0x29b990, 0x170d70, 0x11ce20, 0x11cc90, 0x1e5450, 0x1f9e70, 0x22bbca,
+// 0x1f38c0 and 0x1f9760, all MATCH each run; control 462). The tail's frame cross and velocity dots load the other
+// operand first in five of their twelve products. Forms: the three velocity dots with the axis first 664 (3499 B,
+// first +0x60); the side vector declared ahead of the up pointer 462 (same code); the frame velocity set member by
+// member 462 (same code); the velocity through a named pointer for the three dots 638 (3499 B); the up dot first,
+// then forward and side, member by member 555 (3508 B). Body unchanged.
+// M3 lane GA r72 (29 untried fast trials across 4 batches with 15 companions, all 12 matched peers MATCH and
+// 0x110ab0 164 / 0x1eb8a0 567 / 0x2922b0 265 unchanged; control 462 at 3504/3499 B, +0x100, fr=0x88, mk=117; body
+// unchanged). On the clean `456` base (both `MIN(1.0f, ratio)` + `dot_product2d` before `local_26` + axis-first 1st
+// & 3rd velocity dots): `0x29ab90` 1-stmt / 3-stmt turn-weight 674 / 662 (`+0x60`); `MAX` kept + folded `* 0.5f`
+// 3-stmt 461 (`mk=102`); `local_26 *= 0.5f` after div 471 (`mk=103`); ternary clamped dot 662 (`+0x60`); retail
+// 3-dot velocity sides with/without `local_28` 662 / 463; `vector3f_scale(&frame_velocity, ...)` 460 (`mk=114`);
+// `field_6c * sign` in `function_29bab3` 456; `magnitude2d(&local_26)` 473; mode-2 ternary `k` 456 (`mk=113`);
+// `point2f_set` left-mul (`local_24 * perp + local_8`) 465 (`if (!local_22)` negate 649); `vector2f perp` without
+// `dot_product2d` 659 (`3499 B`, `+0x60`); `basis_dot_xzy` without extra `m` 662 (`3499 B`, `+0x60`). On the clean
+// retail bundle (MIN both, `half_r` turn-weight, early `field_50`, early mode-2 `i/j`, `byte same`, drop `local_28`,
+// `dot3f(&local_7, &local_9)`): symmetric `vector2f offset` in `if (local_22) { real s = ...; offset.i = s * perp;
+// offset.j = s * local_17.i; }` naturally triggers MSVC 7.1's exact arm/join split (`offset.j` kept in both arms,
+// `offset.i` pulled into the join, `fr=0x88`, zero spills, no `0.0f -`): `i` then `j` 718 (`3483 B`, `842/844`
+// insns, `mk=74`; commuted or `offset + local_8` same 718; + `basis_dot_xzy` 716; no `local_25` 723 `fr=0x8c`; on
+// `456`/main 699 `3499 B`), `j` then `i` 484 (`3499/3499 B`, `+0x100`, `mk=66`). Putting `+ local_8.x/.y` inside the
+// symmetric `if/else` stops the pull-out and spills both coordinates to x87 (`fr=0x8c`, `pos=+0x84`): `cx, cy`
+// `cy`-first / `cx`-first / no `s` / outer `s` 763/763/736/736 (`mk=56` on outer `s`); `point2f` arm `s` `yx`/`xy`/no
+// `s` / inline helper / copy `+=` 772/772/773/773/785; direct `local_26` `ji`/`ij` 712/712 (`fr=0x88`, `mk=82`,
+// `pos=+0x8c`); `planar_scale` ternary 694 (`3499 B`); `point2f_set` left-mul 671; diag `s, cy` no `local_25` (plain
+// `-local_23`) 336 (`844/844` insns, `fr=0x90`, `mk=80`, NOT kept). Body unchanged.
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
