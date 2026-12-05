@@ -1415,6 +1415,11 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // (182 B); the entity's first field named in a `long link` before the link store 8 (same code); the link store and
 // attach through the existing 0xbb780 called with `(word)object_index` 45 (179 B); the value call on the local
 // instead of the entity's field 42 (176 B). Body unchanged.
+// M3 lane 3 r354 (reduced-image screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8): the entity's
+// index stored only where each path settles it (NONE in the NONE arm, the index in the valid arm after the flag test,
+// no store ahead of the NONE test) 79 (187 B), that with the plain index for the object read 75 (184 B); this body with
+// the plain index 42, with an unsigned `(dword)` index 42 (merged with the flag test's like the plain one); the flagged
+// arm first with the test not negated 33. Body unchanged.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {
