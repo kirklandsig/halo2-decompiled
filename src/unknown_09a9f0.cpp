@@ -1435,6 +1435,14 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // after the object's field write 72; no second store with a named header pointer for the flag test 77 (160 B); no
 // second store with the object read through a `long const &` to the index 77 and with the flag test through it 77
 // (both 160 B: the reference does not keep the lookups apart). Body unchanged.
+// M3 lane 1 r213 (fast screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8). Forms: the object read
+// indexed by `(dword)object_index % 0x10000` 42 (folded to the mask and merged); the value call after the arms as `if
+// (result && value)` 52 (177 B: `f` takes EBP and the table global is loaded twice), that on retail's shape (no second
+// store, plain index) 77 (160 B); the object read through `entity->object_index` after the second store 42, with the
+// attach call on the field too 46. Allocator reading on retail's shape: the header address is one candidate over both
+// blocks (24, ECX) and the table data another (30); ranking either last in a forced compile leaves the code unchanged,
+// and the data in EBP gives 51 with the address still merged, so a merged address is never recomputed: retail's two
+// lookups were already separate before allocation. Body unchanged.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {
