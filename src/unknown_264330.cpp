@@ -1333,6 +1333,21 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // and is stored from it, an order by score); the two flags set true one per line 404 (same code); the focus test in a
 // two-use bool 437 (1620 B, first difference at +0x6); the counter read into a short local for the maximum 404 (same
 // code). Body unchanged; blockers as before.
+// M3 lane 5 r297 (fast screens; control 404 at 1624 B; body unchanged). Call reading: our build expands 0x25c820 at
+// one site here (the release block) where retail expands it at none, and the release site sits two test levels above a
+// call: one extra real test around its 0x25c820 call keeps it expanded (451, 1640 B), two make it a call with case 1's
+// call kept, as retail (443, 1600 B; three 427 at 1616 B; diagnostics, reverted). With the release pair written in each
+// arm in place of the gotos (488, 1680 B) only the first arm in source order expands it, and one extra test there moves
+// the expansion to the next arm (518): this build allows one expansion in this function, retail none. Forms: the release
+// flag set in the cases and tested after the switch re-measured 442 (1644 B, still expanded), in retail's case order
+// 0/4/2/1/3 412 (1628 B, still expanded); the walk as `for (long index = next; index != NONE; index = next)` re-measured
+// 473, with the release flag 453 (1600 B, still expanded), with the release pair in each arm 539 (1504 B: no 0x25c820
+// expansion, retail's set of calls, but case 2's 0x25d740 becomes a call where retail expands it; with 0x2641c0's
+// out-of-line declaration also dropped, diagnostic, 471 at 1564 B, the actor index still a stack argument); the arms in
+// numeric case order 476 (1684 B) and in retail's order 503 (1692 B), each still expanding one site. 0x2641c0's
+// out-of-line declaration dropped (diagnostic, re-measure) 509 with 0x264210 at 114 and the release site still
+// expanded, so 0x2641c0's expansion does not use up what 0x25c820's takes. Deleting the sampling block, case 0, case 1,
+// case 4 or the two closing target blocks (diagnostics) leaves the release site expanded. Blockers as before.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {

@@ -2299,6 +2299,14 @@ struct s_item_flags_view_10b850
 // `case 4:` plus `default: __assume(0)` 813 and 844; the shared variable typed byte 813, with that switch 813 (the same
 // code where 813: the variable is split per assignment, and the dead stores are dropped). Body unchanged; still
 // BLOCKED-BY 0x16a040.
+// M3 lane 5 r297 (fast screens with 0x10b190, 0x10b360, 0x10d5f0 and 0x10ca80, all MATCH; control 813; body
+// unchanged). The two-point ray test's out-of-line declaration is still on main, in a file another lane holds this
+// round, so still BLOCKED-BY 0x16a040. Forms through the shared bit-vector helpers: the two entry tests through
+// bit_vector_test 897 (4132 B); the bit-14 test through it 834 (4080 B); the gravity flag through it 813 (same code);
+// all four 860 (re-measure); the bit-29 set through bit_vector_set 897 (4132 B: retail's `or dword ptr [item + 4]` on
+// memory, but the entry tests lose their shape), with the bit-29 test through bit_vector_test too 860 (4096 B). On lane
+// 1 r186's held lead (re-measured 777 at 4112 B), the bit-29 set through bit_vector_set in place of its one-caller
+// orientation helper 787 (4111 B), with the test under the second lookup 789 (4125 B): that helper is worth ten there.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {
