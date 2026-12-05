@@ -50,9 +50,9 @@ bool __stdcall function_11bb40(long object_index, long creation_argument1, long 
 	return true;
 }
 
-/* Actual garbage type-definition prefix at 0x467e60, through creation.
-   Later fields and parent types are outside this view. Retail's creation
-   ABI has three stack arguments; the unused arguments remain provisional. */
+/* Actual garbage type definition at 0x467e60: callbacks through creation,
+   then the type list (object, item, garbage). Retail's creation ABI has
+   three stack arguments; the unused arguments remain provisional. */
 struct s_garbage_type_definition_view
 {
 	char const *name;
@@ -63,11 +63,22 @@ struct s_garbage_type_definition_view
 	short unknown0e;
 	void *unknown10[7];
 	bool (__stdcall *create)(long, long, long);
+	void *unknown30[21];
+	void *types[3];
+	byte unknown90[0xc8 - 0x90];
 };
+
+struct s_object_type_definition_0bb760;
+extern s_object_type_definition_0bb760 g_4678e8;
+struct s_item_type_definition;
+extern s_item_type_definition g_467c08;
+extern s_garbage_type_definition_view g_467e60;
 
 s_garbage_type_definition_view g_467e60 =
 {
 	"garbage", 'garb', 0x170, NONE, NONE, NONE,
 	{ NULL, NULL, NULL, NULL, NULL, NULL, NULL },
-	function_11bb40
+	function_11bb40,
+	{ NULL },
+	{ &g_4678e8, &g_467c08, &g_467e60 }
 };

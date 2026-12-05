@@ -1373,6 +1373,15 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // `s_session_machine &` 22; its source bound to a `const &` 22; the copy guard as `0 < member_count` 22; the summary held
 // as the getter's byte pointer with the cast at the call 22; the countdown's test as `--members_remaining != 0` 22 (all
 // the same code). Body unchanged.
+// M3 lane 7 r274 (fast screen with 0x6e500, 0x72700, 0x6e910, 0x5c5c0 and 0x5b080; control 22). Scratch-cursor reading:
+// the two opening leas are the first two cursor temporaries (EAX, ECX), the summary lea the third (EDX) and the mask
+// temporary the fourth (EAX); one more cursor temporary between the opening and the summary would give retail's EAX/EDX.
+// Forms: the stored-flag test through a file-local inline accessor 22 (same code); the copy loop on walked output and
+// member pointers set ahead of the countdown 26 (the countdown store still precedes the two leas). The plain `for` copy
+// re-measured 100 (477 B: the copy loop is retail's, the player loop's mask read folds) and the reference-bound mask 8
+// form from the note above 8; on that 8 form: the summary held as the getter's byte pointer, cast at the call, 8 (same
+// code); the variant named after the summary 42 (the session leaves EBX; 0x6e500 69, 0x72700 94); `result = true` at
+// the top of the state block 92 (491 B). Body unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {

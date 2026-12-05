@@ -1941,6 +1941,23 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // contributor `0xe68c0`): `0x1d ^ (load ? 3 : 0)` 65, `0x1d - (load ? -1 : 0)` 71 (846 B, al 9, mk 8: `neg/sbb/sub`
 // 1 B shorter), `(load & 1) + 0x1d` 73, `(load != false) ? 0x1e : 0x1d` 65, `leave_type = 0x1e; if (!load) = 0x1d` 77,
 // outer-scope `request` 68. Still BLOCKED-BY contributor 0xe68c0's held parameter order.
+// M3 lane 11 r211 (H2M_FAST with 0x274a10, 0x274da0, 0x274470, 0xe68c0, 0xe6900, 0x1a80e0, 0x2116f0 and 0xc8200, all
+// MATCH; control 32). On main: the leave type as a named short local 69 (847 B), as a word 69; that with the request
+// written at the call as 0x274da0 writes its own (no function_274a51) 38 (846 B); that with the slot stores seat,
+// vehicle, flags (retail's order) 25 (847 B: the append and slot blocks are then retail's; left the leave type's movsx,
+// the load flag in DL for BL, and the unit load after the request stores; under the bar and match-only); with a long
+// leave type 68; with `request` in the `if (load)` arm 197 (frame 0x68c), the same with a long type 193, with `slot` in
+// the else arm too 197, `request` in the best-seat block 197, `slot` there 198, both 197. Frame reading: `request` is
+// live from its outer block, so it interferes with the iterator; any inner scope lets the 48-byte iterator join its
+// 32-byte slot. HELD (needs the owner's OK), as a patch: with 0xe68c0 taking (unit_index, type), as retail's setup
+// here implies (the type computed in EAX before the unit's push, then `mov ecx, eax`), changed at every call, the
+// order alone 55, with the slot order 63 (848 B), with the written-out request 31, with both 7 at 846 B (0xe68c0 and
+// its 39 matched callers MATCH; the load flag then takes BL as retail). Left on that lead: the unit load and the
+// request address still follow the request stores. On it, `request` in the `if (load)` arm 196 (retail's load order,
+// frame 0x68c), that with the iterator declared among the outer locals 196, the seat and unit reads staged in locals
+// ahead of the stores 63, the unit read into a local between the stores 62 (848 B).
+// On the held lead, the candidate's unit re-fetched through a fresh actor lookup at the 0xe6900 call 109 (871 B), so
+// the actor pointer held across both calls is retail's.
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {

@@ -1613,6 +1613,13 @@ void function_1e3b60(long actor_index);
 // instead of the else chain 404 (same code); case 1 as early `break`s (`if (p[0x27] || !0x25d610) break;`, the
 // 0x25c820 call in its own failing arm) 407; that with the one-sum adds 426 (1616 B). The actor index stays a stack
 // argument in each. Still BLOCKED-BY 0x262ba0.
+// M3 lane 11 r211 (H2M_FAST with 0x262ba0, 0x263210, 0x264330, 0x265680, 0x264210 and 0x2641c0, all but 0x262ba0 MATCH;
+// 25 here in every form; 0x262ba0 control 404). Allocator reading of 0x262ba0 on main: the actor index is cut into four
+// pieces (the head piece EAX, a sampling piece ESI, the loop piece left uncoloured, a tail piece EBX) while the prop
+// index holds EDI over the whole loop. Forms there, each adding register references of the actor index: the actor
+// pointer fetched again after the two entry calls for the list head 424 (1620 B); case 3's decrement test through a
+// fresh actor lookup 426 (1628 B); the unsampled arm's bonus test so 440 (1632 B); the target test so 420 (1632 B); the
+// tail's actor pointer fetched again after the loop 434 (1632 B). Body unchanged; BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {
