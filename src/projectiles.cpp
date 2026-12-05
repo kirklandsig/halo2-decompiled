@@ -4421,6 +4421,9 @@ struct s_object_type_definition_view
 	byte unknown8c[0xc8 - 0x8c];
 };
 
+void function_175f40();
+struct s_object_type_definition_0bb760;
+extern s_object_type_definition_0bb760 g_4678e8;
 extern s_object_type_definition_view g_467f28;
 
 s_object_type_definition_view g_467f28 =
@@ -4431,7 +4434,7 @@ s_object_type_definition_view g_467f28 =
 	NONE,
 	NONE,
 	{
-		NULL, NULL, NULL, NULL,
+		(void *)function_175f40, (void *)function_175f40, (void *)function_175f40, (void *)function_175f40,
 		NULL, NULL, NULL, (void *)function_f8200,
 		NULL, NULL, NULL, NULL,
 		(void *)function_f8de0, NULL, NULL, (void *)function_fbe70,
@@ -4440,6 +4443,6 @@ s_object_type_definition_view g_467f28 =
 		NULL, NULL, NULL, NULL,
 		NULL
 	},
-	NULL,
+	&g_4678e8,
 	&g_467f28
 };
