@@ -5019,29 +5019,18 @@ bool function_45ce0(short index, byte *out, short part, short transform_index)
 
 __declspec(noinline) dword __cdecl pack_color4f(color4f const *color);
 
-// score 67 (was 67): retail is 8 bytes longer because it pushes the eight zero vertex arguments as immediates and
-// keeps the width in ESI (height EDI); ours keeps a zero in ESI from the z-state block to the end and the width in
-// EBX. The allocator gives every candidate of the tail block a penalty on ESI (the out-of-line alpha-test call there
-// takes its state in ESI; with that call removed, diagnostic, the zeros are immediates), so the width avoids ESI; a
-// forced-ranking search's best is the width in ESI, 35 (then the jump table, the vertex tail and the x/y block's
-// registers line up). Also differs: the colour block loads the alpha global third in retail (ours the green one),
-// and the pixel-shader stores run alpha inputs, count, constant, outputs, rgb inputs in retail. Tried (M3 lane 15
-// r158): the vertex calls through the device's method wrappers 67 (same code); the alpha set by a chained
-// assignment to both colours with no local 68; the width declared before the height 69; the z-state block through
-// the device's render-state inline 81 (1360 B); the body under `if (g_485870)` with no early return 67 (same code).
-// Diagnostic (pragma interplay, reverted): the alpha-test call written in each case 308 (1324 B).
+// MATCH (was 67): ARGB scale order, short width/height locals in constants[20] and vertex tail, and retail pixel-shader store order.
 #pragma inline_depth(0)
 // @retail 0x40890
 void function_40890(void)
 {
 	if (!g_485870) return;
 	color4f color, inverse;
+	color.alpha = g_485874 * g_485878;
 	color.red = g_485874 * g_48587c;
-	real alpha = g_485878 * g_485874;
 	color.green = g_485874 * g_485880;
-	color.alpha = alpha;
-	inverse.alpha = alpha;
 	color.blue = g_485874 * g_485884;
+	inverse.alpha = color.alpha;
 	inverse.red = (1.0f - g_48587c) * g_485874;
 	inverse.green = (1.0f - g_485880) * g_485874;
 	inverse.blue = (1.0f - g_485884) * g_485874;
@@ -5120,27 +5109,28 @@ void function_40890(void)
 	}
 	function_1cc30(13);
 	function_1c710(g_51f0f0);
-	real x = 1.0f / (short)(g_48564e - g_48564a);
+	short width = g_48564e - g_48564a;
+	short height = g_48564c - g_485648;
 	real constants[20] = {
-		2.0f * x, 0, 0, -1.0f - x,
-		0, -2.0f * (1.0f / (short)(g_48564c - g_485648)), 0, 1.0f + 1.0f / (short)(g_48564c - g_485648),
-		0, 0, 0, 0.5f,
-		0, 0, 0, 1.0f,
-		0, 0, 0, 1.0f
+		2.0f * (1.0f / width), 0.0f, 0.0f, -1.0f - 1.0f / width,
+		0.0f, -2.0f * (1.0f / height), 0.0f, 1.0f + 1.0f / height,
+		0.0f, 0.0f, 0.0f, 0.5f,
+		0.0f, 0.0f, 0.0f, 1.0f,
+		0.0f, 0.0f, 0.0f, 1.0f
 	};
 	D3DDevice_SetVertexShaderConstantNotInline(81 + 96, constants, 4 * 5);
 	memset(&g_484f68, 0, sizeof(g_484f68));
 	g_484f68.PSAlphaInputs[0] = local_617c45;
-	g_484f68.PSRGBInputs[0] = rgb_inputs;
 	g_484f68.PSCombinerCount = 1;
 	g_484f68.PSConstant0[0] = constant;
 	g_484f68.PSAlphaOutputs[0] = 0xc00;
+	g_484f68.PSRGBInputs[0] = rgb_inputs;
 	g_484f68.PSRGBOutputs[0] = 0xc00;
 	g_484f68.PSFinalCombinerInputsABCD = 0xc;
 	g_484f68.PSFinalCombinerInputsEFG = 0x1c00;
 	function_15180(&g_484f68);
-	short height = g_48564c - g_485648;
-	short width = g_48564e - g_48564a;
+	width = g_48564e - g_48564a;
+	height = g_48564c - g_485648;
 	function_1cf50();
 	D3DDevice_Begin(D3DPT_TRIANGLEFAN);
 	D3DDevice_SetVertexData2s(0, 0, 0);
