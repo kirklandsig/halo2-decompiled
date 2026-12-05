@@ -3411,6 +3411,12 @@ void __stdcall function_1c3770(long object_index, dword flags);
 // (the getter's code); the condition as `index >= 0 ? index < size : false` 99 (265 B, folded compare, `setl`). On the
 // 2-lead: `settled` declared ahead of the index 2, the reference bound to the field itself 2 (same code each).
 // Body unchanged.
+// M3 lane 5 r292 (H2M_FAST with 0x1d5120, 0x1c3770, 0xe0d70, 0xe0e00 and 0xe1a80, all MATCH; lane 4 r290's lead
+// re-measured 2 at 245 B, lane 12 r219's getter form 52 at 249 B). On r290's pieces and the reorder, with the selection
+// written in the body from a char local as if/else: `(short)index` on the left of the bound compare 52 (249 B, the size
+// in a borrowed EBP), `(long)(short)index` 52, the size on the left against `(short)index` 52; a plain long made inside
+// `if (index >= 0)` with `__assume(component != NULL)` between it and the bound compare 52, a `long const &` there 52
+// (the assumption does not put the compare in a later block). Body unchanged.
 // @retail 0xe0c70
 void function_e0c70(long arg_159e6d)
 {
@@ -5172,6 +5178,14 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // 542 (2715 B, 650/650), + `limit` + `node_count` 511 (2720 B, 650/650), + single-exit `special` 578 (649/650); both
 // `rate` and `limit` overrides 435 (2722 B, 650/650); diagnostic inline triple helper alone 574 (2718 B, 649/650,
 // al=398) / full combo 513 (2729 B, 650/650, +0x52).
+// M3 lane 5 r292 (fast with 0x11dbb0, 0x107ed0 and 0x27a100, all MATCH; control 408). Reading: in the first wall cross
+// the six loads through the biped rank on a four-step grid that repeats (up.i and goal.i share the top weight), so ours
+// puts up.i above goal.k and goal.j where retail puts every goal member between up.j and up.i/up.k; retail also reads
+// the forward vector through a pointer register (EBX) in the wall sine and the 0.98 dot. Forms: the physics mode read
+// once into a named local for its five tests 476 (2722 B, first +0x30); a pointer to the up vector for the wall block
+// 668 (2760 B); a pointer to the forward vector for the wall sine and cosine only 596 (2728 B); one forward pointer for
+// the whole walking block (both sines and cosines, the turn copy, the 0.98 dot, the final store) 609 (2697 B); that
+// with the mode local 627 (2712 B). Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {

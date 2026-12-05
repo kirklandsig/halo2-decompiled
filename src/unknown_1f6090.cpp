@@ -259,6 +259,17 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // `al=821, mk=595`), and `1479` with 16-byte jump struct copy (`7120 B`, `al=808, mk=575`; jump copy alone `1604` at
 // `7108 B`; all NOT kept: individual parts regress and sub-1509 combos move length off 7132 B). `unit_action` paren add,
 // inverted weave `if`, and `case 5` before `case 1/6` all tie `1509` (same code).
+// M3 lane 12 r230 (fast with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x137fe0, 0x26c590 and 0x26d100, all MATCH; control 1509,
+// aligned 837, stack-masked 574, register-masked 370): the facing switch with every case setting all three members
+// (case 0 member by member) and an `__assume(0)` default, with the jump helper `__forceinline`, gives retail's switch
+// exactly (no bounds check; case 0 keeps the k load and the three stores, cases 1-3 jump back into it; only the i/j
+// register pair is swapped) and retail's 0x1b0 frame: 1625 (7096 B, aligned 740/621/321); the same without the
+// `__forceinline` 1707 (7012 B, 669/546/336); case 0 as an aggregate copy 1610 (7112 B; integer moves where retail
+// copies floats), without the `__forceinline` 1698 (7028 B); the default alone re-measured 1712 (7008 B, frame 0x1b0,
+// the shared tail in case 3), with the `__forceinline` 1630 (7092 B, 738/618/325); the `__forceinline` alone
+// re-measured 1492 (7208 B, frame 0x1ac, 888/594/342). Left on the 1625 form: retail keeps a zero in ESI through the
+// pending-animation block (stores and compares read it), re-reads the 0x6cc flag before setting 0x44d, and stores the
+// 0x6d1 result from two arms; the case 1/6 move CFG. Body unchanged.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
