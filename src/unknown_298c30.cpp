@@ -1106,6 +1106,25 @@ __forceinline void function_2992ba(short arg_0, bool arg_1, real arg_2, point2f 
 // (1732 B, aligned 343); the angle difference `local_19[1]` formed ahead of the sum's wrap test 304 (aligned 264, masked
 // 127; a gain of 1, not kept); the facing flag typed `byte` 305 (same code); the side selection with the facing flag
 // as the outer test and the side in each arm 322 (1740 B). Unity stays in XMM1 in each. Body unchanged.
+// M3 lane GB r66 (52 untried fast trials across 4 batches with 0x298c30, 0x29a190 and 0x22bbca, all MATCH unless
+// noted; control 305 at 1732/1732 B, +0x57, fr=0x64; body unchanged, held as a match-only lead): drove GB r51's `18`
+// lead (`mk=0`) down to **`3`** (`1732/1732 B`, `+0x192`, `431/431` insns, `fr=0x64`, `mk=2`, all 3 peers `MATCH`,
+// held as a patch): returning `sqrtf(dy * dy + dx * dx)` (or `(real)sqrt((real)(dy * dy + dx * dx))` or `real sq =
+// (real)(dy * dy + dx * dx); return (real)sqrt(sq);`, with `dx * dx + dy * dy`, plain `inline` or `__forceinline`,
+// or `< (double)arg_2->field_24`) from `dist2d_298` with `bool local_10 = local_7 == 1;` ahead of `real local_9 =
+// dist2d_298(...)` emits non-popping `fst dword ptr [esp + 0x1c]` with 5 references on `local_9`, matching every stack
+// slot (`+0x14..+0x28`) and 428/431 instructions (1729/1732 B) byte for byte -- leaving ONLY `fstp st(2); fstp st(0);
+// fsqrt` vs retail `fsqrt; fstp st(2); fstp st(0)` (3 bytes at `+0x192`). Without `dist2d_298`, inline `sqrtf` of the
+// `(double)` differences hits `46` (`1732/1732 B`, `+0x163`, `fr=0x64`, exact stack slots, `dy` before `dx` + 3-byte
+// `fsqrt`; inline `double dx, dy` + `sqrtf` `142` `fr=0x68`); `rot2d_sc` at all 6 near+far sites on the `3` lead hits
+// `11` (`+0x192`); `local_9` ahead of `local_10` reverts to `fstp; fld` (`193`); `sqdist2d`, `void` out, `double` return
+// without cast, `real r` local, `double sq`, `*out < limit`, `to_real_r(double const &)`, and `(real)(float)d` all emit
+// `fstp; fld` (`191`; `to_real_d` by value `271` `fr=0x68`, `0x29a190` diff); `(real)(dy*dy)+(real)(dx*dx)` `346`;
+// `real dx, dy` in `dist2d_298` `447`/`462` (`fr=0x74`, `0x29a190` diff); on the `18` lead: `planar_normalize` `18`,
+// `sinf(local_7==0?...)` near/rot/far `287`/`289`/`237`, `q1`/`both` shared `_s` with inner `_c` `38` (`mk=0`), `arg_6 >
+// local_9` / `local_9 > arg_6` `318`, far `if` duplicating emit1/both `700`/`450` (confirmed 5/6 pre-merge refs move
+// `local_9` to `+0x18`/`+0x14`). On main (`305`): `real dx, dy` `distance2d` `432`, inline `sqrtf` `307`, ternary
+// clamps `305`. Body unchanged.
 // @retail 0x298d90
 void function_298d90(long arg_0, long arg_1, s_298c30 const *arg_2, point2f const *arg_3,
 	point2f const *arg_4, point2f const *arg_5, real arg_6, point2f const *arg_7, point2f const *arg_8)
@@ -2103,6 +2122,12 @@ __forceinline void function_2994a1(point2f const *arg_0, real arg_1,
 // scan moves only the trig temporaries (sine numbered 803 on the lead, 772 with one local, 743 with four, 744 with five);
 // the x load's rank comes from its parameter's number (third in reverse parameter order) and the y load's rank stays
 // 0x2c024 throughout, so no count of locals puts the sine above the y load. Body unchanged; still BLOCKED-BY 0x2108a0.
+// M3 lane 6 r289 (fast screen with 0x29a190, MATCH each run), on lane 7 r268's held 95 lead (re-applied: 95 at 3374 B;
+// restored afterwards): the rotation helper's products written trig value first 95 (same code); the direction read
+// through a named pointer local at the call 174 (3372 B: the normalizer's sums turn y first again, the rotation rows
+// unchanged), declared at the function top 174; the angle local as double 98 (3374 B); the rotation output declared
+// ahead of the angle 95 (same code). The lead's body without the callee's `inline` 782 (3358 B). Body unchanged; still
+// BLOCKED-BY 0x2108a0.
 // @retail 0x299460
 bool function_299460(long arg_0, s_298c46 *arg_1, s_298c30 const *arg_2,
 	point3f const *arg_3, vector3f const *arg_4, vector3f const *arg_5,
