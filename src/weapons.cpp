@@ -2470,6 +2470,9 @@ struct s_weapon_bits_102540
 	word : 1;
 	word flag16c_1 : 1;
 	word : 14;
+	word : 6;
+	word flag16e_6 : 1;
+	word : 9;
 };
 
 // @retail 0x102540
@@ -4594,7 +4597,7 @@ struct s_weapon_projectile_creation
 	byte unknown4c[0xc4 - 0x4c];
 };
 
-// score 1120 (was 1121): The first difference at +0x1 is the 0x1ea4-byte stack probe against retail's 0x1e98.
+// score 1105 (was 1120): The first difference at +0x1 is the 0x1ea4-byte stack probe against retail's 0x1e98.
 // Entry lookup and indexing agree before the first spills. Retail’s 0x88-byte damage event sits above the
 // distinct clipping output and the creation request. The trials replace the raw damage buffer with the existing
 // event layout and test whether direct member publication changes the workspace allocation while preserving the
@@ -5031,6 +5034,19 @@ struct s_weapon_projectile_creation
 // Held by machine 3 (not on main): the 1110 bundle also splits the chained target store, re-indexes markers[] and
 // re-reads the spread fields, types the header byte as long, writes delayed > 0 and duplicates the 0x1fddd0 call;
 // those count only with a byte match. The helpers alone score worse (rotate_vector_146320 alone 1196).
+// M3 lane GB r69 (36 fast trials with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880,
+// 0xfd980, 0x146320 and 0x1ecf50, all MATCH; plain-confirmed 1105 at 5194/5212 B, 89/89 matched peers and flippers
+// MATCH). Kept 1120 -> 1105 (aligned 1151 -> 827, reg-masked 794 -> 723): short projectile_code, three-use pos pointer
+// in the average loop, TEST_FIELD_BIT on flag10a_2 and flag16e_6, byte-width barrel flag0 test, if-form primary_index,
+// player_controlled, barrel0, owner (single WEAPON_GET), type == 0 / else if (type != 1), mode != 4 damage wrapper, and
+// post-increment barrel shot counter. Also tried (restored): with delayed > 0, ternary spread fallbacks and markers[]
+// re-indexing 1051 (5232 B, match-only forms); without re-indexing 1092 (5212 B); without arms 1113/1127 (5212 B);
+// existing axis_rotation.h + function_259d0 + dot3f + has_motion/actor_speed vector3f_scale/vector3f_add (breaks the
+// outer-loop xmm7 zero web without touching 0x101fb0 or 0xb7930) recovers retail's 0x1e98 frame and all large stack
+// struct offsets at 1179/1170/1174 (5146-5153 B, first +0x53/+0x79, aligned 526-620, reg+stack-masked 152-193 vs 488),
+// and with player_controlled as if (frame 0x1e9c) 1156-1178 (reg+stack-masked 136-153, diagnostic probe with split
+// 0x1fddd0 1147, reg+stack-masked 113); vector3f_scale on inherited_speed 1197; in-place parent walk 1120/1163;
+// pointer parent walk 1174; dot3f alone on kept 1139 (frame 0x1ea8); switch(header[3]) 1173-1178.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {
@@ -5046,7 +5062,7 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
     bool create_projectile = true;
     bool network_projectile = false;
     bool synchronize = false;
-    dword projectile_code = NONE;
+    short projectile_code = NONE;
     bool dual = function_101690(weapon_index);
     real scale = function_d1490(unit_index, weapon_index);
     long synchronized_target = NONE;
@@ -5081,9 +5097,10 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
         average = *g_468788;
         for (short i = 0; i < marker_count; ++i)
         {
-            average.x = markers[i].matrix.position.x + average.x;
-            average.y = markers[i].matrix.position.y + average.y;
-            average.z = markers[i].matrix.position.z + average.z;
+            point3f const *pos = &markers[i].matrix.position;
+            average.x = pos->x + average.x;
+            average.y = pos->y + average.y;
+            average.z = pos->z + average.z;
         }
         real reciprocal = 1.0f / (real)marker_count;
         average.x *= reciprocal; average.y *= reciprocal; average.z *= reciprocal;
@@ -5121,7 +5138,7 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
         if (!(TEST_FIELD_BIT(((s_weapon_barrel_definition *)barrel_definition)->flag6)) && unit_index != NONE)
         {
             byte *unit = (byte *)WEAPON_GET(unit_index);
-            if (!(bool)((WEAPON_BYTE_AT(unit, 0x10a) >> 2) & 1))
+            if (!TEST_FIELD_BIT(((s_weapon_bits_102540 *)unit)->flag10a_2))
             {
                 long active_index = unit_index;
                 long player_index = WEAPON_LONG_AT(unit, 0x13c);
@@ -5130,7 +5147,7 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
                 s_unit_definition const *unit_tag = (s_unit_definition const *)g_4e3b44[WEAPON_LONG_AT(unit, 0) & 0xffff].bytes;
                 bool project = (bool)((unit_tag->unit.flags >> 3) & 1);
                 bool use_aim = true;
-                player_controlled = player_index != NONE;
+                if (player_index != NONE) player_controlled = true;
                 long parent = WEAPON_LONG_AT(unit, 0x24c);
                 while (parent != NONE)
                 {
@@ -5160,9 +5177,10 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
                 {
                     s_weapon_unit *original_unit = WEAPON_UNIT_GET(unit_index);
                     short primary_slot = (signed char)*((byte *)original_unit + 0x212);
-                    long primary_index = primary_slot != NONE ? original_unit->weapon_indices[primary_slot] : NONE;
+                    long primary_index = NONE;
+                    if (primary_slot != NONE) primary_index = original_unit->weapon_indices[primary_slot];
                     bool primary = primary_index == weapon_index;
-                    if ((WEAPON_LONG_AT(barrel_definition, 0) & 1) && aim->object_index != NONE &&
+                    if ((WEAPON_BYTE_AT(barrel_definition, 0) & 1) && aim->object_index != NONE &&
                         WEAPON_REAL_AT(aim, 0x1c) > 0.0f)
                     {
                         if (!(function_106400(weapon_index, true) && barrel_index == 1 && !function_106320(aim)))
@@ -5184,7 +5202,12 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
                     {
                         byte *header = (byte *)g_4e0300->data + (target.object_index & 0xffff) * 12;
                         byte type = header[3];
-                        if ((type == 0 && WEAPON_SHORT_AT(WEAPON_GET(target.object_index), 0x1fc) == NONE) || (type != 0 && type != 1))
+                        if (type == 0)
+                        {
+                            if (WEAPON_SHORT_AT(WEAPON_GET(target.object_index), 0x1fc) == NONE)
+                                target.object_index = target.entry_index = NONE;
+                        }
+                        else if (type != 1)
                             target.object_index = target.entry_index = NONE;
                     }
                     if (!aimed) continue;
@@ -5201,13 +5224,18 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
             weapon_emission_rotate(&axis, &direction, turn);
             weapon_emission_rotate(&direction, &axis, angle);
         }
-        long projectile_index = WEAPON_LONG_AT(barrel_definition, 0x90);
-        short projectile_count = WEAPON_SHORT_AT(barrel_definition, 0x6a);
+        long projectile_index;
+        short projectile_count;
         if (barrel_index == 0 && WEAPON_SHORT_AT(weapon, 0x1a2) > 0)
         {
             projectile_index = WEAPON_LONG_AT(definition->barrels, 0x17c);
-            projectile_count *= WEAPON_SHORT_AT(weapon, 0x1a2);
+            projectile_count = WEAPON_SHORT_AT(barrel_definition, 0x6a) * WEAPON_SHORT_AT(weapon, 0x1a2);
             WEAPON_SHORT_AT(weapon, 0x1a2) = 0;
+        }
+        else
+        {
+            projectile_index = WEAPON_LONG_AT(barrel_definition, 0x90);
+            projectile_count = WEAPON_SHORT_AT(barrel_definition, 0x6a);
         }
         word delayed = (word)WEAPON_SHORT_AT(barrel, 0x2c);
         if (delayed) { projectile_count = (short)(projectile_count * (delayed + 1)); WEAPON_SHORT_AT(barrel, 0x2c) = 0; }
@@ -5218,9 +5246,19 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
             {
                 bool tracer = false;
                 s_effect_owner owner;
-                owner.unknown0 = projectile_owner_index != NONE ? WEAPON_LONG_AT(WEAPON_GET(projectile_owner_index), 0x13c) : NONE;
-                owner.unknown4 = projectile_owner_index;
-                owner.unknown8 = projectile_owner_index != NONE ? WEAPON_SHORT_AT(WEAPON_GET(projectile_owner_index), 0x138) : NONE;
+                if (projectile_owner_index != NONE)
+                {
+                    byte *owner_obj = (byte *)WEAPON_GET(projectile_owner_index);
+                    owner.unknown0 = WEAPON_LONG_AT(owner_obj, 0x13c);
+                    owner.unknown4 = projectile_owner_index;
+                    owner.unknown8 = WEAPON_SHORT_AT(owner_obj, 0x138);
+                }
+                else
+                {
+                    owner.unknown0 = NONE;
+                    owner.unknown4 = NONE;
+                    owner.unknown8 = NONE;
+                }
                 s_weapon_projectile_creation creation;
                 function_b7930(&creation, projectile_index, projectile_owner_index, &owner);
                 creation.position = origin;
@@ -5229,12 +5267,7 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
                 /* retail: a barrel whose +0x10 is zero always fires a tracer; otherwise the
                    signed shot counter at +0xe counts up to the definition's +0x2e */
                 if (WEAPON_REAL_AT(barrel, 0x10) == 0.0f) tracer = true;
-                else
-                {
-                    short previous = WEAPON_SHORT_AT(barrel, 0xe);
-                    WEAPON_SHORT_AT(barrel, 0xe) = (short)(previous + 1);
-                    if (previous >= WEAPON_SHORT_AT(barrel_definition, 0x2e)) tracer = true;
-                }
+                else if (WEAPON_SHORT_AT(barrel, 0xe)++ >= WEAPON_SHORT_AT(barrel_definition, 0x2e)) tracer = true;
                 if (tracer) WEAPON_SHORT_AT(barrel, 0xe) = 0;
                 if (spread == 0.0f)
                 {
@@ -5246,7 +5279,7 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
                     high = high * scale + WEAPON_REAL_AT(barrel_definition, 0x78) * (1.0f - scale);
                     spread = low + (high - low) * WEAPON_REAL_AT(barrel, 0x1c);
                 }
-                if (!(WEAPON_BIT_AT(barrel_definition, 0, 5) && ((WEAPON_BYTE_AT(weapon, 0x16e) >> 6) & 1)))
+                if (!(WEAPON_BIT_AT(barrel_definition, 0, 5) && TEST_FIELD_BIT(((s_weapon_bits_102540 *)weapon)->flag16e_6)))
                 {
                     real minimum = WEAPON_REAL_AT(barrel_definition, 0x58) * scale +
                         WEAPON_REAL_AT(barrel_definition, 0x70) * (1.0f - scale);
@@ -5290,7 +5323,7 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
                     {
                         byte *projectile = (byte *)WEAPON_GET(index);
                         WEAPON_REAL_AT(projectile, 0x188) = (1.0f - scale) + WEAPON_REAL_AT(barrel_definition, 0x64) * scale;
-                        WEAPON_SHORT_AT(projectile, 0x1a8) = (short)projectile_code;
+                        WEAPON_SHORT_AT(projectile, 0x1a8) = projectile_code;
                         if (actor_speed > 0) WEAPON_LONG_AT(projectile, 0x12c) |= 0x100;
                         *(s_entry_pair *)((byte *)WEAPON_GET(index) + 0x144) = target;
                         if (!tracer) bit_vector_set((dword *)((byte *)WEAPON_GET(index) + 0x12c), 1, false);
@@ -5323,30 +5356,33 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
                 }
             }
         }
-        long damage_tag = WEAPON_LONG_AT(barrel_definition, 0x98);
-        if (g_4e6948->mode != 4 && damage_tag != NONE)
+        if (g_4e6948->mode != 4)
         {
-            byte damage[0x88];
-            memset(damage, 0, sizeof(damage));
-            WEAPON_LONG_AT(damage, 0) = damage_tag;
-            WEAPON_LONG_AT(damage, 4) |= 8;
-            WEAPON_LONG_AT(damage, 8) = WEAPON_LONG_AT(damage, 0xc) = NONE;
-            WEAPON_SHORT_AT(damage, 0x10) = NONE;
-            WEAPON_LONG_AT(damage, 0x14) = NONE;
-            WEAPON_LONG_AT(damage, 0x18) = unit_index;
-            WEAPON_LONG_AT(damage, 0x1c) = NONE;
-            WEAPON_SHORT_AT(damage, 0x20) = NONE;
-            WEAPON_SHORT_AT(damage, 0x22) = g_4686c4;
-            *(point3f *)(damage + 0x24) = origin;
-            *(point3f *)(damage + 0x30) = origin;
-            WEAPON_REAL_AT(damage, 0x54) = WEAPON_REAL_AT(damage, 0x58) = WEAPON_REAL_AT(damage, 0x5c) = 1.0f;
-            *(vector3f *)(damage + 0x6c) = direction;
-            WEAPON_SHORT_AT(damage, 0x7c) = g_47d8e0;
-            WEAPON_SHORT_AT(damage, 0x7e) = NONE;
-            damage[0x84] = barrel_definition[0x88] & 0x3f;
-            object_get_root_location(weapon_index, (s_location *)(damage + 0x1c));
-            if (unit_index != NONE) object_get_damage_owner(unit_index, (s_damage_owner *)(damage + 8));
-            function_d6c80((s_type_1e6529 *)damage, unit_index);
+            long damage_tag = WEAPON_LONG_AT(barrel_definition, 0x98);
+            if (damage_tag != NONE)
+            {
+                byte damage[0x88];
+                memset(damage, 0, sizeof(damage));
+                WEAPON_LONG_AT(damage, 0) = damage_tag;
+                WEAPON_LONG_AT(damage, 4) |= 8;
+                WEAPON_LONG_AT(damage, 8) = WEAPON_LONG_AT(damage, 0xc) = NONE;
+                WEAPON_SHORT_AT(damage, 0x10) = NONE;
+                WEAPON_LONG_AT(damage, 0x14) = NONE;
+                WEAPON_LONG_AT(damage, 0x18) = unit_index;
+                WEAPON_LONG_AT(damage, 0x1c) = NONE;
+                WEAPON_SHORT_AT(damage, 0x20) = NONE;
+                WEAPON_SHORT_AT(damage, 0x22) = g_4686c4;
+                *(point3f *)(damage + 0x24) = origin;
+                *(point3f *)(damage + 0x30) = origin;
+                WEAPON_REAL_AT(damage, 0x54) = WEAPON_REAL_AT(damage, 0x58) = WEAPON_REAL_AT(damage, 0x5c) = 1.0f;
+                *(vector3f *)(damage + 0x6c) = direction;
+                WEAPON_SHORT_AT(damage, 0x7c) = g_47d8e0;
+                WEAPON_SHORT_AT(damage, 0x7e) = NONE;
+                damage[0x84] = barrel_definition[0x88] & 0x3f;
+                object_get_root_location(weapon_index, (s_location *)(damage + 0x1c));
+                if (unit_index != NONE) object_get_damage_owner(unit_index, (s_damage_owner *)(damage + 8));
+                function_d6c80((s_type_1e6529 *)damage, unit_index);
+            }
         }
     }
     if (synchronize) function_a7d50(weapon_index, barrel_index,

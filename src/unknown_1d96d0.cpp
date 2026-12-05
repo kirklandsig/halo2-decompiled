@@ -302,6 +302,18 @@ PRIVATE __forceinline long function_1d96d4()
 // into a `link_impulse` local beside `local_26 = local_13` grows the frame by 4 B (`0xc60`/`0xc64`, 987 on main, 857 at
 // 3707 B on the 818 lead, same with nested `if`/ptr-u16/seq20/`< 1.0f`) and does not flip `xmm3`/`xmm4`, confirming
 // retail mutates `local_20` in place.
+// M3 lane 7 r272 (fast screens with the same ten peers, MATCH each run; control 976 at 3659 B, aligned 831). Forms:
+// the three contact products and the mass total through the component's existing mass getter (0x1d0bb0) 2461 (2299 B:
+// the getter's file is built /Ob1, so it stays a call where retail expands it); the other body's keyframed test
+// through the component's existing keyframed member 983 (aligned 855). Flag shapes for the fixed-body flag and the
+// other object's flag (a flag set by a test: kept only with a match): the fixed-body flag started true and cleared
+// when the body is neither fixed nor keyframed 971 (3627 B, aligned 704); the other object's flag set in an else arm
+// instead of its initializer 966 (aligned 833); the fixed-body flag started false, set true in a no-component arm and
+// by the test in the else arm 895 (3659 B, aligned 838: positional, the reductions stay); that with the other flag's
+// else arm 897; the first with it 1000 (aligned 702); the 895 form with the keyframed member 999. Its direct forms do
+// not hold the gain: the flag assigned in both arms of an if/else 980 (3643 B, aligned 867), one `||` expression over
+// the other body 1006 (3643 B, retail's 1073 instructions, aligned 722). All keep the three stepped pointers (no
+// `imul`) and frame 0xc60. Body unchanged.
 // @retail 0x1d96d0
 void function_1d96d0(long arg_0)
 {

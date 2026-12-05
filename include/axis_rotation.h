@@ -1,6 +1,7 @@
 #pragma once
 
-/* a vector turned about a unit axis, as the game's callers inline it (0x2551f0, 0x117dd0) */
+/* a vector turned about a unit axis, as the game's callers inline it: function_x84d9e8
+   (0x2551f0, 0x117dd0) and rotate_vector_170d70 (0x170d70, 0x154df0, 0x29b2e0, 0xd4080) */
 
 #include "unknown_0259d0.h"
 
@@ -16,4 +17,18 @@ static inline void function_x84d9e8(vector3f *vector, vector3f const *axis, real
 	vector->i = vector->i * cosine + projection * axis->i - cross_i * sine;
 	vector->j = vector->j * cosine + projection * axis->j - cross_j * sine;
 	vector->k = vector_k * cosine + projection * axis->k - cross_k * sine;
+}
+
+/* turns v about a unit axis by the angle whose sine and cosine are given;
+   the same rotation as function_x84d9e8 with the cross product's i term
+   first and the dot summed i, j, k (0x170d70 expands it twice) */
+static inline void rotate_vector_170d70(vector3f *v, vector3f const *axis, real sine, real cosine)
+{
+	real cross_i = v->j * axis->k - v->k * axis->j;
+	real projection = (axis->i * v->i + axis->j * v->j + axis->k * v->k) * (1.f - cosine);
+	real cross_j = v->k * axis->i - v->i * axis->k;
+	real cross_k = v->i * axis->j - v->j * axis->i;
+	v->i = v->i * cosine + projection * axis->i - cross_i * sine;
+	v->j = v->j * cosine + projection * axis->j - cross_j * sine;
+	v->k = v->k * cosine + projection * axis->k - cross_k * sine;
 }
