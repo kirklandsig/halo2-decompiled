@@ -631,6 +631,16 @@ void function_11bed0(s_location *location, point3f const *point);
 // 161; that walk with the latch start written without the ternary 138 (265 B); with the sound as `&base[(word)index]`
 // 149 (270 B); main's body with `while (sound)` 80, with a named location pointer in the arm 80, as a `for` forming the
 // next sound in its increment 80 (all the same code). 0x11bed0 stays expanded in all eight. Still BLOCKED-BY 0x11bed0.
+// M3 lane 12 r231 (fast screen with 0x11bed0, 0x125920, 0x14a280, 0x1d48f0 and 0x18bb80, all MATCH each run; control 80).
+// New cause tried: lane 6 r239's helper sat in 0x11bed0's own /O2 file, where the compiler expands 0x11bed0 into it
+// before the link decides; here the audible test and the call went into a plain helper taking the source, defined in
+// another /O2 file of sound code (diagnostic, removed), so only the link could expand it. On round 88's walk 160 (281 B:
+// the link expands the helper and then 0x11bed0 in the loop); the helper's test as an early return 160; round 88's walk
+// as a guarded do-while with the helper 160, with the early-return helper 160; main's walk with the helper 80 (same code).
+// So the helper adds no level: the link takes its decision after the helper is expanded into the loop, at the loop
+// site's frequency. Matched 0x125920 keeps the same call out of line under three more `&&` levels, and matched 0x16f120
+// (a `for` and an `if`) needs an inline-depth pragma: our link expands 0x11bed0 at least two levels deeper than retail.
+// Body unchanged. Still BLOCKED-BY 0x11bed0's inline calibration.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
