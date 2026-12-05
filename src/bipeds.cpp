@@ -2007,6 +2007,14 @@ PRIVATE __forceinline void biped_eye_point(point3f *point, long arg_159e6d, shor
 // vector3f_add_scaled with `moved = true` after it 154 (that block's store schedule is then retail's, only frame offsets
 // differ there; lane 16 r217's 92 piece, measured here on this body), with `moved = true` ahead of the call as well 155.
 // Body unchanged.
+// M3 lane 8 r279 (fast screen; control 158 at 2828 B, aligned 93, stack-masked 46, register-masked 34). Frame homes
+// from the listing: retail has the definition at +0x14 (shared with case 6's distance), the animation-flags pointer
+// +0x70, position +0x74, facing +0x80, target +0x8c, boost +0x98, material +0x9c and the flags_c0 bit 8 byte +0xa0;
+// ours has the material at +0x14, the definition +0x70, facing +0x78, target +0x84, position +0x90, the bit 8 byte
+// +0x9c and boost +0xa0. Forms: boost as a conditional argument of the 0x1e5bb0 call 615 (2832 B, first difference
+// +0x84); case 6's distance declared at function scope 158; case 6's three locals declared in the reverse order 160;
+// the target position declared at function scope 158; the eye block's four locals declared in the reverse order 158;
+// case 1's flags_348 bit 7 through field_bit_test 158 (same code where 158). Body unchanged.
 // @retail 0xdc5c0
 void __stdcall function_dc5c0(long arg_159e6d, s_biped_physics_output *output)
 {
@@ -3417,6 +3425,19 @@ void __stdcall function_1c3770(long object_index, dword flags);
 // in a borrowed EBP), `(long)(short)index` 52, the size on the left against `(short)index` 52; a plain long made inside
 // `if (index >= 0)` with `__assume(component != NULL)` between it and the bound compare 52, a `long const &` there 52
 // (the assumption does not put the compare in a later block). Body unchanged.
+// M3 lane 8 r279 (fast screen with 0x1d5120, 0x1c3770, 0xe0d70, 0xe0e00 and 0xe1a80, all MATCH unless noted; control
+// 63; lane 4 r290's lead re-measured 2, lane 12 r219's getter form 52, lane 1 r153's 53, the getter form with the
+// count read through `biped` at both places 93). Diagnostics on the getter form, each restored: an unreferenced
+// 16-byte-aligned local next to `settled` (a `__m128`, or the header's aligned vector or transform type) 73 (252 B;
+// the index then arrives in EDI, 0x1d5120's count goes on the stack and 0x1d5120 itself scores 22, and EBP is still
+// borrowed), the `__m128` zero-initialised and never read 93 (260 B); the function compiled for size through a pragma
+// 94 (222 B); frame pointers kept through a pragma 81 (250 B, an EBP frame). Allocator reading of the 93 form: the
+// shared count byte is a byte candidate (EAX, ECX, EDX or EBX only) coloured one pass ahead of the definition and the
+// index, so it takes EBX and the index falls to the stack and EBP; a forced-ranking search on it: the byte ranked
+// last gives the same code, left uncoloured 90 (the byte then lives in a stack home that the call reads back, and the
+// size load borrows EBX), ranked first 64. So retail's two reads of the count are not one shared value that lost its
+// register; retail reads the field twice, as the leads' second lookup does, and the borrowed register stays the one
+// open difference. Body unchanged.
 // @retail 0xe0c70
 void function_e0c70(long arg_159e6d)
 {
