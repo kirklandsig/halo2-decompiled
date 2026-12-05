@@ -265,20 +265,24 @@ bool __stdcall function_10b2c0(long item_index, long a, long b)
 	return true;
 }
 
-/* the item object type definition */
+/* the item object type definition: its datum size, the callbacks it
+   dispatches to, and its type list (object, then item) */
 struct s_item_type_definition
 {
 	char const *name;
 	dword group_tag;
 	short datum_size;
 	short unknown0a;
-	short unknown0c;
-	short unknown0e;
-	void *unknown10[4];
-	void (__stdcall *handler20)(long);
-	void *unknown24[2];
-	bool (__stdcall *handler2c)(long, long, long);
+	long unknown0c;
+	void *functions[29];
+	void *types[2];
+	byte unknown8c[0xc8 - 0x8c];
 };
+
+void function_175f40();
+bool __stdcall function_10b4d0(long object_index);
+struct s_object_type_definition_0bb760;
+extern s_object_type_definition_0bb760 g_4678e8;
 
 s_item_type_definition g_467c08 =
 {
@@ -287,11 +291,13 @@ s_item_type_definition g_467c08 =
 	0x16c,
 	NONE,
 	NONE,
-	NONE,
-	{ 0, 0, 0, 0 },
-	function_10b190,
-	{ 0, 0 },
-	function_10b2c0
+	{
+		(void *)function_175f40, (void *)function_175f40, (void *)function_175f40, (void *)function_175f40,
+		(void *)function_10b190, NULL, NULL, (void *)function_10b2c0,
+		NULL, NULL, NULL, NULL,
+		(void *)function_10b4d0
+	},
+	{ &g_4678e8, &g_467c08 }
 };
 
 void function_b7680(long object_index, real scale, real seconds);
