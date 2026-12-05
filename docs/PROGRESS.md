@@ -2,6 +2,16 @@
 
 The newest entry comes first.
 
+## 2026-12-04: 11114 functions match
+
+```
+matched 11114 of 11326 game functions (2426015 of 2786206 bytes, 87.07%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, `0x24cf66` lost (a layout flipper whose source is unchanged; accepted):
+- @coldspear's #1823: UI lists phase 3, step 1: the lists' folded item bodies, return-4 counts and two return-true slots move onto their own classes (UI slot compare 92 -> 50 differing slots; game build 92 -> 91 missing). No new matches.
+
 ## 2026-12-04: 11115 functions match
 
 ```
