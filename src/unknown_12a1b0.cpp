@@ -3719,6 +3719,12 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // the state first (`state == 0 && (flags & 0x10)`) 671 (2487 B: the flags byte stops being a register value and the
 // constant 1 takes EBX, as with `alternate` inside the definition guard, but `alternate` is still masked ahead of the
 // pushes); the creation test as `state == 0 || state == 1` 633 (2500 B). Body unchanged.
+// M3 lane 11 r212 (H2M_FAST with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070 and 0x21cf80, all MATCH; control 506, aligned
+// 294, 138 with registers and stack offsets masked): `alternate` inside the definition guard with `created = true` ahead
+// of the creation call 655 (2488 B, aligned 283, masked 129); with the restart test as `state == 0 && (flags & 0x10)`
+// instead 657; all three 657; the start-state copy as the chained store `track->next_state = track->field_c_4 = 0;`
+// 506 (same code: retail stores the zero and reads the byte back); the fade-start test written in place without the
+// `start_with_fade` bool 651 (2503 B, aligned 345). Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
