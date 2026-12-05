@@ -2413,6 +2413,18 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // gives the flags temporary (two references, one block, priority 40) no register scores, so it takes EAX; a
 // forced-ranking search on the named write-handle form found no single decision (its gap is 13 bytes of code). Body
 // unchanged.
+// M3 lane 14 r202 (fast screens with 0x213760, 0x213800, 0x2138f0, 0x2149c0 and 0x2141f0, all MATCH; control 33). On main:
+// the handle pointer formed from `file` in place of the second table index 81 (first +0x41); the write count or the
+// query size declared at the loop body's top 33/33 (same code). The 5 form (write success set by its own test, the
+// header read as `else if` with `valid = true`, the stored checksum through a reference) rebuilt at 5; on it the handle
+// pointer from `file` 161 (917 B); the write handle as a named copy just ahead of the call, brace-built from the
+// handle field there, or brace-built at the resized block's top 114/114/114 (917 B: the write is retail's, the close
+// pushes EAX without retail's `mov ecx, eax` copy and the loop pads move); through a const reference 5 (same code); the
+// flags as a named object at the call 5; the count declared ahead of the empty header 5 (same code each); on
+// the named copy the close test through `file`, the close argument through `file`, a named close copy 114/114/114.
+// A forced-ranking search on the 5 form: one register pick gives the byte match, the write flags temporary in ECX in
+// place of EAX (the allocator ranks it 40 from its two references in the write block, with every scratch register
+// free and no scores, so it takes the first; retail has the handle value live in EAX across that block). Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {
