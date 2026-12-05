@@ -1,6 +1,7 @@
 #include "unknown_11c920.h"
 #include "normalize3d.h"
 #include "vector2f_products.h"
+#include "vector2f_normalize.h"
 #include "globals.h"
 #include "slot_handler.h"
 #include "unknown_26c380.h"
@@ -66,35 +67,62 @@ __forceinline real function_298df3(point2f *arg_0)
 	real local_0 = (real)sqrt(arg_0->x * arg_0->x + arg_0->y * arg_0->y);
 	if (!(0.0001f > fabs(local_0)))
 	{
-		real local_1 = 1.0f / local_0;
-		arg_0->x *= local_1;
-		arg_0->y *= local_1;
+		planar_scale((vector2f *)arg_0, 1.0f / local_0, (vector2f *)arg_0);
 	}
 	return local_0;
 }
 
 real function_50650(real cosine);
+__forceinline void function_2994a1(point2f const *arg_0, real arg_1, point2f const *arg_2, point2f *arg_3);
+inline void point2f_set(point2f *point, real x, real y);
+/* the planar distance of 0x298d90's loop; retail rounds the root to a real and holds it at long double width
+   before the real it returns (the two differences are popped after the root and the stored distance stays
+   loaded for the radius compare) */
+static __forceinline real dist2d_298(point2f const *a, point2f const *b)
+{
+	double dx = (double)a->x - b->x;
+	double dy = (double)a->y - b->y;
+	long double w = (real)sqrt(dy * dy + dx * dx);
+	return (real)w;
+}
 
-__forceinline void function_2992ba(short arg_0, bool arg_1, real arg_2, point2f const *arg_3,
+/* a planar rotation by a given sine and cosine */
+static __forceinline void rot2d_sc(point2f const *in, real s, real c, point2f *out)
+{
+	point2f_set(out, c * in->x - s * in->y, in->y * c + in->x * s);
+}
+
+
+__forceinline void function_2992ba(bool arg_1, real const *arg_2, point2f const *arg_3,
 	point2f const *arg_4, long arg_5, s_298c30 const *arg_6, real arg_7, real arg_8, point2f const *arg_9, point2f *arg_10)
 {
 	point2f &local_0 = *arg_10;
-	if (arg_2 < 0.0f)
+	g_5047f8[g_504938].field_4 = *arg_2;
+	g_5047f8[g_504938].field_0 = arg_1;
+	if (*arg_2 < 0.0f)
 	{
 		local_0.x = arg_3->x * -1.0f;
 		local_0.y = arg_3->y * -1.0f;
 	}
 	else
 		local_0 = *arg_3;
-	g_5047f8[arg_0].field_4 = arg_2;
-	g_5047f8[arg_0].field_c = *arg_3;
-	g_5047f8[arg_0].field_0 = arg_1;
-	g_5047f8[arg_0].field_1 = local_0.y * arg_4->y + local_0.x * arg_4->x < 0.0f;
-	function_298c30(arg_5, arg_6, arg_7, arg_8, &g_5047f8[arg_0], arg_9);
-	g_5047f8[arg_0].field_18 = arg_0;
+	g_5047f8[g_504938].field_1 = local_0.y * arg_4->y + local_0.x * arg_4->x < 0.0f;
+	g_5047f8[g_504938].field_c = *arg_3;
+	function_298c30(arg_5, arg_6, arg_7, arg_8, &g_5047f8[g_504938], arg_9);
+	g_5047f8[g_504938].field_18 = g_504938;
+	g_504938++;
 }
 
-// score 305 (was 305): m3 lane 1 r129 lead 310 plain / 284 fast below, not kept. The 0x64 frame and seven-argument cleanup agree. Unity uses XMM1 here and XMM2 in retail. The cosine spill and candidate ordinal still differ.
+// score 0 (was 305): matches (m3 lane 14 r200). GB r66's lead below (score 3, held as a patch: the global count
+// kept in g_504938 through the body, the distance and rotation helpers, the normalisation through planar_scale and
+// the quarter-turn arms written per side) with the distance helper rounding the root to a real held in a long double
+// local before its real return: retail's root comes before the pops of the two differences and its distance store
+// keeps the value loaded for the radius compare (the header float root left those pops ahead of the root, 3; the
+// root returned straight as a real, as a double or through a real local stores and reloads the distance, 191; the
+// root in a double local compared directly gives the pops and the kept store but a frame rounded to 0x68, 131;
+// in a long double local compared directly, 18: the distance home then has four references and sorts after the
+// two arc-cosine argument homes). Earlier notes follow.
+// Earlier first line (305): m3 lane 1 r129 lead 310 plain / 284 fast below, not kept. The 0x64 frame and seven-argument cleanup agree. Unity uses XMM1 here and XMM2 in retail. The cosine spill and candidate ordinal still differ.
 // GB r11 lead, held as a patch (not kept: the forms are kept only with a byte match): 256 against 305: frame 0x64, `ret 0x1c`, entry through +0x163 (unity in XMM2, global count in BP, outer counter in EBX) now match retail; loop-head distance compare/order, near cosine/sine spill slots (+0x14/+0x28 vs +0x28/+0x1c) and `cos*y` operand order, second normalization store order, and emitter angle load remain.
 // MiniMax G (11-20): no new form, no lower score (305, 1732 bytes, retail 1732): the near arm's y row written as one
 // expression (arg_3->x * local_12 + arg_3->y * local_11) takes the y row in SSE as retail does, but the cosine goes into
@@ -1139,45 +1167,55 @@ void function_298d90(long arg_0, long arg_1, s_298c30 const *arg_2, point2f cons
 	point2f local_27;
 	point2f local_3[2];
 	real local_30 = -arg_6;
-	local_3[0].x = arg_4->x * local_30 + arg_7->x;
-	local_3[0].y = arg_4->y * local_30 + arg_7->y;
-	local_3[1].x = arg_4->x * arg_6 + arg_7->x;
-	local_3[1].y = arg_4->y * arg_6 + arg_7->y;
+	function_2994a1(arg_7, local_30, arg_4, &local_3[0]);
+	function_2994a1(arg_7, arg_6, arg_4, &local_3[1]);
 	bool local_4 = local_2.x * arg_3->x + local_2.y * arg_3->y >= 0.0;
 	point2f const *local_31 = (point2f const *)((byte *)local_0 + 0x88);
 	real local_5 = local_31->y * arg_3->y + arg_3->x * local_31->x;
-	byte local_6 = 0;
+	g_504938 = 0;
 	for (short local_7 = 0; local_7 < 2; local_7++)
 	{
 		point2f *local_8 = &local_3[local_7];
-		real local_9 = (real)sqrt(((double)local_1.x - local_8->x) * ((double)local_1.x - local_8->x) + ((double)local_1.y - local_8->y) * ((double)local_1.y - local_8->y));
 		bool local_10 = local_7 == 1;
+		real local_9 = dist2d_298(&local_1, local_8);
 		if (local_9 < arg_2->field_24)
 		{
-			real local_11 = (real)cos(1.5707963705062866);
-			g_5047f8[local_6].field_4 = 1.5707963705062866f;
-			real turned_y = arg_3->y * local_11;
-			real local_12 = (real)sin(local_7 == 0 ? -1.5707963705062866 : 1.5707963705062866);
-			turned_y += arg_3->x * local_12;
-			g_5047f8[local_6].field_c.x = local_11 * arg_3->x - local_12 * arg_3->y;
-			g_5047f8[local_6].field_c.y = turned_y;
-			g_5047f8[local_6].field_0 = local_10;
-			g_5047f8[local_6].field_1 = false;
-			g_5047f8[local_6].field_8 = 1.0f;
-			g_5047f8[local_6].field_18 = local_6;
-			local_6++;
-			local_11 = (real)cos(-1.5707963705062866);
-			g_5047f8[local_6].field_4 = -1.5707963705062866f;
-			turned_y = arg_3->y * local_11;
-			local_12 = (real)sin(local_7 == 0 ? 1.5707963705062866 : -1.5707963705062866);
-			turned_y += arg_3->x * local_12;
-			g_5047f8[local_6].field_c.x = local_11 * arg_3->x - local_12 * arg_3->y;
-			g_5047f8[local_6].field_c.y = turned_y;
-			g_5047f8[local_6].field_0 = local_10;
-			g_5047f8[local_6].field_1 = false;
-			g_5047f8[local_6].field_8 = 1.0f;
-			g_5047f8[local_6].field_18 = local_6;
-			local_6++;
+			g_5047f8[g_504938].field_4 = 1.5707963705062866f;
+			if (local_7 == 0)
+				{
+					real _c = cosf(1.5707963705062866f);
+					real _s = sinf(-1.5707963705062866f);
+					point2f_set(&g_5047f8[g_504938].field_c, _c * arg_3->x - _s * arg_3->y, arg_3->x * _s + arg_3->y * _c);
+				}
+			else
+				{
+					real _c = cosf(1.5707963705062866f);
+					real _s = sinf(1.5707963705062866f);
+					point2f_set(&g_5047f8[g_504938].field_c, _c * arg_3->x - _s * arg_3->y, arg_3->x * _s + arg_3->y * _c);
+				}
+			g_5047f8[g_504938].field_0 = local_10;
+			g_5047f8[g_504938].field_1 = false;
+			g_5047f8[g_504938].field_8 = 1.0f;
+			g_5047f8[g_504938].field_18 = g_504938;
+			g_504938++;
+			g_5047f8[g_504938].field_4 = -1.5707963705062866f;
+			if (local_7 == 0)
+				{
+					real _c = cosf(-1.5707963705062866f);
+					real _s = sinf(1.5707963705062866f);
+					point2f_set(&g_5047f8[g_504938].field_c, _c * arg_3->x - _s * arg_3->y, arg_3->x * _s + arg_3->y * _c);
+				}
+			else
+				{
+					real _c = cosf(-1.5707963705062866f);
+					real _s = sinf(-1.5707963705062866f);
+					point2f_set(&g_5047f8[g_504938].field_c, _c * arg_3->x - _s * arg_3->y, arg_3->x * _s + arg_3->y * _c);
+				}
+			g_5047f8[g_504938].field_0 = local_10;
+			g_5047f8[g_504938].field_1 = false;
+			g_5047f8[g_504938].field_8 = 1.0f;
+			g_5047f8[g_504938].field_18 = g_504938;
+			g_504938++;
 		}
 		else
 		{
@@ -1185,9 +1223,10 @@ void function_298d90(long arg_0, long arg_1, s_298c30 const *arg_2, point2f cons
 			if (local_13 > 1.0)
 				local_13 = 1.0f;
 			real local_14 = function_50650(local_13);
-			point2f local_15 = { local_1.x - local_8->x, local_1.y - local_8->y };
+			point2f local_15;
+			vector2d_from_points2d(local_8, &local_1, &local_15);
 			function_298df3(&local_15);
-			real local_16 = local_15.y * arg_4->y + local_15.x * arg_4->x;
+			real local_16 = dot_product2d((vector2f const *)&local_15, (vector2f const *)arg_4);
 			if (local_16 > 1.0)
 				local_16 = 1.0f;
 			else if (local_16 < -1.0)
@@ -1197,7 +1236,7 @@ void function_298d90(long arg_0, long arg_1, s_298c30 const *arg_2, point2f cons
 			if (local_7 != 0)
 				local_18 = local_4 ? 3.1415927410125732f - local_17 : local_17 + 3.1415927410125732f;
 			else
-				local_18 = local_4 ? local_17 : 6.2831854820251465f - local_17;
+				local_18 = !local_4 ? 6.2831854820251465f - local_17 : local_17;
 			real local_19[2];
 			local_19[0] = local_18 + local_14;
 			if (local_19[0] > 6.2831854820251465f)
@@ -1205,21 +1244,17 @@ void function_298d90(long arg_0, long arg_1, s_298c30 const *arg_2, point2f cons
 			local_19[1] = local_18 - local_14;
 			for (byte local_20 = 0; local_20 < 2; local_20++)
 			{
-				real local_21 = local_19[local_20];
-				real local_22 = local_21 < 0.0f ? local_21 + 6.2831854820251465f : local_21 - 6.2831854820251465f;
-				real local_23 = (real)sin(local_7 == 0 ? -(double)local_22 : (double)local_22);
-				real local_24 = (real)cos(local_22);
+				real local_22 = local_19[local_20] >= 0.0f ? local_19[local_20] - 6.2831854820251465f : local_19[local_20] + 6.2831854820251465f;
 				point2f local_32;
-				local_32.x = local_24 * arg_3->x - local_23 * arg_3->y;
-				local_32.y = local_24 * arg_3->y + local_23 * arg_3->x;
-				function_2992ba(local_6, local_10, local_21, &local_32, &local_2, arg_1, arg_2, local_9, local_5, arg_5, &local_27);
-				local_6++;
-				function_2992ba(local_6, local_10, local_22, &local_32, &local_2, arg_1, arg_2, local_9, local_5, arg_5, &local_27);
-				local_6++;
+				if (local_7 == 0)
+					rot2d_sc(arg_3, sinf(-local_22), cosf(local_22), &local_32);
+				else
+					rot2d_sc(arg_3, sinf(local_22), cosf(local_22), &local_32);
+				function_2992ba(local_10, &local_19[local_20], &local_32, &local_2, arg_1, arg_2, local_9, local_5, arg_5, &local_27);
+				function_2992ba(local_10, &local_22, &local_32, &local_2, arg_1, arg_2, local_9, local_5, arg_5, &local_27);
 			}
 		}
 	}
-	g_504938 = local_6;
 }
 
 struct s_299460
@@ -2128,6 +2163,17 @@ __forceinline void function_2994a1(point2f const *arg_0, real arg_1,
 // unchanged), declared at the function top 174; the angle local as double 98 (3374 B); the rotation output declared
 // ahead of the angle 95 (same code). The lead's body without the callee's `inline` 782 (3358 B). Body unchanged; still
 // BLOCKED-BY 0x2108a0.
+// M3 lane 12 r231 (fast screen with 0x2108a0, 0x210770, 0x298c30 and 0x29a190, MATCH each run unless said; control 569).
+// New cause tried: 0x2108a0 built without link-time code generation (moved to a file of its own with `/GL-`, declared
+// `__stdcall` as its `ret 4` shows; diagnostic, removed): this function then has retail's exact length, 3372 B, and its
+// first difference moves from +0x14 to +0xd0, but scores 749, and 0x2108a0 itself drops to 36 (its index goes to EDI and
+// is loaded after the first two tests, where retail pushes EBP and loads it there): retail built 0x2108a0 with
+// link-time code generation, so its missing register summary at this call is the keyword the lead uses, not `/GL-`. On
+// lane 7 r268's held 95 lead (re-applied: 95 at 3374 B, one block left, the two sine products and the swapped homes of
+// the rotation output and the difference; restored afterwards): the rotation helper reading the direction as its own
+// three-member type 95 (same code); the rotation written into the offset point's pair, the offset then formed in
+// place 171; separate pairs for the offset point and the difference 174 (3372 B), declared difference first 174. Body
+// unchanged; still BLOCKED-BY 0x2108a0.
 // @retail 0x299460
 bool function_299460(long arg_0, s_298c46 *arg_1, s_298c30 const *arg_2,
 	point3f const *arg_3, vector3f const *arg_4, vector3f const *arg_5,

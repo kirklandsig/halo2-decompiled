@@ -2574,6 +2574,29 @@ real function_2683f0(long actor_index, long node_index, short type)
 // lookup 681 (two actor pointers stay live); the lead without the `__forceinline` declaration of the forward-vector
 // helper 746 (2706 B, the helper stays a call: one counted `for` ahead of it leaves it a call, two expand it, and
 // main's two written-out searches are those two loops). Body unchanged; the lead stays held as a patch.
+// GA r71 (32 fast trials with 0x26be00/0x26be30/0x25d690/0x25d740/0x25d810/0x1c8180/0x1c8150, all MATCH; control 158;
+// body unchanged): no-`positive` scoring block (`if (visible || established) { if (!established) { if (distance > 3.5f &&
+// approach < 0.5f) score = 0.0f; } else { bonus } }` + `if (score > 0.0f)`, no repeated `established` and no redundant
+// store): 224 alone on main, 86 (`2880 B`, `mk=28`) with `forward = {0,0,0}`, and 34 (`2880 B`, `mk=4`, ONLY `+0x5c` and
+// `ja neg; jmp` vs `jbe score; jmp neg` left) with `ai_player_index_get` x2 + `__forceinline object_get_forward` +
+// `vehicle_def` + positive-arm reorder (no `src/ai.cpp` edit needed; nested `if`, ternary, and `bool keep` tie at 34,
+// reversed ternary 143, `if (established)` first 144, `positive` in both arms 162 at `2889 B`, `mk=5`). Without
+// `forward = {0,0,0}`, `vector3d_from_points3d` + `dot3f` x3 reaches `mk=5` (178 at `2889 B`, sums `i,k,j`);
+// `forward = *g_4687a4` and `vector3f_assign` stay `112` (`mk=27`). Adding real existing helpers (`event_player_get` x2,
+// `function_146650()`, `dot3f` x3) gives 158 on main and 144/162 on leads (`+0x5c` still unchanged). NOT kept: match-only.
+// GA r73 (30 fast trials across 3 batches with 0x26be00/0x26be30/0x25d690/0x25d740/0x25d810/0x1c8180/0x1c8150, all MATCH;
+// control 158; body unchanged): `bool allow = true; if (!established) { if (distance > 3.5f && approach < 0.5f) allow =
+// false; } else { ... } positive = allow && score > 0.0f;` (and `bool reject = false;` twin) eliminates both the repeated
+// `established` test and the redundant `else positive = false;` store while reaching `1` (`2880 B`, `mk=0`, only `+0x5c`
+// left) on the match-only `ai_player_index_get` x2 + `__forceinline object_get_forward` + `forward = {0,0,0}` +
+// `vehicle_def` + positive-arm reorder lead (no `src/ai.cpp` edit needed; `allow` alone on main 215, + `forward = {0,0,0}`
+// 75, + `vehicle_def` + positive-arm reorder without `ai_player_index_get` 354, without positive-arm reorder 10, without
+// `forward = {0,0,0}` with `vector3d_from_points3d` + `dot3f` 17). Adding real existing inline helpers (`event_player_get`
+// x2, `function_146650()`, `dot3f` x3, `real_to_long` x2) stays `1` (`mk=0`; + `vector3d_from_points3d` for `direction` 18;
+// + `prop_node_view` / `countdown_prop_view` / `prop_node_state` x2 / `object_header_get` x3 / `prop_node_get` x3 all `1`),
+// and diagnostic dead-local counts (reverted) show `event_player_get` x2 cuts the `+0x5c` wrap threshold from 108 down to
+// 76 (74 -> 1, 76/78/80 -> MATCH; without `event_player_get` 80 -> 1; without `dot3f` 80 flips `+0x5c` at `sc=34`; extra
+// replacements of already-inline getters still need > 65). NOT kept: match-only.
 // @retail 0x266640
 void function_266640(long actor_index)
 {

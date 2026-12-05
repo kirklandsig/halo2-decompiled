@@ -467,6 +467,24 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // 99 (77), `if (index >= 0)` branch around call 95 (34 B, 77), `extern "C"` linkage across both TUs 99 (77), and
 // a size-enum cast through `unsigned int` with a const palette pointer 99 (77). The palette create call stays an
 // out-of-line call in every straight-line form: still BLOCKED by the link-wide inlining threshold.
+// M3 lane 14 r200 (H2M_FAST with 0x1d3f0, 0x158f0, 0x159b0, 0x15a60, 0x12280 and 0x122c0, the five peers MATCH each run;
+// control 99 (0x1d3f0 77)). The function's translation unit as the cause: the body moved into the allocation
+// overrides' file (same flags) after the free override 99 (77), ahead of the allocation override's declaration 99
+// (77); moved into the caller's file ahead of 0x1d3f0 (diagnostic of placement, that file's flags) 99 (77), there
+// without the separate noinline declarations 99 (77; it stays out of line in that file too); the noinline
+// declaration here moved below the definition 99 (77). The SDK call stays out of line wherever the body sits: still
+// BLOCKED by the link-wide inlining threshold. Body unchanged.
+// M3 lane GA r72 (10 compiled untried fast trials with 0x1d3f0 at 77 and all 10 matched peers MATCH throughout;
+// control 99 at 30/95 B; body unchanged): `D3D__pDevice->CreatePalette(..., out)` + `return *out != NULL;` 99 (96);
+// `D3D__pDevice->CreatePalette(..., &palette)` with 2-arm tail 99 (77); `static D3DPALETTESIZE const *const` alias 99
+// (77); byte-offset `(index << 2)` table read 99 (77); preset `result`/`created` with `if (D3DPalette *palette = ...)`
+// early success return 99 (77); 4-case `switch (index)` setting one `D3DPALETTESIZE` local with `__assume(0)` and a
+// single create call 42 at 95 B (96, jump-table padding, create still out of line, NOT kept); `g_43e8d8[index & 3]` 96
+// at 33 B (77); 4-way nested ternary size chain with single create call 71 at 56 B (77, branch padding, create still
+// out of line, NOT kept); direct `*out = D3DDevice_CreatePalette2(...)` with `if (*out == NULL) return false; return
+// true;` 103 at 26 B (96); `bool failed = !palette;` with ternary `*out` and `return !failed;` 86 at 43 B (96, compare
+// padding, NOT kept). `D3DDevice_CreatePalette2` stays out of line in every non-loop form; still BLOCKED by the
+// link-wide inlining threshold.
 // @retail 0x15b10
 bool function_015b10(
 	long index,

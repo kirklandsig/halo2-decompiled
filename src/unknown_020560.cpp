@@ -1812,6 +1812,24 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // expression, scalar `j,k,i`/`k,j,i`, `sum = k*k; += j*j; += i*i`) all 402 at al=64..65, mk=33 (`yzx` assign 402 al=90,
 // `sum = j*j` first 402 al=84, `vector3d_from_points3d` inside helper 402 al=119), still `mulss xmm0, xmm3` before
 // `mulss xmm3, xmm2` and `nearest` off EDI.
+// M3 lane 14 r200 (H2M_FAST with 0x22750, 0x22c30, 0x24550 and 0x146020, all MATCH each run; control 418): the offset
+// written out by fields re-measured 433 (2122 B, frame 0x28), with the distance as length_sq3f of the offset 649
+// (2039 B), written k, j, i from the offset 649 (same code); on main the distance as length_sq3f of the offset 646
+// (2039 B); the projection as dot3f(&offset, &delta) 418 (same code). Body unchanged.
+// M3 lane GA r72 (21 compiled untried fast trials across 2 batches with 0x22750, 0x22c30, 0x24550, 0x146020 and
+// caller 0x23690 MATCH unless noted; control 418 at 2094/2122 B, +0x2, fr=0x1c; body unchanged). Testing two
+// `samples[nearest]` references between scans (`delta` and `first`, scan 2 on `source->entries[i]`): CSE merges the
+// multiplies, so `nearest` stays off EDI (`fr=0x20`, `554` for `first` after/before `delta`, field writes,
+// `vector3f_assign`, brace-init, or nested `second`; `549` with 2nd diff + `length_sq3f`; `590`/`586` with `k,i,j`
+// delta or fields + 2nd diff; `611` with `source->entries[nearest]` in `delta`; `591` with `&samples[nearest]` in
+// `copy_light_sample`). On `samples`: both `delta` and `offset` field-written with `first` ahead 439 (`fr=0x1c`,
+// `edi=1`), 2nd diff + `basis_dot_xzy` 594 (`2076 B`, `edi=0`), `source->entries[nearest]` for `delta`/`first` with
+// `samples` in scan 2 418 (same code). On the `401`/`402` (`fr=0x2c`) lead: passing `&samples[nearest].position` to
+// `vector3f_add_scaled(-1.0f)` loses the 1-pass delay and drops `fr=0x2c` to `0x20` (`554`/`554`/`549`, with tail
+// `samples[nearest]` `586`), proving `delta` must read `&first->position`; `scaled_difference3f` on `samples[nearest]`
+// + 2nd diff 594 (`fr=0x2c`, `edi=0`); `point_offset_along_vector(-1.0f)` + `dot3f(&offset, &delta)` + `basis_dot_xzy`
+// 402 (`fr=0x2c`, `580/580` insns, `edi=0`); early `s1 = source->entries` ahead of scan 1 restores `edi=1` (`577`,
+// `fr=0x30`, `al=187`, `mk=104`) but shifts ABI (`0x23690` lost). Body unchanged.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

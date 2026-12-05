@@ -1511,6 +1511,34 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // in `0x12c990` `else if` 193; 4-caller `texture_cache_entry_touch` inline 193 (`0x12ccf0`/`0x12c990` break) /
 // `__forceinline` 193 (`0x12ccf0` 40); 3-caller `texture_cache_bitmap_touch_level` inline / `__forceinline` 194 each
 // (both break `0x12ccf0`/`0x12c990`). Diagnostic `#pragma optimize("s", on)` 436 (445 B, confirms `/O2`).
+// M3 lane 12 r230 (fast with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0 and 0x12cb80, all
+// MATCH; control 193, aligned 109/104/55). Allocator reading: the bitmap (ESI 599, EBP and EDI -1) is coloured after a
+// recount with only ESI free; the getter's result takes EBP (ESI 1), and a forced-ranking search's best single decision
+// is the priority into ECX (189). Forms: the switch reading the type through the parameter's address 193 (same code);
+// the early return inside the `!unscaled` block 227 (651 B, first +0x4); with the getter setting its result ahead of
+// the build call 230 (647 B); with the fallback switch setting `failed` for the single exit 232 (669 B); with that and
+// the repeated priority arm 234 (677 B); all four 234 (678 B). Body unchanged.
+// M3 lane GC r8 (54 fast trials across 6 batches with all 8 peers 0x12c960/0x12ccf0/0x12c990/0x12c450/0x12c820/0x12cb10/
+// 0x12ccb0/0x12cb80 MATCH unless noted; control 193 at 645/658 B, +0x16; body unchanged): holding `D3DTexture *shared =
+// texture_cache_bitmap_get_shared_texture(bitmap)` across the throttle test with `result = shared` assigned at the end
+// of `if (!unscaled)` snaps retail's `bitmap=EBP, result=ESI` allocation with late `restricted = false` intact (zero
+// moved declarations): on HEAD getter/0x12c990 with `failed = true` switch 169 (orig priority), 167 (clean `else {
+// priority = 2; if (flags & 16) priority = 1; }`, 177 with HEAD switch), 161 (repeated `priority = 2`), 148 (+ nested
+// `if (g_4e6470 > 0)`, `pri=ECX`); with E1 (`0x12c960` setting `result = texture` ahead of build call) + `failed = true`
+// switch: 130 (orig priority), 121 (clean priority, `+0xcd`, 659 B), 128 (clean priority + HEAD switch), 122 (repeated
+// `priority = 2`, 658 B, `al=45, mk=20`; `dword priority` 122; `short priority` 104, `al=36, mk=20`), 78 (+ nested `if
+// (g_4e6470 > 0)`, `658/658 B`, `+0xcd`, `pri=ECX`, `al=32, mk=19`, matches 115 of first 135 insns verbatim; non-dup
+// `!restricted` 122), 76 (+ `D3DResource *fb` switch local, `al=25, mk=18`, matches all 30 switch/epilogue insns too),
+// 94 (+ mixed-read `2xAND` loop, still no `xor ebx, ebx`). Assigning `result = shared` at the top of both arms of nested
+// `if (g_4e6470 > 0)` (E1 + repeated `priority = 2` + `failed = true` switch) hits 65 (656/658 B, 223/223 insns, `al=32,
+// mk=15`, `bmp=EBP, res=ESI, pri=ECX`, `lea edi, [ebp+0x28]; mov ebp, g_4e6454`, and hoists `mov esi, edi; mov [esp+...],
+// esi` ahead of `jle` while keeping `test edi, edi` in `else`, matching all 135 insns through `call 0x12c990` up to the
+// `result`/`restricted` slot swap; non-dup `!restricted` 105, HEAD getter + clean priority 149, flat `both_arms` 151,
+// + `fb` 218). NOT kept: `after` delays `result = shared` past `jle` (statement reorder not shown by retail), and
+// `both_nested` duplicates `result = shared` and the `else if` wait clear across both arms (plus repeated `priority = 2`
+// and E1). Other untried forms: `result = shared` ahead of nested `g_4e6470` 224 (`bmp=ESI, pri=ECX`), `short`/`dword`
+// priority before `if` 232/220 (HEAD 191), `if (shared) result = shared` after 216, `0x12c990` `s_physical_block *block`
+// 122 / `(word)local_4` touch 123 (breaks `0x12c990`), non-volatile `resident` on clean forms 220/121.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

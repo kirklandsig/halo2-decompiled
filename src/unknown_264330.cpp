@@ -1280,6 +1280,36 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // prior state and a plain long maximum 504 (0x264210 114). Re-measured: the walk 443, with the short state 443, a
 // long maximum 443, both 447, the iterator's index at each use 443; main's loop without the pragmas 613; the noinline
 // declaration dropped 509, on the walk 497. Body unchanged; blockers as before.
+// M3 lane 15 r193 (fast screen with 0x1e34e0 (25 each time), 0x263210, 0x264330, 0x265680, 0x264210, 0x2641c0,
+// 0x264b50, 0x25c820 and 0x25d700, all MATCH; control 404 at 1624 B, aligned exact / stack-masked / register-masked
+// 317 / 294 / 251). The three known differences measured together, with the allocator's ranking read on each form
+// (S = a file-local forceinline copy of 0x2641c0's body called in its place, P = an inline-depth pragma round the
+// release site's 0x25c820 call; both diagnostics, restored). Walk + retail's case order 0/4/2/1/3 443 (1616 B, 206 /
+// 193 / 110); with the sampling failure as `if (!0x2641c0(...)) sample = false; else if (update && ...)`, the true
+// flags set in two statements and a `short` prior state 456 (1636 B, 204 / 190 / 103), the same in main's case order
+// 445 (1632 B). Walk + S 497 (1680 B); walk + S + case order 481 (1676 B, 160 / 135 / 97: the three flags are stack
+// bytes at retail's 0x11-0x13 and the loop head is retail's but for the registers); that with the failure form 493
+// (1708 B), with the two-statement set 500, with the short state 498 (`sample` then takes BL). Walk + P 497 (1556 B);
+// walk + S + P 431 (1628 B); walk + S + P + case order 415 (1632 B, one 0x25c820 call, 34 calls); that with the
+// failure form, the two-statement set and the short state 436 (1636 B), with the progress sum through a named `delta`
+// 462, with the completion view through 0x25d740 466, with a plain long maximum 469; walk + S + P + case order +
+// `delta` + the 0x25d740 view + a long maximum on main's sampling form 450. Ranking (a candidate that finds no
+// register is cut and its pieces are ranked again; a block adds reference cost x weight x n to a candidate it
+// references and takes weight x n from one only live there, n = the candidates that block references): on main's body
+// `update` (30) takes EBX ahead of the whole actor index (17); on walk + S + case order `update` falls to 2 and is
+// not coloured, the actor index is -9; with P the actor index is 27 (23 with the failure form), positive for the
+// first time, but the index cell cannot be coloured whole (172; 168), is cut first, and its loop piece (76; 68)
+// takes EBX ahead of the whole actor index, whose own piece (68; 72) then prefers EBX and gets EDI. The actor index
+// is referenced in 13 loop blocks, the index cell in 21 (the loop head's three blocks and the calls that take the
+// prop index alone). A forced-ranking search on the 436 form (30 decisions tried, none a match): the best single
+// decision, case 3's view pointer in EBX instead of EDI, gives retail's 0xa0 frame with the first difference at +0x6
+// (aligned distance 333 -> 289). So with retail's inline choices both flags leave the registers unaided, and the
+// register argument needs the whole actor index ranked above the index cell's loop piece (23 against 68). Body
+// unchanged; blockers as before.
+// M3 lane 2 r195 (h2m fast, control 404; 0x1e34e0 25 in each): the unsampled arm's counter adds as one sum with a
+// conditional 25-point term 417 (1620 B); `update` assigned false in the unsampled arm 439 (1616 B); case 2's
+// third-flag arm as an early `break` 404 (same code); case 1 written with early `break`s 407; both 426 (1616 B).
+// Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {

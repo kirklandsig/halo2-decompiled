@@ -1247,6 +1247,15 @@ extern "C" void _ReadWriteBarrier(void);
 // `!= false` 6; the flags test as `(flags & 4) != 0` 6 (all five the same code). Re-measured (listed above): the busy
 // field in a named long after the barrier 6; the flags test as `(flags >> 2) & 1` 6; no barrier with the busy test in
 // a bool 44 (208 B). Body unchanged.
+// M3 lane 2 r194 (fast screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6): the actor index typed `dword` (the table
+// entry cast) 6; the index `long const` 6; `__assume(state != NULL)` after the barrier 6 (all three the same code); the
+// slot's data block through `slot->unknownc` as a view with offsets 0xc lower, declared after the actor and the barrier
+// 29 (205 B: the slot loads after the compare and ESI is pushed in the entry block); a second barrier ahead of the final
+// 0x450 store 41 (187 B: the tail stores merge). Diagnostics (reverted at once, not keepable): the busy test held in a
+// bool after the barrier with a volatile slot read between it and the branch 29 (205 B: the read stays after the compare,
+// the pool's data folds into the add and ESI is pushed at entry), without the barrier 49 (210 B), with a second barrier
+// ahead of the read 48 (210 B); so a parameter load placed after the compare is not moved ahead of the mask either.
+// Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -2665,6 +2674,24 @@ void function_1f86a0(long actor_index);
 // ahead of the mask 123; the root compare through a file-local inline taking the two object indices 123,
 // `__forceinline` 123 (the same code each); the lookup under an `entry ?` test 245 (868 B: the test is emitted).
 // Re-measured: the entry's element index named ahead of the lookup 123. Body unchanged.
+// M3 lane GA r71 (fast with 0x1b8c80, 0x1b8d40, 0x1ba990, 0x1b9e70 and 0x1ba5c0, all MATCH each run; control 123,
+// 18 valid trials; body unchanged): the slot data-block form (`s_slot_4c_data *data = (s_slot_4c_data *)slot->unknownc;
+// s_seat_selection *selection = &data->selection;`) tested on this 123 body scores 123 (same code when keeping
+// `((s_slot_4c *)slot)->unknown24 = 0`, 148 when zeroing `selection->unknown8` because retail reloads `slot` at
+// 0x1ba3bc; default stores in retail order on it 147; with no mask local 238 at 863 B, first +0x4, `bl` still holding
+// raw `flags`), confirming that form does not apply here. Also on this 123 body: joint-typed slot view (`bool waiting`
+// member) 123, plain two-step `specified = selection->flags; specified &= 0x20;` 123, loop-local `byte flags` 123,
+// tail bit-6 as `(flags & 0x40) != 0` 123, `short invitation` local 123, bitfield union for bit 6 123, negated
+// positive ternary 123, slot views declared between `actor` and `unit` 123 (`state` after parent test 123), all same
+// code; single-exit `if (unit->parent_index == NONE)` with `joint_index` at top 135; `same` set in `if (specified ==
+// 0x20 && ...)` 141 (869 B, +0x4); no mask local with bit-6 shift `((flags >> 6) & 1)` 243 (867 B, +0x4: folds back
+// to `test bl, 0x40`); `bool decline` via `if (unknown86) ... else if (specified == 0x20)` 238 (868 B, masked 58).
+// M3 lane 15 r194 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 123). A forced-ranking
+// search (57 single decisions) gave nothing below 123. Forms: the loop rotated by hand (the first lookup ahead of an
+// `if`, then a `do { } while` with the next lookup in its condition) 240 (862 B); the loop's element bound to a
+// reference 123; `same` inverted into a `different` bool (`specified != 0x20 ||` the roots differ) read by both decline
+// tests 125 (861 B); the selection bound to a reference for the whole body 123; the loop as `for (;;)` with the lookup
+// and a NULL `break` at its top 123. Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

@@ -593,7 +593,10 @@ struct s_item_collision_bsp
 	s_item_collision_instance *instances;
 };
 
-// score 190 (was 198): Frame 0xa0, both plane calls and instance addressing agree. The rotated normal and contact-point registers still differ.
+// score 18 (was 190; my stand-in image): the instance plane rotated in place through matrix_transform_vector and dot3f, the
+// distance and contact point through plane_distance_to_point and point_offset_along_vector, the spin through vector3f_scale
+// in both arms. Left: marker x/y register tie, the two cross products, 0x1462e0's argument order and the first angular sum.
+// Earlier: score 190 (was 198): Frame 0xa0, both plane calls and instance addressing agree. The rotated normal and contact-point registers still differ.
 // Earlier detail: Frame 0xa0 and both plane calls agree. The transformed normal, contact point and pending x87 spin scale still use different homes.
 // MiniMax C (11-19): no new form, no lower score (190): retail keeps the spin scale in the x87 stack across the branch
 // merge where this build gives it a stack home, and the plane distance written as one expression scores 203 against the
@@ -1236,21 +1239,16 @@ void function_10cf80(vector3f const *impulse, long item_index, bool trigger_effe
 
 	if (TEST_FIELD_BIT(item->flag5))
 	{
-		if (!(0.0001f > impulse->i * impulse->i + impulse->j * impulse->j + impulse->k * impulse->k))
+		if (!(0.0001f > length_sq3f(impulse)))
 		{
 			if (function_b8d30(item_index, 0xc0000c1, &marker, 1, false))
 			{
 				plane3f plane;
-				plane3f surface_plane;
 				short const &instance_index = item->surface_index;
 				if (instance_index == NONE)
 				{
 					s_item_collision_data *collision = (s_item_collision_data *)g_4e0340;
 					bsp3d_get_plane((s_bsp3d *)collision, collision->surfaces[item->material_index].plane_index, &plane);
-					surface_plane.d = plane.d;
-					surface_plane.k = plane.k;
-					surface_plane.j = plane.j;
-					surface_plane.i = plane.i;
 				}
 				else
 				{
@@ -1258,28 +1256,12 @@ void function_10cf80(vector3f const *impulse, long item_index, bool trigger_effe
 					s_item_collision_instance const &instance = bsp->instances[instance_index];
 					s_item_collision_data *collision = (s_item_collision_data *)(bsp->sections + instance.section_index * 0xc8 + 0x70);
 					bsp3d_get_plane((s_bsp3d *)collision, collision->surfaces[item->material_index].plane_index, &plane);
-					transform4x3f const *matrix = &instance.matrix;
-					surface_plane.i = matrix->up.i * plane.k;
-					surface_plane.i += matrix->left.i * plane.j;
-					surface_plane.i += matrix->forward.i * plane.i;
-					surface_plane.j = matrix->up.j * plane.k;
-					surface_plane.j += matrix->left.j * plane.j;
-					surface_plane.j += matrix->forward.j * plane.i;
-					surface_plane.k = matrix->up.k * plane.k;
-					surface_plane.k += matrix->left.k * plane.j;
-					surface_plane.k += matrix->forward.k * plane.i;
-					surface_plane.d = matrix->position.z * surface_plane.k;
-					surface_plane.d += matrix->position.y * surface_plane.j;
-					surface_plane.d += matrix->position.x * surface_plane.i;
-					surface_plane.d += matrix->scale * plane.d;
+					matrix_transform_vector(&instance.matrix, &plane.n, &plane.n);
+					plane.d = dot3f((vector3f const *)&instance.matrix.position, &plane.n) + instance.matrix.scale * plane.d;
 				}
-				real distance = (marker.matrix.position.z * surface_plane.k + marker.matrix.position.y * surface_plane.j) +
-					surface_plane.i * marker.matrix.position.x - surface_plane.d;
-				real offset = 0.05f - distance;
+				real distance = plane_distance_to_point(&plane, &marker.matrix.position);
 				point3f position;
-				position.x = surface_plane.i * offset + marker.matrix.position.x;
-				position.y = surface_plane.j * offset + marker.matrix.position.y;
-				position.z = surface_plane.k * offset + marker.matrix.position.z;
+				point_offset_along_vector(&marker.matrix.position, &plane.n, 0.05f - distance, &position);
 				function_b75a0(item_index, &position, NULL, NULL, NULL, false);
 			}
 			function_10c850(item_index);
@@ -1300,9 +1282,7 @@ void function_10cf80(vector3f const *impulse, long item_index, bool trigger_effe
 		else
 			axis = *g_4687b0;
 		spin_scale = function_259d0(&g_4e7408->unknown0, __FILE__, __LINE__, -1.5707964f, 1.5707964f);
-		spin.i = axis.i * spin_scale;
-		spin.j = axis.j * spin_scale;
-		spin.k = axis.k;
+		vector3f_scale(&axis, spin_scale, &spin);
 	}
 	else
 	{
@@ -1319,11 +1299,11 @@ void function_10cf80(vector3f const *impulse, long item_index, bool trigger_effe
 		if (!(function_30bf0(&spin) > 0.0f))
 			random_unit_vector(&spin, seed);
 		*seed = *seed * 0x19660d + 0x3c6ef35f;
-		spin_scale = (real)(*seed >> 16) * (1.0f / 65535.0f) * speed * 1.5707964f;
-		spin.i *= spin_scale;
-		spin.j *= spin_scale;
+		spin_scale = (real)(*seed >> 16) * (1.0f / 65535.0f);
+		spin_scale *= speed;
+		spin_scale *= 1.5707964f;
+		vector3f_scale(&spin, spin_scale, &spin);
 	}
-	spin.k = spin.k * spin_scale;
 	{
 		vector3f velocity;
 		vector3f angular_velocity;
@@ -1385,6 +1365,9 @@ long function_1895f0(s_sound_position const *position, real scale, long tag_inde
 // fields in lookup dependency order, 61 at 376 B (first difference +2, against +9 now). Both images still load
 // `mov eax, [ebp+0]` at +36 where retail has `mov eax, [ebx]`; the tags/item and kind/material registers do not change,
 // only the stack homes and frame operands move (frame 0x3c -> 0x48). Stopped on the failed allocation prediction.
+// score 18 (was 23): naming other_definition instead of byte other_kind fixes all six eax/ecx swaps in the 0x188180 setup.
+// Bounded register tie: tags/item swap (EBX/EBP -> 376/375 B) and other_definition reusing EBX instead of EAX; permuter
+// (--fast --anneal --depth 4, 23 tries) and decl/clamp/init/ITEM_GET A/Bs left tags/item unchanged.
 // @retail 0x10c880
 void function_10c880(long item_index, s_item_impact const *impact, vector3f const *velocity, point3f const *point)
 {
@@ -1401,8 +1384,8 @@ void function_10c880(long item_index, s_item_impact const *impact, vector3f cons
 		long kind = definition->kind;
 		if (impact->type == 4)
 		{
-			byte other_kind = ((s_item_impact_definition *)tags[headers[impact->object_index & 0xffff].item->definition_index & 0xffff].bytes)->kind;
-			kind = definition->kind > other_kind ? other_kind : definition->kind;
+			s_item_impact_definition *other_definition = (s_item_impact_definition *)tags[headers[impact->object_index & 0xffff].item->definition_index & 0xffff].bytes;
+			kind = definition->kind > other_definition->kind ? other_definition->kind : definition->kind;
 		}
 		function_188180(effect_index, item_index, kind + 10, kind, impact->material,
 			&impact->point, &impact->normal, (long)&direction, &impact->location, scale);
@@ -2275,6 +2258,14 @@ struct s_item_flags_view_10b850
 // three tests 844 (4096 B, only the third store kept); the three named bools with the +0x112 test and the bit-29 set
 // through a fresh item lookup 873 (4121 B: retail's `or dword ptr [item + 4]`, but the lookup is recomputed); with
 // `settled` and the collision record's NONE store declared ahead of the carrier call 873 (4077 B). All restored.
+// M3 lane 14 r201 (H2M_FAST with 0x10b360, 0x10d5f0, 0x10ca80 and 0x10d710, all MATCH; control 813). Frame reading:
+// nine 12-byte vectors get slots of their own here; retail keeps the side in XMM registers and shares the ray's home
+// with the flow's, so the side, the cross product's returned copy and the ray hold the extra bytes. The impact callee
+// that takes the velocity's address (0x10c880, unmatched) copies the vector, so it does not explain the second
+// gravity load. Forms: the predicted position and the ray written per component, interleaved, 860 (4100 B);
+// `settled` and the collision record declared ahead of the carrier call with `surface` cleared ahead of the impact
+// call (retail's store order) 856 (4103 B); both 858 (4108 B); `surface` early with the interleaved rows 858; the
+// early declarations with them 859 (4100 B). Body unchanged.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {

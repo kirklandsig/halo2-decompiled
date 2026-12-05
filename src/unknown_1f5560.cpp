@@ -2063,6 +2063,26 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // (ours XMM6/XMM7, retail XMM7/XMM6), then the type-zero arms (retail's left arm ends at `mulss xmm0, xmm5` and
 // shares `+ target->y` with the type-one tail). A forced-ranking search on it, 40 single decisions: best 115, no
 // match. The trace record given an empty inline constructor 198 (same code). Body unchanged.
+// M3 lane GD r7 (fast with 0x29a190, 0x1f9580, 0x210690, 0x210770, 0x26ccb0, all MATCH; control 198 at 1173 B, fr 0x3c,
+// +0x4f, al 237, mk 105): dot_product2d on all four dots 226 (1176 B), on lateral/forward only 226; factored delta for
+// lateral/forward 284 (1123 B, +0x97, al 198, mk 83: dropping two direction.x uses puts radius in XMM5 and tail-merges
+// left type-0 with type-1 even without inline 0x210690, confirming the direction.x/radius rank race); s_actor_moving
+// 198 (same code), with dot_product2d 226; inline g_4e0348 pathfinding 266; early returns without goto 248 (1184 B),
+// without entry result 275 (fr 0x38); function-scope 3-D direction/origin 198 (same code); vector2f locals +
+// planar_normalize 220 (1173 B); early trace_radius local next to radius 198 (same code); reversed fraction ternary 249;
+// clamped cosine local 226. Still BLOCKED-BY 0x210690/0x210770 call summaries; body unchanged.
+// M3 lane GD r9 (28 fast trials with 0x29a190, 0x1f9580, 0x210690, 0x210770, 0x26ccb0 all MATCH; control 198 at 1173/
+// 1173 B, +0x4f, fr=0x3c, al=237, mk=105): dot_product2d_stepwise for cosine 249 (1184 B, mk 84), all four dots 249,
+// lateral/forward 249, with waypoint vector2d_from_points2d 196 (1177 B, -2 under bar), with trace_radius local 242;
+// MIN(cosine, 1.0) 173 (1154 B, +0xd7, al 169, mk 100: moves radius to XMM5 and matches first 58 insns by moving the
+// cosine dot/compare into x87 double instead of retail's SSE mulss/addss/comiss -- not kept, wrong float width as
+// noted earlier; on it: direct acos 173, + trace_radius before call 179 (1162 B, al 143, mk 93) / top of if 196 /
+// before if 197, + type-1 sub 236, + dot_product2d_stepwise 247, + dot_product2d cosine/side 179/179, + left-arm y
+// first 205 (al 129, mk 72), + type-1 y first 183 (mk 63), + fraction if 231, + desired y first 180, + origin first
+// 190); PIN_126660(cosine, -1.0, 1.0) 242 (1186 B, +0xd7); fraction denominator (radius * 1.3f - forward_minimum) 245;
+// unary minus on side/perpendicular/result 198 (same code); aggregate 2D copy into local_direction/local_origin 240;
+// folded left adjustment in type-0 arms 330; type-1 vector2d_from_points2d + subtract 204; both arms subtract 240;
+// zero-goto nested ifs 248 (1155 B). Still BLOCKED-BY 0x210690/0x210770 call summaries; body unchanged.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)

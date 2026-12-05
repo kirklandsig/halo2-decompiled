@@ -1472,6 +1472,30 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // key` 238, with a named `last` bound 238; the root's two tests as two returns 238 (all the same code); the material
 // output declared after `valid` 230 (frame 0x44, first difference +0x1a), with the named bound 230 (NOT kept:
 // declaration order, Y603's / r72's lead re-measured).
+// M3 lane 6 r290 (H2M_FAST with 0x1829b0, 0x1821d0, 0x182800 and 0x183670, all MATCH; control 238; body unchanged). The
+// 1..16 classifier: a forceinline pin taking the value and bounds as `long const &` 374 (1287 B, the bounds go to stack
+// cells); local `long const &` bounds 238 (same code); `16 < raised ? 16 : raised` over a named `1 > value ? 1 : value`
+// 238 (same code); min of max and max of min as one nested expression 327 / 327 (1251 B); an if / else-if chain on a
+// copy 238; an `if (1 > value) ... else if (16 < value) ... else` chain 238; the preset form re-measured 320 (1243 B) and
+// spelled `!(value < limited)`, `limited <= value` or with `limited` declared first 320 / 320 / 321 (the compare stays
+// `cmp value, limited`); the helper given the node and reading `node->shape->data` itself 321, preset 324 (still one
+// data load), with the byte test as a bool helper on the node 321 / 324; the helper as a forceinline const member of the
+// shape type 238, preset 320 (one load).
+// M3 lane GC r8 (31 valid fast trials across 3 batches with 0x1829b0, 0x1821d0, 0x182800, 0x183670, 0x182020 and
+// 0x182b90, all MATCH throughout; control 238 at 1247/1243 B, +0x2, fr=0x40, al=138, mk=65; body unchanged): void
+// `z,y,x` origin helpers with direct `origin.x/y/z` plane reads (no `plane_distance_to_point`) still keep `origin` in
+// one 12-byte home (`fr=0x40`): via `first->transform` offset (`__forceinline` / `static inline`) 318/318, via `(point3f
+// const *)(first->transform + 0x50)` / non-union `s_pt3` / `point3f &` / `hkTransform::m_translation` 250 each (`349/349`
+// insns, `al=135, mk=58`), + `k,j,i` plane-normal store order & retail `plane.d` association 251 (`al=133, mk=57`; `k,j,i`
+// + `plane.d` alone 239); by-value `z,y,x` return without `plane_distance_to_point` 354; paired void `z,y,x` origin +
+// `y,x,z` hit + aggregate publish 331. Non-union `s_pt3` init-list / `z,y,x` constructors 251/250 (`fr=0x40`), direct
+// `z,y,x` without `pos` ptr 309 (`mk=56`), both ctors + agg publish 331; `hkVector4` direct `z,y,x` 311 (`mk=56`); plain
+// `real origin[3]` (`2,1,0`) 311 (`al=129, mk=54`, still one 12-byte home at `fr=0x40`; + `real hit[3]` `1,0,2` with
+// setter / agg publish 359/346, `real hit[3]` + agg publish alone 309, `origin[3]` + `next`/`ns` + `plane.d` assoc +
+// `case 5: default:` switch 308 at `1243 B`, `mk=50`). Unpack helpers (`s_key_dec` struct / output pointers) and union
+// bitfield / `case 5: default:` switches all 238-239 at `1243 B` (`surface` still sinks into `default:`); `plane_dot_xyz`
+// by-value coords 238; `batch_node_entity` helper 238; `next`/`ns` + `plane.d` assoc 238; non-const local `lo=1, hi=16`
+// passed by `long &` / struct clamp 238/238 (preset by `long &` or `enum` bounds 320/320, still `cmp value, limited`).
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

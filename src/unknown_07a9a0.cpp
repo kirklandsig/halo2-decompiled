@@ -2134,6 +2134,25 @@ static inline long ratings_allowed_imbalance(s_surface_description *variant)
 // retail reads the capacity first, so not kept); the type-5 scan's increment as `++i` 871 and its compare as `== 0` 871
 // (same code each); re-measured: the type-5 exit as `return false` 871 and `long adjusted = rating` 885. Still BLOCKED
 // on the link's inline choices (the opening 0x192e60 expanded, 0x193300 a call, 0x193250 expanded).
+// M3 lane GD r6 (16 untried fast trials across 2 batches with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0, 0x1931a0,
+// 0x193250, 0x631f0 and 0x91e30, all MATCH unless noted; control 871 at 2780/2828 B, fr 0xd0; body unchanged): on the
+// current session-in-EAX base, single-exit positive opening guard 903 (2748 B, fr 0xd0), + real 0x63220 1028 (2592 B,
+// fr 0xc4), + real 0x1934xx/0x1933xx accessors + long histogram 1153 (2468 B, fr 0xa8), + retail 3-case add-loop minimum
+// (`type <= 3 ? 1 : type == 4 ? field_5fc : height`, matching 0x7eaea's `cmp edx, 3; ... [ebp+0x5f0]`) 1137; single-exit +
+// scoped machine_ids + long histogram + retail minimum 927 (2716 B, fr 0xb0); on HEAD: retail 3-case minimum alone 872
+// (2784 B), immediate `{ result = false; return result; }` on excess (0x7ea98) 895 (2752 B), real accessors + retail
+// minimum 904 (2740 B), result-local party helpers + long histogram + retail minimum 949 (fr 0xb0) / single-exit + 0x63220
+// 1054 (fr 0xa4). Split single-exit forms with 0x63220 + real accessors + long histogram + retail minimum: `else if` split
+// 1137 (fr 0xa8, 0x63220 still a call); `if (result && type == 5)` + `if (result)` (`t09`) and direct `bool result = ...;`
+// (`b2_t3`) both inline 0x63220 with all nested callees and all 7 matched accessors and hit retail's exact frame 0xb4 at
+// 912 (2892 B, +0x7, 0x73530 8; raw player loop 945; two separate `if`s 1039 at 2980 B, fr 0xb4, 0x73530 8; one early
+// return + `if (result)` 1121, 0x73530 MATCH). Still BLOCKED on the link-wide inlining split.
+// M3 lane 6 r291 (fast screen with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x631f0 and
+// 0x91e30, all MATCH throughout, 0x91f00 34; control 871 at 2780 B, aligned 1016, masked 415; body unchanged): the
+// machine ids declared at the top 871 (same code); the team counts declared at the top 871 (same code); the word
+// histogram with its initialiser at the top 904 (2768 B, aligned 883, masked 398: its first clear moves ahead of the
+// opening lookup); both arrays at the top 904 (the same); adding_group declared beside the result 881. Still BLOCKED on
+// the link's inline choices (the opening 0x192e60 expanded, 0x193300 and 0x631f0 calls; retail the reverse).
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

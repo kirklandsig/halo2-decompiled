@@ -1371,6 +1371,16 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // lowest-scan ptr `216` each (784 B, 0x239d50 80), `goto done` `243` (762 B, 0x239d50 80). On HEAD: dropping `span` to
 // `sizeof(short) * (i - j)` `153` (784 B) or `2 * (short)hull_count` `124` (784 B, +0x2c), compaction `break`s keeping
 // post-loop return `174` (784 B), outer `short next` `119`, shared `short i` `119`.
+// M3 lane 13 r196 (fast with 0x239d50, 0x239b80 and 0x239cb0 MATCH, 0x23a6f0 129; control 119 at 784 B, frame 0x14;
+// body unchanged): the lowest scan reading y once into a local 233, x and y both 233; those two with the previous
+// heading zeroed before the scan 232/238; the compaction source as `indices + j`, the distance test as
+// `0.000244140625f < distance`, the first ranking test as `best_delta - k_real_epsilon > delta` and the lowest-scan
+// tests with the point on the left are all the same code (119).
+// M3 lane 13 r197 (H2M_FAST with 0x239d50, 0x239b80 and 0x239cb0 MATCH; control 119 at 784 B; body unchanged): the
+// hull count as a short with the compaction `hull_count = i - j;` and `sizeof(short) * hull_count` 281 (748 B,
+// 0x239d50 80); the candidate read through a const reference to points[j] 119 (same code); the lowest scan's point
+// through a const reference 119 (same code); the short count with the candidate reference 281 (748 B, 0x239d50 80);
+// the current point as a const reference ahead of the candidate scan 262 (763 B, frame 0x10).
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {
@@ -2114,6 +2124,10 @@ bool function_23a220(point2f const *points, short count, point2f const *point, r
 // stored as one copy, on the 42 form 227 and on the 27 form 209 (904 B); the 27 form with the y output stored first
 // 185 at retail's 887 B (aligned 25); on the 27 form the denominator's terms swapped 27 and the outputs written
 // `current->x + dx * fraction` 27 (same code each). Body unchanged.
+// M3 lane 14 r201 (H2M_FAST with 0x239e50, 0x239d50 and 0x239b80; control 129). The tail's two zero tests joined as
+// `result < 3 || !positive` 281 (900 B); both capacity tests as `>=` 129 (the two `je` become `jge`); the crossing's
+// numerator as the loop's `distance` 256 (853 B: retail computes the distance again in the crossing), with that
+// numerator as one conditional expression 255 and as an if/else 255 (853 B each). Body unchanged.
 // @retail 0x23a6f0
 short function_23a6f0(point2f *output, short count, point2f const *points,
 	plane2f const *plane, short capacity, dword *point_mask, bool *clipped, real epsilon)

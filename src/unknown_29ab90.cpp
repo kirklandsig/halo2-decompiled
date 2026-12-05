@@ -4,7 +4,10 @@
 #include "slot_handler.h"
 #include "unknown_11cc90.h"
 #include "normalize3d.h"
+#include "vector_products.h"
+#include "vector2f_products.h"
 #include <math.h>
+#include "point2f_normalize.h"
 
 struct s_29ab90
 {
@@ -39,7 +42,7 @@ PRIVATE __forceinline real function_29ab91(vector3f arg_0)
 }
 #define PIN(n,floor,ceiling) ((n)<(floor) ? (floor) : ((n)>(ceiling)?(ceiling):(n)))
 
-// score 286 (was 286): r130, r275 and r164 unchanged. The early object/settings spills and subsequent magnitude, saved direction and planar homes still differ.
+// score 87 (was 286): first diff +0x28d at retail's 1863 B; prologue, frame homes, sites 1 and 3 and the entire tail past +0x2dc (0x1f9e70, forward scale, velocity sqrt, blend, clamps, epilogue) match retail. Left: site 2's planar copy emits j-first squares and 5-insn divide (retail i-first and 4-insn divide), single-line gain folds 0.5*4.0 into 2.0, and one velocity-dot operand order at +0x5f4.
 // M3 lane 13 r148 (plain checks; the fast screen builds 0x29b2e0 at 1309 bytes here): local_20 built from local_4 ahead of
 // the 0x29b2e0 call with no local_27 copy 378 (1816 bytes); each local_5 component computed and clamped in one PIN 338;
 // local_6 copied from local_5 (the 0x4687a4 vector read once) 286 (same code); the 0x30bf0 fallback copying +0x290 directly
@@ -817,6 +820,43 @@ PRIVATE __forceinline real function_29ab91(vector3f arg_0)
 // squares j first (retail i), the gain's 1.0 and 0.5 sit in each other's registers with the dot's two products the
 // other way round, the zero after 0x1f9e70 takes XMM2 (retail XMM1), and the blend numbers 1.0 and the weight XMM6 and
 // XMM5 (retail XMM7 and XMM6) and copies the complement per row (retail: two copies ahead, the k row first).
+// M3 lane GA r71 (kept, 286 -> 87 plain and fast, 1863/1863 B, first diff +0x28d, 19 matched peers including 0xedff0,
+// 0x1f38c0 and 0x29b2e0 stay MATCH): uniform planar copies (`*(vector2f const *)`) with the existing single-exit
+// `planar_normalize(point2f *)` at all three sites, existing `dot_product2d` in the override block, `local_30` loaded
+// from `field_50` ahead of site 3 and multiplied by `0x1f9e70` (matching retail 0x29b054-0x29b063 and sibling 0x29bab0),
+// `vector3f_scale(&g_440b2c.forward, local_30, &local_5)` (replacing the constant-vector local of earlier leads with
+// retail's real identity axis constant), in-place `local_5.i` sqrt update, and sibling 0x29bab0's existing-helper blend
+// (`vector3f_add` + `vector3f_scale(1 - w)` + `vector3f_scale(w)` + `vector3f_add`), plus dropping one-use `numerator`
+// and using `local_21 > 0.0f ? local_21 : 0.0f`. Ablations on uniform copies: keeping `numerator` 92; original dot order
+// before `local_20 *= 0.5f` 91; `if (!(local_21 > 0.0f)) local_21 = 0.0f` 92 (`< 0.0f` 92); ternary with original `numerator`
+// and dot order 95; two-statement gain `(1 - local_26) * 0.5f` then `* local_20 * 4.0f` 277/283 (1866/1870 B: +3 B from
+// site 2's 5-insn divide no longer cancels the folded 2.0f, shifting branches). Match-only leads held as patches (all
+// 1863/1863 B, +0x28d, 19 peers MATCH): keeping `local_15 = { local_3->i, local_3->j }` beside the two planar copies
+// with two-statement gain and `numerator` 12 (`mk=2`: only site 2 j-first squares and dot i*i vs j*j left; `local_15.i`/`j`
+// assignments 12, `point2f` locals 12, `vector2f_normalize.h` at site 2 12, dot args swapped 12, `dot` before `*= 0.5f` 30,
+// folded `local_20` 21, `early local_26 = 0` 22, `if (local_21 < 0.0f)` 217, single-line gain 227); same with
+// `local_15.j = ...; local_15.i = ...;` 8 (`mk=0`: only 4 `ecx`/`edx` lines at site 2 and 4 dot i*i vs j*j lines left).
+// Diagnostic: naming `local_13`/`local_15` members in the dot gives exact retail site 2 (`ecx`/`edx`, i-first, 4-insn
+// divide) on uniform `*(point2f const *)` copies and j*j-first dot, but flips site 1 to i-first/4-insn too (305);
+// `point2f_set` at site 2 280/305, all three 342; all three brace-initialised 340.
+// M3 lane GD r9 (78 fast trials with the calibrated 21-VA set, all 19 matched peers MATCH throughout; control 87 at
+// 1863/1863 B, +0x28d; body unchanged): sibling 0x29bab0's stepwise local_20 (`local_20 *= local_20; local_20 /=
+// local_24; local_20 *= 0.5f;`) + 2-statement gain (`local_18 = (1.0f - local_26) * 0.5f; local_18 = local_18 * local_20
+// * 4.0f;`) + 0x1f9e70's existing `dot_product2d_stepwise(&local_13, &local_15)` matches the entire turn dot (`j*j` in
+// XMM2, `i*i` in XMM1), gain, clamps, velocity dot, blend and epilogue byte-for-byte with zero pointer-to-local and a
+// single `planar_normalize` at all 3 sites: with `local_15.j = local_3->j; local_15.i = local_3->i;` score 4 (1863/1863
+// B, +0x28d, held as a patch: only `ecx`/`edx` swapped on L858..L863 at site 2; same 4 with `local_15` declared first,
+// `point2f` `local_15`/`local_13`, `vector2f_normalize.h`, `normalize2d_fast`, or swapped dot args); with brace-init
+// `local_15 = { local_3->i, local_3->j }` score 8 (only site 2 j-first vs i-first squares; same 8 with `local_15.i` then
+// `local_15.j`, `vector2f_normalize.h`, `normalize2d_fast`); uniform `*(vector2f const *)` copies with `dot_product2d_stepwise`
+// 277 (`1866 B`; 96 on HEAD's 1-line gain; `dot_product2d(&local_15, &local_13)` 87), with `0x29bab0`'s `local_18 *=
+// local_20 * 0.5f` 272 (282 with `if`, same 272 across `point2f` subsets, `vector2f_normalize.h` and `j`-first dot, 278
+// `normalize2d_fast`), with `memcpy` for `local_15` 277. Diagnostic only (not keepable: local read through its own
+// pointer and/or a second site-2 stepwise `planar_normalize` copy): uniform copies + pointer to `local_13` + `local_15`
+// members in stepwise `i`-first dot + stepwise `planar_normalize` at site 2 hits 0 (MATCH, 1863/1863 B, 20/21 match);
+// stepwise `planar_normalize` at all 3 sites flips sites 1 and 3 to i-first (16); single-expression `y*y + x*x` at all 3
+// sites 8; `local_15` brace-init + `dot_product2d_stepwise` + site-2 stepwise `planar_normalize` 9 (matches all of sites
+// 1-3 and turn dot; only one blend `mulss` operand order flips). Body unchanged at 87.
 // @retail 0x29ab90
 void __stdcall function_29ab90(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
@@ -853,10 +893,10 @@ void __stdcall function_29ab90(long arg_0, long arg_1, vector3f *arg_2,
 			vector3f_scale(local_3, 2.0f, arg_2);
 		}
 		function_26c180(arg_0);
-		vector2f local_13 = { arg_2->i, arg_2->j };
-		real local_14 = normalize2d_fast(&local_13);
-		vector2f local_15 = { local_3->i, local_3->j };
-		normalize2d_fast(&local_15);
+		vector2f local_13 = *(vector2f const *)arg_2;
+		real local_14 = planar_normalize((point2f *)&local_13);
+		vector2f local_15 = *(vector2f const *)local_3;
+		planar_normalize((point2f *)&local_15);
 		local_4 = *arg_2;
 		real local_16 = 1.0f;
 		real local_17;
@@ -872,12 +912,9 @@ void __stdcall function_29ab90(long arg_0, long arg_1, vector3f *arg_2,
 			real local_25 = local_14 * local_14;
 			if (local_25 > local_24) local_24 = local_25;
 			real local_20 = local_2->field_1c * 0.5f;
-			real numerator = local_20 * local_20;
-			local_20 = numerator / local_24;
-			real local_21 = local_13.i * local_15.i + local_13.j * local_15.j;
-			local_20 = local_20 * 0.5f;
-			real local_26 = 0.0f;
-			if (local_21 > local_26) local_26 = local_21;
+			local_20 = (local_20 * local_20) / local_24 * 0.5f;
+			real local_21 = dot_product2d(&local_13, &local_15);
+			real local_26 = local_21 > 0.0f ? local_21 : 0.0f;
 			local_18 = (1.0f - local_26) * 0.5f * local_20 * 4.0f;
 		}
 		if (local_2->field_4c > local_19) local_19 = local_2->field_4c;
@@ -885,34 +922,28 @@ void __stdcall function_29ab90(long arg_0, long arg_1, vector3f *arg_2,
 		if (!(local_18 > local_17)) local_18 = local_17;
 		vector3f local_27 = local_4;
 		function_29b2e0(arg_0, arg_1, local_3, &local_4, local_18, &local_4);
-		vector2f local_20 = { local_27.i, local_27.j };
 		*(real *)(local_0 + 0x668) = local_18;
-		normalize2d_fast(&local_20);
-		real local_30 = function_1f9e70(arg_0, arg_1, (point2f const *)&local_7,
-			&local_13, &local_20, &local_15, NULL, local_9, false) * local_2->field_50;
+		real local_30 = local_2->field_50;
+		vector2f local_20 = *(vector2f const *)&local_27;
+		planar_normalize((point2f *)&local_20);
+		local_30 *= function_1f9e70(arg_0, arg_1, (point2f const *)&local_7,
+			&local_13, &local_20, &local_15, NULL, local_9, false);
 		*arg_6 = false;
 		if (local_30 > local_16) local_30 = local_16;
-		vector3f local_22;
-		local_22.i = local_30;
-		local_22.j = local_30 * 0.0f;
-		local_22.k = local_30 * 0.0f;
+		vector3f_scale(&g_440b2c.forward, local_30, &local_5);
 		if (local_2->field_68 > 0.0f)
 		{
 			vector3f const *local_23 = &local_1->velocity;
 			real local_24 = local_23->k * local_3->k + local_23->j * local_3->j + local_23->i * local_3->i;
-			real local_25 = local_30 - local_24 / local_2->field_68;
+			real local_25 = local_5.i - local_24 / local_2->field_68;
 			long local_26 = local_25 < 0.0f ? -1 : 1;
-			local_22.i = (real)(sqrt(fabs((double)local_25)) * local_2->field_6c * local_26 + local_22.i);
+			local_5.i = (real)(sqrt(fabs((double)local_25)) * local_2->field_6c * local_26 + local_5.i);
 		}
-		vector3f const *history = (vector3f const *)(local_0 + 0x678);
-		vector3f local_31;
-		local_31.i = local_6.i + local_22.i;
-		local_31.j = local_6.j + local_22.j;
-		local_31.k = local_6.k + local_22.k;
-		real local_32 = 1.0f - local_2->field_64;
-		local_5.i = local_31.i * local_32 + history->i * local_2->field_64;
-		local_5.j = local_31.j * local_32 + history->j * local_2->field_64;
-		local_5.k = local_31.k * local_32 + history->k * local_2->field_64;
+		vector3f_add(&local_5, &local_6, &local_5);
+		vector3f previous;
+		vector3f_scale(&local_5, 1.0f - local_2->field_64, &local_5);
+		vector3f_scale((vector3f const *)(local_0 + 0x678), local_2->field_64, &previous);
+		vector3f_add(&previous, &local_5, &local_5);
 		local_5.i = PIN(local_5.i, -1.0f, 1.0f);
 		local_5.j = PIN(local_5.j, -1.0f, 1.0f);
 		local_5.k = PIN(local_5.k, -1.0f, 1.0f);

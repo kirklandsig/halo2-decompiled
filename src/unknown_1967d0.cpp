@@ -1435,6 +1435,26 @@ static inline long team_score_195ed0(long team)
 // rank > 0` 319; direct `g_4e9ae8->flags` 100; native `PIN(0x1587f0)` without `entry` ptr 192. Diagnostic `#pragma
 // auto_inline(off)` around `0x195ed0` on `__forceinline` + `short team` + mixed 3rd arm 240 (does not stop LTCG from
 // inlining cross-TU `0x1587f0`).
+// M3 lane 6 r290 (H2M_FAST with 0x196470, 0x1587f0, 0x161e60 and 0x162030, all MATCH; control 100; body unchanged).
+// Diagnostics: one more enclosing test (`if (team != NONE)`) around the rank loop's clamp 155 (1210 B: the third read
+// becomes a call, to the file's out-of-line copy of the score helper, and the second read's team test is called), so
+// the third read follows site frequency and ours expands one level deeper than retail; that over the real 0x1587f0 175
+// (1197 B); the guard with `__forceinline` on the file's team test 312 (1061 B, all three reads called). Forms: the
+// clamp with the upper bound tested first 248 (1277 B); the clamp into a named `long score` stored narrowed 100 (same
+// code).
+// M3 lane GC r8 (26 fast trials across 2 batches with 0x196470, 0x1587f0, 0x161e60, 0x162030, 0x199310, 0x199460 and
+// 0x23f3e0, all MATCH throughout; control 100 at 1211/1210 B, +0xc; body unchanged): nested `if (g_510ca0) { if
+// (!g_510cb1) ... }` and two early returns tie the `&&` outer guard (native `PIN(0x1587f0)` `long`/`short` team
+// 192/135, `if/else-if/else` 182; `__forceinline` + `short team` + mixed 3rd arm `0x1587f0` 240, `if/else-if/else`
+// 245); `short rank` (both loops or team loop only, split decl) 205..324 (adds `movsx` per step, `cmpBP=0`); direct
+// `ranking.teams[rank]` with `short rank` 276. On the `__forceinline` + `short team` + mixed 3rd arm `0x1587f0` base
+// (240): `rank != ranking.team_count` 240, `ranking.team_count > rank` 240, `long rank = 0` ahead of `for (; ...)` 241,
+// `>= 0 ? (<= 0x7fff ? 0x1587f0 : 0x7fff) : 0` 255, nested preset `entry->value` `if`s 351, `continue` clamp 236,
+// nested `else { if }` 245, function-scope `rank` 240 (all keep arm 3 inlined); lane 4 r302's guarded control re-measured
+// 24 (`1210 B`, `cmpBP=1`, `al=8, mk=8`). With `__forceinline` active + plain inline `team_score_195ed0(short)`: mixed
+// 3rd arm 215, local 320; plain inline `short team_score_195ed0(short)` with `short team` hits 86 (`1213/1210 B`,
+// `341/341` insns, `cmpBP=1`, `al=37, mk=14`, repeating arm 2 tests and outlining arm 3 without a repeated loop guard,
+// NOT kept: calls private `team_score_195ed0` instead of `0x1587f0` and narrows score compares to 16-bit).
 // @retail 0x195ed0
 void function_195ed0(void)
 {

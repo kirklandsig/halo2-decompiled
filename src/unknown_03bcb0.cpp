@@ -983,6 +983,22 @@ struct s_41490_record
 // `dot_kij` 8, `cam_pos`/`cam_fwd` const refs before call 36 (flips `delta.i` to left-loaded but spills `cam_fwd`),
 // by-value `dot` 72 (450 B), by-value `point_sub` 85 (450 B), late `delta.k` 15, and 0x41040-style `- distance` /
 // earlier `priority` diagnostics 33 / 90: every form keeps `forward.k` loaded ahead of `delta.k`. Body unchanged at 72.
+// M3 lane GD r8 (45+ fast trials + 1 plain check; control 72, 441/426 B, +0xc9, all 9 peers MATCH). Held 0-diff byte
+// match (best form, held by machine 3; restored because moving `0x40e10` into a new `/O2 /Ob0 /Gr` file costs layout flipper
+// `0x185be0` at score 2): retail calls `0x40e10` out of line at both callers (`0x413e1` in `0x41040`, `0x415c9` in
+// `0x41490`) and spills `delta` across both (`0x413db`/`0x413e6`, `0x415c3`/`0x415ce`), showing an `inline` callee kept
+// out of line without an XMM summary. Putting `inline long function_40e10` in a `/O2 /Ob0 /Gr` file + sharing four
+// inline helpers across `0x41490` and `0x41040` (the tag lookup, `record_shader_level`, `record_pass_flags`,
+// `record_sort_type`, leaving `record_format_groups` untouched) + `vector3d_from_points3d` + `dot3f_kij` + aggregate
+// `record->position = *position` crosses the operand-rank threshold for `delta.k` only (`movss xmm0, [esp+0x18]` hoisted
+// after `call 0x40e10`, `mulss xmm0, [0x48562c]`, while `delta.i`/`delta.j` stay folded) and reaches 0 (MATCH, 426/426 B)
+// in both `--fast` and plain check (79/83 match: `0x41490`, `0x41040`, `0x40e10`, `0x73360`, `0x1c4590`, `0x24cf66`, and
+// all file peers/callers MATCH; only `0x185be0` drops to 2). Also tried on main (`0x40e10` in unknown_03f2b0.cpp):
+// `0x40e10` if/else 131 (still expanded), both ternaries 135 (`0x40e10` 14), switch 19 (`0x40e10` 42), diagnostic
+// `#pragma auto_inline(off)` 131; on `/O2 /Ob0`: `dk` copy 9, staged `i,j,k` / `j,i,k` 9, `byte const *` 9,
+// `real_point3d_set` 8, 2-part `ki` / `k_term` locals 8, `0.0f - (k+i+j)` 9, `.n[]` 8, `memcpy` position 8, top `delta`
+// 8, no `depth` local 9, `neg_dot_kij` 8, `tag_index` local 8, `def_flags` ptr 8, post-call `fwd` ptr 8, `dot3f` at
+// threshold 2 (`+0x169`, `i`/`j` swapped), `basis_dot_xzy` at threshold 7 (`+0x16d`). Body restored unchanged at 72.
 // @retail 0x41490
 void function_41490(short group, long tag, long kind, real distance, t_record_fill fill,
     dword value, t_41490_callback callback, void *context, point3f const *position)
@@ -2031,8 +2047,81 @@ void function_4d9c0(byte const *, long, byte, short, long, long, long, long);
 void __stdcall function_4d640(short, long, bool);
 void function_4d720(short, long);
 
+struct s_primitive_mapping_4d0b0
+{
+    short bitmap;
+    signed char texture;
+    byte pad;
+};
 
-// score 370 (was 380): the two flags passed to 0x4daa0 were swapped (behaviour fix from lane GB r23, checked against
+struct s_primitive_storage_4d0b0
+{
+    byte pad00[4];
+    long *mask_header;
+};
+
+struct s_primitive_buffer_4d0b0
+{
+    byte flags;
+    byte pad01[0x33];
+    s_primitive_storage_4d0b0 *storage;
+};
+
+struct s_primitive_group_4d0b0
+{
+    word unknown00;
+    word buffer_index;
+    dword unknown04;
+    word *counts;
+};
+
+struct s_primitive_data_4d0b0
+{
+    byte pad00[0x2c];
+    s_primitive_mapping_4d0b0 *section_mappings;
+    byte pad30[0x14];
+    s_primitive_buffer_4d0b0 *buffers;
+    byte pad48[4];
+    s_primitive_mapping_4d0b0 *group_mappings;
+    byte pad50[4];
+    s_primitive_group_4d0b0 *groups;
+    byte pad58[0xc];
+    s_primitive_group_4d0b0 *groups_alt;
+};
+
+PRIVATE inline void *primitive_mask_get(s_primitive_data_4d0b0 *data, long index, bool first, long element)
+{
+    void *result = NULL;
+    s_primitive_group_4d0b0 *group;
+    long size;
+    if (first)
+    {
+        group = &data->groups[index];
+        size = group->counts[0] * 4;
+    }
+    else
+    {
+        group = &data->groups_alt[index];
+        size = group->counts[element] * 4;
+    }
+    s_primitive_buffer_4d0b0 *buffer = &data->buffers[group->buffer_index];
+    if (buffer->flags & 1)
+    {
+        result = buffer->storage->mask_header;
+        ((long *)result)[1] = size;
+        ((long *)result)[2] = size;
+    }
+    return result;
+}
+
+
+// score 290 (was 352): compound 0x100000 test as `(bool)((... >> 20) & 1)` (retail's `shr edx, 0x14; test dl, 1`) and
+// direct shader argument inside `function_1caa0(...)` (dropping the one-use `shader` local, matching lines +0x4ad..+0x575);
+// exact 1418/1418 B (al 292 -> 257, mk 86 -> 73). Before (352, was 370): mode-3 mask arms use a shared two-site inline helper `primitive_mask_get` on typed primitive
+// records mirroring matched 0x4dc60, uniform direct mapping reads, and `long const &bitmap_tag` (0x3d600's walk);
+// exact 1418/1418 B (al 246 -> 204, mk 166 -> 138). Still BLOCKED-BY 0x449e0's per-site expansion and the unread
+// palette byte at [esp+0x58].
+// Before (370, was 380): the two flags passed to 0x4daa0 were swapped (behaviour fix from lane GB r23, checked against
 // retail at review): retail 0x4daa0 tests AL as `filtered` (the mask path) and CL as `strip`, and retail 0x4d0b0 puts the
 // 0x40 && mask && subparts test in AL and the 0x200 test in CL.
 // Before (380, was 499): size equals retail (1418); what still differs is register allocation and frame layout.
@@ -2274,6 +2363,32 @@ void function_4d720(short, long);
 // pushes the sign-extended index (`movsx eax, si` kept at [esp+0x3c]) at 0x4d9c0, 0x4d640 and 0x4d720, whose retail
 // bodies read it back as a short (`movsx esi, word ptr [esp+N]`), while 0x44940 gets the raw `sar`'d word in ESI; the
 // three closing calls take the entry lookup's extended value. Body unchanged.
+// M3 lane GB r68 (26 compiled trials across 3 batches, fast with 0x4daa0/0x3bea0/0x4d720/0x449e0/0x4dc60/0x4d640/0x4d9c0
+// all MATCH; plain confirmed with flippers 0x185be0/0x1c4590/0x24cf66 MATCH; control 370 at 1418/1418 B, al=246, mk=166):
+// KEPT 370 -> 352 plain (-18, 1418/1418 B, al=204, mk=138): typed s_primitive_*_4d0b0 records matching 0x4dc60's layout,
+// shared two-site `primitive_mask_get` inline helper (size before buffer test, local NULL result; matches 25 consecutive
+// arm-1 instructions verbatim), uniform direct `group_mappings`/`section_mappings` field reads in arms 2 and 3, and
+// `long const &bitmap_tag` in the compound walk. Other trials (fast, 7/7 peers MATCH): raw-byte two-site mask helper 365
+// (al=210, mk=144), + `long const &bitmap_tag` 362 (al=208, mk=143), + bit20 + direct shader 390 (al=184, mk=130), +
+// arm-2 table indexing / arm-3 pointer 349 (al=201, mk=137) / 346 with `long const &` (al=199, mk=136; asymmetric across
+// arms 2/3, not kept), uniform table indexing with locals 389/390, uniform pointers 365 (typed 362); typed mask helper
+// with `size` inside `if (buffer->flags & 1)` 452..463 (1370..1379 B); mask+stream two-site helper 577 (1256 B); clean
+// GA r47 subset (mask helper + btag_ref + bit20 + direct shader + definition first + short part_index + entry_index +
+// visible_entry_geometry) 384 (1418 B, +0x47, al=134, mk=88); `mask_data` local in filtered/0x4daa0 380; no `record`
+// local 370; typed `s_4d0b0_record` + btag_ref 367; `prefetch_count` local + btag_ref 367; `entry->unknown00` cached 434
+// (1435 B); `entry->flags` cached 464 (1367 B); mode-5 direct model/key without locals 346 (al=237, mk=165; re-reads
+// entry->unknown10 twice where retail caches it, not kept).
+// GA r73 (23 compiled untried fast trials on the 352 base + plain confirm across all 40 file/peer/flipper targets, all
+// 37 matched peers and 0x185be0/0x1c4590/0x24cf66 MATCH; control 352 at 1418/1418 B, al=292, mk=86): KEPT 352 -> 290
+// plain (-62, 1418/1418 B, al=257, mk=73): `(bool)((... >> 20) & 1)` (alone 336) + direct shader read inside
+// `function_1caa0(...)` (alone 352, al=269, mk=80). Other trials on 352: typed `s_1c8c0_stream *` 352; inverted
+// `primitive_mask_get` 452 (1379 B); `short part_index` + `visible_entry_geometry` 394 (1398 B), + bit20/shader 396
+// (al=209, mk=61), + definition first 379 (al=194, mk=46); `long entry_index` 434 (1402 B); `0x1caa0`-order prefetches
+// 348, + bit20/shader 286 (al=253, mk=73; -4 prefetch statement order, not kept); `!compound`-first mode 3/5 352;
+// uniform direct texture-first mappings 359, pointer texture-first 414, `const &` bitmap-first 362 / texture-first 414.
+// On 290: `short part_index` alone 419; `visible_entry_geometry` alone 434 (mk=60); definition first alone 397 (mk=64);
+// `entry->tag == NONE` first in mode 3 298; `texture` declared before `bitmap` 290; direct texture-first 297; typed
+// 12-byte bitmap-ref struct 299. Still BLOCKED-BY 0x449e0's per-site expansion and the unread byte at [esp+0x58].
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)
@@ -2329,43 +2444,25 @@ void __stdcall function_4d0b0(long tag, long first, long second, long mode,
             {
                 if ((entry->unknown00 >> 29) != 2)
                 {
-                    byte *data = *(byte **)((byte *)g_4e0344 + 0x84);
-                    byte *group = *(byte **)(data + 0x64) + ((entry->flags >> 18) & 0x7ff) * 12;
-                    byte *buffer = *(byte **)(data + 0x44) + *(word *)(group + 2) * 0x38;
-                    long size = ((word *)*(byte **)(group + 8))[((entry->flags >> 9) & 0x1ff)] * 4;
-                    if (buffer[0] & 1)
-                    {
-                        mask = *(void **)(*(byte **)(buffer + 0x34) + 4);
-                        ((long *)mask)[1] = size;
-                        ((long *)mask)[2] = size;
-                    }
+                    s_primitive_data_4d0b0 *data = *(s_primitive_data_4d0b0 **)((byte *)g_4e0344 + 0x84);
+                    mask = primitive_mask_get(data, ((entry->flags >> 18) & 0x7ff), false, ((entry->flags >> 9) & 0x1ff));
                     stream = function_4dc60((s_primitive_definition *)data, ((entry->flags >> 18) & 0x7ff), false, ((entry->flags >> 9) & 0x1ff));
                 }
             }
             else
             {
-                byte *data = *(byte **)((byte *)g_4e0344 + 0x84);
-                byte *group = *(byte **)(data + 0x54) + ((entry->flags >> 18) & 0x7ff) * 12;
-                byte *buffer = *(byte **)(data + 0x44) + *(word *)(group + 2) * 0x38;
-                long size = **(word **)(group + 8) * 4;
-                if (buffer[0] & 1)
-                {
-                    mask = *(void **)(*(byte **)(buffer + 0x34) + 4);
-                    ((long *)mask)[1] = size;
-                    ((long *)mask)[2] = size;
-                }
+                s_primitive_data_4d0b0 *data = *(s_primitive_data_4d0b0 **)((byte *)g_4e0344 + 0x84);
+                mask = primitive_mask_get(data, ((entry->flags >> 18) & 0x7ff), true, NONE);
                 stream = function_4dc60((s_primitive_definition *)data, ((entry->flags >> 18) & 0x7ff), true, NONE);
-                byte *mapping = *(byte **)(data + 0x4c) + ((entry->flags >> 18) & 0x7ff) * 4;
-                bitmap = *(short *)mapping;
-                texture = *(signed char *)(mapping + 2);
+                bitmap = data->group_mappings[(entry->flags >> 18) & 0x7ff].bitmap;
+                texture = data->group_mappings[(entry->flags >> 18) & 0x7ff].texture;
             }
         }
         else if (entry->tag == NONE)
         {
-            byte *data = *(byte **)((byte *)g_4e0344 + 0x84);
-            byte *mapping = *(byte **)(data + 0x2c) + ((entry->flags >> 9) & 0x1ff) * 4;
-            bitmap = *(short *)mapping;
-            texture = *(signed char *)(mapping + 2);
+            s_primitive_data_4d0b0 *data = *(s_primitive_data_4d0b0 **)((byte *)g_4e0344 + 0x84);
+            bitmap = data->section_mappings[(entry->flags >> 9) & 0x1ff].bitmap;
+            texture = data->section_mappings[(entry->flags >> 9) & 0x1ff].texture;
         }
         if (texture != NONE)
             function_015c90(3, texture);
@@ -2385,7 +2482,7 @@ void __stdcall function_4d0b0(long tag, long first, long second, long mode,
         byte *references = *(byte **)(definition + 0x24);
         for (long i = 0; i < *(long *)(references + 4); ++i)
         {
-            long bitmap_tag = *(long *)(*(byte **)(references + 8) + i * 12);
+            long const &bitmap_tag = *(long *)(*(byte **)(references + 8) + i * 12);
             if (bitmap_tag == NONE) continue;
             byte *bitmap_definition = g_4e3b44[bitmap_tag & 0xffff].bytes;
             for (long j = 0; j < *(long *)(bitmap_definition + 0x44); ++j)
@@ -2394,11 +2491,10 @@ void __stdcall function_4d0b0(long tag, long first, long second, long mode,
                 if (bitmap) bitmap_predict_inline(bitmap, 14);
             }
         }
-        if (*(dword *)(*(byte **)(record + 0x10) + 0x118) & 0x100000)
+        if ((bool)((*(dword *)(*(byte **)(record + 0x10) + 0x118) >> 20) & 1))
             function_3bea0();
     }
-    long shader = *(long *)(*(byte **)(record + 0x10) + 0x100);
-    if (function_1caa0(shader, selection, (word *)part, geometry,
+    if (function_1caa0(*(long *)(*(byte **)(record + 0x10) + 0x100), selection, (word *)part, geometry,
         (s_1c8c0_stream *)extra, (s_1c8c0_stream *)mask, (s_1c8c0_stream *)stream))
     {
         function_4d9c0(part, mode, value, index, tag, second, fourth, record[4]);

@@ -2921,6 +2921,24 @@ struct s_unit_event
 // (1892 B); single-if destroy (either vehicle form) 532 (1868 B, fr=0x40, breaks 0xdae60/0xdaaa0/0xdb760 convention). Remaining
 // blocker on L: object beats datum_offset for ESI at 0xda1ca, letting accumulator take ESI at 0x400000 and blocking ESI=1 at
 // vehicle/destroy (-16 B total). Body unchanged.
+// M3 lane GB r68 (30 compiled trials, fast with 11 matched damage peers all MATCH unless noted; control 420 at 1868/1868 B,
+// +0xc, al=211, mk=60, hunks=109; L = named region_states without &region_index: 523 at 1852 B, +0x5a, al=117, mk=57, hunks=43):
+// existing unit_weapon_in_slot(unit_weapon_view_get(object_index), unit_weapon_view_get(object_index)->current_weapon_index) in
+// 0x60/0x300 cuts HEAD to 462 (1868 B, al=163, mk=32, hunks=98) and L to 523 (1852 B, al=81, mk=41, hunks=36: kills lea edi CSE
+// and allocates datum_offset to EDI across 0x60/0x300/0x20000; single unit local passed twice gives L's 523/al=117/mk=57); existing
+// function_1e77c0(player_index, event.type, handled) matches 0xda7bb..0xda800 byte-for-byte at 450 HEAD (1872 B, al=195, mk=48) /
+// 523 L (al=127, mk=63); combined unit_weapon_in_slot + function_1e77c0 gives 469 HEAD (1872 B, al=152, mk=25, hunks=96) / 523 L
+// (al=91, mk=47); L + unit_weapon_in_slot + DAMAGE_OBJECT per vehicle store 560 (1932 B, al=111, mk=44); uniform word/byte/bit
+// flag helpers, bit_vector_test on the 4 bit reads, flags04.mode4_flag bitfield, player ptr local, nested seat-eject / unknown22
+// checks, iterator before definition, region_states pointer arithmetic, typed s_unit_seat_definition, and combined typed structs
+// all emit identical code (420 HEAD / 523 L); bit_vector_test on all permutation->flags 577/581 (7/11 peers), region_states at
+// entry on L 553 (7/11), states_offset local on L 510 (7/11), nested state!=1 destroy 550 (1900 B), separate if drops 599/608
+// (1948 B). Body unchanged.
+// m3 lane 13 r197 (H2M_FAST with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60 and 0xd9e70 MATCH; control 420; body unchanged):
+// a forced-ranking search over the region's priority and picks (12 single decisions) finds nothing below 420. Forms:
+// the vehicle block's type test and object through one datum pointer 420 (same code); the destroy-again test as
+// `!(state == 1 && ...)` 420 (same code); the region index read through its reference at the 0xa8360 call 420 (same
+// code), and at the region-state update 420 (same code); the section-name test with the NONE compare first 420.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -6067,6 +6085,26 @@ struct s_damage_object_creation
 // 0xdb810's call 167; the count declared ahead of the info test and assigned in it 167; info as a const pointer 167;
 // the piece loop as `while (detached_nodes > 0)` 167 (the 167s the same code); the piece guard tested crate tag first
 // 210 (retail's 808 B, first +0xa). Body unchanged.
+// M3 lane GB r68 (22 compiled trials across 2 batches, fast with 0xdb810/0xdbb40/0xd6800/0xd8a40/0xa6430 all MATCH;
+// control 167 at 795/808 B, +0x58, al=41, mk=11, hunks=21): word_flags_set, 0xa0-byte havok slot array indexing, nested
+// piece_index/piece_node guard with slot indexing, typed 8-byte node record struct, and `(word)section_mask_a/b & (1 << i)`
+// all emit identical code (167); `detached_nodes |= 1 << i` before `node[0] = 0xff` 163 (795 B, al=43, mk=13: statement
+// order, under bar, + for/break 223); inline find-first-bit helper, `found` result local, do/while search, and do/while
+// piece loop with for/break all 223 (793 B, al=132, mk=103: `detached_nodes` still beats `node_count` for ESI; helper or
+// do/while search + first_mask lead 247, 777 B); `(word)(1 << i)` tests 225 (779 B); bit_vector_test/set in node loop 232
+// (823 B), for/break with bit_vector_test 178 (808 B, al=121, mk=55); direct `i < info->unknowne0` + word_flags_set 179
+// (811 B, al=38, mk=21: matches section loop body verbatim). Repeating loop guard `if (node_count > 0)` around both loops
+// 159 on HEAD (811 B, al=50, mk=22), 154 with `for (i = 0; i < node_count && first_node == NONE; i++)` (810 B, al=117,
+// mk=72), 214 with for/break or for/break + do/while piece loop (800 B), 204 around detached block + for/break (808 B):
+// all positional illusions with worse aligned/masked diffs and redundant loop guard, not kept. Body unchanged.
+// m3 lane 13 r197 (H2M_FAST with 0xdb810, 0xdbb40, 0xd6800 and 0xd8a40 MATCH; control 167 at 795 B; body unchanged).
+// Allocator reading: the section count ranks -3 (B2 +16, latch +8, five loop blocks -27), below the shared bit (50)
+// and the hoisted first mask (2), so it is coloured last into EDI; a forced-ranking search with the count at the top
+// gives retail's EAX count / EDX bit / EDI mask and 107 (first +0xc2), so the count's rank is the cause; no source
+// form found that lifts it. Forms: the piece search as `for (i = 0; i < node_count; i++) if (bit) { first_node = i;
+// break; }` 223 (793 B, frame 0x13dc); the count read in the loop test (no local) 179 (811 B, the loop body
+// verbatim, the count re-read each pass); both 233; the search form with the creation record declared first 223;
+// with `while (detached_nodes > 0)` 223; all three 233.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {
