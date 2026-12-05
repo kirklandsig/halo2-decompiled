@@ -583,6 +583,14 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // hidden` return 233. The sample flag: set true in each arm 208 (merged to the join, same code); declared true ahead
 // of the force test 186. Re-measured: the fresh lookup in the force arm on the time-variable entry 5. Reading: the
 // row needs a value in EAX that is live into the force arm while the arm's store stays a constant. Body unchanged.
+// M3 lane 6 r288 (fast screen with 0xd1850, 0x3d2c0, 0x3db00 and 0x3e4e0, all MATCH; control 21). Round 289's lead
+// re-measured: the time-variable entry with `if (force) update = force;` 32, one real row (the force arm's `mov [esp +
+// 0x28], al` for retail's immediate 1; the other rows shift with that byte). A forced-ranking search on it (16
+// decisions: colouring order, picks, cuts, reload flags) leaves 32 in each: the stored value is the force byte
+// itself, not an allocator choice, so retail's arm stores a constant while something else keeps EAX live there.
+// On that entry: `bool update = false;` after the force flag 59; the update time subtracted ahead of the update
+// declaration 32 (same code); `update` assigned in both arms (force, false) 59, (true, false) 228; the object
+// lookup ahead of the update declaration 164. Body unchanged.
 // @retail 0x3dfe0
 void function_3dfe0(long cache_index, long object_index, real priority)
 {

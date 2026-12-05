@@ -1346,6 +1346,19 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // equality `125` (784 B). On HEAD: pre-increments, `for`-delta, `count > (short)hull_count`, non-forceinline equality,
 // forceinline differ, `(long)span << 1` all `119` (same code); `bool compacted` `161` (784 B); dropping line 1425 `196`
 // (755 B); `atan2(-dy, -dx)` `236`; `lowest_index` `280` (0x239d50 80); `((long)(short)hull_count) << 1` `278` (0x239d50 80).
+// M3 lane GC r3 (28 fast trials across 3 batches with 0x239b80, 0x239cb0, 0x239d50 MATCH unless noted, 0x23a6f0 129;
+// control 119 at 784/784 B, +0x28, fr 0x14, al 25, mk 14; body unchanged): on pure `short hull_count = 0` without a
+// `span` local, `memmove(..., sizeof(short) * (i - j))` keeps `0x239d50` MATCH across multi-return `129` (784 B, al 33,
+// mk 19), single-return `257`/`229` (early `previous_angle`), `memmove`-first `266` (753 B), and dropping post-loop
+// return `198` (753 B); `bool compacted` in `for (i)` on pure `short hull_count` single-return hits `167` (792 B,
+// 0x239d50 MATCH, recovers retail's `mov ax, word [esp+0x10]` fail epilogue and `sub/movsx/shl` compaction);
+// `short hull_count` + `long span` + `switch` `237` (0x239d50 MATCH); whereas `sizeof(short) * (short)span` breaks
+// `0x239d50` (`278/201/202/209`, 0x239d50 80), as do `!clip_points_equal_23a6f0` departure (`211`), `j != i` (`202`),
+// `long i, j` (`228`), `indices[i] == indices[j]` (`202`), `while (j < i)` (`216`), and `hull_count++` (`212`). On
+// HEAD: `switch` `216`/`237`/`160` (with early `previous_angle`), `vector2d_from_points2d` `238`, `goto done` `196`,
+// early `!= 2` return `243`, `(long)(short)hull_count * sizeof(short)` `124`, `!clip_points_equal_23a6f0` departure
+// `189`, lowest-scan `point` ptr `119`, reordered pass locals `118` (-1, order-only, not kept), `long span` with
+// `(short)span` copy size `278` (0x239d50 80).
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {

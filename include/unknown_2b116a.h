@@ -69,6 +69,8 @@ public:
 	virtual void v2();
 	/* continues the saved game once it has been read */
 	virtual void v3();
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
 	virtual void v20(c_class_1a2c81 *widget, long index);
 

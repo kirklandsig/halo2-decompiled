@@ -2,19 +2,10 @@
 // Havok (third-party physics library): copies a body's motion vectors (from
 // +0x30 to +0xb0) into another object at the same offsets, with the two
 // velocities left at zero.
-#include <xmmintrin.h>
-
-class body_31a7f0
-{
-public:
-	char unknown0[0x30];
-	__m128 vectors[9];
-
-	void snapshot_into(body_31a7f0 *out) const;
-};
+#include "lane_a_motion_leaves.h"
 
 // @retail 0x31a7f0
-void body_31a7f0::snapshot_into(body_31a7f0 *out) const
+void class_31a6b0::snapshot_into(c_motion_dispatch *out) const
 {
 	out->vectors[0] = vectors[0];
 	out->vectors[1] = _mm_setzero_ps();
