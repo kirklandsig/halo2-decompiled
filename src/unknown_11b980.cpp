@@ -134,8 +134,8 @@ PRIVATE void function_11ba50(long control_index)
 	}
 }
 
-/* Actual control type-definition prefix at 0x4683d8, through its placement
-   callback. Later fields and the parent-type list are outside this view. */
+/* Actual control type definition at 0x4683d8: callbacks through its
+   placement callback, then the type list (object, device, control). */
 struct s_control_type_definition_view
 {
 	char const *name;
@@ -146,11 +146,22 @@ struct s_control_type_definition_view
 	short unknown0e;
 	void *unknown10[8];
 	void (__stdcall *place)(long, s_scenario_control_view *);
+	void *unknown34[20];
+	void *types[3];
+	byte unknown90[0xc8 - 0x90];
 };
+
+struct s_object_type_definition_0bb760;
+extern s_object_type_definition_0bb760 g_4678e8;
+struct s_device_type_definition;
+extern s_device_type_definition g_468248;
+extern s_control_type_definition_view g_4683d8;
 
 s_control_type_definition_view g_4683d8 =
 {
 	"control", 'ctrl', 0x1d4, 0xb8, 0xc0, 0x44,
 	{ NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL },
-	function_11b980
+	function_11b980,
+	{ NULL },
+	{ &g_4678e8, &g_468248, &g_4683d8 }
 };

@@ -2,6 +2,26 @@
 
 The newest entry comes first.
 
+## 2026-12-05: 11131 functions match
+
+```
+matched 11131 of 11326 game functions (2453102 of 2786206 bytes, 88.04%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- Machine 3's batch 501 (#1865): `0x41640` and `0x56220` match.
+
+## 2026-12-05: 11129 functions match
+
+```
+matched 11129 of 11326 game functions (2451929 of 2786206 bytes, 88.00%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @coldspear's #1863: Game build, the object type definitions (#1863, coldspear): the 17 object type definitions at retail's full size, with their callback and type lists filled from retail (all 17 are retail's in every slot), the creature definition view at 0x468568 as type table entry 12, and an empty three-argument stub for one callback slot. Definitions only; no function body changes and no new matches.
+
 ## 2026-12-05: 11129 functions match
 
 ```

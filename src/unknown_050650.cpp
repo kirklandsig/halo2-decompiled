@@ -2505,6 +2505,11 @@ struct s_actor_looking_turn_request
 // code, MATCH); the result set in both arms of an if/else 442 here, 0x1fdd90 10. Re-measured: the combat test with the
 // state's `!= 6` repeated (implied) 591 at 1952 B with the call made (28 calls); the byte test as the query's
 // conditional arm 531 (2024 B, still expanded). BLOCKED-BY 0x1fdd90 stands. Body unchanged.
+// M3 lane 5 r294 (fast screen with 0x1fdd90, 0x297600, 0x2973f0, 0x2967b0, 0x2982f0, 0x2980d0, 0x296d60 and 0x297560, all
+// MATCH; control 442 at 2016 B, aligned 356, masked 179): the turn angle as `yaw > a || yaw < -a` in place of fabs 492
+// (2012 B); the override timer's decrement as a nested if 442 (same code); the two normalize2d lengths named before the
+// test 494 (2028 B); the 0x8000 target-point flag through the re-got output view 459 (2008 B); the planar aiming and
+// forward pairs filled member by member 450 (2032 B). Still BLOCKED-BY 0x1fdd90. Body unchanged.
 // @retail 0x298370
 void function_298370(long actor_index)
 {

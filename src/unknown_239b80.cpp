@@ -2147,6 +2147,11 @@ bool function_23a220(point2f const *points, short count, point2f const *point, r
 // retail's x store sits between the denominator and the y output and may alias the points, so the y difference cannot
 // be shared across it as an expression; retail's dy is a value made before the stores that still outranks the +4
 // load in `dy * n.j`. Body unchanged.
+// M3 lane 1 r212 (fast screens with 0x239e50, 0x239d50 and 0x239b80; control 129, aligned 85, register-masked 20):
+// the kept point copied field by field 129 and the loop end's previous point as `&points[i]` 129 (same code each);
+// the two epsilon tests as separate ifs (no else) 265 (875 B); both dedupes through one inline helper that takes the
+// output and the count and returns the new count 443 (725 B: the helper stays out of line); the point mask read once
+// into a local at entry (`point_mask ? *point_mask : 0`) and tested per point 282 (879 B). Body unchanged.
 // @retail 0x23a6f0
 short function_23a6f0(point2f *output, short count, point2f const *points,
 	plane2f const *plane, short capacity, dword *point_mask, bool *clipped, real epsilon)
