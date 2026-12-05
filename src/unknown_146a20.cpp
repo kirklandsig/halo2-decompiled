@@ -578,6 +578,16 @@ bool g_47f05b;
 // (3). Retail takes none of these addresses as an immediate, so the aggregate reading fits; it needs the whole block
 // 0x479880..0x4798a0 modelled in every file that uses it, and it leaves this function at 34 (38 placed through the
 // member).
+// M3 lane GB r65 (14 untried compiled fast trials with 0x146b80 and 0x22c3e0 MATCH unless noted, T01/T02 also with
+// 0x146ac0/0x146da0/0x146de0/0x146fd0 MATCH and 0x146e30 120; control 34 at 141/146 B; body and header unchanged):
+// multiple-inheritance buffer second base (`s_fixed_buffer_15000` at +0x30, plain, with empty constructor, or placed
+// through g_479888) 35/35/35 (140 B, al 2: arm reload and join lea retail's, base vtable store still dropped);
+// embedded-buffer subclass with class placement `operator new` or with `g_479888 ? new (block) ... : NULL` 35/35;
+// 2-arg offset placement `operator new(size_t, void *, long)` for both allocators 34 (same code). Shared-header trials
+// (restored): abstract loop `i <= 3; ++i` 34, `if/else` body 34, `do-while` 54 (0x146b80 and 0x22c3e0 lost), passive
+// refcount header initialized in abstract constructor ahead of forward loop 34, fixed base `if (size & 3)` split mask
+// 34 (35 with MI buffer; 0x146b80 lost), `method6`/`method7` in fixed base + MI buffer 35, `++i` + MI buffer 35. The
+// abstract allocator's base vtable store stays dropped in all 14 forms. Body unchanged at 34.
 // @retail 0x146a20
 void function_146a20(void)
 {
