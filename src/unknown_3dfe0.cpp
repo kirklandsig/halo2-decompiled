@@ -606,6 +606,11 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // (bool)(force != 0);` 21 (both the same code: each folds to the constant store); `bool update = false;` after the
 // elapsed clamp 24; `update = update || force;` followed by a combined not-force hidden return 223; a third arm `else
 // update = false;` after the hidden return 222. Body unchanged.
+// M3 lane 6 r293 (fast screen with 0xd1850 and 0x3d2c0, both MATCH; control 21): inline-helper boundaries, to give the
+// flag parameter and the object fresh parameter symbols: everything after the hidden return as a `__forceinline` helper 230
+// (835 B); the tail from the valid test as one 175 (849 B); the sample decision, stationary test and sample call as one
+// (the update-time test left in place) 240; only the blend step as one 21 (same code); the clamp as `elapsed < 1` 51
+// (829 B: a compare with 1). Body unchanged.
 // @retail 0x3dfe0
 void function_3dfe0(long cache_index, long object_index, real priority)
 {

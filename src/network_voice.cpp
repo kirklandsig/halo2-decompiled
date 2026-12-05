@@ -4319,6 +4319,12 @@ static inline long voice_packet_clamp_count(byte count, long minimum, long maxim
 // `relay ? 13 : 11` after `data + 2` hits 121 at `+0x4f`, `chEBP=1, retECX=1, al=9, mk=9`: matches all 29 entry/clamp/
 // setup insns up to `add edi, ecx`, `lea edx, [edx+edx+0xb]; mov esi, edx`, the entire loop except `setne`, and all
 // three epilogues; same clean without `!= 0` 160 at `mk=16`, positive `if (packet[0] < 2)` 160/164).
+// M3 lane 13 r199 (H2M_FAST with 0x564c0, 0x54810, 0x55b40 and 0x53720, MATCH each run; control 139; body unchanged).
+// Reading of retail: the bit test's failure jumps to the clear's `not edx` with the bit still in EDX, so both arms of
+// the bit test end in one clear, as ours already does. Forms on this body: the member's NONE and kind tests as two
+// returns 139; the plain arm as `else if (packet[0] < 2)` with the return in a final else 139; the counter declared
+// ahead of the stride 139 (all three the same code); the member's bit cleared after the bit test's block 167 (477 B,
+// re-measure of round 68); the member as `short` 166 (479 B).
 // @retail 0x55e10
 long __stdcall function_55e10(s_voice_channel *channel, byte *data, long size, bool relay)
 {
