@@ -1172,7 +1172,7 @@ struct s_scenario_273040_view
 	s_scenario_entry_273040 *entries;
 };
 
-long __stdcall function_1e0160(long squad_index, long entry_index, long unit_index, bool flag);
+long __stdcall function_1e0160(long entry_index, long squad_index, long unit_index, bool flag);
 void function_201df0(void);
 
 /* puts a unit into a squad */
@@ -1193,7 +1193,7 @@ void function_273040(long unit_index, long squad_index)
 				long entry_index = entry->index;
 				if (entry_index != NONE)
 				{
-					function_1e0160(index, entry_index, unit_index, (bool)((squad->flags >> 10) & 1));
+					function_1e0160(entry_index, index, unit_index, (bool)((squad->flags >> 10) & 1));
 					function_201df0();
 				}
 			}
