@@ -2559,6 +2559,22 @@ bool function_1900a5(long index);
 // the identity reaches the record from three registers at the join. Forms: the owner copy as memcpy 633, the
 // type-5 identity as an aggregate copy 633, `existing` set in the else arm 633 (same code each); the state update as an
 // if/else 633 (same code); `properties_used += record->count` ahead of the fill loop 681 (2910 B). Body unchanged.
+// M3 lane GC r7 (45 compiled fast trials with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x80940, 0x80bf0, 0x80aa0, 0x80d70,
+// 0x73ca0, 0x741f0, 0x755d0, 0x647d0 and 0x75890, all MATCH each run; control 633 at 2862/2862 B; body and other files
+// unchanged): clean local-only forms (no /arch:SSE, no cross-file edits) with direct g_509454[group] completion,
+// `property->type == 0 ? 0 : property->unknown08`, `XUID team_owner`, `XUID`/`dword` cache record fields, `if (records_used > 0)`
+// with `existing_record` pointer, `properties++` fill loop, and switch logon/read/write polls: with if/return `query_time_now()`
+// 670 (2846 B, aligned 65, masked 39), with ternary `query_time_now()` and no logon switch 737 (2926 B, aligned 220),
+// with nested `last_read`/`last_write` 661 (2862 B, aligned 161, masked 63), without poll switches 738. Match-push
+// diagnostics (/arch:SSE + `inline` on 0x647d0 and 0x75890, not keepable because `inline` on 0x75890 breaks 0x72700 and
+// 0x776a0; held as a patch): alphabetical out-params (`records`/`properties`/`buffers`, the count and both index out-parameters)
+// + `if (records_used > 0)` + `existing_record` + `variant->field_8 == existing_record->type` reaches 491 (2846 B,
+// 769/772 insns, aligned 36, masked 19); record-first reaches 508 at 2862/2862 B, first difference +0x2e7 (771/772 insns,
+// aligned 39, masked 22); pointer-first identity reaches 487 (2862 B, +0x2e7, aligned 52); without 0x75890 edit 532
+// (2862 B, aligned 48, masked 25); `continue`-on-mismatch 525; direct `g_509454[group]` identity 535; plain `for` dup
+// scan 541; `properties_used += 6` mid-fill or ahead of record setup 557..604 (2878..2910 B). Remaining diffs on the
+// 19-masked-row lead: `mov edx, [esp+0x18]` hoist ahead of `variant->type == 5`, `cmp [mem], reg` on `record->type` at
+// both sites, `properties_used` in EDI ahead of record stores, and `0x749b0` clamp copy in EDX. Body unchanged.
 // @retail 0x74aa0
 void function_074aa0(void)
 {
