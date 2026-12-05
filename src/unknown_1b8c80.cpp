@@ -2721,6 +2721,17 @@ void function_1f86a0(long actor_index);
 // + `goto found` 2/235; early `return NONE` + `accept` without outer `result` 235 (`t_flags` still beats `entry` for BL);
 // single-exit `joint_index` without outer `result` 238 (`entry` takes EBX, `push ebx` at top); permuter on score-2 base
 // (53 tries, 733 s, --fast --jobs 1 --anneal) best 2.
+// M3 lane 8 r281 (fast screens with 0x1b8c80, 0x1b8d40, 0x1ba990, 0x1b9e70 and 0x1ba5c0, all MATCH each run; control 3).
+// LEAD (match-only, 2): the failed path as `result = joint_index; if (joint_index != NONE) { release; result = NONE; }`
+// gives retail's `cmp ebx, -1; je` to the shared `mov eax, ebx` exit; `joint_index = NONE` after the release with one
+// `result = joint_index` (and the same with the success path falling into it through a label in place of `done`) 15
+// (863 B: `or ebx, -1; mov eax, ebx`); `result = joint_index` ahead of the joint block with the failed path setting
+// NONE 18; `result` uninitialised with `else result = NONE` 235. Left on the lead: the default arm's object index
+// load takes EDX where retail takes EAX (the scratch cursor stands at EDX after the seat block's four temporaries and
+// the hoisted flags byte holds EAX; retail's picks fit the default arm being allocated before the seat block). On the
+// lead, each 2: the object index read into a local in the arm, the bit-6 store without `!= 0`, as `(flags & 0x40) !=
+// 0`, the slot's byte in a named bool; the store through `selection->object_index` 141; the seat read through `unit`
+// 256 (842 B). A forced-ranking search over the 64 register picks found no single pick that matches. Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {
