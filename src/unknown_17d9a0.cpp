@@ -275,7 +275,10 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 	}
 }
 
-// score 387 (was 400): the 0x5c frame and entry registers agree. The secondary count is at ESP+0x18
+// score 381 (was 387; fast check with the file's matched functions and 0x22bbca): the angle test calls 0x17d900 before
+// loading radius * 0.05f, as retail does (call at 0x17de1b, then `movss xmm1, [esp+0x84]` at 0x17de20); alone that is
+// 387 -> 381. The 295 lead below needs `inline` on 0x120790's definition as well, which is outside this lane's scope.
+// Earlier: the 0x5c frame and entry registers agree. The secondary count is at ESP+0x18
 // instead of ESP+0x1c. Earlier, in a full build with stand-in SDK headers, retail computes the projection table index (axis *
 // 2 + positive) at each projection, with the side as a by-value bool (0x143-0x161 for the first vertex, 0x180-0x199
 // for the current one); the projection is an inline helper called for both. Left: frame 0x58 against retail's 0x5c,
@@ -545,7 +548,7 @@ void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a
 	bsp3d_get_plane((s_bsp3d const *)mesh, face->plane_index, &plane);
 	real angle = function_11cf50(&plane.n, &quad->plane.n);
 	if (g_444a38[mode].maximum_angle * 0.017453292f >= angle &&
-		radius * 0.05f > function_17d900(mesh, face_index, &quad->plane))
+		function_17d900(mesh, face_index, &quad->plane) < radius * 0.05f)
 	{
 		long edge_index = face->first_edge;
 		short iteration = 0;
@@ -1652,6 +1655,10 @@ int __stdcall function_1429d0(transform4x3f const *matrix, long count,
 // code); the probe record declared once ahead of the axes loop 363; the neighbour record declared once ahead of its loop
 // 395 (1792 B); the neighbour direction through vector3d_from_points3d alone 398 (1773 B); the mesh arm's local
 // direction declared with `direction` 363.
+// W2 r1318 (same fast list, control 363; body unchanged): the flag as a `byte` local copy of the low byte 383, and no
+// local with `(byte)unknown0 != 0` at each use 383. Retail pushes the whole dword it loaded into EBX at the first
+// 0x17ee20 call (0x17e7fb) and re-reads the byte at 0x17ed47; that needs a `bool` parameter, whose declarations
+// are in other files (unknown_175bd0.cpp, unknown_23aa70.cpp), so it is out of this lane's scope.
 // @retail 0x17e670
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
     vector3f const *vector, real radius, long unknown0, long unknown1, long unknown2)
