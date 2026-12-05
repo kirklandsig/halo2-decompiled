@@ -3206,6 +3206,12 @@ PRIVATE __forceinline void project_112070(vector3f const *v, vector3f const *for
 // projection output as a separate vector in each of its two blocks 767 (3380 B); both 852 (3371 B); the 0x114 id read
 // from the control at both uses (no `id` local) 809 (3403 B); the two screen lookups as ternary initialisers re-measured
 // 859 (3377 B). Body unchanged.
+// M3 lane 3 r355 (H2M_FAST with 0x10f890, 0x111590, 0x1130f0 and 0x113410, MATCH each run; control 755, aligned 468,
+// register-masked 213). Names and declaration order of the aiming block's same-size locals (machine 1's tip that
+// slots of one size sort by name): `side` as `left` 755, `projected` as `direction` 755, the two angle pairs as
+// `aiming_angles` and `relative_angles` 755, the three unit vectors as `unit_forward`, `unit_up` and `unit_left` 755,
+// the four vectors declared one per line in the order forward, up, projected, side 755 (the same code each: the
+// frame stays 0xc8). Body unchanged.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
