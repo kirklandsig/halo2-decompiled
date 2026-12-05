@@ -652,6 +652,13 @@ static inline long bungienet_user_voice_setting(short kind)
 // (95 B); that setter called with the index field and the selector call as its arguments 23 (the selector-first code);
 // `long controller_index;` declared ahead of the kind read and assigned after it 4 (same code); diagnostic, `register`
 // on the kind 4 (same code). Body unchanged.
+// M3 lane 12 r236 (fast screen with 0x8c5b0/0x8c660, both MATCH each run; control 4; request and kind 20 each from the
+// entry block, the request ahead on its stamp, 8 against 6; a forced-ranking search's best: the request picking ECX, the
+// request ranked 19 or lower, or the kind ranked 21 or higher, each a byte match). All with the existing kind read: the
+// kind test moved into the availability helper, which takes the kind, 11 (setting EDX, changed CL); that helper taking
+// `short const &` 11; the selector seeded `setting = 1` with a one-case `switch (kind)` 30; no `changed` bool (the old
+// setting compared after the store) 28 (88 B); `changed` declared ahead of the lookup with the old setting compared
+// straight from the controller 5. Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

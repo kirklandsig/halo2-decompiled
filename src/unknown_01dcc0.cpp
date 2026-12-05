@@ -856,6 +856,12 @@ long g_55e6c0;
 // and `(height << 12) - 0x1000` 29; the pitch and packing placed after the linear flag's store 41; the busy test
 // inverted (`!entry->data && !entry->flag95` with the work arm first, the false result in the else) 29; the height's
 // part named (`long rows = height - 1;`) 29 (the 29s the lead's code). Body unchanged.
+// M3 lane 12 r236 (fast screen with 0x1dc40/0x1db10/0x1d770, all MATCH each run; control 29). Allocator view on main: the
+// merged clamp 36 is coloured ahead of the height 24 and takes EAX, and the height carries an EAX penalty, so ranking the
+// height first alone would still give it EDX. Forms: the busy lookup as a file-local inline returning the unused entry or
+// NULL 139 (474 B); round 51's signed packing with the pitch as `((dword)width << 2) / 64` 129 (485 B); round 51's packing
+// with that lookup inline 137 (476 B); the clamp positive-first (`count > 0 ? (count < 4 ? count : 4) : 0`) 32, on round
+// 51's packing 32 (484 B). Body unchanged.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {
