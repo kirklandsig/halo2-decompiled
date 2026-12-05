@@ -2137,6 +2137,16 @@ bool function_23a220(point2f const *points, short count, point2f const *point, r
 // `result < 3 || !positive` 281 (900 B); both capacity tests as `>=` 129 (the two `je` become `jge`); the crossing's
 // numerator as the loop's `distance` 256 (853 B: retail computes the distance again in the crossing), with that
 // numerator as one conditional expression 255 and as an if/else 255 (853 B each). Body unchanged.
+// M3 lane 8 r279 (fast screen with 0x239e50, 0x239d50, 0x239b80 and 0x17dd80, their counts unchanged in every run;
+// control 129; the 42 form rebuilt, 42 at 888 B, aligned 28). On the 42 form: `real fraction = 0.f;` declared at
+// function scope right after the alias copy and assigned in both arms at the crossing 189 at retail's 887 B (aligned
+// 31: the zero is then made at retail's place, the top of the join block, but in XMM3 where retail has XMM2; dx XMM2
+// for retail's XMM3, dy XMM1 for XMM0, the fraction XMM0 for XMM1), the same with dx declared ahead of dy 189 (same
+// code); a named `real const zero = 0.f` for every zero in the function, declared after the alias copy or with the top
+// locals, 42 (same code each); the two deltas computed ahead of the `clipped` publication 49 (aligned 35). Reading:
+// retail's x store sits between the denominator and the y output and may alias the points, so the y difference cannot
+// be shared across it as an expression; retail's dy is a value made before the stores that still outranks the +4
+// load in `dy * n.j`. Body unchanged.
 // @retail 0x23a6f0
 short function_23a6f0(point2f *output, short count, point2f const *points,
 	plane2f const *plane, short capacity, dword *point_mask, bool *clipped, real epsilon)

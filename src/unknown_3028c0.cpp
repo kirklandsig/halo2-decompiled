@@ -2,7 +2,8 @@
 // Havok (third-party physics library): starting a walk of a segment through
 // a grid, the segment taken into the grid's units; and handing back the ids
 // of a list's entries from the last, emptying the list.
-#include <xmmintrin.h>
+#include "contact_points_302a10.h"
+#include "single_contact_pair.h"
 
 // a grid: its origin, with its cell size in the fourth lane
 struct grid_3028c0
@@ -157,23 +158,8 @@ void walker_3028c0::function_3028c0(input_3028c0 const *input_, long arg_1, long
 	((class_301a60 *)this)->function_301a60(&walk, cells, &segment);
 }
 
-class class_3029d0_owner
-{
-public:
-	virtual void slot0() = 0;
-	virtual void slot1() = 0;
-	virtual void release_id(unsigned short id) = 0;
-};
-
-struct s_3029d0_entry
-{
-	char unknown0[0x1c];
-	unsigned short id;
-	char unknown1e[0x12];
-};
-
 // @retail 0x3029d0
-void __cdecl function_3029d0(s_3029d0_entry *entries, int *count, class_3029d0_owner *owner)
+void __cdecl function_3029d0(point_302a10 *entries, int *count, contact_owner_2f0100 *owner)
 {
 	while (*count != 0)
 	{

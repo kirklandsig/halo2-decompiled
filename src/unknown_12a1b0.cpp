@@ -1707,6 +1707,11 @@ void function_126df0(short curve, long new_sound, long old_sound, real duration)
 // here through the fade) one conditional store expression 2 (0xbfe40 19, 0x1c35f0 10), the arms swapped on the negated
 // value 2 (0xbfe40 6), the flags read into a word local and stored back once 26 (297 B; 0x126df0 53, 0x21be20 35,
 // 0xbfe40 33, 0x1c35f0 65). All restored; body unchanged.
+// M3 lane 3 r355 (fast screen with 0x126df0, 0x12a810, 0x21be20 and 0x21b870, MATCH each run; control 2): the curve
+// as `word` 28 (first difference +0xc), as `char` 3 (movsx for movzx at the curve's widening, the two reloads
+// unchanged); the walk's index declared after the iterator's set-up 2; the masked flag named as a word ahead of the
+// curve 2; the definition as a raw byte pointer with the promotion byte read at +2 2 (the same code each). Body
+// unchanged.
 // @retail 0x21bd00
 void __stdcall looping_sound_fade_out(real duration, long first_sound_index)
 {

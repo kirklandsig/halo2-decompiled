@@ -1,4 +1,5 @@
 // @flags /O2 /GL-
+#include "contact_volume_30bb50.h"
 // Havok (third-party physics library): taking an entry out of an object's
 // list (its last entry fills the gap), telling every listener whether it was
 // there; entries whose first word is zero are ignored.
@@ -87,4 +88,9 @@ void class_30af80::function_30ba20(entry_30ba20 *entry)
 		}
 	}
 	tell_listeners((long)entry, false);
+}
+
+void c_contact_query_transform_volume::remove_body(void *entry)
+{
+	((class_30af80 *)this)->function_30ba20((entry_30ba20 *)entry);
 }
