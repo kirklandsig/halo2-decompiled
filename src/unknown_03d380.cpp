@@ -6,6 +6,7 @@
 #include "unknown_11c920.h"
 #include <xtl.h>
 #include <string.h>
+#include <new>
 #include "unknown_123b30.h"
 #include "globals.h"
 #include "unknown_03d380.h"
@@ -106,7 +107,6 @@ s_unknown_5c *function_221810(short index);
 byte g_4cf771;
 byte g_4cf772;
 byte g_4cf77b;
-dword g_453498[1];
 s_4e6380 *g_4e6380;
 s_record_pool *g_4e637c;
 s_looping_sound_globals *g_4ed288;
@@ -309,8 +309,7 @@ void __stdcall function_124620(dword flags)
 // @retail 0x124750
 void __stdcall function_124750(dword flags)
 {
-	if (g_510c2c)
-		*(dword *)g_510c2c = (dword)g_453498;
+	new (g_510c2c) c_game_state_allocator;
 }
 
 void function_125a90(long value);
