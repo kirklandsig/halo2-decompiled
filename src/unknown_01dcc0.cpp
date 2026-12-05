@@ -843,6 +843,12 @@ long g_55e6c0;
 // parameters 29 (the lead's code each); on the dword helper the clamp in a `levels` local stored after the packing 29, with
 // the header pointer for the header word and the register call 31; on the lead the clamp's bound as a file-local
 // enumerator 29 (same code). All restored.
+// M3 lane 1 r211 (fast screen with 0x1dc40/0x1db10/0x1d770/0x1d6f0/0x1ddd0, all MATCH each run; control 29), all on
+// round 51's signed pitch/packed form with the clamp in a `levels` local stored after the packing (29, 484 B) unless
+// noted: the clamp computed at the top of the work arm, ahead of the kind store, 156 (493 B); as a seeded copy with `if
+// (count < 0) ... else if (count > 4)` 166 (497 B); nested with the lower bound outside (`count >= 0 ? (count <= 4 ?
+// count : 4) : 0`) 32; computed right before its store, after the packing, 32; main's folded packing with the `levels`
+// store after the packing 29. Body unchanged.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {

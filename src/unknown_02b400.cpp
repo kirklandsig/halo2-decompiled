@@ -1245,6 +1245,19 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // point_offset_along_vector (the vertex position is a point, so no casts) 827, the particle pointer declared ahead of
 // the vertex pointer 841, the three jitter clamps through PIN 827 (same code); the point helper alone 832 (same code).
 // Body unchanged.
+// M3 lane GD r10 (31 compiled fast trials across 3 batches with 0x38390/0x391f0/0x28580 MATCH and 0x36b50 listed;
+// control 832 at 3491/3483 B, +0x8; body unchanged): on the `if (volume_count > 0)` + direct-duration + `fade`-first
+// match-pursuit lead (`+0xbe`, 0xd0 frame), capturing `real life = random_real_range_28580(0.1f, 0.8f); particle->lifetime
+// = life;` before `1.0f / life` matches Arm 2's `fst [esp+0xc]; divss xmm, [esp+0xc]; fstp [ebp+0x18]` verbatim; per-arm
+// `vector3f_scale` + `accel.k -= gravity` + `vector3f_add_scaled` snaps all eight lifetime SSE registers (`xmm0..xmm7`)
+// and Arm 1's `divss xmm0, [ebp+0x18]` (`807`, `al=98, mk=60`), while MSVC still tail-merges `vx*inv` and `vz*inv` even
+// with per-arm `/` by `particle->lifetime` vs `life` (`807`, `al=114..130`), scalar `vx/vy/vz` per-arm velocity updates
+// (`825`), or separate `inv` in both arms (`689`, `3483/3483 B`, `al=213`). Direct `g_48568c[13]` eliminates all five
+// extra `movaps` in Transform 2's scale guard (`798`, `3419 B`, `al=160`; `transforms` pointer `869`, inline T1 `820`,
+// `vector3f_rotate_into_axes` / `matrix_transform_vector` T1 `818` each, T2 `vector3f_scale`/`vector3f_rotate_into_axes`
+// `816`/`809`, `px/py/pz` copy `811..842`), though raw `g_48568c[14..25]` folds Transform 2 row loads where `m1->` matches
+// them; capturing `real r = random_real_28580()` in the bounds helper and spawn velocities matches the entire spawn block
+// verbatim (clean main + direct duration + float spawn velocities `827`, -5 under the keep bar, `0x38390` still inlined).
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
