@@ -2522,6 +2522,13 @@ PRIVATE inline long equipment_secondary_weapon_r21(long unit_index)
 // `real const max_prob = 0.6f`, and `for (short i = 0; i < 2; i++)` with `if (weapons[i] == NONE) continue;` all 251
 // (same code); `for (long i = 0; i < 2; i++)` with `continue` 278 (fr=0x10, 1191 B, al=168, mk=71, ms=62). Still
 // BLOCKED-BY 0x259a0 (its file's no-LTCG flag) and `g_4e0300->data` CSE.
+// M3 lane 15 r195 (H2M_FAST with 0x1e53e0, 0x1e5240 and 0x1e5280, all MATCH; control 251): the equipment phase (unit,
+// grenade reset, weapon loop) as a file-local inline step with its own actor lookup 311 (1234 B); the delay phase as such
+// a step 315; both 319 (1220 B); either step taking the caller's actor pointer instead 251 (same code each: only the
+// extra lookups move the code, not the step boundary). Diagnostics, reverted at once: `unit` read back through a pointer
+// to the local 251 (same code); the weapon pair filled through a pointer to the array 279 (listed form).
+// A forced-ranking search, best still the options in EBP 257. Still BLOCKED-BY 0x259a0 (its file's no-LTCG flag).
+// Body unchanged.
 // @retail 0x1e2a90
 void function_1e2a90(long actor_index)
 {
