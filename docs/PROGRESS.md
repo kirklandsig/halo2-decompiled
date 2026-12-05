@@ -2,6 +2,16 @@
 
 The newest entry comes first.
 
+## 2026-12-05: 11124 functions match
+
+```
+matched 11124 of 11326 game functions (2437598 of 2786206 bytes, 87.49%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #1839: 0x36580 matched (andrewnakas): the height-span block written with the idiom ultragi-st found in #1827 (short width and height, the 20 shader constants brace-initialised), and the pixel shader bound in place, as retail expands it here; nothing else moves.
+
 ## 2026-12-05: 11123 functions match
 
 ```
