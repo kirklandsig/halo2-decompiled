@@ -4055,6 +4055,17 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // fallback first with that scope 548 at 2577 bytes, fallback first alone 557. NOT kept: order. Both still use a 0x7c
 // frame. Using one mask for the shared bit test and rank gives 616 with either lifetime. Guarded node cases 557,
 // the object kind and all four handles through the weapon view 628, inclusive node population across the lookup 617.
+// GB r67 (27 fast trials with 0x111590/0x113910/0x10eef0/0xe6a20/0xe6b00/0x10dc70/0x10eaf0 all MATCH; control 557,
+// aligned 208, masked 185): decision as `bool local_30 = false; local_30 |= local_6 || !local_28;` 554 (2579 B,
+// aligned 188, masked 164; promotes to a 4-byte slot, -3 under keep bar); decision via `if (local_6 || !local_28)
+// local_30 = true;` (match-only lead) + renamed byte/dword slots + channel-9c check inside its guard + word flags +
+// threaded clear 597 (2568 B, frame 0x80, aligned 108, masked 71: all 18 stack homes match retail). Other forms:
+// channel-9c check moved inside its guard alone 572 (2575 B, aligned 201, masked 179), threaded clear alone 629
+// (2560 B), decision `local_6 | !local_28` or `(bool)(...)` 604, ternary or early-init/or-self 557, early `|=` 731,
+// validity-first `|` 696 / plain 691, merged l28/l29 742, renamed slots / typed request / local_16-local_15 swap /
+// weapon_short / channel-9c word flags all 557, channel-9c long flags 598, `oreq` + channel-9c inside 621 (aligned
+// 180, masked 152), control declared after state 558, re-fetched control in channel blocks 714, weapon pointer loop
+// 612, `local_10 |=` in the three channel blocks 651. Still BLOCKED-BY 0xe6a20. Body unchanged.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {
