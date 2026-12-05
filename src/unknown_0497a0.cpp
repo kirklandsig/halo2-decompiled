@@ -946,6 +946,10 @@
 // Retail's 0x60 frame holds nine 4-byte cells (inv, the shape pointer, the two wave values, the first cross's j and k
 // and its three shared products) with the cross's i in w's slot, and the colour tail keeps two scaled inputs in those
 // cells (+0x28/+0x2c) where ours uses the dead v3 slot. Body unchanged.
+// M3 lane 14 r202 (fast screens with 0x42c50, 0x42b20, 0x43720 and 0x43740 MATCH, 0x4a1e0 303; control 536 at 2622 B):
+// the -1 default declared after the shape selection 549; declared just ahead of the mode switch 676 (2626 B); the two
+// shape pointers as conditional initialisers 710 (2657 B); v1's selection as an if/else 704 (2652 B); the
+// special test ahead of the default and the shape selection 704 (2643 B). Body unchanged.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,

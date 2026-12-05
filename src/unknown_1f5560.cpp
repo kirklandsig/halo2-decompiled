@@ -2076,6 +2076,14 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // vector built member by member 198; the type-zero perpendicular member by member 198; the side test written side
 // first 198; the object's definition index named ahead of the 0x1e5450 call 198 (the same code each); one planar_scale
 // call with its scale chosen by the side test 217 (1152 B). Body unchanged; still BLOCKED-BY 0x210690/0x210770.
+// GA r76 (12 fast trials with 0x29a190, 0x1f9580, 0x210690, 0x210770, 0x26ccb0, 0x1e5450, 0x2b400 and 0x1fa7f0, all
+// MATCH except `local_origin` between calls; control 198 at 1173 B, al=243, mk=78): type-0 `!left` subtracting
+// `perpendicular * radius` 251 (1163 B); local `neg_radius` inside type-0 `!left` 249 (1184 B); `desired` assigned `y`
+// then `x` 200; `desired` as `(center - origin) + offset * side` 228 (`mk=48`); `local_origin` before `local_direction`
+// 199; `local_origin` between `0x210770` and `0x210690` 261 (1180 B, breaks peer); `vector3f_assign`/`real_point3d_set`
+// 198 (same code); `local_origin = actor->position` with `x`/`y` overwritten 258 (1188 B); `forward_maximum` local 249
+// (1184 B); factoring `center - origin` in `lateral` only 253 (1157 B) / `forward` only 259 (1156 B); `inverse * v->x`
+// in `movement_normalize2d` 198 (same code). Radius stays XMM4 (BLOCKED-BY 0x210690/0x210770); body unchanged.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)

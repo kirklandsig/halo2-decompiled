@@ -673,6 +673,13 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // / negated range / inline dot all 317 same code); smaller plain `inline bool` capsule helper stays out of line 381
 // (`1112 B`). Still blocked on disabled `0xb7430` (`0x1c4a80` expands +72 B), `0xb77d0` inlining, `0xdc370` expansion
 // inside `__forceinline`, and `state` in ESI at `+0x8f`.
+// M3 lane 11 r211 (H2M_FAST with 0x1e5b50, 0x1fc4b0, 0x1c4a80, 0xb7740, 0xb77d0, 0x1c4b00, 0x118700, 0x1eb6f0, 0x1ed340
+// and 0x2901e0, all MATCH; control 302). Diagnostic, reverted at once: the state read again through the parameter for the
+// 0x1e5b50 call and the object index as a volatile read 373 (1200 B, first difference +0xe), so the state's register is
+// not the bulk of the count. Forms: the capsule's matrix declared ahead of the capsule 302; the radius as if/else on a
+// `reduced` local alone 302; the clamp written in the capsule's constructor argument 302; that if/else with case 6
+// ahead of cases 4/5 296 (1192 B, under the bar); the parameter itself passed to 0x1e5b50 and read for the object index
+// 302 (the same code where 302). Body unchanged; still BLOCKED-BY 0xb7430.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {
