@@ -2103,6 +2103,12 @@ __forceinline void function_2994a1(point2f const *arg_0, real arg_1,
 // scan moves only the trig temporaries (sine numbered 803 on the lead, 772 with one local, 743 with four, 744 with five);
 // the x load's rank comes from its parameter's number (third in reverse parameter order) and the y load's rank stays
 // 0x2c024 throughout, so no count of locals puts the sine above the y load. Body unchanged; still BLOCKED-BY 0x2108a0.
+// M3 lane 6 r289 (fast screen with 0x29a190, MATCH each run), on lane 7 r268's held 95 lead (re-applied: 95 at 3374 B;
+// restored afterwards): the rotation helper's products written trig value first 95 (same code); the direction read
+// through a named pointer local at the call 174 (3372 B: the normalizer's sums turn y first again, the rotation rows
+// unchanged), declared at the function top 174; the angle local as double 98 (3374 B); the rotation output declared
+// ahead of the angle 95 (same code). The lead's body without the callee's `inline` 782 (3358 B). Body unchanged; still
+// BLOCKED-BY 0x2108a0.
 // @retail 0x299460
 bool function_299460(long arg_0, s_298c46 *arg_1, s_298c30 const *arg_2,
 	point3f const *arg_3, vector3f const *arg_4, vector3f const *arg_5,
