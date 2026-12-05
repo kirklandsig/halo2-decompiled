@@ -670,6 +670,13 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // auto-expand, 50 calls), + `memset` payload 416; zero-goto `bool ok` + `local_8 ? local_2->get_data_4a00() : NULL`
 // 361 (aligned 101, masked 46, 51 calls); zero-goto `if (!ok)` plain/pos-nest/direct-balance 467 each (aligned 114,
 // masked 47); direct `balance_teams` without `local_25` on 376 base 376 (same code). Kept the 342 nested form.
+// M3 lane 2 r195 (h2m fast with 0x5b080, 0x58d20, 0x706f0, 0x72140, 0x71ff0 and 0x71e00, all MATCH each run; control
+// 342 at 1598 B). Allocator: the parameter's first piece (priority 24) takes EBX ahead of the owner pointer (10), which
+// gets EBP; retail has the parameter in EBP and the owner in EBX. On the 342 form: the data getter fetched only when the
+// surface lookup succeeded 421 (1582 B), with the two missing-input exits joined by `||` 441 (1564 B); the owner's +0x3c
+// pointer read beside the two session pointers at the top 451 (1595 B); the deadline test written `local_27 > local_17`
+// with the property arm first 343 (same length); that with the conditional getter 421. Body unchanged; still
+// BLOCKED-BY 0x5b080's expansion at this site.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

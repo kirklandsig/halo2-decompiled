@@ -2122,7 +2122,9 @@ PRIVATE inline void *primitive_mask_get(s_primitive_data_4d0b0 *data, long index
 }
 
 
-// score 352 (was 370): mode-3 mask arms use a shared two-site inline helper `primitive_mask_get` on typed primitive
+// score 290 (was 352): compound 0x100000 test as `(bool)((... >> 20) & 1)` (retail's `shr edx, 0x14; test dl, 1`) and
+// direct shader argument inside `function_1caa0(...)` (dropping the one-use `shader` local, matching lines +0x4ad..+0x575);
+// exact 1418/1418 B (al 292 -> 257, mk 86 -> 73). Before (352, was 370): mode-3 mask arms use a shared two-site inline helper `primitive_mask_get` on typed primitive
 // records mirroring matched 0x4dc60, uniform direct mapping reads, and `long const &bitmap_tag` (0x3d600's walk);
 // exact 1418/1418 B (al 246 -> 204, mk 166 -> 138). Still BLOCKED-BY 0x449e0's per-site expansion and the unread
 // palette byte at [esp+0x58].
@@ -2383,6 +2385,17 @@ PRIVATE inline void *primitive_mask_get(s_primitive_data_4d0b0 *data, long index
 // local 370; typed `s_4d0b0_record` + btag_ref 367; `prefetch_count` local + btag_ref 367; `entry->unknown00` cached 434
 // (1435 B); `entry->flags` cached 464 (1367 B); mode-5 direct model/key without locals 346 (al=237, mk=165; re-reads
 // entry->unknown10 twice where retail caches it, not kept).
+// GA r73 (23 compiled untried fast trials on the 352 base + plain confirm across all 40 file/peer/flipper targets, all
+// 37 matched peers and 0x185be0/0x1c4590/0x24cf66 MATCH; control 352 at 1418/1418 B, al=292, mk=86): KEPT 352 -> 290
+// plain (-62, 1418/1418 B, al=257, mk=73): `(bool)((... >> 20) & 1)` (alone 336) + direct shader read inside
+// `function_1caa0(...)` (alone 352, al=269, mk=80). Other trials on 352: typed `s_1c8c0_stream *` 352; inverted
+// `primitive_mask_get` 452 (1379 B); `short part_index` + `visible_entry_geometry` 394 (1398 B), + bit20/shader 396
+// (al=209, mk=61), + definition first 379 (al=194, mk=46); `long entry_index` 434 (1402 B); `0x1caa0`-order prefetches
+// 348, + bit20/shader 286 (al=253, mk=73; -4 prefetch statement order, not kept); `!compound`-first mode 3/5 352;
+// uniform direct texture-first mappings 359, pointer texture-first 414, `const &` bitmap-first 362 / texture-first 414.
+// On 290: `short part_index` alone 419; `visible_entry_geometry` alone 434 (mk=60); definition first alone 397 (mk=64);
+// `entry->tag == NONE` first in mode 3 298; `texture` declared before `bitmap` 290; direct texture-first 297; typed
+// 12-byte bitmap-ref struct 299. Still BLOCKED-BY 0x449e0's per-site expansion and the unread byte at [esp+0x58].
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)
@@ -2485,11 +2498,10 @@ void __stdcall function_4d0b0(long tag, long first, long second, long mode,
                 if (bitmap) bitmap_predict_inline(bitmap, 14);
             }
         }
-        if (*(dword *)(*(byte **)(record + 0x10) + 0x118) & 0x100000)
+        if ((bool)((*(dword *)(*(byte **)(record + 0x10) + 0x118) >> 20) & 1))
             function_3bea0();
     }
-    long shader = *(long *)(*(byte **)(record + 0x10) + 0x100);
-    if (function_1caa0(shader, selection, (word *)part, geometry,
+    if (function_1caa0(*(long *)(*(byte **)(record + 0x10) + 0x100), selection, (word *)part, geometry,
         (s_1c8c0_stream *)extra, (s_1c8c0_stream *)mask, (s_1c8c0_stream *)stream))
     {
         function_4d9c0(part, mode, value, index, tag, second, fourth, record[4]);

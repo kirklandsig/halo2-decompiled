@@ -1306,6 +1306,10 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // (aligned distance 333 -> 289). So with retail's inline choices both flags leave the registers unaided, and the
 // register argument needs the whole actor index ranked above the index cell's loop piece (23 against 68). Body
 // unchanged; blockers as before.
+// M3 lane 2 r195 (h2m fast, control 404; 0x1e34e0 25 in each): the unsampled arm's counter adds as one sum with a
+// conditional 25-point term 417 (1620 B); `update` assigned false in the unsampled arm 439 (1616 B); case 2's
+// third-flag arm as an early `break` 404 (same code); case 1 written with early `break`s 407; both 426 (1616 B).
+// Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {

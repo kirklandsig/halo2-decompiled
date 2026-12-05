@@ -839,6 +839,24 @@ PRIVATE __forceinline real function_29ab91(vector3f arg_0)
 // Diagnostic: naming `local_13`/`local_15` members in the dot gives exact retail site 2 (`ecx`/`edx`, i-first, 4-insn
 // divide) on uniform `*(point2f const *)` copies and j*j-first dot, but flips site 1 to i-first/4-insn too (305);
 // `point2f_set` at site 2 280/305, all three 342; all three brace-initialised 340.
+// M3 lane GD r9 (78 fast trials with the calibrated 21-VA set, all 19 matched peers MATCH throughout; control 87 at
+// 1863/1863 B, +0x28d; body unchanged): sibling 0x29bab0's stepwise local_20 (`local_20 *= local_20; local_20 /=
+// local_24; local_20 *= 0.5f;`) + 2-statement gain (`local_18 = (1.0f - local_26) * 0.5f; local_18 = local_18 * local_20
+// * 4.0f;`) + 0x1f9e70's existing `dot_product2d_stepwise(&local_13, &local_15)` matches the entire turn dot (`j*j` in
+// XMM2, `i*i` in XMM1), gain, clamps, velocity dot, blend and epilogue byte-for-byte with zero pointer-to-local and a
+// single `planar_normalize` at all 3 sites: with `local_15.j = local_3->j; local_15.i = local_3->i;` score 4 (1863/1863
+// B, +0x28d, held as a patch: only `ecx`/`edx` swapped on L858..L863 at site 2; same 4 with `local_15` declared first,
+// `point2f` `local_15`/`local_13`, `vector2f_normalize.h`, `normalize2d_fast`, or swapped dot args); with brace-init
+// `local_15 = { local_3->i, local_3->j }` score 8 (only site 2 j-first vs i-first squares; same 8 with `local_15.i` then
+// `local_15.j`, `vector2f_normalize.h`, `normalize2d_fast`); uniform `*(vector2f const *)` copies with `dot_product2d_stepwise`
+// 277 (`1866 B`; 96 on HEAD's 1-line gain; `dot_product2d(&local_15, &local_13)` 87), with `0x29bab0`'s `local_18 *=
+// local_20 * 0.5f` 272 (282 with `if`, same 272 across `point2f` subsets, `vector2f_normalize.h` and `j`-first dot, 278
+// `normalize2d_fast`), with `memcpy` for `local_15` 277. Diagnostic only (not keepable: local read through its own
+// pointer and/or a second site-2 stepwise `planar_normalize` copy): uniform copies + pointer to `local_13` + `local_15`
+// members in stepwise `i`-first dot + stepwise `planar_normalize` at site 2 hits 0 (MATCH, 1863/1863 B, 20/21 match);
+// stepwise `planar_normalize` at all 3 sites flips sites 1 and 3 to i-first (16); single-expression `y*y + x*x` at all 3
+// sites 8; `local_15` brace-init + `dot_product2d_stepwise` + site-2 stepwise `planar_normalize` 9 (matches all of sites
+// 1-3 and turn dot; only one blend `mulss` operand order flips). Body unchanged at 87.
 // @retail 0x29ab90
 void __stdcall function_29ab90(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

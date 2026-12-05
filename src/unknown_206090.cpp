@@ -1270,6 +1270,14 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // (6238 B), with the if/else limits 1371; on 1327: the brake fraction as an if 1366 (6238 B), the trigger fraction's
 // arms as nested ifs 1383 (6259 B), the damping term as an if/else 1327 (same code), the impact count as an if 1327, the
 // friction limit compare with its operands swapped 1327 (same code).
+// M3 lane 8 r278 (fast screens with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, all MATCH each run; control
+// 1327). Frame reading: ours packs five magnitude snapshot homes plus the slip arm's copy; retail has four snapshot
+// homes, and its slip arm takes the length from the copy itself, then keeps the normalised components in XMM (the 0.9
+// root is computed and stored as a float first). Forms: the slip arm's normalisation through normalize_inline 1376
+// (6179 B, frame 0x5c0), through function_206097 1376 (6179 B), through normalize3d 1418 (6163 B); the friction
+// direction's normalisation through function_206097 1400 (6195 B), with the slip arm's 1421 (6163 B, frame 0x5b8);
+// normalize_inline with the slip scale through vector3f_scale 1416 (6195 B); vector3f_scale alone 1396 (6259 B).
+// Body unchanged.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
