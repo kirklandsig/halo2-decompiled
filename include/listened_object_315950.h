@@ -21,6 +21,7 @@ public:
 		type *data; \
 		long size; \
 		long capacity_and_flags; \
+		name() : data(0), size(0), capacity_and_flags(0x80000000) {} \
 		~name() \
 		{ \
 			if ((capacity_and_flags & 0x80000000) == 0) \
@@ -37,6 +38,8 @@ WORDS_315950(listeners_315950, listener_315950 *);
 class class_315950 : public class_30b3a0
 {
 public:
+	__forceinline class_315950() { collidable.owner = this; }
+
 	words_315950 words;
 	listeners_315950 listeners;
 

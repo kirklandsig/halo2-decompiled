@@ -2659,7 +2659,7 @@ void function_19f680(long tag, long group, long variant, long pass, void *contex
 	real perimeter, point3f const *color, real height);
 struct s_sort_record;
 typedef bool (__stdcall *t_record_fill)(long, void *, long, long, long, void *, s_sort_record *);
-void function_41490(short group, long tag, short kind, real distance, t_record_fill fill,
+void function_41490(short group, long tag, long kind, real distance, t_record_fill fill,
 	dword value, void (__stdcall *callback)(void *), void *context, point3f const *position);
 
 /* draws the circle of a slot's marker (a negative slot names the second set): 32 points around the

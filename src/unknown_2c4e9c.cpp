@@ -144,6 +144,8 @@ public:
 	c_list_45d078(word user_flags);
 
 	virtual void v17();
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
 	/* shows the setting's name and its current value */
 	virtual void v20(c_class_1a2c81 *item, long unused);
@@ -1365,6 +1367,8 @@ public:
 
 	/* builds the items from the setting's values */
 	virtual void v17();
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
 	/* folded with c_list_45af88's */
 	virtual long get_item_count() { return 6; }
 	virtual void v20(c_class_1a2c81 *item, long unused);
@@ -3647,6 +3651,14 @@ c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 // preferences global. LEAD: no spelling is missing here; in retail one of the walk's calls ends the field's register
 // life, which this build's link-time view of 0x19c5f0 and 0x16bc00 does not (both are matched leaves here, so why
 // retail's compiler did not see through them is open). BLOCKED-BY 0x19c5f0 and 0x16bc00 in that sense. Body unchanged.
+// M3 lane 4 r307 (reduced-image screen with 0x2c9a58 and 0x2c9ac4, MATCH in each; control 30), following lane 6
+// r286's lead (a walk callee that this build sees as writing no memory): forms in the walk's callees, each callee
+// screened with it. 0x6b380's body as a call of the header's data_datum_iterator_next_called 30 (0x6b380 110: it
+// becomes a 5-byte jump); its found branch through the header's data_datum_iterator_set_current 30 (0x6b380 32, 90
+// B); 0x16bc00's bitmap test through bit_vector_test 30 (0x16bc00 MATCH, same code). Diagnostics (not keepable, a
+// pointer to a whole local): 0x16bc00 storing its result through a pointer to its own local 30, 0x6b380 storing its
+// datum that way 30 (both callees MATCH): a store through a pointer to the callee's own local does not change what
+// this caller assumes; only lane 6's opaque call did. Body unchanged; callees unchanged.
 // @retail 0x2c9a73
 void c_custom_game_maps_list::select_last_map()
 {
