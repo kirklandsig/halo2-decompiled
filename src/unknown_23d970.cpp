@@ -1218,6 +1218,13 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // vector as a `vector3f const` copy 45 (same code each); the else arm's forward pointer re-measured 43, with the first
 // product from the direction local 41 (1261 B, first +0x200), and with the second product from the direction local as
 // well 229 (1261 B). Body unchanged.
+// M3 lane GD r10 (12 compiled fast trials with 0x1f0870 198 and 0x1c3770/0x130f60/0x23dda0/0x23dd30/0x23cea0/0x23e400
+// all MATCH; control 45 at 1262 B, al=26; body unchanged): `seconds_to_ticks` helper with local `ticks` 49 (al=31;
+// + `cross3f_staged` 221; + `fog_direction_from_angles` 47, al=29; + both 221); `game_tick_rate` helper 45 (same code;
+// + `cross3f_staged` 217); nested `game_tick_rate` + `seconds_to_ticks` 49 (+ `fog_direction_from_angles` +
+// `cross3f_staged` 221); dropping the `command` alias local 49 (+ `cross3f_staged` 221); first cross `k,j,i` +
+// `cross3f_staged` 222; first cross `j,i,k` + retail-side `k,j,i` second + `fog_direction_from_angles` 223. Body
+// unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {
