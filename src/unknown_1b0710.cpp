@@ -92,7 +92,7 @@ bool __stdcall function_1b0ab0(long actor_index, s_slot *slot)
 
 /* the squared distances within which the actor follows the object */
 // @retail 0x1b0710
-void function_1b0710(long object_index, long actor_index, real *distance_squared, real *maximum_distance_squared)
+void function_1b0710(long actor_index, long object_index, real *distance_squared, real *maximum_distance_squared)
 {
 	real result = 100.0f;
 
@@ -123,7 +123,7 @@ short __stdcall function_1b0780(long actor_index)
 			real maximum_distance_squared;
 			point3f position;
 
-			function_1b0710(element->unknown80, actor_index, NULL, &maximum_distance_squared);
+			function_1b0710(actor_index, element->unknown80, NULL, &maximum_distance_squared);
 			function_b9dd0(element->unknown80, &position);
 			vector3f offset;
 			vector3d_from_points3d(&position, &actor->position, &offset);
