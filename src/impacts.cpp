@@ -1022,6 +1022,15 @@ struct s_227af0
 // assigned in the shape and bounds arms 4, the shape arm's component in a block local 4 (the same code each);
 // `forward` through a second named pointer in the cross arm 20; the first cross's length in a local reassigned by
 // the fallback 10; the reference axis in one pointer local reassigned ahead of each cross 20. Body unchanged.
+// M3 lane 2 r193 (fast screen with 0x227810 MATCH each run; control 4): the perpendicular block as a file-local helper
+// taking both reference axes as parameters (normal, axis, fallback axis, forward, left), called with the two globals:
+// `__forceinline` 6 (the first two crosses alike, both with `normal->j * axis->k` reversed, the third unchanged), plain
+// `inline` 671 (1441 B, out of line); the forward-axis part alone in that helper (normal, axis, fallback axis, forward)
+// with the third cross in the body, `__forceinline` 4 and `inline` 4 (first +0x13c: the second cross is retail's, the
+// miss moves to the first cross's `normal->j * axis->i`; the third unchanged). Diagnostic parameter orders of that helper
+// (normal, fallback, axis, forward) 4 at +0x1a8, (forward, normal, axis, fallback) 4 at +0x13c, (axis, fallback, normal,
+// forward) 4 at +0x13c: the two axis symbols always sit one level apart, so one of the two crosses misses in every order.
+// Body unchanged.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,
