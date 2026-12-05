@@ -2,6 +2,7 @@
 // Havok (third-party physics library): the sphere-capsule pair test run in
 // either order, the reversed order reporting through a collector that swaps
 // each pair back.
+#include "sphere_capsule_pair.h"
 #include "pair_collector_2f09b0.h"
 #include "pair_agents_2eab70.h"
 #include "side_swap_collectors_2eb1d0.h"
@@ -24,21 +25,16 @@ public:
 	}
 };
 
-class pair_test_2f0b00
-{
-public:
-	void function_2f0b00(body_2f09b0 const *sphere_body, body_2f09b0 const *capsule_body, void const *input, collector_2f09b0 *collector);
-	void function_2f0b20(body_2f09b0 const *capsule_body, body_2f09b0 const *sphere_body, void const *input, collector_2f09b0 *collector);
-};
+
 
 // @retail 0x2f0b00
-void pair_test_2f0b00::function_2f0b00(body_2f09b0 const *sphere_body, body_2f09b0 const *capsule_body, void const *input, collector_2f09b0 *collector)
+void indexed_2f00a0::function_2f0b00(body_2f09b0 const *sphere_body, body_2f09b0 const *capsule_body, void const *input, collector_2f09b0 *collector)
 {
 	function_2f09b0(sphere_body, capsule_body, input, collector);
 }
 
 // @retail 0x2f0b20
-void pair_test_2f0b00::function_2f0b20(body_2f09b0 const *capsule_body, body_2f09b0 const *sphere_body, void const *input, collector_2f09b0 *collector)
+void indexed_2f00d0::function_2f0b20(body_2f09b0 const *capsule_body, body_2f09b0 const *sphere_body, void const *input, collector_2f09b0 *collector)
 {
 	swapping_collector_2f0b20 swapped(collector);
 	function_2f09b0(sphere_body, capsule_body, input, &swapped);
@@ -53,7 +49,7 @@ void __cdecl function_2f0b80(body_2f09b0 const *capsule_body, body_2f09b0 const 
 
 // the query with the two sides the other way round, its hits passed on as seen from the other side
 // @retail 0x2f0be0
-void class_2f0450::function_2f0be0(void const *a, void const *b, void const *input, void *collector)
+void indexed_2f00d0::get_closest_points(void const *a, void const *b, void const *input, void *collector)
 {
 	flipped_collector_2ed110 flipped(collector);
 	function_2f0450(b, a, input, &flipped);

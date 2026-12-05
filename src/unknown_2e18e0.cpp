@@ -11,6 +11,7 @@
 #include <xmmintrin.h>
 #include <new>
 #include "tagged_objects_2e4ff0.h"
+#include "sweep_batches_2e50d0.h"
 #include "sweep_quantize_2e1090.h"
 #include "motion_step_319f70.h"
 
@@ -125,7 +126,7 @@ inline void push_endpoint_2e1d10(endpoints_2e0f80 *axis, endpoint_2e0f80 value)
 // 12 (found by halving), the first box and the axes' first endpoints, and a
 // box with two x endpoints for each cell, then the axes' last endpoints
 // @retail 0x2e1d10
-class_2e4ff0::class_2e4ff0(long arg_0, long arg_1, int bits)
+class_2e1090::class_2e1090(long arg_0, long arg_1, int bits)
 {
 	class_2e1090 *sweep = (class_2e1090 *)this;
 	endpoints_2e0f80 *axis = sweep->axes;
@@ -216,4 +217,19 @@ class_2e4ff0::class_2e4ff0(long arg_0, long arg_1, int bits)
 	push_endpoint_2e1d10(axis, end);
 	push_endpoint_2e1d10(&sweep->axes[1], end);
 	push_endpoint_2e1d10(&sweep->axes[2], end);
+}
+
+void class_2e1090::insert_boxes(owners_2e50d0 const *owners, bounds_array_2e1020 const *bounds, pairs_2e1090 *pairs)
+{
+	((sweep_batches_2e50d0 *)this)->function_2e50d0(owners, bounds, pairs);
+}
+
+void class_2e1090::remove_boxes(owners_2e50d0 const *owners, pairs_2e1090 *pairs)
+{
+	((sweep_batches_2e50d0 *)this)->function_2e5590(owners, pairs);
+}
+
+long class_2e1090::entry_total() const
+{
+	return ((class_2e0000 const *)this)->entry_total();
 }

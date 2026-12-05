@@ -2,6 +2,66 @@
 
 The newest entry comes first.
 
+## 2026-12-05: 11125 functions match
+
+```
+matched 11125 of 11326 game functions (2439487 of 2786206 bytes, 87.56%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @NiceLikeTryce's #1837: Game build (NiceLikeTryce): c_game_state_allocator moves into its header and 0x124750 builds it in place on g_510c2c, so the game build gets the real table at 0x453498 in place of a zeroed placeholder; 0x124750, 0x124700 and 0x72c70 stay matched, count even, nothing lost.
+
+## 2026-12-05: 11125 functions match
+
+```
+matched 11125 of 11326 game functions (2439487 of 2786206 bytes, 87.56%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 492 (#1843): `0x24cf66` match.
+
+## 2026-12-05: 11124 functions match
+
+```
+matched 11124 of 11326 game functions (2437598 of 2786206 bytes, 87.49%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #1839: 0x36580 matched (andrewnakas): the height-span block written with the idiom ultragi-st found in #1827 (short width and height, the 20 shader constants brace-initialised), and the pixel shader bound in place, as retail expands it here; nothing else moves.
+
+## 2026-12-05: 11123 functions match
+
+```
+matched 11123 of 11326 game functions (2436835 of 2786206 bytes, 87.46%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @NiceLikeTryce's #1838: HaloScript external globals table (game build): the 1,053 entries at 0x47137c and the pointer table g_473468 from retail, in place of the one-entry placeholder; every matched function in both files stays matched.
+
+## 2026-12-05: 11123 functions match
+
+```
+matched 11123 of 11326 game functions (2436835 of 2786206 bytes, 87.46%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- Machine 3's batch 491 (#1840): `0x516d0` and `0x298d90` match.
+
+## 2026-12-05: 11121 functions match
+
+```
+matched 11121 of 11326 game functions (2432719 of 2786206 bytes, 87.31%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @ultragi-st's #1835: 0xfc330 12 -> 4 (retail declaration and store orders); not a match yet, its score note updated.
+
 ## 2026-12-05: 11121 functions match
 
 ```

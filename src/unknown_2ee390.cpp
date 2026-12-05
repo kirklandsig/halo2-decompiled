@@ -73,7 +73,7 @@ void __cdecl function_2ee500(void const *a_, void const *b_, void const *input, 
 }
 
 // @retail 0x2ee610
-found_2ee610 convex_pair_2ee2e0::function_2ee610(body_2ee3f0 const *a, body_2ee3f0 const *b, void const *input, kept_contact_2ee610 *out)
+found_2ee610 convex_pair_2ee2e0::find_contact(body_2ee3f0 const *a, body_2ee3f0 const *b, void const *input, kept_contact_2ee610 *out)
 {
 	return query_kept_2ee610(this, a, b, input, out);
 }
@@ -158,7 +158,7 @@ void __cdecl function_3029d0(s_3029d0_entry *entries, int *count, class_3029d0_o
 // and otherwise the points are given up and the separating direction may be
 // kept for next time
 // @retail 0x2eeb40
-void convex_pair_2ee2e0::function_2eeb40(body_2ee3f0 const *a, body_2ee3f0 const *b, void const *input_, void *out)
+void convex_pair_2ee2e0::process_contacts(body_2ee3f0 const *a, body_2ee3f0 const *b, void const *input_, void *out)
 {
 	timer_add_2ebc80("LtGsk");
 	kept_contact_2ee610 kept;
