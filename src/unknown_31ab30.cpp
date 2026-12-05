@@ -1,19 +1,11 @@
 // @flags /O2 /GL-
+#include "motion_31ad80.h"
 // Havok (third-party physics library): a diagonal 3x3 matrix from three
 // values.
 #include <xmmintrin.h>
 
-class class_31ab30
-{
-public:
-	char unknown0[0xe0];
-	float diagonal[3];
-
-	void get_matrix(__m128 *rows) const;
-};
-
 // @retail 0x31ab30
-void class_31ab30::get_matrix(__m128 *rows) const
+void class_31ad80::inertia_world(__m128 *rows) const
 {
 	int z = *((int *)&diagonal[2]);
 	float x = diagonal[0];

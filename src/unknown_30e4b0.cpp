@@ -20,10 +20,7 @@ public:
 class added_30e4b0 : public overlapped_312800
 {
 public:
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
+	// Slots 0 through 4 come from the reference holder.
 	virtual void slot_5() {}
 	virtual void get_bounds(bounds_312800 *bounds) {}
 };
