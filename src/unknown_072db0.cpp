@@ -2588,6 +2588,13 @@ bool function_1900a5(long index);
 // pointer completion 669 (`2846 B`), logon switch 835 (`2928 B`); `/arch:SSE` diagnostic on clean base 774 (`mk=121`).
 // Lines 384-776 lock into retail's stream (off by one alignment NOP at `0x7519c`), still blocked by `0x647d0`/`0x75890`
 // `/Ob1` inlining and `/arch:SSE` `cmovne`.
+// M3 lane 2 r197 (h2m fast with 0x6cd50, 0x1900a5, 0x192e60, 0x749b0, 0x647d0 and 0x75890, all MATCH; control 633 at
+// 2862 B). The users loop's cursor is the record's properties (+0x14) where retail's is the record itself, and the two
+// spilled cursors swap homes (users cursor 0x14 here, 0x18 in retail; the request loop's variant cursor the reverse);
+// the users loop is otherwise retail's. Forms: the properties copied ahead of the identity 635; the identity copied by
+// `memcpy` 633 (same code); no properties copy, the record's bytes read in place 798 (2829 B, the cursor moves to +0x70);
+// the request loop's variant fetched in a nested `if` instead of the assignment inside the condition 633 (same code);
+// the two flags declared ahead of the value-group pointer 633. Body unchanged.
 // @retail 0x74aa0
 void function_074aa0(void)
 {
