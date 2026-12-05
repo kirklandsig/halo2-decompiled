@@ -1003,6 +1003,16 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // plus an in-place `+= rigid_body_index` 28 (same code); as `(byte *)` array plus `index * 0x90` with the byte type 28
 // (same code); the body array named and the rigid body formed from it 96 [0]; the body array named ahead and the rigid
 // body formed after the type read 126 (276 B) [189]; on main's body the body array named 108 [0]. Body unchanged.
+// M3 lane GA r77 (30 untried compiled fast trials across 2 batches with caller 0x1d5bf0 in brackets and
+// 0x1d6560/0x1d6630/0x1d5ec0 all MATCH; control 96 [0], one-read lead rebuilt 28 [0] at 256/256 B, al 31, mk 12; body
+// unchanged): zero-extra-local one-read forms without `object_index`/`absolute_index` locals (no `headers`: `tr`/`rt`
+// byte 117 [213] / 136 [213], long 105 [9] / 141 [213]; with `headers` local: `htr` byte/long 88 [11] / 116 [194],
+// `hrt` byte 95 [13], `rht` byte 110 [13]); on the one-read lead, `model` local, `pool` local, `rigid_body` reference,
+// single-exit `else`, byte-shift case 0, `byte bit2` view, and explicit `headers[component->object_index & 0xffff]`
+// case 0 all 28 [0] (same code; `long type` 89 [0], `dword type` 89 [0], `word type` 39 [0] at 260 B); untried
+// byte-type declaration orders on the lead: `hroat` 94 [13], `roaht` 96 [13], `hoart` 83 [2] (256 B, al 30, loads
+// `g_4e0300` first, `long` 91 [2]), `horat` 25 [13] (256 B, `havok` or `headers` case 0), `oahtr` 111 [9] (same as
+// uninit `rigid_body` declared first), `hoatr` 106 [11]; `(word)component->object_index` in `headers` case 0 94 [208].
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {
