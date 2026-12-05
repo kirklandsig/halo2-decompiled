@@ -3723,6 +3723,17 @@ struct s_ammo_conversion_entry
 // variant 58 at +0x78): function_138860/function_138880, long magazine_offset, inline weapon/definition getters,
 // long idx copy of i, bool same_def, long unloaded copy, named 0xa88a0 argument locals, and inline debit / credit
 // helpers all tie 58/51 (same code); short & debit field references 159 (733 B, loop ECX/EDX unflipped).
+// M3 lane GA r69 (23 compiled untried fast trials across 2 batches with 0x150e30, 0xa88a0, 0x1896c0, 0x101640,
+// 0xb7360, 0xa7cd0, 0xb58c0, 0x138880 and 0x138860, all MATCH; control 144 at 731/731 B, +0x18; body unchanged):
+// `source = NULL` inside `if (available > 0)` with clean `source = &other->magazines[i]; total = source->rounds_unloaded
+// + source->rounds_loaded` (or loaded-first / transfer-first / inline sum / other_mag local / two-stmt sum) 204
+// (718 B, mk=74: MSVC folds `+0x22c` ahead of `lea` and puts `source` in ECX / `i*16` in EDX, but `weapon` beats
+// `other` for EBX, spilling `other` to EBP); with `short total` 193 (731 B, mk=26); with `total < available ?` or
+// `available < total ?` 160 (731 B, mk=24); with `short *rounds_unloaded` 175 (736 B); with clean `other->magazines[i]`
+// sum + `source` after 59 (731 B, +0xa1, mk=8) / `source` after `acquired` 60 (mk=17). On `144`: `available >= 1` 143
+// (mk=39); `total < available ?` 144 (mk=44). On rebuilt 51 lead (51 at 731 B, +0xa1, mk=2): `if (!acquired) return
+// false` 219; named 0xa88a0 arg locals and `if/else` sound init 51 each; `available >= 1` 57; `transfer >= 1` 71
+// (732 B); both `>= 1` 74; `source = NULL` at top of `else` 173 (732 B); swapped eq operands 52.
 // @retail 0xffc60
 bool __stdcall function_ffc60(long weapon_index, long other_index, long player_index, long event_index, short *rounds)
 {
