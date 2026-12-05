@@ -3144,6 +3144,10 @@ PRIVATE __forceinline real vehicle_speed_fraction(real speed, byte const *defini
 // operand order is left with the lookups and reloads; a `+=` split, kept only on a match). Diagnostic: a dead self-store
 // of the pool's data field at the top of 0xba1d0 (0xba1d0 0 -> 100) leaves this at 9, so the lookup order does not
 // come from 0xba1d0's write summary. Body unchanged.
+// M3 lane 8 r282 (H2M_FAST with 0xf0f50 and 0x1cc2d0 MATCH each run; control 9): the speed fraction written out
+// in place in both speed arms (no helper; named limits and a `fraction` local, the clamp at the call) 9 (same
+// code), in arm 3 only 17, in arm 2 only 13; the function-channel loop's graph through the existing
+// `state->graph_get()` 9 (same code; it is expanded); both together 9 (same code). Body unchanged.
 // @retail 0xf0760
 void __stdcall function_f0760(long vehicle_index, vehicle_animation_value_callback callback, void *user)
 {

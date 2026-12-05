@@ -1561,6 +1561,12 @@ PRIVATE inline void initial_cross(const vector3f *a, const vector3f *b, vector3f
 // `turn_full`/`apply_anim_rot`/`apply_anim_mov`) 536-1186 plain inline (no inline), 163-171 `__forceinline` (`ri=0/4`);
 // typed `state`/`animation` parameters 139-145 (`ri=0/4`); register-param permutations 108 (same code) or 369-395 (+0x0/
 // +0x20 if a reg param moves onto stack); TU function reorder 111 (same code). Body unchanged.
+// M3 lane 2 r201 (H2M_FAST with 0x1e5af0 and 0x1eb640, MATCH each run; control 111 at 1393 B): the moved-away flag
+// preset false and assigned its dot test inside `if (alignment > 0.99f)` 115 (1395 B), with the single store (goal
+// copied into the rotated vector, no early return) 115; the moved-away test written into the side test's condition (no
+// flag local) 170 (1363 B), with the single store 170, with its dot as (rotated, goal) 170; the single store with both
+// crosses through the existing cross3f_staged 112 (1389 B), with the old cross only through it 112 (1393 B), with the
+// new cross only 111, with both through cross3f 111. Body unchanged.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,
