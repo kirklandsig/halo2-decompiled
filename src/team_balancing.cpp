@@ -1261,6 +1261,14 @@ bool balance_teams_by_count(long player_count, long const *party_indices, long t
 // uninit `next_party`, local renames (`a_next_party`/`z_imbalance` and reverse), `src`/`dst` copy pointers, `dword i`
 // in both loops, `fill_party = next_party`, and `while` copy loop all 46 (same code); `i != total`, `i != player_count`,
 // and `party_indices[i] + 1 > next_party` all 47.
+// M3 lane 15 r198 (H2M_FAST with 0x91e30 MATCH; control 34; lane 16 r223's lead, its parameter order with the clamp in
+// one expression, 46 at 192 B). Allocator reading on the lead: the player count's 63 is the entry block's two references
+// x 14 candidates (+56), the preheader (+10) and the fill (+16), less 20 over the loop; for retail's EAX it has to be
+// coloured after the cursor (61), the total (58) and the party value (48), and the total cannot rank above it with this
+// reference shape. Forms: the copy loop stepping the party-list parameter itself 82 (172 B), on the lead 81 (174 B); both
+// loops in a new `__forceinline` helper taking the list, the source, the count and the total 34 (same code), on the lead
+// 46 (same code); the two counts as `long const` by-value parameters 34, on the lead 46 (same code each); `register` on
+// the count parameter does not build here. Body unchanged.
 // @retail 0x91f00
 bool balance_teams_can_add(long player_count, long const *party_indices, long extra_count, long team_count,
 	long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum, bool use_parties,
