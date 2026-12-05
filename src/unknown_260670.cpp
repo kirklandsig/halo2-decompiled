@@ -613,6 +613,14 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // 0x262a30's expansion with 0x13e2d0 left a call (with `inline` on 0x262a30 this link expands 0x13e2d0 too: the
 // link-time inliner's limit, not a source form) and the sorted-loop 0x2600a0 site (its file is another lane's this
 // round).
+// M3 lane 15 r192 (fast screen with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30 and 0x13e2d0, all MATCH; control 266 at
+// 3036/3077 B). Frame packer reading: our two flag bytes pack first (4 and 3 references) and the result home sits at
+// the top of the 4-byte group (4 references), where retail has the flags at +6/+7 and the result at +8, so retail's
+// result carries more references (the expanded owner lookup, BLOCKED-BY 0x262a30, as before). Forms in the owner
+// block: `*reported_owner = owner != actor_index ? owner : NONE;` 619 (3031 B); `if (owner == actor_index) owner =
+// NONE;` then one store 318 (3031 B); the lookup stored through the out pointer and compared there 315 (3034 B);
+// `selected` as long 356 (3027 B); the two history resets through one two-caller file-local inline 855 (2988 B).
+// Body unchanged.
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, s_261d20_entry *reported_entry, long *reported_owner, byte *scratch, bool *has_path)

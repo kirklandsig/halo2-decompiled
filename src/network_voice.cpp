@@ -1589,6 +1589,14 @@ bool voice_channels_have_player(s_voice_channels *channels, long player)
 // values pointer named first 90 (+0xc, as lane 8 r267); `&channel[i]` from a cursor set to channel 0 90 with the anchor
 // two channels up (+0x2ec, channel 2's mask); a copy of the cursor taken before its step 130 (373 B, +0x2e8). Body
 // unchanged.
+// M3 lane 8 r276 (H2M_FAST with 0x54990, 0x56160 and 0x56380, all MATCH each run; control 94). Allocator reading on
+// main: the four unrolled copies' has-player results (priority 40 each) are coloured before the flag (18: five
+// references over fifteen blocks) and take EAX, leaving the flag EBX; retail's flag in AL needs it coloured ahead of
+// them. A forced-ranking search of 56 decisions: best 89 (the total's priority lowered below the results, distance
+// 71 -> 39) or the last copy's result in EBX 89; no single decision matches. Forms: the total declared without an
+// initialiser and cleared in an else arm 109; the total local to the block with two returns 109; the flag read through
+// a const reference 94 (same code); the size as a `long` local in the branch 94 (same code); the flag cleared and set by
+// an `if` 93. Body unchanged.
 // @retail 0x56220
 long voice_channels_get_bandwidth(s_voice_channels *channels, long player)
 {
