@@ -5952,6 +5952,16 @@ static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, ve
 // (776 B); same with function_11df30(&angles, v) 191 (776 B). Confirms the match remains blocked on sharing one
 // locals-first inverse-transform helper with 0xc7840 without breaking matched 0xc60c0 and obtaining `forward.j`/`.i`
 // ahead of `forward.k` without splitting 0x11df30 or taking a local pointer.
+// M3 lane 12 r229 (reduced-image screens with 0xc8290, 0xde190, 0x1fe120, 0xc60c0, 0xc7840, 0x11f0d0 and 0x11df30;
+// control 169 at 768/767 B, aligned 41 of 212; 0xc7840 491, aligned 464 of 611). The zero-length test as
+// `!function_30bf0(&up)` 169 and the state pointer `byte const *` 169 (same code each). The shared to-frame helper of
+// this file rewritten to read its vector into three locals first, with the local rows through it here (in place of the
+// written-out rows), in its present operand order 182 (770 B, aligned 34), k + j + i 182, i + j + k 182 (the same code:
+// this function's row orders come from the symbol ranks, not the spelling); the helper rewritten alone, rows left written
+// out, 169 here. In every helper form 0xc7840 then expands the helper (as retail does, its loads all three components first,
+// i + k + j) but takes `current` on the stack where retail and main take it in EDI (frame 0x8c, 621 at 2490 B, aligned
+// 542), and matched 0xc60c0 drops to 376 at its call. So a shared locals-first helper needs 0xc7840's convention settled
+// first; the match form (rows through a locals-first helper, the yaw on its result, the pitch through a pointer) stays held.
 // @retail 0xcba50
 bool __stdcall function_cba50(long unit_index, vector3f *direction, bool looking)
 {

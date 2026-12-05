@@ -3073,6 +3073,15 @@ PRIVATE __forceinline real vehicle_speed_fraction(real speed, byte const *defini
 // in the opening are index first like ours; only the two vehicle-header lookups, whose scaled index is shared
 // across the velocity call, are data first. Left as before: the lookup pair (2), the three reloads after the kind
 // loop (3), the forward-speed sum (4).
+// M3 lane 4 r307 (reduced-image screen with caller 0xf0f50 MATCH each run; control 9). Lane 12 r204's 7 lead rebuilt
+// (the lookups' byte offset named once and both vehicle lookups through it, the model lookup folded into the graph's;
+// first difference +0x1dd, the three reloads after the kind loop, then the forward-speed sum) and measured on it: a
+// `vector3f const *forward` for arm 3's three reads 13 (the i term still loads forward.i first, overlay 1's cross
+// flips); the kind loop on its own for-scoped `kind` counter 11; `state` declared at function scope and assigned 7
+// (same code); `i` and the overlay channel declared ahead of `state` 26. Diagnostic: 1 to 48 dead copy-chain probes
+// at the top of that 7 form 11 11 15 11 11 7 7 11 11 7 7 7 7 (k = 1-6, 8, 10, 12, 16, 24, 32, 48), never below 7 and
+// always first at +0x1dd, so the reload order after the kind loop is not a symbol-count state there either. Body
+// unchanged.
 // @retail 0xf0760
 void __stdcall function_f0760(long vehicle_index, vehicle_animation_value_callback callback, void *user)
 {

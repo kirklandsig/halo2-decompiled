@@ -6,7 +6,8 @@
 // (with the empty object it starts from), the settings the solver steps
 // with, the fixed body every other body can be joined to, and the stepping
 // values.
-#include "reference_counted_2d88a0.h"
+#include "unknown_30d1b0.cpp"
+#include "world_3101c0.h"
 #include "stream_holder_2d8e70.h"
 #include "tagged_objects_2e4ff0.h"
 #include "owned_reference_318b90.h"
@@ -90,12 +91,12 @@ struct fixed_description_3101c0 : s_311340
 };
 
 // a body built from a description (0x311ba0)
-class c_311ba0
+class c_311ba0 : public hkEntity
 {
 public:
 	REFERENCED_NEW_2D88A0(0x28)
 
-	char unknown0[0xa0];
+	char unknown3c[0xa0 - sizeof(hkEntity)];
 
 	c_311ba0(s_311340 const *description);
 };
@@ -115,38 +116,6 @@ public:
 typedef dispatcher_315e70 empty_entry_3101c0;
 
 // the parts of the solver settings that answer queries
-class settings_part_a_3101c0
-{
-public:
-	virtual void slot_0() {}
-};
-
-class settings_part_b_3101c0
-{
-public:
-	virtual void slot_0() {}
-};
-
-class settings_part_c_3101c0
-{
-public:
-	virtual void slot_0() {}
-};
-
-class settings_part_d_3101c0
-{
-public:
-	virtual void slot_0() {}
-};
-
-// the object the solver settings answer through
-class settings_owner_3101c0 : public referenced_2d88a0, public settings_part_a_3101c0,
-	public settings_part_b_3101c0, public settings_part_c_3101c0, public settings_part_d_3101c0
-{
-public:
-	REFERENCED_NEW_2D88A0(0x22)
-};
-
 // the values the solver steps with
 struct step_values_3101c0
 {
@@ -173,42 +142,11 @@ struct step_values_3101c0
 	}
 };
 
-// the solver's settings
-struct settings_values_3101c0
-{
-	void *dispatcher;
-	settings_part_b_3101c0 *owner;
-	long field_8;
-	step_values_3101c0 *values;
-};
-
-struct solver_settings_3101c0 : settings_values_3101c0
-{
-	BLOCK_NEW_3101C0(0x1a)
-};
-
 // a reference-counted object the world keeps last
 class last_object_3101c0 : public referenced_2d88a0
 {
 public:
 	REFERENCED_NEW_2D88A0(4)
-};
-
-// an array that starts empty, without storage of its own
-struct array_3101c0
-{
-	void *data;
-	long size;
-	unsigned long capacity_and_flags;
-
-	array_3101c0() : data(0), size(0), capacity_and_flags(0x80000000) {}
-	~array_3101c0()
-	{
-		if ((capacity_and_flags & 0x80000000) == 0)
-		{
-			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(long), 0x12);
-		}
-	}
 };
 
 struct s_30cb70
@@ -253,95 +191,8 @@ struct s_3111d0
 	long field_8c;
 };
 
-struct s_steps_3101c0
-{
-	float field_0;
-	float field_4;
-	float field_8;
-	float field_c;
-	char unknown10[8];
-	float field_18;
-	long field_1c;
-	float field_20;
-};
-
-struct s_pair_3101c0
-{
-	float field_0;
-	float field_4;
-};
-
-enum state_3101c0 { state_3101c0_clear = 0 };
-
-class c_3101c0 : public referenced_2d88a0
-{
-public:
-	array_3101c0 array_8;
-	array_3101c0 array_14;
-	array_3101c0 array_20;
-	object_3171a0 *field_2c;
-	long field_30;
-	long field_34;
-	c_311ba0 *fixed_body;
-	array_3101c0 array_3c;
-	array_3101c0 array_48;
-	array_3101c0 array_54;
-	array_3101c0 array_60;
-	array_3101c0 array_6c;
-	array_3101c0 array_78;
-	array_3101c0 array_84;
-	array_3101c0 array_90;
-	array_3101c0 array_9c;
-	array_3101c0 array_a8;
-	array_3101c0 array_b4;
-	long field_c0;
-	class_2e4ff0 *field_c4;
-	dispatcher_2e5fd0 *dispatcher;
-	solver_settings_3101c0 *settings;
-	settings_owner_3101c0 *settings_owner;
-	char unknownd4[0xe0 - 0xd4];
-	__m128 field_e0;
-	array_3101c0 array_f0;
-	array_3101c0 array_fc;
-	array_3101c0 array_108;
-	array_3101c0 array_114;
-	array_3101c0 array_120;
-	state_3101c0 field_12c : 8;
-	state_3101c0 field_12d : 8;
-	long field_130;
-	long field_134;
-	slot_table_372a40 *slots;
-	empty_entry_3101c0 *empty_entry;
-	settings_values_3101c0 settings_copy;
-	long field_150;
-	char unknown154[0x160 - 0x154];
-	s_steps_3101c0 field_160;
-	char unknown184[0x1a8 - 0x184];
-	s_pair_3101c0 field_1a8;
-	char unknown1b0[0x210 - 0x1b0];
-	__m128 field_210;
-	__m128 field_220;
-	long field_230;
-	long field_234;
-	long field_238;
-	bool field_23c;
-	bool field_23d;
-	bool field_23e;
-	char unknown23f;
-	bool field_240;
-	char unknown241[3];
-	float field_244;
-	float field_248;
-	long field_24c;
-	last_object_3101c0 *field_250;
-	long field_254;
-
-	c_3101c0(s_3111d0 const &description, long version);
-	void function_30cb70(s_30cb70 arg_0);
-};
-
 // @retail 0x3101c0
-c_3101c0::c_3101c0(s_3111d0 const &description, long version)
+c_3101c0::c_3101c0(s_3111d0 const &description, long version) : c_a(1)
 {
 	if (version != 0x4f4c)
 	{
