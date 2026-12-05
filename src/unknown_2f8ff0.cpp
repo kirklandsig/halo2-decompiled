@@ -5,7 +5,7 @@
 
 // @retail 0x2f8ff0
 parts_agent_2f8ff0::parts_agent_2f8ff0(parts_description_2f8ff0 const *description, typed_2ed170 **other, dispatcher_2ed170 **dispatcher, long arg_3) :
-	sized_2ed170(arg_3)
+	c_ray_pair_storage(arg_3)
 {
 	long count = description->shape->part_count;
 	parts.resize(count);
