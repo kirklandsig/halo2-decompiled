@@ -592,6 +592,12 @@ void function_22fba9(c_class_1473c9 *screen)
 // `if (!text) continue;` 23, nested 23; the model's as `continue` 23; the inner counter in its `for` 23; the model
 // test as `pane->model_count > i` 23, the inner test as `block->count > j` 25; the counter bare in the pane block after
 // the flag 66; the bitmap loop's `for (i = 0;` 66; the flag a `long` 140. Body unchanged.
+// M3 lane 2 r194 (fast screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23): every combination of the five loops
+// on their own for-scoped counters against the shared `i` (31 forms): any set with the bitmap loop's own counter 66 or 73,
+// with the block-24 or block-18 loop's own counter 31, with only the text and/or model loop's own 23 (same code); the
+// screen parameter `*const` 23; the text, the model or both starts through the widget's inline old-name wrapper of
+// start_animation 23/23/23; the model's start reading the type through a `const &` bound to the screen's animation
+// record 23 (all the same code). Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {
