@@ -288,8 +288,8 @@ void __stdcall function_508d0(void *payload_data)
 	if (definition->arc_count <= 0)
 		return;
 
-	real fade = 1.0f;
 	vector3f to_camera;
+	real fade = 1.0f;
 	vector3d_from_points3d(&payload->position, &g_4b9da0, &to_camera);
 	real distance = function_30bf0(&to_camera);
 	if (definition->far_distance > definition->near_distance)
@@ -306,8 +306,7 @@ void __stdcall function_508d0(void *payload_data)
 		}
 	}
 
-	g_46713c = true;
-	g_4670bc = true;
+	g_46713c = g_4670bc = true;
 	function_16b10((s_render_reset_state *)g_485b48);
 
 	s_noise_basis bases[2];
@@ -372,7 +371,7 @@ void __stdcall function_508d0(void *payload_data)
 				real dy = first->j * arc->length + bases[0].origin[1];
 				real dz = first->k * arc->length + bases[0].origin[2];
 				real along = (real)(cos(angle) * radius);
-				dx += along * forward->i;
+				dx = dx + (along * forward->i);
 				dy += along * forward->j;
 				dz += along * forward->k;
 				real across = (real)(-(sin(angle) * radius));
@@ -443,7 +442,10 @@ void __stdcall function_508d0(void *payload_data)
 					real t = (real)k * step;
 					real shade = function_13b390(&strip->colour_curve, t, 0.0f);
 					color4f colour;
-					if (strip->colour_curve.data && strip->colour_curve.size > 0)
+					bool flag0 = false;
+					if (strip->colour_curve.data)
+						flag0 = strip->colour_curve.size > 0;
+					if (flag0)
 						unpack_color3f(function_13bc00((s_tag_data const *)&strip->colour_curve, shade),
 							(color3f *)&colour.red);
 					else
