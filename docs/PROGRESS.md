@@ -9,6 +9,16 @@ matched 11124 of 11326 game functions (2437598 of 2786206 bytes, 87.49%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
+0 new matches, none lost:
+- @NiceLikeTryce's #1845: Game build: g_444ae0 defined under GAME_BUILD as retail's 0 (verified at 0x444ae0), with the stub copy kept for the check build only; count even, nothing lost.
+
+## 2026-12-05: 11124 functions match
+
+```
+matched 11124 of 11326 game functions (2437598 of 2786206 bytes, 87.49%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
 0 new matches, one known layout flipper lost: 0x24cf66 (its source unchanged) goes from matched to 2:
 - @andrewnakas's #1817: 0x10cf80 closer, 190 to 18 at retail's exact size (1361 bytes; the first difference moves from byte 54 to byte 586); slickwarren released it from #1791 so this could land.
 
