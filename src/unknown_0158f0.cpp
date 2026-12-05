@@ -496,6 +496,12 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // status-code padding, NOT kept); `if (index >= 0 && index < 4)` around create 90 at 39 B (77, bounds padding, NOT
 // kept); empty `throw()` spec 99 (77). The palette create call stays out of line in every straight-line form; still
 // BLOCKED by the link-wide threshold.
+// M3 lane 6 r293 (H2M_FAST with 0x1d3f0, 0x158f0, 0x159b0, 0x15a60, 0x12280 and 0x122c0; control 99 (77), the five peers
+// MATCH each run): the size read through a size-typed pointer to the table 99 (77, same code); the call's result kept in
+// the result local with a false flag set true under its NULL test 98 at 31 B (77); a NULL arm storing NULL and returning
+// false ahead of the success store and `return true` 103 at 26 B (77); the index read as a dword 99 (77); the result
+// and flag preset (flag first) with one success arm 90 at 38 B (72: padding, the form lane 11 r202 recorded). The library
+// call stays out of line in each: still BLOCKED by the link-wide inlining threshold (a build setting).
 // @retail 0x15b10
 bool function_015b10(
 	long index,
