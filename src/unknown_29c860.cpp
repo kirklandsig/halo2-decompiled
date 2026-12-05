@@ -432,6 +432,13 @@ __forceinline real function_29cc7e(vector3f *arg_0)
 // through the helper with the 0.9 block's j written `local_9.i * left_i + local_9.j * local_8.i` 380 (2812 B, first
 // +0xab: left_i then shares the vector's i home and its own +0x54 store goes; retail stores both), with the i row as a
 // dot as well 378 (2812 B), with the j row as the shared dot 403 (2800 B), plus the first block's dots 602. Body unchanged.
+// M3 lane 7 r275 (H2M_FAST with 0x29c860 and 0x29cb10, MATCH each run; control 378): the 0x44 setting read into a
+// local ahead of the flag test 370 (a one-use field read moved up: match-only, not kept); the 0.9 block's state store
+// first 379; the angle stored ahead of the side-test flag 395 (2814 B, first +0xab: retail's 0x5b4 frame, but local_25
+// is then computed ahead of the angle call and the side test and both steering rows re-shape); the 0.9 block's
+// direction.k first 380; local_25 computed ahead of the angle call 378 (2814 B, first +0xab, frame 0x5b4; retail
+// computes it after the call, so an order against retail). Reading: the extra frame word goes whenever local_25 is
+// formed before the angle call. Body unchanged.
 // @retail 0x29cbb0
 void function_29cbb0(long arg_0, long arg_1, vector3f const *arg_2, vector3f *arg_3,
 	short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

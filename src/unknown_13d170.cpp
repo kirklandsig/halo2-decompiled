@@ -1367,6 +1367,22 @@ struct s_physical_block_iterator
 // stores there 75 (1216 B); the allocation assigned inside its test 37 (same code). On this body: the scan's
 // successor written `(i + 1) % 256` at both uses 201 (aligned 86); the insertion in two stages with the first-block
 // test repeated 201 (aligned 89).
+// M3 lane GA r77 (43 untried compiled fast trials across 3 batches with 0x13d320, 0x13d170, 0x13d230, 0x13d2b0,
+// 0x13d830, 0x13d8b0 and 0x13d950 all MATCH; control 201 on HEAD, true 37 base rebuilt at 37, 1213/1213 B, +0xcc,
+// al 96, mk 8; body unchanged): on HEAD, existing `function_13d8b1` iterator 201 (same code). On the 37 base (and its
+// `next`-local 71 twin): `size_to_pages` taking `(size, shift)` / `__forceinline` / `z_pages` / `mask` / `shift` /
+// `rem` / `bool extra` / `else pages += 0` / `const long pages` / uninit `pages` assign / renamed `pages` or `result` /
+// `function_13d8b1` / `physical_block_iterator_new` / walk `continue` / `end` or `start` local inside walk / outer
+// De Morgan / nested eviction / direct `physical->blocks->data` insert / `!(candidate->pages < pages)` / commuted
+// `block->offset + block->pages` / `next_block` local / `entry->previous = best.previous` all tie (37 or 71);
+// `size_to_pages` two-return (`if (rem) { pages++; return pages; } return pages;` or `if (!rem) return pages; return
+// ++pages;`) 365 (1213 B, loses ESI at entry, snaps tail), split shift `if/else` 383, `pages += rem ? 1 : 0` 384;
+// `long end = best.offset + pages;` ahead of walk 383 (1219 B); `blocks.block->offset - best.offset < pages` in walk
+// 99 (1213 B, al 78, mk 7: keeps `pages` in ESI at entry AND drops its function-wide cost below zero, snapping both
+// the bit-scan EDI/EBX and the entire insertion result=EDI/NONE=EBX/epilogue to retail verbatim, leaving only L63-64
+// and the walk's sub); `candidate_older` replaced by in-body `bool older` 210; `current` declared first / before head /
+// before offset / after tail 39 / 38 / 37 / 37; `prefetch` ahead of step 340 (1196 B); `offset` ahead of `previous` 50;
+// stage-1/2 `!= NONE` first 72 / 76.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {
