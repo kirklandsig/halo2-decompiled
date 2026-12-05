@@ -1679,6 +1679,13 @@ void function_126df0(short curve, long new_sound, long old_sound, real duration)
 // or both 2 (13/21; diagnostic). All restored; body unchanged. Next: a setter whose pointer is a compiler temporary
 // rather than a symbol (so it numbers above the next link) while its store still waits for the earlier stores, or one
 // more value freed between the pointer and the next link.
+// M3 lane 2 r193 (fast screen with 0x21be20, 0x21b870 and 0x21b0e0, MATCH each run; control 2; 0x126df0's file was held
+// by another lane, so only this body was respelled, looking for a pointer value in the loop body numbered above the next
+// link): the curve through a file-local inline taking the flags word's address and the mask 2; the definition looked up
+// through a file-local inline taking the address of the playback's definition index 2; the promotion flags bound by
+// `word const &` 2; the promotion flags through a `word const *` local 2; a pointer to the iterator passed to both ring
+// helpers 2 (all five the same code: the pointer parameters and locals are gone before the split pass, unlike the
+// inlined setter's). Body unchanged.
 // @retail 0x21bd00
 void __stdcall looping_sound_fade_out(real duration, long first_sound_index)
 {
