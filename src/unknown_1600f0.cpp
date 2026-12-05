@@ -2024,6 +2024,14 @@ PRIVATE inline long score_string_list_1608e0()
 // divide as retail); the last two together 636 (2879 B); with a row counter from 0 for the header fades 692; the double
 // test with all four fades over `(real)total_rows` and no fade-count local 636 (2879 B). NOT kept (held as a patch): the
 // 636 forms write a named value out at each use (the widths, the fade count) and gain only together.
+// M3 lane 1 r207 (H2M_FAST with 0x161420 and 0x1600f0, MATCH each run; control 679, aligned 597, register-masked 227):
+// x and y computed straight into the row position (no x or y locals; the title edges read from it, the header advance
+// as `+= 0x18`) 686 (masked 301); the title bounds and their initialize call in a `{}` block of their own 679; the
+// header's bounds in a block from the place column through the time column 679; both blocks 679 (all three the same
+// code: neither rectangle shares a cell with later locals either way); the title bounds filled ahead of the title-text
+// call 679 (masked 240). Reading: retail's small cells take 0x60 bytes (the score display at +0x60, ours +0x5c); its
+// bottom 8-byte cell holds the x/y pair and then the header bounds, the next 8-byte cell the row position, with
+// +0xc..+0xf never referenced. Body unchanged.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {

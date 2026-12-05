@@ -5,6 +5,8 @@
 #include "growable_array_2d91d0.h"
 #include "string_helpers_2d8c90.h"
 
+#include "buffered_reader_2d9c00.h"
+
 // a yes-or-no result returned through a hidden pointer
 struct flag_2d9850
 {
@@ -41,8 +43,6 @@ public:
 
 	// refills the buffer; nonzero when nothing more could be read
 	int function_2d9850();
-	int function_2d9940(void *destination, int count);
-	int function_2d99d0(int count);
 };
 
 // the bytes after the mark are moved to the start of the block they lie in,
@@ -93,10 +93,16 @@ int class_2d99d0::function_2d9850()
 	return 0;
 }
 
+// The refill operation views only the underlying reader's status and read slots.
+inline int buffered_2d9c00::function_2d9850()
+{
+	return ((class_2d99d0 *)this)->function_2d9850();
+}
+
 // copies `count` bytes out; returns how many were copied, fewer when the
 // stream ran out
 // @retail 0x2d9940
-int class_2d99d0::function_2d9940(void *destination, int count)
+int buffered_2d9c00::read(void *destination, int count)
 {
 	char *out = (char *)destination;
 	int left = count;
@@ -121,7 +127,7 @@ int class_2d99d0::function_2d9940(void *destination, int count)
 // skips `count` bytes; returns how many were skipped, fewer when the stream
 // ran out
 // @retail 0x2d99d0
-int class_2d99d0::function_2d99d0(int count)
+long buffered_2d9c00::skip(long count)
 {
 	int left = count;
 	int available = end - position;

@@ -1454,6 +1454,17 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // the motion query 305/323/305. Front-side test with staged velocity 356. Join the motion-entry field and
 // signed distance 278, the surface record and side predicate 298, or the record, distance and staged velocity 306.
 // The 278 form has retail's 0x44 frame and 1243 bytes. Its second node is at +0x18 against retail's +0x20.
+// M3 lane GD r3 (24 fast trials with 0x1829b0, 0x1821d0, 0x182800, 0x183670, 0x182020 and 0x182b90, all MATCH; control
+// 238 at 1247/1243 B, fr 0x40): void inline z,y,x origin helper + plane_distance_to_point 250 (reproduces retail's
+// `[eax+0x58]` + `add eax, 0x50` load sequence, still one 12-byte home), both origin+hit + aggregate publish 333, x,y,z
+// 251, by-value return point3f 354, non-union 3-real void z,y,x helper 250, + kind-24 shape + switch + agg publish 369,
+// union `.n[2..0]` stores 309, `hkVector4::operator()` via `real_point3d_set` 251, `plane_distance_to_point` taking
+// point3f by value 391 (`fr 0x4c`), `s_batch_contact` with `hkVector4` fields 323; `matrix_transform_vector` + `dot3f`
+// + `plane_distance_to_point` 311, + retail `plane.d` assoc 314, `transform_vertical_plane_163db0` pointer idiom 313,
+// inline `i,j,k` locals + retail `plane.d` assoc 312, `next_shape` local + retail `plane.d` assoc 238 (1246 B);
+// kind-24 shape + switch + agg publish 351; `type` as enum-wrapper struct / an inline type getter 238/238; multi-return
+// `pin(v,1,16)` forceinline / plain inline 238/238, `max(1,min(16,v))` 323 (1243 B), `min(16,max(1,v))` 238, `limited`
+// before `value` 321 (1243 B), + multi-return `batch_shape_excluded` 311 (adds `setne al; test al, al`). Body unchanged.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

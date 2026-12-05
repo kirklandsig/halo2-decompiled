@@ -196,20 +196,7 @@ void c_session_lobby_screen::function_250155()
 	}
 }
 
-/* "matchmaking list" (vtable 0x45a340): sixteen items, sorted by slot 3 */
-class c_matchmaking_list : public c_class_1474e8
-{
-public:
-	c_matchmaking_list(word user_flags);
-
-	virtual void v1();
-	/* fills the list with the session's players */
-	virtual void v3();
-	virtual void v20(c_class_1a2c81 *item, long unused);
-
-
-	c_class_14750b items[16];
-};
+/* c_matchmaking_list is declared in screen_widgets.h (its item count is the marked 0x232d3f) */
 
 // @retail 0x251469
 c_matchmaking_list::c_matchmaking_list(word user_flags) :
@@ -254,7 +241,7 @@ public:
 	long value618;
 	long value61c;
 	bool value620;
-	s_text_256 texts[6];
+	s_7f8a0 texts[6];
 	short value1222;
 	byte unknown1224[0x1424 - 0x1224];
 	c_matchmaking_list list;
@@ -370,9 +357,13 @@ public:
 	virtual void v2();
 	/* refills the list, then remembers the focused squad */
 	virtual void v3();
+	/* folded with c_xbox_live_menu_list's (user_interface_list_methods.cpp) */
+	virtual bool v10(s_widget_event *event) { return c_class_1474e8::v10(event); }
+	/* folded with c_main_menu_list's (user_interface_list_methods.cpp) */
+	virtual long get_item_count() { return 5; }
 	/* shows a squad's name and game, or the item that creates one */
 	virtual void v20(c_class_1a2c81 *item, long unused);
-	/* folded with c_widget's v2 */
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
 
 	void handle_item(s_controller_reference **controller, long *item);

@@ -1589,6 +1589,13 @@ void function_1e3b60(long actor_index);
 // read from its stack home); the sample and update flags as a two-element array 25 (405); update copied from
 // sample after the threshold test 25 (438); the prop index at function scope 25 (404); a const copy of the actor
 // index for the loop's calls 25 (404). Still BLOCKED-BY 0x262ba0.
+// M3 lane 6 r288 (h2m fast with 0x262ba0, 0x263210, 0x264330, 0x265680, 0x264210 and 0x2641c0, all but 0x262ba0 MATCH;
+// 25 here in every form; 0x262ba0 control 404 at 1624 B). All in 0x262ba0: `next` declared in a top-tested `for`'s
+// init 404; the first prop index read through the existing typed actor prop view 404; the prop index `long const`
+// 404; `maximum` declared after `sampled_one` 404; the sampling arm's chained flag store written `update = sample =
+// true` 404 (all five the same code). 0x2641c0 sits at frequency one in 0x264210 (called there in retail) and in the
+// loop under one test here (expanded in retail), so its split decision is the link's inline threshold, as the earlier
+// readings say. Still BLOCKED-BY 0x262ba0 (stacked actor index).
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {

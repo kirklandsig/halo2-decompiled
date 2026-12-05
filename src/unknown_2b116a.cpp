@@ -1987,7 +1987,7 @@ public:
 	c_feedback_list(word user_flags, long mode);
 	~c_feedback_list();
 
-	/* folded with c_widget's v2 */
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return 4; }
 	virtual void v20(c_class_1a2c81 *widget, long index);
@@ -2284,6 +2284,8 @@ class c_list_45c318 : public c_class_1474e8
 public:
 	c_list_45c318(word user_flags);
 
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
@@ -2965,6 +2967,12 @@ public:
 	/* fills the list and focuses the last chosen playlist */
 	virtual void v1();
 	virtual void v3();
+	/* folded with c_xbox_live_menu_list's (user_interface_list_methods.cpp) */
+	virtual bool v10(s_widget_event *event) { return c_class_1474e8::v10(event); }
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
+	/* folded with c_matchmaking_list's (user_interface_list_methods.cpp) */
+	virtual long get_item_count() { return 0x10; }
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);

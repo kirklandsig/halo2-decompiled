@@ -64,7 +64,7 @@ PRIVATE __forceinline byte *visible_entry_geometry(s_44940_entry *entry, dword e
 
 struct s_render_part_context;
 bool function_45ce0(short index, byte *out, short part, short transform_index);
-void function_41040(short index, long part_index, long group, byte weight,
+void function_41040(long index, long part_index, long group, byte weight,
     s_render_part_context const *context, long material_override, bool force,
     dword and_mask, dword or_mask);
 
@@ -303,7 +303,7 @@ void __stdcall function_44c90(long group, dword selection_mask, long level,
             if (function_45ce0((short)index, context, (short)part, (short)transform_index))
             {
                 long selected = force || (entry->unknown00 & 0x8000) ? material : NONE;
-                function_41040((short)index, part, group, weight, (s_render_part_context *)context,
+                function_41040(index, part, group, weight, (s_render_part_context *)context,
                     selected, level != 31, and_mask, or_mask);
             }
         }

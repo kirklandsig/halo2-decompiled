@@ -3,42 +3,10 @@
 // union of every child's box.
 #include <xmmintrin.h>
 
-struct aabb_2fc120
-{
-	__m128 minimum;
-	__m128 maximum;
-};
-
-class shape_2fc120
-{
-public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
-	virtual void slot_5() {}
-	virtual void box_around(void const *transform, float tolerance, aabb_2fc120 *out) const {}
-};
-
-struct child_2fc120
-{
-	shape_2fc120 *shape;
-	long field_4;
-};
-
-class list_shape_2fc120
-{
-public:
-	char pad_0[0xc];
-	child_2fc120 *children;
-	long child_count;
-
-	void box_around(void const *transform, float tolerance, aabb_2fc120 *out) const;
-};
+#include "shape_child_list.h"
 
 // @retail 0x2fc120
-void list_shape_2fc120::box_around(void const *transform, float tolerance, aabb_2fc120 *out) const
+void list_shape_2fc120::get_bounds(__m128 const *transform, float tolerance, aabb_2fc120 *out) const
 {
 	children[0].shape->box_around(transform, tolerance, out);
 	for (long i = 1; i < child_count; i++)
