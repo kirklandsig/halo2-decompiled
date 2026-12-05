@@ -969,6 +969,20 @@ struct s_41490_record
 // i and j products 9. Retail loads delta.k ahead of forward.k, which no local member reaches (locals rank below
 // globals), so retail's delta.k is probably a frame load (an address-taken delta) or a temporary. Body unchanged (the
 // move is match-only).
+// M3 lane GA r70 (32 fast trials with 0x41040, 0x40e10, 0x40e30, 0x40de0, 0x1bf50, 0x1e2d0 and callers
+// 0xd4cf0/0x244630/0x2be670, all MATCH each run; control 72, 441/426 B, +0xc9, al=37, mk=23). On main's `inline`
+// 0x40e10 in unknown_03f2b0.cpp (where 0x41040 calls it out of line and matches): moving 0x41490 right after 0x41040
+// (and after `#pragma inline_depth()`) with main body 72, with 0x41040-style plain delta + word flags + aggregate
+// position + staged depth or `dot3f` 131 each (412 B, 0x40e10 still expanded); in-place plain body with `dot3f` /
+// staged depth / `inline` decl / `bool` flag locals / nested `if` / early returns 131 each. On the match-pursuit
+// `/O2 /Ob0` score-8 base (inline 0x40e10 in `/O2 /Ob0` unknown_28e320.cpp, or `/O2 /Ob0 /Gr` diagnostic on
+// unknown_03f2b0.cpp: 8 at 426/426 B, +0x13e, al=3, mk=4, 0x41040 and all 10 peers MATCH): moving after 0x41040 8,
+// `vector3f_assign` 8, `point2f` + scalar `dz` 22 (frame 8, spills `dz` to `[esp+0x24]`), `vector3f` + `dz` 9 (spills
+// `dz` to `[esp+0x28]`), `dot3f` forward-first or delta-first 9, `-dot3f` 9, flat `j+i+k` (either operand order) 8
+// (reassociates to retail's `(k+i)+j`), unary `-depth` 8, outer-scope `delta` 8, `dk` or `delta` const ref 8, inline
+// `dot_kij` 8, `cam_pos`/`cam_fwd` const refs before call 36 (flips `delta.i` to left-loaded but spills `cam_fwd`),
+// by-value `dot` 72 (450 B), by-value `point_sub` 85 (450 B), late `delta.k` 15, and 0x41040-style `- distance` /
+// earlier `priority` diagnostics 33 / 90: every form keeps `forward.k` loaded ahead of `delta.k`. Body unchanged at 72.
 // @retail 0x41490
 void function_41490(short group, long tag, long kind, real distance, t_record_fill fill,
     dword value, t_41490_callback callback, void *context, point3f const *position)

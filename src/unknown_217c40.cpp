@@ -466,6 +466,11 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // becomes a `lea`), a second pointer to the preferences used for one test 29, one or both of the boolean stores
 // through a file-local inline taking the field's address 2, a second pointer to the input state for one trigger read
 // 2 (the last three the same code). The entry pair does not move in any of them. Body unchanged.
+// M3 lane 2 r193 (fast screen with 0x12b450/0x12b690, both MATCH each run; control 25): the snap test on `fabs(first_offset)`
+// written in the condition with the named absolute declared inside the arm for the two products 366 (2024 B: the test's
+// fabs and the arm's are not merged), both sticks so 404 (2024 B); both offsets `real const` 25; the first stick's
+// quadrant centre read into a named local ahead of its offset 25; both centres through a file-local inline accessor on
+// the quadrant 25 (the last three the same code). Body unchanged.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {

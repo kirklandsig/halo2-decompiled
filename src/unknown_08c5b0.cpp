@@ -628,6 +628,12 @@ static inline long bungienet_user_voice_setting(short kind)
 // selection arms, plain read, 71 (134 B: the three tails stay apart); that setter returning the changed flag with the
 // notify left in the handler, existing read, 4 (same code); the whole body as a file-local inline taking the index and
 // the kind by value 105 (22 B: it stays a call). All restored.
+// M3 lane 2 r193 (fast screen with 0x8c5b0/0x8c660, both MATCH each run; control 4): the selector taking `short const *`
+// with the kind's address passed, plain read 32 (95 B, folded), with the existing read 4 (same code), with a plain copy
+// bound by `short const &` 4 (same code); the lookup reading the request's index field while the notify call uses the
+// early index local, existing read 4, reference-bound plain read 4 (both the same code: the two index reads merge before
+// registers are chosen, so the request's last use stays in the entry block); diagnostic, `__assume(request != 0)` after
+// the notify call 4 (same code: it does not keep the request live past the entry block). Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

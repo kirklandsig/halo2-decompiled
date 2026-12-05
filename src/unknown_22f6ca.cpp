@@ -585,6 +585,13 @@ void function_22fba9(c_class_1473c9 *screen)
 // same code); the text test written `pane->text_count > i` re-measured 25 (only the latch compare flips); the text
 // array read into a `texts` local inside the loop body, ahead of the call 51 (422 B); the model array read into a
 // `models` local inside the loop body 77 (425 B). Body unchanged.
+// M3 lane 14 r199 (fast screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH; control 23): the block-18 loop with no
+// element local, `pane->blocks_18[i]` read at the inner test and the call, 61 (417 B); the bitmap count read once into a
+// `long` ahead of its loop 158 (427 B); the block-24 count so 120 (421 B); the block-18 outer count so 96 (421 B); the
+// flag as `!!function_22f0ff(...)` 141 (419 B, as the listed `!= false`). Re-measured (listed above): the text tests as
+// `if (!text) continue;` 23, nested 23; the model's as `continue` 23; the inner counter in its `for` 23; the model
+// test as `pane->model_count > i` 23, the inner test as `block->count > j` 25; the counter bare in the pane block after
+// the flag 66; the bitmap loop's `for (i = 0;` 66; the flag a `long` 140. Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

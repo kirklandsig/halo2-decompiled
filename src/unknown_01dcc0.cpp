@@ -830,6 +830,11 @@ long g_55e6c0;
 // shifted terms as multiplies by 0x1000000 and 0x1000 29 (484 B, the lead's code), the height term alone so 29 (same
 // code), the multiply form on dword locals 97 (479 B: a `dec` ahead of each shift); the three zero stores (+0x7c, +8,
 // +0xc) written after the packing 47 (484 B, first +0x7), the same with the late levels store 47. Body unchanged.
+// M3 lane 2 r193 (fast screen with 0x1dc40, 0x1db10, 0x1d770 and 0x1d6f0; control 29, round 51's lead 29 at 484 B): the
+// linear select written as an if/else of two stores 167 (456 B), on the lead 148 (471 B); as a zero store then an `if
+// (linear)` store 168 (454 B), on the lead 165 (457 B) (each of those four also changes the callers: 0x1dc40 9, 0x1db10
+// 10, 0x1d770 198); the size zeroed for a non-linear entry (`if (!linear) packed = 0;`) and stored plainly 119 (479 B), on
+// the lead 116 (480 B). Retail's `neg; sbb; and` select is the conditional expression's. Body unchanged.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {

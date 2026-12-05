@@ -649,6 +649,12 @@ PRIVATE inline bool motion_near_zero_170630(real value)
 // and forward.j, and up.k at or above forward.j: the two pairs left are `up.k * forward.j` (4 against 6) and
 // `forward.k * up.i` (0 against 4). A scan of retail for this tail (three finite tests then two square roots within
 // 0x200 bytes) finds only this function, so no matched function carries the same expansion to copy a form from.
+// M3 lane 8 r276 (H2M_FAST with 0x16fe90, 0x170d70, 0x16ff10, 0xa74c0, 0xa0190 and 0xa0200, MATCH each run; control 64
+// at 1391 B; lane 4 r275's lead rebuilt from its patch, 6 at 1395 B, first +0x34b). On the lead, the near-zero helper
+// spelled: with its absolute value in a named local 111 (1407 B), that with the dot's i product written `b->i * a->i`
+// 111; the range test ahead of the finite test 63 (1380 B); as two signed bounds 176 (1369 B); as a result cleared and
+// set under the finite test 13 at 1395 B (first +0x3b5: the dot's i product becomes retail's, but the first cross's
+// two pairs stay and the second cross and the up normalize each gain one). Body unchanged.
 // @retail 0x170630
 void function_170630(long player_index)
 {
@@ -1714,6 +1720,14 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // rotation_from_axis_sine_cosine (0x22850 unchanged at 173) 308 (fr 0x54), + cross3f 287 (359/359 insns, fr 0x54, mk 94),
 // + distance3d with/without dot3f 337/338 (fr 0x54). Left: frame 0x4c vs 0x50 (4 B cell for diff/2nd sine_axis), the four
 // transform sum orders, and tail [eax+4]/[eax+8] forward reads.
+// M3 lane GA r68 (18 fast trials on 278 with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590, 0x1c3770 all MATCH, no caveat; body
+// unchanged): original initialized after ratio/vertical_field_of_view 275/275 (1477 B, mk 168, under bar), + sinf/cosf
+// 290 (exact 1464 B, mk 164); vector3f_scale + distance3d without dot3f (in-place/swapped/separate) 337/345/338 (1469-1481 B,
+// recovers interleaved subss [eax]/fld/fmul in i,j,k order, fr 0x4c); vector3f_scale + vector3d_from_points3d + magnitude3d
+// without dot3f 346; k,j,i diff + inline sqrt 333, scalar dk/dj/di + inline sqrt 336; diff/axis declared at top 278/278
+// (same code); separate matrix3x3 m1/m2 335; vector3f_rotate_into_axes 348 (+ dot3f/distance3d 357); forward pointer 370
+// (+ k,j,i sqrt 367), forward+up pointers 378, chained cross3f(function_2477b1...) 364. All 18 keep fr 0x4c (diff still
+// packs onto original once original's components enter XMM for dot).
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

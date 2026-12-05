@@ -1614,6 +1614,24 @@ void function_143250(
 // or outer parens) gives 204 (10777 B, al=92, mk=50) and two-statement `matrix[28]` `+=` 207 (al=90, mk=51), still
 // hoisting `0.028571429f` into xmm4 and evicting `0.021428572f` from xmm5. On main's 802 body, `((A + B) + C) + D - E`
 // and `((B + A) + C) + D - E` tie 802 (same code).
+// M3 lane GC r4 (130 fast trials across 12 batches with 0x143250 and 0x23690 MATCH; control 802 at 10777 B; body
+// unchanged): on the rebuilt 143 held lead (`((A + B) + C) + D - E` in `matrix[25]`), either writing `matrix[25]`'s
+// first product `0.071428575f * (r6_r0_r8 * s7_s2_s21)` or dropping the `r8_r7` local (`(r8 * r7)` inlined so CSE
+// hoists it) solves all 50 instructions of `matrix[22..25]` (`0.071428575f` held in XMM5; 422 alone). Adding
+// `matrix[28]` with `-(0.028571429f * (r5_r5_s21_s35 * r3) + r4_r0_r1 * s21_s35 * 0.014285714f)` and the factored
+// `(...)* s21_s35` drops score to 12 (`10773/10773 B`, `1768/1768` insns, `al=11, mk=8`, all 49 matrix expressions
+// rows 742..1768 byte-exact; keeping `r8_r7` with constant-first `matrix[25]` ties 12). On the inlined-`r8*r7` 12
+// form, moving `r8_r7_r4` ahead of `s21_r5_r6_r6` solves the `r8*r7` XMM6/XMM7 hunk -> LEAD score 2 (`10773/10773 B`,
+// `+0x119b`, `1768/1768` insns, `al=2, mk=0`, held as a patch: match-only declaration moves and float parens), leaving
+// only the 2-insn `mulss xmm0, xmm3` / `mulss xmm6, xmm3` (`r4_r4_r0` vs `r3_r3_r0`) swap at rows 743..744. On that
+// score-2 form: cube order `0/3/4/1` fixes rows 743..744 (`+0x23a7`, 26, `al=3, mk=3`: swaps `r3_r3_r0`/`r4_r4_r0` in
+// `matrix[34]`, proved VN-driven via split decl/assign both ways and renames 26/2 each; any paren or local inside
+// `matrix[34]`'s 3-term sum evaluates `r2_r2*r0` ahead of `T1-T2-T3`, repacking `+0x3b` to 10742-10756 B, 826-980,
+// while flat orders/const-left tie 26); `0/4/3/1` ties 2; `4/3/0/1` matches all 1,768 insns and registers (`al=0,
+// mk=0`, 16: only `[0x28]`/`[0x38]`/`[0xa8]` stack offsets swapped); other cube permutations (`0/3/1/4` 30, `0/1/3/4`
+// 32, `0/1/4/3` 6, `4/0/1/3` 6, `4/0/3/1` 6, `4/1/3/0` 34, `1/4/0/3` 24, `1/4/3/0` 31, `1/0/4/3` 26), moving cubes
+// after `matrix[0]`/`matrix[1]` (14/52/24/42) or earlier (9/10/11/12), `r7_r7_r0`/`s105_r1_r1_r6`/`r3_r3` moves
+// (6/478/512), CSE-inlining cubes (1267-1539), and `matrix[0..2]`/`matrix[48]` tweaks (2-1471) do not close to 0.
 // @retail 0x143600
 real *function_143600(real *result, real const *rotation, real const *coefficients, unsigned long order)
 {

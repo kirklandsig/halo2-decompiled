@@ -1465,6 +1465,13 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // kind-24 shape + switch + agg publish 351; `type` as enum-wrapper struct / an inline type getter 238/238; multi-return
 // `pin(v,1,16)` forceinline / plain inline 238/238, `max(1,min(16,v))` 323 (1243 B), `min(16,max(1,v))` 238, `limited`
 // before `value` 321 (1243 B), + multi-return `batch_shape_excluded` 311 (adds `setne al; test al, al`). Body unchanged.
+// Lane AO r12 (fast with 0x1829b0, 0x1821d0, 0x182800, 0x183670, 0x182020 and 0x182b90, all MATCH; control 238; body
+// unchanged): the 1..16 classifier as a preset `limited = 1` compared as the left operand (`limited <= value`, then 16 and
+// `limited >= value`) 320 (1243 B: the constants are still folded into immediates); as `value < 1 || value > 16` 355
+// (1210 B); the root entity named for the test and the property scan 238; the key clamp's upper test as `count - 1 <
+// key` 238, with a named `last` bound 238; the root's two tests as two returns 238 (all the same code); the material
+// output declared after `valid` 230 (frame 0x44, first difference +0x1a), with the named bound 230 (NOT kept:
+// declaration order, Y603's / r72's lead re-measured).
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {
