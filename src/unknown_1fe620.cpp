@@ -621,6 +621,13 @@ static __forceinline long real_to_long(real value);
 // store 440 (1851 B); the prop flag set by `if (...) local_0 = true;` 415 (1855 B); the timer's result local dropped 373
 // (same code); the prop flag declared after the actor pointer 373 (same code); the +0x84 multiplier read once into a
 // named local 430. Re-measured: the held flag from `flag && function_1fdce0(...)` 468. Body unchanged.
+// M3 lane 1 r212 (H2M_FAST with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH each run; control 373,
+// aligned 324, masked 112). The sign step through the existing random_next on the state's first word, testing bit 15
+// of its result 417 (1861 B: retail tests the full seed's top bit, `test eax, 0x80000000`); the prop test spelt
+// `<= 0 || !flag` 373; the stored point's record pointer const 373; the 0x70e clear written as 0 373 (same code each);
+// the sign test as a signed `< 0` 417. Retail keeps the random-state global in ECX and reloads it after the 0x2104b0
+// and 0x1fe410 calls (their write summaries reach it there), so the third input gets ESI; still BLOCKED-BY 0x210850
+// (single-site expansion) and 0x1697c0's parameter-address locals. Body unchanged.
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {
