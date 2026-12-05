@@ -1370,6 +1370,12 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // moving dot also direction first 715 (the second site's code is unchanged); the team read from the object at both
 // uses 863 (3713 B); the vehicle actor as a ternary 718 (same code); the existing `type` local in the sphere's moving
 // test 793 (3739 B); the moving flag assigned from the velocity test directly 755 (3733 B). Body unchanged.
+// M3 lane 4 r309 (fast screen with 0x2c0d00, 0x29a190, 0x29cbb0, 0x2c41b0, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060 and
+// 0x25d810; the seven matched peers MATCH, 0x29cbb0 378 and 0x2c41b0 675 throughout; control 718, aligned 165, masked
+// 68): the two cone flags in one declaration 718 (same code); the self unit picked by a ternary 887 (first +0xb); the
+// location block's arms the other way round 718 (aligned 183); the inflation initialiser moved after the skips 613
+// (aligned 168: its zero store leaves the loop head where retail keeps it, so the gain is positional only); the cone
+// flags as `0.95f < dot` 718 (same code). Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,
