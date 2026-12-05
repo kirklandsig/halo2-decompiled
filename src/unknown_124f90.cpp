@@ -2110,6 +2110,17 @@ long function_2197f0(real gain);
 // (frame grows 0x10 vs 0xc, not kept), + lvalue delta / `decibels_sum` / `decibels_add` / `decibels_interpolate` bits 124-247,
 // `long gain` + one-caller `decibels_add_bits` 12 (678/678 B, +0x11b, only `pop esi` order at exits). Held because 0x2aefe0
 // is outside this queue and must not lose its match.
+// M3 lane 12 r232 (fast with 0x1251e0, 0x221810, 0x1295e0, 0x128ca0, 0x21ece0 and 0x2aefe0; control 87): GD r6's
+// form re-measured MATCH (0 at 678 B) with only 0x2aefe0 at 7; arm 1 with a `time` local and both divisions written
+// out inside the ternary 144. 0x2aefe0's case 1 under the `const &` operator: `m_settings.gain + offset` gives retail's
+// sides there (case 1 exact) but the rear block's two sums then load the level first, 69; `offset + m_settings.gain`
+// 132; `s_decibels(m_settings.gain) += offset` 137; `+= s_decibels(m_settings.gain)` 153; a `const &` gain local 7; the
+// rear sums written `(send_level + level) + m_settings.level04` 88; the first offset as `level_offset + level` 96; the
+// operator body as a named copy plus `+=` 7, as `s_decibels(other) += value` 145 here (0x1251e0 23, 0x128ca0 165,
+// 0x21ece0 4). A rank read over 39 spellings (case 1, both offsets, `.value` tests, block sum order, a `const &` level)
+// shows the field load's side follows its temporary's number modulo 8; three combinations put every pair on retail's
+// side, but each changes other code: second offset as `level + level_offset` 122 (its load is no longer hoisted above
+// the flag test), level00 sums outer-first 68, a `const &` level in the second branch 223. Held; header and body unchanged.
 // @retail 0x127010
 long function_127010(short class_index)
 {

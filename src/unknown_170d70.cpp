@@ -1741,6 +1741,11 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // second rotation's sine-axis vector and the difference; the second rotation's squares j/k sit at +0x24/+0x28 inside
 // the copies' cell, so they are a vector's fields. Left on the 283 form: the first rotation's XMM4/XMM6 choice for the
 // sine products and the transforms' sum orders.
+// M3 lane 12 r232 (fast with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, all MATCH; control 278): the second
+// rotation (cross axis, builder and both transforms) in its own block 278, the matrix declared at the first builder
+// call 278, the difference vector under a name that sorts after the original copy 278, the deviation as the square
+// root of length_sq3f 278 (all the same code); both angles through `atan2((double)(tan(half) * scale), 1.0)` as the
+// field-of-view line 323 (1494 B). Body unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

@@ -2926,6 +2926,13 @@ s_impact_component_iterator g_5021bc;
 // store-first both arms 143 (678 B, al=23, mk=7; + `salt` first 66 at +0x74; + `iterator.data->data` 138 at al=14;
 // clean inner 125); `bool`-returning / direct-global-test / two-return store-last 120 (ret mid-function); on 45:
 // `if/else`, `component_b_index`, material deref, reversed add 45 each; inverted ternary 54; `salt` first 63.
+// M3 lane 12 r232 (fast with 0x226a60, 0x226f80, 0x2264a0, 0x2276d0 and 0x22a560, MATCH each run; control 162 at
+// 672 B, +0x1c). Round 186's 42 lead (the first find handed the global's component field, the count ternary, the
+// impact pointer ahead of the store) re-measured 42 (675 B: left the outer walk's pool in ESI and bitmap in EDX, the
+// second component's index in ECX and the first material word in DX, and the extra global load). On it: the second
+// component looked up through the iterator's pool 42; its index named for the test, the lookup and the data 42; the
+// component set by a chained assignment with the global 42; the make-room call handed the global's component 91
+// (681 B); the impact add handed it 51 (678 B). Body unchanged.
 // @retail 0x226ce0
 void function_226ce0(void)
 {
