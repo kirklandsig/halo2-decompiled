@@ -1606,6 +1606,22 @@ bool voice_channels_have_player(s_voice_channels *channels, long player)
 // loads it into EBP first, as the if/else size does) and each copy keeps its own 0x170 step where retail addresses
 // channels 1-3 by fixed offsets from channel 0 with one 0x5c0 step. In a one-object screen the steps fold only when
 // no load of the channel sits inside the branch the step follows. Body unchanged.
+// M3 lane GA r74 (54 compiled fast trials across 6 batches with 0x54990, 0x56160, 0x56380, 0x55c40, 0x56000, 0x56080
+// and 0x560e0, all 7 peers MATCH unless noted; control 94 at 347/347 B; body unchanged). First: a local `bool
+// has_bandwidth` set inside `if (voice_channel_has_player(channel, player))` and tested afterwards reproduces the full
+// 60/81/84/90 family with NO new helper (pointer walk + ternary 60 at 348 B, + if/else entry_size 81 at 356 B mk 6;
+// index walk + ternary 84 at 347 B, + if/else entry_size 90 at 348 B mk 8 anchor +0x17c; reference element 90; nested
+// 4x4 group loop 90 anchor +0x2ec, pointer group 130/103; match-only flag). Second, DIAGNOSTIC 0-DIFF BYTE MATCH
+// (347/347 B, all 8 MATCH): guarding an inlined `s_voice_channel` bandwidth method (free inline or struct member,
+// checking `channel->active && voice_channel_has_player(channel, player)` identically to its out-of-line sibling
+// 0x55c40, with if/else entry_size and out-param) under `channels->channels[i].active` moves the index-loop IV anchor
+// from +0x17c to +4 (`lea edx, [ebx + 4]`) and matches retail byte for byte (0 diff); the same 3-active-read shape
+// without any helper (`if (channels->channels[i].active)` or `continue` + `channel = &channels->channels[i]` +
+// `if (channel->active && voice_channel_has_player(channel, player))` + `has_bandwidth` flag) also matches 0 diff.
+// Neither kept: the method has only one caller and the inline form repeats an always-true `channel->active` test.
+// Clean no-flag / 1-2 active-check forms: direct indexed 112-149 (loses 0x54990); continue + if/else 116-117 (loses
+// 0x54990); bandwidth=0 add 185-208; 2-active-check + `has_bandwidth` stays anchored at +0x17c (90); value-returning
+// 0x55c40-style helper 156 (loses 0x54990).
 // @retail 0x56220
 long voice_channels_get_bandwidth(s_voice_channels *channels, long player)
 {
