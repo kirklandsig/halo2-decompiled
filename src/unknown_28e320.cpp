@@ -45,3 +45,17 @@ bool function_28e320(long arg_0, long arg_1)
 	}
 	return local_2;
 }
+
+/* a record's sort type from its definition's two flag bits; retail calls it out of
+   line from both callers (0x413e1 in 0x41040, 0x415c9 in 0x41490) and both spill
+   their delta vector around the call, so it is built here without inlining */
+// @retail 0x40e10
+inline long function_40e10(bool first, bool second)
+{
+	long result = 3;
+	if (first)
+		result = second ? 0 : 1;
+	else if (second)
+		result = 2;
+	return result;
+}

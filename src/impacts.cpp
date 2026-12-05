@@ -2941,6 +2941,13 @@ s_impact_component_iterator g_5021bc;
 // component looked up through the iterator's pool 42; its index named for the test, the lookup and the data 42; the
 // component set by a chained assignment with the global 42; the make-room call handed the global's component 91
 // (681 B); the impact add handed it 51 (678 B). Body unchanged.
+// M3 lane 15 r196 (fast screen with 0x226a60 and 0x226f80 MATCH each run; control 162). Ledger re-read on main: the
+// component 210 (found arm +72 at three candidates, the impact-data block +72 at nine), the second component 180 (its
+// lookup arm +160 at five, less 36 across the impact-data block). Forms: the reference count bumped through the stored
+// field read back (`impact_get(constraint->impact_index)`) 162 (forwarded, same code); the loop test as `++count <=
+// 0x20` 162; the data's contact view named once for both finds 162 (same code each); the count's impact-list index
+// named for its two uses 162. Diagnostic (a steering form, restored): the constraint loop wrapped in a once-through
+// `do ... while (false)` 273 (748 B, the component still in ESI), so the inner loop's depth is not the lever.
 // @retail 0x226ce0
 void function_226ce0(void)
 {
