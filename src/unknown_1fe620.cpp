@@ -616,6 +616,11 @@ static __forceinline long real_to_long(real value);
 // 340 (al=137, mk=33), `length_sq3f(&local_5)` / `.n[0/1/2]` cross / `g_440b2c.up` direct rows all 340 (same code),
 // 2-step `vector3f_scale` for `local_25`/`local_26` 247 (1861 B, +0xa3, worse al=198/mk=116/ms=60). Still BLOCKED-BY
 // 0x210850 single-site expansion and 0x1697c0 point capture.
+// M3 lane 15 r195 (H2M_FAST with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH; control 373): the
+// prop flag declared just ahead of the prop test 395; the +0x30 scale read once into a named local for its test and
+// store 440 (1851 B); the prop flag set by `if (...) local_0 = true;` 415 (1855 B); the timer's result local dropped 373
+// (same code); the prop flag declared after the actor pointer 373 (same code); the +0x84 multiplier read once into a
+// named local 430. Re-measured: the held flag from `flag && function_1fdce0(...)` 468. Body unchanged.
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {
