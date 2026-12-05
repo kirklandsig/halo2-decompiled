@@ -1343,6 +1343,13 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // local_11 in tail cross 14 (with cross3f 133), local_10+local_11 in tail cross 451 (all 473), cross3f at tail cross
 // 131 / inline tail cross 452, kji cross1/cross2/fallback 554/154/407, cross3f at cross2 135; on GA61 17 lead, ray
 // for+switch/if loops 794..837 (2637..2676 B), b4 returning root with turn out-param 32 (exact 2886/2886 B, +0x297).
+// M3 lane 6 r290 (H2M_FAST with 0x1e5450, 0x30bf0, 0x1697c0 and 0x1ecf50 MATCH and 0x1eb8a0 listed; control 265; body
+// unchanged). The root helper's square root as `sqrtf` 265; the helper's `1.0f - arg_0 / arg_1` named once 265; the hit
+// distance's product written `local_16.field_4 * local_14[local_17]` 265; the clamp helper's tests written `arg_0 <
+// arg_1` and `arg_2 < arg_0` 265 (all four the same code, and the same code again on the 76 lead, rebuilt 76 at 2888 B).
+// On the 76 lead: rays 0 and 1 given zero-initialised roots declared ahead of the angle limit and rays 2 and 3 roots
+// declared after it, with the helper writing the root through its out pointer and multiplying by it, 66 (the dead
+// stores are match-only); the same roots with the helper unchanged 76.
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)

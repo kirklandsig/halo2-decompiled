@@ -1390,6 +1390,14 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // range first 445, inv range if 445, outer inside 324, used RMW 328/324 (flips 0x24cf66), datum flag_bits 526 (flips
 // 0x24cf66), 3-ret loop_path_decibels 626, plain inline loop_path_start 647, s_decibels(0xc2800000ul) init 517/532,
 // inline PIN macro 302 (flips 0x24cf66) / frac-only 302, no candidate local 469, value-first approach diag 302/469.
+// M3 lane 13 r196 (fast with 0x18bb80, 0x188f90, 0x18a5a0, 0x18a5e0, 0x18a720, 0x16b840, 0x2195f0, 0x2197f0, 0x2197b0,
+// 0x219650, 0x18d730, 0x18dc90, 0x185be0, 0x24cf66, 0x1c4590 all MATCH; control 302; body unchanged). The target loop's
+// EBX goes to the inlined allocator's 0x100 bit (one use, ranked last) only because NONE is never a loop-wide value in
+// this build (retail keeps NONE in EBX there: `mov ecx, ebx`, the two word stores from BX), so the bit set becomes a
+// word OR from BX instead of `or byte [ecx+5], 1`. Retail also stores the new target's floor as a dword immediate. The
+// floor as `= g_44a0b4.value` 360 (fr 0x4e4); as `.value = g_44a0b4.value` 508 (stored from XMM4); as
+// `= loop_path_logarithmic(0.0f)` 585 (3349 B); as `= loop_path_decibels(g_44a0b4)` 533 (3350 B); loop_path_start
+// returning NONE early for a NONE tag 565 (3280 B).
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)
