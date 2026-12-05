@@ -26,6 +26,11 @@ public:
 	c_y_menu_list(word user_flags);
 	~c_y_menu_list();
 
+	virtual void *get_item_data() = 0;
+	virtual long get_item_count() = 0;
+	virtual void v20(c_class_1a2c81 *item, long index) = 0;
+	virtual void *get_items(long *count) = 0;
+
 	long value88;
 };
 
@@ -128,7 +133,9 @@ public:
 
 	/* shows the user: gamertag, status and voice */
 	virtual void v3();
-	virtual void v18(void *parameters);
+	/* pure in retail's table; each tab lays out its children (0x2312b4) */
+	virtual void v18(void *parameters) = 0;
+	virtual screen_load_proc get_load_proc() = 0;
 
 	bool shows_online_status;
 	s_text_256 text;
@@ -144,6 +151,7 @@ public:
 	c_y_menu_friends_screen(long a, long b, word user_flags);
 
 	virtual bool v10(s_widget_event *event);
+	virtual void v18(void *parameters);
 	/* the tabs cannot be created on their own (0x232d48, folded onto the postgame
 	   tab's in unknown_232d43.cpp) */
 	virtual screen_load_proc get_load_proc() { return function_2312af; }
@@ -159,6 +167,8 @@ public:
 	c_y_menu_players_screen(long a, long b, word user_flags);
 
 	virtual bool v10(s_widget_event *event);
+	/* folded with the friends tab's (online_y_menu_screen.cpp) */
+	virtual void v18(void *parameters) { c_class_1a2c81::v1(); }
 	/* the tabs cannot be created on their own (0x232d48, folded onto the postgame
 	   tab's in unknown_232d43.cpp) */
 	virtual screen_load_proc get_load_proc() { return function_2312af; }
@@ -174,6 +184,8 @@ public:
 	c_y_menu_recent_players_screen(long a, long b, word user_flags);
 
 	virtual bool v10(s_widget_event *event);
+	/* folded with the friends tab's (online_y_menu_screen.cpp) */
+	virtual void v18(void *parameters) { c_class_1a2c81::v1(); }
 	/* the tabs cannot be created on their own (0x232d48, folded onto the postgame
 	   tab's in unknown_232d43.cpp) */
 	virtual screen_load_proc get_load_proc() { return function_2312af; }
@@ -188,6 +200,7 @@ class c_y_menu_tab_bar : public c_class_1a2c81
 public:
 	c_y_menu_tab_bar(word user_flags);
 
+	virtual c_class_22cc8e *function_22f52e() { return 0; }
 	virtual void v1();
 	virtual bool v10(s_widget_event *event);
 
