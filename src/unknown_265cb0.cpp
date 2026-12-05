@@ -2597,6 +2597,16 @@ real function_2683f0(long actor_index, long node_index, short type)
 // and diagnostic dead-local counts (reverted) show `event_player_get` x2 cuts the `+0x5c` wrap threshold from 108 down to
 // 76 (74 -> 1, 76/78/80 -> MATCH; without `event_player_get` 80 -> 1; without `dot3f` 80 flips `+0x5c` at `sc=34`; extra
 // replacements of already-inline getters still need > 65). NOT kept: match-only.
+// M3 lane 15 r195 (H2M_FAST with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810, 0x1c8180 and 0x1c8150, all MATCH;
+// control 158; lane 5 r284's lead patch re-applied: 1). On main: the two rounded tick counts through a file-local
+// seconds-to-ticks helper (the per-file idiom of six other files) 158; that plus the two 0x1fb7e0 unit arguments through
+// event_player_get and the game time through 0x146650 158 (same code each); the unit arguments through
+// `event_player_get(player->player_index)` 505 (2845 B: retail indexes the player table again); a `__forceinline`
+// declaration of the forward getter alone 158 (same code). On the lead: the greeting and vehicle phases as inline steps
+// with their own actor lookup 762 (2974 B), the vehicle phase alone 642; the steps taking the caller's actor pointer 1.
+// Dead-local readings on the lead (diagnostic): with the three helpers above the wrap needs 70 < K <= 76 locals (76
+// MATCH), so they add under six locals' worth; with the two steps taking the actor pointer K=60 still gives 1. Body
+// unchanged; the lead stays held as a patch.
 // @retail 0x266640
 void function_266640(long actor_index)
 {
