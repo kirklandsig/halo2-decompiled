@@ -607,6 +607,15 @@ static __forceinline long real_to_long(real value);
 // head draw through `slot_random_range` + all three range draws through `function_259d0` 436; clean helper combo
 // (`basis_dot_xzy` + `vector3f_scale` + `vector3f_add`) 376 (1854 B), plus `(local_11 & 0x80000000) > 0` 372 (1861 B,
 // 1-point gain rejected), plus `(real)(local_12 / local_19)` 426, plus named `+0x38` 375. Still BLOCKED-BY 0x210850.
+// M3 lane GB r70 (12 untried fast trials with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH; control
+// 373 at 1861/1861 B, fr=0x4c, +0x2, al=324, mk=187, ms=112; body unchanged): on main's 373-base, `if/else` for
+// `+0x7c0` 437 (1862 B), existing `normalize_inline(&local_6)` 378 (al=322, mk=183), unary `-` on `local_26.i/.j`
+// 373 (same code), 3-use `g_510c54` local 459 (fr=0x50, 1863 B), inline `real_to_long` calls without `timer_value`/
+// `timer_result` locals 373 (same code), 2-step `vector3f_scale` for `local_25`/`local_26` 430 (mk=233); on the
+// match-only r204/r297 composite (control 340 at 1861 B, fr=0x48, +0x1ad, al=130, mk=25, ms=18), `normalize_inline`
+// 340 (al=137, mk=33), `length_sq3f(&local_5)` / `.n[0/1/2]` cross / `g_440b2c.up` direct rows all 340 (same code),
+// 2-step `vector3f_scale` for `local_25`/`local_26` 247 (1861 B, +0xa3, worse al=198/mk=116/ms=60). Still BLOCKED-BY
+// 0x210850 single-site expansion and 0x1697c0 point capture.
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {
