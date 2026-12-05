@@ -1256,6 +1256,14 @@ extern "C" void _ReadWriteBarrier(void);
 // the pool's data folds into the add and ESI is pushed at entry), without the barrier 49 (210 B), with a second barrier
 // ahead of the read 48 (210 B); so a parameter load placed after the compare is not moved ahead of the mask either.
 // Body unchanged.
+// M3 lane 7 r273 (fast screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6). Allocator view: the slot is one candidate over
+// the NONE block and the flags arm only (ECX), not live in the entry block; twenty single entry-block scheduling decisions
+// give 6 each. Diagnostic (never in the tree): a slot read in the join block puts the load in the entry block, but the
+// 0x26c load is then hoisted into ECX ahead of the add, so the slot load can only follow the compare. Forms: a second
+// `actor_get` for the flags arm's stores, with the barrier, 48 (211 B); the flags test through a new file-local inline
+// predicate taking the state 6; the 0x50c test through a second `actor_get`, with the barrier, 44 (208 B); two lookups at
+// the top (0x1c10f0's shape), the busy test on the first and every store through the second, with the barrier 6 (same
+// code), without it 44 (208 B). Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {

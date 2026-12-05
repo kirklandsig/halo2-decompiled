@@ -134,6 +134,9 @@ public:
 	s_text_256 text;
 };
 
+/* the create function of the screens that cannot be created (unknown_23068b.cpp) */
+c_class_1473c9 *__stdcall function_2312af(s_screen_parameters *parameters);
+
 /* the friends tab (vtable 0x458c98) */
 class c_y_menu_friends_screen : public c_y_menu_tab_screen
 {
@@ -141,6 +144,9 @@ public:
 	c_y_menu_friends_screen(long a, long b, word user_flags);
 
 	virtual bool v10(s_widget_event *event);
+	/* the tabs cannot be created on their own (0x232d48, folded onto the postgame
+	   tab's in unknown_232d43.cpp) */
+	virtual screen_load_proc get_load_proc() { return function_2312af; }
 
 	long controller_index;
 	c_y_menu_friends_list list;
@@ -153,6 +159,9 @@ public:
 	c_y_menu_players_screen(long a, long b, word user_flags);
 
 	virtual bool v10(s_widget_event *event);
+	/* the tabs cannot be created on their own (0x232d48, folded onto the postgame
+	   tab's in unknown_232d43.cpp) */
+	virtual screen_load_proc get_load_proc() { return function_2312af; }
 
 	long controller_index;
 	c_y_menu_players_list list;
@@ -165,6 +174,9 @@ public:
 	c_y_menu_recent_players_screen(long a, long b, word user_flags);
 
 	virtual bool v10(s_widget_event *event);
+	/* the tabs cannot be created on their own (0x232d48, folded onto the postgame
+	   tab's in unknown_232d43.cpp) */
+	virtual screen_load_proc get_load_proc() { return function_2312af; }
 
 	long controller_index;
 	c_y_menu_recent_players_list list;
