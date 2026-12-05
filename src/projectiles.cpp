@@ -1410,6 +1410,15 @@ extern vector3f *g_4687ac;
 // function returning the side queries' result, as `return helper(...)` 722 and as `if (helper(...)) return true` 726
 // (217/213 B: called, not expanded; diagnostic). None kept. Still BLOCKED-BY 0x16a040's out-of-line declaration,
 // whose file another lane holds this round. Body unchanged.
+// M3 lane 8 r277 (H2M_FAST with 0xf8eb0 and 0x30bf0; control 163 at 757 B). Retail re-reads the collision pointer
+// from its stack home for each query and gives EBP to the definition; ours holds it in EBP. Diagnostics, reverted at
+// once (volatile, not keepable): the collision parameter declared volatile in the definition 165 (756 B); that on the
+// block form (each query vector in a block of its own, re-measured 166) 153 (756 B, the first difference moves from
+// +0x2 to +0x2d), so the pointer's home accounts for about 13 of the count; a volatile negated radius 183, with the
+// volatile parameter 187. Real forms: the four endpoints as one four-element array 182 (769 B), on the block form 185;
+// the block form with `end` scoped into the first side query's block 185 (741 B); with one block vector shared by both
+// side queries 166; with a plain named negated radius 166. Still BLOCKED-BY 0x16a040 (retail expands it three times;
+// its out-of-line declaration is in a file another lane holds). Body unchanged.
 // @retail 0xfc030
 bool function_fc030(long projectile_index, point3f const *point, s_collision_result_1697c0 *collision)
 {
@@ -2122,7 +2131,7 @@ real function_17c900(short function_type, real input);
 // MiniMax E (11-20): no new form, no lower score (348): the frame is retail's 0x30 and the body four bytes long, with
 // the index in a register where retail keeps it on the stack and the normalization and the rotation scheduled in
 // another order.
-// score 344 (was 348): Frame 0x30 recovered; index EAX/output-stack contract and normalization/rotation scheduling remain, four bytes long.
+// score 332 (was 344): Frame 0x30 recovered and retail's 1463 bytes reached; index EAX/output-stack contract and normalization/rotation scheduling remain.
 // Earlier 382 (was 382): Frame 0x2c versus 0x30 and index EAX versus stacked index remain.
 // Consistent parameter reorder 382; common exit 382; lead field at every use 376 (six-point gain dropped);
 // shared target pointer 382; point/direction role names 382; shared cross 382; shared point differences 383;
@@ -2440,6 +2449,19 @@ real function_17c900(short function_type, real input);
 // `rotate_vector_170d70`/`146320`/`function_x84d9e8` or inline `time_b` 319 each (1468 B, mk 67); inline `direction_from_angles`
 // args eliminate drift spill (`mk 42`, `1456 B`, `fr 0x2c`, evaluates `pitch` before `yaw` right-to-left; with `rotate_vector_146320`
 // 324 at `fr 0x30`); `normalize_inline` 340; wander-scoped `salt` keeps `0xf8eb0 982` at 369/358 (`+0x4`/`+0x2`).
+// M3 lane 8 r277 (fast screens with 0xf8eb0 982 and 0xf86f0, 0xf8db0, 0xfa580, 0xfbd40 MATCH; plain-confirmed). KEPT
+// 344 -> 332 (1463 B, retail's length): the wander amount clamped in place (`amount = (range - 2.0f) * 0.1f;` then
+// `amount = PIN(amount, 0.0f, 0.8f);`): retail stores the unbounded product to the amount's home before its two bound
+// tests (`mulss; comiss; movss [amount]; ja`), where the drift amount's clamp is the plain PIN shape (no early store).
+// Same in-place spelling elsewhere: the lead 344, the lead time 344 (same code as the plain PIN), the drift amount 373
+// (1446 B), all four 373. On the 332 body: the drift axis through cross3f_staged 332 (same code); normalize_inline for
+// the target direction 364 (1473 B), with cross3f_staged 364; the wander direction through direction_from_angles 345
+// (1476 B); the salt named just ahead of the wander clock 353, with the output written in each arm 358 (1473 B); the
+// output written in each arm alone 363 (1470 B); the salt as the wander arm's first statement 332 (1465 B). Lead
+// (match-only, a declaration moved into a branch): that salt with the output written in each arm 331 at 1463 B with
+// retail's convention (index on the stack, aim point in EBX; first difference +0x51, aligned rows 171 against the
+// kept body's 260; 0xf8eb0 1025 at 4694 B while its call moves to retail's). Left on the lead: retail loads the
+// target direction's j and k into XMM registers before the length test, so every later XMM number is one higher.
 // @retail 0xf87f0
 void function_f87f0(long projectile_index, point3f *aim_point)
 {
@@ -2517,7 +2539,10 @@ void function_f87f0(long projectile_index, point3f *aim_point)
 		if (range > 10.0f)
 			amount = 0.8f;
 		else if (range > 2.0f)
-			amount = PIN((range - 2.0f) * 0.1f, 0.0f, 0.8f);
+		{
+			amount = (range - 2.0f) * 0.1f;
+			amount = PIN(amount, 0.0f, 0.8f);
+		}
 		else
 			amount = 0.0f;
 
@@ -3314,6 +3339,12 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // scores 1023 or 1051. Scoping movement to the query and continuing on cap or stop each score 1077.
 // Deciding movement before the query scores 1064, computing trail time at the hit 1021. Each reserves
 // 0x110 bytes. Retail stores the rounded remainder before the callbacks and subtracts it at trail update.
+// M3 lane 8 r277 (fast screens with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690 MATCH, 0xfc330 12 and 0xfaa60
+// 1146 unchanged; control 982 at 4682 B, aligned 906). Forms: the end point through the existing
+// point_offset_along_vector 1061 (4722 B); the range fraction as one ternary 982 (same code); the rotating branch's
+// `along` and `rotated` as separate forward and up locals 986 (4682 B); end point and ternary together 1061; the speed
+// curve's forward bound by `vector3f const &` to the projectile's 1071 (4630 B). Body unchanged; BLOCKED-BY 0xfaa30
+// (contributor code in this /Ob1 file; retail expands it at two of its five sites here).
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {
