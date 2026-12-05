@@ -1376,6 +1376,11 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // heading zeroed before the scan 232/238; the compaction source as `indices + j`, the distance test as
 // `0.000244140625f < distance`, the first ranking test as `best_delta - k_real_epsilon > delta` and the lowest-scan
 // tests with the point on the left are all the same code (119).
+// M3 lane 13 r197 (H2M_FAST with 0x239d50, 0x239b80 and 0x239cb0 MATCH; control 119 at 784 B; body unchanged): the
+// hull count as a short with the compaction `hull_count = i - j;` and `sizeof(short) * hull_count` 281 (748 B,
+// 0x239d50 80); the candidate read through a const reference to points[j] 119 (same code); the lowest scan's point
+// through a const reference 119 (same code); the short count with the candidate reference 281 (748 B, 0x239d50 80);
+// the current point as a const reference ahead of the candidate scan 262 (763 B, frame 0x10).
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {
