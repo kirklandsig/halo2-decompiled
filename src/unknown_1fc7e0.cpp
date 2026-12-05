@@ -20,6 +20,7 @@
 #include "unknown_1e1f20.h"
 #include "unknown_1e3920.h"
 #include <math.h>
+#include "vector_products.h"
 
 /* the actor (0x888 bytes) as its combat update reads it */
 struct s_actor_combat_view
@@ -717,9 +718,7 @@ aim:
 				}
 			}
 
-			actor->aim_offset.i += actor->aim_offset_step.i;
-			actor->aim_offset.j += actor->aim_offset_step.j;
-			actor->aim_offset.k += actor->aim_offset_step.k;
+			vector3f_add(&actor->aim_offset, &actor->aim_offset_step, &actor->aim_offset);
 			actor->aim_point.x = actor->aim_point_base.x + actor->aim_offset.i;
 			actor->aim_point.y = actor->aim_point_base.y + actor->aim_offset.j;
 			actor->aim_point.z = actor->aim_point_base.z + actor->aim_offset.k;
@@ -737,9 +736,7 @@ aim:
 			{
 				vector3f direction;
 
-				direction.i = actor->aim_point.x - origin.x;
-				direction.j = actor->aim_point.y - origin.y;
-				direction.k = actor->aim_point.z - origin.z;
+				vector3d_from_points3d(&origin, &actor->aim_point, &direction);
 				if (function_30bf0(&direction) > 0.0f)
 				{
 					/* no named double: one makes LTCG pad 0x1e2f50's frame (0x18 -> 0x1c; retail 0x18) */

@@ -607,28 +607,13 @@ void function_2bbf06(long controller_index, bool alternate)
 
 /* ---- widgets ---- */
 
-/* the widgets at 0x45ad60, 0x45ada8 and 0x45adf0 share slot 6 */
-class c_widget_45ad60 : public c_class_1a2c81
-{
-public:
-	virtual long v6();
-
-	void *data;
-};
-
-struct s_widget_data_45ad60
-{
-	byte unknown00[6];
-	short value;
-};
-
+/* the widgets at 0x45ad60, 0x45ada8 and 0x45adf0 share slot 6; the other two
+   declare the same body inline (screen_widgets.h) */
 // @retail 0x2b116a
-long c_widget_45ad60::v6()
+long c_class_2b01eb::v6()
 {
-	s_widget_data_45ad60 *widget_data = (s_widget_data_45ad60 *)data;
-
-	if (widget_data)
-		return widget_data->value;
+	if (definition)
+		return definition->value06;
 	return 0;
 }
 
@@ -1881,6 +1866,10 @@ class c_potential_squad_leader_player_list : public c_class_1474e8
 public:
 	c_potential_squad_leader_player_list(word user_flags);
 
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
+	/* retail shares the library's return 4 (0x334304) */
+	virtual long get_item_count() { return 4; }
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -2862,6 +2851,8 @@ class c_list_45af88 : public c_list_24a64d
 {
 public:
 	c_list_45af88(word user_flags);
+	/* folded with c_unknown_249fa3's (profile_mode_screen.cpp) */
+	virtual void *get_item_data() { return entries; }
 	virtual long get_item_count();
 	virtual void *get_items(long *count);
 
