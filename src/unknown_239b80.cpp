@@ -1390,6 +1390,24 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // short hull count with one return 236 (762 B, 0x239d50 80: the count arrives in EAX). On main the lowest-point state
 // in a block of its own around the scan 119 and the classifier's result in a named local tested on the next line 119
 // (same code each).
+// M3 lane GB r74 (46 valid compiled fast trials across 4 batches with 0x239b80/0x239cb0/0x239d50/0x23a160/0x23a220
+// MATCH unless noted and 0x23a6f0=129; control 119 at 784/784 B, +0x28; body unchanged): `if (!left_start) left_start
+// = points2d_differ(&points[indices[0]], &points[current]);` matches retail's `jne 0x23a089` skip (118 alone; + early
+// `previous_angle = 0.f` 113 at al=28, mk=11; + retail decl order `previous_angle, left_start, current, lowest_y,
+// lowest_x` 112 at 784/784 B, al=26, mk=11; + inline closure or `(from, to)` equality helper 100 at 784/784 B, al=14,
+// mk=11; on HEAD `if (!left_start)` + inline closure 106 at 784 B, NOT kept: helper body written out). Adding a
+// hoisted `short target = indices[i];` ahead of `for (j)` on pure `short hull_count = 0` + `hull_count = i - j;
+// memmove(..., sizeof(short) * hull_count);` keeps `0x239d50 MATCH` and matches all 34 compaction/memmove insns
+// verbatim (`mov ebx, edi; sub ebx, esi; movsx edx, bx; shl edx, 1`), scoring 118 alone, 117 with `if (!left_start)`,
+// 111 with retail decl order (NOT kept: hoisted `target` moves load above `test di, di; jle` plus decl order), and
+// new record **99** (held as a patch; match-only; 784/784 B, +0x40, al=15, mk=15, 0x239d50 MATCH) with `(from, to)`
+// equality or inline closure (`target` inside `for (j)` folds back to 203-281 with 0x239d50 80; `outer_tgt`/`else
+// return` tie 99; `c1brk` 133; `no1482` 178-188; `1ret` 229; `bool done` 130; `early_ret != 2` 232). Other trials:
+// `memcpy` + `if (!left_start)` 255/241; `short hull_count` + `sizeof(short)*(i-j)` + `if (!left_start)` 128/123/122
+// (`1ret` 257/229, `goto` 190, `no1482` 189, `bool compacted` 162 at 789 B); `long hull_count` + `span` + `goto` 188;
+// `if (hull_count >= count)` first 166; `switch` 159; separate `lowest` 211 (0x239d50 80); `long current` 245 (0x239d50
+// 34); `long i` lowest scan 658; `byte_count`/`count_copy`/`(long)hull_count` 203 (0x239d50 80); `long span` on 99
+// base 118.
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {
