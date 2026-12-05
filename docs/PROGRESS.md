@@ -2,6 +2,16 @@
 
 The newest entry comes first.
 
+## 2026-12-05: 11132 functions match
+
+```
+matched 11132 of 11326 game functions (2454854 of 2786206 bytes, 88.11%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @ultragi-st's #1870: `0x289e0` matches (1686 B): the filter transition state's two flags are typed `bool`, and its stub, the last one in its stubs file, is removed.
+
 ## 2026-12-05: 11131 functions match
 
 ```
