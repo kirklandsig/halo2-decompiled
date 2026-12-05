@@ -49,7 +49,8 @@ public:
 	// a contact between two bodies
 	virtual void contact_2daae0(void *contact) {}
 	virtual void slot_1() {}
-	virtual void slot_2() {}
+	// Trivial folded default; canonical 0x72c70 is marked in src/unknown_072c70.cpp.
+	virtual void slot_2(void *) {}
 };
 
 class interface_c_2da9f0

@@ -2565,6 +2565,12 @@ real *function_120790(real *out, real const *plane, real const *point, short axi
 // word exchange EBX and EBP, the cross block's product sides (retail needs edge.j and edge.k above the relative vector
 // and edge.i below it, and edge.k above the plane's i load with edge.j below it), and the half vector's squares summed
 // x, z, y.
+// M3 lane 13 r196 (fast with 0x120790, 0x2469b0, 0x16a440 and 0x17a380, all MATCH; control 518 at 2880 B, frame
+// 0xb954; body unchanged): separation started at the nearest value and zeroed in the inside arm 522 (2882 B);
+// use_normal initialised from the distance and inside test and set from the normalised length 558; the point-count
+// clamp as an if 587; one ray-hit record for all three casts 563 (2887 B, fr 0xb930); one ray vector for both arms
+// 597 (2866 B). Retail's averages load each sum component and multiply by the inverse in XMM0 (ours copies the inverse
+// and multiplies by the sum in memory).
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)
