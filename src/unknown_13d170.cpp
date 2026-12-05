@@ -1346,6 +1346,19 @@ struct s_physical_block_iterator
 // `limits[limit_index] > pages` 39, the scan test as `pages <= candidate->pages` 39, the walk sum as `pages +
 // best.offset` 37 (same code), the clamp test as `pages < limits[limit_index]` 39, the new entry's pages stored before
 // its offset 39. Open: a form that brings the page count's cost in that piece to zero before the result is coloured.
+// M3 lane GB r71 (41 untried fast trials across 3 batches with 0x13d320 and the 6 file peers, all MATCH; control 201 on
+// HEAD, 37 at 1213 B on the match-only lead; body unchanged): on the 37 base, inline `min_long` (`<`/`>`) 38/37,
+// `pin_long` + `min_long` 37, nested `if (result == NONE) { if (type == limit_index) ... }` 37, `type == limit_index &&
+// result == NONE` 370 (1235 B), `size_to_pages` shift/mask/dword/`+=1`/uninit decl 37 each, `now` local in default 37,
+// `busy` via `if` 378 (1184 B), inline `ring_next` 37, `pool` local in oldest eviction 37, `record_pool_iterator_step`
+// 213 (1165 B), stage-1 `before` ptr 37, `bool better = true` / `if (!have_best)` take 37/37, `if/else if` `limit_index`
+// 37, `limit_index` before `result` 178, `tail` or `offset` before `head` 54/54 (restores loop-top `head`/`tail` order
+// but moves `push edi` to entry), `for (long offset = 0; ...)` / outer `segment_*` / plain `inline` case-0 / inline
+// `block_overlaps_range` 37 each, `current != NONE` first 378. Separating `pages`'s read from its def inside
+// `size_to_pages` (`return pages + 1` 306, `if/else` 383 `al=40 ms=15`, `base` + `if/else` or ternary 369, `pages = (size
+// >> shift) + 1` 383 `ms=14`; `base` init + `if` stays 383 with `result=EBX`) drops `pages`'s cost below zero and snaps
+// all 326 tail instructions (loop-top order, bit-scan `EDI/EBX`, walk `add ebx, edi` + `mov edx, edi`, and insertion
+// `result=EDI` / `NONE=EBX`) to retail verbatim, at the cost of losing `ESI` for `pages` at entry (`[esp+0x14]`).
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {
