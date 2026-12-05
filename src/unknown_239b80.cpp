@@ -2119,6 +2119,10 @@ bool function_23a220(point2f const *points, short count, point2f const *point, r
 // stored as one copy, on the 42 form 227 and on the 27 form 209 (904 B); the 27 form with the y output stored first
 // 185 at retail's 887 B (aligned 25); on the 27 form the denominator's terms swapped 27 and the outputs written
 // `current->x + dx * fraction` 27 (same code each). Body unchanged.
+// M3 lane 14 r201 (H2M_FAST with 0x239e50, 0x239d50 and 0x239b80; control 129). The tail's two zero tests joined as
+// `result < 3 || !positive` 281 (900 B); both capacity tests as `>=` 129 (the two `je` become `jge`); the crossing's
+// numerator as the loop's `distance` 256 (853 B: retail computes the distance again in the crossing), with that
+// numerator as one conditional expression 255 and as an if/else 255 (853 B each). Body unchanged.
 // @retail 0x23a6f0
 short function_23a6f0(point2f *output, short count, point2f const *points,
 	plane2f const *plane, short capacity, dword *point_mask, bool *clipped, real epsilon)

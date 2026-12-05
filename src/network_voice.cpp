@@ -1597,6 +1597,15 @@ bool voice_channels_have_player(s_voice_channels *channels, long player)
 // initialiser and cleared in an else arm 109; the total local to the block with two returns 109; the flag read through
 // a const reference 94 (same code); the size as a `long` local in the branch 94 (same code); the flag cleared and set by
 // an `if` 93. Body unchanged.
+// M3 lane 14 r201 (H2M_FAST with 0x54990, 0x56160 and 0x56380, all MATCH each run; control 94). Re-measured: the
+// inline with the if/else size 81 (356 B) on the pointer walk, 90 (348 B) on the index walk; the cursor passed as
+// `channel++` 130 (373 B); the inline's has-player result named and returned 86 (356 B). New lead (a new one-caller
+// helper, so match-only): the inline returning the has-player test with the contribution through an out-parameter,
+// its size written `entry_size = 11; entry_size += 2 * (include_mask != 0);`, 60 (348 B) on the pointer walk and 84
+// (347 B, retail's length) on the index walk. Left on the 60 form: each copy's value is folded into the `imul` (retail
+// loads it into EBP first, as the if/else size does) and each copy keeps its own 0x170 step where retail addresses
+// channels 1-3 by fixed offsets from channel 0 with one 0x5c0 step. In a one-object screen the steps fold only when
+// no load of the channel sits inside the branch the step follows. Body unchanged.
 // @retail 0x56220
 long voice_channels_get_bandwidth(s_voice_channels *channels, long player)
 {

@@ -983,6 +983,22 @@ struct s_41490_record
 // `dot_kij` 8, `cam_pos`/`cam_fwd` const refs before call 36 (flips `delta.i` to left-loaded but spills `cam_fwd`),
 // by-value `dot` 72 (450 B), by-value `point_sub` 85 (450 B), late `delta.k` 15, and 0x41040-style `- distance` /
 // earlier `priority` diagnostics 33 / 90: every form keeps `forward.k` loaded ahead of `delta.k`. Body unchanged at 72.
+// M3 lane GD r8 (45+ fast trials + 1 plain check; control 72, 441/426 B, +0xc9, all 9 peers MATCH). Held 0-diff byte
+// match (best form, held by machine 3; restored because moving `0x40e10` into a new `/O2 /Ob0 /Gr` file costs layout flipper
+// `0x185be0` at score 2): retail calls `0x40e10` out of line at both callers (`0x413e1` in `0x41040`, `0x415c9` in
+// `0x41490`) and spills `delta` across both (`0x413db`/`0x413e6`, `0x415c3`/`0x415ce`), showing an `inline` callee kept
+// out of line without an XMM summary. Putting `inline long function_40e10` in a `/O2 /Ob0 /Gr` file + sharing four
+// inline helpers across `0x41490` and `0x41040` (the tag lookup, `record_shader_level`, `record_pass_flags`,
+// `record_sort_type`, leaving `record_format_groups` untouched) + `vector3d_from_points3d` + `dot3f_kij` + aggregate
+// `record->position = *position` crosses the operand-rank threshold for `delta.k` only (`movss xmm0, [esp+0x18]` hoisted
+// after `call 0x40e10`, `mulss xmm0, [0x48562c]`, while `delta.i`/`delta.j` stay folded) and reaches 0 (MATCH, 426/426 B)
+// in both `--fast` and plain check (79/83 match: `0x41490`, `0x41040`, `0x40e10`, `0x73360`, `0x1c4590`, `0x24cf66`, and
+// all file peers/callers MATCH; only `0x185be0` drops to 2). Also tried on main (`0x40e10` in unknown_03f2b0.cpp):
+// `0x40e10` if/else 131 (still expanded), both ternaries 135 (`0x40e10` 14), switch 19 (`0x40e10` 42), diagnostic
+// `#pragma auto_inline(off)` 131; on `/O2 /Ob0`: `dk` copy 9, staged `i,j,k` / `j,i,k` 9, `byte const *` 9,
+// `real_point3d_set` 8, 2-part `ki` / `k_term` locals 8, `0.0f - (k+i+j)` 9, `.n[]` 8, `memcpy` position 8, top `delta`
+// 8, no `depth` local 9, `neg_dot_kij` 8, `tag_index` local 8, `def_flags` ptr 8, post-call `fwd` ptr 8, `dot3f` at
+// threshold 2 (`+0x169`, `i`/`j` swapped), `basis_dot_xzy` at threshold 7 (`+0x16d`). Body restored unchanged at 72.
 // @retail 0x41490
 void function_41490(short group, long tag, long kind, real distance, t_record_fill fill,
     dword value, t_41490_callback callback, void *context, point3f const *position)

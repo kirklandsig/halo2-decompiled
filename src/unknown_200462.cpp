@@ -659,6 +659,11 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // body's top 14, after the step 14 (all four the same code: the copy folds into the position read); the first of them
 // with the bounds record through a one-use pointer 12 (the pointer's own gain, the XMM3/XMM4 pair unchanged). Body
 // unchanged.
+// M3 lane 2 r194 (fast screen with 0x2008fc 0x200891, both MATCH; control 14): the four corners as one aggregate initialiser
+// 14; the draw pass's pulse pointer formed at the loop body's top (the first pass's place) 14; the corner array declared
+// at the loop body's top 14 (the three the same code); the corners' four x values written ahead of their four y values 89
+// (846 B); the first step's product as `pulse * half width` with the closing step's unchanged 14, the closing step's alone
+// so 14 (both the same code: the two products are still merged). Body unchanged.
 // @retail 0x200462
 void function_200462(long arg_0)
 {
