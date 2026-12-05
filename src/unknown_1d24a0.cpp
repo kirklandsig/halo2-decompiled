@@ -990,6 +990,19 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // first 539), at the top of the third block's body 587 (aligned 158); i, j and k ahead of the projection 574 (aligned
 // 196). With the two reads ahead of the projection the second block's one difference is where forward.k is loaded
 // (retail: with i and j, ahead of the subtractions; this build: at its first product).
+// M3 lane GA r67 (fast screens with 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x142eb0, all MATCH
+// each run; control 642 at 4242 B, aligned 136, masked 77; 21 real trials, body unchanged). New leads (not kept: under
+// bar / one-caller helpers): the tick-rate inline accessor on this 642 body 640 (4249 B, aligned 118, masked 65: fixes
+// block 2's `field_28 * rate` compare and the entire block-2 scaled subtract); block 4's angular double-dot in a
+// `(i+k)+j` inline helper so `local_63` is not named in the body 635 (4245 B, aligned 130, masked 75: fixes block 4's
+// entire scale/store order `local_63 * local_67`); both together 638 (4252 B, aligned 107, masked 65); all three x87
+// dots through the shared i,j,k helper + tick-rate accessor 635 (4255 B, aligned 113, masked 62; helper alone 638;
+// sequential i,k,j statements 771 at 4259 B); projection helper taking `transform4x3f const *` or `s_object_marker const *`
+// 642 (aligned 131: flips `forward.i` to retail's right-operand order in block 2 while `forward.j` stays left). Also:
+// `s_object_marker[1]` 642; bitfield `field_0` 642; `long` object type into single mask 634 (one-use local, no `movzx`,
+// shifts block 2 only); type getter helper 650; typed object header 642; direct type masks 860; block-2 abs inline 642
+// (with tick-rate accessor 640); block 3 via `vector3f_add_scaled` 642 (4239 B, aligned 148); shared `vector3f_scale` /
+// `vector3f_add` / `dot3f` 642; `matrix.rotation.forward` 642; block 1 `field_20 * arg_1` 642.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {

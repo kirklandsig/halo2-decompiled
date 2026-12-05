@@ -1791,6 +1791,14 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // into EDI alongside dual scan-2 walkers (497 at 2138 B, fr=0x28, 5 extra subs); inline `diff` on the 402 lead 801
 // (fr=0x30), `delta` before `first` 776, `samples` after `delta` 773, `&source->entries[nearest]` inside `delta` 676
 // (drops fr=0x2c to 0x1c). Body unchanged.
+// M3 lane 12 r229 (reduced-image screens with 0x22750, 0x22c30 and 0x24550, all MATCH; control 418 at 2094 B, 273
+// aligned rows of 580; body unchanged), all on main's body: the second scan's skip as `if (i == nearest) continue;` 418
+// (same code); the dot product named `projection` before its test 418 (same code); the opposite index and its distance
+// declared ahead of the delta 419 (275 aligned rows); the distance declared ahead of the opposite index 419; the delta
+// declared ahead of the samples pointer 418 (same code). Reading of retail's second scan: the distance is the offset's
+// own squared length (k + j + i), offset.i is stored to its frame home each pass and never read back, delta.i and
+// delta.j stay in XMM5/XMM6 with only delta.k in the frame, and the opposite's best distance lives in the source
+// argument's dead home; ours keeps delta.j and delta.k in the frame and has no offset home.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

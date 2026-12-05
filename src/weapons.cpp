@@ -3715,6 +3715,14 @@ struct s_ammo_conversion_entry
 // conversion arm first 172; debit short loaded from source 167 (736 B); debit single MIN expr 162 (733 B); loaded
 // first via other->magazines[i] 56; hoisted other->magazines 204 (718 B); mode != 4 first 239 (752 B); transfer init
 // available 213 (738 B); source at loop top + both sum via other->magazines[i] 196 (741 B).
+// M3 lane GB r64 (17 compiled fast trials across 2 batches with 0x150e30, 0xa88a0, 0x1896c0, 0x101640, 0xb7360,
+// 0xa7cd0, 0xb58c0, 0x138880 and 0x138860, all MATCH; control 144 at 731/731 B, +0x18; body unchanged): on 144,
+// existing mode helpers function_138880 / function_138860, typed pickup_sound and simulation_index fields, and
+// long magazine_offset all 144 (same code); clean other->magazines[i] sum with source after 196 (741 B); magazine
+// inside if (available > 0) 164 (735 B); long available 149 (720 B). On rebuilt 51 lead (731 B, +0xa1; acquired-first
+// variant 58 at +0x78): function_138860/function_138880, long magazine_offset, inline weapon/definition getters,
+// long idx copy of i, bool same_def, long unloaded copy, named 0xa88a0 argument locals, and inline debit / credit
+// helpers all tie 58/51 (same code); short & debit field references 159 (733 B, loop ECX/EDX unflipped).
 // @retail 0xffc60
 bool __stdcall function_ffc60(long weapon_index, long other_index, long player_index, long event_index, short *rounds)
 {

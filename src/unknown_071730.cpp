@@ -643,6 +643,13 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // Scanning the ordered session pair scored 514. Classifying the two failures and success scored 376.
 // A configured index guarding the roster alone or both lookups scored 430/441. Both call the roster getter.
 // The first recovers EAX for the secondary state but adds an index branch and shrinks to 1573 bytes.
+// M3 lane 16 r234 (fast screen with 0x5b080, 0x706f0, 0x72140, 0x71ff0 and 0x71e00, all MATCH each run; control 376,
+// aligned exact/masked 190/113). The getter call is the inliner's calibration at this site (its expansion threshold here
+// lies above retail's limit, measured in earlier rounds), so this round tried the label blocks after it: the mode-3 exit
+// as `local_12 = arg_0->mode == 3;` 423 (1595 B, first +0x32); the not-ready exit as `local_12 = <live> && flag;` 429
+// (1600 B, first +0x7); both 430 (1601 B); the deadline test written `local_27 > local_17` with the property arm first
+// 393 (1589 B, aligned 190/113 unchanged: only the block order moves); all three 417. Body unchanged; still BLOCKED-BY
+// 0x5b080's expansion at this site.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {
