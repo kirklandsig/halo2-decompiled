@@ -2816,6 +2816,15 @@ static inline bool effect_location_in_zone_178c80(s_location const *location, po
 // that region (27 decisions) moved nothing. Reading: with the volatile the system load is evaluated as the third
 // argument, ahead of the first argument's reload; retail's order needs the system cut without it (colour B ranked above
 // the system's entry piece: 36 against 58 here, two references against three in the join block).
+// M3 lane 4 r311 (screened with 0x178eb0, 0x179020, 0x178bc0 and 0x177040, all MATCH; control 128): a forced-ranking
+// search over the main ranking (8 decisions) and over the system's cut points (10) found nothing below 128. Owning
+// definition named with both queries as the colour call's arguments 146 (552 B, aligned 78); that with `dword` colour
+// locals in the block 181 (568 B); the existing zone helper (its header included) with the named owning definition and
+// the queries as arguments 166 (552 B, aligned 53, masked 17); that with the colour locals in the block 184 (568 B,
+// aligned 44); zone helper, queries as arguments and colour locals ahead of the spawn stores 190 (568 B); the zone helper
+// alone 165 (556 B). Reading on the 166 form: retail reads both colours right after the location index (A to a stack
+// home, frame 0x44, B in EDI) with the system in ESI; here they are read at the call with the system in EDI. Body
+// unchanged.
 // @retail 0x178c80
 void function_178c80(real scale, s_effect_datum *effect, s_particle_system_datum *particle_system, s_effect_particle_system_definition *definition, real unknown, bool field_b4)
 {
