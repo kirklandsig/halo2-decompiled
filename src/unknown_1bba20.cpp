@@ -230,7 +230,7 @@ void function_1bba70(long actor_index, long vehicle_index, long seat_index)
 }
 
 void __stdcall function_1e1a00(long actor_index, bool value);
-long __stdcall function_1e0160(long squad_index, long entry_index, long unit_index, bool flag);
+long __stdcall function_1e0160(long entry_index, long squad_index, long unit_index, bool flag);
 bool function_1e11b0(long actor_index, bool active);
 void function_1e1150(long actor_index, short team);
 
@@ -258,7 +258,7 @@ void function_1bbdf0(long object_index)
                             function_1e1a00(actor_index, 0);
                         if (child->actor_index == NONE)
                         {
-                            child_index = function_1e0160(NONE, *(long *)(definition + 0x138), child_index, false);
+                            child_index = function_1e0160(*(long *)(definition + 0x138), NONE, child_index, false);
                             if (child_index != NONE)
                             {
                                 function_1e11b0(child_index, true);
