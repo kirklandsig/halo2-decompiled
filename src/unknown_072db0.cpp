@@ -2552,6 +2552,13 @@ bool function_1900a5(long index);
 // two-test due flag 659 (on unnested base 619 at 2862 B, aligned 362, masked 235: lead, one-use flag); logon `switch`
 // (`dec eax; jne` matches retail) 741 (masked 208); `/arch:SSE` diagnostic 766 (762 on combined, masked 178); user xuid
 // pointer 742 (masked 214).
+// M3 lane 8 r276 (H2M_FAST with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x75890, 0x80940, 0x80bf0, 0x80aa0, 0x80d70,
+// 0x73ca0 and 0x741f0, all MATCH each run; control 633, aligned 439). Reading of the request loop: retail keeps the
+// record cursor (anchored at the record's +0x14) in EBX and the property cursor in EBP across the group loop, tests
+// `records_used > 0` as a compare of that cursor, and walks the expanded 0x192e60 by a variant pointer stepped 0x614;
+// the identity reaches the record from three registers at the join. Forms: the owner copy as memcpy 633, the
+// type-5 identity as an aggregate copy 633, `existing` set in the else arm 633 (same code each); the state update as an
+// if/else 633 (same code); `properties_used += record->count` ahead of the fill loop 681 (2910 B). Body unchanged.
 // @retail 0x74aa0
 void function_074aa0(void)
 {
