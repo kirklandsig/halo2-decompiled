@@ -1327,6 +1327,12 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // 0x264210's prop lookup through the existing prop_ref_get 509 / 114, also written inside the 0x25d690 argument
 // 509 / 114; with the declaration kept, that lookup 404 and 0x264210 MATCH (same code). The actor index in
 // 0x1e34e0's note has this round's allocator reading. Body unchanged; blockers as before.
+// M3 lane 4 r312 (fast screen with 0x1e34e0 (25 each time), 0x2641c0, 0x264210, 0x1be120, 0x1fba10, 0x25c230,
+// 0x25d020, 0x265680 and 0x263210, all MATCH unless given; control 404 at 1624/1616 B, aligned 317). The old state as
+// a short 404 (same code); `update` declared ahead of `sample`, one per line, 402 (1620 B: the cleared `sample` takes BL
+// and is stored from it, an order by score); the two flags set true one per line 404 (same code); the focus test in a
+// two-use bool 437 (1620 B, first difference at +0x6); the counter read into a short local for the maximum 404 (same
+// code). Body unchanged; blockers as before.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
