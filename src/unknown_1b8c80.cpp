@@ -2737,6 +2737,14 @@ void function_1f86a0(long actor_index);
 // lead, each 2: the object index read into a local in the arm, the bit-6 store without `!= 0`, as `(flags & 0x40) !=
 // 0`, the slot's byte in a named bool; the store through `selection->object_index` 141; the seat read through `unit`
 // 256 (842 B). A forced-ranking search over the 64 register picks found no single pick that matches. Body unchanged.
+// M3 lane 1 r215 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3). Allocator reading
+// on the 2 lead: the default arm's object-index load is a scratch temporary, not one of the colouring picks; its search
+// starts at EAX but finds EAX and ECX bound over its lifetime and takes EDX. A forced-ranking search of 40 cut, flag and
+// priority decisions on the lead gave nothing below 2. Forms: the slot-byte test negated with its arms swapped (the
+// default arm first) 34 (that arm is then laid out first and its load takes ECX); on the lead, the flags `|= 0x29`
+// written first in the default arm 139, the object index stored last 141, read through a fresh element lookup 120
+// (867 B), every default store through the slot-state view (as 0x1b9640 writes them) 178 (875 B), the arm's test
+// nested as `else { if (...) }` 2 and the slot byte in a named bool 2 (same code each). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {
