@@ -1350,6 +1350,22 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // On the 76 lead: rays 0 and 1 given zero-initialised roots declared ahead of the angle limit and rays 2 and 3 roots
 // declared after it, with the helper writing the root through its out pointer and multiplying by it, 66 (the dead
 // stores are match-only); the same roots with the helper unchanged 76.
+// M3 lane GC r8 (36 fast trials across 3 batches with 0x1e5450/0x30bf0/0x1697c0/0x1ecf50 all MATCH and 0x1eb8a0=567;
+// control 265 at 2889/2886 B, +0x1d, al=148, mk=52; body unchanged): on the rebuilt GC2 12 lead (`2887/2886 B`, `+0x91`,
+// `667/667` insns, `al=7, mk=6`), eliminating the dead `r0`/`r1` zero stores by reusing the ray-loop hit-distance local
+// (`real hit_dist;` declared ahead of `do`) as the out-param for rays 0 and 1 with per-ray `r2`/`r3` hits **`40`**
+// (`2887/2886 B`, `+0x31`, `667/667` insns, `al=35, mk=6`: matches all four rays' operand order and `fwd.i * up.k`
+// without dead stores, shifting only the `+0x17..+0x20` slots due to `hit_dist` refcount; renaming `hit_dist` -> `z_dist`
+// or moving its declaration after `local_6`/function top stays `40`; with `local_11` in tail cross `40` at `mk=6`
+// flipping only the complementary two subtracted tail-cross pairs; without `s`/`c` `42`; with single `local_20` `455`;
+// inline rays 0/1 `192` / `70` with `local_20` at `2886 B`; reusing `hit_dist` in all 4 rays `438`; `if` max angle `386`).
+// Also without dead stores on the 12 lead: reusing `local_4` via `&local_4` in rays 0/1 hits `89` (`667/667`, `mk=6`;
+// inline `225` / `123` with `local_20`; `&local_4` + `local_20` `485`); inline non-address-taken `local_17`/`local_18`
+// rays 0/1 `125` (`667/667`, `mk=13`, puts `fstp` in `+0x14`/`+0x1c`). Other trials on the 12 lead: shared
+// `point_offset_along_vector` `12` (same code; on HEAD `265`, same code); `local_11` in tail cross `14` (both `52`);
+// `local_10` in both tail cross and dot `103`; manual retail-order tail cross `105`; `cross3f` at cross 1/2/3/tail
+// `135`/`135`/`135`/`131..133` (`293` on `z_dist`); `cos` before `sin` in `function_2922b5` `150` (`152` on `z_dist`);
+// `local_7, local_9, local_8` declaration order `12` (same code).
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)

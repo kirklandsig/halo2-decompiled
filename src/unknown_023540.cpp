@@ -3132,6 +3132,14 @@ static __forceinline void texture_corner_rotate(real x, real y, real cosine, rea
 // to 2015 B: the frame changes); the same 24 with the second sine respelled instead: 52, 55, 55, the rest 204-231. So
 // no call order fixes the first set's one-cycle lag on top of the second set's fix. The corner rows halved by `/
 // 2.0f` (both rows, or the u row only) 54 and written `1.0f + (...) * scale` 54 (the same code each). Body unchanged.
+// GA r73 (12 compiled untried fast trials with 0x144f0/0x1cc30/0x2a2f0/0x222d0/0x131fc0 all MATCH; control 54 at
+// 2022/2022 B, +0x527, al=166, mk=35): `union u_uv_pair` coordinate array (`.u/.v` or `.n[0..1]`) 54 each; `box2f`
+// bounds 54; `s_quad_uv` 4-corner struct helper 54; single two-quad struct 54; `(real)((...) + 1.0f) * 0.5f` cast
+// before `* 0.5f` 54; on `(real)cos(second_angle)` base (`52`, `al=163, mk=32`): `u_uv_pair` 52, stmt-2 cast before
+// `* 0.5f` 52, `0.5f * (...)` 91 (`+0x524`); `__forceinline` trig wrappers 89 (`2025 B`); extra parens around stmt-2
+// `+ 1.0f` 82; `[0,1]` UV inputs centered by `u * 2.0f - 1.0f` 326 (`1934 B`). Reading: on the 52 base Set 2 matches
+// retail verbatim through `movaps xmm7, xmm1` and then hits the same 1-slot `fmul -> fstp` lag against register-only
+// `subss xmm7, xmm6` (no memory operand), ruling out a memory anti-dependence edge on the sine slot. Body unchanged.
 // @retail 0x29b00
 void __stdcall function_29b00(long tag, long first_bitmap, real first_alpha,
     real first_angle, real first_scale, long second_bitmap, real second_alpha,

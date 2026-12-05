@@ -578,6 +578,21 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // a reordered sum, match-only), constant first in that order 89; the count loop as a `while` with its index reused for
 // the allocation 91 (same code); the three bound pairs at +0x8c typed as the existing two-real bounds record read as
 // `.hi - .lo` 91 (same code), on the 51 lead 51 (same code: the centre sums stay lower field first). Body unchanged.
+// M3 lane GB r70 (44 untried fast trials across 3 batches with 0x180b60, 0x180c60, 0x17cfa0, 0x439d0, 0xd47d0,
+// 0x131c20, 0x30bf0, 0x13d830 and 0x142570, all MATCH; control 91 at 2683/2683 B, +0xa, al=61, mk=45, ms=35; body
+// unchanged): on main, guarded vertex loop `if (arg_5->field_5000 > 0)` alone 543 (2683 B, al=59, mk=43, ms=32: 1-byte
+// pad shift), + rbg luminance 541; in `function_180d83`, symmetric 4-stmt `local_4 += pos` 91 (same code), 2-stmt
+// `a + b; += c` 323 (2639 B), `a + b; + c + pos` 292 (2663 B), 2-stmt `local_4 = a + b + c; out = local_4 + pos` 121
+// (2683 B), x-row `left` before `up` 92 (same with `+= pos`, 323/121 with 2-stmt), 3-arg `(arg_0, in, out)` 120,
+// `matrix_transform_vector` + `vector3f_scale` 314 (2665 B); on shared counter/base (`S`) alone, those row forms
+// 281/112/283/310; on `S` + unshared `short` count index, `local_4 = a + b + c` 294 (132 without `S`). New zero-paren
+// lead (held as a patch, NOT kept: shared locals whose parts individually regress and `mk` rises 45 -> 52): `S` +
+// shared `short` count/strip index + symmetric 2-stmt `local_4 = forward*x + left*y + up*z; out = local_4 + pos` (same
+// code in all 3 term orders, with `+= pos`, `scale * x`, or hoisted index) scores 76 at exact 2683/2683 B (635/635
+// insns, +0xe0, al=61, mk=52, ms=50: prologue, count loop, `[esp+0x10]/[esp+0x14]` slots, 4/4 y-rows and 4/4 z-rows
+// byte-exact without paren pairs; 74 with rbg luminance; + guarded vertex loop 539/537 at al=58/56; + `short local_4`
+// 104 at mk=40; + `z,y,x`/`x,z,y`/`y,z,x` 128/120/144; + 3-arg/separate `rx,ry,rz` 163/163; + flat 1-stmt 283; + PIN
+// 295; + `matrix_transform_vector` 310/323).
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {
