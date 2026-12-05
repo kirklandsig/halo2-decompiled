@@ -1049,6 +1049,9 @@ struct s_24e9c7_points
 // `addss xmm1, xmm5 .. mulss xmm1, xmm4` register-for-register but stays `fr=0x44`, 145; on `b2_07` 152 at `fr=0x44`, or
 // 127 at `fr=0x48` with `scale` after `across`); `points[0]`/`points[1]` += `up` early 154-171 (`fr=0x4c..0x50`); multi-use
 // `origin_y` local 177-191 (`699-704 B`); `size` before `across` 136/143; `forward_i`-only 144-160 (`fr=0x44`). Body unchanged.
+// M3 lane 12 r235 (fast screen with 0x24e59f and 0x22a664, both MATCH; control 125, aligned 119, masked 94): the up, side
+// and back points as aggregate initialisers, each alone and all three, 125 each (same code); the alpha stored straight
+// into the draw state's field in each arm (no alpha local) 125 (same code). Body unchanged.
 // @retail 0x24e9c7
 real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement)
 {

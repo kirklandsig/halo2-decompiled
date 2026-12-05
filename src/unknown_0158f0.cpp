@@ -513,6 +513,12 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // return false;` 103 (26 B, 0x1d3f0 96); comma-expression `return (*out = ..., ...)` arms 103 (26 B, 77); an
 // `(index >= 0) ? ... : NULL` ternary around the call 95 (34 B, 77, a guard retail does not have). The create call
 // stays an out-of-line call in every non-loop form; still BLOCKED by the link-wide inlining threshold.
+// M3 lane 3 r358 (H2M_FAST with 0x1d3f0 and the eight matched peers 0x12280, 0x122c0, 0x158f0, 0x159b0, 0x15a60,
+// 0x15b70, 0x15c90 and 0x15cd0, all MATCH each run; control 99 at 30/95 B, 0x1d3f0 77). Source position as the cause:
+// this body moved to the end of the file 99 (77), ahead of 0x158f0 99 (77), between 0x15b70 and 0x15c90 99 (77); the
+// header-setup declaration moved ahead of this body 99 (77); `return created == true;` 78 at 51 B (96: compare
+// padding, not retail's code, NOT kept). The SDK call stays out of line wherever the body sits in its file: still
+// BLOCKED by the link-wide inlining threshold. Body unchanged.
 // @retail 0x15b10
 bool function_015b10(
 	long index,
