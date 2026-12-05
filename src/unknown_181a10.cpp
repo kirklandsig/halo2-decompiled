@@ -1472,6 +1472,15 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // key` 238, with a named `last` bound 238; the root's two tests as two returns 238 (all the same code); the material
 // output declared after `valid` 230 (frame 0x44, first difference +0x1a), with the named bound 230 (NOT kept:
 // declaration order, Y603's / r72's lead re-measured).
+// M3 lane 6 r290 (H2M_FAST with 0x1829b0, 0x1821d0, 0x182800 and 0x183670, all MATCH; control 238; body unchanged). The
+// 1..16 classifier: a forceinline pin taking the value and bounds as `long const &` 374 (1287 B, the bounds go to stack
+// cells); local `long const &` bounds 238 (same code); `16 < raised ? 16 : raised` over a named `1 > value ? 1 : value`
+// 238 (same code); min of max and max of min as one nested expression 327 / 327 (1251 B); an if / else-if chain on a
+// copy 238; an `if (1 > value) ... else if (16 < value) ... else` chain 238; the preset form re-measured 320 (1243 B) and
+// spelled `!(value < limited)`, `limited <= value` or with `limited` declared first 320 / 320 / 321 (the compare stays
+// `cmp value, limited`); the helper given the node and reading `node->shape->data` itself 321, preset 324 (still one
+// data load), with the byte test as a bool helper on the node 321 / 324; the helper as a forceinline const member of the
+// shape type 238, preset 320 (one load).
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

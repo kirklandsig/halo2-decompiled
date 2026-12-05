@@ -2047,6 +2047,14 @@ PRIVATE inline long score_string_list_1608e0()
 // early_row_y/renames 694; + retail loop order + screen_height first 554 at fr 0x79c, 2879/2879 B, mk 96); non-volatile
 // nested scroll + (real)total_rows + double test 682 (fr 0x79c, 2879/2879 B, first diff +0x45: exact prologue with
 // local_player in EBX, panel in EBP, and origin reloaded as dwords after 0x15f120 without aliasing). Body unchanged.
+// M3 lane 6 r290 (H2M_FAST with 0x161420, MATCH each run; control 679). Reading on the plain-height form: the height
+// ranks 23 (+44 over its three referencing blocks, -21 over the eight panel-flag blocks it spans) and takes ESI, the
+// screen height (24) ECX, where retail leaves the height in its slot and gives the screen height ESI; x ranks 154 over
+// 16 references because the header columns' reads of the row position are forwarded from x, while retail reads the row
+// position back from memory and keeps x only up to the title. Forms: the plain height defined after the panel flags
+// 743 (2840 B); `bool show_icon` with the plain height 746 (2829 B); `bool show_icon` alone re-measured 700 (2861 B,
+// frame 0x79c); the panel flags ahead of the display query with the plain height 772 (2824 B); the row position
+// declared and filled once after the title (x and `y + 0x18`) 679 (same code). Body unchanged.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {

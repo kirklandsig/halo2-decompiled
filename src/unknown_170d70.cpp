@@ -1728,6 +1728,15 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // (same code); separate matrix3x3 m1/m2 335; vector3f_rotate_into_axes 348 (+ dot3f/distance3d 357); forward pointer 370
 // (+ k,j,i sqrt 367), forward+up pointers 378, chained cross3f(function_2477b1...) 364. All 18 keep fr 0x4c (diff still
 // packs onto original once original's components enter XMM for dot).
+// M3 lane 13 r196 (fast with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590, 0x1c3770 all MATCH; control 278; body unchanged):
+// the two angles as one point2f pair 333 (1481 B, fr 0x54); + original copied after the field-of-view lines 330; + the
+// difference vector in its own block 333 (same code); that block alone 278 (same code); angle_b computed just before
+// the cross product 345 (1448 B); the shared rotation helper's squares as one vector3f (0x22850 unchanged at 173) 287
+// (fr 0x54); that + the point2f pair 283 (1465 B, fr 0x50 = retail's, first diff +0x2a). Frame reading: retail's
+// 12-byte cell at +8 is founded by an 8-byte object whose second word is the second angle (+0xc) and shared with the
+// second rotation's sine-axis vector and the difference; the second rotation's squares j/k sit at +0x24/+0x28 inside
+// the copies' cell, so they are a vector's fields. Left on the 283 form: the first rotation's XMM4/XMM6 choice for the
+// sine products and the transforms' sum orders.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

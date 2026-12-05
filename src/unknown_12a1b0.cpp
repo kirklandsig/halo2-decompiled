@@ -1691,6 +1691,12 @@ void function_126df0(short curve, long new_sound, long old_sound, real duration)
 // `word const &` 2; the promotion flags through a `word const *` local 2; a pointer to the iterator passed to both ring
 // helpers 2 (all five the same code: the pointer parameters and locals are gone before the split pass, unlike the
 // inlined setter's). Body unchanged.
+// M3 lane 1 r209 (fast screen with 0x21be20, 0x21b870, 0x126df0, 0x12a810, 0xbfe40 and 0x1c35f0, MATCH each run unless
+// given; control 2; 0x126df0's file was held by another lane): the first index read once through its own address for
+// the iterator set-up 2; the playing element bound by const reference 2 (both the same code); in 0xbfe40 (inlined
+// here through the fade) one conditional store expression 2 (0xbfe40 19, 0x1c35f0 10), the arms swapped on the negated
+// value 2 (0xbfe40 6), the flags read into a word local and stored back once 26 (297 B; 0x126df0 53, 0x21be20 35,
+// 0xbfe40 33, 0x1c35f0 65). All restored; body unchanged.
 // @retail 0x21bd00
 void __stdcall looping_sound_fade_out(real duration, long first_sound_index)
 {
@@ -3665,6 +3671,12 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // the sound_class store after the 0x21d060 call 510, after the source copy 499 (r274's lead re-measured; NOT kept: order).
 // The sound class read once into a named `short` local for the creation call and the store, at the top or ahead of
 // the lookup, 506/506, as `word` 506 (the local folds back into the parameter, so the dead-home order does not move).
+// M3 lane 13 r196 (fast with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070 and 0x21cf80, all MATCH; control 506 at 2504 B,
+// frame 0x3c; body unchanged): the update phase byte read once into a local for the combine test and the store 721
+// (2500 B); bit 7 of the definition flags through TEST_FIELD_BIT 710 (2499 B); the end arm's fade-out duration as a
+// default plus an `if` 602 (2518 B); the stop test with the playing count first 642 (2520 B); the energy loops'
+// counter as `short` 536 (2501 B); `source->audible` without `!= 0`, `minimum < distance` and the clamp written
+// `0.001f < minimum` are the same code (506).
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

@@ -1990,6 +1990,14 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // + `vector3f_add` on delta/Arm 3 or history 407/419; `vector3f_scale` + `add_scaled` desired 452; `if (!flying)` first
 // 484; `normal.k <= 0.001f` first 161; shared `left`/`forward` 438; zero one-use locals on 67 lead 553 (`al=91`). Clean
 // main + full existing-helper set 555 (`al=93`), keeping Arm 2 560 (`al=125`), keeping low-normal 569 (`al=189`).
+// M3 lane 8 r277 (fast screen with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0 and 0x2b400, all MATCH; control 198,
+// aligned 153). Frame reading: locals pack by size, then by reference count, so each arm's bounded copy (`limited`, 9
+// and 13 references) is placed ahead of its `delta` (6 and 9); retail places delta first in both arms (direct arm: delta
+// with the magnitude at +0x4, limited at +0xc; general arm: delta at +0x24, limited at +0x18). A forced-ranking search's
+// best single decision is the damping bit's pick (194, the held declaration order's score). Forms: the output's gravity
+// bit through the existing bit_vector_set 196 (3050 B, aligned 192); the general arm's two copies of delta member by
+// member 480 (3017 B); the direct arm's two 597 (3015 B); the flying arm's desired rows read through `input` 223
+// (3038 B), the low-normal arm's 242 (3038 B), both 274 (3029 B). Body unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {

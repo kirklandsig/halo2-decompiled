@@ -366,7 +366,10 @@ void function_117c80(vector3f const *input, vector3f *output, real angle)
 	output->j *= horizontal;
 }
 
-// score 130 (was 130): 889 bytes against 880 and frame 0x1c against 0x20; the rotation is now the shared in-place helper
+vector3f *random_unit_vector(vector3f *result, dword *seed);
+void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real cosine); /* src/unknown_1eb8a0.cpp */
+
+// score 114 (was 130): 884 bytes against 880 and frame 0x1c against 0x20; the turn axis drawn through random_unit_vector and the turn through rotate_direction
 // MiniMax A (11-19): no new form, no lower score (130): 889 bytes against retail's 880 and the frame is 0x1c against
 // retail's 0x20 - retail keeps the random fraction in a cell of its own (+0x18) and the sine in another (+0x14) where
 // this build shares one cell (+0x14) for both - and retail loads the random-state pointer into esi before the time
@@ -1230,12 +1233,32 @@ void function_117c80(vector3f const *input, vector3f *output, real angle)
 // 155, no `fraction` local 199 (880 B), `oscillation` before `fraction` 201 (885 B); shared `include/axis_rotation.h`
 // on `random_unit_vector` + `vector3f_scale`: `j, k, i` dot keeping `vector_k` 125 (all 10 peers MATCH, fr=0x1c),
 // `j, k, i` dot dropping `vector_k` + `versine` 126 (breaks 0x1ff360 96, 0x2551f0 122, 0x26d570 71, fr=0x1c).
+// M3 lane 12 r230 (fast with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x1ecf50 and 0x2551f0, all MATCH; plain and full
+// checks; control 130, aligned 93/91/67 raw/stack-masked/register-masked). Kept 130 -> 114 (884 B, 86/66/41): the turn
+// axis drawn through random_unit_vector and the turn through rotate_direction (part of the lane GD r2 form), with the
+// rate read into a `short` local ahead of the fraction's draw and the time product after it (ESI and the seed update
+// now as retail's; the rate is still loaded as a word and widened later, and the time stays on the x87 stack with `fst`
+// where retail stores and reloads it). The whole GD r2 form rebuilt 121 (884 B, 88/68/43), with the `short` rate 119
+// (887 B, 70/62/36), but its full check lost 0x41640 and 0x24cf66 (2 at +0x3bd); with the starting draw left as the
+// table lookup (the kept form) the full check loses nothing. Also tried on the rebuilt GD r2 form: the rate as `long`
+// 198 (884 B, 69/60/34: `movsx` as retail's but three bytes short at the `fst`); the rate in a `short` and the tick
+// count in a `long` ahead of the draw 214 (894 B); the rate as `long` read first with the time product ahead of the
+// draw 126 (887 B, the head as main's); on its 119: `(real)time` in the oscillation's argument 198 (884 B), the rate
+// read ahead of the definition lookup 142, the angle's factors reordered 119 (same code). Subsets with the `short`
+// rate: without the wind through vector3f_scale 119; both draws through random_unit_vector with the shared header
+// rotation 119 (887 B, 89/74/36), that with vector3f_scale 119; the axis draw alone through random_unit_vector with the
+// header rotation 118 (888 B, 97/92/60); rotate_direction with both table draws 164 (864 B), with vector3f_scale 140.
+// Frame packing reading: ours spills one rotation cross term (+0x10) and the random sample, the sine and the tail
+// temporaries share +0x14; retail also spills cross j (+0x18), and the newer slot then takes the sample and the tail
+// temporaries, which makes the 0x20 frame. Left: that spill (the shared rotation's register choice), the word load of
+// the rate and the `fst`.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {
 	s_surface_definition *definition = surface_definition(surface_record(index));
-	real time = (real)g_510c54->game_time * g_510c54->field_2_3;
+	short rate = g_510c54->field_2_3;
 	real fraction = function_x82e52f(&g_4e7408->seed, NULL, 0);
+	real time = (real)g_510c54->game_time * rate;
 	real oscillation = (real)cos(time * 0.005f);
 	real angle = fraction * oscillation * oscillation * 0.15f;
 	if (!g_55e714)
@@ -1245,8 +1268,9 @@ void function_117dd0(long index, vector3f *wind)
 	}
 	if ((long)g_4ba034 > g_55e710)
 	{
-		vector3f axis = g_4417f0[random_index(&g_4e7408->seed, 1026)];
-		function_x84d9e8(&g_55ecd4, &axis, (real)sin(angle), (real)cos(angle));
+		vector3f axis;
+		random_unit_vector(&axis, &g_4e7408->seed);
+		rotate_direction(&g_55ecd4, &axis, (real)sin(angle), (real)cos(angle));
 		function_117c80(&g_55ecd4, &g_55ecd4, 0.34906584f);
 		/* retail reloads the frame count after the call, as for an address-taken global (0x4a7c0, 0x248620) */
 		g_55e710 = *(dword const *)&g_4ba034;

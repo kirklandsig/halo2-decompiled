@@ -3198,7 +3198,7 @@ struct s_ammo_conversion_entry
     long definition_index;
 };
 
-// score 144 (was 190): Frame 0x20 agrees; weapon/other saved homes (EDI vs EBP, other spilled vs EBX) and tail weapon_index/other spills remain.
+// score 59 (was 144): Frame 0x20 and the saved homes agree; the loop's ECX/EDX pair (magazine offset against the source pointer) and the tail's scratch phase from the 0xa88a0 call on remain.
 // MiniMax A (11-18, run 94): no new form, no lower score (190): the permuter's annealed run (300 s) again stops at
 // 190 with the prologue's saved registers as its first difference (retail saves ebx, ebp, esi and holds the
 // destination weapon in ebp and the other weapon's definition index in edi, ours saves ebx, esi, edi, holds the
@@ -3737,6 +3737,18 @@ struct s_ammo_conversion_entry
 // (mk=39); `total < available ?` 144 (mk=44). On rebuilt 51 lead (51 at 731 B, +0xa1, mk=2): `if (!acquired) return
 // false` 219; named 0xa88a0 arg locals and `if/else` sound init 51 each; `available >= 1` 57; `transfer >= 1` 71
 // (732 B); both `>= 1` 74; `source = NULL` at top of `else` 173 (732 B); swapped eq operands 52.
+// M3 lane 12 r230 (fast with 0x150e30, 0xa88a0, 0x1896c0, 0x101640, 0xb7360, 0xa7cd0 and 0xb58c0, all MATCH; plain check
+// of every function in this file agrees; control 144, aligned 80/78/32 raw/stack-masked/register-masked). Kept 144 -> 59
+// (731 B, first difference +0xa1, 56/62/8): `source = NULL` declared inside the `available > 0` block, and the
+// same-definition total read from the other weapon's magazine with `source` assigned after it (lane GA r69's 59, not kept
+// there). The weapon now takes EBP and the other weapon EBX as retail's; left are the loop's ECX/EDX pair (retail reads the
+// unloaded count through the offset, forms the source address, then reads the loaded count through it) and the tail's
+// scratch phase. Also tried: the total change alone with `source` declared outside the block 196 (741 B); `source`
+// assigned after the clamp 59, after `acquired` 60; on 59: the conversion clamp as a ternary 59, all three clamps as
+// round 157's ternaries 59 (same code each); `short total` 164 (aligned 55/61/7); 0xa88a0's parameters reordered to
+// (index, count, first, second) at its definition, declaration and call, as retail's setup order would imply, 59 (same
+// code: the count is still pushed after the index's load); no destination-magazine local 194; the total's operands
+// swapped 59 (same code).
 // @retail 0xffc60
 bool __stdcall function_ffc60(long weapon_index, long other_index, long player_index, long event_index, short *rounds)
 {
@@ -3752,14 +3764,14 @@ bool __stdcall function_ffc60(long weapon_index, long other_index, long player_i
         s_weapon_magazine *magazine = &weapon->magazines[i];
         s_weapon_magazine_definition *magazine_definition = &definition->magazines[i];
         short available = magazine_definition->rounds_total_maximum - magazine->rounds_unloaded;
-        s_weapon_magazine *source = NULL;
         if (available > 0)
         {
+            s_weapon_magazine *source = NULL;
             short transfer = 0;
             if (weapon->definition_index == other->definition_index)
             {
+                long total = other->magazines[i].rounds_unloaded + other->magazines[i].rounds_loaded;
                 source = &other->magazines[i];
-                long total = source->rounds_unloaded + source->rounds_loaded;
                 transfer = (short)MIN(total, available);
                 acquired = transfer > 0;
             }
