@@ -1354,6 +1354,11 @@ void function_245400(s_source_245400 const *source, long index,
 // then gets XMM4-6 and the 1.0 constant XMM3/XMM7. Without a cross local the dot result takes XMM0 after the rotation
 // and the edge falls to XMM3-5, retail's. Left on 55: the cross block's product order (retail forms the three cross
 // components first, then the dot k, j, i), both transforms' row operand orders, and 4 B. Body unchanged.
+// M3 lane 13 r202 (H2M_FAST with 0x245aa0, 0x245400, 0x244de0, 0x245270 and 0x142640, all MATCH each run; control 163).
+// On main's body: the first code's index read after the second material code 165; the edge vector formed after the
+// two sides 205 (retail's 0x2c frame, first difference +0x3); the first form with the plane indices named once for their
+// pointers and the index test 165 (same code as without); the first two together 205; all three 205. Body unchanged;
+// still BLOCKED-BY 0x142640.
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,

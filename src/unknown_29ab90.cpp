@@ -891,6 +891,19 @@ PRIVATE __forceinline real function_29ab91(vector3f arg_0)
 // the first reference); the copy through the vector's array members, i then j 17, j then i 13 (first +0x15b: the array
 // spelling renumbers earlier code); local_15 declared at the top of its block 4 (same code); local_15 as a point2f
 // copied x then y 8. Body unchanged at 4.
+// M3 lane 5 r296 (H2M_FAST with 0xedff0, 0x1f38c0, 0x1f9e70 and 0x29b2e0, all MATCH each run; control 4): site 2 as
+// the planar aggregate copy of the vector, as sites 1 and 3, 277 (1866 B, first +0x15b); both components read into
+// named reals i then j and stored j then i 4 (same code); read j then i, stored i then j 8; both members read through
+// a planar view of the vector pointer, i then j, 8. Diagnostic (temporary, removed): site 2 through a copy of 0x2b400's
+// body defined in another file, so the link expands it across files, 8 with the i, j copy and 4 with the j, i copy:
+// the sum's order is set by this caller's member ranks, not by the expanded body's own file. LEAD (held as a patch,
+// match-only: a one-use pointer to a field): the i, j copy with i stored through `real *forward_i = &local_15.i;` 2
+// (1863 B, first +0x3d9): site 2 is then retail's (i in ECX, j in EDX, i squared first; the pointer gives local_15.i a
+// late rank above local_15.j), and only the turn dot's i product is left, multiplying local_15.i by local_13.i where
+// retail multiplies local_13.i by local_15.i (local_15.i now ranks just above local_13.i). The same 2 with a `real &`
+// to the member, with the pointer or reference to `local_15.n[0]`, with the pointer declared at the top of the block,
+// ahead of site 1 or after its copy, and with the dot through dot_product2d or with its arguments swapped; pointers to
+// both members 280 (1867 B); a pointer to j with i stored directly 280. Body unchanged at 4.
 // @retail 0x29ab90
 void __stdcall function_29ab90(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
