@@ -4932,6 +4932,17 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // result handling; a positional rise, so not kept); the tie-break's old selected member read through `map` 302; both
 // 302 (1264 B each); every old-map read through `map` 311 (1240 B); no `old_version` local 295 (same code). Body
 // unchanged.
+// M3 lane GA r78 (30 fast trials across two batches with 0x5e3f0, 0x58d90, 0x58d20, 0x769a0, 0x62ca0 and 0x75870, all
+// MATCH; control 295 at 1264/1264 B): on main's body, inlining `1 << sender` without `dword bit` 295 (same code),
+// `state <= 8` arm before `else { *reason = 2; }` 357 (`1267 B`), splitting `result = true` inside `if (same || better)
+// return result;` 322 (`1269 B`), post-disconnect `return result ? true : result;` 294 (`1265 B`, emits `setne al`,
+// gain 1 rejected); on the structured `proceed`/`acknowledge` flag base (`state <= 2 || state > 8` 349 / nested `state
+// > 2` 204 at `1280 B`), clean `disconnect` flag without `refused`/`disconnected` gotos 349/204 (same code), `do { ... }
+// while (false)` with `break` on kept/post-disconnect 349, `if (!result) { if (acknowledge) ... goto done; } return
+// result; done: return result;` 354/213, with `state == 8` and channel-7 `goto done` 300/322, split `result = true` on
+// kept arm 334/255, `bool accepted = true` / `bool ret = true` carrier 359/360/216, post-disconnect ternary (`result ?
+// true : result` / `!result ? result : true`) 350/350/207 (`setne al`), `if (!same && !better) goto disconnected; return
+// result;` 359/208, `state == 8` as `result = (sender == NONE); if (!result) acknowledge = true;` 351/349. Body unchanged.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)

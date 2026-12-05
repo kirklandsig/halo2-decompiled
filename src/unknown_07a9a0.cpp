@@ -2173,6 +2173,12 @@ static inline long ratings_allowed_imbalance(s_surface_description *variant)
 // clearing the result with the type-5 scan in its else arm and one exit test 964 (2908 B, 0x73530 8); the opening as
 // two early returns (null tests, then the capacity pair) 1012 (same code as one). So one test fewer ahead of the loop
 // is enough to expand 0x63220, and that same change moves this function's session argument out of EAX.
+// M3 lane 14 r203 (H2M_FAST with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x631f0 and
+// 0x91e30, all MATCH each run; control 871 at 2780 B, aligned 1016, masked 415; body unchanged): the party flag as
+// `variant->type != 3` inside the team block 886 (2768 B); the excess as `imbalance - allowed > 0 ? imbalance - allowed :
+// 0` 876 (masked 424); the player loop's test on `rating != NONE` 875; the team count and size left uninitialised and set
+// to NONE in an else arm 881 (masked 559); the add loop's `count <= available` moved into the loop condition 871 (same
+// code); the type-5 exit as `return false` 871 (same code). Still BLOCKED on the link's inline choices.
 // M3 lane GA r77 (13 compiled untried fast trials with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0, 0x1931a0,
 // 0x193250, 0x631f0 and 0x91e30 all MATCH throughout; control 871 at 2780/2828 B, fr 0xd0, al 1211, mk 508; body
 // unchanged): split opening early returns (2-way or 3-way, or nested positive with else return false) 871 each (same

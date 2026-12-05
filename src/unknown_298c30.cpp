@@ -2198,6 +2198,13 @@ __forceinline void function_2994a1(point2f const *arg_0, real arg_1,
 // trace block 182; the reversed direction declared and scaled inside the trace block 114; the three sweep points declared
 // with the trace results 95 (same code); the entry pivot's negated radius named in its false arm 95 (same code); the
 // definition width read after the 0x2108a0 lookup 105. Body unchanged; still BLOCKED-BY 0x2108a0.
+// M3 lane 2 r199 (fast screen with 0x29a190, 0x298c30, 0x2108a0 and 0x210770, MATCH each run; control 569), on lane 7
+// r268's held 95 lead (re-applied: 95 at 3374 B, aligned 16; restored afterwards; its rank read gives the sine 0x2643c,
+// the cosine 0x264bc, the x load 0x26024 and the y load 0x2c024): function_2994a1's rows written y first 231 (3355 B);
+// its sums written point first 95 (same code); the result flag declared after the first pivot block 122; the actor read
+// through the actor datum's typed getter 95 and through the array-index getter 95 (same code, ranks unchanged). Rank reads
+// only: the first pivot written out without the helper in its true arm, or in both arms, leaves the y load at 0x2c024.
+// Body unchanged; still BLOCKED-BY 0x2108a0.
 // @retail 0x299460
 bool function_299460(long arg_0, s_298c46 *arg_1, s_298c30 const *arg_2,
 	point3f const *arg_3, vector3f const *arg_4, vector3f const *arg_5,

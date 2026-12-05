@@ -616,6 +616,12 @@ bool g_47f05b;
 // `g_479894 = g_479888 ? new (block) ... : NULL;` form (35, aligned 1: only the dead base vtable store), `block` read after
 // the three global stores 35 (same code), the pool placed through `block` 40 (135 B), the count increment between the
 // constructions 39 (136 B), g_479880 stored first 40, `block` as a `byte *` 35 (same code). Body unchanged.
+// M3 lane 2 r199 (fast with 0x146b80, 0x22c3e0 and 0x146ac0 MATCH and 0x146e30 120 each run; control 34). Header
+// (restored): the abstract loop's value as `-(long)(i == 3)` 34 (same code); the count header's constructor with a
+// defaulted count parameter 34 (same code). Body: the three global stores through a file-local `__forceinline` helper 34
+// (same code); the first placement's null arm as `if (!block) { g_479894 = NULL; goto build_pool; }` 35 (141 B, the test
+// turned to `jne` with the null arm first), the same with the test on g_479888 36 (140 B); `switch (block != NULL)` with
+// a `case true:` arm 50 (155 B). The abstract allocator's vtable store drops in each. Body unchanged.
 // @retail 0x146a20
 void function_146a20(void)
 {
