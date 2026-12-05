@@ -3312,7 +3312,7 @@ static __forceinline s_59ad0 *function_59ad0(s_59ad0 *arg_0, c_class_58d20 *arg_
 }
 
 // @retail 0x59ad0
-bool network_session_initialize(long owner_index, s_network_observer *observer, c_class_58d20 *session, c_class_58d20 **sessions, long value14, long value38, void *unknown04)
+bool network_session_initialize(c_class_58d20 *session, long owner_index, s_network_observer *observer, c_class_58d20 **sessions, long value14, long value38, void *unknown04)
 {
 	session->value14 = value14;
 	session->value38 = value38;

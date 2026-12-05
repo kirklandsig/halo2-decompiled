@@ -1,6 +1,8 @@
 #include "unknown_11c920.h"
 #include "globals.h"
 #include "unknown_2551c0.h"
+#include "unknown_0662e0.h"
+#include "network_message_types.h"
 // @flags /O2 /Ob0 /Gr
 
 struct s_28e320
@@ -58,4 +60,45 @@ inline long function_40e10(bool first, bool second)
 	else if (second)
 		result = 2;
 	return result;
+}
+
+#pragma optimize("s", on)
+extern "C" void _ReadWriteBarrier(void);
+#pragma intrinsic(_ReadWriteBarrier)
+/* initializes the network configuration online file; retail calls it out of line
+   from its sole caller 0x8d9f0, so it is built here without inlining */
+// @retail 0x662f0
+void network_configuration_initialize()
+{
+	if (g_477058.definition && g_477058.definition->initialize_defaults)
+	{
+		bool success = g_477058.definition->initialize_defaults(&g_477058);
+
+		if (success)
+		{
+			g_477058.flags |= (1 << 1);
+			_ReadWriteBarrier();
+			g_477058.flags |= (1 << 3);
+		}
+		else
+		{
+			g_477058.flags &= ~(1 << 1);
+			_ReadWriteBarrier();
+			g_477058.flags &= ~(1 << 3);
+		}
+	}
+}
+#pragma function(_ReadWriteBarrier)
+#pragma optimize("", on)
+
+struct s_game_results_message;
+void __stdcall message_game_results_encode(s_bitstream *stream, long size, s_game_results_message *message);
+bool __stdcall message_game_results_decode(s_bitstream *stream, long size, s_game_results_message *message);
+
+/* registers the game results message type; retail calls it out of line from its
+   sole caller 0x8d9f0, so it is built here without inlining */
+// @retail 0xb2cc0
+void network_message_types_register_game_results(c_type_659ceb *collection)
+{
+	REGISTER_MESSAGE_TYPE(collection, _network_message_type_game_results, "game-results", 0x4fb8, message_game_results_encode, message_game_results_decode);
 }

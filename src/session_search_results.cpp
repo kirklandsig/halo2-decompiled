@@ -9,10 +9,8 @@
 #include <xtl.h>
 #include <string.h>
 
-/* the list's capacity and entries (allocated by 0xb3610 in
-   src/unknown_0b3570.cpp, which shares them) */
-long g_4d8f14;
-s_0b35e0_entry *g_4d8f18;
+/* the session search globals (0x4d8f04, shared with src/unknown_0b3570.cpp) */
+s_network_search_globals g_4d8f04_globals;
 
 /* fills an entry from a Live match search result, found now */
 // @retail 0xb3500
