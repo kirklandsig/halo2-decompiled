@@ -700,6 +700,19 @@ extern real g_4c9798[36];
 // 16; the tangent sum spelled distance-first, 2-first, extent-last or as one conditional assignment 16 each; the field
 // of view named 273. Without the `inline` the 16 body scores 234 (1463 B) and the clamp alone on today's body 155.
 // Still BLOCKED-BY 0x48e70 (its `inline` also moves 0x184440).
+// M3 lane GB r71 (19 untried HEAD fast trials + 8 restored inline-0x48e70 diagnostics across 2 batches with 0x48e70,
+// 0x1cf50, 0x1ddd0 MATCH; control 155 at 1486/1479 B, +0xe9, fr 0x28, al 105, mk 72; body unchanged). On HEAD:
+// existing point_offset_along_vector on plane 1 / plane 2 / both / both + vector3f_negate_ab 194 / 155 / 199 / 177
+// (plane 2 + vector3f_negate_ab 156 at 1489 B, al 73, mk 66); vector3f_negate_ab directly into plane->n 239 (1436 B);
+// max_width/max_height renamed to per-axis names 155 (+ distance/extent renamed 155, same code); 3-use long max_area =
+// max_width * max_height 155 (+ long max_height 222); near_distance reused in scale 168 (+ clean lead 335, fr 0x24);
+// 2-use far_distance local 155 (same code); typed state/tag struct views 157; switch on tag+0x14 340; 3-store mode
+// tag-first or g-first 335/335; clean lead + point_offset_along_vector + max_area 253 (1445 B, mk 58); HEAD +
+// vector3f_negate_ab + point_offset_along_vector + near_distance reused + mul-first border 182 (1479 B). Restored
+// diagnostics on lane 7 r272's 16-point inline-0x48e70 lead (re-measured 16 at 1479 B, al 17, mk 17): per-axis names 16,
+// max_area 16, max_area + per-axis names 16 (+ z_distance/a_extent 16, all same code: max_width/max_height slot order is
+// driven by first-use order, not name tie-break); max_area + max_height declared first 327 (fr 0x24); typed structs on
+// 3-store mode 328 (still flips state/tag); point_offset_along_vector on both planes 158 (1461 B). Still BLOCKED-BY 0x48e70.
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {
