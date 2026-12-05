@@ -4637,104 +4637,8 @@ void function_2e3f0(s_2e3f0_record const *record, long *tag, point3f *position,
     vector3f *direction, color3f *color, real *alpha, real *amount, real *scale);
 long __stdcall function_2e540(s_slot *slot, s_2e3f0_record const *record);
 
-// MiniMax E (11-16): no new form tried this round, no lower score (285): the frame is still 0x38 bytes against retail's 0x34 because
-// retail reuses the position's slots for the corner coordinates, the definition's flag byte is still copied into bl where retail tests
-// the byte where it lies, and the 1.0 constant still takes xmm0 where retail holds it in xmm3.
-// MiniMax R (11-16): no new form, no lower score (285): retail's frame is 0x34 bytes and ours 0x38, because retail reuses the
-// position's slots for the corner coordinates and keeps the area in the dead argument's home, so every slot above the position sits
-// four bytes higher; the 1.0 constant still takes xmm0 where retail holds it in xmm3, and the three byte-to-float conversions still
-// start at xmm1 where retail starts them at xmm0.
-// MiniMax E (11-15): no new form, no lower score (285): the frame is still 0x38 bytes against retail's 0x34 because retail reuses the position's slots for the corner coordinates, and the 1.0 constant still takes xmm0 where retail holds it in xmm3.
-// MiniMax S (11-15): no new form, no lower score (285).
-// MiniMax H (11-13): no new form, no lower score (285): the permuter ran on this function for 600 s over the reduced
-// image and left the baseline where it was (270 differing instructions in both the reduced and the full image), so no
-// permutation of the body beats it; the frame is still 0x38 bytes against retail's 0x34 (retail reuses the position's
-// slots for the corner coordinates), the 1.0 constant still takes xmm0 where retail holds it in xmm3, and the three
-// byte-to-float conversions still start at xmm1 where retail starts them at xmm0.
-// MiniMax G (11-13): no new form, no lower score (285): the diff re-read this round puts the first difference at the 1.0 constant's register (XMM0 here, XMM3 in retail) and shows our frame slots above retail's from the definition pointer on, with the masked tag kept in EBX in retail and no copy of it here, so the body stands.
-// MiniMax B (11-11): no new form, no lower score (285); retail's frame is 0x34 bytes and ours 0x38 because retail
-// reuses the position's stack slots for the corner coordinates and keeps the area in the dead argument's home, so
-// every slot above the position sits four bytes higher, and the 1.0 constant takes xmm0 here and xmm3 in retail.
-// MiniMax I (11-11): score 272 (was 285); the four corner coordinates now share the position's slots and the frame is 0x34 bytes as in retail, and the three offsets are computed as three scaled values with the 1.0 subtracted afterwards, which drops thirteen bytes of code; the 1.0 constant still takes XMM0 where retail holds it in XMM3, the three conversions still take XMM1..XMM3 where retail takes XMM0..XMM2, and the definition pointer is still loaded once where retail loads it twice.
-// MiniMax E (11-11, run 80): no new form, no lower score (285): the frame is still 0x38 against retail's 0x34 (retail reuses the position's slots for the corner coordinates and keeps the area in the dead argument's home), the 1.0 constant still takes XMM0 where retail holds it in XMM3, and the three byte-to-float conversions still start at XMM1 here and at XMM0 in retail; the corner slots in retail's order and the four products of the 0x480a0 body in retail's order were tried by earlier rounds and score 285 and 213.
-// MiniMax E (11-10, run 73): no new form, no lower score (285); retail's frame is 0x34 bytes and ours 0x38 because retail reuses the position's slots for the corner coordinates and keeps the area in the dead argument's home, so every slot above the position sits four bytes higher, and the 1.0 constant still takes XMM0 where retail holds it in XMM3.
-// MiniMax D (11-11): no new form, no lower score (285): the frame is still 0x38 against retail's 0x34, because retail's frame holds thirteen dwords (the two extents, the position's three, the bottom corner, and the screen that shares the sizes' seven) while ours holds twelve and homes the bottom corner in the dead argument slot instead, so every slot sits four bytes higher; the three byte-to-float conversions still take XMM1..XMM3 where retail takes XMM0..XMM2; reusing the position's slots for three of the corners with the bottom corner separate, the same with the bottom corner at the outer scope, and the same with the area declared ahead of the bottom corner all score 287; the bottom corner declared ahead of the other three corners scores 285 again, the three offsets computed after the scale instead of before it scores 299, and the four products of the 0x480a0 body computed in retail's order (the width's cosine product first) scores 213 instead of 125.
-// MiniMax G (11-11): no new form, no lower score (285): retail's frame is 0x34 bytes and ours 0x38 (the area's slot), the 1.0 constant takes xmm0 here and xmm3 in retail, retail keeps the definition pointer in ebx and reloads it for the second flag test where we keep one lookup, and the three byte-to-float conversions start at xmm0 in retail and xmm1 here; returning the area directly and dropping the result local scores 286 and is reverted.
-// MiniMax S (11-10): no new form, no lower score (285): retail's frame is 0x34 bytes and ours 0x38, because retail reuses the position's slots for the corner coordinates and keeps the area in the dead argument's home, ours gives the corners slots of their own and holds the area in a local, so every slot above the position sits four bytes higher.
-// MiniMax D (11-10): no new form, no lower score (285): the 1.0 constant still takes XMM0 where retail holds it in XMM3, and naming it as a constant local compiles the same; both switch arms now add to x, then z, then y, as retail's stores do.
-// MiniMax D (11-10): no new form, no lower score (285): the 1.0 constant still takes XMM0 where retail holds it in XMM3, and naming it as a constant local compiles the same.
-// MiniMax A (11-04): the corner locals declared at function scope, before the position 285 (the same code); no lower score.
-// MiniMax D (11-01): the scale as a ternary 288 (worse), reverted; no lower score.
-// MiniMax H (11-12): no new form, no lower score (285): the frame is still 0x38 bytes against retail's 0x34, the 1.0 constant still takes xmm0 where retail holds it in xmm3, and the three byte-to-float conversions still start at xmm1 where retail starts them at xmm0.
-// MiniMax B (11-13): no new form, no lower score (285): retail loads its two constants (2/255 into xmm4, 1.0 into
-// xmm3) before the three byte conversions and keeps the conversions in xmm0..xmm2, so the constant and the
-// conversion registers are the compiler's own order and not the source's; the frame is still 0x38 against retail's
-// 0x34 because retail reuses the position's slots for the four corners.
-// MiniMax I (11-14): no new form, no lower score (285): the frame is still 0x38 against retail's 0x34, because retail reuses the position's slots for the four corners, and the definition's flag byte is still copied into a register here where retail tests it where it lies.
-// MiniMax D (11-14): no new form, no lower score (285): retail's frame is still 0x34 bytes against our 0x38, the
-// definition's flag byte is still copied into bl where retail tests the byte where it lies, and the position's
-// stack slots are still ours alone where retail reuses them for the corner coordinates.
-// MiniMax S (11-16): no new form, no lower score (285): the frame is still 0x38 against retail's 0x34 because retail reuses the position's stack slots
-// for the four corners, the definition's flag byte is still copied into bl where retail tests the byte where it lies, and the 1.0f constant still
-// rides in xmm0 where retail holds it in xmm3; the permuter (annealing, 433 s, 37 tries, the first run over this body)
-// found no variant below 285.
-// score 3 (was 213): both switch arms move the position along a vector with point_offset_along_vector
-// (vector_products.h; 0x1a83e0 uses the same helper), which gives retail's case 0 and case 1 code and its 1173 bytes.
-// Left: in the area product retail subtracts the left edge before the fourth floor result is stored, ours after it
-// (one pair of rows). The head is the record decoder 0x2e3f0 expanded in place (its own definition lookup, the
-// 0x40 test in memory and the scale diamond are retail's) and the four floor results are a box2f (frame 0x34, every
-// slot retail's).
-// Before round 220: retail's frame is 0x34 bytes and ours 0x38, because retail reuses the
-// position's stack slots for the corner coordinates while we keep two slots of our own, and
-// retail tests the definition's flag byte where it lies while we copy the byte into bl.
-// M3 lane 8 r261: retail keeps the four floor results as one 16-byte object at +0x8 in x0, x1, y0, y1 order,
-// sharing the position's slot: the existing box2f. With the corners as box2f the frame is 0x34 and every slot is
-// retail's, 285 (aligned rows 157 -> 79); plus the scale as if/else (retail's diamond) 284; plus one inline
-// point-along-vector helper for both switch arms (case 0 then takes retail's products) 270 at 1160 bytes, but the
-// full check then loses 0x24cf66 (2 at +0x3bd): held as a patch. Also measured: the definition formed inside a tag
-// block (with or without the two arrays there) 284 and 298; a named scaled radius in case 1 284; case 1 in x, y, z
-// row order 154 (100 with box2f), a positional gain only (aligned rows unchanged, and retail stores x, z, y); case 1
-// scaling the offset in place 288 to 302. A dead-local scan on box2f + if/else: K 0-2 284, K 3-32 272 (case 0 takes
-// retail's products); on the helper form flat 270. What is left there: the 1.0 constant takes XMM0 because case
-// 1's scaled radius is each product's destination and ranks first (retail multiplies the offsets in place), and
-// the two definition lookups are merged.
-// Round 2 of #1066: logic walk against retail 0x2e540-0x2e9d2 found no behaviour difference (tag and flag tests, the
-// two-lookup flag byte, scale, radius, the size table by the short at +0x16, both switch arms, the extent and depth
-// clamps, floor order left/top/right/bottom, area test and the four vertices all agree; every float constant checked
-// in the XBE: 0x45dd58 2/255, 0x45dbc0 1.0, 0x45dfe4 sqrt2, 0x45dc0c 2.0, 0x45dd60 128.0, 0x45e45c 2^31, 0x45dd40 16777215).
-// Retail reloads the definition pointer for the second flag test (ebx for the 0x40 test, ecx for the rest) and ours
-// merges the two loads; retail's size table shares the slots of the screen values. Tried: if/else for scale (288, layout
-// matches retail's diamond), the 0x40 test on its own lookup with the definition taken inside the if (294), the table
-// cached in a local (301), position copied after the scale test (304). None lower than 285, none kept.
-// MiniMax I (11-11), NOT kept (coordinator 11-11): 285 -> 272 from three one-use scaled locals, the scale as a ternary re-reading the definition, and the four corners in a bounds[4] array (stack-home steer); body at 285.
-// MiniMax A (11-12): no new form, no lower score (285); this build frames 0x38 bytes against retail's 0x34 because
-// retail reuses the position's stack slots for the corner coordinates while this build gives the corners slots of
-// their own, so every slot above the position sits four bytes higher, and the 1.0 constant still takes xmm0 where
-// retail holds it in xmm3.
-// MiniMax C (11-15): no new form, no lower score (285).
-// MiniMax D (11-15): no new form, no lower score (285): the frame is 0x38 against retail's 0x34, the 1.0f constant rides in xmm0 here and in xmm3 there, and the first home sits at +0x18 where retail has +0x10.
-// MiniMax D (11-17): no new form, no lower score (285): the frame is still 0x38 against retail's 0x34 because retail reuses the
-// position's stack slots for the corner coordinates, the definition's flag byte is still copied into bl where retail tests the
-// byte in place, and the 1.0f constant still rides in xmm0 where retail holds it in xmm3; the forms tried before (a shared
-// scaled local, a ternary scale, the four corners in an array) are under the keep bar or rebuild the body.
-// MiniMax R (11-17): no new form, no lower score (285): the frame is 0x38 against retail's 0x34, so every stack slot sits four bytes off, and the reduced image leaves three of the globals unresolved, so the fast score is not faithful here.
-// M3 lane 16 r220 (fast screens): the head as a call to 0x2e3f0 (the record parameter typed as its record, as
-// 0x2e9e0's) 272; plus the corners as box2f 267; the lookup after the NONE test 267, ahead of it 270; plus case 1's
-// scaled radius named once and used three times 213 (kept; the same without the box2f 234, frame 0x38). On that
-// body: `scaled_radius * offset.i` 213; case 0 as `-radius * g.i` 274, `x -= radius * g.i` 274,
-// `g.i * negative_radius` 267, through vector3f_scale into a displacement 235, into offset 261, the direction
-// through a pointer local 213, copied into a local 264; the negated radius declared at four block tops 213; area
-// operands swapped or named 213; case 1 in x, y, z order 211 (2, not kept). The direction's members get
-// later symbols than the negated radius, so it needs a value created later: `(0.0f - radius) * g.i` at each use 226,
-// and with both arms in x, y, z order 3 at 1173 B; both arms through a file-local copy of the engine's point-along-
-// vector routine (result = vector * t + point, the body three other files already copy) 3 at 1173 B (case 0 only 5,
-// in x, z, y order 226). Both 3 forms are match-only (a value written at each use; a new helper), held as patches.
-// The last 3 is the area: retail subtracts the left edge before storing the bottom edge, the scheduler here pairs
-// that store with the right-edge load; area spellings, scalar corners (75, frame differs) and 55 permuter tries
-// did not move it.
+// MATCH (was 3): the four corners are floored with floorf (math.h's inline float form), which gives retail's schedule for the area.
 // @retail 0x2e540
-// MiniMax R (11-17): no new form, no lower score (285): the frame is still 0x38 bytes against retail's 0x34 - retail reuses the position's slots for the corner coordinates and keeps the area in the data argument's dead home, this build gives both homes of their own - the definition's flag byte is still copied into bl where retail tests the byte where it lies, and the 1.0f constant still rides in xmm0 where retail holds it in xmm3.
-// MiniMax C (11-17): no new form, no lower score (285): the frame is 0x38 bytes against retail's 0x34 because retail reuses the position's slots for the corner coordinates, the definition's flag byte is copied into bl where retail tests the byte where it lies, and the 1.0 constant takes xmm0 where retail holds it in xmm3; the array-shaped corner form that reached 272 is a banned stack-home steer, so the body stands.
 long __stdcall function_2e540(s_slot *slot, s_2e3f0_record const *record)
 {
     long result = 0;
@@ -4771,10 +4675,10 @@ long __stdcall function_2e540(s_slot *slot, s_2e3f0_record const *record)
                 if (extent[1] < 2.0f) extent[1] = 2.0f;
                 else if (extent[1] > 128.0f) extent[1] = 128.0f;
                 box2f bounds;
-                bounds.x0 = (real)floor((double)screen[0] - extent[0]);
-                bounds.y0 = (real)floor((double)screen[1] - extent[1]);
-                bounds.x1 = (real)floor((double)screen[0] + extent[0]);
-                bounds.y1 = (real)floor((double)screen[1] + extent[1]);
+                bounds.x0 = floorf(screen[0] - extent[0]);
+                bounds.y0 = floorf(screen[1] - extent[1]);
+                bounds.x1 = floorf(screen[0] + extent[0]);
+                bounds.y1 = floorf(screen[1] + extent[1]);
                 real area = (bounds.y1 - bounds.y0) * (bounds.x1 - bounds.x0);
                 if (area > 0.0f && area <= 2147483648.0f)
                 {

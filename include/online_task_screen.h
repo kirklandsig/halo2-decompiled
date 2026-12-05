@@ -12,6 +12,7 @@ public:
 	virtual ~c_online_task_screen();
 	virtual void v3();
 	virtual bool v10(s_widget_event *event);
+	virtual void v18(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
 	void set_title(long string_handle);

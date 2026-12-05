@@ -1263,6 +1263,23 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // false; else if (update && ...)` 460 (1652 B), nested the same way 460; `for (long index = first; index != NONE; index
 // = next)` 473 (1580 B); `long update` 408 (1628 B); the flags declared after the 0x263670 call 404 (same code).
 // Body unchanged.
+// M3 lane 7 r271 (reduced-image screens with 0x1e34e0 (25 each time), 0x263210, 0x264330, 0x265680, 0x264210,
+// 0x2641c0, 0x25c820, 0x25d700, 0x26be00 and 0x26be30, MATCH unless said; control 404 at 1624 B, aligned 317, 35 calls
+// against retail's 34). The loop's kind against the three inline-depth pragmas (a `for` rates its body cooler than a
+// `while` and heats the code after it): the loop as a bare `for (; next != NONE; )` 404 (same code), without the
+// pragmas 613 (the `while` form's code); the `for (index = first; index != NONE; index = next)` walk without the
+// pragmas 498 (1676 B, frame 0xa0: case 3's 0x25d700 site is then a call with no pragma, but the two sites after the
+// loop are expanded, case 2's 0x25d740 becomes a call where retail expands it and the release site's 0x25c820 stays
+// expanded), with them re-measured 473; the 0x26be00/0x26be30 walk written as a `for` 443 (the `while` walk's code),
+// without the pragmas 637 (1784 B, 31 calls), as the `while` walk without them. So no loop kind gives retail's site
+// choices: every site needs the same one step, as the earlier folded-exit diagnostic showed. 0x25d700 written through
+// its file's existing helpers instead of its written-out body, to see whether its sites then stay calls unaided: as
+// the inline view helper on prop_ref_get, 0x25d700 itself 14 and this function 406, without the pragmas 612; as a
+// 0x25d740 call on prop_ref_get, 0x25d700 40 (37 B) and this function 406 / 612: the sites are expanded either way
+// and 0x25d700 loses its match, so its body stays. 0x2641c0's noinline declaration dropped on the walk with a `short`
+// prior state and a plain long maximum 504 (0x264210 114). Re-measured: the walk 443, with the short state 443, a
+// long maximum 443, both 447, the iterator's index at each use 443; main's loop without the pragmas 613; the noinline
+// declaration dropped 509, on the walk 497. Body unchanged; blockers as before.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
