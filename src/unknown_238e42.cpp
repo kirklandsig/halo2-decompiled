@@ -1555,6 +1555,15 @@ bool __stdcall function_2399da(long controller_index)
 // stays a call); the two 0x5d refusals alone through it 121 (430 B); the six `1 << controller_index` masks through an
 // inline returning long 90, one returning short 90, each mask cast to short 90 (the same code each). Identity ECX /
 // rank EAX remain. Body unchanged.
+// M3 lane 1 r208 (fast screen with 0xac050, 0xac360, 0x2399da, 0x23955e and 0x239a3d, all MATCH; control 90). Reading
+// of the allocator's passes (own words): the rank (15) is coloured in the second pass, where the identity's long piece
+// (selection getter to removal) has no positive weight and is skipped; the identity's test-to-removal piece (6) and the
+// own rank (4) come only in the third pass, so the rank meets no wish for EAX when it picks. Forms: the identity fetched
+// again through the selection getter just before its test 166 (444 B); the member arms nested under `if
+// (!have_member)` with the refusal first 114 (433 B), with the copy first 92 (430 B: the refusal block moves); the
+// rank-3 test negated with the store and set-rank call as its first arm 92; the dispatch as `if (rank != NONE)` with
+// the over-rank refusal and the rank-3 confirmation as early returns and the removal in the else 95 (437 B).
+// Identity ECX / rank EAX remain. Body unchanged.
 // @retail 0x2393ae
 void __stdcall function_2393ae(long controller_index, long rank)
 {

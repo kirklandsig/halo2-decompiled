@@ -814,6 +814,14 @@ PRIVATE inline real shape_dot(vector3f const &a, vector3f const &b);
 // bar); the three rows computed into named values i, j, k and stored k, i, j 232 (1240 B), stored i, j, k 229 (1237 B,
 // lead: named one-use parts, match-only), on that the trig ahead of the `limited` copy 238, the rotation dot through
 // dot3f(&limited, &axis) 230 (1232 B). Body unchanged.
+// M3 lane 5 r291 (H2M_FAST with 0x1e5af0 and 0x30bf0, both MATCH; control 235 at 1242 B, aligned 132/122/38 exact,
+// stack-masked, fully masked). The rotation rows through the existing helpers with the same arithmetic
+// (`vector3f_scale(&limited, cosine, &limited); vector3f_add_scaled(&limited, &axis, dot, &limited);
+// vector3f_add_scaled(&limited, &cross, -sine, &limited);`) 252 at 1233 B (first difference +0x2: the entry's
+// registers change); the same summed into a new vector from `axis * dot` 276 (1251 B); the first with both forward
+// pairs computed in place (`contact_cross(old_forward, &up, &forward); cross3f_staged(&up, &forward, &forward);`,
+// the fallback pair likewise) 252; the in-place forward pairs alone 235 (re-measure of lane 3 r297's form, same
+// count); those with the rows held in three named reals stored i, j, k 232 (1237 B; named one-use parts, match-only).
 // @retail 0x1f1460
 void function_1f1460(s_shape_state const *ground, vector3f *up_result, vector3f *forward_result,
     s_shape_carrier_contact const *state)
@@ -2571,6 +2579,13 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // point, under the bar), the flying arm's only 413, the other arm's only 413; with the two relative-velocity subtractions
 // the same way 412, those alone 413. On the 277 lead the first loop's negation through vector3f_scale(normal, -1.0f,
 // &desired) 279; on main with the subtractions 441 (2105 B). Body unchanged.
+// M3 lane 5 r291 (H2M_FAST with 0x1f19c0, 0x1f2a80 and 0x1f2e60, all MATCH unless noted; control 413, aligned 185/141/78
+// exact, stack-masked, fully masked). Frame reading: retail puts the count in the bottom cell (+0x10) and spills the
+// component into the request argument's dead home (+0x78 after the pushes); this body has them the other way round.
+// Lane 6 r275's 277 lead re-measured 277 at 2084 B (aligned 74/64/30). On main: the first loop reading the contact count
+// in its head (no `contacts` local) 413; the iteration loop and its fallback test reading it at each use 413; both 412
+// (one point, under the bar; aligned 177/131/66); both with `count` not volatile 532 (2092 B, 0x1f19c0 drops to 11);
+// both with the two stepping subtractions through vector3d_from_points3d 413. Body unchanged.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)

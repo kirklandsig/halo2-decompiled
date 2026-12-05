@@ -3,6 +3,7 @@
 #include "globals.h"
 #include "unknown_1efac0.h"
 #include "unknown_1c3b70.h"
+#include "word_holder_2df1f0.h"
 
 // @flags /O2 /Gr
 
@@ -22,12 +23,14 @@ struct c_d : c_shape_user_base
 		// This concrete class owns a fixed twelve-byte tag-0x22 allocation.
 		g_480118->allocate((long)block, 0xc, 0x22);
 	}
-	virtual void *v3() { return 0; }
+	virtual void *v3() { return ((class_2df1f0 *)this)->function_2df1f0(); }
 	virtual long v5();
 	// Trivial folded default; canonical 0x2dae30 is marked in src/unknown_2dae10.cpp.
 	virtual void v6(long, long, long) {}
 	virtual real v7(long);
 	virtual void v8(byte *, long, long);
+	virtual void slot_9(long a, long b, long c) { c_d::v6(a, b, c); }
+	virtual void slot_10(long a, long b, long c) { c_d::v6(a, b, c); }
 };
 
 // @retail 0x1efaf0 deleting

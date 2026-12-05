@@ -2,6 +2,8 @@
 // Havok (third-party physics library): an object that hands back its
 // entries' ids to their owner and then destroys itself.
 
+#include "convex_pair_2ee2e0.h"
+
 class class_3029d0_owner;
 struct s_3029d0_entry
 {
@@ -32,4 +34,9 @@ void class_2ee2b0::function_2ee2b0()
 {
 	function_3029d0(entries, &count, owner);
 	destroy(1);
+}
+
+void convex_pair_2ee2e0::release_contacts()
+{
+	((class_2ee2b0 *)this)->function_2ee2b0();
 }

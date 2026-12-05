@@ -2031,6 +2031,19 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // first). 0x3db00 matched in each. The early copy as an aggregate assignment (`vector3f normal = *input_normal;`) 583
 // (2170 B; 0x3db00 lost, 8; 0xd4080 508). The block's register follows any reference to the query ahead of the scan,
 // so the swap is the query's rank over the scan, not the block's.
+// M3 lane GD r6 (20 untried fast trials across 2 batches with 0xd4080, 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80 and 0x13b390;
+// control 529 at 2189/2189 B, fr 0x2c, 0xd4080 378, 0x3db00 MATCH; body unchanged): retail body-order elements on HEAD
+// without editing 0xd4080: `scale1`+`scale2` computed before scaling color1/color2 539 (2204 B, fr 0x2c), + `attenuation`
+// before `luminance` and `scale0` 529 (2196 B, fr 0x2c); `limited_lightmap` pinned before `limited_base` with early
+// `square` 547 (2189 B, fr 0x2c); `direction0` negated directly from `normal` 566 (2150 B, fr 0x30); retail top order
+// (`adjusted = *lightmap`, `normal = *input_normal`, `adjusted += bias` after normalize) 559 (2189 B, fr 0x30, 0xd4080
+// 504, 0x3db00 8). All four retail body orders combined on HEAD: 496 (2189 B, fr 0x30, 0xd4080 378, 0x3db00 MATCH),
+// with lightmap-first blend 468 (2191 B, fr 0x30, 0xd4080 378, 0x3db00 MATCH), with brace-init normal 477 (2190 B, fr 0x30),
+// without `attenuation` local 498 / with brace-init normal 486 (fr 0x30, 0xd4080 378, 0x3db00 MATCH); dropping direct
+// `direction0` negation drops 0x3db00 to 8 (565-576, fr 0x30), keeping HEAD top with rest retail 571 (fr 0x30) / without
+// direct negation 567 (fr 0x2c); with nested or flat constant returns (fr 0x2c) 562 / + two-return `lighting_function` 563 /
+// + lightmap-first blend 573 (0xd4080 378, 0x3db00 MATCH); with nested `bool result = false` 506 (fr 0x2c, 0xd4080 508,
+// 0x3db00 8). None kept: every sub-529 form on HEAD grows the frame to 0x30 (away from retail's 0x28) or loses 0x3db00.
 // @retail 0xd37f0
 bool function_d37f0(s_lighting_parameter_block *block, long type, s_effect_color_query const *query,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)

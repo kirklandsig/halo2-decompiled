@@ -668,6 +668,19 @@ extern real g_4c9798[36];
 // stand-in for 0x48e70 + kept switch + lane 7 r178 body forms scores 122 (1480 B) and with `near_distance` at each use
 // 88 (1486 B, first 264 instructions match retail except swapped mode/size and distance/extent homes). Left: mode/size
 // homes, clamp store-back and rounding reloads (still BLOCKED-BY 0x48e70's LTCG register summary) and second plane.
+// M3 lane GB r67 (39 compiled fast trials across 3 batches + 1 in-file opaque-0x48e70 diagnostic with 0x48e70/0x1cf50/
+// 0x1ddd0 MATCH; control 155 at 1486/1479 B, +0xe9, fr=0x28, al=105, mk=100; body unchanged). Clean lead (held as a
+// patch, positional 234 at 1463 B while blocked on 0x48e70 reloads, al=32, mk=31): existing vector3f_negate_ab(&direction,
+// &normal) for plane 1 + long max_height + border = (0.75f * (real)width) / maximum + direct plane->n = direction and
+// dot3f(&plane->n, (vector3f const *)&point) in plane 2 recovers frame 0x28 and matches all 53 entry instructions (0..52)
+// and all 122 second-half instructions (202..325: border mul-before-div, plane 1, plane 2 with scale in XMM5 and
+// read-back plane->k/j/i, g_485a0c copy, and tail) verbatim (same with vector3f_scale or PIN clamp 234; without
+// near_distance 236, al=41). On HEAD (short max_height): vector3f_negate_ab alone 156 (al=80, mk=68, scale XMM5; + yzx
+// or vector3f_scale 156; + no near_distance + mul-first border 153); no near_distance alone 152 (1484 B, + mul-first
+// border 151, under keep bar); border mul-first / 2-stmt / raw PIN / vector3f_scale / d-first all 155; border * (0.75/max)
+// 207; width <= height flip 162; direct plane 2 on short max_height shrinks frame to 0x24 (334..352, + memcpy tail 411).
+// Diagnostic (restored): opaque 0x48e70 pointer on the clean lead hits exact retail 1479 B with mode/size/maximum/limits
+// all in retail slots (only distance/extent swap, PIN clamp, and indirect-call XMM shift left). Still BLOCKED-BY 0x48e70.
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {
