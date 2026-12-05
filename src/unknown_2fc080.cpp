@@ -2,22 +2,9 @@
 // Havok (third-party physics library): two queries passed on to the object
 // held at +0xc.
 
-struct s_2fc080_result
-{
-	float values[4];
-};
+#include "unknown_1c3b70.h"
 
-struct s_2fc080_range
-{
-	long field_0;
-	long field_4;
-};
-
-struct s_2fc080_input
-{
-	long field_0;
-	s_2fc080_range range;
-};
+typedef s_shape_query_body s_2fc080_input;
 
 class class_2fc080_target;
 
@@ -55,28 +42,18 @@ public:
 	virtual void slot5() = 0;
 	virtual void slot6() = 0;
 	virtual void slot7() = 0;
-	virtual s_2fc080_result slot8(long a, long b) = 0;
-	virtual void slot9(long a, const c_2fc080_query *query, long c) = 0;
-};
-
-class class_2fc080
-{
-public:
-	char unknown0[0xc];
-	class_2fc080_target *target;
-
-	s_2fc080_result function_2fc080(long a, long b);
-	void function_2fc0a0(long a, const s_2fc080_input *input, long c);
+	virtual answer_2fbb70 slot8(ray_2fbb70 const *a, hit_2fbb70 *b) = 0;
+	virtual void slot9(void const *a, const c_2fc080_query *query, void *c) = 0;
 };
 
 // @retail 0x2fc080
-s_2fc080_result class_2fc080::function_2fc080(long a, long b)
+answer_2fbb70 c_1c5910::cast_ray(ray_2fbb70 const *a, hit_2fbb70 *b) const
 {
 	return target->slot8(a, b);
 }
 
 // @retail 0x2fc0a0
-void class_2fc080::function_2fc0a0(long a, const s_2fc080_input *input, long c)
+void c_1c5910::collect_hit(void const *a, const s_2fc080_input *input, void *c) const
 {
 	c_2fc080_query query(input);
 	query.set_shape(target);

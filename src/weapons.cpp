@@ -5117,6 +5117,13 @@ struct s_weapon_projectile_creation
 // rejected target reset as two statements, object first (retail's store order), re-measured on this base 1125; the two
 // loop-top flags renamed so their name order swaps 1105, the create flag renamed to sort after the network flag 1105
 // (both the same code: these byte homes do not follow name order). Body unchanged.
+// M3 lane 1 r214 (H2M_FAST with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880, 0xfd980,
+// 0x146320 and 0x1ecf50, all MATCH; control 1105 at 5194 B, aligned 827): scope moves for the frame packer, each the
+// same code (1105, aligned 827): the center and clipped points declared at the marker loop's top or at the function's
+// top; the creation record declared ahead of the projectile loop; the synchronized node's point and inverse declared at
+// the projectile loop's top; the damage buffer declared at the marker loop's top. The packer follows interference and
+// reference counts, not scope. BLOCKED-BY 0x101fb0 (a contributor's: its unknown register summary is what puts the zero
+// and the direction components where retail has them, see lane 11 r208 above). Body unchanged.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {
