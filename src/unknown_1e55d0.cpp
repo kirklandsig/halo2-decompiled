@@ -632,6 +632,21 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // 0x1e5b50 call and then the input shape; its state is read from the parameter's home at the countdown, for 0x1e5b50
 // and at both object-index reads, as an address-exposed parameter would be. 0xb7430's draft loses seven matched
 // functions when enabled (its note), so still BLOCKED-BY 0xb7430. Body unchanged.
+// M3 lane 8 r276 (H2M_FAST with 0xb77d0, 0x1c4b00, 0x1ed340, 0x2901e0, 0x1c4a80, 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0xb7740
+// and 0x118700, all MATCH unless given; control 302 at 1188 B, aligned 341). The capsule arm written at its call site
+// (the one-caller helper dropped, a shape local) 351 at 1188 B, reading the shape from the input at each use 352: both
+// lose 0xb77d0 49, 0x1c4b00 133, 0x1ed340 45, 0x2901e0 29, 0x1eb6f0 31 and 0x118700 92, now that 0x1ec690 is live too.
+// The 0x1c4a80 flag written as 0xb7430 computes it (`&position == NULL`, as 0xe24f0's lead) keeps that call out of
+// line: 316 at 1116 B; with the object index read again from the state for the move block (retail reads it twice)
+// 300 at 1132 B. LEAD 250 at retail's 1164 B (aligned 89; held as a patch; match-only: an always-false address test,
+// a re-read into the same local and a flag set in an if/else): those two plus the shape in a local and the match set
+// in an if/else on the compound test (the compound arm `same = current == shape || child == shape;`, the other `same
+// = field == shape;`) give retail's whole shape section and its 0x1c4a80 call; the match as a ternary 256 (1172 B);
+// without the re-read 265 (1148 B); with the 0x20 flag in shift form 243 (1172 B, aligned 87). Left on the lead: the
+// state's ESI piece at the head, retail's velocity null test (`test ebx, ebx`, from the expanded 0xb77d0), the rate
+// and position load order, and the capsule destructor, expanded here where retail calls 0xdc370 in each arm (its
+// placement; the function is a contributor's). A forced-ranking search of 12 decisions on main: best 313 (one range
+// cut, instruction distance 373 -> 320). Body unchanged.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

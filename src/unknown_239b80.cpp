@@ -2112,6 +2112,13 @@ bool function_23a220(point2f const *points, short count, point2f const *point, r
 // of dx and dy: the zero fraction declared ahead of the deltas 240 (880 B), with dx ahead of dy 241; either on the 42
 // form's tail copy order 49/52; the crossing (deltas, fraction, clamp, both outputs) as an inline helper taking the
 // plane, both points and the output 254 to 281 over six orderings (906-923 B, the frame changes at +0x7). Body unchanged.
+// M3 lane 8 r276 (H2M_FAST with 0x239e50, 0x239d50 and 0x239b80; control 129; the 42 and 27 forms rebuilt, 42 and 27
+// at 888 B). Float colouring of the 42 form re-read: the fraction (148), the denominator (92) and the loop distance
+// (76) take XMM0 before the zero (54), dy and dx (50 each), so dy lands in XMM2; on the 27 form the zero is retail's
+// XMM2 but dy and the fraction still trade XMM1 and XMM0 (aligned 20). Forms: the crossing built in a point local and
+// stored as one copy, on the 42 form 227 and on the 27 form 209 (904 B); the 27 form with the y output stored first
+// 185 at retail's 887 B (aligned 25); on the 27 form the denominator's terms swapped 27 and the outputs written
+// `current->x + dx * fraction` 27 (same code each). Body unchanged.
 // @retail 0x23a6f0
 short function_23a6f0(point2f *output, short count, point2f const *points,
 	plane2f const *plane, short capacity, dword *point_mask, bool *clipped, real epsilon)
