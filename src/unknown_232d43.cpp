@@ -95,9 +95,8 @@ public:
 	virtual long get_item_count() { return 0x10; }
 	virtual void v20(c_class_1a2c81 *item, long unused);
 	virtual bool v21(c_class_1a2c81 *item);
-	/* fills the item with the row (pure in retail; the stand-ins construct
-	   the class) */
-	virtual void fill_row(c_class_1a2c81 *item, long row) {}
+	/* fills the item with the row (pure in retail) */
+	virtual void fill_row(c_class_1a2c81 *item, long row) = 0;
 	virtual void handle_item(s_controller_reference **controller, long *item);
 
 	void show_row(long row, c_class_1a2c81 *item);
@@ -770,7 +769,7 @@ void function_233fd5(c_postgame_statistics_list *list, long row, c_class_1a2c81 
 	}
 }
 
-// @retail 0x233dcd
+// @retail 0x233dcd abstract
 c_postgame_statistics_list::c_postgame_statistics_list(bool value8a0, long count, long value8a8, word user_flags) :
 	c_class_1474e8(user_flags),
 	handler(this, (list_item_method)&c_postgame_statistics_list::handle_item),
