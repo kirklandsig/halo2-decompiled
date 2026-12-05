@@ -5,6 +5,16 @@ The newest entry comes first.
 ## 2026-12-05: 11134 functions match
 
 ```
+matched 11134 of 11326 game functions (2456896 of 2786206 bytes, 88.18%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 506 (#1875): `0x41640` match.
+
+## 2026-12-05: 11134 functions match
+
+```
 matched 11134 of 11326 game functions (2457959 of 2786206 bytes, 88.22%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
