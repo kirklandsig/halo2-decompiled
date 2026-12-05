@@ -640,6 +640,12 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // `else` + nested sorted loop 610 (3169 B, `0x13e2d0` still expands), + `selected == NONE`/`!parameters[0x56]` early
 // returns 364 (3155 B, `al=283, mk=80`, snaps `result`/`within_limit`/`finite_distance`/`selected`/`best_score` homes to
 // retail, `0x13e2d0` and site-2 `0x2600a0` still expand). Still BLOCKED-BY 0x262a30 and site-2 0x2600a0. Body unchanged.
+// M3 lane 4 r310 (fast with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0, 0x260060, 0x2600e0, 0x11e000, 0x260160,
+// 0x2623a0 and 0x261280, all MATCH; control 266 at 3036/3077 B, aligned 171, masked 93): the sorted index as `long
+// index = (short)sorted_indices[i];` 322 (3032 B); read without the cast 266 (same code); the sorted loop's counter
+// `long` 320 (3045 B); the index fill loop's counter `long` 322; the position as `positions + index` 266 (same code).
+// Retail keeps the sorted loop's counter in a stack cell and the index in SI (stored to `selected` with a dword store);
+// ours keeps the counter in EAX and spills the index. Still BLOCKED-BY 0x262a30 and site-2 0x2600a0. Body unchanged.
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, s_261d20_entry *reported_entry, long *reported_owner, byte *scratch, bool *has_path)

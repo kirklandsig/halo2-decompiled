@@ -485,6 +485,17 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // true;` 103 at 26 B (96); `bool failed = !palette;` with ternary `*out` and `return !failed;` 86 at 43 B (96, compare
 // padding, NOT kept). `D3DDevice_CreatePalette2` stays out of line in every non-loop form; still BLOCKED by the
 // link-wide inlining threshold.
+// M3 lane GC r9 (11 compiled untried fast trials with 0x1d3f0 at 77 and all 10 matched peers MATCH throughout;
+// control 99 at 30/95 B; body unchanged): `*out = NULL` ahead + `if (palette) { *out = palette; return true; } return
+// false;` 99 (77); `bool created = false; *out = NULL;` ahead + single `if (palette)` arm 94 at 35 B (77); both arms
+// storing `*out` + `return result != NULL;` 99 (96); asymmetric `result = palette; created = false;` with 2-arm
+// override 99 (77); store-only `if (out != NULL) *out = result;` 96 at 33 B (77); the out-parameter create call with a
+// success-code test and `*out != NULL` 99 (77); the out-parameter create through the device method with a success test
+// and an explicit `*out = NULL` 87 at 42 B (77, status-code padding, NOT kept); the create call through a function
+// reference 98 at 31 B (77); the device pointer read into a local with a negative-status two-arm tail 87 at 42 B (77,
+// status-code padding, NOT kept); `if (index >= 0 && index < 4)` around create 90 at 39 B (77, bounds padding, NOT
+// kept); empty `throw()` spec 99 (77). The palette create call stays out of line in every straight-line form; still
+// BLOCKED by the link-wide threshold.
 // @retail 0x15b10
 bool function_015b10(
 	long index,
