@@ -1240,6 +1240,11 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // and the frame delta read from its global at each use 827 (same code each); the wrap test as `if (!wrapped)` with the
 // alpha arm first 852 (3507 B, aligned 707, masked 327: retail's block order, but the alpha product still folds its two
 // constants). Body unchanged.
+// M3 lane 4 r309 (fast screen with 0x38390, 0x391f0, 0x28580, 0x27aa0 and 0x36b50; control 832, aligned 745): the
+// duration read from the definition at each use 827 (aligned 732); on it, the position update through the existing
+// point_offset_along_vector (the vertex position is a point, so no casts) 827, the particle pointer declared ahead of
+// the vertex pointer 841, the three jitter clamps through PIN 827 (same code); the point helper alone 832 (same code).
+// Body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

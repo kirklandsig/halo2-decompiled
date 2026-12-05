@@ -1398,6 +1398,13 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // floor as `= g_44a0b4.value` 360 (fr 0x4e4); as `.value = g_44a0b4.value` 508 (stored from XMM4); as
 // `= loop_path_logarithmic(0.0f)` 585 (3349 B); as `= loop_path_decibels(g_44a0b4)` 533 (3350 B); loop_path_start
 // returning NONE early for a NONE tag 565 (3280 B).
+// M3 lane 8 r278 (fast with the same companions plus 0x10e8e0 and 0x1d9370, all MATCH; control 302). Colouring read: in
+// the blend block the fraction's square (a CSE temporary, 192) and the blend (136) colour ahead of the fraction (128),
+// so the fraction takes XMM2; retail colours the fraction first (XMM0, square XMM2). The blend is the existing matched
+// smoothstep 0x10e8e0's body: calling it 302 (same code, inlined); the pinned fraction in a new local `t` 617 (+0x27:
+// fraction then XMM0, but the pin's blocks are laid out the other way); the pinned fraction passed straight to that
+// call 617 (same code as `t`); the fraction as one conditional expression 738 with that call, 691 alone (aligned 99
+// against the control's 103). Body unchanged.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

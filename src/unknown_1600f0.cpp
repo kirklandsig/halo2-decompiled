@@ -2055,6 +2055,16 @@ PRIVATE inline long score_string_list_1608e0()
 // 743 (2840 B); `bool show_icon` with the plain height 746 (2829 B); `bool show_icon` alone re-measured 700 (2861 B,
 // frame 0x79c); the panel flags ahead of the display query with the plain height 772 (2824 B); the row position
 // declared and filled once after the title (x and `y + 0x18`) 679 (same code). Body unchanged.
+// m3 lane 13 r197 (H2M_FAST with 0x161420, 0x1600f0 and 0x1603f0 MATCH; control 679; body unchanged). Frame reading:
+// with x and y in a two-short point copied whole into row_position (retail's dword copy +0x0 -> +0x8) every
+// buffer lands on retail's offset (display +0x60, colours +0xcc, text +0xfc, title +0x2fc, team name +0x39c) and the
+// frame is 0x79c, but the scalar slots below the display keep this build's order and the panel moves to EBX: 704
+// (2888 B). Retail builds the title's left and top from x and y in registers and its right and bottom from the
+// stored point; that mix (x and y kept, the point filled from them) gives retail's entry roles (viewer EBX, panel
+// EBP, x EDI) at 675 (2879 B, frame 0x798: the point shares a temporary's slot) - a probe only, match-only shape.
+// Forms: the fades with the row counted from 0 over the converted total at each use 684; that with the point 700;
+// plus height not volatile 716; the per-use fades with height not volatile 738; on the probe: screen height before
+// x 695, per-use fades 684, both 697, both with height not volatile 717, height not volatile alone 737.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {
