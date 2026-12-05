@@ -1228,6 +1228,25 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // `point_offset_along_vector` at the impact position, reached 1328 (6238/6238 B, mk 1102 -> 1076). Held because
 // src/unknown_181a10.cpp already defines s_query_batch_result with a `short` material: the record needs one shared
 // definition first. No other form this round went below 1344 without the typed record.
+// M3 lane GC r3 (28 fast trials across 4 batches with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0 all MATCH;
+// control 1344 at 6243/6238 B, fr=0x5d0, al=854, mk=551; body unchanged). Structural breakthrough: adding
+// `function_2079f0(&local_0->field_0, local_38, true);` after `function_2079f0(..., false);` in both inactive `else`
+// arms (symmetric with the two `0x2078f0` calls) inlines `0x2079f0`'s dead `if (!true)` loop to zero instructions and
+// reproduces BOTH of retail's non-loop 16-byte pads (`0x207420` and `0x207640`); on HEAD it also flips the contact
+// loop to retail's three per-pass `imul`s (`0xd8/0x4c/0x3c`, 1710 at 6512 B, fr=0x5c8; site 1 only 1710; `for (k<2)`
+// loop 1657 at mk=448). Alone on HEAD: `point_offset_along_vector`, `c_type_47f957 field_b0`, and both tie 1344.
+// Combined with `contact` ptr + direct magnitude + in-place `field_4c` + direct `local_56` + `normal_copy` (`[esp+0xd0]`):
+// 1505 (6121 B, fr=0x590, al=720, mk=481, 3 `imul`s, scale loops rolled). Switching scale to straight-line +
+// `vector3f_add_scaled` + direct `return` + `cross3f_staged` torque crosses + float wave + `dynamic` bool + early
+// kinetic `sqrt` + `point_offset_along_vector` + `impact_data_set` + `impact_release` + retail final loop drops
+// `al 854 -> 551, mk 551 -> 335` (`1532` at 6105 B, 1450/1455 insns, fr=0x598; + `local_19.field_c`/`local_48` 1530 at
+// al=535, mk=325; without `normal_copy` 1676 at fr=0x580; without `2079f0(true)` 1637 at al=628, mk=357; keeping
+// `magnitude_input` copy 1504 at fr=0x5d0), but reverts the contact loop to strength reduction (`1` imul). Proved via
+// threshold probes that 1 extra inner loop inside the contact loop (4 inner loops total: `local_75` + 2 dead
+// `2079f0(true)` + 1, at first or last scale: 1532 at fr=0x590, **`al=512, mk=297`** / 1561 at mk=318; 3/5/7 loops
+// 1425/1440/1396) flips the contact loop back to retail's exact 3 `imul`s (`0xd8/0x4c/0x3c`) and exact head/tail,
+// whereas 1 extra loop in the wheel loop does not (1559/1527, 1 imul). Open: the 4th dead/inlined loop inside the
+// contact loop and last 4 B of frame (`0x590 -> 0x58c`).
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

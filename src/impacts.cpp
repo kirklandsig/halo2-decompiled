@@ -2876,6 +2876,27 @@ s_impact_component_iterator g_5021bc;
 // declared at function scope; the constraint index declared in the for statement; the impact index declared at the
 // first find; the impact data and the impact index declared ahead of the second component. The count test as matched
 // 0x226f80's ternary re-measured 162 (aligned 48, 11 masked: retail's movsx form, no positional gain).
+// M3 lane GC r3 (36 fast trials across 3 batches with 0x226a60, 0x226f80, 0x2268e0, 0x2264a0, 0x1d5460, 0x1d5500,
+// 0x205680, 0x2276d0 and 0x22a560 all MATCH; control 162 at 672/672 B, +0x1c, 196/198 insns, fr=0x4c, al=50, mk=11;
+// body unchanged): stepping `g_5021bc` with existing `data_datum_iterator_set_current` (storing `g_5021bc.component` in
+// the found arm instead of a local across the not-found arm) flips `component` into EBP and `component_b` into ESI
+// without any duplicated statement or diagnostic: on c4 (`movsx` count ternary + `s_impact *impact`, 198/198 insns)
+// direct or helper `set_current` 186 (674 B, al=40, mk=27, inner loop/tail 92 insns verbatim except `component_b` index
+// ECX/material_a DX, `ret` moved inline after not-found arm; with `data_find_index` 186; `if (index == NONE)` break 186;
+// no-break `while (g_5021bc.component && count <= 0x20)` 206 at 689 B, + `g_5021bc.iterator.data->data` 206 at al=39
+// fixing `component_b` index EDX; clean without `s_impact *impact` 187 / 206); adding `s_havok_component *component =
+// NULL;` before `if (index != NONE)` with `component = g_5021bc.component; ... if (!component) break;` flips BOTH outer
+// `pool` into EDX AND inner `component`/`component_b` into EBP/ESI simultaneously at 185 (674 B, al=33, mk=27; same 185
+// with `while (count <= 0x20)`, on HEAD 185 at al=44, on clean `movsx` 185 at al=43; + `g_5021bc.iterator.data->data`
+// 185 reverts `component` to ESI); storing `g_5021bc.component = component;` at the join restores `ret` to the end with
+// `component` in EBP (`218`, 692-693 B, double store); direct `set_current` on HEAD inner body scores 134 (672 B,
+// 204/198 insns with 6 int3 pads, al=58, mk=39; + `iterator.data->data` 130, al=50, mk=36; NOT kept: hand-expands
+// `data_iterator_next_inlined`, moves `ret` into the middle, and worsens masked diffs 11 -> 39/36); `salt`-before-index
+// + no-break 121 / + `iterator.data->data` 116 (674-675 B, `component` ESI, `mk=26-30`). Other trials on c4 (all
+// `component` ESI): `while (data_datum_iterator_next_inlined)` 164 (al=39, mk=5); `for (count = 0; ; count++)` break
+// 203; `component_b = NULL; if (...)` 166 / + local `pool` 166; `data + i` 164; material derefs + named `distance*1.1f`
+// 164; `(dword)` mask 164; `component_b_index` local 164; sibling idioms (`*(c_type_47f957 const *)&`, `== NONE`,
+// `data.unknown08`) 164; init `pool` local / init helper 164 each.
 // @retail 0x226ce0
 void function_226ce0(void)
 {

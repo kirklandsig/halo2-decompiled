@@ -2858,6 +2858,14 @@ vector3f const g_45326c[1] = { { 0.0f, 0.0f, -1.0f } };
 // child's x and y (the planar pair) and not its z. Operand numbers read on the 2 form: child x 0xa2b, centre x
 // 0xa2c, centre y 0xa30, child y 0xa31, centre z 0xa34, child z 0xa35; the higher one of a pair is loaded. Body
 // unchanged; BLOCKED-BY 0x1ca690 (its held 16-bit parameters) and by 0xf8eb0's blend costing 0x24cf66.
+// M3 lane 4 r307 (reduced-image screen with 0x1ca690 MATCH and 0xf8eb0 982; control 12: main now has 0x1ca690's
+// 16-bit parameters, so the old 12 form is main's code). The 2 lead re-measured on it (the three store orders, the
+// centre scaled through vector3f_scale, the add's inputs as (child, centre)): 2, the y add alone. On that 2 base: the
+// child's flag sets and clears after the position call and the add 72; the add through the existing
+// point_offset_along_vector with the centre as the point and a 1.0f scale 2 (same code), with the child as the point
+// 4 (first +0x1f5); the child position held in the function's `position` (declared at the top, the projectile's own
+// position read into it later as now) 22; the add written out with x and y in place and z as `child + centre` 188
+// (frame moves). Body unchanged; the 2 lead stays match-only (store orders).
 // @retail 0xfc330
 void __stdcall function_fc330(long projectile_index, bool detach_contrail, real contrail_time)
 {
