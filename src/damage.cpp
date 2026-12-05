@@ -2934,6 +2934,11 @@ struct s_unit_event
 // all emit identical code (420 HEAD / 523 L); bit_vector_test on all permutation->flags 577/581 (7/11 peers), region_states at
 // entry on L 553 (7/11), states_offset local on L 510 (7/11), nested state!=1 destroy 550 (1900 B), separate if drops 599/608
 // (1948 B). Body unchanged.
+// m3 lane 13 r197 (H2M_FAST with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60 and 0xd9e70 MATCH; control 420; body unchanged):
+// a forced-ranking search over the region's priority and picks (12 single decisions) finds nothing below 420. Forms:
+// the vehicle block's type test and object through one datum pointer 420 (same code); the destroy-again test as
+// `!(state == 1 && ...)` 420 (same code); the region index read through its reference at the 0xa8360 call 420 (same
+// code), and at the region-state update 420 (same code); the section-name test with the NONE compare first 420.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -6092,6 +6097,14 @@ struct s_damage_object_creation
 // 159 on HEAD (811 B, al=50, mk=22), 154 with `for (i = 0; i < node_count && first_node == NONE; i++)` (810 B, al=117,
 // mk=72), 214 with for/break or for/break + do/while piece loop (800 B), 204 around detached block + for/break (808 B):
 // all positional illusions with worse aligned/masked diffs and redundant loop guard, not kept. Body unchanged.
+// m3 lane 13 r197 (H2M_FAST with 0xdb810, 0xdbb40, 0xd6800 and 0xd8a40 MATCH; control 167 at 795 B; body unchanged).
+// Allocator reading: the section count ranks -3 (B2 +16, latch +8, five loop blocks -27), below the shared bit (50)
+// and the hoisted first mask (2), so it is coloured last into EDI; a forced-ranking search with the count at the top
+// gives retail's EAX count / EDX bit / EDI mask and 107 (first +0xc2), so the count's rank is the cause; no source
+// form found that lifts it. Forms: the piece search as `for (i = 0; i < node_count; i++) if (bit) { first_node = i;
+// break; }` 223 (793 B, frame 0x13dc); the count read in the loop test (no local) 179 (811 B, the loop body
+// verbatim, the count re-read each pass); both 233; the search form with the creation record declared first 223;
+// with `while (detached_nodes > 0)` 223; all three 233.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {
