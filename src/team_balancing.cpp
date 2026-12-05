@@ -1239,6 +1239,15 @@ bool balance_teams_by_count(long player_count, long const *party_indices, long t
 // through a pointer to the caller's local 34, on the lead 46 (same code each: the helper's local folds back into the
 // one home); both loops in a new inline helper whose fill steps its own count parameter 144 (115 B: the helper stays
 // out of line and 0x7e210 goes to 962), on the lead 137 (121 B). Body unchanged.
+// M3 lane GA r75 (18 untried fast trials + /G6 /G7 flag diagnostic with 0x91e30 and 0x91fc0 MATCH each run; control 34
+// at 190/190 B, +0x14; on lane 16 r223's lead, 46 at 192 B): `__forceinline long const &` max helper on copy / both
+// 87 (204 B) / 102 (217 B); `dword extra_count`, swapped `maximum_team_size * team_count`, `capacity` before `total`,
+// `s_party_roster::fill` member method, `*(ptr + i)` dereferences, `next_party & next_party`, `next_party +
+// (next_party ^ next_party)`, `next_party | (next_party & 0)`, empty `if (next_party > ...) {} else`, `dword j` with
+// `(long)j < total`, and `__fastcall __forceinline` fill all 46 (192 B, same code, `player_count` in EDX); `i - total
+// < 0` fill bound 72 (190 B, breaks rep stosd); `i - player_count < 0` copy bound 60 (190 B); `template __forceinline`
+// fill by `const &` on lead / main 51 / 51 (190 B, outlined under `/Ob1`, moving `player_count` to EAX), by value 70
+// (190 B, outlined); `/G6` and `/G7` diagnostics on main 34 each. Body unchanged at 34.
 // @retail 0x91f00
 bool balance_teams_can_add(long player_count, long const *party_indices, long extra_count, long team_count,
 	long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum, bool use_parties,
