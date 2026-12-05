@@ -1555,6 +1555,10 @@ bool function_151c10(long player_index, s_target_candidate *candidate)
 // slot as `char` 40 (137 B); matched 0x1509e0's slot-test idiom (`unit_weapon_in_slot(unit_weapon_view_get(
 // player->unit_index), (pickup unit through the getter reload)->held_slots[hand]) != NONE`) 59 (154 B), with the two
 // reads exchanged 88 (165 B). Body unchanged.
+// M3 lane 11 r210 (reduced-image screen with 0x151aa0, 43 each run, and 0x152bf0, MATCH; control 5): no hand local, `!primary`
+// at the slot read and at the 0xa9030 call, 42 (143 B); the mode test read into a bool right after the hand 5 (same
+// code); the 0xe68c0 code named once beside the hand 30 (139 B); hand and code set together by an if/else on `primary`
+// 65 (155 B), with the plain-read lookup 67 (155 B). Body unchanged.
 // @retail 0x151b80
 bool function_151b80(long player_index, bool primary)
 {

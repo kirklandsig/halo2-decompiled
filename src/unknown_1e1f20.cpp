@@ -1324,6 +1324,22 @@ void swarm_leader_detach(long actor_index);
 // short type local in memory test 297, stepped walk pointer 297, while memory walk 297, other_index / walk_node /
 // iter_pool / owner_slot / view_pool locals 297 each (combo 297), prop_pool local 316, counts array pointers 286.
 // Body unchanged (59).
+// GA r73 (34 fast trials across 3 batches with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, all MATCH; control 59;
+// 4 form rebuilt 4 at 980 B; handler-named form rebuilt 297 at 996 B; body unchanged): on the handler-named form,
+// confirming the weight-2 live-unused allocator lever in source: re-reading `prop_iterator.data->data + size * index`
+// in either the clear or the test (with `prop` in the other) flips the entire head, slot loop (`lea` after `test ecx,
+// ecx`), memory walk, prop walk and tail to retail's allocation (`122` at 980 B, first diff `+0x1d6`, `mk=8`; same with
+// `data_datum_iterator_next_inlined` 122; both arms re-indexed or `prop` from iterator CSE back to 297; `g_50241c`
+// directly 319); `for` loop on `prop_walk` (`entry = function_26be30(...)`) also flips the allocation (`204` at 982 B,
+// first diff `+0x139`); and duplicating `record_pool_release(g_502418, prop_walk.index)` into both `if (node->view_index
+// != NONE)` and `else` arms (diagnostic, reverted, copied statement where shared code suffices) drops `actor` by -4
+// before tail-merging collapses the duplicate call, giving a 0-diff byte MATCH (`980/980 B`, with `prop_index` or
+// `continue` also MATCH). Clean non-duplicated trials on handler-named: `prop_node_get`/`prop_ref_get` inside the view
+// release `if` 295 each (drops `node`, raises `actor`), `data_datum_iterator_next_inlined` (with `prop` or direct) 297,
+// `counts` pointers `do..while` 298, `element_502424_get` + `object_get` + `iterator.actor` 297, `signed char`/`byte`
+// memory index 297 each, `handlers` table local 297, `prop_iterator`/`slot` `continue` 297 each, `s_actor_iterator` `for`
+// 297, `prop_iterator` `for` 405, flipped `00a`/`007` 298, `object_header_get` unit 297, `short type` + `handler` 297,
+// `function_146650()` 297, combined clean forms 297.
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

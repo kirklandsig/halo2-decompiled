@@ -2019,6 +2019,11 @@ struct s_actor_looking_structure_view
 // 0x296e60 and 0x146320 still MATCH: a flat sum is sorted by rank). A rank reading of the dot3f form lists no rotation
 // product among this function's sorts (only the two three-term dots), so the cross-file rotation's operand order is not
 // set by this function's ranks. Body unchanged.
+// M3 lane 11 r210 (reduced-image screen with 0x296e60, 0x297660, 0x2980d0, 0x146320 MATCH; control 13). Forms: the loop
+// test `i <= 7` 15; no projection local, each row adding `dot * (1.f - cosine) * axis->x` 163 (930 B); the in-place
+// helper's parameters ordered (vector, axis, cosine, sine) with the wrapper passing the cosine first 33; that with the
+// row form 164 (930 B); `i <= 7` with the row form 163 (930 B); the cosine-first parameters with `i <= 7` 35. Body
+// unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

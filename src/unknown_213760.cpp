@@ -2405,6 +2405,14 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // loop body's top with `valid` 5; the close written as `if (!written) { if (open) ... }` 5; the empty header declared
 // ahead of the resize 5; the range test held in a named bool 5. On main: the write count initialised to zero at its
 // declaration with no else arm 85 (930 B, aligned 18). Body unchanged.
+// M3 lane 5 r293 (reduced-image screens with 0x213800, 0x2138f0, 0x2149c0 and 0x213760, all MATCH; control 33). The 5 form rebuilt
+// without a goto at 5 (930 B; only the write's flags zero in EAX ahead of the handle load); with the reference-bound
+// checksum declared ahead of `if (valid)` 8 (the load rises above the test); a named write handle on it 114 (917 B). On
+// the 5 form: `++type` 5, `1 + index` for the remove call 5, the path as `&file->unknown04[0x20]` 5, the file-time test
+// as `!CompareFileTime(...)` 5 (same code each); `remove_later` declared after the first remove call 8. The allocator
+// gives the flags temporary (two references, one block, priority 40) no register scores, so it takes EAX; a
+// forced-ranking search on the named write-handle form found no single decision (its gap is 13 bytes of code). Body
+// unchanged.
 // @retail 0x213970
 void function_213970(void)
 {
