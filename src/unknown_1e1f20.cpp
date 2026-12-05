@@ -1373,6 +1373,11 @@ void swarm_leader_detach(long actor_index);
 // retail stores `al` to the dead parameter home before its `je`), as `definition != NULL && bit` 58. On the 4 form: the
 // slot argument as `slot_index >= 4 ? NULL : ...` 4, the slot argument named inside the `if (stop)` block 4 (same code
 // each: the slot address stays ahead of the handler loads). Body unchanged.
+// M3 lane 1 r215 (fast screen with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150 and 0x1e23c0, all MATCH; control 59). The
+// counted bit as a named bool inside `if (definition)` (`bool counted = bit; if (counted)`) 54 (976 B), with
+// `actor != other` 53; the bool declared false right after the actor lookup and set under `if (definition)` 5 (980 B,
+// the byte store into the dead index slot as retail), with `actor != other` 4 (the listed 4 form; both are flag forms,
+// match-only); `actor != other` alone 58. Body unchanged.
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {
