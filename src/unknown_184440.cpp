@@ -723,6 +723,18 @@ __forceinline bool function_184448(long arg_0)
 // retail holds that long in ESI and adds with cvtsi2ss/addss after storing the offset); that with the axes read from
 // g_440b94 at each use 1034 (4635 B); the system loop without its element pointer (the element indexed at each use) 989
 // (4608 B); the projected sample point set by two statements 965 (same code). Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 13 r198 (fast screen with the callers 0x9cca0/0x184060/0x184250, 0x14a300 and 0x48e70 in the image, all MATCH
+// each run; control 965 at 4590 B, 579 aligned rows; 0x48e70's file is on this round's avoid list). The getter with the
+// axes read from g_440b94 at each use re-measured 967 (4591 B, frame 0x11cc, 544 aligned rows). New combinations on it:
+// with the per-face bounds declared at the face-loop top and the plane transform on three scalars 971 (4559 B, frame
+// 0x11c4, 521 aligned rows: the four bounds stores then sit ahead of the flip test and the transform reads the flipped
+// components from their registers as retail's, but its first row sums up, left, forward where retail sums forward, up,
+// left); that with the plane side named as a bool ahead of the table index (retail's `mov dl, 1` / `xor dl, dl` /
+// `movzx edx, dl` / `lea ecx, [edx + edi*2]`) 965 (4563 B, 515 aligned rows; a tie on another body with a one-use
+// local and two homes fewer than retail, not kept); that with the table index typed long 968; with the start face
+// through an element pointer 965 (same code as the bool form); with the else arm setting the list ahead of the
+// record 965 (other code in that arm, same count); the bool alone on the getter-and-axes form 986 (4595 B). Body
+// unchanged; still BLOCKED-BY 0x48e70.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {
