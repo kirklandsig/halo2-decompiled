@@ -117,11 +117,8 @@ public:
 	virtual void add_contact(contact_2f89b0 const *contact) {}
 };
 
-class rays_convex_2f89b0
-{
-public:
-	void function_2f89b0(body_2f89b0 const *a, body_2f89b0 const *b, void const *input, collector_2f89b0 *collector);
-};
+#include "ray_part_queries.h"
+
 
 // each ray of the shape, carried into the convex shape's frame and cast
 // against it, every hit reported as a contact between the two bodies

@@ -3,6 +3,7 @@
 // triangle: the triangle's corners and the spheres' centres taken out of
 // their frames, and the pair passed on as soon as one sphere comes within
 // the triangle's radius.
+#include "triangle_terms_2f7b20.h"
 #include "pair_agents_2eab70.h"
 #include "point_triangle_308d90.h"
 
@@ -76,7 +77,7 @@ __forceinline void transform_2f8330_points(__m128 *out, transform_2f8330 const *
 }
 
 // @retail 0x2f8330
-void class_2f8330::function_2f8330(void const *a_, void const *b_, void const *input, void *collector)
+void triangle_terms_2f7b20::get_penetrations(void const *a_, void const *b_, void const *input, void *collector)
 {
 	body_2f8330 const *a = (body_2f8330 const *)a_;
 	body_2f8330 const *b = (body_2f8330 const *)b_;

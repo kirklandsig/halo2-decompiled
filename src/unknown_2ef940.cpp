@@ -2,28 +2,10 @@
 // Havok (third-party physics library): handing back an id when one is held,
 // then destroying itself through the first virtual slot.
 
-class class_2ef940_owner
-{
-public:
-	virtual void slot0() = 0;
-	virtual void slot1() = 0;
-	virtual void release_id(unsigned short id) = 0;
-};
-
-class class_2ef940
-{
-public:
-	virtual void slot0(int flags) = 0;
-
-	long field_4;
-	class_2ef940_owner *owner;
-	unsigned short id;
-
-	void function_2ef940();
-};
+#include "sphere_pair_2ef970.h"
 
 // @retail 0x2ef940
-void class_2ef940::function_2ef940()
+void indexed_2ef970::cleanup()
 {
 	unsigned short held = id;
 	if (held != 0xffff)

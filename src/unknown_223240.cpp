@@ -635,6 +635,12 @@ void function_2232a0(void)
 // 0x223080 defined in this file ahead of its callers 47 (the same code). Retail passes 0x2b5d0 its mode in ECX and its
 // count in EAX, so the standard-convention marker cannot go on it before it matches. Body unchanged; still BLOCKED-BY
 // 0x2b5d0.
+// M3 lane 1 r208 (H2M_FAST with 0x223240, 0x2232a0 MATCH and 0x223080 2 on the reduced image, each run; control 47),
+// aimed at the terminal record's address form: `g_47f0f8 + view_count` 47; byte arithmetic on the array with the
+// record size 47; a named const record pointer passed to the call 47 (the same code each: the base is still added
+// ahead of the six stores); `&g_47f0f8[1 + local_2]` 183 (583 B); the view count and both terminal calls in a block
+// of their own after the loop 40 (the moved-declaration lead re-measured; match-only, under the bar). Body unchanged;
+// still BLOCKED-BY 0x2b5d0.
 // @retail 0x2234e0
 void function_2234e0(void)
 {

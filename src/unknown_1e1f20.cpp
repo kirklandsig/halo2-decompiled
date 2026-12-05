@@ -1427,7 +1427,7 @@ void function_1e3b60(long actor_index);
 extern short const g_44aee8[20];
 
 // @retail 0x1e0160
-long __stdcall function_1e0160(long squad_index, long entry_index, long unit_index, bool flag)
+long __stdcall function_1e0160(long entry_index, long squad_index, long unit_index, bool flag)
 {
 	long actor_index = NONE;
 	long resolved_squad = squad_index;
@@ -1485,7 +1485,7 @@ long __stdcall function_1e0160(long squad_index, long entry_index, long unit_ind
 void __stdcall swarm_leader_attach(long actor_index, long perception_index);
 
 // @retail 0x1e02f0
-long __stdcall function_1e02f0(long squad_index, long entry_index, long unit_index, long perception_index, bool flag)
+long __stdcall function_1e02f0(long entry_index, long squad_index, long unit_index, long perception_index, bool flag)
 {
 	long actor_index = NONE;
 	long const *unit_reference = &unit_index;
