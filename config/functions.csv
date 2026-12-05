@@ -5863,7 +5863,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 0019b40b,217,game,size,packed,,,00059330 0019034d 0019a0c5 0019a0e6 0019a161,src/unknown_19987f.cpp,matched
 0019b4e4,44,game,size,packed,,,0019a951 0019ab77,src/unknown_19987f.cpp,matched
 0019b510,6,game,unknown,a16,,,,src/unknown_19b510.cpp,matched
-0019b516,7,game,size,packed,,,,src/unknown_19b516.cpp,matched
+0019b516,7,game,size,packed,,,,src/user_interface_list_methods.cpp,matched
 0019b51d,4,game,size,packed,,,,src/unknown_19b510.cpp,matched
 0019b521,6,game,size,packed,,,,src/unknown_19b510.cpp,matched
 0019b527,105,game,size,ebp packed,,,00149f49 0019b72a 0023661f,src/unknown_19b510.cpp,matched
@@ -8302,7 +8302,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00232c9e,94,game,size,packed,,,001900a5 001900be 00199e3c 00199f6d 0024b779,src/mp_pause_game.cpp,matched
 00232cfc,10,game,size,packed,,,0019a1bd,src/mp_pause_game.cpp,matched
 00232d06,57,game,size,packed,,,000649c0 00199967,src/mp_pause_game.cpp,matched
-00232d3f,4,game,size,packed,,,,src/unknown_19b516.cpp,matched
+00232d3f,4,game,size,packed,,,,src/user_interface_list_methods.cpp,matched
 00232d43,5,game,size,packed,,,0022ec73,src/unknown_232d43.cpp,matched
 00232d48,6,game,size,packed,,,,src/unknown_23068b.cpp,matched
 00232d4e,6,game,size,packed,,,,src/unknown_23068b.cpp,matched
