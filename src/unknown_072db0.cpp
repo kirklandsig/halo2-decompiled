@@ -2595,6 +2595,14 @@ bool function_1900a5(long index);
 // `memcpy` 633 (same code); no properties copy, the record's bytes read in place 798 (2829 B, the cursor moves to +0x70);
 // the request loop's variant fetched in a nested `if` instead of the assignment inside the condition 633 (same code);
 // the two flags declared ahead of the value-group pointer 633. Body unchanged.
+// M3 lane 6 r294 (H2M_FAST with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x75890, 0x80940, 0x80bf0, 0x80aa0, 0x80d70, 0x73ca0
+// and 0x741f0, all MATCH each run; control 633 at 2862 B, aligned 411, masked 246). Forms: the duplicate scan's index
+// declared beside the two counts and assigned per player 633 (same code); the scanned record read through a const
+// reference local 633 (aligned 411, masked 213: the scan pointer starts at the record base as retail's 0x50c474 cursor,
+// type compared at +0xc; lead, no positional gain); the request loop's `added < 4` bound replaced by a break after the
+// fourth request 660 (2846 B); the record taken as `read_records[records_used++]` 662 (2894 B). Retail jumps straight to
+// the next player when the scan finds a duplicate, with the scan index, the record count and the variant all re-read
+// from the stack each pass. Body unchanged.
 // @retail 0x74aa0
 void function_074aa0(void)
 {
