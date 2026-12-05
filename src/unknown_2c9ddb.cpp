@@ -699,6 +699,18 @@ c_class_1473c9 *__stdcall function_2bb31d(s_screen_parameters *parameters);
 // (595 B, aligned 83); this one-load body with that local 99 (574 B, first difference +0x1, aligned 61). The frame
 // is unbiased in all five: two function-scope locals do not share storage, so only locals scoped to the halves give
 // retail's bias back (the 52 of round 266, a moved declaration). Body unchanged.
+// M3 lane GA r67 (fast screens with 0x13fac0, 0x212bc0, 0x238c69, 0x2ca244, 0x2ba9f4, 0x1489b5, 0x216a50, 0x19a728,
+// 0x2c9ddb and 0x2cad45, all MATCH each run; control 61 at 579/585 B, aligned 38, masked 36; 12 real trials, body
+// unchanged). Single-exit `if (*item != NONE)` + `if/else` with per-half variant and named `max_len = 0x20` 174 (585 B,
+// aligned 62); three separate per-load `s_game_variant` locals 180 (580 B, unbiased frame); sibling `0x2c5897`'s `&&`
+// chain + `memcpy` + `else` 174 on two arms and 61 on main's one-load body (same code); named `max_len = 0x20` on
+// main's one-load body 88 (562 B, aligned 29: keeps `0x13fac0` out of line); `/O1 /Ob1 /Oi /Gr` flag test 61 on
+// one-load, 173 on two arms + `max_len` (585 B), 172 on two arms plain (600 B), 52 on F52 shared-request (583 B,
+// aligned 29, masked 27: `/Ob1` does not stop `0x13fac0` from inlining because the callee is `/O2`); F52 + `max_len`
+// 73 (572 B, aligned 22, masked 25: `this` stays in EBX, `0x13fac0` stays out of line, biased frame holds, and the
+// selected arm uses immediates, but the default arm still CSEs `&g_54e4a0` into EAX between `rep movsd` and `push`,
+// 8 B vs retail's 10 B); `#pragma inline_depth(0)` around the function 173 on two arms and 73 on F52 (same code).
+// Verified 0 pointers to 0x54e49c/0x54e4a0/0x54e4a4 exist in retail `.rdata`/`.data`.
 // @retail 0x2ca284
 void c_class_2c9e69::handle_item(s_controller_reference **controller, long *item)
 {

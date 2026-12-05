@@ -20,30 +20,23 @@ inline __m128 lane_a_broadcast(float value)
 	__m128 single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single,single,0);
 }
-inline __m128 lane_a_world_centre(class_3193c0 const &m)
-{
-	c_transformed_point result;
-	result.transform(&m.transform_rotation, &m.field_20);
-	return result.value;
-}
-
 // @retail 0x319740
-void class_3193c0::function_319740(float value)
+void c_motion_dispatch::function_319740(float value)
 {
 	field_20.m128_f32[3] = value;
 }
 // @retail 0x319890
-void class_3193c0::store_linear_velocity(__m128 const *value)
+void c_motion_dispatch::store_linear_velocity(__m128 const *value)
 {
 	field_40 = *value;
 }
 // @retail 0x3198a0
-void class_3193c0::store_angular_velocity(__m128 const *value)
+void c_motion_dispatch::store_angular_velocity(__m128 const *value)
 {
 	field_50 = *value;
 }
 // @retail 0x319700
-void class_3193c0::set_mass(float value)
+void c_motion_dispatch::set_mass(float value)
 {
 	float inverse;
 	if (value == 0.0f)
@@ -53,7 +46,7 @@ void class_3193c0::set_mass(float value)
 	function_319740(inverse);
 }
 // @retail 0x319430
-char *class_3193c0::export_state(long, long, lane_a_motion_output *out) const
+void *class_3193c0::write_state(lane_a_motion_step const *, __m128 const *, lane_a_motion_output *out)
 {
 	__m128 zero = _mm_setzero_ps();
 	out->kind = 2;
@@ -71,7 +64,7 @@ char *class_3193c0::export_state(long, long, lane_a_motion_output *out) const
 	return (char *)out + 0x80;
 }
 // @retail 0x319750
-void class_3193c0::set_local_centre(__m128 const *value)
+void c_motion_dispatch::set_local_centre(__m128 const *value)
 {
 	float &previous_time = field_60.m128_f32[3];
 	previous_time += 1000000.0f;
@@ -83,7 +76,7 @@ void class_3193c0::set_local_centre(__m128 const *value)
 	field_70.m128_f32[3] = last;
 }
 // @retail 0x3197a0
-void class_3193c0::store_position(__m128 const *value)
+void c_motion_dispatch::store_position(__m128 const *value)
 {
 	transform_translation = *value;
 	((c_transformed_point *)&field_70)->transform(&transform_rotation, &field_20);
@@ -93,7 +86,7 @@ void class_3193c0::store_position(__m128 const *value)
 	field_70.m128_f32[3] = 0.0f;
 }
 // @retail 0x3197f0
-void class_3193c0::set_rotation(__m128 const *value)
+void c_motion_dispatch::set_rotation(__m128 const *value)
 {
 	field_60.m128_f32[3] += 1000000.0f;
 	rotation = *value;
@@ -105,7 +98,7 @@ void class_3193c0::set_rotation(__m128 const *value)
 	field_70.m128_f32[3] = 0.0f;
 }
 // @retail 0x319840
-void class_3193c0::set_position_rotation(__m128 const *position, __m128 const *orientation)
+void c_motion_dispatch::set_position_rotation(__m128 const *position, __m128 const *orientation)
 {
 	transform_312630 *transform = (transform_312630 *)&transform_rotation;
 	field_60.m128_f32[3] += 1000000.0f;
@@ -114,53 +107,6 @@ void class_3193c0::set_position_rotation(__m128 const *position, __m128 const *o
 	transform->translation = *position;
 	((c_transformed_point *)&field_70)->transform(transform, &field_20);
 	field_70.m128_f32[3] = 0.0f;
-}
-void class_3193c0::store_transform(transform_312630 const *value)
-{
-	field_60.m128_f32[3] += 1000000.0f;
-	transform_rotation.column[0]=value->rotation.column[0];
-	transform_rotation.column[1]=value->rotation.column[1];
-	transform_rotation.column[2]=value->rotation.column[2];
-	transform_translation=value->translation;
-	c_component_rotation q;
-	hkRotation matrix;
-	memcpy(&matrix, &value->rotation, sizeof(matrix));
-	q.set(matrix);
-	memcpy(&rotation, &q.value, sizeof(rotation));
-	field_70=lane_a_world_centre(*this);
-	field_70.m128_f32[3]=0.0f;
-}
-void class_3193c0::velocity_at(__m128 const *point,__m128 *out) const
-{
-	__m128 offset=_mm_sub_ps(*point,field_70);
-	__m128 w=field_50;
-	*out=_mm_sub_ps(_mm_mul_ps(_mm_shuffle_ps(w,w,0xc9),_mm_shuffle_ps(offset,offset,0xd2)),
-		_mm_mul_ps(_mm_shuffle_ps(w,w,0xd2),_mm_shuffle_ps(offset,offset,0xc9)));
-	*out=_mm_add_ps(*out,field_40);
-}
-void class_3193c0::snapshot_into(class_3193c0 *out) const
-{
-	out->rotation=rotation;
-	out->field_40=field_40;
-	out->field_50=field_50;
-	out->field_60=field_60;
-	out->field_70=field_70;
-	out->transform_rotation.column[0]=transform_rotation.column[0];
-	out->transform_rotation.column[1]=transform_rotation.column[1];
-	out->transform_rotation.column[2]=transform_rotation.column[2];
-	out->transform_translation=transform_translation;
-}
-void class_3193c0::set_source(class_3193c0 *value)
-{
-	source=value;
-	if(value)
-	{
-		field_c=value->field_c;
-		field_20=value->field_20;
-		field_20.m128_f32[3]=0.0f;
-		field_70=value->field_70;
-		field_60=value->field_60;
-	}
 }
 // Both actual retail entry points integrate the same motion; only one also
 // returns the solver-output cursor. Expand the computations, not a wrapper.
@@ -189,7 +135,7 @@ void class_3193c0::integrate(lane_a_motion_step const *step)
 	LANE_A_INTEGRATE_COMPUTATIONS
 }
 // @retail 0x319490
-char *class_3193c0::integrate_output(lane_a_motion_step const *step,float,lane_a_motion_output *out)
+void const *class_3193c0::read_state(lane_a_motion_step const *step,float,solver_result_31a0d0 const *out)
 {
 	LANE_A_INTEGRATE_COMPUTATIONS
 	return (char *)out+0x80;

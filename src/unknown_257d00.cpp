@@ -3195,6 +3195,22 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // cases 5/9/11 488 (+ case 4 direct k,j,i + case 2 aggregate 622 at 2384 B, +0x9); case 6 split via global 444; case 5
 // default-zero if 609 (+0x9); case 10 conditional clear 399 (623/623 insns, al=297); case 12 case 2 goto 631 (+0x9);
 // tail !(field_3&8) first 554; GA48 actor-EBX lead with k,j,i direct dot 455 (2396 B, +0x51).
+// M3 lane GB r64 (25 fast trials across 2 batches with 0x110ab0 unchanged and 0x258a00/0x258cf0/0x25a130/0x259ec0
+// all MATCH; control 399 at 2416/2396 B, +0x51, act=ebx, al=179, mk=127; body unchanged): on the 399 base, case 4
+// `dot3f(&facing, &displacement)` 468 (2432 B), direct subtraction without `displacement` 402, `facing` declared
+// before subtraction or before `0xb9dd0` 400/400; case 2 `vector3f_assign` without `turn_facing` pointer 401, `2D+z`
+// copy 481, `41c/420/44d` before `vector3f_assign` 401, value-copied `turn_facing` with `vector3f_assign` 669 (2448 B,
+// +0x9); case 5 `short ticks = 0` local 488; case 7/8 ternary `arg_1 == unknown018 ? unknown264 : true` alone 474
+// (2408 B, al=176, mk=123); case 6 `cs_slot_4c_fill` helper + `((byte *)g_5023fc)[0x22] |= 0x48` 445 (2420 B,
+// al=177, mk=125: emits retail's split `or dl, 0x29`/`or cl, 0x48` without reloading `g_5023fc`), plain `local_8`
+// + global `|= 0x48` 443 (2420 B, al=175, mk=123); case 20 direct `dz*dz + dy*dy + dx*dx` subtraction 401 (al=163,
+// mk=114; y,x,z loop order 401; + minor retail orders 398, al=162, mk=117, -1 under keep bar); case 7/8 ternary +
+// case 6 fill 443 (2416 B, al=174, mk=121), + case 20 direct sub 443 (al=160, mk=114; `0x1b9640` store order 443),
+// + minor retail orders 441 (2420 B, al=152, mk=106). On the zero-volatile zero-swap retail-shaped base: adding
+// `unknown018` at all 4 call sites in cases 5/9/11 + scalar 2-D inits (`local_6`/`local_20`/`local_22`) + scalar
+// `+0x468/+0x470` still exchanges actor/state (+0x9: 624, without case 18 locals 591, with case 4 copy 643, with
+// direct case 20 sub 591); restoring GA r33's `pub2_member` with `unknown018` + case 6 fill + case 7/8 ternary +
+// case 20 direct sub + minor retail forms keeps `act=ebx` at exact 2396/2396 B (`+0x51`, 527, 615/623 insns).
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

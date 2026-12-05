@@ -2042,6 +2042,15 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // transform 210. Lifting a separate waypoint displacement before normalization 215. These need frames of 0x40 or
 // 0x44. Constructing the waypoint in the planar destination and subtracting the origin there retains 0x3c at 196,
 // still XMM4 for the radius and 1177 bytes against 1173. NOT kept: gain of two and the longer body.
+// M3 lane 16 r234 (fast screen with 0x29a190, 0x1f9580, 0x210690, 0x210770 and 0x26ccb0, all MATCH; control 198 at
+// 1173 B, aligned exact/masked 213/80). Locals grouped into one local record so that the transforms' writes reach them
+// (the may-write reading above): the desired point with the 3-D direction 259 (1165 B, 345/78); the desired point with
+// both 3-D buffers 259 (1165 B, 229/78); the planar direction with both 3-D buffers at function scope 237 (1167 B,
+// 185/65); the desired point, the direction and both buffers at function scope 258 (1164 B, 181/64); the two 3-D
+// buffers alone 212 (1174 B, 229/81). Both function-scope forms give the radius retail's XMM5 (first difference moves
+// to the frame, 0x44/0x48 against 0x3c), which confirms the cause, but retail is not that record: its type-one
+// difference is normalized in the 3-D origin's home (+0x24), so the origin shares a slot the record would pin. Steering
+// forms, none matched; body unchanged.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)

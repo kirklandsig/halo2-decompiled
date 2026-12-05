@@ -929,6 +929,16 @@
 // mk 74..82: stops `0.5f` hoisting above `source->type==0` and keeps `0.5f` in xmm7 at both 0x49c40 and 0x49ca9, but
 // shrinks the frame); split-if lead + staged k-inline + in-place c/d 480 (2627 B, 679/679 insns, fr 0x60, mk 94), + GA
 // perspective 634 (first +0x18, mk 82), + k,j,i cross 630/610 (fr 0x58).
+// M3 lane 11 r209 (fast screen with 0x4a1e0, unchanged at 303 in the reduced image, and 0x42c50/0x42b20/0x43720/0x43740
+// MATCH; control 536 at 2622 B, aligned 593, masked 183). Frame reading from the allocator's packing order: ours has
+// six 4-byte slots (inv; one slot shared by the two wave values' x87 transfers and two expression temps, since ours
+// computes and consumes the mixed wave before the plain sine; three product temps; shape0 with sx) and the first cross
+// as a 12-byte object sharing w's slot; the 12-byte slots are created v1, v2, w, v4, v3 (v4 and v3 tie at 13 references,
+// v4 first referenced earlier). Retail's separate wave cells need the plain sine live across the mixed wave. Forms: the
+// special test repeated around the two scaled adds, around the adds and the second cross, around the second add and
+// the second cross 536 each (same code: the repeated test is folded); both displacements through the existing
+// point_offset_along_vector (v1 is a point) 536, the first only 536, the second only 536, that with the plain sine
+// ahead of the first cross 536, with the first cross through cross3f_staged 536 (the same code each).
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,
