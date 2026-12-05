@@ -1812,6 +1812,10 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // expression, scalar `j,k,i`/`k,j,i`, `sum = k*k; += j*j; += i*i`) all 402 at al=64..65, mk=33 (`yzx` assign 402 al=90,
 // `sum = j*j` first 402 al=84, `vector3d_from_points3d` inside helper 402 al=119), still `mulss xmm0, xmm3` before
 // `mulss xmm3, xmm2` and `nearest` off EDI.
+// M3 lane 14 r200 (H2M_FAST with 0x22750, 0x22c30, 0x24550 and 0x146020, all MATCH each run; control 418): the offset
+// written out by fields re-measured 433 (2122 B, frame 0x28), with the distance as length_sq3f of the offset 649
+// (2039 B), written k, j, i from the offset 649 (same code); on main the distance as length_sq3f of the offset 646
+// (2039 B); the projection as dot3f(&offset, &delta) 418 (same code). Body unchanged.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

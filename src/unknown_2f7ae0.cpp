@@ -2,6 +2,8 @@
 // Havok (third-party physics library): handing back each of 8 ids that is
 // held, then deleting itself.
 
+#include "triangle_terms_2f7b20.h"
+
 class class_2f7ae0_owner
 {
 public:
@@ -35,4 +37,9 @@ void class_2f7ae0::function_2f7ae0()
 		}
 	}
 	delete this;
+}
+
+void triangle_terms_2f7b20::cleanup()
+{
+	((class_2f7ae0 *)this)->function_2f7ae0();
 }

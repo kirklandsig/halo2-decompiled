@@ -422,6 +422,16 @@ __forceinline real function_29cc7e(vector3f *arg_0)
 // `{-local_8.j, local_8.i, 0.0f}` beside left_i 393 (2815 B, first +0xab: the side test then reads the vector's home
 // as retail, the round-75 form); the same with the vector declared first 393; the side test's product written
 // vector-first 378 (same code); left_i and the vector declared ahead of local_12 375 (-3). Body unchanged.
+// M3 lane 5 r291 (H2M_FAST with 0x29c860 and 0x29cb10, MATCH each run; control 378, aligned 107/49/30 exact, stack-masked,
+// fully masked). The steering blocks and the side test as the 2-D dots they are, through the existing dot_product2d
+// (vector2f_products.h included): the first block's two rows as dot(direction, local_8) and dot(direction, local_13) 378
+// in either order (same code); with the 0.9 block's i row as dot(local_9, local_8) 376 (-2); the side test and the 0.9
+// block's j row as dot(local_9, local_13) with that i row 385 at 2801 B (first +0x18f, aligned 56/49/28: frame 0x5b4 as
+// retail and no product kept across 0x299460, but the side test's whole dot is then shared with the 0.9 block, where
+// retail recomputes `local_9.i * left_i` and adds the kept local_25), all three blocks 597 (2813 B); the side test alone
+// through the helper with the 0.9 block's j written `local_9.i * left_i + local_9.j * local_8.i` 380 (2812 B, first
+// +0xab: left_i then shares the vector's i home and its own +0x54 store goes; retail stores both), with the i row as a
+// dot as well 378 (2812 B), with the j row as the shared dot 403 (2800 B), plus the first block's dots 602. Body unchanged.
 // @retail 0x29cbb0
 void function_29cbb0(long arg_0, long arg_1, vector3f const *arg_2, vector3f *arg_3,
 	short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

@@ -2911,6 +2911,21 @@ s_impact_component_iterator g_5021bc;
 // 203; `component_b = NULL; if (...)` 166 / + local `pool` 166; `data + i` 164; material derefs + named `distance*1.1f`
 // 164; `(dword)` mask 164; `component_b_index` local 164; sibling idioms (`*(c_type_47f957 const *)&`, `== NONE`,
 // `data.unknown08`) 164; init `pool` local / init helper 164 each.
+// M3 lane GD r6 (39 fast trials across 4 batches with 11 matched peers MATCH; control 162 at 672/672 B, +0x1c; body
+// unchanged): storing `g_5021bc.component = found/NULL` LAST in both arms of the stepped iterator and reading
+// `component = g_5021bc.component; if (!component) break;` (either direct or via a pointer-returning iterator helper
+// with `data_next_absolute_index_inlined` or `data_find_index`) tail-merges the store into the join while splitting
+// `found` from `component`, simultaneously solving outer `pool` EDX / `high_water` EDI / `bitmap` ESI (all 42 outer
+// insns verbatim) and inner `component` EBP / `component_b` ESI (all 96 tail insns verbatim) at 45 (exact 672/672 B,
+// 198/198 insns, +0x6a, al=18, mk=4; on pure HEAD inner 82 at 672 B, +0x86; on movsx inner 79 at 673 B; with
+// `iterator.data->data` diagnostic 36 at al=9, mk=2; held as a patch: hand-expands the iterator / one-caller helper
+// and `s_impact *impact` pointer). Left on 45: one `mov ebp, ecx` copy at the join (`found` ECX vs `component` EBP)
+// and `component_b` index ECX / `material_a` DX. Other trials on c4 (164): `bit_vector_test` / `while`-scan 299
+// (563 B); reset `data` last 166; `for (count <= 0x20 && ...)` 164; `data` at function scope 137 (687 B, early
+// default ctor); pre-loop `constraint` + `while`, outer `component_b` decl, nested `component_b` `continue` 164 each;
+// store-first both arms 143 (678 B, al=23, mk=7; + `salt` first 66 at +0x74; + `iterator.data->data` 138 at al=14;
+// clean inner 125); `bool`-returning / direct-global-test / two-return store-last 120 (ret mid-function); on 45:
+// `if/else`, `component_b_index`, material deref, reversed add 45 each; inverted ternary 54; `salt` first 63.
 // @retail 0x226ce0
 void function_226ce0(void)
 {
