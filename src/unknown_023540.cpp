@@ -3126,6 +3126,12 @@ static __forceinline void texture_corner_rotate(real x, real y, real cosine, rea
 // first's home where retail gives it the first scale's parameter slot); only the sine assigned again 127. Reading
 // kept from the listing: retail's two sines share one home and its two cosines do not, as two separate pairs give.
 // Body unchanged.
+// M3 lane 1 r208 (H2M_FAST with 0x144f0, 0x1cc30 and 0x2a2f0, all MATCH; control 54). A grid of the 24 orders of the
+// first set's four corner calls, each with the second cosine respelled `(real)cos` (the one-call respelling that
+// starts the second set as retail's): the written order 52, 0-2-1-3 and 2-0-1-3 55, every other order 204-231 (2001
+// to 2015 B: the frame changes); the same 24 with the second sine respelled instead: 52, 55, 55, the rest 204-231. So
+// no call order fixes the first set's one-cycle lag on top of the second set's fix. The corner rows halved by `/
+// 2.0f` (both rows, or the u row only) 54 and written `1.0f + (...) * scale` 54 (the same code each). Body unchanged.
 // @retail 0x29b00
 void __stdcall function_29b00(long tag, long first_bitmap, real first_alpha,
     real first_angle, real first_scale, long second_bitmap, real second_alpha,
