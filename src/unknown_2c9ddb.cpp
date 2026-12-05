@@ -760,6 +760,15 @@ c_class_1473c9 *__stdcall function_2bb31d(s_screen_parameters *parameters);
 // re-measured), with the named length only in the default arm 173, with the selected arm first 172. In the 173 form the
 // allocator ranks the edited record's address (five references in the default arm's success blocks) at 104 above
 // `this` at 69, and only EBX is free across that range, so the address takes EBX. Body unchanged.
+// M3 lane 6 r294 (H2M_FAST with 0x13fac0, 0x212bc0, 0x238c69, 0x2ca244, 0x2ba9f4, 0x1489b5 and 0x216a50, all MATCH each
+// run; control 61 at 579 B, aligned 40, masked 44). Round 273's matching two-arm shape without its file-level constant
+// pointer (variant per half, the copy's count named, 0x238c69 taking the controller first in its definition, both
+// declarations and all three calls) with the edited variant named directly 177 (580 B, aligned 62, masked 40); through a
+// reference local bound to it at the second half's top 177 (same code); with the default arm's index and variant
+// stored as the storage record's members 177 (same code). On this one-load body, the controller-first order alone 76
+// (574 B, aligned 34, masked 39); that with the default arm's count named for the copy and the request 92 (557 B, aligned
+// 24, masked 23: the copy is called as in retail). Body unchanged; only the constant pointer stops the edited variant's
+// address from taking EBX.
 // @retail 0x2ca284
 void c_class_2c9e69::handle_item(s_controller_reference **controller, long *item)
 {

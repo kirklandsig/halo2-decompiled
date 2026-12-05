@@ -2592,6 +2592,17 @@ static __forceinline long player_round_ticks(real value)
 // with three shr 695), double `player_current_weapon` 694 (`al=452`), `lunge ? 2 : 1` with three shr 687, `rest = 0` first
 // with three shr 691, 4-/5-/6-part clean retail bundles 710/725/743/758 (`mk=249`), `+ 2 requests + movif` 817 (`fr=0x74`,
 // `+0x18`). Still BLOCKED-BY 0xccd20, 0xe68c0's file flags and 0x151b80.
+// M3 lane 12 r234 (H2M_FAST with 0x14e970, 0x151c10, 0x151c90 and 0x151940 MATCH, 0x151b80 5 and 0x151aa0 43
+// unchanged; control 693 at 2721 B, 34 calls). The call sets differ only by the expanded first 0x151b80 and 0xccd20
+// (each expansion keeps its own inner calls, hence 34 against 33). Forms: the 0x80 pair as `bool dropped =
+// function_151aa0(...); if (dropped || function_151b80(player_index, dropped))` inside an `actions & 0x80` block
+// 835 (2605 B: the first 0x151b80 becomes a call, as for a non-constant flag); that with the two requests block-scoped
+// and `bool moving = false; if (...) moving = true;` 780 (2654 B, retail's 0x74 frame and 33 calls' worth but for
+// 0xccd20); with a guard in front of 0xccd20 as a diagnostic only (implied test, reverted) 803 (2634 B, 33 calls,
+// 676 rows against retail's 714: retail still has the activity bits as one shift/or chain, the separate 0x20/0x40
+// tests, the current weapon read twice at the 0x12c test and a second target-reset tail); the requests and moving
+// flag alone 709 (2780 B); with the weapon read twice at the 0x12c test 750 (2808 B), with the dropped flag too 749
+// (2685 B). Body unchanged; still BLOCKED-BY 0xccd20 (one halving short of a call here) and 0x151b80.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

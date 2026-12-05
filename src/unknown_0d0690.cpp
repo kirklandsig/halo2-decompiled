@@ -2134,6 +2134,7 @@ real g_467484 = 15.0f;
 real g_467494 = 5.0f;
 real function_30bf0(vector3f *vector);
 
+// score 215 (was 254): exact retail 1870/1870 B and frame 0x40 (aligned 174 -> 111, masked 70 -> 58; lines 29..113 verbatim) with existing lighting_normalize_ordered + basis_dot_xzy, retail 0xd37f0 call convention, and four one-use locals (k, scale0, scale1, scale2) removed; entry mobile clear, early square, rotation schedule and final pin compare interleave remain.
 // MiniMax R (11-17): no new form, no lower score (378): the normalize's k product with the inverse first measures 372, the same as
 // the squared length summed as (k, i, j), both under the keep bar; the frame is still 0x4c against retail's 0x40 and retail still
 // clears the mobile flag byte in the entry block where this build clears it after the first branch, so the body is as it was.
@@ -2171,7 +2172,7 @@ real function_30bf0(vector3f *vector);
 // root, and the three components are stored in the other order (retail stores the x and the y before the z).
 // MiniMax D (11-01): no new form tried, no lower score.
 // MiniMax H (11-13): no new form, no lower score (378); the frame is 0x4c against retail's 0x40 and the normal copy and the limited, rotation and colour homes are elsewhere.
-// MiniMax C (11-16): score 378 (was 378): no new form, no lower score; the frame is still 0x4c against retail's
+// MiniMax C (11-16): earlier score line, 378 (was 378): no new form, no lower score; the frame is still 0x4c against retail's
 // 0x40 and the normal copy and the limited, rotation and colour homes are still in other slots.
 // MiniMax H (11-18): no new form, no lower score (378): the frame is still 0x4c against retail's 0x40, retail clears
 // the mobile flag byte in the entry block where this build clears it after the first branch, and the query's four
@@ -2180,7 +2181,6 @@ real function_30bf0(vector3f *vector);
 // MiniMax G (11-19): no new form, no lower score (378): the frame is still 0x4c against retail's 0x40 and the normal
 // copy and the limited, rotation and colour homes are still in other slots; the permuter over 300 s made ten tries and
 // reached no lower score than its own 370, and the test-set mobile flag measures 362 (kept only with a byte match).
-// score 215 (was 254): exact retail 1870/1870 B and frame 0x40 (aligned 174 -> 111, masked 70 -> 58; lines 29..113 verbatim) with existing lighting_normalize_ordered + basis_dot_xzy, retail 0xd37f0 call convention, and four one-use locals (k, scale0, scale1, scale2) removed; entry mobile clear, early square, rotation schedule and final pin compare interleave remain.
 // Earlier score line, 276 (was 378): frame 0x40 and 1872/1870 B recovered (aligned 364 -> 227, masked 306 -> 160) with existing shared helpers (normalize3d, rotate_vector_170d70 in place on direction2, vector3f_negate_ab for direction0, vector3f_scale for color0/1/2), both-arm tag lookup and select-store color2 floors; mobile clear in entry, normalize x87 order, 0xd37f0 block/query registers, early square, hoisted angle load, scale order and final pin interleave remain.
 // M3 lane 13 r148 (h2m fast, 0x3db00 matching unless noted): the shared normalize's j/k products as `*=` 378 (same code);
 // the shared normalize as an in/out helper, every call passing the same vector, 378 and 0xd37f0 529 -> 530 (once inlined
@@ -2577,6 +2577,21 @@ real function_30bf0(vector3f *vector);
 // 422..433 (fr 0x3c, 0x3db00 lost), also inline luminance 330, pinned_real final 245 (with c1+k+scales 353), pin_real final
 // 406 (447), lighting_pin_color by ref 215 (same code), lighting_normalize_ordered (k,i,j) 452, direct limited from base 433,
 // base via lighting_pin_color 537.
+// M3 lane 5 r295 (fast screen with 0xd37f0 501, 0x3db00 MATCH, 0x3dfe0 21, 0xd1e10, 0x117c80, 0x30bf0, 0x170d70 and
+// 0x209520; control 215 = plain; without 0x209520 listed the screen reads 239). The stack of score lines merged: this
+// note's score line moved to its top. Forms: scale0's two factors swapped 215 (same code); the mobile flag started
+// false and set under the test 351; `real square = length * length;` moved up behind the direction1 negate 85 (plain
+// check 85; the pin and blend block then matches retail's; a moved declaration, held as a match-only lead), with the
+// test-set flag 224 (the rotation's products change operand order, first difference +0x140). On 85: named sine and
+// cosine 86; scale0 named 82; the three scales named 97 (1872 B); the mobile factor named (`real k`) 79; the flag
+// cleared at the function's top and set after the length 224. On 85 with the test-set flag: the mobile factor named
+// 69 (first difference +0x3a7, the entry clear now retail's), named sine and cosine 76, scale0 named 78 (1871 B); the
+// flag cleared ahead of the parameter-address lines 224; the flag set in a switch 473 (0x3db00 12). On 69: the final
+// pins per field through lighting_pin 59 (1872 B); named sine and cosine 62 (1871 B); a diagnostic grid of 0-7 unused
+// initialised locals at the top by 0-3 paren pairs on the angle, best 64 (one local with one or three pairs), no cell
+// lower. Left on 69: the rotation's products and dot sum in another operand order (retail sums k, i, j), the
+// luminance's XMM1/XMM2 names with colour0 and colour2 scaled memory-first, and the final pins storing each field
+// ahead of the next compare (retail compares first). Body unchanged.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {

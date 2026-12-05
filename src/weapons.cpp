@@ -5104,6 +5104,12 @@ struct s_weapon_projectile_creation
 // aligned 829). Allocator reading: the three direction components are float candidates over the dot product to the
 // rotation with 9, 7 and 6 references and cost 4 x references - 24, so the third stays in memory; the zero is
 // coloured in a later pass and finds only XMM7 free. Body unchanged.
+// M3 lane 5 r295 (fast screen with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880,
+// 0xfd980, 0x146320 and 0x1ecf50, all MATCH; control 1105 at 5194 B, aligned 827, stack-masked 558): the mode local
+// typed `char`, the field's own type, 1155 (5178 B); the mode read twice with no local 1155 (5178 B, same code); the
+// rejected target reset as two statements, object first (retail's store order), re-measured on this base 1125; the two
+// loop-top flags renamed so their name order swaps 1105, the create flag renamed to sort after the network flag 1105
+// (both the same code: these byte homes do not follow name order). Body unchanged.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {

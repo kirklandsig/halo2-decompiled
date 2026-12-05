@@ -2947,6 +2947,11 @@ struct s_unit_event
 // region and permutation pointers 437 (first +0x4); the section kind read once ahead of the section test and used by
 // the switch 495 (1904 B); the seat-eject loop's NONE seat as `continue` 420; the mode-4 bool read as a dword test
 // 420 (the three 420s are the same code).
+// m3 lane 13 r200 (H2M_FAST with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60 and 0xd9e70 MATCH each run; control 420,
+// aligned 186; body unchanged). Forms: the vehicle block's flags through the function's object pointer 529 (1884 B);
+// the two marker notifies through the object pointer (no reload after 0xa8360) 559 (1836 B); the seat-eject walk as
+// a `for` starting the iterator in its init clause 420; the damage-source call under nested mode and NONE tests 420;
+// the marker flag as `(flags & 0x100000) != 0` 420 (the 420s the same code).
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -4152,6 +4157,12 @@ enum
 // 384 (1887 B); the larger body damage named ahead of the shield comparison 309 (same code); the parent count as a
 // `short` 346 (1889 B); the first pass's damage taking the damage call's result, the amount copied from it, 484 (1880 B,
 // aligned 98). Body unchanged.
+// M3 lane 2 r198 (fast screen with 0xd9b60, 0xdb210 and 0xd8cb0, all MATCH; control 309 at 1885 B). Allocator reading:
+// the kill flag ranks 78 and takes EBX first; its live range runs to the kill test's block, so the kill block's object
+// cannot take EBX as retail's does. A forced-ranking search over 32 single decisions: the count in EDI alone 302, no other
+// below 304. Forms: the kill test split as nested ifs after the first two tests 309, after the third 309, after the first
+// 309 (all the same code); the owner-store pointer in its own `{}` block 309 (same code); the pass loop tested `i != NONE`
+// 314 (1892 B). Body unchanged.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)
@@ -6120,6 +6131,10 @@ struct s_damage_object_creation
 // as a for loop with a break and the NONE choice after it 167 (same code); the search with `first_node = i; break;`
 // in the loop 223 (793 B, frame 0x13dc: the object's datum offset loses its frame cell); a guard `if (section_count >
 // 0)` around the loop (match-only) 181; one counter declared at function scope for all three loops 167 (same code).
+// m3 lane 13 r200 (H2M_FAST with 0xdb810, 0xdbb40, 0xd6800 and 0xd8a40 MATCH; control 167, aligned 37; body unchanged).
+// Forms on the section loop: its test written count-first 167; both ORs as plain assignments of the or 167; the
+// info test with `&& info->unknowne0 != 0` 181 (aligned 39); both mask tests with the mask first 167; `info !=
+// NULL` 167 (the 167s the same code).
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {

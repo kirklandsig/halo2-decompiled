@@ -614,6 +614,12 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // store drops and the frame shifts while the count-sum/vertex-counter slot pair stays swapped; the fourth corner's index
 // named as a short local in the strip loop 388 (2666 B, first +0x1); the count loop accumulating through a `long &`
 // bound to the count sum 284 (2663 B). Body unchanged.
+// M3 lane 6 r294 (H2M_FAST with 0x180b60 and 0x17cfa0, both MATCH each run; control 91, aligned 61, masked 34). The
+// fourth corner's index chosen by an if/else in place of the ternary 413 (2648 B), with the short count-loop index 427
+// (2647 B); the result read after the 0x180b60 call with no local 123; the flag store as a bool cast of the masked byte
+// 91 (same code); the three range tests as nested ifs 91 (same code), with the short count-loop index 102 (same code as
+// the short index alone, re-measured 102: entry and count loop are then retail's, first difference +0x29). Body
+// unchanged.
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {
