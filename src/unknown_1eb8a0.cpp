@@ -1982,13 +1982,6 @@ public:
  real radius;
 };
 
-static __inline vector2f *vector2f_scale(vector2f const *v, real s, vector2f *result)
-{
-	result->i = s * v->i;
-	result->j = s * v->j;
-	return result;
-}
-
 /* the last of the remaining probe spheres that is clear at the input's position (NONE when every one is blocked) */
 static __forceinline long function_1ec690_clear_probe(byte const *input, s_state_c570 *state)
 {
@@ -2024,10 +2017,10 @@ static __forceinline long function_1ec690_clear_probe(byte const *input, s_state
   return selected;
 }
 
-// score 83 (was 313), 2140/2140 B, full check 0 LOST (0x1c5210 and 0x1ed340 MATCH): 0x1c5210 matrix copy via
+// score 110 (was 313), 2140/2140 B, full check 0 LOST (0x1c5210 and 0x1ed340 MATCH): 0x1c5210 matrix copy via
 // component_matrix_frame/havok_from_vector3d stops LTCG hoisting 1.0f/matrix stores out of the probe loop; dropped
-// component_index/component_data locals; vector3d_from_points3d; real a/b in planar slowdown; vector2f_scale(&delta)
-// and direct input target reads; length_sq3f(output + 0xc); MAX(g_47f05c, ...) in probe; current before field_13
+// component_index/component_data locals; vector3d_from_points3d; real a/b in planar slowdown; direct input target
+// reads and plain x/y scaling (delta.i *= scale gave 327; scalar x/y gives 110 without a 1-caller vector2f_scale); length_sq3f(output + 0xc); MAX(g_47f05c, ...) in probe; current before field_13
 // store; bool valid contact scan loop with per-iteration contact pointer. Remaining 83 diffs are register/schedule
 // ties (entry spills, disabled velocity.i store order, moving-object/field_50/probe regs, target add, closing adds).
 // score 313 (was 323): the rotated planar target feeds the two-point difference. Its components reach
@@ -2221,11 +2214,13 @@ void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
   vector2f delta;
   vector2d_from_points2d((point2f const *)(input + 0x124), &desired, (point2f *)&delta);
   real length = magnitude2d(&delta);
+  real x = delta.i;
+  real y = delta.j;
   real acceleration = (input[0x14] & 4) ? *(real *)(input + 0x148) : *(real *)(input + 0x144);
   real maximum = g_510c54->rate * acceleration;
-  if (length > maximum) vector2f_scale(&delta, maximum / length, &delta);
-  velocity->i += delta.i;
-  *(real *)(output + 0x10) += delta.j;
+  if (length > maximum) { real scale = maximum / length; x = scale * delta.i; y = scale * delta.j; }
+  velocity->i += x;
+  *(real *)(output + 0x10) += y;
  }
  if (!(input[0x14] & 2) && !(2.25f > length_sq3f((vector3f const *)(output + 0xc))))
  {
