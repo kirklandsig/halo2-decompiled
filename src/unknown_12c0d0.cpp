@@ -1539,6 +1539,14 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // and E1). Other untried forms: `result = shared` ahead of nested `g_4e6470` 224 (`bmp=ESI, pri=ECX`), `short`/`dword`
 // priority before `if` 232/220 (HEAD 191), `if (shared) result = shared` after 216, `0x12c990` `s_physical_block *block`
 // 122 / `(word)local_4` touch 123 (breaks `0x12c990`), non-volatile `resident` on clean forms 220/121.
+// M3 lane 4 r310 (fast with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0 and 0x12cb80, all
+// MATCH; control 193). GC r8's both-arm 65 form rebuilt: 65 (656 B, aligned 35, masked 18). Left on it: retail's zero
+// register after the load call (`xor ebx, ebx`, then `cmp eax, ebx`, `cmp byte ..., bl`, `mov byte [wait], bl` in the
+// candidate loop and `sub eax, ebx` in the switch), which also moves the inlined touch's loads in the loop, and the
+// result/restricted slot swap. On it: `bool waited = false;` 65 (same code); `if (!result && wait)` 65 (aligned 38);
+// `g_4e647a |= failed;` 142 (613 B); the loop's `wait = false` ahead of `result = candidate` 65. On main's body: `bool
+// waited = false;` 193 (same code). A forced-ranking search on the 65 form (12 single decisions) found nothing below 65.
+// Body unchanged.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
