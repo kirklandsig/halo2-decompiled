@@ -1041,6 +1041,12 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // 626-628; attached_object + 3-site dot only 633-639 (with b2_vec_sub 633-639). Also on the 635 base: (i+k)+j SSE dot
 // 641; block 2/3/4 vector3f_add 636; `< 0 ? -x : x` abs 728; (dword)1 << type 630 (no movzx); long type local into both
 // masks 695; inline scale/sub/abs/bit-test variations 635.
+// M3 lane 2 r197 (h2m fast with 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x142eb0, all MATCH;
+// control 642 at 4242 B, aligned masked 116 of 982 rows; the tail from the fade block on is exact). The bit-26 flag
+// declared ahead of the bit-25 flag 642; the first rigid body read ahead of the two record-bit flags 644; the object
+// header pointer formed ahead of the zero vector copy 642; the attachment offset written straight into local_31 with
+// no local_75 862 (4200 B, re-measured on this base); the first limit's clamp written `MIN(local_39, local_38)` 644.
+// Body unchanged.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {
