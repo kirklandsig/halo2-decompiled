@@ -616,6 +616,16 @@ void function_11bed0(s_location *location, point3f const *point);
 // well when the helper holds the 0x11bed0 call. 0x14a280's own register colouring is identical with and without the
 // move (its first parameter is coloured ECX either way); only where the parameter arrives changes. Body unchanged.
 // Still BLOCKED-BY 0x1d48f0 on the /Ob1 route and BLOCKED-BY 0x11bed0's inline decision otherwise.
+// M3 lane GB r65 (14 untried compiled fast trials + 1 diagnostic with 0x11bed0, 0x16bc00, 0x219d90, 0x125920,
+// 0x219cc0, 0x21cf80, 0x14a280, 0x1d48f0, 0x1697c0 and 0x1e1500, all MATCH; control 80 at 222/217 B; body unchanged):
+// on round 88's walk, `audible > 0 && audible < 2` 167, masked byte `mode > 0 && mode < 2` / `mode >= 1 && mode <= 1`
+// 161/161, 4-case switch 162, `if (audible == 0) {} else if (audible == 1)` 167, `if (audible != 1) ; else` 161, and
+// `#pragma inline_depth(1)` around the function with 0x125920's first-step spelling (diagnostic) 161 (0x11bed0 still
+// expands in all); guarded do-while + `if (audible == 0) {} else if (audible == 1)` 54 (217/217 B, al 9: 0x11bed0 stays
+// a call, but emits the extra `test cl, cl; je`; not kept: hand-inverted loop and extra branch) and guarded do-while +
+// `mode > 0 && mode < 2` 64 (217/217 B, al 15: extra `jbe`/`jae`). On the 80 body: guarded do-while 80, hoisted pool
+// base pointer 85, base-pointer index loop 86, `short index` with sound pointer 85, local `s_location` copy 104, and
+// `loc`/`pos` pointers 80 (0x11bed0 still expands in all). Still BLOCKED-BY 0x11bed0 / 0x1d48f0.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -3626,6 +3636,23 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // search of single decisions on the 588 and 586 stacks (the piece ranked below the old end sound, 60 register picks,
 // 36 cut points of the piece) found nothing that gives retail's roles (best 526 positional), so the gap is not one
 // count. Every form is above 506: none kept.
+// M3 lane GB r65 (29 untried compiled fast trials across 2 batches with both callers and 14 matched callees/siblings
+// MATCH, 0x21bd00 unchanged; control 506 at 2504/2518 B, fr 0x3c, 767/767 insns, al 300, mk 181; body unchanged):
+// `s_track_phase` one-byte record with scalar `initial_state` at creation drops lane 8 r275's extra `mov al, cl` while
+// keeping retail's start reload, replacement `mov cl, al`, and `track=EBP`: 654 (2502 B, al 274; with `s_tag_ref`
+// fields 654; + `sound_class` after copy 651, al 260, mk 178); + unmerged byte impulse 528 (2507 B, 767/767 insns, fr
+// 0x3c; + `sound_class` after copy 521, mk 172; + retail loop cleanups 599, + `sound_class` after copy 593, mk 156, no
+// `end_flags` 596; cleanups without unmerged impulse 669, al 257); without `end_flags` + `track` first 640. On the
+// match-pursuit stack (`alternate` in guard, creation `if (index == NONE) result = false;`, short gains clear, loop
+// cleanups, `s_track_phase` + scalar creation, unmerged byte impulse): 519 (2501 B, +0x1c, fr 0x3c, mk 127: first 224
+// insns verbatim up to `sound` slot +0x1c/+0x20, exact creation/start/replacement/impulse; + `track` first 528; no
+// `end_flags` 522; + ternary seed 613, fr 0x40). Cached `dword impulse_flags = track_definition->flags` with
+// `(byte)track_definition->flags & 1` and four unmerged tests: on HEAD 616 (+ `alt_end` 653, fr 0x40); with
+// `s_track_phase` 529 (+ `sound_class` after copy 522, mk 171; + `alt_end` 659, fr 0x40; + cleanups + `track` first
+// 607; `(byte)impulse_flags & 1` 622, fr 0x40); on the match-pursuit stack 520 (+0x1c, fr 0x3c, mk 126; + `track` first
+// 528; no `end_flags` 522; + `alt_end` 613, fr 0x40; `(byte)impulse_flags & 1` + `track` first + no `end_flags` 526, fr
+// 0x40). On HEAD without `s_track_phase`: `sound_class` after copy + `else replacement = NONE` 606, + unmerged impulse
+// 609, + no `end_flags` 592 (2518 B). Body unchanged at 506.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

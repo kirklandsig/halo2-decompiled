@@ -2,6 +2,26 @@
 
 The newest entry comes first.
 
+## 2026-12-04: 11115 functions match
+
+```
+matched 11115 of 11326 game functions (2427904 of 2786206 bytes, 87.14%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 487 (#1821): `0x2b9060` match.
+
+## 2026-12-04: 11114 functions match
+
+```
+matched 11114 of 11326 game functions (2426367 of 2786206 bytes, 87.08%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @coldspear's #1809: UI lists phase 2a: c_class_1474e8's eight slots move from c_widget with the same code; every matched function stays matched.
+
 ## 2026-12-04: 11114 functions match
 
 ```
