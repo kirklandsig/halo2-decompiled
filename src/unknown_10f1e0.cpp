@@ -2557,6 +2557,16 @@ bool __stdcall function_110ab0(long unit_index)
 // predicate, or a ready-slot search scored 523/521/524. Stopping at the first usable weapon scored 461 at
 // 1793 bytes with the retail 0xc frame, but the unit arrives in EAX. Resolving overlay overrides before the
 // primary fallback with returns or a switch default scored 536/506. The opening frame is still 0x08.
+// M3 lane GD r9 (14 fast trials with 0x10ff40/0x111650/0x110ab0/0xcbd50 + 8 matched peers, all 9 matched peers MATCH
+// except the && depletion form; control 445 at 1793/1793 B, +0x2, fr=8): on the fr=0xc caller-preserving base (bool
+// depleted/overlay_interruptible, bool result = true, no state default, if-arms for 0x400076c/0x700005c), direct bool
+// `overlay_interruptible = controlling != NONE && (control->channel_9c.unknown14 & 0x10) != 0` 459 (1793/1793 B, +0x3,
+// fr=0xc, callers unchanged, drops the flag-set-in-test); nested `switch (requested)` for 0x600008d 497 (1761 B, +0x3,
+// fr=0xc; with direct bool overlay_interruptible 497; on main's 445 base 505); reversed `if (!function_0c7070)` 480 (on
+// main 471); merged interruptible cases 467 (on main 450); 0x600008c cases breaking without `result = true` 497; direct
+// returns in the overlay switch 577 (1685 B); both hand slots via `unit` 459 (1793 B); single-expression && depletion
+// 472 (fr=0x10, 0x10ff40 220); interruptible declared/computed first 504; combo (0x600008d switch + reversed 0xc7070 +
+// direct overlay bool) 496. Still BLOCKED-BY 0xcbd50 (contributor-owned). Body unchanged.
 // @retail 0x1103a0
 bool __stdcall function_1103a0(long unit_index, long requested, bool allow)
 {
@@ -4090,6 +4100,19 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // weapon_short / channel-9c word flags all 557, channel-9c long flags 598, `oreq` + channel-9c inside 621 (aligned
 // 180, masked 152), control declared after state 558, re-fetched control in channel blocks 714, weapon pointer loop
 // 612, `local_10 |=` in the three channel blocks 651. Still BLOCKED-BY 0xe6a20. Body unchanged.
+// M3 lane GD r9 (24 fast trials with 0x111590/0x113910/0x10eef0/0xe6a20/0xe6b00/0x10dc70/0x10eaf0/0x10ff40/0xcbd50
+// all MATCH; control 557 at 2573/2577 B, +0x0, fr=0x7c, al=316, mk=106): inlining `local_6 || !local_28` (or `!local_28
+// || local_6`, or `bool local_28 = !function_111651(...)` with `|| local_6 || local_28`) directly in the `if` recovers
+// retail's `fr=0x80` and all 18 stack homes (`+0x28`) without a flag-set-in-test, but the 3-way `||` moves the 0x10f430
+// arm after the periodic block: 608 (2593 B), `!local_28 || local_6` 608 (2593 B), negated `local_28` 618 (2598 B),
+// `local_28` first 613/612/690, with threaded clear 613, with channel-9c active check inside 622/610, with `dword
+// flags_9c` 620/608/615 (al 195-208). On main's fr=0x7c base: `dword flags_9c = local_34->flags` + channel-9c active
+// check inside 572 (2573 B, al 147, mk 94); `word flags_9c` nested without bool cast 578 (al 148, mk 103); `(flags &
+// 0x4002) != 0x4002` 555 (-2, under bar); nested `if (!(local_2->flags & 1))` chain across the 3 channel blocks 616
+// (with 9c inside 616, with `|=` 608); `byte local_30 = 0; local_30 |= ...` 554 (-3, under bar); `local_30 = local_6`
+// early + `|= !local_28` 604; `!local_28 || local_6` 623; `0x7000101` compared first in local_29 556 (-1); `|=` +
+// threaded clear 626; `base_channel` pointer local for `&local_2->channels[0]` 557 (same code). Still BLOCKED-BY
+// 0xe6a20 (contributor-owned). Body unchanged.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {

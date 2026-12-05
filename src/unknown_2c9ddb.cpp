@@ -731,6 +731,13 @@ c_class_1473c9 *__stdcall function_2bb31d(s_screen_parameters *parameters);
 // chosen in the call by `selected == NONE ? 5 : 7` 77 (594 B); the default arm requesting and returning on its own with
 // the shared request taking 7 172 (600 B). Retail's aligned rows show one request per arm with 0x20 held in ESI for
 // the name copy and the default request, and the record's address pushed as an immediate. Body unchanged.
+// M3 lane 2 r195 (fast screens with 0x13fac0, 0x212bc0, 0x238c69 and 0x2ca244, all MATCH each run; control 61).
+// Re-measured: two load arms 174 (595 B), with the default arm's count named 179 (580 B). Diagnostic (reverted): size
+// optimisation off for the function 456 on this body, 467 on the named-count two-arm body. Forms on the one-load body:
+// the load index taken from the entry's field in the ternary 61, the field read for both the test and the ternary
+// with no `selected` store 61, the default arm returning on its own with the existing arm unbraced after it 61, the
+// index chosen by an `if` assignment after a `selected` start 62, a fresh const local for the entry's index 61 (all
+// the same code but the one-row `if` schedule). Body unchanged.
 // @retail 0x2ca284
 void c_class_2c9e69::handle_item(s_controller_reference **controller, long *item)
 {

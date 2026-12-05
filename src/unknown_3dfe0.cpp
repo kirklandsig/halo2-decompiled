@@ -600,6 +600,12 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // 49 (830 B); force by an if/else on `initialized && valid` 21 (same code); one `now` read of the time with `bool
 // update = false;` right after the zero return 216; that with force by default 235; force by default after `bool
 // update = false;` on the kept order 237. Body unchanged.
+// M3 lane 11 r210 (fast screen with 0xd1850, 0x3d2c0, 0x3db00 and 0x3e4e0, all MATCH; control 21). Allocator reading on
+// main: `update` is a candidate that is never coloured (its weighted cost is not positive), and the object's main piece
+// takes EBX only once every other register is gone. Forms: the force arm as `update = !update;` 21 and as `update =
+// (bool)(force != 0);` 21 (both the same code: each folds to the constant store); `bool update = false;` after the
+// elapsed clamp 24; `update = update || force;` followed by a combined not-force hidden return 223; a third arm `else
+// update = false;` after the hidden return 222. Body unchanged.
 // @retail 0x3dfe0
 void function_3dfe0(long cache_index, long object_index, real priority)
 {

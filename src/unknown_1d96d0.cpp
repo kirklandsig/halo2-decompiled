@@ -314,6 +314,12 @@ PRIVATE __forceinline long function_1d96d4()
 // not hold the gain: the flag assigned in both arms of an if/else 980 (3643 B, aligned 867), one `||` expression over
 // the other body 1006 (3643 B, retail's 1073 instructions, aligned 722). All keep the three stepped pointers (no
 // `imul`) and frame 0xc60. Body unchanged.
+// M3 lane 2 r195 (fast screen with the same eleven peers, MATCH each run; control 976 at 3659 B, masked aligned 536
+// equal rows). Forms: the damage-entry call taking the object index kept at entry 963 (3659 B, positional only: 523
+// equal rows, and retail reads the component's field at the call, `mov eax, [ebp+8]`; not kept); the strongest-link
+// test with the impulse compare ahead of the NONE test 978; the entry-count bound ahead of the contact bit 976 (same
+// code); the link-count bound ahead of the 0.001 threshold 975; the link count post-incremented in the last field
+// store 976 (same code). All three main-loop reductions stay. Body unchanged.
 // @retail 0x1d96d0
 void function_1d96d0(long arg_0)
 {

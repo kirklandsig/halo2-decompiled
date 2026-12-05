@@ -1318,6 +1318,14 @@ void function_245400(s_source_245400 const *source, long index,
 // direct component edge subtraction on main 209 (al 144); De Morgan same_side test 205; split NaN-preserving if/else
 // 221; `!(scale == 1.f)` 163 (same code); short local_1 199; ternary bool pass 209. Body unchanged; still BLOCKED-BY
 // 0x142640.
+// M3 lane GB r70 (12 untried fast trials with 0x245aa0, 0x245400, 0x244de0, 0x245270, 0x245850 and 0x142640, all MATCH;
+// control 163 at 783/783 B, fr=0x24, +0x2, al=200, mk=109, ms=83; body unchanged): on main's 163-base, `basis_dot_xzy`
+// 235 (757 B, al=147), split `if (arg_2)` + ternary point transform 163, `vertices[2]`/`surfaces[2]` arrays 163,
+// `.n[0/1/2]` cross 163 (same code each), union bitfield `plane_index : 15; side : 1` 212 (783 B), `!=` arm first in
+// facing test 159 (783 B, -4 under bar and worse al=201/mk=114), ternary negated facing 209 (786 B), `*=` scale without
+// `vector3f_scale` 166 (785 B, mk=168); on the `0x2c`-frame clean-helper head, split `if (arg_2)` 219 (764 B, mk=61),
+// bitfield sides 233 (749 B), `.n[0/1/2]` cross 202 (783 B, al=116, mk=64), and `scale * x` without `vector3f_scale`
+// 192 (783 B). Still BLOCKED-BY 0x142640 (`/Ob1`) and match-only statement-order move.
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,
