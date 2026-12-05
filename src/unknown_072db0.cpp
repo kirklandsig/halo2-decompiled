@@ -2575,6 +2575,19 @@ bool function_1900a5(long index);
 // scan 541; `properties_used += 6` mid-fill or ahead of record setup 557..604 (2878..2910 B). Remaining diffs on the
 // 19-masked-row lead: `mov edx, [esp+0x18]` hoist ahead of `variant->type == 5`, `cmp [mem], reg` on `record->type` at
 // both sites, `properties_used` in EDI ahead of record stores, and `0x749b0` clamp copy in EDX. Body unchanged.
+// M3 lane GA r74 (22 clean local-only fast trials + 1 /arch:SSE diagnostic across 2 batches with 12 peers MATCH; control
+// 633 at 2862/2862 B, mk=251; body unchanged): reading `unknown10` ahead of `memcpy(properties, ...)` alone or with outer
+// locals 633 (same code, anchor stays `[esp+0x14]` at `+0x14`), via `s_session_interface_user *user` 741 (`2862 B`,
+// `mk=228`, anchor moves to `ebp` at `+1`, confirming `0x647d0`'s inlined boundary is needed for `+0`); clean local-only
+// combinations (nested `last_read`/`last_write`, `remaining_records`/`remaining_properties`, `if (records_used > 0)` dup
+// scan with `existing_record` pointer or `for`, `j < 6` fill, direct completion with `type == 0 ? 0 : ...` and `failed =
+// true` in `else`, `switch` read/write polls, single-return `if/else` or `if/return` `query_time_now()`): with `goto`-free
+// `if (records_used > 0)` 646 (`2894 B`, `mk=128`, 1-arm write switch 645, `mk=140`; with `goto` 646, `mk=123`; `properties_used
+// += 6` before fill 683), original dup/fill + tail clean + `if/return` `query_time_now()` 636 (`2862 B`, `mk=192`; with
+// original `query_time_now()` 709), original dup + new fill/times/space 682 (`2878 B`, `mk=139`; without times 696),
+// pointer completion 669 (`2846 B`), logon switch 835 (`2928 B`); `/arch:SSE` diagnostic on clean base 774 (`mk=121`).
+// Lines 384-776 lock into retail's stream (off by one alignment NOP at `0x7519c`), still blocked by `0x647d0`/`0x75890`
+// `/Ob1` inlining and `/arch:SSE` `cmovne`.
 // @retail 0x74aa0
 void function_074aa0(void)
 {

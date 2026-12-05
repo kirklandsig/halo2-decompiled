@@ -33,7 +33,7 @@ public:
 	}
 	virtual void cleanup() { function_2e90b0(); }
 	virtual void is_symmetric(bool *result) { *result = false; }
-	virtual void update_filter(void const *a, void const *b, context_2e9210 const *context)
+	virtual void update_filter(description_2e9210 const *a, typed_2e9210 **b, context_2e9210 const *context)
 	{
 		function_2e9210((typed_2e9210 **)a, (description_2e9210 const *)b, context);
 	}
@@ -47,10 +47,7 @@ public:
 	virtual void linear_cast(void const *a, void const *b, void const *input, void *collector, void *start);
 	virtual void process_collision(void const *a, void const *b, void const *input, hit_collector_2f88a0 *collector);
 	virtual void is_symmetric(bool *result) { query_31bc80::function_31bc80(result); }
-	virtual void update_filter(void const *a, void const *b, context_2e9210 const *context)
-	{
-		function_2e9680((description_2e9210 const *)a, (typed_2e9210 **)b, context);
-	}
+	virtual void update_filter(description_2e9210 const *a, typed_2e9210 **b, context_2e9210 const *context);
 
 protected:
 	void function_2eab70(void const *a, void const *b, void const *input, void *collector) { c_bounded_pair_queries::get_penetrations(a, b, input, collector); }
@@ -73,9 +70,9 @@ class __declspec(novtable) c_reversed_bounded_wrapper : public derived_2eb4e0
 {
 public:
 	c_reversed_bounded_wrapper(long value) : derived_2eb4e0(value) {}
-	virtual void update_filter(void const *a, void const *b, context_2e9210 const *context)
+	virtual void update_filter(description_2e9210 const *a, typed_2e9210 **b, context_2e9210 const *context)
 	{
-		function_2f9e40((description_2e9210 const *)a, (typed_2e9210 **)b, context);
+		function_2f9e40(a, b, context);
 	}
 };
 #endif

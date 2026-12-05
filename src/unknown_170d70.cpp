@@ -659,6 +659,13 @@ PRIVATE inline bool motion_near_zero_170630(real value)
 // loads forward.i) and the forward normalize's k product (not kept: 7 below, and the dot's argument order is the
 // scored one; 0xa74c0 takes (forward, up), 65); that tail inside the orientation loop, the vectors from its cursor at
 // each use 116 (1408 B); with `left` declared ahead of the test 57 (same code). Body unchanged.
+// M3 lane 3 r355 (fast screen with 0x16fe90, 0x170d70, 0x16ff10 and 0xa74c0, MATCH each run; control 64 at 1391 B,
+// 75 aligned differences): the time difference in two steps 134 (1403 B); the time table as a local pointer indexed
+// by the group 99 (1389 B, first difference +0x16); the time declared once ahead of the loop 64 (same code); one index
+// shared by the inner loops 112 (1396 B, 58 aligned: the loop is unchanged, only the orientation tail's products and
+// stores move); that shared index with the explicit time cursor stepped last 127 (1412 B, first difference +0x2b8).
+// The frame gives the group counter and the time temporary four counted references each; the counter reaches its
+// count first, so it takes the lower home (retail has them the other way round). Body unchanged.
 // @retail 0x170630
 void function_170630(long player_index)
 {
@@ -1741,6 +1748,11 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // second rotation's sine-axis vector and the difference; the second rotation's squares j/k sit at +0x24/+0x28 inside
 // the copies' cell, so they are a vector's fields. Left on the 283 form: the first rotation's XMM4/XMM6 choice for the
 // sine products and the transforms' sum orders.
+// M3 lane 12 r232 (fast with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, all MATCH; control 278): the second
+// rotation (cross axis, builder and both transforms) in its own block 278, the matrix declared at the first builder
+// call 278, the difference vector under a name that sorts after the original copy 278, the deviation as the square
+// root of length_sq3f 278 (all the same code); both angles through `atan2((double)(tan(half) * scale), 1.0)` as the
+// field-of-view line 323 (1494 B). Body unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

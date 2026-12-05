@@ -4,6 +4,7 @@
 // the objects whose bounds overlap its own (0x315a10 brings them up to date),
 // and one placed by a transform, with its bounds (built from a description,
 // 0x312800; it fills a description and is set from one, 0x3126b0, 0x312790).
+#include "contact_volume_slots.h"
 #include "world_object_30b340.h"
 #include "description_312430.h"
 #include "stack_array_30d740.h"
@@ -209,11 +210,15 @@ public:
 	c_contact_query_transform_volume(c_contact_query_transform_info const *info);
 	// out of line (0x30bb90), as include/contact_volume_30bb50.h declares it
 	virtual ~c_contact_query_transform_volume();
+	CONTACT_VOLUME_SLOTS
 
 	REFERENCED_NEW_2D88A0(0x2c)
 
 	pointers_312800 bodies;
 };
+
+typedef char assert_transform_volume_size[(sizeof(c_contact_query_transform_volume) == 0xd0) ? 1 : -1];
+typedef char assert_transform_volume_bodies[(offsetof(c_contact_query_transform_volume, bodies) == 0xc0) ? 1 : -1];
 
 // an object over the same base with bounds of its own, set from a
 // description (0x30aff0) or directly (0x30b080)
