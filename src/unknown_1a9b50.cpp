@@ -1964,6 +1964,16 @@ static __forceinline long real_to_long(real value);
 // scores 321 (317 with `dot3f` and i-first dots, aligned 78, masked 36: not kept, adds `sete` + byte store at +0x9 to
 // shift alignment); computed `bool local_2` without `else` on the helpers body still expands 0x25d740 (493, 20 calls).
 // Body unchanged at 382.
+// M3 lane 12 r233 (fast with 0x25d740, 0x25d690, 0x1a9d80 and 0x1a9e00, all MATCH each run; control 382 at 1904 B;
+// body unchanged): lane GC r7's repeated `field_2d` entry with the shared helpers, held as a patch, rebuilds at 345
+// (1904 B, first difference +0x147, masked 21). On it: the far arm's prediction rows written directly on the fields
+// (retail's `[esi+0x240]`/`[edi+0xc]` rows) 298 at +0x37 (aligned 122, masked 30: `local_8` now ranks 152 over the
+// slot pointer's 140 and takes ESI from entry); `local_15` declared first in the far arm 376 (masked 31); the direct
+// rows with a late facing pointer 371 (masked 33); the velocity dot in k, j, i order 342 (1906 B, +0x147, masked 22;
+// the same code with or without the direct rows). Dead-local symbol counts 0..31 on the patch repeat every 8 states,
+// none under masked 21 (the 110 state is masked 28); 1..15 on the direct-row form give masked 26..33. On main: the
+// rejection as an early `return false` 508; a computed entry flag 508 (1921 B, the false exit placed as retail's but
+// 0x25d740 expanded); the flag preset true, cleared, then tested 522 (frame 0x50). Body unchanged at 382.
 // @retail 0x1aab50
 bool __stdcall function_1aab50(long arg_0, s_slot *arg_1)
 {
