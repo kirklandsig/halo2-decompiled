@@ -2523,6 +2523,11 @@ void function_27dd10(void)
 // match, the flags reload's height raised to 3 (0x281b60 the same). The shared forms listed above 0x281b60 this round,
 // measured here: the component parameter `short` 2, the method and node-kind parameters `short` 2 (0x281b60 61), the
 // apply's method and component `short` 2, all three 2, the in-place predicate at each use 4. Body unchanged.
+// M3 lane 5 r295 (fast screen with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0; control 2 / 2):
+// function_288572 plain `inline` 1995 (kept out of line, a 124-byte body; every walk user regresses); function_288571
+// plain `inline` 2105 (14 bytes; every walk user regresses); blend 1's chain with the scale arm tested ahead of the
+// translation 2; blend 1's rotation blend through `(quaternionf *)arg_2` 2; function_288571 defined ahead of
+// function_288572/3 with forward declarations of both 2 (the three 2s the same code). Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3110,6 +3115,11 @@ void function_2818e0(void)
 // and function_288572 `short` 61 (0x27dff0 2, 0x288570 3); function_288573's method and component parameters `short` 2;
 // those three together 2 (0x288570 120); the in-place predicate written at each of its five uses with no local 4
 // (0x27dff0 4, 0x288570 120). Body unchanged.
+// M3 lane 5 r295 (fast screen with 0x27dff0 and the matched 0x285750/0x288570/0x289580/0x28aaa0; control 2 / 2). The walk
+// helpers' place in the file: function_288571/2/3 defined ahead of compute_component_orientations 2; at the end of the
+// helper block 2; node_destination_get and node_flags_test ahead of quaternion_blend 2; interpolate_real and the two
+// orientation blends ahead of quaternion_blend 2 (all four the same code: definition order is not an input of the pair);
+// function_288573 plain `inline` 2 (same code). Body unchanged.
 // @retail 0x281b60
 void function_281b60(void)
 {

@@ -718,6 +718,12 @@ extern real g_4c9798[36];
 // code: the size and the aspect still stay in XMM registers across both calls where retail reloads them); the two
 // rounding inputs named ahead of the first call 155, or each just ahead of its call 155; the clamp as a three-arm chain
 // from a raw size local 155; the overflow test written `height < width` 157.
+// M3 lane 7 r275 (H2M_FAST with 0x48e70, 0x1cf50 and 0x1ddd0, all MATCH each run; control 155; 0x48e70's file is on
+// this round's avoid list). The border as `(real)((real)width * 0.75f) / maximum` 155 (the border then multiplies
+// before it divides, as retail; held as a lead); the near plane's normal copied straight into the plane with the dot
+// on the plane 334 (1470 B, first +0x2); the raw size with one nested conditional clamp plus that border 155; with
+// those, the height limit as a long 222 (1481 B); the two size limits computed ahead of the extent 185 (first +0x29).
+// Still BLOCKED-BY 0x48e70. Body unchanged.
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {
