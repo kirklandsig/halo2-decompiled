@@ -2529,6 +2529,17 @@ struct s_actor_looking_turn_request
 // `second` declared ahead of the unit index 514 (same code); the `__forceinline` turn helper 512, with the switch 512
 // (aligned 241). The switch helper is held as a patch (a one-caller helper and a layout switch are match-only). Still
 // BLOCKED-BY 0x1fdd90. Body unchanged.
+// M3 lane 16 r239 (fast screen with the nineteen callees; control 442, aligned 356, register-masked 179). The out-of-line
+// lead (0x1fdd90 alone in an /Ob1 file, lane 5 r275's forms) re-measured 516, with lane 2 r199's switch turn helper 512
+// (masked 84). On that: the aiming publish written so the 0x296d60 test falls through to it (`if (valid && (unrestricted
+// || forced || 0x296d60(...))) publish; else if (valid && allow_turn) { turn call; publish } else reference`) 559 (2060 B,
+// masked 87: the turn arm then sits after the aiming switch with its own copy, as in retail, but the looking override arm
+// no longer follows the state-6 test); the turn arm nested in the failed arm with three publish arms 536 (2036 B); the
+// state as `long` 473 (masked 84); that with the falling-through publish 504; the flags declared has_target_point, idle,
+// allow_turn 511 (same masked count), with the state long 472. On main: the falling-through publish 520 (2020 B). The
+// allocator's colouring order for the lead gives the state's candidate EDI at a negative priority (4 references over
+// the aiming part), so its dword home and zero-extension (retail: DI with a word home) are not a colouring choice.
+// BLOCKED-BY 0x1fdd90 stands. Body unchanged.
 // @retail 0x298370
 void function_298370(long actor_index)
 {
