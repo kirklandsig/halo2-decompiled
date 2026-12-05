@@ -744,6 +744,19 @@ __forceinline bool function_184448(long arg_0)
 // 903; the per-face bounds as four statements in member order 900 (same code); as a two-pass loop 913. Retail keeps the
 // two bounds constants from the world-bounds stores live into the first face iteration (reloaded only on the back edge),
 // where every form here loads them again at the loop top. Body unchanged; `inline` on 0x48e70 is a match-only lead.
+// M3 lane GA r78 (18 fast trials across two batches with 0x9cca0, 0x184060, 0x184250, 0x14a300 and 0x48e70, all MATCH;
+// control 965 at 4590/4590 B): `particle_object_for_tag` from effects.h 986 (`4573 B`); `do/while` worklist loop 965
+// (`4573 B`); `do/while` + `local_14 = 0` + aggregate `local_3[3]` + aggregate `local_33[2]` at the top of the `do` loop
+// 976 (`4590 B`: reproduces retail's exact `FLT_MAX`/`-FLT_MAX` carryover from the world-bounds stores into the first
+// face iteration with reload only on the back edge); with direct `g_440b94` axes (`frame 0x11cc`, `+0x1c`) 986, plus
+// `bsp3d_get_plane` 978, with aggregate `local_33[2]` right after `local_16` (`4590 B`, `frame 0x11cc`, exact
+// `[esp+0xa0..0xac]` stores before `jns`) 974, as a `for` loop 992 (`4573 B`); `do/while` + four-statement `local_33` at
+// loop top / before flip 983/983; 4-scalar plane transform without `local_0` copy 1021 (`4529 B`, `frame 0x11c4`, all
+// four stores at end); plane transform via temp `plane3f` 981; 3-scalar point transform 1021 (`4523 B`); `if/else` clamp
+// 1000 (`4560 B`); 3-use vertex element pointer in edge loop 977; sound midpoint `0.5f * (lo + hi)` 965; combined
+// `bsp3d_get_plane`/`particle_object_for_tag`/`do/while`/4-scalar plane/axes 1007 (`4546 B`), with aggregate `local_3`
+// 995 (`4550 B`), plus `function_259d0` sample offsets and early force lookup 1021 (`4533 B`). Body unchanged; still
+// BLOCKED-BY 0x48e70.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {

@@ -2084,6 +2084,17 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // 198 (same code); `local_origin = actor->position` with `x`/`y` overwritten 258 (1188 B); `forward_maximum` local 249
 // (1184 B); factoring `center - origin` in `lateral` only 253 (1157 B) / `forward` only 259 (1156 B); `inverse * v->x`
 // in `movement_normalize2d` 198 (same code). Radius stays XMM4 (BLOCKED-BY 0x210690/0x210770); body unchanged.
+// M3 lane 4 r312 (fast screen with 0x29a190, 0x1f9580, 0x210690, 0x210770 and 0x26ccb0, all MATCH; control 198). On
+// the held 129 lead (radius local + `inline` on 0x210690): the left type-zero arm written y first 224 (1163 B, aligned
+// 112 -> 99): that arm then ends at `mulss xmm0, xmm5` and shares `+ target->y` with the type-one arm's tail as
+// retail does (the perpendicular's y takes XMM0, the centre's y register); LEAD, match-only (an order by score). On it:
+// both type-zero arms y first 136 (1175 B); the type-one arm y first 124 (1174 B, aligned 130); the type-one scale in
+// a two-use local 225, with that arm y first 130; `(0.0f - radius) * difference.x` 224 (same code); on the lead
+// alone, the not-left arm y first 136, the side test written x first 129 (same code). The left arm y first on main
+// 242, with the radius local 205. A forced-ranking search on the 224 form, 180 single decisions: best distance 84 (one
+// lateral-block temporary in XMM3), no match. Left there: the side's i and the facing x in each other's XMM6/XMM7;
+// the type-one arm multiplies from memory where retail loads the difference into XMM3/XMM0 first; ours spills the
+// centre and keeps the lateral distance, retail the other way round. Body unchanged.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)
