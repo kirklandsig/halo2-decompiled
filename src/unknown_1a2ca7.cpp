@@ -248,6 +248,26 @@ void __stdcall function_1a2d2f(c_online_task_screen *screen)
 	function_1a3294();
 }
 
+long function_1480ff(long screen_id);
+
+/* builds the screen from its definition (the same body as
+   c_session_joining_screen's, which it folds onto) */
+void c_online_task_screen::v18(void *parameters)
+{
+	volatile long definition_index = function_1480ff(screen_id);
+	s_screen_layout layout =
+	{
+		0,
+		1,
+		{
+			{ 0, 0, 0, 0 }
+		}
+	};
+
+	build(&layout);
+	c_class_1a2c81::v1();
+}
+
 // @retail 0x1a2de1
 screen_load_proc c_online_task_screen::get_load_proc()
 {
