@@ -161,7 +161,8 @@ public:
 };
 
 /* the tabs: a press is the base widget's (slot 10 is folded), and they cannot
-   be created on their own (slot 26 is folded) */
+   be created on their own (slot 26: this tab's get_load_proc is the marked one,
+   and the other five declare the same body, which the link folds onto it) */
 class c_postgame_statistics_screen_4593c0 : public c_class_1473c9
 {
 public:
@@ -169,7 +170,7 @@ public:
 
 	virtual bool v10(s_widget_event *event);
 	virtual void v18(void *parameters);
-	virtual screen_load_proc get_load_proc() { return function_2312af; }
+	virtual screen_load_proc get_load_proc();
 
 	c_postgame_statistics_list_459750 list;
 };
@@ -245,8 +246,7 @@ public:
 	virtual void v17();
 	virtual void v18(void *parameters);
 	virtual void v23(void *window);
-	/* folded with c_screen_4596e0's (unknown_23068b.cpp) */
-	virtual screen_load_proc get_load_proc() { return function_23334f; }
+	virtual screen_load_proc get_load_proc();
 
 	bool handle_back(s_widget_event *event);
 
@@ -270,6 +270,13 @@ public:
 
 /* the game engine of the game the statistics are for */
 long g_50224c;
+
+/* the tabs cannot be created on their own: their create function makes no screen */
+// @retail 0x232d48
+screen_load_proc c_postgame_statistics_screen_4593c0::get_load_proc()
+{
+	return function_2312af;
+}
 
 // @retail 0x23381b
 void c_postgame_statistics_screen_4593c0::v18(void *parameters)
@@ -1394,6 +1401,13 @@ c_class_1473c9 *__stdcall function_233395(s_screen_parameters *parameters)
 		screen->function_147f6d(parameters);
 	}
 	return screen;
+}
+
+/* the screen's create function */
+// @retail 0x232d4e
+screen_load_proc c_postgame_statistics_screen::get_load_proc()
+{
+	return function_23334f;
 }
 
 // @retail 0x2333dd
