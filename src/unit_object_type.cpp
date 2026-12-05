@@ -10879,6 +10879,12 @@ void __stdcall function_72c70(dword value);
 struct s_object_type_definition_0bb760;
 extern s_object_type_definition_0bb760 g_4678e8;
 
+/* empty three-argument stdcall stub folded with the library's 0x2dae30
+   (`ret 0xc`) in retail */
+void __stdcall function_2dae30(long arg_0, long arg_1, long arg_2)
+{
+}
+
 extern s_unit_type_definition_view g_4679b0;
 s_unit_type_definition_view g_4679b0 =
 {
@@ -10893,7 +10899,7 @@ s_unit_type_definition_view g_4679b0 =
 		NULL, NULL, (void *)function_c4820, (void *)function_c4880,
 		(void *)function_c6b30, NULL, NULL, (void *)function_c6b90,
 		NULL, (void *)function_d0980, (void *)function_ced30, (void *)function_ceea0,
-		NULL /* retail 0x2dae30: an empty three-argument function no source defines yet */, NULL, NULL, (void *)function_112070,
+		(void *)function_2dae30, NULL, NULL, (void *)function_112070,
 		(void *)function_112dc0, (void *)function_1130f0, NULL, (void *)function_114710,
 		(void *)function_72c70
 	},
