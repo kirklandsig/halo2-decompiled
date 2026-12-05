@@ -641,6 +641,14 @@ void function_11bed0(s_location *location, point3f const *point);
 // site's frequency. Matched 0x125920 keeps the same call out of line under three more `&&` levels, and matched 0x16f120
 // (a `for` and an `if`) needs an inline-depth pragma: our link expands 0x11bed0 at least two levels deeper than retail.
 // Body unchanged. Still BLOCKED-BY 0x11bed0's inline calibration.
+// M3 lane 7 r273 (fast screen with 0x11bed0, 0x16bc00, 0x219d90, 0x125920, 0x14a280, 0x1d48f0, 0x21cf80, 0x219cc0 and
+// 0x21a1e0, all MATCH; control 80). The matched 0x21dde0, called beside this function from 0x125920 under the same
+// tests, has 0x11bed0 expanded in retail too, with its call unconditional in the loop; here retail keeps the call under
+// the one audible test, so retail's site is colder than ours by what two implied tests supply. Forms: main's walk under
+// `if (data)` (0x21a1e0's pool test) 100 (238 B); round 88's walk under it 164 (281 B); 0x21a1e0's own shape (the pool
+// test, the native iterator, `while ((sound = ...) != NULL)`) 97 (198 B), the same without the pool test 107 (187 B);
+// the first sound picked by if/else with no NULL initialiser 80 (same code). 0x11bed0 stays expanded in all five.
+// Still BLOCKED-BY 0x11bed0's inline decision. Body unchanged.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
