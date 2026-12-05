@@ -1247,6 +1247,15 @@ extern "C" void _ReadWriteBarrier(void);
 // `!= false` 6; the flags test as `(flags & 4) != 0` 6 (all five the same code). Re-measured (listed above): the busy
 // field in a named long after the barrier 6; the flags test as `(flags >> 2) & 1` 6; no barrier with the busy test in
 // a bool 44 (208 B). Body unchanged.
+// M3 lane 2 r194 (fast screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6): the actor index typed `dword` (the table
+// entry cast) 6; the index `long const` 6; `__assume(state != NULL)` after the barrier 6 (all three the same code); the
+// slot's data block through `slot->unknownc` as a view with offsets 0xc lower, declared after the actor and the barrier
+// 29 (205 B: the slot loads after the compare and ESI is pushed in the entry block); a second barrier ahead of the final
+// 0x450 store 41 (187 B: the tail stores merge). Diagnostics (reverted at once, not keepable): the busy test held in a
+// bool after the barrier with a volatile slot read between it and the branch 29 (205 B: the read stays after the compare,
+// the pool's data folds into the add and ESI is pushed at entry), without the barrier 49 (210 B), with a second barrier
+// ahead of the read 48 (210 B); so a parameter load placed after the compare is not moved ahead of the mask either.
+// Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {

@@ -833,6 +833,18 @@ struct s_visibility_bound_record
 // (al=202, mk=61; + V+S 448 at al=168/167, mk=49/48). Separate manual storage locals (`second, first, third, fourth`
 // in branch, `transforms[255]` in else) 430 (1234 order 429; + V+S 429/428 at 1742 B, al=179/177, mk=52/51; + qarms
 // 433). Body unchanged.
+// M3 lane 12 r231 (fast screen with 0x458d0, 0x45a80, 0x44720 and 0x45560, all MATCH each run; control 430 at 1751 B).
+// Lane GC r6's object form rebuilt (two non-template list records, 1024 and 2048 entries, each with an inline
+// constructor setting the indices, count and capacity and an inline destructor releasing the list, declared second,
+// first, third, fourth inside the count arm, the transforms array in the else arm) 457 at 1760 B: the tag table is then
+// ESI from the head to the bottom arm and the early zero is gone, but the entry is still formed after its folded tag
+// read (EDI). Its destruction order (fourth, third, first, second) is retail's release order, and matched 0x45560 sets
+// up its two lists second then first and releases them first then second, the same order. On it: the lookup taking the
+// entry pointer (a file-local copy, diagnostic) 463 (the entry is formed first, by an add into EDI, but the tag value
+// is kept from the head and the table is loaded again in each arm); that with the bottom arm's tag read through a
+// dword-typed address (diagnostic) 463 (same code: the reread still folds into the head's value); the query count
+// named once for the count and parts tests 457 (same code); the view counter declared ahead of the lists 460. Body
+// unchanged.
 // @retail 0x44e90
 void __stdcall function_44e90(short entry_index, short section_index)
 {

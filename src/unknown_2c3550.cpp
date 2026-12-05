@@ -1149,6 +1149,17 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // code); the entry clears reordered, the flag clear first 674 and the cache reset after the flag clear 673 - both
 // are statement orders worth one or two counts, the first difference stays at +0x14 and our EBX still takes the
 // result's 1 where retail's takes NONE, so neither is kept. Body unchanged; still BLOCKED-BY 0x2c0d60.
+// M3 lane 12 r231 (H2M_FAST with 0x270930, 0x2c4030, 0x2c3900 and 0x29a190 MATCH each run, 0x2c0d60 and 0x29cbb0
+// listed; control 675, 0x2c0d60 718, 0x29cbb0 378). 0x2c0d60 is this machine's now, so its parameter order was tried
+// as a consistent reorder (definition, four declarations, three calls): the previous-direction pointer as the ninth
+// parameter (after `direction`) 661, with retail's call setup instruction for instruction (the ECX ternary right after
+// the last two pushes) and 0x29a190 still matched, but 0x2c0d60 718 -> 764 (3733 B): its entry dot turns retail's,
+// while the marker, vehicle, object and difference dots against `direction` flip their product order; as the eighth
+// parameter (ahead of `direction`) 667 with 0x2c0d60 720 (the entry dot's i product flips as well); the ninth with an
+// unread leading parameter (diagnostic) 661 / 765; the ninth with those dots' helper arguments swapped 661 / 764 (the
+// same code: argument order is inert); the ninth with the flag clear ahead of the cache reset 659 / 764. Not kept: the
+// ninth position is retail's, but 0x2c0d60 then needs its dots re-fitted (a combination screen of its product orders
+// on that order) before the pair is a gain. Body unchanged; still BLOCKED-BY 0x2c0d60.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,
