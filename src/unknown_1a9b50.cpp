@@ -1199,6 +1199,14 @@ extern point2f *g_468778;
 // index (`local_0->prop_index != NONE`) in place of the pointer test 391 (1567 B). On lane 3 r321's form (the unit index
 // read at each call, the first dot as `dot3f(&local_7->unknown2c, &local_0->unknown290)`), re-measured 414 at 1549 B: the
 // dot's operands swapped 414 (same code); no facing pointer, each use read through the view 386 (1558 B). Body unchanged.
+// M3 lane 16 r238 (fast screen with 0x265d30, 0x25d740, 0x25d690, 0x1e4f90, 0x1a9d80 and 0x1a9e00, all MATCH; control 280
+// at 1557 B, aligned 101, register-masked 41). Allocator reading on main: the slot 161 (ESI), the facing pointer 152 (EDI),
+// the actor 128 (EBP), the direction pointer 73 (EBX in the far arm) and the view 44 (EBX); the prop pointer's main piece
+// and arg_0's piece after the join stay uncoloured (weighted cost not positive), where retail reloads arg_0 into EDI at the
+// join. Forms: the facing pointer formed from the view call with the -0.4 dot through it 362 (1549 B); the direction
+// pointer declared right after the datum lookup 394 (1568 B), with the facing pointer from the call 360 (1555 B); the
+// unit index named in the facing arm only with the facing pointer from the call 363 (1554 B), with the early direction
+// pointer 382 (1571 B). Body unchanged.
 // @retail 0x1aa0d0
 bool __stdcall function_1aa0d0(long arg_0, s_slot *arg_1)
 {
