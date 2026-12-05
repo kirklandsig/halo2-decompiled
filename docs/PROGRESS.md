@@ -10,6 +10,16 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
+- @ultragi-st's #1849: 0x2284c0 closer, 50 to 6 at retail's size: in the second-material branch the two material stores take retail's order; same behaviour, nothing lost.
+
+## 2026-12-05: 11126 functions match
+
+```
+matched 11126 of 11326 game functions (2439919 of 2786206 bytes, 87.57%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
 - @NiceLikeTryce's #1847: 0x508d0 closer, 761 to 736 at retail's size (3578 bytes): declaration order, the two flag stores as one chained assignment, and the colour-curve test through a bool; same behaviour, nothing lost.
 
 ## 2026-12-05: 11126 functions match

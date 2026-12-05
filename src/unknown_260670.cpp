@@ -631,6 +631,15 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // (3052 B); ternary `target_object` + `*has_path = function_2715a0(scratch)` 588; 2-use `score` local in sorted
 // loop 610; `for (long i = 0; i < 4; i++)` history resets 726 (3078 B); reusing `actor` in history resets 858
 // (2988 B). Still BLOCKED-BY 0x262a30 and site-2 0x2600a0 inlining. Body unchanged.
+// GA r73 (12 compiled untried fast trials with 0x2605d0/0x2613d0/0x2600a0/0x262a30/0x13e2d0/0x260060/0x2600e0/0x11e000/
+// 0x260160/0x2623a0/0x261280 all MATCH; control 266 at 3036/3077 B): post-count0 `else` + nested positive sorted loop
+// 317 (3032 B, site 2 still expands 0x2600a0), + `unknown4c` in `for` condition 312 (3048 B); split `0x67c` nested break
+// 266 (same code, with post-count0 `else` 266); direct `i*i + k*k + j*j` distance_squared (`>` or `<`) 462 (3020 B),
+// inline without `distance_squared` 396; `for (short i = 0; i < 4; i++)` history resets 590 (3046 B); nested post-loop
+// `0x5e8` guard 266 (same code); `while` sorted loop 266 (same code); diagnostic `inline` on `0x262a30` + post-count0
+// `else` + nested sorted loop 610 (3169 B, `0x13e2d0` still expands), + `selected == NONE`/`!parameters[0x56]` early
+// returns 364 (3155 B, `al=283, mk=80`, snaps `result`/`within_limit`/`finite_distance`/`selected`/`best_score` homes to
+// retail, `0x13e2d0` and site-2 `0x2600a0` still expand). Still BLOCKED-BY 0x262a30 and site-2 0x2600a0. Body unchanged.
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, s_261d20_entry *reported_entry, long *reported_owner, byte *scratch, bool *has_path)
