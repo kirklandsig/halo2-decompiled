@@ -2597,6 +2597,15 @@ real *function_120790(real *out, real const *plane, real const *point, short axi
 // `basis_dot_xzy` 641); plus `(i*i + k*k) + j*j` half-distance restores fr=0xb964 (+0x2e) and reaches **al=146, mk=57**
 // (591, 2897 B, held as a patch; with retail tally order and prism-scope vertices 589, al=148, mk=59). Written-out
 // distance/projection on that base regress (`599..632`, al=201..478; with `edge` first 554, al=188).
+// M3 lane 12 r234 (fast with 0x120790, 0x2469b0, 0x16a440, 0x17a380, 0x1689b0, 0x1696d0 and 0x1697c0, all MATCH;
+// control 518 at 2880/2882 B, frame 0xb954). Retail stores the tallies count, radius, count, radius (homes +0x8c,
+// +0x88, +0x84, +0x90, prism index +0xa4); ours count, count, radius, radius (+0x90, +0x94, +0x88, +0x8c, index +0x98).
+// Forms on main: the tallies declared edge count, edge radius, face count, face radius 517 (2880 B; retail's store
+// order with our homes, a one-point move, not kept); face count, face radius, edge count, edge radius 518; the nearest
+// reset between the plane distance and the projection 518 (its constant load moves ahead of the projection as in
+// retail, but into XMM1 and stored at once); the point-count clamp written `point_count <= 8 ? point_count : 8` 518
+// (same code; retail loads 8 first and copies the count under `jg`); the edge loop zero-based with `(vertex + 1) %
+// point_count` 630 (2900 B), with that clamp too 630. Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

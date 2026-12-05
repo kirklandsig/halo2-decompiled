@@ -881,6 +881,19 @@ struct s_visibility_bound_record
 //   `parts == false`, inline/const-ref picker helpers, uninit `query` between), whereas `query.planes = planes;` before `if (!parts)`
 //   prevents jump-threading (`al=44, mk=21`, 455/456). Without match-only V, clean forms regress (436 with S, 476 without S).
 // Body unchanged (best 19-masked / 44-aligned leads held as patches).
+// M3 lane GD r12 (30 fast trials with 0x458d0, 0x45a80, 0x44720, 0x45560, 0x1428b0, 0x165010, 0x2dd930, all MATCH;
+// control 430 at 1751/1742 B, al 267, mk 129; body unchanged): rebuilt GA r75's match-only V+S+RAII base (411, 1756 B,
+// +0xc7, al 102, mk 27) and tested new causes: clean aggregate/field/ctor `query = { 6, planes }` before `if (!parts)`
+// stops jump-threading without splitting `query.planes`/`query.count` (409, al 103, mk 28); single-load `query_data =
+// *(byte **)(geometry + 0x2c); if (parts) query_data = ...;` with post-list `planes`/`query` also stops jump-threading
+// (412, al 103, mk 26); `byte *query_data = NULL;`, `vis_use_parts` helper, and `if/else parts` still jump-thread (417,
+// al 111, mk 43); indexing `frustum->planes[j]` via `s_vis_frustum_108 const *frustum` reproduces retail's exact two-step
+// `lea` (`lea eax, [ecx+edx+0x1974]; ...; lea esi, [eax+0x78]`) verbatim, and with `real pi/pk/pj` + `vector3f_assign`
+// leaves 0 masked diffs across the entire 6-plane loop (415, al 102, mk 24; with single-load `query_data` 412, mk 25);
+// inherited `s_vis_array_base`, flat plain-`inline` RAII, `__m128 planes[6]`, countdown `plane3f *dest`, direct
+// `planes[j].i/j/k/d` and `plane3f_set` all tie 411 (al 92..110, mk 27..37); `lists` declared before `if (!parts)` 421
+// (+0x57, mk 69); scale local / `x *= transform->scale` 415..416 (mk 26..27). Clean ablations without match-only V
+// regress (469, 431, 488 without S). Body unchanged at 430 (best leads held as patches).
 // @retail 0x44e90
 void __stdcall function_44e90(short entry_index, short section_index)
 {

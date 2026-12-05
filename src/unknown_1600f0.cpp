@@ -2072,6 +2072,23 @@ PRIVATE inline long score_string_list_1608e0()
 // call) 679 (same code). Held lead: the three caption lookups calling the existing function_161ef0 (main's hand-written
 // copy of its body removed) 679, the same code, with 0x161ef0 and the file's other functions MATCH in the fast and plain
 // checks, but the full check loses the layout flipper 0x185be0 (11127 against 11128), so main's body stays.
+// M3 lane GB r74 (44 valid compiled fast trials across 4 batches with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120,
+// 0x163350 and 0x1631f0 MATCH unless noted; control 679 at 2879/2879 B, +0x2, fr 0x798, al 597, mk 395, ms 241): on
+// HEAD, 3-caller `scoreboard_score_width(bool, bool)` + `scoreboard_time_width(bool)` shared with 0x1600f0 and 0x1603f0
+// 687 (2879 B; 1-arg bool form 699 at 2888 B; with 0x1600f0/0x1603f0 calling `scoreboard_name_width` subtracted in
+// `0x1608e0`'s order broke both row builders), + 4-`divss` `(real)total_rows` 689 (2888 B); clean 3-caller
+// `s_short_point2d` + plain `height` + `0.5f * ((real)row_number / (real)total_rows)` 703 (2856 B, fr 0x79c, +0x45,
+// d=4, ms 191; with `fade_count` 705), + 3-caller width helpers + early `origin.x` 694 (2879 B, fr 0x79c). Held
+// match-pursuit lead (held as a patch; relies on `origin`/`row_position` whole copy, double score-width evaluation,
+// early `row_position.y`, `panel->team_count` re-read, and statement order): 3-caller `s_short_point2d` + 3-caller
+// `scoreboard_score_width(bool, bool)`/`scoreboard_time_width(bool)` (or direct double expression, same code) + plain
+// `height` + `screen_height` ahead of `x` (or between `width` and `x`, same code) + counted `row_number = 0` with 4
+// true `divss` + early `++row_number` in team loop + `row_player`/`player` ahead of fade + `long team_row` hits 548 at
+// exact 2879/2879 B, fr 0x79c, first diff +0x45 (`local_player` EBX, `panel` EBP, plain `height` naturally in
+// `[esp+0x28]`), d=4, al 413, mk 223, ms 104, keeping `score_string_list_1608e0()` and all 7 peers MATCH (late team
+// increment 551; `bool show_icon` 569 at fr 0x7a0, + `masked_player` 552 at 2884 B, fr 0x79c; `origin.x` stored before
+// clamp 687/697; `xy` title scalars 663 at fr 0x798; nested scroll 685; 1-arg `scoreboard_score_width` 696). Body
+// unchanged at 679.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {

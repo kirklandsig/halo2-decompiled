@@ -292,6 +292,13 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // `__forceinline` jump 1667/1710); `rotate_vector_170d70` 1596 (+ `normalize3d` 1581); `switch (override_axis)` with
 // automatic facing in `default:` 1724 (+ pending CFG 1678, + jump 1610); shared vector helpers 1596; `jump_p2f` +
 // facing `k` 1645 (+ `normalize3d` 1637); pending CFG + facing `k` + `normalize3d` 1655.
+// M3 lane 12 r234 (H2M_FAST with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x137fe0, 0x26c590 and 0x26d100, all MATCH; control
+// 1509). Reading: retail shares one 0x27/0x28 request call at the end of the request block and lays the 0x27 arm
+// first (`mov ecx, 0x27; jmp` at both 0x27 sites, 0x28 falling into the call), as one call with a chosen code would;
+// ours lays the 0x28 arm first and merges the first site into the 0x27 arm. Forms: the last request as one call with
+// `? 0x28 : 0x27` 1596 (7116 B: the request block is the same code, only the axis turn's operand order moves); the code
+// in a local set by the test 1561 (7132 B); the test negated with the 0x27 arm first 1509, the action read as `unit +
+// 0x36 + offset` 1509, the surface test with no first pointer local 1509 (the same code each). Body unchanged.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

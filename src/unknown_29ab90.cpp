@@ -882,6 +882,15 @@ PRIVATE __forceinline real function_29ab91(vector3f arg_0)
 // Lead, not kept (a dead store kept only to shape the code): `local_15.j = 0.0f;` ahead of the i, j copy emits no code
 // and gives j its rank first: MATCH on the fast screen with all four peers MATCH. A source form that refers to local_15.j
 // ahead of the i copy without a dead store would carry it.
+// M3 lane 7 r275 (H2M_FAST with 0xedff0, 0x1f38c0, 0x1f9e70 and 0x29b2e0, all MATCH each run; control 4). Reading: the
+// allocator's colouring and scratch-cursor lists are identical for the j, i copy, the i, j copy and the dead-store lead
+// (which matches here too), so site 2's registers follow the order of the two stores into local_15 (the first stored
+// member's load takes ECX) and the squares' order follows which member is referenced first; retail needs the i store
+// first with local_15.j referenced before it. Forms: i read into a named real ahead of a j, i copy 4; an extra
+// self-assignment of j after an i, j copy 8 (diagnostic, removed: the reference count does not order the squares, only
+// the first reference); the copy through the vector's array members, i then j 17, j then i 13 (first +0x15b: the array
+// spelling renumbers earlier code); local_15 declared at the top of its block 4 (same code); local_15 as a point2f
+// copied x then y 8. Body unchanged at 4.
 // @retail 0x29ab90
 void __stdcall function_29ab90(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
