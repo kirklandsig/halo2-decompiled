@@ -20,6 +20,8 @@ class c_dialog_choice_list : public c_class_1474e8
 public:
 	c_dialog_choice_list(word user_flags);
 
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
 	virtual void v20(c_class_1a2c81 *item, long unused);
 
