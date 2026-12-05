@@ -1362,6 +1362,14 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // `+0x248` 856/857 (3713 B, al=142); `OBJECT_DATUM_GET` + `tag_get_2c` 864 (3713 B, al=151); + `tag_try_get_2c` + bundle
 // 843 (3726 B, al=127, mk=65); match-pursuit `else straight = true` + `OBJECT_DATUM_GET` + bundle (+ / - `tag_get_2c`)
 // 420 / 426 (al=136/138). Body unchanged.
+// M3 lane 11 r209 (fast screen with 0x2c0d00, 0x29a190, 0x29cbb0, 0x2c41b0, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060 and
+// 0x25d810; the seven matched peers MATCH, 0x29cbb0 378 and 0x2c41b0 675 throughout; control 718, aligned 165, masked
+// 68). Retail's no-actor store (0x2c0e9a) is reached only by the `actor_index == NONE` jump; the settings block jumps
+// over it. Forms: the vehicle block's velocity dot with the direction first 715 (aligned 162, masked 64: that product's
+// loads become retail's; three lower and an argument order picked by score, so not kept); that and the sphere's
+// moving dot also direction first 715 (the second site's code is unchanged); the team read from the object at both
+// uses 863 (3713 B); the vehicle actor as a ternary 718 (same code); the existing `type` local in the sphere's moving
+// test 793 (3739 B); the moving flag assigned from the velocity test directly 755 (3733 B). Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

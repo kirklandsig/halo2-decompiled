@@ -1350,7 +1350,7 @@ typedef void (__stdcall *t_1e4e0_callback)(void *);
 bool function_1e4e0(long, point3f const *, t_1e4e0_callback, void const *);
 struct s_sort_record;
 typedef bool (__stdcall *t_record_fill)(long, void *, long, long, long, void *, s_sort_record *);
-void function_40e30(short, long, real, long, short, dword, dword, t_record_fill, dword, void *);
+void function_40e30(short, long, real, long, long, dword, dword, t_record_fill, dword, void *);
 
 // MiniMax S (11-06): the permuter's 41 rewrites all score 135 or worse on the reduced image; no new form, no lower score.
 // MATCH (was 108): lane 9 r99: the loop reads the request's location field at every use (typed as a location
@@ -1579,7 +1579,7 @@ void __stdcall function_174420(long system_index, bool view_pass, bool camera_re
                         if (render_flags & ~0x8000)
                         {
                             s_effect_particle_system_definition *record_definition = system->function_1751d0();
-                            function_40e30(0, record_definition->tag_index, 0.0f, 5, (word)NONE, NONE, 0,
+                            function_40e30(0, record_definition->tag_index, 0.0f, 5, NONE, NONE, 0,
                                 (t_record_fill)function_173cb0, (dword)function_173d80, (void *)system_index);
                         }
                     }
