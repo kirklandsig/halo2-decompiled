@@ -3,6 +3,7 @@
 #include "globals.h"
 #include "unknown_0259d0.h"
 #include "unknown_1cec30.h"
+#include "unknown_181a10.h"
 #include <float.h>
 #include <xmmintrin.h>
 
@@ -158,21 +159,7 @@ void c_nearest_query_callback::query(s_node *node, s_query_hit const *hit)
 	}
 }
 
-struct s_query_batch_result
-{
-	bool found;
-	byte unknown01[3];
-	real fraction;
-	short material;
-	byte unknown0a[2];
-	point3f position;
-	vector3f normal;
-	long index;
-	long other_index;
-	bool flag2c;
-	byte unknown2d[3];
-	vector3f surface_vector;
-};
+// s_query_batch_result moved to include/unknown_181a10.h
 
 class c_query_batch_collector : public c_query_collector
 {
@@ -230,7 +217,7 @@ void __stdcall function_1821d0(long component_index, real scale,
 		results[i].index = NONE;
 		results[i].other_index = NONE;
 		// read through a pointer: retail reloads the default material on every pass
-		results[i].material = *(short const *)&g_54e898;
+		results[i].material.m_index = *(short const *)&g_54e898;
 		results[i].flag2c = false;
 	}
 	if (shape)
@@ -1563,13 +1550,13 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 			}
 		}
 		short material;
-		results[key].material = *function_1ee410((s_lookup_source *)second->shape, &material);
+		results[key].material.m_index = *function_1ee410((s_lookup_source *)second->shape, &material);
 	}
 	else
 	{
 		hkEntity *entity = query_node_entity((s_node *)second);
 		real friction, restitution;
-		function_182b90((c_material_shape *)second->shape, entity, &friction, &restitution, &results[key].material);
+		function_182b90((c_material_shape *)second->shape, entity, &friction, &restitution, &results[key].material.m_index);
 		if (entity)
 		{
 			index = havok_entity_component_index_get(entity);
