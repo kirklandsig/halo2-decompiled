@@ -991,6 +991,26 @@ inline c_class_14750b *widget_item(c_class_1a2c81 *widget)
 	return (c_class_14750b *)widget;
 }
 
+/* "matchmaking list" (vtable 0x45a340; unknown_250155.cpp): sixteen items,
+   sorted by slot 3. Declared here so that its item count, retail's 0x232d3f
+   that the lists with sixteen items share, can be defined in
+   user_interface_list_methods.cpp */
+class c_matchmaking_list : public c_class_1474e8
+{
+public:
+	c_matchmaking_list(word user_flags);
+
+	virtual void v1();
+	/* fills the list with the session's players */
+	virtual void v3();
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
+	virtual long get_item_count();
+	virtual void v20(c_class_1a2c81 *item, long unused);
+
+	c_class_14750b items[16];
+};
+
 /* a list's datum: the item it shows */
 struct s_list_item_datum
 {
