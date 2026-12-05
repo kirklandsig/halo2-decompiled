@@ -1482,6 +1482,18 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // first 292, the bounds stored after the corner points as x0, y0, x1, y1 292; the tail call through `&entries[i]` and
 // its frustum (diagnostic: a second path to the entry) 604 (2795 B, first difference +0x1e), the same on the 292 form
 // 607; only the frustum through `entries[i]` 557 (2799 B). Body unchanged.
+// M3 lane 8 r279 (fast screen with 0xc1a80/0x141590/0x163db0/0x11f5f0/0x30bf0, all MATCH; control 290 at 2830 B,
+// aligned 273, stack-masked 268, register-masked 122). The normalize's store order moves the member-load levels too
+// (diagnostic, a one-caller copy of normalize3d scaling in place): stores k, j, i 289 (2831 B, aligned 274); j, k, i
+// 496 (2826 B, aligned 276); i, k, j 485 at retail's 2840 B, but 645 rows against retail's 639 and aligned 282, so
+// the length is a coincidence. Forms: a `transform4x3f *matrix` local for the whole sphere arm (negate, both crosses,
+// the normalize, position, scale and the four projections) 588 (2788 B); the loop counter as `short` 659 (2809 B,
+// first difference +0x2). Body unchanged.
+// M3 lane 1 r212 (fast screen with the same companions, all MATCH; control 290 at 2830 B, aligned 273,
+// register-masked 122). Projection helper forms: the point read into a local vector scaled by vector3f_scale with
+// the rows through dot3f 610 (2862 B); the components read in an if/else on the scale test 554 (2756 B); the rows as
+// three scalars instead of the local vector 539 (2801 B); the up row computed first 491 (2812 B); each row written
+// point-first (vi * forward.i + ...) 290 (identical, canonicalised). Body unchanged.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {

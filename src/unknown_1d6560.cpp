@@ -985,6 +985,34 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // [194]; entry `rigid_body` after `type` with no `absolute_index` (`ohTr`/`hoTr` + `switch` 122/126 [194]; `ohTr` +
 // `if (type == 1)` byte/long 95/96 [0], `ohrT`/`horT` + `if (type == 1)` long 98/98 [13]); `kind != 7 ? &... : NULL`
 // ternary guard 106 [172]; `byte *` `* 0x90` / commuted `* 0x90` / `byte *` headers `* 12` on 24-form long 89 [0] each.
+// M3 lane GB r71 (16 untried fast trials with caller 0x1d5bf0 in brackets and 0x1d6560/0x1d6630/0x1d5ec0 MATCH; control
+// 96 [0] at 268/256 B; body unchanged): `headers` local + two-read `if (kind == 7) ... else ...` with result/direct
+// returns 116 [0] / 108 [0] (`+0x7`, `headers=EDX`, `al 53 -> 36, mk 42 -> 28`, no PRE hoist), with `switch (kind)` 106
+// [0]; raw byte indexing `g_4e0300->data[(object_index & 0xffff) * 12 + 3]` 2-read 96 [0] / 1-read long 86 [13] (256 B);
+// ascending case order (0, 1, 7, 11) on HEAD 103 [0] / on 24-form 67 [0]; `switch (type)` first with `kind == 7` inside
+// each case 121 [213] (232 B); deferred `rigid_body` with `if (kind != 7)` + `byte type` + `switch (type)` 92 [0] (`+0xe`,
+// 256 B, all 7 retail registers exact, zero one-use locals, under 8-point bar), with `switch (kind)` + `long type` +
+// `if (type == 1)` 93 [0], with no `rigid_body` local 92 [122]; plain `inline` `rigid_body` getter on 24-form 28 [0];
+// `inline` type getter after/before `rigid_body` 141/117 [213]; HEAD direct returns + `bit2` view 96 [0].
+// M3 lane 6 r293 (H2M_FAST with the caller 0x1d5bf0 in brackets and 0x1d6560/0x1d6630/0x1d5ec0, MATCH; control 96 [0]).
+// Allocator reading of the one-read form (object index, absolute index, rigid body, header array, byte type; case 0
+// through the component; rebuilt 28 at 256 B [0]): the rigid body ranks 94, 88 of it from its definition in the entry
+// block (cost 8 there against 4 each for the object index and the header array, eleven candidates in that block), so it
+// colours before the object index (73) and the header array (53) and keeps the incoming index's ECX; coloured after both
+// it would leave them ECX/EDX and take ESI, retail's permutation. Forms on that body: the rigid body as the body array
+// plus an in-place `+= rigid_body_index` 28 (same code); as `(byte *)` array plus `index * 0x90` with the byte type 28
+// (same code); the body array named and the rigid body formed from it 96 [0]; the body array named ahead and the rigid
+// body formed after the type read 126 (276 B) [189]; on main's body the body array named 108 [0]. Body unchanged.
+// M3 lane GA r77 (30 untried compiled fast trials across 2 batches with caller 0x1d5bf0 in brackets and
+// 0x1d6560/0x1d6630/0x1d5ec0 all MATCH; control 96 [0], one-read lead rebuilt 28 [0] at 256/256 B, al 31, mk 12; body
+// unchanged): zero-extra-local one-read forms without `object_index`/`absolute_index` locals (no `headers`: `tr`/`rt`
+// byte 117 [213] / 136 [213], long 105 [9] / 141 [213]; with `headers` local: `htr` byte/long 88 [11] / 116 [194],
+// `hrt` byte 95 [13], `rht` byte 110 [13]); on the one-read lead, `model` local, `pool` local, `rigid_body` reference,
+// single-exit `else`, byte-shift case 0, `byte bit2` view, and explicit `headers[component->object_index & 0xffff]`
+// case 0 all 28 [0] (same code; `long type` 89 [0], `dword type` 89 [0], `word type` 39 [0] at 260 B); untried
+// byte-type declaration orders on the lead: `hroat` 94 [13], `roaht` 96 [13], `hoart` 83 [2] (256 B, al 30, loads
+// `g_4e0300` first, `long` 91 [2]), `horat` 25 [13] (256 B, `havok` or `headers` case 0), `oahtr` 111 [9] (same as
+// uninit `rigid_body` declared first), `hoatr` 106 [11]; `(word)component->object_index` in `headers` case 0 94 [208].
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {

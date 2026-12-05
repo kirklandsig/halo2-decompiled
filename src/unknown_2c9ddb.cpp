@@ -738,6 +738,28 @@ c_class_1473c9 *__stdcall function_2bb31d(s_screen_parameters *parameters);
 // with no `selected` store 61, the default arm returning on its own with the existing arm unbraced after it 61, the
 // index chosen by an `if` assignment after a `selected` start 62, a fresh const local for the entry's index 61 (all
 // the same code but the one-row `if` schedule). Body unchanged.
+// M3 lane GB r72 (fast screens with 0x13fac0, 0x212bc0, 0x238c69, 0x2ca244, 0x2ba9f4, 0x1489b5, 0x216a50, 0x19a728,
+// 0x2c9ddb and 0x2cad45, all MATCH each run; control 61 at 579/585 B, al 45, mk 49; 14 real trials, body unchanged).
+// On main's one-load body: shared `mode = 7` / `5` local 88 (560 B), `create_default ? 5 : 7` in shared call 82 (566 B),
+// per-half `variant` + shared `mode` 90 (559 B), re-testing `selected == NONE` without `create_default`/`source_index`
+// 77 (574 B), re-reading `entry->variant` at both sites 154 (577 B), ternary of two `0x212bc0` calls without
+// `create_default` 110 (569 B, +0x1), inverted `!function_212bc0` early error return 61 (same code), union-split copy
+// through `variant_bytes` with calls on `g_54e4a0` 61 (same code), 3-caller inline `s_game_variant &` index setter 61
+// (same code), selected arm first (`if (!create_default)`) 60 (579 B, al 61, mk 59: -1, worse structure). On the
+// two-arm per-half `variant` + `max_len` shape: union-split copy 173, 3-caller inline ref setter 173, inverted load
+// failure early returns 173 (all 585 B, identical `&g_54e4a0` hoist). On F52 with 3-caller inline ref setter 52 (583 B,
+// same as plain F52). Every distinct spelling of the same `g_54e49c_storage` global still folds to one `&g_54e4a0`
+// constant before CSE.
+// M3 lane 2 r197 (h2m fast with 0x13fac0, 0x212bc0, 0x238c69, 0x2ca244, 0x2ba9f4, 0x1489b5 and 0x216a50, all MATCH; control
+// 61; the fast check warns that callee 0x19a728 builds differently on the reduced image). Second half as two load arms,
+// each failing load reporting and returning, with a named `name_length = 0x20` for the name copy and the request (the
+// copy then stays a call, as in retail): one shared request through a `mode` local, the variant still declared at the
+// top, 110 (567 B, frame bias lost); with a variant declared in each half 73 (572 B, re-measured: the mode is pushed
+// ahead of the shared tail and popped, where retail pushes every argument in each arm and shares only the controller
+// load and the call); a request in each arm with a variant in each half 173 (585 B, retail's length and tail merge,
+// re-measured), with the named length only in the default arm 173, with the selected arm first 172. In the 173 form the
+// allocator ranks the edited record's address (five references in the default arm's success blocks) at 104 above
+// `this` at 69, and only EBX is free across that range, so the address takes EBX. Body unchanged.
 // @retail 0x2ca284
 void c_class_2c9e69::handle_item(s_controller_reference **controller, long *item)
 {

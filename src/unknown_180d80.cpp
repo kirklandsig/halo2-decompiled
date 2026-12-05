@@ -593,6 +593,27 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // byte-exact without paren pairs; 74 with rbg luminance; + guarded vertex loop 539/537 at al=58/56; + `short local_4`
 // 104 at mk=40; + `z,y,x`/`x,z,y`/`y,z,x` 128/120/144; + 3-arg/separate `rx,ry,rz` 163/163; + flat 1-stmt 283; + PIN
 // 295; + `matrix_transform_vector` 310/323).
+// M3 lane GC r10 (54 untried fast trials across 4 batches with 0x180b60, 0x180c60, 0x17cfa0, 0x439d0, 0xd47d0,
+// 0x131c20, 0x30bf0, 0x13d830 and 0x142570, all MATCH; control 91 at 2683/2683 B, +0xa, al=57, mk=30; body unchanged).
+// Structural finding on the vertex-loop preheader: replacing the `s_180d85` union with three sibling-scoped locals
+// (`color3f` in the luminance `if`, `vector3f` inside the vertex loop with `.k = local_10` at loop top, and `color3f`
+// in a sibling block or inline tint helper) keeps the exact `0x4040` frame (all three share `[esp+0x38]`) and lets
+// LICM hoist `.k = local_10` cleanly after `jle` to match retail's preheader without a loop guard (scores 212 on main
+// at 2667 B and 213/211 on GB r70's 76 base at 2671/2667 B because the hoisted store rotates XMM0/1/2 in transform
+// copy 3/4; two un-scoped locals grow the frame to `0x404c` at 266/215; keeping the union blocks LICM at 545/561,
+// 2695/2699 B). Other trials on main: plain `inline` helpers 91, without `#pragma inline_depth(1)` 91, dropping
+// `local_13` with plain PIN 91 (102 with unshared short count index), `for (long v = 0; v < 4; v++)` + 2-stmt rows 90
+// (130 with `S`, 128 + rbg), x-row 3 product locals (`term_a/b/c`) 214/284, `vector3f rot` 296, inline count helper
+// 661. On GB r70's 76 base: x-row `luf`/`lfu` 76, 3-stmt 291/296, 2+1 92 (`mk=46`), 1-expr 315, `term_a/b/c` 319,
+// `vector3f rot` 304, `matrix3x3 const *` 139, plain `inline` 76, `for (long v = 0; v < 4; v++)` 301 (299 + rbg),
+// inline count helpers 672/678, `bounds[3]` struct 104 (`mk=38`), `bounds[3][2]` 76, `<< 6` 76, `lo + hi` + rbg 74,
+// sep + no `local_13` + PIN 144.
+// M3 lane 2 r197 (H2M_FAST with 0x180b60 and 0x17cfa0, both MATCH; control 91 at 2683/2683 B, +0xa, aligned 61; body
+// unchanged): the 0x131c20 mode argument without its `(dword)` cast 91 (same score); the point copied into the record as
+// three component stores 570 (2662 B); the vertex counter zeroed again in its `for` (a redundant store) 142, the first
+// store drops and the frame shifts while the count-sum/vertex-counter slot pair stays swapped; the fourth corner's index
+// named as a short local in the strip loop 388 (2666 B, first +0x1); the count loop accumulating through a `long &`
+// bound to the count sum 284 (2663 B). Body unchanged.
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {

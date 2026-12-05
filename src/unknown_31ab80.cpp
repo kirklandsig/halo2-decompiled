@@ -1,4 +1,5 @@
 // @flags /O2 /GL-
+#include "motion_31ad80.h"
 // Havok (third-party physics library): an object's rotated diagonal matrix,
 // R * D * R^T, and the same with the diagonal's reciprocals.
 #include <xmmintrin.h>
@@ -51,11 +52,6 @@ public:
 
 	void function_31ab80(s_2da8c0 *out) const;
 	void function_31ac20(s_2da8c0 *out) const;
-	void function_31ac80(float value);
-	void function_31aca0(__m128 const &value);
-	void function_31ad50(__m128 const &value);
-	void function_31adf0(hkRotation const &value);
-	void function_31ae40(hkRotation const &value);
 };
 
 // @retail 0x31ab80
@@ -92,24 +88,24 @@ void class_31ab80::function_31ac20(s_2da8c0 *out) const
 
 // Store inverse mass both in the motion prefix and the diagonal vector.
 // @retail 0x31ac80
-void class_31ab80::function_31ac80(float value)
+void class_31ad80::function_319740(float value)
 {
 	inverse_mass = value;
 	diagonal[3] = value;
 }
 // @retail 0x31aca0
-void class_31ab80::function_31aca0(__m128 const &value)
+void class_31ad80::add_force(__m128 const &value)
 {
 	force = _mm_add_ps(force, value);
 }
 // @retail 0x31ad50
-void class_31ab80::function_31ad50(__m128 const &value)
+void class_31ad80::add_torque(__m128 const &value)
 {
 	torque = _mm_add_ps(torque,value);
 	torque.m128_f32[3] = 1.0f;
 }
 // @retail 0x31adf0
-void class_31ab80::function_31adf0(hkRotation const &value)
+void class_31ad80::set_inertia_diagonal(hkRotation const &value)
 {
 	float x = 1.0f / value.m_col0.value.m128_f32[0];
 	float y = 1.0f / value.m_col1.value.m128_f32[1];
@@ -121,7 +117,7 @@ void class_31ab80::function_31adf0(hkRotation const &value)
 	diagonal[3]=mass;
 }
 // @retail 0x31ae40
-void class_31ab80::function_31ae40(hkRotation const &value)
+void class_31ad80::set_inverse_diagonal(hkRotation const &value)
 {
 	float mass=diagonal[3];
 	float z=value.m_col2.value.m128_f32[2];
@@ -131,4 +127,15 @@ void class_31ab80::function_31ae40(hkRotation const &value)
 	diagonal[1]=y;
 	diagonal[2]=z;
 	diagonal[3]=mass;
+}
+
+void class_31ad80::get_inverse_inertia(__m128 *out) const
+{
+	((class_31ab80 const *)this)->function_31ac20((s_2da8c0 *)out);
+}
+
+
+void class_31ad80::inverse_inertia_world(__m128 *out) const
+{
+	((class_31ab80 const *)this)->function_31ab80((s_2da8c0 *)out);
 }

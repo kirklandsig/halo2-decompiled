@@ -2174,6 +2174,30 @@ __forceinline void function_2994a1(point2f const *arg_0, real arg_1,
 // three-member type 95 (same code); the rotation written into the offset point's pair, the offset then formed in
 // place 171; separate pairs for the offset point and the difference 174 (3372 B), declared difference first 174. Body
 // unchanged; still BLOCKED-BY 0x2108a0.
+// M3 lane 13 r198 (fast screen with 0x29a190, 0x298c30, 0x2108a0 and 0x210770, MATCH each run), on lane 7 r268's held
+// 95 lead (re-applied: 95 at 3374 B, 5 aligned rows; restored afterwards, main's body unchanged at 569). Homes: the
+// rotated-side difference as a vector3f local with planar casts 577 (3372 B; it joins the side point's slot and the
+// frame reorders from +0x2e); the difference written into the transformed direction 104 (the difference then sits at
+// +0x18 as in retail, but the cached width lands at +0x44 and the rotation output at +0x48, and the length squares x
+// first); the rotation output written into the sweep's reverse pair 112; both 111. Frame reading on the lead: the
+// 8-byte objects are packed by reference count, the difference (6) ahead of the rotation output (4); the difference
+// joins the reverse pair's slot and the rotation output opens a new slot that the 12-byte transformed direction then
+// joins (+0x18). Retail's layout is the same packing with the two swapped: the rotation output has to be packed ahead
+// of the difference (5 or 6 counted references to the difference's 6, where the final code shows 4), so that it joins
+// the reverse pair's slot (+0x44) and the difference opens the slot the transformed direction joins (+0x18). Sine
+// products: the y load's rank band comes from the number of the `direction + 4` address temporary, first met in the
+// function's first block. A diagnostic with the actor lookup moved below the first block (489, the function's start
+// then differs) ranks the y load 0x24024, below the sine (0x2643c), and the first row's sine product comes out as
+// retail's `fld st(2); fmul [mem]` with the angle dot unchanged; the second row's `fld [mem]; fmulp st(2)` stays. So
+// retail's start holds two more or two fewer distinct expressions (modulo four) ahead of that address than ours.
+// Natural forms tried for that: the position pointer declared ahead of the first block 851 (3325 B), the cached width
+// declared ahead of it 783 (3359 B), the position pointer and a sector-index pointer ahead of it 790 (3353 B): each
+// changes the registers of the function's start. Body unchanged; still BLOCKED-BY 0x2108a0.
+// M3 lane 5 r294 (fast screen with 0x29a190, 0x298c30, 0x2108a0 and 0x210770, MATCH each run; control 569), on lane 7
+// r268's held 95 lead (re-applied: 95 at 3374 B, aligned 16; restored afterwards): the result flag declared inside the
+// trace block 182; the reversed direction declared and scaled inside the trace block 114; the three sweep points declared
+// with the trace results 95 (same code); the entry pivot's negated radius named in its false arm 95 (same code); the
+// definition width read after the 0x2108a0 lookup 105. Body unchanged; still BLOCKED-BY 0x2108a0.
 // @retail 0x299460
 bool function_299460(long arg_0, s_298c46 *arg_1, s_298c30 const *arg_2,
 	point3f const *arg_3, vector3f const *arg_4, vector3f const *arg_5,

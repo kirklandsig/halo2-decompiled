@@ -2597,6 +2597,31 @@ real function_2683f0(long actor_index, long node_index, short type)
 // and diagnostic dead-local counts (reverted) show `event_player_get` x2 cuts the `+0x5c` wrap threshold from 108 down to
 // 76 (74 -> 1, 76/78/80 -> MATCH; without `event_player_get` 80 -> 1; without `dot3f` 80 flips `+0x5c` at `sc=34`; extra
 // replacements of already-inline getters still need > 65). NOT kept: match-only.
+// M3 lane 15 r195 (H2M_FAST with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810, 0x1c8180 and 0x1c8150, all MATCH;
+// control 158; lane 5 r284's lead patch re-applied: 1). On main: the two rounded tick counts through a file-local
+// seconds-to-ticks helper (the per-file idiom of six other files) 158; that plus the two 0x1fb7e0 unit arguments through
+// event_player_get and the game time through 0x146650 158 (same code each); the unit arguments through
+// `event_player_get(player->player_index)` 505 (2845 B: retail indexes the player table again); a `__forceinline`
+// declaration of the forward getter alone 158 (same code). On the lead: the greeting and vehicle phases as inline steps
+// with their own actor lookup 762 (2974 B), the vehicle phase alone 642; the steps taking the caller's actor pointer 1.
+// Dead-local readings on the lead (diagnostic): with the three helpers above the wrap needs 70 < K <= 76 locals (76
+// MATCH), so they add under six locals' worth; with the two steps taking the actor pointer K=60 still gives 1. Body
+// unchanged; the lead stays held as a patch.
+// GA r76 (74 fast trials across 7 batches + plain LTCG check with all 33 functions in this file, 7 peers, and 3 layout
+// flippers MATCH; control 158 -> 17 at 2880/2880 B, mk=0): dropped `bool positive` and `if (visible || established)`
+// cleanly by clearing `score = 0.0f` inside `if (visible)` when `!established && distance > 3.5f && approach < 0.5f` and
+// testing `if (score > 0.0f)`, paired with `byte *vehicle_def`, `ai_player_index_get` x2, `__forceinline` redeclaration of
+// `object_get_forward`, `vector3d_from_points3d` for `direction`, `dot3f` x3, and the positive-arm reorder (zero dead
+// stores, zero flags, zero `src/ai.cpp` edits). Ablations on that body: drop `vector3d_from_points3d` 191 (2882 B),
+// drop `dot3f` 205 (2882 B), drop `__forceinline object_get_forward` 779 (2692 B), drop `vehicle_def` 363, drop
+// positive-arm reorder 26 (`mk=6`), add `event_player_get` x2 + `function_146650()` + `real_to_long` x2 17, swapped
+// `dot3f` args 17, `countdown_prop_view`/`prop_node_state` 17. Other clean scoring forms tested: `established || !(...)`
+// guard 50 (`mk=1`), `positive = false` else-arm 17 (`mk=0`), uninitialized `positive` 25 (`mk=2`), ternary/combined-and
+// forms 151/155/158, `else if (...) score = 0.0f` outside `if (visible)` 191 (2853 B) / 160 (with `visible || established`).
+// Diagnostics (reverted): on the `positive = false` twin + `event_player_get`/`0x146650`/`real_to_long`, 76 dead locals
+// hits 0 (MATCH, 2880 B); five inline helpers right above the function + 10/20/48 dead locals flips all 16 `dot3f` lines
+// (`sc=1`, only `+0x5c` left). Best form 17 (plain LTCG confirmed), held by machine 3: it rests on the
+// `__forceinline` redeclaration (779 without it, measured by machine 3), accepted only with a byte match.
 // @retail 0x266640
 void function_266640(long actor_index)
 {

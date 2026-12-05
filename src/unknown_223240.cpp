@@ -649,6 +649,20 @@ void function_2232a0(void)
 // 4 && !local_player_exists(local_1))` 309 (439 B); found arm ternary `g_4686c4 != NONE ? ... : 0` on the `while` loop
 // 90; nested default-1 layout `if` 144; `short local_2` 146; `local_1` and `local_0` moved before the loop 98 and 161.
 // Base still adds ahead of the six terminal stores; still BLOCKED-BY 0x2b5d0.
+// M3 lane 6 r292 (fast screen with 0x223240 and 0x2232a0 MATCH, 0x223080 2 on the reduced image, each run; control 47).
+// Retail's tail pushes the source, the layout and the player count and copies the view count from EDX into EAX for
+// 0x2b5d0 (mode in ECX), a register the stub's convention cannot take; with that left out the difference is the
+// terminal record's base, added ahead of the six stores here and folded into their displacements in retail, which forms
+// the pointer after them for the type store, the view and the copy. Forms on the two closing calls: the terminal call
+// given the player count and the layout for its two unused arguments 47 (same code); its source passed as the loop's
+// source pointer cleared just ahead 306 (442 B: 0x223080 is then called there, not expanded); the stub's count written
+// `local_2 + 1` 47 (same code); the stub's count from the loop counter 161 (597 B); the terminal's player index as
+// `local_1 = NONE` 47 (same code); the terminal record from a typed base pointer plus the view count 50. Body
+// unchanged; still BLOCKED-BY 0x2b5d0.
+// M3 lane 11 r211 (fast screen with 0x223240 and 0x2232a0 MATCH, 0x223080 2 on the reduced image, each run; control
+// 47 at 575/575 B, +0x13a). The view count written `1 + local_2` 47; the view loop as a `for` 47; the terminal call's
+// source as NULL 47; the view count declared after the source pointer 47; the stub's views as `g_47f0f8 + 1` 47 (the
+// same code each: the base is still added ahead of the six terminal stores). Body unchanged; still BLOCKED-BY 0x2b5d0.
 // @retail 0x2234e0
 void function_2234e0(void)
 {

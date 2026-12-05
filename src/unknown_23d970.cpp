@@ -1218,6 +1218,20 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // vector as a `vector3f const` copy 45 (same code each); the else arm's forward pointer re-measured 43, with the first
 // product from the direction local 41 (1261 B, first +0x200), and with the second product from the direction local as
 // well 229 (1261 B). Body unchanged.
+// M3 lane GD r10 (12 compiled fast trials with 0x1f0870 198 and 0x1c3770/0x130f60/0x23dda0/0x23dd30/0x23cea0/0x23e400
+// all MATCH; control 45 at 1262 B, al=26; body unchanged): `seconds_to_ticks` helper with local `ticks` 49 (al=31;
+// + `cross3f_staged` 221; + `fog_direction_from_angles` 47, al=29; + both 221); `game_tick_rate` helper 45 (same code;
+// + `cross3f_staged` 217); nested `game_tick_rate` + `seconds_to_ticks` 49 (+ `fog_direction_from_angles` +
+// `cross3f_staged` 221); dropping the `command` alias local 49 (+ `cross3f_staged` 221); first cross `k,j,i` +
+// `cross3f_staged` 222; first cross `j,i,k` + retail-side `k,j,i` second + `fog_direction_from_angles` 223. Body
+// unchanged.
+// M3 lane 3 r356 (fast screen with 0x1f0870, 0x1c3770, 0x130f60, 0x23dda0, 0x23dd30, 0x23cea0 and 0x23e400; control 45,
+// aligned 26, masked 12): a forward pointer local in the else branch (`vector3f *forward = &command->forward;` for
+// the three stores and the call) 43 (aligned 24, masked 10: retail's `fstp [ecx + 4]` / `[ecx + 8]`, only the two
+// products left; two points, under the bar); the products reading `vector3f const &forward = command->forward` 223
+// (1272 B), with the else pointer 223. On the else pointer: cross3f_staged for the second product 217 (1270 B),
+// for the first 47 (1264 B; the first product's colours unchanged, so they do not follow its store order),
+// for both 221 (1272 B), cross3f for the second 55 (1264 B). Body unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {

@@ -641,6 +641,20 @@ void function_11bed0(s_location *location, point3f const *point);
 // site's frequency. Matched 0x125920 keeps the same call out of line under three more `&&` levels, and matched 0x16f120
 // (a `for` and an `if`) needs an inline-depth pragma: our link expands 0x11bed0 at least two levels deeper than retail.
 // Body unchanged. Still BLOCKED-BY 0x11bed0's inline calibration.
+// M3 lane 7 r273 (fast screen with 0x11bed0, 0x16bc00, 0x219d90, 0x125920, 0x14a280, 0x1d48f0, 0x21cf80, 0x219cc0 and
+// 0x21a1e0, all MATCH; control 80). The matched 0x21dde0, called beside this function from 0x125920 under the same
+// tests, has 0x11bed0 expanded in retail too, with its call unconditional in the loop; here retail keeps the call under
+// the one audible test, so retail's site is colder than ours by what two implied tests supply. Forms: main's walk under
+// `if (data)` (0x21a1e0's pool test) 100 (238 B); round 88's walk under it 164 (281 B); 0x21a1e0's own shape (the pool
+// test, the native iterator, `while ((sound = ...) != NULL)`) 97 (198 B), the same without the pool test 107 (187 B);
+// the first sound picked by if/else with no NULL initialiser 80 (same code). 0x11bed0 stays expanded in all five.
+// Still BLOCKED-BY 0x11bed0's inline decision. Body unchanged.
+// M3 lane 1 r212 (fast screen with 0x11bed0, 0x16bc00, 0x219d90, 0x125920, 0x14a280 and 0x1d48f0, all MATCH each run;
+// control 80 at 222 B, aligned 98, register-masked 65). On main's walk: the latch through the file's do-while scan
+// helper data_find_index 80 and the latch's `index + 1` as a separate `index++` 80 (same code each); the sound as
+// `data->data + (word)index` at both sites 84 (225 B); the sound through datum_get_absolute_inlined at both sites 131
+// (256 B), at the latch only 106 (240 B). 0x11bed0 stays expanded in all five. Still BLOCKED-BY 0x11bed0's inline
+// decision. Body unchanged.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -1707,6 +1721,18 @@ void function_126df0(short curve, long new_sound, long old_sound, real duration)
 // here through the fade) one conditional store expression 2 (0xbfe40 19, 0x1c35f0 10), the arms swapped on the negated
 // value 2 (0xbfe40 6), the flags read into a word local and stored back once 26 (297 B; 0x126df0 53, 0x21be20 35,
 // 0xbfe40 33, 0x1c35f0 65). All restored; body unchanged.
+// M3 lane 3 r355 (fast screen with 0x126df0, 0x12a810, 0x21be20 and 0x21b870, MATCH each run; control 2): the curve
+// as `word` 28 (first difference +0xc), as `char` 3 (movsx for movzx at the curve's widening, the two reloads
+// unchanged); the walk's index declared after the iterator's set-up 2; the masked flag named as a word ahead of the
+// curve 2; the definition as a raw byte pointer with the promotion byte read at +2 2 (the same code each). Body
+// unchanged.
+// M3 lane 8 r280 (fast screen with 0x126df0, 0x12a810, 0x21be20 and 0x21b870, MATCH each run, and 0x21b0e0, which
+// now matches too; control 2; split pass as before: first index piece 14, count 21). Forms: in 0x126df0's fade-in arm
+// (the constant NONE arm here) the index copied into a named local for the lookup and the gain call 2 (same code);
+// the duration converted once at 0x126df0's top into a named real used by both arms 2 (0x126df0 45, 0x21be20 46);
+// diagnostic, reverted: 0xbfe40's bit argument read through its own address 2 (0xbfe40 16, 0x1c35f0 11); the
+// fade-out arm's flag set ahead of its curve and time stores 7 (0x126df0 5); the shared step's links pointer
+// const-qualified 2 (same code, all four users MATCH). All restored; body unchanged.
 // @retail 0x21bd00
 void __stdcall looping_sound_fade_out(real duration, long first_sound_index)
 {
@@ -3687,6 +3713,19 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // default plus an `if` 602 (2518 B); the stop test with the playing count first 642 (2520 B); the energy loops'
 // counter as `short` 536 (2501 B); `source->audible` without `!= 0`, `minimum < distance` and the clamp written
 // `0.001f < minimum` are the same code (506).
+// M3 lane 12 r232 (fast with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070 and 0x21cf80, all MATCH; control 506):
+// `alternate` formed inside the definition guard, re-measured on this body, 655 (2488 B: the entry is retail's for 69
+// instructions, EBX = 1 and the flags byte masked after the gate, then the creation compare, the source copy's
+// registers and the gains clear differ); `created = true` ahead of the creation call 505 (an order only; retail's
+// compare ahead of the stores is not reached); the second impulse bit formed after the first pair of updates, as
+// retail orders its shift, 635 (2507 B); the track pointer declared ahead of the track definition 615 (2503 B); no
+// `alternate` local, the bit read from the flags at both uses, 762 (2505 B). Body unchanged.
+// M3 lane 16 r236 (H2M_FAST with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070 and 0x21cf80, all MATCH; control 506 at 2504 B):
+// the two energy loops as `for` loops sharing one counter 766 (2596 B); the minimum clamp as `if (minimum <= 0.001f)`
+// 723 (2488 B); the two closing flag bits tested as `flags & 2` and `flags & 4` 558 (2496 B); the restart test with
+// the state first (`state == 0 && (flags & 0x10)`) 671 (2487 B: the flags byte stops being a register value and the
+// constant 1 takes EBX, as with `alternate` inside the definition guard, but `alternate` is still masked ahead of the
+// pushes); the creation test as `state == 0 || state == 1` 633 (2500 B). Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

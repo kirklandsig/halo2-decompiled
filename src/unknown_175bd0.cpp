@@ -2797,6 +2797,34 @@ static inline bool effect_location_in_zone_178c80(s_location const *location, po
 // set_colors method 178 (same code each); continue-switch without spawn_here 175 (576 B); if/else placement 187 (571 B);
 // plain inline placement helper 430 (275 B, stays out of line); colours ahead of spawn.scale/unknown 185 (fr 0x48).
 // Body unchanged.
+// M3 lane 4 r310 (fast screen with 0x178eb0, 0x179020, 0x177040 and 0x175a80, all MATCH each run; control 128). LEAD,
+// held as a patch (match-only parts: the volatile read of the own system parameter, the colour locals, the named
+// index, the position pointer): the direct family (colours named after set_location ahead of the spawn stores, both
+// queries as the colour call's arguments, the definition's location index named, the inline walk step, the header
+// zone helper through `&effect->location`) with the colour call's system argument read through a volatile read of
+// the own parameter (a later use) 6 at 552 B: the system's entry piece then ends at the 0x1751d0 call, colour B takes
+// EDI, the tint BL and colour A retail's frame cell; the zone test's point named once in the loop body (`point3f const
+// *position = &location->matrix.position;`, both zone tests) then gives retail's product order in both tests: 2, the
+// only rows left the system's reload placed ahead of colour A's before the colour call (retail colour A first). Parts:
+// without the volatile 184 (568 B); without the named index 29; main's walker 18; the file-local zone copy 111; the
+// owning definition named or not 6/6; colour B named first 6; the colours declared at the top or typed `long`, the
+// spawn record declared first, the index declared late 6 each; the point named once ahead of the loop or the location
+// named in the loop 6; through 0x178020 348 (328 B, called); tint and multiplied both named 179 (572 B); the system
+// read through a pointer to the parameter (no volatile) 184 at the colour call or at the top; the volatile read also at
+// the loop's 0x175270 call 2. Diagnostics: one to eight dead initialised locals at the top move the product order
+// (2, 4, 4, 6, 2) but never the reload pair; a forced-ranking search over the scheduler's height and ready decisions in
+// that region (27 decisions) moved nothing. Reading: with the volatile the system load is evaluated as the third
+// argument, ahead of the first argument's reload; retail's order needs the system cut without it (colour B ranked above
+// the system's entry piece: 36 against 58 here, two references against three in the join block).
+// M3 lane 4 r311 (screened with 0x178eb0, 0x179020, 0x178bc0 and 0x177040, all MATCH; control 128): a forced-ranking
+// search over the main ranking (8 decisions) and over the system's cut points (10) found nothing below 128. Owning
+// definition named with both queries as the colour call's arguments 146 (552 B, aligned 78); that with `dword` colour
+// locals in the block 181 (568 B); the existing zone helper (its header included) with the named owning definition and
+// the queries as arguments 166 (552 B, aligned 53, masked 17); that with the colour locals in the block 184 (568 B,
+// aligned 44); zone helper, queries as arguments and colour locals ahead of the spawn stores 190 (568 B); the zone helper
+// alone 165 (556 B). Reading on the 166 form: retail reads both colours right after the location index (A to a stack
+// home, frame 0x44, B in EDI) with the system in ESI; here they are read at the call with the system in EDI. Body
+// unchanged.
 // @retail 0x178c80
 void function_178c80(real scale, s_effect_datum *effect, s_particle_system_datum *particle_system, s_effect_particle_system_definition *definition, real unknown, bool field_b4)
 {

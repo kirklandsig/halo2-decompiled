@@ -2007,6 +2007,14 @@ PRIVATE __forceinline void biped_eye_point(point3f *point, long arg_159e6d, shor
 // vector3f_add_scaled with `moved = true` after it 154 (that block's store schedule is then retail's, only frame offsets
 // differ there; lane 16 r217's 92 piece, measured here on this body), with `moved = true` ahead of the call as well 155.
 // Body unchanged.
+// M3 lane 8 r279 (fast screen; control 158 at 2828 B, aligned 93, stack-masked 46, register-masked 34). Frame homes
+// from the listing: retail has the definition at +0x14 (shared with case 6's distance), the animation-flags pointer
+// +0x70, position +0x74, facing +0x80, target +0x8c, boost +0x98, material +0x9c and the flags_c0 bit 8 byte +0xa0;
+// ours has the material at +0x14, the definition +0x70, facing +0x78, target +0x84, position +0x90, the bit 8 byte
+// +0x9c and boost +0xa0. Forms: boost as a conditional argument of the 0x1e5bb0 call 615 (2832 B, first difference
+// +0x84); case 6's distance declared at function scope 158; case 6's three locals declared in the reverse order 160;
+// the target position declared at function scope 158; the eye block's four locals declared in the reverse order 158;
+// case 1's flags_348 bit 7 through field_bit_test 158 (same code where 158). Body unchanged.
 // @retail 0xdc5c0
 void __stdcall function_dc5c0(long arg_159e6d, s_biped_physics_output *output)
 {
@@ -3417,6 +3425,19 @@ void __stdcall function_1c3770(long object_index, dword flags);
 // in a borrowed EBP), `(long)(short)index` 52, the size on the left against `(short)index` 52; a plain long made inside
 // `if (index >= 0)` with `__assume(component != NULL)` between it and the bound compare 52, a `long const &` there 52
 // (the assumption does not put the compare in a later block). Body unchanged.
+// M3 lane 8 r279 (fast screen with 0x1d5120, 0x1c3770, 0xe0d70, 0xe0e00 and 0xe1a80, all MATCH unless noted; control
+// 63; lane 4 r290's lead re-measured 2, lane 12 r219's getter form 52, lane 1 r153's 53, the getter form with the
+// count read through `biped` at both places 93). Diagnostics on the getter form, each restored: an unreferenced
+// 16-byte-aligned local next to `settled` (a `__m128`, or the header's aligned vector or transform type) 73 (252 B;
+// the index then arrives in EDI, 0x1d5120's count goes on the stack and 0x1d5120 itself scores 22, and EBP is still
+// borrowed), the `__m128` zero-initialised and never read 93 (260 B); the function compiled for size through a pragma
+// 94 (222 B); frame pointers kept through a pragma 81 (250 B, an EBP frame). Allocator reading of the 93 form: the
+// shared count byte is a byte candidate (EAX, ECX, EDX or EBX only) coloured one pass ahead of the definition and the
+// index, so it takes EBX and the index falls to the stack and EBP; a forced-ranking search on it: the byte ranked
+// last gives the same code, left uncoloured 90 (the byte then lives in a stack home that the call reads back, and the
+// size load borrows EBX), ranked first 64. So retail's two reads of the count are not one shared value that lost its
+// register; retail reads the field twice, as the leads' second lookup does, and the borrowed register stays the one
+// open difference. Body unchanged.
 // @retail 0xe0c70
 void function_e0c70(long arg_159e6d)
 {
@@ -4271,6 +4292,11 @@ PRIVATE inline point3f *biped_rigid_body_position(s_havok_component *component, 
 // `real` converted from the long 317 (masked 123); the body count read right after the hit block's definition pointer,
 // ahead of the two random scales, 324 (1909 B). Still BLOCKED-BY 0xe16b0 (contributor code: its unread second
 // parameter). Body unchanged.
+// M3 lane 5 r294 (fast screen with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430, all MATCH; control 305 at 1908 B, masked
+// aligned 124): the mass loop reading the body position through a pointer with the products in the centre sums (no
+// weighted copy) 369 (1892 B); the hit as a `point3f const *` from the lookup, no copy, 366 (1892 B); both 384 (1876 B);
+// the push clamp as an `if (push > 0.7f)` after the read 312; the loop index declared in each `for` 305 (same code).
+// Still BLOCKED-BY 0xe16b0. Body unchanged.
 // @retail 0xe0ef0
 bool __stdcall function_e0ef0(long arg_159e6d)
 {
@@ -5197,6 +5223,12 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // `turned = facing; turned.k = 0.0f;` 624 (2742 B); that arm with the up reset stored after the three turned stores
 // 407 (2722 B); the planar rotation with both rows named before the stores 621 (2739 B); the overshoot test as
 // `(left && 0 > overshoot) || (!left && overshoot > 0)` 408 (same code). Body unchanged.
+// M3 lane 6 r293 (H2M_FAST with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360, 0xe1c40 and 0x1faf80, all MATCH; control 408,
+// aligned 344, register-masked 164): on the current body, `special` as a bool from the comparison 600 (2719 B); as a bool
+// started false and set under the test 406 (2726 B; the false store still follows the 0x6000084 test); the wall side's
+// three rows written goal first 408 (same code); that with the false-then-set flag 406 (2726 B); the facing goal bound
+// to a `vector3f const &` for the wall side's rows 560 at retail's 2712 B (aligned 338, masked 147: a lead for the
+// length only). Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
@@ -7794,6 +7826,12 @@ void __stdcall function_b8600(long object_index, long unknown);
 // body as its arm and `return still` last 474 (same code), with the two `still` stores 624 (the same code as without
 // the negation); the +0x10a bit through the file's s_biped_flags_10a_view 577 (2259 B, masked 81), with the two
 // `still` stores 626. Still BLOCKED-BY 0xb7430. Body unchanged.
+// M3 lane 5 r294 (fast screen with 0xe0c70 63, 0xe0dc0, 0x1c4a80, 0x1e55d0 302, 0x1e67a0, 0x1427f0 and 0x1cd8a0;
+// control 474 at 2254 B, aligned 180, masked 84). Retail homes the table displacement at +0x10 and the definition at
+// +0x2c (ours +0x20 and +0x14). Forms: `state` renamed `animation_state` 474, `definition` renamed `unit_definition` 474,
+// both 474 (same code each: the homes are not a name tie); animation_id declared with the lookup as its initialiser after
+// the names[1] store (alone on this body) 599 (2245 B); the `still` and +0xc1 tests as one `&&` 474 (same code). Still
+// BLOCKED-BY 0xb7430. Body unchanged.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {
@@ -8096,7 +8134,7 @@ long function_e5980(long arg_159e6d_3)
 
 /* the biped object type's definition: its callbacks are reached only through
    it, so their addresses escape and they keep the standard convention. The
-   callbacks other files define are left NULL here. */
+   type list is object, unit, then biped. */
 struct s_biped_type_definition_view
 {
 	char const *name;
@@ -8110,6 +8148,19 @@ struct s_biped_type_definition_view
 	byte unknown90[0xc8 - 0x90];
 };
 
+void function_175f40();
+void __stdcall function_72c70(dword value);
+void __stdcall function_dc450(long index);
+struct s_dc_object;
+void __stdcall function_dc4c0(s_dc_object *object);
+void __stdcall function_dc550(long index);
+bool __stdcall function_de3b0(long index, long code, real *out, bool *flag);
+void __stdcall function_dc580(long index, long value);
+void __stdcall function_dffa0(long index, long unused, vector3f *a, vector3f *b);
+struct s_object_type_definition_0bb760;
+extern s_object_type_definition_0bb760 g_4678e8;
+struct s_unit_type_definition_view;
+extern s_unit_type_definition_view g_4679b0;
 extern s_biped_type_definition_view g_467a78;
 
 s_biped_type_definition_view g_467a78 =
@@ -8121,16 +8172,16 @@ s_biped_type_definition_view g_467a78 =
 	0x68,
 	0x54,
 	{
-		NULL, NULL, NULL, NULL,
-		NULL, NULL, NULL, (void *)function_dc540,
-		(void *)biped_place, NULL, NULL, NULL,
-		(void *)function_dd360, (void *)function_dd990, NULL, NULL,
-		NULL, NULL, NULL, NULL,
-		NULL, NULL, NULL, NULL,
+		(void *)function_175f40, (void *)function_175f40, (void *)function_175f40, (void *)function_175f40,
+		(void *)function_72c70, (void *)function_dc450, (void *)function_dc4c0, (void *)function_dc540,
+		(void *)biped_place, NULL, NULL, (void *)function_dc550,
+		(void *)function_dd360, (void *)function_dd990, NULL, (void *)function_de3b0,
+		NULL, NULL, (void *)function_dc580, NULL,
+		NULL, NULL, (void *)function_dffa0, NULL,
 		NULL, NULL, (void *)function_de4c0, NULL,
-		NULL
+		(void *)function_72c70
 	},
-	{ NULL, NULL, &g_467a78 }
+	{ &g_4678e8, &g_4679b0, &g_467a78 }
 };
 
 PRIVATE inline void transform_vector_e59e0(transform4x3f const *matrix, vector3f *vector)

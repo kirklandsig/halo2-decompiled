@@ -1027,6 +1027,26 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // forced-ranking search gives at best 635. Forms: the zero vector assigned after its declaration 642 (same code);
 // copied member by member 792 (4263 B); through a const reference to the global's vector 662 (4239 B); the type mask as
 // a `long` 642 (same code); the bit-2 flag as a masked test against zero 642 (same code). Body unchanged.
+// M3 lane GB r72 (fast screens with 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x142eb0, all MATCH
+// each run; control 642 at 4242 B, 977/982 insns, aligned 168, masked 116, ms 77; 34 real trials, body unchanged).
+// Ablated the existing-helper and projection forms without any new one-caller helper: 3-site k,j,i double-dot alone
+// 635 (4245 B, al 154, mk 104, ms 73: fixes block 4 scale/store order, but changes block 4 dot grouping from retail's
+// (i+k)+j to (j+k)+i); 3-use attached_object local alone 634 (4242 B, al 164, mk 110, ms 78: zero change at the
+// object-index site, shifts float reassociation ranks across blocks 1-3 via symbol IDs only, so not kept);
+// function_1d24a7 using vector3d_from_points3d + function_1d24a2 (temp or in-place) alone 642 (ties);
+// function_1d24a7(transform4x3f const *) + vector3d_from_points3d/function_1d24a2 + 3-site i,j,k dir-first dot +
+// (j+i)+k SSE dot 626 (4249 B, al 147, mk 98, ms 71: moves forward.i into the pre-subss load block, but combines tying
+// parts and changes block 4 grouping); same + attached_object local (with or without (j+i)+k SSE dot, temp or in-place)
+// 624 (4246 B, al 147, mk 100, ms 77); drop xf_arg 633, drop 3-site dot 632, drop b2_vec_sub 630, k,j,i 3-site variant
+// 626-628; attached_object + 3-site dot only 633-639 (with b2_vec_sub 633-639). Also on the 635 base: (i+k)+j SSE dot
+// 641; block 2/3/4 vector3f_add 636; `< 0 ? -x : x` abs 728; (dword)1 << type 630 (no movzx); long type local into both
+// masks 695; inline scale/sub/abs/bit-test variations 635.
+// M3 lane 2 r197 (h2m fast with 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x142eb0, all MATCH;
+// control 642 at 4242 B, aligned masked 116 of 982 rows; the tail from the fade block on is exact). The bit-26 flag
+// declared ahead of the bit-25 flag 642; the first rigid body read ahead of the two record-bit flags 644; the object
+// header pointer formed ahead of the zero vector copy 642; the attachment offset written straight into local_31 with
+// no local_75 862 (4200 B, re-measured on this base); the first limit's clamp written `MIN(local_39, local_38)` 644.
+// Body unchanged.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {

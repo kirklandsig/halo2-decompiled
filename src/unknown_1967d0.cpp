@@ -9,6 +9,9 @@
 #include "input_record.h"
 #include <string.h>
 #include <time.h>
+#if GAME_BUILD
+#include "game_results_object.h"
+#endif
 
 s_counter_bits g_46ddc0[86] =
 {
@@ -99,7 +102,11 @@ s_counter_bits g_46ddc0[86] =
 	{ "unused7", 0, 0, 1023, 10 },
 	{ "unused8", 0, 0, 1023, 10 }
 };
+#if GAME_BUILD
+s_input_address (&g_51e8d4)[16] = g_game_results.addresses;
+#else
 s_input_address g_51e8d4[16];
+#endif
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
@@ -911,9 +918,15 @@ void function_199310(byte *results)
 	}
 }
 
+#if GAME_BUILD
+extern byte &g_510cb2;
+extern long &g_510de0;
+extern long &g_510de4;
+#else
 byte g_510cb2;
 long g_510de0;
 long g_510de4;
+#endif
 #include "online_round_state.h"
 
 long __stdcall function_73b10(long a, long b);
@@ -924,7 +937,11 @@ void function_232d77(void);
 #include "unknown_157450.h"
 
 /* the results' flag: the game has teams (0x510ddb, inside the results at 0x510cb0) */
+#if GAME_BUILD
+extern byte &g_510ddb;
+#else
 byte g_510ddb;
+#endif
 
 struct s_score_display;
 void function_23f3e0(s_score_display *display, long mode, bool fallback);
@@ -1455,6 +1472,23 @@ static inline long team_score_195ed0(long team)
 // 3rd arm 215, local 320; plain inline `short team_score_195ed0(short)` with `short team` hits 86 (`1213/1210 B`,
 // `341/341` insns, `cmpBP=1`, `al=37, mk=14`, repeating arm 2 tests and outlining arm 3 without a repeated loop guard,
 // NOT kept: calls private `team_score_195ed0` instead of `0x1587f0` and narrows score compares to 16-bit).
+// M3 lane 4 r310 (fast screen with 0x196470, 0x1587f0, 0x161e60, 0x162030 and 0x199310, all MATCH; control 100,
+// aligned 67, masked 45). On main's long-team base: the score copy testing the team through the real team query
+// 180 (1225 B); the score copy spelled as 0x1587f0's own body (real team query, the statistics getter for the read)
+// 192 (1241 B); the teams flag typed `bool` 100 (same code); the player loop's index a `short` 727 (795 B: the four
+// passes no longer unroll); the team-active copy `__forceinline` alone 322 (1051 B, all three reads called). Reading:
+// ours calls the team test (0x161e60) in the third read and expands the score, where retail expands the second
+// read's team test and calls the whole 0x1587f0 in the third, so the split is the link-time inliner's (calibration),
+// and the flag order still needs the results block as one object (the held forms above). Body unchanged.
+// M3 lane GA r76 (11 untried clean fast trials + 1 diag with all 7 peers 0x196470/0x1587f0/0x161e60/0x162030/0x199310/
+// 0x199460/0x23f3e0 MATCH throughout; control 100 at 1211/1210 B, +0xc, al=166, mk=45; body unchanged): short-returning
+// non-ternary `team_score_195ed0(long)` 147 (1210 B, mk=42); `short team` + separate `if/else-if/else` stores calling
+// `team_score_195ed0` 243 (1273 B) or real `function_1587f0` 182 (1227 B); nested `if` / `word mask` local inside
+// `team_is_active_195ed0` 100 / 100 (same code); direct `ranking.teams[rank]` everywhere in rank loop on main / ternary
+// score 216 (1257 B, mk=40) / 213 (1257 B, mk=38); ternary score without `entry` pointer 104 (1213 B); struct-assigned
+// 0x90-byte config copy 100 (same code, `g_510ddb` load still ahead of copy); ternary score + shift-mask active 160;
+// ternary score + real `0x161e60` 165 (1210 B). Diagnostic `#pragma inline_depth(1)` around `0x195ed0` calling real
+// `function_1587f0` 192 (1241 B, cross-TU `0x1587f0` still expands at all three arms).
 // @retail 0x195ed0
 void function_195ed0(void)
 {
@@ -1723,7 +1757,11 @@ struct s_record_sample
 	byte unknown03[0x24 - 3];
 };
 
+#if GAME_BUILD
+extern s_196d20_sample (&g_515c34)[1000];
+#else
 extern s_196d20_sample g_515c34[];
+#endif
 
 static inline s_record_player *record_player_try_get(long index)
 {
@@ -1744,6 +1782,16 @@ static inline bool record_identifier_equal(void const *a, void const *b)
 	return memcmp(a, b, 12) == 0;
 }
 
+// 0x196470 and the one results object (2026-12-05): with g_510cb0..g_51e8d4
+// as one 0xdcd8-byte global, this function goes 0 -> 158 (the other users keep
+// their code). Retail tests the second player loop's `index != NONE` on a
+// separate counter (`cmp dword ptr [esp+0x14], 0xffffff5c`); our compiler keeps
+// that counter only while the records' base minus 0xa4 lies below the start of
+// the records' symbol, and inside one object folds the test into a pointer
+// compare against it. Taking the records from a symbol at 0x511034 matches
+// again, so retail reaches them through a symbol starting between 0x510fa1 and
+// 0x511034. The game build binds the pieces to one object instead
+// (include/game_results_object.h).
 /* the players changed: moves each player's devices, counters and samples
    from the slot of its identifier to its own index */
 // @retail 0x196470

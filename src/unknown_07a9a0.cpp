@@ -2153,6 +2153,37 @@ static inline long ratings_allowed_imbalance(s_surface_description *variant)
 // histogram with its initialiser at the top 904 (2768 B, aligned 883, masked 398: its first clear moves ahead of the
 // opening lookup); both arrays at the top 904 (the same); adding_group declared beside the result 881. Still BLOCKED on
 // the link's inline choices (the opening 0x192e60 expanded, 0x193300 and 0x631f0 calls; retail the reverse).
+// M3 lane GC r9 (16 untried fast trials across 2 batches with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0, 0x1931a0,
+// 0x193250, 0x631f0 and 0x91e30 MATCH unless noted, 0x91f00 34; control 871 at 2780/2828 B, +0x2, fr=0xd0, al=618,
+// mk=267; body unchanged): `if (out->rated_count > 0)` branch order 871 (`al=619, mk=272`); `if` min/max in player loop
+// 900 (`2764 B`); group inner `if (groups[j] != i) continue` + pre-inc 871 (same code); `party_limited` cached at all 4
+// call sites 1004 (`2636 B, fr=0xd4`); `spread = last - first` computed after party loop 897 (`2764 B`); `group_mask`
+// bounds cached 933 (`2716 B, fr=0xd4, al=576, mk=258`); combined rated/minmax/spread/gmask 950 (`2700 B`); `add_mask`
+// bounds cached + 3-way minimum 934 (`2708 B, al=600, mk=262`); 2-return split with late `result` 885; `group_mask` local
+// accumulator with `else` zeroing 882 (`2784 B, al=594`); group loop scalar accumulators + late `machine_ids` store 872
+// (`2796 B`); `allowed` local without ternary `excess` 992 (`2636 B, al=574, mk=233`); `available` ahead of `type == 5`
+// 866 (`2784 B`, breaks `0x73530`); `type == 5 && machine_count > 0` with `return false` 871; `if (out->player_count > 0)`
+// around 0/127/0 init 878; flattened `add_mask` `type == 4` check 954 (`2688 B, al=591, mk=244`). Still BLOCKED on the
+// link-wide inlining split (`0x192e60` expanded at entry while `0x193300` and `0x631f0` stay calls).
+// M3 lane 13 r199 (H2M_FAST with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x631f0 and
+// 0x91e30, MATCH unless noted; control 871 at 2780 B; body unchanged). With the player loop as the call to the existing
+// 0x63220 (re-measured 1012, 2608 B, the call out of line): the opening test as a named bool tested once 977 (2920 B:
+// 0x63220 and its callees expand as in retail, but the session then goes on the stack, `push ebx` at 0x73530's call,
+// and 0x73530 drops to 8); on main's written-out loop the same bool 1013 (2952 B, 0x73530 8); the validity test
+// clearing the result with the type-5 scan in its else arm and one exit test 964 (2908 B, 0x73530 8); the opening as
+// two early returns (null tests, then the capacity pair) 1012 (same code as one). So one test fewer ahead of the loop
+// is enough to expand 0x63220, and that same change moves this function's session argument out of EAX.
+// M3 lane GA r77 (13 compiled untried fast trials with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0, 0x1931a0,
+// 0x193250, 0x631f0 and 0x91e30 all MATCH throughout; control 871 at 2780/2828 B, fr 0xd0, al 1211, mk 508; body
+// unchanged): split opening early returns (2-way or 3-way, or nested positive with else return false) 871 each (same
+// code); split opening with `{ result = false; return result; }` + excess same 895 (2752 B, al 1184); split opening
+// with real 0x63220 1012 (2608 B, fr 0xc4, 0x63220 stays a call); `long excess = 0; if (imbalance > allowed) excess =
+// ...;` 872 (al 1178); that + result-first `ratings_allowed_imbalance` + `if (!balance_teams_by_count) result = false;`
+// 908 (2744 B, al 1165, mk 488), + excess `{ result = false; return result; }` 925 (al 1124), + opening same 908;
+// indexed `for` loops for both histogram passes (word histogram) 940 (2716 B, fr 0xd4, al 1076, mk 478); combined
+// retail-shaped lower half with indexed `for` word histogram 894 (2764 B, al 1139, mk 434); scoped `machine_ids` +
+// `long histogram[16]` memset + `if` excess 944 (2704 B, fr 0xb0, mk 462); excess tested inline without local 871
+// (same code). Still BLOCKED on the link-wide inlining split.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

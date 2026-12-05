@@ -1160,6 +1160,27 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // same code: argument order is inert); the ninth with the flag clear ahead of the cache reset 659 / 764. Not kept: the
 // ninth position is retail's, but 0x2c0d60 then needs its dots re-fitted (a combination screen of its product orders
 // on that order) before the pair is a gain. Body unchanged; still BLOCKED-BY 0x2c0d60.
+// M3 lane 13 r198 (fast screen with 0x270930, 0x2c4030, 0x2c3900 and 0x29a190 MATCH unless said, 0x2c0d60 718 and
+// 0x29cbb0 378 listed and unchanged; control 675, 360 aligned rows). Lane 4 r305's structural form re-measured on
+// today's file: 806 (3018 B, 215 aligned rows by this round's count). On it: the search's flag as a byte parameter 794
+// (208 aligned rows; retail's zero-extended push at both searches, but matched 0x2c4030 then reads 108: the search
+// record's field is a bool now, so its store normalises the byte); that with the state-point add through the existing
+// obstacle_list_add 811 (3022 B, 170 aligned rows, first +0x1); with each transform loop reading the centre's x through
+// the index ahead of its element pointer 802 (213 aligned rows); all three 835 (3038 B, 180 aligned rows); the byte
+// parameter alone on this body 729 (2960 B, 0x2c4030 108). None is below 675, and the byte parameter is out while the
+// record's field stays a bool. The parameter order of 0x2c0d60 was not tried again: it is held for a byte match only.
+// Body unchanged; still BLOCKED-BY 0x2c0d60.
+// M3 lane 1 r212 (H2M_FAST with 0x270930, 0x2c4030 and 0x2c3900, all MATCH each run; control 675, masked aligned 468).
+// Lane 4 r305's structural form rebuilt with the search flag a bool and 0x2c0d60's order as on main: 806 (3018 B,
+// masked aligned 129). New on it: the inserted steps appended through `*out_count` with no local output count 659
+// (2970 B, first +0x2c, masked 128: the head is then retail's through +0x29 but for the count loaded into BP and the
+// zeros of flags and first_output stored from EBX before NONE, where retail stores both from EAX after the height);
+// on that, the actor read once from the pool (no second getter read) 659 (masked 129, kept in the lead). Ablations
+// of the 659 form back to main's spellings: `long result` 737; the actor declared after the previous point 726;
+// first_output declared after the actor block 714; flags declared ahead of the height 659 (kept in the lead); the
+// radius as an assignment and an if 715; the enable bit as main's shift 669; `last` a byte 666; `last` first in the
+// loop body 746; `ignored` long 679. So the 659 needs three moved declarations (the actor and first_output earlier,
+// `last` after the step's aggregates) and is a match-only lead, held as a patch. Body unchanged.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

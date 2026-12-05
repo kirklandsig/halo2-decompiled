@@ -1256,6 +1256,14 @@ extern "C" void _ReadWriteBarrier(void);
 // the pool's data folds into the add and ESI is pushed at entry), without the barrier 49 (210 B), with a second barrier
 // ahead of the read 48 (210 B); so a parameter load placed after the compare is not moved ahead of the mask either.
 // Body unchanged.
+// M3 lane 7 r273 (fast screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6). Allocator view: the slot is one candidate over
+// the NONE block and the flags arm only (ECX), not live in the entry block; twenty single entry-block scheduling decisions
+// give 6 each. Diagnostic (never in the tree): a slot read in the join block puts the load in the entry block, but the
+// 0x26c load is then hoisted into ECX ahead of the add, so the slot load can only follow the compare. Forms: a second
+// `actor_get` for the flags arm's stores, with the barrier, 48 (211 B); the flags test through a new file-local inline
+// predicate taking the state 6; the 0x50c test through a second `actor_get`, with the barrier, 44 (208 B); two lookups at
+// the top (0x1c10f0's shape), the busy test on the first and every store through the second, with the barrier 6 (same
+// code), without it 44 (208 B). Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -1974,7 +1982,7 @@ bool __stdcall function_f5d10(long vehicle_index, long bit, bool set);
 void function_26ee40(s_joint_behavior_state *behavior);
 void function_1f86a0(long actor_index);
 
-// score 123 (was 123): the 0x20 mask is compared against 0x20 at both uses, so the masked byte keeps the
+// score 3 (was 123): the 0x20 mask is compared against 0x20 at both uses, so the masked byte keeps the
 // magnitude retail's spill holds instead of being normalised to 0/1, and the build is now retail's exact 861 bytes.
 // Left: the frame is still 0x10 against retail's 0x14 (retail spills the 0x20 mask byte to frame+0x03 and keeps the
 // loop entry in EBX, saved after the early return; ours keeps the mask in BL and the entry in memory), so the tail's
@@ -2692,6 +2700,27 @@ void function_1f86a0(long actor_index);
 // reference 123; `same` inverted into a `different` bool (`specified != 0x20 ||` the roots differ) read by both decline
 // tests 125 (861 B); the selection bound to a reference for the whole body 123; the loop as `for (;;)` with the lookup
 // and a NULL `break` at its top 123. Body unchanged.
+// M3 lane GB r73 (200+ fast trials across 17 batches + 53-try permuter with 0x1b8c80, 0x1b8d40, 0x1ba990, 0x1b9e70 and
+// 0x1ba5c0, all MATCH each run; control 123 at 861/861 B, al=105, mk=77, ms=51). KEPT 123 -> 3 (-120, plain confirmed,
+// 861/861 B, 246/246 insns, al=2, mk=0, ms=0, first diff +0x1cb): outer single-exit `long result = NONE;` around
+// `if (unit->parent_index == NONE)` with inner `long joint_index = NONE;`, no `specified` mask local (single `bool
+// accept` computed from `(selection->flags & 0x20)` and the two `0xbaf40` calls, refined in `if (element->unknown86)` /
+// `else if (!(selection->flags & 0x20))` with `if (accept)` join and `else joint_decline(...)`), default stores in retail
+// order with `state->unknown1c = element->object_index;`, and `failed:` setting `result = NONE;` into `done: return
+// result;`. Matches 243/246 insns verbatim (first 131 consecutive insns exact: 0x14 frame, EDX actor_index, hoisted ESI
+// object-table data, shrink-wrapped push ebx after jne 0x1ba3c9, EBX loop entry with [esp+0x14] spill home and [esp+0x13]
+// mask spill, first 0xbaf40 result borrowing EBX leaving EDI actor untouched, memory 0x40 test, hoisted al flags and
+// re-read after [ebp] store, exact epilogue `pop ebx; pop edi; pop esi; or eax, -1`). Left: only `mov edx, [esi+0x80];
+// mov [ebp], edx` vs `eax` at +0x1cb/+0x1d6 and `je` to the failed epilogue vs `je 0x1ba3c6` at +0x345. Other trials: adding an inner
+// label before `result = joint_index` for `else goto` in `failed:` fixes the `je` target to score 2 (not kept: extra
+// label); `result` declared before `actor` 14 (0x4f55f0 takes ECX); `selection->object_index` in the default arm 138 (no
+// flags hoist/re-read); `result` returned via `return NONE` in `failed:` 32/33 (`push ebx` moves to top); pure no-goto
+// `bool failed` 16 (drops `cmp ebx, -1; je`, exact epilogue); `state->selection.seat_index` in the waiting arm 129 (865
+// B, shifts `O[131]`/`O[133]` to `eax`, proving `O[131]` needs +1 scratch-cursor step after `O[126]` `cx`); slot data
+// block (`slot->unknownc`) 2/235; `c_flags`/bitfield/raw-mask wrappers 122/128/141/152; `0x1add50` uninit `joint_index`
+// + `goto found` 2/235; early `return NONE` + `accept` without outer `result` 235 (`t_flags` still beats `entry` for BL);
+// single-exit `joint_index` without outer `result` 238 (`entry` takes EBX, `push ebx` at top); permuter on score-2 base
+// (53 tries, 733 s, --fast --jobs 1 --anneal) best 2.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {
@@ -2699,88 +2728,102 @@ long __stdcall function_1ba090(long actor_index, s_slot *slot)
     s_slot_object_view *unit = object_get(actor->unknown018);
     s_slot_4c *state = (s_slot_4c *)slot;
     s_seat_selection *selection = (s_seat_selection *)&state->unknown1c;
-    if (unit->parent_index != NONE)
-        return NONE;
-    s_slot_entry_iterator iterator;
-    iterator.actor_index = actor_index;
-    iterator.reference.unknown2 = 0x4c;
-    iterator.reference.unknown0 = NONE;
-    long joint_index = NONE;
-    s_slot_memory_entry *entry;
-    while ((entry = function_26f0c0(&iterator)) != NULL)
+    long result = NONE;
+    if (unit->parent_index == NONE)
     {
-        s_4c_element *element = (s_4c_element *)element_502424_get(entry->unknown4);
-        byte specified = selection->flags & 0x20;
-        bool same = specified == 0x20 && function_baf40(element->object_index) == function_baf40(selection->object_index);
-        if ((element->unknown86 ? !(selection->flags & 0x40) || !same : specified == 0x20 && !same))
-            joint_decline(actor_index, iterator.reference.unknown0);
-        else if (function_26ecc0(actor_index, iterator.reference.unknown0, (s_joint_behavior_state *)slot))
+        long joint_index = NONE;
+        s_slot_entry_iterator iterator;
+        iterator.actor_index = actor_index;
+        iterator.reference.unknown2 = 0x4c;
+        iterator.reference.unknown0 = NONE;
+        s_slot_memory_entry *entry;
+        while ((entry = function_26f0c0(&iterator)) != NULL)
         {
-            joint_index = entry->unknown4;
-            break;
-        }
-    }
-    if (joint_index == NONE)
-    {
-        long element_index = function_26e940(actor_index);
-        if (element_index != NONE)
-        {
-            *((bool *)slot + 0xc) = true;
-            state->element_index = element_index;
-        }
-        joint_index = element_index;
-    }
-    if (joint_index != NONE)
-    {
-        s_4c_element *element = (s_4c_element *)element_502424_get(joint_index);
-        if (*((bool *)slot + 0xc))
-        {
-            if (selection->flags & 0x20)
+            s_4c_element *element = (s_4c_element *)element_502424_get(entry->unknown4);
+            bool accept = (selection->flags & 0x20) && function_baf40(element->object_index) == function_baf40(selection->object_index);
+            if (element->unknown86)
             {
-                element->object_index = function_1b8c80(selection->object_index);
-                element->unknown86 = ((selection->flags >> 6) & 1) != 0;
-                if (actor->unknown26c == selection->object_index)
-                    selection->seat_index = object_get(actor->unknown018)->unknown1fc;
+                if (!(selection->flags & 0x40))
+                    accept = false;
             }
+            else if (!(selection->flags & 0x20))
+                accept = true;
+            if (accept)
+            {
+                if (function_26ecc0(actor_index, iterator.reference.unknown0, (s_joint_behavior_state *)slot))
+                {
+                    joint_index = entry->unknown4;
+                    break;
+                }
+            }
+            else
+                joint_decline(actor_index, iterator.reference.unknown0);
         }
-        else if (!(selection->flags & 0x20))
+        if (joint_index == NONE)
         {
-            selection->object_index = element->object_index;
-            selection->seat_index = NONE;
-            selection->flags |= 0x29;
-            selection->near_radius = 11.0f;
-            selection->far_radius = 14.0f;
+            long element_index = function_26e940(actor_index);
+            if (element_index != NONE)
+            {
+                *((bool *)slot + 0xc) = true;
+                state->element_index = element_index;
+            }
+            joint_index = element_index;
         }
-        if (!(selection->flags & 0x20) || selection->object_index == NONE || element->object_index == NONE ||
-            !function_1ba990(actor_index, selection->object_index, ((selection->flags >> 6) & 1) != 0, selection->near_radius, selection->far_radius, false))
-            goto failed;
-        if (function_2676d0(actor_index) && function_1e2030(actor_index))
+        if (joint_index != NONE)
         {
-            selection->seat_index = NONE;
-            element->unknown85 = true;
-        }
-        else
-        {
-            if (!function_1b9e70(actor_index, selection, true, element, 0) || selection->object_index == NONE || selection->seat_index == NONE)
+            s_4c_element *element = (s_4c_element *)element_502424_get(joint_index);
+            if (*((bool *)slot + 0xc))
+            {
+                if (selection->flags & 0x20)
+                {
+                    element->object_index = function_1b8c80(selection->object_index);
+                    element->unknown86 = ((selection->flags >> 6) & 1) != 0;
+                    if (actor->unknown26c == selection->object_index)
+                        selection->seat_index = object_get(actor->unknown018)->unknown1fc;
+                }
+            }
+            else if (!(selection->flags & 0x20))
+            {
+                state->unknown1c = element->object_index;
+                selection->near_radius = 11.0f;
+                selection->seat_index = NONE;
+                selection->far_radius = 14.0f;
+                selection->flags |= 0x29;
+            }
+            if (!(selection->flags & 0x20) || selection->object_index == NONE || element->object_index == NONE ||
+                !function_1ba990(actor_index, selection->object_index, ((selection->flags >> 6) & 1) != 0, selection->near_radius, selection->far_radius, false))
                 goto failed;
-            s_vehicle_tag_view *definition = (s_vehicle_tag_view *)g_4e3b44[object_get(selection->object_index)->tag_index & 0xffff].bytes;
-            s_vehicle_seat_definition *seat = &definition->seats[selection->seat_index];
-            if (actor->unknown26c == NONE)
+            if (function_2676d0(actor_index) && function_1e2030(actor_index))
             {
-                if (TEST_FIELD_BIT(seat->flags.bit2)) function_1fb7e0(0x65, actor_index, 0, selection->object_index, NONE);
-                else if (TEST_FIELD_BIT(seat->flags.bit3)) function_1fb7e0(0x67, actor_index, 0, selection->object_index, NONE);
-                else function_1fb7e0(0x68, actor_index, 0, selection->object_index, NONE);
-                function_f5d10(selection->object_index, selection->seat_index, true);
+                selection->seat_index = NONE;
+                element->unknown85 = true;
             }
+            else
+            {
+                if (!function_1b9e70(actor_index, selection, true, element, 0) || selection->object_index == NONE || selection->seat_index == NONE)
+                    goto failed;
+                s_vehicle_tag_view *definition = (s_vehicle_tag_view *)g_4e3b44[object_get(selection->object_index)->tag_index & 0xffff].bytes;
+                s_vehicle_seat_definition *seat = &definition->seats[selection->seat_index];
+                if (actor->unknown26c == NONE)
+                {
+                    if (TEST_FIELD_BIT(seat->flags.bit2)) function_1fb7e0(0x65, actor_index, 0, selection->object_index, NONE);
+                    else if (TEST_FIELD_BIT(seat->flags.bit3)) function_1fb7e0(0x67, actor_index, 0, selection->object_index, NONE);
+                    else function_1fb7e0(0x68, actor_index, 0, selection->object_index, NONE);
+                    function_f5d10(selection->object_index, selection->seat_index, true);
+                }
+            }
+            function_1f86a0(actor_index);
+            state->unknown24 = 0;
         }
-        function_1f86a0(actor_index);
-        state->unknown24 = 0;
-    }
-    return joint_index;
+        result = joint_index;
+        goto done;
 failed:
-    if (joint_index != NONE)
-        function_26ee40((s_joint_behavior_state *)slot);
-    return NONE;
+        if (joint_index != NONE)
+            function_26ee40((s_joint_behavior_state *)slot);
+        result = NONE;
+    }
+done:
+    return result;
 }
 
 

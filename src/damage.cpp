@@ -2939,6 +2939,14 @@ struct s_unit_event
 // the vehicle block's type test and object through one datum pointer 420 (same code); the destroy-again test as
 // `!(state == 1 && ...)` 420 (same code); the region index read through its reference at the 0xa8360 call 420 (same
 // code), and at the region-state update 420 (same code); the section-name test with the NONE compare first 420.
+// m3 lane 13 r199 (H2M_FAST with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60 and 0xd9e70 MATCH each run; control 420,
+// aligned 186; body unchanged). A colouring trace: the permutation pointer (priority 66) is coloured first and takes
+// EBP because an uncoloured neighbour's cost lands on EBX as 1600; the region index (58) then takes EBX. Retail has
+// them the other way round (region EBP, permutation EBX), which then moves the object index to EBP and the datum
+// offset to ESI. Forms: the seat-name test's type check as an inner `if` 420; the object pointer defined between the
+// region and permutation pointers 437 (first +0x4); the section kind read once ahead of the section test and used by
+// the switch 495 (1904 B); the seat-eject loop's NONE seat as `continue` 420; the mode-4 bool read as a dword test
+// 420 (the three 420s are the same code).
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -4144,6 +4152,12 @@ enum
 // 384 (1887 B); the larger body damage named ahead of the shield comparison 309 (same code); the parent count as a
 // `short` 346 (1889 B); the first pass's damage taking the damage call's result, the amount copied from it, 484 (1880 B,
 // aligned 98). Body unchanged.
+// M3 lane 2 r198 (fast screen with 0xd9b60, 0xdb210 and 0xd8cb0, all MATCH; control 309 at 1885 B). Allocator reading:
+// the kill flag ranks 78 and takes EBX first; its live range runs to the kill test's block, so the kill block's object
+// cannot take EBX as retail's does. A forced-ranking search over 32 single decisions: the count in EDI alone 302, no other
+// below 304. Forms: the kill test split as nested ifs after the first two tests 309, after the third 309, after the first
+// 309 (all the same code); the owner-store pointer in its own `{}` block 309 (same code); the pass loop tested `i != NONE`
+// 314 (1892 B). Body unchanged.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)
@@ -6105,6 +6119,13 @@ struct s_damage_object_creation
 // break; }` 223 (793 B, frame 0x13dc); the count read in the loop test (no local) 179 (811 B, the loop body
 // verbatim, the count re-read each pass); both 233; the search form with the creation record declared first 223;
 // with `while (detached_nodes > 0)` 223; all three 233.
+// m3 lane 13 r199 (H2M_FAST with 0xdb810, 0xdbb40, 0xd6800 and 0xd8a40 MATCH; control 167, aligned 37; body unchanged).
+// A colouring trace: the shared bit (50, B5..B7) takes EAX before the section count (-3, B2..B9) is coloured, so the
+// count, whose only free registers are then EDI and EBX, cannot take EAX (its preference, from the info pointer it is
+// loaded from). Forms: the count zeroed and set under the info test with the loop outside it 172; the piece search
+// as a for loop with a break and the NONE choice after it 167 (same code); the search with `first_node = i; break;`
+// in the loop 223 (793 B, frame 0x13dc: the object's datum offset loses its frame cell); a guard `if (section_count >
+// 0)` around the loop (match-only) 181; one counter declared at function scope for all three loops 167 (same code).
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {
