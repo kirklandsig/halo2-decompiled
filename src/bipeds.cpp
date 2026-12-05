@@ -8117,7 +8117,7 @@ long function_e5980(long arg_159e6d_3)
 
 /* the biped object type's definition: its callbacks are reached only through
    it, so their addresses escape and they keep the standard convention. The
-   callbacks other files define are left NULL here. */
+   type list is object, unit, then biped. */
 struct s_biped_type_definition_view
 {
 	char const *name;
@@ -8131,6 +8131,19 @@ struct s_biped_type_definition_view
 	byte unknown90[0xc8 - 0x90];
 };
 
+void function_175f40();
+void __stdcall function_72c70(dword value);
+void __stdcall function_dc450(long index);
+struct s_dc_object;
+void __stdcall function_dc4c0(s_dc_object *object);
+void __stdcall function_dc550(long index);
+bool __stdcall function_de3b0(long index, long code, real *out, bool *flag);
+void __stdcall function_dc580(long index, long value);
+void __stdcall function_dffa0(long index, long unused, vector3f *a, vector3f *b);
+struct s_object_type_definition_0bb760;
+extern s_object_type_definition_0bb760 g_4678e8;
+struct s_unit_type_definition_view;
+extern s_unit_type_definition_view g_4679b0;
 extern s_biped_type_definition_view g_467a78;
 
 s_biped_type_definition_view g_467a78 =
@@ -8142,16 +8155,16 @@ s_biped_type_definition_view g_467a78 =
 	0x68,
 	0x54,
 	{
-		NULL, NULL, NULL, NULL,
-		NULL, NULL, NULL, (void *)function_dc540,
-		(void *)biped_place, NULL, NULL, NULL,
-		(void *)function_dd360, (void *)function_dd990, NULL, NULL,
-		NULL, NULL, NULL, NULL,
-		NULL, NULL, NULL, NULL,
+		(void *)function_175f40, (void *)function_175f40, (void *)function_175f40, (void *)function_175f40,
+		(void *)function_72c70, (void *)function_dc450, (void *)function_dc4c0, (void *)function_dc540,
+		(void *)biped_place, NULL, NULL, (void *)function_dc550,
+		(void *)function_dd360, (void *)function_dd990, NULL, (void *)function_de3b0,
+		NULL, NULL, (void *)function_dc580, NULL,
+		NULL, NULL, (void *)function_dffa0, NULL,
 		NULL, NULL, (void *)function_de4c0, NULL,
-		NULL
+		(void *)function_72c70
 	},
-	{ NULL, NULL, &g_467a78 }
+	{ &g_4678e8, &g_4679b0, &g_467a78 }
 };
 
 PRIVATE inline void transform_vector_e59e0(transform4x3f const *matrix, vector3f *vector)
