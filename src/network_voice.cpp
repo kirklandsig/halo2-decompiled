@@ -4293,6 +4293,17 @@ static inline long voice_packet_clamp_count(byte count, long minimum, long maxim
 // returns 139; the plain arm as `else if (packet[0] < 2)` with the return in a final else 139; the counter declared
 // ahead of the stride 139 (all three the same code); the member's bit cleared after the bit test's block 167 (477 B,
 // re-measure of round 68); the member as `short` 166 (479 B).
+// M3 lane 15 r197 (fast screen with 0x564c0, MATCH each run; control 139). The packet-cursor form with the head
+// `consumed = 2; size -= consumed; packet = data + 2;` then the stride, the cursor advanced last, 164 (478 B) with the
+// same ledger: the channel 14 (104 over its blocks less 90 over 19 live blocks, 11 of them in the clamp) under the
+// member's 20. On that form: the plain arm's payload named (`byte *payload = packet + 1;`) ahead of its talker test 138
+// (468 B: the channel takes EBP from the entry, the member is spilled and the route sits in the channel's argument
+// slot as in retail, but the payload takes ESI across the talker test, the stride takes EBX and the zero-trip exit is
+// missing; a one-use local, not kept), the same with the head `size -= 2;` stride, consumed, cursor 167 (the flip is
+// lost); the relay arm's payload named once at the arm's top for its two uses 154 (479 B); the plain arm's payload
+// named after the first delivery call 164 (same code); the plain payload named ahead of the kind test 167; the 56df0
+// mode argument in a named `long` 164 (same code). On this body the plain payload named ahead of the talker test 139
+// (same code). Body unchanged.
 // @retail 0x55e10
 long __stdcall function_55e10(s_voice_channel *channel, byte *data, long size, bool relay)
 {
