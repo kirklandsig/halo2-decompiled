@@ -1472,6 +1472,16 @@ static inline long team_score_195ed0(long team)
 // 0x90-byte config copy 100 (same code, `g_510ddb` load still ahead of copy); ternary score + shift-mask active 160;
 // ternary score + real `0x161e60` 165 (1210 B). Diagnostic `#pragma inline_depth(1)` around `0x195ed0` calling real
 // `function_1587f0` 192 (1241 B, cross-TU `0x1587f0` still expands at all three arms).
+// M3 lane GD r13 (18 fast trials across 2 batches with 0x196470, 0x1587f0, 0x161e60, 0x162030, 0x199310, 0x199460 and
+// 0x23f3e0 all MATCH; control 100 at 1211/1210 B, +0xc, al=67, mk=45; body unchanged): calling real `function_1587f0`
+// emits 12/7 calls (expanding `0x1587f0` in all three arms while leaving `/Ob1` `0x161e60` and `0x162030` out of line
+// at each arm): with `short team` + `PIN` / `if-else-if` into `long score` / cast-in-arms / `0 >` / `team_count` local
+// / `while` 135 (1225 B, fr=0x78), direct `ranking.teams[rank]` 136 (1229 B), `>= 0 ? <= 0x7fff` 197 (1241 B), `long
+// team` + `if-else-if` into `long score` 192 (1241 B), no `entry` pointer 187 (1237 B, fr=0x74); `team_score_195ed0`
+// with real `0x161e60` + `short team` 165 (1210 B, 9/7 calls); plain-inline `short`-param helpers + 3rd arm `0x1587f0`
+// 201 (1241 B, 8/7 calls). On main's inline helpers: both ternary 113 (1210 B); `short`-param ternary 184 (1226 B);
+// `__forceinline` active + ternary score (`long`/`short`) 322/310 (9/7 calls, all three arms called); direct
+// `g_511a74[team]` in player loop 246 (with ternary score 245). Body unchanged.
 // @retail 0x195ed0
 void function_195ed0(void)
 {
