@@ -1070,6 +1070,17 @@ PRIVATE inline void vehicle_normalize2d(point2f *v, point2f const *fallback)
 // because the 1.0 constant takes XMM3 there and waits only for that add; here 1.0 takes XMM2 and waits for the k
 // square, so the order follows the 1.0 colouring. A forced-ranking search (8 decisions) found none below 185. Body
 // unchanged.
+// M3 lane 6 r295 (H2M_FAST with 0xef4f0 and 0x2053c0, both MATCH each run; control 107, aligned 58 / registers and
+// offsets masked 13): the shared planar normalize of the point-pair header (its in/out scale called with `1.f / m`,
+// the form that matched 0x1ff360) inside the helper 107, and written at the three sites with the caller's `== 0.0f`
+// fallback 107; the 2-D vector header's early-return normalize through the helper (diagnostic cast) 107 (all the
+// same code: the helper's spelling never reaches the product sides); `blend = heading;` then `+= forward * k` per row
+// 270 (1157 B). Diagnostic (reverted, a reused name): the blend weight held in `speed` 244 at 1134 B but aligned
+// 58 -> 49, masked 13 -> 11: the weight then ranks below forward, so the blend rows multiply forward in place (no k
+// copy, retail's), forward and heading take the low registers and 1.0 loads ahead of the fsqrt (XMM4; retail XMM3).
+// Left on it: each normalize's y row stays reciprocal-first (retail loads y ahead of the divide), which is the 10
+// bytes, and forward.x/forward.y sit in XMM0/XMM1 (retail XMM1/XMM0). Lead: a blend weight whose first assignment
+// comes before forward's (the operand ranks follow first assignment). Body unchanged.
 // @retail 0xef070
 void function_ef070(long vehicle_index)
 {
@@ -4644,6 +4655,14 @@ real g_47ff30 = 2.5f;
 // the copies are retail's dword moves); that with the mass field read at each use 744 (3282 B, 0x104); that with the
 // three masses kept in the components of the vector passed to 0x2056e0 765 (3296 B, 0xfc); those mass homes alone
 // 719 (3258 B, 0xf4). Body unchanged.
+// M3 lane 6 r295 (H2M_FAST with 0x2056e0, 0x2053c0 and 0xef4f0, all MATCH each run; control 672, aligned 720 /
+// registers and offsets masked 479): statement orders inside the friction helper, all three sites at once: the limit
+// computed ahead of the force 671 (3247 B, aligned 710, masked 420; in the left block the direction then goes to a
+// stack home, where retail keeps it in XMM2); the friction magnitude named and computed first 672 (3244 B, aligned
+// 733, masked 504: other code, the same count); the speed magnitude ahead of the direction 722 (3231 B); the magnitude
+// and the limit ahead of the direction and the force 724; the helper as plain `inline` 672 (same code). In each form
+// the friction field still loads ahead of the direction (retail loads it after the speed magnitude and reads it again
+// in the negative arm). Body unchanged.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -5145,6 +5164,12 @@ PRIVATE inline real vehicle_angle_fraction(real angle)
 // (4650 B, aligned 1132); the yaw acceleration 1041 (4650 B, aligned 1144); the heading's side weight 1090 (aligned
 // 920); the upright floor 1095 (4735 B); the fade 1000 (same code); the pitch and roll errors 1408 (4938 B: the clamp
 // macro repeats its argument); the speed side weight 1044 (4682 B). None lower. Body unchanged.
+// M3 lane 6 r295 (H2M_FAST with 0xa75d0, 0x142640, 0xba690 and 0xf6670, all MATCH each run; control 1000 at 4698 B,
+// aligned 893, masked 474): the yaw torque added through vector3f_add_scaled on the up vector 1043 (4698 B, aligned
+// 1144, masked 548); the same for the lift on the force and for the pitch on the torque 1000 each; the slowdown cap as
+// a ternary 1000; the boost folded into the maximum acceleration before the 0xa75d0 call 1000; the halving of the
+// acceleration written per component 1000 (all five the same code as the control). The score is still set by the
+// call/inline split (0xa75d0 expanded here, 0x142640 called) and the 0x78 frame against 0x74. Body unchanged.
 // @retail 0xf3010
 void __stdcall function_f3010(long vehicle_index, s_vehicle_physics_state *state, real steering)
 {
