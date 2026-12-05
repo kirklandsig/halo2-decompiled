@@ -2953,6 +2953,11 @@ s_impact_component_iterator g_5021bc;
 // 0x20` 162; the data's contact view named once for both finds 162 (same code each); the count's impact-list index
 // named for its two uses 162. Diagnostic (a steering form, restored): the constraint loop wrapped in a once-through
 // `do ... while (false)` 273 (748 B, the component still in ESI), so the inner loop's depth is not the lever.
+// M3 lane 11 r212 (H2M_FAST with 0x226a60 and 0x226f80 MATCH each run; control 162, aligned 57, 12 masked). Retail's
+// outer walk has the shape of data_iterator.h's datum iterator (the bounded do/while scan, the datum stored once at the
+// join). Forms: the walk through that iterator with the component read back from it 162 (same code); the second
+// component set by an if/else with no initialiser 162; constraints that already have an impact skipped by `continue`
+// 162; the datum iterator with the count test as 0x226f80's ternary 162 (aligned 54, masked 9). Body unchanged.
 // @retail 0x226ce0
 void function_226ce0(void)
 {
