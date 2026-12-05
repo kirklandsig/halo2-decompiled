@@ -5,6 +5,56 @@ The newest entry comes first.
 ## 2026-12-05: 11128 functions match
 
 ```
+matched 11128 of 11326 game functions (2451503 of 2786206 bytes, 87.99%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, `0x41640` and `0x24cf66` lost (the two layout flippers; neither source changes; accepted):
+- @coldspear's #1860: UI lists phase 3, step 5: the pure calls. Where retail's tables hold the pure-call stub, the first declaring class's virtual becomes `= 0`; 0x2312b4 moves to its real screen class with its code unchanged; ten constructor markers get `abstract`. UI slot compare 24 -> 7 differing slots (165 of 168 pairs retail's in every slot); the unmatched 0x22850 goes 177 -> 173. No new matches.
+
+## 2026-12-05: 11130 functions match
+
+```
+matched 11130 of 11326 game functions (2454218 of 2786206 bytes, 88.08%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @coldspear's #1841: the network lifecycle object at 0x528000 as one global (#1841, coldspear: its constructor builds the link, sessions and simulation world in place; game build 77 to 46 missing), from our full check on r1302. Nothing lost or gained; 0x81780 and every moved function stay matched.
+
+## 2026-12-05: 11130 functions match
+
+```
+matched 11130 of 11326 game functions (2454218 of 2786206 bytes, 88.08%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- @coldspear's #1857, @ultragi-st's #1858, @coldspear's #1859: 0x127010 87 to MATCH (#1858, ultragi-st: the decibel sum and two level aliases), the network page heap as a real c_page_heap (#1857, coldspear: game build 90 to 86 missing) and UI lists phase 3 step 4 (#1859, coldspear: 33 to 24 differing slots, 88 to 81 missing), from our joint full check on r1300. Nothing lost; the layout flipper 0x24cf66 matches again on this build (its source is unchanged), and every moved function stays matched.
+
+## 2026-12-05: 11128 functions match
+
+```
+matched 11128 of 11326 game functions (2451651 of 2786206 bytes, 87.99%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, `0x24cf66` lost (a layout flipper whose source is unchanged; accepted):
+- @coldspear's #1832: UI lists phase 3, step 3: the get_load_proc slot moves onto its real class in ten screens' tables, and two markers move off stand-ins and still match (0x232d48, 0x232d4e). UI slot compare 43 -> 33 differing slots; game build 90 -> 88 missing. 0x185be0 stays matched. No new matches.
+
+## 2026-12-05: 11129 functions match
+
+```
+matched 11129 of 11326 game functions (2453540 of 2786206 bytes, 88.06%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @ultragi-st's #1851, #1852, #1853, #1854: 0x1ec690 313 to 110 (#1851), 0x1fc7e0 1696 to 1547 (#1852), 0x1d96d0 976 to 885 (#1853) and 0x206090 1327 to 1319 (#1854, which shares the query result struct), from our joint full check on r1298. Nothing lost; the layout flipper 0x24cf66 matches again on this build (its source is unchanged), and #1853's local rename to damage_owner was reviewed.
+
+## 2026-12-05: 11128 functions match
+
+```
 matched 11128 of 11326 game functions (2451651 of 2786206 bytes, 87.99%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
