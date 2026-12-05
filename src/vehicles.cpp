@@ -3110,6 +3110,20 @@ PRIVATE __forceinline real vehicle_speed_fraction(real speed, byte const *defini
 // i product has the velocity first. Forms: the shared counter declared at the function's top 9; declared first in the
 // animation block 9; arm 3's speed passed straight to the fraction 9 (the three 9s the same code); the channel declared
 // ahead of `state` 28; the channel declared at the function's top 615 (2118 B). Body unchanged.
+// M3 lane 7 r274 (fast screen with caller 0xf0f50 MATCH each run; control 9). Rank reading: each vehicle lookup's final
+// add sorts two level-1 temporaries, the scaled index (0x1e040) above the pool data (0x18008), so the index comes first;
+// matched 0xeeb80 keeps its data operand a level-2 load (0x10204b6) above its index temporary (0x13040), which gives
+// retail's data-first order. Here the data load is shared by both lookups across the 0xba1d0 call. The colouring pieces
+// after the kind loop are numbered vehicle index, state, graph, and the three reloads follow that order; retail's needs
+// the index's piece last. The forward-speed products sort forward first (forward loads level 2, velocity level 1) and
+// the sum orders i, j, k by the velocity components' weights (0x3c0, 0x340, 0x300). Forms: the animation state written
+// out (byte pointer plus the vehicle's offset) instead of the inline getter 9; one `vector3f const *` to the velocity
+// for overlay 1's dot and the forward speed 312; the written-out state with the forward speed as
+// dot3f(&vehicle->forward, &linear_velocity) 11; a pointer to the overlay array for the six stores 17; the written-out
+// state with the three-statement forward speed 7 (the same as that form alone, re-measured 7: only the i product's
+// operand order is left with the lookups and reloads; a `+=` split, kept only on a match). Diagnostic: a dead self-store
+// of the pool's data field at the top of 0xba1d0 (0xba1d0 0 -> 100) leaves this at 9, so the lookup order does not
+// come from 0xba1d0's write summary. Body unchanged.
 // @retail 0xf0760
 void __stdcall function_f0760(long vehicle_index, vehicle_animation_value_callback callback, void *user)
 {

@@ -608,6 +608,12 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // `vector3f rot` 304, `matrix3x3 const *` 139, plain `inline` 76, `for (long v = 0; v < 4; v++)` 301 (299 + rbg),
 // inline count helpers 672/678, `bounds[3]` struct 104 (`mk=38`), `bounds[3][2]` 76, `<< 6` 76, `lo + hi` + rbg 74,
 // sep + no `local_13` + PIN 144.
+// M3 lane 2 r197 (H2M_FAST with 0x180b60 and 0x17cfa0, both MATCH; control 91 at 2683/2683 B, +0xa, aligned 61; body
+// unchanged): the 0x131c20 mode argument without its `(dword)` cast 91 (same score); the point copied into the record as
+// three component stores 570 (2662 B); the vertex counter zeroed again in its `for` (a redundant store) 142, the first
+// store drops and the frame shifts while the count-sum/vertex-counter slot pair stays swapped; the fourth corner's index
+// named as a short local in the strip loop 388 (2666 B, first +0x1); the count loop accumulating through a `long &`
+// bound to the count sum 284 (2663 B). Body unchanged.
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {
