@@ -2,6 +2,16 @@
 
 The newest entry comes first.
 
+## 2026-12-05: 11130 functions match
+
+```
+matched 11130 of 11326 game functions (2454218 of 2786206 bytes, 88.08%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- @coldspear's #1857, @ultragi-st's #1858, @coldspear's #1859: 0x127010 87 to MATCH (#1858, ultragi-st: the decibel sum and two level aliases), the network page heap as a real c_page_heap (#1857, coldspear: game build 90 to 86 missing) and UI lists phase 3 step 4 (#1859, coldspear: 33 to 24 differing slots, 88 to 81 missing), from our joint full check on r1300. Nothing lost; the layout flipper 0x24cf66 matches again on this build (its source is unchanged), and every moved function stays matched.
+
 ## 2026-12-05: 11128 functions match
 
 ```
