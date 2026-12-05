@@ -2007,6 +2007,20 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // bit through the existing bit_vector_set 196 (3050 B, aligned 192); the general arm's two copies of delta member by
 // member 480 (3017 B); the direct arm's two 597 (3015 B); the flying arm's desired rows read through `input` 223
 // (3038 B), the low-normal arm's 242 (3038 B), both 274 (3029 B). Body unchanged.
+// M3 lane 15 r194 (fast screen with 0x1f0450, 0x24590 and 0x1f03e0, all MATCH each run; control 198). Frame reading:
+// the general arm's bounded copy ties the flying arm's forward copy at 13 counted references and the forward copy
+// reaches that count first; a restated `limited.k = delta.k;` (14) gives retail's general-arm homes (limited +0x18,
+// delta +0x24) but emits its own store, 560 (3040 B). Forms: an unread fifth parameter (the caller passing 0) at each
+// of the five positions 483 each (3053 B); the general arm's delta started as a copy of `scaled` and reduced in place
+// 579 (3117 B); the direct arm's delta started as a copy of `rotated` and scaled in place 611 (3088 B). The
+// double-magnitude lead rebuilt on this body 67 (3049 B); a 128-form grid of its six cross sites (contact_cross or
+// function_1f087b at each) and the first arm's speed local: flying cross 4 through contact_cross with the low-normal
+// cross through function_1f087b 65 (3049 B, held as a patch), the next 67-73; on 65, cross3f_staged for flying crosses
+// 2/3 and cross3f for 4 the same code, the first arm's speed read after its cross 70, the low-normal d2 dot with its
+// arguments swapped 275-280 (3053 B). The 65 form with every match-only part taken out 566-569 (3052-3055 B); single
+// clean-ups from 65: main's flag order 69, `input` first 67, the first arm's speed inline 85, the direct arm's 82, the
+// direct length inline 459, the general length 435, the direct output through vector3f_assign 572, the general 566.
+// Body unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
