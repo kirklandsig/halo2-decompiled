@@ -1303,6 +1303,13 @@ void function_245400(s_source_245400 const *source, long index,
 // sides are retail's but retail loads the first normal's k once ahead of the two products and copies it (`movaps`),
 // where this build loads it for each product; the rotation's rows sum in another order (retail forward, up, then
 // left in the i row) and the point transform's rows likewise. Body unchanged; still BLOCKED-BY 0x142640.
+// M3 lane 4 r308 (H2M_FAST with 0x245aa0, 0x245400, 0x244de0 and 0x245270, MATCH each run unless noted; control 163;
+// 0x142640's file is free this round, so its `inline` was measured on its own definition). On main's body: the edge
+// scaled and rotated by one call of 0x142640 with `inline` on that definition 163 (the same code as the scale and
+// matrix_transform_vector pair; 0x142640 still MATCH, and the `inline` is match-only); the facing dot written i, j, k
+// 163 (same code); the plane table read at each plane pointer, no table local, 165 (0x245aa0 3), with the dot i, j, k
+// 165; the transformed point through the existing out-of-line 0x142570 in place of this file's copy of its body 393
+// (599 B: it stays a call). Body unchanged; still BLOCKED-BY 0x142640 for the lead's statement order.
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,

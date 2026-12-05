@@ -710,6 +710,12 @@ __forceinline bool function_184448(long arg_0)
 // the worklist seed stored ahead of its count 900 (other code), the loop with the seed order 913; without the
 // diagnostic the loop with the seed order 1020 (4532 B). None lowers 965 on this body, and the lead's other parts are
 // match-only forms. Body unchanged; still BLOCKED-BY 0x48e70 (its file is on this round's avoid list).
+// M3 lane 4 r308 (H2M_FAST with the callers 0x9cca0/0x184060/0x184250 and 0x48e70, all MATCH each run; control 965).
+// 0x48e70 already matches with its stack convention (`ret 4`), so neither the `standard` marker nor a flags move is
+// sanctioned for it; head forms instead: the material lookup without the NONE test (`local_8 >= 0` alone) 1001 (4557 B);
+// the material table global read in place with no local 969 (4595 B); the whole lookup as one conditional expression
+// 967; the world-bounds loop counter short 1003 (4570 B); the record pointer and the surface list chosen by two
+// conditional initialisers off arg_0 and the record 998 (4608 B). Body unchanged; still BLOCKED-BY 0x48e70.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {

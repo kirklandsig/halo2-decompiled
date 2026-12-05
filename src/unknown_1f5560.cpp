@@ -2051,6 +2051,18 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // to the frame, 0x44/0x48 against 0x3c), which confirms the cause, but retail is not that record: its type-one
 // difference is normalized in the 3-D origin's home (+0x24), so the origin shares a slot the record would pin. Steering
 // forms, none matched; body unchanged.
+// M3 lane 4 r308 (fast screen with 0x29a190, 0x1f9580, 0x210690, 0x210770 and 0x26ccb0, all MATCH each run; control
+// 198). Retail passes the trace call's radius through a stack temporary (`mov [esp+0x6c], ecx` into the facing
+// argument's dead slot, then `mov edx, [esp+0x6c]`): a named `real` local for `*(real *)(entry + 0x14)` just ahead
+// of the call gives exactly that sequence, so the source most likely had one there. Forms: that local alone 264
+// (1192 B, the same as the forwarding function of the lead above); with `inline` on 0x210690's definition 129 at
+// retail's 1173 B (first +0x4f -> +0xd7; LEAD, match-only, held as a patch); with `inline` on 0x210770's instead 129,
+// on both 129. `inline` on 0x210690 keeps its nine matched callers matched (0x1f4a20, 0x200110, 0x210420, 0x25dd50,
+// 0x26d100, 0x26e180, 0x272810, 0x29e730; 0x2c41b0 stays 675), where on 0x210770 it raises 0x299460 569 -> 726, so
+// 0x210690 is the one to use. Left on the 129 lead: the side dot's facing x and side i in each other's XMM registers
+// (ours XMM6/XMM7, retail XMM7/XMM6), then the type-zero arms (retail's left arm ends at `mulss xmm0, xmm5` and
+// shares `+ target->y` with the type-one tail). A forced-ranking search on it, 40 single decisions: best 115, no
+// match. The trace record given an empty inline constructor 198 (same code). Body unchanged.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)

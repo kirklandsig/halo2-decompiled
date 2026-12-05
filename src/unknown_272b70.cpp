@@ -1172,7 +1172,7 @@ struct s_scenario_273040_view
 	s_scenario_entry_273040 *entries;
 };
 
-long __stdcall function_1e0160(long squad_index, long entry_index, long unit_index, bool flag);
+long __stdcall function_1e0160(long entry_index, long squad_index, long unit_index, bool flag);
 void function_201df0(void);
 
 /* puts a unit into a squad */
@@ -1193,7 +1193,7 @@ void function_273040(long unit_index, long squad_index)
 				long entry_index = entry->index;
 				if (entry_index != NONE)
 				{
-					function_1e0160(index, entry_index, unit_index, (bool)((squad->flags >> 10) & 1));
+					function_1e0160(entry_index, index, unit_index, (bool)((squad->flags >> 10) & 1));
 					function_201df0();
 				}
 			}
@@ -1913,6 +1913,11 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // `(long)(word)(load ? 1 : 0) + 0x1d` 22/22 (847 B), `long exit_type = (short)/(word)(load ? 0x1e : 0x1d)` (also with
 // staged `u`) 18/18/18 (847/846 B, 222/222 insns, al 4, mk 2: only `movsx`/`movzx ecx, ax` vs `mov ecx, eax` and
 // `dl`/`bl`; NOT kept: width cast + aggregate without match). Still BLOCKED-BY contributor 0xe68c0's held order.
+// M3 lane 6 r289 (fast screen with 0x274a10, 0x274da0 and 0x274470, all MATCH; control 32): the busy query reading the
+// appended row's actor index back 32 (same code); the iterator and the actor pointer declared with the outer block's
+// locals 32; the vector formed ahead of the actor-index store 46 (as before); the vector declared beside the position 32;
+// the candidate's unit index named once from the lookup and used at its four uses 150 (830 B). Body unchanged; the
+// match still needs the held callee order.
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {

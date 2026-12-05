@@ -1157,6 +1157,15 @@ extern point2f *g_468778;
 // pointer: 21 points on the 362 form. Retail keeps arg_0 in EDI across the field_12 arm and the absent-prop path
 // (their jumps land behind the EDI reload), which only the forms without the hoisted index local reproduce, and its
 // 0.8-arm copy takes ECX, EDX, EAX because the field_12 arm's index read reuses EBP. Body unchanged.
+// M3 lane 6 r289 (fast screen with 0x265d30, 0x25d740, 0x25d690, 0x1a9d80 and 0x1a9e00, all MATCH each run; control
+// 280 at 1557 B). Allocator reading on main: the prop pointer's main piece is left uncoloured (its weighted cost falls
+// to zero over the blocks it only crosses), so it lives in the second argument's home where retail holds it in EBX
+// from a NULL start. Forms: the prop pointer declared with its NULL at the function top 262 (1561 B, first +0x9: the
+// roles swap, the definition pointer takes EBX and the prop pointer a frame home; a moved declaration, not kept); the
+// unit index read at the arm's call and named in the other arm 364 (1560 B); the prop lookup ahead of the time and
+// limit locals 285; the NULL assigned in the no-prop arm in place of the declaration's initialiser 266 (1561 B, the
+// pointer still spilled; an initialiser moved into a branch, not kept); that NULL added to the arm with the
+// initialiser kept 266 (same code). Body unchanged.
 // @retail 0x1aa0d0
 bool __stdcall function_1aa0d0(long arg_0, s_slot *arg_1)
 {
@@ -1921,6 +1930,13 @@ static __forceinline long real_to_long(real value);
 // expansions ahead of the getter site 508 each (same code): earlier expansions do not use up anything the getter's
 // expansion needs. Reading: the fourth level has to be a test in the source that leaves no code, between the result
 // test and the getter. Body unchanged.
+// M3 lane 6 r289 (fast screen with 0x25d740, 0x25d690, 0x1a9d80 and 0x1a9e00, all MATCH each run; control 382 at
+// 1904 B). The listing agrees row for row up to the rejection's exit block, which retail places after the first
+// `goto`'s jump and ours after the main exit (every row behind it is shifted 8 bytes). Forms: the near arm's facing
+// copy read through the view 397 (1905 B); the facing pointer declared after the arm flag and the copy vector 382 (same
+// code); the velocity length through magnitude3d 468; the prop block written without the goto and the arm flag (the
+// rejected test's store in an else arm, the state test nested in the other) 491; the speed conversion read for the
+// prediction before the speed local is set 382. Body unchanged.
 // @retail 0x1aab50
 bool __stdcall function_1aab50(long arg_0, s_slot *arg_1)
 {

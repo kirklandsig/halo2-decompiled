@@ -1308,6 +1308,12 @@ void swarm_leader_detach(long actor_index);
 // form's code each); `value` read through a `bool const *` to the parameter at both uses 297 (same code: the address
 // does not escape, so the parameter stays a value in the entry block); the walk's test written `type + 1 != 0` 298, as
 // `(word)type != 0xffff` 298 (the test block still counts two values). Body unchanged (59).
+// M3 lane 6 r289 (fast screen with 0xf0fd0 and 0x1fb360, MATCH each run; control 59; the listed 4 form rebuilt, 4 at 980 B).
+// On main's body: the definition bit in a bool set by if/else (`counted = bit` / `counted = false`) 53 (976 B, the byte
+// store dropped). On the 4 form: the stop test as `if (!stop) continue;` 4 (same code); the type read through a second
+// actor lookup 298 (996 B); the slot index as long 292 (964 B); the argument as `actor->slots + slot_index` 4 (as listed).
+// The matched creation side (0x1dfb90) also stores its bit into a dead parameter home before the count step. Body
+// unchanged (59).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {
@@ -1421,7 +1427,7 @@ void function_1e3b60(long actor_index);
 extern short const g_44aee8[20];
 
 // @retail 0x1e0160
-long __stdcall function_1e0160(long squad_index, long entry_index, long unit_index, bool flag)
+long __stdcall function_1e0160(long entry_index, long squad_index, long unit_index, bool flag)
 {
 	long actor_index = NONE;
 	long resolved_squad = squad_index;
@@ -1479,7 +1485,7 @@ long __stdcall function_1e0160(long squad_index, long entry_index, long unit_ind
 void __stdcall swarm_leader_attach(long actor_index, long perception_index);
 
 // @retail 0x1e02f0
-long __stdcall function_1e02f0(long squad_index, long entry_index, long unit_index, long perception_index, bool flag)
+long __stdcall function_1e02f0(long entry_index, long squad_index, long unit_index, long perception_index, bool flag)
 {
 	long actor_index = NONE;
 	long const *unit_reference = &unit_index;
