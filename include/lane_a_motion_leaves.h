@@ -13,6 +13,7 @@ public:
 	virtual void apply_accumulated(float const *, __m128 const *) {}
 	virtual void *write_state(lane_a_motion_step const *, __m128 const *, lane_a_motion_output *out);
 	virtual void const *read_state(lane_a_motion_step const *, float, solver_result_31a0d0 const *);
+	virtual long output_size() { return c_motion_dispatch::output_size(); }
 	virtual long kind() { return 6; }
 	virtual void inertia(__m128 *out) const;
 	virtual void get_inverse_inertia(__m128 *out) const;

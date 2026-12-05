@@ -1179,6 +1179,19 @@ extern point2f *g_468778;
 // retail callee-saved registers ESI=slot, EBP=actor, EBX=prop, EDI=arg_0/view/facing with add edi, 0x2c). On C3
 // (facing-arm unit_index + dot3f): point_offset predictions 357 (1549 B, al 183, mk 22); two-use planar pointer 362
 // (1550 B, al 166, mk 15: lowest masked diff, only the ESI/EBP/EDI rotation and 4 pred2 loads remain).
+// M3 lane GA r74 (28 compiled fast trials across 2 batches with 14 peers including 0x265d30, 0x25d740, 0x25d690,
+// 0x1e4f90, 0x1a9d80, 0x1a9e00, 0x1a9ec0, 0x1aa750, 0x1e2030, 0x1469f0, 0x10f340, 0xe6900, 0x114b60, 0x1f4280 all
+// MATCH; control 280 at 1557/1549 B, fr=0x40; body unchanged). On HEAD: planar 2D dot i*x+j*y 276 (-4, under keep bar,
+// + bool submit 276 same code; + dot3f 382, + all dot3f + pred2 helpers 373); drop local_8 296 (fr=0x44); if/else
+// field_15 294. On direct-unit (no hoisted unit_index): drop local_8 392; if/else field_15 317 (1565 B, fr=0x40);
+// + switch(field_15) 320; bool submit (no goto local_15) 395 (1568 B, fr=0x40, mk 27, tail lines match retail); early
+// return entry guard 389; single-exit bool result 409 (fr=0x44); float planar copies both/local_16/local_17 412/397/396
+// (+ pred2 helpers 417); float arm2 copy 396 (mk 26). On direct-unit + dot3f (414 at 1549/1549 B, fr=0x44, prop in EBX
+// and add reg, 0x2c as retail): if/else field_15 398 (1549 B); bool submit 411 (1549 B, mk 31, exact retail field_12/
+// null-prop/110ab0 jump targets and tail); + if/else field_15 410; switch(field_15) 414; early return guard 414; all
+// dot3f without local_8 435; direct arg_1 cast + submit 414; all dot3f + pred1/pred2 helpers + planar dot + submit 412;
+// field_15 = 0 then if(field_16) 410; C3 + dot3f + submit + if/else 409. Facing still outranks slot on the 1549 B form
+// (ESI/EBP/EDI rotation, actor spilled -> fr=0x44).
 // @retail 0x1aa0d0
 bool __stdcall function_1aa0d0(long arg_0, s_slot *arg_1)
 {

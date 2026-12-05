@@ -2266,6 +2266,19 @@ struct s_item_flags_view_10b850
 // `settled` and the collision record declared ahead of the carrier call with `surface` cleared ahead of the impact
 // call (retail's store order) 856 (4103 B); both 858 (4108 B); `surface` early with the interleaved rows 858; the
 // early declarations with them 859 (4100 B). Body unchanged.
+// M3 lane GA r74 (18 clean fast trials across 2 batches with 0x10b190, 0x10b360, 0x10d5f0, 0x10ca80, 0x109a00,
+// 0x10b4d0, 0x10d710, 0x170d70 and 0x54590 all MATCH each run; control 813 at 4096/4096 B, fr=0x154, al=985, mk=513;
+// body unchanged). On 813 base: all four entry/gravity tests through TEST_FIELD_BIT 813 (same code); fresh ITEM_GET
+// bit-29 check/set 880 (4107 B); point_offset_along_vector on pred + both 0.05f nudges 862 (4096 B), nudges only 813,
+// pred + vector3d_from_points3d ray 890 (fr=0x148); ternary lift `(-dot < 1.5f ? 1.5f : -dot) * 1.8f` 813 (al 967);
+// direct `*(short *)(hit + 0x46)` read + case 4: default: 846 (mk 475); nested cap if + lift + nudges 813 (al 968);
+// mixed cross3f (matrix) + cross3f_staged (tail) 820 (al 949, mk 496); swapped bounce `||` + lift + direct node 906
+// (fr=0x158); case 4: only (no default:) 856 (4102 B), + named entry bools (no __assume) 880 (4071 B, fr=0x148: no
+// dead entry byte stores without unreachable default), + direct node + lift 886; TEST_FIELD_BIT bit14+flag4 + lift +
+// nudges 842 (mk 480); SSE >=0 abs + lift + nudges 878 (fr=0x150, mk 435); typed s_collision_result_1697c0 + poav +
+// lift + direct node 878 (fr=0x144, mk 461); full non-helper clean combo 865 (4096 B, fr=0x144, mk 456); clean flow +
+// word_flags_set + cross3f_staged + case 4: only 945 (4011 B, fr=0x13c, mk 389). Blocked on entry dead-byte stores,
+// double gravity reload and noinline 0x16a040.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {
