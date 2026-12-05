@@ -10,6 +10,7 @@
 #include "globals.h"
 #include "unknown_0820f0.h"
 #include "network_streams.h"
+#include "network_lifecycle.h"
 #include <xtl.h>
 #include <string.h>
 
@@ -41,9 +42,6 @@ s_link_connection::s_link_connection()
 bool g_4d8ba0;                  /* the connection pool exists */
 s_connection_counter g_4e6398;  /* the counter every connection timer copies */
 
-s_link g_528000;                /* the link new connections join */
-byte g_528b28[4];               /* what new connections send out-of-band messages through */
-byte g_529188[4];              /* the message handler new connections get */
 s_connection_config g_4cf6d4;   /* the timeouts new connections use */
 
 void function_094bf0(s_network_stream_header *stream);
@@ -766,8 +764,8 @@ long link_connection_allocate(long unused_owner, dword flags)
 		{
 			if (link_connection_get(i)->state == _link_connection_state_free)
 			{
-				if (link_connection_initialize(link_connection_get(i), i, flags, &g_528000,
-					g_528b28, (c_class_938e0 *)g_529188, &g_4cf6d4))
+				if (link_connection_initialize(link_connection_get(i), i, flags, (s_link *)&g_528000.link,
+					&g_528000.gateway, (c_class_938e0 *)&g_528000.handler, &g_4cf6d4))
 					result = i;
 				break;
 			}

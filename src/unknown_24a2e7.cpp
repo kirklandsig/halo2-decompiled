@@ -78,19 +78,6 @@ s_entry_24a64d *function_24a763(c_list_24a64d *list)
 	return result;
 }
 
-class c_screen_24a7bf : public c_screen_with_menu
-{
-public:
-	virtual void v3();
-	virtual void v25(s_screen_focus *arg_0);
-	s_entry_24a64d *function_24a828();
-	bool function_24a855();
-	c_list_24a64d field_614;
-	byte field_6a0[0x176c - 0x614 - sizeof(c_list_24a64d)];
-	s_entry_24a64d field_176c;
-	bool field_19b4;
-};
-
 bool network_session_manager_session_unready(void);
 void function_253c3a(long block_index, long index, c_text_widget_45a5e0 *widget);
 
@@ -108,22 +95,22 @@ void c_profile_mode_screen::v19()
 }
 
 // @retail 0x24a855
-bool c_screen_24a7bf::function_24a855()
+bool c_screen_45b0b8::function_24a855()
 {
-	s_datum_24a763 *datum = (s_datum_24a763 *)record_pool_lookup(field_614.data, field_614.get_focused_datum());
+	s_datum_24a763 *datum = (s_datum_24a763 *)record_pool_lookup(profile_choices.data, profile_choices.get_focused_datum());
 	if (datum)
-		return field_19b4 = datum->index == NONE;
-	return field_19b4;
+		return value19b4 = datum->index == NONE;
+	return value19b4;
 }
 
 // @retail 0x24a828
-s_entry_24a64d *c_screen_24a7bf::function_24a828()
+s_entry_24a64d *c_screen_45b0b8::function_24a828()
 {
-	s_entry_24a64d *result = function_24a763(&field_614);
+	s_entry_24a64d *result = function_24a763(&profile_choices);
 	if (result)
-		field_176c = *result;
+		*(s_entry_24a64d *)&selected = *result;
 	else
-		result = &field_176c;
+		result = (s_entry_24a64d *)&selected;
 	return result;
 }
 
@@ -263,7 +250,7 @@ void c_list_24a64d::v24()
 	}
 }
 
-// @retail 0x249f0d
+// @retail 0x249f0d abstract
 c_list_24a64d::c_list_24a64d(word arg_0) :
 	c_list_widget_with_items(arg_0),
 	field_88(0),
@@ -421,10 +408,10 @@ void c_list_24a64d::function_24a30e(s_controller_reference **arg_0, long *arg_1)
 void function_120e20(long *arg_1, long arg_0);
 
 // @retail 0x249fcc
-void function_249fcc(c_unknown_249fa3 *arg_0)
+void function_249fcc(c_list_24a64d *arg_0)
 {
 	long local_1;
-	c_list_24a64d *local_0 = (c_list_24a64d *)arg_0;
+	c_list_24a64d *local_0 = arg_0;
 	function_120e20(&local_1, local_0->get_controller_index());
 	if (NONE != (long)local_1)
 	{
@@ -445,10 +432,10 @@ void function_249fcc(c_unknown_249fa3 *arg_0)
 }
 
 // @retail 0x24a80d
-void c_screen_24a7bf::v25(s_screen_focus *arg_0)
+void c_screen_45b0b8::v25(s_screen_focus *arg_0)
 {
 	c_class_1473c9::v25(arg_0);
-	function_249fcc((c_unknown_249fa3 *)&field_614);
+	function_249fcc(&profile_choices);
 }
 
 void function_2b10a3(c_class_2b0b5e *widget, dword const *appearance, long type);
@@ -476,7 +463,7 @@ wchar_t *localized_name_get(s_localized_name *arg_0);
 s_text_block *function_253c06(c_class_1a2c81 *arg_0);
 
 // @retail 0x24a886
-void c_screen_24a7bf::v3()
+void c_screen_45b0b8::v3()
 {
 	c_class_1a2c81::v3();
 	bool local_0 = function_24a855();

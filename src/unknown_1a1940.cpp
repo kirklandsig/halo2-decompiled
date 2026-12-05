@@ -53,21 +53,6 @@ long s_ring_buffer::write(long count, const void *src)
 	return result;
 }
 
-class c_page_heap : public c_page_allocator
-{
-public:
-	virtual void free_pages(byte *address, long size, long unused);
-	virtual long get_page_size();
-	virtual void *allocate_pages(long alignment_mask, long size, long unused);
-
-private:
-	byte *base;
-	long unknown08;
-	long page_count;
-	dword bits[1019];
-	long *used_pages;
-};
-
 // @retail 0x1a1a00
 void c_page_heap::free_pages(byte *address, long size, long unused)
 {
