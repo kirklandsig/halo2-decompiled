@@ -2171,6 +2171,14 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // rotation_from_axis_sine_cosine (0x22850 unchanged at 173) 308 (fr 0x54), + cross3f 287 (359/359 insns, fr 0x54, mk 94),
 // + distance3d with/without dot3f 337/338 (fr 0x54). Left: frame 0x4c vs 0x50 (4 B cell for diff/2nd sine_axis), the four
 // transform sum orders, and tail [eax+4]/[eax+8] forward reads.
+// M3 lane GA r68 (18 fast trials on 278 with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590, 0x1c3770 all MATCH, no caveat; body
+// unchanged): original initialized after ratio/vertical_field_of_view 275/275 (1477 B, mk 168, under bar), + sinf/cosf
+// 290 (exact 1464 B, mk 164); vector3f_scale + distance3d without dot3f (in-place/swapped/separate) 337/345/338 (1469-1481 B,
+// recovers interleaved subss [eax]/fld/fmul in i,j,k order, fr 0x4c); vector3f_scale + vector3d_from_points3d + magnitude3d
+// without dot3f 346; k,j,i diff + inline sqrt 333, scalar dk/dj/di + inline sqrt 336; diff/axis declared at top 278/278
+// (same code); separate matrix3x3 m1/m2 335; vector3f_rotate_into_axes 348 (+ dot3f/distance3d 357); forward pointer 370
+// (+ k,j,i sqrt 367), forward+up pointers 378, chained cross3f(function_2477b1...) 364. All 18 keep fr 0x4c (diff still
+// packs onto original once original's components enter XMM for dot).
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {
