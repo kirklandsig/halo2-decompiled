@@ -993,6 +993,14 @@ struct s_24e9c7_points
 // after `size` 146, late `forward_i` 148, early `points[0]` 162, early `dy`/`dx`/`scale` with `forward_i` only / no
 // `forward_i`/`forward_j` / + `sprite` ptr / size-then-across / late `half_width` 146/131/129/147/158) `across.y` still
 // stays in a register (`fr=0x44`).
+// M3 lane 14 r200 (H2M_FAST with 0x22a664 and 0x24e59f, both MATCH each run; control 125). Base: lane 12 r229's
+// frame-exact form (across set to the perpendicular ahead of the size and scaled by it, forward_i and forward_j
+// locals, the side as two scalars, the first corner's base copy between the upper x and y), re-measured 125 at 743 B
+// (first difference +0x60, aligned 109). Retail forms across i first, subtracting the forward_j field from the zero
+// register right after the size sum, and reloads forward_j for the upper y. Forms: the perpendicular reading the field
+// with the forward_j local kept for the upper y 150 (734 B); the size ahead of the perpendicular 139 (741 B); that with
+// the forward_j local read after the size 139 (same code); the side formed in place in across (its j then shares
+// retail's [ebp-8] home) 128 (743 B); that with the size first 139 (741 B). Body unchanged.
 // @retail 0x24e9c7
 real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement)
 {
