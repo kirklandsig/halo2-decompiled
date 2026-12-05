@@ -2584,6 +2584,19 @@ real *function_120790(real *out, real const *plane, real const *point, short axi
 // projection through point_offset_along_vector 573 (2871 B); both 568 (2865 B); both with the relative vector ahead of
 // the edge vector 409 (2885 B); that with the candidate through point_offset_along_vector too 409; both helpers and
 // that candidate without the reorder 568. Body unchanged.
+// M3 lane GD r11 (30 compiled fast trials across 3 batches with 0x120790, 0x2469b0, 0x16a440, 0x17a380, 0x1689b0,
+// 0x1696d0 and 0x1697c0 all MATCH; control 518 at 2880/2882 B, fr=0xb954, al=439, mk=219; body unchanged): plain
+// average divisions `sum / count` match retail's `movss sum; mulss inv` order at both exits (609, fr=0xb960, al=378,
+// mk=178; + `magnitude3d` half 622, + `basis_dot_xzy` perp 608 / both 587, + `-radius` 609, + `vector3f_add` ray
+// misses 637, + `separation` set in both arms 609 at al=367/mk=174, + `vector3f_add_scaled` candidate/projected 609/609,
+// + zero-based edge loop 590 at fr=0xb964/+0x2e, + `if (use_normal)` arm first 596 at al=287/mk=84). Combining plain
+// divisions + zero-based loop + `if (use_normal)` while keeping main's shared helpers (`plane_distance_to_point`,
+// `point_offset_along_vector`, `cross3f`, `dot3f`) hits fr=0xb964 (+0x2e, 583, al=320, mk=82; without divisions 616;
+// + `separation` in both arms 585, mk=78); adding `long next = (vertex + 1) % prism->point_count` cuts aligned diffs
+// to 160 (mk=62, score 602, fr=0xb958; + `edge` before `relative` 547, al=157; + `cross3f_staged` perp 603; +
+// `basis_dot_xzy` 641); plus `(i*i + k*k) + j*j` half-distance restores fr=0xb964 (+0x2e) and reaches **al=146, mk=57**
+// (591, 2897 B, held as a patch; with retail tally order and prism-scope vertices 589, al=148, mk=59). Written-out
+// distance/projection on that base regress (`599..632`, al=201..478; with `edge` first 554, al=188).
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)
