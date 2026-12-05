@@ -5,6 +5,16 @@ The newest entry comes first.
 ## 2026-12-05: 11131 functions match
 
 ```
+matched 11131 of 11326 game functions (2453168 of 2786206 bytes, 88.05%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, `0x41640` lost (a layout flipper whose match comes and goes; its source is unchanged; accepted):
+- @coldspear's #1866, @ultragi-st's #1867: 0x8d9f0 matched (#1867, ultragi-st), with 0x662f0 and 0xb2cc0 moved into the file of their callers, the parameter orders of 0x75970 and 0x59ad0 aligned with retail, and the network search globals as one structure (its fields at +0x08 and +0x10 renamed); and, for the game build only, the results object at 0x510cb0 bound as one global with a typed layout (#1866, coldspear).
+
+## 2026-12-05: 11131 functions match
+
+```
 matched 11131 of 11326 game functions (2453102 of 2786206 bytes, 88.04%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
