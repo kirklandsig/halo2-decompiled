@@ -2280,6 +2280,14 @@ PRIVATE inline void *primitive_mask_get(s_primitive_data_4d0b0 *data, long index
 // top 290; the top byte masked with 0xff 290; the compound flag through TEST_FIELD_BIT 290; the filtered terms compared
 // with zero 290; the mask and stream declared separately 290 (the same code each). Round GA r47's byte match still needs
 // its three steering pieces (a `__forceinline` copy of 0x449e0, an unread parameter on 0x4d720, a redundant store).
+// M3 lane 7 r275 (H2M_FAST with 0x4daa0, 0x3bea0, 0x4d720, 0x449e0, 0x4dc60, 0x4d640 and 0x4d9c0, all MATCH; control
+// 290): the packed word read through its own address for the three decodes 290 (same code); the second mask arm's
+// texture read ahead of its bitmap with the bitmap published ahead of the texture call 421 (1430 B, a diagnostic: the
+// order of that publication against the call is behaviour); the constant-initialised extra, mask and stream pointers
+// declared at the top 396 (1427 B); the compound flag read right after the definition lookup 398 (1398 B); the
+// definition pointer as a pointer to const 290 (same code). Reading: retail keeps the mask arm's bitmap in EBX across
+// the texture call and stores the unread byte 1 into packed's home right after that call; ours spills the bitmap.
+// Body unchanged; still BLOCKED-BY 0x449e0's per-site expansion and the unread byte.
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)
