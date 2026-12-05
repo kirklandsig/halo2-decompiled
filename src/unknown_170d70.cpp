@@ -1781,6 +1781,17 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // up transform ahead of the forward one 196 (retail transforms forward first); the second axis in its own block 199.
 // Reading: the second cross product takes the up transform's just-stored k from XMM0 where retail reloads it from
 // memory, which re-colours the whole second rotation (retail's cross components XMM0/XMM1/XMM2, ours XMM2/XMM0/XMM1).
+// M3 lane GA r79 (23 untried fast trials across 3 batches checking 0x1726d0, 0x170fd0, 0x3ea30, 0x24590, 0x1c3770 and
+// 0x22850, all MATCH unless noted, 0x22850 unchanged at 177; control 199 at 1468/1464 B, fr=0x50, +0x2a; body and header
+// unchanged): on 199 base: vector3f *forward at top (all 6 sites) 371 (1481 B, recovers [eax+4]/[eax+8] in dot and diff
+// but shifts 1.0f to xmm4; + dot3f 367, + kji diff 371); + up ptr at top / late 375/379 (up ptr alone 350; all 3 break
+// 0x1726d0 and 0x170fd0); vector3f_scale + vector3d_from_points3d without dot3f (into diff / original) 332/332 (1467 B,
+// recovers retail [eax]-first cross3f operand order and [eax+4]/[eax+8] in diff, shifts 1.0f to xmm4); scaled point3f +
+// vector3d_from_points3d (no &original) 292 (1474 B, fr=0x50); cross_product_170c00 199 (same code); shared
+// rotation_from_axis_sine_cosine renames (z_squares/a_sine_axis, a_squares/z_sine_axis) and sine_axis decl before squares
+// 199 each (same code). Local axis-angle builder (sinf/cosf inside helper): static inline squares-first stays out of line
+// 760-778 (1048 B); __forceinline squares-first 336 (1443 B, fr=0x5c; no-t 333 at 1464 B; sin/cos 364); static inline
+// sc-first 284 (1464 B, fr=0x50, +0x2a; no-t 356 at fr=0x5c). Body unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

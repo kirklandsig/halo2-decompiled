@@ -2,22 +2,9 @@
 // Havok (third-party physics library): two queries passed on to the object
 // held at +0x10.
 
-struct s_2fe1a0_result
-{
-	float values[4];
-};
+#include "paired_shape.h"
 
-struct s_2fe1a0_range
-{
-	long field_0;
-	long field_4;
-};
-
-struct s_2fe1a0_input
-{
-	long field_0;
-	s_2fe1a0_range range;
-};
+typedef s_shape_query_body s_2fe1a0_input;
 
 class class_2fe1a0_target;
 
@@ -55,28 +42,18 @@ public:
 	virtual void slot5() = 0;
 	virtual void slot6() = 0;
 	virtual void slot7() = 0;
-	virtual s_2fe1a0_result slot8(long a, long b) = 0;
-	virtual void slot9(long a, const c_2fe1a0_query *query, long c) = 0;
-};
-
-class class_2fe1a0
-{
-public:
-	char unknown0[0x10];
-	class_2fe1a0_target *target;
-
-	s_2fe1a0_result function_2fe1a0(long a, long b);
-	void function_2fe1c0(long a, const s_2fe1a0_input *input, long c);
+	virtual answer_2fbb70 slot8(ray_2fbb70 const *a, hit_2fbb70 *b) = 0;
+	virtual void slot9(void const *a, const c_2fe1a0_query *query, void *c) = 0;
 };
 
 // @retail 0x2fe1a0
-s_2fe1a0_result class_2fe1a0::function_2fe1a0(long a, long b)
+answer_2fbb70 c_pair_shape::cast_ray(ray_2fbb70 const *a, hit_2fbb70 *b) const
 {
 	return target->slot8(a, b);
 }
 
 // @retail 0x2fe1c0
-void class_2fe1a0::function_2fe1c0(long a, const s_2fe1a0_input *input, long c)
+void c_pair_shape::collect_hit(void const *a, const s_2fe1a0_input *input, void *c) const
 {
 	c_2fe1a0_query query(input);
 	query.set_shape(target);

@@ -1437,6 +1437,16 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // start (the existing scan's NONE tests stay immediates in both builds). Forms: the existing scan's source in a `long
 // source` local as the fade scan has it 302 (same code); the existing scan in its own block with its own iterator (the
 // fade scan declaring the other) 305, with the literal 544. Body unchanged.
+// M3 lane GA r79 (14 compiled untried fast trials with 0x18bb80, 0x188f90, 0x18a5a0, 0x18a5e0, 0x18a720, 0x16b840,
+// 0x2195f0, 0x2197f0, 0x2197b0, 0x219650, 0x18d730, 0x18dc90, 0x14b240 all MATCH; control 302 at 3327/3327 B, fr=0x4e0,
+// +0x2a6, 936/928 insns; body unchanged): calling existing matched function_18a5e0 at both stop sites 305 (3327 B),
+// function_18a720 for target->muted 484 (both 481; on b09 existing.count=0 + memset(used) + pre-inc + fade_iterator 461,
+// drops mov ebx, 0x100 hoist by altering loop regs); word flag_bits bitfields on s_loop_path_datum (bit0..bit9) 504
+// (bit0/bit9 only 302; bit7/bit4 only 504: puts `or ebx, 0xffffffff` inside target-start arm by clobbering bl in loop
+// rather than before the loop, and emits masked-RMW instead of retail's word_flags_set branches; on b09 450, bit0/7/4
+// 450, + continue + 18a5e0 447, + s_decibels(0xc2800000ul) 384); `if (index == NONE) continue;` 302 (same code; on b09
+// + s_decibels(0xc2800000ul) 529 at 3304 B, hoists 0xc2800000 in EBP); direct PIN_126660 replacing approach_126660 805
+// (3460 B, fr=0x4e4).
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)
