@@ -140,7 +140,7 @@ byte g_4ba018;
 __declspec(noinline) void *function_449e0(short index, bool instance, bool load);
 bool function_45ce0(short index, byte *out, short part, short transform_index);
 bool function_460d0(dword const *mask, short index, long part_index);
-void function_41040(short index, long part_index, long group, byte weight,
+void function_41040(long index, long part_index, long group, byte weight,
     s_render_part_context const *context, long material_override, bool force,
     dword and_mask, dword or_mask);
 void function_14bc0(short target, short element, bool depth);
@@ -700,7 +700,7 @@ void function_402b0(long cache_index, long mode)
                                 if (material != NONE)
                                     chosen = material;
                                 if (chosen != NONE)
-                                    function_41040((short)index, part, 1, weight, &context, chosen, true, ~0UL, 0);
+                                    function_41040(index, part, 1, weight, &context, chosen, true, ~0UL, 0);
                             }
                         }
                     }

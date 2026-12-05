@@ -112,8 +112,8 @@ extern transform4x3f const g_440b60;
 /* retail's table at 0x440b94: for each side (axis * 2 + positive) the three
    coordinate indices, the projection axes last. Defined in unknown_11fc80.cpp. */
 extern short const g_440b94[6][3];
-/* retail's table at 0x440bb8: four index triples */
-extern short const g_440bb8[4][3];
+/* The inverse coordinate permutation for each axis and side. */
+extern short const g_440bb8[6][3];
 
 static inline real dot3f(vector3f const *a, vector3f const *b)
 {

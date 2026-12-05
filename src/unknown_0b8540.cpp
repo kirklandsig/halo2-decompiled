@@ -51,7 +51,11 @@ static inline void object_identifier_clear(s_object_hide_identifier *identifier)
 	identifier->field_0 = -1;
 }
 
-// Disabled: matches alone, but enabling it (stub removed) loses matched functions in a full check, because the live edge
+// Enabled 2026-12-04 (MATCH, 189 bytes): tools/build.py's ENTRY_FIRST now has `entry` call 0xdbc80's stand-in (and the
+// entries of the cycles it reaches) before the others, so LTCG's walk enters the 0xd6800 call cycle at 0xdbc80 instead of
+// at b8540 and every member keeps retail's convention. Full build on r1246 (stand-in SDK image): b8540 matches and no
+// matched function is lost except the layout flipper 0x1c4590 (0 -> 5). The notes below are the history of the losses.
+// Earlier (disabled): matches alone, but enabling it (stub removed) loses matched functions in a full check, because the live edge
 // b8540 -> 109400 -> e4c10 -> e18d0 -> b75a0 lets LTCG enter the object code's big call cycle at b8540 (reached first from
 // ai.cpp's ai_dispose_from_old_map through 0x292e00) and walk down 109400 -> e4c10, which changes which cycle member keeps its
 // default convention. Measured on r509 (9722 matched):
@@ -80,8 +84,7 @@ static inline void object_identifier_clear(s_object_hide_identifier *identifier)
 // b8540 leaves the cycle, takes eax and its 61 matched callers are lost. Constructs tried (no change to the cost): the
 // identifier cleared by three stores instead of object_identifier_clear (b8540 5), `header->object` at its uses instead of
 // the `object` local (b8540 54). The cost comes from retail's own call, not from a construct in this body.
-#if 0
-// @retail 0xb8540 disabled
+// @retail 0xb8540
 void __stdcall function_b8540(long object_index)
 {
 	s_object_hide_header *header = (s_object_hide_header *)g_4e0300->data + (object_index & 0xffff);
@@ -102,4 +105,3 @@ void __stdcall function_b8540(long object_index)
 	function_a7a60(object_index);
 	object_interpolated_values_clear_all(object_index);
 }
-#endif

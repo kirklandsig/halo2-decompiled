@@ -946,6 +946,12 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // shrink-wrapped `push ebp` and the deferred `rigid_body` computation sit after `cmp edi, 7`); the same with long type
 // loses the caller 103 [172] (with or without `absolute_index`), and hoisting a `rigid_bodies` array local ahead of the
 // kind test loses the caller 117-125 [153-194]. Body unchanged.
+// M3 lane 1 r207 (H2M_FAST with the caller 0x1d5bf0 in brackets and 0x1d6560/0x1d6630/0x1d5ec0, all MATCH each run;
+// control 96 at 268/256 B [0], aligned 53, masked 39). On main's body: case 7's kind test with its arms the other way
+// round (`kind != 6` first) 95 [0] (aligned 62); case 1's flag test as a ternary 97 [0]; case 7's flag test as a ternary
+// 96 [0]; the kind test as `switch (kind)` with the type switch in case 7 103 [0]; case 11 as an `else if` chain 96 [0]
+// (same code); case 0's bit read as `[0x10a] & 4` 92 at 264 B [0] (the shift goes, a gain of 4, under the bar). The
+// entry register permutation does not move in any of them. Body unchanged.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {
