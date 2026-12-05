@@ -3092,7 +3092,8 @@ bool __stdcall function_ff5f0(long weapon_index, long name, real *value, bool *a
 	return true;
 }
 
-/* Prefix of the retail weapon type definition through its export callback. */
+/* The retail weapon type definition: callbacks through its export callback,
+   then the type list (object, item, weapon). */
 struct s_weapon_type_definition_view
 {
 	char const *name;
@@ -3108,14 +3109,25 @@ struct s_weapon_type_definition_view
 	bool (__stdcall *update)(long);
 	void *unknown44[2];
 	bool (__stdcall *export_value)(long, long, real *, bool *);
+	void *unknown50[13];
+	void *types[3];
+	byte unknown90[0xc8 - 0x90];
 };
+
+struct s_object_type_definition_0bb760;
+extern s_object_type_definition_0bb760 g_4678e8;
+struct s_item_type_definition;
+extern s_item_type_definition g_467c08;
+extern s_weapon_type_definition_view g_467cd0;
 
 s_weapon_type_definition_view g_467cd0 =
 {
 	"weapon", 'weap', 0x25c, 0x90, 0x98, 0x54,
 	{ NULL, NULL, NULL, NULL, NULL, NULL, NULL },
 	function_fdad0, function_fda00,
-	{ NULL, NULL, NULL }, function_fdfb0, { NULL, NULL }, function_ff5f0
+	{ NULL, NULL, NULL }, function_fdfb0, { NULL, NULL }, function_ff5f0,
+	{ NULL },
+	{ &g_4678e8, &g_467c08, &g_467cd0 }
 };
 
 
