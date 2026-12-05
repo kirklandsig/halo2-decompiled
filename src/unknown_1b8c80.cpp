@@ -1240,6 +1240,13 @@ extern "C" void _ReadWriteBarrier(void);
 // The four other retail functions that open with this sequence (0x1ab880, 0x1b4490, 0x1b7860 and 0x2570f0, all
 // matched) each use the second parameter on every path out of the entry block, so none of them shows a source shape
 // for a conditional use loaded at entry. Body unchanged.
+// M3 lane 14 r199 (fast screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6). Allocator view on main: the slot is one
+// candidate with two references over the second and third blocks only (ECX), not live from the entry block, which fits
+// its late load. Forms, with the barrier: a do-nothing reference to the state after the final 0x450 store 6; the state
+// formed after the barrier as element 0 of the slot view 6; the third parameter left unnamed 6; the 0x50c test as
+// `!= false` 6; the flags test as `(flags & 4) != 0` 6 (all five the same code). Re-measured (listed above): the busy
+// field in a named long after the barrier 6; the flags test as `(flags >> 2) & 1` 6; no barrier with the busy test in
+// a bool 44 (208 B). Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {

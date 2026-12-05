@@ -4331,6 +4331,11 @@ enum
 // (1883 B, 533/533 insns, al=166, mk=8, last 170 insns byte-exact); + bitfield+reused info 283; nested event if 283;
 // kill accumulator.field_4_2->flags&0x80 283; kill if-assign 493; direct DAMAGE_OBJECT owner stores 458 (1899 B,
 // recovers lea eax,[esi-1]/test/jl loop head).
+// M3 lane 14 r199 (fast screen with 0xd9b60, 0xdb210 and 0xd8cb0, all MATCH; control 309 at 1885 B, aligned 92): the
+// region index as an if/else in place of the ternary 361 (1882 B); the model tag looked up inside the region-entry arm
+// 384 (1887 B); the larger body damage named ahead of the shield comparison 309 (same code); the parent count as a
+// `short` 346 (1889 B); the first pass's damage taking the damage call's result, the amount copied from it, 484 (1880 B,
+// aligned 98). Body unchanged.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)
