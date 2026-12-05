@@ -1172,7 +1172,8 @@ bool __stdcall device_export_function(long device_index, long name, real *value,
 
 bool __stdcall function_106790(long device_index);
 
-/* the device object type definition */
+/* the device object type definition: its callbacks, the empty callback at
+   +0x80, and its type list (object, then device) */
 struct s_device_type_definition
 {
 	char const *name;
@@ -1195,7 +1196,16 @@ struct s_device_type_definition
 	bool (__stdcall *handler4c)(long, long, real *, bool *);
 	void *unknown50[7];
 	void (__stdcall *handler6c)(long, dword const *, long, real_quaternion_transform *);
+	void *unknown70[4];
+	void (__stdcall *handler80)(dword);
+	void *types[2];
+	byte unknown8c[0xc8 - 0x8c];
 };
+
+void __stdcall function_72c70(dword value);
+struct s_object_type_definition_0bb760;
+extern s_object_type_definition_0bb760 g_4678e8;
+extern s_device_type_definition g_468248;
 
 s_device_type_definition g_468248 =
 {
@@ -1218,7 +1228,10 @@ s_device_type_definition g_468248 =
 	{ 0, 0 },
 	device_export_function,
 	{ 0, 0, 0, 0, 0, 0, 0 },
-	function_107000
+	function_107000,
+	{ 0, 0, 0, 0 },
+	function_72c70,
+	{ &g_4678e8, &g_468248 }
 };
 
 void function_11b9d0(long control_index, long unit_index);

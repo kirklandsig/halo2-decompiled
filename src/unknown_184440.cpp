@@ -735,6 +735,15 @@ __forceinline bool function_184448(long arg_0)
 // through an element pointer 965 (same code as the bool form); with the else arm setting the list ahead of the
 // record 965 (other code in that arm, same count); the bool alone on the getter-and-axes form 986 (4595 B). Body
 // unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 1 r212 (H2M_FAST with the callers 0x9cca0/0x184060/0x184250 and 0x48e70/0x48ee0, all MATCH each run but
+// 0x48ee0; control 965, 0x48ee0 155). 0x48e70 is this machine's now, so the legal spelling of lane 16 r176's callee
+// diagnostic was measured: `inline` on 0x48e70's own definition with lane 7 r224's structural lead (A and C) rebuilt on
+// today's file 900 (4590 B, masked aligned 217; the same 900 as the same-file noinline copy, which no longer gives 822
+// here), 0x48ee0 156; the lead without either 952 (4524 B). On that 900 form: the worklist cursor declared and zeroed
+// ahead of the world-bounds loop 900 (aligned 683, other code); the start face's group read through an element pointer
+// 903; the per-face bounds as four statements in member order 900 (same code); as a two-pass loop 913. Retail keeps the
+// two bounds constants from the world-bounds stores live into the first face iteration (reloaded only on the back edge),
+// where every form here loads them again at the loop top. Body unchanged; `inline` on 0x48e70 is a match-only lead.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {
