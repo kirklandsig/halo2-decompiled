@@ -22,7 +22,7 @@ class_2e4ff0 *__cdecl function_2e4f70(long arg_0, long arg_1, int count)
 }
 
 // @retail 0x2e4ff0
-class_2e4ff0::~class_2e4ff0()
+class_2e1090::~class_2e1090()
 {
 	for (int i = 0; i < entry_count; i++)
 	{

@@ -17,18 +17,8 @@ struct s_2f8970_entry
 	unsigned short id;
 };
 
-class class_2f8970
-{
-public:
-	virtual void slot0(int flags) = 0;
+#include "ray_part_queries.h"
 
-	long field_4;
-	class_2f8970_owner *owner;
-	s_2f8970_entry *entries;
-	int count;
-
-	void function_2f8970();
-};
 
 // @retail 0x2f8970
 void class_2f8970::function_2f8970()
