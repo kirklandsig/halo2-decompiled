@@ -3253,6 +3253,15 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // (c5 / c5+c9 / c5+c11 / c9+c11 / c11 alone) all exchange actor/state (`+0x9`, `584..628`), proving all three cases
 // are needed to hold `actor=EBX` without case 4's facing copy (while case 9's `unknown018` drops one instruction
 // shifting cases 9-20 by 1 line in the 419 lead).
+// M3 lane 12 r234 (H2M_FAST with 0x258a00, 0x258cf0, 0x25a130 and 0x259ec0 MATCH, 0x110ab0 164; control 399, aligned
+// 125, register-masked 69). Allocator ranking on main: the datum 227 (EBP), the actor 184 (EBX), the state 91 (EDI,
+// with a second two-use web of the state parameter); with case 4 through dot3f the state is one web at 192 and passes
+// the actor's 179, hence the exchange. Retail reads the same actor and state fields as that form (per-offset counts
+// agree) but joins the state into EDI six times (`mov edi, edx` after a reload from the parameter's home: both case 5
+// arms repeat the `field_0 == 0` test with the reloads, and the case 5 ternary, case 9 and later arms do the same),
+// so its state webs are split where ours is one. Forms: case 4 through dot3f 611 (2400 B, +0x9); case 5's ternary
+// negated alone 489; with the dot 603; the dot with case 2's turn vector as an aggregate copy 623 (2384 B); the dot
+// with the displacement declared ahead of the point 611 (same code as the dot). Body unchanged.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {
