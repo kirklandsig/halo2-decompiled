@@ -999,6 +999,13 @@ struct s_41490_record
 // `real_point3d_set` 8, 2-part `ki` / `k_term` locals 8, `0.0f - (k+i+j)` 9, `.n[]` 8, `memcpy` position 8, top `delta`
 // 8, no `depth` local 9, `neg_dot_kij` 8, `tag_index` local 8, `def_flags` ptr 8, post-call `fwd` ptr 8, `dot3f` at
 // threshold 2 (`+0x169`, `i`/`j` swapped), `basis_dot_xzy` at threshold 7 (`+0x16d`). Body restored unchanged at 72.
+// Lane 6 r292 BYTE MATCH, held by machine 3 (2026-12-05; apply only on the user's word): 72 -> 0 in the plain and full
+// checks, nothing lost, with: the record test repeating the `group == 0` and pass-flag 0x8000 terms of the enclosing test
+// (implied, they fold away; they only keep 0x40e10 called rather than expanded at this site), two named one-use bools for
+// the 0x40e10 arguments (their only effect is the symbol numbering that makes the k product load the delta first), a
+// one-caller k-i-j dot helper, three file-local accessors shared with 0x41040 (definition bytes, level word at +0x3c,
+// pass flags), vector3d_from_points3d for the delta (no volatile) and a whole-struct position copy. The first two are
+// steering forms under the review rules, so the body is unchanged.
 // @retail 0x41490
 void function_41490(short group, long tag, long kind, real distance, t_record_fill fill,
     dword value, t_41490_callback callback, void *context, point3f const *position)

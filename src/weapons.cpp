@@ -5057,6 +5057,17 @@ struct s_weapon_projectile_creation
 // and with player_controlled as if (frame 0x1e9c) 1156-1178 (reg+stack-masked 136-153, diagnostic probe with split
 // 0x1fddd0 1147, reg+stack-masked 113); vector3f_scale on inherited_speed 1197; in-place parent walk 1120/1163;
 // pointer parent walk 1174; dot3f alone on kept 1139 (frame 0x1ea8); switch(header[3]) 1173-1178.
+// M3 lane 8 r279 (fast screen; control 1105 at 5194 B, aligned 827, stack-masked 562, register-masked 486).
+// Diagnostic (0x101fb0 is not this lane's): `inline` on 0x101fb0's definition 1201 (5152 B, aligned 909,
+// register-masked 376: the zero sites are then retail's, the rest moves). LEAD (a score rise, not kept): 0xa7d50's
+// node parameter typed `long` at its definition and this file's declaration (retail sign-extends the synchronized
+// node from its word home at the call, `movsx edx, word ptr [esp + 0x8c]`): 0xa7d50 stays MATCH and the tail is
+// retail's instruction for instruction, but 1124 (5195 B, aligned 835): the average loop changes with it (a pad
+// ahead of it, the z accumulate folds its load). With that, the marker name and marker object in named locals ahead
+// of the marker call 1164; those two locals alone 1165; the mode range as `mode == 4 || mode == 5` 1105 (other code,
+// aligned 829). Allocator reading: the three direction components are float candidates over the dot product to the
+// rotation with 9, 7 and 6 references and cost 4 x references - 24, so the third stays in memory; the zero is
+// coloured in a later pass and finds only XMM7 free. Body unchanged.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {

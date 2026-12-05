@@ -14,10 +14,21 @@ public:
 	virtual ~kind_reference_3192b0();
 };
 
+struct s_query_result_3192a0
+{
+	bool value;
+	s_query_result_3192a0(bool v) : value(v) {}
+};
+
+// Retail 0x415100 shares the same negative query in slots 5 and 6.
 class kind_object_3192b0 : public kind_reference_3192b0
 {
 public:
 	kind_object_3192b0();
+	virtual void *v3();
+	virtual s_query_result_3192a0 query(void const *context) const;
+	virtual s_query_result_3192a0 slot_6(void const *context) const;
+	virtual long kind() const { return 1; }
 
 	static void operator delete(void *object)
 	{
