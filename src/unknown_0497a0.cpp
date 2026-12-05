@@ -2069,6 +2069,18 @@ PRIVATE __forceinline dword ribbon_pixel(color4f const *color)
 // are x first; case 4 rows first-then-second 561.
 // A search over sixteen single register decisions on the lead found no one decision that gives retail's bytes:
 // the two picks left move together, as one step of the rotation.
+// M3 lane 1 r214 (H2M_FAST with 0x42c50, 0x42b20, 0x43720 and 0x43740; control 217; lead = lane 11 r208's match-only
+// form, re-measured 6 at 2596 B, frame 0xac). The lead's six rows are two register picks: the colour pointer handed to
+// the packer is built in EAX where retail uses ECX, and the tail's vertex-count product is in ECX where retail uses EAX
+// (retail also loads the count ahead of the cursor reload). The allocator hands out its scratch integer registers in
+// rotation, and one more integer pick between the shader pointer's load and the colour pointer gives both of retail's
+// registers: a probe store of the slot ahead of the vertex position stores turns both picks into retail's, but it
+// moves the entry block (257; at three later points 255/254/249). Forms on the lead: loop-tail orders (cursor, u,
+// previous, index) 585 (2600 B)/8/8/6/6; the definition passed as input->definition 627 (2584 B); the alpha clamp as
+// if/else-if 6; the tint block's one-use pointers written at their uses, three ways, 6 each (same code); outer
+// position rows first 13; outer u/v first 12; the colour stored then copied 6; the vertex as outer + 1 655 (2556 B);
+// u/v interleaved 17; position rows interleaved 10. A forced-ranking search over the picks (budget 12): best 8.
+// Body unchanged.
 // @retail 0x42cf0
 bool __stdcall function_42cf0(s_ribbon_vertex *vertices, long unknown, s_ribbon_input *input)
 {
