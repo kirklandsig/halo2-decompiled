@@ -1686,6 +1686,21 @@ void function_1c5710(long object_index)
     havok_reference_remove((c_havok_reference_counted *)volume);
 }
 
+static inline void havok_from_vector3d(hkVector4 *havok, vector3f const *vector)
+{
+    havok->set(vector->i, vector->j, vector->k);
+}
+
+static inline void component_matrix_frame(transform4x3f const *matrix, hkTransform *frame)
+{
+    havok_from_vector3d(&frame->m_rotation.m_col0, &matrix->forward);
+    havok_from_vector3d(&frame->m_rotation.m_col1, &matrix->left);
+    havok_from_vector3d(&frame->m_rotation.m_col2, &matrix->up);
+    hkVector4 position;
+    havok_from_vector3d(&position, (vector3f const *)&matrix->position);
+    frame->m_translation = position;
+}
+
 // @retail 0x1c5210
 bool function_1c5210(transform4x3f const *matrix, void *shape, long excluded_component, long filter)
 {
@@ -1697,13 +1712,8 @@ bool function_1c5210(transform4x3f const *matrix, void *shape, long excluded_com
     callback.found_other = false;
     callback.excluded_component = excluded_component;
     info.shape = shape;
-    info.transform.m_rotation.m_col0.set(matrix->forward.i, matrix->forward.j, matrix->forward.k);
-    info.transform.m_rotation.m_col1.set(matrix->left.i, matrix->left.j, matrix->left.k);
-    info.transform.m_rotation.m_col2.set(matrix->up.i, matrix->up.j, matrix->up.k);
-    hkVector4 position;
-    position.set(matrix->position.x, matrix->position.y, matrix->position.z);
     info.filter = filter;
-    info.transform.m_translation = position;
+    component_matrix_frame(matrix, &info.transform);
     c_contact_query_transform_volume *volume = new c_contact_query_transform_volume(&info);
     _control87(0x9001f, 0x8001f);
     _mm_setcsr(_mm_getcsr() | 0x1f80);
