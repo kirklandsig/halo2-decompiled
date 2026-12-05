@@ -3715,6 +3715,25 @@ struct s_ammo_conversion_entry
 // conversion arm first 172; debit short loaded from source 167 (736 B); debit single MIN expr 162 (733 B); loaded
 // first via other->magazines[i] 56; hoisted other->magazines 204 (718 B); mode != 4 first 239 (752 B); transfer init
 // available 213 (738 B); source at loop top + both sum via other->magazines[i] 196 (741 B).
+// M3 lane GB r64 (17 compiled fast trials across 2 batches with 0x150e30, 0xa88a0, 0x1896c0, 0x101640, 0xb7360,
+// 0xa7cd0, 0xb58c0, 0x138880 and 0x138860, all MATCH; control 144 at 731/731 B, +0x18; body unchanged): on 144,
+// existing mode helpers function_138880 / function_138860, typed pickup_sound and simulation_index fields, and
+// long magazine_offset all 144 (same code); clean other->magazines[i] sum with source after 196 (741 B); magazine
+// inside if (available > 0) 164 (735 B); long available 149 (720 B). On rebuilt 51 lead (731 B, +0xa1; acquired-first
+// variant 58 at +0x78): function_138860/function_138880, long magazine_offset, inline weapon/definition getters,
+// long idx copy of i, bool same_def, long unloaded copy, named 0xa88a0 argument locals, and inline debit / credit
+// helpers all tie 58/51 (same code); short & debit field references 159 (733 B, loop ECX/EDX unflipped).
+// M3 lane GA r69 (23 compiled untried fast trials across 2 batches with 0x150e30, 0xa88a0, 0x1896c0, 0x101640,
+// 0xb7360, 0xa7cd0, 0xb58c0, 0x138880 and 0x138860, all MATCH; control 144 at 731/731 B, +0x18; body unchanged):
+// `source = NULL` inside `if (available > 0)` with clean `source = &other->magazines[i]; total = source->rounds_unloaded
+// + source->rounds_loaded` (or loaded-first / transfer-first / inline sum / other_mag local / two-stmt sum) 204
+// (718 B, mk=74: MSVC folds `+0x22c` ahead of `lea` and puts `source` in ECX / `i*16` in EDX, but `weapon` beats
+// `other` for EBX, spilling `other` to EBP); with `short total` 193 (731 B, mk=26); with `total < available ?` or
+// `available < total ?` 160 (731 B, mk=24); with `short *rounds_unloaded` 175 (736 B); with clean `other->magazines[i]`
+// sum + `source` after 59 (731 B, +0xa1, mk=8) / `source` after `acquired` 60 (mk=17). On `144`: `available >= 1` 143
+// (mk=39); `total < available ?` 144 (mk=44). On rebuilt 51 lead (51 at 731 B, +0xa1, mk=2): `if (!acquired) return
+// false` 219; named 0xa88a0 arg locals and `if/else` sound init 51 each; `available >= 1` 57; `transfer >= 1` 71
+// (732 B); both `>= 1` 74; `source = NULL` at top of `else` 173 (732 B); swapped eq operands 52.
 // @retail 0xffc60
 bool __stdcall function_ffc60(long weapon_index, long other_index, long player_index, long event_index, short *rounds)
 {
@@ -4980,6 +4999,26 @@ struct s_weapon_projectile_creation
 // unit velocity's j and k above forward's; forward j and k loaded before i and held, i read from memory at each use),
 // which no statement order of the three velocity rows gives, so the i member's late number has a cause not found yet.
 // Term orders are match-only forms: leads for a round that can match the whole body.
+// M3 lane GD r4 (fast with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880, 0xfd980,
+// 0x146320, 0x1ecf50, all MATCH; control 1120 at 5212 B, fr=0x1ea4, aligned 1128 / masked 474; 40 trials): best bundle
+// rotate_vector_146320 + function_259d0 + dot3f(&motion, &direction) + has_motion vector3f_scale/vector3f_add +
+// actor_speed vector3f_scale/vector3f_add (no one-use desired) + no marker ptr + short projectile_code + barrel++ >= def
+// + TEST_FIELD_BIT (flag10a_2, flag6) + actor/barrel0/owner arms + spread fallbacks -> 1110 (5212 B, fr=0x1e98, +0x75,
+// sy=0xf8, cr=0x104, al=758/mk=155; same 1110 with rotate_direction or uv dot without actor delta; without duplicated
+// actor call 1135 at 5185 B, +0x79, al=729/mk=149). Other trials: vector3f_scale/add average 1161 (5191 B); velocity
+// vector3f_scale + has_motion + vector3f_add_scaled 1119 (mk=384, 0x1fddd0 in line), with staged actor delta 1120
+// (mk=396); has_motion vector3f_scale/add alone 1130 (5223 B, mk=373, 0x1fddd0 in line and clipped above creation);
+// rotate_direction alone 1197 (5143 B, fr=0x1ea0, mk=349, exact 7 xmm7 zero sites); rotate_vector_146320 alone 1196
+// (mk=371); rotate_direction + function_259d0 1213 (mk=299, exact 222 rotation rows); tracer limit <= barrel++ alone 1121;
+// short projectile_code alone 1137 (5197 B); clean non-rot bundle 1121; full rot_dir + scale_avg + staged_vel 1203
+// (mk=266); same keeping weapon_emission_rotate 1154 (mk=318); rotate_direction + has_motion 1184, + 259d0 1164, no
+// marker ptr 1185, + has_motion 1139 (cr=0x10c); clean full nomot 1169 (mk=243), + has_motion 1124 (5212 B, cr=0x10c),
+// dword code 1181/1125, 146320 1124, swapdot 1161 (5165 B, fr=0x1e98, +0x75, sy=0xf8, al=823/mk=155), + no mode local
+// 1146; kept form with orig has_motion 1139/1116 (fr=0x1ea0, x7=7), with desired kept 1153 (5166 B, cr=0x110, mk=146),
+// with vector3f_scale inherited_speed 1142 (5176 B, cr=0x110).
+// Held by machine 3 (not on main): the 1110 bundle also splits the chained target store, re-indexes markers[] and
+// re-reads the spread fields, types the header byte as long, writes delayed > 0 and duplicates the 0x1fddd0 call;
+// those count only with a byte match. The helpers alone score worse (rotate_vector_146320 alone 1196).
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {

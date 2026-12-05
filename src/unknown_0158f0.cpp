@@ -451,6 +451,22 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // `g_43e8d8[index & 7]` 96 at 33 B (77); whole-body `if (out != NULL)` guard 92 at 37 B (77); `(dword)size <=
 // (dword)3` (32 entries) ternary guard 94 at 35 B (77). `D3DDevice_CreatePalette2` stays an out-of-line call in every
 // trial (still BLOCKED by the link-wide inlining threshold).
+// M3 lane 1 r207 (H2M_FAST with 0x1d3f0 and the five matched peers, all MATCH each run; control 99 at 30/95 B, 0x1d3f0
+// 77): result and flag preset and then set again in both arms of an `if/else` 99 (77); result and flag preset with two
+// separate ifs (`if (palette != NULL) result = palette; if (result != NULL) created = true;`) 99 (77); a `char` index
+// 96 at 33 B (0x1d3f0 84) and an `unsigned char` index 96 at 33 B (84), both only adding a byte extend; the table
+// entry read into a plain `long size` local 99 (77); a `long const *` pointer to the table indexed by `index` 99 (77).
+// Repeats of listed forms gave the listed scores (ternary flag store 93, conditional declaration 99, preset flag
+// cleared on NULL 104). The SDK's palette call stays out of line in every trial: still BLOCKED by the link-wide
+// inlining threshold.
+// M3 lane GC r4 (11 compiled untried fast trials with 0x1d3f0 77 and all 5 matched peers 0x12280, 0x122c0, 0x158f0,
+// 0x159b0 and 0x15a60 MATCH; control 99 at 30/95 B; body unchanged): `int g_43e8d8[6]` 99 (77), `long const &size_ref`
+// 99 (77), a reference-to-slot 2-arm store 103 (26 B, 77), asymmetric preset `created = false` / `result = NULL`
+// / `result = palette; created = true` tails 99/99/99 (77), `bool failed = (palette == NULL)` single-`if` `!failed` 88
+// (41 B, 0x1d3f0 96, non-retail padding, NOT kept), a size-enum pointer read of `g_43e8d8 + index` success-first tail
+// 99 (77), `if (index >= 0)` branch around call 95 (34 B, 77), `extern "C"` linkage across both TUs 99 (77), and
+// a size-enum cast through `unsigned int` with a const palette pointer 99 (77). The palette create call stays an
+// out-of-line call in every straight-line form: still BLOCKED by the link-wide inlining threshold.
 // @retail 0x15b10
 bool function_015b10(
 	long index,

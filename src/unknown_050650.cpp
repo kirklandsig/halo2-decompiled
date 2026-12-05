@@ -1998,6 +1998,27 @@ struct s_actor_looking_structure_view
 // determinant for the axis/cross pair gives 160. Three-weight row dots score 168, the input,
 // axis and cross as transform columns 467, successive scaled columns 464, and a row-matrix
 // multiply 464. The input/axis pair keeps the 0xb8 frame at 928 bytes.
+// M3 lane 6 r288 (h2m fast with 0x2980d0, 0x297660, 0x296e60 (now MATCH), 0x24590 and 0x146320; control 13). Round
+// 275's lead (the in-place rotation merged into the angle helper, the dot through dot3f ahead of the sine and cosine;
+// held as a patch, a one-use local moved ahead of calls, so match-only) rebuilt on today's body: with this body's
+// grouped dot and score 53 (the rotation's loads move), with the loop score written plain `i + j + k` 8 (924 B; left:
+// cross i's `v.k * axis.j` and the score's (j + i) + k for retail's (i + k) + j); the dot kept written out grouped
+// in the merged helper with the plain score 144 (926 B). On the 8 form: forward's i and j copied as a planar pair before
+// the k clear 213 (912 B; also with the grouped score 213); the selected direction indexed at each use 18; the loop
+// score through dot3f 145 (928 B); the loop score written forward-first 8 and cross i written axis-first 8 (same code
+// each). Body unchanged.
+// M3 lane 3 r354 (reduced-image screen with 0x296e60, 0x297660, 0x2980d0, 0x146320 MATCH; control 13). Operand-rank
+// reading of the control: the candidate's i, j, k loads weigh 0x8008, 0x4008, 0xc008 and the axis's 0x2008, 0x8008,
+// 0x0008 (lane 2 r191's levels 4, 2, 6 and 1, 4, 0), so the dot's j product wraps to 0x0048 under its i product's
+// 0xc048, the j row's projection product (0xb878) stays over its cosine product (0x46f8) and the score's k product
+// (0xc278) over its i product (0x8538); forward's members rank as locals (0x280, 0x120, 0x2c0) and cannot flip the
+// score. Forms: the angle wrapper calling the shared rotation 0x146320 (its dot now i, j, k) in place of the in-place
+// copy 124 (928 B); that with the loop score through dot3f(&directions[i], &forward) 32 (924 B), through
+// dot3f(&forward, &directions[i]) 32, with the rotation called at the site on a named angle 32 (same code each); the
+// site call with the grouped score 123 (928 B); on the dot3f form the shared helper's dot spelled j, i, k 32 (same code,
+// 0x296e60 and 0x146320 still MATCH: a flat sum is sorted by rank). A rank reading of the dot3f form lists no rotation
+// product among this function's sorts (only the two three-term dots), so the cross-file rotation's operand order is not
+// set by this function's ranks. Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

@@ -2790,7 +2790,7 @@ PRIVATE __forceinline void project_112070(vector3f const *v, vector3f const *for
 // retail's 0xd4, the first angle expansion still differs and retail's prologue still holds the lookup chain
 // ours does not have, so the body stands.
 // MiniMax R (11-16): no new form, no lower score (776): the body is 15 bytes longer than retail's 3403 and the frame is 0xd4 against retail's 0xcc, so every slot sits eight bytes off; retail's first angle is expanded out of line where ours computes it in place.
-// score 776 (was 776): frame 0xcc versus 0xd4 and first angle expansion remain; retail calls channel_play
+// score 755 (was 776): frame 0xc8 versus 0xd4 and first angle expansion remain; retail calls channel_play
 // MiniMax D (11-11): no new form, no lower score (776); the frame is still 0xcc against retail's 0xd4, and
 // retail's prologue still holds the lookup chain ours does not have: the unit's definition index, then the
 // definition's model tag at +0x38, then that tag's bytes, then +4 and one more tag, all stored into a frame
@@ -3168,6 +3168,28 @@ PRIVATE __forceinline void project_112070(vector3f const *v, vector3f const *for
 // compares. Forms: the two definition bit tests as mask tests 838 (3409 B); the file's channel test helper at the 0x9c
 // and 0xbc tests only 823 (3414 B); the screen bounds called once on `screen_a ? screen_a : screen_b` 887 (3345 B:
 // retail keeps both expanded copies).
+// M3 lane 1 r207 (H2M_FAST with 0x111590 and 0x10f890, MATCH each run; control 776, aligned 587, register-masked 288):
+// the overlay id tested through a file-local inline taking it by `c_type_709360 const &` (one caller, so the copy's
+// address is taken before inlining) 776, the same helper `__forceinline` 776 (both aligned 578: the loop's dead id
+// store does not come back); diagnostic, reverted at once: retail's dead entry chain (the definition's +0x38 tag, its
+// +4 tag, that tag's bytes) held in a volatile local 876 (3454 B; the store appears in a cell of its own, the frame
+// stays 0xcc, and a volatile local is not keepable); the single-slot arm of the final seat test ending in `return;`
+// 776 (same code); the two-slot arm written first, ending in `return;` 776 (same code: the arm order there is not a
+// source-order effect). Reading: 0x107000 (matched, the same callback for another object type) keeps the same dead
+// render-model store with a volatile local; retail's 12 unreferenced bytes at +0x88 sit where the first projection's
+// output would be homed if its 0x11df30 call were expanded. Body unchanged.
+// M3 lane GD r5 (40 fast trials across 4 batches with 0x10f890, 0x111590, 0x1130f0, 0x113410 all MATCH and 0x111650
+// unchanged at 557; control 776, fr 0xcc, !! 761, al 587, mk 288): KEPT 755 (fr 0xc8, 3389/3403 B, !! 741, al 468,
+// mk 213): two-arm if/else for channel_dc.sample (matching retail's two push arms, removing the weight local), existing
+// state->channel_play replacing the four hand-expanded animation_104/108/10c/110 channel.set calls, and wa/wb computed
+// inside if (screen_a && screen_b) where they are used. Other trials: existing channel_start_out_of_line at final
+// animation_10c 776 (mk 257), + do/for inner id + 2-step ratio 856/893 (for inlines first 0x11df30, 2 fpatan), + blend
+// after play 769 (3403 B); plain static/inline outer wrapper 4136/4200 (kept out of line); dot3f in project_112070 776;
+// all four / early two / late two channel_play alone 775/776/775 (mk 249/284/253); all four + for/do inner id 894/843;
+// all four + wa/wb inside both-screens 847 (al 520, mk 230); seat2 + wa/wb inside without all4 channel_play 755 (al 475,
+// mk 252); with existing function_111651 on channel_9c/channel_bc (or all three) 761 (al 466, mk 211; + active=false if
+// 848, + nested animation_114 id 830, + both 843, + in-place project_112070 839 at al 409, + whole angles copy 869, +
+// 2-step ratio 855, + full retail bundle 857 at al 325, mk 180; without seat2 763); overlay channel_start directly 776.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
@@ -3185,16 +3207,14 @@ void __stdcall function_112070(long unit_index, dword const *node_mask, long nod
 	if (control->channel_dc.graph_tag_index != NONE && control->channel_dc.animation_id.index != NONE)
 	{
 		s_unit_seat_definition *seat = function_c8fc0(unit_index);
-		real weight = 1.0f;
 		if (unit_animation_control_channel_playing(unit_index) && seat && *(real *)((byte *)seat + 0x1c) > 0.0f)
-			weight = *(real *)((byte *)seat + 0x1c);
-		control->channel_dc.sample(weight, node_mask, node_count, transforms);
+			control->channel_dc.sample(*(real *)((byte *)seat + 0x1c), node_mask, node_count, transforms);
+		else
+			control->channel_dc.sample(1.0f, node_mask, node_count, transforms);
 	}
-	if (control->animation_104.index != NONE && state->graph_tag_index != NONE &&
-		channel.set(state->graph_tag_index, 0x400, control->animation_104, NONE, NONE, NONE, NONE))
+	if (control->animation_104.index != NONE && state->channel_play(&channel, control->animation_104, 0x400))
 		channel.sample(1.0f, node_mask, node_count, transforms);
-	if (control->animation_108.index != NONE && state->graph_tag_index != NONE &&
-		channel.set(state->graph_tag_index, 0x800, control->animation_108, NONE, NONE, NONE, NONE))
+	if (control->animation_108.index != NONE && state->channel_play(&channel, control->animation_108, 0x800))
 		channel.sample(1.0f, node_mask, node_count, transforms);
 	control->flags &= ~0x60;
 	if (!(bool)((definition->flags >> 11) & 1) && state->graph_tag_index != NONE)
@@ -3260,8 +3280,6 @@ void __stdcall function_112070(long unit_index, dword const *node_mask, long nod
 						{
 							real weight = function_1d9370((s_1d9240 *)&control->slots[4]);
 							real blend = function_1d9370((s_1d9240 *)&control->slots[2]);
-							real wa = (1.0f - blend) * weight;
-							real wb = blend * weight;
 							c_animation_channel a, b;
 							state->channel_play(&a, first, 0);
 							state->channel_play(&b, second, 0);
@@ -3269,6 +3287,8 @@ void __stdcall function_112070(long unit_index, dword const *node_mask, long nod
 							{
 								if (screen_a && screen_b)
 								{
+									real wa = (1.0f - blend) * weight;
+									real wb = blend * weight;
 									if (0.0001f > wa) wb = 1.0f;
 									else
 									{
@@ -3337,11 +3357,9 @@ void __stdcall function_112070(long unit_index, dword const *node_mask, long nod
 	}
 	else
 	{
-		if (control->animation_10c.index != NONE && state->graph_tag_index != NONE &&
-			channel.set(state->graph_tag_index, 0x400, control->animation_10c, NONE, NONE, NONE, NONE))
+		if (control->animation_10c.index != NONE && state->channel_play(&channel, control->animation_10c, 0x400))
 			channel.sample(1.0f, node_mask, node_count, transforms);
-		if (control->animation_110.index != NONE && state->graph_tag_index != NONE &&
-			channel.set(state->graph_tag_index, 0x800, control->animation_110, NONE, NONE, NONE, NONE))
+		if (control->animation_110.index != NONE && state->channel_play(&channel, control->animation_110, 0x800))
 			channel.sample(1.0f, node_mask, node_count, transforms);
 	}
 }
@@ -4045,6 +4063,17 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // fallback first with that scope 548 at 2577 bytes, fallback first alone 557. NOT kept: order. Both still use a 0x7c
 // frame. Using one mask for the shared bit test and rank gives 616 with either lifetime. Guarded node cases 557,
 // the object kind and all four handles through the weapon view 628, inclusive node population across the lookup 617.
+// GB r67 (27 fast trials with 0x111590/0x113910/0x10eef0/0xe6a20/0xe6b00/0x10dc70/0x10eaf0 all MATCH; control 557,
+// aligned 208, masked 185): decision as `bool local_30 = false; local_30 |= local_6 || !local_28;` 554 (2579 B,
+// aligned 188, masked 164; promotes to a 4-byte slot, -3 under keep bar); decision via `if (local_6 || !local_28)
+// local_30 = true;` (match-only lead) + renamed byte/dword slots + channel-9c check inside its guard + word flags +
+// threaded clear 597 (2568 B, frame 0x80, aligned 108, masked 71: all 18 stack homes match retail). Other forms:
+// channel-9c check moved inside its guard alone 572 (2575 B, aligned 201, masked 179), threaded clear alone 629
+// (2560 B), decision `local_6 | !local_28` or `(bool)(...)` 604, ternary or early-init/or-self 557, early `|=` 731,
+// validity-first `|` 696 / plain 691, merged l28/l29 742, renamed slots / typed request / local_16-local_15 swap /
+// weapon_short / channel-9c word flags all 557, channel-9c long flags 598, `oreq` + channel-9c inside 621 (aligned
+// 180, masked 152), control declared after state 558, re-fetched control in channel blocks 714, weapon pointer loop
+// 612, `local_10 |=` in the three channel blocks 651. Still BLOCKED-BY 0xe6a20. Body unchanged.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {

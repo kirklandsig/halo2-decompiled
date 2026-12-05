@@ -73,6 +73,8 @@ public:
 
 	/* a press of X opens the variant's settings */
 	virtual bool v10(s_widget_event *event);
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
 	virtual void v20(c_class_1a2c81 *item, long unused);
 

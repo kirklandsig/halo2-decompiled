@@ -5133,6 +5133,37 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // alone 399 (2726 B, +0x52, al=414, mk=139, NOT kept: +4 B longer than 2722/2712 B), + `limit` 498 (2728 B), +
 // hoisted `a`/`b` without `node_count` local 522 (2725 B, al=403, mk=127; + `limit` 531 at 2713 B; + `(k+j)+i` sine
 // 566 at 2721 B), + `node_count` local 561 (2716/2712 B, +0x52, 648/650 insns, al=404, mk=108; + `limit` 537 at 2704 B).
+// M3 lane GC r3 (32 fast trials across 3 batches with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100, 0x1faf80 all
+// MATCH; control 408 at 2722/2712 B, +0x4e, 650/650 insns, fr=0x78, al=213, mk=86; body unchanged): `changed = true`
+// per non-3 mode branch under `if (physics_mode != 3)` with nested `bool special = false; if (anim != 0x6000084) { if
+// (anim == 0x7000039) special = true; ... }` recovers retail's exact `+0x11`/`+0x12`/`+0x13` byte homes and animation
+// dispatch while keeping the separate `return true` epilogue: alone 478 (2721 B, +0x52, 649/650, al=208, mk=86, drops 1
+// insn in biped_rotate), + `dot_product2d` on 0.98f dot 399 (2726 B, +0x52, 650/650, al=203, mk=80; same 399 with 4-way
+// if/else-if; NOT kept: flag set inside a test + duplicated `changed = true` + 4 B longer), + `animation` local 556
+// (2713 B, 648/650), + `field_bit_test` wall/bit0/3/all4 559/559/556/558 (all4 2712 B, al=197, mk=81), + clamp/wall1
+// `cross3f` 565/581 (2703/2712 B), + `limit` override 545 (2726 B), + `node_count` with hoisted a/b 560 (2714 B, al=191,
+// mk=67), + `animation` + `field_bit_test` 3 557. Other trials on 408: `if (mode == 6) ... else if (mode != 3)` +
+// special 638; nested `mode != 3` + `mode != 6` + special 405 (2726 B, al=204, mk=81, +0x11/+0x12 swapped); `changed`
+// before biped lookup + special 462; `if/else` uninitialized `changed` + special 516 (2722 B, +0x11/+0x12/+0x13 exact);
+// `field_bit_test` bit0 573 (2718 B) / all4 565 (2712 B, al=202, mk=81); `dot_product2d` 0.98f only 463 / both cosines
+// 571; `rigid_transform_scaled orientation` 408 (same code); inline `biped_rotate` 567 (2715 B); right-associated triple
+// products diagnostic 511 / full balanced diagnostic 647 (al=197); 3-case `switch(physics_mode)` + `dot_product2d`
+// variants 653-684 (2738-2756 B).
+// M3 lane GA r69 (22 compiled untried fast trials across 2 batches with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0,
+// 0x27a100 and 0x1faf80, all MATCH; control 408 at 2722/2712 B, 650/650 insns, fr=0x78, +0x4e, al=425, mk=244; body
+// unchanged): replacing both wall triple products with existing `cross3f(&facing, &other, &cross)` + `dot3f` evicts
+// `facing.k` from `XMM5` while keeping `fr=0x78`, recovering retail's `XMM5=0.0f`/`XMM6=facing.i`/`XMM7=facing.j`,
+// dropping the spurious `facing.k` load in `nonwall`, recovering `turn_cosine=XMM4` in `planar_turn` and byte-exact
+// `clamp` `side = up x facing` (25/25 insns): alone 642 (2752 B, 659 insns, al=402, mk=248; `basis_dot_xzy` 646;
+// + `turned_j`-first 638 at mk=234), + `wall1`/`clamp` `cross3f` 620 (2741 B, `dot3f(&cross, &up)` same 620;
+// `cross3f_staged` 642), + `limit` override + `sizeof(orientation)` `node_count` 642 (al=404, mk=217; `dot3f(&cross,
+// &up)` 635; `cross3f_staged` 646), + single-exit nested `bool special` 637 (al=392, mk=204; `dot3f(&cross, &up)` 634
+// at al=378, mk=197), + `vector2f_products.h` 658 / 619 (`al=377, mk=187`) / 592 (`2723 B`, `652/650` insns,
+// `+0x52`, `al=381, mk=187`, 83-insn mid + 49-insn planar/clamp + 107-insn node/mode-6 masked-eq, shifted +3 by
+// `rotate_direction`). Also tried: `turned_j`-first alone 621 (2739 B), + retail triple order 619, + all 4 `cross3f`
+// 542 (2715 B, 650/650), + `limit` + `node_count` 511 (2720 B, 650/650), + single-exit `special` 578 (649/650); both
+// `rate` and `limit` overrides 435 (2722 B, 650/650); diagnostic inline triple helper alone 574 (2718 B, 649/650,
+// al=398) / full combo 513 (2729 B, 650/650, +0x52).
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {

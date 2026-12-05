@@ -607,28 +607,13 @@ void function_2bbf06(long controller_index, bool alternate)
 
 /* ---- widgets ---- */
 
-/* the widgets at 0x45ad60, 0x45ada8 and 0x45adf0 share slot 6 */
-class c_widget_45ad60 : public c_class_1a2c81
-{
-public:
-	virtual long v6();
-
-	void *data;
-};
-
-struct s_widget_data_45ad60
-{
-	byte unknown00[6];
-	short value;
-};
-
+/* the widgets at 0x45ad60, 0x45ada8 and 0x45adf0 share slot 6; the other two
+   declare the same body inline (screen_widgets.h) */
 // @retail 0x2b116a
-long c_widget_45ad60::v6()
+long c_class_2b01eb::v6()
 {
-	s_widget_data_45ad60 *widget_data = (s_widget_data_45ad60 *)data;
-
-	if (widget_data)
-		return widget_data->value;
+	if (definition)
+		return definition->value06;
 	return 0;
 }
 
@@ -1653,6 +1638,7 @@ class c_screen_45bcd0 : public c_class_1473c9
 public:
 	c_screen_45bcd0(long a, long b, word user_flags);
 
+	virtual void v18(void *parameters);
 	virtual screen_load_proc get_load_proc();
 };
 
@@ -1671,6 +1657,24 @@ c_class_1473c9 *__stdcall function_2b7333(s_screen_parameters *parameters)
 	screen->m6c = true;
 	screen->v18(parameters);
 	return screen;
+}
+
+/* builds the screen from its definition (the same body as
+   c_session_joining_screen's, which it folds onto) */
+void c_screen_45bcd0::v18(void *parameters)
+{
+	volatile long definition_index = function_1480ff(screen_id);
+	s_screen_layout layout =
+	{
+		0,
+		1,
+		{
+			{ 0, 0, 0, 0 }
+		}
+	};
+
+	build(&layout);
+	c_class_1a2c81::v1();
 }
 
 // @retail 0x2b732d
@@ -1881,6 +1885,10 @@ class c_potential_squad_leader_player_list : public c_class_1474e8
 public:
 	c_potential_squad_leader_player_list(word user_flags);
 
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
+	/* retail shares the library's return 4 (0x334304) */
+	virtual long get_item_count() { return 4; }
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -1987,7 +1995,7 @@ public:
 	c_feedback_list(word user_flags, long mode);
 	~c_feedback_list();
 
-	/* folded with c_widget's v2 */
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return 4; }
 	virtual void v20(c_class_1a2c81 *widget, long index);
@@ -2284,6 +2292,8 @@ class c_list_45c318 : public c_class_1474e8
 public:
 	c_list_45c318(word user_flags);
 
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
@@ -2860,6 +2870,8 @@ class c_list_45af88 : public c_list_24a64d
 {
 public:
 	c_list_45af88(word user_flags);
+	/* folded with c_unknown_249fa3's (profile_mode_screen.cpp) */
+	virtual void *get_item_data() { return entries; }
 	virtual long get_item_count();
 	virtual void *get_items(long *count);
 
@@ -2965,6 +2977,12 @@ public:
 	/* fills the list and focuses the last chosen playlist */
 	virtual void v1();
 	virtual void v3();
+	/* folded with c_xbox_live_menu_list's (user_interface_list_methods.cpp) */
+	virtual bool v10(s_widget_event *event) { return c_class_1474e8::v10(event); }
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
+	/* folded with c_matchmaking_list's (user_interface_list_methods.cpp) */
+	virtual long get_item_count() { return 0x10; }
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);

@@ -5952,6 +5952,28 @@ static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, ve
 // (776 B); same with function_11df30(&angles, v) 191 (776 B). Confirms the match remains blocked on sharing one
 // locals-first inverse-transform helper with 0xc7840 without breaking matched 0xc60c0 and obtaining `forward.j`/`.i`
 // ahead of `forward.k` without splitting 0x11df30 or taking a local pointer.
+// M3 lane 12 r229 (reduced-image screens with 0xc8290, 0xde190, 0x1fe120, 0xc60c0, 0xc7840, 0x11f0d0 and 0x11df30;
+// control 169 at 768/767 B, aligned 41 of 212; 0xc7840 491, aligned 464 of 611). The zero-length test as
+// `!function_30bf0(&up)` 169 and the state pointer `byte const *` 169 (same code each). The shared to-frame helper of
+// this file rewritten to read its vector into three locals first, with the local rows through it here (in place of the
+// written-out rows), in its present operand order 182 (770 B, aligned 34), k + j + i 182, i + j + k 182 (the same code:
+// this function's row orders come from the symbol ranks, not the spelling); the helper rewritten alone, rows left written
+// out, 169 here. In every helper form 0xc7840 then expands the helper (as retail does, its loads all three components first,
+// i + k + j) but takes `current` on the stack where retail and main take it in EDI (frame 0x8c, 621 at 2490 B, aligned
+// 542), and matched 0xc60c0 drops to 376 at its call. So a shared locals-first helper needs 0xc7840's convention settled
+// first; the match form (rows through a locals-first helper, the yaw on its result, the pitch through a pointer) stays held.
+// M3 lane GA r69 (27 compiled untried fast trials across 2 batches with 0xc8290, 0xde190, 0x1fe120, 0xc60c0, 0x11f0d0
+// and 0x11df30 MATCH unless noted, 0xc7840 491 unless noted; control 169 at 768/767 B, +0x4a, fr 0x50; body unchanged):
+// partial-preload `unit_vector_to_frame` called here: 2 locals (j/k 84 at 767 B, same returning `vector3f *`; i/j 84 at
+// 768 B; i/k 83 at 768 B, mk 17-23, matching lines 123-214 including the full x87 tail) still breaks 0xc60c0 (281) and
+// raises 0xc7840 (626-631); 1 local (k 180, j 180, i 178 at 767 B, either k+j+i or 0xc7840's term order) keeps 0xc60c0
+// MATCH and recovers the exact x87 tail here but raises 0xc7840 (628-632); alias-safe `if (out == v)` 217/238 (0xc60c0
+// 178, 0xc7840 696/693). On 0xcba50 alone (all peers MATCH, 0xc7840 491): reusing `left` (183, 774 B) or `up` (186,
+// 774 B) for `local`; reusing `left` (with plain or `cross3f_staged` first cross) or `forward` for `clamped_direction`
+// 169 each; `basis_dot_xzy` for local rows 262 (684 B, x87; 227 with `vector3f dir = *direction`; 260 into `forward`);
+// `real_bounds const *limits`, shared `direction_from_angles` + `matrix_transform_vector`, in-place `direction`,
+// reusing `local` with `matrix_transform_vector`, `memcpy(&forward, &unit->unknown168, ...)`, and early `matrix` + late
+// `left` 169 each (same code); early `if (!clamped) return false;` 175 (767 B); `vector3f_assign(&local, ...)` 181 (770 B).
 // @retail 0xcba50
 bool __stdcall function_cba50(long unit_index, vector3f *direction, bool looking)
 {

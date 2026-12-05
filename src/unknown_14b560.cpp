@@ -2525,6 +2525,24 @@ static __forceinline long player_round_ticks(real value)
 // (2861 B, frame 0x78: no home is free, but the reads add a cell). Open: which retail object keeps a home busy in the
 // first attempt (one more four-byte cell is all it takes once the second request exists). Still BLOCKED-BY 0xccd20,
 // 0xe68c0's file flags and 0x151b80.
+// M3 lane 13 r195 (fast screen with 0x14e970 and 0x151940 MATCH, 0x151b80 5 and 0x151aa0 43 unchanged, each run; control
+// 703 at 2742 B, 34 calls against retail's 33). Call-site probes (extra tests on the way to one site, diagnostic only,
+// reverted at once): one more test in front of the 0xccd20 call 714 (2719 B: 0xccd20 a call, the first 0x151b80 still
+// expanded), two 712 (2724 B); one more test in front of the first 0x151b80 call 789 (2641 B: retail's 33 calls, 0x151b80
+// and 0xccd20 both calls), two 783 (2646 B). So each site sits exactly one halving above the level at which it stays a
+// call, and retail's code at both shows no further test (0x80: `test al, al; jns`, the 0x151aa0 call, `test al, al;
+// jne`, the 0x151b80 call; 0x10: `test byte ptr [ebp], 0x10`, the +0x238 compare, the two calls). The 0x80 pair written
+// four other ways is the same code with the same 34 calls (703 each): through a forced-inline helper returning `a ||
+// b`, through one returning early on the first call, as a conditional expression, and as `!(!a && !b)`. 0x151b80 in its
+// one-read form (17 there, retail's code but for ESI/EDI) leaves the first call expanded here: 701 at 2740 B, so that
+// expansion does not follow from 0x151b80's own form. Still BLOCKED-BY 0xe68c0's file flags (retail expands it at the
+// last request), 0x151b80 and 0xccd20 (what cools the 0x80 site in retail's source is not known). Body unchanged.
+// Lane AO r12 (fast with 0x151c10, 0x151c90, 0x151940, 0x151aa0, 0x151b80 and 0xccd20; 0x151b80 5 and 0x151aa0 43 as
+// at baseline; control 703; body unchanged): the 0x80 test written as an outer `if` around the 0x151aa0 / 0x151b80
+// condition 703 (0x151b80 stays expanded: one more written level does not cool its first call site); the 0xccd20 site
+// under a nested `if` 703; both 703; the weapon-presence test and the 0x20 test as nested ifs 703/703 (all the same
+// code); a request local in each block 806 (2844 B, frame 0x6c), with the swap test nested too 806, with the second
+// request named apart 806.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

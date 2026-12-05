@@ -66,7 +66,7 @@ extern real g_4c9798[36];
 // MiniMax A (11-18): no new form, no lower score (174): the five source variants tried this round score 250, 280, 264, 258
 // and 258; the frame's homes still run mode, maximum, extent, size, distance, aspect, border where retail's start with
 // the size, and the mode bit still loads the flags into EDX where retail uses EAX.
-// score 174 (was 174): Frame 0x28 agrees. The mode flags load into EDX instead of EAX. Mode and size homes and rounding reloads differ.
+// score 155 (was 172): Frame 0x28 and entry/rows/flags (EAX) agree verbatim through +0xe9. Mode/size homes, rounding reloads (BLOCKED-BY 0x48e70) and second plane differ.
 // r275 unchanged. The far plane's near distance goes into a named local so the three
 // point components share one load; the mode bit still loads the flags into edx where retail
 // uses eax, and the size stays in a register across the rounding calls where retail reloads it.
@@ -647,6 +647,40 @@ extern real g_4c9798[36];
 // inline predicate (+4/-6); the maximum converted between the two limits (-3/-5); the limits on the negated test
 // (-2/-4). Diagnostic: `case 5` compiles to a compare on the tag word in memory (no selector, count 3, -6/-6, the
 // roles and the flags right, the test itself not retail's); `case 2` gives the state +1.
+// M3 lane GB r65 (44 untried compiled fast trials across 3 batches + 2 diagnostics with 0x48e70/0x1cf50/0x1ddd0 MATCH;
+// plain confirmed 172 -> 155 at 1486/1479 B, first +0x5c -> +0xe9, callers 0x31170/0x32350 unchanged, peers and
+// flippers 0x185be0/0x1c4590 MATCH). KEPT: one-case `switch (*(short const *)(tag + 0x8e))` replacing `- 1 == 0`, with
+// `else if (g_485a40 > 0.0f) { mode = 1; if (*(short const *)(tag + 0x14) != 0) mode = 0; } else mode = 0;` (155 fast
+// and plain, first 53 instructions and all four flag-bit ops verbatim retail: state ECX, tag EDI, g_4c1a80 in EAX).
+// Putting `mode = 1;` in the `tag + 0x14` test block gives `tag` the +2 rank points over `state` that lane 16 r233's
+// switch form needed, while matching retail's `cmp; mov 1; je; mov 0` CFG. Other switch forms tried (fast): `mode = 0;
+// if (tag+0x14 == 0) mode = 1;` (nested or `else if`) 158 (state ECX, tag EDI, flags EAX); nested `if/else` or ternary
+// under `g_485a40 > 0.0f` 340 each (state/tag flipped); `cone` named 280 (with `mode = 2` preset 182, with nested
+// `mode = 0` 283; all keep state ECX, tag EDI, flags EAX); `aspect_sq` named 325 (+ `cone` 343); `tag + 0x10` first in
+// size 335; `tag_bias` before limits 348; `small` bool for limits 327; limits in one `if/else` 334; `mode = 0` preset +
+// nested 335; `tag + 0x14` before `g_485a40` 335 (with `mode = 2` preset 218); `mode = 2` preset + `else` 216 (nested
+// 326, + long height 322); `extent` before mode 325; depth locals 332. On the kept 155 body: `default: break;` /
+// `default: offset = 0.0f;` 155/155 (same code); `raw` ternary clamp 155 (same code); border parens or cast 155/155;
+// `y, z, x` second-point order 155 (aligned 89); stage `memset` 156 (aligned 82); long `max_height` 222 (1481 B); two
+// clamp `if`s 245; direct `plane->n = direction` (dot on plane or direction, with/without `near_distance` or `y, z, x`)
+// 334/336/335/334 (frame 0x24, entry moves); lane 7 r178 body forms on the kept switch (long height, `raw` clamp,
+// border parens, direct second plane) 227 (with `near_distance` at each use 227). Diagnostic (restored): opaque
+// stand-in for 0x48e70 + kept switch + lane 7 r178 body forms scores 122 (1480 B) and with `near_distance` at each use
+// 88 (1486 B, first 264 instructions match retail except swapped mode/size and distance/extent homes). Left: mode/size
+// homes, clamp store-back and rounding reloads (still BLOCKED-BY 0x48e70's LTCG register summary) and second plane.
+// M3 lane GB r67 (39 compiled fast trials across 3 batches + 1 in-file opaque-0x48e70 diagnostic with 0x48e70/0x1cf50/
+// 0x1ddd0 MATCH; control 155 at 1486/1479 B, +0xe9, fr=0x28, al=105, mk=100; body unchanged). Clean lead (held as a
+// patch, positional 234 at 1463 B while blocked on 0x48e70 reloads, al=32, mk=31): existing vector3f_negate_ab(&direction,
+// &normal) for plane 1 + long max_height + border = (0.75f * (real)width) / maximum + direct plane->n = direction and
+// dot3f(&plane->n, (vector3f const *)&point) in plane 2 recovers frame 0x28 and matches all 53 entry instructions (0..52)
+// and all 122 second-half instructions (202..325: border mul-before-div, plane 1, plane 2 with scale in XMM5 and
+// read-back plane->k/j/i, g_485a0c copy, and tail) verbatim (same with vector3f_scale or PIN clamp 234; without
+// near_distance 236, al=41). On HEAD (short max_height): vector3f_negate_ab alone 156 (al=80, mk=68, scale XMM5; + yzx
+// or vector3f_scale 156; + no near_distance + mul-first border 153); no near_distance alone 152 (1484 B, + mul-first
+// border 151, under keep bar); border mul-first / 2-stmt / raw PIN / vector3f_scale / d-first all 155; border * (0.75/max)
+// 207; width <= height flip 162; direct plane 2 on short max_height shrinks frame to 0x24 (334..352, + memcpy tail 411).
+// Diagnostic (restored): opaque 0x48e70 pointer on the clean lead hits exact retail 1479 B with mode/size/maximum/limits
+// all in retail slots (only distance/extent swap, PIN clamp, and indirect-call XMM shift left). Still BLOCKED-BY 0x48e70.
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {
@@ -654,8 +688,12 @@ void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
     real aspect = (real)sqrt(*(real const *)(state + 8));
     real distance = *(real const *)(state + 0x64);
     real offset = 0.0f;
-    if (*(short const *)(tag + 0x8e) - 1 == 0)
+    switch (*(short const *)(tag + 0x8e))
+    {
+    case 1:
         offset = *(real const *)(state + 0x28);
+        break;
+    }
     real inverse = distance != 0.0f ? 1.0f / distance : -3.4028234663852886e38f;
     g_4c9798[0] = ((vector3f const *)(matrix + 0x28))->i * inverse;
     g_4c9798[1] = ((vector3f const *)(matrix + 0x28))->j * inverse;
@@ -668,8 +706,12 @@ void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
     long mode;
     if ((bool)((~(g_4c1a80 >> 10)) & 1))
         mode = 2;
-    else if (g_485a40 > 0.0f && *(short const *)(tag + 0x14) == 0)
+    else if (g_485a40 > 0.0f)
+    {
         mode = 1;
+        if (*(short const *)(tag + 0x14) != 0)
+            mode = 0;
+    }
     else
         mode = 0;
     real extent = *(real const *)(state + 4);

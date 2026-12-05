@@ -1599,6 +1599,39 @@ void function_143250(
 // 211, operand swaps on `r6_r3_r8`/`s21_r5_r6_r6`/`s21_r5`/`m23..25` 204 each; on 143 alone, `(real)(s21 * s35)` 216
 // (+0xb08), + m28 266, `(real)(sqrt(21.0) * s35)` 1346, `r6_r3_r8`/`s21_r5`/`r8_r7` before `s7_s2_s21` 151/1338/1254,
 // matrix[25] middle pair grouped 851 (10737 B), matrix[23] middle-first order 148 (al=194, mk=32). Body unchanged.
+// M3 lane GB r64 (36 fast trials across 3 batches with 0x143250 and 0x23690 MATCH and 0x22850 unchanged; control 802 at
+// 10777 B, fr=0x2fc; body unchanged): on the rebuilt 143 held lead (10773/10773 B, 1768/1768 insns, fr=0x300, +0xd76,
+// al=69, mk=43), explicit left-associated `matrix[25]` `((A + B) + C) + D - E` (or `((B + A) + C) + D - E`, `(((A + B)
+// + C) + D) - E`, `(((B + A) + C) + D) - E`, with or without parenthesized `matrix[23]` or swapped `matrix[23]` inner
+// sum) stops MSVC 7.1 from reassociating `A + B + C + D` into `((B + A) + D) + C`, cutting aligned diffs 69 -> 52 (mk
+// 43 -> 38, score still 143) and matching retail's `C` then `D` accumulation verbatim; `matrix[25]` term swaps ABDC/BACD/
+// BADC/ACBD/ADBC, `(A + B) + C + D - E`, `(A + B) + (D + C) - E`, `matrix[24]` neg-first / swapped sum, `r8_r7` operand
+// swap / early decl, and `r1_r1_r0`/`r3_r3_r0` operand swaps all tie 143 (al=69, mk=43); `(A + B) + (C + D) - E` 920;
+// two-statement `matrix[25]` `+=` 550 (10755 B). On the al=52 form, only four small hunks remain (`r8_r7` in xmm6 vs
+// xmm7, the 2-insn `r4_r4*r0`/`r1_r1*r0` swap, `0.071428575f` held in xmm5 across `matrix[23..25]` where `matrix[25]`
+// still evaluates B before A, and `matrix[28]`'s `-(T2 + T3)`): explicit `(T5 + T6 + T7) * s21_s35` alone ties 143
+// (al=52, mk=38), while adding `-(T2 + T3)` (either inner order, with or without factored `s21_s35`, `T2` factor reorder,
+// or outer parens) gives 204 (10777 B, al=92, mk=50) and two-statement `matrix[28]` `+=` 207 (al=90, mk=51), still
+// hoisting `0.028571429f` into xmm4 and evicting `0.021428572f` from xmm5. On main's 802 body, `((A + B) + C) + D - E`
+// and `((B + A) + C) + D - E` tie 802 (same code).
+// M3 lane GC r4 (130 fast trials across 12 batches with 0x143250 and 0x23690 MATCH; control 802 at 10777 B; body
+// unchanged): on the rebuilt 143 held lead (`((A + B) + C) + D - E` in `matrix[25]`), either writing `matrix[25]`'s
+// first product `0.071428575f * (r6_r0_r8 * s7_s2_s21)` or dropping the `r8_r7` local (`(r8 * r7)` inlined so CSE
+// hoists it) solves all 50 instructions of `matrix[22..25]` (`0.071428575f` held in XMM5; 422 alone). Adding
+// `matrix[28]` with `-(0.028571429f * (r5_r5_s21_s35 * r3) + r4_r0_r1 * s21_s35 * 0.014285714f)` and the factored
+// `(...)* s21_s35` drops score to 12 (`10773/10773 B`, `1768/1768` insns, `al=11, mk=8`, all 49 matrix expressions
+// rows 742..1768 byte-exact; keeping `r8_r7` with constant-first `matrix[25]` ties 12). On the inlined-`r8*r7` 12
+// form, moving `r8_r7_r4` ahead of `s21_r5_r6_r6` solves the `r8*r7` XMM6/XMM7 hunk -> LEAD score 2 (`10773/10773 B`,
+// `+0x119b`, `1768/1768` insns, `al=2, mk=0`, held as a patch: match-only declaration moves and float parens), leaving
+// only the 2-insn `mulss xmm0, xmm3` / `mulss xmm6, xmm3` (`r4_r4_r0` vs `r3_r3_r0`) swap at rows 743..744. On that
+// score-2 form: cube order `0/3/4/1` fixes rows 743..744 (`+0x23a7`, 26, `al=3, mk=3`: swaps `r3_r3_r0`/`r4_r4_r0` in
+// `matrix[34]`, proved VN-driven via split decl/assign both ways and renames 26/2 each; any paren or local inside
+// `matrix[34]`'s 3-term sum evaluates `r2_r2*r0` ahead of `T1-T2-T3`, repacking `+0x3b` to 10742-10756 B, 826-980,
+// while flat orders/const-left tie 26); `0/4/3/1` ties 2; `4/3/0/1` matches all 1,768 insns and registers (`al=0,
+// mk=0`, 16: only `[0x28]`/`[0x38]`/`[0xa8]` stack offsets swapped); other cube permutations (`0/3/1/4` 30, `0/1/3/4`
+// 32, `0/1/4/3` 6, `4/0/1/3` 6, `4/0/3/1` 6, `4/1/3/0` 34, `1/4/0/3` 24, `1/4/3/0` 31, `1/0/4/3` 26), moving cubes
+// after `matrix[0]`/`matrix[1]` (14/52/24/42) or earlier (9/10/11/12), `r7_r7_r0`/`s105_r1_r1_r6`/`r3_r3` moves
+// (6/478/512), CSE-inlining cubes (1267-1539), and `matrix[0..2]`/`matrix[48]` tweaks (2-1471) do not close to 0.
 // @retail 0x143600
 real *function_143600(real *result, real const *rotation, real const *coefficients, unsigned long order)
 {

@@ -1493,6 +1493,24 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // early `return result` 268 (breaks `0x12c960` 32). On `HEAD` + priority + `failed = true` switch: bitfield flags
 // 191; one-use `fallback` + reused `texture` or `!loaded` first 185 (`658 B`, `al=81/90, mk=40/49`, match-only
 // `fallback`).
+// Lane AO r11 (fast with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0 and 0x12cb80, all MATCH;
+// control 193): the loaded arm returning directly with its own failed test 191 (666 B); the switch's cases in the order
+// 1, 0, default 193; the candidate arm clearing the wait ahead of the result 193; the failed test moved right after the
+// first call (the loop calls never set it) 193 (all three the same code); the direct loaded return with the
+// `if (restricted) priority = 2; else if ...` arm 191 (667 B), with the getter setting its result ahead of the build
+// call 219 (670 B), with both 222 (672 B); the arm, the getter order and the early failed test 209 (651 B). Body
+// unchanged.
+// M3 lane GD r4 (19 untried fast trials + 1 diag across 2 batches with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450,
+// 0x12c820, 0x12cb10, 0x12ccb0 and 0x12cb80, all MATCH unless noted; control 193 at 645/658 B, +0x16; body unchanged):
+// clean non-redundant priority (`else { priority = 2; if (flags & 16) priority = 1; }`) 188 (651 B; + `failed = true`
+// switch 198, + E1/non-volatile `resident`/switch 232); non-volatile `resident` + `failed = true` switch 191 (663 B);
+// per-case `failed = true` switch 191; single exit after `0x200` with `if (failed)` inside 191; swap `wait`/`restricted`
+// stores 193; `byte` request/restricted flags 223; reuse `level` as loop index on HEAD 193; `if (!loaded)` first on HEAD
+// 198, on E1+NV+switch 223; split early-return `if / else if` 183 (661 B, NOT kept: adds duplicate epilogue absent in
+// retail); E1 + drop `local_4` + NV `resident` + switch 213; `format_ok` bool 187 (649 B); `blocks` ptr + NV `resident`
+// in `0x12c990` `else if` 193; 4-caller `texture_cache_entry_touch` inline 193 (`0x12ccf0`/`0x12c990` break) /
+// `__forceinline` 193 (`0x12ccf0` 40); 3-caller `texture_cache_bitmap_touch_level` inline / `__forceinline` 194 each
+// (both break `0x12ccf0`/`0x12c990`). Diagnostic `#pragma optimize("s", on)` 436 (445 B, confirms `/O2`).
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

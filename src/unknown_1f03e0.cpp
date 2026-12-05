@@ -1950,6 +1950,38 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // moves); the three flag bits as mask tests 198 (same code); the direct arm's normalised length named 564 (3030 B);
 // the general arm's gravity drop moved into the step test's else arm with a separate flying test 555 (3050 B); the
 // input pointer declared after the flags 214.
+// M3 lane GD r3 (79 real fast trials + 11 diag across 7 batches with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0,
+// 0x2b400 MATCH and 0x1f1460 235 / 0x1f2250 413 unchanged except b6_t1; control 198 at 3047 B; body unchanged):
+// rebuilt the held 52 lead (52 at 3048 B, +0x74, al=37, sb=8). Passing `&state->input` (not `input`) to existing
+// `magnitude3d` matches all 17 x87 input-length instructions and both speed bands (0x1f1356-0x1f1454, sb=0) verbatim:
+// `magnitude3d(&state->input)` alone 402 (al=97, sb=0); both `magnitude3d(&state->input)` and `magnitude3d(&change)`
+// 427 (al=95, sb=0; no input ptr 445; input top 429; bands mul-right 428; push add_scaled 547; Arm 1 cross3f 427; no
+// Arm 1 speed 420/432). Adding in-place `vector3f_add_scaled` in low-normal (dropping `projected`/`side`) drops the
+// double-`magnitude3d` lead to 403 (`al=44`, 0 diffs in input length, Arm 2, Arm 3, all 91 history insns, high-normal,
+// and both speed bands) and with existing `dot3f` in low-normal to 409 (`al=35`, beating the 52 lead's `al=37`, fixing
+// 5/6 low-normal cross products); adding `function_1f087b` or existing `cross3f_staged` on all four flying crosses
+// recovers exact 626/626 instruction count at raw score **67** (3049/3047 B, +0x74, al=38, hi=0, sb=0; held as a patch,
+// match-only forms). Also tried on these bases: flying `normal` ptr + direct `facing` 410/429 (`+ add_scaled` 414,
+// al=49; `+ dot3f` 423); in-place low-normal without `add_scaled` 260/268/337/418/420; `add_scaled` into `projected`/
+// `side` 102/411/416/419/421/427; reused `d` 261/271/432; inline `d` 281/418; no `limited_step` / no Arm 3 `length`
+// 354/424/435/484; swapped `dot3f` 415; `d1`/`d2` `dot3f`/`shape_dot` splits 405/405; `forward` before `left` 403;
+// flying/low desired helpers 414/139; damping `planar_scale` 432; history helpers 419; all-6 `1f087b`/`cross3f_staged`
+// 429/419; Arm-3 `normal` ptr 761 (breaks 0x1f0450 41); inline flying cross #4 414; per-band `settings` ptr 364; band
+// `num` local 323; diagnostic K=1..7 phase scans on `al=35` (35/40/52/101) and `67` (67/415/431/418). Clean main
+// (198) + both `magnitude3d` + push `add_scaled` 479, push `add_scaled` + history `add` 200, in-place low-normal
+// `add_scaled` 509. Left on the 67 double-`magnitude3d` lead: Arm 1 `speed` load slot, flying cross #4 (`left` vs
+// `state->normal` rank), 2 products in flying #2/#3, 1 product in low-normal cross, and `d2`/`side`. Body unchanged.
+// M3 lane GD r5 (25 fast trials across b1-b2 with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0, 0x2b400 MATCH and
+// 0x1f1460 235 / 0x1f2250 413 unchanged each run; control 198 at 3047 B, al=153; body unchanged): on the held 67
+// double-`magnitude3d` + `cross3f_staged` lead (`al=38`, `hi=0`, `sb=0`): `point_offset_along_vector` in low-normal 67
+// (same code), `cross3f` on Arm 1 + low-normal 67 (same code), `forward` before `left` 67 (same code), `speed` after
+// Arm 1 cross 72 (`al=44`: fixes `speed` load slot at line 31 while flipping Arm 1 cross operand sides), dropping Arm 1
+// `speed` (with `scaled` after/before/first) 87/87/87 (`al=50`); swapped `dot3f(&forward/&left, &state->normal)` (with
+// `add_scaled` or `point_offset_along_vector`) 275/275 (`al=51`); low/flying `normal` ptr 398/422; `cross3f` on flying
+// 4 / all 6 417/417; flying #1 `contact_cross` 417; flying #4 `cross3f_staged` only 411 (`al=37`); `vector3d_from_points3d`
+// + `vector3f_add` on delta/Arm 3 or history 407/419; `vector3f_scale` + `add_scaled` desired 452; `if (!flying)` first
+// 484; `normal.k <= 0.001f` first 161; shared `left`/`forward` 438; zero one-use locals on 67 lead 553 (`al=91`). Clean
+// main + full existing-helper set 555 (`al=93`), keeping Arm 2 560 (`al=125`), keeping low-normal 569 (`al=189`).
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {

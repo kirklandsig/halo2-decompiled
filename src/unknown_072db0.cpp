@@ -2537,6 +2537,28 @@ bool function_1900a5(long index);
 // Invalidating each slot before descriptor lookup scores 803, carrying its prior state 799, copying
 // the two changed keys separately 809, and one traversal for missing, rebound and continuing groups 774.
 // Retail copies both keys together and clears the rebound slots before the descriptor scan.
+// M3 lane GA r67 (fast screens with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x75890, 0x80940, 0x80bf0, 0x80aa0, 0x80d70,
+// 0x73ca0 and 0x741f0, all MATCH each run; control 633 at 2862/2862 B, aligned 376, masked 252; 22 real trials, body
+// unchanged). Clean structural forms that match retail's tail/poll/request shapes (not kept: positional score does not
+// beat the bar while the head's user cursor and request-loop register split shift positions): `failed = true` inside the
+// `else` arm (drops 6 dead insns) 658 (2846 B, aligned 369, masked 245); `switch (online_task_poll(...))` on read poll
+// 633 (2878 B, aligned 372, masked 247), on write poll 640 (aligned 367, masked 248), combined with `failed` in `else`
+// 636 (2862 B, aligned 357, masked 238); two-use `read_time`/`write_time` locals (loading before `GetTickCount`) 640
+// (nested inside the outer guards 637, aligned 373, masked 248); combined base (`failed` + 2 switches + nested times) 655
+// (2846 B, aligned 336, masked 232; unnested 658, aligned 338); plus `remaining_records`/`remaining_properties` 675
+// (aligned 319, masked 225; unnested 677); plus `type == 5` duplicate `continue` 633 (2862 B, aligned 351, masked 188;
+// on orig alone 667, masked 208); base + remaining + `type == 5` continue 646 (2862 B, aligned 328, masked 173: -79
+// masked rows); plus `properties_used += 6` ahead of the fill loop 677 (masked 188; without remaining 663); plus
+// two-test due flag 659 (on unnested base 619 at 2862 B, aligned 362, masked 235: lead, one-use flag); logon `switch`
+// (`dec eax; jne` matches retail) 741 (masked 208); `/arch:SSE` diagnostic 766 (762 on combined, masked 178); user xuid
+// pointer 742 (masked 214).
+// M3 lane 8 r276 (H2M_FAST with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x75890, 0x80940, 0x80bf0, 0x80aa0, 0x80d70,
+// 0x73ca0 and 0x741f0, all MATCH each run; control 633, aligned 439). Reading of the request loop: retail keeps the
+// record cursor (anchored at the record's +0x14) in EBX and the property cursor in EBP across the group loop, tests
+// `records_used > 0` as a compare of that cursor, and walks the expanded 0x192e60 by a variant pointer stepped 0x614;
+// the identity reaches the record from three registers at the join. Forms: the owner copy as memcpy 633, the
+// type-5 identity as an aggregate copy 633, `existing` set in the else arm 633 (same code each); the state update as an
+// if/else 633 (same code); `properties_used += record->count` ahead of the fill loop 681 (2910 B). Body unchanged.
 // @retail 0x74aa0
 void function_074aa0(void)
 {

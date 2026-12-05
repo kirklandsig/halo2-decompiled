@@ -257,7 +257,7 @@ long function_40de0(long index, bool first, bool second)
 }
 
 // @retail 0x40e10
-long function_40e10(bool first, bool second)
+inline long function_40e10(bool first, bool second)
 {
 	long result = 3;
 	if (first)
@@ -776,7 +776,7 @@ void *function_449e0(short index, bool instance, bool load)
 
 struct s_render_part_context;
 bool function_45ce0(short index, byte *out, short part, short transform_index);
-void function_41040(short index, long part_index, long group, byte weight,
+void function_41040(long index, long part_index, long group, byte weight,
     s_render_part_context const *context, long material_override, bool force,
     dword and_mask, dword or_mask);
 

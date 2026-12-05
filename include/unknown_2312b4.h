@@ -62,7 +62,11 @@ public:
 	virtual void v1();
 	virtual void v3();
 	virtual void v20(c_class_1a2c81 *item, long index);
-	/* slots 18, 19 and 22 are the friends list's (folded in retail) */
+	/* folded with c_y_menu_friends_list's (online_y_menu_lists.cpp) */
+	virtual void *get_item_data() { return items; }
+	virtual long get_item_count() { return 8; }
+	/* slot 22 is the friends list's too (folded in retail) */
+	virtual void *get_items(long *count);
 
 	void handle_item(s_controller_reference **controller, long *item);
 
@@ -103,8 +107,10 @@ public:
 	c_y_menu_recent_players_list(word user_flags);
 	virtual void v20(c_class_1a2c81 *item, long index);
 
-	/* slots 18 and 19 are folded with c_actions_list's and the friends
-	   list's */
+	/* folded with c_actions_list's (unknown_2b116a.cpp) */
+	virtual void *get_item_data() { return items; }
+	/* folded with c_y_menu_friends_list's (online_y_menu_lists.cpp) */
+	virtual long get_item_count() { return 8; }
 
 	void handle_item(s_controller_reference **controller, long *item);
 

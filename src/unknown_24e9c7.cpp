@@ -969,6 +969,30 @@ struct s_24e9c7_points
 // member-copied `forward` (`T24`/`T26`) 141 (`746/743 B`, exact `fr=0x48`, `-0xc` untouched, `[ebp-8]` holding all 5
 // `across.y`/`side_y` refs, `result=-0x10`, `kind=-0x14`, `bitmap=-0x18`, only `forward_j` held across `height`/`width`
 // where retail reloads it), with `points[0..1]` early (`T25`) 168.
+// M3 lane 12 r229 (fast screen with 0x24e59f and 0x22a664, both MATCH; control 125, aligned 119). On lane GD r2's
+// frame-exact form (across a point set to the perpendicular ahead of the size and scaled by it, forward_i and forward_j
+// read into locals, the side as two scalars; re-measured 141 at 746 B, aligned 109): forward_j read at its two uses
+// instead of a local 146 (737 B, frame 0x44); that with the first corner's base copy right after the result 147 (737 B);
+// the base copy right after the result with both locals 140 (746 B); forward_j unnamed and the copy after the half width
+// 150 (734 B); the forward_j local used only for the perpendicular, the upper y reading the field, 147 (737 B). New: the
+// upper x, then the first corner's base copy, then the upper y (retail's order of those three: its forward_j load for the
+// upper y comes after that store) on the both-locals form 125 at 743 B, first difference +0x60, aligned 109: the frame
+// and the result, kind and bitmap homes are retail's, the 1.0 constant takes XMM7 where retail uses XMM5, and the
+// perpendicular's `0 - forward_j` is still formed late from the held forward_j where retail subtracts the field from the
+// zero register right after the size; with `-forward_j` 125 (same code); without the forward_j local 150 (734 B); without
+// either local 131 (742 B); with the upper y reading the field 150 (734 B). Not kept: a tie, resting on one-use named
+// locals and a statement order.
+// M3 lane GD r5 (18 real fast trials across b1-b2 with 0x24e59f and 0x22a664 MATCH; control 125 at 743 B, +0x17,
+// fr=0x48, al=119; body unchanged): on the `fr=0x48` / `[ebp-8]` 5-ref form (`across` perpendicular struct + scalar
+// `side_x`/`side_y` + `points[0]` between `up.x` and `up.y`, re-measured 123 at 743 B, +0x60, al=109): vector-first
+// corner sums 123 (same code); + `sprite` ptr 121 (743 B, +0x60, al=107, exact first 96 B and tail, not kept: -4 and
+// one-use locals); member-copied `forward` struct + `sprite` ptr 121 (743 B, +0x60, al=107); `dy`/`dx`/`scale` before
+// `1.0f + size` + `sprite` ptr 123 (al=107); `side` struct + `back_x`/`back_y` scalars + `sprite` ptr 124 (al=112);
+// inline `point2d_add` helper (struct/scalar side) 126/123; `points[0] += up` early 169 (`fr=0x4c`); `width` before
+// `up.x` with `half_width = width / 2` after `up.y` 142 (746 B, `fr=0x48`, al=105). Without `forward_j` local (`across`
+// after `size` 146, late `forward_i` 148, early `points[0]` 162, early `dy`/`dx`/`scale` with `forward_i` only / no
+// `forward_i`/`forward_j` / + `sprite` ptr / size-then-across / late `half_width` 146/131/129/147/158) `across.y` still
+// stays in a register (`fr=0x44`).
 // @retail 0x24e9c7
 real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement)
 {

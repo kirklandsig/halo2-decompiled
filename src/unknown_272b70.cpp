@@ -1172,7 +1172,7 @@ struct s_scenario_273040_view
 	s_scenario_entry_273040 *entries;
 };
 
-long __stdcall function_1e0160(long squad_index, long entry_index, long unit_index, bool flag);
+long __stdcall function_1e0160(long entry_index, long squad_index, long unit_index, bool flag);
 void function_201df0(void);
 
 /* puts a unit into a squad */
@@ -1193,7 +1193,7 @@ void function_273040(long unit_index, long squad_index)
 				long entry_index = entry->index;
 				if (entry_index != NONE)
 				{
-					function_1e0160(index, entry_index, unit_index, (bool)((squad->flags >> 10) & 1));
+					function_1e0160(entry_index, index, unit_index, (bool)((squad->flags >> 10) & 1));
 					function_201df0();
 				}
 			}
@@ -1902,6 +1902,22 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // the actor index in a local for the store and the busy query 150. First difference unchanged: retail loads the
 // iterator's actor index into ECX ahead of the count's sign extension. BLOCKED-BY 0xe68c0 (the callee's parameter
 // order, as noted above).
+// M3 lane GB r65 (16 untried compiled fast trials with 0x274a10, 0x274da0, 0x274470, 0xe68c0, 0xe6900, 0x1a80e0,
+// 0x1b8c80, 0x2116f0 and 0xc8200, all MATCH; control 32 at 846/846 B, +0x9f; body unchanged): on main's 32-base,
+// `{slot, iterator}` aggregate + kept `function_274a51` + scoped `request` inside `if (load)` 41 (846 B),
+// `function_274a51` taking `s_object_seat` by value 81 (853 B), `candidate_count` declared inside `if (seat_count > 0)`
+// 53 (846 B, +0x25), `0x1e - (!load ? 1 : 0)` 70 (848 B), `(word)(load ? 0x1e : 0x1d)` 69 (847 B), `long candidate_index`
+// 75 (846 B), `long seat_index` 165 (860 B). On r209's `{slot, iterator}` + inline request + 0x274470 slot order 65-base
+// (without touching contributor 0xe68c0): `long flag = load != false; flag + 0x1d` 65, `long flag = load ? 1 : 0; flag +
+// 0x1d` 65, branch-set `flag` + `0x1d` 72, `(load ? 1 : 0) + 0x1d` 65, `(long)(load ? (short)1 : (short)0) + 0x1d` and
+// `(long)(word)(load ? 1 : 0) + 0x1d` 22/22 (847 B), `long exit_type = (short)/(word)(load ? 0x1e : 0x1d)` (also with
+// staged `u`) 18/18/18 (847/846 B, 222/222 insns, al 4, mk 2: only `movsx`/`movzx ecx, ax` vs `mov ecx, eax` and
+// `dl`/`bl`; NOT kept: width cast + aggregate without match). Still BLOCKED-BY contributor 0xe68c0's held order.
+// M3 lane 6 r289 (fast screen with 0x274a10, 0x274da0 and 0x274470, all MATCH; control 32): the busy query reading the
+// appended row's actor index back 32 (same code); the iterator and the actor pointer declared with the outer block's
+// locals 32; the vector formed ahead of the actor-index store 46 (as before); the vector declared beside the position 32;
+// the candidate's unit index named once from the lookup and used at its four uses 150 (830 B). Body unchanged; the
+// match still needs the held callee order.
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {

@@ -602,6 +602,25 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // (`square_real(range)`), the same with the field read as its argument and no local, and that with the comparison
 // turned round 266 (same code each); `!(distance_squared >= range * range)` 268. Still BLOCKED-BY 0x262a30 (retail
 // expands the owner lookup here) and the sorted-loop 0x2600a0 site (expanded here, called in retail).
+// M3 lane 16 r234 (H2M_FAST with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0, 0x260060 and 0x2600e0, all MATCH
+// each run; control 266 at 3036/3077 B, aligned 171, masked 95). Retail's expanded owner lookup stores its NONE result
+// in a stack cell, calls 0x13e2d0 (key pushed, table in EBX), keeps the `&result != NULL` test unfolded and copies the
+// node's data with `rep movsd`/`movsb`; its random failure jumps to the one shared epilogue. Forms on today's tree: the
+// tail as `if (selected == NONE) return result;` plus `if (!parameters[0x56]) return result;` ahead of the path step
+// (round 183's frame form) 302 (3050 B); the NONE early return alone 289 (3041 B); the 0x56 early return alone inside
+// the selected block 307 (3048 B); one `short i` declared beside the best score for all seven loops 275 (same length,
+// aligned 181); one shared index for the index fill and the sorted loop only 528. Body unchanged. Still BLOCKED-BY
+// 0x262a30's expansion with 0x13e2d0 left a call (with `inline` on 0x262a30 this link expands 0x13e2d0 too: the
+// link-time inliner's limit, not a source form) and the sorted-loop 0x2600a0 site (its file is another lane's this
+// round).
+// M3 lane 15 r192 (fast screen with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30 and 0x13e2d0, all MATCH; control 266 at
+// 3036/3077 B). Frame packer reading: our two flag bytes pack first (4 and 3 references) and the result home sits at
+// the top of the 4-byte group (4 references), where retail has the flags at +6/+7 and the result at +8, so retail's
+// result carries more references (the expanded owner lookup, BLOCKED-BY 0x262a30, as before). Forms in the owner
+// block: `*reported_owner = owner != actor_index ? owner : NONE;` 619 (3031 B); `if (owner == actor_index) owner =
+// NONE;` then one store 318 (3031 B); the lookup stored through the out pointer and compared there 315 (3034 B);
+// `selected` as long 356 (3027 B); the two history resets through one two-caller file-local inline 855 (2988 B).
+// Body unchanged.
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, s_261d20_entry *reported_entry, long *reported_owner, byte *scratch, bool *has_path)

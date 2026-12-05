@@ -2024,6 +2024,29 @@ PRIVATE inline long score_string_list_1608e0()
 // divide as retail); the last two together 636 (2879 B); with a row counter from 0 for the header fades 692; the double
 // test with all four fades over `(real)total_rows` and no fade-count local 636 (2879 B). NOT kept (held as a patch): the
 // 636 forms write a named value out at each use (the widths, the fade count) and gain only together.
+// M3 lane 1 r207 (H2M_FAST with 0x161420 and 0x1600f0, MATCH each run; control 679, aligned 597, register-masked 227):
+// x and y computed straight into the row position (no x or y locals; the title edges read from it, the header advance
+// as `+= 0x18`) 686 (masked 301); the title bounds and their initialize call in a `{}` block of their own 679; the
+// header's bounds in a block from the place column through the time column 679; both blocks 679 (all three the same
+// code: neither rectangle shares a cell with later locals either way); the title bounds filled ahead of the title-text
+// call 679 (masked 240). Reading: retail's small cells take 0x60 bytes (the score display at +0x60, ours +0x5c); its
+// bottom 8-byte cell holds the x/y pair and then the header bounds, the next 8-byte cell the row position, with
+// +0xc..+0xf never referenced. Body unchanged.
+// M3 lane GD r5 (43 valid fast trials across 5 batches with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350,
+// 0x1631f0 all MATCH except 3-caller column-width methods which diffed 0x1600f0/0x1603f0; control 679, fr 0x798, al 597,
+// mk 227): 3-caller s_short_point2d (shared with 0x1600f0 and 0x1603f0) + existing function_161ef0 alone 704 (fr 0x79c,
+// mk 215), with x/y locals 681, + non-volatile nested scroll limit 734/735 (al 578, mk 212); clean s_short_point2d +
+// function_161ef0 + counted row_number=0 with 0.5f * ((real)row_number / (real)total_rows) (4 true divss) + plain height
+// + PIN + long inner team_row 728 (fr 0x79c, 2843 B, al 529, mk 189), with nested scroll 718, with volatile height + nested
+// scroll 702/718/742; 3-caller scoreboard column-width helpers on HEAD 699/703/702 (2888 B, mk 219) and as struct methods
+// on 0x79c non-volatile 735 (broke 0x1600f0/0x1603f0). Held match-pursuit leads (restored; rely on double score-column
+// test and retail block/statement order): s_short_point2d + function_161ef0 + plain height + PIN + 4 true divss + early
+// team ++row_number + long inner team_row hits mk 86 (fr 0x79c, 2879/2879 B, +0x20, al 396, score 667; + bool show_icon +
+// masked_player 658 at fr 0x79c, + player_score ptr 649; with x/y scalars copied into origin 522 at 2879/2879 B, mk 93,
+// fr 0x798); with volatile height + nested scroll + early_row_y + color/origin renames 541 (fr 0x79c, mk 154; without
+// early_row_y/renames 694; + retail loop order + screen_height first 554 at fr 0x79c, 2879/2879 B, mk 96); non-volatile
+// nested scroll + (real)total_rows + double test 682 (fr 0x79c, 2879/2879 B, first diff +0x45: exact prologue with
+// local_player in EBX, panel in EBP, and origin reloaded as dwords after 0x15f120 without aliasing). Body unchanged.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {

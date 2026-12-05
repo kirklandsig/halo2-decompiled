@@ -1771,6 +1771,12 @@ void function_22c390(c_havok_abstract_allocator *memory, s_fixed_memory_statisti
 void function_22cb00(c_havok_abstract_allocator *memory, s_physics_pool_statistics *statistics);
 long function_1d3880(s_havok_component const *component, long *constraints, long *bodies, long *contacts, long *other);
 
+/* the debug bytes of a fixed-size pool (the startup and overflow pools both report them) */
+static inline long fixed_memory_debug_size(s_fixed_memory_statistics_16 const *statistics)
+{
+    return statistics->unknown0c;
+}
+
 #define BYTES_TO_KB(bytes) ((real)(bytes) / 1024.0f)
 
 /* dumps Havok simulation, pool and component memory statistics */
@@ -1819,7 +1825,7 @@ void __stdcall function_1c4590(long flags)
     fixed_memory_get_statistics_16(g_47989c, &memory.scratch);
     function_22cb00(g_479898, &memory.pool);
     function_22c390(g_479894, &memory.startup);
-    havok_printf("Havok Memory (total %.2f KB, debug %.2f KB, percent used %.3f)", 1045.109375, BYTES_TO_KB(memory.pool.metadata_size + memory.scratch.unknown0c + memory.startup.unknown0c), memory.pool.used_fraction * 100.0f);
+    havok_printf("Havok Memory (total %.2f KB, debug %.2f KB, percent used %.3f)", 1045.109375, BYTES_TO_KB(memory.pool.metadata_size + fixed_memory_debug_size(&memory.scratch) + fixed_memory_debug_size(&memory.startup)), memory.pool.used_fraction * 100.0f);
     havok_printf("Startup pool: mem(%.2f KB/%.2f KB), allocs(%d)", BYTES_TO_KB(memory.startup.allocated_size), BYTES_TO_KB(memory.startup.header_size), memory.startup.allocation_count);
     havok_printf("Overflow pool: mem(%.2f KB/%.2f KB), allocs(%d))", BYTES_TO_KB(memory.scratch.allocated_size), BYTES_TO_KB(memory.scratch.header_size), memory.scratch.allocation_count);
     havok_printf("2nd Overflow pool: mem(%.2f KB/%.2f KB), allocs(%d))", BYTES_TO_KB(memory.physical.allocated_size), BYTES_TO_KB(memory.physical.header_size), memory.physical.allocation_count);

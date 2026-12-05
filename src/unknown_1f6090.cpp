@@ -87,6 +87,13 @@ struct s_request_vector
 	byte unknown1c[0x20 - 0x1c];
 };
 
+/* full 0x5c-byte collision result written by function_26d100 (through +0x5a) */
+struct s_collision_result_1f6090
+{
+	s_collision_result_1697c0 prefix;
+	byte tail[0x5c - 0x4c];
+};
+
 struct s_request_jump
 {
 	long type;
@@ -161,8 +168,8 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 	jump[3] = distance;
 }
 
-// score 1536 (was 1602): with the rotation helper __forceinline and the ternary below (1609, r348; not kept: __forceinline is
-// match-only, and the ternary alone gives 1854) it still differs: the frame (0x1ac against retail's 0x1b0) and most stack slots; the unit action
+// score 1509 (was 1536): exact 7132/7132 B and frame 0x1ac (retail 0x1b0) with the full 0x5c collision result and
+// case 1/6's retail `moved` CFG (crossing falls into `if (moved)`, jump arm sets `moved = true`). Still differs: the unit action
 // read (retail adds the state offset before the read); the move requests (retail copies point and forward as dwords);
 // the facing switch (retail switches on the range-tested override value with no bounds check and merges the four
 // identical store tails); case 1/6's layout (retail lays the crossing and jump arms after the facing block and re-tests
@@ -225,6 +232,33 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // (no-`sete` form 1646, with direct jump 1608, combined with all five 1689/1697, + full 0x5c collision 1689 at fr 0x1ac, +
 // dword/16-byte copies 1661 at al 479, mk 289); `bool moving = false` with split veto 1544 (not kept: retail 0x1f6d16 keeps
 // the `else` store); 16-byte jump copy on 1590/1536 bases 1574/1578.
+// M3 lane GB r64 (19 compiled fast trials across 2 batches + plain full-LTCG confirmation over all 12 matched peers,
+// callees, and flippers 0x185be0, 0x1c4590, 0x24cf66, 12/12 MATCH; control 1536 at 7136/7132 B, fr=0x19c, al=752,
+// mk=596): KEPT 1536 -> 1509 (-27 pts, exact 7132/7132 B, fr=0x1ac): full 0x5c-byte collision result for 0x26d100
+// (alone 1534, fr=0x1ac, al=751, mk=594) + case 1/6 retail `moved` CFG (`else if (crossing)` clears unknown5d0 without
+// early break, `else` sets `moved = true`, and `if (moved && entry->type == 6 && !actor->unknown264)`; alone 1509 at
+// 7132 B; wrapped `if (moved) if (...)` ties 1509). Other trials on 1536 / 1509: case 1/6 no-sete ternary 1539 (+ moved
+// 1511, + full coll 1510); direct jump-pending stores 1652 (+ case 1/6 1660, + full coll 1660); full coll + prologue
+// block-first lookup 1555 (7132 B); full coll + 1-bool pending anim 1588; target double-test via current->unknown5ac
+// 1600 (al=731, mk=573; + full coll + case 1/6 1591); full coll + named sine/cosine locals 1534 (al=748, mk=589);
+// facing switch k inside each case 1680 (7040 B); on 1509: post-transition ternary 1618 (7096 B), last request ternary
+// 1596 (7116 B).
+// M3 lane GB r66 (33 compiled fast trials across 3 batches with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x137fe0, 0x26c590,
+// 0x26d100 all MATCH; control 1509 at 7132/7132 B, +0x2, fr=0x1ac, 1696/1698 insns, al=839, mk=634; body unchanged):
+// on the 1509 base (with full 0x5c collision), sharing `probe_dir` between weave and second trace reaches retail's
+// 0x1b0 frame and drops aligned diffs (`1570`, `7148 B`, `+0x13`, `al=713`; + prologue block-first `1578` at `+0x36`;
+// + swapped axes `1575`; + named sin/cos drops back to `fr=0x1ac` `1511`; saved-heading + block-first `1503` at `7148 B`,
+// `+0x36`, `fr=0x1b0`, alone `1580`). Making `actor_path_jump_pending` `__forceinline` scores `1492` (`mk=622`, `7208 B`,
+// NOT kept: length moves away from 7132 B; + shared `probe_dir` `1681` / saved-heading `1694` / + double target `1680`,
+// + 16-byte jump copy `1638` at `7192 B`, + shared `probe_dir` + 16-byte jump copy `1494` at `7216 B`, `fr=0x1b0`,
+// `al=738`). Combining `__forceinline actor_path_jump_pending` + `facing.k = v.k` inside each switch case (`1628` at
+// `7092 B`, `mk=604`; `facing.k` alone `1711` at `7008 B`; + `case 0: facing = v` `1611`/`1598`; + `unit_action_get`
+// `1628`; + shared `probe_dir` `1597`, + block-first `1596` at `fr=0x1b0`, `+0x36`, `al=653`) + retail pending-animation
+// `cancel` CFG (alone `1619`, + `__forceinline` jump `1696`, + shared `probe_dir` + block-first `1611`) hits `1574` at
+// exact `7132/7132 B` (`1695/1698` insns, `al=817`, `mk=579`), `1474` with shared `probe_dir` + block-first (`7144 B`,
+// `al=821, mk=595`), and `1479` with 16-byte jump struct copy (`7120 B`, `al=808, mk=575`; jump copy alone `1604` at
+// `7108 B`; all NOT kept: individual parts regress and sub-1509 combos move length off 7132 B). `unit_action` paren add,
+// inverted weave `if`, and `case 5` before `case 1/6` all tie `1509` (same code).
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
@@ -765,25 +799,25 @@ void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f
 			{
 				*movement_out = *g_4687a4;
 				actor->unknown5d0 = false;
-				break;
 			}
 			else
 			{
 				actor_path_jump_pending(actor, v.i, v.j, 1.5f);
+				moved = true;
 			}
 
 			/* where the actor will face after the transition */
-			if (entry->type == 6 && !actor->unknown264)
+			if (moved && entry->type == 6 && !actor->unknown264)
 			{
 				s_pathfinding_node const *node = &pathfinding->nodes[entry->node_index];
-				s_collision_result_1697c0 collision;
+				s_collision_result_1f6090 collision;
 				point3f entry_point;
-				collision.unknown24 = NONE;
+				collision.prefix.unknown24 = NONE;
 				function_210850(&entry->point, &entry_point);
 				function_1fa600((vector3f *)&point, node->flags);
-				if (function_26d100((vector3f const *)&point, &entry_point, NULL, &collision) != NONE)
+				if (function_26d100((vector3f const *)&point, &entry_point, NULL, &collision.prefix) != NONE)
 				{
-					vector3f const *normal = (vector3f const *)((byte const *)&collision + 0x28);
+					vector3f const *normal = (vector3f const *)((byte const *)&collision.prefix + 0x28);
 					vector3f vector;
 					if (function_210770(entry->point.output_index, normal, (vector3f *)&point))
 						vector = *(vector3f *)&point;

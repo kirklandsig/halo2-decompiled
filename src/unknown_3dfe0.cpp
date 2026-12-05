@@ -583,6 +583,23 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // hidden` return 233. The sample flag: set true in each arm 208 (merged to the join, same code); declared true ahead
 // of the force test 186. Re-measured: the fresh lookup in the force arm on the time-variable entry 5. Reading: the
 // row needs a value in EAX that is live into the force arm while the arm's store stays a constant. Body unchanged.
+// M3 lane 6 r288 (fast screen with 0xd1850, 0x3d2c0, 0x3db00 and 0x3e4e0, all MATCH; control 21). Round 289's lead
+// re-measured: the time-variable entry with `if (force) update = force;` 32, one real row (the force arm's `mov [esp +
+// 0x28], al` for retail's immediate 1; the other rows shift with that byte). A forced-ranking search on it (16
+// decisions: colouring order, picks, cuts, reload flags) leaves 32 in each: the stored value is the force byte
+// itself, not an allocator choice, so retail's arm stores a constant while something else keeps EAX live there.
+// On that entry: `bool update = false;` after the force flag 59; the update time subtracted ahead of the update
+// declaration 32 (same code); `update` assigned in both arms (force, false) 59, (true, false) 228; the object
+// lookup ahead of the update declaration 164. Body unchanged.
+// M3 lane 15 r192 (fast screen with 0xd1850, 0x3d2c0, 0x3db00 and 0x3e4e0, all MATCH; control 21). Frame packer reading
+// on main: the 4-byte objects pack by references, object 4 (its store, the force arm's reload, the hidden test's read
+// and the distance call's read) ahead of force 3 (its two arm stores and the 0xd1850 argument), so the object takes
+// the lower home; retail's object is read from its home three times (store, the reload in the force arm, distance call; the
+// hidden test reads EBX), which ties force at 3, and force reaches 3 first: retail's order follows from that one
+// register-held read, not from a declaration. Forms: `bool force = false; if (!initialized || !valid) force = true;`
+// 49 (830 B); force by an if/else on `initialized && valid` 21 (same code); one `now` read of the time with `bool
+// update = false;` right after the zero return 216; that with force by default 235; force by default after `bool
+// update = false;` on the kept order 237. Body unchanged.
 // @retail 0x3dfe0
 void function_3dfe0(long cache_index, long object_index, real priority)
 {

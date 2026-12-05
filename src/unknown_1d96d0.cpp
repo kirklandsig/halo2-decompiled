@@ -272,6 +272,36 @@ PRIVATE __forceinline long function_1d96d4()
 // through a two-return inline helper (`NONE` gives true) 974 (aligned 837; two points, one caller, not kept). All
 // three main-loop reductions stay in every one: a twice-used bool and a single-compare helper do not count at the
 // loop stage as round 208's one-use `a && b && c` bools do. Body unchanged.
+// M3 lane GA r67 (fast screens with the same eleven peers, all MATCH each run; control 976 at 3659 B, aligned 822,
+// masked 853; 20 real trials, body unchanged). New structural finding: multi-return / `&&` inline helpers stop all
+// three main-loop strength reductions without one-use `bool` locals (`valid_index_16` + `havok_component_try_get` +
+// `object_is_damageable` + 3-caller `contact_effective_impulse`: 1055 at 3659 B, aligned 588, masked 141; `valid_index_16`
+// alone 1013, masked 471; `i >= 0 && i < 16` inline 990; with 3-caller impulse helper 1083; with try_get 985; with
+// immovable helper 1009; nested ifs + range bounds 978 at 3691 B; 3-caller impulse helper alone 1068, aligned 459,
+// masked 175; impulse-arg-first 3-caller helper 976; two multi-return predicates on main 989). On round 208's held
+// lead (3691/3691 B, frame 0xc5c): 3-caller `contact_effective_impulse` 807 (aligned 216, masked 38); sequential
+// multiply-assign for `local_20` 778 (3691 B, aligned 217, masked 39; inside the 3-caller helper 868 at 3723 B);
+// splitting the damage-count condition out of `cond_d` 807 (masked 38; with sequential `local_20` 807, masked 37; with
+// if/else mass clamp into `local_20` 807, masked 37); `local_20` declared before the loop 807; named bonus local 840
+// (3675 B); `valid_index_16` replacing `cond_d` and `cond_l` 838 (3707 B, aligned 225, masked 49: emits signed `jl`/`jge`
+// instead of `jae`); three multi-return inline predicates replacing all three `cond_*` bools 837 (3707 B, aligned 225,
+// masked 48).
+// M3 lane GA r70 (fast screens with the same eleven peers, all MATCH each run; control 976 at 3659 B, al 988, mk 788;
+// 22 real trials, body unchanged). New structural finding (leads, NOT kept: one-caller helpers / positional only):
+// replacing GA r67's signed `valid_index_16` with an unsigned 2-return `(dword)i < 16` helper (`valid_index_u16`, 2
+// sites) alongside 2-site `havok_component_try_get`, 3-site `contact_effective_impulse`, and 2-site 2-return
+// `above_threshold` stops all three main-loop strength reductions (`imul=2`) while preserving BOTH retail `jae` bounds
+// (`jae=2`, no one-use `bool` locals): 956 on main's declaration order (3659 B, mk 351), and 818 with retail's
+// declaration order (exact 3691/3691 B, exact 0xc5c frame, +0x56, al 685, mk 79; sequential `local_20` multiply-assign
+// 818, mk 78; `local_6` ahead of `local_10` 837, mk 109; nested damage `if` 837; pointer-arg `valid_index_u16` 857;
+// signed `i >= 0 && i < 16` 2-return helper 1028, loses `jae`). Direct `/ local_11` instead of `* (1.0f / local_11)`
+// gives 930 on main (positional only: 1074 vs 1075 insns, al 988 unchanged, mk 786, not kept) and identical 956/818 on
+// the helper forms; direct `>= 0 && < 16` bounds 990 (with `/ local_11` 989; 3-site div helper + direct bounds 1520 at
+// 3147 B, not inlined); `getMass()` if/else + `/ local_11` 971; `valid_index_u16` + `try_get` + impulse without
+// `above_threshold` 1069 (still reduces); adding 2-return `object_is_damageable_def` 956 (same code). Copying `local_20`
+// into a `link_impulse` local beside `local_26 = local_13` grows the frame by 4 B (`0xc60`/`0xc64`, 987 on main, 857 at
+// 3707 B on the 818 lead, same with nested `if`/ptr-u16/seq20/`< 1.0f`) and does not flip `xmm3`/`xmm4`, confirming
+// retail mutates `local_20` in place.
 // @retail 0x1d96d0
 void function_1d96d0(long arg_0)
 {

@@ -2090,6 +2090,12 @@ long function_2197f0(real gain);
 // (640-642 B, arms 2 and 4 merge); decibels_interpolate(b, a, t) 93, (t, a, b) 87 (same code); s_decibels union { value;
 // bits; } with `return gain.bits`, same plus bits-copy operator=, and free-function operator+(const &, value) 87 each
 // (same code); current_index cached ahead of the outer if 118 (684 B, +0x11).
+// Lane AO r11 (fast with 0x221810 and 0x1251e0, both MATCH; control 87): the release clamp through PIN 87; the composite
+// time as two statements (`time = fade - elapsed; time += ...`) 87; its product written `(elapsed - hold) * inverse *
+// fade_out` 87; the composite quotient divided by the fade-in copy 155 (687 B); the hold arm first (`if (!(elapsed >
+// hold)) ... else`) 121 (680 B); the reciprocal as `inverse = 1.0f; inverse /= fade_time;` 87; the class's fade entry
+// through a pointer for the gain and the flag 172 (682 B, +0x3); the fade-in copy declared ahead of the fade-out test 87
+// (the 87s the same code). Body unchanged.
 // @retail 0x127010
 long function_127010(short class_index)
 {
@@ -4818,6 +4824,18 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // the first camera decision as a Boolean 572, the parent by camera and seat 726. Both parent selections
 // recover the 0xe8 frame. A shared fallback selected by seat or parent scores 705 or 700 with a 0x124
 // frame. Carrying the admitted unit through the position and velocity queries scores 514.
+// M3 lane 7 r271 (reduced-image screens with 0x220790 and 0x125b40, MATCH each run; control 472 at 2308 B, 333 rows
+// unmatched when the listings are aligned; body unchanged). Ledger (own words): the NONE constant is a late candidate
+// with eight uses over the loop head, the player arm's tests and the two inactive-arm stores (priority 26) and the
+// only one EBX is free for, so the 0x155760 result (first-pass total -6) stays in memory; retail's -1 register (ESI)
+// covers the loop head and the inactive arm only. Forms: the inactive arm first as a negated if/else 448 (2292 B, the
+// same code as the listed `continue` form: NONE still in EBX through the player arm, the result still spilled, the
+// inactive stores laid out first; an arm swap, not kept); the player index fetched ahead and tested directly in place
+// of the in-use call 543 (2310 B, the head loses retail's `setne`); the velocity scaled `inverse * component` 472
+// (same code); the three velocity rows written k, j, i as 0x1427f0 writes them 472 (same code), with the scale order
+// too 472; the three rows through the existing dot3f 492 (2324 B, aligned 283). BLOCKED-BY 0x1420f0 and 0x1427f0
+// (retail expands both here; their file is built /Ob1 and was another lane's this round, so the `inline` form could
+// not be re-measured) and BLOCKED-BY 0x16f3a0 as before.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {
