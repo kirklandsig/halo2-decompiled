@@ -1340,6 +1340,12 @@ void swarm_leader_detach(long actor_index);
 // memory index 297 each, `handlers` table local 297, `prop_iterator`/`slot` `continue` 297 each, `s_actor_iterator` `for`
 // 297, `prop_iterator` `for` 405, flipped `00a`/`007` 298, `object_header_get` unit 297, `short type` + `handler` 297,
 // `function_146650()` 297, combined clean forms 297.
+// Lane 15 r195 BYTE MATCH, held by machine 3 (2026-12-05; apply only on the user's word): 59 -> 0 in the plain and
+// full checks, nothing lost, with: the node release `record_pool_release(g_502418, prop_walk.index)` written in both
+// arms of the view-index test (an extra release before it in the first arm; 297 with the single shared call, 183 with
+// a `continue` arm, 297 with a helper), the counted bit as a bool started false and set under `if (definition)`,
+// `actor != other`, and the slot handler named once and used twice. The same call copied into both arms is held under
+// the review rules, so the body is unchanged.
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {
