@@ -1192,6 +1192,13 @@ extern point2f *g_468778;
 // dot3f without local_8 435; direct arg_1 cast + submit 414; all dot3f + pred1/pred2 helpers + planar dot + submit 412;
 // field_15 = 0 then if(field_16) 410; C3 + dot3f + submit + if/else 409. Facing still outranks slot on the 1549 B form
 // (ESI/EBP/EDI rotation, actor spilled -> fr=0x44).
+// M3 lane 2 r197 (h2m fast with 0x265d30, 0x25d740, 0x25d690, 0x1e4f90, 0x1a9d80, 0x1a9e00, 0x1a9ec0, 0x1aa750, 0x1e2030,
+// 0x1469f0, 0x10f340, 0xe6900, 0x114b60 and 0x1f4280, all MATCH; control 280 at 1557 B, the instruction counts equal at
+// 411 and 44 rows unequal with registers masked; the allocator leaves the prop pointer uncoloured, its weighted cost not
+// positive). On main: the weight dot written view-pointer-first 280 (same code); the facing arm entered on the prop
+// index (`local_0->prop_index != NONE`) in place of the pointer test 391 (1567 B). On lane 3 r321's form (the unit index
+// read at each call, the first dot as `dot3f(&local_7->unknown2c, &local_0->unknown290)`), re-measured 414 at 1549 B: the
+// dot's operands swapped 414 (same code); no facing pointer, each use read through the view 386 (1558 B). Body unchanged.
 // @retail 0x1aa0d0
 bool __stdcall function_1aa0d0(long arg_0, s_slot *arg_1)
 {

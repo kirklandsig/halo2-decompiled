@@ -2165,6 +2165,14 @@ static inline long ratings_allowed_imbalance(s_surface_description *variant)
 // 866 (`2784 B`, breaks `0x73530`); `type == 5 && machine_count > 0` with `return false` 871; `if (out->player_count > 0)`
 // around 0/127/0 init 878; flattened `add_mask` `type == 4` check 954 (`2688 B, al=591, mk=244`). Still BLOCKED on the
 // link-wide inlining split (`0x192e60` expanded at entry while `0x193300` and `0x631f0` stay calls).
+// M3 lane 13 r199 (H2M_FAST with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x631f0 and
+// 0x91e30, MATCH unless noted; control 871 at 2780 B; body unchanged). With the player loop as the call to the existing
+// 0x63220 (re-measured 1012, 2608 B, the call out of line): the opening test as a named bool tested once 977 (2920 B:
+// 0x63220 and its callees expand as in retail, but the session then goes on the stack, `push ebx` at 0x73530's call,
+// and 0x73530 drops to 8); on main's written-out loop the same bool 1013 (2952 B, 0x73530 8); the validity test
+// clearing the result with the type-5 scan in its else arm and one exit test 964 (2908 B, 0x73530 8); the opening as
+// two early returns (null tests, then the capacity pair) 1012 (same code as one). So one test fewer ahead of the loop
+// is enough to expand 0x63220, and that same change moves this function's session argument out of EAX.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
