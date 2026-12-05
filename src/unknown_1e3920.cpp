@@ -1606,6 +1606,13 @@ void function_1e3b60(long actor_index);
 // `if (!sample-call) sample = false; else if (...)` 460 (1652 B), the same nested 460; the walk as `for (index = first;
 // index != NONE; index = next)` 473 (1580 B); `update` as long 408; the flags declared after the 0x263670 call 404 (same
 // code). Body unchanged; BLOCKED-BY 0x262ba0.
+// M3 lane 2 r195 (h2m fast with 0x262ba0, 0x263210 and 0x265680; 25 here in every form; 0x262ba0 control 404 at 1624 B;
+// 0x2641c0's noinline declaration is in another lane's file again). In 0x262ba0: the unsampled arm's two counter adds
+// as one sum with the tracked-prop bonus as a conditional term 417 (1620 B); `update` assigned false in the unsampled
+// arm instead of at its declaration (`sample` kept there) 439 (1616 B); case 2's third-flag arm as an early `break`
+// instead of the else chain 404 (same code); case 1 as early `break`s (`if (p[0x27] || !0x25d610) break;`, the
+// 0x25c820 call in its own failing arm) 407; that with the one-sum adds 426 (1616 B). The actor index stays a stack
+// argument in each. Still BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {
