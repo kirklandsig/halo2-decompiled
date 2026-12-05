@@ -38,6 +38,8 @@ public:
 
 	/* fills the list with the gamertags to choose from */
 	virtual void v1();
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);

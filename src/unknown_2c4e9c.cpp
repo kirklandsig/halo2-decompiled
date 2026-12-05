@@ -144,6 +144,8 @@ public:
 	c_list_45d078(word user_flags);
 
 	virtual void v17();
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
 	/* shows the setting's name and its current value */
 	virtual void v20(c_class_1a2c81 *item, long unused);
@@ -1365,6 +1367,8 @@ public:
 
 	/* builds the items from the setting's values */
 	virtual void v17();
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
 	/* folded with c_list_45af88's */
 	virtual long get_item_count() { return 6; }
 	virtual void v20(c_class_1a2c81 *item, long unused);
