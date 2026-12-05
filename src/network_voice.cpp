@@ -1238,9 +1238,31 @@ bool voice_channels_have_player(s_voice_channels *channels, long player)
 	return result;
 }
 
-// score 94 (was 94): the flag stays in bl (retail al), so the loop temporaries take eax/al where retail uses
-// ebx/cl; retail loads the count into ebp before the multiplier and adds 2 before the total (ours folds the load
-// into imul and uses one lea). Frame, prologue, unrolling and cursor agree (347 bytes).
+/* a channel's share of a player's bandwidth: two bytes, then an entry for
+   each of the player's values (two bytes more each with the mask); false
+   when the channel is inactive or does not hold the player */
+static inline bool voice_channel_get_bandwidth(const s_voice_channel *channel, long player, bool include_mask,
+	long *bandwidth)
+{
+	bool result = false;
+	if (channel->active && voice_channel_has_player(channel, player))
+	{
+		long count = channel->values[player];
+		long entry_size;
+		if (include_mask)
+			entry_size = 13;
+		else
+			entry_size = 11;
+		*bandwidth = count * entry_size + 2;
+		result = true;
+	}
+	return result;
+}
+
+// score 0 (was 94): matches (m3 lane 5 r294; the form is the last entry below). Earlier: the flag stays in bl
+// (retail al), so the loop temporaries take eax/al where retail uses ebx/cl; retail loads the count into ebp before
+// the multiplier and adds 2 before the total (ours folds the load into imul and uses one lea). Frame, prologue,
+// unrolling and cursor agree (347 bytes).
 // MiniMax I (11-17): no lower score (94): a permutation run over this function's source (4 tries in 375 s) left
 // the score at 94; the total, the cursor and the flag in the orders total-cursor-flag, total-flag-cursor and
 // cursor-flag-total measure 94, 108 and 99, the channels walked by position with the flag read before the total
@@ -1622,20 +1644,30 @@ bool voice_channels_have_player(s_voice_channels *channels, long player)
 // Clean no-flag / 1-2 active-check forms: direct indexed 112-149 (loses 0x54990); continue + if/else 116-117 (loses
 // 0x54990); bandwidth=0 add 185-208; 2-active-check + `has_bandwidth` stays anchored at +0x17c (90); value-returning
 // 0x55c40-style helper 156 (loses 0x54990).
+// M3 lane 5 r294 (fast screen with 0x54990, 0x56160, 0x56380, 0x55c40, 0x56000, 0x56080 and 0x560e0; control 94): MATCH with
+// the channel's share in an inline helper above (its own active test ahead of the has-player test, as 0x55c40 tests the
+// channel before voice_channel_has_player; the count named; the entry size as an if/else), the caller skipping inactive
+// channels by index and the identity flag computed ahead of the total's 2. Each part measured without the others' change:
+// the helper returning from both arms (lane GA r74's form) MATCH, with the `&&` caller MATCH, its early `return false`
+// for a missing player MATCH; without the named count 20 (the value load folds into the imul); the total's 2 ahead of the
+// flag 108 (0x54990 1); the pointer walk 90 (356 B); no caller guard 90, no helper test 90 (two active reads anchor the
+// strength-reduced pointer at channel 1's mask, three at channel 0's active byte as in retail).
 // @retail 0x56220
 long voice_channels_get_bandwidth(s_voice_channels *channels, long player)
 {
 	long total = 0;
 	if (channels->initialized && voice_channels_have_player(channels, player))
 	{
-		total = 2;
-		s_voice_channel *channel = channels->channels;
 		bool is_unknown00 = voice_get_unknown00() == player;
+		total = 2;
 		for (long i = 0; i < 16; i++)
 		{
-			if (voice_channel_has_player(channel, player))
-				total += channel->values[player] * (is_unknown00 ? 13 : 11) + 2;
-			channel++;
+			if (channels->channels[i].active)
+			{
+				long bandwidth;
+				if (voice_channel_get_bandwidth(&channels->channels[i], player, is_unknown00, &bandwidth))
+					total += bandwidth;
+			}
 		}
 	}
 	return total;

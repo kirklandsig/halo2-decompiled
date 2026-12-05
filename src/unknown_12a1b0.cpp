@@ -649,6 +649,12 @@ void function_11bed0(s_location *location, point3f const *point);
 // test, the native iterator, `while ((sound = ...) != NULL)`) 97 (198 B), the same without the pool test 107 (187 B);
 // the first sound picked by if/else with no NULL initialiser 80 (same code). 0x11bed0 stays expanded in all five.
 // Still BLOCKED-BY 0x11bed0's inline decision. Body unchanged.
+// M3 lane 1 r212 (fast screen with 0x11bed0, 0x16bc00, 0x219d90, 0x125920, 0x14a280 and 0x1d48f0, all MATCH each run;
+// control 80 at 222 B, aligned 98, register-masked 65). On main's walk: the latch through the file's do-while scan
+// helper data_find_index 80 and the latch's `index + 1` as a separate `index++` 80 (same code each); the sound as
+// `data->data + (word)index` at both sites 84 (225 B); the sound through datum_get_absolute_inlined at both sites 131
+// (256 B), at the latch only 106 (240 B). 0x11bed0 stays expanded in all five. Still BLOCKED-BY 0x11bed0's inline
+// decision. Body unchanged.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
