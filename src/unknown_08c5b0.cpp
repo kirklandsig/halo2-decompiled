@@ -646,6 +646,12 @@ static inline long bungienet_user_voice_setting(short kind)
 // `changed` declared ahead of the kind read 33 (94 B); the controller declared, then assigned after the selector call,
 // with the notify call braced 4 (same code); a single-exit `bool result = true` returned at the end 4 (same code). Body
 // unchanged.
+// M3 lane 15 r197 (fast screen with 0x8c5b0/0x8c660, both MATCH each run; control 4; request and kind 20 each in the
+// entry block, the request ahead on its stamp, 8 against 6): the lookup, compare, store and notify as a file-local inline
+// setter taking the index and the setting, called once, with the existing read 4 (same code), with a plain read 32
+// (95 B); that setter called with the index field and the selector call as its arguments 23 (the selector-first code);
+// `long controller_index;` declared ahead of the kind read and assigned after it 4 (same code); diagnostic, `register`
+// on the kind 4 (same code). Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
