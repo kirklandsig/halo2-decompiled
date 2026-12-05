@@ -2500,6 +2500,13 @@ void function_27dd10(void)
 // with a scale local 2 (same code each); blend 2's three sums staged in locals ahead of the three stores 2 here,
 // 0x281b60 121 (1660 B). Re-measured: blend 1's rotation through a named rotation pointer 365 (1742 B), its vector
 // arm with a weight local 147. The pass-0 pair is count first in every form. All restored.
+// M3 lane 6 r288 (one-object link-time screen over all 78 functions of the file, control 58 of 60 samplers equal, this
+// function 2, 0x281b60 2; the scale arm's `+= 1.0f` diagnostic still gives 1 here): the root offset scale with its
+// product written decoded value first 2; the interpolation's three frame-state saves declared const 2; the bit-flags
+// selection through a new forceinline (component) helper beside component_decompress 2; the output pointer formed as
+// the transform table plus the index before the cast 2 (all four the same code everywhere); quaternion_blend and
+// quaternion_multiply static 2 (same code); interpolate_real as a macro 2 (0x281b60 5, seven samplers lost). The pass-0
+// pair is count first in every form. All restored.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3061,6 +3068,13 @@ void function_2818e0(void)
 // staged in locals ahead of the three stores 121 (1660 B, the stores interleave differently); re-measured: the
 // rotation through a named pointer 352 (1685 B), a named source vector 2 (0x289580 78), a named decoded scale 2, a
 // named destination vector 2, a named destination scale 2. The pass-0 pair is count first in every form. All restored.
+// M3 lane 6 r288 (one-object link-time screen over all 78 functions of the file, control 58 of 60 samplers equal, this
+// function 2, 0x27dff0 2; the scale arm's `+= 1.0f` diagnostic gives 0x27dff0 1, this function 2): the root offset scale with its
+// product written decoded value first 2; the interpolation's three frame-state saves declared const 2; the bit-flags
+// selection through a new forceinline (component) helper beside component_decompress 2; the output pointer formed as
+// the transform table plus the index before the cast 2 (all four the same code everywhere); quaternion_blend and
+// quaternion_multiply static 2 (same code); interpolate_real as a macro 5 (0x27dff0 2, seven samplers lost). The pass-0
+// pair is count first in every form. All restored.
 // @retail 0x281b60
 void function_281b60(void)
 {

@@ -1337,7 +1337,7 @@ public:
  virtual c_contact_shape_view *child(long key, void *buffer) = 0;
 };
 
-#include "pair_filter_class.h"
+#include "contact_rule_filter.h"
 
 class c_contact_rule_filter
 {
@@ -1399,6 +1399,15 @@ hkBool c_contact_rule_filter::accepts(void const *query, s_contact_body_view con
  while (root->parent)
   root = root->parent;
  return ((c_contact_rule_fallback *)((byte *)this - 0xc))->accepts(root->unknown1c, key_b);
+}
+
+hkBool c_1c2d40::function_2dfa20(kinds_2dfa20 const *const *query, chain_2dfa20 const *a,
+ long b, keyed_2df8f0 const *container, long key)
+{
+ pair_collection_filter *collection = this;
+ return ((c_contact_rule_filter *)collection)->c_contact_rule_filter::accepts(query,
+  (s_contact_body_view const *)a, (s_contact_body_view const *)b,
+  (c_contact_shape_container *)container, key);
 }
 
 

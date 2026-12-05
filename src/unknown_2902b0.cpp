@@ -186,8 +186,10 @@ static __forceinline long palette_tag_get(short index)
 // replaced -> 321 lost. Retail pushes all eight arguments (ret 0x20), so retail's walk probably entered this cycle here.
 // The calls are retail's, so no body form keeps them without closing the cycle. The `__asm` fld/fistp below is now
 // slot_handler.h's real_to_long (measured enabled that way; same rounding).
+// Enabled 2026-12-04, score 228 in my stand-in SDK image (1276 B vs retail 1298; was a stub): with 0xb8540 live and
+// tools/build.py's ENTRY_FIRST entering the 0xd6800 call cycle at 0xdbc80, enabling it loses nothing (full builds on r1246
+// and r1252). The losses below are history.
 // Earlier: alone it cost 16 matched functions (b6df0, b7290, b8600, b8890, d6bc0, 10a660, 10cd50, 11a320, 11b520, 1c35f0, 1c3770, 1c39c0, 1ca290, 1d1b60, 1e0d50, 1e1250); with 0xb7b40 (and 0xb7430) enabled too it cost 3: d6bc0, 11a320 (0xd6800 takes the object in ecx; retail pushes all four, ret 0x10) and 1ca290 (ecx/edx; retail esi and the stack) (round reports 27 and 28). Round 157 (m3 lane 5): alone 22; round 179 (m3 lane 14): with 0xb7430 317.
-#if GAME_BUILD
 /* a real drawn between lower and upper from a seed */
 static __forceinline real random_real_range(dword *seed, real lower, real upper)
 {
@@ -195,7 +197,7 @@ static __forceinline real random_real_range(dword *seed, real lower, real upper)
 	return lower + (upper - lower) * random;
 }
 
-// @retail 0x2902b0 disabled
+// @retail 0x2902b0
 void __stdcall function_2902b0(long arg_0, long arg_1, long arg_2, long arg_3,
 	real arg_4, real arg_5, transform4x3f const *arg_6, short arg_7)
 {
@@ -330,5 +332,3 @@ void __stdcall function_2902b0(long arg_0, long arg_1, long arg_2, long arg_3,
 	else if (record_index != NONE)
 		swarm_delete(record_index);
 }
-
-#endif
