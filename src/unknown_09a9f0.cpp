@@ -1427,6 +1427,14 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // informative). Forms: `result = true` after the value call 32; the entity's first field read into a local ahead of
 // the creation call and stored from it 58 (181 B); the header test through a named header pointer 8 (same code); the
 // flagged arm first, clearing the field and returning false, the attach after it 64. Body unchanged.
+// M3 lane 7 r274 (fast screen with 0xbb780, 0x108e10 and 0xa5b10 MATCH each run; control 8). Left: the second index
+// store and the `movzx` object-read index; without them the two header lookups merge. Colouring reading: on main no
+// parameter takes a register (EBP stays free, so the header test borrows it in a push/pop window as retail); without
+// the second store the merged header address frees a register and `f` takes EBP (priority 19), or `e` when `f` is read
+// late. Forms: no second store with the object read through the entity's stored field 77 (160 B); the second store
+// after the object's field write 72; no second store with a named header pointer for the flag test 77 (160 B); no
+// second store with the object read through a `long const &` to the index 77 and with the flag test through it 77
+// (both 160 B: the reference does not keep the lookups apart). Body unchanged.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {
