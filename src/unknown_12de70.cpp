@@ -1031,6 +1031,15 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // the pointer 27 (the two reads merge again, main's code). On main: the loop's block local declared at function
 // scope and assigned in the loop 27 (same code). Left on the 14 form: retail copies EDX to ESI after reading the
 // shift and before loading the rows, ours loads ESI from the field after the rows. Body unchanged.
+// M3 lane 14 r199 (fast screen with 0x12e210 and 0x223e00, both MATCH; control 27). Allocator view: the loop's block
+// local ranks 44 under the task count (56); both take ESI, the local by its call-argument preference (ESI scores -1 with
+// EDX, ESI, EDI, EBX and EBP free), so it loads straight into ESI, where retail loads EDX and copies it to ESI, as if ESI
+// were not free there or EDX were preferred. Forms: the task count named and stored at once 27; the count declared bare
+// ahead of the loop and assigned in it 27; the loop's block local renamed for its role 27; the local as a pointer to
+// const (the cast at the release drops it) 27; the guard as `!= NULL` 27 (all five the same code). Re-measured (listed
+// above): the local as a const pointer 27; the release argument re-read from the cache block 27; the local typed as the
+// fixup group 27; the block read ahead of the task count's call and store 71 (the local holds ESI across the count loop
+// and the count moves to EDI). Body unchanged.
 // @retail 0x12e290
 void __stdcall function_12e290(long block_index)
 {
