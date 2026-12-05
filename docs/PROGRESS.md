@@ -5,6 +5,26 @@ The newest entry comes first.
 ## 2026-12-05: 11134 functions match
 
 ```
+matched 11134 of 11326 game functions (2456896 of 2786206 bytes, 88.18%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @coldspear's #1874: `0x23a6f0` 129 → 42 (the `!negative` arm copies the points before the count is set, and the fraction is an if/else with no dead initialiser) and `0x2922b0` 265 → 219; scores only, no new matches.
+
+## 2026-12-05: 11134 functions match
+
+```
+matched 11134 of 11326 game functions (2456896 of 2786206 bytes, 88.18%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 506 (#1875): `0x41640` match.
+
+## 2026-12-05: 11134 functions match
+
+```
 matched 11134 of 11326 game functions (2457959 of 2786206 bytes, 88.22%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```

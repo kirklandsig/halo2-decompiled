@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): the bounding box of a segment with a
 // radius, placed by a transform.
-#include <xmmintrin.h>
+#include "physics_part_tables.h"
 
 struct transform_2de0f0
 {
@@ -26,24 +26,12 @@ struct bounds_2de0f0
 	vector_2de0f0 upper;
 };
 
-class rounded_segment_2de0f0
-{
-public:
-	long field_0;
-	long field_4;
-	long field_8;
-	float radius;
-	__m128 ends[2];
-
-	void function_2de0f0(transform_2de0f0 const &transform, float tolerance, bounds_2de0f0 &out) const;
-};
-
 // both ends placed by the transform, the box around them grown by the radius
 // and the tolerance
 // (the lower corner is finished before the upper one is started: with the
 // four steps interleaved the compiler stores the corners in the other order)
 // @retail 0x2de0f0
-void rounded_segment_2de0f0::function_2de0f0(transform_2de0f0 const &transform, float tolerance, bounds_2de0f0 &out) const
+void c_part_c::get_bounds(transform_2de0f0 const &transform, float tolerance, bounds_2de0f0 &out) const
 {
 	__m128 const grow = _mm_set1_ps(tolerance + radius);
 	__m128 points[2];

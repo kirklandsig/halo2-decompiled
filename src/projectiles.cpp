@@ -1993,6 +1993,13 @@ PRIVATE inline long projectile_object_root(long object_index)
 // both reads 264 (1213 B, the prologue's first instruction then differs); the cluster table and plane table read
 // through the global at each use 265 (same code); the speed local with the early owner name 272 (1197 B); the early
 // owner name with the global read at each use 264. BLOCKED-BY 0xfbfd0. Body unchanged.
+// M3 lane 11 r213 (fast screens with 0xfbfd0, 0xfbd40 and 0xfd8b0 MATCH, 0xfaa60 1115; control 265 at 1211 B, aligned
+// 96, masked 42): both timer tests as `1.0f <= ticks` 265 (same code); the forward pointer as `vector3f const *` 265
+// (same code); the owner type test as `header->type == 0` 273 (1203 B); `long cluster_index` 236 (1207 B) but masked 42
+// -> 46, and retail tests the cluster as a word (`cmp ax, 0xffff`, then `movsx`): positional only, not kept; under_water
+// assigned from the condition 265 (1210 B, aligned 101); the cluster pointer re-measured 265; the cluster table in a
+// named local 265; the bsp global read at each use 265; the water test against `(byte)NONE` 265 (the same code each).
+// BLOCKED-BY 0xfbfd0. Body unchanged.
 // @retail 0xf8200
 bool __stdcall function_f8200(long projectile_index, byte const *data, long unused)
 {
@@ -3391,6 +3398,12 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // `along` and `rotated` as separate forward and up locals 986 (4682 B); end point and ternary together 1061; the speed
 // curve's forward bound by `vector3f const &` to the projectile's 1071 (4630 B). Body unchanged; BLOCKED-BY 0xfaa30
 // (contributor code in this /Ob1 file; retail expands it at two of its five sites here).
+// M3 lane 11 r213 (fast screen with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690 MATCH, 0xfc330 4; control
+// 982 at 4682 B, aligned 906, masked 410): the movement block testing `moved` first 1073 (4627 B: the arms that leave
+// `moved` false are threaded past it), the block nested under `if (moved)` the same 1073; the speed curve's velocity step
+// as compound `+=` 982 (same code); flag 5 set without its test 1010; the speed curve's else-arm copies dropped (the loop
+// head already copies) 1078 (4622 B). Retail calls 0x24590 at the distance site, where ours expands it. BLOCKED-BY
+// 0xfaa30. Body unchanged.
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {

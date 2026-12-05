@@ -2,7 +2,7 @@
 // Havok (third-party physics library): casting a segment against a set of
 // spheres, keeping the nearest entry point.
 #include <math.h>
-#include <xmmintrin.h>
+#include "sphere_set_shape.h"
 
 static __declspec(align(16)) const float g_ones_412420[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 
@@ -16,13 +16,6 @@ inline float dot3_2fc670(__m128 const &a, __m128 const &b)
 }
 
 // the one-byte answer of a cast, returned through a hidden pointer
-struct answer_2fc670
-{
-	char value;
-
-	answer_2fc670(bool value_) : value((char)value_) {}
-};
-
 struct segment_2fc670
 {
 	__m128 start;
@@ -101,4 +94,10 @@ answer_2fc670 spheres_2fc670::function_2fc670(segment_2fc670 const *segment, hit
 		}
 	}
 	return answer_2fc670(found);
+}
+
+answer_2fc670 c_sphere_set_shape::find_point(void const *query, __m128 *out) const
+{
+	return ((spheres_2fc670 const *)this)->function_2fc670(
+		(segment_2fc670 const *)query, (hit_2fc670 *)out);
 }

@@ -2,7 +2,7 @@
 // Havok (third-party physics library): a triangle's description out (the
 // base's values, then its three corners), and its bounding box under a
 // transform, grown by its radius plus a tolerance.
-#include <xmmintrin.h>
+#include "triangle_shape.h"
 
 struct s_2fc4e0
 {
@@ -54,7 +54,6 @@ public:
 	__m128 corners[3];
 
 	void function_2fcb70(s_2fcb70 *out) const;
-	void function_2fcba0(const void *transform, float tolerance, box_2fcba0 *out) const;
 };
 
 // @retail 0x2fcb70
@@ -67,7 +66,7 @@ void triangle_2fcb70::function_2fcb70(s_2fcb70 *out) const
 }
 
 // @retail 0x2fcba0
-void triangle_2fcb70::function_2fcba0(const void *transform, float tolerance, box_2fcba0 *out) const
+void c_triangle_shape::get_bounds(const void *transform, float tolerance, box_2fcba0 *out) const
 {
 	c_transformed_point a;
 	__m128 grow = _mm_set1_ps(tolerance + radius);
