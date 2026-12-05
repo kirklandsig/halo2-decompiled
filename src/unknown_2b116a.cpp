@@ -2864,21 +2864,6 @@ long c_campaign_options_list::get_item_count()
 	return data->actual_count;
 }
 
-/* the 26-slot list at 0x45af88; its item count (6) is shared by the lists at
-   0x45b370, 0x45bb78, 0x45bdb8, 0x45bea0, 0x45d020 and 0x45d240 */
-class c_list_45af88 : public c_list_24a64d
-{
-public:
-	c_list_45af88(word user_flags);
-	/* folded with c_unknown_249fa3's (profile_mode_screen.cpp) */
-	virtual void *get_item_data() { return entries; }
-	virtual long get_item_count();
-	virtual void *get_items(long *count);
-
-	c_class_14750b entries[6];
-	s_profile_list_entry items[6];
-};
-
 // @retail 0x2b198a
 long c_list_45af88::get_item_count()
 {
@@ -5738,30 +5723,6 @@ c_list_45af88::c_list_45af88(word user_flags) : c_list_24a64d(user_flags)
 }
 
 // @retail 0x2b19a1 deleting c_list_45af88
-
-/* s_profile_list_entry as this screen holds it: retail builds it with the
-   entry constructor written inline */
-struct s_profile_list_entry_inline
-{
-    __forceinline s_profile_list_entry_inline()
-    {
-        profile_index = NONE;
-        memset(&settings, 0, sizeof(settings));
-    }
-    long profile_index;
-    s_player_profile_settings settings;
-    byte unknown1e4[0x248 - 0x1e4];
-};
-
-class c_screen_45b0b8 : public c_screen_with_menu
-{
-public:
-    c_screen_45b0b8(long a, long b, word user_flags);
-    virtual screen_load_proc get_load_proc();
-    c_list_45af88 profile_choices;
-    s_profile_list_entry_inline selected;
-    bool value19b4;
-};
 
 // @retail 0x2b1a7c
 screen_load_proc c_screen_45b0b8::get_load_proc()

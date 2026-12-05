@@ -1830,6 +1830,16 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // + 2nd diff 594 (`fr=0x2c`, `edi=0`); `point_offset_along_vector(-1.0f)` + `dot3f(&offset, &delta)` + `basis_dot_xzy`
 // 402 (`fr=0x2c`, `580/580` insns, `edi=0`); early `s1 = source->entries` ahead of scan 1 restores `edi=1` (`577`,
 // `fr=0x30`, `al=187`, `mk=104`) but shifts ABI (`0x23690` lost). Body unchanged.
+// M3 lane GC r9 (16 compiled untried fast trials with 0x22750, 0x22c30, 0x24550, 0x146020 and caller 0x23690 all MATCH
+// each run; control 418 at 2094/2122 B, +0x2, fr=0x1c; body unchanged). On the `402` (`fr=0x2c`, `580/580` insns,
+// `al=64, mk=33`) lead: `point3f const *nearest_pos` ahead with late `first` (on `entries` / `samples`) 565 / 562
+// (`fr=0x2c`, `al=67/98`, `nearest` still off EDI); direct `delta` `k,i,j` with `light_sample_dist_sq` 585 (`fr=0x20`);
+// `__forceinline` sample getter, BSP count helper, shared `closest_distance` cutoff, `>` compares, `s_light_sample const
+// &` in scan 2, and field-by-field `fallback` all tie `402` (`al=64, mk=33`, `edi=0`); 4-arm `if/else if` outer chain
+// 586 (`2106 B`, `fr=0x2c`); `&source->entries[nearest]` in blend 620 (`fr=0x30`). Scan-2 distance `z *= z` (`y2` first),
+// `sq(x)` helper (k-first or j-first), and `y,z,x` scalar `z *= z` all tie `402` (`al=64, mk=33`, still `mulss xmm0,
+// xmm3` before `mulss xmm3, xmm2`); `z,y,x` scalar `z *= z` gives `y*y` left (`402`, `al=98, mk=52`, shifting `esi/ecx`
+// by -4). Body unchanged.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

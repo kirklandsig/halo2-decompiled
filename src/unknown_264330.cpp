@@ -1310,6 +1310,16 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // conditional 25-point term 417 (1620 B); `update` assigned false in the unsampled arm 439 (1616 B); case 2's
 // third-flag arm as an early `break` 404 (same code); case 1 written with early `break`s 407; both 426 (1616 B).
 // Body unchanged.
+// M3 lane GB r72 (fast screens with 0x1e34e0 (25 each time), 0x263210, 0x264330, 0x265680, 0x264210, 0x2641c0,
+// 0x264b50, 0x25c820 and 0x25d700, all 8 matched peers MATCH each run; control 404 at 1624/1616 B, al 318, mk 280,
+// ms 253; 12 real trials, body unchanged): `long volatile maximum` 407 (1624 B); `MAX` macro on `word volatile
+// maximum` 421 (1628 B) and on plain `long maximum` 424 (1616 B); dropping `byte *p` and using typed `s_prop_datum`
+// fields everywhere 404 (same code); completion view via `datum_get_inlined(g_502414, ...)` 475 (1668 B); case 2
+// `bool clear` replacing `break` 421 (1628 B); case 3 separate decrement per arm without `decrement` local 431
+// (1632 B); case 0 and case 4 2-use `progress` local 404 (same code); direct `g_4f55f0->data` actor lookup 404 (same
+// code); tail `target_view` `if/else` with shared maximum store 421 (1644 B, al 312, mk 272, ms 249); `byte` sample
+// and update flags 404 (same code); case 1 nested `if (!p[0x27])` 404 (same code). Blockers unchanged (`0x2641c0`
+// noinline in another file, release-site `0x25c820` expansion, stacked `actor_index`).
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
