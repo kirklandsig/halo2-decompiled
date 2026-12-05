@@ -641,6 +641,14 @@ void function_2232a0(void)
 // ahead of the six stores); `&g_47f0f8[1 + local_2]` 183 (583 B); the view count and both terminal calls in a block
 // of their own after the loop 40 (the moved-declaration lead re-measured; match-only, under the bar). Body unchanged;
 // still BLOCKED-BY 0x2b5d0.
+// M3 lane GB r69 (12 fast trials with 0x223240 and 0x2232a0, both MATCH; control 47 at 575/575 B, +0x13a, aligned 23 /
+// reg-masked 22; body unchanged): `g_47f0f8[6]` wrapped in a struct 47, forward-declared `extern` and defined after
+// `function_2234e0` 47, `if (local_2 > 0)` guard ahead of the `while` 47 (same code each); `head + tail[5]` struct
+// indexed by `local_2` 183 (583 B); `view_count` assigned in the player-count branches 172 (585 B); separate loop
+// record pointer with `&g_47f0f8[view_count]` kept for the terminal call 51 (+0xa7); inner scan as `while (++local_1 <
+// 4 && !local_player_exists(local_1))` 309 (439 B); found arm ternary `g_4686c4 != NONE ? ... : 0` on the `while` loop
+// 90; nested default-1 layout `if` 144; `short local_2` 146; `local_1` and `local_0` moved before the loop 98 and 161.
+// Base still adds ahead of the six terminal stores; still BLOCKED-BY 0x2b5d0.
 // @retail 0x2234e0
 void function_2234e0(void)
 {

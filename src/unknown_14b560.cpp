@@ -2553,6 +2553,19 @@ static __forceinline long player_round_ticks(real value)
 // dead op retail's); SET_FLAG at every site 703 (the same code); on the 0x20-pair form the attack target preset NONE
 // 700, `(short)(lunge + 1)` 700, the clamped decay 702, target and lunge 700; on the all-sites form 701/701/703/701 (they
 // do not add up). Body unchanged; still BLOCKED-BY 0xccd20, 0xe68c0's file flags and 0x151b80.
+// M3 lane GA r72 (12 untried fast trials with 0x151b80 (5), 0x151aa0 (43), and 0x151940/0x14e970/0x151c10/0x151c90
+// MATCH throughout; control 703 at 2742/2740 B, +0x2, fr=0x4c, 34 calls, al=825, mk=394; body unchanged). CFG tests
+// on 0x80: `if (actions & 0x80)` with `if/else if` setting `bool cleared` 703 (same code), `if/else if` with
+// duplicated tail 765 (2794 B), nested negated ifs with `goto` 703 (same code) — all stay 34 calls (`0x151b80` and
+// `0xccd20` still expand). Frame-0x74 packing tests on two block-scoped requests (solving lane 1 r205's open cell):
+// `bool moving = false; if (a && b && c) moving = true;` (retail's `mov byte [esp+0x13], 0` before `atan2`) with two
+// requests recovers retail's exact `fr=0x74` and prologue (`+0xf`) without spilling `decay`, cutting aligned diffs
+// 825 -> 675 (`760` at 2802 B, 34 calls; +62 B from expanded `0x151b80`/`0xccd20`); two requests with `vector3f diff`
+// 806 (`fr=0x6c`), `vector2f throttle` 820 (`fr=0x6c`), `short first/second` 808 (`fr=0x6c`). On main (`fr=0x4c`):
+// `vector2f throttle` 717; `!function_0c7070` `ready` 713; melee `allowed` preset false with positive arms 700 (2741 B,
+// -3 under bar); seat `mode == 4` `if/else if` 710 (2732 B); combining all six small clean retail gains (0x20 record
+// helper + target NONE + `(short)(lunge + 1)` + `unit` signed char slots + `idle` cmovg clamp) 698 (2721 B, al=761,
+// -5 under keep bar). Body unchanged; still BLOCKED-BY 0xccd20, 0xe68c0's file flags and 0x151b80.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {
