@@ -2021,6 +2021,18 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // clean-ups from 65: main's flag order 69, `input` first 67, the first arm's speed inline 85, the direct arm's 82, the
 // direct length inline 459, the general length 435, the direct output through vector3f_assign 572, the general 566.
 // Body unchanged.
+// M3 lane GD r10 (23 compiled fast trials across 2 batches with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0, 0x2b400
+// MATCH and 0x1f1460 235 / 0x1f2250 413 unchanged except b2_t08; control 198 at 3047 B; body unchanged): rebuilt the
+// 67/65 double-`magnitude3d` leads (`67` al=47, `65` al=45, 626/626 insns, 3049/3047 B). On the 65 lead: reused `d`
+// in low-normal 428 (`al=41`, fixes `d1 * normal.i` operand order); `vector3f_scale` + `vector3f_add` in low-normal
+// 359; low-normal cross on `&forward` 192, with `forward` copied after cross 248, through `cross3f_staged` 67; `d2`
+// before `d1` 94; `left.j` first in `d2` 284; `shape_dot` 95; flying #1..#3 `contact_cross` + #4 `cross3f_staged` +
+// low `contact_cross` 411 (`al=39`); return-value cross helpers passed directly into `function_30bf0` (staged/plain)
+// 67/417; flying `forward` assigned after decl or combined `&&` fallback 65/65 (same code); local `normal` copy in
+// flying #4 685 (breaks `0x1f0450`); Arm 1 `vector3f_scale` return chained into `add_scaled` 503; Arm 1 in-place
+// `scaled = *input` (no `speed` local) 611; 2-site `project_onto_plane` helper (inline/forceinline) 360/360; history
+// `relative` via `vector3d_from_points3d` 88 (3047 B). On main (198): Arm 1 `vector3f_scale` return chained 614;
+// 2-site `project_onto_plane` helper 444. Body unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
