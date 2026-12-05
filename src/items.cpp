@@ -2275,6 +2275,14 @@ struct s_item_flags_view_10b850
 // three tests 844 (4096 B, only the third store kept); the three named bools with the +0x112 test and the bit-29 set
 // through a fresh item lookup 873 (4121 B: retail's `or dword ptr [item + 4]`, but the lookup is recomputed); with
 // `settled` and the collision record's NONE store declared ahead of the carrier call 873 (4077 B). All restored.
+// M3 lane 14 r201 (H2M_FAST with 0x10b360, 0x10d5f0, 0x10ca80 and 0x10d710, all MATCH; control 813). Frame reading:
+// nine 12-byte vectors get slots of their own here; retail keeps the side in XMM registers and shares the ray's home
+// with the flow's, so the side, the cross product's returned copy and the ray hold the extra bytes. The impact callee
+// that takes the velocity's address (0x10c880, unmatched) copies the vector, so it does not explain the second
+// gravity load. Forms: the predicted position and the ray written per component, interleaved, 860 (4100 B);
+// `settled` and the collision record declared ahead of the carrier call with `surface` cleared ahead of the impact
+// call (retail's store order) 856 (4103 B); both 858 (4108 B); `surface` early with the interleaved rows 858; the
+// early declarations with them 859 (4100 B). Body unchanged.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {
