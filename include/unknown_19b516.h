@@ -104,8 +104,11 @@ public:
 	virtual bool v0() { return ((c_class_1a2c81 *)(void *)this)->c_class_1a2c81::v16(); }
 	/* the list's slot 17 (c_class_1474e8::v17; unknown_19b516.cpp) */
 	virtual void v1() { ((c_class_1474e8 *)(void *)this)->c_class_1474e8::v17(); }
-	virtual void *v2();
-	virtual long v3();
+	/* the list's slots 18 and 19 (get_item_data and get_item_count): retail's
+	   0x19b516 and 0x232d3f are defined on the lists that share them
+	   (user_interface_list_methods.cpp); placeholders here */
+	virtual void *v2() { return sub88; }
+	virtual long v3() { return 0x10; }
 	/* the postgame statistics lists' slots 20 to 22 (unknown_232d43.cpp) */
 	virtual void v4(s_event *event, long unused) {}
 	virtual bool v5(s_event *event) { return false; }
@@ -122,7 +125,7 @@ public:
 	virtual void v15(c_widget *widget) {}
 	virtual void v16() {}
 	virtual void v17() {}
-	/* the list's slot 10 (c_class_1474e8::v10; unknown_19b516.cpp) */
+	/* the list's slot 10 (c_class_1474e8::v10; unknown_19b516.cpp; the lists' marked 0x230f31 forwards to it) */
 	virtual bool v18(s_event *event) { return ((c_class_1474e8 *)(void *)this)->c_class_1474e8::v10((s_widget_event *)event); }
 	virtual long v19() { return 0; }
 	virtual long v20() { return 0; }

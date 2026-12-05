@@ -31,18 +31,6 @@ void c_class_1474e8::v17()
 	}
 }
 
-// @retail 0x19b516
-void *c_widget::v2()
-{
-	return sub88;
-}
-
-// @retail 0x232d3f
-long c_widget::v3()
-{
-	return 0x10;
-}
-
 // @retail 0x24bb9c
 void c_class_1474e8::v1()
 {
