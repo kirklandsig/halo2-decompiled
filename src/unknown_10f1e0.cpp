@@ -2045,6 +2045,14 @@ long function_cbd50(long unit_index, short weapon_index);
 // `first != NONE && count <= 0` 317; the second query's seat byte through the entry pool copy 354 (1325 B); the first
 // weapon object through the macro 315. The helpers' header included alone 164 (same code). Body unchanged; the 40
 // stays held (its written-out first query and second pool copy are match-only) with the one rotation left.
+// M3 lane 8 r280 (fast screen with 0x1103a0/0xcbd50/0x10ff40/0x111650; control 164; the held 40 lead re-measured at
+// 40, aligned 34 / masked 2, 1286 B). The first query as a call of the shared current-weapon helper given its own pool
+// copy (so the query is an existing helper's call): with the helper's unit local 349 (1257 B); with the unit
+// re-derived for each read 45, but matched 0xe5bc0 goes to 126 (retail merges that helper's unit load with its own
+// lookup) and 0x13c250 to 1, so the helper cannot take it. Forms on the 40 lead: the weapon objects through the block
+// pool copy 341 (1269 B); the first query's unit named 347 (1258 B); the second query's index through the parameter
+// pointer and the controlling field read ahead of the name and overlay 40 each (same code); the second weapon's
+// clear guarded by `depleted` 318 (1291 B). Body unchanged; the 40 stays held with the one rotation left.
 // @retail 0x110ab0
 bool __stdcall function_110ab0(long unit_index)
 {
@@ -2567,6 +2575,18 @@ bool __stdcall function_110ab0(long unit_index)
 // returns in the overlay switch 577 (1685 B); both hand slots via `unit` 459 (1793 B); single-expression && depletion
 // 472 (fr=0x10, 0x10ff40 220); interruptible declared/computed first 504; combo (0x600008d switch + reversed 0xc7070 +
 // direct overlay bool) 496. Still BLOCKED-BY 0xcbd50 (contributor-owned). Body unchanged.
+// M3 lane 8 r280 (fast screen with 0x10ff40 and 0x111650, both unchanged; control 445, aligned 217 by a difflib count
+// over the listing). Retail holds `requested` in no register (each arm re-reads it from the stack) because ESI keeps
+// the pool's data from the entry through both weapon queries; only the pool-copy head (round 197's k4: entry pool
+// copy, the first query written out over its own pool copy, the 0xc7070 argument read through a parameter pointer;
+// match-only forms) gives that. k4 re-measured 486 (1821 B, aligned 200); on it: the result preset true with the
+// default arm dropped 488 (1825 B, aligned 172), the overlay flag as one direct bool 480 (aligned 197), both 484,
+// those plus `bool depleted` 483, the preset with the interruptibility set by an `if` and `bool depleted` 461 (1825
+// B, aligned 159; held as a patch). Left on the 461: the pool and the unit index trade ECX and EBP at entry, the
+// control and controlling homes are swapped, the result stays in its home across the state switch (retail: DL at
+// the join, the true default read from the first argument's slot), and the switch is 32 B longer. The shared
+// current-weapon helper given a pool copy (one or two lookups) does not help here: 445 either way, and it costs
+// 0xe5bc0 its match (126; retail merges that helper's unit load with the caller's lookup there). Body unchanged.
 // @retail 0x1103a0
 bool __stdcall function_1103a0(long unit_index, long requested, bool allow)
 {
@@ -4135,6 +4155,19 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // early + `|= !local_28` 604; `!local_28 || local_6` 623; `0x7000101` compared first in local_29 556 (-1); `|=` +
 // threaded clear 626; `base_channel` pointer local for `&local_2->channels[0]` 557 (same code). Still BLOCKED-BY
 // 0xe6a20 (contributor-owned). Body unchanged.
+// M3 lane 8 r280 (fast screen; control 557, aligned 170 / register-masked 140 by a difflib count over the listing):
+// local_29 as one direct `||` expression 555 (2575 B; under the bar); that with local_28 and local_30 written into the
+// `if` 618; local_28 computed ahead of local_29 742 (2510 B); the three `(bool)` casts on shifted bit tests dropped
+// 533 (2581 B) but aligned 171 / masked 142 (the 0x9c block loses retail's `shr ecx, 0xe; test cl, 1`; each cast
+// alone 557/557/622, pairs 618/616/624: numbering noise, not kept). Lead (a flag set in a test, match-only): the
+// direct local_29 with the decision byte cleared up front and set by `if (local_6 || !local_28)` 519 at retail's
+// 2577 B (aligned 88, masked 55). Diagnostic on that lead with the held 0xe6a20 change (`long active, long keep`, the
+// three sites passing the +0x14 word and a `(word)` +0x16, 0xe6a20 MATCH): 350 at 2545 B (aligned 66, masked 47; the
+// first block is then retail's to +0x1cb), held as a patch; left there: retail tests channel 0 before local_29 and
+// clears both flags from one zero (that order 659 at 2568 B: local_4 then lives in ESI), the clear test's branch
+// shape (ours materialises it with `sete`), NONE hoisted into ESI ahead of the periodic test, the resource request's
+// two field reads in the other order, and the tail's registers (retail holds the unit index in EBX and re-reads the
+// control pointer at each channel block). Body unchanged.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {
