@@ -1244,6 +1244,18 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // 47/221; member-wise forward copy + `cross3f_staged` 236. On `cross3f_staged` (`217`, al=39, mk=18), both `fwd.j` and `fwd.k`
 // rank above `right`; diagnostic 1 extra paren on `* 0.33f` (`55`, al=35, mk=14) moves `fwd.k` below `right.i` while `fwd.j`
 // stays above `right`, still missing retail's `right.k, right.j > fwd.k > right.i > fwd.j, fwd.i` rank order. Body unchanged.
+// M3 lane 12 r235 (fast screen with 0x1f0870 (198), 0x1c3770, 0x130f60, 0x23dda0, 0x23dd30, 0x23cea0, 0x23e400 and
+// 0x23da00, the matched ones MATCH; control 45, aligned 26, masked 12). Allocator reading on main: right.i carries nine
+// references to right.j's seven because the second product multiplies right.i in place (`right.i * forward.j`, its last
+// use), so it colours first and takes XMM1; retail multiplies right.j in place (`right.j * forward.k`) and copies
+// right.i. In the operand sort forward.k is one load weighing 0xc008 in both of its rows, right.i 0x2cc0, right.j
+// 0x2f00 and right.k 0x2f40, so retail's sides (right.j above forward.k, forward.k above right.i) are out of reach of
+// one forward.k load with right's members as plain leaves. Forms: the target's type test as `object[0xaa] == 0` 324
+// (1261 B); the 0x348 bit as a 0x8000 mask test 302 (1261 B); both 334 (1245 B); the frame time read once into a named
+// local 137 (first +0x4); the delay clamp's difference named once 102 (1261 B: the clamp then computes it once where
+// retail computes it in each arm; the camera block unchanged); the player's controller index named for its test and
+// the slot 337 (first +0x4), with the else arm's forward pointer or a player-state pointer local 337 each; the second
+// product through cross3f re-measured 57 (1264 B). Body unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {
