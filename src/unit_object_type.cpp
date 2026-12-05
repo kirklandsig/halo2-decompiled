@@ -7903,7 +7903,7 @@ public:
 // MiniMax E (11-15): no new form, no lower score (492): the call boundaries agree with retail's except that 0x106030 (src/weapons.cpp) is expanded here where retail calls it out of line, and that file is not this lane's. What is left in this file is the pool register, the base and index order of the first lookup and the frame slot layout.
 // MiniMax E (11-20): no new form, no lower score (508): the frame agrees (0x3c) and the body is 1799 bytes against retail's 1785, but the first block still loads the pool global into eax and the unit into ebp where retail loads the global into ecx and takes the first unit's row pointer in edx, so the frame homes differ (+0x38/+0x40/+0x14 against +0x28/+0x2c/+0x24); the call to 0x106030 (src/weapons.cpp, another file) is expanded here where retail calls it out of line: BLOCKED-BY 0x106030.
 // MiniMax A (11-20): no new form, no lower score (508): the head still loads the object pool into EAX and the table into ECX where retail loads the pool into ECX and keeps it in that register, the unit's pointer goes to EBP and a frame slot where retail keeps it in EDX, and the 0x106030 call boundary and the frame's flag bytes still differ.
-// score 494 (was 508; Codex M455's 493 not kept at review, see below): Early object and tag homes differ.
+// score 508 (was 508; Codex M455's 493 not kept at review, see below): Early object and tag homes differ.
 // Early object/tag spills, magazine flags, later register/slot choices and the
 // expanded 0x106030 call remain. The ordinary whole-file check confirmed the
 // indexed pass and native countdown at 492 (530 before), then at retail length.
@@ -8095,8 +8095,9 @@ public:
 // (1815 B); the hand loop's holder lookups through the entry's `unit` 533 (1825 B); the held weapon's state byte as
 // `byte` 508 (same code). Body unchanged.
 // M3 lane 13 r203 (fast screen with 0xcd0c0, 0xa3420, 0xe9000, 0xe5470, 0x159dd0, 0x106030, 0x1008f0 and 0xcd6a0, all
-// MATCH; control 508). Kept 508 -> 494 (1785 B, retail's length; fast and plain): the first held weapon's NONE test and
-// its two dual-wield bits in one `||` condition over one copy of the two stores. Retail shares that block: the NONE
+// MATCH; control 508). Measured 508 -> 494 (1785 B, retail's length; fast and plain), held by machine 3 (the batch
+// full check with this form and the 0xfc030 one lost the layout-sensitive 0x185be0): the first held weapon's NONE
+// test and its two dual-wield bits in one `||` condition over one copy of the two stores. Retail shares that block: the NONE
 // `je` and the failed bit tests both reach the one `mov ebx, [esp + 0x58]` / two byte stores block. On it: the
 // second-hand bit read through a fresh lookup 494 (same code); the weapon's own two bits read in place without the
 // flags local 494 (same code); the hand loop's held index through the existing function_cbd50 498 (aligned 222 ->
@@ -8225,12 +8226,20 @@ bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 		*(word *)dual = 0;
 		if (dual_wieldable)
 		{
-			if (held[0] == NONE ||
-				(!TEST_FIELD_BIT((*(dword *)(UNIT_DEFINITION_GET(UNIT_GET(held[0])) + 0x12c) >> 22) & 1) &&
-				!TEST_FIELD_BIT((*(dword *)(UNIT_DEFINITION_GET(UNIT_GET(held[0])) + 0x12c) >> 23) & 1)))
+			if (held[0] == NONE)
 			{
 				modes[1] = false;
 				modes[3] = false;
+			}
+			else
+			{
+				dword held_flags = *(dword *)(UNIT_DEFINITION_GET(UNIT_GET(held[0])) + 0x12c);
+
+				if (!TEST_FIELD_BIT((held_flags >> 22) & 1) && !TEST_FIELD_BIT((held_flags >> 23) & 1))
+				{
+					modes[1] = false;
+					modes[3] = false;
+				}
 			}
 			if (second_hand_only)
 			{
