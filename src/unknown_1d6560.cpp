@@ -965,6 +965,12 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // MATCH, leaving shrink-wrapped `push ebp`, below the 8-point bar; with `switch(type)` + `byte` bitfield 103 [172]);
 // `headers` local + two `headers[object_index & 0xffff].type` reads (`ohrb` 111 [0] at +0x7 putting `headers` in EDX,
 // `orhb` 97 [0], `horb` 117 [160], with `absolute_index` 78 [13], with clean/word case 0 125 [213] / 111 [13]).
+// M3 lane 14 r200 (H2M_FAST, caller 0x1d5bf0 in brackets, the file's three matched functions MATCH each run; control 96
+// [0]). Allocator ranks on main: object index 70, rigid body 59, the main switch's header temporaries 40 and 26. On
+// main: the main switch's type read through `component->object_index` with the kind route's through the local 91 at
+// 256 B [146] (the incoming registers move); the reverse (kind route through the component) 96 [0]; the rigid body
+// declared ahead of the object index 100 (264 B) [13]; the header array as a local for both type reads, after the
+// rigid body 97 (260 B) [0], declared first 117 (272 B) [160]. Body unchanged.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {
