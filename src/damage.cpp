@@ -3131,6 +3131,16 @@ struct s_unit_event
 // dispatch scored 690/690/692. These put the region in EBP and first differ at +0x5a, but inline the history
 // write and grow to 2016 bytes. The optional player with the shared recorder scored 677 (2004 bytes).
 // Resolving the occupant object scored 450 with the direct history write and 512 with the player recorder.
+// M3 lane GA r68 (17 compiled trials, fast with 0xdaaa0/0xdae60/0xdb760/0xd9d60/0xd9e70/0xd9ff0/0xd6800/0xdaa50/0xda860/0xdb110
+// all MATCH; control 420 at 1868/1868 B, fr=0x38, first +0xc): on named region_states lead without &region_index (L: 523 at
+// 1852 B, fr=0x38, first +0x5a, al=243, mk=65; matches entry +0x00..+0x59 and entire second half 0xda532..0xda848, all 10 peers
+// MATCH): vehicle datum ptr 523 (al=229, mk=62); inline type-mask helper 502 (1868 B, mk=145); type-test helper on L / HEAD
+// 521 / 512 (1868 B); notify/attach helper, weapon inline no-CSE, header-cast type lookups, region helper, accumulator flag
+// helper, and inline kill body all 523 (same code as L); inline +0x19 flag helper 530 (1836 B, mk=71); inline vehicle-flags
+// helper 619 (1756 B); inline 0x60/0x300/0x20000 helper 741 (1660 B, fr=0x40, callers shift); swapped mode!=4 in 0x80 536
+// (1892 B); single-if destroy (either vehicle form) 532 (1868 B, fr=0x40, breaks 0xdae60/0xdaaa0/0xdb760 convention). Remaining
+// blocker on L: object beats datum_offset for ESI at 0xda1ca, letting accumulator take ESI at 0x400000 and blocking ESI=1 at
+// vehicle/destroy (-16 B total). Body unchanged.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -4331,6 +4341,11 @@ enum
 // (1883 B, 533/533 insns, al=166, mk=8, last 170 insns byte-exact); + bitfield+reused info 283; nested event if 283;
 // kill accumulator.field_4_2->flags&0x80 283; kill if-assign 493; direct DAMAGE_OBJECT owner stores 458 (1899 B,
 // recovers lea eax,[esi-1]/test/jl loop head).
+// M3 lane 14 r199 (fast screen with 0xd9b60, 0xdb210 and 0xd8cb0, all MATCH; control 309 at 1885 B, aligned 92): the
+// region index as an if/else in place of the ternary 361 (1882 B); the model tag looked up inside the region-entry arm
+// 384 (1887 B); the larger body damage named ahead of the shield comparison 309 (same code); the parent count as a
+// `short` 346 (1889 B); the first pass's damage taking the damage call's result, the amount copied from it, 484 (1880 B,
+// aligned 98). Body unchanged.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)
