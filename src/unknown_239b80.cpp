@@ -1371,6 +1371,11 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // lowest-scan ptr `216` each (784 B, 0x239d50 80), `goto done` `243` (762 B, 0x239d50 80). On HEAD: dropping `span` to
 // `sizeof(short) * (i - j)` `153` (784 B) or `2 * (short)hull_count` `124` (784 B, +0x2c), compaction `break`s keeping
 // post-loop return `174` (784 B), outer `short next` `119`, shared `short i` `119`.
+// M3 lane 13 r196 (fast with 0x239d50, 0x239b80 and 0x239cb0 MATCH, 0x23a6f0 129; control 119 at 784 B, frame 0x14;
+// body unchanged): the lowest scan reading y once into a local 233, x and y both 233; those two with the previous
+// heading zeroed before the scan 232/238; the compaction source as `indices + j`, the distance test as
+// `0.000244140625f < distance`, the first ranking test as `best_delta - k_real_epsilon > delta` and the lowest-scan
+// tests with the point on the left are all the same code (119).
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {
