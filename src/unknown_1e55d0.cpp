@@ -680,6 +680,17 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // `reduced` local alone 302; the clamp written in the capsule's constructor argument 302; that if/else with case 6
 // ahead of cases 4/5 296 (1192 B, under the bar); the parameter itself passed to 0x1e5b50 and read for the object index
 // 302 (the same code where 302). Body unchanged; still BLOCKED-BY 0xb7430.
+// M3 lane 4 r312 (fast screen with 0xb77d0, 0x1c4b00, 0x1ed340, 0x2901e0, 0x1c4a80, 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0xb7740
+// and 0x118700, all MATCH unless given; control 302 at 1188 B, aligned 341). Reading: retail loads the state from its
+// parameter slot into EAX once for the dispatch (each case adds 0x10 to that EAX) and reads the slot again for 0x1e5b50,
+// where ours holds it in ESI from the head through that call. On main, the state as a reference bound to the parameter
+// (plain or const) 302 (same code); the parameter's address taken and read back through it, as 0xb77d0 does with its
+// linear velocity, with the state a reference to it 303. On r291's 233 lead (rebuilt: 1172 B, aligned 47): the two
+// reference forms 233 (same code); the address-taken parameter 234 (aligned 43: the first position product then takes
+// retail's operand side, `movaps xmm0, xmm2; mulss xmm0, [ebx]`, but the state keeps ESI at the head); the velocity
+// passed through an address-taken pointer local, as 0xb77d0 keeps its parameter, 233 (same code: its NULL test still
+// folds; 0x118700 6), with the address-taken parameter 234. Left on the lead: the state's ESI piece, the velocity NULL
+// test, the range test's reload order and 0xdc370's calls. Body unchanged.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {
