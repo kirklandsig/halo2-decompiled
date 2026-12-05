@@ -2497,6 +2497,14 @@ PRIVATE inline long equipment_secondary_weapon_r21(long unit_index)
 // countdown (348, 1259 B, frame 0x18), so the size of the pass is not what keeps retail's index whole; on the `long`
 // counter two, three and five of them 320 / 324 / 431. Still BLOCKED-BY 0x259a0 (its file's no-LTCG flag). Body
 // unchanged.
+// M3 lane GB r68 (13 compiled trials, fast with 0x1e53e0/0x2758b0/0x1e04a0/0x1e5380/0x1e5240/0x1e5280/0x1e3b60/
+// 0xcbd50/0x1e1f20/0x1e1fd0 all MATCH; control 251 at 1216/1216 B, +0x12, al=183, mk=125): two-site `clamp_real` helper
+// for probability/delay 286 (1199 B, al=188, mk=133: CSEs repeated field reads retail keeps); `opt_prob` local 256 (1216 B,
+// al=191); `short span` on 251 255 (1216 B, al=190, mk=127); Block-1 `long unit_index = actor->unknown018` (alone, both
+// blocks, or nested `if (unit_index != NONE)`) 349 each (1182 B, al=228, mk=185); on the 244 `minimum_fraction` lead
+// (frame 0x18, al=192, mk=141): typed `s_weapon_options_1e2a90`, ternary `increased`, and `for (short i = 0; i < 2; i++)`
+// all 244 (same code), + `element_502420_get` tail 256, + `short halved` 262, + `opt_prob` 296, + `upper_rounds` 319
+// (1220 B). Still BLOCKED-BY 0x259a0 (its file's no-LTCG flag). Body unchanged.
 // @retail 0x1e2a90
 void function_1e2a90(long actor_index)
 {

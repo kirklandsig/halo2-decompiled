@@ -596,6 +596,17 @@ static __forceinline long real_to_long(real value);
 // call (reloaded on the call's two paths only; the NONE path jumps past the reload with the head's value still in
 // ECX), so its pieces need no saved register and ESI is the third input's from the entry. Body unchanged; still
 // BLOCKED-BY 0x210850 (single-site expansion) and by what ends the random-state value at the 0x2104b0 call.
+// M3 lane GA r71 (fast with 0x1fdce0/0x1fe410/0x2104b0/0x210850/0x259d0, all MATCH each run; control 373, 18 trials;
+// body unchanged): existing `&g_440b2c.up` with `cross3f` / `cross3f_staged` 378/378, with `vector3f_scale` +
+// `vector3f_add_scaled` + `vector3f_negate_ab` for `local_25`/`local_26` 487 (1911 B), full helper combo 483 (1905 B),
+// `-local_15` scale + `basis_dot_xzy` 457; `basis_dot_xzy(&local_5, &local_5)` alone 373 (same code); typed struct
+// views for `arg_1` (blend) 373 (same code), `arg_2` (weapon) 415 (1852 B), both 373; typed blend view with all three
+// range draws through `function_259d0(&local_10->unknown0, ...)` 438 (1856 B: confirms MSVC 7.1 still aliases typed
+// `blend->field_14`/`18` against `local_10->unknown0`, storing the seed before draw 3); `slot_random_range` for draws
+// 1+2 395 (`+0x4`, frame `0x48`, `g_4e7408` still in ESI), draws 2+3 378, all four draws 412 (`+0x4`, frame `0x48`),
+// head draw through `slot_random_range` + all three range draws through `function_259d0` 436; clean helper combo
+// (`basis_dot_xzy` + `vector3f_scale` + `vector3f_add`) 376 (1854 B), plus `(local_11 & 0x80000000) > 0` 372 (1861 B,
+// 1-point gain rejected), plus `(real)(local_12 / local_19)` 426, plus named `+0x38` 375. Still BLOCKED-BY 0x210850.
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {

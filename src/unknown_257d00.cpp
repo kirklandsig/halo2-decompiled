@@ -3221,6 +3221,13 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // (2432 B, al=139); `case 20` `!unknownac` first 497. On the clean zero-volatile zero-swap retail-shaped base (case 2
 // typed aggregate copy, case 4 `dot3f`, case 18 held refs, case 13 dropped, case 20 else-or): unsigned masks 566, early
 // request gotos 566, tail `tail_flags` local 563, and cases 1+4+12+20 gotos 631 all keep actor EDI / state EBX (+0x9).
+// M3 lane 12 r230 (fast with 0x258a00, 0x258cf0, 0x25a130 and 0x259ec0, all MATCH; control 399, aligned 162/161/106).
+// Readings: the first difference is the tail's 0x6d4 pair copied through EAX/ECX where retail uses ECX/EDX (the
+// scratch cursor one step behind; temporaries are given out walking the code backward, so the cause lies after it);
+// case 18 reads all four datum fields ahead of every store into the shared record, where ours re-reads 0x6, 0x28 and
+// 0x2c after the first store. Forms: case 20's else arm as `local_3 = unknownb0 == NONE || unknownd1` 514 (2432 B);
+// case 6's second flag OR after the 0x20 flag store 402 (2416 B); case 4 through the existing dot3f (state facing
+// first) 611 (2400 B, first +0x9); with the else arm 635 (2416 B); all three 637. Body unchanged.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {
