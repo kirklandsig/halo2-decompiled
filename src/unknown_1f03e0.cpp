@@ -2054,6 +2054,10 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // 758 / 641 (break `0x1f0450`). On main (198): shared `normal` / `out_vel` / `facing` pointers 776 / 617 (break
 // `0x1f0450`) / 650; clean rule-compliant double-`magnitude3d` + inlined `d1`/`d2` + `planar_scale` 443 (3047 B, al=56,
 // mk=33). Body unchanged.
+// M3 lane 12 r235 (fast screen with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0 and 0x2b400, all MATCH; control 198,
+// aligned 153, masked 113; the first arm's speed named ahead of its cross re-measured 197). Forms: the direct arm's speed
+// bound by `real const &` to the state's field 560 (3032 B), with the first arm's speed named as well 559 (3032 B); the
+// direct arm's delta pair, its rotated pair, or both, as aggregate initialisers 198 each (same code). Body unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {

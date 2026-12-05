@@ -6002,6 +6002,10 @@ static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, ve
 // control 169 at 768/767 B). The result flag declared ahead of the unit lookup 169; `left` declared with the two basis
 // vectors 169; both 169 (same code each); the direction read through its pointer at each use in the local rows 262
 // (682 B, x87 rows); the direction copied into a local vector and the rows read from it 228 (716 B). Body unchanged.
+// M3 lane 8 r281 (fast screens with 0xc8290, 0xde190, 0x1fe120 and 0xc60c0 MATCH, 0xc7840 491; control 169): the up
+// vector's length named before its zero test 169; `left` declared first, ahead of up and forward, at the enabled
+// block's top 169; the transform declared at that block's top 169; the direction read into k, j, i in that order 169;
+// the local vector declared ahead of the three direction reads 169 (the same code each). Body unchanged.
 // @retail 0xcba50
 bool __stdcall function_cba50(long unit_index, vector3f *direction, bool looking)
 {

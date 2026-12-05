@@ -2506,6 +2506,12 @@ real function_17c900(short function_type, real input);
 // and main sum k, j, i, and retail still loads j and k into XMM registers at their x87 stores); with projectile_normalize
 // 355 (1474 B); with both 356 (1475 B); with vector3d_from_points3d and the wander offset through direction_from_angles
 // and point_offset_along_vector 336 (1478 B). Body unchanged.
+// M3 lane 8 r281 (fast screens with 0xf8eb0 982 and 0xf86f0 MATCH; control 332). The direction declared ahead of the
+// target point 332; both declared at the top, ahead of the salt 332; the center pointer const 332; the definition
+// pointer const 332; the direction built with a braced initialiser after the target call 332 (the same code each).
+// Allocator reading: of the direction's XMM candidates ours colours two (i and j, priority 44 each, live after the
+// normalisation) and leaves the third uncoloured (weighted cost <= 0) while the early zero takes XMM3; retail gives k
+// XMM1, j XMM2, i XMM3 and the zero XMM4, with j and k live from their x87 stores. Body unchanged.
 // @retail 0xf87f0
 void function_f87f0(long projectile_index, point3f *aim_point)
 {

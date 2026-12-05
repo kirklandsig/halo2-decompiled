@@ -3785,6 +3785,16 @@ struct s_ammo_conversion_entry
 // `other_magazine` inside `if (available > 0)` 202 (720 B), no `magazine_definition` local 208 (713 B), `long available`
 // 181 (718 B), swapped `==` 60, `source` at loop top 196 (741 B, fr=0x24), early return on `mode == 4` / both 229 / 235,
 // hoisted `weapon->magazines` / `found`+uninit `transfer` / two-`if` debit / `if/else` MIN all 59 (same code). Body unchanged.
+// M3 lane 14 r203 (H2M_FAST with 0xa88a0, 0x1896c0, 0x150e30, 0x101640, 0xb7360, 0xa7cd0 and 0xb58c0, all MATCH;
+// control 59). Allocator reading: on main the other weapon ranks -5 with a cost of 24 (the same-definition sum reads
+// it twice in a two-weight block) and is coloured in the first pass (EBX), while the weapon's cost is 0 and only its
+// entry piece is coloured later (EBP). With the clean form (`source` set first, the sum read through it, 204 at
+// 718 B) the other weapon's first-pass cost drops to 0 or below and the weapon (-53, cost 14) takes EBX; a
+// forced-ranking search on that form (8 single decisions) gets no lower than 146. Forms: on the clean form, the other
+// weapon's definition index named for the test and the scan 204 (same code); the magazine pointer formed only at the
+// credit, `available` read through `weapon->magazines[i]`, on main 179 (736 B) and on the clean form 159 (732 B,
+// retail forms it in the loop head and keeps it on the stack); the other magazine bound to a reference with `source`
+// taken from it ahead of the sum 204 (718 B), after the sum 162 (733 B). Body unchanged.
 // @retail 0xffc60
 bool __stdcall function_ffc60(long weapon_index, long other_index, long player_index, long event_index, short *rounds)
 {

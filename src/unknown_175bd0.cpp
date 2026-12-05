@@ -2825,6 +2825,16 @@ static inline bool effect_location_in_zone_178c80(s_location const *location, po
 // alone 165 (556 B). Reading on the 166 form: retail reads both colours right after the location index (A to a stack
 // home, frame 0x44, B in EDI) with the system in ESI; here they are read at the call with the system in EDI. Body
 // unchanged.
+// M3 lane GA r78 (18 fast trials with 0x178eb0, 0x179020, 0x177040, 0x176f60, 0x178bc0 and 0x175a80, all MATCH unless
+// noted; control 128 at 556/552 B): on main's body, `point3f const *position = &location->matrix.position` 128, `const`
+// definition parameter 128, spawn constructor 128 (same code each); on the direct early-colour base with the header zone
+// helper and inline walk step (`184` at `568 B`), `position` pointer 184, `const` definition 184, `__forceinline` emit
+// helper 184, `__forceinline` set_location helper 184, `pixel32` union for both colours 184, named `node_flag` 191
+// (`576 B`), named `cluster_index` 191 (`568 B`), `__thiscall` on `definition` 184 (breaks both callers, 3 each); on the
+// `effect_location` lead with both queries as arguments and `position` pointer 42 (`552 B`, `+0x22`), with `s_location
+// const &` 42, `pixel32` union for colour A 42, colours after spawn stores 42, dropping `owning_definition` 40 (`552 B`,
+// `+0x22`: matches the entire loop including both zone products, leaving only colour A in `EBX` vs `tinted` in `BL`),
+// dropping `definition_location_index` too 42 (`+0x8`), colour B first 130 (`+0xb`). Body unchanged.
 // @retail 0x178c80
 void function_178c80(real scale, s_effect_datum *effect, s_particle_system_datum *particle_system, s_effect_particle_system_definition *definition, real unknown, bool field_b4)
 {

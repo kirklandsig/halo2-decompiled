@@ -2089,6 +2089,10 @@ PRIVATE inline long score_string_list_1608e0()
 // increment 551; `bool show_icon` 569 at fr 0x7a0, + `masked_player` 552 at 2884 B, fr 0x79c; `origin.x` stored before
 // clamp 687/697; `xy` title scalars 663 at fr 0x798; nested scroll 685; 1-arg `scoreboard_score_width` 696). Body
 // unchanged at 679.
+// M3 lane 3 r358 (H2M_FAST with 0x161420, 0x1600f0 and 0x1603f0, MATCH each run; control 679): both loops' row alpha
+// as one PIN of the fade expression (no row fade local) 679; the selected flag compared `player_index == row_player`
+// 679; the team gap added as `+= team_count ? 0x15 : 0` 679; the place bounds' bottom stored ahead of its right 679;
+// the panel's team count stored after the team gap 679 (all the same code). Body unchanged.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {
