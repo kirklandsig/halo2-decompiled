@@ -5992,6 +5992,10 @@ static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, ve
 // angle helper's rows i, k, j 181 (770 B, 0xc7840 493) and j, i, k 176 (767 B, the forward terms still `fld st(n);
 // fmul [m]`, 0xc7840 495); the from-frame helper's rows with the left term first 169, with the forward term in the
 // middle 169 (same code each). Body unchanged.
+// M3 lane 14 r202 (fast screens with 0xc8290, 0xde190, 0x1fe120, 0xc60c0, 0x11f0d0 and 0x11df30 MATCH, 0xc7840 491;
+// control 169 at 768/767 B). The result flag declared ahead of the unit lookup 169; `left` declared with the two basis
+// vectors 169; both 169 (same code each); the direction read through its pointer at each use in the local rows 262
+// (682 B, x87 rows); the direction copied into a local vector and the rows read from it 228 (716 B). Body unchanged.
 // @retail 0xcba50
 bool __stdcall function_cba50(long unit_index, vector3f *direction, bool looking)
 {

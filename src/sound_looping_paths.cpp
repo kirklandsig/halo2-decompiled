@@ -1415,6 +1415,20 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // fade scan's two approaches swapped 389 (+0x2e); `sound->flags |= 0x200` ahead of the decibel store 557 (3278 B); the
 // listener and cluster stores ahead of the decibel approach 586 (3255 B); the 0x200 bit set right after the lookup 586
 // (3265 B); the target's step named once for both approaches 533 (3305 B). Body unchanged.
+// M3 lane GC r11 (33 fast trials across 2 batches with 0x18bb80, 0x188f90, 0x18a5a0, 0x18a5e0, 0x18a720, 0x16b840,
+// 0x2195f0, 0x2197f0, 0x2197b0, 0x219650, 0x18d730, 0x18dc90, 0x14b240, 0x185be0, 0x1c4590 all MATCH, 0x24cf66 at 2;
+// control 302 at 3327/3327 B, fr=0x4e0, +0x2a6, al=78, mk=47; body unchanged): separate fade_iterator + existing.count=0
+// ahead of memset(used) + pre-inc existing.count++ reaches al=55, mk=30 (373 at 3334 B; with saved slot 469 at al=52,
+// mk=29; + 4-use gain/portal + word_flags_set bit 9 364 at al=53, mk=28; with post-inc 472 at al=71, mk=43; +
+// s_decibels(0xc2800000ul) 529 at 3304 B; separate fade_iterator alone or scoped iterators 305), confirming NONE still
+// forms one multi-loop web and 0x100 from 0x188f90 still takes EBX. On 302: 1-use level before portal 296 (matches
+// L250-L280 verbatim; under keep bar), 4-use gain + portal 299 (without portal 374), portal-first gain 371, ternary-sub
+// gain 374, 0x12aff0-shaped fraction helper/stmt 617/738, 0.0f > fraction 305, blend sq/horner 305/670, interleaved
+// used[0]/existing.count/used[1] 302, &&-chained start 302, index==NONE search cond 534 (on b09 509), pool local 433
+// (on b09 535), pool-free loop_path_start 302 (on b09 376), word_flags_set bit 9 307; diagnostic local approach
+// variants: target-arg 305, value-return 282 (+ sep iter 282), local-v 277 (+0x259, al=94 worse than control 78, moves
+// 1.0f to XMM6; 0x126660 disasm confirms shared approach_126660 already emits both folded addss and movss+addss by
+// operand rank), if/else 424.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

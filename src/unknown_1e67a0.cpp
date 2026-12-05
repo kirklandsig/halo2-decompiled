@@ -1536,6 +1536,11 @@ PRIVATE inline void initial_cross(const vector3f *a, const vector3f *b, vector3f
 // where it is declared: the moved-away flag declared at the function's top; the two crosses declared there; the
 // movement vector and its angle declared there; the movement, angle and flag; all of them; the crosses ahead of the
 // movement and angle. Body unchanged.
+// M3 lane 4 r311 (fast screen with 0x1e5af0 and 0x1eb640, MATCH each run; control 111 at 1393 B, aligned 73, masked 57):
+// a `vector3f *` to the state's up named at its copy and used as the rotation's axis and in both side dots 203 (1353 B);
+// that pointer for the rotation's axis only 187 (1366 B); the velocity scale local read from `speed_scale` 365 (1369 B,
+// first +0x20); the rotation angle computed ahead of the rotated copy 122 (1392 B). Re-measured: the guard as
+// `fabs(angle) >= 0.0001f` 211 (1395 B); the velocity rows `scale * movement.x` 111 (same code). Body unchanged.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,

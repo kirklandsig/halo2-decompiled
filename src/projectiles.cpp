@@ -1987,6 +1987,11 @@ PRIVATE inline long projectile_object_root(long object_index)
 // `char` tested `!= NONE` and `>= 0` 265; the forward vector as `&projectile->forward` 265 (same code); the owner's
 // seat and platform reads through `unit` 278 (1198 B); the random timer product with the scale first 265 (same code).
 // The whole 50-byte gap sits at the 0xfbd40/0xfbfd0 calls. BLOCKED-BY 0xfbfd0. Body unchanged.
+// M3 lane 14 r202 (fast screens with 0xfbfd0, 0xfbd40 and 0xfd8b0 MATCH, 0xfaa60 1115; control 265 at 1211 B): the +0x190
+// speed stored from the `speed` local 272 (1195 B); the owner index named once ahead of the root lookup and used for
+// both reads 264 (1213 B, the prologue's first instruction then differs); the cluster table and plane table read
+// through the global at each use 265 (same code); the speed local with the early owner name 272 (1197 B); the early
+// owner name with the global read at each use 264. BLOCKED-BY 0xfbfd0. Body unchanged.
 // @retail 0xf8200
 bool __stdcall function_f8200(long projectile_index, byte const *data, long unused)
 {
@@ -2487,6 +2492,13 @@ real function_17c900(short function_type, real input);
 // drift direction through direction_from_angles plus point_offset_along_vector 345 (1476 B, the same code as the
 // direction helper alone); both 354 (1472 B); on the match-only lead (salt read after the clamp, output written in
 // each arm) with the two helpers 377 (1489 B), with the lead factor at both uses too 392 (1492 B). Body unchanged.
+// M3 lane 14 r202 (fast screens with 0xf8eb0 982, 0xf86f0 and 0xfa580 MATCH; control 332). The file's projectile_normalize
+// for the target direction 364 (1473 B); with the direction through vector3d_from_points3d as well 367 (1474 B). On the
+// match-only lead (salt as the wander arm's first statement, output written in each arm), re-measured 331 (1463 B,
+// +0x51, 0xf8eb0 1025): with vector3d_from_points3d 319 at 1463 B (the length's squares then summed i, j, k where retail
+// and main sum k, j, i, and retail still loads j and k into XMM registers at their x87 stores); with projectile_normalize
+// 355 (1474 B); with both 356 (1475 B); with vector3d_from_points3d and the wander offset through direction_from_angles
+// and point_offset_along_vector 336 (1478 B). Body unchanged.
 // @retail 0xf87f0
 void function_f87f0(long projectile_index, point3f *aim_point)
 {
@@ -3991,6 +4003,11 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // through the `mode` local 1119; the response flags read from the response at each test 1115 (same code); the angle
 // and speed windows as `if (potential && bound != 0) potential = ...` 1201 (4808 B); the two scales initialised after
 // the array stores 1115 (same code). BLOCKED-BY 0xfaa30. Body unchanged.
+// M3 lane 14 r202 (fast screens with 0xfaa30, 0xfd7d0 and 0xfd4c0 MATCH, 0xf8eb0 982; control 1115 at 4828 B). Retail's
+// direction length sums i*i + k*k, then j*j, and scales i as `inv * i`, j and k as `j * inv`; ours sums k*k + i*i. The
+// direction through the header's normalize3d 1166 (4808 B); through this file's projectile_normalize 1115 (same code);
+// the two scales declared first, ahead of the projectile lookup 1161 (4808 B); between the direction copy and its
+// normalisation 1161 (4808 B); that with normalize3d 1175 (4808 B). BLOCKED-BY 0xfaa30. Body unchanged.
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
 	point3f *end_point, vector3f *displacement, short collision_count)
