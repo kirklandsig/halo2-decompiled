@@ -9202,6 +9202,13 @@ real function_50650(real cosine);
 // the to-frame rows built in a local and stored once 628 (2469 B); the two frame-local vectors given descriptive names
 // (retail keeps current below desired) 491, the same code (their homes follow reference counts); `inline` on the
 // to-frame helper 491 (same code). Body unchanged; BLOCKED-BY 0xc7750.
+// M3 lane 1 r210 (fast screen with 0x1e5af0, 0x1faf80, 0x1faa20 and 0xc60c0, MATCH each run; control 491, aligned 464,
+// masked 238). The to-frame rows load the vector's component and multiply by the frame row from memory, where retail
+// preloads the vector in XMM0-XMM2 and loads each frame element: 1, 2, 3, 4, 5, 6, 7, 8, 12 or 16 dead initialised
+// locals at the top 491 each (no numbering phase); the to-frame helper's parameters as (out, v, frame), (v, frame,
+// out) or (frame, v, out) 491 each (same code). Forms: `wraps` computed after the four angles 660 (2426 B); the
+// `unchanged` flag declared ahead of `wraps` 654 (2425 B); the axis scaled through the file's vector_scale_in_place
+// on the velocity copy 490 (one point, under the bar). Body unchanged; BLOCKED-BY 0xc7750.
 // @retail 0xc7840
 void function_c7840(transform4x3f const *frame, vector3f *current, vector3f const *desired, real rate, vector3f *velocity,
 	real const *limits, real max_speed, real acceleration)
@@ -10615,6 +10622,14 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // mod-8 symbol count); using `aim->i` in ray.i as well flips ray.i to aim-first but reverts ray.j/k to reach-first
 // (126, al=26, mk=21). Not kept: the +0x1b0 substruct alone is -4 (under the bar), 123 -> 119 depends on statement
 // order, and 119 -> 115 depends on the symbol count. Body unchanged.
+// M3 lane 1 r210 (fast screen with 0xcfc90, 0xcf040, 0x24f590, 0x185be0 and 0xcbd50, all MATCH; control 127, aligned 40).
+// Diagnostic: the entry's unit read through a header record laid out like 0xcbd50's (the same name, or another) 127
+// each (same code: the record type does not let 0xcbd50's lookup share the entry's unit load). Forms: the material
+// index constructed ahead of the weapon query 146 (aligned 98); the point and normal copies ahead of the weapon query
+// 515; the reach named once in the weapon block ahead of the loops 563 (2282 B); the hit seat read after the 0xcafc0
+// call 125 (aligned 46; a read moved past a call, two points, not kept). Loop pads: retail's code ahead of the outer
+// loop is 10 bytes shorter (the entry's second unit lookup and its `shl`), so its head needs retail's 9-byte pad
+// where ours gets none; they follow the entry. Body unchanged.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {

@@ -1001,6 +1001,17 @@ struct s_24e9c7_points
 // with the forward_j local kept for the upper y 150 (734 B); the size ahead of the perpendicular 139 (741 B); that with
 // the forward_j local read after the size 139 (same code); the side formed in place in across (its j then shares
 // retail's [ebp-8] home) 128 (743 B); that with the size first 139 (741 B). Body unchanged.
+// M3 lane GB r69 (21 fast trials with 0x24e59f and 0x22a664 MATCH each run; control 125, aligned 123, masked 114; body
+// unchanged). New finding: without a forward_j local, `forward_i` local + `across` perpendicular before `size` + scalar
+// `side_x`/`side_y` + `width` converted ahead of `up.x` + `points[0]` copied between `up.x` and `up.y` + `half_width =
+// width / 2` after `up.y` hits exact `fr=0x48`, `result=-0x10`, `kind=-0x14`, `bitmap=-0x18`, untouched `-0xc` and all
+// 5 `across.y`/`side_y` refs at `[ebp-8]` while reloading `forward_j` for `up.y`: 142 (747 B, al=121, mk=108), same
+// with `planar_scale` (142) or early `point2f points[4]` (142), with `sprite` ptr + `point2f points[4]` 140 (747 B,
+// al=119, mk=107), with `points[0].y` updated ahead of `side` 139 (`fr=0x50`). Without early `forward_i` (or `forward_i`
+// after `size`, or `half_width` before `result`) `across.y` stays unspilled (`fr=0x44`, 145-157). Also tried: vector-on-
+// left corner sums on main / early `point2f points[4]` / inline `v + p` helper 125 each (same code); on `across` before
+// `size` + scalar side (with/without `forward_i`, early `scale`, early `points[0]`, `planar_scale`, `real half_width`)
+// 134-174; `planar_scale` in place on `across` 145 (`fr=0x48`, `al=109`, `mk=108`, exact `1.0f` xmm5 / `scale` xmm7).
 // @retail 0x24e9c7
 real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement)
 {
