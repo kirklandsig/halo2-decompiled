@@ -1515,6 +1515,12 @@ PRIVATE inline void initial_cross(const vector3f *a, const vector3f *b, vector3f
 // dots, the same sweep, 209/209/210/208/192/216/206/190 (1363 to 1371 B, the frame changes at +0x2); the moved-away
 // flag computed between the two crosses 191 (1359 B). Re-measured: the new cross first 124, the flag ahead of both
 // crosses 190. Body unchanged.
+// M3 lane 4 r308 (H2M_FAST with 0x1e5af0 and 0x1eb640, MATCH each run; control 111 at 1393 B): the rotated copy taken
+// from the `forward` parameter 191 (1399 B, first +0x122); the rotation angle written `rate * angle` 111 (same code); the
+// snap exit's flag update ahead of the goal copy 95 (1388 B: positional only, the flags become one `or [mem], 0x20` where
+// retail loads, ors and stores them, and a statement order picked by score is match-only); the velocity rows reading
+// `state->scale` at each use, no scale local, 194 (1391 B); the two side dots named ahead of their product 150 (1382 B).
+// Body unchanged.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,
