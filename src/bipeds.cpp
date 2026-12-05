@@ -5229,6 +5229,13 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // three rows written goal first 408 (same code); that with the false-then-set flag 406 (2726 B); the facing goal bound
 // to a `vector3f const &` for the wall side's rows 560 at retail's 2712 B (aligned 338, masked 147: a lead for the
 // length only). Body unchanged.
+// M3 lane 14 r203 (H2M_FAST with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360, 0xe1c40 and 0x1faf80, all MATCH; control 408,
+// aligned 344, register-masked 164). Reading: in the yaw turn retail emits the cross's two axis.k products before the
+// two axis.j products and then scales by the sine from XMM4 (one more XMM register live), ours the reverse with the
+// sine in XMM2; in the pitch block only the j row's x87 order differs (row i is retail's). Forms: the animation word
+// read once into a two-use local at the top of the walking/flying block, the special flag still a direct compare,
+// 589 (2715 B); the turn's sine computed before its cosine 408 (aligned 349); the 0.98 dot written i first, the planar
+// cosine written i first, the turn's negation as unary minus 408 each (same code). Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {

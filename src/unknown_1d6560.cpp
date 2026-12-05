@@ -1003,6 +1003,16 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // plus an in-place `+= rigid_body_index` 28 (same code); as `(byte *)` array plus `index * 0x90` with the byte type 28
 // (same code); the body array named and the rigid body formed from it 96 [0]; the body array named ahead and the rigid
 // body formed after the type read 126 (276 B) [189]; on main's body the body array named 108 [0]. Body unchanged.
+// M3 lane 14 r203 (H2M_FAST, caller 0x1d5bf0 in brackets and 0x1d6560/0x1d6630/0x1d5ec0, MATCH each run; control 96
+// [0]). Round 118's one-read form rebuilt 28 at 256 B [0]. Allocator ledger on it: the rigid body ranks 94 (88 of it
+// from its cost-8 definition in the eleven-candidate entry block), the absolute index 110, the object index 73 (44
+// entry, 30 case 0), the header array 53 (44 entry, 10 case 0); retail's permutation needs the rigid body below the
+// header array, and a forced-ranking search of 30 single decisions has no match (the rigid body dropped to the bottom
+// leaves the opening still off). On the one-read form: a long type 89 (same alignment, one row shifted); the rigid
+// body as `rigid_bodies + rigid_body_index`, the header array as a pointer to const, `result` declared first, the
+// rigid body as a pointer to const 28 each (same code); the kind-7 path as `if (type == 1)` 94; the rigid body as a
+// const pointer 28 (same code); a named body offset (index times the record size) added to the body array in the
+// entry 96 (the rigid body then takes EDX and the owner chain loads first). Body unchanged.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {

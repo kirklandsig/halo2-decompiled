@@ -2059,6 +2059,14 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // 234, product struct 463, blend helper 516, mixed add 370 at mk 22, base into color2 414 losing 0x3db00); with base *
 // lightmap blend 147 at 2189/2189 B (al 61, mk 29; without luminance assign 169 at al 75, mk 41; with lighting_mix_channel
 // helper 140 at al 58, mk 26; function_x84d9e8 434/402, rotate_direction 629). Body unchanged.
+// M3 lane 14 r203 (H2M_FAST with 0xd4080 239, 0x3db00, 0xd1e10, 0x117c80, 0x13b390 and 0x170d70 MATCH, 0x3dfe0 21;
+// control 501; lane GC r11's held 147 lead rebuilt 147 at 2189 B, aligned 90, masked 45). Allocator reading of the
+// lead's blend: the three lightmap pins rank 191, 197 and 203 (each carries its channel's whole product chain, 12
+// references, cost 18) and take xmm3/xmm2/xmm1, while the base red ranks 34 and the base green and blue are not
+// coloured; retail makes the base pins the chains' registers (xmm1/xmm3/xmm2) and spills the lightmap green and
+// blue. Retail also adds red as product + colour1 term but green and blue as colour1 term + product. On the lead:
+// green and blue written colour1 term first 147 (same code); `real complement = 1.0f - square;` named after the
+// square 441 (2175 B), after the base pin 196, each with the green/blue exchange 441 / 196. Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
