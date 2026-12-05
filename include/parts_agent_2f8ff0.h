@@ -62,7 +62,7 @@ public:
 	parts_2f8ff0 parts;
 
 	parts_agent_2f8ff0(parts_description_2f8ff0 const *description, typed_2ed170 **other, dispatcher_2ed170 **dispatcher, long arg_3);
-	virtual void get_penetrations(void const *, void const *, void const *, void *) {}
+	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector);
 	virtual void get_closest_points(body_2f89b0 const *a, body_2f89b0 const *b, void const *input, collector_2f89b0 *collector)
 	{
 		((rays_convex_2f89b0 *)this)->function_2f89b0(a, b, input, collector);
