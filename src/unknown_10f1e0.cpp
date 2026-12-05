@@ -3276,6 +3276,18 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // 897 (`+ for` 796, `fr=0xd0, 41/41 calls, 2 fpatan`); reading `v->k/j/i` directly without scalars 845 (`+ for` 900 at
 // `fr=0xcc`, `+ aggregate angles` 916 at `al=301`, `+ full retail bundle` 917 at `al=271, mk=201`, `+ function_111651 +
 // active if` 912); final dual-wield arms swapped (`!= NONE && != NONE` first) 755 (same code on main and 857 on `t4x3`).
+// M3 lane 11 r212 (H2M_FAST with 0x10f890, 0x111590, 0x1130f0 and 0x113410, MATCH each run; control 739, aligned 457,
+// 210 with registers and stack offsets masked). The score pairs instructions by position, so retail's dead entry chain
+// (about ten instructions ours lacks) shifts every later line; aligned counts are the measure until it exists. This
+// build factors the overlay ratio `x * 0.5f + 0.5f` into `(x + 1.0f) * 0.5f`, where retail multiplies then adds with one
+// 0.5 register and keeps its zero in XMM1, so both clamp arms share one store. Forms: the ratio as the product then
+// `ratio += 0.5f` 834 (3403 B, aligned 445: the ratio block is retail's instruction for instruction); the ratio as
+// `(x + 1.0f) * 0.5f` 739 (same code); the projection input as three reals re-measured 857 (frame 0xd4, aligned 421);
+// with the overlay loop as a `for` 805 (aligned 359: retail's call counts, the first 0x11df30 expanded); with the
+// two-step ratio as well 830 (aligned 344, masked 173); on that, the play test as `fabs(ratio - 0.5f) >= 0.0001f` 806
+// and the NONE id skipped by `continue` 830. Diagnostic: one more test ahead of the loop's channel_play on the 830 form
+// makes that site a call as in retail (793, the first 0x11df30 still expanded), so the loop site is one halving too
+// hot. Lead: that form plus one retail-plausible halving at the loop site, with the dead chain still missing.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
