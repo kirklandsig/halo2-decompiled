@@ -3699,6 +3699,12 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // compare ahead of the stores is not reached); the second impulse bit formed after the first pair of updates, as
 // retail orders its shift, 635 (2507 B); the track pointer declared ahead of the track definition 615 (2503 B); no
 // `alternate` local, the bit read from the flags at both uses, 762 (2505 B). Body unchanged.
+// M3 lane 16 r236 (H2M_FAST with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070 and 0x21cf80, all MATCH; control 506 at 2504 B):
+// the two energy loops as `for` loops sharing one counter 766 (2596 B); the minimum clamp as `if (minimum <= 0.001f)`
+// 723 (2488 B); the two closing flag bits tested as `flags & 2` and `flags & 4` 558 (2496 B); the restart test with
+// the state first (`state == 0 && (flags & 0x10)`) 671 (2487 B: the flags byte stops being a register value and the
+// constant 1 takes EBX, as with `alternate` inside the definition guard, but `alternate` is still masked ahead of the
+// pushes); the creation test as `state == 0 || state == 1` 633 (2500 B). Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
