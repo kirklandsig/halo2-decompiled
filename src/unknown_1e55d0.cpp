@@ -647,6 +647,22 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // and position load order, and the capsule destructor, expanded here where retail calls 0xdc370 in each arm (its
 // placement; the function is a contributor's). A forced-ranking search of 12 decisions on main: best 313 (one range
 // cut, instruction distance 373 -> 320). Body unchanged.
+// M3 lane 6 r291 (fast screen with 0xb77d0, 0x1c4b00, 0x1ed340, 0x2901e0, 0x1c4a80, 0x1e5b50, 0x1fc4b0, 0x1eb6f0,
+// 0xb7740 and 0x118700, all MATCH unless given; control 302; body unchanged). On r276's 250 lead (rebuilt, 1164 B,
+// aligned 89): case 6 written ahead of cases 4 and 5 (where retail lays it) 239 (aligned 82); the velocity as a pointer
+// local 250 (same code: its NULL test still folds). On 239: the 0x20 flag as a one-bit field of the flags dword read
+// through TEST_FIELD_BIT 237 (1176 B; retail's `mov ecx, [eax]; shr ecx, 5; test cl, 1`); on that, the rate read
+// before the object index is read again 232 (1172 B, aligned 57; the re-read after the position the same); then the
+// capsule radius as `if (g_47f05c > reduced) radius = g_47f05c; else radius = reduced;` 233 (aligned 47: its rows are
+// then retail's). LEAD 233, held as a patch (match-only, as r276's). On it, the same code: x as `velocity.i * rate`,
+// y and z so too, the radius as a ternary; the range test as a negated or-chain 233 (aligned 59); the capsule helper
+// as plain `inline` or as a plain static 511 (988 B: the helper becomes a call); the velocity block as a call to
+// 0xb77d0 331 (it stays a call; 0x118700 146). A forced-ranking search of 24 decisions on the 239 form: best 238.
+// Left on the lead: the state's ESI piece at the head (retail never gives it a register: its countdown load stays in
+// EAX through the dispatch and each case adds 0x10 to it), the velocity NULL test (retail expands 0xb77d0, whose
+// parameter stays on the stack), the first position product's operand side, the range test's reload order, and
+// 0xdc370 (the capsule's base destructor, a contributor's), called in retail but expanded here inside the
+// `__forceinline` capsule helper.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

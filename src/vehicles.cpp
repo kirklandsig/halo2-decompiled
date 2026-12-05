@@ -5088,6 +5088,13 @@ PRIVATE inline real vehicle_angle_fraction(real angle)
 // No behaviour difference found (every definition and vehicle offset in this body read the same number of times in
 // retail: 0x1f4 twice, 0x218 twice, 0x2e8 three times, 0x370 fifteen times). The score stays decided by the call/inline
 // split (retail calls 0xa75d0 and inlines 0x142640 and 0xba690) and the xmm numbering that follows from it.
+// M3 lane 6 r291 (fast screen with 0xa75d0, 0x142640, 0xba690 and 0xf6670, all MATCH; control 1000 at 4698 B, aligned
+// 893, masked 474; body unchanged). Re-measured call set: ours makes nine calls, as retail does; 0xba690 now expands
+// here as in retail (and in the matched 0xf6670), so the split left is 0xa75d0 (ours expands it, retail calls it) and
+// 0x142640 (ours calls it, retail expands it). Velocity forms, none lower: the linear velocity scaled in place with no
+// copy 1078 (4714 B, aligned 892), the same through a pointer local 1076 (4714 B), the scaled copy in an if arm with
+// the plain copy in the else arm 1088 (aligned 895), the scale through vector3f_scale on the copy 1058 (aligned 903),
+// vector3f_scale on the linear velocity in place 1101 (4730 B).
 // @retail 0xf3010
 void __stdcall function_f3010(long vehicle_index, s_vehicle_physics_state *state, real steering)
 {
@@ -6083,6 +6090,22 @@ PRIVATE inline void vehicle_cross(vector3f const *a, vector3f const *b, vector3f
 // on 1-call roll helper 246 (886 B, al=64, mk=47; default-only 246, mk=42; in cases 1/2 437/393), while `vector3f_scale(&result->up,
 // cosine, &scaled)` first reverts both arms to swapped trig homes (1-call both/default/roll 235/246/240, `goto` 139, + forward
 // scale/add_scaled 218 at 859 B, +0x0, 16-byte frame).
+// M3 lane 6 r291 (fast screen with 0xf4800, 959 throughout; control 118, aligned 114; body unchanged). The trig homes
+// follow the frame's reference counts: sine and cosine tie at six and the one that reaches six first takes the result
+// argument's slot (+0x1c); ours gets there with the cosine, because the shared up rows load the cosine first. With the
+// shared up rows read through a pointer local (`vector3f *rotated = &result->up;` after the label) the sine gets there
+// first and both arms take retail's homes (fsin to +0x1c, fcos to +0x18): 132 at 794 B (aligned 110). With the default
+// arm's axis negation also moved after its two trig calls, that arm is retail's instruction for instruction up to the
+// forward rows (the axis in XMM0-2 from the zero register) and the shared tail holds retail's instructions: 126 at
+// 793 B (aligned 48); with a bool flag 132 at 787 B (aligned 46, retail's `mov al, dl`). The negation moved alone 128
+// (790 B, aligned 97). Left on that lead: the up-side and forward-side load order in the dot's i term and in all three
+// crosses, forward row i's x87 order (retail the cosine term first), and the cosine product in each arm. On the bool
+// lead: the pointer declared after the matrix copy 130 (aligned 72), the final cross through it too 152, the roll cross
+// through it 130 (aligned 68), both 152. The rows written in both arms (through the pointer in the default arm, through
+// result->up in the roll arm) 206 at 882 B, bool 198 at 876 B (no merge; the final cross is then retail's); only the
+// default arm's or only the roll arm's row i through a one-use pointer, or neither, 137 each (781 B, merged whole); the
+// default arm's rows through the pointer with rows j and k direct 194 (867 B, no merge). Same homes as main (frame
+// only): the tail's terms commuted, the up rows as members, rows k first, the rows in both arms without the pointer.
 // @retail 0xf44a0
 bool __stdcall function_f44a0(long vehicle_index, matrix3x3 *facing, s_vehicle_physics_state *state,
 	matrix3x3 *result)
@@ -7312,6 +7335,16 @@ bool __stdcall function_f8070(long bit, word const *flags);
 // with `0xb000713` zero 779 at 2948 B; + `MAX`/`MIN` in `0xd00057b`/`0xe00057c` 770; + blend/else 772; + dot/cross3f_staged
 // 752; + retail string-index case sort under /Ob1 752; + `*active = forced || 0.0f < result` + ternary `0x5000581` 753).
 // Entry EBP definition and XMM2/XMM1 zero/result remain blocked by `/Ob1` preventing `0xf78e0` auto-inlining.
+// M3 lane 6 r291 (fast screen with 0xf78e0, 0xf78b0 and 0xf8070, all MATCH; control 751, aligned 267; body unchanged).
+// Allocator reading: the result is one candidate over the whole function and is live across the 0xf5d70 and 0xe6fe0
+// calls of cases 0x4000580 and 0x800061e (it keeps the entry zero there), so it cannot take XMM0/XMM1 and gets XMM2;
+// the zero is coloured last (negative priority) and gets XMM4. With both cases written as `result = test ? 1.0f :
+// 0.0f;` the result takes retail's XMM1, but the zero still loses XMM2 to the blend arm's value (retail's blend arm
+// makes its own zero for the clamp, `xorps xmm1, xmm1`, and re-zeroes XMM2 after it, so its zero is not live across
+// that arm): 754 (aligned 327); 0x4000580 alone 754 (aligned 323); 0x800061e alone 751 (aligned 336); both with
+// 0x5000581 as a ternary 754. A forced-ranking search on main and on the two-ternary form found no single decision
+// below the control. The blend arm's clamp written as two tests on its local (`if (blend < 0.0f) blend = 0.0f; else if
+// (blend > 1.0f) blend = 1.0f;`) 751 (same code).
 // @retail 0xf6d10
 bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *active)
 {
