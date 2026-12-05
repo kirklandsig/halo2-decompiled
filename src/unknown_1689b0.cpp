@@ -2571,6 +2571,11 @@ real *function_120790(real *out, real const *plane, real const *point, short axi
 // clamp as an if 587; one ray-hit record for all three casts 563 (2887 B, fr 0xb930); one ray vector for both arms
 // 597 (2866 B). Retail's averages load each sum component and multiply by the inverse in XMM0 (ours copies the inverse
 // and multiplies by the sum in memory).
+// M3 lane 8 r278 (fast with 0x120790, 0x2469b0, 0x16a440 and 0x17a380, all MATCH; control 518, aligned 521). Retail's
+// averages load each sum component and multiply it by the inverse (the sum ranks first), ours copies the inverse. Forms:
+// the averages as `sum.x * (1.0f / count)` per row 609 (2897 B, frame 0xb960, aligned 482); that with the shapes buffer
+// declared inside the radius test 609; the shapes buffer there alone 518 (same code); the inverse from an explicit
+// `(real)` count 518 (same code); the half distance measured from the negative end 522 (2885 B). Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

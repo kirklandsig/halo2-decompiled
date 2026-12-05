@@ -1365,6 +1365,9 @@ long function_1895f0(s_sound_position const *position, real scale, long tag_inde
 // fields in lookup dependency order, 61 at 376 B (first difference +2, against +9 now). Both images still load
 // `mov eax, [ebp+0]` at +36 where retail has `mov eax, [ebx]`; the tags/item and kind/material registers do not change,
 // only the stack homes and frame operands move (frame 0x3c -> 0x48). Stopped on the failed allocation prediction.
+// score 18 (was 23): naming other_definition instead of byte other_kind fixes all six eax/ecx swaps in the 0x188180 setup.
+// Bounded register tie: tags/item swap (EBX/EBP -> 376/375 B) and other_definition reusing EBX instead of EAX; permuter
+// (--fast --anneal --depth 4, 23 tries) and decl/clamp/init/ITEM_GET A/Bs left tags/item unchanged.
 // @retail 0x10c880
 void function_10c880(long item_index, s_item_impact const *impact, vector3f const *velocity, point3f const *point)
 {
@@ -1381,8 +1384,8 @@ void function_10c880(long item_index, s_item_impact const *impact, vector3f cons
 		long kind = definition->kind;
 		if (impact->type == 4)
 		{
-			byte other_kind = ((s_item_impact_definition *)tags[headers[impact->object_index & 0xffff].item->definition_index & 0xffff].bytes)->kind;
-			kind = definition->kind > other_kind ? other_kind : definition->kind;
+			s_item_impact_definition *other_definition = (s_item_impact_definition *)tags[headers[impact->object_index & 0xffff].item->definition_index & 0xffff].bytes;
+			kind = definition->kind > other_definition->kind ? other_definition->kind : definition->kind;
 		}
 		function_188180(effect_index, item_index, kind + 10, kind, impact->material,
 			&impact->point, &impact->normal, (long)&direction, &impact->location, scale);
