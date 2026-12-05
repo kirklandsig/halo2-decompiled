@@ -2425,6 +2425,11 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // A forced-ranking search on the 5 form: one register pick gives the byte match, the write flags temporary in ECX in
 // place of EAX (the allocator ranks it 40 from its two references in the write block, with every scratch register
 // free and no scores, so it takes the first; retail has the handle value live in EAX across that block). Body unchanged.
+// M3 lane 8 r281 (fast screens with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH; control 33; lane 9 r132's
+// 5 form rebuilt at 5, with the named write-handle copy 114 at 917 B). On main: the record pointer declared after the
+// size limit 246 (first +0x40); `valid` declared at the loop body's top 33 (same code); the size limit read after the
+// open's wait 287 (896 B). On the named write-handle form: the copy as a const direct-initialised object 114, the
+// close's argument as `handle[0]` 114 (same code each). Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {

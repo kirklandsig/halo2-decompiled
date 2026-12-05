@@ -1181,6 +1181,27 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // radius as an assignment and an if 715; the enable bit as main's shift 669; `last` a byte 666; `last` first in the
 // loop body 746; `ignored` long 679. So the 659 needs three moved declarations (the actor and first_output earlier,
 // `last` after the step's aggregates) and is a match-only lead, held as a patch. Body unchanged.
+// M3 lane GA r78 (40 fast trials; 0x270930/0x2c4030/0x2c3900/0x29a190 MATCH throughout and 0x2c0d60/0x29cbb0 listed in
+// batches 2-3 with zero caveats on 0x2c41b0; control 675, aligned 522, masked 467). On main's 675 body: failure flag
+// test moved inside the obstacle loop 675, `(bool)((g_557c40[0] >> 9) & 1)` 702, all five obstacle loop counters short
+// 738 (+0x1), three-sibling `input->type == NONE` alone 749 (2972 B), `word entry_flags` before the type chain 675,
+// `long first_output` 676, `short *type_out` 675, `dot_product2d` in sqrt 675, direct `*out_count >= 4` return with
+// `truncated` break 680 (2992 B), `long step` 775 (2947 B), combined non-order set 746, `bool result` with
+// `step < count && result` and break exits 754, `bool result` with `return result` at out-count and failure exits 776
+// (fr 0x1f84), `vector3f delta` + `avoidance_normalize2d` + `delta.k = 0.0f` + single `if (i == 0)` 703 (fr 0x1f90).
+// On the three-sibling structural shape without local output_count (lane 1 r212's 659 lead, rebuilt here at 671 / fr
+// 0x1f8c with separate `goal_node`): `return result` at `*out_count >= 4` with `result = false; break;` and `truncated`
+// break 650 (exact 2986/2986 B, fr 0x1f88, +0x2c, 774/775 insns, aligned 223, masked 118); `return result` at both
+// out-count and failure 656 (2970 B, fr 0x1f88); reusing `previous_node = input->node_index` as the goal node 650
+// (2970 B, fr 0x1f88, +0x2c, exact 775/775 insns, aligned 229, masked 118); on that 650: `maximum_height`,
+// `first_output`, `flags` declaration order 650, with `actor_get` 650, with `long first_output` 650, explicit
+// `previous_node` in `value28` arm 653, combined with break exits 676 (fr 0x1f8c), local `output_count` 810 (3021 B),
+// without `goal` pointer 694 (2938 B), `actors` pool base + `offset` local 747 (drops `mov bp, count` at +0x2c and
+// restores retail's height/first_output/flags store order, but rotates state/actor_index), `obstacle_list_add` on state
+// point 674 (fr 0x1f90). Other variants on the 671 shape: `step < count && result` 671, without `goal` pointer 678,
+// y-first inline normalize2d 694, `while (step < count)` 671, `do/while` step loop 659 (fr 0x1f88). Restoring main's
+// declaration order (`actor`, `first_output`, `last`) on the 650 forms raises them to 731/728 (and 778 on 671), so the
+// 650 forms remain match-only leads (held as patches); still BLOCKED-BY 0x2c0d60 and 0x2c0d00. Body unchanged.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,
