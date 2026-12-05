@@ -1839,7 +1839,7 @@ bool c_game_engine_45c948::v16(dword mask, long unused, long settings_)
 #include "flexible_surface_calls.h"
 struct s_sort_record;
 typedef bool (__stdcall *t_record_fill_2be)(long, void *, long, long, long, void *, s_sort_record *);
-void function_41490(short group, long tag, short kind, real distance, t_record_fill_2be fill,
+void function_41490(short group, long tag, long kind, real distance, t_record_fill_2be fill,
     dword value, void (__stdcall *callback)(void *), void *context, point3f const *position);
 void __stdcall function_2be5d0(long, long, long, long, long, long, void *);
 

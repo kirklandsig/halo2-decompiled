@@ -7938,7 +7938,7 @@ extern long g_50943c, g_509440;
 
 
 struct s_render_part_context;
-void function_41040(short index, long part_index, long group, byte weight,
+void function_41040(long index, long part_index, long group, byte weight,
     s_render_part_context const *context, long material_override, bool force,
     dword and_mask, dword or_mask);
 __declspec(noinline) void *function_449e0(short index, bool instance, bool load);
@@ -7994,7 +7994,7 @@ void __stdcall function_44ac0(long group, dword selection_mask, long level)
                 long chosen = *(long *)context;
                 if (material != NONE) chosen = material;
                 if (chosen != NONE)
-                    function_41040((short)index, part, group, weight,
+                    function_41040(index, part, group, weight,
                         (s_render_part_context *)context, chosen, level != 31, ~0UL, 0);
             }
         }

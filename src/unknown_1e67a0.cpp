@@ -1505,6 +1505,16 @@ PRIVATE inline void initial_cross(const vector3f *a, const vector3f *b, vector3f
 // channel fields as well 111 (same code and the same ranks: getters without locals add no symbols); the component's
 // bit through the bitfield member 336 (1391 B); both crosses through cross3f_staged 112 (1389 B: its three locals
 // per call push the copy's j and k into block 2, at 0x3460 and 0x34a0, three blocks short of 0x4008). Body unchanged.
+// M3 lane 13 r195 (fast screen with 0x1e5af0 and 0x1eb640, MATCH each run; control 111 at 1393 B, aligned 73). Rank reading
+// unchanged (the axis' j and k loads 0x14008 over the copy's k, j, i at 0x11fe0, 0x11fa0, 0x11ee0; the axis' i and the
+// old cross's forward.i are offset-0 loads at 0x10008, under the goal's j and k loads). Forms: a `vector3f const *`
+// local to the state's forward for the alignment dot and the old cross, with 0 to 7 unused initialised longs ahead of it
+// (a diagnostic sweep of that pointer's symbol phase) 165/152/142/152/141/152 at retail's 1382 B, then 148 (1397 B) and
+// 118 (1389 B), aligned 94 to 171: the rotation is rescheduled and no phase loads forward.i first with the rest as it
+// was; that pointer for the old cross only 163 (1382 B); a `vector3f const *` local to the state's up for the two side
+// dots, the same sweep, 209/209/210/208/192/216/206/190 (1363 to 1371 B, the frame changes at +0x2); the moved-away
+// flag computed between the two crosses 191 (1359 B). Re-measured: the new cross first 124, the flag ahead of both
+// crosses 190. Body unchanged.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,
