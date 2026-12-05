@@ -971,6 +971,20 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // 256 B [146] (the incoming registers move); the reverse (kind route through the component) 96 [0]; the rigid body
 // declared ahead of the object index 100 (264 B) [13]; the header array as a local for both type reads, after the
 // rigid body 97 (260 B) [0], declared first 117 (272 B) [160]. Body unchanged.
+// M3 lane GA r72 (34 untried fast trials with caller 0x1d5bf0 in brackets and 0x1d6560/0x1d6630/0x1d5ec0 MATCH
+// throughout; control 96 [0]; body unchanged): deferred `rigid_body` past `if (kind == 7)` with zero one-use locals
+// (`byte type`, `switch (type)` for kind 7, `bit2` view, single-exit `else`, early return, direct returns, with/without
+// `headers` local, or `headers[component->object_index & 0xffff]` case 0) 93 [0] at 256 B (+0xe, aligned 39: matches
+// all 7 retail registers, leaving shrink-wrapped `push ebp` + deferred `rigid_body` and `byte type`'s `mov al + movzx`,
+// gain under 8-point bar; `headers` first 99 [13], `word`/`short` type 111 [172]); same deferred `rigid_body` on `long
+// type` with `if (type == 1)` (`kind != 7` first, with/without `absolute_index` or `headers` local, direct returns) 93
+// [0] at 256 B (+0xe, all 7 retail registers + single `movzx`, branchless `sbb`), `kind == 7` first / single-exit `else`
+// 108 [0] (240 B, +0xe); deferred `rigid_body` on `long type` with `switch (type)` (`kind != 7`, single-exit `else`,
+// `switch (kind)`, explicit `default`, `headers` first, cases 0/7/11 + `__assume(0)`) 102-151 [172] (`type` takes ESI);
+// splitting `body_offset`, `rigid_bodies`, or `model` into entry while deferring the rest 107 [194] / 117 [153] / 103
+// [194]; entry `rigid_body` after `type` with no `absolute_index` (`ohTr`/`hoTr` + `switch` 122/126 [194]; `ohTr` +
+// `if (type == 1)` byte/long 95/96 [0], `ohrT`/`horT` + `if (type == 1)` long 98/98 [13]); `kind != 7 ? &... : NULL`
+// ternary guard 106 [172]; `byte *` `* 0x90` / commuted `* 0x90` / `byte *` headers `* 12` on 24-form long 89 [0] each.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {
