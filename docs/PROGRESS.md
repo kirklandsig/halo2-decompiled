@@ -10,6 +10,16 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
+- @NiceLikeTryce's #1704, @coldspear's #1820: 0x508d0 809 -> 776 (distance through `distance3d`, effect tag read once), and UI lists phase 2b (the lists' shared item slots move onto their own classes). No new matches; nothing lost.
+
+## 2026-12-04: 11115 functions match
+
+```
+matched 11115 of 11326 game functions (2427904 of 2786206 bytes, 87.14%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
 - @andrewnakas's #1814, #1819: `0x2902b0` builds in every configuration again (it was a stub outside the game build), and `0x2fd90` computes its right and backward vectors through `cross3f` and `vector3f_negate_ab` (score 206 -> 122 in our full check). No new matches; nothing lost.
 
 ## 2026-12-04: 11115 functions match
