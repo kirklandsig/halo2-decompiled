@@ -3771,6 +3771,20 @@ struct s_ammo_conversion_entry
 // pointer inside the same-definition arm 162 (733 B); the same-definition minimum as `total <= available ? total :
 // available` 59 (same code); the tail's last field read through `other` 232 (699 B). A forced-ranking search on the
 // 51 lead (20 single decisions) finds nothing lower. Body unchanged.
+// M3 lane GC r11 (35 untried fast trials across 3 batches with 0xa88a0, 0x1896c0, 0x101640, 0xb7360, 0xa7cd0, 0xb58c0,
+// 0x138880 and 0x138860 MATCH, plus 0x150e30 in control; control 59 at 731/731 B, fr=0x20, +0xa1, al=51, mk=5; body
+// unchanged): clean `source = &other->magazines[i]; long total = source->rounds_unloaded + source->rounds_loaded` (or
+// `rounds_loaded + rounds_unloaded`) with one extra tail `other` reference via `WEAPON_DEFINITION(other)->object_type`
+// flips `other->EBX`/`weapon->EBP` AND `source->ECX`/`i*16->EDX`, matching 181/183 leading insns (`57` at 751/731 B,
+// `al=20, mk=7`; + two-stmt sum / `unloaded` tmp / `loaded` tmp all 57 at 751 B, MSVC always folding `+0x22c` ahead of
+// `lea` and `[ecx+6]` after it; tail `other` directly 232 at 699 B, `al=21, mk=12`). On clean `source`-first without
+// extra `other` ref: `ul`/`lu`/sound `if`/`continue`/no `total`/nested `mode != 4`/swapped `==` 204 (718 B), no `magazine`
+// local `ul`/`lu` 189 (731 B), `short total` 193 (731 B), no `retained` local 208 (714 B), `magazine_definition` first
+// 210 (720 B), `magazine_rounds` ptr 175 (736 B), early `return false` on `mode == 4` (with/without block or sound `if`)
+// 229 (716 B), early return on `!acquired` + `mode == 4` 235 (710 B). On `59`: rebuilt r157 `51` (`al=50, mk=1`),
+// `other_magazine` inside `if (available > 0)` 202 (720 B), no `magazine_definition` local 208 (713 B), `long available`
+// 181 (718 B), swapped `==` 60, `source` at loop top 196 (741 B, fr=0x24), early return on `mode == 4` / both 229 / 235,
+// hoisted `weapon->magazines` / `found`+uninit `transfer` / two-`if` debit / `if/else` MIN all 59 (same code). Body unchanged.
 // @retail 0xffc60
 bool __stdcall function_ffc60(long weapon_index, long other_index, long player_index, long event_index, short *rounds)
 {
