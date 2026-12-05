@@ -6267,6 +6267,11 @@ struct s_damage_object_creation
 // 229, and subtracting the attached bitmap from active states 245. Scanning active runs
 // gives 255. Isolating the lowest bit per piece gives 219 at 808 bytes after the indexed
 // clear, or 271 after the two-pass clear. Retail scans the bits again for each piece.
+// M3 lane 15 r192 (fast screen with 0xdb810, 0xdbb40, 0xd6800 and 0xd8a40, all MATCH; control 167): the section count as
+// `info ? info->unknowne0 : 0` with the loop outside the info test 182 (795 B, +0x56); the root node named for
+// 0xdb810's call 167; the count declared ahead of the info test and assigned in it 167; info as a const pointer 167;
+// the piece loop as `while (detached_nodes > 0)` 167 (the 167s the same code); the piece guard tested crate tag first
+// 210 (retail's 808 B, first +0xa). Body unchanged.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {

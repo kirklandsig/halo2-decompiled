@@ -1256,6 +1256,13 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // validated case 472, and falling through to a shared release 472. Missing-view or distance-based expiry 404,
 // independent timer charges 436, total charge before subtraction 435, final view choosing reset or age 421,
 // age-first final view 421, and separate untimed expiry 423. Both charge forms reach the 0xa0 frame and 1616 bytes.
+// M3 lane 15 r192 (fast screen with 0x1e34e0 (25 each), 0x264210, 0x2641c0, 0x263210, 0x264330 and 0x265680, all MATCH;
+// control 404 at 1624 B). Ledger: the actor index's loop piece has weighted cost -40 (its in-loop references are
+// pushes, cost 0), so it is not coloured at all; the update flag in EBX is not what keeps it out. Forms: `bool update
+// = <the sampling test>;` with `sample = true` in its arm 439 (1616 B); the sampler's failure as `if (!call) sample =
+// false; else if (update && ...)` 460 (1652 B), nested the same way 460; `for (long index = first; index != NONE; index
+// = next)` 473 (1580 B); `long update` 408 (1628 B); the flags declared after the 0x263670 call 404 (same code).
+// Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {

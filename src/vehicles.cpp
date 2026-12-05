@@ -3082,6 +3082,10 @@ PRIVATE __forceinline real vehicle_speed_fraction(real speed, byte const *defini
 // at the top of that 7 form 11 11 15 11 11 7 7 11 11 7 7 7 7 (k = 1-6, 8, 10, 12, 16, 24, 32, 48), never below 7 and
 // always first at +0x1dd, so the reload order after the kind loop is not a symbol-count state there either. Body
 // unchanged.
+// M3 lane 15 r192 (fast screen with caller 0xf0f50 MATCH each run; control 9): `vector3f left;` declared at function
+// scope beside the velocity 9; overlay 1's dot grouped `k + (j + i)` 9; its quotient added as `1.0f + q` 9 (the three
+// 9s the same code); arm 3's forward speed through a `vector3f const &` bound to the velocity 13 (the cross flips,
+// SIB pair and reloads stay); overlay 1's dot spelled k, i, j 27. Body unchanged.
 // @retail 0xf0760
 void __stdcall function_f0760(long vehicle_index, vehicle_animation_value_callback callback, void *user)
 {

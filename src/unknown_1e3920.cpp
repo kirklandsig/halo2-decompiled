@@ -1596,6 +1596,15 @@ void function_1e3b60(long actor_index);
 // true` 404 (all five the same code). 0x2641c0 sits at frequency one in 0x264210 (called there in retail) and in the
 // loop under one test here (expanded in retail), so its split decision is the link's inline threshold, as the earlier
 // readings say. Still BLOCKED-BY 0x262ba0 (stacked actor index).
+// M3 lane 15 r192 (fast screen with 0x262ba0, 0x264210, 0x2641c0, 0x263210, 0x264330 and 0x265680, all but 0x262ba0
+// MATCH; 25 here in every form; 0x262ba0 control 404). Allocator ledger of 0x262ba0 on main: the actor index's loop
+// piece is not refused a register by the update flag; it is left uncoloured because its weighted cost is -40 (its
+// in-loop uses are pushes of a stack argument, which cost nothing from memory: +68 from four blocks, the other
+// thirteen +0, against -24 over six unreferenced blocks), so it only gets a register where it arrives in one. Forms in
+// 0x262ba0 (each 25 here): `update` set directly from the sampling test 439 (1616 B); the sampler's failure as
+// `if (!sample-call) sample = false; else if (...)` 460 (1652 B), the same nested 460; the walk as `for (index = first;
+// index != NONE; index = next)` 473 (1580 B); `update` as long 408; the flags declared after the 0x263670 call 404 (same
+// code). Body unchanged; BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {
