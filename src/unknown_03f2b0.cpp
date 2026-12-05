@@ -256,17 +256,6 @@ long function_40de0(long index, bool first, bool second)
 	return result;
 }
 
-// @retail 0x40e10
-inline long function_40e10(bool first, bool second)
-{
-	long result = 3;
-	if (first)
-		result = second ? 0 : 1;
-	else if (second)
-		result = 2;
-	return result;
-}
-
 struct s_predicted_resource;
 struct s_predicted_resource_block
 {

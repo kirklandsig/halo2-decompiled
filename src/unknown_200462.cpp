@@ -664,6 +664,14 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // at the loop body's top 14 (the three the same code); the corners' four x values written ahead of their four y values 89
 // (846 B); the first step's product as `pulse * half width` with the closing step's unchanged 14, the closing step's alone
 // so 14 (both the same code: the two products are still merged). Body unchanged.
+// M3 lane 7 r274 (fast screen with 0x2008fc and 0x200891 MATCH each run; control 14). Left: the bounds copy's
+// `mov esi, [eax+0x38]; add esi, 8` (retail loads EAX and uses `lea esi, [eax+8]`) and the XMM3/XMM4 pair (the stepped
+// x against the half-height copy, a 162/162 tie decided by definition order). Forms: the height span named ahead of the
+// x step with the half height finished after it 20 (the product takes retail's XMM3, but the two height multiplies sink
+// below the step); the draw pass's bounds record named like the first pass's (a byte pointer to the record, copy from
+// +8) 12 (only the bounds copy; one-use, a gain under 4, not kept); both 18; on the record form, the half height bound
+// to a const reference after the step 12 and the first x step through a `real &` to the position's x 12 (both the same
+// code as the record form). Body unchanged.
 // @retail 0x200462
 void function_200462(long arg_0)
 {
