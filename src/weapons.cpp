@@ -3795,6 +3795,13 @@ struct s_ammo_conversion_entry
 // credit, `available` read through `weapon->magazines[i]`, on main 179 (736 B) and on the clean form 159 (732 B,
 // retail forms it in the loop head and keeps it on the stack); the other magazine bound to a reference with `source`
 // taken from it ahead of the sum 204 (718 B), after the sum 162 (733 B). Body unchanged.
+// M3 lane 12 r236 (fast screen with 0xa88a0, 0x1896c0, 0x101640 and 0xb7360, all MATCH each run; control 59). Allocator
+// view on main: the magazine offset 190 is coloured ahead of the source pointer 132 and takes ECX (retail: offset EDX,
+// source ECX). Forms: the same-definition total through a new file-local inline summing a magazine's two counts, on
+// `source` set first, 204 (718 B), on `&other->magazines[i]` with `source` set after 162 (733 B); `source` set first with
+// the total as loaded then `+= unloaded` 204 (718 B); `source = other->magazines + i;` with the plain sum 204 (718 B); the
+// total as the other magazine's unloaded count, then `source`, then `+= source->rounds_loaded` 51 (masked 2: a second
+// path to the same data, the mixed sum's code). Body unchanged.
 // @retail 0xffc60
 bool __stdcall function_ffc60(long weapon_index, long other_index, long player_index, long event_index, short *rounds)
 {
