@@ -4,13 +4,10 @@
    unknown_0a7c50.cpp) */
 
 #include "unknown_11c920.h"
+#include "unknown_0662e0.h"
 #include "globals.h"
 #include "game_engine_events.h"
 #include <string.h>
-
-extern long g_4cee54;
-extern long g_4ceddc;
-extern long g_4cedc8;
 
 void __stdcall function_b5a70(long a, long type, long b, long c, long size, void const *data, long d);
 
