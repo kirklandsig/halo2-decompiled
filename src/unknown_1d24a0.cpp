@@ -1016,6 +1016,10 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // local 712 without `movzx`; dropping `local_26` 642; inline mask helper 882; inline long getter 650). Also: 5-use
 // `axis` ptr 641 (on 635 lead 515 at 4219 B, spills ptr, al 465/mk 137, not retail); 7-use `marker_matrix` ptr 650;
 // plain `inline` on file vector helpers 642; 2-caller `perpendicular_to_axis` helper 652; `n[0..2]` dot 642.
+// M3 lane 7 r272 (fast screens with 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x142eb0, all MATCH
+// each run; control 642 at 4242 B, aligned 168): the second limit's test written `rate * field_28` 642, its scale
+// written rate first 642, both 642, the projection dot with the forward axis first 642, the first limit written
+// `field_20 * rate` 642 (the same code each: the products follow operand ranks, not spelling). Body unchanged.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {

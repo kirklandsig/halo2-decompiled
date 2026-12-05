@@ -716,6 +716,13 @@ __forceinline bool function_184448(long arg_0)
 // the material table global read in place with no local 969 (4595 B); the whole lookup as one conditional expression
 // 967; the world-bounds loop counter short 1003 (4570 B); the record pointer and the surface list chosen by two
 // conditional initialisers off arg_0 and the record 998 (4608 B). Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 12 r231 (H2M_FAST with the callers 0x9cca0/0x184060/0x184250, 0x14a300 and 0x48e70, all MATCH each run;
+// control 965). The particle-system loop counter typed short with its cast dropped 1013 (4543 B); the random cell
+// offset through the existing range function 0x259d0 (bounds -0.75/0.75) with each scaled sum written offset first 975
+// (retail's x87 sequence for the offset, but the column add still folds into fiadd from the column's long home, where
+// retail holds that long in ESI and adds with cvtsi2ss/addss after storing the offset); that with the axes read from
+// g_440b94 at each use 1034 (4635 B); the system loop without its element pointer (the element indexed at each use) 989
+// (4608 B); the projected sample point set by two statements 965 (same code). Body unchanged; still BLOCKED-BY 0x48e70.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {

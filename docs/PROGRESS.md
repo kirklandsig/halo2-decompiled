@@ -2,6 +2,56 @@
 
 The newest entry comes first.
 
+## 2026-12-05: 11126 functions match
+
+```
+matched 11126 of 11326 game functions (2439919 of 2786206 bytes, 87.57%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @NiceLikeTryce's #1847: 0x508d0 closer, 761 to 736 at retail's size (3578 bytes): declaration order, the two flag stores as one chained assignment, and the colour-curve test through a bool; same behaviour, nothing lost.
+
+## 2026-12-05: 11126 functions match
+
+```
+matched 11126 of 11326 game functions (2439919 of 2786206 bytes, 87.57%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- Machine 3's batch 493 (#1846): `0x2393ae` and `0x24cf66` match.
+
+## 2026-12-05: 11124 functions match
+
+```
+matched 11124 of 11326 game functions (2437598 of 2786206 bytes, 87.49%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @NiceLikeTryce's #1845: Game build: g_444ae0 defined under GAME_BUILD as retail's 0 (verified at 0x444ae0), with the stub copy kept for the check build only; count even, nothing lost.
+
+## 2026-12-05: 11124 functions match
+
+```
+matched 11124 of 11326 game functions (2437598 of 2786206 bytes, 87.49%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, one known layout flipper lost: 0x24cf66 (its source unchanged) goes from matched to 2:
+- @andrewnakas's #1817: 0x10cf80 closer, 190 to 18 at retail's exact size (1361 bytes; the first difference moves from byte 54 to byte 586); slickwarren released it from #1791 so this could land.
+
+## 2026-12-05: 11125 functions match
+
+```
+matched 11125 of 11326 game functions (2439487 of 2786206 bytes, 87.56%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @Roasted-Codes's #1844: Game build: the listener interface's second slot takes its one pointer argument, so slot 2 of the table at 0x45a78c folds to retail's shared empty body 0x72c70 (0x412274); count even, nothing lost.
+
 ## 2026-12-05: 11125 functions match
 
 ```
