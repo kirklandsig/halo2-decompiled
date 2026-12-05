@@ -513,6 +513,10 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // On that 385 form: the k drop written field-first 385 and the path add through vector3f_add_scaled 385 (same code
 // each: neither adds a numbered temporary), the path strength summed before the add 422, the second site called before
 // the strength sum 419, the scaled forward copied then scaled in place 778 (3731 B). Body unchanged.
+// M3 lane 8 r278 (fast screen listing the same six, all MATCH; control 212). Statements between the two steering helper
+// sites, to change the temporaries numbered there: the k drop as `local_19.k = local_19.k - ...` 212, the path strength
+// summed as `local_5 = local_5 + path_strength` 212, both 212, the avoidance strength summed that way 212 (each the same
+// code), the path minimum declared with the path strength 727 (3719 B). Body unchanged.
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {

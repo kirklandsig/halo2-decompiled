@@ -2480,6 +2480,13 @@ real function_17c900(short function_type, real input);
 // retail's convention (index on the stack, aim point in EBX; first difference +0x51, aligned rows 171 against the
 // kept body's 260; 0xf8eb0 1025 at 4694 B while its call moves to retail's). Left on the lead: retail loads the
 // target direction's j and k into XMM registers before the length test, so every later XMM number is one higher.
+// M3 lane 8 r278 (fast screens with 0xf8eb0 982 and 0xf86f0, 0xf8db0, 0xfa580, 0xfbd40 MATCH; control 332). Retail
+// reads the lead factor from the definition again for the product (no spill) and computes the drift arm's direction
+// whole (both sines spilled) before adding it times the amount to the target, reading the salt only after the amount
+// clamp. Forms: the lead factor read from the definition at both uses 351 (1456 B; the spill goes, aligned 259); the
+// drift direction through direction_from_angles plus point_offset_along_vector 345 (1476 B, the same code as the
+// direction helper alone); both 354 (1472 B); on the match-only lead (salt read after the clamp, output written in
+// each arm) with the two helpers 377 (1489 B), with the lead factor at both uses too 392 (1492 B). Body unchanged.
 // @retail 0xf87f0
 void function_f87f0(long projectile_index, point3f *aim_point)
 {
