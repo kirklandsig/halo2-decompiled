@@ -1557,6 +1557,13 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // `failed = true` switch 138 (658/658 B, mk=24, NOT kept: duplicated arm). Diagnostics on GC r8's 65 lead: non-volatile
 // `resident` in `0x12c990` (with `&waited, &failed` or `NULL, NULL`) stays 65 (656/658 B, mk=18, `0x12c990` still MATCH;
 // emits `sub eax, esi` in switch but still allocates `g_4e6464->time` in EBX instead of zero register and stays 1xAND).
+// M3 lane 13 r200 (H2M_FAST with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0 and 0x12cb80,
+// all MATCH; control 193, aligned 81). Colouring trace on main: the result splits into eight webs and only the
+// getter block's is coloured (EBP), the bitmap (14 references over B1..B52) is coloured after a recount into ESI
+// with a 599 penalty there. Forms: the scalable-format test named for the shared-texture return 193; the three
+// request bits as `flags & 1` and `(flags >> n) & 1` 193; the fallback test as `!result && wait` 193 (aligned 82);
+// the loaded arm braced with `!= NULL` 193; the candidate arm clearing the wait first with `!= NULL` 193 (the 193s
+// the same code). Body unchanged.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

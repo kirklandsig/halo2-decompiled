@@ -656,6 +656,12 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // `chosen` pointer after / before `memcpy` 610 / 744 (with `selected = NONE` 610 / 744, + early `unknown4c` 607);
 // `short candidate` assigned on positive `function_260160` 338 (3022 B); `return result` in `count == 0` 804; `while`
 // sorted loop with `short i = 0;` 260 (same code as `selected = NONE`). Still BLOCKED-BY 0x262a30 and site-2 0x2600a0.
+// M3 lane 13 r200 (H2M_FAST with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0, 0x260060 and 0x2600e0, all MATCH;
+// control 257 at 3038/3077 B, aligned 73). Forms: the finite-distance test as `position->unknown18 < FLT_MAX` 257;
+// the reported entry copied by aggregate assignment 257; the idle-flag clear as nested ifs (selected entry's flag
+// inner) 257; the two flags declared in one statement 257 (the 257s the same code); the empty-count history reset
+// through the entry actor pointer 804 (first +0xd). Still BLOCKED-BY 0x262a30 (its file is /Ob1, retail expands the
+// owner lookup here) and the site-2 0x2600a0 call. Body unchanged.
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, s_261d20_entry *reported_entry, long *reported_owner, byte *scratch, bool *has_path)

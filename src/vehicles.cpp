@@ -1061,6 +1061,15 @@ PRIVATE inline void vehicle_normalize2d(point2f *v, point2f const *fallback)
 // speed_squared statements) 114; the entry normalize's rows y first 114; the input magnitude after the velocity copy
 // with the speed squares y first 114; the final flag's magnitude test held in a named bool 137 (1153 B). Body
 // unchanged.
+// M3 lane 16 r237 (fast screen with 0xef4f0 and 0x2053c0, both MATCH each run; control 107): the speed root, the
+// normalize helper's root or both as `sqrtf(...)` 107 (same code: these blocks are shorter than a scheduler window);
+// the helper taking the two component pointers (x, y) with a member-wise fallback 265 (1120 B); the blend rows as
+// `heading + forward * k` 107 (same code); forward, heading and blend typed as the shared 2d vector type, with the
+// helper's length through the existing magnitude2d 107 (same code); the helper's length summed x first 107 (same
+// code). Reading of the scheduler's entry block: retail's i and j control squares add before the speed's fsqrt
+// because the 1.0 constant takes XMM3 there and waits only for that add; here 1.0 takes XMM2 and waits for the k
+// square, so the order follows the 1.0 colouring. A forced-ranking search (8 decisions) found none below 185. Body
+// unchanged.
 // @retail 0xef070
 void function_ef070(long vehicle_index)
 {
@@ -4629,6 +4638,12 @@ real g_47ff30 = 2.5f;
 // with the two scale calls 716; the angular scale computed at its use 740; the relative transform in a block around its
 // two calls 672 (same code). Ours keeps no alignment padding here (whole stack use 0x11c); retail's 0x118 is a multiple
 // of 8, so retail may hold four bytes of padding and two fewer cells than ours. Body unchanged.
+// M3 lane 16 r237 (fast screen with 0x2056e0, 0x2053c0, 0xef4f0, 0xf42f0 and 0xf4360, all MATCH each run; control
+// 672): the left friction added per component 672 (same code); the left cross staged through its own local 672 (same
+// code); planar copies of the facing and the velocity with the slip from cross_product2d 757 (3280 B, frame 0x108;
+// the copies are retail's dword moves); that with the mass field read at each use 744 (3282 B, 0x104); that with the
+// three masses kept in the components of the vector passed to 0x2056e0 765 (3296 B, 0xfc); those mass homes alone
+// 719 (3258 B, 0xf4). Body unchanged.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -5125,6 +5140,11 @@ PRIVATE inline real vehicle_angle_fraction(real angle)
 // copy 1078 (4714 B, aligned 892), the same through a pointer local 1076 (4714 B), the scaled copy in an if arm with
 // the plain copy in the else arm 1088 (aligned 895), the scale through vector3f_scale on the copy 1058 (aligned 903),
 // vector3f_scale on the linear velocity in place 1101 (4730 B).
+// M3 lane 16 r237 (fast screen with 0xa75d0, 0x142640, 0xba690 and 0xf6670, all MATCH each run; control 1000 at
+// 4698 B, aligned 893, masked 474). Main's one-use locals read in place, one at a time: the add-scaled factor 1041
+// (4650 B, aligned 1132); the yaw acceleration 1041 (4650 B, aligned 1144); the heading's side weight 1090 (aligned
+// 920); the upright floor 1095 (4735 B); the fade 1000 (same code); the pitch and roll errors 1408 (4938 B: the clamp
+// macro repeats its argument); the speed side weight 1044 (4682 B). None lower. Body unchanged.
 // @retail 0xf3010
 void __stdcall function_f3010(long vehicle_index, s_vehicle_physics_state *state, real steering)
 {

@@ -1044,6 +1044,11 @@ struct s_227af0
 // global 4 (same code); both axes through one file-local inline taking a selector 6 (the same rows as the record).
 // So one symbol for both axes couples the two crosses; the level of that symbol's reads is then the one count left
 // for them. Body unchanged.
+// M3 lane 16 r237 (fast screen with 0x227810 MATCH each run; control 4): `up` read once through its own address for
+// `normal` 239 (`up` then travels on the stack, `ret 0x24`, where retail passes it in EAX); `up`, `forward` or both
+// declared as const pointers 4 (same code); `normal` as a pointer to the impact's normal, also used for the top copy,
+// 325 (1714 B). Diagnostics, removed: 1 to 8 dead initialised locals between the two top copies 4, 14, 14, 14, 14, 4,
+// 4, 10, and the same at the top of the body 4, 14, 14, 14, 14, 4, 4, 10 (their place does not matter). Body unchanged.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,

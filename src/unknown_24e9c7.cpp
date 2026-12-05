@@ -1035,6 +1035,20 @@ struct s_24e9c7_points
 // product and forward-substitutes both across terms into the side products, retail negates forward j first and
 // keeps the terms, spilling across j at [ebp-8]); the height converted straight into the result (no `height` local)
 // 125 (same code); the scale read from the placement at both uses 141 (740 B). Body unchanged.
+// M3 lane GC r12 (44 compiled fast trials across 3 batches with 0x24e59f and 0x22a664 MATCH; control 125 at 743/743 B,
+// +0x17, al=119, mk=94; body unchanged): `point2f_normalize.h` `planar_scale` on both `across` (perp before `size`) and
+// `up` (`points[0]` copied between `planar_scale(&forward, result, &up)` and `up = -up`) with `scale` first, `forward`
+// `point2f` copy, scalar `side_x`/`side_y`, `back` struct, and `sprite` ptr reaches **121** (743/743 B, `+0x60`, exact
+// `fr=0x48`, `first_bitmap=-4`, all 5 `across.y`/`side_y` refs at `-8`, `-0xc` untouched, `result=-0x10`, `kind=-0x14`,
+// `bitmap=-0x18`, `placement->y` in `edx`, `al=106, mk=85`, same code with `bitmap_scaled_dims` helper, `dy`/`dx` before
+// `across`, or vector-on-left corner sums; `scale` after `across` 121, al=108, mk=88; not kept: -4 under keep bar and
+// uses `sprite`/`forward` copies). Also tried: nested pointer-returning 2D helpers (`scale(perp(...))`, `negate(scale(...))`,
+// `point2d_add`) with `vector2f forward; point2f position;` placement and struct/in-place/scalar `side` 135-145; `vector2f`
+// `planar_scale` + `negate` `up` (`t13`, `b2_01`/`b2_02`, `b2_15`) 135-137 (al=118-120, mk=94-97, `side_y` hits 4 refs and
+// moves above `first_bitmap` to `-4`); `half_width` before `result` (`t04` matches retail's 7-insn `size`/`across` block
+// `addss xmm1, xmm5 .. mulss xmm1, xmm4` register-for-register but stays `fr=0x44`, 145; on `b2_07` 152 at `fr=0x44`, or
+// 127 at `fr=0x48` with `scale` after `across`); `points[0]`/`points[1]` += `up` early 154-171 (`fr=0x4c..0x50`); multi-use
+// `origin_y` local 177-191 (`699-704 B`); `size` before `across` 136/143; `forward_i`-only 144-160 (`fr=0x44`). Body unchanged.
 // @retail 0x24e9c7
 real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement)
 {

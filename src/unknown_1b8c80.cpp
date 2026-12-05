@@ -1264,6 +1264,11 @@ extern "C" void _ReadWriteBarrier(void);
 // predicate taking the state 6; the 0x50c test through a second `actor_get`, with the barrier, 44 (208 B); two lookups at
 // the top (0x1c10f0's shape), the busy test on the first and every store through the second, with the barrier 6 (same
 // code), without it 44 (208 B). Body unchanged.
+// M3 lane 5 r295 (fast screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6). Allocator view: the slot is candidate #1
+// over the NONE block and the flags arm only (two references), so its load follows the busy test. Forms: the actor
+// through the existing actor_datum_get (squads.h) viewed as the actor, with the barrier 6 (same code), without it 44
+// (208 B); the state `s_slot_4c const *` with the barrier 6 (same code); the flags arm's point copy ahead of the 0x420
+// and 0x41c stores 40 (207 B); the 0x44d store first in the flags arm 15. Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
