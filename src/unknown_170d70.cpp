@@ -1775,6 +1775,12 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // cross3f_staged 205 (al=134), fwd return ptr 289, ternary dot clamp 275, chained cross3f(function_2477b1) 309/367,
 // sinf/cosf 1st-only/2nd-only/sin-only/cos-only 294/318/339/339; rotation builder diags: (t*axis->j)*axis->i 208,
 // sine_axis first 341 (1464 B), jki squares 344 (1464 B), scalar squares 334 (fr=0x54).
+// M3 lane 7 r275 (H2M_FAST with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, all MATCH each run; control 199):
+// the ratio stored after the vertical field of view 199; a forward pointer local for the closing dot and difference
+// 288 (1475 B); the second angle's sine and cosine named ahead of the cross product 280 (1464 B); the second rotation's
+// up transform ahead of the forward one 196 (retail transforms forward first); the second axis in its own block 199.
+// Reading: the second cross product takes the up transform's just-stored k from XMM0 where retail reloads it from
+// memory, which re-colours the whole second rotation (retail's cross components XMM0/XMM1/XMM2, ours XMM2/XMM0/XMM1).
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {
