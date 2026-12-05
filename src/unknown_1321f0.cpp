@@ -1314,6 +1314,13 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 // outer counter as `short i` with its casts dropped 270 (1343 B), on the late store plus the named row 242 (1343 B);
 // `flags` typed `word` 12, on the late store plus the named row 71; the else arm's row as `*(list->shorts_d + index)` 11
 // (same code). Body unchanged (11).
+// M3 lane 1 r211 (fast screen with 0x132fd0/0x133050/0x163c80/0x163d20, all MATCH each run; control 11): the late NONE
+// store plus the named else-arm row re-measured 70; on it the duplicate search's index taken after the loop as `k - 1`
+// (no store in the loop body; the same value for every count, NONE when the list is empty) 123, that alone on main 80;
+// the search as a `while` loop 70; `found` declared ahead of `index` 70. Allocator reading on the late-store form: the
+// centre pointer ranks 204 (tie 258) against the zero-extended instance index's 216 (tie 231), so twelve more for the
+// centre (it then wins on its tie) or three fewer candidates in the plane-flag block would give the centre EDI. Body
+// unchanged.
 // @retail 0x134390
 void __stdcall function_134390(s_bit_vector_pool *data)
 {
