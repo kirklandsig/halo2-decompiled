@@ -198,6 +198,20 @@ struct s_physical_block_iterator
 // `cmp eax, -1` but CSEs `-1` into `esi` so `or ebx, -1` disappears), `after` pointer in head-nonempty 96/83, `pages +
 // best.offset` / `function_13d8b1` / `ranges_overlap` inline / walk rank trials 96/94/83 (walk still lacks `mov edx, edi;
 // cmp eax, edx` and `at_head` leaves `sete dl; test dl, dl`). Body unchanged.
+// M3 lane GD r3 (36 fast trials across 3 batches, 7 peers MATCH; control 201 at 1214/1213 B): rebuilt the match-only
+// 37 form (size_to_pages + candidate_older + dual MAX(x,0) + (i+1)%256 at both uses + two-stage insert with first_block
+// inside else -> 37 at 1213 B, +0xcc, every stack offset and deletion-walk instruction verbatim; only lines 72-73
+// head/tail order, 6 iterator bit-scan EBX/EDI lines, and result=EBX/NONE=EDI with hoisted `or edi,-1` remain). On
+// the 37 base: forceinline delete_overlapping 37, insert_block 37, allocate_block 346, delete+allocate 346, link_block
+// 83, single entry->previous=NONE 71, forceinline size_to_pages 37, handle local 37, nested limit clamp 344, prev local
+// 37, function_13d8b1 iterator 37, lifted `if (result != NONE) ... else if` 37, inverted `if (result == NONE)` 355,
+// for-header increment 37, ternary size_to_pages 384, (size, page_shift) helper args 37, nested/commuted walk 37,
+// inline-ref candidate_older 37, `!= NONE` insert arms 77, dword result 37, block-scoped older + size_to_pages 210,
+// `end = best.offset + pages` before walk 383; diagnostic walk_pages recompute 198 (flips bit-mask, result=EDI,
+// NONE=EBX, and epilogue to retail by lowering pages's weight below result). On the 72 base (with `next` local and
+// hoisted first_block): non-forceinline delete/insert/both stay out of line 289/365/584, early return 350, allocated 72,
+// result before pages 396, block_pages 72, overlap helper 72, shift local 72, tail before head 78, ternary before 99.
+// Body unchanged.
 // Earlier at 201 (was 201; round 95 m3 lane 11 near the end, m3 lane 2 r79 and m3 lane 8 r164 at the end; a second score line, merged in round 252): earlier 209, 347; case 0 is jump-threaded into the take test (retail materialises `xor al, al ... mov al, 1`
 // Earlier header detail: 201 (was 201; round 95 m3 lane 11 near the end, m3 lane 2 r79 and m3 lane 8 r164 at the end): earlier 209, 347; case 0 is jump-threaded into the take test (retail materialises `xor al, al ... mov al, 1`
 // MiniMax R (11-15): score 194 (was 201): the default arm matches retail instruction for instruction now (both ages

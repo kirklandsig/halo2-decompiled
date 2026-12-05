@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // Runtime class-descriptor getters. The three newly defined objects have
 // 40-byte extents, as used by the startup calls at 0x3793f0..0x37950e.
+#include "tagged_objects_2e4ff0.h"
 #include "descriptor_callbacks.h"
 
 // Install the descriptor's virtual table, reference count and callback table
@@ -50,7 +51,7 @@ s_class_descriptor_315b40 *__cdecl function_315b90()
 	return &g_480b18;
 }
 // @retail 0x315bd0
-s_class_descriptor_315b40 *__cdecl function_315bd0()
+void *class_30bf50::v3()
 {
 	return &g_480b40;
 }

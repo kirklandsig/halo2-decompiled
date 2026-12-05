@@ -2127,6 +2127,13 @@ static inline long ratings_allowed_imbalance(s_surface_description *variant)
 // with `group_count` 868, 0x73530 8); per-iteration `min_p`/`max_p` in party scan 913; `total_counts[i]++` first with
 // cached `out->player_count` in group inner loop 950 (fr 0xd4); in-place `out->adjusted[i]` 900. Still BLOCKED on the
 // link-wide inlining split (`0x192e60` expanded at entry while `0x193300` and `0x631f0` stay calls).
+// M3 lane 12 r229 (reduced-image screens with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250,
+// 0x631f0 and 0x91e30, all MATCH unless noted; control 871 at 2780 B, aligned 1016; body unchanged): the NONE stores
+// ahead of `available` 943 (2700 B, aligned 967); `result` declared ahead of the opening lookup 871 (same code); the
+// output memset between the summary read and the capacity read 854 (2796 B, aligned 1035; 0x73530 drops to 8, and
+// retail reads the capacity first, so not kept); the type-5 scan's increment as `++i` 871 and its compare as `== 0` 871
+// (same code each); re-measured: the type-5 exit as `return false` 871 and `long adjusted = rating` 885. Still BLOCKED
+// on the link's inline choices (the opening 0x192e60 expanded, 0x193300 a call, 0x193250 expanded).
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

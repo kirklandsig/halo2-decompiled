@@ -1416,6 +1416,11 @@ static inline long team_score_195ed0(long team)
 // statborg if + ternary score 170 (1225 B); ternary score + nested active 95 (1211 B, same code as ternary alone);
 // short-returning ternary score 160 (1210 B); native PIN over 0x1587f0 with short team 135 (1225 B, frame 0x78);
 // MIN(MAX(...)) / MAX(MIN(...)) inline or native 327/277/314.
+// Lane AO r11 (fast with 0x196470, 0x1587f0, 0x161e60, 0x162030 and 0x199310, all MATCH; control 100): the player-rank
+// index as `(word)` 148 (1210 B); the team-rank loop's `++rank` 100 and the player-rank loop's 100 (same code); the flag
+// and team tests as one condition with the team read at each use 301; with the `(word)` index 304; the rank declared at
+// the team-rank loop 100 (same code); the team rank divided into a named local ahead of the entry 100 (same code); the
+// rank counter as `dword` 102. Body unchanged.
 // @retail 0x195ed0
 void function_195ed0(void)
 {
