@@ -254,6 +254,16 @@ bool c_y_menu_tab_bar::v10(s_widget_event *event)
 	return result;
 }
 
+/* the user's pending online messages, held by the menu three levels up (the
+   same body as c_y_menu_friends_list's, which it folds onto) */
+void *c_y_menu_players_list::get_items(long *count)
+{
+	c_online_y_menu_screen *screen = (c_online_y_menu_screen *)parent->parent->parent;
+
+	*count = screen->message_count;
+	return screen->messages;
+}
+
 bool function_6c7e0();
 struct s_screen_view_2b3e;
 long function_2b3efc(s_screen_view_2b3e *screen);
