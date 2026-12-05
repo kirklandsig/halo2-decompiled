@@ -3692,6 +3692,13 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // default plus an `if` 602 (2518 B); the stop test with the playing count first 642 (2520 B); the energy loops'
 // counter as `short` 536 (2501 B); `source->audible` without `!= 0`, `minimum < distance` and the clamp written
 // `0.001f < minimum` are the same code (506).
+// M3 lane 12 r232 (fast with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070 and 0x21cf80, all MATCH; control 506):
+// `alternate` formed inside the definition guard, re-measured on this body, 655 (2488 B: the entry is retail's for 69
+// instructions, EBX = 1 and the flags byte masked after the gate, then the creation compare, the source copy's
+// registers and the gains clear differ); `created = true` ahead of the creation call 505 (an order only; retail's
+// compare ahead of the stores is not reached); the second impulse bit formed after the first pair of updates, as
+// retail orders its shift, 635 (2507 B); the track pointer declared ahead of the track definition 615 (2503 B); no
+// `alternate` local, the bit read from the flags at both uses, 762 (2505 B). Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
