@@ -681,6 +681,25 @@ extern real g_4c9798[36];
 // 207; width <= height flip 162; direct plane 2 on short max_height shrinks frame to 0x24 (334..352, + memcpy tail 411).
 // Diagnostic (restored): opaque 0x48e70 pointer on the clean lead hits exact retail 1479 B with mode/size/maximum/limits
 // all in retail slots (only distance/extent swap, PIN clamp, and indirect-call XMM shift left). Still BLOCKED-BY 0x48e70.
+// M3 lane 7 r272 (fast screens with 0x48e70, 0x1cf50 and 0x1ddd0, all MATCH each run; control 155). LEAD (held as a
+// patch, match-only): `inline` on 0x48e70's definition (diagnostic, restored) with lane GB r67's held body forms (the
+// near normal through vector3f_negate_ab, a long height limit, the border product first, the far plane straight from
+// the direction) 219 at 1479 B; that with the computed size in its own `raw_size` local and the clamped size as one
+// nested conditional of it 16 at 1479 B: the clamp is then retail's (maximum stored ahead of `ja`, the 128 arm
+// joining the stored-size store), and only two pairs of homes stay exchanged, mode/size and distance/extent. Frame
+// reading (own words): homes pack by reference count, newest compatible slot first. Mode carries four stores in the
+// intermediate code (both zero arms) against retail's three, so it packs ahead of the size (5 references, the raw
+// size 3 more); extent (3) packs ahead of distance (2) and takes the height limit's slot. Forms on the 16 lead: the
+// mode chain with one zero store (`else if (g > 0 && !tag14) mode = 1; else mode = 0;`) 328, `else { mode = 0; if
+// (...) mode = 1; }` 328, an inner conditional 330, the else arm presetting 1 with one combined zero test 328, an
+// initialised mode 332, a nested zero preset 276 (each with one zero store the size packs first, but the state and
+// tag exchange registers at entry: the allocator ranks state -2 against tag -4 there, -4 against -3 on the kept chain;
+// a forced-ranking search with tag above state leaves only the distance/extent rows, 5); the offset test as a plain if, a
+// switch with a default arm, or a conditional, on the one-zero-store chain 328/328/330; the clamp through a file-local
+// pin helper 16 (or 219 in place); the raw size built in two statements 16; the near distance read into `distance`
+// 16; the tangent sum spelled distance-first, 2-first, extent-last or as one conditional assignment 16 each; the field
+// of view named 273. Without the `inline` the 16 body scores 234 (1463 B) and the clamp alone on today's body 155.
+// Still BLOCKED-BY 0x48e70 (its `inline` also moves 0x184440).
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {

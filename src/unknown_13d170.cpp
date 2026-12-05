@@ -1335,6 +1335,17 @@ struct s_physical_block_iterator
 // `result` declared inside `if (pages < ...)` 397 (1230 B); `long allocated = record_pool_allocate(...)` assigned to
 // `result` at end 182 (1213 B, frame drops to 0x1050 as `allocated` stays in EAX without spilling to [esp+0x20], proving
 // retail stores directly to `result` at [esp+0x20] and reloads it into EDI).
+// M3 lane 6 r291 (fast screen with the seven file peers, all MATCH; control 201, the 37 form 37 at 1213 B, aligned 31;
+// body unchanged). Allocator reading on the 37 form: the offset is coloured first (EBX); then the allocation result
+// (B72..B81) and the scan's maximum each see EDI at a cost of 600 and EBX at 0, so both take EBX, and current, coloured
+// after them, gets EDI. The 600 shows on every piece the page count is live across (the size at entry and the limit
+// clamp too), read as the page count's piece, still uncoloured, with EDI its last free register and a cost of 6. With
+// the result and the scan's maximum both in EDI the code is retail's but for the loop-top reload order (2). Forms on
+// the 37 base, none lower: current declared after previous and oldest_time 184, previous before current 184, the block
+// arm's prefetch through block->next 37 (aligned 42), result declared after the limit clamp 178, the top test as
+// `limits[limit_index] > pages` 39, the scan test as `pages <= candidate->pages` 39, the walk sum as `pages +
+// best.offset` 37 (same code), the clamp test as `pages < limits[limit_index]` 39, the new entry's pages stored before
+// its offset 39. Open: a form that brings the page count's cost in that piece to zero before the result is coloured.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

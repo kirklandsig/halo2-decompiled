@@ -65,7 +65,7 @@ bool balance_teams(long arg_0, long arg_1, bool arg_2, long arg_3, long arg_4,
 void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 	const s_match_player_list *arg_2, const long *arg_3);
 
-// score 376 (was 376; r239 unchanged; 387 before round 127): The secondary state lives in ESI rather than EAX, both dead state stores share a slot, and the existing data getter expands at its call site.
+// score 342 (was 376; r239 unchanged; 387 before round 127): The secondary state lives in ESI rather than EAX, both dead state stores share a slot, and the existing data getter expands at its call site.
 // MiniMax G (11-20): no new form, no lower score (376): retail calls 0x5b080 out of line for the session data where this
 // build expands it at the call site, and the second session state still sits in ESI where retail keeps it in EAX; the
 // 0x5b080 body lives in another file, so the two paths diverge from the first difference on. BLOCKED-BY 0x5b080.
@@ -658,6 +658,18 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // conditional getter 411 at retail's 1589 B and retail's set of 52 calls (first +0xf: the owner then takes ESI, so the
 // result byte's whole-function range gets EBX where retail keeps the owner in EBX and the result in memory). All above
 // 376 and match-only forms. Body unchanged; still BLOCKED-BY 0x5b080's expansion at this site.
+// M3 lane GC r7 (29 compiled fast trials with 0x5b080, 0x5b040, 0x58d20, 0x706f0, 0x71e00, 0x71ff0 and 0x72140, all
+// MATCH each run; control 376 at 1589/1589 B, aligned 132, masked 62): replacing the six `goto local_29` jumps with a
+// nested `if (transition)` chain and placing the `if (!transition)` not-ready block right after `members_ready`,
+// declaring and zeroing `local_14` ahead of the player-count test, and clearing `local_14`'s non-kind bytes via
+// `memset(&local_14.value04, 0, sizeof(local_14) - sizeof(local_14.kind))` before `local_14.kind = 4` scores 342
+// (1598 B, 463/463 insns, positional matches 176/463 vs 100/463; flipped `local_21` test same 342; full `memset` on
+// `local_14` there 416; late `local_14` 434). Also tested (not kept): sequential `if (transition)` guards + early
+// `local_14` + 6-field kind-4 clear 329 (aligned 130, masked 62: writes out 0x59ab0), with `memset` on payload 433;
+// `bool ok` flag removing `goto local_28` alone 420, with sequential `if (transition)` 332 (both live-state sites
+// auto-expand, 50 calls), + `memset` payload 416; zero-goto `bool ok` + `local_8 ? local_2->get_data_4a00() : NULL`
+// 361 (aligned 101, masked 46, 51 calls); zero-goto `if (!ok)` plain/pos-nest/direct-balance 467 each (aligned 114,
+// masked 47); direct `balance_teams` without `local_25` on 376 base 376 (same code). Kept the 342 nested form.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {
@@ -688,14 +700,14 @@ bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 				bool transition = false;
 				long local_15[16];
 				s_71730 local_16;
+				s_session_property_value local_14;
+				memset(&local_14, 0, sizeof(local_14));
 				if ((dword)local_2->player_count > *(dword *)((byte *)arg_0 + 0xa6c))
 				{
 					*(dword *)((byte *)arg_0 + 0xa6c) = local_2->player_count;
 					*(long *)((byte *)arg_0 + 0xa70) = time_now();
 				}
 				long local_17 = time_now() - *(long *)((byte *)arg_0 + 0xa70);
-				s_session_property_value local_14;
-				memset(&local_14, 0, sizeof(local_14));
 				if (!local_8)
 				{
 					arg_0->mode = 7;
@@ -718,49 +730,51 @@ bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 					 *(long *)(local_11 + 0x10) > g_network_configuration.value1c0[8]))
 					*(long *)(local_11 + 8) = 2;
 				transition = network_session_players_match(local_1, local_2);
+				if (transition)
+				{
+					if (local_16.field_360)
+						transition = false;
+					else if (local_2->player_count != *(long *)(local_9 + 0x184))
+						transition = false;
+					else
+					{
+						long local_18 = *(long *)(local_9 + 0x184);
+						long local_19 = 0;
+						for (long local_20 = 0; local_20 < local_18; local_20++)
+							if (network_session_find_player(local_2, (const dword *)(local_9 + 0x188 + local_20 * 12)) != NONE)
+								local_19++;
+						if (local_19 != local_18)
+							transition = false;
+						else
+						{
+							long local_21 = function_1931d0(local_8, local_2->player_count);
+							if (local_21 == 0x7fffffff || local_21 > local_17)
+							{
+								transition = false;
+								session_property_value_set_kind3(&local_14, (local_21 - local_17) / 1000);
+							}
+							else if (function_1934b0(local_8) && local_16.field_358 > function_193400(local_8))
+								transition = false;
+							else
+							{
+								dword local_22;
+								if (!network_session_members_ready(local_2, &local_22))
+								{
+									transition = false;
+									memset(&local_14.value04, 0, sizeof(local_14) - sizeof(local_14.kind));
+									local_14.kind = 4;
+								}
+							}
+						}
+					}
+				}
 				if (!transition)
-					goto local_29;
-				if (local_16.field_360)
 				{
-					transition = false;
-					goto local_29;
-				}
-				if (local_2->player_count != *(long *)(local_9 + 0x184))
-				{
-					transition = false;
-					goto local_29;
+					if (session_state_is_live(local_2) && local_2->flag49e8)
+						local_12 = true;
+					goto local_30;
 				}
 				{
-					long local_18 = *(long *)(local_9 + 0x184);
-					long local_19 = 0;
-					for (long local_20 = 0; local_20 < local_18; local_20++)
-						if (network_session_find_player(local_2, (const dword *)(local_9 + 0x188 + local_20 * 12)) != NONE)
-							local_19++;
-					if (local_19 != local_18)
-					{
-						transition = false;
-						goto local_29;
-					}
-					long local_21 = function_1931d0(local_8, local_2->player_count);
-					if (local_21 == 0x7fffffff || local_21 > local_17)
-					{
-						transition = false;
-						session_property_value_set_kind3(&local_14, (local_21 - local_17) / 1000);
-						goto local_29;
-					}
-					if (function_1934b0(local_8) && local_16.field_358 > function_193400(local_8))
-					{
-						transition = false;
-						goto local_29;
-					}
-					dword local_22;
-					if (!network_session_members_ready(local_2, &local_22))
-					{
-						transition = false;
-						memset(&local_14, 0, sizeof(local_14));
-						local_14.kind = 4;
-						goto local_29;
-					}
 					if (!(session_state_is_live(local_2) && local_2->flag49e8))
 					{
 						s_session_id local_23;
@@ -808,10 +822,6 @@ bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 					function_71ff0(arg_0, local_7, (const s_match_player_list *)&local_16, local_15);
 					goto local_31;
 				}
-			local_29:
-				if (session_state_is_live(local_2) && local_2->flag49e8)
-					local_12 = true;
-				goto local_30;
 			local_28:
 				if (arg_0->mode == 3)
 					local_12 = true;

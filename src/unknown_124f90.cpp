@@ -4566,7 +4566,7 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // Review (m3, 11-20): not kept: the three stores in another order is a statement-order change, kept only on a
 // byte match; code back to i, j, k (484). Lead: the k, j, i order gives 432.
 // MiniMax B (11-20): no new form, no lower score (484): our frame is 0x130 against retail's 0xe8, the fallback reverb is copied into a 48-byte stack block where retail reads the existing table, and 0x16f3a0, 0x1420f0 and 0x11c120 still expand here although retail calls them out of line; their noinline declarations live in other files.
-// score 472 (was 484; MiniMax E's 432 not kept at review, see below): one note; the older score lines below now read "Earlier (535)". Still different: the
+// score 466 (was 472; MiniMax E's 432 not kept at review, see below): one note; the older score lines below now read "Earlier (535)". Still different: the
 // 0x155760 result is spilled (frame 0xec against retail's 0xe8, every slot 4 off) while this build keeps NONE in EBX
 // through the loop head, where retail keeps that result in EBX and compares with immediates; the expanded rotate
 // block's term order and XMM homes; the two fallback copies' shared tail; and the scale test ahead of the velocity
@@ -4850,6 +4850,16 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // too 472; the three rows through the existing dot3f 492 (2324 B, aligned 283). BLOCKED-BY 0x1420f0 and 0x1427f0
 // (retail expands both here; their file is built /Ob1 and was another lane's this round, so the `inline` form could
 // not be re-measured) and BLOCKED-BY 0x16f3a0 as before.
+// M3 lane 7 r272 (fast screens with 0x220790 and 0x125b40, MATCH each run; control 472 at 2308 B, aligned 333). Kept:
+// the player index and the zone result read in place instead of through one-use locals, 466 (2314 B, aligned 286;
+// each alone 470, aligned 292). Forms on main's body: the 0x155760 result as `word` 472 and tested as a bare value 472
+// (same code); the seat index named for its test and its scale 484 (2321 B). On the kept form: the unit record pointer
+// folded into the definition lookup 473 (2302 B, aligned 386); the seat's scale read at the call instead of its local
+// 430 (2295 B, aligned 376: positional only, further from retail; not kept); both 463 (2291 B, aligned 410); the unit
+// definition pointer folded into the seat address 473 (2302 B, aligned 386). Retail keeps NONE in ESI over the loop
+// head's in-use test and the inactive arm's two stores only, and the 0x155760 result in EBX; this body still holds
+// NONE in EBX across the player arm's compares and spills the result. BLOCKED-BY 0x1420f0 and 0x1427f0 (their file was
+// another lane's again this round) and 0x16f3a0 as before.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {
@@ -4860,8 +4870,7 @@ void function_127400(bool arg_0)
 		s_sound_listener *local_1 = &SOUND_SYSTEM->listeners[local_0];
 		if (function_14ddc0(local_0))
 		{
-			long local_2 = function_14de70(local_0);
-			long local_3 = *(long *)(g_4e8c24->data + (local_2 & 0xffff) * 0x21c + 0x2c);
+			long local_3 = *(long *)(g_4e8c24->data + (function_14de70(local_0) & 0xffff) * 0x21c + 0x2c);
 			short local_4 = (short)function_155760(local_0);
 			vector3f local_7;
 			vector3f local_8;
@@ -4920,8 +4929,7 @@ void function_127400(bool arg_0)
 				local_11 = local_6->field_c;
 			}
 			local_1->active = true;
-			bool local_22 = location_point_in_zone_inline(&local_11, &local_9, NULL);
-			local_1->unknown07 = local_22;
+			local_1->unknown07 = location_point_in_zone_inline(&local_11, &local_9, NULL);
 			transform4x3f *local_23 = (transform4x3f *)&local_1->velocity_scale;
 			local_23->scale = 1.0f;
 			local_23->forward = local_7;
