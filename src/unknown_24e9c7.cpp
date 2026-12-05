@@ -1012,6 +1012,14 @@ struct s_24e9c7_points
 // left corner sums on main / early `point2f points[4]` / inline `v + p` helper 125 each (same code); on `across` before
 // `size` + scalar side (with/without `forward_i`, early `scale`, early `points[0]`, `planar_scale`, `real half_width`)
 // 134-174; `planar_scale` in place on `across` 145 (`fr=0x48`, `al=109`, `mk=108`, exact `1.0f` xmm5 / `scale` xmm7).
+// M3 lane 2 r195 (h2m fast, 0x24e59f matched each time; control 125). The frame packer places every 8-byte point
+// after all the 4-byte locals (first_bitmap, result, kind, bitmap index), whatever its reference count, so retail's
+// 8-byte pair above result (its y the across j product, then side y) needs a 4-byte object packed second that the
+// point then joins. Forms: across i a named `0.0f -` scalar, side y set to the across j product early and both side
+// members scaled at the half width (`side.y *=`) 138 (739 B); the same with unary minus 125 (same code as main); the
+// across i product written into side x's scaling 138; across j copied into side y beside the half width, then scaled
+// in place 138; side y set before the across i scalar 138. Re-measured: across as an early point, side from it 139.
+// Body unchanged.
 // @retail 0x24e9c7
 real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement)
 {
