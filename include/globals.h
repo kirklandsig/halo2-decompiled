@@ -786,10 +786,18 @@ struct s_input_device_view
 };
 
 extern byte g_510ca0;
+#if GAME_BUILD
+/* fields of the game results object (include/game_results.h) */
+extern byte &g_510cb0;
+extern byte &g_510cb1;
+extern dword &g_510e2c;
+extern dword &g_510e30;
+#else
 extern byte g_510cb0;
 extern byte g_510cb1;
 extern dword g_510e2c;
 extern dword g_510e30;
+#endif
 /* g_511bf4: the input counters, 0x4040 bytes. The record of one tick
    (unknown_1967d0.cpp) copies it whole. g_511c4e and g_511c90 are the
    counters at +0x5a and +0x9c of its first group; g_515294 is the pair block
@@ -808,7 +816,11 @@ struct s_input_counters
 	};
 };
 
+#if GAME_BUILD
+extern s_input_counters &g_511bf4;
+#else
 extern s_input_counters g_511bf4;
+#endif
 #define g_511c4e (&g_511bf4.groups[0][0x2d])
 #define g_511c90 (&g_511bf4.groups[0][0x4e])
 #define g_515294 (&g_511bf4.pairs[0][0][0])
@@ -820,7 +832,11 @@ struct s_input_device_globals
 };
 typedef char assert_input_device_globals_size[(sizeof(s_input_device_globals) == 0xa74) ? 1 : -1];
 
+#if GAME_BUILD
+extern s_input_device_globals &g_511000;
+#else
 extern s_input_device_globals g_511000;
+#endif
 
 inline s_input_device_view *input_device(long index)
 {
