@@ -2430,6 +2430,12 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // size limit 246 (first +0x40); `valid` declared at the loop body's top 33 (same code); the size limit read after the
 // open's wait 287 (896 B). On the named write-handle form: the copy as a const direct-initialised object 114, the
 // close's argument as `handle[0]` 114 (same code each). Body unchanged.
+// M3 lane 14 r204 (whole-file screens; control 33, the 5 form rebuilt at 7, the named write-handle copy on it 114).
+// Reading of the 114 form: its write block is retail's, and what is left is the close's argument pushed from EAX without
+// retail's `mov ecx, eax` copy (2 B, which moves both loop pads) and the stored checksum read into ECX where retail uses
+// EAX. Forms: on the 7 form, the write flags as a named object at the resized block's top 7 (same code); a handle copy
+// at the size-mismatch block's top used by the resize and the write 139; on main, that copy 141, the named flags
+// object 33 (same score), the named write-handle copy just ahead of the call 35. Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {
