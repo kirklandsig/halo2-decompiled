@@ -1192,6 +1192,13 @@ extern point2f *g_468778;
 // dot3f without local_8 435; direct arg_1 cast + submit 414; all dot3f + pred1/pred2 helpers + planar dot + submit 412;
 // field_15 = 0 then if(field_16) 410; C3 + dot3f + submit + if/else 409. Facing still outranks slot on the 1549 B form
 // (ESI/EBP/EDI rotation, actor spilled -> fr=0x44).
+// M3 lane 2 r197 (h2m fast with 0x265d30, 0x25d740, 0x25d690, 0x1e4f90, 0x1a9d80, 0x1a9e00, 0x1a9ec0, 0x1aa750, 0x1e2030,
+// 0x1469f0, 0x10f340, 0xe6900, 0x114b60 and 0x1f4280, all MATCH; control 280 at 1557 B, the instruction counts equal at
+// 411 and 44 rows unequal with registers masked; the allocator leaves the prop pointer uncoloured, its weighted cost not
+// positive). On main: the weight dot written view-pointer-first 280 (same code); the facing arm entered on the prop
+// index (`local_0->prop_index != NONE`) in place of the pointer test 391 (1567 B). On lane 3 r321's form (the unit index
+// read at each call, the first dot as `dot3f(&local_7->unknown2c, &local_0->unknown290)`), re-measured 414 at 1549 B: the
+// dot's operands swapped 414 (same code); no facing pointer, each use read through the view 386 (1558 B). Body unchanged.
 // @retail 0x1aa0d0
 bool __stdcall function_1aa0d0(long arg_0, s_slot *arg_1)
 {
@@ -1977,6 +1984,16 @@ static __forceinline long real_to_long(real value);
 // scores 321 (317 with `dot3f` and i-first dots, aligned 78, masked 36: not kept, adds `sete` + byte store at +0x9 to
 // shift alignment); computed `bool local_2` without `else` on the helpers body still expands 0x25d740 (493, 20 calls).
 // Body unchanged at 382.
+// M3 lane 12 r233 (fast with 0x25d740, 0x25d690, 0x1a9d80 and 0x1a9e00, all MATCH each run; control 382 at 1904 B;
+// body unchanged): lane GC r7's repeated `field_2d` entry with the shared helpers, held as a patch, rebuilds at 345
+// (1904 B, first difference +0x147, masked 21). On it: the far arm's prediction rows written directly on the fields
+// (retail's `[esi+0x240]`/`[edi+0xc]` rows) 298 at +0x37 (aligned 122, masked 30: `local_8` now ranks 152 over the
+// slot pointer's 140 and takes ESI from entry); `local_15` declared first in the far arm 376 (masked 31); the direct
+// rows with a late facing pointer 371 (masked 33); the velocity dot in k, j, i order 342 (1906 B, +0x147, masked 22;
+// the same code with or without the direct rows). Dead-local symbol counts 0..31 on the patch repeat every 8 states,
+// none under masked 21 (the 110 state is masked 28); 1..15 on the direct-row form give masked 26..33. On main: the
+// rejection as an early `return false` 508; a computed entry flag 508 (1921 B, the false exit placed as retail's but
+// 0x25d740 expanded); the flag preset true, cleared, then tested 522 (frame 0x50). Body unchanged at 382.
 // @retail 0x1aab50
 bool __stdcall function_1aab50(long arg_0, s_slot *arg_1)
 {
