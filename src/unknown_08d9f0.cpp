@@ -9,14 +9,11 @@
 #include <xtl.h>
 #include <string.h>
 #include "online_result_cache.h"
+#include "network_lifecycle.h"
 
 class c_class_93590;
 class c_class_938e0;
 struct s_network_message_gateway;
-struct s_network_session_list
-{
-	c_class_58d20 *sessions[3];
-};
 struct s_system_link_globals
 {
 	bool active;
@@ -52,16 +49,6 @@ struct s_08d9f0_gateway
 	c_class_938e0 *handler;
 	bool unknown14;
 };
-struct s_08d9f0_handler
-{
-	bool initialized;
-	byte unknown01[3];
-	c_class_93590 *link;
-	c_type_659ceb *messages;
-	s_network_message_gateway *gateway;
-	s_network_observer *observer;
-	s_network_session_list *sessions;
-};
 
 extern bool g_4d8ba0;
 extern c_class_93590 *g_510560;
@@ -72,13 +59,6 @@ extern s_network_observer *g_510570;
 extern c_class_58d20 *g_510574;
 s_network_session_list *g_510578;
 extern s_network_session_list *g_510550;
-extern s_link g_528000;
-extern byte g_528b28[4];
-extern byte g_529188[4];
-extern s_network_observer g_5291a0;
-c_type_659ceb g_528588;
-byte g_52e0f8[3 * 0x78b8];
-s_network_session_list g_52e0e8;
 extern void *g_4d8eb0;
 extern s_online_search_globals g_4d8ecc;
 extern long g_4d8f04;
@@ -320,13 +300,13 @@ void function_8d9f0(void)
 	if (initialize)
 	{
 		network_configuration_initialize();
-		g_510560 = (c_class_93590 *)&g_528000;
-		g_510564 = &g_528588;
-		g_510568 = (s_network_message_gateway *)g_528b28;
-		g_51056c = (c_class_938e0 *)g_529188;
-		g_510570 = &g_5291a0;
-		g_510574 = (c_class_58d20 *)g_52e0f8;
-		g_510578 = &g_52e0e8;
+		g_510560 = &g_528000.link;
+		g_510564 = &g_528000.collection;
+		g_510568 = &g_528000.gateway;
+		g_51056c = (c_class_938e0 *)&g_528000.handler;
+		g_510570 = &g_528000.observer;
+		g_510574 = g_528000.sessions;
+		g_510578 = &g_528000.session_list;
 		short link_ready = network_link_initialize(g_510560);
 		memset(g_510564, 0, 0x5a0);
 		network_message_types_register_discovery(g_510564);

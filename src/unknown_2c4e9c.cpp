@@ -1699,13 +1699,14 @@ public:
 	c_screen_45d2b8(long screen_id, long a, long b, word user_flags, void *list);
 
 	virtual bool v10(s_widget_event *event);
+	virtual screen_load_proc get_load_proc() = 0;
 
 	bool changed;
 	byte unknown615[3];
 	dword settings[0x78];
 };
 
-// @retail 0x2c87be
+// @retail 0x2c87be abstract
 c_screen_45d2b8::c_screen_45d2b8(long screen_id, long a, long b, word user_flags, void *list) :
 	c_screen_with_menu(screen_id, a, b, user_flags, list),
 	changed(true)
