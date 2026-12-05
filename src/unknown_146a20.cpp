@@ -612,6 +612,10 @@ bool g_47f05b;
 // allocator, the fixed one taking the memory and the size 36 (146 B by chance, the 1s immediates); a builder taking the
 // block, an offset and the size, the pool placed directly 34 (same code); an accessor for the pool's address alone 34
 // (same code). The abstract allocator's vtable store drops in each. Body unchanged.
+// M3 lane 5 r294 (fast with 0x146b80, 0x22c3e0, 0x146ac0 MATCH and 0x146e30 120): on round 42's
+// `g_479894 = g_479888 ? new (block) ... : NULL;` form (35, aligned 1: only the dead base vtable store), `block` read after
+// the three global stores 35 (same code), the pool placed through `block` 40 (135 B), the count increment between the
+// constructions 39 (136 B), g_479880 stored first 40, `block` as a `byte *` 35 (same code). Body unchanged.
 // @retail 0x146a20
 void function_146a20(void)
 {
