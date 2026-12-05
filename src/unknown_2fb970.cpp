@@ -1,13 +1,29 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): creates a kind of bounded object
 // (which takes the value as its fourth argument).
-#include "bounded_2e9530.h"
+#include "bounded_pair_queries.h"
 #include "agent_table_2e5d50.h"
 
-class bounded_2fb970 : public bounded_2e9530
+class bounded_2fb970 : public c_reversed_bounded_wrapper
 {
 public:
-	bounded_2fb970(long value_) : bounded_2e9530(value_) {}
+	bounded_2fb970(long value_) : c_reversed_bounded_wrapper(value_) {}
+	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector)
+	{
+		((class_2eab70 *)this)->function_2faff0(a, b, input, collector);
+	}
+	virtual void get_closest_points(void const *a, void const *b, void const *input, void *collector)
+	{
+		((class_2ea830 *)this)->function_2fb070(a, b, input, collector);
+	}
+	virtual void linear_cast(void const *a, void const *b, void const *input, void *collector, void *start)
+	{
+		((class_2ea530 *)this)->function_2fb790(a, b, input, collector, start);
+	}
+	virtual void process_collision(void const *a, void const *b, void const *input, hit_collector_2f88a0 *collector)
+	{
+		((class_2fb150 *)this)->function_2fb910(a, b, input, collector);
+	}
 };
 
 // @retail 0x2fb970

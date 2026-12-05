@@ -4897,6 +4897,11 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // caller 0x94520 still matching); the kept arm ending `return true;` 92; the post-disconnect edge as `if (result)
 // return true; return result;` 97; both 101; the kept arm `return result;` with a plain `return result;` after the
 // disconnect 100; the post-disconnect edge as `if (result) goto accept; goto done;` 94. Body unchanged.
+// M3 lane 1 r208 (H2M_FAST with 0x5e3f0, 0x58d90 and 0x58d20, MATCH each run; control 295), on main's body: the
+// acknowledgement block written after `done: return result;` (last in the source) 295 (the same code: this build
+// still lays it out after the reason-5 exit); the acknowledgement ending `goto done;` 304 (1271 B); the reason-1 exit
+// through `done` 301 (1267 B), with the acknowledgement last as well 301; the tick-count store as an if/else on the
+// override flag 295 (the same code); `result = true;` set ahead of the same/better arms 314. Body unchanged.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)
