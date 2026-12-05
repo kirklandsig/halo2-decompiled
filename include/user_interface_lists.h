@@ -53,6 +53,8 @@ public:
 	virtual bool v10(s_widget_event *event);
 	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
+	/* retail shares the library's return 4 (0x334304) */
+	virtual long get_item_count() { return 4; }
 	virtual void v20(c_class_1a2c81 *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -87,6 +89,8 @@ public:
 
 	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
+	/* retail shares the library's return 4 (0x334304) */
+	virtual long get_item_count() { return 4; }
 	virtual void v20(c_class_1a2c81 *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -103,6 +107,8 @@ public:
 
 	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
+	/* folded with c_list_45af88's (unknown_2b116a.cpp) */
+	virtual long get_item_count() { return 6; }
 	virtual void v20(c_class_1a2c81 *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -119,6 +125,8 @@ public:
 
 	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
+	/* folded with c_list_45af88's (unknown_2b116a.cpp) */
+	virtual long get_item_count() { return 6; }
 	virtual void v20(c_class_1a2c81 *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -135,6 +143,8 @@ public:
 
 	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
+	/* folded with c_list_45af88's (unknown_2b116a.cpp) */
+	virtual long get_item_count() { return 6; }
 	virtual void v20(c_class_1a2c81 *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -195,6 +205,8 @@ public:
 
 	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
+	/* retail shares the library's return 4 (0x334304) */
+	virtual long get_item_count() { return 4; }
 	virtual void v20(c_class_1a2c81 *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -211,6 +223,8 @@ public:
 
 	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
+	/* retail shares the library's return 4 (0x334304) */
+	virtual long get_item_count() { return 4; }
 	virtual void v20(c_class_1a2c81 *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -264,6 +278,8 @@ public:
 	virtual void v3();
 	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
+	/* folded with c_campaign_level_handles_list's (unknown_2c4e9c.cpp) */
+	virtual long get_item_count() { return 15; }
 	virtual void v20(c_class_1a2c81 *item, long unused);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -293,6 +309,8 @@ public:
 	virtual void v1();
 	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
+	/* folded with c_dialog_choice_list's (unknown_19b510.cpp) */
+	virtual long get_item_count() { return 2; }
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -312,6 +330,8 @@ public:
 	virtual void v1();
 	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
+	/* retail shares the library's return 4 (0x334304) */
+	virtual long get_item_count() { return 4; }
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -330,6 +350,8 @@ public:
 
 	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
+	/* retail shares the library's return 4 (0x334304) */
+	virtual long get_item_count() { return 4; }
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -348,6 +370,8 @@ public:
 
 	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
+	/* retail shares the library's return 4 (0x334304) */
+	virtual long get_item_count() { return 4; }
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -366,6 +390,8 @@ public:
 
 	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
+	/* folded with c_dialog_choice_list's (unknown_19b510.cpp) */
+	virtual long get_item_count() { return 2; }
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -384,6 +410,8 @@ public:
 
 	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
+	/* retail shares the library's return 4 (0x334304) */
+	virtual long get_item_count() { return 4; }
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -402,6 +430,8 @@ public:
 
 	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
+	/* folded with c_dialog_choice_list's (unknown_19b510.cpp) */
+	virtual long get_item_count() { return 2; }
 
 	void handle_item(s_controller_reference **controller, long *item);
 
@@ -419,6 +449,8 @@ public:
 
 	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
+	/* folded with c_dialog_choice_list's (unknown_19b510.cpp) */
+	virtual long get_item_count() { return 2; }
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -438,6 +470,8 @@ public:
 	virtual void v1();
 	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
+	/* folded with c_squad_privacy_setting_list's (unknown_2b116a.cpp) */
+	virtual long get_item_count() { return 3; }
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -454,6 +488,8 @@ public:
 
 	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
+	/* folded with c_dialog_choice_list's (unknown_19b510.cpp) */
+	virtual long get_item_count() { return 2; }
 	/* shows the model's name */
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
@@ -472,6 +508,8 @@ public:
 	virtual void v1();
 	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
+	/* folded with c_dialog_choice_list's (unknown_19b510.cpp) */
+	virtual long get_item_count() { return 2; }
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -488,6 +526,8 @@ public:
 
 	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
+	/* folded with c_list_45af88's (unknown_2b116a.cpp) */
+	virtual long get_item_count() { return 6; }
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -504,6 +544,8 @@ public:
 
 	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
+	/* folded with c_squad_setting_list's (unknown_2bb295.cpp) */
+	virtual long get_item_count() { return 7; }
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -520,6 +562,8 @@ public:
 
 	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
+	/* retail shares the library's return 4 (0x334304) */
+	virtual long get_item_count() { return 4; }
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -538,6 +582,8 @@ public:
 
 	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
+	/* retail shares the library's return 4 (0x334304) */
+	virtual long get_item_count() { return 4; }
 	/* shows the emblem's name */
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
@@ -555,6 +601,8 @@ public:
 	c_legalese_acceptance_list(word user_flags);
 
 	virtual void *get_item_data();
+	/* folded with c_dialog_choice_list's (unknown_19b510.cpp) */
+	virtual long get_item_count() { return 2; }
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);
@@ -620,6 +668,8 @@ public:
 	virtual bool v10(s_widget_event *event) { return c_class_1474e8::v10(event); }
 	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
+	/* retail shares the library's return 4 (0x334304) */
+	virtual long get_item_count() { return 4; }
 	virtual void v20(c_class_1a2c81 *widget, long index);
 
 	void handle_item(s_controller_reference **controller, long *item);

@@ -8136,6 +8136,9 @@ bool __stdcall function_3a5c0(byte const *configuration, real low, real high, lo
     bool center, bool shift, bool clip, bool skip_state, real *depth_out);
 void function_47ea0(short stage, byte flags);
 
+// score 317 (was 325; my stand-in image, BO): the first loop normalizes the direction through the shared
+// normalize_inline instead of the hand-expanded length and scale (retail's 1592 B). Still differs: the length sum
+// keeps the last component in st(0) where retail reloads it; loop 2's base and the perspective test, below.
 // MiniMax I (11-15): no new form, no lower score (325): the length written with the three squared components in
 //   retail's order (j, k, i) reproduces retail's x87 association byte for byte, but the whole function scores 327
 //   because retail's per-iteration perspective test (test al, al; setne dl) is two instructions more than this
@@ -8204,14 +8207,7 @@ bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, short
                 function_501e0(points + i, perspective, midpoints + i);
                 vector3f direction;
                 vector3d_from_points3d(&points[i].field_0, &points[i + 1].field_0, &direction);
-                real length = (real)sqrt(direction.i * direction.i + direction.j * direction.j + direction.k * direction.k);
-                if (!(fabs(length) < 0.0001f))
-                {
-                    real reciprocal = 1.0f / length;
-                    direction.i = reciprocal * direction.i;
-                    direction.j = direction.j * reciprocal;
-                    direction.k = direction.k * reciprocal;
-                }
+                normalize_inline(&direction);
                 point2f screen;
                 if (function_30830(&direction, &midpoints[i].field_0, &g_4b9e14, &g_4b9ecc, true, true, &screen))
                 {
