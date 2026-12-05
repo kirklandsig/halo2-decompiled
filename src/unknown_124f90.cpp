@@ -4103,6 +4103,13 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // (2285 B, the same six lost); both as plain calls 886 (1921 B). The rotate helper in the vector-rotate spelling of
 // src/unknown_141590.cpp's file-local helper (w squared named, the doubled w after the dot) 473 (2306 B), the same with
 // the four quaternion locals kept 1014 (1761 B: the helper is then called). Body unchanged.
+// M3 lane 16 r237 (fast screens with 0x220790 and 0x125b40, MATCH each run; control 466, aligned 286, register-masked
+// 121). The listener record's four copies written forward, left, position, up 466: the copies then come in retail's
+// order, but every frame offset there is still 4 off (the spilled 0x155760 result), so only the order changes; the
+// record built from one brace initialiser 466 (same code); the velocity rows in 0x1427f0's scalar form, re-measured on
+// this body, 466 (2303 B, aligned 243, masked 91: no positional gain); that with the left axis written k, j, i in
+// cross3f's terms 498 (2319 B); the scalar form with the brace initialiser 466 (same as the scalar form). Body
+// unchanged.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {
