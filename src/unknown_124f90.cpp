@@ -2096,6 +2096,20 @@ long function_2197f0(real gain);
 // hold)) ... else`) 121 (680 B); the reciprocal as `inverse = 1.0f; inverse /= fade_time;` 87; the class's fade entry
 // through a pointer for the gain and the flag 172 (682 B, +0x3); the fade-in copy declared ahead of the fade-out test 87
 // (the 87s the same code). Body unchanged.
+// M3 lane GD r6 (105 fast trials + 208-VA plain check with 0x1251e0, 0x128ca0, 0x21ece0, 0x2aefe0, 0x221810; control 87
+// at 684/678 B, +0x22; body and include/unknown_21e230.h unchanged): BYTE-FOR-BYTE MATCH FOUND (0 at 678/678 B, confirmed
+// MATCH in plain check) by (1) dropping fade_time/inverse in arm 1 and expanding `(ambience_fade - elapsed + overlap) /
+// fade_in_time` inside the `1.0f > expr ? expr : 1.0f` ternary (C2 auto-hoists 1.0f/fade_in_time to xmm2, keeps divss in
+// true arm, keeps fade_out in xmm1, shifts elapsed to xmm3, 1.0f to xmm4 — all 16 arm-1 arithmetic insns verbatim),
+// (2) uniform ternary `1.0f > time ? time : 1.0f` in arms 2 and 4, and (3) changing `s_decibels::operator+` to
+// `s_decibels operator+(s_decibels const &other) const { return s_decibels(other) += *this; }` (also matches with
+// `s_decibels(other.value + value)` or `s_decibels(*(dword *)&r)`, which break 0x128ca0 15 / 0x21ece0 61 / 0x2aefe0 87).
+// With `const &other` + `return s_decibels(other) += *this;`: 0x127010 MATCH, 0x128ca0 MATCH, 0x21ece0 MATCH, but 0x2aefe0
+// drops MATCH -> 7 (only lines 669-670 `s_decibels(offset) += m_settings.gain` flip operand order). Zero-header-edit trials
+// on the new arm 1: original header + ternaries 124, + `+=` 127, + if-clamps 144/129, + `s_decibels(gain) +=` on arm 1 76
+// (frame grows 0x10 vs 0xc, not kept), + lvalue delta / `decibels_sum` / `decibels_add` / `decibels_interpolate` bits 124-247,
+// `long gain` + one-caller `decibels_add_bits` 12 (678/678 B, +0x11b, only `pop esi` order at exits). Held because 0x2aefe0
+// is outside this queue and must not lose its match.
 // @retail 0x127010
 long function_127010(short class_index)
 {
