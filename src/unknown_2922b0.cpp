@@ -1411,6 +1411,15 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // `steering_max_angle_ptr`/`ref` 150, `if` max-angle 376, direct max-angle 445, shared `r` for rays 0/1 182,
 // `vector3f_add_scaled` up term with `ak` 239, `inv`/`ratio` min locals 485/423, `d0`+`d1` 150, `b4` `d`/`turn` local
 // 150/152, `ai`/`aj` tail locals 98.
+// M3 lane 3 r358 (H2M_FAST with 0x1e5450, 0x30bf0, 0x1697c0 and 0x1ecf50 MATCH and 0x1eb8a0 listed; control 265; body
+// unchanged). The 5 lead (held as a patch) rebuilt 5 at 2886 B. Reading from a colouring trace of it: the side vector's
+// three join pieces (i, k, j) colour by their symbols' creation order (k, j, i: retail's registers) but their reloads at
+// the fallback arm's end follow the piece numbers, and the i piece is numbered first; the reassociation ranks a field
+// load by its offset from the object pointer (the up axis's j at +0x80 ranks over forward's k at +0x78), so the tail's
+// swapped product comes from forward's k reaching that sort through another address form. Forms on the lead: the tail's
+// up axis through a named pointer 11; forward read through the basis pointer in the tail's dot 97 (2898 B); the up
+// pointer reassigned ahead of forward's in the tail 449; the arg_6 arm assigning up's pointer ahead of forward's 521
+// (2908 B); the side vector's length test written `!length` 5 (same code).
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)

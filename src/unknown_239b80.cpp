@@ -2170,6 +2170,19 @@ bool function_23a220(point2f const *points, short count, point2f const *point, r
 // the two epsilon tests as separate ifs (no else) 265 (875 B); both dedupes through one inline helper that takes the
 // output and the count and returns the new count 443 (725 B: the helper stays out of line); the point mask read once
 // into a local at entry (`point_mask ? *point_mask : 0`) and tested per point 282 (879 B). Body unchanged.
+// M3 lane GD r13 (26 fast trials across 2 batches with 0x239b80, 0x239d50, 0x23a430, 0x23a2b0 MATCH and 0x239e50/0x17dd80
+// unchanged; control 129 at 887/887 B, +0x53, al=85, mk=20; body unchanged): on main (129): `if (result < capacity)`
+// positive-branch guard 129 (al=87, mk=22); tail early returns (0x23a430 style) 340 (943 B), early return in `!negative`
+// only 248 (917 B); tail `if (positive) { if (!negative) ... } else result = 0` 128 (al=107, mk=42; with if/else fraction
+// 248); `__forceinline` crossing helper `(current, previous, plane, out)` 271 (920 B, frame 0x1018), `(output, result, ...)`
+// 249 (880 B, frame 0x1014). On the match-only 42 base (`memcpy` before `result = count` + if/else fraction: 42 at 888/887 B,
+// 286/286 insns, al=28, mk=6, 0 diffs across O[128..285]): `__forceinline` fraction taking `dx, dy` by value, `plane2f_dist`
+// helper for all 3 distances, `__forceinline` dedupe predicate, `(output, result, ...)` crossing helper, unary minus on
+// fraction or `-epsilon` or both, `0.f > fraction` clamp, and alphabetical renames of crossing locals all 42 (identical code);
+// `if/else-if` or `pin_real` clamp inside nonzero arm 46 (al=31, mk=10); upper clamp first 43; `if (result < capacity)` 43;
+// `(plane->d - dot) / denominator` 204 (887 B, `0.f` drops to XMM4 at R[32], al=36, mk=12); crossing helper taking `&output[result]`
+// 258 (906 B, frame 0x1018); `vector2f` by-value subtract/fraction 337 (955 B, frame 0x1030); local `point2f` copies 311 (922 B,
+// frame 0x1024). Body unchanged.
 // @retail 0x23a6f0
 short function_23a6f0(point2f *output, short count, point2f const *points,
 	plane2f const *plane, short capacity, dword *point_mask, bool *clipped, real epsilon)
