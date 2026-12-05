@@ -2034,6 +2034,13 @@ struct s_actor_looking_structure_view
 // above its k and retail's loop needs i > k > j; both read the same three members, so no order of first references
 // gives both. On the 8 form: the candidate array at function scope 8; forward's k cleared through a pointer to the
 // member 52. Body unchanged.
+// M3 lane 13 r201 (h2m fast with 0x296e60, 0x297660, 0x2980d0, 0x146320 and 0x24590, MATCH each run; control 13): the
+// direction loop's body (copy, rotation, trace and clamped score) as a `__forceinline` helper returning the weighted
+// score, the copy inside it 145 (928 B), the copy left in the loop 59, the copy inside on lane 3 r277's merged-helper
+// lead (re-measured 6) 142 (927 B); without the `__forceinline` declaration that helper stays out of line (506 B). The
+// loop score through the existing basis_dot_xzy (the shared i, then k, then j dot) with the candidate first 59, with
+// forward first 58 (the candidate cursor moves to the j member and the rotation's loads follow it), the same on the
+// merged-helper lead 146 (928 B) / 144 (927 B); the header's include alone 13 (same code). Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
