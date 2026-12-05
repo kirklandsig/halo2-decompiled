@@ -3784,16 +3784,12 @@ struct s_127403
 
 PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *arg_1, vector3f *arg_2)
 {
-	real rotation_i = arg_0->i;
-	real rotation_j = arg_0->j;
-	real rotation_k = arg_0->k;
-	real rotation_w = arg_0->w;
-	real local_0 = 2.0f * rotation_w * rotation_w - 1.0f;
-	real local_1 = 2.0f * (rotation_j * arg_1->j + rotation_k * arg_1->k + rotation_i * arg_1->i);
-	real local_2 = 2.0f * rotation_w;
-	arg_2->i = (rotation_j * arg_1->k - rotation_k * arg_1->j) * local_2 + rotation_i * local_1 + local_0 * arg_1->i;
-	arg_2->j = (rotation_k * arg_1->i - rotation_i * arg_1->k) * local_2 + rotation_j * local_1 + local_0 * arg_1->j;
-	arg_2->k = (rotation_i * arg_1->j - rotation_j * arg_1->i) * local_2 + rotation_k * local_1 + local_0 * arg_1->k;
+	real local_0 = 2.0f * arg_0->w * arg_0->w - 1.0f;
+	real local_1 = 2.0f * (arg_0->j * arg_1->j + arg_0->k * arg_1->k + arg_0->i * arg_1->i);
+	real local_2 = 2.0f * arg_0->w;
+	arg_2->i = (arg_0->j * arg_1->k - arg_0->k * arg_1->j) * local_2 + arg_0->i * local_1 + local_0 * arg_1->i;
+	arg_2->j = (arg_0->k * arg_1->i - arg_0->i * arg_1->k) * local_2 + arg_0->j * local_1 + local_0 * arg_1->j;
+	arg_2->k = (arg_0->i * arg_1->j - arg_0->j * arg_1->i) * local_2 + arg_0->k * local_1 + local_0 * arg_1->k;
 }
 
 // MiniMax E (11-20): 0x127400 484 -> 432: the listener transform's three left components are stored in reverse order
@@ -3801,11 +3797,12 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // Review (m3, 11-20): not kept: the three stores in another order is a statement-order change, kept only on a
 // byte match; code back to i, j, k (484). Lead: the k, j, i order gives 432.
 // MiniMax B (11-20): no new form, no lower score (484): our frame is 0x130 against retail's 0xe8, the fallback reverb is copied into a 48-byte stack block where retail reads the existing table, and 0x16f3a0, 0x1420f0 and 0x11c120 still expand here although retail calls them out of line; their noinline declarations live in other files.
-// score 466 (was 472; MiniMax E's 432 not kept at review, see below): one note; the older score lines below now read "Earlier (535)". Still different: the
-// 0x155760 result is spilled (frame 0xec against retail's 0xe8, every slot 4 off) while this build keeps NONE in EBX
-// through the loop head, where retail keeps that result in EBX and compares with immediates; the expanded rotate
-// block's term order and XMM homes; the two fallback copies' shared tail; and the scale test ahead of the velocity
-// rows, which retail keeps and this build folds.
+// score 336 (was 466): one note; the older score lines below now read "Earlier (535)". Kept in GD r13: reading
+// arg_0->i/j/k/w directly in function_1275d8 without the four rotation_* copy locals (frame 0xe8, 2297/2290 B,
+// 538/538 instructions, masked 112, all 87 peers MATCH on plain check). Still different: the 0x155760 result is still
+// spilled to [esp+0x80] while NONE holds EBX across the player arm (retail keeps the result in EBX, NONE in ESI over
+// loop head + else only, and compares with immediates), forward/up swap [esp+0x10]/[esp+0x1c], the rotate [esi]
+// multiply operands and XMM homes, and the folded scale test / velocity rows.
 // MiniMax H (11-19): no new form, no lower score (535): the frame stays 0x134 against retail's 0xe8 because the fallback reverb is copied to the stack here while retail reads the existing const, and 0x16f3a0, 0x1420f0 and 0x11c120 are still expanded where retail calls them out of line.
 // MiniMax I (11-19): no new form, no lower score (535): our frame is still 0x134 against retail's 0xe8 and our null test of the global still comes before the register saves where retail's comes after, so the rest of the rows follow from that frame; 0x16f3a0, 0x1420f0 and 0x11c120 still have to stay out of line and live in other files. BLOCKED-BY 0x16f3a0, 0x1420f0 and 0x11c120.
 // Earlier (535): MiniMax I (11-16, round 2): no new form, no lower score: our frame is 0x134 against retail's
@@ -4110,6 +4107,18 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // this body, 466 (2303 B, aligned 243, masked 91: no positional gain); that with the left axis written k, j, i in
 // cross3f's terms 498 (2319 B); the scalar form with the brace initialiser 466 (same as the scalar form). Body
 // unchanged.
+// M3 lane GD r13 (32 fast trials + plain check across all 76 file functions, 0x18c060, 9 callees and 0x185be0/0x1c4590,
+// all 87 peers MATCH; baseline 466 at 2314/2290 B, frame 0xec, al=286, mk=121). Kept 466 -> 336 (-130, plain 336 at
+// +0x12, 2297/2290 B, exact frame 0xe8, 538/538 insns, al=314, mk=112): dropped the four rotation_i/j/k/w copy locals
+// in function_1275d8 so it reads arg_0->i/j/k/w directly (snapping the frame to 0xe8 and all 90+ tail offsets to retail,
+// tail mk=0). Other forms: direct arg_0 with w*w*2/dot*2/w*2, cx/cy/cz locals, dot i/j/k, add-term swap, retail mul
+// operand order, cross3f_staged, local_21 declared before local_13, forward/up/position/location/velocity renames or
+// 8/7 swap all 336 (identical code); param order (v,q,out) 352 (0xec), (out,q,v) 463 (0xec); square local 473 (0xec);
+// dot3f in rotate 531 (0xf0), in velocity 485 (0xec); w2 before dot 526 (0xec); only w local 481 (0xec, al=249);
+// real_point3d_set on 336 428 (0xe8, al=288, mk=106); scalar velocity on 336 447 (0xec, al=233, mk=100), on 466 466
+// (al=243, mk=91); velocity copy on 336 565 (0xf4, al=228, mk=95); long local_4 with (short) test on 336 466 (0xec);
+// inline 0x16f3a0 helper 485, inline object_get 466, local inline 0x1420f0+0x1427f0 461 (al=235, mk=110); local_32
+// fields c/18/24/0 on 336 333 (statement order, not kept).
 // @retail 0x127400
 void function_127400(bool arg_0)
 {
