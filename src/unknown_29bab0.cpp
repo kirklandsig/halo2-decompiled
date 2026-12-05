@@ -1250,6 +1250,19 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // `local_22 >= 2` 519 (3499 B, masked 70) and as `local_22 != 1` 520 (3499 B); the turn-weight floor as `if (local_24 <
 // local_23)` 654 (3500 B); the steering offset added through the existing vector3f_add 664 (3499 B, first +0x60); the
 // unreachable mode-1 weight arm removed 664 (3488 B). Body unchanged.
+// M3 lane GB r66 (21 untried fast trials across 2 batches with 15 companions, all 12 matched peers MATCH and
+// 0x110ab0 164 / 0x1eb8a0 567 / 0x2922b0 265 unchanged; control 462 at 3504/3499 B, +0x100, fr=0x88, al=193, mk=118;
+// body unchanged): on main, `0.001f`-first MAX 478 (`+0x100`), `j*j + i*i` mode-2 dot 664 (`+0x60`), existing
+// `point_offset_along_vector` 664 (`+0x60`); on GB28's 456 base, `0.001f`-first MAX 472, + `j*j + i*i` mode-2 dot 662
+// (+ early `field_50` 662), `dot_product2d(&local_26, &local_26)` alone 473, `dot_product2d(&local_17, &local_15)` +
+// early `field_50` + `dot3f(&local_7, &local_9)` 456 (tie, under keep bar). On GB62's `T14` clean retail bundle (`673`,
+// `3480 B`, `+0x100`, `840/844` insns, `al=101, mk=60`): `basis_dot_xzy(&local_9, &local_9)` + `vector3f_scale` cuts
+// diffs to `al=94, mk=53` (`673`, `3481 B`, `+0x100`); `local_24 = local_23; if (!local_22) local_24 = -local_24;`
+// (or `0.0f - local_23`) hits `al=96, mk=56` (`673`, `839/844` insns, `+0x100`; positive arm `673`, `al=103`); two-ternary
+// side-select in `local_25` / direct `local_26` 718 (`+0x4e`) / 567 (`+0x60`); with axis-first velocity + `j*j + i*i`
+// mode-2 dot 665 (`+0x60`, + `basis_dot_xzy` 667, + two-ternary `local_25`/`local_26` 719/576, + `point_offset_along_vector`
+// in `if/else` 768 `fr=0x94` `pos=+0x80`, + `if (!local_22)` 543 `844/844` insns, + `local_9` declared ahead of `local_7`
+// diagnostic 665 same code). Body unchanged.
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
