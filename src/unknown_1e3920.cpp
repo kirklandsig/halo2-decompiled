@@ -2505,6 +2505,16 @@ PRIVATE inline long equipment_secondary_weapon_r21(long unit_index)
 // (frame 0x18, al=192, mk=141): typed `s_weapon_options_1e2a90`, ternary `increased`, and `for (short i = 0; i < 2; i++)`
 // all 244 (same code), + `element_502420_get` tail 256, + `short halved` 262, + `opt_prob` 296, + `upper_rounds` 319
 // (1220 B). Still BLOCKED-BY 0x259a0 (its file's no-LTCG flag). Body unchanged.
+// M3 lane GB r70 (12 untried fast trials with 0x1e53e0, 0x2758b0, 0x1e04a0, 0x1e5380, 0x1e5240, 0x1e5280, 0x1e3b60,
+// 0xcbd50, 0x1e1f20 and 0x1e1fd0, all MATCH; control 251 at 1216/1216 B, +0x12, fr=0x14, al=183, mk=87, ms=74; body
+// unchanged): pre-initialised `real probability = 0.1f;` (no `else`) 288 (1216 B, mk=85); `if/else if/else` clamps
+// for probability/delay 251 (same code); existing `slot_random_range` for fraction 251 (al=196, mk=99), for both delay
+// and fraction 342 (1180 B), + `slot_random()` for grenade 377 (1145 B); both `short lo` and `short hi` before rounds
+// test 323 (fr=0x18, 1216 B); 2-use `long clump_index` 251 (al=185); result-first `equipment_current_weapon_r21`/
+// `equipment_secondary_weapon_r21` on main's `unit_index` signature 280 (1216 B, mk=80); `__FILE__, __LINE__` args,
+// `real const max_prob = 0.6f`, and `for (short i = 0; i < 2; i++)` with `if (weapons[i] == NONE) continue;` all 251
+// (same code); `for (long i = 0; i < 2; i++)` with `continue` 278 (fr=0x10, 1191 B, al=168, mk=71, ms=62). Still
+// BLOCKED-BY 0x259a0 (its file's no-LTCG flag) and `g_4e0300->data` CSE.
 // @retail 0x1e2a90
 void function_1e2a90(long actor_index)
 {
