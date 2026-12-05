@@ -628,6 +628,16 @@ static __forceinline long real_to_long(real value);
 // the sign test as a signed `< 0` 417. Retail keeps the random-state global in ECX and reloads it after the 0x2104b0
 // and 0x1fe410 calls (their write summaries reach it there), so the third input gets ESI; still BLOCKED-BY 0x210850
 // (single-site expansion) and 0x1697c0's parameter-address locals. Body unchanged.
+// M3 lane GA r78 (15 fast trials + composite control with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH
+// unless noted; control 373 at 1861/1861 B): on main's body, typed actor struct view `s_actor_1fe620` 373 (same code),
+// cross-TU typed blend/weapon parameters in both `0x1fe620` and `0x1fc7e0` 438 (`1856 B`, confirms LTCG still aliases
+// `arg_1` against `g_4e7408->unknown0` and shifts `0x1fc7e0`), draw 1 alone via `slot_random_range` 395 (`1861 B`, frame
+// `0x48`, `+0x4`), local `{0, 0, 1}` up vector in `local_25`/`local_26` 373, interleaved trig (`cos`/`sin` per vector)
+// 379, inline subtraction without `vector3d_from_points3d` 378, nested `if` on `0x70e` 373, nested `if`s on both angular
+// caps 373, post-scaled `local_25`/`local_26` with `-local_15` 430, `memcpy` for `0x768` copy 378; on Lane 6 r204's
+// match-only composite (`340` at `1861 B`, `+0x1ad`), interleaved trig 348 (`+0xa3`), inline `k, j, i` subtraction 340,
+// local `{0, 0, 1}` up vector for both cross and outputs 340, `vector3f *side = &local_6` 340. Body unchanged; still
+// BLOCKED-BY 0x210850 and 0x1697c0.
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {
