@@ -1202,17 +1202,6 @@ done:
 real function_50650(real cosine);
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
 
-/* a . b summed one component at a time. Retail adds the i product of 0x1f9e70's velocity dot first
-   (0x1f9f9f), where the one-expression dot_product2d adds the j product first, as that function's
-   other dots do. */
-static inline real dot_product2d_stepwise(vector2f const *a, vector2f const *b)
-{
-	real dot = a->i * b->i;
-
-	dot += a->j * b->j;
-	return dot;
-}
-
 /* how far an actor may push its speed along its path: the smallest of the facing, turning, approach and
    following scales, times the velocity and speed scales. Retail looks the actor up twice (its scaled index
    is formed in a scratch register before the pool is read, 0x1f9e73, and the two are joined with a lea),
