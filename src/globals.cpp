@@ -70,10 +70,12 @@ extern s_control_type_definition_view g_4683d8;
 extern s_light_fixture_type_definition_view g_4684a0;
 extern s_crate_type_definition_view g_468180;
 extern s_sound_emitter_type_definition g_sound_emitter_type_definition;
+struct s_creature_type_definition_view;
+extern s_creature_type_definition_view g_468568;
 /* the object types' definitions; retail's table has 13 entries (g_468664
    follows it); entry 10 (0x4680b8) is g_sound_emitter_type_definition
-   (src/sound_emitter.cpp), and entry 12 points to the creature definition
-   at 0x468568 in retail */
+   (src/sound_emitter.cpp), and entry 12 is the creature definition
+   (src/unknown_118e80.cpp) */
 s_object_type_definition *g_468630[13] =
 {
 	(s_object_type_definition *)&g_467a78,
@@ -88,7 +90,7 @@ s_object_type_definition *g_468630[13] =
 	(s_object_type_definition *)&g_4684a0,
 	(s_object_type_definition *)&g_sound_emitter_type_definition,
 	(s_object_type_definition *)&g_468180,
-	0
+	(s_object_type_definition *)&g_468568
 };
 vector3f *g_4687a8 = (vector3f *)&g_440b2c.forward;
 vector3f *g_4687ac = (vector3f *)&g_440b2c.left;

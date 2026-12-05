@@ -2794,13 +2794,12 @@ PRIVATE __forceinline void bounds_112070(s_aiming_screen const *screen, real *bo
 	bounds[3] = screen->up_frame_count * screen->up_pitch_per_frame;
 }
 
-PRIVATE __forceinline void project_112070(vector3f const *v, vector3f const *forward,
-	vector3f const *side, vector3f const *up, vector3f *result)
+PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f const *v, vector3f *result)
 {
 	vector3f input_direction = *v;
-	result->i = forward->k * input_direction.k + forward->j * input_direction.j + forward->i * input_direction.i;
-	result->j = side->k * input_direction.k + side->j * input_direction.j + side->i * input_direction.i;
-	result->k = up->k * input_direction.k + up->j * input_direction.j + up->i * input_direction.i;
+	result->i = matrix->forward.k * input_direction.k + matrix->forward.j * input_direction.j + matrix->forward.i * input_direction.i;
+	result->j = matrix->left.k * input_direction.k + matrix->left.j * input_direction.j + matrix->left.i * input_direction.i;
+	result->k = matrix->up.k * input_direction.k + matrix->up.j * input_direction.j + matrix->up.i * input_direction.i;
 }
 
 // MiniMax C (11-16): no new form, no lower score (776): the first difference is still the frame - 0xcc against retail's 0xd4 - so every stack home sits eight bytes below retail's; the unit and the state are still in the opposite registers and the first angle conversion is still expanded here where retail calls out of line.
@@ -2827,7 +2826,7 @@ PRIVATE __forceinline void project_112070(vector3f const *v, vector3f const *for
 // retail's 0xd4, the first angle expansion still differs and retail's prologue still holds the lookup chain
 // ours does not have, so the body stands.
 // MiniMax R (11-16): no new form, no lower score (776): the body is 15 bytes longer than retail's 3403 and the frame is 0xd4 against retail's 0xcc, so every slot sits eight bytes off; retail's first angle is expanded out of line where ours computes it in place.
-// score 755 (was 776): frame 0xc8 versus 0xd4 and first angle expansion remain; retail calls channel_play
+// score 739 (was 755): frame 0xd8 versus 0xd4 and first angle expansion remain; retail calls channel_play
 // MiniMax D (11-11): no new form, no lower score (776); the frame is still 0xcc against retail's 0xd4, and
 // retail's prologue still holds the lookup chain ours does not have: the unit's definition index, then the
 // definition's model tag at +0x38, then that tag's bytes, then +4 and one more tag, all stored into a frame
@@ -3242,6 +3241,22 @@ PRIVATE __forceinline void project_112070(vector3f const *v, vector3f const *for
 // `aiming_angles` and `relative_angles` 755, the three unit vectors as `unit_forward`, `unit_up` and `unit_left` 755,
 // the four vectors declared one per line in the order forward, up, projected, side 755 (the same code each: the
 // frame stays 0xc8). Body unchanged.
+// M3 lane GD r11 (23 compiled fast trials across 2 batches + full check with 0x10f890, 0x111590, 0x1130f0, 0x113410
+// all MATCH and 0x111650 unchanged at 557; control 755 at 3389/3403 B, +0x2, fr=0xc8, 42/41 calls, !! 741, al=380, mk=211).
+// Structural reading: retail's unreferenced 4 bytes at +0x70 and 12 bytes at +0x98 bracketing forward (+0x74), side
+// (+0x80) and up (+0x8c) are a `transform4x3f` (`scale` + `forward/left/up` + `position`, matching `function_1420f0`/
+// `function_1427f0` in this file). KEPT 755 -> 739 (-16 fast and full check, 0 lost against HEAD; 3404/3403 B, fr=0xd8,
+// !! 738, al=378, mk=208, 849/849 insns): replacing `forward, up, side` with `transform4x3f matrix` and passing `&matrix`
+// to existing `project_112070` (5-arg `project_112070` also 739, `al=380, mk=211`; `+ matrix.scale = 1.f` 739;
+// `+ definition` after unit 745; `+ function_111651` on 9c/bc 761; `+ separate projected` 737 at fr=0xd4, +0x23,
+// al=388, mk=218, match-only). With `project_112070` reading `v->i/j/k` into three scalars (body of `function_1427f0`,
+// no `input_direction` stack copy), `transform4x3f matrix` recovers retail's exact `fr=0xd4` and prologue through
+// `+0x23` (`[esp+0x6c]`, `+0x74`, `+0x80`, `+0x8c`, `+0x3c..+0x44` all exact): alone 857 (`3355 B`, `al=364, mk=191`),
+// `+ scale != 1.f` 913 (`+ scale = 1.f` after b9fc0 857), `+ aggregate angles` 889 (`al=256, mk=178`), `+ for` overlay
+// loop 805 (`3390/3403 B, fr=0xd4, +0x23, 41/41 calls, 2 fpatan, al=339, mk=173`, held as a patch), `+ inner overlay id`
+// 897 (`+ for` 796, `fr=0xd0, 41/41 calls, 2 fpatan`); reading `v->k/j/i` directly without scalars 845 (`+ for` 900 at
+// `fr=0xcc`, `+ aggregate angles` 916 at `al=301`, `+ full retail bundle` 917 at `al=271, mk=201`, `+ function_111651 +
+// active if` 912); final dual-wield arms swapped (`!= NONE && != NONE` first) 755 (same code on main and 857 on `t4x3`).
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
@@ -3302,11 +3317,12 @@ void __stdcall function_112070(long unit_index, dword const *node_mask, long nod
 				vector2f angles;
 				angles.i = g_4687c4->x;
 				angles.j = g_4687c4->y;
-				vector3f forward, up, side, projected;
-				function_b9fc0(unit_index, &forward, &up);
-				side.i = forward.k * up.j - up.k * forward.j;
-				side.j = up.k * forward.i - forward.k * up.i;
-				side.k = forward.j * up.i - up.j * forward.i;
+				transform4x3f matrix;
+				vector3f projected;
+				function_b9fc0(unit_index, &matrix.forward, &matrix.up);
+				matrix.left.i = matrix.forward.k * matrix.up.j - matrix.up.k * matrix.forward.j;
+				matrix.left.j = matrix.up.k * matrix.forward.i - matrix.forward.k * matrix.up.i;
+				matrix.left.k = matrix.forward.j * matrix.up.i - matrix.up.j * matrix.forward.i;
 				c_type_709360 first = control->animation_fc;
 				c_type_709360 second = control->animation_100;
 				bool active = false;
@@ -3320,7 +3336,7 @@ void __stdcall function_112070(long unit_index, dword const *node_mask, long nod
 						screen_b = (s_aiming_screen const *)function_1daf30(graph, second);
 					if (screen_a || screen_b)
 					{
-						project_112070((vector3f *)((byte *)unit + 0x168), &forward, &side, &up, &projected);
+						project_112070(&matrix, (vector3f *)((byte *)unit + 0x168), &projected);
 						function_11df30(&angles, &projected);
 						control->flags |= 0x20;
 						if (screen_a) bounds_112070(screen_a, (real *)control->unknown04);
@@ -3373,7 +3389,7 @@ void __stdcall function_112070(long unit_index, dword const *node_mask, long nod
 						s_aiming_screen const *screen = (s_aiming_screen const *)function_1daf30(graph, id);
 						if (screen)
 						{
-							project_112070((vector3f *)((byte *)unit + 0x18c), &forward, &side, &up, &projected);
+							project_112070(&matrix, (vector3f *)((byte *)unit + 0x18c), &projected);
 							vector2f relative;
 							function_11df30(&relative, &projected);
 							control->flags |= 0x40;

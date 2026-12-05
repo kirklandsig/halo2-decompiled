@@ -872,6 +872,16 @@ PRIVATE __forceinline real function_29ab91(vector3f arg_0)
 // scale, velocity sqrt, blend, clamps, epilogue) match retail. Left: site 2's planar copy emits j-first squares and
 // 5-insn divide (retail i-first and 4-insn divide), single-line gain folds 0.5*4.0 into 2.0, and one velocity-dot operand
 // order at +0x5f4.
+// M3 lane 15 r196 (fast screens with 0xedff0, 0x1f38c0, 0x1f9e70 and 0x29b2e0 MATCH each run; control 4): site 2's two
+// loads take registers in statement order (the first copied member ECX), while planar_normalize's squares go in falling
+// rank and a member ranks by its first reference, so the member copied second is squared, stored and loaded first:
+// written j, i the registers are swapped; written i, j the squares are. A forced-ranking search found no single
+// decision below 4 (best 10). Tried: `point2f_set` at site 2 330 (1879 B); `local_15.j = (local_15.i = local_3->i,
+// local_3->j);` 8; `local_15.i = local_3->i, local_15.j = local_3->j;` 8; both members read through
+// `((vector3f const *)(local_0 + 0x290))` 23 (1866 B); a `real &` bound to local_15.j ahead of an i, j copy 280 (1867 B).
+// Lead, not kept (a dead store kept only to shape the code): `local_15.j = 0.0f;` ahead of the i, j copy emits no code
+// and gives j its rank first: MATCH on the fast screen with all four peers MATCH. A source form that refers to local_15.j
+// ahead of the i copy without a dead store would carry it.
 // @retail 0x29ab90
 void __stdcall function_29ab90(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

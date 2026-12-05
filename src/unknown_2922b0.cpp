@@ -1385,6 +1385,15 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // cross while shifting `local_17` slot; 2-caller `clamp_turn` helper 451/152; 2-caller positive-ray helper 463/270;
 // dropping `ak` 180; `vector3f_scale` up_part 329; `k,j,i` `local_9` fallback 559/418; `local_9` after `local_11` 17;
 // `k,j,i` `local_13[1]/[3]` 619; clean HEAD + `steering_max_angle_local` + `s`/`c` 265, same code).
+// M3 lane 13 r199 (H2M_FAST with 0x1e5450, 0x30bf0, 0x1697c0 and 0x1ecf50 MATCH each run; control 265; body
+// unchanged). The 10 lead (held as a patch) rebuilt 10 (2887 B, aligned 3). A colouring trace of it: the side vector's
+// three components from the arg_6 arm's cross are candidates i 31, k 63 and j 73, and the fallback arm's reloads at
+// the join come out in that candidate order (i, k, j); retail's k, j, i is the helper's own k, j, i definition order,
+// so in ours the i component's candidate is created early. Forms on the lead: the two angle totals renamed 10 (same
+// code); declared at function scope 664 (2853 B); at the active block's top 656 (frame 0x110); after the side
+// vector's declaration 656; local_17 declared first 14; both left uninitialised with an else arm zeroing each 399
+// (2871 B); the arg_6 arm's cross read from the object's fields with the basis pointers set after it 623; the fallback
+// arm's basis pointers set at its top 611.
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)

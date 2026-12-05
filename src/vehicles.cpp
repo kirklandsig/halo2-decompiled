@@ -3110,6 +3110,20 @@ PRIVATE __forceinline real vehicle_speed_fraction(real speed, byte const *defini
 // i product has the velocity first. Forms: the shared counter declared at the function's top 9; declared first in the
 // animation block 9; arm 3's speed passed straight to the fraction 9 (the three 9s the same code); the channel declared
 // ahead of `state` 28; the channel declared at the function's top 615 (2118 B). Body unchanged.
+// M3 lane 7 r274 (fast screen with caller 0xf0f50 MATCH each run; control 9). Rank reading: each vehicle lookup's final
+// add sorts two level-1 temporaries, the scaled index (0x1e040) above the pool data (0x18008), so the index comes first;
+// matched 0xeeb80 keeps its data operand a level-2 load (0x10204b6) above its index temporary (0x13040), which gives
+// retail's data-first order. Here the data load is shared by both lookups across the 0xba1d0 call. The colouring pieces
+// after the kind loop are numbered vehicle index, state, graph, and the three reloads follow that order; retail's needs
+// the index's piece last. The forward-speed products sort forward first (forward loads level 2, velocity level 1) and
+// the sum orders i, j, k by the velocity components' weights (0x3c0, 0x340, 0x300). Forms: the animation state written
+// out (byte pointer plus the vehicle's offset) instead of the inline getter 9; one `vector3f const *` to the velocity
+// for overlay 1's dot and the forward speed 312; the written-out state with the forward speed as
+// dot3f(&vehicle->forward, &linear_velocity) 11; a pointer to the overlay array for the six stores 17; the written-out
+// state with the three-statement forward speed 7 (the same as that form alone, re-measured 7: only the i product's
+// operand order is left with the lookups and reloads; a `+=` split, kept only on a match). Diagnostic: a dead self-store
+// of the pool's data field at the top of 0xba1d0 (0xba1d0 0 -> 100) leaves this at 9, so the lookup order does not
+// come from 0xba1d0's write summary. Body unchanged.
 // @retail 0xf0760
 void __stdcall function_f0760(long vehicle_index, vehicle_animation_value_callback callback, void *user)
 {
@@ -6129,6 +6143,20 @@ PRIVATE inline void vehicle_cross(vector3f const *a, vector3f const *b, vector3f
 // each ending in their own up rotation 521; the default arm returning after its own up rotation, arms 1 and 2 sharing
 // one after the switch 409; the default arm first as an `if` with arms 1 and 2 nested 419; the angle as `long double`
 // 117 (same code). Body unchanged.
+// M3 lane 4 r311 (fast screen with 0xf4800, 0xf4250 and 0x30bf0; control 118, aligned 114, masked 100). Retail computes
+// every arm's angle in x87 (the fraction load hoisted above the switch, `fmul; fsub` and `fmul; fsubr` in cases 1 and 2
+// jumping to one roll block), the shape this build gives when cases 1 and 2 each write their own roll code with the angle
+// expression passed straight to cos and sin (no angle local; the default arm then breaks into the shared up rotation, no
+// goto): 135 (783 B, aligned 63), re-measuring lane 1's form; with `(double)(...)` arguments 134. LEAD on it: the up
+// rotation as `vector3f_scale(&axis, sine, &axis); vector3f_add_scaled(&axis, &result->up, cosine, &result->up);` (0xf4800's
+// spelling of the same rotation) 130 (789 B, aligned 44, masked 37: retail's sine and cosine homes), with `bool flipping`
+// 136 (783 B, aligned 40, masked 33: retail's `mov al, dl` return); without the scale form, bool 141 (777 B). Left on the
+// lead: the first dot's and first cross's operand sides, forward row i's x87 order, and retail's per-arm cosine load into
+// XMM4 and `cosine * up.i` into XMM5 ahead of the join (the 23 bytes). Tried for those: the up rotation and left cross in
+// every arm, scale or rows form, 478/521 (1104/1121 B: nothing merges); every arm ending in its own up rotation, left cross
+// and `return flipping;` 450/478, with bool 490/500; a per-arm `cosine_up` product (match-only) 189, bool 181, roll arm's
+// product ahead of its cross 176. The no-double forms drop 0xf4800's frame from 0xfc to 0xf8 (959 unchanged). Body
+// unchanged.
 // @retail 0xf44a0
 bool __stdcall function_f44a0(long vehicle_index, matrix3x3 *facing, s_vehicle_physics_state *state,
 	matrix3x3 *result)
@@ -7368,6 +7396,11 @@ bool __stdcall function_f8070(long bit, word const *flags);
 // 0x5000581 as a ternary 754. A forced-ranking search on main and on the two-ternary form found no single decision
 // below the control. The blend arm's clamp written as two tests on its local (`if (blend < 0.0f) blend = 0.0f; else if
 // (blend > 1.0f) blend = 1.0f;`) 751 (same code).
+// M3 lane 4 r311 (fast screen with 0xf78e0, 0xf78b0, 0xf8070 and 0x24590, all MATCH each run; control 751, aligned 336):
+// the tag table read from g_4e3b44 at each lookup (no `tags` local) 840 (3061 B); the final clamp written in place as two
+// tests 751 (same code); that with cases 0x4000580 and 0x800061e as `result = test ? 1.0f : 0.0f;` 754; that with the
+// blend clamped in place as two tests as well 766 (2959 B, aligned 314); no `tags` local with the two ternaries 834
+// (3054 B). Body unchanged.
 // @retail 0xf6d10
 bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *active)
 {
@@ -8459,6 +8492,14 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // speed after the velocity correction and the pitch read through vehicle->forward 984 (5062 B). Not kept: each raises
 // this count and 0xf44a0's. Lead: a form of 0xf44a0 without a named double at or under its 118 lets the frame forms
 // above be measured with retail's frame. Body unchanged.
+// M3 lane 4 r311 (fast screen with 0xf44a0, 0xf4360, 0xf42f0, 0xf4250, 0xf1380 and 0x2056e0, all MATCH each run; control
+// 959): no `forward` pointer, vehicle->forward read at every use, 978; `boosting` as a bool 1111 (5112 B); the speed
+// product after the velocity correction 1043; no `forward` with the bool 1114 (5109 B); those two with the late speed
+// 1014 (5112 B). Frame reading: the matrix whose address 0x142eb0 returns (here `desired`) is given a reference at the
+// function's entry, so it is live from entry and shares no slot; with the product in its own matrix declared at function
+// scope, desired shares with inertia and facing with current and the rotation copy (both as retail), but the product
+// matrix then carries the entry reference and cannot share flipped's slot, where retail keeps it, so the frame keeps four
+// matrix slots. Body unchanged.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {
