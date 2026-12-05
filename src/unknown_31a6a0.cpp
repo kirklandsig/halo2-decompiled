@@ -10,11 +10,6 @@ char const *class_31a6b0::next_result(lane_a_motion_step const *, float, char co
     return base + 0x80;
 }
 
-void const *class_31a6b0::read_state(lane_a_motion_step const *step, float scale, solver_result_31a0d0 const *result)
-{
-	return next_result(step, scale, (char const *)result);
-}
-
 // @retail 0x31a6b0
 class_31a6b0::class_31a6b0(void const *position, void const *orientation)
 	: class_3193c0(position, orientation)

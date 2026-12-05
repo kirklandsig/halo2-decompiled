@@ -58,3 +58,13 @@ inline void class_311890::add(__m128 const &vector)
 {
 	class_311890::add_torque(vector);
 }
+
+void class_311890::add_force(__m128 const &vector)
+{
+	((c_motion_solver_view *)this)->add(vector);
+}
+
+void *class_311890::write_state(lane_a_motion_step const *step, __m128 const *gravity, lane_a_motion_output *out)
+{
+	return ((c_motion_solver_view *)this)->write_state(step, gravity, out);
+}

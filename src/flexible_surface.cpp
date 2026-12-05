@@ -1252,6 +1252,12 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // temporaries share +0x14; retail also spills cross j (+0x18), and the newer slot then takes the sample and the tail
 // temporaries, which makes the 0x20 frame. Left: that spill (the shared rotation's register choice), the word load of
 // the rate and the `fst`.
+// M3 lane 12 r232 (fast with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x1ecf50 and 0x2551f0, all MATCH; control 114):
+// the time product ahead of the draw spelled rate first (`field_2_3 * (real)game_time`, no rate local) 147 (884 B:
+// retail's movsx-first rate load and retail's store and reload of the time, but the seed pointer then loads after
+// the time product and the rotation's registers move); that with the oscillation ahead of the draw 142 (880 B, the
+// time kept with `fst` again); that with a seed pointer local for the three draws 166; on the current body the rate
+// as `long` 185 (881 B); the turn through the header's function_x84d9e8 118 (888 B). Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

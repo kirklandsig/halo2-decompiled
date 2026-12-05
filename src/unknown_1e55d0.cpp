@@ -663,6 +663,16 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // parameter stays on the stack), the first position product's operand side, the range test's reload order, and
 // 0xdc370 (the capsule's base destructor, a contributor's), called in retail but expanded here inside the
 // `__forceinline` capsule helper.
+// M3 lane GA r74 (16 clean compiled fast trials across 2 batches with 14 peers MATCH; control 302 at 1188/1164 B,
+// al=313, mk=303; body unchanged): `case 6` ahead of `case 4/5` (retail's `0x1e56b5`/`0x1e56ee` order) 296 (`1192 B`,
+// -6 under keep bar; + `MAX(g_47f05c, reduced)` / inline `real_to_long` / `0xb7430` negated range 296 each; + inline dot
+// dropping `&velocity &&` 301); `(bool)((**(dword const **)(input + 8) >> 5) & 1)` alone 318 (`1200 B`); flag-free
+// ternary compound-shape check with 4-use `shape` local (no `bool same` flag) 333 (`1228 B`, `al=180, mk=79`; using
+// `shape` everywhere 313, `1208 B`, `mk=87`), combined with `case 6` + `(bool)((... >> 5) & 1)` + `MAX` 317 (`1236 B`,
+// `al=163, mk=64`, matching the shape, capsule and tail blocks verbatim; dropping `state` alias / `point_offset_along_vector`
+// / negated range / inline dot all 317 same code); smaller plain `inline bool` capsule helper stays out of line 381
+// (`1112 B`). Still blocked on disabled `0xb7430` (`0x1c4a80` expands +72 B), `0xb77d0` inlining, `0xdc370` expansion
+// inside `__forceinline`, and `state` in ESI at `+0x8f`.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {
