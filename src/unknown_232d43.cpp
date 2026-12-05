@@ -89,9 +89,9 @@ class c_postgame_statistics_list : public c_class_1474e8
 public:
 	c_postgame_statistics_list(bool value8a0, long count, long value8a8, word user_flags);
 
-	/* folded with c_widget::v2 (unknown_19b516.cpp) */
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
-	/* folded with c_widget::v3 (unknown_19b516.cpp) */
+	/* folded with c_matchmaking_list's (user_interface_list_methods.cpp) */
 	virtual long get_item_count() { return 0x10; }
 	virtual void v20(c_class_1a2c81 *item, long unused);
 	virtual bool v21(c_class_1a2c81 *item);

@@ -3168,6 +3168,16 @@ PRIVATE __forceinline void project_112070(vector3f const *v, vector3f const *for
 // compares. Forms: the two definition bit tests as mask tests 838 (3409 B); the file's channel test helper at the 0x9c
 // and 0xbc tests only 823 (3414 B); the screen bounds called once on `screen_a ? screen_a : screen_b` 887 (3345 B:
 // retail keeps both expanded copies).
+// M3 lane 1 r207 (H2M_FAST with 0x111590 and 0x10f890, MATCH each run; control 776, aligned 587, register-masked 288):
+// the overlay id tested through a file-local inline taking it by `c_type_709360 const &` (one caller, so the copy's
+// address is taken before inlining) 776, the same helper `__forceinline` 776 (both aligned 578: the loop's dead id
+// store does not come back); diagnostic, reverted at once: retail's dead entry chain (the definition's +0x38 tag, its
+// +4 tag, that tag's bytes) held in a volatile local 876 (3454 B; the store appears in a cell of its own, the frame
+// stays 0xcc, and a volatile local is not keepable); the single-slot arm of the final seat test ending in `return;`
+// 776 (same code); the two-slot arm written first, ending in `return;` 776 (same code: the arm order there is not a
+// source-order effect). Reading: 0x107000 (matched, the same callback for another object type) keeps the same dead
+// render-model store with a volatile local; retail's 12 unreferenced bytes at +0x88 sit where the first projection's
+// output would be homed if its 0x11df30 call were expanded. Body unchanged.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)

@@ -443,7 +443,8 @@ struct s_2fd90_projection
     real half_width, half_height;
 };
 
-// score 206 (was 221): the cutting plane's distance is now accumulated on the member in three statements (221 -> 206
+// score 122 (was 206; my stand-in image): right through the existing cross3f of the forward and up vectors and backward
+// through vector3f_negate_ab (the hand-written copies removed). Earlier: score 206 (was 221): the cutting plane's distance is now accumulated on the member in three statements (221 -> 206
 // in the plain check). Held lead (layout flipper): right through the existing cross3f_staged of the forward and up
 // vectors and backward through the existing vector3f_negate_ab of the forward vector (this body writes both out)
 // 137, with the accumulation 122, at 1278 B in the plain check, but the full check then loses the matched 0x1c4590
@@ -516,14 +517,9 @@ void function_2fd90(s_2f800_view const *view, box2f const *clip, byte *out)
     s_projection_scalars scalars;
     function_2fb70(view, clip, &scalars);
     vector3f right, up, backward;
-    vector3f const *f = &view->forward;
-    right.i = view->up.k * f->j - view->up.j * f->k;
-    right.j = f->k * view->up.i - view->up.k * view->forward.i;
-    right.k = view->up.j * view->forward.i - f->j * view->up.i;
+    cross3f(&view->forward, &view->up, &right);
     cross3f(&right, &view->forward, &up);
-    backward.i = 0.0f - view->forward.i;
-    backward.j = 0.0f - view->forward.j;
-    backward.k = 0.0f - view->forward.k;
+    vector3f_negate_ab(&view->forward, &backward);
     normalize_projection_axis(&right);
     normalize_projection_axis(&up);
     normalize_projection_axis(&backward);
@@ -1235,6 +1231,15 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // `mk=43`; direct `*(long *)((byte *)g_4e0348 + 0x8c)` `795`, `mk=39`; ternary lifetime `849`, `mk=101`; `/Ob1` no-guard
 // diag `768`, `856/856` insns, `mk=59`). Remaining in the held patch: lifetime tail-merge (`delta` in `xmm5` vs `xmm3`),
 // 6 Transform 1 scheduling insns, and 5 Transform 2 scale-guard `movaps`.
+// M3 lane 11 r209 (fast screen with 0x38390, 0x391f0, 0x28580, 0x27aa0 and 0x36b50; control 832, aligned 745, masked
+// 367). The allocator still ranks the seed pointer 1272, the particle 682, the vertex 492 and the state 185, so the
+// state takes EBP and is passed on the stack; retail's order is vertex (ESI), seed pointer (EDI), state (EBX), particle
+// (EBP). Forms: the duration read from the definition at each use 827 (aligned 732: the entry preload as retail; five
+// lower, under the keep bar of eight); on it, the particle pointer declared in each arm of the age test 827 (the state
+// stays on the stack); the spawn ranges without the double conversion 849 (3506 B); the velocity scaled with `*=` 827
+// and the frame delta read from its global at each use 827 (same code each); the wrap test as `if (!wrapped)` with the
+// alpha arm first 852 (3507 B, aligned 707, masked 327: retail's block order, but the alpha product still folds its two
+// constants). Body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

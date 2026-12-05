@@ -2022,6 +2022,15 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // with pin by value 676 or primary blend 484, staged multiply+scale blend 530 (2162 B), in-place limited_base multiply
 // with color1-first blend 463 (2165 B), 3-argument lighting_scale_color 147 / with inline shift 158 (0xd4080 245),
 // cross3f_staged with (k,j,i) dot rotate 284 (2189 B, mk 80, 0xd4080 222).
+// M3 lane 12 r229 (reduced-image screens with 0xd4080 378, 0x3db00 and 0xd1e10 MATCH, 0x3dfe0 21; control 529, aligned
+// 527 of 566; body unchanged). Forms around the normal copy ahead of the scan (lane 13 r77's 532: the block then arrives
+// in EAX and moves to EBX as in retail, but the copy is made at the entry where retail makes it after the scan): re-measured
+// 532 (aligned 522, 0xd4080 380); that with the mask computed ahead of the count read 566 (aligned 529, 0xd4080 380); with
+// the length computed ahead of the scan as well (its store left in the found block) 544 (2199 B); only the query's normal
+// pointer declared ahead of the scan 529 (same code); the copy between the count read and its test 532 (same code as the
+// first). 0x3db00 matched in each. The early copy as an aggregate assignment (`vector3f normal = *input_normal;`) 583
+// (2170 B; 0x3db00 lost, 8; 0xd4080 508). The block's register follows any reference to the query ahead of the scan,
+// so the swap is the query's rank over the scan, not the block's.
 // @retail 0xd37f0
 bool function_d37f0(s_lighting_parameter_block *block, long type, s_effect_color_query const *query,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)

@@ -20,6 +20,8 @@ class c_dialog_choice_list : public c_class_1474e8
 public:
 	c_dialog_choice_list(word user_flags);
 
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
 	virtual void v20(c_class_1a2c81 *item, long unused);
 
@@ -137,7 +139,7 @@ void dialog_choice_show(long a, long dialog_id, long b, short user_flags, dialog
 	}
 }
 
-// @retail 0x19b62e
+// @retail 0x19b62e abstract
 c_dialog_screen::c_dialog_screen(long screen_id, long a, long b, word user_flags) :
 	c_class_1473c9(screen_id, a, b, user_flags),
 	dialog_id(0)

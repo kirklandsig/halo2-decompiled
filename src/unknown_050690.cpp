@@ -385,12 +385,7 @@ void __stdcall function_508d0(void *payload_data)
 			{
 				*(point3f *)bases[1].origin = payload->endpoint;
 				if (arc->length > 0.0f)
-				{
-					real dx = bases[1].origin[0] - bases[0].origin[0];
-					real dy = bases[1].origin[1] - bases[0].origin[1];
-					real dz = bases[1].origin[2] - bases[0].origin[2];
-					fraction = (real)sqrt(dx * dx + dy * dy + dz * dz) / arc->length;
-				}
+					fraction = distance3d((point3f const *)bases[0].origin, (point3f const *)bases[1].origin) / arc->length;
 			}
 			else if (arc->flags & 4)
 			{
@@ -401,9 +396,10 @@ void __stdcall function_508d0(void *payload_data)
 				{
 					fraction = collision.t;
 					*(point3f *)bases[1].origin = collision.point;
-					if (arc->effect_tag_index != NONE && function_30bf0(&ray) > 0.0001f)
+					long effect_tag = arc->effect_tag_index;
+					if (effect_tag != NONE && function_30bf0(&ray) > 0.0001f)
 					{
-						function_1883e0(arc->effect_tag_index, false, &collision.point, c_type_47f957(g_47d8e0),
+						function_1883e0(effect_tag, false, &collision.point, c_type_47f957(g_47d8e0),
 							c_type_47f957(collision.material), 15, 0, &first_values[0], &second_values[0],
 							&first_values[1], &second_values[1], &first_values[2], &second_values[2]);
 						for (long n = 0; n < 3; n++)

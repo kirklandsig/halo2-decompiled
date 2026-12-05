@@ -773,14 +773,25 @@ struct s_screen_layout
 void function_148148(c_class_1473c9 *screen);
 
 /* unknown_19b516.h's c_widget is a list of this family (vtable 0x4594a0)
-   with its slots rotated by 8; its v9, v10 and v11 are slots 1, 2 and 3 here.
+   with its slots rotated by 8; its v9, v10, v11, v12, v14, v18, v21 and v1 are
+   the slots 1, 2, 3, 4, 6, 10, 13 and 17 defined here (unknown_19b516.cpp).
    See the note there on why the two views are still separate. */
 class c_class_1474e8 : public c_class_1a2c81
 {
 public:
 	c_class_1474e8(word user_flags);
 
-	virtual void v17() {}
+	/* the list's slots 1 to 4, 6, 10 and 13 (unknown_19b516.cpp) */
+	virtual void v1();
+	virtual void v2();
+	virtual void v3();
+	/* draws the list's two sprites, dimmed when their counters are 0 (the argument is a screen rectangle's address) */
+	virtual void v4(long screen_rect_address);
+	virtual long v6();
+	virtual bool v10(s_widget_event *event);
+	virtual void v13();
+	/* gives the list's items the list's user flags and adds them as children (unknown_19b516.cpp) */
+	virtual void v17();
 	virtual void *get_item_data() { return 0; }
 	virtual long get_item_count() { return 0; }
 	virtual void v20(c_class_1a2c81 *, long) {}
@@ -979,6 +990,26 @@ inline c_class_14750b *widget_item(c_class_1a2c81 *widget)
 {
 	return (c_class_14750b *)widget;
 }
+
+/* "matchmaking list" (vtable 0x45a340; unknown_250155.cpp): sixteen items,
+   sorted by slot 3. Declared here so that its item count, retail's 0x232d3f
+   that the lists with sixteen items share, can be defined in
+   user_interface_list_methods.cpp */
+class c_matchmaking_list : public c_class_1474e8
+{
+public:
+	c_matchmaking_list(word user_flags);
+
+	virtual void v1();
+	/* fills the list with the session's players */
+	virtual void v3();
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
+	virtual long get_item_count();
+	virtual void v20(c_class_1a2c81 *item, long unused);
+
+	c_class_14750b items[16];
+};
 
 /* a list's datum: the item it shows */
 struct s_list_item_datum
