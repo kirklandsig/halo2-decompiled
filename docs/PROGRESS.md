@@ -2,6 +2,16 @@
 
 The newest entry comes first.
 
+## 2026-12-05: 11128 functions match
+
+```
+matched 11128 of 11326 game functions (2451651 of 2786206 bytes, 87.99%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, `0x24cf66` lost (a layout flipper whose source is unchanged; accepted):
+- @coldspear's #1832: UI lists phase 3, step 3: the get_load_proc slot moves onto its real class in ten screens' tables, and two markers move off stand-ins and still match (0x232d48, 0x232d4e). UI slot compare 43 -> 33 differing slots; game build 90 -> 88 missing. 0x185be0 stays matched. No new matches.
+
 ## 2026-12-05: 11129 functions match
 
 ```
