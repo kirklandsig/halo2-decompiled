@@ -4259,6 +4259,12 @@ PRIVATE inline point3f *biped_rigid_body_position(s_havok_component *component, 
 // scan on rigid_bodies.size alone 429 (1873 B, fr=0x48; caller 0xdd360 drops to 24), + direct sub and xzy3 455 (0xdd360
 // 24); inline push + late farthest 306 (mk=73), + mass scale/add helpers 368 (1924 B, al=216, mk=73), + `if (count > 0)`
 // with `inv_farthest` 302 (al=214, mk=72). Still BLOCKED-BY 0xe16b0 (contributor code: unread second parameter). Body unchanged.
+// M3 lane 1 r210 (fast screen with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430, all MATCH; control 305 at 1908 B, aligned 286,
+// masked 124): the hit copied member by member from a named position pointer 348 (1925 B, masked 123); the hit copy
+// moved after the mass loop 314 (masked 148); the hit declared ahead of the centre 305 (same code); the mass as a
+// `real` converted from the long 317 (masked 123); the body count read right after the hit block's definition pointer,
+// ahead of the two random scales, 324 (1909 B). Still BLOCKED-BY 0xe16b0 (contributor code: its unread second
+// parameter). Body unchanged.
 // @retail 0xe0ef0
 bool __stdcall function_e0ef0(long arg_159e6d)
 {
@@ -7762,6 +7768,13 @@ void __stdcall function_b8600(long object_index, long unknown);
 // 474: s_biped_flags_10a_view + NRVO animation_id 556 (mk=49), + still=false/true 614; word_flags_set bits 13/14 558
 // (al=148, mk=52); word_flags_set bit 4 474; vector3d_from_points3d velocity sub 474; bit_vector_set crouch 621. Still
 // BLOCKED-BY 0xb7430 for inlined 0x1c4a80.
+// M3 lane 1 r210 (fast screen with 0xe0c70 63, 0xe0dc0, 0x1c4a80, 0x1e55d0 302 and 0x1e67a0; control 474 at 2254 B,
+// aligned 180, masked 84). `still` stored false, then true inside the query's branch, re-measured on this body 624
+// (2264 B: retail's head exactly, and the early return gets its own epilogue as retail's, but it is laid out right
+// after the test where retail places it after the final return); the early-return test negated with the rest of the
+// body as its arm and `return still` last 474 (same code), with the two `still` stores 624 (the same code as without
+// the negation); the +0x10a bit through the file's s_biped_flags_10a_view 577 (2259 B, masked 81), with the two
+// `still` stores 626. Still BLOCKED-BY 0xb7430. Body unchanged.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {
