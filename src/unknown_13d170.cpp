@@ -1367,6 +1367,14 @@ struct s_physical_block_iterator
 // stores there 75 (1216 B); the allocation assigned inside its test 37 (same code). On this body: the scan's
 // successor written `(i + 1) % 256` at both uses 201 (aligned 86); the insertion in two stages with the first-block
 // test repeated 201 (aligned 89).
+// M3 lane 14 r203 (H2M_FAST with the seven file peers, all MATCH each run; control 201; body unchanged). On the second
+// age as `MAX(physical->time - best.time, 0)` (209 alone): case 0 as `if (...) better = true;` 209 (1228 B); the scan's
+// successor written `(i + 1) % 256` at both uses 209; the switch written default, case 1, case 0 194 (1229 B: default and
+// case 1 then sit in retail's place, case 0 is still threaded past the loop); that with `better` an `unsigned char` 194
+// (same code). LEAD (match-only: a copied flag plus a case reorder): lane 8's block (`bool older = false; if (older test)
+// older = true; better = older;`) in default, case 1, case 0 order on the same clamp 115 (1194 B, first difference
+// +0x2f9), the same score, length and first difference as lane 16's comparator lead but with no new helper. Left on it:
+// the walk's count/bit registers (ours EBX/EDI, retail EDI/EBX) and the insertion's data reload.
 // M3 lane GA r77 (43 untried compiled fast trials across 3 batches with 0x13d320, 0x13d170, 0x13d230, 0x13d2b0,
 // 0x13d830, 0x13d8b0 and 0x13d950 all MATCH; control 201 on HEAD, true 37 base rebuilt at 37, 1213/1213 B, +0xcc,
 // al 96, mk 8; body unchanged): on HEAD, existing `function_13d8b1` iterator 201 (same code). On the 37 base (and its

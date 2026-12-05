@@ -1958,6 +1958,13 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // ahead of the stores 63, the unit read into a local between the stores 62 (848 B).
 // On the held lead, the candidate's unit re-fetched through a fresh actor lookup at the 0xe6900 call 109 (871 B), so
 // the actor pointer held across both calls is retail's.
+// M3 lane 4 r312 (fast screen with 0x274a10, 0x274da0, 0x274470, 0xe68c0, 0xe6900, 0x1a80e0, 0x2116f0 and 0xc8200, all
+// MATCH; control 32 at 846/846 B, aligned 31). On main: the slot stores seat, vehicle, flags 41 (that arm's stores then
+// run in retail's order, but the seat's index is read ahead of the clear and the arm's temporaries trade AX/CX/DX); the
+// slot's vehicle, seat, flags 41; seat, vehicle, both floats, flags 41; the appended actor index in a two-use local 32
+// (same code); the append through a candidate pointer 150 (first difference at +0x7b); that local with retail's slot
+// order 41. All match-only and none lower; still BLOCKED-BY contributor 0xe68c0's parameter order (the leave type is
+// computed ahead of the unit's push only when the unit is declared first).
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {

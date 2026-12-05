@@ -1489,6 +1489,14 @@ static inline long team_score_195ed0(long team)
 // 0x90-byte config copy 100 (same code, `g_510ddb` load still ahead of copy); ternary score + shift-mask active 160;
 // ternary score + real `0x161e60` 165 (1210 B). Diagnostic `#pragma inline_depth(1)` around `0x195ed0` calling real
 // `function_1587f0` 192 (1241 B, cross-TU `0x1587f0` still expands at all three arms).
+// M3 lane 13 r200 (H2M_FAST with 0x196470, 0x1587f0, 0x161e60, 0x162030 and 0x199310, all MATCH; control 100, aligned
+// 45). The player loop through 0x196470's own views (the player through its result-variable getter, the record as
+// its device entry, the copy from the player's settings and the 0xff store as its NONE byte) 100; the getter alone
+// 100; the copy's source alone through the player's settings 100 (the 100s the same code: the flag load still rises
+// above the copy); the copy through a file-local `__forceinline` byte-copy helper (diagnostic) 747 (773 B: the
+// player loop rolls and the flag load still leads the copy); the ranking and rank declared at the outer block's top
+// 100. Retail's 0x196470 tests the lookup's lower bound on a pointer based at the first settings field (0x511044) and
+// keeps NONE on its own counter, so its records' symbol starts above 0x510fa0, below the flag. Body unchanged.
 // @retail 0x195ed0
 void function_195ed0(void)
 {
