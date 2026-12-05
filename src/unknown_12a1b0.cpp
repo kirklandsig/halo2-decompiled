@@ -1691,6 +1691,12 @@ void function_126df0(short curve, long new_sound, long old_sound, real duration)
 // `word const &` 2; the promotion flags through a `word const *` local 2; a pointer to the iterator passed to both ring
 // helpers 2 (all five the same code: the pointer parameters and locals are gone before the split pass, unlike the
 // inlined setter's). Body unchanged.
+// M3 lane 1 r209 (fast screen with 0x21be20, 0x21b870, 0x126df0, 0x12a810, 0xbfe40 and 0x1c35f0, MATCH each run unless
+// given; control 2; 0x126df0's file was held by another lane): the first index read once through its own address for
+// the iterator set-up 2; the playing element bound by const reference 2 (both the same code); in 0xbfe40 (inlined
+// here through the fade) one conditional store expression 2 (0xbfe40 19, 0x1c35f0 10), the arms swapped on the negated
+// value 2 (0xbfe40 6), the flags read into a word local and stored back once 26 (297 B; 0x126df0 53, 0x21be20 35,
+// 0xbfe40 33, 0x1c35f0 65). All restored; body unchanged.
 // @retail 0x21bd00
 void __stdcall looping_sound_fade_out(real duration, long first_sound_index)
 {
