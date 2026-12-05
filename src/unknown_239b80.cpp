@@ -1359,6 +1359,18 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // early `!= 2` return `243`, `(long)(short)hull_count * sizeof(short)` `124`, `!clip_points_equal_23a6f0` departure
 // `189`, lowest-scan `point` ptr `119`, reordered pass locals `118` (-1, order-only, not kept), `long span` with
 // `(short)span` copy size `278` (0x239d50 80).
+// M3 lane GA r69 (23 compiled untried fast trials across 2 batches with 0x239b80, 0x239cb0, 0x239d50 MATCH unless
+// noted, 0x23a6f0 129; control 119 at 784/784 B, +0x28, fr 0x14; body unchanged): on pure `short hull_count = 0` +
+// `sizeof(short) * (i - j)` (0x239d50 MATCH throughout), early `previous_angle = 0.f` + `lowest_y` first `125` (784 B,
+// mk 22, same with signed `2 * (i - j)`), + `current = count` first `122` (784 B, mk 25), `indices[hull_count++]` `129`;
+// on pure `short hull_count` single-return with early `previous_angle`, `bool compacted` in `for (i)` `163` (792 B,
+// 0x239d50 MATCH: recovers retail `mov ax, word [esp+0x10]` fail epilogue and `sub/movsx/shl` compaction), in both
+// loops `230` (761 B, MATCH); `long hull_count` single-return + `bool compacted` `166` (784 B, MATCH); `short hull_count`
+// + `long span` + `goto done` `199` (752 B, MATCH); `while` + `goto done` compaction-after forms `266-274` (743-758 B,
+// MATCH); `short hull_count` single-return with `bool done`, top `if (hull_count >= count)`, `point2f lowest`, or
+// lowest-scan ptr `216` each (784 B, 0x239d50 80), `goto done` `243` (762 B, 0x239d50 80). On HEAD: dropping `span` to
+// `sizeof(short) * (i - j)` `153` (784 B) or `2 * (short)hull_count` `124` (784 B, +0x2c), compaction `break`s keeping
+// post-loop return `174` (784 B), outer `short next` `119`, shared `short i` `119`.
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {
@@ -2095,6 +2107,13 @@ bool function_23a220(point2f const *points, short count, point2f const *point, r
 // of dx and dy: the zero fraction declared ahead of the deltas 240 (880 B), with dx ahead of dy 241; either on the 42
 // form's tail copy order 49/52; the crossing (deltas, fraction, clamp, both outputs) as an inline helper taking the
 // plane, both points and the output 254 to 281 over six orderings (906-923 B, the frame changes at +0x7). Body unchanged.
+// M3 lane 8 r276 (H2M_FAST with 0x239e50, 0x239d50 and 0x239b80; control 129; the 42 and 27 forms rebuilt, 42 and 27
+// at 888 B). Float colouring of the 42 form re-read: the fraction (148), the denominator (92) and the loop distance
+// (76) take XMM0 before the zero (54), dy and dx (50 each), so dy lands in XMM2; on the 27 form the zero is retail's
+// XMM2 but dy and the fraction still trade XMM1 and XMM0 (aligned 20). Forms: the crossing built in a point local and
+// stored as one copy, on the 42 form 227 and on the 27 form 209 (904 B); the 27 form with the y output stored first
+// 185 at retail's 887 B (aligned 25); on the 27 form the denominator's terms swapped 27 and the outputs written
+// `current->x + dx * fraction` 27 (same code each). Body unchanged.
 // @retail 0x23a6f0
 short function_23a6f0(point2f *output, short count, point2f const *points,
 	plane2f const *plane, short capacity, dword *point_mask, bool *clipped, real epsilon)

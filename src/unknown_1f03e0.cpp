@@ -1979,6 +1979,17 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // (198) + both `magnitude3d` + push `add_scaled` 479, push `add_scaled` + history `add` 200, in-place low-normal
 // `add_scaled` 509. Left on the 67 double-`magnitude3d` lead: Arm 1 `speed` load slot, flying cross #4 (`left` vs
 // `state->normal` rank), 2 products in flying #2/#3, 1 product in low-normal cross, and `d2`/`side`. Body unchanged.
+// M3 lane GD r5 (25 fast trials across b1-b2 with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0, 0x2b400 MATCH and
+// 0x1f1460 235 / 0x1f2250 413 unchanged each run; control 198 at 3047 B, al=153; body unchanged): on the held 67
+// double-`magnitude3d` + `cross3f_staged` lead (`al=38`, `hi=0`, `sb=0`): `point_offset_along_vector` in low-normal 67
+// (same code), `cross3f` on Arm 1 + low-normal 67 (same code), `forward` before `left` 67 (same code), `speed` after
+// Arm 1 cross 72 (`al=44`: fixes `speed` load slot at line 31 while flipping Arm 1 cross operand sides), dropping Arm 1
+// `speed` (with `scaled` after/before/first) 87/87/87 (`al=50`); swapped `dot3f(&forward/&left, &state->normal)` (with
+// `add_scaled` or `point_offset_along_vector`) 275/275 (`al=51`); low/flying `normal` ptr 398/422; `cross3f` on flying
+// 4 / all 6 417/417; flying #1 `contact_cross` 417; flying #4 `cross3f_staged` only 411 (`al=37`); `vector3d_from_points3d`
+// + `vector3f_add` on delta/Arm 3 or history 407/419; `vector3f_scale` + `add_scaled` desired 452; `if (!flying)` first
+// 484; `normal.k <= 0.001f` first 161; shared `left`/`forward` 438; zero one-use locals on 67 lead 553 (`al=91`). Clean
+// main + full existing-helper set 555 (`al=93`), keeping Arm 2 560 (`al=125`), keeping low-normal 569 (`al=189`).
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {

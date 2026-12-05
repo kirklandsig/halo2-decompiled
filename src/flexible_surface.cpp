@@ -1217,6 +1217,19 @@ void function_117c80(vector3f const *input, vector3f *output, real angle)
 // 185 (881 B); the oscillation ahead of the fraction 187 (880 B); the turn axis taken from the draw's returned pointer
 // 121 (same code); one seed pointer for the three draws 166; the axis declared at the top 121 (same code); the sine and
 // cosine named ahead of the axis draw 169 (863 B), the sine alone 171 (863 B).
+// M3 lane GD r4 (20 untried fast trials across 2 batches with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x146320,
+// 0x1ecf50, 0x1ff360, 0x2551f0, 0x26d570 and 0x296e60, all MATCH unless noted; control 130 at 889/880 B, +0x2,
+// fr=0x1c; body and axis_rotation.h unchanged): existing `rotate_vector_146320` + both `random_unit_vector` +
+// inline `vector3f_scale` 126 (887 B, fr=0x1c; same 126 with `random` ptr, inline `random_unit_vector(&axis, ...)`
+// arg, `__FILE__, __LINE__`, or ternary `PIN` clamp; with `s, c` locals 153 at 880 B; with `function_259d0` 153 at
+// 880 B; without `fraction` local 200 at 880 B); `rotate_vector_170d70` + both `random_unit_vector` + `vector3f_scale`
+// 421 (615 B, out of line, same with `random` ptr); `function_x84d9e8` + both `random_unit_vector` + `vector3f_scale`
+// (no `random` ptr) 125 (888 B); on held `rotate_direction` + `random_unit_vector` + `vector3f_scale` (121): ternary
+// `PIN` clamp 121, nested `random_unit_vector` inside `function_30bf0` and `rotate_direction` 121, `fabs >= 0.0001f`
+// 169; on main: `random` before `definition` + `clock` after 152 (880 B), one-statement `PIN(g_55ecd0 + wave * 0.3f)`
+// 155, no `fraction` local 199 (880 B), `oscillation` before `fraction` 201 (885 B); shared `include/axis_rotation.h`
+// on `random_unit_vector` + `vector3f_scale`: `j, k, i` dot keeping `vector_k` 125 (all 10 peers MATCH, fr=0x1c),
+// `j, k, i` dot dropping `vector_k` + `versine` 126 (breaks 0x1ff360 96, 0x2551f0 122, 0x26d570 71, fr=0x1c).
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {
