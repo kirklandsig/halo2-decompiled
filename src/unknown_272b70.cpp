@@ -1918,6 +1918,11 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // locals 32; the vector formed ahead of the actor-index store 46 (as before); the vector declared beside the position 32;
 // the candidate's unit index named once from the lookup and used at its four uses 150 (830 B). Body unchanged; the
 // match still needs the held callee order.
+// M3 lane 1 r209 (fast screen with 0x274a10, 0x274da0 and 0x274470, all MATCH; control 32): the load parameter
+// declared `bool const` 32; the sorted candidate and its actor as const pointers 32; the chosen seat's unit view const
+// 32; the busy flag as `!(... == NONE)` 32; the outer guard split into two nested ifs 32 (all five the same code).
+// Allocator reading unchanged: in the append block the count's sign extension (84) takes ECX ahead of the iterator's
+// actor-index load (56), retail's takes ESI. Body unchanged; the match still needs the held callee order.
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {

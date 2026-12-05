@@ -2674,6 +2674,18 @@ void function_1f86a0(long actor_index);
 // ahead of the mask 123; the root compare through a file-local inline taking the two object indices 123,
 // `__forceinline` 123 (the same code each); the lookup under an `entry ?` test 245 (868 B: the test is emitted).
 // Re-measured: the entry's element index named ahead of the lookup 123. Body unchanged.
+// M3 lane GA r71 (fast with 0x1b8c80, 0x1b8d40, 0x1ba990, 0x1b9e70 and 0x1ba5c0, all MATCH each run; control 123,
+// 18 valid trials; body unchanged): the slot data-block form (`s_slot_4c_data *data = (s_slot_4c_data *)slot->unknownc;
+// s_seat_selection *selection = &data->selection;`) tested on this 123 body scores 123 (same code when keeping
+// `((s_slot_4c *)slot)->unknown24 = 0`, 148 when zeroing `selection->unknown8` because retail reloads `slot` at
+// 0x1ba3bc; default stores in retail order on it 147; with no mask local 238 at 863 B, first +0x4, `bl` still holding
+// raw `flags`), confirming that form does not apply here. Also on this 123 body: joint-typed slot view (`bool waiting`
+// member) 123, plain two-step `specified = selection->flags; specified &= 0x20;` 123, loop-local `byte flags` 123,
+// tail bit-6 as `(flags & 0x40) != 0` 123, `short invitation` local 123, bitfield union for bit 6 123, negated
+// positive ternary 123, slot views declared between `actor` and `unit` 123 (`state` after parent test 123), all same
+// code; single-exit `if (unit->parent_index == NONE)` with `joint_index` at top 135; `same` set in `if (specified ==
+// 0x20 && ...)` 141 (869 B, +0x4); no mask local with bit-6 shift `((flags >> 6) & 1)` 243 (867 B, +0x4: folds back
+// to `test bl, 0x40`); `bool decline` via `if (unknown86) ... else if (specified == 0x20)` 238 (868 B, masked 58).
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {
