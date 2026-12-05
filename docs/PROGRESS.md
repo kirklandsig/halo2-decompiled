@@ -2,6 +2,16 @@
 
 The newest entry comes first.
 
+## 2026-12-05: 11128 functions match
+
+```
+matched 11128 of 11326 game functions (2451503 of 2786206 bytes, 87.99%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, `0x41640` and `0x24cf66` lost (the two layout flippers; neither source changes; accepted):
+- @coldspear's #1860: UI lists phase 3, step 5: the pure calls. Where retail's tables hold the pure-call stub, the first declaring class's virtual becomes `= 0`; 0x2312b4 moves to its real screen class with its code unchanged; ten constructor markers get `abstract`. UI slot compare 24 -> 7 differing slots (165 of 168 pairs retail's in every slot); the unmatched 0x22850 goes 177 -> 173. No new matches.
+
 ## 2026-12-05: 11130 functions match
 
 ```
