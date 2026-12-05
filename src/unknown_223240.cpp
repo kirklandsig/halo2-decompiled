@@ -659,6 +659,10 @@ void function_2232a0(void)
 // `local_2 + 1` 47 (same code); the stub's count from the loop counter 161 (597 B); the terminal's player index as
 // `local_1 = NONE` 47 (same code); the terminal record from a typed base pointer plus the view count 50. Body
 // unchanged; still BLOCKED-BY 0x2b5d0.
+// M3 lane 11 r211 (fast screen with 0x223240 and 0x2232a0 MATCH, 0x223080 2 on the reduced image, each run; control
+// 47 at 575/575 B, +0x13a). The view count written `1 + local_2` 47; the view loop as a `for` 47; the terminal call's
+// source as NULL 47; the view count declared after the source pointer 47; the stub's views as `g_47f0f8 + 1` 47 (the
+// same code each: the base is still added ahead of the six terminal stores). Body unchanged; still BLOCKED-BY 0x2b5d0.
 // @retail 0x2234e0
 void function_2234e0(void)
 {
