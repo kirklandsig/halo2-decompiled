@@ -272,6 +272,20 @@ PRIVATE __forceinline long function_1d96d4()
 // through a two-return inline helper (`NONE` gives true) 974 (aligned 837; two points, one caller, not kept). All
 // three main-loop reductions stay in every one: a twice-used bool and a single-compare helper do not count at the
 // loop stage as round 208's one-use `a && b && c` bools do. Body unchanged.
+// M3 lane GA r67 (fast screens with the same eleven peers, all MATCH each run; control 976 at 3659 B, aligned 822,
+// masked 853; 20 real trials, body unchanged). New structural finding: multi-return / `&&` inline helpers stop all
+// three main-loop strength reductions without one-use `bool` locals (`valid_index_16` + `havok_component_try_get` +
+// `object_is_damageable` + 3-caller `contact_effective_impulse`: 1055 at 3659 B, aligned 588, masked 141; `valid_index_16`
+// alone 1013, masked 471; `i >= 0 && i < 16` inline 990; with 3-caller impulse helper 1083; with try_get 985; with
+// immovable helper 1009; nested ifs + range bounds 978 at 3691 B; 3-caller impulse helper alone 1068, aligned 459,
+// masked 175; impulse-arg-first 3-caller helper 976; two multi-return predicates on main 989). On round 208's held
+// lead (3691/3691 B, frame 0xc5c): 3-caller `contact_effective_impulse` 807 (aligned 216, masked 38); sequential
+// multiply-assign for `local_20` 778 (3691 B, aligned 217, masked 39; inside the 3-caller helper 868 at 3723 B);
+// splitting the damage-count condition out of `cond_d` 807 (masked 38; with sequential `local_20` 807, masked 37; with
+// if/else mass clamp into `local_20` 807, masked 37); `local_20` declared before the loop 807; named bonus local 840
+// (3675 B); `valid_index_16` replacing `cond_d` and `cond_l` 838 (3707 B, aligned 225, masked 49: emits signed `jl`/`jge`
+// instead of `jae`); three multi-return inline predicates replacing all three `cond_*` bools 837 (3707 B, aligned 225,
+// masked 48).
 // @retail 0x1d96d0
 void function_1d96d0(long arg_0)
 {

@@ -1100,6 +1100,12 @@ __forceinline void function_2992ba(short arg_0, bool arg_1, real arg_2, point2f 
 // `local_13`), `real const *arg_7` in emitter, outer `local_9`, bool `dist2d_lt`, `real local_9 = 0.0f`, and `real &out`
 // all tie 18 (`local_9` stays at 4 refs / `+0x24`); repeated `arg_6 / local_9` in `if` 329 (`fr=0x68`); inverted far-first
 // `>=` / `!(<)` arms 334 / 333. Body unchanged.
+// M3 lane 1 r207 (H2M_FAST with 0x29a190, 0x298c30 and 0x22bbca, all MATCH each run; control 305 at 1732/1732 B, first
+// difference +0x57, aligned 257, masked 123): the side flag typed `byte` 320 (1740 B); the far arm's sine argument chosen
+// by the side flag (`local_10 ? angle : -angle`) 313 (1728 B); both near-arm sine selections chosen by the side flag 307
+// (1732 B, aligned 343); the angle difference `local_19[1]` formed ahead of the sum's wrap test 304 (aligned 264, masked
+// 127; a gain of 1, not kept); the facing flag typed `byte` 305 (same code); the side selection with the facing flag
+// as the outer test and the side in each arm 322 (1740 B). Unity stays in XMM1 in each. Body unchanged.
 // @retail 0x298d90
 void function_298d90(long arg_0, long arg_1, s_298c30 const *arg_2, point2f const *arg_3,
 	point2f const *arg_4, point2f const *arg_5, real arg_6, point2f const *arg_7, point2f const *arg_8)

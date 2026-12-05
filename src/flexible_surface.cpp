@@ -1210,6 +1210,13 @@ void function_117c80(vector3f const *input, vector3f *output, real angle)
 // cross_i 130 each, cached axis_j/axis_k 151 (breaks 0x1ff360 104, 0x2551f0 182, 0x26d570 228). Left at 121:
 // rotate_direction still reloads g_55ecd4.k twice instead of spilling cross_j to +0x18 and keeping axis.i in memory
 // (0x1c vs 0x20), and mov esi, [g_4e7408] stays after push edi.
+// Lane AO r11 (fast with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x1ecf50 and 0x2551f0, all MATCH; control 130): the
+// lane GD r2 form above (both draws through random_unit_vector, the turn through rotate_direction, the wind through
+// vector3f_scale) rebuilt 121 (884 B); its plain check now keeps 0xc2d00 but loses the layout flipper 0x24cf66 (2, at
+// +0x3bd), so it stays a held lead and main's body is restored. On it: the fraction drawn ahead of the time product
+// 185 (881 B); the oscillation ahead of the fraction 187 (880 B); the turn axis taken from the draw's returned pointer
+// 121 (same code); one seed pointer for the three draws 166; the axis declared at the top 121 (same code); the sine and
+// cosine named ahead of the axis draw 169 (863 B), the sine alone 171 (863 B).
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

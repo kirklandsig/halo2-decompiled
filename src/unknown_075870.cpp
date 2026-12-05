@@ -70,12 +70,10 @@ struct s_link_connection_owner
 };
 
 // @retail 0x75910
-long link_connection_owner_active(s_link_connection *connection)
+bool link_connection_owner_active(s_link_connection *connection)
 {
 	s_link_connection_owner *owner = (s_link_connection_owner *)connection->callback;
-	if (owner && owner->active)
-		return 1;
-	return 0;
+	return owner && owner->active;
 }
 
 inline __declspec(noinline) bool link_connection_get_address(s_link_connection *connection, s_type_99af70 *address);

@@ -2090,6 +2090,12 @@ long function_2197f0(real gain);
 // (640-642 B, arms 2 and 4 merge); decibels_interpolate(b, a, t) 93, (t, a, b) 87 (same code); s_decibels union { value;
 // bits; } with `return gain.bits`, same plus bits-copy operator=, and free-function operator+(const &, value) 87 each
 // (same code); current_index cached ahead of the outer if 118 (684 B, +0x11).
+// Lane AO r11 (fast with 0x221810 and 0x1251e0, both MATCH; control 87): the release clamp through PIN 87; the composite
+// time as two statements (`time = fade - elapsed; time += ...`) 87; its product written `(elapsed - hold) * inverse *
+// fade_out` 87; the composite quotient divided by the fade-in copy 155 (687 B); the hold arm first (`if (!(elapsed >
+// hold)) ... else`) 121 (680 B); the reciprocal as `inverse = 1.0f; inverse /= fade_time;` 87; the class's fade entry
+// through a pointer for the gain and the flag 172 (682 B, +0x3); the fade-in copy declared ahead of the fade-out test 87
+// (the 87s the same code). Body unchanged.
 // @retail 0x127010
 long function_127010(short class_index)
 {

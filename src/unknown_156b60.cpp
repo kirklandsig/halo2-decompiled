@@ -59,7 +59,7 @@ s_cache_record *function_1e2d0();
 matrix3x3 *function_142da0(real yaw, real pitch, real roll, matrix3x3 *out);
 vector3f *function_143070(matrix3x3 const *m, vector3f const *v, vector3f *out);
 typedef bool (__stdcall *t_record_fill)(long, void *, long, long, long, void *, s_sort_record *);
-void function_40e30(short group, long tag, real distance, long level, short kind,
+void function_40e30(short group, long tag, real distance, long level, long kind,
 	dword and_mask, dword or_mask, t_record_fill fill, dword value, void *context);
 
 void __stdcall function_157020(byte *definition, point3f const *position, vector3f const *forward,

@@ -1599,6 +1599,21 @@ void function_143250(
 // 211, operand swaps on `r6_r3_r8`/`s21_r5_r6_r6`/`s21_r5`/`m23..25` 204 each; on 143 alone, `(real)(s21 * s35)` 216
 // (+0xb08), + m28 266, `(real)(sqrt(21.0) * s35)` 1346, `r6_r3_r8`/`s21_r5`/`r8_r7` before `s7_s2_s21` 151/1338/1254,
 // matrix[25] middle pair grouped 851 (10737 B), matrix[23] middle-first order 148 (al=194, mk=32). Body unchanged.
+// M3 lane GB r64 (36 fast trials across 3 batches with 0x143250 and 0x23690 MATCH and 0x22850 unchanged; control 802 at
+// 10777 B, fr=0x2fc; body unchanged): on the rebuilt 143 held lead (10773/10773 B, 1768/1768 insns, fr=0x300, +0xd76,
+// al=69, mk=43), explicit left-associated `matrix[25]` `((A + B) + C) + D - E` (or `((B + A) + C) + D - E`, `(((A + B)
+// + C) + D) - E`, `(((B + A) + C) + D) - E`, with or without parenthesized `matrix[23]` or swapped `matrix[23]` inner
+// sum) stops MSVC 7.1 from reassociating `A + B + C + D` into `((B + A) + D) + C`, cutting aligned diffs 69 -> 52 (mk
+// 43 -> 38, score still 143) and matching retail's `C` then `D` accumulation verbatim; `matrix[25]` term swaps ABDC/BACD/
+// BADC/ACBD/ADBC, `(A + B) + C + D - E`, `(A + B) + (D + C) - E`, `matrix[24]` neg-first / swapped sum, `r8_r7` operand
+// swap / early decl, and `r1_r1_r0`/`r3_r3_r0` operand swaps all tie 143 (al=69, mk=43); `(A + B) + (C + D) - E` 920;
+// two-statement `matrix[25]` `+=` 550 (10755 B). On the al=52 form, only four small hunks remain (`r8_r7` in xmm6 vs
+// xmm7, the 2-insn `r4_r4*r0`/`r1_r1*r0` swap, `0.071428575f` held in xmm5 across `matrix[23..25]` where `matrix[25]`
+// still evaluates B before A, and `matrix[28]`'s `-(T2 + T3)`): explicit `(T5 + T6 + T7) * s21_s35` alone ties 143
+// (al=52, mk=38), while adding `-(T2 + T3)` (either inner order, with or without factored `s21_s35`, `T2` factor reorder,
+// or outer parens) gives 204 (10777 B, al=92, mk=50) and two-statement `matrix[28]` `+=` 207 (al=90, mk=51), still
+// hoisting `0.028571429f` into xmm4 and evicting `0.021428572f` from xmm5. On main's 802 body, `((A + B) + C) + D - E`
+// and `((B + A) + C) + D - E` tie 802 (same code).
 // @retail 0x143600
 real *function_143600(real *result, real const *rotation, real const *coefficients, unsigned long order)
 {
