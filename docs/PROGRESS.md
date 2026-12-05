@@ -2,6 +2,16 @@
 
 The newest entry comes first.
 
+## 2026-12-05: 11129 functions match
+
+```
+matched 11129 of 11326 game functions (2453540 of 2786206 bytes, 88.06%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @ultragi-st's #1851, #1852, #1853, #1854: 0x1ec690 313 to 110 (#1851), 0x1fc7e0 1696 to 1547 (#1852), 0x1d96d0 976 to 885 (#1853) and 0x206090 1327 to 1319 (#1854, which shares the query result struct), from our joint full check on r1298. Nothing lost; the layout flipper 0x24cf66 matches again on this build (its source is unchanged), and #1853's local rename to damage_owner was reviewed.
+
 ## 2026-12-05: 11128 functions match
 
 ```
