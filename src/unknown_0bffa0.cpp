@@ -1475,6 +1475,13 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // flags 290 (same code); the sphere arm's two false flags stored after the matrix scale 572 (2830 B); the cone arm's
 // orthogonal test as `(short)shape->kind == 1` 599 (2778 B); the cone arm's plane flag stored ahead of the orthogonal
 // flag 301; the plane flag as `0.0f < shape->origin_offset` 290 (same code). Body unchanged.
+// M3 lane 14 r201 (H2M_FAST with 0xc1a80/0x141590/0x163db0/0x11f5f0/0x30bf0, all MATCH; control 290). Tail reading: retail
+// holds the entry pointer in ECX for the three flag stores and reloads its home after the 0x141590 call for both the
+// pushed camera and the frustum; ours keeps it in EDI across the call and reloads it only for the push. Forms: lane 13
+// r181's plane pointer with the cone scale local dropped re-measured 292 (2827 B); on it the dot's arguments normal
+// first 292, the bounds stored after the corner points as x0, y0, x1, y1 292; the tail call through `&entries[i]` and
+// its frustum (diagnostic: a second path to the entry) 604 (2795 B, first difference +0x1e), the same on the 292 form
+// 607; only the frustum through `entries[i]` 557 (2799 B). Body unchanged.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {

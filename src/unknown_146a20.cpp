@@ -595,6 +595,16 @@ bool g_47f05b;
 // the pool through the global 34 (same code as main); the pool through the same local 40 (135 B); every access through
 // the global 38 (144 B); the pool member aligned to 16 in place of the padding 34; the buffer as an array of longs 34.
 // The abstract allocator's vtable store drops in each. Body unchanged.
+// M3 lane GC r7 (14 compiled fast trials with 0x146ac0, 0x146b80, 0x146bf0, 0x146da0, 0x146de0, 0x146fd0 and 0x22c3e0
+// MATCH unless noted; control 34 at 141/146 B, al 3, mk 3; header and body restored): non-polymorphic second base
+// `s_fixed_memory_state` holding m_buffer/m_size/m_count directly on c_havok_fixed_memory (body or member initializer list)
+// or on c_havok_fixed_memory_base: with main call site 34/34/34 (0x146e30 121), with storage-holding derived class
+// 35/35/35 (140 B, al 1, mk 1, 0x146e30 121); default base constructor with inline init called in derived body 31 (0x146b80
+// lost, 0x146e30 121); pure virtual destructor on c_havok_fixed_memory_base + storage derived 35 (140 B, al 1); `void *
+// const &` buffer parameter in shared header 36 (146 B); derived class taking `void * const &` bound to g_479888 in base
+// init 38 (144 B) or setting m_buffer in derived body 33 (149 B, keeps dead NULL buffer store ahead of g_479888 read, same
+// 33 with MI second base); storage derived setting m_buffer in body 35 (140 B); inline factory taking `void * const &`
+// bound to g_479888 38 (144 B). Abstract vtable store 0x453760 still dropped in all 14 forms. Body unchanged at 34.
 // @retail 0x146a20
 void function_146a20(void)
 {

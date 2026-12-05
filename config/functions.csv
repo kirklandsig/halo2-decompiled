@@ -8593,7 +8593,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00239300,58,game,unknown,a16,,,000abfa0 001487c3,src/unknown_238e42.cpp,matched
 0023933a,58,game,size,packed,,,000abfa0 001487c3,src/unknown_238e42.cpp,matched
 00239374,58,game,size,packed,,,000abfa0 001487c3,src/unknown_238e42.cpp,matched
-002393ae,432,game,size,packed,,,000ac050 000ac360 001487c3 0014887e 00148956 0014896e 0018ffc3 0019b527 0019b5af 001a3269 001a33c4 003203e0,src/unknown_238e42.cpp,todo
+002393ae,432,game,size,packed,,,000ac050 000ac360 001487c3 0014887e 00148956 0014896e 0018ffc3 0019b527 0019b5af 001a3269 001a33c4 003203e0,src/unknown_238e42.cpp,matched
 0023955e,126,game,size,ebp packed,,,000abf10 000ac050 001487c3 0018ff47 0018ff88,src/unknown_238e42.cpp,matched
 002395dc,477,game,size,ebp packed,,,000592d0 000592f0 00059360 000593a0 00064c70 0008ceb0 0008d050 0008d190 00148523 00149ef3 00199c94 00199e2e 00199f34 0019a1bd 0019b527 002397b9 0023982a 00239843 002398a0 003a081c,src/unknown_238e42.cpp,matched
 002397b9,22,game,size,packed,,,0019b527,src/unknown_238e42.cpp,matched

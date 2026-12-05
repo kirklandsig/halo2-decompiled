@@ -10,6 +10,7 @@
 #include "vector_angles.h"
 #include "vector_products.h"
 #include "normalize3d.h"
+#include "axis_rotation.h"
 
 /* the result of the speed effects: the type, the amount and the shake */
 struct s_speed_result
@@ -384,7 +385,6 @@ void function_1544e0(transform4x3f *matrix, real distance, real angle)
 	}
 }
 
-void rotate_vector_170d70(vector3f *v, vector3f const *axis, real sine, real cosine); /* inline in src/unknown_170d70.cpp */
 union vector2f;
 real function_11cc90(vector2f const *a, vector2f const *b); /* src/unknown_11cc90.cpp */
 
