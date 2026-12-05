@@ -817,6 +817,22 @@ struct s_visibility_bound_record
 // entry's 82). The table outranking the zero at the head and the entry outranking the views in the view loop are
 // the two counts to move; two forced-ranking searches on V+S (34 single decisions) found nothing under 423.
 // Body unchanged.
+// M3 lane GC r6 (36 untried fast trials across 3 batches with 0x458d0, 0x45a80, 0x44720, 0x45560, 0x1428b0, 0x165010
+// and 0x2dd930 all MATCH; control 430 at 1751/1742 B, fr=0x74a4, al=215, mk=73): four separate inplace-array local
+// objects (`second, first` 1024 and `third, fourth` 2048 inside the count branch, `transforms[255]` in the else arm,
+// overlapping `fourth` at 0x40e0 with no union at exact fr=0x74a4): template `__forceinline` ctor/dtor (inline or
+// out-of-line) are outlined by MSVC 7.1 (`calls=14`, 1509 B, 651; + V+S 693 at 1466 B; + qarms/state/frustum 666-685),
+// and derived template on non-template base outlines the 4 ctors (`calls=14`, 525; + V+S 575). Non-template 1024/2048
+// inplace structs (plain or derived from a non-template array base) inline all 4 ctors and all 4 dtors (`calls=10`,
+// 455/456 insns, 1760 B, 457, al=206, mk=66; same without 16-byte align, with 1234 order, planes before/split, or
+// `view=0` before loop): this keeps all four dtors alive in retail's reload order, eliminates the early zero register
+// (`test eax, eax` / `test esi, esi`), and keeps `g_4e3b44` in ESI from entry through the bottom arm. On non-template
+// ctors/dtors: + scalar center S alone 443 (1727 B, al=162, mk=61); + visible-top V alone 415 (1748 B, 453/456 insns,
+// al=196, mk=55; match-only read moved ahead of calls); + V+S 444 (1725 B, al=172, mk=49); + 1234/planes-pre + V+S +
+// inner contained 429 at 1742 B (al=170/175, mk=48/51); + tree-ref `!parts` query/call arms 426 at 456/456 insns
+// (al=202, mk=61; + V+S 448 at al=168/167, mk=49/48). Separate manual storage locals (`second, first, third, fourth`
+// in branch, `transforms[255]` in else) 430 (1234 order 429; + V+S 429/428 at 1742 B, al=179/177, mk=52/51; + qarms
+// 433). Body unchanged.
 // @retail 0x44e90
 void __stdcall function_44e90(short entry_index, short section_index)
 {
