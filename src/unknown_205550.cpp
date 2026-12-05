@@ -3,25 +3,9 @@
 #include <new>
 #include "shape_child_list.h"
 
-class c_205558
-{
-public:
-    virtual void function_205551(void) {}
-    virtual void function_205552(void) {}
-    virtual void function_205553(void) {}
-    c_205558() { field_8 = 0; }
-    word field_4;
-    word field_6;
-    long field_8;
-};
+#include "sphere_set_shape.h"
 
-class c_205550 : public c_205558
-{
-public:
-    virtual void function_205551(void) {}
-    c_205550() { field_6 = 0x80; }
-    byte field_c[0x90 - 0xc];
-};
+typedef c_1ea960 c_205550;
 
 struct s_205550
 {
