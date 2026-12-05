@@ -9,6 +9,9 @@
 #include "input_record.h"
 #include <string.h>
 #include <time.h>
+#if GAME_BUILD
+#include "game_results_object.h"
+#endif
 
 s_counter_bits g_46ddc0[86] =
 {
@@ -99,7 +102,11 @@ s_counter_bits g_46ddc0[86] =
 	{ "unused7", 0, 0, 1023, 10 },
 	{ "unused8", 0, 0, 1023, 10 }
 };
+#if GAME_BUILD
+s_input_address (&g_51e8d4)[16] = g_game_results.addresses;
+#else
 s_input_address g_51e8d4[16];
+#endif
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
@@ -911,9 +918,15 @@ void function_199310(byte *results)
 	}
 }
 
+#if GAME_BUILD
+extern byte &g_510cb2;
+extern long &g_510de0;
+extern long &g_510de4;
+#else
 byte g_510cb2;
 long g_510de0;
 long g_510de4;
+#endif
 #include "online_round_state.h"
 
 long __stdcall function_73b10(long a, long b);
@@ -924,7 +937,11 @@ void function_232d77(void);
 #include "unknown_157450.h"
 
 /* the results' flag: the game has teams (0x510ddb, inside the results at 0x510cb0) */
+#if GAME_BUILD
+extern byte &g_510ddb;
+#else
 byte g_510ddb;
+#endif
 
 struct s_score_display;
 void function_23f3e0(s_score_display *display, long mode, bool fallback);
@@ -1750,7 +1767,11 @@ struct s_record_sample
 	byte unknown03[0x24 - 3];
 };
 
+#if GAME_BUILD
+extern s_196d20_sample (&g_515c34)[1000];
+#else
 extern s_196d20_sample g_515c34[];
+#endif
 
 static inline s_record_player *record_player_try_get(long index)
 {
@@ -1771,6 +1792,16 @@ static inline bool record_identifier_equal(void const *a, void const *b)
 	return memcmp(a, b, 12) == 0;
 }
 
+// 0x196470 and the one results object (2026-12-05): with g_510cb0..g_51e8d4
+// as one 0xdcd8-byte global, this function goes 0 -> 158 (the other users keep
+// their code). Retail tests the second player loop's `index != NONE` on a
+// separate counter (`cmp dword ptr [esp+0x14], 0xffffff5c`); our compiler keeps
+// that counter only while the records' base minus 0xa4 lies below the start of
+// the records' symbol, and inside one object folds the test into a pointer
+// compare against it. Taking the records from a symbol at 0x511034 matches
+// again, so retail reaches them through a symbol starting between 0x510fa1 and
+// 0x511034. The game build binds the pieces to one object instead
+// (include/game_results_object.h).
 /* the players changed: moves each player's devices, counters and samples
    from the slot of its identifier to its own index */
 // @retail 0x196470
@@ -2086,15 +2117,20 @@ void refresh_results_195ed0(s_results_update_storage *results)
 	}
 }
 
+#endif
+
+#if GAME_BUILD
 extern dword g_510ca4, g_510ca8;
 struct s_surface_description;
 s_surface_description *function_192e60(long index);
 void utf8_string_to_utf16_string(char const *source, word *destination, long destination_count);
 
-// Disabled: the contiguous 0xdcd8-byte results object still has split shared bindings.
-// Retail 0x195a40; results exposes the missing contiguous storage binding.
-void function_195a40(byte *results)
+// Retail 0x195a40, for the game build only (not matched): it clears and fills
+// the game results object, which only the game build has as one object
+// (include/game_results_object.h); &g_510cb0 is its base there.
+void function_195a40(void)
 {
+    byte *results = (byte *)&g_510cb0;
     memset(results, 0, 0xdcd8);
     g_510ca4 = 0;
     g_510ca8 = (long)time(NULL);

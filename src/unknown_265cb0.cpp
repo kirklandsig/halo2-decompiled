@@ -2622,6 +2622,11 @@ real function_2683f0(long actor_index, long node_index, short type)
 // hits 0 (MATCH, 2880 B); five inline helpers right above the function + 10/20/48 dead locals flips all 16 `dot3f` lines
 // (`sc=1`, only `+0x5c` left). Best form 17 (plain LTCG confirmed), held by machine 3: it rests on the
 // `__forceinline` redeclaration (779 without it, measured by machine 3), accepted only with a byte match.
+// M3 lane 13 r200 (H2M_FAST with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810, 0x1c8180 and 0x1c8150, all MATCH;
+// control 158, aligned 70). Forms on main: the props loop's record test through the looked-up `prop` (one lookup
+// fewer) 653 (2845 B); the view test joined to the state test (`node->state >= 1 && view`, no `continue`) 158 (same
+// code); the level test as `best_level < level` 160; the strongest test with `view != NULL` 158 (same code); the
+// players iterator's two NONE stores in the other order 160. Body unchanged.
 // @retail 0x266640
 void function_266640(long actor_index)
 {
