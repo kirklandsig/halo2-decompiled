@@ -1240,6 +1240,13 @@ extern "C" void _ReadWriteBarrier(void);
 // The four other retail functions that open with this sequence (0x1ab880, 0x1b4490, 0x1b7860 and 0x2570f0, all
 // matched) each use the second parameter on every path out of the entry block, so none of them shows a source shape
 // for a conditional use loaded at entry. Body unchanged.
+// M3 lane 14 r199 (fast screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6). Allocator view on main: the slot is one
+// candidate with two references over the second and third blocks only (ECX), not live from the entry block, which fits
+// its late load. Forms, with the barrier: a do-nothing reference to the state after the final 0x450 store 6; the state
+// formed after the barrier as element 0 of the slot view 6; the third parameter left unnamed 6; the 0x50c test as
+// `!= false` 6; the flags test as `(flags & 4) != 0` 6 (all five the same code). Re-measured (listed above): the busy
+// field in a named long after the barrier 6; the flags test as `(flags >> 2) & 1` 6; no barrier with the busy test in
+// a bool 44 (208 B). Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -2646,6 +2653,18 @@ void function_1f86a0(long actor_index);
 // entry; entry = function_26f0c0(&iterator))` like this file's sibling slot functions 123, with the entry declared in
 // the for statement 123, with `entry != NULL` 123, as a first lookup ahead of a `while (entry)` with the next lookup
 // at the body's end 123 (all four the same code as the kept loop). Body unchanged.
+// M3 lane 5 r290 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 123). The ledger
+// block by block: the mask's 88 is 96 from the loop-top block (three references at 2, doubled for the loop, times
+// the eight candidates that block references) plus 8 for the else arm's test, less 16 for four blocks spanned unread;
+// the entry's 45 is 28 from its first lookup's block, 32 from the loop top (one reference), 16 from the next lookup
+// and 6 from the accept, less 37. With n the loop-top block's count the mask is 12n - 8 and the entry 4n + 13, so the
+// entry only wins at n <= 2: the element lookup (entry, index, table, data, element) would have to sit in another
+// block than the mask's definition and first test. Retail's rows there are in that order (the whole lookup, then the
+// flags byte); ours loads the flags byte inside the lookup. Forms: the mask and `same` assigned in a `do { } while
+// (0)` 123; the lookup through a file-local inline taking the entry 123; the lookup in a braced block of its own
+// ahead of the mask 123; the root compare through a file-local inline taking the two object indices 123,
+// `__forceinline` 123 (the same code each); the lookup under an `entry ?` test 245 (868 B: the test is emitted).
+// Re-measured: the entry's element index named ahead of the lookup 123. Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

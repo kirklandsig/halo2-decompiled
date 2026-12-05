@@ -2544,6 +2544,27 @@ real *function_120790(real *out, real const *plane, real const *point, short axi
 // 561, vector3f_scale avg 563, distance3d 562, dot3f distance 560, 2-step distance 562, edge-first 558, written along
 // i+j+k 559 at mk=57, written along i+k+j + offset projected 596 at mk=58, written candidate 590 at fr=0xb950, dot3f
 // perpendicular 622 at fr=0xb968); with offset local on written projected 643-654 (fr=0xb968).
+// M3 lane 7 r271 (reduced-image screens with 0x120790, 0x2469b0, 0x16a440 and 0x17a380, all MATCH; control 518 at
+// 2880 B, aligned 521; body unchanged). The structural lead rebuilt on this tree from the description above (tallies
+// in retail's store order, the square at the prism loop's top, `inside` ahead of the one-expression distance and the
+// nearest reset after it, a named offset with written projected rows, first and second at prism scope, closest at
+// function scope, the zero-based edge loop with the successor named at its top, the edge vector first, the candidate
+// through vector3f_add_scaled, along i, j, k, the normal arm first, the averages as divisions, `-radius`): 211 at
+// retail's 2882 B and 629 rows (aligned 199), held as a patch. Reading from the frame packer's counts on it: the low
+// cells are sorted by references x 1000 / size, and retail's order (projected, negative, face sum, nearest, edge sum,
+// first, clamped) is the one the sort leaves when the first vertex has 12 references; ours has 13, the extra one a
+// second memory read of first.z in the cross block (retail loads it once into XMM7 after copying projected.y out), so
+// the low-cell order follows from that block's register allocation and no declaration move reaches it. On the 211
+// lead: the relative vector ahead of the edge vector 496 (2884 B, aligned 159; every low cell retail's, first vertex
+// at +0x70); the two declarations alone swapped 211 (same code); the perpendicular dot through basis_dot_xzy 231;
+// that with along through vector3d_from_points3d and basis_dot_xzy 537 (2912 B); along written i, k, j 501. Diagnostic
+// grid on the relative-first form (0-7 unused initialised locals x 0-3 parenthesis pairs on the distance's first
+// product): best 171 at four locals and no pairs (2880 B, aligned 124; lane 13 r193's state), the other cells 492-614;
+// both xzy forms on it with 0-7 unused locals 642, 642, 642, 600, 600, 492, 641, 642. Left on the 171 cell: the
+// distance sum and the float zero exchange XMM1 and XMM2 from the prism loop's top on, the vertex cursor and the point
+// word exchange EBX and EBP, the cross block's product sides (retail needs edge.j and edge.k above the relative vector
+// and edge.i below it, and edge.k above the plane's i load with edge.j below it), and the half vector's squares summed
+// x, z, y.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

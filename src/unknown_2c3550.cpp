@@ -1144,6 +1144,11 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // has the actor in EAX (its zero also stores first_output and flags), the state in EDX and the pool data in EBP. None
 // is a gain on this body (675), and the structural form still needs 0x2c0d60's parameter order, whose file is on
 // this round's avoid list: BLOCKED-BY 0x2c0d60. Body unchanged.
+// M3 lane 4 r308 (H2M_FAST with 0x270930, MATCH each run; control 675): first_output zeroed at the top 730, zeroed
+// after flags 700 (as r133) and that with `bool result` 773 (as r133); first_output as an unsigned short 675 (same
+// code); the entry clears reordered, the flag clear first 674 and the cache reset after the flag clear 673 - both
+// are statement orders worth one or two counts, the first difference stays at +0x14 and our EBX still takes the
+// result's 1 where retail's takes NONE, so neither is kept. Body unchanged; still BLOCKED-BY 0x2c0d60.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

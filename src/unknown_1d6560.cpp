@@ -952,6 +952,19 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // 96 [0]; the kind test as `switch (kind)` with the type switch in case 7 103 [0]; case 11 as an `else if` chain 96 [0]
 // (same code); case 0's bit read as `[0x10a] & 4` 92 at 264 B [0] (the shift goes, a gain of 4, under the bar). The
 // entry register permutation does not move in any of them. Body unchanged.
+// M3 lane GD r5 (29 real fast trials across b1-b3 with caller 0x1d5bf0 in brackets and 0x1d6560/0x1d6630/0x1d5ec0
+// MATCH; control 96 [0]; body unchanged): `short`/`char` `rigid_body_index` parameter (caller updated) on 24-form long
+// 89/89 [14], byte 46/46 [14], on main 96 [14], `char kind` + `char rigid_body_index` 116 [152] (proves `long`);
+// no-entry-`rigid_body` reordered `(component, rigid_body_index, kind, owner, level)` 97 [122]; `(dword)object_index &
+// 0xffff` entry + `object_index & 0xffff` case 0 136 [213]; `(word)object_index` entry + `object_index & 0xffff` case 0
+// long/byte 94/98 [13]; `headers[object_index & 0xffff]` entry + `headers[(word)object_index]` case 0 long/byte (`orht`
+// 97/98 [13], `ohrt` 98/36 [13]); plain `inline` rigid-body getter `(model, index)` 89 [0]; byte-pointer `rigid_body`
+// 89 [0]; `model` hoisted before `kind == 7` with deferred `rigid_body` byte/long 115/124 [152]; deferred `rigid_body`
+// + direct returns + `(word)` case 0 long/byte 106/99 [0] (+0xe); `if (kind != 7)` with deferred `rigid_body` on `long
+// type` **91 [0]** (256 B, +0xe: first `long`-type form matching all 7 retail registers and single `movzx` with 0x1d5bf0
+// MATCH, leaving shrink-wrapped `push ebp`, below the 8-point bar; with `switch(type)` + `byte` bitfield 103 [172]);
+// `headers` local + two `headers[object_index & 0xffff].type` reads (`ohrb` 111 [0] at +0x7 putting `headers` in EDX,
+// `orhb` 97 [0], `horb` 117 [160], with `absolute_index` 78 [13], with clean/word case 0 125 [213] / 111 [13]).
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {
