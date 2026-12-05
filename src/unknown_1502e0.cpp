@@ -2049,6 +2049,13 @@ void function_150820(dword *bits, bool local_only)
 // `s_pickup_hands hands[2]` buffer 43, `function_cd4e0(...) != 0` ternary 43, and `unit_weapon_view_get` with
 // `(&unit->current_weapon_index)[hand]` 43 (all same code); `~player->unit_index != 0` 74 (210 B), `unit_index + 1 !=
 // 0` 70 (211 B), `slot >= 0` 46 (210 B), `~slot != 0` 76 (216 B), and `char slot` cast to `(short)` 49 (207 B).
+// M3 lane 2 r198 (fast screen with 0x151b80 (5 throughout), 0x151940 and 0x152bf0; control 43). Block ledger: the entry
+// block references eight candidates, the slot block nine; the unit-index value takes 32 + 18 + 4 less 4 (50) above the
+// unit and the slot (44 each), and the hand 46 above the player 27 (32 + 6 + 6 less 17); a forced-ranking search over
+// 40 single decisions: the unit-index value two places down 18, the hand in EDI 29, nothing else below 37. Forms: the
+// modes array as `byte` 43; the weapon test as an outer `if (weapon_index != NONE)` holding the modes array and the
+// call 43; `modes[hand]` as a nested test 43; the weapon as `slot != NONE ? unit->weapons[slot] : NONE` with one test
+// 43; the slot and weapon tests in one condition, the weapon read at both uses 43 (all the same code).
 // @retail 0x151aa0
 bool function_151aa0(long player_index, bool primary)
 {

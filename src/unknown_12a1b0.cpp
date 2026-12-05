@@ -1726,6 +1726,13 @@ void function_126df0(short curve, long new_sound, long old_sound, real duration)
 // unchanged); the walk's index declared after the iterator's set-up 2; the masked flag named as a word ahead of the
 // curve 2; the definition as a raw byte pointer with the promotion byte read at +2 2 (the same code each). Body
 // unchanged.
+// M3 lane 8 r280 (fast screen with 0x126df0, 0x12a810, 0x21be20 and 0x21b870, MATCH each run, and 0x21b0e0, which
+// now matches too; control 2; split pass as before: first index piece 14, count 21). Forms: in 0x126df0's fade-in arm
+// (the constant NONE arm here) the index copied into a named local for the lookup and the gain call 2 (same code);
+// the duration converted once at 0x126df0's top into a named real used by both arms 2 (0x126df0 45, 0x21be20 46);
+// diagnostic, reverted: 0xbfe40's bit argument read through its own address 2 (0xbfe40 16, 0x1c35f0 11); the
+// fade-out arm's flag set ahead of its curve and time stores 7 (0x126df0 5); the shared step's links pointer
+// const-qualified 2 (same code, all four users MATCH). All restored; body unchanged.
 // @retail 0x21bd00
 void __stdcall looping_sound_fade_out(real duration, long first_sound_index)
 {

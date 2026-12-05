@@ -1355,6 +1355,18 @@ void swarm_leader_detach(long actor_index);
 // (894 B, the helper stays a call); one `short index` shared by the slot loop and the memory walk 297 (same code); the
 // prop scan's iterator initialised as an aggregate `{ g_50241c, NONE, NONE }` 297 (4 on the 4 form, same code).
 // Body unchanged (59).
+// M3 lane GA r77 (29 untried compiled fast trials across 3 batches with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150 and
+// 0x1e23c0 all MATCH; control 59, 4 form rebuilt 4 at 980/980 B, handler-named form rebuilt 297 at 996/980 B; body
+// unchanged): on the 4 form, direct `g_46eeb8[actor->slots[slot_index].type]->stop` without `stop` or `handler` local
+// 4 (same code), with `short type` local 297 (same code as handler-named); inline `actor_slot_get`, `handlers` table,
+// `(long)slot_index` in call, `slots` pointer, and `&(&actor->slots[0])[slot_index]` all 4 (same code). On the
+// handler-named form: real cross-TU `joint_decline` (`0x26ed40`) 392 (868 B, stays out of line); `long memory_index`
+// 494 (1172 B); `joint_index` + `participant` locals in memory walk body 281 (980 B, frame 0x24); `m =
+// &actor->memory[memory_index]` in test, `prop_ref = function_26be30(...)`, `ref_pool`/`view_pool` inside `prop_walk`,
+// `slot_index <= 3`, typed `s_ai_counts_view` struct, `owner_ptr` in `prop_iterator`, `slot_index++`, `for` on
+// `prop_walk` without entry local, wrapper structs on `prop_walk`/`prop_iterator`, reused `node` across `0x26be30` and
+// `prop_node_get`, `slot_handler_get`, `actor_slot_get`, `for` counts loop, `++memory_index`, and `prop_pool` local all
+// 297 (same allocation).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {
