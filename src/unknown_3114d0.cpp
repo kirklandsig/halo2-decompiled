@@ -3,8 +3,8 @@
 // rotation, its transform made from them and everything else cleared.
 #include "derived_311920.h"
 
-// @retail 0x3114d0
-class_3114d0::class_3114d0(void const *a, void const *b)
+// @retail 0x3114d0 abstract
+c_motion_dispatch::c_motion_dispatch(void const *a, void const *b)
 {
 	field_40 = _mm_setzero_ps();
 	field_50 = _mm_setzero_ps();
