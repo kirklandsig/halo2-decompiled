@@ -5986,6 +5986,12 @@ static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, ve
 // through the call's out pointer), with both crosses staged 227; the direction's three components read ahead of the
 // 0x1420f0 call 157 (770 B, a positional gain only: aligned 142, masked 36, and a read moved past a call, not kept); the
 // local vector declared with up and forward 169 (same code); the angle pair declared with them 169 (same code).
+// M3 lane 5 r293 (reduced-image screens with 0xc8290, 0xde190, 0x1fe120, 0xc60c0, 0x11f0d0 and 0x11df30 MATCH, 0xc7840 491;
+// control 169 at 768 B, aligned 41, masked 12): the extra byte is one more `movaps` copy in the second cross (3 B)
+// against retail's second final `fstp st(0)` (2 B). `if (!enabled) return false;` ahead of the block 185 (767 B); the
+// angle helper's rows i, k, j 181 (770 B, 0xc7840 493) and j, i, k 176 (767 B, the forward terms still `fld st(n);
+// fmul [m]`, 0xc7840 495); the from-frame helper's rows with the left term first 169, with the forward term in the
+// middle 169 (same code each). Body unchanged.
 // @retail 0xcba50
 bool __stdcall function_cba50(long unit_index, vector3f *direction, bool looking)
 {
@@ -8059,6 +8065,11 @@ public:
 // across it and reloads the unit offset from the frame); the held weapon's state byte read after the definition flag
 // test (a read at each use is worse); the modes pointer's register after the hand loop; the weapon-empty block's
 // separate `!has_rounds` store (ours merges it); the pickup tail's join.
+// M3 lane 5 r293 (reduced-image screens with 0xcd0c0, 0xa3420, 0xe9000, 0xe5470, 0x159dd0, 0x106030, 0x1008f0, 0x100b40 and 0xcd6a0,
+// all MATCH; control 508 at 1799 B): the dual-wield pair as `bool dual[2] = { false, false };` 526 (1815 B); the pickup
+// loop's player index read from the unit at each use 508 (same code); the dual-wield pair stored second first 527
+// (1815 B); the hand loop's holder lookups through the entry's `unit` 533 (1825 B); the held weapon's state byte as
+// `byte` 508 (same code). Body unchanged.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
