@@ -1405,6 +1405,16 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // fraction then XMM0, but the pin's blocks are laid out the other way); the pinned fraction passed straight to that
 // call 617 (same code as `t`); the fraction as one conditional expression 738 with that call, 691 alone (aligned 99
 // against the control's 103). Body unchanged.
+// M3 lane 2 r196 (fast screens with 0x18bb80, 0x188f90, 0x18a5a0, 0x2195f0, 0x2197f0, 0x185be0, 0x1c4590, all MATCH;
+// control 302). Colouring read: NONE is one candidate from the first scan's iterator start to the detail tail (ranked
+// -299 there, only the inlined allocator's two word stores count), so it never wins EBX in the target loop; a
+// forced-ranking search that lifts it alone leaves 302 (or 534 once it outranks everything), so retail's NONE range
+// (target loop up to the fade scan's iterator start, copied there with `mov ebp, ebx`) is a different web, not a
+// higher rank. The 2.3025851 multiplies are not a constant difference: retail reads that literal from a per-file
+// constant at 0x44a0bc, as matched 0x2195f0 does with our literal; the flagged lines are local byte shifts. Forms: the
+// fade scan's two approaches swapped 389 (+0x2e); `sound->flags |= 0x200` ahead of the decibel store 557 (3278 B); the
+// listener and cluster stores ahead of the decibel approach 586 (3255 B); the 0x200 bit set right after the lookup 586
+// (3265 B); the target's step named once for both approaches 533 (3305 B). Body unchanged.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

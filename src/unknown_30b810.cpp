@@ -107,3 +107,9 @@ void cast_volume_30b810::function_30b810(__m128 const *start, cast_30b810 const 
 		dispatcher->functions[((long)field_54 << 5) + kind](&body.shape, *other, &input, collector, start_collector);
 	}
 }
+
+void c_contact_query_transform_volume::cast_bodies(__m128 const *start, cast_30b810 const *cast,
+	void *collector, void *start_collector)
+{
+	((cast_volume_30b810 *)this)->function_30b810(start, cast, collector, start_collector);
+}

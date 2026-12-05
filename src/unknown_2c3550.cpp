@@ -1160,6 +1160,16 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // same code: argument order is inert); the ninth with the flag clear ahead of the cache reset 659 / 764. Not kept: the
 // ninth position is retail's, but 0x2c0d60 then needs its dots re-fitted (a combination screen of its product orders
 // on that order) before the pair is a gain. Body unchanged; still BLOCKED-BY 0x2c0d60.
+// M3 lane 13 r198 (fast screen with 0x270930, 0x2c4030, 0x2c3900 and 0x29a190 MATCH unless said, 0x2c0d60 718 and
+// 0x29cbb0 378 listed and unchanged; control 675, 360 aligned rows). Lane 4 r305's structural form re-measured on
+// today's file: 806 (3018 B, 215 aligned rows by this round's count). On it: the search's flag as a byte parameter 794
+// (208 aligned rows; retail's zero-extended push at both searches, but matched 0x2c4030 then reads 108: the search
+// record's field is a bool now, so its store normalises the byte); that with the state-point add through the existing
+// obstacle_list_add 811 (3022 B, 170 aligned rows, first +0x1); with each transform loop reading the centre's x through
+// the index ahead of its element pointer 802 (213 aligned rows); all three 835 (3038 B, 180 aligned rows); the byte
+// parameter alone on this body 729 (2960 B, 0x2c4030 108). None is below 675, and the byte parameter is out while the
+// record's field stays a bool. The parameter order of 0x2c0d60 was not tried again: it is held for a byte match only.
+// Body unchanged; still BLOCKED-BY 0x2c0d60.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

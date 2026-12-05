@@ -1,4 +1,5 @@
 // @flags /O2 /GL-
+#include "motion_31ad80.h"
 #include "force_motion_31acd0.h"
 #include <stddef.h>
 
@@ -70,4 +71,14 @@ void force_motion_31acd0::interpolate_sweep(float fraction, float delta_time)
 		}
 	}
 	as_vector_319f70(field_70)(3) = fraction;
+}
+
+void class_31ad80::push_at(__m128 const &value, __m128 const &point)
+{
+	((force_motion_31acd0 *)this)->add_force_at(value, point);
+}
+
+void class_31ad80::interpolate(float fraction, float step_length)
+{
+	((force_motion_31acd0 *)this)->interpolate_sweep(fraction, step_length);
 }

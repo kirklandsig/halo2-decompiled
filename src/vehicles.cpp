@@ -1056,6 +1056,11 @@ PRIVATE inline void vehicle_normalize2d(point2f *v, point2f const *fallback)
 // 217 (1145 B), the same with the three locals declared at the top 217 (so the local numbers at the call, not at its
 // declaration, and every row stays reciprocal-first); the helper's parameters in (fallback, vector) order 107. The
 // 1.0 web (73) still ranks above the normalised heading x (68).
+// M3 lane 1 r211 (fast screen with 0xef4f0 and 0x2053c0, both MATCH each run; control 107): `k` started at 1.0f and
+// reduced by the heading/forward dot (`k -= ...`) 107 (same code); the speed root over one squared-sum expression (no
+// speed_squared statements) 114; the entry normalize's rows y first 114; the input magnitude after the velocity copy
+// with the speed squares y first 114; the final flag's magnitude test held in a named bool 137 (1153 B). Body
+// unchanged.
 // @retail 0xef070
 void function_ef070(long vehicle_index)
 {
@@ -4604,6 +4609,12 @@ real g_47ff30 = 2.5f;
 // the definition, 676; the speed fraction as `speed * inverse_maximum` 672; the slip's two products with their operands
 // reversed 672; the up fallback written in the short-length arm (no zeroed length, no second test) 742 (3200 B). The
 // frame is still 0x100 against 0xfc.
+// M3 lane 1 r211 (fast screen with 0x2056e0, 0xf42f0, 0xf4360, 0xf4250 and 0xf1380, all MATCH each run; control 672):
+// the final scaling as two vector3f_scale calls on the mass local 672 (same code); the three masses from the field with
+// the mass local read only for the final scaling 716 (3222 B; frame 0xfc as retail's, the slots not retail's), that
+// with the two scale calls 716; the angular scale computed at its use 740; the relative transform in a block around its
+// two calls 672 (same code). Ours keeps no alignment padding here (whole stack use 0x11c); retail's 0x118 is a multiple
+// of 8, so retail may hold four bytes of padding and two fewer cells than ours. Body unchanged.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -6111,6 +6122,13 @@ PRIVATE inline void vehicle_cross(vector3f const *a, vector3f const *b, vector3f
 // default arm's or only the roll arm's row i through a one-use pointer, or neither, 137 each (781 B, merged whole); the
 // default arm's rows through the pointer with rows j and k direct 194 (867 B, no merge). Same homes as main (frame
 // only): the tail's terms commuted, the up rows as members, rows k first, the rows in both arms without the pointer.
+// M3 lane 1 r211 (fast screen with the caller 0xf4800, 959 throughout; nothing kept): the named `double angle` makes
+// callers keep an 8-aligned stack (0xf4800's frame carries four unused bytes for it, retail's does not), so retail had
+// no named double here. Without it: the angle as `real` 168; `real` with the products written in double 121; no angle
+// local, each arm calling cos/sin on its own angle expression 135 (783 B, aligned distance 104 -> 66); the three arms
+// each ending in their own up rotation 521; the default arm returning after its own up rotation, arms 1 and 2 sharing
+// one after the switch 409; the default arm first as an `if` with arms 1 and 2 nested 419; the angle as `long double`
+// 117 (same code). Body unchanged.
 // @retail 0xf44a0
 bool __stdcall function_f44a0(long vehicle_index, matrix3x3 *facing, s_vehicle_physics_state *state,
 	matrix3x3 *result)
@@ -8428,6 +8446,19 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // 959): the forward pointer declared at the top 1158; `definition` set at its declaration 1173; the dive sign written
 // inside the climb product (no `dive` local) 1122; the mass scale's operands reversed 959 (same code); the first strafe
 // target row as `facing.left.i * strafe` 959 (same code).
+// M3 lane 1 r211 (fast screen with 0xf44a0, 0xf4360, 0xf42f0, 0xf4250 and 0xf1380; control 959). The frame's four
+// unused bytes are a stack-alignment need passed down from the callee 0xf44a0: our whole stack use here (frame, four
+// pushes, return address, 8 argument bytes) is kept a multiple of 8 (0x118), retail's is not (0xf4). Cutting the body
+// short at a dozen points, removing calls one at a time and adding always-live cells showed the padding goes away only
+// with the 0xf44a0 call, and in 0xf44a0 it is the named `double angle` that asks for the aligned stack. Trials:
+// 0xf44a0's angle as `real` 959 here (frame 0xf8; 0xf44a0 118 -> 168); as `real` with the products written in double
+// 959 (0xf44a0 121); no angle local, each arm calling cos/sin on its own angle expression, 959 (frame 0xf8; 0xf44a0
+// 135, its aligned distance 104 -> 66). On that callee form: the first rotation product into the flip matrix 1031
+// (frame 0xd4, one cell under retail); into a block-scoped matrix 1145 (0xd4); the flip-matrix product plus `bool
+// boosting` 1091 with frame 0xd8 and every stack offset retail's (the block-scoped matrix instead 1124); that plus the
+// speed after the velocity correction and the pitch read through vehicle->forward 984 (5062 B). Not kept: each raises
+// this count and 0xf44a0's. Lead: a form of 0xf44a0 without a named double at or under its 118 lets the frame forms
+// above be measured with retail's frame. Body unchanged.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {

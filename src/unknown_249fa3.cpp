@@ -13,7 +13,7 @@ long g_470a60 = NONE;
 long g_51ea10;
 
 void function_24a190(void *p);
-void function_249fcc(c_unknown_249fa3 *p);
+void function_249fcc(c_list_24a64d *p);
 void function_24a150(void *p);
 
 // @retail 0x18f3d4 deleting c_unknown_249fa3
@@ -21,7 +21,7 @@ void function_24a150(void *p);
 // @retail 0x18f40e destructor c_unknown_249fa3
 
 // @retail 0x249fa3
-void c_unknown_249fa3::v1()
+void c_list_24a64d::v1()
 {
 	g_470a60 = NONE;
 	function_24a190(this);
@@ -30,14 +30,14 @@ void c_unknown_249fa3::v1()
 }
 
 // @retail 0x249fc0
-void c_unknown_249fa3::v2()
+void c_list_24a64d::v2()
 {
 	g_470a60 = NONE;
 	((c_widget *)this)->c_widget::v10();
 }
 
 // @retail 0x24a01f
-void c_unknown_249fa3::v3()
+void c_list_24a64d::v3()
 {
 	function_13ee20(g_459a98, 1);
 	function_13ee20(g_459ad0, 1);
