@@ -3352,6 +3352,21 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // class-type local with a constructor 739 (the store is dropped in both); the graph through the state's graph_get() 739
 // (same code). Diagnostic, restored at once: the chain in a volatile local in an entry block 751 (3440 B: its own cell
 // at +0x34 and the definition re-read, not the shared +0x20 cell). Body unchanged.
+// M3 lane GB r82 (22 compiled fast trials across 2 batches + plain full-LTCG confirmation over all 45 markers in
+// this file and the three layout flippers, all 41 matched peers + 0x185be0/0x1c4590/0x24cf66 MATCH, 0x110ab0 164,
+// 0x1103a0 445, 0x111650 557; control 739 at 3404/3403 B, fr=0xd8, al=378, mk=208): LEAD 683, HELD at machine 3 review (an equivalent rewrite of the test that stands in for the inlined predicate; body stays at 739) (-56 pts, exact
+// 3403/3403 B, al=279, mk=144, 0 lost): writing the final dual-wield test as `((slot0 != NONE && slot1 != NONE) ==
+// false)` (matching retail's `cmp +0x212; je single; cmp +0x213; jne dual; single; dual` at 0x112c6e..0x112db8, where
+// retail inlines the negated dual-wielding predicate and lays the entire 104-instruction tail single-arm first). Also
+// tried: existing `function_cd660(unit_index)` 775 (3374 B, fr=0xd4, +0x23, al=282, mk=146: stays a call from its /Ob1
+// file); `!(slot0 != NONE && slot1 != NONE)` 739 (folds back to dual-first); `== 0`, `!(bool)(...)`, `bool` local, and
+// flag-set dual-wielding all 683 (same code, `if (dual)` dual-first 739); nested dual-arm ifs 739; nested outer guard
+// 739; `cross3f(&matrix.up, &matrix.forward, &matrix.left)` 791 (3434 B); existing `function_1427f0` 1165 (3065 B,
+// fr=0xd4, out of line from its /Ob1 file); on 739: nested `animation_114` id 817, `active = false` if 821, sibling
+// `for` + 2-step ratio + ternary clamp 874 (fr=0xd4, 2 fpatan). On 683: scalar `project_112070` 861 (fr=0xd4, al=261,
+// mk=123), + `for` loop 807 (fr=0xd4, 41 calls, 2 fpatan, al=236, mk=105), nested `animation_114` id 811, `active` if
+// 830, 2-step ratio 832, `for` alone 896; full retail bundle (683 + scalar projection + `for` + 2-step ratio + aggregate
+// angles + `active` if + nested `animation_114` id) 862 (3365 B, fr=0xd4, +0x23, 41 calls, 2 fpatan, al=105, mk=69).
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
