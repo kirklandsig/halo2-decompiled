@@ -7,6 +7,7 @@
 // does not own the storage. (The array types are stamped out by macro: the
 // build compiles template bodies where they cannot be inlined.) And the
 // three-axis sweep's constructor.
+#include "sweep_short_storage.h"
 #include "reference_counted_2d88a0.h"
 #include <xmmintrin.h>
 #include <new>
@@ -34,9 +35,6 @@ inline void *stack_allocate_2e1850(long size)
 	memory->stack_free = free - size;
 	return block;
 }
-
-ARRAY_2E1850(array_shorts_2e1850, short)
-STACK_ARRAY_2E1850(shorts_2e1850, array_shorts_2e1850, short)
 
 // @retail 0x2e1850
 shorts_2e1850::shorts_2e1850(long capacity)

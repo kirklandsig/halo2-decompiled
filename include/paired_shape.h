@@ -6,6 +6,8 @@
 #include "reference_counted_2d88a0.h"
 #include <stddef.h>
 
+void __cdecl function_1c2560(void *block);
+
 struct info_2fe200;
 class class_2fe1a0_target;
 
@@ -28,7 +30,7 @@ struct c_pair_shape : c_shape_query_base
 	virtual answer_2fbb70 cast_ray(ray_2fbb70 const *ray, hit_2fbb70 *hit) const;
 	virtual void collect_hit(void const *ray, s_shape_query_body const *body, void *collector) const;
 
-	REFERENCED_NEW_2D88A0(0x22)
+	REFERENCED_NEW_WITH_RELEASE(0x22, void, function_1c2560)
 	static void *operator new(unsigned int, void *storage) { return storage; }
 };
 
