@@ -687,6 +687,17 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // short local, as the first pass) 14; the half height in two statements (`span * size`, then `*= 0.5f`) 14; both half
 // extents so 14; the bounds copied with `memcpy` from the record's +8 14 (the four the same code: the source stays `add
 // esi, 8`); the sprite size read through a `short const *` to its width/height pair 121 (853 B). Body unchanged.
+// M3 lane 2 r205 (reduced-image screen with 0x2008fc 0x200891, both MATCH; control 14; the bounds record through a
+// one-use pointer rebuilt 12). Ledger re-read on main: the whole stepped x ranks 180 in the first pass (ten units, the
+// closing step's read included) but it is live across the calls, so only its piece ahead of the first call is
+// coloured, re-costed at nine units: 162 against the half height's 162, and the stamps (blocks ascending, inside a
+// block the earlier assignment higher) give the half height the first pick. The product's piece ahead of the calls
+// has eight units (144); two more counted uses of it would also do. Forms on the pointer base: the stepped x in a
+// named centre local stored back at once, the corners from the local 87 (852 B); both half extents `const` 12; the
+// stepped x copied into a local after the first step and the closing step from that copy 12 (both the same code: the
+// copy is propagated); the corners built in place (`= x; -= half width`, `= half width; += x`, the repeated ones
+// copied) 28 (849 B: the bounds' x1/y1 homes swap XMM1/XMM2, the pair unchanged); corner 3's y copied from corner
+// 2's 12 (same code). Body unchanged.
 // @retail 0x200462
 void function_200462(long arg_0)
 {
