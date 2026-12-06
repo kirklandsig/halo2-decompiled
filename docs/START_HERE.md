@@ -72,13 +72,19 @@ holds (an `@user` row on that issue), and the lanes will leave it alone.
    That is your claim; the maintainers add it to the issue. A claim stays
    held while it shows work: a pushed match or score gain within 48 hours
    of the claim, and again within every 48 hours after that. Otherwise it
-   lapses and is open to everyone.
+   lapses and is open to everyone. Each person holds at most two claims at
+   a time; finish or release one to take another. A draft pull request
+   with no new work for five days is closed, and its work and credit stay.
 
-Rather work on physics? Havok, the physics library linked into the game, is
-being decompiled too, and its functions are open for claims the same way:
-`python tools/ready.py --owner third:havok` lists the ready ones. Many are
-small, and they match without any whole-program effects. See
-[DECOMPILING.md](DECOMPILING.md#havok) for their flags.
+Havok, the physics library linked into the game, is finished: all 1436 of
+its functions match. The game functions still open are mostly the harder
+ones, so read a function's source notes before you start; they record what
+earlier attempts measured, and a form already tried is listed there.
+
+Rather help the game build from its own source? Retail's tables, starting
+values and shared objects are open work too, and they are claimed the same
+way. [RECOMPILING.md](RECOMPILING.md#what-is-needed-now) lists what is open
+and the rules for that work.
 
 Want to improve code someone else wrote and already merged? Ask its author
 first, on the claims issue or their pull request. If they haven't answered

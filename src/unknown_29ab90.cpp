@@ -974,6 +974,11 @@ PRIVATE __forceinline real function_29ab91(vector3f arg_0)
 // clamp 209 (`1865 B`); turn dot ahead of `local_20` (as 0x29bab0) on `j,i` / `i,j` / `&local_15.i` 226 / 230 / 222
 // (`1866 B`); direct stepwise turn dot on `j,i` 297 (`+0x15b`, splits site 1). `permute.py --fast` cannot screen
 // this function (reduced image scores 119 vs full 4).
+// M3 lane 8 r289 (fast screens with 0xedff0, 0x1f38c0, 0x1f9e70 and 0x29b2e0, all MATCH each run; control 4): a zero
+// initialiser on local_15 (`= { 0.0f, 0.0f }`) with the i, j copy 8 (i in ECX as retail, j squared first) and with the
+// j, i copy 8 (j squared first and in ECX): the initialiser ranks i first, so it does not carry the j-first rank of
+// lane 15's dead-store lead; `= { 0.0f }` with the i, j copy 295 (1871 B, first +0x15b); `local_4 = *arg_2;` moved ahead
+// of site 2's copy 35, between the copy and its normalize 32. Body unchanged at 4.
 // @retail 0x29ab90
 void __stdcall function_29ab90(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
