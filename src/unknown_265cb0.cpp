@@ -2703,6 +2703,19 @@ real function_2683f0(long actor_index, long node_index, short type)
 // unused locals 82 each (the dot rows do not move here), the tick rate named 378, event_player_get at both unit
 // arguments 82 (same code). Still BLOCKED-BY 0x1c8180's file flags, and the head by this function's own symbol count
 // (about four 64-number steps short on the lead). Body unchanged.
+// M3 lane GA r86 (16 compiled fast trials + 6 diagnostics with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810,
+// 0x1c8180 and 0x1c8150, all MATCH each run; control 82 at 2880/2880 B, +0x5c, al=215, mk=11): on 82, `byte
+// *vehicle_def` with `vehicle_type` 82, `forward = *g_4687a4` 82, two-use `vector3f const *unit_vel = &unit->velocity`
+// 82, existing header getters (`event_player_get` x2 + `real_to_long` x2 + `handler_object_get` x3, and +
+// `actor_datum_get` x2) 82/82 (all same code); `forward = { 0.0f, 0.0f, 0.0f }` 83; `s_ai_player *player = NULL` ahead
+// of loop 1 364 (`+ players.datum_index` before `index` + `vehicle_def` 366); direct `*(short *)(vehicle_def + 0x1f0)`
+// without `vehicle_type` 354 (`mk=6`, with early `player = NULL` 350, `mk=7`); `ai_player_index_get` at site 2 alone
+// 651 (`2689 B`: drops `object_get_forward` out of line). On the match-only `17` lead (`ai_player_index_get` x2 +
+// `__forceinline object_get_forward` + direct `vehicle_def`): adding `event_player_get` x2 + `real_to_long` x2 +
+// `handler_object_get` x3 + `actor_datum_get` x2 stays 17 (`mk=0`; keeping `short vehicle_type` shifts to 363, `mk=3`,
+// with/without `unit_vel` or on the `long`-widened lead), and dead-local diagnostics (`d40/d56/d68 -> 1`, `d76 -> 0
+// MATCH`) show wrapping already-inline `object_get`/`actor_get` adds 0 symbols toward the `+0x5c` wrap threshold
+// (still 76). Body unchanged at 82; still BLOCKED-BY 0x1c8180's file flags and `+0x5c` symbol count.
 // @retail 0x266640
 void function_266640(long actor_index)
 {
