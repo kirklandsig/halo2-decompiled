@@ -1190,7 +1190,7 @@ void function_175270(s_particle_system_datum *particle_system, s_particle_system
    retail takes the product's pack argument before the half tint's (`mov ecx, eax; push ecx` there) and ends the
    untinted path at the half tint's own epilogue. */
 // @retail 0x175a80
-void function_175a80(dword color_a, dword color_b, s_particle_system_datum *particle_system, bool multiplied, bool tinted)
+void s_particle_system_datum::function_175a80(dword color_a, dword color_b, bool multiplied, bool tinted)
 {
 	color3f color;
 	color3f other;
@@ -1210,14 +1210,14 @@ void function_175a80(dword color_a, dword color_b, s_particle_system_datum *part
 		color.red *= other.red;
 		color.green *= other.green;
 		color.blue *= other.blue;
-		particle_system->color = pack_color3f(&color);
+		this->color = pack_color3f(&color);
 	}
 	else
 	{
-		particle_system->color = color_a;
+		this->color = color_a;
 	}
 	if (!multiplied && tinted)
-		particle_system->color = pack_color3f(&color);
+		this->color = pack_color3f(&color);
 }
 
 extern vector3f *g_4687bc;
@@ -1317,7 +1317,7 @@ bool function_174a30(s_particle_system_datum *particle_system, real dt)
 			spawn.location_index = child->location_index;
 			s_effect_particle_system_definition *child_definition = child->function_1751d0();
 			c_type_4e7709 *child_tag = particle_object_for_tag(child_definition->tag_index);
-			function_175a80(color, 0xffffffff, child, child_tag->multiplied(), child_tag->tinted());
+			child->function_175a80(color, 0xffffffff, child_tag->multiplied(), child_tag->tinted());
 			function_175270(child, &spawn, &matrix, false);
 		}
 		if (!function_174a30(child, dt))

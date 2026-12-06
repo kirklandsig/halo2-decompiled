@@ -673,6 +673,20 @@ static __forceinline long real_to_long(real value);
 // 324, masked 112). Same code (373) each: both clamps' tangent products written distance first; the rescale written
 // count * rate * +0x38; the doubled limit written `2.0f * limit` in its test and its tangent; the three end sums written
 // point first. The doubled limit named once for its test and its tangent 431 (1870 B). Body unchanged.
+// M3 lane GC r20 (20 untried fast trials with 0x1fc7e0, 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, plus
+// 0x1fe1e0 and 0x1fed70 in batch 2, all matched peers MATCH each run and 0x1fc7e0 unchanged at 1547; control 373 at
+// 1861/1861 B, +0x2, fr=0x4c, al=237, mk=64; body unchanged): copying `+0x14/+0x18` into a `real_bounds` local ahead
+// of the three range draws with all three draws via `&local_10->unknown0` and inline `0.0f - limit` reaches 334
+// (1856 B, +0x1ab, fr=0x48, al=190, mk=36; same 334 via `dword *seed` at the sign draw; with `first_lower`/`second_lower`
+// 348 at fr=0x4c; with `+0x38` rate local 356; with timer `real_bounds` too 370; with the match-only expanded resolver
+// and `+0x3c` per use 304 at +0x1ad, 1871 B), not kept because `third_bounds` is moved ahead of two draws to work
+// around aliasing and its fields are used once at draw 3 (declared right before draw 3 gives 444, al=240, mk=47;
+// linking 0x1fe1e0 and 0x1fed70 without hoisting `third_bounds` still aliases at 436, al=238, mk=46). Other untried
+// forms on main: `dword *seed` at the sign draw for all three range draws 438; local `dword seed` copied across the
+// three range draws 439 (fr=0x48); timer draw via `slot_random_range` 395; draw 3 alone via `local_10` 373 (same code);
+// inline `0.0f - limit` on main's draws 389; `*local_3` copy at end 380; existing `vector3f_add` at end 378; `local_12 <
+// local_20` and `local_20 / local_12 * local_15` 373; negated prop conjunction 373; `if/else` for `0x70e/0x70d` 431;
+// `local_17` declared inside the timer-cap `if` 378. Still BLOCKED-BY 0x210850 and 0x1697c0.
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {
