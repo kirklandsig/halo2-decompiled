@@ -1411,6 +1411,12 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // 0x25d020 MATCH) scores 404 on main (same code) and 492 on walk+S+P (`0x1e34e0` still 25), ruling out unused callee
 // parameters as the cause of retail's EAX/EBX actor index. Still BLOCKED-BY `0x2641c0` noinline, release `0x25c820`
 // expansion and stacked `actor_index`.
+// M3 lane 3 r364 (fast screen with 0x263210, 0x264330, 0x265680, 0x2641c0 and 0x264b50, all MATCH each run, 0x1e34e0
+// 25; control 404 at 1624 B): the sampled-one flag renamed so the three flags' names sort in retail's slot order
+// (sample, update, then it) 404, renamed to sort first 404 (same code each); the query's result tested directly, its
+// flag cleared in an else arm, 460 (1652 B); the sampling arm's two flag sets as separate statements, sample first,
+// 404; the +0x350 counter step through a pointer local 404. Body unchanged; still BLOCKED-BY 0x2641c0's noinline
+// declaration (its file is in another lane's hands again this round).
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
