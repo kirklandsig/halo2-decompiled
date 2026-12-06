@@ -2630,6 +2630,15 @@ real *function_120790(real *out, real const *plane, real const *point, short axi
 // + plain sum/count divisions 540/541 (2866 B, fr=0xb958, al=111, mk=37). Two-helper match-pursuit variants (match-only):
 // segment helper taking candidate/first/second/edge with sum/count 332 (fr=0xb964, al=130, mk=58), taking perp too 346,
 // + basis_dot_xzy 331, relative-first 622 (fr=0xb968).
+// w5a r1327 (fast with 0x120790 and 0x2469b0, both MATCH; control 418 at 2871 B, the 23 peers MATCH in the baseline
+// run; body unchanged). The tallies declared edge count, edge radius, face count, face radius 417 (2871 B; the same -1
+// as lane 12 r234's 517, so left alone); of the 24 declaration orders only that one and (face count, edge radius, edge
+// count, face radius) and (face count, edge radius, face radius, edge count) reach 417, the rest 418 (the last four,
+// radius first, not run). `separation` set in both arms 418 (same code); nearest reset right after the plane distance
+// 418, with the tally order 417; `result = true` first in both average arms 420, with the tally order 419; the averages
+// as `sum / count` 596 (2879 B); `inverse * sum` 417 (same code as the tally order); the point-count clamp as `count =
+// 8; if (point_count <= 8) count = point_count` 561, as `count = point_count; if (count > 8) count = 8` 585. The 11
+// missing bytes follow the frame (0xb954 here, retail 0xb964); no plain form tried restores it.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

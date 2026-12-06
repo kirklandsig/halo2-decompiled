@@ -1301,6 +1301,17 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // rotate_vector_146320 171 (863 B), through the header's function_x84d9e8 154 (880 B), the first with the axis taken
 // from the table 171 (864 B); function_x84d9e8 with one random-state pointer for the three draws, declared first, 119
 // (887 B), and that on the rate-first time product 125 (888 B). Body unchanged.
+// M3 lane GA r81 (20 compiled untried fast trials across 2 batches checking 0x118140, 0x117c80, 0x30bf0, 0x1462e0,
+// 0x1ecf50 and 0x259a0, all MATCH throughout; control 114 at 884/880 B, fr=0x1c, +0x2, al=45, mk=25; body unchanged):
+// cross-TU `function_259a0` 114 (+ time-first 147, + both `random_unit_vector` 119 at 887 B, al=42, mk=23); cross-TU
+// `function_2922b5` 441 (596 B, out of line; + time-first 448); `(real)game_time * (long)field_2_3` time-first 147;
+// `game_time` + `short rate` ahead of draw 215 (894 B); `s_game_time_globals *clock` on 114 119 (887 B, al=42, mk=23);
+// `record` local + time-first 121 (884 B, al=46, mk=26: exact 21 head insns with `mov esi` 5 lines late); `long rate` +
+// time-first (no `random` ptr) 121; `random_next` on 114 114; `0.15f * fraction * osc * osc` + both `random_unit_vector`
+// 119; match-pursuit inline/`__forceinline` `0x11eed0`-shaped rotations (`(i*i + (j*j + k*k))` + `cross_j/k/i`, and
+// `(j*j + k*k) + i*i` with inline `cross_i`) 140 each (884 B; time-first 147) keep both `g_55ecd4.j/k` in XMM; adding
+// `vj, vk` (+ `aj, ak`) locals recovers `fr=0x20` and `+0x35` with exact tail (`148` at 893 B, al=38, mk=23; time-first
+// + both `random_unit_vector` 155, `+0x2a`) while keeping `axis.i` in `xmm3` and reloading `g_55ecd4.i`. Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

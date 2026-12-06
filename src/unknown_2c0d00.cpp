@@ -1416,6 +1416,23 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // 766 (3725 B); `dot3f(&offset, &offset)` + `<=` 718 (mk=36); vehicle `vector3d_from_points3d` keeping `vehicle_index`
 // 724; clean full bundle 860 (3713 B, mk=34); match-pursuit `al=100` lead + typed model + `(j+k)+i` sphere dot 446
 // (3731 B, +0x91, al=121, mk=31). Body unchanged.
+// M3 lane GB r79 (24 fast trials across 2 batches with 0x2c0d00, 0x29a190, 0x29cbb0, 0x2c41b0, 0x2c3550, 0x29c860,
+// 0x2c3030, 0x2c2060 and 0x25d810; all 7 matched peers MATCH, 0x29cbb0 378 and 0x2c41b0 625 unchanged; control 718 at
+// 3731/3731 B, +0x4a, al=175, mk=81; body unchanged): uninitialized `straight` with `else straight = true;` inside
+// `if (previous_direction)` plus outer `else straight = true;` 865 (3731 B, +0x3c: VC merges ahead of `je` and drops
+// `0x2c0e19`, same with `if/else` dot assigns 865; both `straight` and `aligned` uninitialized + 2 elses 922 at 3745 B);
+// `object_index != settings->unknown18` 718 (+ early `enabled` 717, flips `cmp` operand order); both `<=` gates +
+// `object_index` left 718 (`mk=59`); nested `model_index`/`physics_index`/`count` ifs keeping locals 718 (no `mov edx,
+// ecx`); 2-site inline marker helper (`pos,dir` or `dir,pos`) 1208 (3433 B, not inlined); `unit_obj` local + byte-offset
+// loop-head `ai_object_get` 718; positive `&&` sphere Z-guard 718; `<` sphere lower Z-guard 718 (`mk=71`); scalar
+// `dz,dy,dx` / `dx,dy,dz` sphere difference 861/859 (3713 B); sphere `local_a47c5e` before `transform4x3f_apply_point`
+// 921 (3669 B); clean math bundle (`<=` x2, `(j+k)+i` sphere dot, dir-first vel dot, `(sph|obs)|mov`) 715 (`mk=55`, -3
+// under bar; + uninit 2-else + early `enabled` 751). New finding: dropping `long vehicle_index` (direct `*(long *)(object
+// + 0x248)` reads) alone flips BOTH marker loops to retail's `EBX=position`/`EBP=direction` and snaps the vehicle block
+// (`857`, 3713 B, `al=145`, `mk=74`; + vehicle `vector3d_from_points3d`/`dot3f` + dir-first vel dot `843`, 3731 B; +
+// clean math bundle `845`, `mk=58`; + early `enabled` `814`, `mk=53`); match-pursuit diagnostic adding `else straight =
+// true;` + `object_radius` first reaches `463` (3745 B, `+0x91`, `al=126`, `mk=47`, zero diffs across 357 consecutive
+// insns `ret[143..499]` and both marker loops `EBX`/`EBP` matched; with `object_index` left `522` at 3713 B). Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,
