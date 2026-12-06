@@ -338,6 +338,16 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // 1/6 as `if (!lined_up || ...) { actor->unknown5d0 = false; } else { ... }` with no break 1523 (layout unchanged);
 // radius clamp as `if (field > 0.05f) radius = field; else radius = 0.05f` 1593 (7120 B); direct jump stores at the
 // first site only 1609, at the second site only 1608 (both 7160 B).
+// M3 lane 13 r206 (H2M_FAST on the function alone; control 1509 at 7132/7132 B, 839 aligned rows; body unchanged).
+// Of 1449 positional rows only 10 differ in a frame offset alone and 72 in registers alone; the rest is drift. Tried:
+// the last request as one call with `? 0x28 : 0x27` 1596 (7116 B, the request block is our code again, the axis turn's
+// operand order moves); the same with the negated test and the 0x27 code first 1596 (same code); the request action
+// read through the existing unit-action accessor 1510 and through a `short const *` to the action record 1510 (both
+// keep our folded `[edx + eax + 0x36]` load; retail's `add` form is not from the pointer's type); the veto test
+// through the accessor 1592 (7120 B). Reading: retail's two 0x27 sites each keep `mov ecx, 0x27; jmp` into one shared
+// `push ebx; call`, with 0x28 falling into it; ours merges the first site into the last 0x27 arm whole, so the first
+// test's second jump is inverted; retail also keeps a zero in ESI through the request and pending-animation blocks
+// (`mov [ebp + 0x5d6], si`, `cmp [eax + 0x36], si`), where ours uses immediates.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

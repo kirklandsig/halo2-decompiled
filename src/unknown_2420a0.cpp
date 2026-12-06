@@ -613,10 +613,10 @@ bool function_2440a0(s_marker_list *list, long object_index, point3f const *poin
 /* ---- the object whose destructor is at 0x244930 ---- */
 #include "unknown_244980.h"
 
-// @retail 0x244930 deleting c_marker_object
+// @retail 0x244930 deleting c_marker_collection
 
 // @retail 0x244bb0
-c_marker_object *c_marker_object::create(dword value, void *memory)
+c_marker_collection::c_marker_object *c_marker_collection::create(dword value, void *memory)
 {
 	return new (memory) c_marker_object(value, value0c);
 }

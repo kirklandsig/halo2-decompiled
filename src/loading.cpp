@@ -89,12 +89,6 @@ char const *g_468808 = g_4533b0;
 
 char const *g_4e9bb8;
 
-struct s_input_globals
-{
-	bool initialized;
-};
-
-extern s_input_globals g_4e61b8;
 extern bool g_4d8ba0;
 extern c_class_93590 *g_510560;
 extern dword g_51ebc8;
