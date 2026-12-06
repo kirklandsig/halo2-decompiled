@@ -4348,6 +4348,13 @@ PRIVATE inline point3f *biped_rigid_body_position(s_havok_component *component, 
 // weighted products 305 (same code); the body count read after the hit copy 330 (1909 B); the projection dot as
 // dot3f(&direction, &along) 305 (same code). Still BLOCKED-BY 0xe16b0.
 // Body unchanged.
+// M3 lane 4 r314 (H2M_FAST with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430, all MATCH each run; control 305 at 1908 B,
+// frame 0x44 against 0x4c, 125 aligned rows with registers and stack offsets masked). Retail's whole stack use is 0x60
+// and ours 0x58, both a multiple of 8, so the 8 bytes are the dead flag cell plus its padding, not a callee's alignment
+// need. Forms: the failed-activation bit 9 through word_flags_set 319 (1901 B); the failed-push arm's bit 8 through
+// word_flags_set 307; the component's ragdoll bit named in a bool ahead of its test 305; the bit 8 set of the
+// inactive arm through word_flags_set 305; the component index named ahead of its NONE test 305 (the same code
+// each). Still BLOCKED-BY 0xe16b0. Body unchanged.
 // @retail 0xe0ef0
 bool __stdcall function_e0ef0(long arg_159e6d)
 {

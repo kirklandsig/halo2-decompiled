@@ -8110,6 +8110,15 @@ public:
 // block with the held weapon and its count named ahead of the definition compare (a nested if) 488 (1799 B, aligned
 // 253), with the definition pointer named there instead 492 (1799 B, aligned 247; retail forms the held definition
 // before that compare). Still BLOCKED-BY 0x106030 (expanded at the slot loop where retail calls it).
+// M3 lane 4 r314 (H2M_FAST with 0x106030, 0x1008f0, 0x100b40, 0xcd0c0, 0xa3420, 0xe9000, 0xe5470, 0x159dd0, 0xcd6a0
+// and 0xcbd50, all MATCH each run; control 508). Lane 7 r270's held lead rebuilt on this body without its change
+// inside 0x106030: 329 (1791 B, frame 0x40 against 0x3c; 0x106030 stays MATCH). On it, the dual-wield helper used
+// for the weapon's own test as well (two sites) 319 (1791 B, 53 differing rows when aligned; with the 0x106030
+// argument-only local 328 at 1770 B, frame 0x3c, 36 rows); the first magazine pass back as a `for` loop 554
+// (1839 B: the slot site expands again); the definition-match helper and the dual-wield helper written out 554;
+// the count guard ahead of the `while` 319 (same code); the slot loop through a slot pointer 321. HELD lead (held
+// as a patch): the `while` pass and the two forced-inline helpers are match-only forms, and the frame's last cell
+// needs the local inside 0x106030. Body unchanged.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
