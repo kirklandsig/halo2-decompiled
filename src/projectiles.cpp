@@ -3418,6 +3418,13 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // as compound `+=` 982 (same code); flag 5 set without its test 1010; the speed curve's else-arm copies dropped (the loop
 // head already copies) 1078 (4622 B). Retail calls 0x24590 at the distance site, where ours expands it. BLOCKED-BY
 // 0xfaa30. Body unchanged.
+// M3 lane 12 r237 (H2M_FAST with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690 MATCH, 0xfc330 4; control 982,
+// aligned 906). Retail spills the contrail index to a stack slot (the 4 bytes of frame ours lacks, 0x118 against
+// 0x114) and keeps the projectile's table displacement in ESI for later re-fetches, where ours keeps the contrail index
+// in EDI and spills the displacement; the callee-saved roles differ from the entry on. Forms: the definition looked up
+// after the contrail block 1016; `remaining` read just before the loop 1012; `armed` started true with no default
+// case 1004; the attachment cleared through a fresh object lookup after 0xfd460 1099 (4750 B); hit_player and the
+// collision count declared just before the loop 1012. BLOCKED-BY 0xfaa30. Body unchanged.
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {
