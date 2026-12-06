@@ -1792,6 +1792,13 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // 199 each (same code). Local axis-angle builder (sinf/cosf inside helper): static inline squares-first stays out of line
 // 760-778 (1048 B); __forceinline squares-first 336 (1443 B, fr=0x5c; no-t 333 at 1464 B; sin/cos 364); static inline
 // sc-first 284 (1464 B, fr=0x50, +0x2a; no-t 356 at fr=0x5c). Body unchanged.
+// M3 lane 1 r217 (fast screen with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, all MATCH each run, 0x22850 177;
+// control 199, aligned 176, masked 141). Reading: the allocator ranks the second axis's components j 840 (12 refs),
+// k 770 (11), i 700 (10) in that block, so they colour j, k, i into XMM0 to XMM2 where retail has i, j, k; a
+// forced-ranking search of 92 single decisions gives 190 at best (i ranked above j), so no one tie explains the second
+// rotation. Forms on the 199 body: the second axis, the difference vector or the angle pair declared at the top, the
+// matrix declared at the first builder call 199 each (same code); the second angle's sine and cosine named just before
+// the second builder call 280 (1464 B). Body unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {
