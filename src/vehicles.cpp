@@ -6221,6 +6221,20 @@ PRIVATE inline void vehicle_cross(vector3f const *a, vector3f const *b, vector3f
 // (889 B), as scale + add-scaled 148 (837 B: cases 1 and 2 merge, the default does not); main's explicit rows once after
 // the switch 128 (first diff back at +0x99). With the 123 form, 0xf4800 on lane GC r5's held form gets retail's 0xd8
 // frame (951 there; see 0xf4800's note). Body unchanged.
+// M3 lane 2 r202 (fast screen with 0xf4800, 0xf4250 and 0x30bf0; control 118). `long double angle` (same x87 code)
+// 117: it drops the callers' 8-byte alignment need, so 0xf4800's frame goes from 0xfc to 0xf8 at 959 (the `double`
+// local is where its 4 extra bytes come from). On it, the parameters as (index, state, result, facing) 115 (first diff
+// +0x108; the dot's first product takes retail's operand sides, and retail's call setup, facing in ECX and the index
+// in EAX, is unchanged); (index, result, facing, state) and (result, index, state, facing) 115; (state, index, facing,
+// result) and (index, state, facing, result) 117; (index, result, state, facing) 121 (0xf4800 960). On the 115 order:
+// the last cross through cross3f or vehicle_cross 113 (799 B: the three products' stores interleave, positional only),
+// with the roll cross as well 113; the roll cross alone 115; the first cross 126; the up rows as scale + add-scaled
+// 125; the negation helper 126, both 127; `bool flipping` 129, with the last cross 127; the up rows in both arms 373
+// (rows), 376 (scale), 313 to 373 for four arm splits; the cross as named products 132, by rows 126; a 16-cell grid of
+// named projection, sum order, cross helper and row local 115 at best. A forced-ranking search on the 115 order (72
+// decisions) found none below it. The allocator ranks a load at offset 0 through a pointer parameter by that
+// parameter's place counted from the last one, which is what moves the dot's operand sides. Not kept (a drop of 3);
+// the 115 order is the lead. Body unchanged.
 // @retail 0xf44a0
 bool __stdcall function_f44a0(long vehicle_index, matrix3x3 *facing, s_vehicle_physics_state *state,
 	matrix3x3 *result)
@@ -7472,6 +7486,14 @@ bool __stdcall function_f8070(long bit, word const *flags);
 // product as `linear_velocity.i * up.i` 751 (same code); both 751; an entry definition local for the 0x264, 0x1f0 and
 // 0x20c reads only 987 (2733 B, aligned 228: every other tag lookup folds into it as well, where retail re-derives
 // the definition at its expanded 0xf78e0 sites); the entry definition at every site 1021 (2706 B). Body unchanged.
+// M3 lane 2 r202 (fast screen with 0xf78e0, 0xf78b0, 0xf8070 and 0x24590, all MATCH; control 751, aligned 336):
+// 0x5000581 as one ternary on the 0x1000 test (`flags & 0x1000 ? 1.0f : function_d1210(...)`) 751; 0x10000594's square
+// as `result = result * result` 751; 0xb000713's gear test as the positive condition around its two rows 751; the
+// clamp stored straight to `*value`, `*active` taken from it, 751 (all same code); 0xe00057c's test on `maximum`
+// without the second fabs 752. Reading: retail keeps the definition in EBP from the entry for the 0x264, 0x1f0 and
+// 0x20c sites and re-derives it at the 15 expanded 0xf78e0 sites; only an auto-expanded 0xf78e0 keeps those lookups
+// apart from an entry definition, which this file's /Ob1 does not allow, so the rest is blocked by the file's flags.
+// Body unchanged.
 // @retail 0xf6d10
 bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *active)
 {
@@ -8581,6 +8603,16 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // plus bool boosting and the late speed 1065 (5155 B, frame 0xfc); plus the product into `flipped` 1016 (5110 B,
 // frame 0xd8, index still EDI: the rolled reversal loop is what moves the index to ESI). Not kept: the one drop
 // raises 0xf44a0 and rests on match-only forms (the named-bool rolled loop, the dead product store). Body unchanged.
+// M3 lane 2 r202 (fast screen with 0xf44a0, 0xf4360, 0xf42f0, 0xf4250, 0xf1380 and 0x2056e0; control 959). Frame
+// cause: 0xf44a0's `double angle` asks its callers for 8-byte alignment; as `long double` (0xf44a0 117) this frame is
+// 0xf8 at 959. On that callee: the quaternion product into its own matrix 1031 (5046 B, frame 0xf8), declared with
+// the top matrices 1031; the axis through normalize3d 970, with the product matrix 1005; the product into the flip
+// output matrix 1031 (frame 0xd4), without the long double 1009 (0xdc); `bool boosting` 1103 (5107 B); the flip-output
+// product with bool 1091 (5062 B, frame 0xd8 as retail, first diff +0x19); the lift clamps as MAX/MIN expansions
+// 1151 (5187 B), with the product and bool 1171 (5158 B, masked aligned rows 495 -> 433); on that, the reversal loop
+// as `i != 3` (stays rolled) 1145 (5142 B), as a two-arm ternary store 1163 (5158 B, masked 363, the closest
+// structure: 64 B over retail with about 13 extra register copies), as `i < 3` 1232 (unrolls), with a `continue` arm
+// 1171. Body unchanged.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {
