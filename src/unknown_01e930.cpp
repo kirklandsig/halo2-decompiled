@@ -344,7 +344,7 @@ PRIVATE inline __int64 bink_read_tsc(void)
 	volatile __int64 t = 0;
 	__asm rdtsc
 }
-// score 272 (was 272): earlier 246; frame 0x3c versus 0x40, allocation homes and SSE scheduling differ.
+// score 274 (was 282): earlier 272, 246; frame 0x3c versus 0x40, allocation homes and SSE scheduling differ.
 // MiniMax I (11-05): no new form, no lower score. Our frame is 0x3c against retail's 0x40 because we
 // save esi at the entry, and retail's `movss` stores and `fcompi` timeout compare need /arch:SSE, which
 // this file's flags do not carry (its thirteen other functions match with them). Also tried: /arch:SSE on
@@ -799,6 +799,18 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // (removed at once): two sibling non-volatile 32-byte structs with empty __asm {} 294 (DSE'd); two sibling 32-byte
 // volatile +0x18 probes on the mk=5 base hit 7 at +0x2da (1098/1098 B, frame 0x40, al=7, mk=0: automatic 3-byte loop
 // pad and first 730 bytes exact, leaving only esi/di vs ebp/si for 0xa/height).
+// M3 lane GB r86 (19 compiled fast trials + plain confirmation with 28 matched peers/callers/flippers MATCH; control
+// 282 at 1088/1098 B; kept 282 -> 274 at 1101/1098 B): in this file (12 trials), passing `g_55ece8.format` to
+// `function_1358c0` stops constant-folding `0x1358c0(10)` into `shl eax, 5`, restores retail's `call 0x1358c0`, `dx`/`si`
+// width/height registers and `imul`/`cdq`/`sar 3` sequence, and drops 282 -> 274 (-8, plain-confirmed, kept); on that
+// base, `g_55ece8.height`/`width` in size 274, `(real)` cast 274, `texture` before `unknown4c` 274, interleaved surround
+// 274, `direct_sound` local + `(real)` + per-arm movie open 274 (1098 B), positive tail 276, `texture` before
+// `unknown54` 276, `direct_sound` local 279, per-arm movie open 282 (+ `texture` before `unknown54` 284), `dword large`
+// 289. In /arch:SSE src/unknown_1564e0.cpp (7 trials, restored; move kept only on a match): rebuilt `{ long format;
+// dword copy_flags; }` lead 296 (1085 B, fr 0x40, mk=12), pair after `direct_sound` 241 (1087 B, fr 0x40, mk=30),
+// `width`/`height` or `height` local before `memset` 296/296, `g_55ece8` width/height in size 296, forceinline bitmap
+// fill helper 282 (1099 B), 1-trip loop for format/copy_flags 309 (1072 B). Remaining: SSE build flags, the two entry
+// zero stores to status+0x18, and holding 0xa in ebp at frame 0x40.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {
@@ -935,7 +947,7 @@ void function_156090(char const *name, dword flags)
 	g_55ece8.unknown0a = 0;
 	g_55ece8.format = 10;
 	g_55ece8.flags = 0x10;
-	g_55ece8.size = function_1358c0(10) * g_4e9188.height * g_4e9188.width / 8;
+	g_55ece8.size = function_1358c0(g_55ece8.format) * g_4e9188.height * g_4e9188.width / 8;
 	g_55ece8.unknown4c = NONE;
 	g_55ece8.unknown28 = NONE;
 	g_55ece8.unknown54 = NONE;

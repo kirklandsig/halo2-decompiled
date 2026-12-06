@@ -1514,6 +1514,22 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // the inlined allocator's `mov byte [ecx+2], 3` after its zero at both starts, the floor stored from the global for
 // retail's immediate, both approaches adding the value into the delta's register, the 0x200 bit set ahead of the
 // decibel store, and the listener and cluster stores scheduled after the gain compare. Body unchanged.
+// M3 lane GA r87 (12 compiled untried fast trials + plain full-LTCG confirmation over 0x18ae80, 0x18bb80, 12 sound/pool
+// peers and all 6 layout flippers 0x0c2d00, 0x185be0, 0x1c4590, 0x24cf66, 0x214ac0 and 0x214b80, all 19 peers/flippers
+// MATCH; control 302 at 3327/3327 B, fr=0x4e0, +0x2a6): lead 302 -> 218 (-84 plain-confirmed, exact 3327/3327 B,
+// fr=0x4e0, +0x2a6, al=43, mk=20; all matched flippers stay MATCH and 0x24cf66 also matches): both pool scans via
+// existing `data_datum_iterator_next_inlined` (include/data_iterator.h) with separate `fade_iterator`, `existing.count =
+// 0; memset(used, 0, sizeof(used));`, two-use `slot` append, `word_flags_set(&sound->flags, 9, true)`, and multi-use
+// `gain` ahead of `portal`. Other untried trials on the 218 base: reused single iterator 221 (`al=45, mk=22`), `if/else
+// if` fraction clamp 218 (same code; both fraction and blend 221), flipped `fabs(-range) < 0.0001f` branch 369 (`+0x27`),
+// `PIN_126660` for fraction and blend 221, existing `function_10e8e0` smoothstep 218 (same code), `word_flags_set` bit 9
+// false in existing scan 218 (same code), `*value = *value + PIN_126660(...)` 218 (same code), `real clamped =
+// PIN_126660(...); *value = *value + clamped;` 382 (`3333 B, al=41, mk=17`), value-returning `approach` 219 (`+
+// s_decibels(0xc2800000ul)` floor 526, still hoists `0xc2800000` into EBP).
+// Machine 3 review (GA r87): the 218 is a lead, not kept: the two-use `slot` append (count stored ahead of the
+// element), `gain` read ahead of `portal` and `used` zeroed after `existing.count` are match-only orders, and with
+// only the other parts (the iterator helper for both scans, the separate fade iterator, word_flags_set) the count
+// is 527 (3305 B; HEAD 302 in the same screen). Body unchanged.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)
