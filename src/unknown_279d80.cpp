@@ -2540,6 +2540,12 @@ void function_27dd10(void)
 // `long const` 2; the destination-mask test as a nested if under the lookup 2; the cursor chosen by an if/else-if chain
 // 2; the flags word declared bare and assigned from the cursor 2 (all five the same code everywhere; 0x281b60 2 each).
 // Body unchanged.
+// M3 lane 4 r315 (fast screen with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/0x2898b0;
+// control 2 / 2). In function_288571 the rotation pass given the settings global's node count in place of the copy
+// 412 (1742 B; 0x281b60 397, every walk user regresses). In function_288572: the flags shift written `local_2 = local_2
+// >> 1` 2 (same code everywhere); the bit test as `(local_2 & 1) == 1` 2 (0x281b60 2, 0x288570 3, 0x289580 78); the
+// group end as `arg_7 < arg_5 + 8 ? arg_7 : arg_5 + 8` 8 (0x281b60 8, five walk users 6); the inner loop's test as
+// `local_3 > arg_5` 10 (0x281b60 10, 0x288570 124). Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3142,6 +3148,7 @@ void function_2818e0(void)
 // `long const` 2; the destination-mask test as a nested if under the lookup 2; the cursor chosen by an if/else-if chain
 // 2; the flags word declared bare and assigned from the cursor 2 (all five the same code everywhere; 0x27dff0 2 each).
 // Body unchanged.
+// M3 lane 4 r315: the five shared walk forms listed above 0x27dff0 this round, measured here: 397, 2, 2, 8, 10.
 // @retail 0x281b60
 void function_281b60(void)
 {

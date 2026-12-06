@@ -1055,6 +1055,11 @@ struct s_227af0
 // the third cross 6 (the third cross's j product then reversed too), with `up` in the second cross 10, with the first
 // length named 28; the two zero stores chained with `up` in the third cross 10; the two zero stores exchanged with
 // `up` in the second cross 10. Body unchanged.
+// M3 lane 4 r315 (fast screen with 0x227810 MATCH each run; control 4): the cross arm's test held in a bool named at
+// the top of the body 424 (1724 B); the else-if's flag test as `(!unknown || !impact->unknowne)` 7 (+0x101); the first
+// length test held in a named bool 4 (same code); the fallback axis bound to a `vector3f const &` inside the fallback
+// block 6; the up axis bound so ahead of the first cross 16 (+0x137). Re-measured: `normal` declared at the arm's top 4.
+// Body unchanged.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,
