@@ -722,6 +722,13 @@ void function_2232a0(void)
 // `add eax, base` at +0x13a each). Whole-image scan confirms 0x2234e0 is the sole game function with 6 same-block folded
 // stores before `lea reg, [reg + base]`; matched 0x298d90 emits folded `+4` then `lea [reg + base]` before `+0` only
 // when the zero-offset address also feeds an out-of-line call. Body unchanged; still BLOCKED-BY 0x2b5d0.
+// M3 lane 16 r244 (fast screens with 0x223240, 0x2232a0, 0x223080, 0x2b5d0, 0x137ed0, 0x12b450, 0x12b690, 0x13f10, 0x25820
+// and 0x2b790; control 47). 0x2b5d0's parked body switched on (stub removed) re-measured 28, with 0x137ed0 42, 0x12b450 120,
+// 0x12b690 23 and 0x223240 19; with `standard` on this marker as well 28, all of them MATCH (0x2b5d0 60). On that pair: the
+// terminal record as `g_47f0f8 + view_count` 28; as the address of its first member 28 (same code each); indexed
+// `local_2 + 1` with the view count declared after it 73; 0x223080's three header stores with the type store last 28
+// (0x223080 itself 3); its two rectangle copies as one pair copy 88 (0x223080 33). The base is still added ahead of the six
+// stores. Body unchanged; still BLOCKED-BY 0x2b5d0.
 // @retail 0x2234e0
 void function_2234e0(void)
 {

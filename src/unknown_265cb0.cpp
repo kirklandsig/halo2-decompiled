@@ -2716,6 +2716,16 @@ real function_2683f0(long actor_index, long node_index, short type)
 // with/without `unit_vel` or on the `long`-widened lead), and dead-local diagnostics (`d40/d56/d68 -> 1`, `d76 -> 0
 // MATCH`) show wrapping already-inline `object_get`/`actor_get` adds 0 symbols toward the `+0x5c` wrap threshold
 // (still 76). Body unchanged at 82; still BLOCKED-BY 0x1c8180's file flags and `+0x5c` symbol count.
+// M3 lane 16 r244 (fast screens with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810, 0x1c8180 and 0x1c8150, all MATCH;
+// control 82). On this body: the two event counts assigned in an if/else on the settings (no defaults first) 518 (2862 B);
+// the prop test reading the loop's `prop` local 652 (2846 B); the prop lookup moved inside the state test 92; the iterator
+// index read at its two uses (no `index` local) 82 (same code); the state lookup ahead of the view lookup 106. Lane 1 r219's
+// lead re-measured 18, every other caller of 0x1c8180 still MATCH in the reduced image (0x1bbc00, 0x1bbcc0, 0x1bbf40,
+// 0x1c9c80, 0x25c050, 0x267840, 0x267c50, 0x26ba60). Diagnostics on it (unused initialised locals, removed at once): 78 to
+// 102 extra 1, 108 MATCH, and 108 or 300 placed at the end of the body or ahead of the players loop MATCH as well, so the
+// count is the whole function's. The head's shared slot offset sorts by its symbol block: 102 extra locals move it three
+// blocks of 32, 108 four, and the fourth wraps it below the reloaded table pointer (retail's operand order). The lead still
+// needs about 100 more symbols (or 13 blocks fewer); no natural form found. Body unchanged.
 // @retail 0x266640
 void function_266640(long actor_index)
 {
