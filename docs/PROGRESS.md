@@ -2,6 +2,46 @@
 
 The newest entry comes first.
 
+## 2026-12-05: 11136 functions match
+
+```
+matched 11136 of 11326 game functions (2459648 of 2786206 bytes, 88.28%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @coldspear's #1879: `0x213970` 33 → 7 (the write block without a goto: the write sets its own success flag and the close runs under it; same behaviour) and `0xbd090` 20 → 18 (the no-model arm's parent defaults set in an `else` of the parent test, now the same length as retail); a note on `0x217c40`, no new matches. Landing review: the one flag is a known false positive (a local variable name already used on main).
+
+## 2026-12-05: 11136 functions match
+
+```
+matched 11136 of 11326 game functions (2459648 of 2786206 bytes, 88.28%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 509 (#1878): `0x170630` match.
+
+## 2026-12-05: 11135 functions match
+
+```
+matched 11135 of 11326 game functions (2458253 of 2786206 bytes, 88.23%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 508 (#1877): `0x134390` match.
+
+## 2026-12-05: 11134 functions match
+
+```
+matched 11134 of 11326 game functions (2456896 of 2786206 bytes, 88.18%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @coldspear's #1876: `0x298370` behaviour fix (the 0x11cc90 call now passes the forward copy first and the aiming copy second, as retail does; same score) and `0x17dd80` 387 → 381 (the angle test calls 0x17d900 before loading the radius term); notes on five neighbours, no new matches.
+
 ## 2026-12-05: 11134 functions match
 
 ```

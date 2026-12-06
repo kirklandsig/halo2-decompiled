@@ -533,6 +533,16 @@ PRIVATE inline s_object *object_get_102100(long object_index)
 // 0x1022f6. Best form (held by machine 3): the copy is a second definition of 0x101f20's body. Calling 0x101f20 itself
 // also reads 0 once the file drops /Ob1, but that breaks four other callers. Untried: `inline` on 0x101f20's own
 // definition (match-only, kept with a byte match and 0 lost). Body unchanged.
+// M3 lane 3 r359 (fast screen with the six file peers and 0xfdfb0, the lead plain-checked; control 31). HELD (needs the
+// owner's OK; held as a patch), BLOCKED-BY 0x101f20: GC r12's single-exit lead (the object link pointer after `object`,
+// `result` declared after the tag link, the partner test setting `result = false`, the accumulator guarded by `result`)
+// re-measured 2 (707 B, only the two child lookups' base/index order); with 0x101f20 itself called for the holder's
+// child and `inline` at its own definition, 0x102100 MATCH in the plain check, but our link then also expands 0x101f20
+// in 0x1058b0 (its site three tests deep, where retail calls it): 0x1058b0 78 and 0xfff40 148, so it is not keepable
+// even with the owner's OK. The lead with `result` in main's place 24 (709 B), that with the inline call 22; the object
+// link pointer declared after the tag link 31; the single exit alone 31; the 24 form without the tag local 24.
+// Diagnostic: an unused initialised long at ten places (the top through the holder block) 2 each, so the child
+// lookups' order does not follow the symbol count. Body unchanged.
 // @retail 0x102100
 bool function_102100(short link_index, long object_index, bool *out_a, bool *out_b)
 {

@@ -1208,6 +1208,17 @@ extern point2f *g_468778;
 // pointer declared right after the datum lookup 394 (1568 B), with the facing pointer from the call 360 (1555 B); the
 // unit index named in the facing arm only with the facing pointer from the call 363 (1554 B), with the early direction
 // pointer 382 (1571 B). Body unchanged.
+// M3 lane 3 r359 (fast screen with 0x265d30, 0x25d740, 0x25d690, 0x1e4f90, 0x1a9d80 and 0x1a9e00, all MATCH; control
+// 280 at 1557 B). GC r7's C3 form (the unit index named in the facing arm only, the -0.4 dot through dot3f, a two-use
+// planar pointer) re-measured 362 (1550 B). Forms: the three facing copies as memcpy 280 on main and 362 on C3 (the same
+// code each); the copy vector declared ahead of the facing pointer on C3 362 (same code); a one-use unit-index local in
+// the field_12 arm as well, on C3 372 (1549 B: that arm then reads the index into the actor's register, as retail
+// does), and without the facing-arm local 362. Allocator reading on the 372 form: the facing pointer 176 (the dot block
+// 48, the 0.8 arm 36, the first prediction block 36, the first arm 20, the two fallback copies 18 each) against the
+// slot 158, so the facing pointer takes ESI, the slot EBP and the actor EDI (spilled, frame 0x44). The search's best is
+// the facing pointer in EDI, 199 at frame 0x40 (230 on the C3 form). 36 of the facing pointer's points come from the
+// two integer candidates for the copy vector's first two components (the 0.8 arm and both fallback copies); without
+// them it would rank about 140, under the slot. Body unchanged.
 // @retail 0x1aa0d0
 bool __stdcall function_1aa0d0(long arg_0, s_slot *arg_1)
 {
