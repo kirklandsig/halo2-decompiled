@@ -697,6 +697,19 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // velocity as a `vector3f *` local instead of the reference 302 (same code); the object index read from the state
 // ahead of the dispatch (a diagnostic of the state's range) 381 (1200 B, 0x118700 21). Still BLOCKED-BY 0xb7430
 // (0x1c4a80's third retail caller, disabled, so this build expands 0x1c4a80 here). Body unchanged.
+// M3 lane GD r16 (10 source trials + 6 pragma diagnostics with 0x1e5b50, 0x1fc4b0, 0x1c4a80, 0xb7740, 0xb77d0,
+// 0x1c4b00, 0x118700, 0x1eb6f0, 0x1ed340 and 0x2901e0 all MATCH each run; control 302 at 1188/1164 B, 345/335 insns,
+// al 342, mk 313; body unchanged): source trials on main: typed `c_z_capsule_temp const *` fields (as in 0xa9f70) 302,
+// `length_sq3f(&velocity)` 302, `point_offset_along_vector` 302, shifted active flag `(bool)((... >> 8) & 1)` 302,
+// typed state struct 302 (same code each); scoped capsule block (as 0xa9f70) 307 (`1192 B`); `__forceinline bool`
+// capsule helper 307 (`1192 B`); tiny 2-stmt plain `inline bool` capsule helper (moving margin/radius/matrix out) 381
+// (`1120 B`, stays out of line); typed `s_biped_physics_move` struct 312 (`1196 B`); shared `object_index & 0xffff`
+// slot index in move block 328 (`1208 B`, `mk 235`). Pragma diagnostics (not kept: new `#pragma`): file-scope
+// `#pragma inline_depth(1)` (or `(0)`) around `capsule_update_1e55d0` stops `0xdc370` expansion and reproduces retail's
+// exact 13-insn two-branch `call 0xdc370` block (297 at `1184 B`, `al 333, mk 304`; with 2-exit return 292 at `1180 B`,
+// hoists `lea`; `#pragma auto_inline(off)` 514 at `984 B` un-inlines helper; `#pragma inline_depth(1)` around `0x1e55d0`
+// 302); combined with r291's 233 lead gives **225 at retail's exact `1164/1164 B` (`333/335` insns, `al 38, mk 19`, 0
+// bad peers; held as a diagnostic lead)**. Still BLOCKED-BY `0xb7430` / `0xb77d0` / `0xdc370` / state ESI.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

@@ -2620,6 +2620,20 @@ static __forceinline long player_round_ticks(real value)
 // 714 (2715 B); the 0x60 block entered on `dword melee = buttons & 0x20; if (melee || (buttons & 0x40))` with the else
 // arm on `melee` 695 (2747 B); both 726 (2760 B); the tick count converted at each of its two uses 687 (2740 B). Body
 // unchanged; still BLOCKED-BY 0xccd20 (one halving short of a call), 0xe68c0's file flags and 0x151b80.
+// M3 lane GA r81 (15 compiled untried fast trials across 2 batches checking 0x151b80 (5), 0x151aa0 (43) and
+// 0x151940/0x151c10/0x151c90/0x14e970 all MATCH; control 693 at 2721/2740 B, fr=0x4c, +0x2, al=416, mk=174, 34/33
+// calls; body unchanged): on the three retail `shr` flag tests (`686`, 2740 B): direct `(s_target_candidate *)(input +
+// 0x28)` at all 4 call sites 689 (2740 B, al=342, mk=147; + no target refs 689; + early return on target age 689; +
+// `rest = 0` first 694 at al=341, mk=145; + `local_85417d` if 694 at mk=144; + typed `idle`/`rest` view 698 at mk=144;
+// + double `player_current_weapon` at `0x12c` 720 at al=328, mk=149); 6 `s_player *record` flag sites 692 (2727 B,
+// al=339; + direct candidate 697 at mk=142; + `local_85417d` if + `rest = 0` + 2-use `field_2_3` 703 at al=327, mk=134;
+// + full retail bundle on `fr=0x4c` 737 at 2776 B, mk=130, and on clean `fr=0x74` 786 at 2830 B, +0x18, mk=129);
+// typed `users[4]` view struct in `player_clear_weapon_view` + `three_shr` 686 (2740 B, under bar). Diagnostic leads
+// with `dropped || function_151b80(player_index, dropped)` keeping `0x151b80` out of line (`fr=0x74`, 33 calls, NOT
+// kept: reuses `dropped` as `primary` arg): core retail (`three_shr` + direct candidate + double weapon + activity
+// shift/or) 670 (2727 B, +0x5a, al=252, mk=100); full retail bundle (+ 6 records + melee `0x20||0x40` + `lunge ? 2 : 1`
+// + `local_85417d` if + `rest = 0` + 2-use `field_2_3`) 686 (2722 B, +0x81, al=263, mk=83, 713/714 insns). Still
+// BLOCKED-BY 0xccd20, 0xe68c0's file flags and 0x151b80.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

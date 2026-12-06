@@ -327,6 +327,17 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // retail `0x1b0` frame and `+0x36` (1550 at 7136 B, mk=577; + 16-byte jump copy 1547 at exact 7132/7132 B, mk=596; +
 // `0x27`-first local 1536 at exact 7132/7132 B, mk=604, same with nested case 1/6; + ternary 1554 at 7140 B; + both 1557
 // at 7120 B). Left: case 1/6 `if (moved)` layout (`0x1f7423..0x1f756f`) and weave rotation schedule.
+// w5c r1327 (fast with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x137fe0, 0x26c590 and 0x26d100, all MATCH; control 1509,
+// 7132/7132 B): the score is a positional compare (check.py pairs ours and retail instruction by instruction), so it
+// counts every row after a net count drift. Most of the 1509 sits after the case 1/6 layout (retail lays the
+// continuation after the lined-up test before the join, with the target block after it; ours puts the join straight
+// after the fail arm and the continuation after the target block's first 29 instructions: 54 calls before the target
+// block against retail's 61) and in the stack-slot order (retail, low to high: v, throttle, block, axis, last,
+// threshold, distance, facing, entry, scale, override; ours has block and axis below throttle, distance below
+// threshold). Tried, none kept: declarations with facing/throttle first 1543, reversed 1547 (slots barely move); case
+// 1/6 as `if (!lined_up || ...) { actor->unknown5d0 = false; } else { ... }` with no break 1523 (layout unchanged);
+// radius clamp as `if (field > 0.05f) radius = field; else radius = 0.05f` 1593 (7120 B); direct jump stores at the
+// first site only 1609, at the second site only 1608 (both 7160 B).
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
