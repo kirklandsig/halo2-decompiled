@@ -2314,6 +2314,16 @@ PRIVATE inline void *primitive_mask_get(s_primitive_data_4d0b0 *data, long index
 // al 166, mk 63); per-path NONE + `short part_index` 428 (1386 B, al 163, mk 69). Fixing the `bitmap` spill and
 // `g_4e0348` reload shrinks the body 16-20 B below retail's 1418 B (matching the missing unread byte and `0x4d720` mode
 // reload), breaking lockstep alignment despite cutting masked diffs to 63. Body unchanged at 290.
+// M3 lane GC r18 (15 compiled untried fast trials across 2 batches with 0x4daa0, 0x3bea0, 0x4d720, 0x449e0, 0x4dc60,
+// 0x4d640 and 0x4d9c0 MATCH each run; control 290 at 1418/1418 B, +0x4, al=147, mk=46; body unchanged): `packed`
+// bitfield struct view, `primitive_mask_get` local `byte flags`, hoisted `data->buffers`, `TEST_FIELD_BIT(buffer->flags
+// & 1)`, compound walk without `continue` + outer `j`, nested `if (mode == 3)`, inline `(packed & 0xff)` + mask
+// `flags`/`buffers`, single-exit `if (!((entry->unknown00 & 0x4000) && mode == 16))`, nested `if (mode == 5)` +
+// `texture` declared before `bitmap`, and nested mode 18/19 override check all tie 290 (`al=147, mk=46`). `entry->tag
+// == NONE` first in mode 3 298 (`al=176, mk=76`); `s_primitive_mapping_4d0b0 const *mapping` (arm-2 texture-first) 390
+// (`al=148, mk=46`); two-site `primitive_mapping_get` helper 390 (`al=148, mk=46`); `word part_index` + `char value`
+// 419 (`1418 B, al=136, mk=48`); `long` prefetch counter 445 (`1390 B, al=178, mk=50`). Still BLOCKED-BY 0x449e0's
+// per-site expansion and the unread byte at [esp+0x58].
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)
