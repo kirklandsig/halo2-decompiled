@@ -5152,14 +5152,6 @@ bool function_15f3a0(long local_index, s_player_score_display *display)
     return result;
 }
 
-struct s_input_state
-{
-    byte unknown00[0x10];
-    byte values[0x38];
-};
-extern byte g_4e61b9;
-extern s_input_state g_4e61dc[3];
-extern s_input_state g_4e630c;
 bool function_162c50(long player_index, long *spectated_player_index);
 
 /* the fields of a player that 0x15bb20 reads and writes, typed */
