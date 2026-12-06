@@ -5145,6 +5145,14 @@ struct s_weapon_projectile_creation
 // of 0x138880's shape that takes the mode local gives retail's mode block row for row, 1165 (5180 B, aligned 824);
 // the range test through a predicate of 0x138840's shape 1090 (5212 B, aligned 840); both on the local 1149
 // (5196 B). BLOCKED-BY 0x101fb0 as above. Body unchanged.
+// M3 lane 3 r361 (reduced-image screen with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000,
+// 0x138880, 0xfd980, 0x146320 and 0x1ecf50, all MATCH; control 1105 at 5194 B, aligned 827, stack-masked 558). The
+// marker select as one preset flag (`bool selected = true;`, set from the modulo test under the count and bit-12
+// test, then `if (!selected) continue;`) 1151 (5192 B, aligned 832: retail's `sete` / `test` / `je` rows, the rest
+// moves); the average loop's adds as `average.x += pos->x` 1105 (same code); the average's scale as `reciprocal *
+// average.x` 1105 (same code: retail multiplies each sum by the reciprocal in place, ours copies the reciprocal
+// first, and the operand spelling does not decide it); both 1105; the preset flag with the compound adds 1151.
+// BLOCKED-BY 0x101fb0 as above. Body unchanged.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {
