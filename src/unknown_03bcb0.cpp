@@ -1434,6 +1434,18 @@ void function_41040(long index, long part_index, long group, byte weight,
 // byte store forms, which gives retail's key operand order. A declaration chosen only to steer the compiler is not
 // kept, and without it the form is 9 (its other parts are match-only), so the body stays as main's. The flag-then-
 // choice form is also the likely route for the contributor function 0x1caa0 (22, the same reversed switch arms).
+// w6c r1330 (fast, control 305 at 1196/1204 B; 0x1caa0 0x4cbb0 0x44940 0x449e0 0x4dfa0 0x4de20 0x4e0d0 0x15d70 0x40f60
+// 0x41020 all MATCH). Every recorded form below 305 is marked above (9/20 match-only and HELD, 55 is that 9 form with
+// the default grouped, 81/96 not kept, 246 a one-use copy), so no plain recorded form exists to adopt. Own plain trials
+// on this body: early `if (mode == NONE) return false;` 362; primitive if/else `4 || 5` 366 (1164 B); `case 4,5` first
+// with `1,2,3,default` grouped 365 (1164 B); matched 0x1caa0's flag-then-choice (`bool primary` set in the switch, then
+// `primary ? section[0x10] : section[0x11]`, also with `signed char` casts) 341 at 1188 B: it does give retail's arm
+// order at 0x4cfe9/0x4cff2 (+0x10 first, `jmp 0x4cff9`, +0x11 falls into the join), but `out->value10` is then
+// forwarded instead of reloaded after 0x1cb20 (retail 0x4d00c) and the later rows shift; `pass = 0` after the object
+// load in cases 18 and 19 305 (same code). Score mass (rough counts of differing aligned rows, align.py): prologue
+// tag/stage/pass registers plus our `add esi` against retail's `mov edx, [esi + 0x4ba138]` (0x4cc0b) and `lea esi`
+// (0x4cc17) ~12, case 18 `pass * 10` ~8, geometry lookup load order (retail 0x4cec1-0x4cf12) ~20, key/imul scheduling
+// (0x4cf16-0x4cfd4) ~25, primitive switch arm order ~8, and the 8 B size gap after the code. Nothing plain moved it.
 // @retail 0x4cbf0
 bool __stdcall function_4cbf0(long tag, long context, long pass, long stage,
     long entry_index, long handle, void *record)
@@ -2303,6 +2315,17 @@ PRIVATE inline void *primitive_mask_get(s_primitive_data_4d0b0 *data, long index
 // with a `(short)` cast at that use 288, as `(byte)packed` 401. Reading: retail reloads the mode before 0x4d720 and
 // keeps two stores (0, then 1 after the palette call) to an unread byte, the shape a call argument dropped late at
 // link time leaves; no allowed form gives it. Body unchanged.
+// M3 lane GD r17 (14 fast trials with 0x4daa0, 0x3bea0, 0x4d720, 0x449e0, 0x4dc60, 0x4d640 and 0x4d9c0, all MATCH each
+// run; control 290 at 1418/1418 B, al 180, mk 79): per-path `bitmap`/`texture` NONE (no top init) 409 (1402 B, al 169,
+// mk 76); arm-1 `bitmap = NONE` inside 423 (1401 B, al 162, mk 70); `else { byte *structure = (byte *)g_4e0348; ... }`
+// geometry 395 (1400 B, al 175, mk 64), with `geometry = NULL` 395 (same), with shared `section` 408 (1398 B, al 163,
+// mk 73); hoisted `data` pointer once in mode 3 436 (1398 B); typed `mapping` pointer in arms 2 and 3 390 (1418 B);
+// `!compound` ahead of `(entry->unknown00 >> 29) != 3` 290 (al 184, mk 85); `byte part_index` + `signed char value` 401;
+// `short part_index = (byte)(packed & 0xff)` 408 (1398 B, al 171, mk 69); compound inner `bitmaps` pointer 423 (1406 B);
+// `strip`/`filtered` inlined into `function_4daa0` 290 (same code); per-path NONE + `structure` geometry 432 (1398 B,
+// al 166, mk 63); per-path NONE + `short part_index` 428 (1386 B, al 163, mk 69). Fixing the `bitmap` spill and
+// `g_4e0348` reload shrinks the body 16-20 B below retail's 1418 B (matching the missing unread byte and `0x4d720` mode
+// reload), breaking lockstep alignment despite cutting masked diffs to 63. Body unchanged at 290.
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)

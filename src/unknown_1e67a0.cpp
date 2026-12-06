@@ -1574,6 +1574,19 @@ PRIVATE inline void initial_cross(const vector3f *a, const vector3f *b, vector3f
 // 119 (1389 B, aligned 94), with both crosses through cross3f 119, through cross3f_staged 121, with the single store
 // (goal copied into the rotated vector, no early return) 119 (aligned 73); the existing rotate_direction declared here
 // 114 (1389 B, aligned 89). Body unchanged.
+// M3 lane GD r17 (26 fast trials with 0x1e5af0, 0x1eb640 and 0x1e6360, all MATCH each run; control 111 at 1393/1382 B,
+// +0x1f3, ins 366/364, al 73, mk 57): typed physics header struct 151 (1382 B); flags without redundant `else &= ~`
+// 386 (1338 B; with `cross3f_staged` + single-store exit 392); local `dword flags` 406 (1320 B); bit-6 plain `& 2` mask
+// 363 / `== 0` 336; nested `if (!landing)` anim guard 263; in-place `movement` scaling + copy to `state->velocity` 204
+// (with `cross3f_staged` + single-exit 195 at 1382 B, +0x23f; with `rotate_vector_170d70` 192); swapped `alignment`
+// dot / both dots 113/113; `basis_dot_xzy` side dots 112 (al 69, mk 51), all dots 130 (1372 B); nested `if (c) { if
+// (turning) }` + `cross3f_staged` + single-exit 112 (1389 B, al 67, mk 42, same as `cross3f_staged` + single-exit 112).
+// Float trig ablation lead (NOT kept: every component alone ties or regresses, and al/mk do not beat control):
+// `sinf(rotation), cosf(rotation)` + existing `cross3f_staged` + single-store exit 89 (1384/1382 B, exact 364/364 insns,
+// al 73, mk 58, all 29 exit insns lockstep exact; with `rotate_vector_170d70` 91, with `basis_dot_xzy` 120, with `fabsf`
+// 116), while `sinf/cosf` alone 122 (al 84, mk 86), `sinf/cosf` + single-exit 122 (with `cross3f` 122, with
+// `rotate_vector_170d70` 96), `sinf/cosf` + `cross3f` 122, `sinf/cosf` + `cross3f_staged` 106 (al 94, mk 70),
+// `cross3f_staged` + single-exit 112 (al 67, mk 42). Body unchanged at 111.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,
