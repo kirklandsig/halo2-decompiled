@@ -2121,7 +2121,7 @@ static __forceinline long player_round_ticks(real value)
     __asm { fistp result }
     return result;
 }
-// score 693 (was 703): frame 0x4c versus retail 0x74 and selective call expansion remain (BLOCKED-BY 0xccd20, 0xe68c0's file flags and 0x151b80).
+// score 686 (was 693; w5g: the three flag tests as shift-and-test, retail's `shr; test r8, 1`; earlier 693, 703 before GC r9): frame 0x4c versus retail 0x74 and selective call expansion remain (BLOCKED-BY 0xccd20, 0xe68c0's file flags and 0x151b80).
 // Earlier header line (703, was 703; 701 before round 218): 703 at 2742 bytes in round 218's baseline with the body unchanged (701 at 2740 before); frame 0x4c versus retail 0x74 and selective call expansion remain.
 // MiniMax E (11-20): no new form, no lower score (703): retail holds two separate request homes (the 0x1b request at esp+0x44 and the 0x16 request at esp+0x64) where this build shares one, so retail's frame is 0x74 against our 0x4c; giving the 0x16 request its own local reproduces retail's request setup but leaves the frame 8 bytes short and scores 806.
 // MiniMax H (11-20): no new form, no lower score (701): the frame is still 0x4c against retail's 0x74, and 0xccd20 and the first 0x151b80 call are still expanded here.
@@ -2634,6 +2634,14 @@ static __forceinline long player_round_ticks(real value)
 // shift/or) 670 (2727 B, +0x5a, al=252, mk=100); full retail bundle (+ 6 records + melee `0x20||0x40` + `lunge ? 2 : 1`
 // + `local_85417d` if + `rest = 0` + 2-use `field_2_3`) 686 (2722 B, +0x81, al=263, mk=83, 713/714 insns). Still
 // BLOCKED-BY 0xccd20, 0xe68c0's file flags and 0x151b80.
+// w5g r1328 (fast with 0x151b80 5, 0x151aa0 43, and 0x14d3a0, 0x14e970, 0x151940, 0x151c10 and 0x151c90 MATCH
+// throughout; control 693 at 2721 B): adopted GD r11's three flag tests as `(bool)((x >> k) & 1)`, retail's `shr; test
+// r8, 1` at 0x14faa0 (seat >> 11), 0x14fe49 (+0x12c >> 12) and 0x14ff16 (+0x12c >> 3), 686 at retail's 2740 B; the same
+// tests without the `(bool)` 693, as on main. Tried on it: the idle/rest clears in retail's store order (`rest = 0`
+// then `idle = x` in both arms of the `remaining` test, one shared idle store, retail 0x150079-0x15009f) 691 at 2731 B;
+// one arm alone, or `else { idle = 0; rest = 0; }`, 686 (same code). The score mass is the frame (0x4c, retail 0x74),
+// `ebx` kept as retail's unit offset, and the expanded first 0x151b80 / 0xccd20 (719 rows against retail's 714), which
+// shift every later pairing.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {
@@ -2690,7 +2698,7 @@ void __stdcall function_14f820(long player_index, long unit_index, byte *input)
         byte *parent = object_get_unchecked(parent_index);
         s_unit_definition *definition = (s_unit_definition *)g_4e3b44[*(long *)parent & 0xffff].bytes;
         byte *seat = (byte *)definition->unit.seats.address + seat_index*0xb0;
-        if ((*(dword *)seat & (1 << 11)) && !function_0c7070(unit_index) &&
+        if ((bool)((*(dword *)seat >> 11) & 1) && !function_0c7070(unit_index) &&
             (g_4e6948->mode == 4 || !function_e68c0(0x1f, unit_index)) && (buttons & 0x4000000))
             function_e68c0(0x16, unit_index);
         if (actions & 6)
@@ -2772,7 +2780,7 @@ void __stdcall function_14f820(long player_index, long unit_index, byte *input)
     if (weapon != NONE)
     {
         byte *definition = g_4e3b44[*(long *)object_get_unchecked(weapon) & 0xffff].bytes;
-        if (*(dword *)(definition + 0x12c) & (1 << 12)) buttons &= ~0x4000000;
+        if ((bool)((*(dword *)(definition + 0x12c) >> 12) & 1)) buttons &= ~0x4000000;
     }
     if (buttons & 0x4000000)
     {
@@ -2789,7 +2797,7 @@ void __stdcall function_14f820(long player_index, long unit_index, byte *input)
         if (weapon != NONE)
         {
             byte *definition = g_4e3b44[*(long *)object_get_unchecked(weapon) & 0xffff].bytes;
-            if (*(dword *)(definition + 0x12c) & 8)
+            if ((bool)((*(dword *)(definition + 0x12c) >> 3) & 1))
             {
                 *(long *)(input + 0x1e) = *(long *)(unit + 0x214);
                 if (buttons & 0x4010000) function_151b80(player_index, true);
