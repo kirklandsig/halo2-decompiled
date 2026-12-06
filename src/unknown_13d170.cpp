@@ -1441,6 +1441,22 @@ struct s_physical_block_iterator
 // 37, `size` by `const &` 37, `bumped = pages + 1` local 37; on out-param `size_to_pages_out`, + `delete_overlapping` helper
 // or walk `count` local 93 each; diagnostic two-return `size_to_pages` with `&size` stack pin 250 (1213 B, al=57, mk=24).
 // Body unchanged.
+// M3 lane 8 r287 (fast screen with 0x13d320 and the six file peers, all MATCH each run; control 201; the 37 form rebuilt
+// 37 at +0xcc, with the `next` local 37 at +0x2f9). A forced-ranking search on the `next` form: the outer walk's block
+// index piece (rank 20) ranked above the insertion result (72) leaves 4, and on the plain 37 form 2 (only the loop-top
+// head/tail load order): the walk index then takes EDI first, so the insertion result and the deletion walk's slot
+// maximum get EDI and NONE and the bit EBX, as retail; the walk index at rank 35 fixes only the scan (31), the result
+// alone moved to EDI leaves 10, the slot maximum ranked first leaves 7. No form below reaches that rank without changing
+// the code. On the `next` form: the walk iterator declared with the search's locals 37, the new entry as `blocks +
+// (result & 0xffff)` 37, `oldest_time` declared ahead of `oldest` 37, the limit clamp as one `if (... && limit > pages)`
+// with a plain store 343, the candidates array declared after the scalars 37, the scan as `long i = head; while (i !=
+// tail)` 37, `next` declared ahead of a `for (...; i = next)` header 37, the oldest test as its own `if` (no `else`) 37,
+// `previous = current` after the offset update 50, `current = block->next` after it 37, the NONE test negated with the
+// arms swapped 378, `block->offset == offset` 38, the prefetch through `block->next` ahead of the update 258, `head !=
+// next_tail` 38, the segment time and pages stored after the busy test 273. On the plain 37 form (walk index rank in
+// brackets): the new handle in a `next_block` local 37 (20), the block address through a blocks-base local 390, the busy
+// test as `busy = false; if (proc) busy = proc(current);` 378 (34, 1184 B), `previous = current` at the top of the found
+// arm 69 (14), `current` declared right before the walk 37 (20). Body unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {
