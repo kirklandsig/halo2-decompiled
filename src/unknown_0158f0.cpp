@@ -562,6 +562,11 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // 99 (77); pre-NULL `IDirect3DDevice8_CreatePalette` NULL early return 103 at 26 B (77); `long const *entry = &g_43e8d8[0]`
 // with preset `result`/`created` and flag-first success arm 99 (77). `D3DDevice_CreatePalette2` stays out of line in
 // every non-loop form; still BLOCKED by the link-wide inlining threshold.
+// M3 lane 1 r220 (H2M_FAST with 0x1d3f0, 0x158f0, 0x159b0, 0x15a60, 0x12280 and 0x122c0; control 99 at 30 B, 0x1d3f0
+// 77; the five peers MATCH each run): the palette pointer `const` 99 (77); declared `register` 99 (77); `*out =
+// palette; return !!palette;` 99 (96); a bool from the compare picking `*out = palette` or `*out = NULL` 93 at 36 B
+// (96, compare padding); `*out = NULL;` then `if (palette) *out = palette;` and `return palette != NULL;` 95 at 34 B
+// (77, padding). The SDK call stays out of line in each: still BLOCKED by the link-wide inlining threshold.
 // @retail 0x15b10
 bool function_015b10(
 	long index,

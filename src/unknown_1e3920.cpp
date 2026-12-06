@@ -1643,6 +1643,12 @@ void function_1e3b60(long actor_index);
 // 0/4/2/1/3 with the release pair written in each arm in place of the gotos 503 (1692 B, aligned 200), and that with
 // the declaration and pragmas dropped 757 (1900 B). The actor index stays a stack argument in each. Body unchanged;
 // still BLOCKED-BY 0x262ba0 (one step of call-site frequency at five sites, a build calibration).
+// M3 lane 15 r203 (reduced-image screen with 0x262ba0, control 404 there at 1624 B; 25 here in every form; 0x262ba0's
+// and 0x2641c0's files are both on this round's avoid list, so only caller forms): `if (!actor[6]) { g_46fc80 = NONE;
+// return; }` with the rest unnested 75; the swarm-mode byte read through the typed actor view 25 (same code); the
+// swarm arm ending in its own NONE store and return 32; the reset lookup and its three stores in a block of their own 25
+// (same code); 0x204ca0's argument read from the global just stored 85 (first +0x0). Body unchanged; still BLOCKED-BY
+// 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {
