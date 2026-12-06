@@ -5,6 +5,9 @@
 #include "unknown_1cec30.h"
 #include "unknown_1efac0.h"
 
+struct s_311120;
+void __cdecl function_311120(s_311120 *block);
+
 class c_311ba0;
 class object_3171a0;
 class class_2e1090;
@@ -168,7 +171,7 @@ public:
 	union { last_object_3101c0 *field_250; referenced_2d88a0 *counted_250; };
 	union { long field_254; deletable_310a70 *owned_254; };
 
-	REFERENCED_NEW_2D88A0(0x2a)
+	REFERENCED_NEW_WITH_RELEASE(0x2a, s_311120, function_311120)
 	c_3101c0(s_3111d0 const &description, long version);
 	virtual ~c_3101c0();
 	virtual void *v3();
