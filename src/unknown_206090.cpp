@@ -1301,6 +1301,18 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // subtraction through vector3d_from_points3d 1368 (6238 B); the result as one initialised bool 1334 (6262 B); the
 // contact count named once for the guard, call, loop and result 1382; the wheel count named once 1447 (6265 B).
 // Body unchanged.
+// M3 lane GB r88 (26 untried fast trials across 3 batches with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0
+// all MATCH; control 1319 at 6249/6238 B, fr=0x5d0, +0x2; body unchanged): on HEAD (1319), computing `local_19.field_c`
+// ahead of `local_19.field_0` (retail `0x206350..0x2063a0`) hits 1314 (-5, under keep bar, `mk=1135`; + `local_48`
+// before `local_47` 1313, -6, `mk=1112`; + float-product `local_95` 1369; + direct return 1332; + swapped wheel `dot3f`
+// 1314; + `vector3d_from_points3d` for `local_60` 1314). Other untried trials on HEAD: found-first tail `if (local_85)`
+// 1393 (6243 B, drops row-52 pad and moves `0x227990`/`0x2294a0` 26-29 rows closer to retail; + direct return 1411; +
+// `0x226f80`-style final `for` + direct return 1386; + `local_48` order 1387; + early kinetic `sqrt` 1404 at 6238 B,
+// `al=1546`, `mk=1127`), early kinetic `sqrt` alone 1407 (6238 B, `al=1549`, `mk=1129`), `0x226f80`-style final `for`
+// alone 1393, direct return alone 1337, combined + early `sqrt` 1422 (+ float wave 1422, + `impact_data_set` 1446, +
+// `use_planar_velocity` ahead of three `field_82` ternaries 1698 at `fr=0x5c8`, `al=1399`, `mk=940`), wheel/slip/both
+// `vector3f_add_scaled` 1382/1372/1400, wheel `cross3f_staged` / `function_206092` 1433/1419, float-product `local_95`
+// alone 1374 (+ `basis_dot_xzy` 1334), `sign`-first `field_8c` 1319.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
