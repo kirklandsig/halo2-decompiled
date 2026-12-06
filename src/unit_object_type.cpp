@@ -6036,6 +6036,16 @@ static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, ve
 // (same code); ternary `enabled`/`limits` 221 (783 B, breaks 0xde190 18, 0xc60c0 335, 0x1fe120 8); shared
 // `unit_vector_to_frame` taking `matrix3x3 const *` with 3 locals 182 (770 B, mk 7, still breaks 0xc60c0 376 and
 // raises 0xc7840 621).
+// M3 lane GA r84 (18 compiled fast trials across 2 batches with 0xc8290, 0xde190, 0x1fe120, 0xc60c0, 0x11f0d0 and
+// 0x11df30 MATCH, 0xc7840 491 unless noted; control 169 at 768/767 B, +0x4a; body unchanged): shared
+// `unit_vector_to_frame` with 3 locals as `(frame, v, out)` 182, returning `vector3f *` 182, or with `frame->scale !=
+// 1.0f` 204 all still inline into 0xc7840 (621/621/741) and break 0xc60c0; const-ref cross 169; by-value cross return
+// 284 (855 B; on 3-local to-frame 287); `b->j`-first `k`-row cross on 3-local to-frame 182; same-TU `static inline`
+// angles helper on `forward` + 3-local to-frame 182 (same as cross-TU 0x11df30); by-value angles on `forward` 222
+// (805 B); header `direction_from_angles` + `matrix_transform_vector` on 3-local to-frame 182; `vector3f_assign` aim
+// copy 173 (767 B; on 3-local to-frame 176); `TEST_FIELD_BIT` enabled 169; aggregate `clamped_direction` 169; `memcpy`
+// aim copy on 3-local to-frame 182; `magnitude2d` pitch 169 (180 on 3-local to-frame + `forward`); renamed vectors on
+// 3-local to-frame 182.
 // @retail 0xcba50
 bool __stdcall function_cba50(long unit_index, vector3f *direction, bool looking)
 {

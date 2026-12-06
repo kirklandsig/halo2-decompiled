@@ -1424,6 +1424,23 @@ struct s_physical_block_iterator
 // early return on top guard 393; two-return `size_to_pages` (7 variants: plain/else/swap/shift/forceinline/inverted/no-helper)
 // 306 each (`ret 8` in fast, snaps bit-scan EDI/EBX and insertion `result=EDI`/`NONE=EBX`, loses entry ESI and walk `add ebx,
 // edi`). Body unchanged.
+// M3 lane GD r21 (32 compiled untried fast trials across 4 batches with 0x13d320 and the 6 file peers, all MATCH each run;
+// control 201 on HEAD, true 37 base rebuilt 37 at 1213/1213 B, +0xcc, al=31, mk=9; body unchanged): on HEAD, `if
+// (candidate->pages < pages) continue;` 201 (same code). On the 37 base: keeping `long next = (i + 1) % 256; ... i = next;`
+// restores retail's loop-top head/tail reload order (37 at +0x2f9, 1213 B, al=31, mk=11; same with `candidate_older` inline
+// helper 37 at +0x2f9); wrapping the `if (pages < ...)` body in `__forceinline allocate_pages` with its own inner `long
+// result = NONE;` (149 at 1213 B, al=92, mk=20; same with `long const &pages` and `long const &limit_index`) or shadowing
+// `long inner_result = NONE;` inside `if (pages < ...)` directly on the 37 base (100 at 1214 B, 389/389 insns, al=82, mk=12)
+// snaps the bit-scan loop (`scan_max=EDI, scan_bit=EBX`) to retail verbatim alongside retail's `add ebx, edi` walk (insertion
+// `result`/`NONE` stays `EBX`/`EDI` and slot offsets shift); sharing `long &result` with `allocate_pages` (or wrapping the
+// limit check too, by value or `const &`) gives 93 at +0x338 (1213 B, loop-top order retail's, walk/bit-scan reverted). Also
+// on 37 base: `if (candidate->pages < pages) continue;` 37, `__forceinline` `delete_overlapping` 37, `find_best` 37,
+// `insert_block` 37 (plain `inline` 281 at 1053 B), `commit_best` `__forceinline` 344 / plain `inline` 731 (839 B), clamp
+// `limit < pages ? limit : pages` 38, mutated `limit_index` 44, unsigned remainder test 37, non-const `physical` + `++pages`
+// 37, `pages = 0; pages = size_to_pages(...)` 37, struct-returning `size_to_pages` 37, `for (; offset < physical->page_count; )`
+// 37, `size` by `const &` 37, `bumped = pages + 1` local 37; on out-param `size_to_pages_out`, + `delete_overlapping` helper
+// or walk `count` local 93 each; diagnostic two-return `size_to_pages` with `&size` stack pin 250 (1213 B, al=57, mk=24).
+// Body unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {
