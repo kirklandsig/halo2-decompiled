@@ -980,6 +980,19 @@
 // `scale` + in-place color scale stack (exact 2622/2622 B, fr 0x60, first +0x6, exact `shape0` +0x14/`inv` +0x10/`v3`
 // +0x58): all-4 `cross3f_staged` 586 (al 653, mk 180), + `d` scaled first 587 (mk 175), plain perspective crosses + `d`
 // first 587 (mk 175).
+// M3 lane GD r20 (14 compiled fast trials with 0x42c50, 0x42b20, 0x43720 and 0x43740 MATCH and 0x4a1e0 at 303 except
+// out-of-line helper 322; control 536 at 2622/2622 B, fr 0x54, al 615, mk 183; body unchanged): const shape pointers +
+// default before case 1 in first switch 536 (same code); second w8e switch alone as `if (flags->w8e != 1)` 557 (2622 B);
+// source->type==0/else nested inside `if (source->type != 1)` 655 (fr 0x58); clean combo (const shapes, default-first,
+// cross3f_staged into w, point_offset_along_vector, camera shifts inline, d scaled before c in place) 531 (2622 B, fr
+// 0x54, mk 179; -5, below keep bar); that + separate row0/row1 via vector3f_add_scaled/vector3f_scale 651 (2595 B,
+// mk 145); direct k,j,i-storing cross helper into w 668 (2660 B, fr 0x58); clean inline wave-apply helper 889 (2396 B,
+// stays out of line); single-factor color tail 925 (2289 B); `bool special = false; if (...) special = true;` 544;
+// clean point2f return-by-value wave helper 734 (2714 B, fr 0x68). Match-pursuit: wave helper returning unused 3rd real
+// 656 (2590 B, fr 0x58: unused scalar return drops before x87 regalloc); split-if 476 lead + default-first + d before c
+// + camera shifts inline + retail persp store order 605 (2633 B, fr 0x60, first +0x6, mk 165); point2f wave + dead store
+// into w->k + d before c + add_scaled/scale perspective 652 (w reused, fr 0x68) and with separate c 637 (2597 B, fr 0x60,
+// first +0x18, al 543, mk 116: exact entry and x87 `fxch st(3)` sequence, but wave pair sits at +0x28/+0x2c).
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,

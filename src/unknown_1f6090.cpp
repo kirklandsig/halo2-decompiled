@@ -348,6 +348,42 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // `push ebx; call`, with 0x28 falling into it; ours merges the first site into the last 0x27 arm whole, so the first
 // test's second jump is inverted; retail also keeps a zero in ESI through the request and pending-animation blocks
 // (`mov [ebp + 0x5d6], si`, `cmp [eax + 0x36], si`), where ours uses immediates.
+// M3 lane GB r82 (32 compiled untried fast trials across 3 batches with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and
+// 0x26d100 all MATCH throughout, plus 0x137fe0 MATCH in control; control 1509 at 7132/7132 B, +0x2, fr=0x1ac, 79/77
+// calls, al=567, mk=328; body unchanged): standalone on 1509: negated `if (!function_210770(...))` 1509 (same code),
+// facing `case 3:` as `default:` or `case 3: default:` (no `__assume`) 1677 each (7040 B), full no-break `case 1/6`
+// `if/else` wrapping both `node_index` and inline `lined_up` 1511 (7132 B, mk=325), `if (!wait) ... else if
+// (actor->unknown6cc)` 1591 (7140 B), single-bool `done` pending-animation CFG (clearing `6c8/6cc` once under `if (done)`,
+// calling `0x1f57f0` on both play paths) 1592 (7144 B, al=559). Re-measured GB r78's clean 9-piece bundle (`normalize3d`,
+// `rotate_direction`, block-first prologue, pending-anim `play`/`else if (6cc)`, direct inline `point2f`+2-real jump
+// stores, per-case `facing.k`, inline `lined_up` ternary, `current->unknown5ac != NONE`, shared `0x27`/`0x28` ternary):
+// 1336 (7140/7132 B, fr=0x1ac, 77/77 calls, al=453, mk=257; NOT kept: +8 B off 7132 B and individual pieces regress).
+// On 1336: `if (!function_210770)` 1336 (mk=256), inverted `0x27`-first ternary 1336, full no-break `case 1/6` 1336;
+// dropping `current->unknown5ac` 1571 (7112 B), dropping block-first 1571 (7136 B), `case 3` as `default:`/`case 3:
+// default:` 1581 each (7168 B: lowers switch to cmp chain); replacing pending-anim with `if (!wait)` 1576 (7112 B,
+// al=536; `play || !wait` 1576 at al=487; + short/direct `surface_index` 1582/1575; + 16-byte tail copy 1589; - req
+// ternary 1581; + shared `direction` 1575 at 7152 B; + `!crossing` first 1572; + `if (!moved)` 1580; + `rotate_vector_146320`
+// 1580; + `!function_210770` 1576); replacing pending-anim with single-bool `done` removes the 13-byte duplicate clear
+// and matches `0x1f67cb..0x1f67ee` verbatim, but drops `xor esi, esi` and shortens to 7116/7132 B (1568, al=480, mk=290;
+// - req ternary 1580; + short/direct `surface_index` 1571/1569; + `!crossing` first 1562 at al=471, mk=270; + shared
+// `direction` 1576; + 16-byte tail copy 1592). Left: keeping `xor esi, esi` with the single clear, bounds-check-free
+// facing switch without `__assume(0)`, and `case 1/6` `if (moved)` layout (`0x1f7423..0x1f756f`).
+// M3 lane GA r85 (24 untried fast trials across 3 batches with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and 0x26d100
+// all MATCH throughout, plus 0x137fe0 MATCH in control; control 1509 at 7132/7132 B, +0x2, fr=0x1ac, 79/77 calls,
+// al=567, mk=352; body unchanged): standalone on 1509: `play`+`done` single-clear pending-anim 1591 (7140 B, `esi=0`),
+// 5-clear tail-merged pending-anim (`else if (unknown6cc)`) 1582 (7140 B, `esi=0`, `clr=1`), `play`+`valid`
+// (`if (play) { call; clear; } else if (!valid) { clear; } else if (unknown6cc) 44d=1;`) 1603 (7156 B, `esi=1`,
+// `clr=1`); false-first `unknown6d1` `if/else` 1562 (7132 B); `vector3f_add` for last-point `target` 1596 (7116 B,
+// al=562: matches all 9 insns `0x1f7a30..0x1f7a68` verbatim; `position.x + input->i` alone 1509); `short`/`direct`
+// `surface_index` 1513/1565 (7132 B); `switch (axis)` facing 1591 (7120 B); `case 1/6` `if/else` around `node_index`
+// 1509 and nested `else { if (crossing) }` 1509 (same code); `long action_offset` at both `0x346` sites 1592 (7120 B).
+// On GB r78's clean 9-piece `1336` lead (re-measured 1336 at 7140 B, `al=453, mk=252, esi=1, clr=2`): **`play`+`valid`**
+// resolves the `xor esi, esi` vs single-clear cliff, hitting **exact `7132/7132 B`** with `esi=1` and `clr=1` (matching
+// all 66 insns `0x1f66b0..0x1f67f2` verbatim; positional 1552, `al=518, mk=270` from removing the 2 duplicate-clear
+// insns; + false-first `unknown6d1` 1570 at 7112 B, + `vector3f_add` 1559 at 7120 B); `play`+`done` 1576 (7112 B,
+// `esi=0`; + `6d1`+`pos` 1575, + 16B jump copy 1589, - req ternary + `6d1`/`pos`/`short` 1575 at `al=474, mk=274`);
+// 5-clear tail-merge 1566 (`esi=0, clr=1`; plain `else` 1583 at `al=483, mk=279`; + `vector3f_add`+`6d1` 1587; + 16B
+// jump 1578). Body unchanged.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

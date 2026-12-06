@@ -786,6 +786,13 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // and 7 explicit zero stores 401 (`1590 B, al 126, mk 55` — reproduces retail's `cmp eax, edx` ahead of the 2 flag bytes
 // and 7 zero stores plus register-held zero across both missing-input compares, though 0 takes `EBP` ahead of `arg_0`).
 // Body unchanged at 317; still BLOCKED-BY 0x5b080's expansion and 0x75890's `/Ob1` boundary.
+// M3 lane 5 r300 (H2M_FAST with 0x5b080, 0x5b040, 0x5b060, 0x58d20, 0x706f0, 0x71e00, 0x71ff0 and 0x72140, all MATCH
+// each run; control 317). Diagnostics (reverted): the main arm under one more `a || b` test gives retail's split (value
+// getter expanded, data getter called) 464 (1559 B); under one more plain `if` both getters become calls 496. So retail's
+// main arm rates between one and two halvings colder than ours, and an `||`-shaped level fits. Retail's other users of
+// the value getter (0x73360 at three tests, two of them `&&`; 0x705f0 deeper) call it, as ours do. Forms: the second
+// ready test with its arms swapped 317; the two ready tests nested positively 317; the player-count loop as `while`
+// 317, the index fill as `while` 317, both 317 (same code each). Body unchanged; still BLOCKED-BY 0x5b080's call-site level.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

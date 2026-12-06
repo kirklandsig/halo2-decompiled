@@ -39,6 +39,8 @@ public:
 	__forceinline contact_constraint_315510() {}
 	virtual ~contact_constraint_315510();
 	virtual void *v3() { return 0; }
+	// Contact prototypes use the empty listener operation in the secondary table.
+	virtual void event_2(hkEntity *entity) { lane_a_constraint_interface::event_2(entity); }
 	virtual lane_a_solver_result *runtime() { return 0; }
 	virtual long result_count() const { return 0; }
 	virtual bool_result_2da7f0 valid() const { return true; }
