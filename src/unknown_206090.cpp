@@ -1292,6 +1292,15 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // `1459`, + GB6 `local_19.field_c`/`local_48` order **`1458`** (`6158/6238 B`, fr=0x590, imul=3, al=1804, **`mk=572`**);
 // keeping `contact_velocity` without `normal_copy` gives `fr=0x588` (`1481`, mk=586; double mag `1462`/`1490`;
 // `vector3f_add_scaled` `1565`). Frame now brackets retail's `0x58c` (`0x588`/`0x590`) with `imul=3` and no fake loops.
+// M3 lane 7 r282 (fast screen, no caveat, fast = full 1319; 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0 MATCH each
+// run). Padding reading: ours pads the wheel loop's head (a jmp over the pad) and the query-result constructor loop,
+// retail pads neither, but pads the contact loop's head and the joins after both skip calls. Forms: the in-place add
+// helper as a 3-pass component loop like the scale helper 1397 (6265 B; unrolled before layout, no join padding); the
+// query-result array and the impact list declared ahead of the three counters and the flag 1311 (frame 0x5cc; a
+// declaration order, match-only: lead); the impact list after the query-result array 1319 (same code); the field_74
+// subtraction through vector3d_from_points3d 1368 (6238 B); the result as one initialised bool 1334 (6262 B); the
+// contact count named once for the guard, call, loop and result 1382; the wheel count named once 1447 (6265 B).
+// Body unchanged.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

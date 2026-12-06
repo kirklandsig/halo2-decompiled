@@ -697,6 +697,12 @@ static __forceinline long real_to_long(real value);
 // copies 466 (1889 B), combined with draws 1+2+3 `slot_random_range` and direct `vector3f` tail 468 (1889 B, +0x4,
 // fr=0x48); flipped `if (local_12 >= local_20)` cap arm 378 (1861 B); all three range draws via `function_259d0` with
 // `first_lower`/`second_lower` 413 (1861 B). Still BLOCKED-BY 0x210850 and 0x1697c0. Body unchanged.
+// M3 lane 14 r207 (fast screen with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH each run; control
+// 373). Retail reloads the random-state global after the 0x2104b0 join and after the 0x1fe410 call; all of retail's
+// references to it are memory operands in code, so it is not address-taken there. `inline` on 0x2104b0's definition
+// 373 (its 17 matched callers stay matched); the state pointer read just after the displacement, ahead of the cross
+// product, 373; the prop flag typed `long` 408 (1866 B); the sign step ahead of normalize3d and the magnitude 453
+// (1878 B); the resolver's result named in a bool tested for the fallback copy 378. Body unchanged.
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {

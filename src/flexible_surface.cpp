@@ -1366,6 +1366,13 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // 191 (880 B); `long rate` + `double oscillation` 185 (881 B, al=65, mk=40); inline `wind_time_ticks` 147 (884 B);
 // `clock` ptr after `fraction` 185 (881 B); `sine` ahead of `axis` with inline `cos` 164 (863 B, fr=0x18); diag
 // `#pragma optimize("p", on)` 374 (1033 B). Body unchanged.
+// M3 lane 7 r282 (fast screen with 0x118140, 0x117c80 and 0x1eb640, all MATCH; control 114: without a function of the
+// shared turn's file listed the reduced image calls the turn out of line, 615 B). Reading: retail's turn spills two cross
+// terms (+0x18, shared with the fraction's integer, and +0x10) and gives the sine its own cell (+0x14); ours spills one
+// and shares the sine's cell with the fraction's integer, hence the 0x1c frame. Forms: the turn axis read straight from
+// the unit-vector table (the draw helper written out, probe) 164 (864 B); the sine named ahead of the axis draw 164 (863
+// B); `long rate` 185 (881 B); `fraction * (oscillation * oscillation) * 0.15f` 189 (886 B); the time product and the
+// oscillation ahead of the fraction draw 187 (880 B). Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {
