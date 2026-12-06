@@ -77,21 +77,8 @@ bool g_55e780;
 /* unknown_124f90.cpp */
 extern s_record_pool *g_502114;
 
-struct s_bsp3d;
-extern s_bsp3d *g_4e033c;
-long function_14a280(s_bsp3d *bsp, long index, point3f *point);
-
-struct s_structure_leaf_view
-{
-	short cluster_index;
-	byte unknown02[6];
-};
-
-struct s_structure_bsp_leaves_view_21dde0
-{
-	byte unknown00[0x30];
-	s_structure_leaf_view *leaves;
-};
+/* unknown_11bed0.cpp */
+void function_11bed0(s_location *location, point3f const *point);
 
 s_record_pool *function_11cc20(long maximum_count, const char *name, long size);
 struct s_unknown_5c;
@@ -134,18 +121,7 @@ void sound_voices_update_locations(void)
 	{
 		s_sound_position *local_0 = &voice->position;
 
-		if (g_4686c4 == NONE)
-		{
-			local_0->location.leaf_index = NONE;
-			local_0->location.cluster_index = NONE;
-		}
-		else
-		{
-			long leaf_index = function_14a280(g_4e033c, 0, &local_0->position);
-			local_0->location.leaf_index = leaf_index;
-			local_0->location.cluster_index = leaf_index != NONE ? ((s_structure_bsp_leaves_view_21dde0 *)g_4e0348)->leaves[leaf_index].cluster_index : NONE;
-		}
-		local_0->location.bsp_index = g_4686c4;
+		function_11bed0(&local_0->location, &local_0->position);
 	}
 }
 
