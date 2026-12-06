@@ -4126,6 +4126,19 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // factor read at the 0x11d950 call with local_19 dropped 475; the seat index named once for its test and the seat address 488
 // (2331 B); the anchor point read through local_6 at each use 506 (2318 B); the five output declarations ahead of the
 // player lookup 336 (same score). Body unchanged.
+// M3 lane GD r16 (21 compiled fast trials with 0x220790 and 0x125b40 MATCH each run; control 336 at 2297/2290 B,
+// fr 0xe8, 538/538 insns, al 317, mk 116; body unchanged): on this 336 base, `real_point3d_set` + scalar 0x1427f0
+// velocity rows together 454 (`0xec`, `543/538`, `al 232, mk 98`; with vector renames 454 same code; with full 0x1420f0
+// left-axis 515 at `0xe8`, `al 359, mk 149`); in `function_1275d8`, two-step `arg_2->i = (cross) * local_2 + q->i *
+// local_1; arg_2->i += local_0 * arg_1->i;` (or via `ri/rj/rk` or `q*local_1` first) 486 (`0xec`, `543/538`, **`al 217,
+// mk 71`**: fixes the rotate block's add order, double `2*w` spills and the entire 55-insn second rotate verbatim, but
+// keeps `local_4` spilled at `+0x7c` so frame grows to `0xec`; lead for once `local_4` takes EBX; combined with
+// `real_point3d_set`+scalar velocity 454, `al 221, mk 97`); three-step `+=` per component (directly, via `ri/rj/rk`,
+// `__forceinline`, `w*w*2` or single `t`) 468 (`0xec`, `539/538`, `al 248, mk 78..80`, with `real_point3d_set`+scalar
+// 454); `cross3f(&arg_0->vector, arg_1, &cross)` 519 (`0xfc`); `cross3f` + `vector3f_add_scaled` 519 (`0xf8`); 3-pass
+// `vector3f_add_scaled` without `cross` 562 (`0xe4`); `arg_1` scalar copies 580 (`0xf8`); `2*w` before dot 526 (`0xec`);
+// `cam_forward` local pointer for `&local_6->field_20` 467 (`0xec`, with 3-step `+=` 465); bare `local_4` truth test 336
+// (same code). Still BLOCKED-BY `local_4` spill / 0x1420f0 / 0x1427f0 / 0x16f3a0.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {
