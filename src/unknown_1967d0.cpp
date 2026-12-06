@@ -1513,6 +1513,14 @@ static inline long team_score_195ed0(long team)
 // copy `__forceinline` and the score copy taking a `short`, `short` team, 320 (1051 B, all three reads called); that with
 // the team test copy taking a `short` too 310 (1061 B); the score copy `__forceinline` taking a `short` and the team
 // test copy taking a `short`, `long` team, 198 (1241 B). Body unchanged.
+// M3 lane 2 r203 (H2M_FAST with 0x196470, 0x1587f0, 0x161e60, 0x162030 and 0x199310, all MATCH; control 100,
+// aligned 75). Diagnostic (file flags, not kept): 0x161e60's file without /Ob1 442 (1301 B), with the clamp over the
+// real 0x1587f0 442 (the same code): the first loop's team test then expands where retail calls 0x161e60, so the
+// rank loop's inlined team tests come from an inline copy, as here. Forms: the score copy reading
+// `function_xaee93d()->statborg` directly 116 (1210 B, frame 0x78: the engine pointer stays in EBP and all three reads
+// change); the player loop's team a `char` 299; that with the direct statborg read 315 (1221 B); the player-rank store
+// through the device view's byte at 0xa0 100; the rank loop's entry a reference 100; the teams flag defined beside the
+// other results pieces in the globals file (declared extern here) 100 (the 100s the same code). Body unchanged.
 // @retail 0x195ed0
 void function_195ed0(void)
 {
