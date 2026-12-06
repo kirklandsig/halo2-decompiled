@@ -1312,6 +1312,13 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // `(j*j + k*k) + i*i` with inline `cross_i`) 140 each (884 B; time-first 147) keep both `g_55ecd4.j/k` in XMM; adding
 // `vj, vk` (+ `aj, ak`) locals recovers `fr=0x20` and `+0x35` with exact tail (`148` at 893 B, al=38, mk=23; time-first
 // + both `random_unit_vector` 155, `+0x2a`) while keeping `axis.i` in `xmm3` and reloading `g_55ecd4.i`. Body unchanged.
+// M3 lane 15 r201 (H2M_FAST with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x1ecf50 and 0x2551f0, all MATCH; control
+// 114). The time product ahead of the draw re-measured 121 (every head instruction is retail's; the scheduler emits the
+// time chain first and loads the seed pointer after the tick count's fild, where retail loads it between the pushes
+// and steps the seed before the fimul). On that 121: the turn's sine and cosine as function-scope locals, the sine
+// ahead of the axis draw, 169 (863 B); sinf/cosf for the turn 121 (same code); the oscillation through cosf 121 (same
+// code); the first draw's seed address in a local after the product 169 (863 B). The tick count converted into a named
+// real first, then the rate, the draw and the product, 190 (894 B: the conversion goes to SSE). Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {
