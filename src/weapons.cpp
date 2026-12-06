@@ -3811,6 +3811,17 @@ struct s_ammo_conversion_entry
 // shift, nested `transfer > 0` / `mode != 4` + conversion `continue`, matched `function_138860`/`function_138880`,
 // `magazine`/`magazine_definition` references, `while` outer loop, pointer arithmetic, and explicit sub + `else if`
 // leftover check all tie 59 (same code). Body unchanged.
+// M3 lane 14 r206 (H2M_FAST with 0xa88a0, 0x1896c0, 0x101640 and 0xb7360, all MATCH; control 59). Allocator reading on
+// main: the magazine offset ranks 190 (loop head +128, eight candidates; the same-definition arm +72 from its three
+// references; -10) against `source` 132 (+228 referenced, 144 of it in the debit block; -96 live across the conversion
+// scan); a forced decision ranking the offset just under `source` gives 26 (the loop's ECX/EDX pair turns retail's; the
+// arm's read order and the tail's scratch phase stay). Operand ranks of the clean form: through one pointer the loaded
+// count's load (+8) always outranks the unloaded count's (+6), so that form reads the loaded count first; retail reads
+// the unloaded count first through a three-node address and the loaded count through `source`, the mixed spelling.
+// Forms: `source` assigned ahead of the total, the total still read through `other->magazines[i]`, 56 (the arm reads
+// loaded, forms `source`, then reads unloaded; ranking unchanged); that with the total written into the clamp 56; the
+// clamp with no total local and `source` after it 59; the first form with the conversion clamp as `count > available ?
+// available : count` 56; the first form with `*rounds` credited ahead of the magazine 58. Body unchanged.
 // @retail 0xffc60
 bool __stdcall function_ffc60(long weapon_index, long other_index, long player_index, long event_index, short *rounds)
 {
