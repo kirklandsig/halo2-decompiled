@@ -5012,6 +5012,10 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // (!acknowledge && !result) return result;` 360, `if (acknowledge) ... else if (!result) return result;` 356,
 // `result = valid` zero-goto 176 (1275 B), split `result = true` 231, `kept` local 145, end `!result`/`result`/`!=
 // false` returns 369/377/364. Body unchanged at 295.
+// M3 lane 15 r203 (reduced-image screen with 0x5e3f0, MATCH each run; control 295): the host path's jump to the
+// acknowledgement as the explicit else of its no-sender test 295 (same code); the identity test as `!memcmp(...)` 295
+// (same code); the channel-7 accept as `result = true; return result;` 303 (1266 B); the state-8 accept so 339 (1266
+// B); the acknowledgement ending `goto done;` in place of its own return 304 (1271 B). Body unchanged at 295.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)

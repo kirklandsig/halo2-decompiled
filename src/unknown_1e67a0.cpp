@@ -1607,6 +1607,11 @@ PRIVATE inline void initial_cross(const vector3f *a, const vector3f *b, vector3f
 // `moved_away`: 109 (1391 B, al=24, mk=20: 344/364 insns exact, same with `initial_cross`/`bit_vector_test`/typed
 // channel fields), + `rotate_vector_170d70` 84 (al=53, mk=23), + `sinf/cosf` 123, + inline `(i*i+j*j)+k*k` 145/145/134,
 // + `vector3f_scale`/`vector3f_assign` 163/163. Body unchanged.
+// M3 lane 2 r206 (H2M_FAST with 0x1e5af0, 0x1eb640 and 0x1e6360, MATCH each run; control 111 at 1393 B, aligned 73,
+// masked 57): the rotation's axis as the `up` parameter 292 (1398 B, first +0x2); the rotated vector copied from the
+// `forward` parameter 191 (1399 B, +0x122); both 364; the axis and both side dots through `up` 181 (1382 B, +0x122);
+// the rotation written out here with every product axis-first 111 (aligned 69; the four product rows unchanged, their
+// order follows the operands' ranks, not the spelling). Body unchanged.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,
