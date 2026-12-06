@@ -528,6 +528,13 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // (77, guard padding, NOT kept); ternary `index < 0 ? 0 : index` clamp 89 at 40 B (77, clamp padding, NOT kept);
 // `D3DResource *` cast chain 99 (77); nested scopes with local `dest` alias 99 (77); diag `/O2 /Ot /Ob2 /G6 /Gr` 99
 // (77). `D3DDevice_CreatePalette2` stays out of line in every non-loop form; still BLOCKED by the link-wide threshold.
+// M3 lane 3 r360 (H2M_FAST with 0x1d3f0 and 0x158f0; control 99, 0x1d3f0 77): the library's palette call redeclared
+// here with `__forceinline` 99 (77; it compiles, nothing moves); redeclared `inline` 99 (77); the call assigned inside
+// the NULL test 99 (77); both noinline declarations of this function dropped (diagnostic: this body then expands into
+// 0x1d3f0, 173 B there, 75) 99, the library call still a call at the caller's site too; a `short` index 96 at 33 B (77,
+// only a sign extension added). Reading: the build links the texture members of the SDK's library as objects ahead of
+// the libraries, while the palette member is left to the library, and only the listed members expand here; the list
+// lives in the build tool, so this stays BLOCKED by the build's member list, not by this body.
 // @retail 0x15b10
 bool function_015b10(
 	long index,

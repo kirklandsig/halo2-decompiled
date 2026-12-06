@@ -1292,6 +1292,16 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // (3499 B); the structure global read ahead of the radius with the for-break scan 827 (3491 B), with the loop as well
 // 830, alone 822 (same code); the element per global read, the loop and the for-break scan 863 (3507 B). The 0x38390
 // call expands in every form. Body unchanged.
+// M3 lane GA r80 (13 compiled untried fast trials across 2 batches with 0x38390, 0x391f0, 0x28580 and 0x142570 MATCH;
+// control 822 at 3483/3483 B, +0x17; body unchanged): cross-TU transform4x3f_apply_point stays out of line (1171 at
+// 3141 B, + !wrapped + for/break 1152); main + long divisor + for(j=start; j<start+count; ++j) 831 (3483 B). Full clean
+// retail bundle without if(volume_count>0) (long divisor, direct g_4e0348, for-j, random_real_28580/range, split
+// lifetime, vector3f_scale/add, point_offset_along_vector, if(!wrapped), for/break scan): 1ret 969 (3605 B), 2ret 949
+// (3591 B), direct g_48568c[13..25] 941 (al=367, mk=141), vector3f_rotate_into_axes 1057 (3687 B, fr=0xe8), bool
+// geometry_ready 979, else-scan exclusion 941 -- all still inline 0x38390 (c=2, ret 8) despite exceeding retail size,
+// confirming the volume-loop zero-trip branch itself stops inlining. On if(volume_count>0) diag (c=3, ret 4, fr=0xd0),
+// moving accel.k -= gravity outside if/else collapses /=, vector3f_scale and asymmetric inv*k vs k*inv to identical
+// 825 (3437 B, al=177, mk=82; + vector3f_rotate_into_axes 794, fr=0xe8). Body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

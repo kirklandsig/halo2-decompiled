@@ -466,7 +466,7 @@ PRIVATE __forceinline byte function_1f1462(dword arg_0)
 
 PRIVATE inline real shape_dot(vector3f const &a, vector3f const &b);
 
-// score 235 (was 235; earlier 163; 163 at r76; 162 with the one-use settings copy dropped, not kept): 1242 bytes (retail 1229), frame 0x28 and the EDI/EBX convention agree; left are up's registers (XMM4-6, retail XMM5-7) from the state dot on and the rotation's schedule.
+// score 232 (was 235; w4d: rotation dot through dot3f, rows stored i, j, k; earlier 163; 163 at r76; 162 with the one-use settings copy dropped, not kept): 1242 bytes (retail 1229), frame 0x28 and the EDI/EBX convention agree; left are up's registers (XMM4-6, retail XMM5-7) from the state dot on and the rotation's schedule.
 // MiniMax H (11-11): no new form, no lower score (163); the state dot still takes its registers from XMM4-6 where retail uses
 // XMM5-7, and the rotation block still schedules its products differently.
 // Earlier 163 (was 163; 162 with the one-use settings copy dropped, not kept): 1229 bytes, frame 0x28 and the EDI/EBX convention agree; left are up's registers (XMM4-6, retail XMM5-7) from the state dot on and the rotation's schedule.
@@ -837,6 +837,11 @@ PRIVATE inline real shape_dot(vector3f const &a, vector3f const &b);
 // 0x1e5af0 42); lane 2 r145's 166 lead re-measured 166 (1231 B), with the acceptance cross so 333, with both 294 (each
 // 0x1e5af0 42). A forced-ranking search on the 166 lead (30 single decisions) is best at 148 (an XMM pick for the row-i
 // result). Body unchanged.
+// w4d r1322 (fast with 0x1e5af0 and 0x30bf0, both MATCH; control 235 at 1242 B): adopted rows i, j, k with the dot through
+// the file's dot3f(&limited, &axis) 232 (1234 B; dot3f compiles retail's (k + j) + i, so the hand-parenthesized sum is gone).
+// Lane 2 r145's 166 lead (1231 B) rebuilt 166, but all of its gain is the rotation cross written out in place (j and k
+// terms as named reals, the i term in row i): a hand-expanded contact_cross, "not kept". Its other parts do not help on
+// the helper form: the bare dot sum 251 (rows k, i, j), the rows' grouping is already how `a + b - c` parses.
 // @retail 0x1f1460
 void function_1f1460(s_shape_state const *ground, vector3f *up_result, vector3f *forward_result,
     s_shape_carrier_contact const *state)
@@ -866,13 +871,12 @@ void function_1f1460(s_shape_state const *ground, vector3f *up_result, vector3f 
             real angle = g_510c54->rate * 5.235987663269043f;
             real sine = (real)sin(angle);
             real cosine = (real)cos(angle);
-            // (k + j) + i as retail (0x1f15ce, 0x1f15d9); the unparenthesized sum compiles to (i + j) + k
-            real dot = ((limited.k * axis.k + limited.j * axis.j) + limited.i * axis.i) * (1.0f - cosine);
+            real dot = dot3f(&limited, &axis) * (1.0f - cosine);
             vector3f cross;
             contact_cross(&limited, &axis, &cross);
-            limited.k = axis.k * dot + limited.k * cosine - cross.k * sine;
             limited.i = dot * axis.i + limited.i * cosine - cross.i * sine;
             limited.j = axis.j * dot + limited.j * cosine - cross.j * sine;
+            limited.k = axis.k * dot + limited.k * cosine - cross.k * sine;
             contact_cross(&limited, &up, &cross);
             if (shape_dot(cross, axis) > 0.0f)
                 up = limited;
@@ -2064,6 +2068,18 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // aligned 153, masked 113; the first arm's speed named ahead of its cross re-measured 197). Forms: the direct arm's speed
 // bound by `real const &` to the state's field 560 (3032 B), with the first arm's speed named as well 559 (3032 B); the
 // direct arm's delta pair, its rotated pair, or both, as aggregate initialisers 198 each (same code). Body unchanged.
+// M3 lane 6 r296 (fast screen with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0 and 0x2b400, all MATCH; control 198,
+// aligned 153, masked 113). Forms: the function as a member of the history record (the record as `this`, the caller's
+// call changed with it) 198 (same code); the current velocity as a `vector3f const &` parameter 198 (same code); the
+// direct arm with no speed local and its delta pair as one aggregate initialiser 393 (3047 B, aligned 227); the first
+// arm's input scale ahead of its cross with the cross through the file's staged cross helper 519 (3057 B); the scale,
+// the facing row, then the staged cross just ahead of its use 536 (3057 B). Reading of the first cross (operand ranks
+// in the reassociation's last sort; a = up, b = facing): the loads at +0 rank by their pointer's symbol number, the
+// loads at +4 and +8 by a count of the float values made ahead of them (four states); retail's six products need
+// a.k >= b.j, a.k >= b.i, b.i > a.j, a.i >= b.k, a.i >= b.j and b.k > a.j, which is the state one step below main's
+// (or three above). The first arm's speed named ahead of the cross (197, a one-use local) gives exactly that step but
+// issues the speed load one product early. The held 65 form rebuilt on today's file 65 (3049 B, aligned 36). Body
+// unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
