@@ -2939,6 +2939,15 @@ s_impact_component_iterator g_5021bc;
 // the active and count tests as two nested ifs 9 (same code each); the pointer-returning step with the salt stored
 // ahead of the index 129. On main: the pointer-returning step alone 143 (673 B; a one-caller helper, match-only); the
 // component set by one chained assignment with the global's field 162 (same code). Body unchanged.
+// M3 lane GB r88 (21 untried fast trials across 2 batches with 11 matched peers in b1 and 0x226a60/0x226f80 in b2
+// all MATCH; control 162 at 672/672 B, +0x1c; body unchanged): rebuilt lane 4 r313's held 9 lead (672/672 B, 198/198
+// insns, +0xfa). Untried forms on 9: `data` before `component_b` 9, `impact_index` + `data` before `component_b` 9,
+// `data` + `impact_index` at `for` top 182 (682 B), `constraint` inside `if` 201 (682 B), `components` pool or base
+// local inside `if/else` lookup 9/9, both `pos`/`norm` pointers 9, `rb_a`/`rb_b` locals 9, De Morgan second find 9,
+// `data_find_index` inside iterator helper 9, `for (long i = 0; ...)` 9, `continue` on existing impact 9, assignment
+// in `if ((impact_index = find(...)) == NONE)` 9, 3 nested creation `if`s 9, `while` + `++count > 0x20` break 9,
+// single-return `try_get` helper 133 (672 B), `!(== NONE)` 9, `shape = NULL` local 236 (627 B, drops `impact_data_set`
+// out of line), `g_5021bc.component` in first find 128 (676 B), `short mat_b, mat_a` locals 9, `1.1f * distance` 9.
 // @retail 0x226ce0
 void function_226ce0(void)
 {

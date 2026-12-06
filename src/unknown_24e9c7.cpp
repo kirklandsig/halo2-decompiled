@@ -1119,6 +1119,21 @@ struct s_24e9c7_points
 // the sums after, 128 (aligned 114, masked 111); the copies after up, ahead of side, 129 (aligned 111); the side as the
 // across scalars scaled in place, as `*=` and as `= (real)half_width * x`, 125 each (same code); across i as `size *
 // (0.0f - forward_j)` 138 (739 B); that with up and back as `0.0f - x` 147 (735 B). Body unchanged.
+// M3 lane GA r91 (22 compiled untried fast trials across 2 batches with 0x24e59f and 0x22a664 all MATCH; control 125 at
+// 743/743 B, +0x17; body unchanged): on `scale`-first + `across` perp before `size` via `planar_scale` + `point2f
+// points[4]` + `sprite` ptr (123 at 745 B, `1f=xmm5`, exact 11-insn block `0x24ead4..0x24eafd` register-for-register):
+// `vector2f_normalize.h` void `planar_scale` + scalar `side_x`/`side_y` 132 (745 B, `fr=0x44`, drops masked diffs to
+// `mk=76` vs main's 91, keeping `1f=xmm5` and `0x24ead4..0x24eafd` exact while `forward_i` still dies at `0x24eafd`);
+// 2D `point2f dim` scaled via `planar_scale(&dim, scale, &dim)` 133 (`al=132`), `perp_pt2d`/`neg_pt2d`/`offset_pt2d`
+// helpers (separate or in-place `side`) 144/144, `planar_scale` + negate `up` + `sprite` 126 (`1f=xmm5`), + scalar
+// `side` & split `width`/`half_width` 138 (`fr=0x44`), + `g_4e6950.field_0`/`field_c` before `points[3]` 129 (`al=127`),
+// main + `sprite` + `hidden`-first direct `g_4e6950.value1c` alpha 123 (743 B). On GB r69's zero-`forward_j`-local
+// `fr=0x48` base (rebuilt 140 at 747 B, `fr=0x48`, `res=-0x10`, `s8=5`, `fj=2`, `1f=xmm6`): `vector2f_normalize.h` void
+// `planar_scale`, vector-left corner sums, and `g_4e6950.user_values` all tie 140; separate `up` negate 141 (`al=136`,
+// `mk=86`, keeps `fr=0x48`/`s8=5`), `points[0]` after `up.y` with early `points[0].y += up.y` 137 (`fr=0x50`, `s8=5`),
+// while moving `scale` ahead of `across` (plain, direct `half_width`, `dim` `planar_scale`, `add_pt2d`, or `neg_pt2d`
+// 142-148), collapsing `width`/`half_width` 145 (`mk=84`), or `dim` `planar_scale` 142 all drop `across.y`'s spill
+// (`fr=0x44`, `res=-0xc`, `s8=3`) because `result` then reuses `dy`'s register instead of taking `xmm1`.
 // @retail 0x24e9c7
 real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement)
 {

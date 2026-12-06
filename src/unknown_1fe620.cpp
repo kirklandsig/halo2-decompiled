@@ -703,6 +703,13 @@ static __forceinline long real_to_long(real value);
 // 373 (its 17 matched callers stay matched); the state pointer read just after the displacement, ahead of the cross
 // product, 373; the prop flag typed `long` 408 (1866 B); the sign step ahead of normalize3d and the magnitude 453
 // (1878 B); the resolver's result named in a bool tested for the fallback copy 378. Body unchanged.
+// M3 lane 3 r364 (fast screen with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH each run; control 373):
+// the prop flag declared just ahead of the prop test 395; the prop test reading the +0x722 short first 373; the
+// displacement length summed i, j, k 373; both clamps written with the limit on the left 373 (same code each); the +0x3c
+// limit read ahead of the three draws 389. Diagnostic, restored: 0x210850 moved unchanged into a file of its own built /O2
+// without /Ob1 and called here for the resolver 466 (1889 B), and it is then expanded in 8 of its first 17 matched
+// callers (0x1adff0, 0x1af810, 0x1b13b0, 0x1b2770, 0x1b3c60, 0x1b85a0, 0x1bcfd0, 0x1bdad0 lose), unlike 0x142640 (see
+// 0x245540's note), so the flag move does not give retail's single expansion. Body unchanged; still BLOCKED-BY 0x210850.
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {
