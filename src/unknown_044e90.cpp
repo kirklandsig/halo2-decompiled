@@ -84,14 +84,14 @@ void __stdcall function_44e90(short entry_index, short section_index)
     else
     {
         transform4x3f transforms[255];
-        byte *tag_data = g_4e3b44[entry->tag & 0xffff].bytes;
+        byte *tag = g_4e3b44[entry->tag & 0xffff].bytes;
         dword *visible_bits = *(dword **)(entry->unknown10 + 4);
         long object_index = **(long **)entry->unknown10;
         byte *object = (byte *)((s_render_object_header *)g_4e0300->data)[object_index & 0xffff].object;
         long node_count = *(short *)(object + 0x114) / sizeof(transform4x3f);
         transform4x3f const *nodes = (transform4x3f *)(object + *(short *)(object + 0x116));
         for (long i = 0; i < node_count; ++i)
-            function_142a60(&nodes[i], (transform4x3f *)(*(byte **)(tag_data + 0x4c) + i * 0x60 + 0x28), &transforms[i]);
+            function_142a60(&nodes[i], (transform4x3f *)(*(byte **)(tag + 0x4c) + i * 0x60 + 0x28), &transforms[i]);
         for (long part = 0; part < *(long *)(geometry + 8); ++part)
         {
             if (!(visible_bits[part >> 5] & (1 << (part & 31))))

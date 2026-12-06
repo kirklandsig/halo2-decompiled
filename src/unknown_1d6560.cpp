@@ -1055,6 +1055,22 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // `if/else` case 7 (`byte` `kind != 7` / `kind == 7`, `long` `if (type == 1)`) `92 [0]` / `93 [0]` / `93 [0]` (`+0xe`, 256 B,
 // all 7 retail registers exact, under 8-point bar; with `__stdcall` + `(word)` case 0 `95 [0]`, hoisted `model` `105 [194]`).
 // Body unchanged.
+// M3 lane 11 r216 (H2M_FAST with the caller 0x1d5bf0 in brackets and 0x1d6560/0x1d6630/0x1d5ec0, all MATCH each run;
+// control 96 [0] at 268/256 B, aligned 53, register-masked 39; the 24 form rebuilt 24 [0] at 256 B, aligned 21, masked
+// 10; body unchanged). The colouring ledger of the 24 form: the entry block references 11 candidates, so each entry
+// reference weighs 11; absolute index 110 (EAX), rigid body 94 (88 of it from the entry block, four references: ECX),
+// object index 73 (EDX), result 60, header array 53 (ESI), body index parameter 44 (ECX). Retail's registers (object
+// index ECX, header array EDX, rigid body ESI behind both, the parameter copied `mov esi, ecx` at entry) need the rigid
+// body below 53, which is two entry references or fewer; lane GB r81's deferred rigid body reaches that order only by
+// moving the definition out of the entry block. New forms: the kind test and both switches as a file-local inline
+// helper taking the type as a `long` argument (so the byte is widened once at the call), declarations object index,
+// rigid body, headers / with an absolute index local / headers first / the rigid body formed in the argument, 154
+// [232] each (196 B, the same code: this function shrinks and the caller's call setup changes); the helper's type a
+// `byte` 160 [270] (192 B), with the absolute index local the same. The 24 form with a `long` type re-measured 89 [0]
+// (256 B, aligned 24, masked 11: retail's single `movzx`, placed after the kind compare). A forced-ranking search of
+// 30 single decisions on that long-type form found no match: best distance 31 of 38 with the rigid body picked into
+// ESI, lock 63 with case 0's temporary in ECX; four register moves differ at once (index ECX to ESI, object index EDX
+// to ECX, headers ESI to EDX, and the owner chain), so three or more decisions are needed together.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {

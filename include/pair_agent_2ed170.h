@@ -3,7 +3,7 @@
 // Havok (third-party physics library): an object created for a pair of
 // shapes, which moves the first's placement into world space and keeps what
 // the handler a table picks by the two shapes' types returns.
-#include "reference_counted_2d88a0.h"
+#include "pair_query_2f4380.h"
 #include "unknown_182d90.h"
 
 class typed_2ed170
@@ -65,18 +65,12 @@ struct dispatcher_2ed170
 	handler_2ed170 handlers[1][32];
 };
 
-// sized by its allocator, but with no reference count of its own
-class sized_2ed170
+// The pair keeps the allocator's size and the factory argument at +8.
+// Its deleting destructor uses the shared reference teardown and tag 0x1a.
+class sized_2ed170 : public c_valued_pair_query
 {
 public:
-	REFERENCED_NEW_2D88A0(0x1a)
-
-	unsigned short memory_size;
-	unsigned short reference_count;
-	long field_8;
-
-	sized_2ed170(long field_8_) : field_8(field_8_) {}
-	virtual ~sized_2ed170() {}
+	sized_2ed170(long value) : c_valued_pair_query(value) {}
 };
 
 class pair_agent_2ed170 : public sized_2ed170
@@ -108,6 +102,15 @@ public:
 		pair_agent_2ed170(description, other, dispatcher, arg_3)
 	{
 	}
+
+	// Retail 0x412bc4 dispatches queries with the wrapped shape second.
+	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector);
+	virtual void get_closest_points(void const *a, void const *b, void const *input, void *collector);
+	virtual void cast_pair(void const *a, void const *b, void const *input, void *collector, void *start);
+	virtual void process_contacts(void const *a, void const *b, void const *input, void *hits);
+	virtual void cleanup();
+	virtual void is_symmetric(bool *result);
+	virtual void update_filter(void const *a, void const *b, void *input);
 };
 
 #endif
