@@ -1405,6 +1405,11 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // (include/vector_products.h): `squares + (1-squares)*cosine` 199 (same code, `0x22850` 177), `(axis->i*axis->j)*t` 210
 // (`0x22850` 177), no shared `tk` 348 (`0x22850` 193), early `real t = 1.0f - cosine` before `forward.i` 186 (`0x22850`
 // 158, NOT kept: contradicts both retail bodies and worsens `ins=360/359`, `al=144`, `mk=93` via accidental block shift).
+// M3 lane 16 r245 (reduced-image screen with 0x1726d0 and 0x170fd0, MATCH each run; control 199): the dot's floor as a
+// conditional expression 303 (1466 B); the matrix declared ahead of the forward copy 199; the difference as the
+// original scaled through vector3f_scale less the forward in place 307 (1466 B, +0x1c); the half angle in a block of
+// its own around the two angles 199; the second axis in a block with only the cross and the builder (transforms
+// outside) 199 (the 199s the same code). Body unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

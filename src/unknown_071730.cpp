@@ -808,6 +808,16 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // session the same way (no local_2) 482 (1617 B); the owner read through arg_0 at each use (no local_0) 463 (1610 B); both
 // sessions at each use 504 (1634 B); the 0x3c pointer read at each use (no local_11) 450 (1584 B). Body unchanged; still
 // BLOCKED-BY 0x5b080's expansion at this site.
+// M3 lane GD r27 (15 untried fast trials on the 317 base with 0x5b080, 0x5b040, 0x5b060, 0x58d20, 0x706f0, 0x71e00,
+// 0x71ff0 and 0x72140, all MATCH each run; control 317 at 1597/1589 B, +0x7, 463/463 insns, 53 calls, al=520, mk=120):
+// `function_058d70` at both, first, or second live-state sites 317/317/317 (still called out of line); `switch
+// (local_1->type)` (`case 11:`, with `default:`, with extra empty cases, and paired with `function_058d70`)
+// 317/317/317/317 (still expands `0x5b080`); `switch` with early `return` on the two session-state exits 461 (1571 B);
+// pre-increment on the scan and identity loops 317; named `dword count` for the player-count update 317; named `long
+// *progress_state` pointer for `local_11 + 8` 317; named count local or `while` for the identity loop 317/317 (3-byte
+// `lea ebx, [ebx]` alignment pad stays); calling `function_75870`/`function_75890` directly 491 (1532 B, `+0x2`,
+// un-inlined under `/Ob1`); inverted `local_21` test paired with `function_058d70` 317. Body unchanged; still
+// BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {
