@@ -1060,6 +1060,10 @@ struct s_227af0
 // length test held in a named bool 4 (same code); the fallback axis bound to a `vector3f const &` inside the fallback
 // block 6; the up axis bound so ahead of the first cross 16 (+0x137). Re-measured: `normal` declared at the arm's top 4.
 // Body unchanged.
+// M3 lane 6 r298 (fast screen with 0x227810 MATCH each run; control 4): in the bounds arm, the record declared after
+// both matrices and the index 4; the two projections declared ahead of `delta` 4; the index declared ahead of both
+// matrices 4 (the three the same code); the second-component flag declared ahead of the component 275 (first +0x3a);
+// the second matrix's projections in their own two named locals 14. Body unchanged.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,
