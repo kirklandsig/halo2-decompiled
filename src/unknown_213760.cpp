@@ -1156,7 +1156,7 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
     data[0x198] = 0;
     data[0x1bc] = 0;
 }
-// score 33 (was 33): m3 lane 16 r179 and lane 5 r233 unchanged (their lines just above the marker). Frame 0x1144 and extent agree. Query size and write count exchange stack
+// score 7 (was 33; w3a, fast, see the w3a paragraph above the marker): m3 lane 16 r179 and lane 5 r233 unchanged (their lines just above the marker). Frame 0x1144 and extent agree. Query size and write count exchange stack
 // slots at +0x24/+0x28. The write argument setup, checksum register and header joins still differ.
 // MiniMax I (11-20): no new form, no lower score (33): the write block's close test written as one shared condition (the count test or the not-resized path with the handle test inside) measures 157, and the close duplicated in both arms measures 179 (994 bytes against retail's 930), so the body stands; what still differs is retail's single close block reached from the resized and the not-resized path, which needs a goto (kept only with a byte match), the swapped pair of homes (ours the query size at [esp+0x28] against retail's [esp+0x24] and the write count at [esp+0x24] against retail's [esp+0x28]), the write call's flags zero built in EAX where retail builds it in ECX, and the checksum compare taking EDX where retail takes EAX.
 // MiniMax B (11-19): no new form, no lower score (33): the frame and extent agree, the query-size and write-count
@@ -2436,6 +2436,13 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // EAX. Forms: on the 7 form, the write flags as a named object at the resized block's top 7 (same code); a handle copy
 // at the size-mismatch block's top used by the resize and the write 139; on main, that copy 141, the named flags
 // object 33 (same score), the named write-handle copy just ahead of the call 35. Body unchanged.
+// w3a r1320 (fast with 0x213760, 0x213800, 0x2138f0, 0x2149c0, 0x213970; the four others MATCH; control 33, 930 B). Adopted the no-goto
+// form of the notes above, without its reference-bound checksum: the write count scoped in the write block, the write's
+// success set by its own test (`if (bytes_written == 0x800) written = true;`, close under `!written`), and the header read
+// as `else if (cache_file_header_read(index)) { valid = true; ... }`. Same behaviour: a failed resize skips the write and
+// closes the valid handle as before. 7 at 930 B (+0x1e1): the write's flags zero is in EAX ahead of the handle load
+// (retail loads the handle first, zero in ECX) and the stored checksum loads in EDX (retail EAX). The 5 form needs a
+// reference bound to a whole local for the checksum (match-only, not adopted); a plain `long` copy of it is 7 too.
 // @retail 0x213970
 void function_213970(void)
 {
@@ -2469,17 +2476,18 @@ void function_213970(void)
                 bool resized;
                 function_1a1310(*handle, expected_size, 0, 6, &resized, &done);
                 cache_wait_for_completion(&done);
-                dword bytes_written;
+                bool written = false;
                 if (resized)
                 {
+                    dword bytes_written;
                     s_cache_header empty_header;
                     cache_header_initialize_strings(&empty_header);
                     function_1a1050(*handle, &empty_header, 0x800, 0, s_file_write_flags(0), 0, 6, &bytes_written, &done);
                     cache_wait_for_completion(&done);
+                    if (bytes_written == 0x800)
+                        written = true;
                 }
-                else
-                    bytes_written = 0;
-                if (bytes_written != 0x800 && handle->handle != INVALID_HANDLE_VALUE)
+                if (!written && handle->handle != INVALID_HANDLE_VALUE)
                 {
                     function_1a1550(*handle, 0, 6, &done);
                     cache_wait_for_completion(&done);
@@ -2488,9 +2496,9 @@ void function_213970(void)
             }
             else
             {
-                valid = cache_file_header_read(index);
-                if (valid)
+                if (cache_file_header_read(index))
                 {
+                    valid = true;
                     if (index >= 1 && index <= 1)
                     {
                         s_cache_header header;
