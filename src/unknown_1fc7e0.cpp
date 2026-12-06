@@ -10,6 +10,7 @@
 
 #include "unknown_11c920.h"
 #include "globals.h"
+#include "hud_messages.h"
 #include "data_array.h"
 #include "unknown_0259d0.h"
 #include "unknown_0259a0.h"
@@ -231,9 +232,8 @@ struct s_combat_blend_values
 	real field_3c;
 };
 
-/* doubles the rate of fire of actors that are enemies of team 1 in a
-   campaign game (cf. g_4f55e4 and g_4f55e6, damage.cpp) */
-bool g_4f55e9 = false;
+/* doubles the firing rate of enemies of team 1 in a campaign game */
+#define g_4f55e9 (g_4f55dc[13])
 
 struct s_type_67e06b;
 struct s_combat_delay;

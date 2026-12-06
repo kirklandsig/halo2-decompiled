@@ -1012,6 +1012,13 @@
 // `rs0`/`rs1` `536` at `fr 0x54`; `rp` omitted `587`; passing args into `__forceinline`/`static inline` `real const &`
 // helpers folds back to `530`/`531`/`534`, with `real *` outputs `661`); two separate `real *` outputs + dead `w->k`
 // store `642..681` (`fr 0x58..0x5c`, `2578..2641 B`).
+// M3 lane 13 r209 (reduced-image screen with 0x42c50, 0x42b20, 0x43720 and 0x43740, all MATCH each run; control 536).
+// Frame reading: the special arm's first cross stays a 12-byte object in w's slot while the perspective arm's two
+// crosses are promoted to scalars; retail keeps that first cross's components apart (k +0x14, j +0x10, i in w's slot)
+// with the three products it shares with w at +0x18/+0x1c/+0x20. Forms: both scaled adds on v1 through
+// point_offset_along_vector (no casts) 536 (same code, the cross still an aggregate); diagnostic, restored at once: the
+// first cross and its add written by components 658 (2672 B, frame 0x50); both wave values ahead of the first cross 654
+// (2590 B); the input copies `vector3f const` 536; the perspective half `real const` 536. Body unchanged.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,
