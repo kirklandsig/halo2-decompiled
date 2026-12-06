@@ -4183,6 +4183,16 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // the frame); the velocity rows in the inverse-transform scalar form 447 (2300 B); the seat's blend factor read through
 // `local_19` at all four uses 493, from the seat at all four 475; one player-state pointer declared above the vehicle
 // test and set in each arm 472 (2283 B). Body unchanged.
+// M3 lane GC r23 (14 untried fast trials with 0x125b40, 0x220790, 0x11c120 and 0x178c80; control 336 at 2297/2290 B,
+// fr 0xe8, +0x12; body and location_zones.h restored): `local_32` stores in retail's `field_c, field_18, field_0,
+// field_24` order 327 (`2297 B`, fr 0xe8, all peers MATCH; NOT kept: order); scoped scalar velocity (`0x1427f0` or
+// retail row order) 452/452 (`2304 B`, fr 0xec); `function_1275d8` with `(w*w)*2` and `v`-first cross terms 473 (`2306
+// B`, fr 0xec), with 2-step `+=` 535 (`2347 B`, fr 0xec); cached `SOUND_SYSTEM` pointer 490 (`2330 B`, fr 0xec);
+// `0x1420f0` left-axis block alone 488 (`2311 B`, fr 0xe8); `local_0 != NONE && g_4686c4 != NONE` guard on `local_6`
+// 336 (same code); named `in_zone` bool 465 (`2314 B`, fr 0xec). Shared `location_zones.h` trials (restored): local
+// `signed char zone` (`518`, fr 0xe4, `test bx, bx`), `+ z_idx` (`518`), `byte zone` + `z_idx` (`518`), and combined
+// with scoped velocity + 2-step rotate (`498`/`523`) all break matched `0x11c120` and `0x178c80`. Still BLOCKED-BY
+// `local_4` spill / 0x1420f0 / 0x1427f0 / 0x16f3a0. Body unchanged.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {
