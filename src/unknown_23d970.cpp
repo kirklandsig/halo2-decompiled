@@ -1272,6 +1272,15 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // arm's forward through a reference to the output's forward 43 (the listed pointer form's code, under the bar); that
 // reference declared at the top of the else arm 48; the `advance` flag declared just ahead of its tail block instead of
 // at the top 342 (the entry convention moves), with the reference 342. Body unchanged.
+// M3 lane GB r81 (12 untried fast trials with 0x1f0870 (198) and 0x1c3770/0x130f60/0x23dda0/0x23dd30/0x23cea0/0x23e400/
+// 0x23da00 all MATCH; control 45 at 1262/1261 B, +0x5f; body unchanged): on the clean `controls` + `real_to_long` +
+// pointer-taking `camera_dir_angles_23de50` base (`43`, 1262 B): typed `saved_position` + `s_follow_object` (`TEST_FIELD_BIT`
+// flag15) + `s_player_state_up` 43 (with `cross3f_staged` 217); `0.33f * field_2_3` swapped multiply 43 (with `cross3f_staged`
+// 217); `__forceinline seconds_to_ticks` 47 (with `cross3f_staged` 221); `__forceinline game_ticks_per_second` returning `real`
+// 43 (with `cross3f_staged` 217); `k`-accumulated `k,j,i` second cross 53 (1262 B); `ak = a->k` local inside `cross3f_staged`
+// 220 (1268 B, holds `ak` in XMM5); `s_observer_state` `euler_angles2f` union passed to `camera_dir_angles_23de50` 43; full
+// typed combo + `object_is_biped`/`biped_dead_flag` + `seconds_to_ticks` 35 (1261 B, +0xb5, byte-shift artifact from `bool`
+// `object_is_biped`). Body unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {
