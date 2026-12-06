@@ -3832,6 +3832,12 @@ struct s_ammo_conversion_entry
 // Forms: the other weapon's definition index named in the available block for the test and the scan 59 (same code),
 // on the mixed sum 51 (same code), on the clean sum through `source` 204 (718 B); that local at function scope, also
 // passed to 0xa88a0, 221 (743 B), on the mixed sum 211 (736 B). Body unchanged.
+// M3 lane 7 r282 (fast screen with 0xa88a0, 0x1896c0, 0x101640 and 0xb7360, all MATCH each run; control 59). Forms
+// aimed at the rounds pointer's tail piece: the 0xa88a0 count read into a short local at the top of the acquired
+// block, ahead of the mode test, 154 (739 B), and at the top of the not-mode-4 arm 142 (737 B; both give the count a
+// home of its own and the first difference moves to +0x2e); the count through a const reference to the rounds 59
+// (same code). Also: `retained` cleared and then set by an if in place of the conditional 144 (741 B); the loop's
+// credit as `rounds[0] +=` 59; the loop's transfer test as `!(mode == 4)` 59 (same code each). Body unchanged.
 // @retail 0xffc60
 bool __stdcall function_ffc60(long weapon_index, long other_index, long player_index, long event_index, short *rounds)
 {
