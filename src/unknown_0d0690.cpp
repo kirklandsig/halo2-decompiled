@@ -2715,6 +2715,15 @@ real function_30bf0(vector3f *vector);
 // code); the three scales named 230. Left on 43: the turn's operand order inside the shared rotation helper (about 26
 // rows: retail ranks axis i and k loads above v's i and k, those above the cosine, and both j loads lowest, ours puts
 // the axis j loads first) and colour0's first element scaled scale-first where retail loads the field first.
+// M3 lane 14 r207 (fast screen with 0xd37f0 501, 0x3db00, 0x117c80, 0x30bf0, 0x170d70 and 0x209520; control 215; lane 8
+// r286's 43 chain rebuilt, 43 at 1870 B, first +0x3a7). Diagnostic grid on the 43 chain, not run before at this size: K
+// unused initialised longs at the top (0-7, then 8 to 192 in steps of 8) x 0-3 redundant paren pairs on the angle
+// product: K0 43/36/223/234, K1 43/34/225/34, K2 229/40/213/236, K3 229/39/212/236, K4 41/40/212/236, K5 45/40/213/171,
+// K6 230/51/218/237, K7 230/49/214/237 (for 0/1/2/3 pairs); with 0/1 pairs K8 50/43, K16 63/65, K24 73/66, K32 73/66, K40
+// 86/79, K48 63/65, every larger K 63-92; no cell matches (on 34 the dot still loads axis.i first and the j and k
+// products keep ours sides). Forms on the 43 chain: colour0 through a `color3f *` for its copy and its scale 218; direction2
+// formed by vector3f_negate_ab(&direction1, &direction2) 310 (1841 B); the axis in a named `vector3f const *` just ahead
+// of the turn 48, at the function's top 450 (1878 B, 0x3db00 lost). Body unchanged.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {
