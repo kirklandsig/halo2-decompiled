@@ -775,6 +775,17 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // Still BLOCKED-BY 0xb7430 (disabled; expands 0x1c4a80 and sets post-0xb87b0 reload order) and 0xdc370 expansion.
 // Machine 3 review (GB r85): kept (1) and (2), the parameter orders shown by retail's call setup: 281 in the full
 // check, 0 lost. (3), the `case 6` move, is case order (match-only) and is left as main had it: 281 -> 262 with it.
+// M3 lane GD r27 (13 compiled untried fast trials on the 281 base with 12 peers 0x1e5b50, 0x1fc4b0, 0x1eb6f0,
+// 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450 and 0x1fa810 all MATCH each run;
+// control 281 at 1192/1164 B, +0xbb; body unchanged): `*(vector3f *)(out + 0xc) = *g_4687a4;` before binding
+// `velocity` (as ref or ptr, recovering `test ebx, ebx; je`) 292/292 (1200 B); uniform `shape` local at all uses
+// with ternary 286 (1208 B, mk 85), with if/else 280 (1204 B, mk 81, under bar); uniform `INPUT_SHAPE` ternary
+// 319 (1224 B, mk 92); velocity store-before-bind + uniform `shape` ternary 289 (mk 83), + `TEST_FIELD_BIT` on
+// 0x20 294 (as ptr 294, with if/else 288 mk 79, with `INPUT_SHAPE` 317 mk 81); direct `*(long *)(state + 4)` at
+// every use 300 (with store-before-bind + shape + TFB 303); replacing `capsule_update_1e55d0` with
+// `shape_block_1e55d0` (uniform `shape` local) + store-before-bind + TFB 279 (1208 B, mk 70, matching 0x1e5707..
+// 0x1e5762 and the capsule calls verbatim, leaving the single `object_index` spill at [esp+0x18] before 0xb7740
+// plus expanded 0x1c4a80 shifting the tail). Still BLOCKED-BY 0xb7430.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

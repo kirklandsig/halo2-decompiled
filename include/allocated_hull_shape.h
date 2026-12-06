@@ -5,6 +5,8 @@
 #include "convex_hull_shape.h"
 #include "growable_array_2d91d0.h"
 
+void __cdecl function_1c2560(void *block);
+
 struct bounds_2fdaa0
 {
 	__m128 lower;
@@ -43,17 +45,14 @@ struct block_2fdaa0
 // the blocks, with room for three in the object itself
 struct blocks_2fdaa0
 {
-	ELEMENTS_2D91D0_MEMBERS(block_2fdaa0)
+	block_2fdaa0 *data;
+	long size;
+	union { long capacity_and_flags; unsigned long capacity; };
+	ELEMENTS_2D91D0_OPERATIONS(block_2fdaa0)
 	block_2fdaa0 storage[3];
 
 	blocks_2fdaa0() : data(storage), size(0), capacity_and_flags(3 | 0x80000000) {}
-	~blocks_2fdaa0()
-	{
-		if ((capacity_and_flags & 0x80000000) == 0)
-		{
-			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(block_2fdaa0), 0x12);
-		}
-	}
+	~blocks_2fdaa0();
 
 	// point i's coordinates in its block (the index taken as unsigned)
 	void set_point(unsigned int i, float const *point)
@@ -75,16 +74,10 @@ struct planes_2fdcf0
 {
 	__m128 *data;
 	long size;
-	unsigned long capacity_and_flags;
+	union { unsigned long capacity_and_flags; unsigned long capacity; };
 
 	planes_2fdcf0() : data(0), size(0), capacity_and_flags(0x80000000) {}
-	~planes_2fdcf0()
-	{
-		if ((capacity_and_flags & 0x80000000) == 0)
-		{
-			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(__m128), 0x12);
-		}
-	}
+	~planes_2fdcf0();
 
 	// a copy of the planes, in storage of exactly that many when there is
 	// not room
@@ -136,7 +129,7 @@ public:
 struct c_shape_arrays : c_allocated_convex_shape
 {
 	typedef c_allocated_convex_shape radius_shape_2de750;
-	REFERENCED_NEW_2D88A0(0x22)
+	REFERENCED_NEW_WITH_RELEASE(0x22, void, function_1c2560)
 	vector_2fdaa0 half_extents;
 	vector_2fdaa0 centre;
 	blocks_2fdaa0 blocks;
@@ -162,5 +155,9 @@ typedef char assert_allocated_hull_inline[(offsetof(c_shape_arrays, blocks) + of
 typedef char assert_allocated_hull_count[(offsetof(c_shape_arrays, point_count) == 0xd0) ? 1 : -1];
 typedef char assert_allocated_hull_planes[(offsetof(c_shape_arrays, planes) == 0xd4) ? 1 : -1];
 typedef char assert_allocated_hull_size[(sizeof(c_shape_arrays) == 0xe0) ? 1 : -1];
+
+typedef char assert_hull_block_stride[sizeof(block_2fdaa0) == 48 ? 1 : -1];
+#include "../src/unknown_316da0.cpp"
+#include "../src/unknown_309960.cpp"
 
 #endif

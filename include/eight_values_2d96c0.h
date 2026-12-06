@@ -4,6 +4,9 @@
 // eight values, built from a structure or from eight arguments.
 #include "kind_object_3192b0.h"
 
+struct s_2da050;
+void __cdecl function_2da050(s_2da050 *block);
+
 typedef void (__cdecl *descriptor_callback)();
 
 struct values_2d96c0
@@ -25,7 +28,7 @@ struct s_2d95e0_entry;
 class eight_values_2d96c0 : public kind_reference_3192b0
 {
 public:
-	REFERENCED_NEW_2D88A0(0x19)
+	REFERENCED_NEW_WITH_RELEASE(0x19, s_2da050, function_2da050)
 
 	virtual unsigned int v1(char *buffer, unsigned int size) { return function_2d95a0(buffer, size); }
 	virtual void v2(char const *) {}

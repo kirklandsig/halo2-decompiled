@@ -808,6 +808,14 @@ __forceinline bool function_184448(long arg_0)
 // `continue` in a last else 965 (same code); the spacing read as one conditional initialiser 972; the world-bounds
 // loop through a bounds element pointer 965 (4573 B, other code); the system guard split into the NONE test and the
 // rest, two `continue`s 965 (same code). Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 3 r363 (H2M_FAST with 0x9cca0, 0x184060, 0x184250, 0x14a300 and 0x48e70, all MATCH unless said; control 965,
+// aligned 938, masked 744). Head reading: retail holds the region table pointer in EDX, the surface record in ECX (home
+// +0xe4), the start face in EDI and the record pointer only in memory (+0x98, zeroed on the NONE arm); ours ECX, EBX,
+// ESI and EDI. Forms: the NONE test as `arg_0 != NONE` with the arms swapped 986 (and 0x9cca0 and 0x184060 drop to 15
+// each); the record pointer initialised NULL where declared, the NONE arm setting only the surface record, 966; the
+// material lookup as one three-part test through the global with no table local 978 (aligned 1019); the table local
+// read ahead of the result pointer with one three-part test 962 (a moved declaration); the second table read through
+// the global instead of the head's local 965 (aligned 943). Body unchanged; still BLOCKED-BY 0x48e70.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {

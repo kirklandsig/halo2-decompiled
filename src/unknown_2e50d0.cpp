@@ -3,6 +3,7 @@
 // (axis_sweep_2e1090.h) adding many boxes at once (their endpoints written
 // at the end of each axis, sorted and merged into place) and taking many out
 // at once (the element array compacted and each axis renumbered).
+#include "sweep_short_storage.h"
 #include "sweep_batches_2e50d0.h"
 #include "sweep_search_2e1090.h"
 
@@ -32,33 +33,6 @@ public:
 
 	void function_2e2190(char *objects, long first_count, long second_count, long axis);
 	void function_2e2370(char *objects, removed_2e2370 *removed, long axis, renumbering_2e2370 const *renumbering);
-};
-
-// an array of 16-bit values whose storage comes from the allocator's stack
-// area (src/unknown_2e18e0.cpp)
-struct array_shorts_2e1850
-{
-	unsigned short *data;
-	long size;
-	unsigned long capacity_and_flags;
-
-	array_shorts_2e1850() : data(0), size(0), capacity_and_flags(0x80000000) {}
-	~array_shorts_2e1850()
-	{
-		if ((capacity_and_flags & 0x80000000) == 0)
-		{
-			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(short), 0x12);
-		}
-	}
-};
-
-struct shorts_2e1850 : array_shorts_2e1850
-{
-	unsigned short *stack_block;
-	long stack_capacity;
-
-	shorts_2e1850(long capacity);
-	~shorts_2e1850();
 };
 
 // `count` more elements of `element_size` bytes, the array grown to at least

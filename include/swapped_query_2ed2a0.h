@@ -4,7 +4,7 @@
 // with the two shapes the other way round (0x2ed2a0, 0x2ed4e0): the query's
 // direction turned around, and each collector wrapped in one that turns its
 // results back.
-#include <xmmintrin.h>
+#include "lane_b_flip_collectors.h"
 
 struct query_header_2ed2a0
 {
@@ -22,29 +22,7 @@ struct query_2ed2a0
 	long field_24;
 };
 
-// a collector; starts with no result closer than the largest float
-class collector_2ed2a0
-{
-public:
-	float closest;
-
-	collector_2ed2a0() : closest(3.402823466e+38f) {}
-	virtual ~collector_2ed2a0() {}
-};
-
-// wraps a collector
-class swapped_collector_2ed2a0 : public collector_2ed2a0
-{
-public:
-	__m128 direction;
-	void *collector;
-
-	swapped_collector_2ed2a0(__m128 const &direction_, void *collector_) :
-		direction(direction_),
-		collector(collector_)
-	{
-	}
-};
+typedef lane_b_flip_cast_collector swapped_collector_2ed2a0;
 
 static __declspec(align(16)) const unsigned long g_4124a0[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 

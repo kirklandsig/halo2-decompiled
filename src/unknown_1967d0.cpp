@@ -1588,6 +1588,12 @@ static inline long team_score_195ed0(long team)
 // check 196 (1241 B, 8/7 calls), both ternary 243 (1274 B, 8/7 calls), early-return score 240 (1273 B, 8/7 calls),
 // ternary score + `if/else-if/else` 252 (1285 B), inverted `>= 0`/`<= 0x7fff` direct stores / local 271 / 257 (all
 // keep cross-TU `0x1587f0` expanded at arm 3 without an enclosing loop guard). Body unchanged.
+// M3 lane 4 r316 (fast screen with 0x196470, 0x1587f0, 0x161e60, 0x162030, 0x199310, 0x199460 and 0x23f3e0, all
+// MATCH; control 100 at 1211/1210 B, +0xc, 55 differing aligned rows): both rank loops with their own scoped counters
+// 100 (same code); the first loop's team entry through a named entry pointer 100 (same code); the player loop's team
+// index as `char` 299 (1211 B, 67 rows); the player record's address formed at the loop top ahead of the player test
+// 100 (same code); the second rank loop's record through a named pointer 100 (same code). The teams flag is still read
+// ahead of the configuration copy (the held one-object form above is the only one that moves it). Body unchanged.
 // @retail 0x195ed0
 void function_195ed0(void)
 {
