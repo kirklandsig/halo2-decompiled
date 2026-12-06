@@ -2137,6 +2137,19 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // Forms: the cosine's upper clamp as an `if` storing 1.0f 250 (1141 B); the type-zero centres written radius first 198,
 // the type-one centre radius first 198, the perpendicular typed as a planar vector 198 (same code each); the result
 // declared ahead of the origin's address read 225 (first +0x3). Body unchanged; still BLOCKED-BY 0x210690/0x210770.
+// M3 lane GB r83 (24 compiled fast trials across 2 batches with 0x29a190, 0x1f9580, 0x210690, 0x210770, 0x26ccb0 and
+// 0x1e5450 all MATCH except `(void)&origin`; control 198 at 1173/1173 B, +0x4f; body unchanged): type-1 in-place
+// `difference *= -radius` 269 (1195 B, folds negation after multiply), via `vector2d_from_points2d` 269, via in-place
+// `planar_scale` 244 (1181 B); type-0 in-place `perpendicular *= +/-radius` 260 (1150 B), both in-place 254 (1178 B),
+// with y-first perp/!left 266 (1192 B); `center = *target` in type-1 265 (1192 B) / type-0 310 (1202 B); `lateral`
+// origin dot x-first, both `lateral`/`forward` x-first, `movement_normalize2d` y-first, `movement_normalize2d` via
+// `magnitude2d`, type-1 `dx`/`dy` locals, `z` local, typed `entry` struct, and `dot_product2d` for `left` only 198
+// each (same code); `movement_normalize2d` early-return style 267 (1194 B); expanded `offset = fraction * 1.5f *
+// lateral - lateral` 192 (1173 B, different float grouping, under keep bar); `desired` via `planar_scale(&side,
+// offset)` 196 (1177 B); `desired` subtracting origin first 220 (1185 B); `(forward_maximum - forward_minimum)`
+// denominator 241 (1175 B); `1.0 < cosine` double clamp 173 (1154 B, +0xd7: promotes cosine to x87 double, wrong width);
+// `(void)&origin` without `local_1` 242 (breaks 0x29a190 17); inline pathfinding lookup with `trace_radius` local 264
+// (1192 B). Still BLOCKED-BY 0x210690/0x210770 call summaries.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)

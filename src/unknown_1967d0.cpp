@@ -1542,6 +1542,26 @@ static inline long team_score_195ed0(long team)
 // both `cmp word ptr [esp + 0x82], bp` and out-of-line `call 0x1587f0` follow site frequency without a repeated loop test),
 // `rank = 0; if (rank < count) do ... while` 240, hybrid `if`/ternary 231 (via `long score` 240), early outer return 240,
 // flipped `>= 0` / `<= 0x7fff` 271. Body unchanged.
+// M3 lane 11 r216 (H2M_FAST with 0x196470, 0x1587f0, 0x161e60, 0x162030, 0x199310, 0x199460 and 0x23f3e0, all MATCH
+// each run; control 100; body unchanged). LEAD, HELD as a patch: a byte match (fast screen, fast check, and a plain
+// check of this file's 29 functions with 0x1587f0, 0x161e60, 0x162030, 0x23f3e0, 0x41640, 0x24cf66, 0x185be0 and
+// 0x1c4590, 37 of 37 MATCH) that changes no global definition and leaves 0x196470's body alone. Cause: retail re-reads
+// the teams flag after every store into a player's record or a team's entry (the first loop and the four unrolled
+// passes), which the compiler does only when the flag and those stores are one symbol. The form: lane 4 r302's forms
+// in this function (both file-local copies `__forceinline`, the guard ahead of the rank loop, the `short` team, the
+// clamp's tests over the score copy with its value from 0x1587f0), and every results piece this function touches (the
+// final flag, the teams flag, the team entries, the player records, the counters, the addresses) addressed through the
+// game build's whole results type laid over the first piece (`(*(s_game_results *)&g_510cb0)`, the type's header
+// included in both builds), the object named at each use. A pointer local to that object 325 (the first loop counts
+// down; a const pointer the same). Ablations on the match: without `__forceinline` 156, without the guard 216, a long
+// team 123, the clamp over the copy alone 196, over 0x1587f0 alone 165, the object form without lane 4's forms 76.
+// Steps on the way: the player loop's flag read at a negative offset from the devices 383 (1259 B); the record address
+// through integer arithmetic 100 (same code); the player loop's flag and records from the results base 333; lane 4's
+// forms with that 328 (the separate flag is promoted to BL across the first loop); with all three flag uses and the
+// records from the base 328; plus the first loop's team entries from the base MATCH. HELD because the check build
+// still declares the block's pieces as separate globals, so only this function would see one object (the
+// coordinator's ruling of 2026-11-27 holds one-object forms until the whole block is modelled consistently), and
+// because the form takes the first piece's address. Needs a ruling before it is applied.
 // @retail 0x195ed0
 void function_195ed0(void)
 {

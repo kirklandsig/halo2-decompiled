@@ -1985,6 +1985,24 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // iterator joins its slot (frame 0x68c) wherever the iterator is declared, since a local declared in an inner block is
 // live only from that block. On main: `request` declared in the seat-count block 32, `slot` there 32, both 32 (same
 // code each). Body unchanged; still BLOCKED-BY contributor 0xe68c0's parameter order.
+// M3 lane 7 r279 (fast with 0x274a10, 0x274da0, 0x274470, 0xe68c0 and 0xe6900 MATCH; control 32). Lane 16 r209's form
+// still matches on today's tree: 0xe68c0 with its two parameters swapped at its definition, declarations and every
+// call; the slot and the iterator as one local aggregate; the load request written out in the load arm; and the slot
+// filled seat, extents, vehicle, flags. HELD (needs the owner's OK): 0xe68c0 is a contributor's function (its
+// definition and 88 call lines in 24 files), held as a patch. Ablations on it: without the swapped order 65; without
+// the aggregate 196 (849 B: the iterator shares the request's home); the existing request helper called in the load arm
+// 63 (848 B); main's slot store order 24. On main: the append through a short index local for its three stores 179.
+// Body unchanged; still BLOCKED-BY contributor 0xe68c0's parameter order.
+// M3 lane GB r84 (14 compiled untried fast trials with 0x274a10, 0x274da0, 0x274470, 0xe68c0, 0xe6900, 0x1a80e0,
+// 0x1b8c80, 0x2116f0 and 0xc8200 all MATCH each run; control 32 at 846/846 B, +0x9f; body unchanged): on main's 32-base,
+// inverted seat-loop `continue`, explicit `byte pad[3]` in `s_vehicle_load_candidate`, prefix `++` on all three counters,
+// and aggregate vector initializer `{ position.x - actor->position.x, ... }` all 32 (same code); `else if (bit11) 0.1f;
+// else 1.0f;` 33; `score = 1.0f` initializer 45; leave check merged into `if (load)`/`else` 106 (868 B); `memset` inside
+// `function_274a51` 123 (877 B); `request` declared inside `if (load)` with `function_274a51` 190 (+0x2); `slot` declared
+// inside `else` with `function_274a51` or inline request 199/199 (+0x2). On r209's `{slot, iterator}` + inline request +
+// 0x274470 slot order 65-base (without touching contributor 0xe68c0): request `object_index`/`seat_index` before `type` 66,
+// main's slot store order 69, leave check merged into `if (load)`/`else` 99 (866 B). Still BLOCKED-BY contributor 0xe68c0's
+// held parameter order.
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {

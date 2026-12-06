@@ -2688,6 +2688,34 @@ real function_2683f0(long actor_index, long node_index, short type)
 // `score` declared inside `if (unit->unknown1fc == NONE)` 100 (`al=43, mk=9`). On GA r76's match-only 17 form: adding
 // `event_player_get` x2 + `s_player_datum` + `real_to_long` + typed fields + `object_header_get` x3 stays 17 (`al=16,
 // mk=0`); adding `forward = {0,0,0}` on top gives 18 (`al=16, mk=0`, `vector3d_from_points3d` still `i,k,j`).
+// M3 lane 1 r219 (H2M_FAST with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810, 0x1c8180 and 0x1c8150, MATCH each
+// run; control 82, aligned 44 rows, 10 with registers masked: the head's address order, the players loop's search and
+// the dot rows). The one-row lead rebuilt on this body (`inline` on 0x1c8180's definition, its call and
+// ai_player_index_get for the two searches, the always-inline declaration of object_get_forward, the vehicle
+// definition named, `forward = {0, 0, 0}`): 18 at 2880 B (no row left with registers masked: the head and the dot rows'
+// component order), match-only as before. Diagnostics on it (unused initialised locals, removed at once): 1 extra 18,
+// 2 or 4 extra 1 (the dot rows become retail's; only the head is left), 76 extra 1, 108 extra MATCH, as recorded; the
+// same 108 placed in another function of this file, ahead of this one (0x2640c0) or after it (0x2641c0), 18 each, so
+// the count that decides the head is this function's own; the events header included without a use, 76 extra 1 and 108
+// extra MATCH (an include alone carries no weight). Forms on that lead: the iterator's datum index named and passed
+// to both searches 18 (same code); event_player_get at both unit arguments 18 (same code); the tick rate named as a
+// real and used at both rounded counts 150 (2881 B), with the datum index named 133. On this body: 1, 2, 3, 4 or 6
+// unused locals 82 each (the dot rows do not move here), the tick rate named 378, event_player_get at both unit
+// arguments 82 (same code). Still BLOCKED-BY 0x1c8180's file flags, and the head by this function's own symbol count
+// (about four 64-number steps short on the lead). Body unchanged.
+// M3 lane GA r86 (16 compiled fast trials + 6 diagnostics with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810,
+// 0x1c8180 and 0x1c8150, all MATCH each run; control 82 at 2880/2880 B, +0x5c, al=215, mk=11): on 82, `byte
+// *vehicle_def` with `vehicle_type` 82, `forward = *g_4687a4` 82, two-use `vector3f const *unit_vel = &unit->velocity`
+// 82, existing header getters (`event_player_get` x2 + `real_to_long` x2 + `handler_object_get` x3, and +
+// `actor_datum_get` x2) 82/82 (all same code); `forward = { 0.0f, 0.0f, 0.0f }` 83; `s_ai_player *player = NULL` ahead
+// of loop 1 364 (`+ players.datum_index` before `index` + `vehicle_def` 366); direct `*(short *)(vehicle_def + 0x1f0)`
+// without `vehicle_type` 354 (`mk=6`, with early `player = NULL` 350, `mk=7`); `ai_player_index_get` at site 2 alone
+// 651 (`2689 B`: drops `object_get_forward` out of line). On the match-only `17` lead (`ai_player_index_get` x2 +
+// `__forceinline object_get_forward` + direct `vehicle_def`): adding `event_player_get` x2 + `real_to_long` x2 +
+// `handler_object_get` x3 + `actor_datum_get` x2 stays 17 (`mk=0`; keeping `short vehicle_type` shifts to 363, `mk=3`,
+// with/without `unit_vel` or on the `long`-widened lead), and dead-local diagnostics (`d40/d56/d68 -> 1`, `d76 -> 0
+// MATCH`) show wrapping already-inline `object_get`/`actor_get` adds 0 symbols toward the `+0x5c` wrap threshold
+// (still 76). Body unchanged at 82; still BLOCKED-BY 0x1c8180's file flags and `+0x5c` symbol count.
 // @retail 0x266640
 void function_266640(long actor_index)
 {

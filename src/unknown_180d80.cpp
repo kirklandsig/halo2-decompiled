@@ -637,6 +637,29 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // shared index and counter 122, scoped locals 134, short index 151 (each row's sum is grouped up + forward first where
 // retail's x row adds up + left first); unused locals 1-7 at the top of that form (diagnostic) 122-199, the grouping
 // never moves. Body otherwise unchanged.
+// M3 lane 8 r286 (H2M_FAST with 0x180b60 and 0x17cfa0, both MATCH each run; control 91). On the short count-loop
+// index (re-measured 102, first difference +0x29: the count sum's slot, the centre sums' operand order, the 0x13d370
+// call setup): the count sum declared just ahead of the count loop 128; the count sum typed short 102 (same code); the
+// strip loops' running base typed long 375 (2660 B); the vertex counter declared in its for 152; the 0x13d370 size
+// written as a shift 102 (same code). Body unchanged.
+// M3 lane GD r23 (58 compiling untried fast trials across 4 batches with 0x180b60, 0x180c60, 0x17cfa0, 0x439d0, 0xd47d0,
+// 0x131c20, 0x30bf0, 0x13d830 and 0x142570, all MATCH each run; control 91 at 2683/2683 B, +0xa; body unchanged): on GC
+// r10's 3-sibling-scope preheader fix (`3SC`, exact `0x4040` frame, LICM hoists `packed.k = local_10` cleanly after `jle`
+// with no union or loop guard): moving `packed.k = local_10` right before `vector3d_pack` (or brace-initializing
+// `vector3f packed = { PIN, PIN, local_10 }`) restores exact `2683/2683 B` and fixes transform copy 3 (`165`/`163` with
+// rbg on main, `158` on GB r70's 76 base with prologue, count loop, `[esp+0x10]/[esp+0x14]`, preheader, 4/4 y-rows and
+// 3/4 z-rows exact, leaving only copy 4 swapping `xmm0`/`xmm1` on main or `xmm0`/`xmm2` on 76); same `158` with `packed`
+// declared in a block before `for`, inline `tint` helper, `vector3f delta`, or `local_4` declared first/late in helper
+// (`163` on main), and `180` dropping `local_13` or typing `local_4` short; inline luminance helper breaks preheader
+// hoisting (`521`/`567`); `3SC` + `S` (shared counter/base) + `2S` (symmetric 2-stmt rows) on long / unshared short /
+// short `local_4` 283/294/293 (`281`/`292` rbg, `2660 B`), with main rows 281/292 (`279` rbg), with 1-stmt rows (`1S`,
+// no `local_4`: eliminates copy-4 swap) 90/101 (`88`/`99` with `kpack` + rbg, `2683 B`, `+0xe0`, 4/4 z-rows; on main/short/76
+// 310/321/278, 3-arg 313/280, `c4ok` restored on 76 with 4/4 y-rows); 3-accumulator `rx/ry/rz` on `3SC + kpack` eliminates
+// copy-4 swap on main+`2S` (`116`, `2683 B`, 4/4 z-rows), `S`+`2S` 283/294, 76+`2S` 211, main/76+`M` 210/294; `3SC` +
+// `for (long v = 0; v < 4; v++)` + `2S` on long count index 88 (`86` with rbg or `kpack` + rbg, `2683 B`, clean preheader
+// and 4/4 y-rows, under keep bar), + unshared short 91 (`+0x9f`), + `S` long/short/shared 127/132/296 (`125`/`130` rbg), +
+// main rows 280 (`2663 B`). Without `3SC`, `vector3f delta` ties main 91 verbatim and shifts GB r70's 76 base to 102
+// (`2683 B`, `+0xe0`, 4/4 z-rows).
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {

@@ -3811,6 +3811,17 @@ struct s_ammo_conversion_entry
 // shift, nested `transfer > 0` / `mode != 4` + conversion `continue`, matched `function_138860`/`function_138880`,
 // `magazine`/`magazine_definition` references, `while` outer loop, pointer arithmetic, and explicit sub + `else if`
 // leftover check all tie 59 (same code). Body unchanged.
+// M3 lane 14 r206 (H2M_FAST with 0xa88a0, 0x1896c0, 0x101640 and 0xb7360, all MATCH; control 59). Allocator reading on
+// main: the magazine offset ranks 190 (loop head +128, eight candidates; the same-definition arm +72 from its three
+// references; -10) against `source` 132 (+228 referenced, 144 of it in the debit block; -96 live across the conversion
+// scan); a forced decision ranking the offset just under `source` gives 26 (the loop's ECX/EDX pair turns retail's; the
+// arm's read order and the tail's scratch phase stay). Operand ranks of the clean form: through one pointer the loaded
+// count's load (+8) always outranks the unloaded count's (+6), so that form reads the loaded count first; retail reads
+// the unloaded count first through a three-node address and the loaded count through `source`, the mixed spelling.
+// Forms: `source` assigned ahead of the total, the total still read through `other->magazines[i]`, 56 (the arm reads
+// loaded, forms `source`, then reads unloaded; ranking unchanged); that with the total written into the clamp 56; the
+// clamp with no total local and `source` after it 59; the first form with the conversion clamp as `count > available ?
+// available : count` 56; the first form with `*rounds` credited ahead of the magazine 58. Body unchanged.
 // @retail 0xffc60
 bool __stdcall function_ffc60(long weapon_index, long other_index, long player_index, long event_index, short *rounds)
 {
@@ -5162,6 +5173,18 @@ struct s_weapon_projectile_creation
 // average.x` 1105 (same code: retail multiplies each sum by the reciprocal in place, ours copies the reciprocal
 // first, and the operand spelling does not decide it); both 1105; the preset flag with the compound adds 1151.
 // BLOCKED-BY 0x101fb0 as above. Body unchanged.
+// M3 lane GA r86 (9 fast trials with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880,
+// 0xfd980, 0x146320 and 0x1ecf50, all MATCH each run; control 1105 at 5194/5212 B, +0x1, fr=0x1ea4, 1192/1198 insns,
+// al=827, mk_st=488): on 1105, `function_259d0(&seed, NULL, 0, lower, upper)` alone 1105 (`mk_st=477`); dropping
+// one-use `desired` with `actor_speed > 0.0f` 1109 (`5212 B`); calling existing `function_d6660` for `damage` init
+// 1234 (`5065 B`, stays out of line because `damage.cpp` is `/Ob1`); `vector3f_scale` on `inherited_speed` +
+// `vector3f_add_scaled` on `actor_speed` (no `desired`) 1104 (`5212 B`, -1 under bar); `has_motion` via `dot3f` +
+// `vector3f_add_scaled` + `vector3f_add` alone 1137 (`5212 B, fr=0x1ea8, mk_st=307`). On the clean `axis_rotation.h` +
+// `function_259d0` + `dot3f` x2 + `has_motion`/`actor_speed` helper base (deleting `weapon_emission_rotate`):
+// `rotate_vector_170d70` 1170 (`5167 B, fr=0x1e9c, 1178/1198 insns, al=775, mk_st=147`, net-0 length across both
+// rotations); `function_x84d9e8` + `vector3f_add_scaled` 1170 (`5166 B, fr=0x1ea0, mk_st=181`); `function_x84d9e8` +
+// `vector3f_scale` on `inherited_speed` 1188 (`5148 B, fr=0x1e9c, mk_st=155`); `function_x84d9e8` + `uv` dot +
+// `vector3f_add_scaled` `actor_speed` 1194 (`5159 B, fr=0x1e9c, mk_st=158`). Body unchanged at 1105.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {

@@ -786,6 +786,23 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // and 7 explicit zero stores 401 (`1590 B, al 126, mk 55` — reproduces retail's `cmp eax, edx` ahead of the 2 flag bytes
 // and 7 zero stores plus register-held zero across both missing-input compares, though 0 takes `EBP` ahead of `arg_0`).
 // Body unchanged at 317; still BLOCKED-BY 0x5b080's expansion and 0x75890's `/Ob1` boundary.
+// M3 lane 5 r300 (H2M_FAST with 0x5b080, 0x5b040, 0x5b060, 0x58d20, 0x706f0, 0x71e00, 0x71ff0 and 0x72140, all MATCH
+// each run; control 317). Diagnostics (reverted): the main arm under one more `a || b` test gives retail's split (value
+// getter expanded, data getter called) 464 (1559 B); under one more plain `if` both getters become calls 496. So retail's
+// main arm rates between one and two halvings colder than ours, and an `||`-shaped level fits. Retail's other users of
+// the value getter (0x73360 at three tests, two of them `&&`; 0x705f0 deeper) call it, as ours do. Forms: the second
+// ready test with its arms swapped 317; the two ready tests nested positively 317; the player-count loop as `while`
+// 317, the index fill as `while` 317, both 317 (same code each). Body unchanged; still BLOCKED-BY 0x5b080's call-site level.
+// M3 lane GA r86 (10 fast trials with 0x5b080, 0x5b040, 0x5b060, 0x58d20, 0x706f0, 0x71e00, 0x71ff0 and 0x72140, all
+// MATCH each run; control 317 at 1597/1589 B, +0x7, 53 calls, al=346, mk=96): named `bool a_ready` with
+// `if (!a_ready || !local_2->function_058d20())` or positive `if (a_ready && local_2->function_058d20())` 317/317 (same
+// code: `0x5b080` stays expanded); `if (local_1->type == 11 && local_1->function_058d20())` with `else if (type == 11)`
+// 477 (`1615 B, mk=89`); `do { ... } while (false);` readiness chain from `field_360` 432 (`1605 B, 51 calls`, both
+// `session_state_is_live` calls auto-expand, `mk=85`), starting from `players_match` 441 (`1609 B, 51 calls, mk=70`:
+// restores `mov ebx, 1` tail and drops the ident-loop alignment pad, while `kind3` stays sunk), paired with `||`/`&&`
+// `a_ready` 432/432; `early_ok` structured early exits + `do` chain (plain and with `|| a_ready`) 427/427 (`1577 B,
+// +0x32, 51 calls`); reusing `transition` directly in `balance_teams` (no `local_25`) 410 (`1599 B, 53 calls`). Body
+// unchanged at 317; still BLOCKED-BY 0x5b080's call-site expansion and 0x75890's `/Ob1` boundary.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

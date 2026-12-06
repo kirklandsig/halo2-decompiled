@@ -3070,6 +3070,15 @@ vector3f const g_45326c[1] = { { 0.0f, 0.0f, -1.0f } };
 // 4 (first +0x1f5); the child position held in the function's `position` (declared at the top, the projectile's own
 // position read into it later as now) 22; the add written out with x and y in place and z as `child + centre` 188
 // (frame moves). Body unchanged; the 2 lead stays match-only (store orders).
+// M3 lane 2 r205 (reduced-image screen; control 4: the x and y adds load the child where retail loads the centre).
+// Every form that names the centre's and the child's members in the function's own text moves the early homes
+// (first +0x37) and turns the scale into a copy of the inverse: the sum written out with `+=` per member 188 (x and y
+// retail's, z loads the centre), `+=` for x and y with z as `child + centre` 188 (z still loads the centre),
+// `centre + child` for x and y with z as `child + centre` 192; each of those with the scale as `inverse * member`,
+// `member * inverse` or through vector3f_scale the same count; the sum through the existing real_point3d_set with
+// the three sums centre first 190, z child first 192, all child first 188. With the helper add kept, the scale as
+// `member = inverse * member` 4 and `member = member * inverse` 4 (same code as main). Body unchanged; the recorded
+// lead (the child's x and y named in dead reads: a byte match, not keepable) stands.
 // @retail 0xfc330
 void __stdcall function_fc330(long projectile_index, bool detach_contrail, real contrail_time)
 {

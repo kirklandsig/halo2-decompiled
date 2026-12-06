@@ -938,6 +938,24 @@ PRIVATE __forceinline real function_29ab91(vector3f arg_0)
 // 8/4; `local_15.i = (local_15.j = local_3->j, local_3->i)` 4; `dword` bitcopy (`i,j`/`j,i`) 280/280 (`1867 B`); non-const
 // `local_3` (`j,i`/`i,j`) 4/8; aggregate copy from `local_4` 287 (`1869 B`); plain struct `local_15` (`j,i`) 4. Body
 // unchanged at 4.
+// M3 lane 5 r300 (H2M_FAST with 0xedff0, 0x1f38c0, 0x1f9e70 and 0x29b2e0, all MATCH each run; control 4). Rank reading
+// (the compiler's operand sort, leaf ranks): on this body local_15.i 0x10360 > local_15.j 0x10340 (i squared first, as
+// retail) and local_13.i 0x11b80 > local_15.i (the turn dot's i product as retail); only the first stored member's
+// load takes ECX. On the held pointer lead (2) local_15.i rises to 0x11bc0, above local_13.i, which flips that
+// product. Forms: the pointer lead re-measured 2; on it the site-1 copy member by member, i then j 297, j then i 305
+// (first +0x15b: site 1 splits); the site-1 member copy alone, i then j 297, j then i 305; the j, i copy through a
+// const reference to the vector in a block of its own 4 (same code). Body unchanged at 4.
+// M3 lane GA r86 (13 clean + 2 diagnostic fast trials with 0xedff0, 0x1f38c0, 0x1f9e70 and 0x29b2e0, all MATCH unless
+// noted; control 4 at 1863/1863 B, +0x28d): plain `point2f` brace-init `{ local_3->i, local_3->j }` 8; `point2f`
+// `local_13` aggregate copy with `vector2f` `local_15` (`j,i`) 4 (same code); `local_15` declared at function scope
+// (`j,i`/`i,j`) 4/8; renaming `local_15` ahead of `local_13` (`j,i`/`i,j`) 4/8; `vector3f_assign(&local_4, ...)` after
+// site 2 49 (`1875 B`); `local_16 = 1.0f` before site 2 88 (`1871 B`); `normalize2d_fast` at sites 2 and 3 12 (`1864 B`,
+// site 3 becomes two-exit); uniform aggregate `local_15` with `dj; di; di + dj` reading `local_13.n[1]/n[0]` 308
+// (`1855 B`), `(&local_13)->j/i` 305, or `((point2f const *)&local_13)->y/x` 305 (each folds in C1XX and splits site 1);
+// `dot_product2d_stepwise` rewritten `dj; di; return di + dj` with aggregate `local_15` 277 (`1866 B`, breaks 0x1f9e70
+// to 8). Diagnostics (reverted): aggregate `local_15` + `p13 = &local_13` + `dj; di; di + dj` 4 at `+0x3c1` (site 2 and
+// dot multiply sides match retail verbatim, but `ord(di) > ord(dj)` swaps XMM1/XMM2, confirming `local_15`'s split comes
+// from site 2 rather than the turn dot); `(local_15.j = ...) + (local_15.i = ...)` 4 (same code). Body unchanged at 4.
 // @retail 0x29ab90
 void __stdcall function_29ab90(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

@@ -2336,6 +2336,23 @@ PRIVATE inline void *primitive_mask_get(s_primitive_data_4d0b0 *data, long index
 // (`al=148, mk=46`); two-site `primitive_mapping_get` helper 390 (`al=148, mk=46`); `word part_index` + `char value`
 // 419 (`1418 B, al=136, mk=48`); `long` prefetch counter 445 (`1390 B, al=178, mk=50`). Still BLOCKED-BY 0x449e0's
 // per-site expansion and the unread byte at [esp+0x58].
+// M3 lane 5 r300 (H2M_FAST with 0x4daa0, 0x3bea0, 0x4d720, 0x449e0, 0x4dc60, 0x4d640 and 0x4d9c0, all MATCH each run;
+// control 290 at 1418 B). Retail ends with `ret 0x1c`, so all seven parameters stay (none is dropped). Forms: the
+// existing out-of-line marker taken off 0x449e0's four declarations with the geometry through a call to it 438 (1398 B; 0x44ac0
+// and 0x3fdf0 then expand it too and lose their match), the call alone 545 (1288 B); the top byte read at its one
+// use in the 0x4d9c0 call (no local) 432 (1401 B); the compound flag through TEST_FIELD_BIT 290, as an implicit bool
+// conversion 290 (same code each), as a byte 317 (1419 B); the tag published ahead of the packed decode 290 (same
+// code). Body unchanged; still BLOCKED-BY 0x449e0's per-site expansion and the unread byte.
+// M3 lane GB r84 (14 compiled untried fast trials with all 14 matched peers 0x4daa0, 0x3bea0, 0x4d720, 0x449e0, 0x4dc60,
+// 0x4d640, 0x4d9c0, 0x1caa0, 0x1c0d0, 0x4d830, 0x4d7c0, 0x44940, 0x15c90 and 0x12ccf0 MATCH each run; control 290 at
+// 1418/1418 B, +0x4; body unchanged): typed `mode == 5` model struct, `0x44940` `TEST_FIELD_BIT((entry->unknown00 >> 12)
+// & 1)`, `0x16e330`-style typed compound structs with outer `i, j`, and typed `s_1c8c0_stream *` for `extra`/`mask`/`stream`
+// all 290 (same code); `word i` prefetch loop 291; `filtered` before `strip` 318; geometry `!(entry->unknown00 & 0x1000)`
+// 393; cached compound loop counts 402 (1404 B); `long value = packed >> 24` 402; mode 3 grouped by `entry->tag == NONE`
+// 417 (1421 B); geometry `entry->tag == NONE` first 436 (1398 B); `primitive_mask_get` using matched 0x4dc60's `word const
+// *count` + typed `s_primitive_header_4d0b0` (size outside or inside `flags & 1`) 452/452 (1379 B; combined with inline
+// `packed & 0xff`, `0x44940` `TEST_FIELD_BIT` and `s_1c8c0_stream *` 450). Still BLOCKED-BY 0x449e0's per-site expansion
+// and the unread byte at [esp+0x58].
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)

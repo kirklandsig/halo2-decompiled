@@ -2642,6 +2642,30 @@ static __forceinline long player_round_ticks(real value)
 // one arm alone, or `else { idle = 0; rest = 0; }`, 686 (same code). The score mass is the frame (0x4c, retail 0x74),
 // `ebx` kept as retail's unit offset, and the expanded first 0x151b80 / 0xccd20 (719 rows against retail's 714), which
 // shift every later pairing.
+// M3 lane 3 r362 (fast screen with 0x151b80 (5), 0x151aa0 (43) and 0xccd20; control 686). What heats the first 0x151b80
+// site is its literal `false` argument: the same call with the argument passed through a bool local (match-only: a
+// local that only holds a constant) stays a call, and 0xccd20 with it, giving retail's 33 calls in retail's order:
+// 816 (2621 B, frame 0x4c); the 0x151aa0 argument through the local as well 816 (same code). On that diagnostic: a
+// request local in each request block 705 (2732 B, frame 0x6c against 0x74); plus the candidate written out at each
+// call (retail forms `lea ecx, [ebp+0x28]` at every call) 672 (2730 B). Without the diagnostic: the request locals 784
+// (2840 B), with the written-out candidate 791 (2842 B). Lead: find the retail spelling that passes the 0x151b80 flag
+// as a non-literal. Body unchanged.
+// M3 lane GC r19 (18 compiled untried fast trials across 2 batches with 0x151b80 (5), 0x151aa0 (43) and 8 matched
+// peers 0x151940, 0x151c10, 0x151c90, 0x14e970, 0x14d3a0, 0xccd20, 0x10f690 and 0xcbd50 all MATCH; control 686 at
+// 2740/2740 B, +0x2, fr=0x4c, 34/33 calls, 719/714 insns, al=413, mk=176; body unchanged): on the 686 base, loading
+// victim inside `if (*(real *)(unit + 0x1e4) >= 1.0f)` (or short-circuiting `*(long *)(unit + 0x1c8)` inside `&&`)
+// reaches 683 (2740 B, -3 under keep bar) and fixes lane 1 r205's unit/player slot swap (unit below player, matching
+// retail's +0x14/+0x18/+0x1c order; confirmed on the diagnostic fr=0x74 / 33-call `dropped || function_151b80` lead at
+// 762, 2671 B, al=337, mk=134 with all three entry slots exact). Other untried trials on 686: existing `function_10f690`
+// for animation progress 686 (identical bytes), `else { long limit = first + second; ... }` 686 (2736 B, mk=174; with
+// victim-inside-if 686), `if (ticks < 0) ticks = 0; idle = (short)ticks;` 688 (mk=174; with else-limit 689), melee
+// lunge distance through existing `vector3d_from_points3d` + `length_sq3f` 686 (2740 B), `player_current_weapon`
+// through existing `function_cbd50` 689 (2729 B, exact 714/714 insns, al=401, mk=160; with victim-inside-if 692, with
+// `unit_get_current_weapon` for hand 0 692, with `function_10f690` + else-limit 691 at 714/714), direct `player` idle
+// and rest offsets (dropping short references to avoid the post-rest reload) 695 (2727 B, mk=171), `short clamped`
+// local across `rest = 0` 690 (2734 B, mk=172), inverted outer target latch with early return 686 (same code), seat
+// ready folded into `if` with `function_10f690` 686 (same code), combined 5-part clean bundle 692 (2729 B). Still
+// BLOCKED-BY 0xccd20, 0xe68c0's file flags and 0x151b80.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

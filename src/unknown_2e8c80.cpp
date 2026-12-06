@@ -2,15 +2,32 @@
 // Havok (third-party physics library): destroying and creating the
 // multisphere agent, and its kind used with the two bodies the other way round.
 #include "lane_b_multisphere_agents.h"
+#include <stddef.h>
 
 static __declspec(align(16)) const unsigned long g_4124a0[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
-// Shared collection-agent cleanup (retail table slot 0x2ebc50).
+struct s_2ebc50_entry;
+class class_2ebc50
+{
+public:
+	virtual void slot0(int flags) = 0;
+	long field_4;
+	long field_8;
+	s_2ebc50_entry *entries;
+	int count;
+	void function_2ebc50();
+};
+
+typedef char assert_multisphere_children[
+	offsetof(lane_a_multisphere_agent, agents) == offsetof(class_2ebc50, entries) &&
+	offsetof(lane_a_multisphere_agent, agents) + offsetof(lane_a_entry_storage, entry_count) == offsetof(class_2ebc50, count) &&
+	sizeof(lane_a_sphere_entry) == 8 && offsetof(lane_a_sphere_entry, agent) == 4 ? 1 : -1];
+
+// Both sphere tables use the collection operation that releases every child,
+// then destroys the collection through its own deleting slot.
 void lane_a_multisphere_agent::cleanup()
 {
-	for (int i = 0; i < agents.entry_count; i++)
-		agents.entries[i].agent->slot_5();
-	delete this;
+	((class_2ebc50 *)this)->function_2ebc50();
 }
 
 // @retail 0x2e8c80 destructor lane_a_multisphere_agent

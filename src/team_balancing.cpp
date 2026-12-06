@@ -1296,6 +1296,26 @@ bool balance_teams_by_count(long player_count, long const *party_indices, long t
 // bare top `imbalance`, `for (i = player_count - 1; ++i < total; )`, `for (i = -1; ++i < player_count; )`, and
 // `while (count-- > 0)` copy (pointers or index) all 46; `dword` fill index only 47; fill countdown on r223 75;
 // ternary result on r223 63 (203 B); `/Oa` diagnostic 46 (breaks 0x91fc0 117).
+// M3 lane 5 r300 (H2M_FAST with 0x91e30 and 0x91fc0 MATCH and 0x7e210 841 each run; control 34). On main's parameter
+// order: the extra count turned into the total in place (`extra_count += player_count`, open slots, fill bound and call
+// through it) 27 (190 B, first +0xe: `mov ebx, eax; add ebx, edx` where retail has `lea ebx, [edx + eax]`, the player
+// count still in EDX, so the gain is positional; not kept); as `extra_count = player_count + extra_count` 27 and
+// `extra_count = extra_count + player_count` 27 (same code); on it the clamp as `excess > 0 ? excess : 0` 39, the
+// imbalance declared with the next party at the top 56 (+0x2); the total as `total = extra_count; total += player_count`
+// 34 (same code). Body unchanged.
+// M3 lane GD r23 (22 untried compiled fast source trials + 1 `/Ow` diag across 2 batches; 0x91e30/0x91fc0 MATCH on all
+// 22 source trials, 0x7e210 832 unless noted; control 34 at 190/190 B, +0x14; body unchanged): 4-byte `s_party_id`
+// struct-to-struct fill on main / r223 lead (`(extra_count, party_indices, player_count)` + one-expression clamp) / both
+// loops on r223 34 / 46 / 46 and ctor-initialized `s_party_slot` fill on r223 46 (SROA folds back to scalar `long` with
+// `rep stosd`, `player_count` still EDX); defining `0x91f00` before `0x91e30` on main / r223 34 / 46; `open_slots`
+// between copy and fill on main / r223 82 (174 B) / 82 (174 B), inside `if (result)` on r223 76 (190 B), and `capacity`
+// at top + `open_slots` between loops on r223 59 (196 B) (all keep `player_count` in EDX); on r223: `!(party + 1 <
+// next_party)` 47, `fill = parties` indexed fill 46, `__forceinline` clamp helper alone 35 (190 B), bare top `result`
+// 46, `long const excess` 35 (190 B), `fill_end = player_count + extra_count` 46, `next_party = 0` in copy `for`-init
+// 46, `imbalance = NONE` between loops 49, `byte` bool params 63 (202 B, 0x7e210 836), `deficit = total - capacity` +
+// `imbalance + deficit` 58 (191 B), guarded `extra_count` fill (`if (player_count < total)`) 71 (195 B, `ret 0x20`,
+// `extra_count` to stack, `player_count` EAX, 0x7e210 835), and output cursor `p` continued by `for (; i < total; i++)`
+// 77 (173 B, `ret 0x20`, 0x7e210 836); `/Ow` diag on main 34 (breaks 0x91fc0).
 // @retail 0x91f00
 bool balance_teams_can_add(long player_count, long const *party_indices, long extra_count, long team_count,
 	long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum, bool use_parties,
