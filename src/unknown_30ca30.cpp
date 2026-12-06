@@ -2,6 +2,7 @@
 // Havok (third-party physics library): objects that add an entry to one of
 // their lists; one of them, while it is not collecting, hands the entry to its
 // listeners and to the handler of the entry's owner instead.
+#include "contact_threshold_listener.h"
 #include "growable_array_2d91d0.h"
 #include "listener_world_315d20.h"
 
@@ -84,35 +85,6 @@ ELEMENTS_2D91D0(interfaces_30cab0, c_interface_278b40 *);
 struct s_30cb70
 {
 	byte field_0;
-};
-
-class first_30c4b0
-{
-public:
-	virtual ~first_30c4b0() {}
-	long field_4;
-};
-
-class second_base_30c4b0
-{
-public:
-	virtual ~second_base_30c4b0() {}
-};
-
-class second_30c4b0 : public second_base_30c4b0
-{
-public:
-	virtual ~second_30c4b0() {}
-};
-
-class both_30c4b0 : public first_30c4b0, public second_30c4b0
-{
-public:
-	REFERENCED_NEW_2D88A0(4)
-
-	char unknownc[0x14 - 0xc];
-
-	both_30c4b0();
 };
 
 class c_3101c0

@@ -74,16 +74,33 @@ public:
 
 // a class's own operator new: a block from the allocator with the class's tag,
 // its size recorded in the object
-#define REFERENCED_NEW_2D88A0(tag) \
-	static void *operator new(unsigned int size) \
+#define REFERENCED_ALLOCATION_BODY(tag) \
 	{ \
 		referenced_2d88a0 *object = (referenced_2d88a0 *)g_memory_2d88a0->allocate_block(size, tag); \
 		object->memory_size = (unsigned short)size; \
 		return object; \
-	} \
+	}
+
+#define REFERENCED_SIZED_DELETE(tag) \
 	static void operator delete(void *object) \
 	{ \
 		g_memory_2d88a0->release_block(object, ((referenced_2d88a0 *)object)->memory_size, tag); \
 	}
+
+#define REFERENCED_NEW_2D88A0(tag) \
+	static void *operator new(unsigned int size) REFERENCED_ALLOCATION_BODY(tag) \
+	REFERENCED_SIZED_DELETE(tag)
+
+// A constructor failure hands the allocation to its tag's shared release
+// function. An ordinary delete releases the block sized by the object.
+#define REFERENCED_NEW_WITH_RELEASE(tag, block_type, release_function) \
+	enum allocation_category { block_category = tag }; \
+	static void *operator new(unsigned int size, allocation_category category = block_category) \
+		REFERENCED_ALLOCATION_BODY(category) \
+	static void __cdecl operator delete(void *block, allocation_category) \
+	{ \
+		release_function((block_type *)block); \
+	} \
+	REFERENCED_SIZED_DELETE(tag)
 
 #endif

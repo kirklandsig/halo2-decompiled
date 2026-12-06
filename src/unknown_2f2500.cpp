@@ -11,23 +11,7 @@ class collector_2f23c0;
 
 void __cdecl function_2f23c0(body_2f23c0 const *a, body_2f23c0 const *b, void const *input, collector_2f23c0 *collector);
 
-// a collector that starts with no hit
-class hit_2f2520
-{
-public:
-	hit_2f2520() : hit(false) {}
-	virtual ~hit_2f2520() {}
-
-	bool hit;
-};
-
-class hit_value_2f2520 : public hit_2f2520
-{
-public:
-	hit_value_2f2520(long value_) : value(value_) {}
-
-	long value;
-};
+typedef lane_b_flip_body_pair_collector hit_value_2f2520;
 
 // @retail 0x2f2500
 void agent_2f2500::function_2f2500(body_2f23c0 const *a, body_2f23c0 const *b, void const *input, collector_2f23c0 *collector)

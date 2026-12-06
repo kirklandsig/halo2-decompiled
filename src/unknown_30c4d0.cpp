@@ -2,6 +2,8 @@
 // Havok (third-party physics library): flagging an event whose value falls
 // below the threshold at +8.
 
+#include "contact_threshold_listener.h"
+
 struct s_30c4d0_source
 {
 	long field_0;
@@ -17,16 +19,6 @@ struct s_30c4d0_event
 	long field_18;
 	long field_1c;
 	long flagged;
-};
-
-class class_30c4d0
-{
-public:
-	void *vtable;
-	long field_4;
-	float threshold;
-
-	void function_30c4d0(s_30c4d0_event *event);
 };
 
 // @retail 0x30c4d0
