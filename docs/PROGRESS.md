@@ -2,6 +2,16 @@
 
 The newest entry comes first.
 
+## 2026-12-05: 11141 functions match
+
+```
+matched 11141 of 11326 game functions (2465086 of 2786206 bytes, 88.47%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 513 (#1885): `0x2ca284` match.
+
 ## 2026-12-05: 11140 functions match
 
 ```
