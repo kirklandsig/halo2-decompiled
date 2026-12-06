@@ -2161,6 +2161,14 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // first lead (rebuilt 138 at 1173 B, +0x93): type-1 by-value helper 248 (1184 B), out-of-place `planar_scale` 263
 // (1184 B), `dx/dy + nr` locals 245 (1158 B), `movement_normalize2d` `<` first 239 (1163 B). Still BLOCKED-BY
 // 0x210690/0x210770 call summaries. Body unchanged.
+// M3 lane 14 r207 (fast screen with 0x29a190, 0x1f9580, 0x210690, 0x210770 and 0x26ccb0, all MATCH; control 198; with
+// 0x210690's eight matched callers listed as well they all stay matched under its `inline`). Allocator reading on main:
+// the direction's x (181, 13 references from the normalize to the closing cosine) is coloured ahead of the radius (114)
+// and only XMM5-XMM7 are free across its range, so it takes XMM5 and the radius XMM4. On today's tree `inline` on
+// 0x210690's definition (match-only) 236 (1158 B); with the trace radius named inside the sector test 151 (1175 B; lane 4
+// r312's 129 was not reproduced, also with its local name), named at the sector read 152; with the left type-zero arm
+// y first 237 (1150 B); with the type-one arm y first 150 (1178 B), both arms y first 150. Body unchanged; still
+// BLOCKED-BY the 0x210690/0x210770 call summaries.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)
