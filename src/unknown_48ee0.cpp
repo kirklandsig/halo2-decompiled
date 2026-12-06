@@ -772,6 +772,31 @@ extern real g_4c9798[36];
 // (`1485 B, al=18, mk=2`); `size = raw_size` + `if/else if` 235 (`1484 B`); early `extent_sq` 276 (`1496 B, +0xe9`,
 // fixes `distance` at `[esp+0x18]`; + `else size > max` 283); inline limits helpers 379 (`1514 B`); `512`+`if` limits
 // 344 (`1491 B`); `distance` after switch 337 (`1488 B`). Still BLOCKED-BY 0x48e70.
+// M3 lane 11 r216 (H2M_FAST with 0x48e70, 0x1cf50 and 0x1ddd0, all MATCH each run; control 144; 0x48e70's file is on
+// this round's avoid list, so each lead trial carried its `inline` for the screen only and both files were restored).
+// Lane 7 r272's lead re-measures 16 at 1479 B (aligned 16): only the mode/size and distance/extent homes are exchanged.
+// Reading of the frame packing, reference by reference: the mode has four stores and two loads (6), the size three
+// stores and two loads (5), the raw size 3 (its store, an x87 reload that later folds into `fst`, one SSE load), the
+// extent 3, the distance 2. New forms on the lead: the clamp with the size expression written out in each arm (no raw
+// local) 16 (same code; the shared value is then an unnamed temporary in the size's slot); the mode chain with one
+// zero store written as a `goto` past the zero store 328, as a do/while(0) with a break 328, as
+// `!(g > 0) || (mode = 1, word != 0)` 328, with the inner test as a conditional expression 330, through a file-local
+// helper with three returns 328 (each 1481 B: the mode then has 5 references and the size packs first as retail, but
+// the state and tag exchange registers). Allocator ranks for those: the state gains 2 (the separate else block with
+// its zero store no longer subtracts 2 from it) and the tag loses 1 (a new edge block), -2 against -4, where the kept
+// chain has -4 against -3. The tie that puts the tag first again needs the entry block to reference three candidates
+// instead of four (the state earns 4 for each candidate there, the tag 2). The helper chain with the offset test as
+// `- 1 == 0` 148 (1479 B: state, tag, mode and size homes all right, but the flags word moves to EDX and the far
+// plane's products reorder; aligned 56); the conditional-expression chain with it 285. The limit test through a
+// file-local bool helper raises the state's rank by 6 (ranks read only, not screened); a named bool for the first bit
+// leaves both ranks. The one-variable clamp re-measured 219 (size and mode slots right, the raw arm's store folds away).
+// Distance/extent: retail's order needs the distance packed ahead of the extent's home, which a home with one store
+// and two loads (3 references against 2) cannot give. The base extent and the widened extent as two locals (a
+// conditional expression, or a by-value helper returning one) 266 each (1485 B): the distance and the base then take
+// retail's slots, but the else arm copies the base through a second home. Packing order read only, unchanged: the
+// inverse as an if/else or as a preset, the tangent term in a named local added twice, the extent reassigned by a
+// conditional, a by-value helper with `+=` (its parameter packs as the extent did). The inverse read from the state
+// field moves the width limit into the maximum's slot. Still BLOCKED-BY 0x48e70. Body unchanged.
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {
