@@ -2692,6 +2692,10 @@ real magnitude3d(vector3f const *v);
 // `358` without statement/decl moves): `along i,j,k` 610 (`al=93, mk=29`), `edge` first 542 (`fr=0xb958, mk=31`),
 // `cross3f_staged` perp 604 (`mk=31`), prism-scope `first`/`second` + `-radius` 356, `vector3f_add_scaled` both 356,
 // `basis_dot_xzy` perp 598, `1.0f / count` exits 579, `magnitude3d(&half)` on 1-based HEAD 572 (+ `sum / count` 604).
+// M3 lane 16 r245 (reduced-image screen with 0x120790 and 0x2469b0, MATCH each run; control 358 at 2898 B, frame
+// 0xb95c): the two hit records declared in their own arms 358; the clamp's edge length through dot3f(&edge, &edge) 358;
+// the middle rows written positive first 358; both radius minima as conditional expressions 358; the half vector in a
+// block of its own around the available length 358 (each the same code; the frame stays 0xb95c). Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

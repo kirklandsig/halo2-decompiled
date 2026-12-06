@@ -998,6 +998,20 @@
 // 538; the 1.0 store after the second point 538; the default reciprocal as an if/else on the first shape with a divide in
 // each arm 602 (2623 B); the overall maximum with the second colour's maximum first 536 (same code). Re-measured: the first
 // cross staged into `w` with the second add reading `w` 533 (frame still 0x54), with both crosses staged 533. Body unchanged.
+// M3 lane GB r87 (27 compiled untried fast trials across 3 batches with 0x42c50, 0x42b20, 0x43720 and 0x43740 MATCH
+// and 0x4a1e0 unchanged at 303; control 536 at 2622/2622 B, +0x2, fr 0x54; body unchanged). Clean HEAD forms:
+// in-place `vector3f_scale(&d, scale, &d)` before `c` (or `color3f` copies) 534 (`2622 B`); combined with
+// `cross3f_staged` into `w`, `point_offset_along_vector`, retail perspective store order, inline camera shifts,
+// `default:` first and `const` shapes 530 (`-6`, exact `2622 B`, `680/679` insns, `fr 0x54`; `d`-first scalars `531`;
+// separate `c` `536`; `p0`/`p10` before `f0c` `532` or `538` on HEAD; `switch (source->type)` `537` at `679/679` insns;
+// `(real)` casts on each trig call `536`). Wave x87 probes (reverted): binding named `p = x * 8.2f`, `f1 = sin(x)`,
+// `f2 = cos(7.8y)`, `f3 = cos(7.75y)`, `s0`, and `s1` to `real const &` reproduces 21 consecutive retail wave
+// instructions verbatim (`fstp [esp+0x1c]`, `8.2x`/`sin x`/`cos 7.8y`/`cos 7.75y`, `fxch st(3); fsin; fmul st(1);
+// fmul st(2); fadd st(3); fmul 0.5f; fstp [esp+0x18]`, SSE `* 0.03f`, `fstp st(2)/st(1)/st(0)`) with zero dead store
+// (`580` with `w`, `577` with separate `c` at `2622 B`, `fr 0x58`, `mk 244`; `+ add_scaled` persp `671`/`670`; without
+// `rs0`/`rs1` `536` at `fr 0x54`; `rp` omitted `587`; passing args into `__forceinline`/`static inline` `real const &`
+// helpers folds back to `530`/`531`/`534`, with `real *` outputs `661`); two separate `real *` outputs + dead `w->k`
+// store `642..681` (`fr 0x58..0x5c`, `2578..2641 B`).
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,

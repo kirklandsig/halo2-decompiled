@@ -1355,6 +1355,10 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // missing `test ebp, ebp; jle` and lifetime tail-merge). On `if (volume_count > 0)` diag: Arm 1 `inv*` vs Arm 2 `/= life`
 // `901`, double `0.7/0.1` + `vector3f_add_scaled` `910`, `inv` before `particle->lifetime = life` `910` (all still
 // tail-merge). Still blocked by volume zero-trip branch and lifetime-arm tail-merge. Body unchanged.
+// M3 lane 5 r302 (H2M_FAST with 0x38390 and 0x391f0 MATCH; control 822): the spawn arm's vertex writes through the
+// records' vertex element at each use 885 (3544 B); its particle writes the same way 996 (3621 B, frame 0xd8); both
+// 957 (3599 B); the exclusion radius read from the state at each use 849 (3499 B); the wrapped position copied as one
+// point3f aggregate ahead of the transform 866 (3509 B). Still the expanded 0x38390 call. Body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

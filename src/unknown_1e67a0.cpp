@@ -1612,6 +1612,32 @@ PRIVATE inline void initial_cross(const vector3f *a, const vector3f *b, vector3f
 // `forward` parameter 191 (1399 B, +0x122); both 364; the axis and both side dots through `up` 181 (1382 B, +0x122);
 // the rotation written out here with every product axis-first 111 (aligned 69; the four product rows unchanged, their
 // order follows the operands' ranks, not the spelling). Body unchanged.
+// M3 lane GA r89 (206 fast trials with 0x1e6360, plus 0x1eb640/0x146320 for cross-TU helpers, all MATCH; plus 35
+// permute.py --fast --anneal tries, best 102=baseline; control 111 at 1393/1382 B, +0x1f3, ins=366/364, al=52, mk=37;
+// body unchanged): total-order rank reading across all 22 turn/rotation products shows retail needs rotated.{j,k} above
+// axis.{j,k} and goal.j (all 0x14008) while rotated.i and proj stay below 0x14008 and goal.{i,k} stay above rotated.{j,k},
+// plus goal.i > forward.i > goal.{k,j}; branch-bool inline step sweep proves axis.{j,k} cycle period-4 modulo-8
+// (0x14008->0x18008->0x1c008->0x10008, never 0x12008). Untried forms: typed `s_physics_initial_state *` param at pos 2..5
+// 145 (pos 26 370, + `cross3f_staged` + single-exit + preset 114), typed both state and anim 163; inline mode getter 111,
+// + tick-length getter 155 (1382 B, + staged/se/sp 166); inline `sin`/`cos`/`fabs`/scale/flag1/graph_ok wrappers 111 (fold
+// identically); inline channel + zero-angle + tick helpers 191-198 (flip all 8 rotation j/k products to copy-first, never
+// splitting rotated.i from j/k); non-tick channel + zero-angle + turn bool 134 (drops goal.j below rotated.i too);
+// alias-guarded cross/rotation helpers 323-587 (plain inline out-of-line) or 211-391 (`__forceinline`, runtime checks);
+// Rodrigues `vector3f_scale` + `vector3f_add_scaled` + `cross3f` 162-175 (1382 B); rotation calling `dot3f` + `cross3f`
+// 176 (base), 122-182 (+ old staged, new raw, se, sp); angle-taking rotation wrapper (`sin`/`cos` inside) 150-195 (1382 B);
+// 6..28 zero-branch per-field member/pointer setters on `s_physics_initial_state` 165 until passing `g_4687a4` to
+// a one-argument velocity setter taking g_4687a4 flips all 8 rotation j/k to copy-first 186-197 (0-arg `zero_velocity()` stays 82 on staged/se/sp);
+// `1UL << bit` raw shifts 111, `set_bit`/`set_bit_safe` 5-flag 166-174 / 6-flag 311-315 (+0xbf), bitfield union on
+// `state->flags` 402 (+0x0), `bit_test` inline 162-165; C++ member function (`this`) 111 (82 on staged/se/sp); reference
+// `state`/`animation` and ref-taking math helpers 111/109 (same code); pointer-returning math helpers 109 (with scale 163,
+// nested in side dots 193); by-value cross return 292; raw inlined turn math 406; inverted early-return anim guard 109,
+// turn guard 211, nested `if (c) { if (turning) }` 109, `landing`-first 261, `fabs(angle - 0.0f)` 109; `cross3f_staged_ijk`
+// (i,j,k) alone 112, + se + match-only preset `moved_away` 82 (al=47, mk=27), with `rotate_vector_170d70` 84 (al=53, mk=24,
+// `old_cross` exact); `old_cross=cross3f_staged(_ijk), new_cross=cross3f` + se + match-only preset 109 (al=24, mk=20; with
+// `basis_dot_xzy` on `moved_away` 107, al=22, mk=21; with cross-TU `rotate_direction` 82; with `rotate_vector_146320` 108;
+// with `rotate_vector_170d70` 84, without preset 121); datum + nested anim-valid helpers + both `cross3f_staged` + se
+// 89/91 clean (al=53/58, mk=37, positional only, one-caller helpers) and 102 with preset (1382 B, +0x2a6); arena-push
+// diagnostics (3..8 unused locals + 24..48-term non-folding init) on old-staged/new-raw 77-165 (never splitting j/k).
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,

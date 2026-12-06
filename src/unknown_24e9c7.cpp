@@ -1111,6 +1111,14 @@ struct s_24e9c7_points
 // across is then formed early but stays in registers, no spill); either one with across declared at function scope
 // ahead of `result` 144 (746 B); the in-place form with across.x as `size * (0.0f - forward_j)` 139 (742 B: retail's
 // subtraction before the multiply, result still at -8). Body unchanged.
+// M3 lane 3 r363 (H2M_FAST with 0x24e59f and 0x22a664, both MATCH; control 125, aligned 119, masked 94). Reading:
+// retail's -0xc home is never written and -8 holds across j and then side y, as if two 4-byte values carried both the
+// across and the side pair; a store to the corner array between them does not keep the across products at their
+// definition (the forward loads move past those stores), and the side named as the across scalars scaled in place is
+// the same code (homes follow the value webs, not the variables). Forms: the four origin copies ahead of up and side,
+// the sums after, 128 (aligned 114, masked 111); the copies after up, ahead of side, 129 (aligned 111); the side as the
+// across scalars scaled in place, as `*=` and as `= (real)half_width * x`, 125 each (same code); across i as `size *
+// (0.0f - forward_j)` 138 (739 B); that with up and back as `0.0f - x` 147 (735 B). Body unchanged.
 // @retail 0x24e9c7
 real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement)
 {
