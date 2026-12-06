@@ -1378,6 +1378,13 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // 404; `sample` and `update` declared one per line 404; both flags declared after the 0x263670 call 404 (the 404s the
 // same code). Retail keeps the actor index in EBX for the whole body (its in-loop uses include the expanded sampler's
 // register operands) and both loop flags in stack bytes; ours gives `update` BL. Body unchanged; blockers as before.
+// M3 lane 7 r280 (fast screen with 0x1e34e0 (25 each time), 0x263210, 0x264330, 0x265680, 0x264210 and 0x2641c0, all
+// MATCH; control 404 at 1624 B). Forms: `sample` and `update` declared at function scope and cleared at the top of
+// each pass 404; the changed-state view looked up under `if (*(long *)(p + 0x14) != NONE)` with its store inside 404;
+// the closing counter update with its own maximum store and return (retail's three exits) 421 (1644 B); the per-type
+// counter step named as a short 404; the maximum test as `(short)maximum < counter` 405. The actor index stays a
+// stack argument in each (`ret 4`). Body unchanged; BLOCKED-BY 0x2641c0's noinline declaration and the release
+// site's 0x25c820 expansion, as before.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
