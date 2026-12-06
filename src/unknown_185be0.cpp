@@ -56,11 +56,6 @@ struct s_185be0
     bool field_4e;
     byte field_4f;
 };
-struct s_input_state
-{
-    byte unknown00[0x10];
-    byte values[0x38];
-};
 struct s_185be6
 {
     long field_0;
@@ -91,9 +86,6 @@ struct s_havok_component;
 struct s_unknown_13bf00;
 struct s_player_action;
 struct s_player_action_triggers;
-extern byte g_4e61b9;
-extern s_input_state g_4e61dc[3];
-extern s_input_state g_4e630c;
 extern s_unknown_13bf00 *g_510c50;
 extern byte g_51ea18[];
 real magnitude3d(vector3f const *arg_0);

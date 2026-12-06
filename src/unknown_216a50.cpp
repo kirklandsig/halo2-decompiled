@@ -3,19 +3,11 @@
    saved game drive (the user interface's block counts call these) */
 
 #include "unknown_11c920.h"
+#include "unknown_1248b0.h"
 #include <xtl.h>
 #include "screen_widgets.h"
 
 char *function_11c9c0(char *buffer, long maximum_count, const char *format, ...);
-
-/* the saved game drive: saved games go to the utility drive when set */
-struct s_saved_game_drive
-{
-	word utility_drive : 1;
-	word unused : 15;
-};
-
-s_saved_game_drive g_4e61c0;
 
 /* the saved game file type of a game variant's game engine */
 // @retail 0x216a50
