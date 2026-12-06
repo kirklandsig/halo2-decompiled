@@ -802,6 +802,12 @@ __forceinline bool function_184448(long arg_0)
 // interleaved sample add 1008 (mk=274); clean combo (`u_plane`/`v_plane` + interleave + direct `g_440b94` axes +
 // `do/while` carryover + `if/else if` particle init) 975 (mk=254), plus 3-scalar plane transform and force mul order
 // 1017 (fr=0x11cc, +0x1c, 4558 B, al=695, mk=231). Still BLOCKED-BY 0x48e70.
+// M3 lane 15 r203 (reduced-image screen with the callers 0x9cca0/0x184060/0x184250, all MATCH each run, and 0x48e70
+// MATCH in the control; control 965): the particle system's spawn result tested `!= NONE` with the cell loops nested
+// under it in place of its `continue` 965 (same code); the zero-spacing arm as `else if (local_15 == arg_3)` with the
+// `continue` in a last else 965 (same code); the spacing read as one conditional initialiser 972; the world-bounds
+// loop through a bounds element pointer 965 (4573 B, other code); the system guard split into the NONE test and the
+// rest, two `continue`s 965 (same code). Body unchanged; still BLOCKED-BY 0x48e70.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {

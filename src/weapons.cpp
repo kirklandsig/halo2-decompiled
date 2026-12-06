@@ -3822,6 +3822,16 @@ struct s_ammo_conversion_entry
 // loaded, forms `source`, then reads unloaded; ranking unchanged); that with the total written into the clamp 56; the
 // clamp with no total local and `source` after it 59; the first form with the conversion clamp as `count > available ?
 // available : count` 56; the first form with `*rounds` credited ahead of the magazine 58. Body unchanged.
+// M3 lane 11 r217 (H2M_FAST with 0xa88a0, 0x1896c0, 0x101640 and 0xb7360, all MATCH; control 59). Allocator reading
+// on the mixed sum (`source` set first, the other magazine's unloaded count plus `source->rounds_loaded`, 51): the
+// magazine offset ranks 166 (loop head +128 with eight candidates, the same-definition arm +48, -10) against `source`
+// 156 (+252 referenced, 144 of it in the debit block, -96 live across the conversion scan); a forced-ranking search
+// with `source` above the offset gives 14 at 731 B, first difference +0x276: the loop is then retail's and only the
+// tail's scratch phase is left. That phase needs the rounds pointer's tail piece coloured (retail EAX); its priority
+// is -3 and its weighted cost -14 (two references, sixteen blocks live without one), so it is drawn from the cycle.
+// Forms: the other weapon's definition index named in the available block for the test and the scan 59 (same code),
+// on the mixed sum 51 (same code), on the clean sum through `source` 204 (718 B); that local at function scope, also
+// passed to 0xa88a0, 221 (743 B), on the mixed sum 211 (736 B). Body unchanged.
 // @retail 0xffc60
 bool __stdcall function_ffc60(long weapon_index, long other_index, long player_index, long event_index, short *rounds)
 {
