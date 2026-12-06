@@ -818,6 +818,11 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // `lea ebx, [ebx]` alignment pad stays); calling `function_75870`/`function_75890` directly 491 (1532 B, `+0x2`,
 // un-inlined under `/Ob1`); inverted `local_21` test paired with `function_058d70` 317. Body unchanged; still
 // BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary.
+// M3 lane 8 r289 (fast screens with 0x5b080, 0x5b040, 0x5b060, 0x58d20, 0x706f0, 0x71e00, 0x71ff0 and 0x72140, all MATCH each
+// run; control 317). Aimed at the entry swap (ours arg_0 EBX and the owner EBP, retail the reverse): the +0x3c progress
+// pointer declared at the entry beside the two sessions 448 (1592 B); an early `return local_3;` when the first session
+// is not of type 11 465 (1603 B); the surface pointer `const` 317 (same code); the second session declared inside the
+// type test 360 (1601 B); `transition` declared ahead of the timeout flag 317 (same code). Body unchanged.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

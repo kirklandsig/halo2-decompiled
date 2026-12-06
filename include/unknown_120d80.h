@@ -6,6 +6,7 @@
 #include "unknown_11c920.h"
 #include "job_queue.h"
 #include <xtl.h>
+#include <stddef.h>
 
 struct s_global_preferences
 {
@@ -20,11 +21,25 @@ struct s_global_preferences
 	long unknown170;
 	long unknown174;
 	long unknown178;
-	long unknown17c[9];
-	long unknown1a0[18];
+	union
+	{
+		long bandwidth_samples[27];
+		struct
+		{
+			long unknown17c[9];
+			long unknown1a0[18];
+		};
+	};
 	long unknown1e8;
-	byte unknown1ec[0x10];
+	real decaying_level;
+	long decaying_count;
+	byte unknown1f4[8];
 };
+
+typedef char assert_preferences_samples[(offsetof(s_global_preferences, bandwidth_samples) == 0x17c) ? 1 : -1];
+typedef char assert_preferences_level[(offsetof(s_global_preferences, decaying_level) == 0x1ec) ? 1 : -1];
+typedef char assert_preferences_count[(offsetof(s_global_preferences, decaying_count) == 0x1f0) ? 1 : -1];
+typedef char assert_preferences_size[(sizeof(s_global_preferences) == 0x1fc) ? 1 : -1];
 
 /* 0x510818 */
 struct s_global_preferences_globals
@@ -37,6 +52,8 @@ struct s_global_preferences_globals
 	long write_task;
 	bool volatile done;
 };
+
+typedef char assert_current_preferences[(offsetof(s_global_preferences_globals, current) == 8) ? 1 : -1];
 
 extern s_global_preferences_globals global_preferences_globals;
 

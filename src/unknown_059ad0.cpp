@@ -5028,6 +5028,11 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // `return result;` in state-8 arm 338 (`1248 B`, `al=11, mk=6`: folds state-8 to `mov al, 1`), plus channel-7 + kept
 // arms 343 (`1246 B`), plus post-disconnect `if (result) return result;` 347 (`1242 B`), plus `acknowledge` return 348
 // (`1239 B`). Body unchanged at 295.
+// M3 lane 6 r299 (fast screen with 0x5e3f0, 0x58d90, 0x58d20, 0x769a0, 0x62ca0 and 0x75870, all MATCH; control 295). On main:
+// the acknowledgement's sent flag set ahead of its two NONE stores 295; the two NONE stores swapped 295; the better
+// arm's reply time stored ahead of the selected member 295; the better arm tested ahead of the same arm 295 (the same
+// code each); the failed mask cleared ahead of the pending mask set 294 (the two read-modify-writes swap registers; no
+// row moves into line). Body unchanged at 295.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)
