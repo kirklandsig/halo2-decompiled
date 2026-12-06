@@ -1924,6 +1924,11 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // `sample_pos` `519` (`fr=0x2c`), on HEAD `552`, and on clean `entries` `320` at `2122/2122 B` (`fr=0x20, edi=1, w2=1`,
 // NOT kept: retail reads `count` once from `g_4e0344->bsp + 0x38` into `[esp+0x14]` and never reloads `source->unknown00`).
 // Body unchanged.
+// M3 lane 1 r220 (H2M_FAST with 0x22750, 0x22c30, 0x24550, 0x146020 and 0x23690, all MATCH unless noted; control 418
+// at 2094 B): scan 2's winner kept as a sample pointer instead of an index 564 (2112 B); scan 1's winner as a sample
+// pointer with scan 2 skipping by pointer compare 635 (2040 B; 0x23690 220); the override copies as the first arm of a
+// positive `if (g_5093f4)` 591 (2083 B); `count < 2` for the single-sample copy 420; the `fraction >= 1.0f` copy tested
+// before the `<= 0.0f` copy 418 (2098 B, different code). Body unchanged.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

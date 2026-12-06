@@ -2036,6 +2036,11 @@ PRIVATE __forceinline void biped_eye_point(point3f *point, long arg_159e6d, shor
 // declared ahead of `position` 132, case 4/5's `body` declared ahead of the state refresh 132 (the same code each);
 // on main the boost product reading the definition through a fresh lookup 630 (2848 B). Still BLOCKED-BY 0xe59e0
 // (contributor). Body unchanged.
+// M3 lane 7 r281 (fast screen with 0xdfa60, 0xe59e0, 0xe4770 and 0x1e6120, all MATCH each run; control 158): the
+// animation state typed `s_animation_state *` with its +0x70/+0x7c fields read by name and the case 4/5 refresh without
+// a cast 158 (same code); the pill/sphere test negated with its arms swapped 163; the two material addresses formed as
+// byte-pointer sums before the cast 158 (same code); the facing copy through vector3f_assign 611 (2836 B);
+// `speed_scale` declared just ahead of the stun test 220 (+0x39). Still BLOCKED-BY 0xe59e0 (contributor). Body unchanged.
 // @retail 0xdc5c0
 void __stdcall function_dc5c0(long arg_159e6d, s_biped_physics_output *output)
 {
@@ -3507,6 +3512,15 @@ void __stdcall function_1c3770(long object_index, dword flags);
 // the reference bound inside the sign test with that true arm 49, the same with a plain long 49 (both load the size
 // into EDX first: once the char dies at the sign extension a scratch register is free); a `char const` index 2 and
 // the reference declared after the short 2 (same code each). Body unchanged.
+// M3 lane 7 r281 (fast screen with 0x1d5120, 0xe0d70 and 0xe1a80, all MATCH each run; lane 4 r290's lead rebuilt at 2,
+// 245 B, +0x66). Code-generation order on the lead: the reference's sign extension is generated in the sign-test block
+// (scheduled after the `test`, ahead of the `jl`); retail generates it in the bound-test block and still compares
+// against memory, which this build does only when the long is a colour candidate, so retail's long is a candidate made
+// after the `jl`. Forms on the lead: the char bound as a `char const &` to the field 2 (same code); the short started
+// from the char and set to NONE under the negated test 96 (264 B); the index read as a long with the sign test on a
+// `(char)` cast and the short from `(short)index` 54 (237 B: the sign test narrows to `test al, al` and the size folds
+// against the long in EAX, but no char is left for `movsx ax, al`); the long read first and the char taken from it 48
+// (245 B); that long-index form with the true arm `(char)index` 48. Body unchanged.
 // @retail 0xe0c70
 void function_e0c70(long arg_159e6d)
 {
@@ -4395,6 +4409,14 @@ PRIVATE inline point3f *biped_rigid_body_position(s_havok_component *component, 
 // the component index named ahead of its NONE test 305 (same code, as lane 4 r314); the projection scale as `-dot`
 // 305 (same code); the first and fourth together 346. The +0x34b byte typed `char` where it is declared needs an edit
 // in contributor 0xe18d0 (it takes the field's address as a byte pointer). Still BLOCKED-BY 0xe16b0. Body unchanged.
+// M3 lane 2 r206 (H2M_FAST with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430, all MATCH; control 305, aligned 271, masked
+// 124). Mass-loop reading: retail reads the hit and each body position as floats, keeps the centre in XMM6/5/4, the
+// hit in XMM1/2/7 (stored around the loop), the three products in XMM0-2 and the total in a stack slot, and adds
+// product + centre; ours copies hit and position as dwords into stack homes. Forms: the hit read member by member
+// through a position pointer 348 (1925 B, masked 123); no weighted copy, the centre accumulating `position->x * mass`
+// per axis 369 (1892 B, masked 119: retail's add order, products serialised); both 398 (1863 B, masked 114: the hit
+// takes XMM5-7 unspilled and the centre drops to memory); `weighted` set from `position->x * mass` per axis 384
+// (masked 113); that with the member-wise hit 368 (masked 109). Still BLOCKED-BY 0xe16b0. Body unchanged.
 // @retail 0xe0ef0
 bool __stdcall function_e0ef0(long arg_159e6d)
 {
@@ -5357,6 +5379,13 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // through the float library calls in place of the narrowed double calls, for the turn (T), yaw (Y) and pitch (P)
 // pairs: Y and P 501 (2712 B, masked 187); P 463 (2724 B, masked 162); Y 502 (2712 B, 649/650 rows); T 566 (2712 B);
 // T, Y and P 530 (2723 B, masked 164). Body unchanged.
+// M3 lane 2 r206 (H2M_FAST with 0xdd360, 0x11dbb0, 0x107ed0, 0x27a100 and 0xe1c40, all MATCH; control 408 at 2722 B,
+// aligned 344, masked 164): the wall overshoot written in the wall sine's spelling ((facing x turned) . up, i term
+// first) 408 (aligned 342, masked 165); that with the stationary limit as a 0.99 default overridden when the control
+// flag is clear 507 (2724 B); that with the node count as the block size over the node record's size in a long, both
+// node pointers formed ahead of its test, 568 (2712 B, masked 136: retail's `movsx; shr 5; test; jle` block and
+// length, but the wall rows still differ, so it pays only once they match); all three 553 (2700 B); the wall sine in
+// the overshoot's k-first spelling 408 (same code). Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {

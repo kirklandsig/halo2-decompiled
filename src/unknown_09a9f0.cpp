@@ -1461,6 +1461,14 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // that with the stored index 77, with the attach on the stored index too 82 (157 B); one table-pointer local for the
 // flag test and one for the object read, both declared in the NONE block, 77 (a one-use copy of the table pointer is
 // propagated and the header address shared; 0xd1540's copies each have two reads). Body unchanged.
+// M3 lane 5 r301 (reduced-image screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8; R = retail's shape,
+// no second store, plain index, 77 at 160 B). Retail's 0x108e10 takes its index in EBX, so the `mov ebx, eax` ahead of the
+// attach is only its argument. Diagnostics on whether the flag test's lookup stays apart when it is a different
+// expression: the flag read as a one-bit bitfield of a flags-byte view on R 77 and on this body 8 (same code); the flag
+// read through a four-byte view of the header (identifier, flags, type) on R 77; the flag read as byte 2 of the record
+// through a byte pointer (`data[(index & 0xffff) * 12 + 2]`) on R 77; so the compiler merges both lookups whatever the
+// spelling, and retail's second lookup needs both its data load and its masked index to come from other values. Form:
+// a named header pointer used for the flag test and the object read, no second store, 77 (160 B). Body unchanged.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {
