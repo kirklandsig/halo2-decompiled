@@ -4951,6 +4951,11 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // `transition` and `map` declared first in the received block 295 (aligned 154); the two versions read ahead of the
 // selected-member lookup 295 (aligned 153); the received copy as a `long` array read by index 295 (same code). Retail
 // re-reads the session state at the state-9 join (`cmp [ebx + 0x741c], 9`), so the join keeps its own state read.
+// M3 lane 1 r217 (fast screen with 0x5e3f0, 0x58d90, 0x58d20 and 0x769a0, MATCH each run; control 295, aligned 149, masked
+// 133), on main's body: `__assume(host_state != NULL);` ahead of the timeout call, as 0x5e3f0 has it, 295 (same code);
+// with 0x5e3f0's named owner passed to that call 360; the current member named for the reason-9 test and the local
+// member pointer 295 (aligned 151), with the assume 295; the two versions read old first 295 (same code); diagnostic,
+// reverted: the result bound to a `bool &` for the kept arms' store 295 (same code, folded). Body unchanged.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)
