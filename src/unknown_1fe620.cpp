@@ -657,6 +657,22 @@ static __forceinline long real_to_long(real value);
 // limits 375; with the third draw's bounds named there too 420; all three range draws through function_259d0 on the
 // state local 438 (1856 B, masked 85), with the rate local 434; the state local read ahead of the timer draw and used
 // there and in the sign step 477 (1875 B); the displacement length through magnitude3d 373 (same code). Body unchanged.
+// M3 lane GB r80 (20 untried fast trials across two batches with caller 0x1fc7e0 plus 0x1fdce0, 0x1fe410, 0x2104b0,
+// 0x210850 and 0x259d0, all 5 matched peers MATCH each run; control 373 at 1861/1861 B, +0x2; body unchanged): on
+// main's 373 base, `out_offset` pointer for `0x784` 376 (1854 B), `(local_11 & 0x80000000) > 0` alone 375 (1863 B),
+// `(real)local_17 * (local_12 / local_19)` 427, clean combo with `+0x3c` per use 446 (1846 B), direct `+0x744`
+// without `local_3` 375, draw 2 through `function_259d0(&g_4e7408->unknown0, ...)` 413 (mk=168), with inline `0.0f -
+// limit` 418, `local_10` at entry for all 5 draws 444, `local_6` computed `j, i, k` 425, nested `if` on prop check
+// 373 (same code). On the match-only r204/r297 composite with caller 0x1fc7e0 linked (340 at 1861/1861 B, +0x1ad,
+// al=141, mk=25): `local_6` computed `j, i, k` drops positional score 340 -> 140 (1861/1861 B, +0x1c4, al=152, mk=44;
+// + inline `k, j, i` subtraction 138, mk=40) by restoring retail's cross-block instruction count while keeping the
+// `xmm1..xmm4` rotation; `k, j, i` 348, `i, k, j` 341, `k, i, j` 348, inline `i, j, k` with `* 1.0f` 340, member-by-
+// member `local_4` copy 354 (+0x1ab), `local_21 * local_6.i` swap 340 (same code), interleaved `local_25` before
+// `cos/sin(local_14)` 158 (+0xa3). Still BLOCKED-BY 0x210850 single-site expansion and 0x1697c0 point capture. Body unchanged.
+// M3 lane 16 r242 (fast screen with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH; control 373, aligned
+// 324, masked 112). Same code (373) each: both clamps' tangent products written distance first; the rescale written
+// count * rate * +0x38; the doubled limit written `2.0f * limit` in its test and its tangent; the three end sums written
+// point first. The doubled limit named once for its test and its tangent 431 (1870 B). Body unchanged.
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {

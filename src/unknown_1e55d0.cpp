@@ -710,6 +710,34 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // hoists `lea`; `#pragma auto_inline(off)` 514 at `984 B` un-inlines helper; `#pragma inline_depth(1)` around `0x1e55d0`
 // 302); combined with r291's 233 lead gives **225 at retail's exact `1164/1164 B` (`333/335` insns, `al 38, mk 19`, 0
 // bad peers; held as a diagnostic lead)**. Still BLOCKED-BY `0xb7430` / `0xb77d0` / `0xdc370` / state ESI.
+// M3 lane 16 r241 (fast screen with ten matched peers; control 302, 1188/1164 B). The output pointer and the input now
+// take EBX and EDI as retail; the state parameter stays one range from the countdown through the 0x1e5b50 argument
+// (ESI), where retail ends it at each case's call and reloads the parameter's home for the 0x1e5b50 argument and the
+// object-index reads (a range split; a forced-ranking search does not reach it). Forms: round 291's 233 lead
+// re-measured 233 (1172 B); on it the 0x1e5b50 argument read through the parameter's address 233 (same code), a second
+// pointer from the parameter for that argument and both object-index reads 233 (same code), the countdown and switch
+// written on the parameter with `state` set only afterwards 233 (same code); on main the parameter-address read 302
+// (same code); on the lead the position stored to the object as three component stores 228 (1168 B, rows worse:
+// retail copies it as three dwords). Copy propagation merges every spelling of the state into the one parameter.
+// Still BLOCKED-BY 0xb7430.
+// M3 lane GD r21 (20 compiled untried fast trials across 3 batches with 12 matched peers 0x1e5b50, 0x1fc4b0, 0x1eb6f0,
+// 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450 and 0x1fa810 all MATCH unless noted; control
+// 302 at 1188/1164 B, +0x8f, al=348, mk=313; body unchanged). Two pragma-free structural breakthroughs: (1) moving the whole
+// `if (INPUT_SHAPE(input))` block into `static __forceinline void shape_block_1e55d0` (replacing `capsule_update_1e55d0`)
+// keeps `0xdc370` as an out-of-line call in both capsule arms with zero `#pragma` and zero bad peers: on HEAD 297 (1184/1164 B,
+// al=339, mk=304, -5 under bar; + `case 6` ahead of `4/5` 286 at 1184 B, match-only order+helper); (2) storing
+// `*(vector3f *)(out + 0xc) = *g_4687a4;` before binding `velocity` stops the compiler proving `&velocity != NULL` and recovers
+// retail's `test ebx, ebx; je` null check without changing `0xb77d0` (on HEAD 318 at 1200 B, bound after store or after init).
+// Combined on r291's match-pursuit lead (held as a patch, zero `#pragma`, 0 bad peers): `shape_block_1e55d0` alone 226 (1164 B,
+// 332/335 insns, al=64, mk=25; same with `dispatch_1e55d0` 226 or inline `0xb7430` helper 226); + `*(vector3f *)(out + 0xc) =
+// *g_4687a4;` before binding `velocity` (after switch without extra helper, via `init_and_dispatch_1e55d0`, or as a tail
+// pointer) 61 at retail's exact 1164/1164 B (341/341 insns, al=53, mk=14; with inline `0xb7430` helper 151 at 1168 B); +
+// address-taken `physics` parameter 60 (1164/1164 B, 341/341 insns, al=51, mk=12, 0 bad peers: all 233 insns from `0x1e5702`
+// through `0x1e5a3e` match masked retail verbatim, leaving only `state` in `ESI` across `+0x8f..0x1e56fb`, call-arg setup
+// order and one `xmm0`/`xmm1` reload swap). Other HEAD trials: direct capsule + `__forceinline` tail 351 (6 peers lost; on
+// mp233 299, 6 lost), `0x1e5b50` duplicated in every case 396 (1252 B), typed state with inline getters 302 (same code),
+// `init_output` `__forceinline` 318, separate `case 4`/`case 5` after `case 6` 317, `__forceinline` `0xb77d0` with
+// `&linear_velocity` 312 (0x118700 6; + getters + `case 6` 301, 0x118700 6). Still BLOCKED-BY 0xb7430 and state ESI.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

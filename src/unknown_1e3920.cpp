@@ -1634,6 +1634,15 @@ void function_1e3b60(long actor_index);
 // measured); the call's argument read from the global just stored 25; the parameter `long const` 25; the closing NONE
 // store written in both arms of the `actor[6]` test 26; the actor pointer to const bytes 25. Body unchanged; still
 // BLOCKED-BY 0x262ba0.
+// M3 lane 3 r361 (reduced-image screen with 0x262ba0, 0x263210, 0x265680, 0x264330, 0x264210 and 0x2641c0; 25 here in
+// every form; 0x262ba0 control 404 at 1624 B). Forms in 0x262ba0 and its sampler: 0x2641c0's noinline declaration and
+// the three inline-depth pragmas all dropped 696 there at 1844 B (every site expands, so no per-caller budget stops
+// the later ones; 0x264210 114); the noinline declaration dropped with a folded early return ahead of 0x264210's call
+// (diagnostic, round 190's finding re-measured) 509 there at 1696 B with 0x264210 MATCH; the completion view with the
+// tracking base test written out as the view accessor has it 427 (1628 B); the cases in retail's layout order
+// 0/4/2/1/3 with the release pair written in each arm in place of the gotos 503 (1692 B, aligned 200), and that with
+// the declaration and pragmas dropped 757 (1900 B). The actor index stays a stack argument in each. Body unchanged;
+// still BLOCKED-BY 0x262ba0 (one step of call-site frequency at five sites, a build calibration).
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {

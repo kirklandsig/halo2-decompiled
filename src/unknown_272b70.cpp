@@ -1979,6 +1979,20 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // contributor `0xe68c0`): inline `leave_type_274a50(load)` helper 65 (mk=5), embedded assignment `(leave_type = ...)` 65
 // (mk=5), `(load ? 2 : 1) + 0x1c` 64 (mk=5), `(load ? 0x1f : 0x1e) - 1` 64 (mk=5), `(((dword)(load != false)) & 1) + 0x1d`
 // 45 (847 B, al=22, mk=4). Still BLOCKED-BY contributor 0xe68c0's held parameter order. Body unchanged.
+// M3 lane 5 r299 (fast with 0x274a10, 0x274da0, 0x274470, 0xe68c0 and 0xe6900 MATCH; control 32). Lane 11 r211's held
+// lead re-measured on today's tree 7 (846 B; left: the unit load and the request address follow the five request
+// stores); on it `request` declared in the seat-count block 7 (same code), and with `request` in the `if (load)` arm the
+// iterator joins its slot (frame 0x68c) wherever the iterator is declared, since a local declared in an inner block is
+// live only from that block. On main: `request` declared in the seat-count block 32, `slot` there 32, both 32 (same
+// code each). Body unchanged; still BLOCKED-BY contributor 0xe68c0's parameter order.
+// M3 lane 7 r279 (fast with 0x274a10, 0x274da0, 0x274470, 0xe68c0 and 0xe6900 MATCH; control 32). Lane 16 r209's form
+// still matches on today's tree: 0xe68c0 with its two parameters swapped at its definition, declarations and every
+// call; the slot and the iterator as one local aggregate; the load request written out in the load arm; and the slot
+// filled seat, extents, vehicle, flags. HELD (needs the owner's OK): 0xe68c0 is a contributor's function (its
+// definition and 88 call lines in 24 files), held as a patch. Ablations on it: without the swapped order 65; without
+// the aggregate 196 (849 B: the iterator shares the request's home); the existing request helper called in the load arm
+// 63 (848 B); main's slot store order 24. On main: the append through a short index local for its three stores 179.
+// Body unchanged; still BLOCKED-BY contributor 0xe68c0's parameter order.
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {

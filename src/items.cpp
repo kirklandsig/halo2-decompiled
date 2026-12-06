@@ -2316,6 +2316,23 @@ struct s_item_flags_view_10b850
 // masked diffs to 186 (876 at 4062 B, fr=0x13c, al=455, double gravity load restored), and with flow if/else + early
 // bounce position + swapped dots reaches 854 (4080 B, fr=0x138, al=450, mk=201). Still blocked by noinline 0x16a040,
 // entry dead-byte stores needing unreachable default, and double gravity reload.
+// M3 lane 5 r299 (fast with 0x10b360 and 0x109a00 MATCH; control 813). With stack offsets masked only 391 of 869
+// instructions line up. One bool for the three entry tests and the carrier result with its address taken (diagnostic,
+// reverted) 889 (4131 B): retail's entry byte stores come back, but not its re-read of the object flags before the bit-29
+// test nor the memory `or`, so retail wrote those results through a pointer (an inline helper's out-parameter, most
+// likely); the same bool without the pointer 813 (same code). The gravity-flag test ahead of the velocity copy 861; the
+// tick length read after the carrier call 872 (4110 B); the velocity and angular copies ahead of the carrier call 867.
+// Body unchanged; still BLOCKED-BY 0x16a040.
+// M3 lane 7 r279 (fast with 0x10b360, 0x109a00, 0x10d5f0 and 0x10ca80 all MATCH; control 813). One bool for the three
+// entry tests, the flags_c1 test and 0x109a00's result, with its address stored to a global (diagnostic, reverted),
+// gives retail's entry instruction for instruction: the byte stores, the flags dword read again after each, and the
+// memory `or` for the bit-29 set (896 at 4138 B, frame 0x150); with the address stored after the last statement instead
+// 866 (4136 B), the same entry. So retail's byte behaves as if its address escaped, though retail never forms that
+// address. The same bool volatile (diagnostic) 920 (4152 B: the bool is reloaded, not the flags); the carrier result
+// read through a const reference 845 (4121 B); one bool for all four read through a const reference 889 (4130 B); that
+// bool and the velocity copy as one local aggregate (retail's copy sits right after the byte, and its address goes to
+// three callees) 889 (4131 B: the stores come back but the flags are read once; the known callees do not keep the
+// address). Body unchanged; still BLOCKED-BY 0x16a040.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {

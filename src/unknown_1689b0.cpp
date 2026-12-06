@@ -2639,6 +2639,33 @@ real *function_120790(real *out, real const *plane, real const *point, short axi
 // as `sum / count` 596 (2879 B); `inverse * sum` 417 (same code as the tally order); the point-count clamp as `count =
 // 8; if (point_count <= 8) count = point_count` 561, as `count = point_count; if (count > 8) count = 8` 585. The 11
 // missing bytes follow the frame (0xb954 here, retail 0xb964); no plain form tried restores it.
+// M3 lane 13 r206 (H2M_FAST on the function alone; control 418 at 2871 B; body unchanged). Leads rebuilt (match-only):
+// the two `__forceinline` helpers (prism closest point, segment clamp) relative-first 475 (2867 B, fr=0xb964, every
+// stack home as retail), edge-first 269 (2866 B); lane 7 r271's helper-free form edge-first 211 (2882 B), relative-first
+// 496. On the 475 lead: 0-7 dead locals x 0-3 parenthesis pairs, the plain cell is best (others 476-638); first/second
+// declared per iteration 475 (same code); successor index written in the second call 567; an explicit vertex pointer
+// stepped with the counter 539; successor index between the two reconstructions 580; the second reconstruction from
+// `(real const *)&prism->plane` 475 and the inside test as dot3f 475 (same code each); cross3f_staged 476; amount
+// through basis_dot_xzy 573; available through distance3d 566; the side test inside the segment helper 632 (2933 B);
+// a named pointer to the 2-D points 600 (2858 B); the count clamp as `count = point_count; if (count > 8) count = 8`
+// 579. On main: zero-based loop with a successor index 569 (2882 B, fr=0xb964, +0x96); `closest` at function scope
+// 418; inside first with the nearest reset after the plane distance 418. Reading (a forced-ranking search on the 475
+// lead): the perpendicular's candidate one priority point lower gives 207; the vertex cursor in EBP gives 458; the
+// cursor is coloured in a later pass than its rival, after EBX's benefit has gone, so the cursor's own count does not
+// reach it. Next: a plain form that lowers the perpendicular's count by one reference.
+// M3 lane GC r19 (18 compiled untried fast trials across 2 batches with 0x120790, 0x2469b0, 0x16a440, 0x17a380,
+// 0x1689b0, 0x1696d0 and 0x1697c0 all MATCH; control 418 at 2871/2882 B, +0x1, fr=0xb954, al=320, mk=89; body
+// unchanged): clean on 418: vector3f_add_scaled for projected and candidate 418 (same code), block-scoped hit and
+// face_hit 418 (same code), separation ternary with closest = projected in if 418 (mk=86), normalize3d 578 (2882 B,
+// al=311), fabs(distance) >= 0.01f || !inside 557, available via vector3d_from_points3d + sqrt(basis_dot_xzy) 572
+// (mk=86), vector3f_scale averages 593 (2867 B, fr=0xb960, 629/629 insns, al=293, mk=74), along via
+// vector3d_from_points3d + basis_dot_xzy or dot3f 645 (2940 B, fr=0xb964, +0x2e), cross3f_staged perpendicular 416
+// (2871 B, mk=87, -2 under keep bar), swapped cross3f(&prism->plane.n, &edge, &perpendicular) 419 (opposite cross sign).
+// On the two-helper 475 lead (match-only): direct perpendicular dot/add fields 579 (2896 B, fr=0xb968, 629/629, al=276,
+// mk=64), scalar pi/pj/pk with retail cross operand order 625 (fr=0xb960; on 269 edge-first lead 601), in-place
+// vector3f_scale + vector3f_add 630, candidate copy + += 651, swapped cross3f(plane_normal, edge, &perpendicular) 252
+// (2864 B, fr=0xb964, +0x2e, al=134, mk=41, hits lane 13 r206's perpendicular-lower coloring with opposite cross sign;
+// adding vector3f_scale averages + distance3d perturbs coloring to 563 at al=156, mk=51).
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)
