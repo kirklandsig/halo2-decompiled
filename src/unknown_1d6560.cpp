@@ -1030,6 +1030,17 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // switch after it) 95 [0]. Left on the 28 form: the object index loads first into EDX and the header data takes ESI
 // (retail loads the header data first into EDX), and the byte type is read `mov al` plus `movzx` where retail has one
 // `movzx`. Body unchanged.
+// M3 lane 7 r278 (fast with the caller 0x1d5bf0 in brackets and 0x1d6560/0x1d6630/0x1d5ec0, all MATCH; control 96 [0]).
+// Reading: retail copies the incoming body index (`mov esi, ecx`) and scales the copy in place, so the index arrives
+// in ECX but is coloured ESI with the rigid body; on the one-read 28 form the allocator colours the index ECX with
+// the rigid body (in-place `lea ecx`), and a forced-ranking search of 12 single priority decisions moves the
+// arrival registers with the colours (the rigid body ranked last: owner and level move, `ret 4`). Forms: the 28
+// form with case 7 forming the rigid body again from the owner (case 1 through the local) 93 [9] (the rigid body
+// ranks 28 and retail's object index ECX and header data EDX appear, the index then arrives in EDX), with case 1
+// formed again instead 93 [9]; the first of these in the orders rigid body, object index, absolute index, headers 94
+// [13], headers, rigid body, object index, absolute index 96 [171], rigid body, headers, object index, absolute
+// index 93 [13], object index, headers, rigid body, absolute index 93 [13]; the body index as `char` or `short` (the
+// caller's declaration with it) 89 [14] each (the index goes on the stack). Body unchanged.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {

@@ -1460,6 +1460,23 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // order); the element stored, then `existing.count++` 296 (same code); the used bit as `used[j >> 5] |= 1 << (j & 31)`
 // 299; the existing count cleared after the iterator setup 296 (same code); the used words cleared by `used[0] =
 // used[1] = 0` 299. Body unchanged.
+// M3 lane GA r81 (54 compiled untried fast trials across 5 batches + 3 plain full-LTCG checks with 0x18bb80, 0x188f90,
+// 0x18a5a0, 0x18a5e0, 0x18a720, 0x16b840, 0x2195f0, 0x2197f0, 0x2197b0, 0x219650, 0x18d730, 0x18dc90 and 0x14b240 all
+// MATCH throughout; control 302 at 3327/3327 B, fr=0x4e0, +0x2a6, al=106, mk=88; body unchanged): breakthrough lead held
+// as a patch: switching both pool scans from data_iterator_next_inlined to the existing data_datum_iterator_next_inlined
+// (include/data_iterator.h) splits the NONE live range so retail's `or ebx, -1` sits at 0x18b527 and flows to `mov ebp,
+// ebx` at 0x18b87d, dropping the 0x100 EBX hoist; paired with `existing.count = 0; memset(used, 0, sizeof(used));`, two-use
+// `long slot = existing.count; existing.count = slot + 1; existing.elements[slot] = ...;`, `word_flags_set(&sound->flags,
+// 9, true)`, and multi-use `gain` before `portal`, it scores 218 fast and plain (exact 3327/3327 B, fr=0x4e0, al=57,
+// mk=34, 15/15 real peers + 0x0c2d00/0x1c4590 MATCH), held because switching iterator helpers flips unrelated layout
+// flipper 0x185be0 to score 2 (+0x21c). Ablations of that 218 form: reused iterator 221 (plain 221, flips 0x185be0),
+// first scan only 221, without gain-before-portal 227, without word_flags_set bit 9 224, minimal reused/separate 230/227
+// (230 plain flips 0x185be0), without memset 465, post-inc/pre-inc append 450/368, floor `-64.0f`/ctor/`s_decibels(0xc2800000ul)`
+// 506/475/526; direct `data_find_index` for/while 604/537 (also put NONE in EBX). On the 302 base: two-stmt blend 302,
+// portal-fraction body 691, `f * (f * f)` 305, multi-use `gain` before `portal` 299 (matches L250-L439 verbatim; + `word_flags_set`
+// bit 9 298; + 3-use `detail_slot` 296), blend-only PIN macro 302, inline blend 335, no-portal ternary 371, drop outer
+// `tag != NONE` in `loop_path_start` 546 (puts `or ebx, -1` in start arm), `j == existing.count` 517, `target_gain`/`fade_delta`
+// 302 each, no `target` ptr 305, cluster-first 301, `word_flags_set` bit 9 false 305.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)
