@@ -2071,6 +2071,20 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // 1.0f - square;` for the three colour-2 rows 505; `real doubled = square * 2.0f;` for them 544 (2174 B); an attenuation
 // local for `1.0f - (0.1f * length + 0.6f)` 536 (2169 B, aligned 259, masked 206); the colour-1 pin written straight into
 // the record 624 (2125 B; 0xd4080 484, 0x3db00 8); the first luminance named apart from the second 504. Body unchanged.
+// M3 lane GA r82 (48 untried fast trials across 6 batches with 0xd4080 215, 0x3dfe0 21, and 0x3db00/0xd1e10/0x117c80/
+// 0x13b390/0x30bf0/0x170d70/0x209520 MATCH; control 501 at 2189/2189 B, fr 0x28, +0x2b; body unchanged): on 501 order,
+// swapped bit-test + in-place `limited_base *= limited_lightmap` + `(1 - (0.1*length+0.6)) * lighting_function` 537
+// (2170 B). On retail-order without `attenuation` local (hoists `1.0f` to XMM7 and duplicates scale0 clamp tail +10 B):
+// plain 538 (2214 B), in-place `limited_base *= limited_lightmap` 422 (2203 B; shifts product chain onto `limited_base`,
+// + `limited_base = (limited_base * square) * 2.0f` 407 at 2199 B; + `vector3f_scale` 423/502; `limited_lightmap *=` 435;
+// `color1` ptr 505; `lighting_normalize_ordered` 532; `function_x84d9e8` 513). On retail-order with `attenuation` local:
+// top-order variants (`adjusted += bias` before/after `normalize3d`, `bias` local vs `parameters->bias`, `length` first)
+// 510-542 (with in-place `limited_base *=` 351-554; `function_x84d9e8` 377). On rebuilt `147` lead (`adjusted`, `bias`,
+// `normal`, `length`, `normalize3d`, `adjusted += bias` at 2189/2189 B): reusing `primary` for `limited_lightmap` hits
+// 138 (2189/2189 B, fr 0x28; match-only lead, not kept); scalar base pins 145 (2189 B); `limited_base` declared first
+// 147 (with green/blue swap 147, with `limited_lightmap * limited_base` 369); scalar lightmap pins 407 (fr 0x2c);
+// separate `mixed` struct 434 (2172 B, + `vector3f_scale`/`vector3f_add_scaled` 539); in-place `limited_base *=` on `147`
+// 464/533 (2173/2169 B). Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
