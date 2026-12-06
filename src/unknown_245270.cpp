@@ -1387,6 +1387,14 @@ void function_245400(s_source_245400 const *source, long index,
 // retail rows + 3-real `a`-first 200 (`al 72, mk 54`) / `ak` CSE 198 (`al 73, mk 49`) / `cross3f` 201 (`al 58, mk 46`,
 // matches edge scale and point scale verbatim, only missing retail's dead `lea edx, [ecx+edx*8]` at `+0x21` and row
 // operand orders). Body unchanged at 163; still BLOCKED-BY 0x142640.
+// M3 lane 5 r300 (H2M_FAST with 0x245aa0, 0x245400, 0x244de0, 0x245270 and 0x142640, all MATCH each run; control 163).
+// Lane 3 r357's 55 form (r271 statement order, one 0x142640 call with `inline` on its definition, the triple-product
+// dot) re-measured 55 (787 B, +0x35). Reading: retail keeps the first normal's k in a register for both of its
+// products and leaves every other normal component as a memory operand. On the 55 form: the first normal's k named
+// once 61 (786 B: the second normal's k is the one held); the second normal's k named 161 (790 B); every product
+// written with its operands swapped 55; 0x142640's rows written forward, left, up 55, with the scalar first 55, and
+// the point transform's rows forward, left, up 55 (same code each; 0x142640 and 0x245400 stay matched: the rows
+// follow operand rank, not written order). Body unchanged; still BLOCKED-BY 0x142640.
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,

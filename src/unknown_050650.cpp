@@ -2047,6 +2047,20 @@ struct s_actor_looking_structure_view
 // the trace call 238 (898 B); the helper's rows as compound statements (`*= cosine`, `+= projection * axis`, `-= cross
 // * sine`) 143 (926 B); the direction counter as `word` 14 (jb for jl only); the angle with an implicit conversion and
 // the versine named ahead of the dot 13 each (same code). Body unchanged.
+// M3 lane 2 r205 (reduced-image screen with 0x296e60, 0x297660, 0x2980d0, 0x146320 and 0x24590, MATCH each run; control 13).
+// The shared rotation helper of 0x146320's file (the one matched 0x296e60 calls) in place of this file's in-place copy:
+// through the angle wrapper with the loop score through dot3f(&directions[i], &forward) 32 (re-measured); called at the
+// site on a named angle with named sine and cosine locals and that dot3f score 35; through the wrapper with the score
+// written flat i, j, k 25 and flat i, k, j 25 (the same code: every row and both other crosses are retail's, left the
+// dot's k, j, i order with the axis j loaded late, cross k's `v.i * axis.j` and the score's j, i, k); called at the site
+// with the angle product written in both trig arguments and dot3f(&forward, &directions[i]) 140 (928 B); at the site with
+// named sine and cosine locals and this body's grouped score 128 (928 B). Rank reading of this body's last sort: the
+// candidate's i, j, k weigh 0x18008, 0x14008, 0x1c008, the axis's 0x12008, 0x18008, 0x10008, the cosine 0x10360, the
+// projection 0x11c20 and forward's i, j, k 0x10280, 0x102c0, 0x10120; the three sums left need the dot's j product over
+// its i product (0x0048 under 0xc048), the j row's cosine product over its projection product (0x46f8 under 0xb878) and
+// the score's i product over its k product (0x8538 under 0xc278). With forward's members ranking as plain locals the
+// score needs the candidate's i level with its k, and the rotation then needs both level with the axis j, the ties
+// falling as the first sort left them. Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

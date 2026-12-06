@@ -6220,6 +6220,14 @@ struct s_damage_object_creation
 // before the section test 177. Left on the 163 form (226 listing lines): section loop 13, post-0xdb810 reload 9,
 // node-loop preheader and loop 33 (node_count shares the offset's slot in retail, 0x10/0x14 swapped), the search 26
 // (retail's for/break NONE start, 0xdbe50), creation copy and tail 82.
+// M3 lane 8 r286 (fast screen with 0xdb810 and 0xdbb40, both MATCH each run; control 167). Forms: `info` declared in
+// the `if` condition 167 (same code); the piece search counting in `first_node` itself (a for loop with a break, then
+// NONE when it ran off the end) 167 (same code); the section loop's index declared ahead of `for (; i < section_count;
+// i++)` 167 (same code); the for/break search with the zero declared after 0xba690's call 225 (791 B); the for/break
+// search with `first_node` declared at the block's top and set NONE ahead of the loop 223 (793 B); re-measured the
+// for/break search with its own index 223. On the for/break form the datum offset takes EDI (frame 0x13dc) and the
+// section count takes EAX but is spilled; a forced-ranking search over 16 single decisions on it, best 208. Body
+// unchanged.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {
