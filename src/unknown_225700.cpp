@@ -35,8 +35,8 @@ struct s_unknown_225700_slot
 };
 
 s_unknown_225700 g_502124;
-real g_510a0c;
-long g_510a10;
+#define g_510a0c (global_preferences_globals.current.decaying_level)
+#define g_510a10 (global_preferences_globals.current.decaying_count)
 
 /* the tuning values */
 #define g_4cf74c (g_network_configuration.value170c)

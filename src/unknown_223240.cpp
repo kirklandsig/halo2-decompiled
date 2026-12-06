@@ -741,6 +741,13 @@ void function_2232a0(void)
 // `/O2 /G7`, `/Ox`, `/O2 /Oa`, `/O2 /Ow` and `0x223080` without `/arch:SSE` 47 each (`/O1 /Oi` 416 at `332 B`, breaks
 // peers). Every trial still emits `add eax, base` before the six terminal stores rather than six folded stores followed
 // by `lea eax, [eax + base]`. Body unchanged; still BLOCKED-BY 0x2b5d0.
+// M3 lane 6 r299 (fast screen with 0x223080, 0x223240 and 0x2232a0; control 47, 0x223080 2 on the reduced image). Retail's
+// inlined terminal call folds the base into the stores at +4, +8 and +0xb0 to +0xbc and forms the pointer with `lea` only
+// ahead of the +0 store and the two address uses (+0xc, +0x80). Forms in 0x223080 (which must keep its match): the
+// constant arm's view call ahead of its two rectangle copies 69 (0x223080 14, 0x2232a0 19); the non-constant arm's four
+// locals declared inside that arm 47 (same code); the type store after the two sentinel stores at the source level 47
+// (0x223080 3); the arms swapped under `if (arg_0)` 47 (0x223080 117). Here: the source pointer declared ahead of the
+// view count 47 (same code). Body unchanged; still BLOCKED-BY 0x2b5d0.
 // @retail 0x2234e0
 void function_2234e0(void)
 {

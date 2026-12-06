@@ -7,6 +7,7 @@
 #include "globals.h"
 #include "unknown_075870.h"
 #include "unknown_0662e0.h"
+#include "unknown_120d80.h"
 #include "unknown_0259d0.h"
 #include <xtl.h>
 #include <string.h>
@@ -96,7 +97,7 @@ void function_7f260(void)
 	}
 }
 
-long g_51099c[27];
+#define g_51099c (global_preferences_globals.current.bandwidth_samples)
 void function_7a740(s_network_observer *observer);
 
 struct s_estimate_configuration

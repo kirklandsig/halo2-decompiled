@@ -725,6 +725,14 @@ void function_11bed0(s_location *location, point3f const *point);
 // address, then copied into the sound) 170 (287 B, still expanded); a `for` through next_sound_datum at both sites with
 // `if (audible != 1) continue;` 86 (231 B); a guarded do-while through next_sound_datum at the latch 86 (same code); a
 // `for` with the inline scan in its increment and the `continue` test 148. Body unchanged.
+// M3 lane 14 r208 (fast screens with 0x11bed0, 0x21dde0, 0x16f120, 0x125920, 0x14a280 and 0x1d48f0; control 77). New
+// cause: 0x11bed0's own source form (its inline cost here), measured with round 88's walk (148, 271 B, expanded).
+// 0x11bed0 with leaf and cluster locals stored once after the test 159 (286 B, still expanded; 0x11bed0 48, 0x125920
+// 166, 0x1d48f0 449); with the bsp index read once into a `short` local 148 (0x11bed0 5, 0x21dde0 6); with the
+// cluster read through named leaf and view pointers in an if/else 145 (0x11bed0 23); the first two together 159;
+// named view and leaf pointers with a bsp local 159, without the bsp local 159 (all expanded). Diagnostic: the same
+// with a local copy of the point as well keeps the call OUT of line here (43 at 217 B, masked 6) but changes 0x11bed0
+// (49) and its callers. So named locals add nothing to 0x11bed0's inline cost; only real code does. Body unchanged.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -3869,6 +3877,15 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // duration in place 551 (2500 B, first difference +0x2); the normalization scale as an if/else with no initialiser
 // 701 (2488 B); the clamped minimum as its own named local 723 (2488 B, the same as the `if (minimum <= 0.001f)` clamp).
 // Reading: at the tail retail loads the result ahead of `pop edi` and ours after it (the same slot). Body unchanged.
+// M3 lane 15 r205 (fast screen with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070 and 0x21cf80, all MATCH; control 506 at
+// 2504/2518 B, +0x4; body unchanged): `alternate` computed inside the `definition_index != NONE` guard 655 (2488 B,
+// first difference +0x1c; it gives retail's entry, where retail holds the constant 1 in EBX and ours keeps the flags
+// byte in BL, but the shorter body shifts everything after it); inline track phase helpers for the start arm 506, the
+// stop arm 506, both 506, and start + stop + update 506 (same code each time); the combined lookup identifier written
+// back into `identifier` in place of `lookup_identifier` 538 (2504 B). Frame reading: `track` takes `source`'s home and
+// `track_alternate` takes `sound_flags`'s home, while retail keeps the track pointer in EBP, NONE in ESI and `state` in
+// EBX through the loop; those loop register roles are the remaining gap, and each retail-shaped piece tried is
+// match-only on its own.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

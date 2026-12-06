@@ -1,7 +1,8 @@
 # Recompiling
 
 This page says what "finished" means for the decompilation, how close a
-whole-game build from this repository is today, and where the native port fits.
+whole-game build from this repository is today, what it still needs (with the
+rules for that work), and where the native port fits.
 
 ## The finish line
 
@@ -22,55 +23,167 @@ Libraries are not decompiled: the C runtime, Direct3D, DirectSound, Xbox Live,
 Bink and the rest of the SDK. A console build links the SDK's own libraries,
 and the native port replaces them (see [Native port](#native-port)).
 
-## Latest whole-game build (2026-12-04)
+## Latest whole-game build (2026-12-06)
 
-`python tools/game_build.py` on `main` at `482003341`, with the same counts as
-the first test below:
+`python tools/game_build.py` on `main` at `ea6fc01ec` (after batch 534 and
+contributor pull requests #1906, #1907 and #1909), with the same counts as the
+earlier measurements:
 
-| Step | 2026-12-02 | 2026-12-04 |
-| --- | --- | --- |
-| Compile | all 1883 objects compile | all 1884 objects compile |
-| Link with the stub files | links | links |
-| Symbols left unresolved without the stub files | 36 | 25 |
-| Game functions with source that the build cannot reach | 2357 | 994 |
-| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 |
+| Step | 2026-12-02 | 2026-12-04 | 2026-12-06 |
+| --- | --- | --- | --- |
+| Compile | all 1883 objects compile | all 1884 objects compile | all 1885 objects compile |
+| Link with the stub files | links | links | links |
+| Symbols left unresolved without the stub files | 36 | 25 | 17 |
+| Game functions with source that the build cannot reach | 2357 | 994 | 104 |
+| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 |
+| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 |
 
-The 25 unresolved symbols:
+### The 17 unresolved symbols
+
+All 17 are library code, which this project does not decompile (see
+[The finish line](#the-finish-line)):
 
 | Count | What |
 | --- | --- |
-| 8 | game functions whose source is not in the build yet: `0x195a40`, `0x1fbac0`, `0x1fc7e0`, `0x289e0`, `0x2902b0`, `0x2b5d0`, `0xb7430`, `0xb8540` |
 | 11 | the Bink video library |
-| 5 | other library code |
-| 1 | a data constant that only the stub files define (`g_444ae0`) |
+| 6 | other library code: the page allocator's constructor and destructor, a heap constructor, two decompression functions and one graphics helper |
 
-The 994 unreachable functions:
+No game function is unresolved any more. The 8 game functions that were
+missing on 2026-12-04 now have code in the game build (some as drafts, see
+below), and `g_444ae0` is defined for the game build (#1845). The console
+build takes the library code from the SDK's libraries, and the native port
+replaces it.
 
-| Functions | Why |
-| --- | --- |
-| 541 | only retail's read-only tables hold their address (1451 on 2026-12-02) |
-| 384 | called only by other unreachable functions (811) |
-| 46 | inlined into every caller |
-| 16 | no caller found yet |
-| 7 | referenced from initialised data |
+### The 104 unreachable functions
 
-Most of the drop came from building retail's virtual and dispatch tables.
+A linked program keeps only the code its entry point can reach. These
+functions have source, but nothing in the build points at them yet:
 
-Of the 2499 named `g_` globals in the game image, 2213 hold retail's starting
-value, 139 match except for a pointer value that is not verified yet, 129
-differ, and 18 are zero where retail's value is not. More globals are counted
-than on 2026-12-02 because more of the game is reachable.
+| Why | 2026-12-02 | 2026-12-04 | 2026-12-06 |
+| --- | --- | --- | --- |
+| only retail's read-only tables (virtual tables and constant dispatch tables) hold their address | 1451 | 541 | 71 |
+| called only by other unreachable functions | 811 | 384 | 27 |
+| inlined into every caller we have | 55 | 46 | 5 |
+| referenced from initialised data | 10 | 7 | 0 |
+| no caller found yet | 30 | 16 | 1 |
 
-### Drafts in the game image (batch r1250)
+### The globals
+
+Of the 2534 named `g_` globals in the game image, 2309 hold retail's starting
+value, 140 match except for a pointer value that is not verified yet, 78
+differ, and 7 are zero where retail's value is not. On 2026-12-04 the counts
+were 2213, 139, 129 and 18 of 2499. The total falls as separate globals move
+into the object retail keeps them in (see Shared objects below).
+
+### What changed since 2026-12-04
+
+- **Retail's read-only tables.** Machine 3's Codex lane B builds retail's
+  virtual and dispatch tables from retail, a group at a time, keeping every
+  match. Its rounds took most of the 541 table-only functions, and the
+  functions they call, into the image. Its latest round (the listener,
+  collector and sweep-array tables) took the unreachable count from 141 to
+  120 on 2026-12-06, and the contributor pull requests below took it to 104
+  the same day.
+- **Shared objects.** Machine 3's Codex lane P moves globals that retail keeps
+  as fields of one object into that object (HUD flags, preferences, render
+  state, the window manager, controller input, network settings), so every
+  read and write lands where retail's does. Its round 730 moved six HUD
+  flags, three preference fields and the map header's three fields into
+  their objects (separate allocations 19 to 7).
+- **Contributors:**
+  - @coldspear: the network lifecycle object at `0x528000` as one global
+    (#1841), the network page heap as a real page heap (#1857), the item type
+    definition (#1861) and the 17 object type definitions (#1863) at retail's
+    full size with their tables filled from retail, the allocator overrides
+    (`0x12280`, `0x122c0`) defined by the game build itself (#1862), the
+    results object at `0x510cb0` as one global (#1866), the `0x195a40` draft
+    in the game build (#1871), and UI lists phase 3 (#1823, #1832, #1859:
+    differing slots in the UI tables 92 to 24), and the five Havok service
+    registrations retail keeps at `0x461de4` to `0x461ee0`, linked into the
+    startup list the way retail's initialisers do (#1909), which brought those
+    five functions into the image along with their three tables and the eight
+    functions they call (16 in all).
+  - @NiceLikeTryce: the game state allocator built in place with retail's
+    table at `0x453498` (#1837), the HaloScript external globals table with
+    all 1,053 of retail's entries (#1838), `g_444ae0` for the game build
+    (#1845), `g_4153f4` holding retail's text (#1906), and the two tables in
+    `0x81f80` written with their real virtual table pointers (#1907).
+  - @Roasted-Codes: the listener interface's second slot, so slot 2 of the
+    table at `0x45a78c` folds to retail's shared empty body (#1844).
+  - @andrewnakas: `0x2902b0` builds in every configuration (#1814).
+
+### Drafts in the game image
 
 Since #1802, `tools/game_build.py` defines `GAME_BUILD=1` and the checker does
-not. Six drafts that were behind `#if 0` (`0x2b5d0`, `0x1fbac0`, `0x289e0`,
-`0xb8540`, `0x2902b0` and `0xb7430`) are now behind `#if GAME_BUILD`, and their
-stubs in `src/stubs/` are behind `#if !GAME_BUILD`. So the game image links
-the drafts' code, and the match count is unchanged. The drafts are not matched,
-so from r1250 the game build's missing and unreachable counts say which symbols
-the image has, not that the code behind them matches retail. The tables above
-are from before the switch; the next measurement replaces them.
+not. A draft that compiles but does not match yet can go behind
+`#if GAME_BUILD`, with its stub in `src/stubs/` behind `#if !GAME_BUILD`. The
+game image then links the draft's code, and the match count is unchanged.
+Four unmatched drafts are in the image this way: `0x2b5d0`, `0x1fbac0`,
+`0xb7430` and `0x195a40` (#1871). Three earlier ones (`0x289e0`, `0xb8540`
+and `0x2902b0`) have matched since. So the counts above say which symbols the
+image has, not that all the code behind them matches retail.
+
+## What is needed now
+
+Roughly in order of how much of the game each item brings into the image:
+
+1. **Retail's remaining read-only tables.** 71 functions are reachable only
+   through a table that retail keeps in `.rdata` and our source does not build
+   yet, and most of the 27 functions called only by unreachable ones hang off
+   them. Building a table means giving its class the members retail's table
+   lists, in retail's order, so the compiler emits the same table at the same
+   size. Codex lane B works through the largest groups; a single table or
+   class is a good claim.
+2. **Starting values.** 78 globals differ from retail and 7 are zero where
+   retail's value is not. Each needs its starting value from retail: numbers,
+   a string, a pointer to another global or function, or a structure with its
+   fields in retail's order. The 140 that match except for a pointer need that
+   pointer checked against retail's target.
+3. **Shared objects.** Some globals that retail keeps as fields of one object
+   are separate in our source, so the image allocates them on their own.
+   Moving each into its object at retail's offset makes reads and writes land
+   where retail's do. Codex lane P works on these; claim a whole object, not
+   single fields.
+4. **The last unreachable function.** The five referenced from initialised
+   data are in the image since #1909. One, `0x2c55c4`, has no known caller;
+   the code that points at it is part of @Roasted-Codes' claimed F2 work.
+5. **The drafts.** `0x2b5d0`, `0x1fbac0`, `0xb7430` and `0x195a40` are in the
+   image unmatched. Matching them is ordinary decompiling work, and it makes
+   the image's code retail's.
+6. **Reporting in the tools.** `tools/game_build.py` reports compile failures
+   and unresolved symbols. The reachability and starting-value numbers on this
+   page are measured by machine 3 for now and will move into the tool.
+
+Library code is not on this list: the 17 unresolved symbols are all library
+code, which the console build takes from the SDK and the native port replaces.
+
+### Taking on game-build work
+
+Claim it in [#9](https://github.com/kirklandsig/halo2-decompiled/issues/9)
+the same way as functions, and within the same two-claim limit: name the table
+(by its retail address), the object or block of globals, or the class. Machine
+3's lanes skip claimed items. Push to a draft pull request early; a draft with
+no new work for five days is closed, and its work and credit stay.
+
+### Rules for game-build changes
+
+- **Keep every match.** The full check (`python tools/check.py`) must lose
+  nothing. Some functions depend on the whole program's layout, so a change in
+  one file can move a function in another file; only the full check catches
+  that.
+- **Keep the game linking.** `python tools/game_build.py --stubs` must still
+  report 0 compile failures and 0 unresolved symbols. Put the before and after
+  numbers from `python tools/game_build.py`, with and without `--stubs`, in the
+  pull request.
+- **Values come from retail.** Take a table's entries or a global's starting
+  value from the retail image, and name the retail address you read in a
+  comment, for example `// verified at 0x444ae0`.
+- **Unmatched code goes behind `#if GAME_BUILD`.** A draft that does not match
+  stays out of the checker's build, and its stub in `src/stubs/` goes behind
+  `#if !GAME_BUILD`. A matched function's body changes only if it still
+  matches.
+- **Ask before build-flag or tool changes.** Compiler flags, `@flags` files
+  and the tools are the maintainer's call; ask in the pull request first.
 
 ## First whole-game link test (2026-12-02)
 
@@ -132,20 +245,6 @@ Of the 1560 named `g_` globals in the game image:
 - 92 match except for a pointer value that is not verified yet;
 - 124 are zero where retail's value is not (29.7 KB in all);
 - 62 differ.
-
-## Next steps
-
-1. A game-build mode in the tools. `python tools/game_build.py` builds the
-   whole game with the inline-helper fix and reports compile failures and
-   unresolved symbols (`--stubs` also links `src/stubs/`). Still to add: the
-   reachability and starting-value numbers next to the match count.
-2. Build the retail tables (virtual tables and dispatch tables) to close the
-   reachability gap.
-3. Check each global's starting value so the zero placeholders get filled.
-4. Close the link gap: the 12 unwritten functions, the 2 second names, the
-   3 SDK calls by their real names, and the 3 constants moved out of the stubs.
-5. Libraries: Bink needs its own SDK or a stand-in that plays no movies; the
-   5 other library functions need identifying.
 
 ## Native port
 

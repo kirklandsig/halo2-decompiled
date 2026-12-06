@@ -1291,6 +1291,22 @@ extern "C" void _ReadWriteBarrier(void);
 // B: float loads and stores); the flags arm ending in its own 0x450 store and `return`, the other arms unnested, without/
 // with the barrier 46/14 (212/209 B); the busy actor as an early exit with the slot cast at each use and no state local,
 // no barrier, 46 (212 B); the 0x86 field read into a `short` local ahead of the barrier 48 (210 B). Body unchanged.
+// M3 lane 1 r221 (fast screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6). Aimed at the open lead, a loop that is
+// removed only after the slot's load is placed, each without the barrier: the body in `do { ...; final store } while
+// (actor->unknown450 != 0x6000086)` 44 (208 B: the store is forwarded to the test and the loop folded early); the masked
+// index named and `do {...} while (absolute_index != (actor_index & 0xffff))` 46 (212 B); `while (busy == NONE) { arms;
+// final store; return; }` then the final store 46 (212 B). The arms with early returns in a file-local `static inline`
+// routine taking (actor, state), the lookup and the final store in the caller: 194 (48 B, the link keeps it a call),
+// but the caller's entry is then retail's exactly through the add (first difference +0x1e: the slot into ECX right
+// after the data load as the routine's second register argument, the actor in EAX, the data base in EDX), and retail's
+// body reads as that routine's would with the actor in EAX and the state in ECX; with the barrier 198. The same routine
+// `__forceinline` 44 (208 B), with the barrier 6 (same code); its state parameter as `s_slot_4c const *const &` 44, the
+// actor by reference too 44, with the lookup as the argument and a second lookup for the final store 77 (229 B); the
+// lookup and busy test in an inline routine returning the actor and a bool through a pointer 44. Diagnostics (reverted
+// at once): the parameter cleared or overwritten right after the state copy, state first or actor first, 44 each, with
+// the barrier 6 (the dead store goes first and the copy is propagated as before). Reading: retail's slot value is a
+// copy made in the entry block the way an outgoing register argument is, with a block boundary after the add; every
+// inlined spelling propagates the copy to the first use after the branch. Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -2842,6 +2858,14 @@ void function_1f86a0(long actor_index);
 // 129 (865 B, reloads `slot` into `edx` and flips +0x1cb to retail's `eax`); default arm in 0x1b9890 order 123 (861 B),
 // `seat_index = NONE` first 8 (861 B, still `edx`), `flags |= 0x29` right after `unknown1c` 8 (861 B, still `edx`);
 // `!TEST_FIELD_BIT((selection->flags >> 5) & 1)` in default arm 216 (861 B, frame 0x10). Body unchanged.
+// M3 lane 16 r247 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3). Scratch reading:
+// with the slot's byte in a named bool and the flags byte in a byte local ahead of the slot test, the default arm's
+// object-index load takes EAX as retail, but the scratch search for the slot pointer then finds EAX busy and moves the
+// rotation on, so the whole waiting arm comes out one register on (20); the flags local alone 20 (re-measured). So the
+// extra rotation step retail has lies after the seat block, not ahead of the waiting arm. Forms: the default arm's
+// object index through a file-local inline getter 3; the default arm's 0x20 test through a file-local inline bool
+// predicate 3, that predicate at the waiting and default tests 3, at those and the post-join test 3 (the same code
+// each). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {
