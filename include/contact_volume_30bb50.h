@@ -8,14 +8,20 @@
 
 struct c_contact_query_transform_info;
 
-class c_contact_query_transform_volume : public class_315950
+// The transform has no extra base-owned resources. Its unwind entry at
+// 0x460090 destroys this layer before the listener and its two arrays.
+class class_30b700 : public class_315950
+{
+};
+
+class c_contact_query_transform_volume : public class_30b700
 {
 public:
 	c_contact_query_transform_volume(c_contact_query_transform_info const *info);
 	virtual ~c_contact_query_transform_volume();
 	CONTACT_VOLUME_SLOTS
 
-	REFERENCED_NEW_2D88A0(0x2c)
+	REFERENCED_NEW_WITH_RELEASE(0x2c, s_30b620, function_30b620)
 
 	char unknown54[0xc0 - 0x54];
 	words_315950 bodies;

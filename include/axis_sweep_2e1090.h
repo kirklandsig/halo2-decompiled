@@ -9,6 +9,8 @@
 #include <stddef.h>
 #include "growable_array_2d91d0.h"
 
+void __cdecl function_1c24d0(void *block);
+
 // a box: where its endpoints sit on the y and z axes (lower y, lower z,
 // upper y, upper z) and on the x axis, and its owner, whose low bit set
 // means the owner is a grid cell (the rest its byte offset among the cells)
@@ -112,7 +114,7 @@ struct pointers_2e1640;
 class class_2e1090 : public referenced_2d88a0
 {
 public:
-	REFERENCED_NEW_2D88A0(0x1c)
+	REFERENCED_NEW_WITH_RELEASE(0x1c, void, function_1c24d0)
 	class_2e1090(long arg_0, long arg_1, int bits);
 	virtual ~class_2e1090();
 

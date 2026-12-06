@@ -6,17 +6,7 @@
 class stdio_writer_2d7aa0 : public stream_writer_2d9e40
 {
 public:
-	static void *operator new(unsigned int size)
-	{
-		stdio_writer_2d7aa0 *object = (stdio_writer_2d7aa0 *)g_memory_2d88a0->allocate_block(size, 0x15);
-		object->memory_size = (unsigned short)size;
-		return object;
-	}
-	static void __cdecl operator delete(void *object)
-	{
-		g_memory_2d88a0->release_block(object,
-			((stdio_writer_2d7aa0 *)object)->memory_size, 0x15);
-	}
+	REFERENCED_NEW_WITH_RELEASE(0x15, void, release_stream_storage_2d7860)
 	FILE *file;
 	bool_2d9e40 owns_file;
 	stdio_writer_2d7aa0(const char *name);
