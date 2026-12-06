@@ -1508,6 +1508,13 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // + `dx,dz,dy` hits 202 (`3726 B, al=64, mk=23`), + vel/sphere `dot3f` swaps hits **200** (`al=60`, **`mk=19`**), and
 // with `v3d+dot3f(direction, &delta)` hits 203 (**`mk=18`**, 903/921 masked-exact; 2-line vehdot 328; sphere `v3d` 382).
 // Body unchanged.
+// M3 lane 15 r204 (fast screens with 0x2c0d00, 0x29a190, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060 and 0x25d810, all
+// MATCH each run; control 718 at 3731 B). The aligned count is dominated by one instruction: retail stores the straight
+// flag again on the no-actor path (byte [esp+0x13] = 1), shifting about 550 rows after it. The object radius before the
+// offset rows with `!(distance_squared <= r * r)` 718; the sphere difference rows i, j, k with a one-expression square
+// and the same negated test 718; both 718; both with `object_index != settings->unknown18` 718; the redundant `else
+// straight = true;` on the no-actor path alone 544, with the three block forms 531 (first +0x91; a redundant store,
+// match-only, reverted). Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,
