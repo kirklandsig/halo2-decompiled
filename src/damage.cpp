@@ -2970,6 +2970,18 @@ struct s_unit_event
 // vehicle, and byte-ptr arithmetic all tie 297 `mk=4`; `goto` 321 `mk=12`; `veh_datum` 300 `mk=7`). NOT kept: `region_states`
 // and the `survived` flag are match-only; only `mov esi, 1` at `0xda475` (`or word [eax+0x352], si`, `cmp [edx+8], esi`)
 // and six `[base+offset]` SIB operand orders remain against retail.
+// M3 lane GA r80 (22 fast trials across 2 batches with all 10 matched damage.cpp peers MATCH unless noted; control 420 at
+// 1868/1868 B, +0xc; body unchanged): on the `297` (`1868 B, +0x76, al=24, mk=4`) near-match base, `goto skip_destroy`
+// (no `survived` bool, destroy body in-line; alone or with uniform `*(word *)` on all 6 vehicle bits), `bool destroy =
+// false` with inner `destroy = true` (combined or split `state != 1`), `mode4` dword bit-0, `bit_vector_set` on
+// accumulator/mode4, `s_damage_object_datum` or non-const ptr-arith on `n1`/`n2`, reversed `mask & (1 << type)`, and
+// `^ 1` barrel index all tie `297` (`mk=4`, still no `mov esi, 1` at `0xda475`); `state == 1 -> !db110` and `||` with
+// `!(flags & 1)` 322 (`1884 B, mk=15`); data-first / idx-first datum helpers 564 / 733 (7/10 peers), byte-ptr arithmetic
+// at `n1`/`n2`/`0x60`/`0x300` 519 (`1852 B`), `bit_vector_test` on vehicle+destroy 490 (7/10 peers); duplicated destroy
+// with `DAMAGE_OBJECT` on 2nd `body_vitality` or `0x80000` child start 515 / 535 (duplicated `accumulator |= 1` still
+// pulls `accumulator` into `ESI`). Clean on HEAD (`&region_index` kept): `n1`/`n2` + `unit_weapon_in_slot` + `e6900`
+// 463 (`1868 B, al=164, mk=19`, puts `datum_offset` in `ESI`, `g_4e0300` in `EBX`, and retail's exact `0xda4f3..0xda560`
+// scratch registers, still no `mov esi, 1`), + ternary destroy 504 (`1900 B`), + `||` with `!(flags & 1)` 488 (`1884 B`).
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -6165,6 +6177,18 @@ struct s_damage_object_creation
 // `piece_node_index` + `for/break` 223); inline havok-component getter + `piece` 168 (`al=28, mk=6`); on the `82`
 // match-only lead (`first_mask` + `root_node` + `piece` + `do-while`): early zero 111 (`810 B, al=22, mk=7`), late zero
 // + `s_location` 82 (`808 B, al=33, mk=13`), late zero + `piece_node_index` 93 (`808 B, al=41, mk=13`).
+// M3 lane GA r80 (22 fast trials across 2 batches with 0xdb810/0xdbb40/0xd6800/0xd8a40/0xa6430/0xd5b60 all MATCH;
+// control 167 at 795/808 B, +0x58, fr=0x13e0, al=37, mk=7; body unchanged): `word *section_flags = &object->unknowne0`
+// (2-use in `if (info)` or 4-use from entry), `DAMAGE_OBJECT(object_index)->tag_index` in entry, `s_damage_object_datum`
+// lookup, typed 8-byte `s_damage_node_record` directly (no `byte *node`), named section-test bools, 8-byte location
+// struct copy, empty-`for` ternary, and `(byte)NONE` with `section_mask_a != 0` all emit identical code (167);
+// `for/break` + `if (i < node_count) first_node = i;` keeps `fr=0x13e0` and `detached_nodes` in memory (170 at 810 B,
+// `al=88, mk=20`, non-threaded `cmp/jge`; with `long` masks 170; with two-use `piece` 161 at `809 B, al=83, mk=19`,
+// positional only; with `first_mask` + `piece` 216); non-null 4th `function_ba690` arg `&saved_states` on `for/break`
+// 244 (`772 B, fr=0x13ec`); `for/break` with typed node records, initialized `ba690` vars, nested model/node +
+// detached/crate `if`s + `do-while`, 8-byte location copy, or 2-use `keep_mask = ~piece_nodes` all tie 223 (`793 B,
+// fr=0x13dc`); `detached_nodes = 0` ahead of `if (section_mask_a)` 175 (`799 B`, 229 on `for/break`); section masks
+// written before `node_mask` 166 (`795 B, al=38, mk=8`).
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {
