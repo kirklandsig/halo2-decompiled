@@ -1459,6 +1459,15 @@ void swarm_leader_detach(long actor_index);
 // as a `__forceinline` helper taking the bit as a bool parameter: with `definition && bit` as the argument 58 (974 B),
 // under `if (definition)` with the cast bit 54, the bit in a named bool passed by const reference 54 or by pointer
 // 54 (the address is propagated away, no byte store). Body unchanged.
+// M3 lane GD r30 (16 untried fast trials with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990,
+// 0x26be00 and 0x26be30 MATCH every run; control 59 at 974/980 B, +0x40; 4-form rebuilt 4 at 980 B; handler-named H
+// rebuilt 297 at 996 B; body unchanged): on H, `bool counted = false` placed after `actor->current = NONE`, after
+// `function_258600`, or after the memory walk, 2-call `for` on the actor scan iterator (with `if` or `continue`), existing
+// `data_find_index` (`data_array.h`) for the prop scan iterator, `s_slot_handler const &handler`, `slot_index >= 4` ternary,
+// 1-call `for` on `prop_walk`, direct `prop_walk.next` init, `actor_index == *(long *)(prop + 0x1c)` (al 48), and
+// typed `s_ai_object *unit` all 297 (996 B, fr 0x24); inline `character_is_counted` on H 289 (990 B, drops byte store).
+// On the 4-form, inline `actor_slot_stop` helper with `t_slot_proc stop` 4 (980 B, same code), with `s_slot_handler *`
+// 297, and taking `s_slot *` 297. Body unchanged (59).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

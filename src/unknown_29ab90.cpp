@@ -979,6 +979,12 @@ PRIVATE __forceinline real function_29ab91(vector3f arg_0)
 // j, i copy 8 (j squared first and in ECX): the initialiser ranks i first, so it does not carry the j-first rank of
 // lane 15's dead-store lead; `= { 0.0f }` with the i, j copy 295 (1871 B, first +0x15b); `local_4 = *arg_2;` moved ahead
 // of site 2's copy 35, between the copy and its normalize 32. Body unchanged at 4.
+// M3 lane 14 r209 (H2M_FAST with 0xedff0, 0x1f38c0, 0x1f9e70 and 0x29b2e0, all MATCH each run; control 4). Leaf ranks on
+// this body: local_15.j 0x10340, local_15.i 0x10360, local_13.i 0x11b80, local_13.j 0x13180 (site 2 squares i first and
+// the turn dot takes local_13 first, both as retail). Forms: site 2 read through a fresh `vector3f facing = *local_3;`,
+// j then i 374, i then j 374 (1904 B: the frame grows); through a planar view pointer of the vector used for both
+// members, j then i 4 (same code), i then j 8; on the held pointer lead (re-measured 2) the first planar vector typed
+// point2f 2 (same code). Body unchanged at 4.
 // @retail 0x29ab90
 void __stdcall function_29ab90(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

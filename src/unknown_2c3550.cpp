@@ -1303,6 +1303,16 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // or the source's address taken at the top as a diagnostic (to leave them in their homes as retail) 625 each and both
 // 625 (same code: an address that does not escape is propagated); the failure scan's test with the output flag first
 // 630; the entry clear as `flag != NULL` 625 and the completion copy `bool const` 625 (same code). Body unchanged.
+// M3 lane GD r30 (18 untried fast trials across 2 batches with 0x2c3550, 0x2c35c0, 0x2c3680, 0x2c3900, 0x2c3cc0,
+// 0x2c3d40, 0x2c4030, 0x270930 and 0x2c0d00 MATCH and 0x2c0d60 718 throughout; control 625 at 2986/2986 B, fr 0x1f88,
+// +0xa, al 383, mk 245; body unchanged): reversed `radius < state->source.radius`, typed `s_avoidance_cache` struct,
+// `current = &out[i]` / `current[-1]` trace, nested trace guard, named `short hit = trace.obstacle`, `search` before
+// `obstacles`, typed `s_path_extra_obstacle` view, no-cache in entry only, and `__forceinline` obstacle reset all 625
+// (same code; `current` trace al 382); `while` node walk with early `node_index = node->parent` (alone or with `search`
+// before `obstacles`) 625 (al 344, mk 228); `input[-1]` in retry 626; no `cache` local across all 3 sites 663 (al 295,
+// mk 214, +5 insns from reloads); `result` declared before step loop 659; `ignored` assigned before retry loop 707;
+// ternary `actor`/`maximum_height` init 768; `transform_obstacle_list` inline helper 1094 (2611 B, out of line) and
+// `__forceinline` 845 (2851 B, fr 0x1f84). Still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,
