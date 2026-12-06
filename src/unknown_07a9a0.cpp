@@ -2253,6 +2253,11 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // pointer read through its address 912; that with the opening exit as `{ result = false; return result; }` 906 (same
 // code); that with the machine ids in their own block 906 (same code, fr 0xb0). Still BLOCKED on the link's inline
 // choices (the opening 0x192e60 expanded, 0x193300 and 0x631f0 calls; retail the reverse).
+// M3 lane 16 r245 (reduced-image screen with 0x73530, MATCH each run; control 832 at 2812 B): the first histogram fill
+// as an indexed loop over the totals 895 (2748 B); `adding_group` declared at the party-mask block 868 (2792 B); the
+// first team-type test written 3, 4, 5 831 (a test's operands reordered by score, not kept), both team-type tests that
+// way 837; the two party-limit failures as one `||` test on this body 864 (2796 B). Still BLOCKED on the link's inline
+// choices. Body unchanged.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

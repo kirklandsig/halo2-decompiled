@@ -3340,6 +3340,10 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // case 6's fill helper dropped 486, case 18's held targets dropped 480, both 480, one inline helper for the four request
 // cases' flag set and type post 485, that helper with both drops 370 (2396 B, 618/618 instructions, still exchanged; it
 // keeps the lead's match-only forms; its last pass ranks the state 202 over the actor 171).
+// M3 lane 5 r302 (H2M_FAST with 0x110ab0 (164) and 0x258a00, 0x258cf0, 0x25a130 MATCH; control 399): case 20's flag
+// cleared by an if (`if (ac || d0) local_3 = false;`) 399, that with local_3 a bool initialised true 399, the bool alone
+// 399 (same code each); the clear with case 7/8's flag as `arg_1 == unknown018 ? unknown264 : true` 474 (2408 B); case
+// 20's else arm as `local_3 = unknownd1 != 0` 466 (2420 B). Body unchanged.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {
