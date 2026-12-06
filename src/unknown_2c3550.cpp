@@ -601,7 +601,7 @@ void obstacle_list_group(s_obstacle_list *obstacles, real radius);
 
 bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center, long object_index, real radius);
 
-// score 675 (was 675): at retail's length, first difference +0x14 (the prologue's register homes); the two
+// score 625 (was 675): at retail's length (2986/2986 B, frame 0x1f88), first difference +0xa (the prologue's register homes); the two
 // stacked score lines below are merged into this one (m3 lane 11 r102).
 // M3 lane 7 r208 (H2M_FAST with 0x270930, MATCH throughout; control 675; aligned = difflib count of differing
 // instructions, masked = with registers and esp slots masked; control 601 / 468): the search arm first, `if
@@ -1202,12 +1202,31 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // y-first inline normalize2d 694, `while (step < count)` 671, `do/while` step loop 659 (fr 0x1f88). Restoring main's
 // declaration order (`actor`, `first_output`, `last`) on the 650 forms raises them to 731/728 (and 778 on 671), so the
 // 650 forms remain match-only leads (held as patches); still BLOCKED-BY 0x2c0d60 and 0x2c0d00. Body unchanged.
+// M3 lane GD r15 (41 fast trials across 3 batches; 0x270930/0x29a190/0x2c0d00/0x2c3900/0x2c4030 MATCH throughout,
+// 0x2c0d60 718 and 0x29cbb0 378 unchanged; control 675 [2986 B, fr 0x1f88, al 522, mk 467]). On main's body: two-arm
+// retry 791 (fr 0x1f90), with dest copy-back 788 (fr 0x1f8c), short frame + vector3d_from_points3d 704, scoped local
+// output_count 714 (fr 0x1f8c), actors data pointer 675, scoped frame in first branch 675. On the 3-sibling
+// match-only decl order: baseline rebuild 734 (fr 0x1f88, +0x2c), actors data pointer 734, last_step local 764,
+// scoped output_count with return result at truncated 772 (fr 0x1f84) / with short obs+early parent+avoidance_normalize2d
+// 670 (al 274, mk 188) and all retail body pieces 795 (fr 0x1f88, +0x36, al 237, mk 187: scoped output_count drops
+// `mov bp, count` matching prologue lines 1-12 byte-for-byte, but free EBP becomes a zero register `xor ebp, ebp` in
+// the prologue even with `actors + offset` 820 / break exits 825 / return false 788 / scoped output_count + break 791);
+// scoping `frame` inside the first branch + `input->point.output_index` in the node-walk loop on the 670 form 643
+// (2986 B, fr 0x1f8c). Applying the clean retail structural pieces directly on main's own declaration order (zero moved
+// declarations, zero statement reorders: `bool result`, `bool last`, `short ignored`, three-sibling `input->type == NONE`
+// eliminating the duplicated passthrough copy, `return result` at `*out_count >= 4` and `break` at `truncated`/`!found`
+// removing `goto done`, `goal`/`goal_node`, scoped `short frame`, `short` obstacle/node counters with clean `entry`
+// pointer, `dest` post-increment copy-back, single `if (i == 0)`, `vector3f delta` + `vector2d_from_points2d` +
+// `avoidance_normalize2d` + `delta.k = 0.0f`, `(bool)((g_557c40[9 >> 5] >> (9 & 31)) & 1)`) drops 675 -> 625 (exact
+// 2986/2986 B, fr 0x1f88, +0xa, al 383, mk 243; clean ablations: `((g_557c40[0] >> 9) & 1) != 0` 635, plain obs
+// indexing 720, no `dest` 683, `point2f delta` 721, `long` loops 725, `long result` 718, ternary radius 773, all breaks
+// 696, no `goal` pointer 735). Kept 625 body (plain-confirmed); still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,
  s_path_step_view *out, bool *complete, long *object_index, long *type, bool *flag)
 {
- long result = true;
+ bool result = true;
  s_pathfinding_data const *pathfinding = (s_pathfinding_data const *)state->pathfinding;
  real radius = 0.2f;
  if (state->source.radius > radius) radius = state->source.radius;
@@ -1240,33 +1259,44 @@ bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short cou
     if ((mask & 8) && (state->settings.unknown04 & 3)) flags = 15;
     if ((mask & 0x10) && (state->settings.unknown04 & 0xe0)) flags |= 0x10;
     if ((mask & 0x20) && (state->settings.unknown04 & 0x1800)) flags |= 0x20;
-    if (avoid && (g_46eeb8[9]->unknown8 != g_46f348 && (g_46eeb8[9]->mask & g_4ee4ec) == g_4ee4ec && ((g_557c40[0] >> 9) & 1) != 0)) flags |= 0x40;
+    if (avoid && (g_46eeb8[9]->unknown8 != g_46f348 && (g_46eeb8[9]->mask & g_4ee4ec) == g_4ee4ec && (bool)((g_557c40[9 >> 5] >> (9 & 31)) & 1))) flags |= 0x40;
    }
   }
  }
  short first_output = 0;
  for (short step = 0; step < count; ++step)
  {
-  byte last = step == count - 1 && final_complete;
+  bool last = step == count - 1 && final_complete;
   s_obstacle_list local_obstacles;
   s_obstacle_list blocking;
   s_avoidance_search local_search;
   s_path_step_view inserted[64];
   s_obstacle_list *obstacles = &local_obstacles;
   s_avoidance_search *search = &local_search;
-  long ignored = NONE;
+  short ignored = NONE;
   if (*out_count >= 4)
   {
    *complete = false;
-   goto done;
+   return result;
+  }
+  point3f const *start;
+  long start_node;
+  if (step > 0)
+  {
+   start = &previous_point;
+   start_node = previous_node;
+  }
+  else
+  {
+   start = &state->source.point.point;
+   start_node = state->source.unknown24;
   }
   s_path_step_view const *input = &steps[step];
-  point3f const *start = step > 0 ? &previous_point : &state->source.point.point;
-  long start_node = step > 0 ? previous_node : state->source.unknown24;
-  previous_node = input->node_index;
+  point3f const *goal = &input->point.point;
+  long goal_node = input->node_index;
   if (input->type == NONE)
   {
-   long frame = input->point.output_index;
+   short frame = input->point.output_index;
    cache = *(byte **)((byte *)state + 0x50);
    if (cache)
    {
@@ -1274,9 +1304,9 @@ bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short cou
     search = (s_avoidance_search *)(cache + 0x15be4 + step * 0xdb0);
    }
    vector3f direction;
-   direction.i = input->point.point.x - start->x;
-   direction.j = input->point.point.y - start->y;
-   direction.k = input->point.point.z - start->z;
+   direction.i = goal->x - start->x;
+   direction.j = goal->y - start->y;
+   direction.k = goal->z - start->z;
    function_30bf0(&direction);
    vector3f previous_direction;
    if (actor) previous_direction = *(vector3f *)(actor + 0x290);
@@ -1294,25 +1324,27 @@ bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short cou
    *(short *)blocking.unknown08 = 0;
    function_2c0d60(actor ? &previous_direction : NULL, actor_index, (byte)flags, &state->settings,
     obstacles, &blocking, &world_start, maximum_height, &direction, state->source.object_index, state->source.unknown0c);
-   for (long i = 0; i < obstacles->count; ++i)
+   for (short i = 0; i < obstacles->count; ++i)
    {
+    s_obstacle *entry = &obstacles->obstacles[i];
     point3f transformed;
-    transformed.x = obstacles->obstacles[i].center.x;
-    transformed.y = obstacles->obstacles[i].center.y;
+    transformed.x = entry->center.x;
+    transformed.y = entry->center.y;
     transformed.z = 0.0f;
     function_210690(frame, &transformed, &transformed);
-    obstacles->obstacles[i].center.x = transformed.x;
-    obstacles->obstacles[i].center.y = transformed.y;
+    entry->center.x = transformed.x;
+    entry->center.y = transformed.y;
    }
-   for (long i = 0; i < blocking.count; ++i)
+   for (short i = 0; i < blocking.count; ++i)
    {
+    s_obstacle *entry = &blocking.obstacles[i];
     point3f transformed;
-    transformed.x = blocking.obstacles[i].center.x;
-    transformed.y = blocking.obstacles[i].center.y;
+    transformed.x = entry->center.x;
+    transformed.y = entry->center.y;
     transformed.z = 0.0f;
     function_210690(frame, &transformed, &transformed);
-    blocking.obstacles[i].center.x = transformed.x;
-    blocking.obstacles[i].center.y = transformed.y;
+    entry->center.x = transformed.x;
+    entry->center.y = transformed.y;
    }
    if (state->source.unknown28[0] && state->source.unknown44)
    {
@@ -1331,128 +1363,150 @@ bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short cou
    obstacle_list_group(obstacles, radius);
    cache = *(byte **)((byte *)state + 0x50);
    if (cache && !cache[0x147b0]) ++*(short *)(cache + 0x147b2);
-   if (!(obstacles->count > 0))
+  }
+  if (input->type == NONE && obstacles->count > 0)
+  {
+   bool found = avoidance_search(pathfinding, search, (s_avoidance_limits const *)state, state->source.unknown04,
+    obstacles, radius, (point2f const *)start, start_node, (point2f const *)goal,
+    goal_node, last, false);
+   if (!found)
    {
-    out[(*out_count)++] = *input;
-    previous_point = input->point.point;
+    if (!avoid)
+    {
+     if (obstacles->flag0_count > 0)
+      found = avoidance_search(pathfinding, search, (s_avoidance_limits const *)state, state->source.unknown04,
+       obstacles, radius, (point2f const *)start, start_node, (point2f const *)goal,
+       goal_node, last, true);
+    }
+    else
+    {
+     if ((obstacles->flag3_count > 0 && search->result != NONE) || obstacles->flag0_count > 0)
+     {
+      for (short i = 0; i < obstacles->count; ++i)
+      {
+       s_obstacle *entry = &obstacles->obstacles[i];
+       if (entry->group == search->result && (entry->flags & 8)) entry->flags |= 1;
+       else entry->flags &= ~1;
+      }
+      ignored = search->result;
+      if (step > 0)
+      {
+       start = &steps[step - 1].point.point;
+       start_node = steps[step - 1].node_index;
+      }
+      found = avoidance_search(pathfinding, search, (s_avoidance_limits const *)state, state->source.unknown04,
+       obstacles, radius, (point2f const *)start, start_node, (point2f const *)goal,
+       goal_node, last, true);
+     }
+    }
+   }
+   if (!found)
+   {
+    if (step == count - 1)
+     for (short i = 0; i < obstacles->count; ++i)
+      if ((obstacles->obstacles[i].flags & 2) && flag) *flag = true;
+    result = false;
+    break;
+   }
+   short inserted_count = 0;
+   bool truncated = false;
+   if (search->value28)
+   {
+    previous_point = *goal;
+    previous_node = goal_node;
    }
    else
    {
-    bool found = avoidance_search(pathfinding, search, (s_avoidance_limits const *)state, state->source.unknown04,
-     obstacles, radius, (point2f const *)start, start_node, (point2f const *)&input->point.point,
-     input->node_index, last, false);
-    if (!found)
-    {
-     bool retry = obstacles->flag0_count > 0;
-     if (avoid)
-     {
-      retry = retry || (obstacles->flag3_count > 0 && search->result != NONE);
-      if (retry)
-      {
-       for (long i = 0; i < obstacles->count; ++i)
-       {
-        s_obstacle *entry = &obstacles->obstacles[i];
-        if (entry->group == search->result && (entry->flags & 8)) entry->flags |= 1;
-        else entry->flags &= ~1;
-       }
-       ignored = search->result;
-       if (step > 0)
-       {
-        start = &steps[step - 1].point.point;
-        start_node = steps[step - 1].node_index;
-       }
-      }
-     }
-     if (!retry || !avoidance_search(pathfinding, search, (s_avoidance_limits const *)state, state->source.unknown04,
-      obstacles, radius, (point2f const *)start, start_node, (point2f const *)&input->point.point,
-      input->node_index, last, true))
-     {
-      if (step == count - 1 && flag)
-       for (long i = 0; i < obstacles->count; ++i) if (obstacles->obstacles[i].flags & 2) *flag = true;
-      result = false; goto done;
-     }
-    }
-    if (search->value28)
-     previous_point = input->point.point;
-    else
-    {
-     s_avoidance_node *node = &search->nodes[search->value1e];
-     previous_point.x = node->position.x; previous_point.y = node->position.y;
-     previous_point.z = input->point.point.z;
-     previous_node = node->value08;
-    }
-    short inserted_count = 0;
-    bool truncated = false;
-    long node_index = search->value1e;
-    while (node_index != 0)
-    {
-     s_avoidance_node *node = &search->nodes[node_index];
-     s_path_step_view *entry = &inserted[inserted_count++];
-     entry->node_index = node->value08;
-     entry->point.point.x = node->position.x; entry->point.point.y = node->position.y;
-     entry->point.point.z = input->point.point.z;
-     entry->type = NONE; entry->link_index = NONE; entry->unknown02 = 0;
-     entry->point.output_index = frame;
-     node_index = node->parent;
-     if (inserted_count >= 64) { truncated = true; break; }
-    }
-    for (short i = inserted_count - 1; i >= 0; --i)
-    {
-     if (*out_count >= 4) { truncated = true; break; }
-     out[(*out_count)++] = inserted[i];
-    }
-    if (truncated) { *complete = false; goto done; }
+    s_avoidance_node *node = &search->nodes[search->value1e];
+    previous_point.x = node->position.x; previous_point.y = node->position.y;
+    previous_point.z = goal->z;
+    previous_node = node->value08;
    }
-   if (object_index && *object_index == NONE && (blocking.count > 0 || ignored != NONE))
+   short node_index = search->value1e;
+   while (node_index != 0)
    {
-    if (ignored != NONE)
-    {
-     for (long i = 0; i < obstacles->count; ++i)
-     {
-      s_obstacle *entry = &obstacles->obstacles[i];
-      if (entry->group != ignored) continue;
-      obstacle_list_add(&blocking, entry->flags, &entry->center, entry->object_index, entry->radius);
-     }
-    }
-    for (short i = first_output; i < *out_count; ++i)
-    {
-     if (out[i].type != NONE) continue;
-     point2f const *segment_start = i == 0 ? (point2f const *)&state->source.point.point : (point2f const *)&out[i - 1].point.point;
-     long sector = i == 0 ? state->source.unknown24 : out[i - 1].node_index;
-     point2f delta;
-     delta.x = out[i].point.point.x - segment_start->x;
-     delta.y = out[i].point.point.y - segment_start->y;
-     real distance = sqrt(delta.x * delta.x + delta.y * delta.y);
-     if (fabs(distance) >= 0.0001f)
-     { real inverse = 1.0f / distance; delta.x *= inverse; delta.y *= inverse; }
-     else distance = 0.0f;
-     if (last && i == *out_count - 1) distance -= 0.25f;
-     if (distance <= 0.0f) continue;
-     s_avoidance_trace trace;
-     function_26ccb0(pathfinding, &blocking, NONE, segment_start, sector, NONE, &delta, radius,
-      distance, true, false, false, NULL, &trace);
-     if (trace.obstacle < 0 || trace.obstacle >= blocking.count) continue;
-     s_obstacle *entry = &blocking.obstacles[trace.obstacle];
-     *object_index = entry->object_index;
-     if (entry->flags & 0x10) *(short *)type = 2;
-     else if (entry->flags & 0x40) *(short *)type = 3;
-     else if (entry->flags & 0x20) *(short *)type = 1;
-     else if (entry->flags & 0x100) *(short *)type = 4;
-     else if (entry->flags & 0x80) *(short *)type = 5;
-     else if (entry->flags & 8) *(short *)type = 6;
-     else if (entry->flags & 0x200) *(short *)type = 7;
-     break;
-    }
+    s_avoidance_node *node = &search->nodes[node_index];
+    s_path_step_view *entry = &inserted[inserted_count++];
+    entry->node_index = node->value08;
+    entry->point.point.x = node->position.x;
+    entry->point.point.y = node->position.y;
+    entry->point.point.z = goal->z;
+    entry->type = NONE;
+    entry->link_index = NONE;
+    entry->unknown02 = 0;
+    entry->point.output_index = input->point.output_index;
+    node_index = node->parent;
+    if (inserted_count >= 64) { truncated = true; break; }
    }
+   for (short i = inserted_count - 1; i >= 0; --i)
+   {
+    if (*out_count >= 4) { truncated = true; break; }
+    out[(*out_count)++] = inserted[i];
+   }
+   if (truncated) { *complete = false; break; }
   }
   else
   {
-   out[(*out_count)++] = *input;
-   previous_point = input->point.point;
+   s_path_step_view *dest = &out[*out_count];
+   *dest = *input;
+   ++(*out_count);
+   previous_point = dest->point.point;
+   previous_node = dest->node_index;
+  }
+  if (input->type == NONE && object_index && *object_index == NONE && (blocking.count > 0 || ignored != NONE))
+  {
+   if (ignored != NONE)
+   {
+    for (short i = 0; i < obstacles->count; ++i)
+    {
+     s_obstacle *entry = &obstacles->obstacles[i];
+     if (entry->group != ignored) continue;
+     obstacle_list_add(&blocking, entry->flags, &entry->center, entry->object_index, entry->radius);
+    }
+   }
+   for (short i = first_output; i < *out_count; ++i)
+   {
+    if (out[i].type != NONE) continue;
+    point2f const *segment_start;
+    long sector;
+    if (i == 0)
+    {
+     segment_start = (point2f const *)&state->source.point.point;
+     sector = state->source.unknown24;
+    }
+    else
+    {
+     segment_start = (point2f const *)&out[i - 1].point.point;
+     sector = out[i - 1].node_index;
+    }
+    vector3f delta;
+    vector2d_from_points2d(segment_start, (point2f const *)&out[i].point.point, (point2f *)&delta);
+    real distance = avoidance_normalize2d((point2f *)&delta);
+    delta.k = 0.0f;
+    if (last && i == *out_count - 1) distance -= 0.25f;
+    if (distance > 0.0f)
+    {
+     s_avoidance_trace trace;
+     function_26ccb0(pathfinding, &blocking, NONE, segment_start, sector, NONE, (point2f const *)&delta, radius,
+      distance, true, false, false, NULL, &trace);
+     if (trace.obstacle >= 0 && trace.obstacle < blocking.count)
+     {
+      s_obstacle *entry = &blocking.obstacles[trace.obstacle];
+      *object_index = entry->object_index;
+      if (entry->flags & 0x10) *(short *)type = 2;
+      else if (entry->flags & 0x40) *(short *)type = 3;
+      else if (entry->flags & 0x20) *(short *)type = 1;
+      else if (entry->flags & 0x100) *(short *)type = 4;
+      else if (entry->flags & 0x80) *(short *)type = 5;
+      else if (entry->flags & 8) *(short *)type = 6;
+      else if (entry->flags & 0x200) *(short *)type = 7;
+      break;
+     }
+    }
+   }
   }
   first_output = *out_count;
  }
-done:
  return result;
 }
 
