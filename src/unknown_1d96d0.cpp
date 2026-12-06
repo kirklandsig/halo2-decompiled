@@ -393,6 +393,13 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // late-defined / nested `if` / ptr-count helper all keep `mov eax, [esp+0x40]; cmp eax, 0x10` (807, mk 40; direct
 // `(dword)damage_entry_count < 16` 887, imul=0); nested `force_entries`/`best_object_index` 807 (on 849 849); explicit
 // `j*j+k*k+i*i` for `other_speed` 807; counts below `object_damageable` 807 (al 293, mk 46). Body unchanged.
+// M3 lane 12 r240 (5 fast trials with all 11 callees MATCH; control 849 at 3643/3691 B, +0x2): `other_damageable` as
+// one `other_object_index == NONE || ...` expression with the lookup inline 849 (other block order, same score); the
+// search loop's object test as a `continue` ahead of the impulse compare 849 (same code); the tail damage loop through
+// an element pointer 852 (3641 B); the last tail loop through an element pointer 850 (entry scheduling moves);
+// the 0x1da6d0 result flag as a `?:` with `false` 850. Retail's extra frame cell shows as one store of
+// `best_object_contact_index` into a cell no later instruction reads, just before the first 0x1da6d0 call; ours has no
+// such store. Body unchanged.
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {

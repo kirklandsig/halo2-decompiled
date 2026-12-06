@@ -1515,6 +1515,25 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // and the same negated test 718; both 718; both with `object_index != settings->unknown18` 718; the redundant `else
 // straight = true;` on the no-actor path alone 544, with the three block forms 531 (first +0x91; a redundant store,
 // match-only, reverted). Body unchanged.
+// M3 lane GB r89 (20 compiled untried fast trials across 2 batches with 0x2c0d00, 0x29a190, 0x29cbb0, 0x2c41b0,
+// 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060 and 0x25d810; all 7 matched peers MATCH and 0x29cbb0 378 throughout; control
+// 718 at 3731/3731 B, +0x4a, al=397, mk=106, 0x2c41b0 625; body unchanged): five non-dead `straight` forms tested for
+// `0x2c0e9a`: `bool straight = false;` + `straight = true;` inside `if` + `else straight = true;` 722 (`+0x3c`),
+// uninitialized `straight` + `straight = true;` inside `if` + `straight = actor ? straight : true;` 722 (`+0x3c`),
+// same with `if (!actor) straight = true;` 722 (`+0x3c`), uninitialized `straight` + inner `else straight = true;` +
+// `straight = actor ? straight : true;` 865 (`+0x3c`), `bool straight = false;` + inner `else` + `if (!actor) straight
+// = true;` 865 (`+0x3c`) — MSVC hoists `straight = 1` ahead of `je` in every non-dead form; `else { straight = true;
+// aligned = true; }` emits both stores 861 (`3745 B`, `+0x91`). Clean trials (no `else straight = true;`): moving
+// `motion` inside the classification `if` alone 718 (`3731 B`), on clean 714 + direct `g_51e9b8->data` + `object_index`
+// left 844 (`3731 B`, `mk=72`), clean 714 + `word device_flags` + direct `g_51e9b8->data` 858 (`3713 B`, `mk=62`),
+// clean 714 + `type == 0` `vector3d_from_points3d` 716 (`3731 B`, `al=374`, `mk=58`), + `dot3f(other_direction,
+// &offset)` + `object_index` left 716 (`mk=59`); retail param order (`previous_direction` after `direction`, `0x2c41b0`
+// 624) + clean 714 763 (`3733 B`, `mk=67`). Match-pursuit with `else straight = true;`: rebuilt single-file lead 205
+// (`3726 B`, `921/921` insns, `mk=21`, 0 masked diffs across insns `0..664`), + direct `actor_get` 205 (same code), +
+// `object_index` left + `type == 0` `vector3d_from_points3d` 206 (`mk=22`), + `motion` inside `if` 487 (`mk=27`), +
+// all-4 direct objects + direct `g_51e9b8->data` 511 (`mk=44`); retail param order (`0x2c41b0` 624) + `mk=21` lead
+// with `v3d` vehicle dot 295 (`3746 B`, `+0x202`, `mk=31`), with `dx,dz,dy` 237 (`3731/3731 B`, `+0x202`, `mk=32`), +
+// all-4 direct + `motion` inside 556 (`+0x202`). Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

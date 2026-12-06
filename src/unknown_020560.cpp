@@ -1948,6 +1948,14 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // `opposite` ahead + nested `second` 402 (`al=88, edi=0`). On clean `sample_pos` + `particle_direction_squared_2b`
 // (alone or with `dot3f(&offset, &delta)` + nested `second`): 584 (`2140 B, fr=0x2c, edi=0`). On HEAD: `dword
 // opposite` + nested `second` 432 (`2091 B, fr=0x1c, al=158, edi=1`). Body unchanged.
+// M3 lane 12 r240 (5 fast trials with 0x22750, 0x22c30, 0x24550, 0x146020 and 0x23690 all MATCH each run; control 418
+// at 2094/2122 B, +0x2): scan 2's `offset` declared at the loop body's top 418 (same code); `closest_distance` declared
+// ahead of `nearest` 416 (only a scheduler tie at scan 1's entry, the nearest store after the `movaps`; declaration
+// order, not kept); `opposite`/`other_distance` ahead of `samples` 593 (2095 B); delta members written k, i, j in place
+// of the difference helper 596 (2076 B); `first` named ahead of the delta, delta from `&first->position` 439 (2088 B).
+// A forced-ranking search over 24 single allocator decisions: the search's best 409 (one scratch pick EAX -> ECX), and
+// the frame stays 16 B short in every decision, so the gap is retail's offset-vector home and pass-counter cell, not
+// a ranking. Body unchanged.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)
