@@ -2131,6 +2131,12 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // 0x299460 does not move); on that 132 form the left type-zero arm written y first 226 (1163 B), with the type-one arm
 // y first too 126 (1174 B), the trace radius named ahead of the call 132 (same code), with the left arm y first 226.
 // Body unchanged; still BLOCKED-BY the 0x210690/0x210770 call summaries (0x210d10's under both).
+// M3 lane 16 r242 (fast screen with 0x29a190, 0x1f9580, 0x210690, 0x210770 and 0x26ccb0, all MATCH; control 198, aligned
+// 213, masked 80). Reading: retail reloads the direction from its stack home for the closing cosine (after the two
+// transform calls and the trace), where ours keeps it in XMM registers across them, the same call-summary cause as above.
+// Forms: the cosine's upper clamp as an `if` storing 1.0f 250 (1141 B); the type-zero centres written radius first 198,
+// the type-one centre radius first 198, the perpendicular typed as a planar vector 198 (same code each); the result
+// declared ahead of the origin's address read 225 (first +0x3). Body unchanged; still BLOCKED-BY 0x210690/0x210770.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)

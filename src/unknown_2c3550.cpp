@@ -1240,6 +1240,13 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // 683. Reading: the prologue is the first drift (retail loads the source radius before 0.2f, keeps the count off BP),
 // so the stack-slot layout (`flags` 0x10 vs 0x14, result 0x17 vs 0x13) shifts most later rows; retail also reloads the
 // result byte at the out-count exit where ours folds it to `mov al, 1`. Body unchanged.
+// M3 lane 3 r361 (reduced-image screen with 0x2c0d00, 0x270930, 0x2c4030 and 0x2c3900 MATCH and 0x2c0d60 718, each
+// run; control 625, aligned 393). Retail's entry zeroes three cells off one cleared register (the actor pointer, the
+// flags and the first-output index, a word cell written again after each step) and stores the radius once, after the
+// larger value is chosen. Entry forms on the kept body: first_output declared with its zero right after the flags
+// 740; after the maximum height 740; the source radius read into a local ahead of the 0.2f default 746; the radius as
+// one ternary re-measured 773 (2961 B, aligned 378); first_output declared ahead of the flags with the source radius
+// local 719. None lowers the count. Body unchanged; still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,
