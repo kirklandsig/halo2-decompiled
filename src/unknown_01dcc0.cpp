@@ -868,6 +868,13 @@ long g_55e6c0;
 // (483 B); the width and height stored after the packing, in 0x1ddd0's order, 156 (493 B); the height term named
 // (`long rows = height - 1;`) right after the height store 42 (479 B), with the pitch named there too 94 (497 B).
 // Body unchanged.
+// M3 lane 4 r315 (fast screen with 0x1dc40/0x1db10/0x1d770/0x1d6f0/0x1ddd0, all MATCH each run; control 29; allocator
+// view on main: the merged clamp, 36, is a first-pass candidate and takes EAX there, while the height's whole range is
+// not worth a register in the first pass and its top piece, 24, is only coloured in the fourth). Forms: `long offset =
+// 0;` declared between the format call and the register call 141; the clamp as `count >= 0 ? count > 4 ? 4 : count :
+// 0` 32; the format call given the stored flag, width and height fields together 29 (forwarded, same code); the level
+// loop's counter declared at the work arm's top 29; the entry as `g_4b4b58 + index` 29 (the two the same code). Body
+// unchanged.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {
