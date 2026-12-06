@@ -1351,6 +1351,21 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // caller); the definition lookup after the fraction's draw 222 (896 B, 0x118140 53); the record named before the
 // definition lookup 119 (887 B); the wind strength as a `real` 114 (same code); the wave's first factor named as a
 // `real` 114 (same code). Body unchanged.
+// M3 lane GA r88 (21 untried compiled fast trials + 1 pragma diag across 3 batches with 0x118140, 0x117c80, 0x30bf0,
+// 0x1462e0 and 0x1ecf50 MATCH throughout, plus 0xd0080 and 0x1faa20 MATCH on shared rotate_direction trials; control
+// 114 at 884/880 B, fr=0x1c, +0x2, al=66, mk=41; body unchanged): Rodrigues forms using `vector3f_scale` +
+// `vector3f_add_scaled` + `cross3f` keep `axis.i` as a memory operand at all uses and hold `v.j`/`v.k` in XMM:
+// `cross3f(v, a)` + `-s` 127 (887 B, fr=0x24, 209/209 insns), `cross3f(a, v)` + `+s` 122 (892 B, fr=0x24, al=81, mk=67),
+// in-place `vector3f_scale` + `vector3f_add_scaled` 133 (901 B, fr=0x18); `0x1055b0`-shape `(1-c)*dot3f` + `axis*dot`
+// inline/`__forceinline` 156 (880 B)/140 (884 B, mk=43); `vector3f cr` in `j, k, i` order 147 (880 B); `cross3f` before
+// `dot3f` 150 (880 B, fr=0x28); `cross3f(a, v)` + `+ cr*s` 150 (880 B, fr=0x18); `cross3f_staged` + `axis*projected` 135
+// (880 B); shared `rotate_direction` with retail cross operand orders / `j, k, i` + `axis*projected` 114/114 (same code,
+// matched callers intact). Head forms: `fraction` then `function_146650()` * inline `short` tick-rate 198 (884 B,
+// al=62, mk=36: recovers `movsx`, keeps `fst`; + `function_x84d9e8` 199); `dword *seed` time-first 166 (884 B);
+// `function_259a0` without `fraction` local (either factor order) 191/191 (880 B); `short rate` without `fraction` local
+// 191 (880 B); `long rate` + `double oscillation` 185 (881 B, al=65, mk=40); inline `wind_time_ticks` 147 (884 B);
+// `clock` ptr after `fraction` 185 (881 B); `sine` ahead of `axis` with inline `cos` 164 (863 B, fr=0x18); diag
+// `#pragma optimize("p", on)` 374 (1033 B). Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {
