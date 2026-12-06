@@ -2473,6 +2473,12 @@ struct s_unit_motion
 // phase tested on the field with the step read inside 89; `result = remaining_time > 0.0f;` re-measured 108. Both
 // builds call the same list from 0xc7840, so no expansion there spends retail's budget ahead of these calls. Still
 // BLOCKED-BY the link-time inliner at 0xc7840's two sites and 0xc7840's register parameters. Body unchanged.
+// M3 lane 12 r237 (H2M_FAST with 0xc7840 491, 0x1e5af0, 0x1faf80, 0x1faa20 and 0xc60c0; control 86). On the
+// accumulator form (velocity copied to its own local, each step as `time > motion->field ? motion->field : time`),
+// re-measured 28 at 227 B, still expanded into 0xc7840 (1060, 2840 B; 0x1e5af0 42, 0x1faf80 227, 0x1faa20 298, 0xc60c0
+// 369): one function-scope step for all three phases 28, the changes written out at each use 28, the time parameter
+// decremented in place (no copy) 28, the shared step with the changes written out 28 (the same code each). Left on
+// it: the time arrives in XMM2 and each step takes XMM3 (retail XMM3 and XMM2). Body unchanged.
 // @retail 0xc7750
 bool function_c7750(s_unit_motion const *motion, real position, real velocity, real time, real *out_velocity,
 	real *out_position)
@@ -8110,6 +8116,15 @@ public:
 // block with the held weapon and its count named ahead of the definition compare (a nested if) 488 (1799 B, aligned
 // 253), with the definition pointer named there instead 492 (1799 B, aligned 247; retail forms the held definition
 // before that compare). Still BLOCKED-BY 0x106030 (expanded at the slot loop where retail calls it).
+// M3 lane 4 r314 (H2M_FAST with 0x106030, 0x1008f0, 0x100b40, 0xcd0c0, 0xa3420, 0xe9000, 0xe5470, 0x159dd0, 0xcd6a0
+// and 0xcbd50, all MATCH each run; control 508). Lane 7 r270's held lead rebuilt on this body without its change
+// inside 0x106030: 329 (1791 B, frame 0x40 against 0x3c; 0x106030 stays MATCH). On it, the dual-wield helper used
+// for the weapon's own test as well (two sites) 319 (1791 B, 53 differing rows when aligned; with the 0x106030
+// argument-only local 328 at 1770 B, frame 0x3c, 36 rows); the first magazine pass back as a `for` loop 554
+// (1839 B: the slot site expands again); the definition-match helper and the dual-wield helper written out 554;
+// the count guard ahead of the `while` 319 (same code); the slot loop through a slot pointer 321. HELD lead (held
+// as a patch): the `while` pass and the two forced-inline helpers are match-only forms, and the frame's last cell
+// needs the local inside 0x106030. Body unchanged.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
@@ -9648,6 +9663,18 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // the index form) 385; the range test folded into the block's condition with the fields at each use 385; the test as
 // `report->distance < range` 56 (same code); the index-form computation on the object-first, type-first order 386. Body
 // unchanged.
+// M3 lane 12 r237 (H2M_FAST with 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0 and 0xcaa60, all MATCH in every form; control 62).
+// Re-measured: the 0xc98a0 order 56; with the owner stored object first and the type byte first 50 (no 0xbc190 change).
+// Reading: on that 50 form the definition is uncoloured and only a late piece over the shake and stun blocks takes ECX
+// (one reload shared by the test and the computation); with the fields read at each use the computation block alone
+// adds 60 to the definition's priority (21 against unit_index's 12), so it takes EBX. Retail reads the computation
+// through `mov eax, edx`, a second pointer that our build always forwards into the definition, and every block after
+// it is one step of the scratch rotation behind retail (that extra pick). A forced-ranking search over the reload and
+// pick decisions of the 50 form (16 decisions) found nothing below it. On the 50 form: report->distance named for the
+// test and the computation 117 (1606 B); 0x15cbf0's +0x13c argument in a named local for its test and call 50 (the
+// load moves ahead of the branch as in retail, first difference +0x478, aligned 50 -> 45; match-only lead); the shake
+// built in two statements on one local 52; the minimum and maximum through a `real const *` to +0x5c 104; the stun
+// block's globals pointer declared at its first use 67. Body unchanged.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {

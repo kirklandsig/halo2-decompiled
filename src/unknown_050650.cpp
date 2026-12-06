@@ -2041,6 +2041,12 @@ struct s_actor_looking_structure_view
 // loop score through the existing basis_dot_xzy (the shared i, then k, then j dot) with the candidate first 59, with
 // forward first 58 (the candidate cursor moves to the j member and the rotation's loads follow it), the same on the
 // merged-helper lead 146 (928 B) / 144 (927 B); the header's include alone 13 (same code). Body unchanged.
+// M3 lane 13 r204 (reduced-image screen with 0x296e60, 0x297660, 0x2980d0, 0x146320 and 0x24590, MATCH each run; control 13): the
+// in-place helper taking sine and cosine as `real const &` 33 (the fcos/fsin order flips); the wrapper computing the
+// versine and passing it as a fifth argument 145 (927 B); the loop score computed right after the rotation, ahead of
+// the trace call 238 (898 B); the helper's rows as compound statements (`*= cosine`, `+= projection * axis`, `-= cross
+// * sine`) 143 (926 B); the direction counter as `word` 14 (jb for jl only); the angle with an implicit conversion and
+// the versine named ahead of the dot 13 each (same code). Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

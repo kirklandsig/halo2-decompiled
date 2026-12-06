@@ -110,9 +110,7 @@ bool function_23a220(point2f const *arg_0, short volatile arg_1, point2f const *
 
 __forceinline real function_184441(vector3f const *arg_0, point3f const *arg_1)
 {
-    vector3f const *local_0 = arg_0;
-    point3f const *local_1 = arg_1;
-    return local_0->k * local_1->z + local_0->j * local_1->y + local_0->i * local_1->x;
+    return arg_0->k * arg_1->z + arg_0->j * arg_1->y + arg_0->i * arg_1->x;
 }
 __forceinline real function_184442(vector3f *arg_0)
 {
@@ -775,6 +773,15 @@ __forceinline bool function_184448(long arg_0)
 // `+0x1c/+0x23`, `mk=313`), and with `inline` on 0x48e70 (0x48ee0 156) reaches 877 (`4590/4590 B`, `fr=0x11cc`, `+0x23`,
 // `al=406`, `mk=259`, exact entry/world-bounds/carryover through instruction 74; `box3f`/`box2f` ties 904, `global_material_get`
 // 898, `else_list_first` 899, `particle_object_for_tag` 941, `function_259d0` 890/904). Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 8 r285 (fast screen with 0x9cca0, 0x184060, 0x184250, 0x14a300 and 0x48e70 MATCH, each run; control 965):
+// 0x48e70 built in a file of its own flags plus /GL- (a flags diagnostic, restored) 989 (4607 B, masked 457 -> 443) with
+// 0x48ee0 144 -> 134 (first +0xe9 -> +0x29); the plane transform helper reading three scalars (no 12-byte copy) 999
+// (4541 B, frame 0x11cc as retail's, first +0x1d, masked 431); the two projected vectors as 16-byte planes carrying their
+// offsets, the sample loop on them 967 (frame 0x11dc); both 1003 (4552 B, frame 0x11d4); the dot helper without its two
+// one-use pointer renames 965 (kept: a cleanup at the same count, masked 457 -> 453); that with both 1003; that with the
+// three-scalar helper 978 (4557 B). With 0x48e70 opaque to its callers the masked count falls 14 and 0x48ee0 gains 10,
+// which reads as retail's 0x48e70 carrying no link-time register summary; a flags move waits for a byte match. Still
+// BLOCKED-BY 0x48e70.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {
