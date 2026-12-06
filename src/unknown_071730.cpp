@@ -803,6 +803,11 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // `a_ready` 432/432; `early_ok` structured early exits + `do` chain (plain and with `|| a_ready`) 427/427 (`1577 B,
 // +0x32, 51 calls`); reusing `transition` directly in `balance_teams` (no `local_25`) 410 (`1599 B, 53 calls`). Body
 // unchanged at 317; still BLOCKED-BY 0x5b080's call-site expansion and 0x75890's `/Ob1` boundary.
+// M3 lane 16 r244 (fast screens with 0x5b080, 0x5b040, 0x5b060, 0x58d20, 0x706f0, 0x71e00, 0x71ff0 and 0x72140, all MATCH
+// each run; control 317 at 1597 B): the first session read through the owner at each use (no local_1) 468 (1616 B); the second
+// session the same way (no local_2) 482 (1617 B); the owner read through arg_0 at each use (no local_0) 463 (1610 B); both
+// sessions at each use 504 (1634 B); the 0x3c pointer read at each use (no local_11) 450 (1584 B). Body unchanged; still
+// BLOCKED-BY 0x5b080's expansion at this site.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

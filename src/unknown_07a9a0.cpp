@@ -2244,6 +2244,15 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // 890 (`2756 B, al=618, mk=303`); dropping `rating` local (`out->first[i]` / `summary->first[i]`) 919 / 883; `type == 4 ||
 // type == 3` in `add_mask` 887; diag `#pragma inline_depth(1)` 832 (same code, top `0x192e60` still expands). Still BLOCKED
 // on the link-wide inline split.
+// M3 lane 12 r239 (H2M_FAST with 0x73530 (MATCH throughout) and 0x71730 (317 control); control 832 at 2812 B, fr 0xd0;
+// body unchanged): retail reloads the output pointer from its argument slot at each use (0x7e288, 0x7e33a, 0x7e384)
+// where ours holds it in EBX from entry. The output pointer read once through its address at the memset 857 (2796 B,
+// 0x71730 391); that with the upper-capacity selector expanded through the existing always-inline selector 876 (2864 B,
+// the session moves to the stack, 0x73530 8); the histogram as 16 longs with a memset at each clear (retail's two
+// `rep stosd` of 0x10 dwords at frame+0x44) re-measured on this body 906 (2744 B, fr 0xb0); that with the output
+// pointer read through its address 912; that with the opening exit as `{ result = false; return result; }` 906 (same
+// code); that with the machine ids in their own block 906 (same code, fr 0xb0). Still BLOCKED on the link's inline
+// choices (the opening 0x192e60 expanded, 0x193300 and 0x631f0 calls; retail the reverse).
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
