@@ -764,6 +764,13 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // `i,k,j` `delta` 563/563 (`3032 B`, `fr=0x8a4`); `s_actor_view` tail 567 (`fr=0x8a4`); `const` `request` range 607;
 // `if/else` setting `parameters[0x67c]` 239 (`3058 B`, `al=129, mk=83`: NOT kept, adds an extra branch absent in
 // retail). Still BLOCKED-BY 0x262a30 and Opus-owned 0x13e2d0.
+// M3 lane 7 r283 (H2M_FAST with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0, 0x260060, 0x2600e0, 0x11e000,
+// 0x260160, 0x2623a0, 0x261280, 0x2628f0 and 0x25f7b0, all MATCH each run; control 257 at 3038/3077 B, 65 rows with
+// registers and offsets masked, the first the main loop's range load ahead of the three squares, retail's after
+// them). Forms on this body: the range bound by const reference 257; the compare written `distance_squared < range *
+// range` 257; the range read at the loop top, ahead of the delta 257 (the same code each: the load stays above the
+// squares); one delta declared ahead of the 0x618 block and shared by both blocks 358; the distance through
+// length_sq3f 257 (same code). Body unchanged; still BLOCKED-BY 0x262a30 and 0x13e2d0 (another lane's).
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, s_261d20_entry *reported_entry, long *reported_owner, byte *scratch, bool *has_path)

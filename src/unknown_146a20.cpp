@@ -683,6 +683,12 @@ bool g_47f05b;
 // always-expanded creator taking (place, size) with the buffer at `place + sizeof(c_havok_fixed_memory)` 34 (all the same
 // code: the abstract vtable store is still dropped); the construction bound to a `c_havok_fixed_memory &` and published
 // from its address 38 (137 B). Body unchanged.
+// M3 lane 3 r364 (fast screen with 0x146b80, 0x22c3e0, 0x146ac0, 0x146bf0, 0x22c0a0, 0x1470f0 and 0x147110, all MATCH
+// each run; control 34; header and body restored each time). Header: the fixed base's buffer parameter taken as
+// `void *const &` 36 (146 B by chance: the 1s become immediates, the abstract vtable store still dropped); its size
+// parameter as `long const &` 34 (same code). Body: `block` bound as a reference to g_479888 with both placements
+// through it 38 (144 B); `block` read after the three global stores 34; the pool built as
+// `c_havok_page_pool_allocator()` 34 (same code each). Body unchanged.
 // @retail 0x146a20
 void function_146a20(void)
 {

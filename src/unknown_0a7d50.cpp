@@ -103,7 +103,7 @@ struct s_action_event_data
 };
 
 // @retail 0xa7d50
-void function_a7d50(long index, long group, long target, short node, point3f const *point)
+void function_a7d50(long index, long group, long target, long node, point3f const *point)
 {
     long mode = g_4e6948->mode;
     if (mode >= 4 && mode <= 5)
@@ -165,7 +165,7 @@ void function_a7d50(long index, long group, long target, short node, point3f con
                     if (target != NONE)
                     {
                         objects[1] = target;
-                        data.node = node;
+                        data.node = (short)node;
                         data.point = *point;
                         data.field_c_9 = true;
                     }
