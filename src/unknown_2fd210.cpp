@@ -2,13 +2,15 @@
 // Havok (third-party physics library): an accessor that returns a small
 // descriptor by value (hidden return pointer).
 
-#include "allocated_hull_shape.h"
+#include "allocated_primitive_shapes.h"
 
 struct descriptor_2fd210
 {
-    void *data;
+    union { void *data; long count; };
     bool valid;
     long stride;
+
+    descriptor_2fd210(descriptor_2fcb50 const &box) : count(box.kind), valid(box.flag), stride(box.stride) {}
 
     descriptor_2fd210(void *data_, long stride_)
     {
@@ -51,4 +53,9 @@ void c_shape_array_members::get_first_vertex(s_2fd230 *out) const
 descriptor_2fd210 c_shape_arrays::get_descriptor() const
 {
 	return ((c_shape_array_members const *)this)->c_shape_array_members::get_descriptor();
+}
+
+descriptor_2fd210 box_2fe6d0::get_descriptor() const
+{
+	return ((c_box_shape const *)this)->c_box_shape::get_descriptor();
 }

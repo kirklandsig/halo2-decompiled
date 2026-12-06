@@ -8047,6 +8047,15 @@ void __stdcall function_b8600(long object_index, long unknown);
 // `position` declared ahead of `current` 474; one exit (`result = still; goto done;` in the early arm, `result = true;`
 // before the label) 474 (same code), with `bool result = true;` as the initialiser 639 (2270 B); the sleeping flag read
 // through a fresh lookup 474 (same code). Still BLOCKED-BY 0xb7430. Body unchanged.
+// M3 lane GA r90 (fast screen with 0xe0c70 63, 0xe0dc0, 0x1c4a80, 0x1e55d0 281, 0x1e67a0, 0x1427f0 and 0x1cd8a0; control
+// 474 at 2254/2190 B, +0x3a, al 183, mk 118; 10 untried trials, all 5 matched peers MATCH). Inline crouch setter stays
+// a call (stopping flags_134 caching in ESI so arg_159e6d holds ESI and the 23-insn prologue matches through +0x5e):
+// with `(!crouched && crouching) || (crouched && !crouching && released)` 535 (2207 B, mk 104, exact 9-insn branch
+// tree), with ternary 552 (2221 B, mk 115); existing function_b7740 at both velocity sites 551 (2202 B, +0x5e, mk 154:
+// stays /Ob1 calls where retail expands both); word_flags_set on bit 13 alone 560 / bit 14 alone 558 (2261 B); switch
+// on physics_mode 4/5 474 (same code); inline 0xb7430 twin 618 (2023 B, stays a call); direct resting arg + `== 0` for
+// +0xb3 508 (2252 B); swapped crouch `||` 568 (2262 B); field-by-field velocity copy 583 (2240 B). Still BLOCKED-BY
+// 0xb7430. Body unchanged.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {
