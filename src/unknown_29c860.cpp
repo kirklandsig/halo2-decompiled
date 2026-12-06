@@ -172,9 +172,9 @@ __forceinline real function_29cc7e(vector3f *arg_0)
 // (vector3f_scale takes its address and moves every stack slot: 356 alone, 432 with the 3x store, 66 hunks; retail never takes 0x3c's
 // address), the velocity dot (retail adds k, j, then i; dot3f adds i, j, k) and the local_16 dot (j product first; dot_product2d is i first).
 // Steering block under the new base: i-sum first, old-i temp, one-expression sums, di/dj locals: 393 each (same code).
-// Before: score 393 (was 277): the steering block's loads and product order differ (it now loads i, j first); the left vector and the avoidance
+// Before: at 393 (from 277): the steering block's loads and product order differ (it now loads i, j first); the left vector and the avoidance
 // vector swap their 12-byte slots; the 0x5d0 flag store now matches; the early 0x44 load and the local_16 dot's x87 order differ.
-// Older notes follow, written against the 277 form. score 277 (was 277): the 0.9 steering block is one instruction short (145 of the count); the left and avoidance vectors swap their
+// Older notes follow, written against the 277 form. at 277 (from 277): the 0.9 steering block is one instruction short (145 of the count); the left and avoidance vectors swap their
 // 12-byte slots; the second normalize's j product, the 0x5d0 flag store, the early 0x44 load and the local_16 dot's x87 order differ.
 // MiniMax B (11-04): no lower score; the new forms tried and dropped are the avoidance vector's
 // declaration placed before the left vector (277, identical code) and the flag store's order.
@@ -439,6 +439,15 @@ __forceinline real function_29cc7e(vector3f *arg_0)
 // direction.k first 380; local_25 computed ahead of the angle call 378 (2814 B, first +0xab, frame 0x5b4; retail
 // computes it after the call, so an order against retail). Reading: the extra frame word goes whenever local_25 is
 // formed before the angle call. Body unchanged.
+// M3 lane 1 r215 (fast screen with 0x29c860 and 0x29cb10, MATCH each run; control 378). Diagnostic, reverted at once: a
+// write through a pointer loaded from the obstacle list at the head of 0x2c0d60 (called between the left vector's store
+// and the side test) leaves 378 and the 0x5b8 frame, so the forwarding does not hinge on that call. Forms: the k-less
+// initialiser re-measured 388; on it local_14 moved to function scope ahead of left_i 388, declared right after the
+// left vector 388 (same code: the packing order does not follow declaration order); on this body local_14 at function
+// scope 378 (same code); the side test written `local_25 + local_9.i * local_13.i` 378 (same code); the left vector
+// filled member by member with its k from the zero vector's k 510 (2826 B). Body unchanged.
+// w2d r1318 (fast 378 = full): re-read against retail, structure identical (aligned diff is the extra frame word plus its
+// stack-offset shifts); no new form tried beyond the lanes above. Still BLOCKED-BY 0x299460/0x29cb10.
 // @retail 0x29cbb0
 void function_29cbb0(long arg_0, long arg_1, vector3f const *arg_2, vector3f *arg_3,
 	short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
