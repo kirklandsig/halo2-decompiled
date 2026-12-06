@@ -7946,6 +7946,16 @@ void __stdcall function_b8600(long object_index, long unknown);
 // bits 474, the count as a `char` local 474 (the same code each). 0x1427f0 called on its own with its output local
 // passed to 0x1cd8a0 495 (retail's `mov eax, edx` is the out pointer kept across the call, but the address is formed
 // again); the crouch toggle's two arms storing through a fresh object lookup 637 (2290 B). Body unchanged.
+// M3 lane 3 r361 (reduced-image screen with 0xe0c70 63, 0xe0dc0, 0x1c4a80, 0x1e55d0 302, 0x1e67a0, 0x1427f0 and
+// 0x1cd8a0; control 474 at 2254 B, aligned 180). The settle block's count stored through a `char *` local taken from
+// the member's address ahead of the tick computation gives retail's three rows exactly (`or 0x20`, the +0x3aa store,
+// `or 0x40`: the store through the pointer keeps the two bit sets apart) but 558 at 2261 B (aligned 178; the seven
+// added bytes shift every later row), a one-use pointer to a field and a rise, so a lead only; the same store written
+// `*((char *)biped + 0x3aa)` 474 (same code as main, the bits still merged). The toggle condition as `(!crouched &&
+// crouching) || (crouched && !crouching && released)` re-measured 553 (2247 B, aligned 177), with crouched read after
+// the grabbing query 557 (2224 B, aligned 244); the physics mode read once into a `long const` for the 4/5 test 477
+// (2257 B, aligned 177: retail's `movzx eax` and `cmp eax` rows, but three more bytes). Still BLOCKED-BY 0xb7430. Body
+// unchanged.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {
