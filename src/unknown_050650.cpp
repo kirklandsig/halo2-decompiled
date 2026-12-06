@@ -2061,6 +2061,12 @@ struct s_actor_looking_structure_view
 // the score's i product over its k product (0x8538 under 0xc278). With forward's members ranking as plain locals the
 // score needs the candidate's i level with its k, and the rotation then needs both level with the axis j, the ties
 // falling as the first sort left them. Body unchanged.
+// M3 lane 5 r301 (reduced-image screen with 0x2980d0, 0x297660, 0x296e60 and 0x146320 MATCH each run; control 13). Forms
+// that name the rotation's inputs as locals in the in-place helper, so that they rank as declared locals: the axis's
+// three components read into locals ahead of the dot 233 (905 B), the vector's three components so 232 (902 B), both
+// 211 (931 B); the axis passed to the helper by value 222 (924 B; all four move the frame from +0x2); forward's i and j
+// copied member by member ahead of the k clear 204 (927 B); the candidate copied from the actor's facing member by
+// member in i, j, k order 126 (925 B). Re-measured: the up axis named in a pointer ahead of the loop 143. Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

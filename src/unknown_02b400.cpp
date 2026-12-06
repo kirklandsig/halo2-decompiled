@@ -1338,6 +1338,23 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // both-arm `/=` (`particle->lifetime` vs `life`) outside 815 (`mk=35`), inside 818 (`mk=35`), Arm 1 `/=` vs Arm 2
 // `vector3f_scale` 815 (`mk=35`) -- all still tail-merge `vx*inv`/`vz*inv`. Still blocked by `0x38390` inlining and
 // lifetime-arm tail-merging. Body unchanged.
+// M3 lane GA r87 (23 compiled untried fast trials across 3 batches with 0x38390, 0x391f0 and 0x28580 MATCH throughout;
+// control 822 at 3483/3483 B, +0x17; body unchanged): on clean HEAD (no volume guard): `nearby_count < 32` in volume
+// `for` / `if` 883/865 (`c=2, ret 8`), `for/break` exclusion 827 (`c=2`), single `for (!inside && k < nearby_count)` 844
+// (`c=2`), direct `g_4e0348` volume loop + `for/break` 865 (`c=2`). Clean guard-free `while (i < volume_count)`
+// breakthrough (solves lane 3 r362's `ret 8`): pairing `while (i < volume_count)` + `for/break` exclusion + two-read
+// `*(real *)(state + 0x18)` keeps `0x38390` out of line (`c=3`), 4x-unrolls the volume loop, puts `state` in EBX
+// (`ret 4`), and hits exact `fr=0xd0` with zero extra guard and no `/Ob1` (`975`, `3321 B`, `al=373, mk=236`; without
+// `extent` copy `1069, fr=0xbc, ret 8`; with direct `g_4e0348` inside `while` `971, al=368, mk=229`, identical to `/Ob1`
+// no-guard diag `971`); adding `random_real_28580`/`random_real_range_28580` `956 (mk=197)`, + `if (!wrapped)` `945
+// (mk=178)`, + `for (j = start; j < start + count; ++j)` + `long divisor` `900 (al=296)`, + split lifetime +
+// `point_offset_along_vector` + `vector3f_scale` + direct `g_509418` `845 (3391 B, +0x52, al=285, mk=190; single life
+// 900; m0/m1 879)`, + direct `g_4e0348` volumes inside `while` reaches **`al=233, mk=121`** (`901`, `3405 B, fr=0xd0,
+// ret 4, c=3, 842/856 insns` — closest clean guard-free build; `m0/m1` `884`, + alpha `/(0.2f*0.2f)` `884`, pre-radius
+// `volume_count` `889`, `remaining_count` `922`; unaligned score stays above 822 only from the -14 insn shift due to
+// missing `test ebp, ebp; jle` and lifetime tail-merge). On `if (volume_count > 0)` diag: Arm 1 `inv*` vs Arm 2 `/= life`
+// `901`, double `0.7/0.1` + `vector3f_add_scaled` `910`, `inv` before `particle->lifetime = life` `910` (all still
+// tail-merge). Still blocked by volume zero-trip branch and lifetime-arm tail-merge. Body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
