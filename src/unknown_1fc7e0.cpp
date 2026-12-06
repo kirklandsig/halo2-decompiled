@@ -290,7 +290,29 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // NOT kept: declaration move); vector3f_add on aim_offset/aim_point 1145 (1102 on core, mk 157; + direct cluster_index
 // 1114, mk 149); MIN(1,x)>0 alone 1122 (1103 with sw_if); PIN macro 1539; switch case 2 first 1547; if/else-if
 // special_mode 1121; direct cluster_index 1133; dot3f facing 1103; aim_point ptr 1209; aim_point_base ptr 1125;
-// aim_position block before aim/transition 1106/1095 (fr still 0xac); long next_state 1099.
+// aim_position block before aim/transition 1106/1095 (fr still 0xac); long next_state 1099. M3 lane GC r25 measured direct
+// actor->unit_index and grenade_entry->grenade_type in the grenade block (1102 -> 1099 alone, fixes 0x1fcba2..0x1fcbbf
+// edi/esi verbatim) and scale = 1.0f in the three fire arms without moving declarations (1102 -> 1098 alone, matches
+// 0x1fda9a..0x1fdb27 tail stores) -> 1090 plain (5140/5128 B, 1282/1284 insns, al 343, mk 181, all 46 matched
+// peers/callees MATCH). Clean single-file trials on 1101 (fast control 1102): unknown7c4-- direct actor->state = 0 1254
+// (fr 0xb0, al 354, mk 179; recovers 4 prologue byte inits and 0x1fcbfe -> 0x1fd3f2); goto-free if/else with reset flag
+// 1254 (same code); scoped aim_position + late aim 1102; State 2 vector3f_scale + vector3f_add + point_offset_along_vector
+// 1138 (al 337, mk 154; + goto-free 1204, al 333, mk 151); drop delta/lead 1102; point_offset_along_vector + vector3f_scale
+// + length_sq3f + MIN(1,x)>0 1142 (al 317, mk 145; + direct cluster_index 1153, al 308, mk 138); point_offset_along_vector
+// alone 1115; bottom State 2 helpers alone 1142; length_sq3f alone 1109; aim_offset_step first 1102; min_range + aim
+// helpers 1122; scale-in-arms + bottom helpers 1097 (+ MIN(1,x)>0 1097 at 5128 B; + direct grenade 1090/1091, NOT kept:
+// component subset); scale-in-arms + MIN(1,x)>0 1115; direct actor->state in transition on kept 1091. BLOCKED-BY 0x200110,
+// 0x1fe0e0, 0x1e4220, 0x113da0 (restored diagnostics): removing unnecessary `local_0 = &arg_2` in 0x200110 (0x200110 still
+// MATCH) clears LTCG escape taint on aim_position so aim_position/base/direction pack automatically at 0x2c and recover
+// retail's exact 0xa4 frame; paired with `inline` on 0x1e4220 (still MATCH, sole caller; alone 1361), /Ob1 on 0x1fdbf0's
+// file (all 11 peers MATCH, keeps 0x1fe0e0 called at 0x1fc8b9; with inline 0x1e4220 on main 1246), direct 7c4-- reset,
+// State 2 helpers, late tail decls, bool decl order, and (byte) on 0x113da0 (bool return on 0x113da0 regresses 0x113da0 to
+// 5), 0x1fc7e0 reaches 976 (5132/5128 B, 1279/1284 insns, al 174, mk 50, first diff +0x3c3, first 306 insns byte-identical;
+// NOT kept: outside-file body/flag/decl-move/cast); remaining gap on that lead is actor_index/entry splitting into esi/edi
+// across 0x1fd12b..0x1fd5c3 (inline may-fire/target/transition helpers 1296/1039/1280; drop transition braces 976).
+// Machine 3 review: the scale store moved into the three arms is match-only, and the direct-argument half was only
+// plain-measured together with it, so both are held and the body stays at 1101; the direct arguments alone (retail
+// re-reads both fields after the first call) can come back as their own full-check-measured change.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {
