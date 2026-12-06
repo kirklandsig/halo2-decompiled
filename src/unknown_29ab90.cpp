@@ -938,6 +938,13 @@ PRIVATE __forceinline real function_29ab91(vector3f arg_0)
 // 8/4; `local_15.i = (local_15.j = local_3->j, local_3->i)` 4; `dword` bitcopy (`i,j`/`j,i`) 280/280 (`1867 B`); non-const
 // `local_3` (`j,i`/`i,j`) 4/8; aggregate copy from `local_4` 287 (`1869 B`); plain struct `local_15` (`j,i`) 4. Body
 // unchanged at 4.
+// M3 lane 5 r300 (H2M_FAST with 0xedff0, 0x1f38c0, 0x1f9e70 and 0x29b2e0, all MATCH each run; control 4). Rank reading
+// (the compiler's operand sort, leaf ranks): on this body local_15.i 0x10360 > local_15.j 0x10340 (i squared first, as
+// retail) and local_13.i 0x11b80 > local_15.i (the turn dot's i product as retail); only the first stored member's
+// load takes ECX. On the held pointer lead (2) local_15.i rises to 0x11bc0, above local_13.i, which flips that
+// product. Forms: the pointer lead re-measured 2; on it the site-1 copy member by member, i then j 297, j then i 305
+// (first +0x15b: site 1 splits); the site-1 member copy alone, i then j 297, j then i 305; the j, i copy through a
+// const reference to the vector in a block of its own 4 (same code). Body unchanged at 4.
 // @retail 0x29ab90
 void __stdcall function_29ab90(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

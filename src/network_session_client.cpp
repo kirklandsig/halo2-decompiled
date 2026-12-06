@@ -1395,6 +1395,17 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // with the reference-bound mask (8 rebuilt) 36; the two address tests joined by a non-short-circuit `|`, or as `!(a !=
 // NULL & b != NULL)`, 152 each (495 B, setcc code). Same code as main (22): the test as `!(flag && &a && &b)`; both
 // addresses named ahead of the flag test. Body unchanged.
+// M3 lane 2 r205 (reduced-image screen with 0x6e500, 0x72700, 0x6e910, 0x5c5c0 and 0x5b080; control 22; rebuilt: the
+// NULL-preset pair with the plain `for` copy 108 (477 B, callers 69/94) and the 36 form). Ledger on the 36 form block by
+// block: inside the player loop the session and the index earn the same in the mask block and the call block, and the
+// latch gives the index 8 a candidate and costs the session 2, so the index leads only while the session's sum outside
+// the loop stays at or under 6 + 10 x (latch candidates): 66 with the latch's six. Main's body has 65 there, the 36
+// form 75 (the pair's arm block 16 and its players test -2 against main's 2 + 2), and equal totals go to the index. The
+// constants are candidates too and count in the block that first needs them (the 1 in the flag block, the 6 in the
+// clears' block), so no reordering of the build block's statements reaches the nine points. Forms on the 36 form, all 36
+// with the same code (callers 69/94): the pair declared players first; the variant and the summary as `*const` locals;
+// the address copy as a six-byte memcpy; the summary fetched by an in-place flag test instead of the getter; the
+// 0x49c8 value named in the call block. Body unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {
