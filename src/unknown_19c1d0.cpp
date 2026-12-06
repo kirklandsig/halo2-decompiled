@@ -368,7 +368,19 @@ void function_19c6d0(s_record_pool *data, long key0)
 	}
 }
 
-// score 65 (was 108): GB r28 kept a two-field counted stack `s_flagged_keys` (`long count; long elements[50];`) with
+// MATCH (was 65), from two changes and no volatile.
+// (1) The pool walk is written in the body. Its scan guard spells the bound out (`index < data->high_water_index`)
+// and the do-while latch reads it through a pointer (`while (++index < *high_water)`). The compiler merges two field
+// loads only when they are the same expression, so the latch load is neither merged with the guard's nor hoisted:
+// retail's guard `cmp eax, [ebx+0x38]` and per-step `mov ecx, [ebx+0x38]` at the latch, with the bitmap pointer in
+// EDX and EDI/EBP unused in the loop. With both reads through the pointer the load is hoisted again; a store to an
+// escaped local in the scan does not stop the hoist. The same holds with the iterator struct kept (the pointer taken
+// as `&iterator.data->high_water_index`) and with the helper's full semantics written out.
+// (2) The flagged key is read into a named local ahead of the count: `long key = entry->key; long index =
+// flagged.count; flagged.count = index + 1; flagged.elements[index] = key;`. As a named local the key is coloured
+// (EAX) and takes no scratch register; scratch registers are handed out in turn (eax, ecx, edx), so the later
+// temporaries move one step: `lea edx` at qsort, ECX then EDX in loop 2, `lea eax` at sort_4byte. Without it 14.
+// Earlier at 65 (was 108): GB r28 kept a two-field counted stack `s_flagged_keys` (`long count; long elements[50];`) with
 // `long index = flagged.count; flagged.count = index + 1; flagged.elements[index] = entry->key;` and the callers'
 // `long temporary;` for `sort_4byte` (108 -> 65, +0x91, 400/393 B, sub esp 0x198, ret 4, all peers including 0x19c190
 // and 0x19c6d0 MATCH). The struct places `flagged.count` at [esp+0x14] directly ahead of `flagged.elements` at
@@ -512,9 +524,10 @@ void function_19c7e0(s_record_pool *data)
 				keys[count++] = entry->key;
 				if (entry->flags & 1)
 				{
+					long key = entry->key;
 					long index = flagged.count;
 					flagged.count = index + 1;
-					flagged.elements[index] = entry->key;
+					flagged.elements[index] = key;
 				}
 			}
 		}
@@ -534,14 +547,33 @@ void function_19c7e0(s_record_pool *data)
 		c_array_sorter sorter;
 		sorter.sort_4byte(flagged.elements, flagged.count, function_19c7c0, 0);
 	}
-	s_record_pool_iterator iterator;
-	s_level_datum *datum;
+	long last_index = NONE;
 
-	iterator.data = data;
-	iterator.index = NONE;
-	iterator.datum_index = NONE;
-	while ((datum = (s_level_datum *)data_iterator_next_inlined(&iterator)) != NULL)
+	for (;;)
 	{
+		long index = last_index + 1;
+		long next_index = NONE;
+		long const *high_water = &data->high_water_index;
+		s_level_datum *datum = NULL;
+
+		if (index >= 0 && index < data->high_water_index)
+		{
+			do
+			{
+				if (data->bitmap[index >> 5] & (1 << (index & 0x1f)))
+				{
+					next_index = index;
+					break;
+				}
+			} while (++index < *high_water);
+		}
+		if (next_index != NONE)
+		{
+			datum = (s_level_datum *)(data->data + data->size * next_index);
+			last_index = next_index;
+		}
+		if (!datum)
+			break;
 		if (binary_search_4byte(datum->value, flagged.elements, flagged.count, function_19c7d0, 0) != NONE)
 			datum->flag = true;
 	}
