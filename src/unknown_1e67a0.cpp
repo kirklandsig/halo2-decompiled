@@ -1638,6 +1638,11 @@ PRIVATE inline void initial_cross(const vector3f *a, const vector3f *b, vector3f
 // with `rotate_vector_170d70` 84, without preset 121); datum + nested anim-valid helpers + both `cross3f_staged` + se
 // 89/91 clean (al=53/58, mk=37, positional only, one-caller helpers) and 102 with preset (1382 B, +0x2a6); arena-push
 // diagnostics (3..8 unused locals + 24..48-term non-folding init) on old-staged/new-raw 77-165 (never splitting j/k).
+// M3 lane 6 r299 (fast screen with 0x1e6360 and 0x1eb640, MATCH each run; control 111 at 1393 B, +0x1f3). The rotation
+// helper now sits in the shared axis-rotation header. Forms: every turn-test goal read (alignment dot, both crosses,
+// the moved-away dot and the snap copy) through the state's stored goal 293 (1435 B, +0x171); the snap copy alone from
+// the stored goal 175 (1403 B); the alignment dot alone from it 155 (1387 B); the angle declared ahead of the movement
+// vector 111; the two crosses declared new first 111 (the same code each). Body unchanged.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,
