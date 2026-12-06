@@ -4956,6 +4956,16 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // with 0x5e3f0's named owner passed to that call 360; the current member named for the reason-9 test and the local
 // member pointer 295 (aligned 151), with the assume 295; the two versions read old first 295 (same code); diagnostic,
 // reverted: the result bound to a `bool &` for the kept arms' store 295 (same code, folded). Body unchanged.
+// w6h r1330 (fast with 0x5e3f0, 0x58d90, 0x58d20, MATCH each run; control 295 at 1264 B, aligned 149). The "32 lead" is
+// lane 1 r144's 44 form (kept arms, post-disconnect true edge and acknowledgement end jumping to one `accept: result =
+// true;` block after `done: return result;`) on round 208's 96 flag base (single return, else-if reasons,
+// `acknowledge`/`proceed` flags), so it is a flag-base form: match-only, left at +0x94 with the true exits still going
+// to a last-laid copy. Plain parts alone on today's body: kept arms `return true;` 307 (1273 B); post-disconnect `if
+// (result) return true; return result;` or `if (!result) return result; return true;` 294 each (1265 B, gain 1: a
+// lead); the acknowledgement end `goto accept` to a label after `done` 295; that with the post-disconnect `goto accept`
+// 300; with the state-8 arm `goto accept` too 339/352; state-8 `sender == NONE` tested first 295. Score mass: the
+// acknowledgement block laid after reason 5 (ours 51 rows, retail's 48 at the end, 0x5ec37) is about 100 rows with the
+// later jump targets; the rest is the received block's copy setup and the end. No plain part gains 3.
 // M3 lane GB r80 (22 untried fast trials across two batches with 0x5e3f0, 0x58d90, 0x58d20, 0x769a0, 0x62ca0 and
 // 0x75870, all MATCH; control 295 at 1264/1264 B, +0x2a, al=149, mk=134; body unchanged): on main's body, `switch
 // (state)` emits a jump table (366 at 1264 B, +0x1b; with `map + 0xb8` 383), and `if (same || better) return result;`

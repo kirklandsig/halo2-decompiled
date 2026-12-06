@@ -1434,6 +1434,18 @@ void function_41040(long index, long part_index, long group, byte weight,
 // byte store forms, which gives retail's key operand order. A declaration chosen only to steer the compiler is not
 // kept, and without it the form is 9 (its other parts are match-only), so the body stays as main's. The flag-then-
 // choice form is also the likely route for the contributor function 0x1caa0 (22, the same reversed switch arms).
+// w6c r1330 (fast, control 305 at 1196/1204 B; 0x1caa0 0x4cbb0 0x44940 0x449e0 0x4dfa0 0x4de20 0x4e0d0 0x15d70 0x40f60
+// 0x41020 all MATCH). Every recorded form below 305 is marked above (9/20 match-only and HELD, 55 is that 9 form with
+// the default grouped, 81/96 not kept, 246 a one-use copy), so no plain recorded form exists to adopt. Own plain trials
+// on this body: early `if (mode == NONE) return false;` 362; primitive if/else `4 || 5` 366 (1164 B); `case 4,5` first
+// with `1,2,3,default` grouped 365 (1164 B); matched 0x1caa0's flag-then-choice (`bool primary` set in the switch, then
+// `primary ? section[0x10] : section[0x11]`, also with `signed char` casts) 341 at 1188 B: it does give retail's arm
+// order at 0x4cfe9/0x4cff2 (+0x10 first, `jmp 0x4cff9`, +0x11 falls into the join), but `out->value10` is then
+// forwarded instead of reloaded after 0x1cb20 (retail 0x4d00c) and the later rows shift; `pass = 0` after the object
+// load in cases 18 and 19 305 (same code). Score mass (rough counts of differing aligned rows, align.py): prologue
+// tag/stage/pass registers plus our `add esi` against retail's `mov edx, [esi + 0x4ba138]` (0x4cc0b) and `lea esi`
+// (0x4cc17) ~12, case 18 `pass * 10` ~8, geometry lookup load order (retail 0x4cec1-0x4cf12) ~20, key/imul scheduling
+// (0x4cf16-0x4cfd4) ~25, primitive switch arm order ~8, and the 8 B size gap after the code. Nothing plain moved it.
 // @retail 0x4cbf0
 bool __stdcall function_4cbf0(long tag, long context, long pass, long stage,
     long entry_index, long handle, void *record)
