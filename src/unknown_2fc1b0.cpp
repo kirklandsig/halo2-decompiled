@@ -20,8 +20,3 @@ long list_shape_2fc120::slot_14(long index) const
 {
 	return entries[index].field_4;
 }
-
-dword list_shape_2fc120::next_key(dword index) const
-{
-	return next(static_cast<int>(index));
-}

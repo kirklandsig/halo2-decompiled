@@ -72,7 +72,7 @@ public:
 	virtual long slot_5() const { return 10; }
 	virtual void get_bounds(__m128 const *transform, float tolerance, bounds_2fbcc0 *out) const;
 	virtual long first_key() const { return 0; }
-	virtual dword next_key(dword index) const;
+	virtual dword next_key(dword index) const { return next((int)index); }
 	virtual void const *make_shape(dword index, void *storage) const;
 	virtual long slot_14(long index) const;
 	virtual void const *function_2fc1f0(long index) const;

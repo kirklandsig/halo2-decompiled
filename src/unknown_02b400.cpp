@@ -1316,6 +1316,16 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // `local.x*forward` T2 818 `mk=39`; `real life; inv=1/life; lifetime=life` 818 `mk=41`; + direct `g_4e0348` 824);
 // ternary `vector3f_scale` 828 (`mk=59`); mixed Arm 2 `k*inv` 809 (`mk=40`). Still blocked by `0x38390` inlining and
 // lifetime-arm tail-merging. Body unchanged.
+// M3 lane 3 r362 (fast screen with 0x38390, 0x391f0, 0x28580, 0x27aa0 and 0x36b50; control 822). The volume loop
+// written as `long i = 0; while (i < volume_count) { ...; ++i; }` keeps the 0x38390 call out of line with no extra
+// test (the `for` ahead of the particle loop is what makes the site hot enough to expand): 986 at 3316 B, but the state
+// is still passed on the stack (`ret 8`): the allocator ranks the seed pointer 1378, the particle 788, the vertex 428
+// and the state 279, where retail's registers (vertex ESI, seed EDI, state EBX, particle EBP) need the state above the
+// particle. On the while loop: each volume read through the structure global 998; the maximum speed read from the state
+// at both uses (retail reads it twice) 983; the particle loop as `for (j = start; j < start + count; ++j)` 989; the
+// structure and count read ahead of the radius 986; the particle pointer declared in each arm 995; the vertex pointer
+// declared in each arm 972 (3337 B), with the two-use maximum and the plain particle loop 970; both pointers per arm 968.
+// Body unchanged.
 // M3 lane GC r19 (18 compiled untried fast trials across 2 batches with 0x38390, 0x391f0 and 0x28580 MATCH unless noted;
 // control 822 at 3483/3483 B, +0x17; body unchanged): on clean HEAD (no volume guard): `vector3d_from_points3d` +
 // `basis_dot_xzy` in `0x38390` (with/without `plane_distance_to_point`) 822 (`0x38390` 2, still `c=2`); `result`-only /
