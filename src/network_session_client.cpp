@@ -1416,6 +1416,13 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // the variant passed as `session->data4db0` at the call, no variant local, on the `+ 1` form 42 and on the direct pair
 // 39 (the call block then counts two session uses, +40); the pair preset NULL in an else arm 36; the pair set under
 // 0x6ec80's `session_state_is_live(session) && flag` gate 36 (the live test folds). Body unchanged.
+// M3 lane 2 r207 (reduced-image screen with 0x6e500, 0x72700, 0x6e910, 0x5c5c0 and 0x5b080; control 22; rebuilt: the
+// guarded `for` copy with the reference-bound mask and the NULL-preset pair 36, with the players pointer formed as
+// `stored_machines + 1` 4). Ledger on the 36 form: the session 97 (the pair arm +16: two session uses among four
+// candidates) against the index 90; on the 4 form the arm costs +8 and the session drops to 89. Forms on the 36 form:
+// only the machines pointer stored, the players address tested directly 39; both pointers typed const 36; the test
+// written `!(stored_machines && stored_players)` 36 (same code); the session's player record named per iteration as a
+// pointer 39 and as a reference 39 (callers 69/94 in all five). Body unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {
