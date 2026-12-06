@@ -4119,6 +4119,13 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // (al=243, mk=91); velocity copy on 336 565 (0xf4, al=228, mk=95); long local_4 with (short) test on 336 466 (0xec);
 // inline 0x16f3a0 helper 485, inline object_get 466, local inline 0x1420f0+0x1427f0 461 (al=235, mk=110); local_32
 // fields c/18/24/0 on 336 333 (statement order, not kept).
+// M3 lane 14 r204 (fast screens with 0x125b40, 0x220790 and 0x1c4590 MATCH, 0x185be0 2 in the reduced image as on main;
+// control 336 at 2297/2290 B). Reading: retail holds NONE in ESI only on the path where the local player is not in use
+// (its compare and the two NONE stores) and gives EBX to the seat-test short, where ours keeps NONE in EBX through the
+// whole loop body and spills that short. Forms: local_19 used for the three interpolation products 493 (2314 B); the seat
+// factor read at the 0x11d950 call with local_19 dropped 475; the seat index named once for its test and the seat address 488
+// (2331 B); the anchor point read through local_6 at each use 506 (2318 B); the five output declarations ahead of the
+// player lookup 336 (same score). Body unchanged.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {
