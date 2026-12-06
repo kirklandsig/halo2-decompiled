@@ -337,7 +337,8 @@ void looping_sound_controllers_synchronize(bool initial_playback)
 
 void function_11bed0(s_location *location, point3f const *point);
 
-// score 80 (was 93): The frameless prologue saves the wrong index register. The spatial query expands and the loop carries an element pointer.
+// score 77 (was 80): The frameless prologue saves the wrong index register. The spatial query expands and the loop carries an element pointer.
+// Earlier at 80 (was 93): The frameless prologue saves the wrong index register. The spatial query expands and the loop carries an element pointer.
 // Earlier measurement 80 (was 93): the location query 0x11bed0 is still expanded here where retail calls it out of line, and the
 // walk keeps the element pointer where retail keeps a packed datum index; a pool local with the typed stride, the
 // inlined next-used scan and a sign test on the slot index reaches 80 (222 bytes); no one-use local here.
@@ -688,20 +689,50 @@ void function_11bed0(s_location *location, point3f const *point);
 // this function 161 (281 B, 0x11bed0 still expanded). Still BLOCKED-BY 0x11bed0 / 0x1d48f0 (note for those owners:
 // lane 8 r275's helper test kept 0x1d48f0's 0x11bed0 call inside the marked aligned-local helper, whereas 0x279410's
 // pattern keeps aligned locals in inline helpers that do not hold the ebx-callee call).
+// M3 lane 16 r243 (H2M_FAST with 0x11bed0, 0x16bc00, 0x219d90, 0x125920, 0x14a280, 0x1d48f0, 0x21dde0 and 0x219cc0,
+// all MATCH; control 80 at 222 B, aligned 98, register-masked 65; round 88's walk 161 at 281 B, aligned 53).
+// New cause tried, how the link rates the loop: round 88's walk as a goto-built loop under an `if`, as `for (;;)`
+// with its NONE test and `break` ahead of the call, and as `while (true)` with an early `return` 161 each (the same
+// code as the `while`), so the loop weight follows the flow graph and an exit test ahead of the site inside the
+// loop takes no level off; none kept.
+// The sibling 0x21dde0 settles what retail's 0x11bed0 is. Its location block was a hand-written copy; written as
+// the call `function_11bed0(&local_0->location, &local_0->position)` it scored 7 against the old spelling of
+// 0x11bed0 and 1 with 0x11bed0's else arm through 0x11be90. With 0x11bed0 in that block's own order (the NONE arm
+// stores the leaf then the cluster, the other arm the leaf and the cluster by a conditional, one bsp store after
+// the join) 0x11bed0 keeps its 86 bytes and the call form of 0x21dde0 is a byte match. KEPT in 0x11bed0 and
+// 0x21dde0, both still MATCH; all 59 callers of 0x11bed0 screened in three reduced images and no other count
+// moved. So retail's 0x11bed0 can be expanded: retail expands it at 0x21dde0's unconditional loop site and calls it
+// here under one test in a loop. Our link expands it here, still expands it one site level colder (a guarded
+// do-while, 148) and calls it two levels colder (lane GB r65's guarded do-while with an else-if arm, 54 at 217 B,
+// aligned 9, re-measured). The link's inline limit for this callee is two site levels more generous than
+// retail's: a build calibration, not a source form.
+// The new 0x11bed0 changes the expansion here: main's body 85 (208 B, aligned 86). KEPT with the two slot tests
+// written `index != NONE`, the value 0x16bc00 and the scan return: 77 (217 B, aligned 79, register-masked 62;
+// the same tests against the old 0x11bed0 83). Other forms on the new 0x11bed0: round 88's walk 148 (271 B,
+// aligned 53, 0x11bed0 expanded), its latch start without the ternary 121, the called advance 128, `if (data)`
+// around main's walk 79 and with the NONE tests 81, the native iterator 96, a guarded index do-while 103, an
+// index `while` with the sound formed inside 100, the latch through data_find_index 85 and with the NONE tests
+// 77, the first sound by if/else or by a conditional 77, `while (sound)` 77.
+// Diagnostic, reverted at once: 0x11bed0 kept out of line by a noinline declaration with round 88's walk is a
+// byte match here, with 0x14a280 14, 0x11bed0 19, 0x125920 11, 0x1697c0 111, 0x17c0e0 137, 0x1e1500 42 as on the
+// /Ob1 route, and 0x21dde0 137 (it needs the expansion).
+// First difference +0x1: ours saves one register and loads the pool into EBX where retail saves EBX and EBP and
+// keeps the pool in EBP; ours expands 0x11bed0 and carries an element pointer. Still BLOCKED-BY 0x11bed0's inline
+// decision (the link's calibration); round 88's walk is the body to restore once the link calls 0x11bed0 here.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
 	s_record_pool *data = LOOPING_SOUNDS;
 	long index = function_16bc00(data, 0);
 	s_type_5ef569 *sound = 0;
-	if (index >= 0)
+	if (index != NONE)
 		sound = (s_type_5ef569 *)data->data + index;
 	while (sound != 0)
 	{
 		if (sound->source.audible == 1)
 			function_11bed0(&sound->source.spatial.location, &sound->source.spatial.position);
 		index = data_next_absolute_index_inlined(data, index + 1);
-		sound = index >= 0 ? (s_type_5ef569 *)data->data + index : 0;
+		sound = index != NONE ? (s_type_5ef569 *)data->data + index : 0;
 	}
 }
 
