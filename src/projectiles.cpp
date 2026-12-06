@@ -2006,6 +2006,14 @@ PRIVATE inline long projectile_object_root(long object_index)
 // assigned from the condition 265 (1210 B, aligned 101); the cluster pointer re-measured 265; the cluster table in a
 // named local 265; the bsp global read at each use 265; the water test against `(byte)NONE` 265 (the same code each).
 // BLOCKED-BY 0xfbfd0. Body unchanged.
+// M3 lane 4 r314 (fast screens with 0xfaa60, 0xfbfd0, 0xfbd40 and 0xfd8b0; control 265 at 1211 B, 47 aligned rows): the
+// speed setter's call moved to the end, after the owner block, 261 (1214 B; retail does that update right after the
+// 0xfbd40 call, so not kept); the +0x16c scale through a field pointer for its store and both speed products 265, the
+// pointer taken only for the two products 265, the definition's speed factor through a field pointer 265 (the same
+// code each: the products still load the definition first); the object pool read into a local after the setter's
+// call or right after the 0xfbd40 call (retail's place), used for the owner block's header lookup, 261/261 (1214 B):
+// the read sinks into the owner block and the data member is read again after the root walk, 52 aligned rows, so
+// the drop is positional only. BLOCKED-BY 0xfbfd0. Body unchanged.
 // @retail 0xf8200
 bool __stdcall function_f8200(long projectile_index, byte const *data, long unused)
 {
