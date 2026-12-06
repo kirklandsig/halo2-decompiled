@@ -678,7 +678,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00055990,427,game,speed,a16 pad,,,00053be0 00053de0 00054d20 00056bd0 00056c60,src/network_voice.cpp,matched
 00055b40,246,game,speed,a16 pad,,,00054a20,src/network_voice.cpp,matched
 00055c40,449,game,speed,a16 pad,,,00056000,src/network_voice.cpp,matched
-00055e10,488,game,speed,a16 pad,,,00053720 00053890 00054a20 00055130 00055b40 000565c0 00056df0,src/network_voice.cpp,todo
+00055e10,488,game,speed,a16 pad,,,00053720 00053890 00054a20 00055130 00055b40 000565c0 00056df0,src/network_voice.cpp,matched
 00056000,120,game,speed,a16 pad,,,,src/network_voice.cpp,matched
 00056080,84,game,speed,a16 pad,,,,src/network_voice.cpp,matched
 000560e0,65,game,speed,a16 pad,,,,src/network_voice.cpp,matched
@@ -3449,7 +3449,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00101f50,91,game,speed,a16 pad,,,,src/unknown_101e80.cpp,matched
 00101fb0,178,game,speed,a16 pad,,,000badc0,src/unknown_101e80.cpp,matched
 00102070,138,game,speed,a16 pad,,,,src/unknown_101e80.cpp,matched
-00102100,707,game,speed,a16 pad,,,,src/unknown_101e80.cpp,todo
+00102100,707,game,speed,a16 pad,,,,src/unknown_101e80.cpp,matched
 001023d0,366,game,speed,a16 pad,,,000fdc70 001008f0 00103e60,src/weapons.cpp,matched
 00102540,609,game,speed,a16 pad,,,000b9dd0 000d1210 00105a80 00105fa0 00106030 0011c120,src/weapons.cpp,matched
 001027b0,540,game,speed,a16 pad,,,00322b0c,src/weapons.cpp,matched
