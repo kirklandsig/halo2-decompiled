@@ -3759,6 +3759,13 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // instead 657; all three 657; the start-state copy as the chained store `track->next_state = track->field_c_4 = 0;`
 // 506 (same code: retail stores the zero and reads the byte back); the fade-start test written in place without the
 // `start_with_fade` bool 651 (2503 B, aligned 345). Body unchanged.
+// M3 lane 4 r313 (fast screen with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070 and 0x21cf80, all MATCH; control 506 at 2504 B):
+// the restart bit named at the top beside `alternate` 758 (2504 B); the track loop under a `track_count > 0` guard 507;
+// the loop counter declared ahead of `result = false` 506 (same code); the track count named ahead of the loop 638
+// (2518 B, first difference +0x2: the frame grows); the loop counter as `short` 639 (2511 B). Reading: after the lookup
+// call both builds compare the index ahead of its home store (one block), but after the creation call this build
+// compares only after the index and `created` stores where retail compares first, so retail's join test is already in
+// the creation call's block when it is scheduled. Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

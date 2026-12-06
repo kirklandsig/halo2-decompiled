@@ -3302,6 +3302,14 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // and the NONE id skipped by `continue` 830. Diagnostic: one more test ahead of the loop's channel_play on the 830 form
 // makes that site a call as in retail (793, the first 0x11df30 still expanded), so the loop site is one halving too
 // hot. Lead: that form plus one retail-plausible halving at the loop site, with the dead chain still missing.
+// M3 lane 4 r313 (fast screen with 0x10f890, 0x111590, 0x1130f0 and 0x113410, MATCH each run; control 739 at 3404 B,
+// 849/849 instructions, aligned 336, masked 122). Our frame map is retail's +4 from +0x28 up; retail stores the dead
+// render-model chain (the definition's +0x38 tag, that tag's +4 tag, then its bytes) at +0x20. Forms: the zero angles
+// copied as one aggregate from the global 834 (3403 B, aligned 358); the overlay ratio as the product then `+= 0.5f`
+// with a ternary clamp 834 (aligned 331, masked 119); both 845 (3389 B); the overlay loop as a `for` with the two-step
+// ratio 874 (3345 B, first difference +0x23: frame 0xd4, the entry exact to there; aligned 305); with the aggregate
+// angles copy as well 897 (3334 B). Diagnostic (restored): the chain fetched through a file-local `__forceinline`
+// helper's out-parameter, the local never read, 739 (same code: the store is dropped). Body unchanged.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
