@@ -663,6 +663,16 @@ void function_11bed0(s_location *location, point3f const *point);
 // unconditional loop site and calls it here under one test; ours expands under one test and calls at 0x125920
 // (three more tests) and in 0x1d48f0's loop (after four early `continue` tests): the same calibration. Still
 // BLOCKED-BY 0x11bed0's inline decision. Body unchanged.
+// M3 lane 13 r205 (H2M_FAST with 0x11bed0, 0x14a280, 0x1d48f0, 0x125920 and 0x1e1500; control 80). Round 88's walk
+// with 0x11bed0 moved into its /Ob1 neighbour file re-measured: a byte match here, with 0x14a280 14, 0x11bed0 19,
+// 0x125920 11, 0x1697c0 111, 0x17c0e0 137 and 0x1e1500 42; with only 0x14a280 and 0x11bed0 in the reduced image both
+// match. Diagnostics on that move, reverted at once: 0x1d48f0 without its floating-point control-word calls, with its
+// 0x11bed0 call after its loop, or at its entry, and 0x14a280 moved into an /Ob1 /arch:SSE file, all give the same
+// losses; with 0x1d48f0's call removed and a 16-byte-aligned local around the call here instead the same flip
+// appears, and with no aligned caller at all everything listed matches. So an aligned-frame caller of an /Ob1
+// 0x11bed0 is the whole trigger, while the implied-test form (0x11bed0 left expandable and called everywhere) keeps
+// 0x14a280 with 0x1d48f0's call: retail's 0x11bed0 was most likely expandable with every site rated as a call.
+// Body unchanged. Still BLOCKED-BY 0x11bed0's inline decision (this site two written levels short).
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {

@@ -959,6 +959,17 @@
 // 561; the colour inputs read through their pointers at each use (no copies) 639 (2571 B); the overall maximum tested in
 // place of its named local 593 (2625 B); both maxima grouped left to right 599; the second point stored from the first
 // point's result field 536. Body unchanged.
+// M3 lane 13 r205 (H2M_FAST with the file; control 536 at 2622 B). Frame view: our two x87 transfer cells for the
+// wave values do not overlap in lifetime and share one cell, the first cross is one 12-byte object joined into w's
+// slot, and v4 (7 references, reached first) packs ahead of v3. Forms: both wave expressions reading the local copy
+// v1 621 (2646 B: the plain sine is then evaluated first and stored at retail's +0x1c, since the first add's stores
+// to v1 alias its reads); the five basis vectors as members of one local record in retail's home order 606 (2662 B,
+// frame 0x6c: retail's input copies reuse v4's and v1's homes, so the five are separate locals); the two scaled adds
+// per component with the wave scale written in each row 663 (2658 B, frame 0x50: both wave values exactly retail's,
+// the plain sine first at +0x1c and the mixed wave at +0x18 scaled in SSE, but v4 and v2 rise to 13 references and
+// pack ahead of w and v3); that with the sines reading v1 653 (2646 B), and with the first cross staged into w as well
+// 639 (2641 B); the v1-reading sines with the first cross staged into w 621; the per-component adds with the first
+// cross staged into w 650 (2654 B, frame 0x50). Body unchanged.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,
