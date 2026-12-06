@@ -1442,6 +1442,17 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // flag cleared in an else arm, 460 (1652 B); the sampling arm's two flag sets as separate statements, sample first,
 // 404; the +0x350 counter step through a pointer local 404. Body unchanged; still BLOCKED-BY 0x2641c0's noinline
 // declaration (its file is in another lane's hands again this round).
+// M3 lane GB r90 (11 untried clean fast trials + 2 diagnostics with 0x263210, 0x264330, 0x265680, 0x264b50, 0x264210,
+// 0x2641c0, 0x25c820 and 0x25d700 all MATCH each run, 0x1e34e0 25; control 404 at 1624/1616 B, +0x2; body unchanged):
+// `context` declared before `motion` 404 (same code); numeric case order 0/1/2/3/4 with `release_tracking:` 404 (1624 B,
+// al=396, mk=301; + `context` before `motion` 404); plain `short maximum` + `short old_state` + two-call 3-epilogue
+// `reset_timer` tail 432 (1620 B); `delta` local in cases 0/4 420 (1628 B); `0x26be00`/`0x26be30` walk using
+// `iterator.index` directly (no `long index` local) + `context` first with plain `short maximum` 446 (1620 B, fr=0x9c)
+// or with `word volatile maximum` + retail cases 0/4/2/1/3 447 (1620 B, fr=0x9c, mk=145); dropping only case 3's or only
+// tail 1's `#pragma inline_depth(0)` 498/482 (1676/1684 B, 33 calls, `0x25d700` expands); fresh `actor_get(actor_index)`
+// inside loop 450 (1632 B) or at tail 421 (1632 B). Diagnostics (reverted): retail-shaped `walk+S+P` using
+// `iterator.index` directly (no `long index` local) still scalarizes the index loop piece ahead of `actor_index`
+// (`ret 4`, 463 with `short maximum` + `0x25d740`, 459 with `word volatile maximum`). Blockers unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
