@@ -8,8 +8,6 @@
 #include <string.h>
 #include <new>
 
-extern dword g_4e61cc[k_player_slot_count];
-
 /* the controller's online user is a guest (unknown_190001.cpp) */
 bool function_1900a5(long index);
 
