@@ -2683,6 +2683,21 @@ static __forceinline long player_round_ticks(real value)
 // 0x151b80 42; the plain player read at its lookup 687 here, 0x151b80 17. Forms here: the 0x10 block nested with the
 // target index named for its test and its call 686 (same code); that with the victim read inside the charge test 683
 // (-3, under the bar); the current object fetched at each seat-slot test 686 (same code). Body unchanged.
+// M3 lane GB r88 (20 compiled fast trials across 2 batches with 0x151b80 (5) and 10 matched peers 0x151aa0 (now MATCH),
+// 0x151940, 0x151c10, 0x151c90, 0x14e970, 0x14d3a0, 0xccd20, 0x10f690, 0xcbd50 and 0x1520f0 all MATCH unless noted;
+// control 686 at 2740/2740 B, fr=0x4c, +0x2, calls=34/33; body unchanged): dropping `__forceinline` to `static inline`
+// on all 3 local helpers 836 (`2602 B, calls=41/33`, breaks `0x14d3a0`, still expands `0x151b80` and `0xccd20`), on
+// `player_current_weapon` only 715 (`2705 B, calls=36/33`). On `victim` inside `if (*(real *)(unit + 0x1e4) >= 1.0f)`
+// (re-measured 683 at `2740 B`, `-3` under bar, now with matched `0x151aa0`): double `g_510c54->field_2_3` read 684
+// (`2740 B`), `lunge ? 2 : 1` 688 (`2742 B`), `s_player *record` at all 6 flag sites 689 (`2728 B`), `bool local_85417d
+// = false; if (weapon != NONE)` 683 (`2740 B`), top-of-block `bool moving = false; if (...) moving = true;` 683 (`2740 B,
+// fr=0x50`), `rest = 0` first in both `remaining` arms 691 (`2732 B`), `dword melee = buttons & 0x20` two-test entry
+// 695 (`2747 B`), `player_current_weapon` preset `NONE` + double lookup at `0x12c` 701 (`2754 B`), inverted target
+// latch + `(z*z + y*y) + x*x` 683. Combining `victim`-in-`if` + `local_85417d` if + top-of-block `moving` 683 (`2740 B,
+// fr=0x50`; + `else { idle = 0; rest = 0; }` 683 fixing `0x17c`/`0x17e` store order, + `accepted = false` 683, + `((byte
+// *)g_4ed284 + 0x14) + user*0x94` 683, + early-return latch 683, + double `field_2_3` 684, + `else` zero stores and
+// `actions &= ~2` 684, + two block-scoped `s_unit_request` locals 736 at `2798 B, +0xf, fr=0x74, calls=34/33`). Body
+// unchanged; still BLOCKED-BY 0xccd20, 0xe68c0's file flags and 0x151b80.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {
