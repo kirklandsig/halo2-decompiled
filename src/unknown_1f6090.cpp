@@ -348,6 +348,26 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // `push ebx; call`, with 0x28 falling into it; ours merges the first site into the last 0x27 arm whole, so the first
 // test's second jump is inverted; retail also keeps a zero in ESI through the request and pending-animation blocks
 // (`mov [ebp + 0x5d6], si`, `cmp [eax + 0x36], si`), where ours uses immediates.
+// M3 lane GB r82 (32 compiled untried fast trials across 3 batches with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and
+// 0x26d100 all MATCH throughout, plus 0x137fe0 MATCH in control; control 1509 at 7132/7132 B, +0x2, fr=0x1ac, 79/77
+// calls, al=567, mk=328; body unchanged): standalone on 1509: negated `if (!function_210770(...))` 1509 (same code),
+// facing `case 3:` as `default:` or `case 3: default:` (no `__assume`) 1677 each (7040 B), full no-break `case 1/6`
+// `if/else` wrapping both `node_index` and inline `lined_up` 1511 (7132 B, mk=325), `if (!wait) ... else if
+// (actor->unknown6cc)` 1591 (7140 B), single-bool `done` pending-animation CFG (clearing `6c8/6cc` once under `if (done)`,
+// calling `0x1f57f0` on both play paths) 1592 (7144 B, al=559). Re-measured GB r78's clean 9-piece bundle (`normalize3d`,
+// `rotate_direction`, block-first prologue, pending-anim `play`/`else if (6cc)`, direct inline `point2f`+2-real jump
+// stores, per-case `facing.k`, inline `lined_up` ternary, `current->unknown5ac != NONE`, shared `0x27`/`0x28` ternary):
+// 1336 (7140/7132 B, fr=0x1ac, 77/77 calls, al=453, mk=257; NOT kept: +8 B off 7132 B and individual pieces regress).
+// On 1336: `if (!function_210770)` 1336 (mk=256), inverted `0x27`-first ternary 1336, full no-break `case 1/6` 1336;
+// dropping `current->unknown5ac` 1571 (7112 B), dropping block-first 1571 (7136 B), `case 3` as `default:`/`case 3:
+// default:` 1581 each (7168 B: lowers switch to cmp chain); replacing pending-anim with `if (!wait)` 1576 (7112 B,
+// al=536; `play || !wait` 1576 at al=487; + short/direct `surface_index` 1582/1575; + 16-byte tail copy 1589; - req
+// ternary 1581; + shared `direction` 1575 at 7152 B; + `!crossing` first 1572; + `if (!moved)` 1580; + `rotate_vector_146320`
+// 1580; + `!function_210770` 1576); replacing pending-anim with single-bool `done` removes the 13-byte duplicate clear
+// and matches `0x1f67cb..0x1f67ee` verbatim, but drops `xor esi, esi` and shortens to 7116/7132 B (1568, al=480, mk=290;
+// - req ternary 1580; + short/direct `surface_index` 1571/1569; + `!crossing` first 1562 at al=471, mk=270; + shared
+// `direction` 1576; + 16-byte tail copy 1592). Left: keeping `xor esi, esi` with the single clear, bounds-check-free
+// facing switch without `__assume(0)`, and `case 1/6` `if (moved)` layout (`0x1f7423..0x1f756f`).
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

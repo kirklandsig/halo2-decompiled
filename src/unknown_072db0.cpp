@@ -2633,6 +2633,17 @@ bool function_1900a5(long index);
 // cast 398, nested `if` on `record->type` 398, local `view_id` 398, `!= continue` 397 (`al=69, mk=39`); direct
 // `g_509454[group]` in request loop 511, `grp` local ahead of `type == 5` 511. Still blocked by `/arch:SSE` and cross-TU
 // `/Ob1` inlining of `0x647d0` and `0x75890`.
+// M3 lane 8 r286 (H2M_FAST with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x75890, 0x80940, 0x80bf0, 0x80aa0, 0x80d70,
+// 0x73ca0 and 0x741f0, all MATCH each run; control 633 at 2862 B, first difference +0x1a). Forms: the logon test as
+// `if (g_467214 != NONE)` around a one-case `switch` on the status whose case ends in `return`, the logged-out code
+// after it, 759 (2878 B: retail's `dec eax; jne`, but the users loop head loses its alignment padding); the same
+// with `== 1` in an `if` that returns 633 (same code); the user's valid flag tested a second time at the head of the
+// slot test 757 (2862 B: the second read folds into the first, and the users-loop cursor moves to the record base
+// with retail's `cmp byte ptr [eax], 0` and the identity at +1; the identity slot stays 4 below retail's, whose
+// extra slot fits the inlined 0x647d0's out-value; lead only, a re-read); `delay` declared ahead of the users loop
+// 633; `team` declared ahead of `valid` 633; the identity and property buffers declared at the group loop's scope
+// 633 (same code each). This supports the earlier reading: the cursor follows the most-read field, and retail's two
+// inlined user getters (0x647a0, 0x647d0) each test the valid flag. Body unchanged.
 // @retail 0x74aa0
 void function_074aa0(void)
 {

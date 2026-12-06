@@ -1440,6 +1440,21 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // lead. Forms: the vehicle test's dot through a named offset vector (i, j, k rows) summed k, i, j 857 (3716 B); that dot
 // as one expression 719; the vehicle index read ahead of the dot 718 (same code); the entry dot spelled with the
 // previous direction first 720 (the product still loads it first: operand order follows the parameters). Body unchanged.
+// M3 lane GD r20 (23 untried fast trials across 2 batches with 0x2c0d00, 0x29a190, 0x29cbb0, 0x2c41b0, 0x2c3550,
+// 0x29c860, 0x2c3030, 0x2c2060 and 0x25d810; all 7 matched peers MATCH, 0x29cbb0 378 and 0x2c41b0 625 throughout;
+// control 718 at 3731/3731 B, +0x4a, al=165, mk=68; body unchanged): direct `g_4e0300->data` for `unit_index` + 2-use
+// `word device_flags` 718 (3731 B, al=158, mk=66); + clean retail math bundle (early `enabled`, `<=` distance gates,
+// dir-first vel dots, `(sphere_flags | obstacle_flags) | moving`) 715 (3731 B, al=157, mk=47; all 4 direct objects
+// 715 same code; -3 under keep bar); + direct `g_51e9b8->data` (`havok_component_get`) 715 (3731 B, al=156, mk=46;
+// also + direct `g_4f55f0->data` 715; without `word device_flags` 860 at 3713 B; direct `g_51e9b8->data` alone 718);
+// direct `*(long *)(object + 0x248)` + `word device_flags` + math bundle 838 (3731 B, al=142, mk=46), + direct
+// `unit_index` 857 (3713 B, al=135, mk=54; + `(j+k)+i` sphere dot + dir-first vel 857), + vehicle
+// `vector3d_from_points3d`/`dot3f` 812 (3731 B, al=136, mk=52; all 4 direct objects 815; keeping `ai_object_get` 856);
+// local `s_tag_instance *tags` for model+physics 720, across all 4 tag lookups 717; combined nested sphere height+dist
+// guard 718 (al=161, mk=60); outer-loop `point3f const *pos` 720; shift-bool object/unit/def flags 865 (3713 B).
+// Match-pursuit probes with `else straight = true;`: `unit_index` + `device_flags` + math 357 (3731 B, al=150, mk=41),
+// + direct `g_51e9b8->data` 356 (3731 B, +0x91, al=149, mk=40; without `device_flags` 407 at 3713 B); + direct `+0x248`
+// + vehicle `vector3d_from_points3d` 459 (3745 B, al=130, mk=47; all 4 direct objects 459, mk=45). Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

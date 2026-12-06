@@ -1365,6 +1365,19 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // step; retail keeps the three flags in stack bytes 0x11-0x13 where ours holds `update` in BL; retail's tail has three
 // epilogues, ours two. Retail also inlines 0x2641c0 here (its declaration in src/unknown_265cb0.cpp is noinline) and
 // calls 0x25c820 at the release site where ours expands it. Body unchanged.
+// M3 lane 3 r361 (reduced-image screen with 0x1e34e0 (25 throughout), 0x263210, 0x265680, 0x264330, 0x264210 and
+// 0x2641c0; control 404 at 1624 B). 0x2641c0's noinline declaration and the three inline-depth pragmas all dropped 696
+// (1844 B: every site expands, 31 calls, so no per-caller budget stops the later sites); the declaration dropped with a
+// folded early return ahead of 0x264210's call (diagnostic) 509 (1696 B, 0x264210 MATCH); the completion view with the
+// tracking base test written out 427 (1628 B); the cases in retail's layout order 0/4/2/1/3 with the release pair
+// written in each arm in place of the gotos 503 (1692 B, aligned 200, 37 calls), and that with the declaration and
+// pragmas dropped 757 (1900 B). The actor index is a stack argument in each. Body unchanged.
+// M3 lane 8 r286 (fast screen with 0x1e34e0 (25 each time), 0x263210, 0x264330, 0x265680, 0x264210 and 0x2641c0, all
+// MATCH each run; control 404 at 1624 B). Forms: `sampled_one` typed `long` 408 (1628 B); the motion and context
+// records declared at function scope 404; the sampler's follow-up test nested as `if (sample) { if (update && ...) }`
+// 404; `sample` and `update` declared one per line 404; both flags declared after the 0x263670 call 404 (the 404s the
+// same code). Retail keeps the actor index in EBX for the whole body (its in-loop uses include the expanded sampler's
+// register operands) and both loop flags in stack bytes; ours gives `update` BL. Body unchanged; blockers as before.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
