@@ -490,6 +490,15 @@ __forceinline real function_29cc7e(vector3f *arg_0)
 // the actor offset's tail piece (priority 64) takes EBX after local_0 takes the last free register; one priority step
 // either way changes nothing, two steps down 427, a cut ahead of one use 364, and a forced-ranking search over that
 // piece's cut points (14 decisions) never gives retail's tail (the home read at both setters). Body unchanged.
+// M3 lane 2 r208 (H2M_FAST with 0x29c860 and 0x29cb10, MATCH each run; control 378). Diagnostic, reverted at once: 0x210770
+// keeping its vector pointer in a function-scope static gives this body retail's 0x5b4 frame (486, first +0xab) but moves
+// 0x299460 (154) and 0x29a190 (127), so retail's left vector does not escape through that chain either. Forms: the left
+// vector's planar part as an aggregate copy of a 2-D left vector `{left_i, local_8.i}` with k stored after 570 (2843 B), with
+// k stored first 570 (2843 B); the side test as the full 2-D dot of local_9 with the left vector (`local_9.i * local_13.i
+// + local_9.j * local_13.j`) and the 0.9 block adding `local_9.j * local_8.i` itself 378 at 2812 B (first +0xab: retail's
+// frame, but both products are then shared with the 0.9 block across 0x299460, retail keeps only the j product and
+// multiplies the left scalar by a fresh local_9.i load after the call); the 0.9 block reading the left vector's i 378 (same
+// code); that with the side test reading left_i 378 (same code). Body unchanged.
 // @retail 0x29cbb0
 void function_29cbb0(long arg_0, long arg_1, vector3f const *arg_2, vector3f *arg_3,
 	short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

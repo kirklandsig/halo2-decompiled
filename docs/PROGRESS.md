@@ -9,6 +9,26 @@ matched 11152 of 11326 game functions (2478231 of 2786206 bytes, 88.95%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
+0 new matches, none lost:
+- Machine 3's batch 534 (#1911): no new matches.
+
+## 2026-12-06: 11152 functions match
+
+```
+matched 11152 of 11326 game functions (2478231 of 2786206 bytes, 88.95%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @NiceLikeTryce's #1906, @NiceLikeTryce's #1907, @coldspear's #1909: game build: `0x4153f4` now holds its retail text (#1906); the standalone game build writes the real vtable pointers for the two tables in `0x81f80` by placement construction (#1907); the five Havok service records join the registration list at startup the way retail initialisers do (#1909). The checker build scores the same, no new matches.
+
+## 2026-12-06: 11152 functions match
+
+```
+matched 11152 of 11326 game functions (2478231 of 2786206 bytes, 88.95%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
 3 new matches, none lost:
 - Machine 3's batch 533 (#1910): `0xc2d00`, `0x1103a0` and `0x110ab0` match.
 
