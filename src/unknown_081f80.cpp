@@ -3,6 +3,11 @@
 #include "globals.h"
 #include "unknown_075870.h"
 #include "network_lifecycle.h"
+#if GAME_BUILD
+#include <new.h>
+#include "unknown_08ad30.h"
+#include "unknown_08b110.h"
+#endif
 
 struct s_a0c4_object
 {
@@ -18,8 +23,10 @@ struct s_flagged
 	bool field29;
 };
 
+#if !GAME_BUILD
 byte g_450cb8[4];
 byte g_450d60[4];
+#endif
 s_a0c4_object *g_4d87e8;
 s_flagged *g_4d87f0;
 s_flagged *g_4d87ec;
@@ -43,8 +50,13 @@ void function_81f80(void)
 
 	if (g_4d87e8)
 	{
+#if GAME_BUILD
+		new (&g_4d87e8->vtable_a0ac) c_vtable_450cb8();
+		new (&g_4d87e8->vtable2098) c_entry_table();
+#else
 		g_4d87e8->vtable_a0ac = g_450cb8;
 		g_4d87e8->vtable2098 = g_450d60;
+#endif
 		g_4d87e8 = 0;
 	}
 	if (g_4d87f0)

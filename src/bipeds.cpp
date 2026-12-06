@@ -2041,6 +2041,13 @@ PRIVATE __forceinline void biped_eye_point(point3f *point, long arg_159e6d, shor
 // a cast 158 (same code); the pill/sphere test negated with its arms swapped 163; the two material addresses formed as
 // byte-pointer sums before the cast 158 (same code); the facing copy through vector3f_assign 611 (2836 B);
 // `speed_scale` declared just ahead of the stun test 220 (+0x39). Still BLOCKED-BY 0xe59e0 (contributor). Body unchanged.
+// M3 lane 4 r317 (H2M_FAST with 0xdfa60, 0xe59e0, 0xe4770, 0x1e6120 and 0x118700, all MATCH each run; control 158 at 2828
+// B, +0x51, aligned 35 rows: the walking preload, case 1's rate setup and case 6's fallback store schedule, as recorded
+// above). Forms: case 1's recovery rate named in a local ahead of the 0x1e6120 call 158 (same code: a one-use local is
+// substituted back like an inline's argument); `airborne` computed right before the speed block 684 (2804 B, +0x7);
+// `position` declared first among the locals 158 (same code); case 4/5's refreshed animation state in its own local with
+// `state` left alone 158 (same code); the boost test as field_bit_test on control_flags bit 11 561 (the bit lands in a
+// byte home, retail tests `ch` in place). Still BLOCKED-BY 0xe59e0 (contributor). Body unchanged.
 // @retail 0xdc5c0
 void __stdcall function_dc5c0(long arg_159e6d, s_biped_physics_output *output)
 {
@@ -3521,6 +3528,14 @@ void __stdcall function_1c3770(long object_index, dword flags);
 // `(char)` cast and the short from `(short)index` 54 (237 B: the sign test narrows to `test al, al` and the size folds
 // against the long in EAX, but no char is left for `movsx ax, al`); the long read first and the char taken from it 48
 // (245 B); that long-index form with the true arm `(char)index` 48. Body unchanged.
+// M3 lane 4 r317 (H2M_FAST with 0x1d5120 and the layout flippers, 0x1d5120 MATCH each run; lane 4 r290's lead rebuilt at
+// 2, 245 B). Forms on the lead: one long assigned from the char inside the bound test, then from the short 52 (249 B);
+// an inline taking the long for the bound test alone 52; an inline returning the char widened, compared with the size,
+// 52; an inline taking a long used twice (sign and bound test), called under the char's sign test, 51 (249 B, aligned
+// 2): its parameter is a candidate made after the `jl` and the size folds against it exactly as in retail, but the
+// repeated `test edx, edx; jl` on the widened value stays; an inline taking the char itself with both tests 52 (the
+// char is a block-local temp and the size borrows EBP). Retail's widened long is a candidate made after the `jl` with
+// no second sign test. Body unchanged.
 // @retail 0xe0c70
 void function_e0c70(long arg_159e6d)
 {
