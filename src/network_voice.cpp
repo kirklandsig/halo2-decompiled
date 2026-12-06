@@ -4357,6 +4357,13 @@ static inline long voice_packet_clamp_count(byte count, long minimum, long maxim
 // indexed `data + consumed` with no-volatile talker 158..167). Also tried on main's `voice_has_remote_talker_inlined`:
 // ternary/single-ret/byte clamp 164/163/171 (main 139), direct `&&` talker 164, plain inline `&&` 165, `*(bool *)packet`
 // 164 (main 139), `^=`/`(word)~` clear 161/164, `route = {0, 0}`/`memset` 164/172.
+// M3 lane 12 r236 (fast screen with 0x564c0, MATCH each run; control 51; lane GD r13's guarded-loop diagnostic rebuilt 17
+// at 488 B). The packet add carries an immediate 2 when registers are chosen (no constant candidate referenced); the
+// register form appears afterwards because the constant 2 already sits in ECX for `size -= consumed`. On the guarded form:
+// the packet pointer declared first 103 (475 B, the 2 moves to ESI), between `consumed = 2` and `size -= consumed` 17 (same
+// code), after the packet size 21 (the add follows `setne`, still ECX), packet and packet size first 105 (475 B). On main:
+// the packet formed from the running total each pass (`data + consumed`) 158 (476 B); `data + 2 + i * packet_size`
+// re-measured 38 at 476 B (aligned 30 against main's 28, not kept). Body unchanged.
 // @retail 0x55e10
 long __stdcall function_55e10(s_voice_channel *channel, byte *data, long size, bool relay)
 {

@@ -439,6 +439,8 @@ __forceinline real function_29cc7e(vector3f *arg_0)
 // direction.k first 380; local_25 computed ahead of the angle call 378 (2814 B, first +0xab, frame 0x5b4; retail
 // computes it after the call, so an order against retail). Reading: the extra frame word goes whenever local_25 is
 // formed before the angle call. Body unchanged.
+// w2d r1318 (fast 378 = full): re-read against retail, structure identical (aligned diff is the extra frame word plus its
+// stack-offset shifts); no new form tried beyond the lanes above. Still BLOCKED-BY 0x299460/0x29cb10.
 // @retail 0x29cbb0
 void function_29cbb0(long arg_0, long arg_1, vector3f const *arg_2, vector3f *arg_3,
 	short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

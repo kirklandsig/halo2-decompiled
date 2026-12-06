@@ -2540,6 +2540,11 @@ struct s_actor_looking_turn_request
 // allocator's colouring order for the lead gives the state's candidate EDI at a negative priority (4 references over
 // the aiming part), so its dword home and zero-extension (retail: DI with a word home) are not a colouring choice.
 // BLOCKED-BY 0x1fdd90 stands. Body unchanged.
+// w2e r1318 (fast; control 442 before and after): retail's 0x11cc90 argument order is now in the body (behaviour fix: the
+// forward copy is the first argument, the aiming copy the second; retail loads esi = the aiming copy at 0x2989ad and
+// edi = the forward copy at 0x2989b1, and 0x11cc90 reads edi as its first vector, so the signed yaw and the turn side had
+// the wrong sign). Same score and size. Retail keeps the valid flag in BL and shares one test after the aiming arms
+// (0x29849c-0x2984b2); still BLOCKED-BY 0x1fdd90 (expanded here, called at retail 0x29850a).
 // @retail 0x298370
 void function_298370(long actor_index)
 {
@@ -2706,7 +2711,7 @@ void function_298370(long actor_index)
 				point2f forward = *(point2f const *)&actor->forward;
 				if (normalize2d(&aiming) > 0.f && normalize2d(&forward) > 0.f)
 				{
-					real yaw = function_11cc90((vector2f *)&aiming, (vector2f *)&forward);
+					real yaw = function_11cc90((vector2f *)&forward, (vector2f *)&aiming);
 					bool desired_side = yaw > 0.f;
 					if (desired_side != current_side && fabs(yaw) > 0.34906584f)
 					{
