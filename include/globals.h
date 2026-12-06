@@ -7,6 +7,7 @@ src/globals.cpp) */
 
 #include "unknown_0259d0.h"
 #include "unknown_0662e0.h"
+#include "unknown_1248b0.h"
 #include "data_array.h"
 #include <stddef.h>
 #include <string.h>
@@ -945,9 +946,6 @@ struct s_random_globals
 };
 
 extern s_random_globals *g_4e7408;
-
-/* g_4e61cc: per controller values of the game options (138180, 23d970) */
-extern dword g_4e61cc[4];
 
 /* g_4417f0: 1026 random unit vectors (146240) */
 extern vector3f g_4417f0[1026];
