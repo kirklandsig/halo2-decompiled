@@ -2294,6 +2294,15 @@ PRIVATE inline void *primitive_mask_get(s_primitive_data_4d0b0 *data, long index
 // test as a plain mask 352; the instance test as a plain 0x1000 mask 393. Reading: retail reloads the mode into EDI
 // from its home just before the 0x4d720 call although 0x4daa0 keeps EDI, as round GA r47's dropped flag argument to
 // 0x4d720 would leave it. Body unchanged.
+// M3 lane 8 r284 (H2M_FAST with 0x4daa0, 0x3bea0, 0x4d720, 0x449e0, 0x4dc60, 0x4d640 and 0x4d9c0, all MATCH; control
+// 290 at 1418 B). A forced-ranking search on this body (10 compiles) found nothing below 290: the first difference is
+// in the scheduler's first region (retail reads the tag and the definition ahead of the packed decode). Forms: the index
+// decoded with an unsigned shift 290 (same code); the override block storing `second` ahead of the tag 290 (same
+// code); the entry bound by reference first 290 (same code); the top byte decoded after the tag store 396; the part
+// index read from the packed word at its one use (no local) 288, with the top byte decoded ahead of the index 288,
+// with a `(short)` cast at that use 288, as `(byte)packed` 401. Reading: retail reloads the mode before 0x4d720 and
+// keeps two stores (0, then 1 after the palette call) to an unread byte, the shape a call argument dropped late at
+// link time leaves; no allowed form gives it. Body unchanged.
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)

@@ -2614,6 +2614,12 @@ static __forceinline long player_round_ticks(real value)
 // tail target reset with early returns 693 same code (+ three shr 686 at 2740 B); `static inline` seat animation
 // progress helper 734 (2678 B, 35/33 calls, stays out of line); combined typed `s_player_action` + `player_current_weapon`
 // `if` + typed view + three shr + 6 records 701 (2720 B, mk=364). Still BLOCKED-BY 0xccd20, 0xe68c0's file flags and 0x151b80.
+// M3 lane 5 r298 (H2M_FAST with 0x151b80 (5), 0x151aa0 (43), 0x151940 and 0x14e970, unchanged each run; control 693 at
+// 2721 B). On the three flag tests as shift-and-test (re-measured 686 at 2740 B, under the bar): the two activity bools
+// as bitwise ors of single-bit shifts (retail's shift/or chains) 711 (2750 B); as bitwise ors of the two mask tests
+// 714 (2715 B); the 0x60 block entered on `dword melee = buttons & 0x20; if (melee || (buttons & 0x40))` with the else
+// arm on `melee` 695 (2747 B); both 726 (2760 B); the tick count converted at each of its two uses 687 (2740 B). Body
+// unchanged; still BLOCKED-BY 0xccd20 (one halving short of a call), 0xe68c0's file flags and 0x151b80.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

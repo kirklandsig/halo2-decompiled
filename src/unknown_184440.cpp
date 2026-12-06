@@ -757,6 +757,24 @@ __forceinline bool function_184448(long arg_0)
 // `bsp3d_get_plane`/`particle_object_for_tag`/`do/while`/4-scalar plane/axes 1007 (`4546 B`), with aggregate `local_3`
 // 995 (`4550 B`), plus `function_259d0` sample offsets and early force lookup 1021 (`4533 B`). Body unchanged; still
 // BLOCKED-BY 0x48e70.
+// M3 lane GD r15 (40 untried fast trials across 3 batches with 0x9cca0, 0x184060, 0x184250, 0x14a300 and 0x48e70 MATCH
+// each run, 0x48ee0 155 or 156 under `inline` on 0x48e70; control 965 at 4590/4590 B, fr=0x11d4). Structural discovery:
+// retail's unreferenced +0xf4/+0x104 dwords beside [+0xe8..+0xf0] and [+0xf8..+0x100] -- and the sample loop reading
+// those slots instead of `local_29`/`local_30` -- are two 16-byte `plane3f` locals (`u_plane`, `v_plane`, set from
+// `local_29`/`local_30` and `function_184441`, read by both the bounds loop and the sample loop), supplying the exact
+// 8 missing frame bytes on the structural lead (`fr=0x11cc`) and recovering retail's full entry register assignment
+// (`EDI` start face, `EDX` scenario, `ECX` surface list, memory-only `local_5`, `ESI`/`EBX` material lookup).
+// Individual/real-callee trials on main (no 0x48e70 edit): `function_188690` (outlined `call`) 1014 (4544 B), with
+// axes/`bsp3d_get_plane`/`do/while` carryover 1009 (fr=0x11cc, +0x23); `function_120850` (noinline) 1074;
+// `function_137bd0` (outlined) 996; `shape_transform_point` (`scale * x`) 1021; all real callees 1153; `box3f`/`box2f`
+// carryover 1074; `plane3f u_plane, v_plane` alone on main 980 (`fr=0x11dc`), sample reading `local_55`/`local_56` 973.
+// Match-only leads (held as patches): unified structural form with `plane3f u_plane, v_plane` + `bsp3d_get_plane` +
+// `shape_transform_point` + 3-scalar plane + float normalizer + `short_rectangle2d` + `do/while` carryover + direct
+// `g_440b94` axes + `bool local_29` + `long` counters + `found` flag reaches 934 (`4572 B`, `fr=0x11c4`, `al=470`,
+// `mk=363`) without touching 0x48e70 (clean ablation without one-use locals/moved decls/reorders: 971..1006, `fr=0x11cc`,
+// `+0x1c/+0x23`, `mk=313`), and with `inline` on 0x48e70 (0x48ee0 156) reaches 877 (`4590/4590 B`, `fr=0x11cc`, `+0x23`,
+// `al=406`, `mk=259`, exact entry/world-bounds/carryover through instruction 74; `box3f`/`box2f` ties 904, `global_material_get`
+// 898, `else_list_first` 899, `particle_object_for_tag` 941, `function_259d0` 890/904). Body unchanged; still BLOCKED-BY 0x48e70.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {
