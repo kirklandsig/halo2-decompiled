@@ -5117,6 +5117,27 @@ struct s_weapon_projectile_creation
 // the projectile loop's top; the damage buffer declared at the marker loop's top. The packer follows interference and
 // reference counts, not scope. BLOCKED-BY 0x101fb0 (a contributor's: its unknown register summary is what puts the zero
 // and the direction components where retail has them, see lane 11 r208 above). Body unchanged.
+// M3 lane 6 r296 (fast screen with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880,
+// 0xfd980, 0x146320 and 0x1ecf50, all MATCH; control 1105 at 5194 B, aligned 827, register-masked 486). Reading of the
+// mode block: retail sign-extends the mode once (`movsx eax, byte ptr [eax + 0xc]`) and runs the range test and the
+// expanded 0x138880's `== 4` on that one value, keeping 0x138880's result byte (clear, set under the test, then
+// negated into the create flag); ours keeps the byte in AL for 0x138880's compare and widens it apart for the range
+// test. 0x138880 itself compares the byte in retail, so the expanded copy reads the caller's widened value. Forms:
+// 0x138880 (a machine 3 body, restored) with a widened `long` local in either declaration order 1105 (same code;
+// 0x138880, 0x138860 and 0x138840 MATCH), reading the mode through a one-line accessor 1105 (same code); here the
+// mode local as `int` 1105 (same code), as `short` 1108; the create flag from the mode local (`mode != 4`, three
+// spellings) 1177 (5178 B, aligned 828: the one sign-extending load and all three compares on EAX are then retail's,
+// but the flag is a setne with no result byte); the range test as `mode > 3 && mode < 6` 1105 (other code, aligned
+// 829); 0x138880 at the loop's end in place of the open `!= 4` test 1109 (5212 B, aligned 848); the create flag
+// stored ahead of the network flag 1123; the kind as an if chain 1131; the default arm falling through into case 2
+// 1099 (aligned 825, under the threshold; its synchronize store then follows the create flag where retail stores it
+// ahead of the second kind test), with the create flag first 1123, with case 1 last 1099 (same code), with the
+// `> 3 && < 6` range 1099, with 0x138880 at the loop's end 1084 (5212 B, aligned 838, register-masked 499: a
+// positional gain from the equal size while more rows differ and the mode block is further from retail's, not kept).
+// Diagnostics with file-local predicates (new one-caller helpers, leads only): the `== 4` test through a predicate
+// of 0x138880's shape that takes the mode local gives retail's mode block row for row, 1165 (5180 B, aligned 824);
+// the range test through a predicate of 0x138840's shape 1090 (5212 B, aligned 840); both on the local 1149
+// (5196 B). BLOCKED-BY 0x101fb0 as above. Body unchanged.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {
