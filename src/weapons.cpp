@@ -13,6 +13,9 @@
 #include "unit_requests.h"
 #include "object_tag_definitions.h"
 #include "bit_vector.h"
+#include "axis_rotation.h"
+#include "normalize3d.h"
+#include "vector_products.h"
 
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
 
@@ -4653,20 +4656,20 @@ point3f *transform4x3f_apply_point(transform4x3f const *matrix, point3f const *p
 s_location *object_get_root_location(long object_index, s_location *location);
 void __stdcall object_get_damage_owner(long object_index, s_damage_owner *owner);
 long __stdcall function_d6c80(s_type_1e6529 *data, long ignore_object_index);
-void function_a7d50(long index, long group, long target, short node, point3f const *point);
+void function_a7d50(long index, long group, long target, long node, point3f const *point);
 extern short g_47d8e0;
 extern short g_4686c4;
 
-PRIVATE __forceinline void weapon_emission_rotate(vector3f *direction, vector3f const *axis, real angle)
+union u_weapon_mark_code
 {
-    real sine = (real)sin(angle), cosine = (real)cos(angle);
-    real amount = (direction->i * axis->i + direction->j * axis->j + direction->k * axis->k) * (1.0f - cosine);
-    vector3f result;
-    result.i = direction->i * cosine + axis->i * amount - (direction->j * axis->k - direction->k * axis->j) * sine;
-    result.j = direction->j * cosine + axis->j * amount - (direction->k * axis->i - direction->i * axis->k) * sine;
-    result.k = direction->k * cosine + axis->k * amount - (direction->i * axis->j - direction->j * axis->i) * sine;
-    *direction = result;
-}
+    byte raw;
+    struct
+    {
+        byte type : 6;
+        byte flag6 : 1;
+        byte flag7 : 1;
+    };
+};
 
 /* what function_b7930 builds and function_b7b40 makes a projectile from */
 struct s_weapon_projectile_creation
@@ -4680,8 +4683,8 @@ struct s_weapon_projectile_creation
 	byte unknown4c[0xc4 - 0x4c];
 };
 
-// score 1105 (was 1120): The first difference at +0x1 is the 0x1ea4-byte stack probe against retail's 0x1e98.
-// Entry lookup and indexing agree before the first spills. Retail’s 0x88-byte damage event sits above the
+// score 943 (was 1105): The first difference at +0x1 is the stack probe against retail's 0x1e98 (0x1ea4 at 1105,
+// earlier 1120). Entry lookup and indexing agree before the first spills. Retail’s 0x88-byte damage event sits above the
 // distinct clipping output and the creation request. The trials replace the raw damage buffer with the existing
 // event layout and test whether direct member publication changes the workspace allocation while preserving the
 // values and call tuples.
@@ -5201,6 +5204,36 @@ struct s_weapon_projectile_creation
 // store, 1144 (5190 B); the marker count as a long 1126 (5212 B); the damage tag read at its test and at its store
 // with no local 1105 (5194 B); the target type byte read by index with no header pointer 1105 (5194 B).
 // BLOCKED-BY 0x101fb0 as above. Body unchanged.
+// M3 lane GD r29 (98 fast trials with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880,
+// 0xfd980, 0x146320, 0x1ecf50 and 0xa7d50, all MATCH each run; plain-confirmed 802 from 1105 at 5216/5212 B, +0x1,
+// fr=0x1e9c vs 0x1e98, 1199/1198 insns, al=515, st=183, mk_st=61 vs baseline 5194/5212 B, fr=0x1ea4, al=827, st=564,
+// mk_st=487): disproves the earlier 0x101fb0/0xb7930 block — deleting file-local `weapon_emission_rotate` and calling
+// existing shared helpers (`axis_rotation.h` `rotate_vector_170d70`, `function_259d0` for both angle and turn, `dot3f`
+// x2, `vector3f_scale` x4, `vector3d_from_points3d`, `vector3f_add` x2) breaks the outer `xmm7` zero web naturally
+// without editing 0x101fb0 or 0xb7930, brings `0x1fddd0` inline (26/26 exact with the two-arm bit-8 `if/else` call),
+// and matches Seg 19 (92/93) and Seg 20 (90/90 exact). Kept by machine 3 at review (real forms only, full check 943, 0 lost): the shared vector/rotation helpers,
+// the `u_weapon_mark_code` 6-bit bitfield union for the `0x15cca0` mark code (retail's exact bitfield insert
+// `xor/and 0x3f/xor/and 0xffffff3f`), the two-arm bit-8 `0x1fddd0` call (retail has two call setups), `long type =
+// header[3]`, `delayed > 0`, and `0xa7d50` taking `long node` (sole caller; `0xa7d50` stays MATCH, Seg 31 23/23).
+// Held as a match-only lead (802 together with the forms above): dropping `desired` and the `marker` pointer local,
+// reading `up` before the two angles, split target clears, `spread` fallbacks as ternaries, `owner` field order
+// (`unknown4, unknown0, unknown8`) and `damage` field order matching `0xd6660` (Seg 28 64/64). At 802 (mk_st=61) what remained: frame 0x1e9c vs 0x1e98 (4 B: `actor_index` has 16 refs
+// vs retail's 15 from one reload after the parent walk, splitting `0x10..0x13` into `0x12..0x13` + `0x1a..0x1b`, and
+// `dual` coalesces with `has_motion` rather than `tracer`); Seg 4 `mode == 4` widened compare (`cmp al, 4` vs retail
+// `cmp eax, 4`, tied to `0x138880`); Seg 8 unit setup + parent walk (`add eax, 0x24c; cmp [eax], -1` + `selected` bool);
+// Seg 10/17 `direction` dot order `(k+j)+i` vs retail `(i+k)+j` (8 masked diffs in 222-insn Seg 17); Seg 21
+// `creation.linear_velocity` reg set `xmm2,5,6` vs retail `xmm1,2,5` (5 masked diffs). Not kept (fast scores): on main,
+// `u_weapon_mark_code` + `damage`/`owner` order 1069 (fr=0x1ea8, bigger); clean helpers without bit-8 split 1165
+// (5163 B, fr=0x1ea0, mk_st=115), + `u_weapon_mark_code`/`node`/`type`/`delayed>0` 1141 (fr=0x1e9c), + `markers[]`/
+// ternaries/`damage`/`owner` 1110/1109; bit-8 split without `u_weapon_mark_code` or with `code.modifier = 0` 1158;
+// without `damage`/`owner`/`node` 802 (5215 B, mk_st=73); without `spread` ternaries 893; keeping `marker` pointer 992;
+// `vector3f_add` in `average` loop 1131; `function_138860()` 1110 (same code); `player_controlled = player_index != NONE`
+// 1110 (exact fr=0x1e98, first +0x75, al=415, mk_st=86; on match-only base 1078, fr=0x1e98, al=393, mk_st=71);
+// `rotate_vector_146320` / `rotate_direction` / `function_x84d9e8` on helper base 1144/1144/1150 (fr=0x1ea0);
+// `basis_dot_xzy` 945 (fr=0x1ea0); `has_motion` `dot3f`/`vector3f_add` arg swaps unchanged. Match-only structural leads
+// (held as patches, not kept unmatched): one-use `marker_name`/`marker_object`/`ignore_object`/`error` + unit setup order
+// 736 (5212 B, mk_st=58), + `mode == 4` predicate + `damage` + `node` 726 (1198/1198 insns, al=493, st=154, mk_st=47);
+// + `selected` bool + `long *parent_slot` 1022 (5212 B, 1198/1198 insns, al=350, mk_st=56; with `uordA` 1119, mk_st=45).
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {
@@ -5256,8 +5289,7 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
             average.y = pos->y + average.y;
             average.z = pos->z + average.z;
         }
-        real reciprocal = 1.0f / (real)marker_count;
-        average.x *= reciprocal; average.y *= reciprocal; average.z *= reciprocal;
+        vector3f_scale((vector3f *)&average, 1.0f / (real)marker_count, (vector3f *)&average);
     }
     if (WEAPON_BYTE_AT(barrel, 4) & 0x20)
     {
@@ -5269,8 +5301,9 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
         long player_index = WEAPON_LONG_AT(WEAPON_GET(owner_index), 0x13c);
         if (player_index != NONE)
         {
-            byte code = WEAPON_BYTE_AT(g_4e3b44[projectile_tag & 0xffff].bytes, 0x128) & 0x3f;
-            projectile_code = function_15cca0(player_index, code);
+            u_weapon_mark_code code;
+            code.type = WEAPON_BYTE_AT(g_4e3b44[projectile_tag & 0xffff].bytes, 0x128);
+            projectile_code = function_15cca0(player_index, code.raw & 0x3f);
         }
     }
     vector3f repeated_direction;
@@ -5318,7 +5351,7 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
                 function_c8290(active_index, &origin, &direction, &motion,
                     player_index != NONE ? (real *)(barrel_definition + 0x7c) : NULL, project, use_aim, true);
                 has_motion = function_109e00(active_index, &unit_velocity, true);
-                inherited_speed = direction.i * motion.i + direction.j * motion.j + direction.k * motion.k;
+                inherited_speed = dot3f(&motion, &direction);
                 if (inherited_speed < 0.0f) inherited_speed = 0.0f;
                 if (WEAPON_BIT_AT(barrel_definition, 0, 3))
                 {
@@ -5349,13 +5382,15 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
                 }
                 else if (actor_index != NONE)
                 {
-                    bool aimed = function_1fddd0(actor_index,
-                        WEAPON_BIT_AT(barrel_definition, 0, 8) ? &average : &origin, &direction,
-                        &actor_speed, &spread, &target.object_index);
+                    bool aimed;
+                    if (WEAPON_BIT_AT(barrel_definition, 0, 8))
+                        aimed = function_1fddd0(actor_index, &average, &direction, &actor_speed, &spread, &target.object_index);
+                    else
+                        aimed = function_1fddd0(actor_index, &origin, &direction, &actor_speed, &spread, &target.object_index);
                     if (WEAPON_BIT_AT(barrel_definition, 0, 13) && target.object_index != NONE)
                     {
                         byte *header = (byte *)g_4e0300->data + (target.object_index & 0xffff) * 12;
-                        byte type = header[3];
+                        long type = header[3];
                         if (type == 0)
                         {
                             if (WEAPON_SHORT_AT(WEAPON_GET(target.object_index), 0x1fc) == NONE)
@@ -5372,11 +5407,11 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
         {
             real lower = WEAPON_REAL_AT(barrel_definition, 0x40) * 0.01745329238474369f;
             real upper = WEAPON_REAL_AT(barrel_definition, 0x44) * 0.01745329238474369f;
-            real angle = lower + function_x82e52f(&seed, NULL, 0) * (upper - lower);
-            real turn = function_x82e52f(&seed, NULL, 0) * 6.2831854820251465f;
+            real angle = function_259d0(&seed, NULL, 0, lower, upper);
+            real turn = function_259d0(&seed, NULL, 0, 0.0f, 6.2831854820251465f);
             vector3f axis = marker->matrix.up;
-            weapon_emission_rotate(&axis, &direction, turn);
-            weapon_emission_rotate(&direction, &axis, angle);
+            rotate_vector_170d70(&axis, &direction, (real)sin(turn), (real)cos(turn));
+            rotate_vector_170d70(&direction, &axis, (real)sin(angle), (real)cos(angle));
         }
         long projectile_index;
         short projectile_count;
@@ -5392,7 +5427,7 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
             projectile_count = WEAPON_SHORT_AT(barrel_definition, 0x6a);
         }
         word delayed = (word)WEAPON_SHORT_AT(barrel, 0x2c);
-        if (delayed) { projectile_count = (short)(projectile_count * (delayed + 1)); WEAPON_SHORT_AT(barrel, 0x2c) = 0; }
+        if (delayed > 0) { projectile_count = (short)(projectile_count * (delayed + 1)); WEAPON_SHORT_AT(barrel, 0x2c) = 0; }
         if (projectile_index != NONE)
         {
             long projectile_owner_index = function_101fb0(weapon_index);
@@ -5448,26 +5483,24 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
                 normalize_inline(&creation.up);
                 function_1055b0(&creation.forward, &creation.up, i, WEAPON_SHORT_AT(barrel_definition, 0x68),
                     WEAPON_REAL_AT(barrel_definition, 0x6c), projectile_count);
-                creation.linear_velocity.i = creation.forward.i * inherited_speed;
-                creation.linear_velocity.j = creation.forward.j * inherited_speed;
-                creation.linear_velocity.k = creation.forward.k * inherited_speed;
+                vector3f_scale(&creation.forward, inherited_speed, &creation.linear_velocity);
                 if (has_motion)
                 {
-                    real along = creation.forward.i * unit_velocity.i + creation.forward.j * unit_velocity.j +
-                        creation.forward.k * unit_velocity.k;
-                    creation.linear_velocity.i += unit_velocity.i - along * creation.forward.i;
-                    creation.linear_velocity.j += unit_velocity.j - along * creation.forward.j;
-                    creation.linear_velocity.k += unit_velocity.k - along * creation.forward.k;
+                    real along = dot3f(&creation.forward, &unit_velocity);
+                    vector3f parallel, perpendicular;
+                    vector3f_scale(&creation.forward, along, &parallel);
+                    vector3d_from_points3d((point3f *)&parallel, (point3f *)&unit_velocity, &perpendicular);
+                    vector3f_add(&creation.linear_velocity, &perpendicular, &creation.linear_velocity);
                 }
-                if (actor_speed > 0)
+                if (actor_speed > 0.0f)
                 {
                     real speed = WEAPON_REAL_AT(g_4e3b44[WEAPON_LONG_AT(barrel_definition, 0x90) & 0xffff].bytes, 0x17c);
                     real desired = actor_speed;
                     if (speed > desired)
                     {
-                        creation.linear_velocity.i += (desired - speed) * creation.forward.i;
-                        creation.linear_velocity.j += (desired - speed) * creation.forward.j;
-                        creation.linear_velocity.k += (desired - speed) * creation.forward.k;
+                        vector3f delta;
+                        vector3f_scale(&creation.forward, desired - speed, &delta);
+                        vector3f_add(&creation.linear_velocity, &delta, &creation.linear_velocity);
                     }
                 }
                 if (create_projectile)
