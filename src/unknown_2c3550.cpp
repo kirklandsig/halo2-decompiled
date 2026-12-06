@@ -1221,6 +1221,16 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // 2986/2986 B, fr 0x1f88, +0xa, al 383, mk 243; clean ablations: `((g_557c40[0] >> 9) & 1) != 0` 635, plain obs
 // indexing 720, no `dest` 683, `point2f delta` 721, `long` loops 725, `long result` 718, ternary radius 773, all breaks
 // 696, no `goal` pointer 735). Kept 625 body (plain-confirmed); still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
+// M3 lane 8 r285 (fast screen with 0x2c0d00, 0x270930 and 0x2c4030 MATCH and 0x2c0d60 718, each run; control 625).
+// Retail expands 0x2c0d00 here with no radius spill and gives each byte local (result, truncated, final_complete) its
+// own 4-byte cell (+0x13, +0x23, +0x2b); main's 0x2c0d00 reads the radius and y through volatile locals, and that spill
+// slot fills this frame to 0x1f88 by accident. Forms: 0x2c0d00 with no volatile (radius plain, y through a plain local,
+// x by memcpy; 0x2c0d00 MATCH) 747 (2946 B, frame 0x1f84); that with the state-point add through 0x2c0d00 747; that with
+// the ignored-group add from a record copy of the element 762 (3029 B); 0x2c0d00 as `real y = center->y;` and plain x/y/
+// radius stores (no memcpy, no volatile; 0x2c0d00 MATCH, held as a patch) with the second form's call 741 (2961 B, frame
+// 0x1f84); the copy-out through a local output count on main's 0x2c0d00 797 (3029 B, frame 0x1f88; retail's three byte
+// cells appear); both 782 (3009 B). Screened: 0x2c0d00 with plain stores, aggregate, y first or a whole memcpy 18 each
+// (the radius then travels in XMM0 with `ret 4`). Body unchanged; still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

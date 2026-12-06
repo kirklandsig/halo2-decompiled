@@ -17,6 +17,7 @@
 #include <xtl.h>
 #include <xonline.h>
 #include "screen_widgets.h"
+#include "unknown_234c64.h"
 #include "unknown_19b516.h"
 #include "unknown_19b510.h"
 #include "unknown_19d220.h"
@@ -282,7 +283,7 @@ void function_238c21(long controller, long type, word *name, long maximum_count)
 
 /* the same, with a second value */
 // @retail 0x238c69
-void function_238c69(long mode, long type, word *name, long maximum_count, long controller)
+void function_238c69(long controller, long mode, long type, word *name, long maximum_count)
 {
 	s_screen_parameters parameters;
 	c_virtual_keyboard_screen *keyboard;
