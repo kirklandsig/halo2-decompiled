@@ -3791,6 +3791,18 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // call both builds compare the index ahead of its home store (one block), but after the creation call this build
 // compares only after the index and `created` stores where retail compares first, so retail's join test is already in
 // the creation call's block when it is scheduled. Body unchanged.
+// M3 lane GD r18 (20 compiled fast trials across 2 batches with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070, 0x21cf80,
+// 0x21a050, 0x21a080, 0x21bd00, 0x21be20 and 0x21b940 all MATCH; control 506 at 2504/2518 B, fr 0x3c, mk 138; body
+// unchanged): on HEAD, dropping `goto done` via `if (index == NONE) result = false;` 746 (2501 B, inlines body ahead of
+// creation arm); dropping `track_definition` for hoisted `tracks[i]` 693 (2557 B, fr 0x40, mk 131: moves `track` to EBP
+// and spills the element pointer with retail's reload ahead of `0x21b870`, but recomputes after calls) or direct
+// `definition->tracks[i]` 773 (2617 B); dropping `track` local 729 (2633 B); real `function_126df0` for old-end fade 776
+// (2407 B, stays out of line); `dword impulse_states = 0` with five `TEST_FIELD_BIT` ifs (no byte cast) 631 (2507 B,
+// fr 0x38, mk 137: exact retail `mov ecx`/`movzx edi` + four unmerged diamonds); `stopping` bool, inline
+// `track_has_alternate`, real `sound_system_available()`, and C++ references for `track_definition`/`track` 506 each
+// (same code); inline 5-if impulse helper 631 (same code). On the `s_track_phase` + 5-if stack (without `else result =
+// false`): 753 without `goto done` (787 with hoisted `tracks[i]`, 837 without `track`), 735 with `goto done` (fr 0x38,
+// mk 170; same 735 with inline impulse, old-end fade or end-arm helpers; 1060 with inline combine helper).
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

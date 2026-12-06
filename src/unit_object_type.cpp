@@ -6027,6 +6027,15 @@ static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, ve
 // with their operands exchanged (`cross3f(&forward, &up, &left); cross3f(&left, &forward, &up);`, the same up) 168, with
 // the second staged 168, with the first staged 168 (768 B each: up.i is still loaded ahead of the aim copy, and the x87
 // tail's forward terms and second final pop are unchanged). Body unchanged.
+// M3 lane GD r18 (18 compiled fast trials across 2 batches with 0xc8290, 0xde190, 0x1fe120, 0xc60c0, 0x11f0d0 and
+// 0x11df30 MATCH, 0xc7840 491 unless noted; control 169 at 768/767 B, +0x4a, al 62, mk 12; body unchanged): local rows
+// in k,j,i order 183 (770 B, al 84, mk 21: flips x87 tail to forward+left+up) and j,k,i order 169 (al 112, mk 35);
+// written-out rows i+j+k, i+k+j, v-first, `matrix.rotation`, and staged `li/lj/lk` 169 each; both or second cross via
+// `cross3f_staged`, `forward` declared before `up`, in-body from-frame, `unit_vector_from_frame` forward-first or
+// 3-local, `real yaw/pitch` scalars (al 84), typed state struct, and reusing `up` for `clamped_direction` 169 each
+// (same code); ternary `enabled`/`limits` 221 (783 B, breaks 0xde190 18, 0xc60c0 335, 0x1fe120 8); shared
+// `unit_vector_to_frame` taking `matrix3x3 const *` with 3 locals 182 (770 B, mk 7, still breaks 0xc60c0 376 and
+// raises 0xc7840 621).
 // @retail 0xcba50
 bool __stdcall function_cba50(long unit_index, vector3f *direction, bool looking)
 {
