@@ -1226,6 +1226,18 @@ struct s_item_collision_bsp
 // reversed), through cross3f_staged 18; the two up-k products spelled impulse first and the first angular sum item first
 // 18 (same code); with the offset in a named local 18; with the distance through dot3f 18 (all the same code); the contact
 // written back into the marker's position and passed from there 77 (1373 B); the contact through vector3f_add_scaled 18.
+// M3 lane 13 r208 (fast screens with 0x10d710, 0x10c850, 0x10cec0, 0x10d4e0 and 0x10d5f0 MATCH; control 18 at
+// 1361/1361 B, aligned rows 17; body unchanged). Operand-rank reading of the rows left: (1) the contact distance's x
+// product: the plane's i and the marker's x are adjacent numbered temporaries (337 and 338; j 340, k 344, y 347, z
+// 348), so ours leads with x where retail leads with the plane's i, keeps x in its register for the contact sum and
+// reads y again from the frame; (2) the spin cross: the loads through the up pointer weigh 0x8008 (j), 0xa008 (i)
+// and 8 (k) against the impulse's 0x4008 (k and j) and 0x6008 (i), so the two up-k products lead with the impulse
+// where retail leads with up in all six; (3) the first angular sum: the item field's address rank (height 2) is above
+// the spin's i (a named leaf), and retail has the spin first there with the item first for j and k; (4) the two
+// argument moves ahead of the 0x1462e0 call. Forms: the seed passed to 0x1462e0 as the global's field address 18 (the
+// same code); an up pointer local in the cross arm 22; one up pointer shared by the fallback copy and the cross 187
+// (1345 B); the angular sums through a pointer local to the item's angular velocity with the spin first for i 18, with
+// the item first for all three 18 (the same code both); cross3f for the spin with the seed's field address 18.
 // @retail 0x10cf80
 void function_10cf80(vector3f const *impulse, long item_index, bool trigger_effect)
 {
