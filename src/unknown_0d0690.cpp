@@ -2724,6 +2724,30 @@ real function_30bf0(vector3f *vector);
 // products keep ours sides). Forms on the 43 chain: colour0 through a `color3f *` for its copy and its scale 218; direction2
 // formed by vector3f_negate_ab(&direction1, &direction2) 310 (1841 B); the axis in a named `vector3f const *` just ahead
 // of the turn 48, at the function's top 450 (1878 B, 0x3db00 lost). Body unchanged.
+// M3 lane GA r92 (200+ fast trials across 12 batches with 0xd37f0 501, 0x3db00/0xd1e10/0x117c80/0x13b390/0x30bf0/0x170d70/
+// 0x209520 MATCH, 0x3dfe0 21; baseline 215 at 1870/1870 B, fr 0x40, al 111; body unchanged). Clean trials on HEAD (215):
+// existing rotate_direction (src/unknown_1eb8a0.cpp) 215 (identical bytes); shared lighting_luminance helper 215 (identical);
+// existing pinned_real on color2 210 (-5, under keep bar); 3-use `real inv_sq = 1.0f - square;` 213 (-2; recovers all 7
+// rotation product sides including `cos * v.j`, flips blend red to `[edi] * inv_sq`); passing unread `flag` as 7th param to
+// 0xd37f0 (dropping flag_reference/flag_value) 213 (0xd37f0 504, 0x3db00 MATCH); `(2.0f * lightmap) * limited` 214,
+// `lightmap * (limited * 2.0f)` 215, `color2*sq + (1-sq)*color1` 215; 2-use `real delta = 0.05f * length;` 350 (+ bias4 221,
+// + inv_sq 354, + pinned_real 376); inline max_real floor 222; 3-arg blend helper 412; dropping input_normal 367, + context
+// 497; vector3f_negate_ab on direction1 370. Match-only on HEAD: per-field final lighting_pin 201 (al 97), in-place pin01
+// helper 205, split `real k = 1.18f; ... if (!mobile) k = 0.75f;` 190 (al 130). On lane 8 r286's match-only chain (45 here,
+// 1872 B, al 26): naming `real scale0` snaps color0 to retail `[esi] * scale0` at 40 (al 21; param order (type, query,
+// record, flag) also snaps color0 at 42, 0x3db00 MATCH, 0x3dfe0 26; (query, flag, record, type) 44 loses 0x3db00); adding
+// 2-use `real delta = 0.05f * length;` + existing pinned_real on color2 reaches 31 at exact 1870/1870 B (+0x3a7, al 16, zero
+// pads, held as a patch); passing unread `flag` as 7th param to 0xd37f0 on `lead43 + scale0 + delta` reaches 33 (1871 B,
+// al 17, zero pads, `c0:M, c1:S, c2:M`, `ak*vk + ai*vi + vj*aj`, 0xd37f0 504, 0x3db00 MATCH). Diagnostic on `lead43 + scale0
+// + delta`: 5 dead top symbol pads (no angle parens needed) reaches 22 (1871 B, al 5 of 493 insns: 487/493 verbatim retail,
+// only `v.j * cos` vs `cos * v.j` differs because the four +4/+8 loads sit at consecutive even levels `(vj,vk,ak,aj)=(2,4,6,0)`
+// with `(vj-aj) mod 8 = 2`, whereas retail needs both `aj,vj < 1.5` and `vj >= aj`, which leaves only `(vj-aj) in {0,1}`); adding 3-use
+// `inv_sq` collapses `(vj,vk,ak,aj)` to `(0,2,6,0)` and achieves all 7 rotation product sides including `cos * v.j` (35, al 10,
+// lines 269..373 verbatim; at pad 3 dot matches too, lines 263..305 verbatim; `color1` ptr in blend also hits `cos * v.j` with
+// `bl=S` at 82), but named `inv_sq` flips blend red (`[edi] * inv_sq`) and drops `vk` from 4 to 2. Also tried on the lead:
+// 20 rotation helper dot/cross statement orders (cross_j/cross_k first give `cos > vj` at 33-36, 1870 B, but flip `aj > proj`;
+// row projection-first ties 22), vector3f_scale+add / add_scaled blend 294-313 (1888-1898 B), blend/floor helpers 88-346,
+// lighting_tag_get helper 24/42, rotate_direction identical to rotate_vector_170d70, pinned_real final 59, named sin/cos 27.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {
