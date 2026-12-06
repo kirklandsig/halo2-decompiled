@@ -2600,6 +2600,11 @@ PRIVATE __forceinline real vehicle_speed_fraction(real speed, byte const *defini
 // read into a by-value `c_type_709360 overlay` for its test and play 147; arm 2's input speed named (`real speed =
 // vehicle->speed;`, parallel to arm 3's) 13. A forced-ranking search over 40 reload-cut and flag decisions: none
 // below 9. Body unchanged.
+// M3 lane 16 r245 (fast screen with caller 0xf0f50 MATCH each run; control 9): overlay 1's dot named where it is
+// computed (`side_speed`, then divided in the call) 13; the velocity and everything after it in a nested block of its
+// own (the first lookups formed outside the velocity's scope) 9; `i` declared ahead of the overlay channel 9; the
+// vehicle index parameter renamed (name order) 9; the animation state local renamed so the three reloaded values sort
+// state, graph, index by name 9 (the 9s the same code). Body unchanged.
 // @retail 0xf0760
 void __stdcall function_f0760(long vehicle_index, vehicle_animation_value_callback callback, void *user)
 {

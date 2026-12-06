@@ -676,6 +676,13 @@ bool g_47f05b;
 // peers MATCH): `s_havok_memory_arena_local` (`startup`/`pool` members) 35 (`140 B`), `do {} while (0)` in startup
 // ctor 35, `method6`/`method7` empty overrides on startup pool 35, `g_479888 ? new (block) ... : NULL` 35. The abstract
 // vtable store 0x453760 still drops in all 14 forms. Body unchanged.
+// M3 lane 14 r207 (fast screen with 0x146b80, 0x146e30, 0x22c3e0 and 0x146ac0; 0x146b80, 0x22c3e0 and 0x146ac0 MATCH
+// throughout; control 34). Creation wrappers measured under the LTCG link (earlier rounds tried them compile-only): the
+// fixed construction through a file-local always-expanded creator taking (place, buffer, size) 34, through a plain static
+// creator 34, through an external creator defined in src/unknown_22c0a0.cpp (inlined across files) 34, through a
+// always-expanded creator taking (place, size) with the buffer at `place + sizeof(c_havok_fixed_memory)` 34 (all the same
+// code: the abstract vtable store is still dropped); the construction bound to a `c_havok_fixed_memory &` and published
+// from its address 38 (137 B). Body unchanged.
 // @retail 0x146a20
 void function_146a20(void)
 {

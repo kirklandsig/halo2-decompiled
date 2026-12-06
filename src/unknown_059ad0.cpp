@@ -5016,6 +5016,18 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // acknowledgement as the explicit else of its no-sender test 295 (same code); the identity test as `!memcmp(...)` 295
 // (same code); the channel-7 accept as `result = true; return result;` 303 (1266 B); the state-8 accept so 339 (1266
 // B); the acknowledgement ending `goto done;` in place of its own return 304 (1271 B). Body unchanged at 295.
+// M3 lane GC r23 (16 untried compiled fast trials with 0x5e3f0, 0x58d90, 0x58d20, 0x62ca0 and 0x75870 MATCH each run;
+// control 295 at 1264/1264 B, +0x2a; r208 `96` base rebuilt 96 at 1264/1264 B, +0x94, al=18, mk=13; body unchanged):
+// on clean 295 main, `long owner = session->value10;` 360 (`1264 B`); `bool invalid = state <= 2 || state > 8;` 370
+// (`1245 B`); `owner` + `remote`/`memcpy`/`local` + `map+0xb8` + separate tie-break 367 (`1246 B`), plus both reason-2
+// `goto done;` 316 (`1232 B`). On the match-only `96` base: `return result != false;` after disconnect 51 (`1264 B`,
+// `setne al`, rotates `result` to `+9`); `return result ? true : result;` 110; `return result ? result : false;` 109;
+// zero-goto `bool valid = true` + `if (!result || (!same && !better))` or `if (!same && !better)` 219/219 (`1230 B`);
+// `if (!same && !better) goto disconnected; goto done;` 96 (same code); kept-arms + post-disconnect direct `return
+// result;` without `done:` 113; `if (!result && !acknowledge) return result;` ahead of `if (acknowledge)` 119; direct
+// `return result;` in state-8 arm 338 (`1248 B`, `al=11, mk=6`: folds state-8 to `mov al, 1`), plus channel-7 + kept
+// arms 343 (`1246 B`), plus post-disconnect `if (result) return result;` 347 (`1242 B`), plus `acknowledge` return 348
+// (`1239 B`). Body unchanged at 295.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)
