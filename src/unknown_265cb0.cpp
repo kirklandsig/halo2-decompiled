@@ -2726,6 +2726,17 @@ real function_2683f0(long actor_index, long node_index, short type)
 // count is the whole function's. The head's shared slot offset sorts by its symbol block: 102 extra locals move it three
 // blocks of 32, 108 four, and the fourth wraps it below the reloaded table pointer (retail's operand order). The lead still
 // needs about 100 more symbols (or 13 blocks fewer); no natural form found. Body unchanged.
+// M3 lane GB r87 (14 compiled untried fast trials + 4 diagnostics across 2 batches with 0x26be00, 0x26be30, 0x25d690,
+// 0x25d740, 0x25d810, 0x1c8180 and 0x1c8150 all MATCH; control 82 at 2880/2880 B, +0x5c, fr 0x80; body unchanged).
+// Clean forms on 82: declaring the 5 unit vectors at block top in retail frame order 82, `actor_prop_view_get(actor_index)`
+// 82, positive nested `unknown31c` guard 82, positive `if (distance > 0.0f)` wrap 82, `direction` first in `dot3f` sites
+// 1 and 2 82, renaming `direction` 82 (all same code); `players` iterator `datum_index, index, data` 83, `data, datum_index,
+// index` 84; `established`/`retain` after `distance` check 97; manual `relative` subtraction 101 (`2881 B`); `relative`
+// before `velocity` 248; `relative` from local `velocity` 262; `bool visible` initialized at `reference` check 420
+// (`fr 0x7c`); `switch (vehicle_type)` 679 (`2689 B`: drops `object_get_forward` out of line). Diagnostics on 82 (reverted):
+// `d32`/`d64` dead initialised locals stay `82`, `d96` flips all 16 `dot3f` rows to retail's `k, j, i` (`66`), and `d112`
+// also flips `+0x5c` (`65`, first diff `+0x428`), confirming both the 16 `dot3f` rows and `+0x5c` on 82 are the same
+// symbol-count wrap.
 // @retail 0x266640
 void function_266640(long actor_index)
 {
