@@ -1373,6 +1373,20 @@ void function_245400(s_source_245400 const *source, long index,
 // 15) & 1)` 226 (760 B); separate `local_4 = &local_14` 163 (same code); inline `scale * local_6` 166 (785 B);
 // edge-first facing dot 209 (al 166); `first_mat` pointer only 163 (same code). Body unchanged at 163; still BLOCKED-BY
 // 0x142640.
+// M3 lane GD r19 (32 compiling fast trials across 3 batches with 0x245aa0, 0x245400, 0x244de0, 0x245270, 0x245850 and
+// 0x142640, all MATCH unless noted; control 163 at 783/783 B, +0x2): on HEAD, unsigned `((dword)local_2 >> 15) & 1`
+// sides 226 (`760 B`), `second_mat` pointer before `local_1` 165 (`783 B`), both 226, 3 named `a`-first cross reals 241
+// (`748 B`). On edge-before-planes `0x2c` order (`5/6` peers): main transforms + 3-real/triple 236 (`756 B`), file-local
+// `0x142640` copy + `a`/`b`-first 3-real or retail rows 228 (`759 B`), + `ak` CSE 224 (`762 B`), + `scale` local 236.
+// On `r271` `0x2c` order (`6/6` peers MATCH, `+0x11`, matching `0x245579..0x245605` verbatim): main transforms + 3-real
+// `a`-first (`sub`/`vector3d_from_points3d`) 195/195 (`783 B`), file-local `0x142640` copy + 3-real `a`-first
+// (`ijk`/`kji`/`v3d`) 197/197/198 (`784 B, al 77, mk 63`), + `ak` CSE 104 (`787 B`), + stepwise dot 197 (`768 B`), +
+// `rot` accumulated retail rows 198 (`al 75, mk 53`) / with `ak` CSE 114 (`al 77, mk 58`), flat accumulated rows
+// 197/178/188 (`783 B`). Same `r271` order with `second_mat` before `local_1` (`+0x18`, `6/6` peers MATCH): `0x142640`
+// copy + 3-real `a`-first 200 (`784 B`) / `ak` CSE 198 (`783 B, mk 58`), main transforms 196 (`783 B`), `rot` accumulated
+// retail rows + 3-real `a`-first 200 (`al 72, mk 54`) / `ak` CSE 198 (`al 73, mk 49`) / `cross3f` 201 (`al 58, mk 46`,
+// matches edge scale and point scale verbatim, only missing retail's dead `lea edx, [ecx+edx*8]` at `+0x21` and row
+// operand orders). Body unchanged at 163; still BLOCKED-BY 0x142640.
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,

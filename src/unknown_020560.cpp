@@ -1888,6 +1888,11 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // scan 1); on both 418 (2094 B: the delta initialiser undoes the offset one); the zero `offset` declared once ahead of
 // scan 2 433 (2122 B, same code as in the loop); the in-loop dead offset with `samples` read ahead of scan 1 and used
 // there 588 (2110 B). Body unchanged.
+// M3 lane 15 r201 (H2M_FAST with 0x22750, 0x22c30, 0x24550, 0x146020 and 0x23690, all MATCH each run; control 418 at
+// 2094 B): scan 2's offset as a one-element vector array passed without `&` 418 (same code); the delta the same way 418
+// (same code: array locals are scalar-replaced like plain vectors); the delta recomputed inside scan 2 ahead of each
+// offset 640 (2264 B); the offset computed ahead of the `i != nearest` test 665 (2024 B); the samples pointer itself
+// `const` 418 (same code). Body unchanged.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

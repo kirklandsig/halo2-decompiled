@@ -535,6 +535,14 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // only a sign extension added). Reading: the build links the texture members of the SDK's library as objects ahead of
 // the libraries, while the palette member is left to the library, and only the listed members expand here; the list
 // lives in the build tool, so this stays BLOCKED by the build's member list, not by this body.
+// M3 lane 15 r201 (H2M_FAST with 0x1d3f0; control 99 (77)): a linker include directive for the SDK symbol ahead of
+// this body (diagnostic) 98 at 31 B (77); the tail as `*out = palette ? palette : NULL; return palette != NULL;` 99
+// (96); the result and flag declared ahead of the call 99 (77). Diagnostics, not kept: an empty counted loop ahead of
+// the call expands the SDK body as retail (95 B, 3 on the reduced image from library addresses only), as the
+// once-through loop around it does, so the site sits exactly one rating level too cold; the SDK's palette member
+// linked as an object (a build-side diagnostic run, three link positions) 99 each, still a call, so the build's member
+// list is not the blocker; the title's free or allocation override cut to its default call 99 each. The sibling
+// texture creates expand their SDK call at the same entry-block site; the palette callee's cost is what differs.
 // @retail 0x15b10
 bool function_015b10(
 	long index,
