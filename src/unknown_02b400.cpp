@@ -1359,6 +1359,15 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // records' vertex element at each use 885 (3544 B); its particle writes the same way 996 (3621 B, frame 0xd8); both
 // 957 (3599 B); the exclusion radius read from the state at each use 849 (3499 B); the wrapped position copied as one
 // point3f aggregate ahead of the transform 866 (3509 B). Still the expanded 0x38390 call. Body unchanged.
+// M3 lane 11 r219 (fast screen with 0x38390, 0x391f0 and 0x36b50; control 822): retail's scan block clears the inside
+// byte, jumps from the exclusion hit straight to the flag store, and otherwise runs a zero-trip-tested for loop over the
+// nearby list with the index in memory. That shape (`if (exclusion > 0.0f && exclusion * exclusion >
+// length_sq3f(&offset)) inside = true; else for (k ...) if (function_38390(...)) { inside = true; break; }`, the offset
+// through vector3d_from_points3d) 841 (3491 B, the call still expands); with 0x38390's plane test through
+// plane_distance_to_point 841 (same code); with the gather test as `z*z + y*y + x*x < combined * combined` 862; with the
+// plain `j < start + count` particle loop 845; with the gather as `while (i < volume_count) { ...; ++i; }` 991 (3305 B:
+// the call out of line, the state in EBX and `ret 4`, but no zero-trip test ahead of the unrolled gather and the cells
+// 4 bytes off). Body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

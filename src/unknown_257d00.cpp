@@ -3344,6 +3344,13 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // cleared by an if (`if (ac || d0) local_3 = false;`) 399, that with local_3 a bool initialised true 399, the bool alone
 // 399 (same code each); the clear with case 7/8's flag as `arg_1 == unknown018 ? unknown264 : true` 474 (2408 B); case
 // 20's else arm as `local_3 = unknownd1 != 0` 466 (2420 B). Body unchanged.
+// M3 lane 11 r219 (fast screen with 0x258a00, 0x258cf0, 0x25a130, 0x259ec0 and 0x110ab0, all MATCH; control 399): case
+// 6's flag byte as a named two-use local (`flags = local_8[0x22] | 0x29;` stored, then `flags | 0x48` stored) 631 (+0x9,
+// the actor and state registers exchanged; the two stores still merge into one `or 0x69`); the tail's facing copy
+// (`local_20`) member by member 463 (2420 B); the first facing publish through a `vector3f const *` local 399 (same
+// code); case 5's `local_3 = field_0 == 0` written in both arms of the unknown99 test (retail repeats the compare per
+// arm) 608 (+0x9, exchanged); that with the e70e0 ternary as an if/else and the compare in each of the three arms 667
+// (2440 B). Body unchanged.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

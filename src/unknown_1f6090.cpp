@@ -415,6 +415,12 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // ternary 1593 (7120 B); the mode veto's unit index through the actor local in place of the two accessor reads 1598
 // (7104 B); the facing dot test through dot3f 1596 (7116 B); the zero-length fallback copying `facing` (the same value)
 // 1592 (7120 B); `last` as `index + 1 == count` 1510. Body unchanged.
+// M3 lane 11 r219 (fast screen with 0x1f38c0 and 0x26c590, MATCH each run; control 1509): the input direction through
+// normalize3d re-measured 1581 (7112 B; the head then matches up to the unit action read); the action read through a
+// named state pointer (`unit + *(short *)(unit + 0x346)`, retail adds the offset before the read) 1510 (still folded
+// into one address), with normalize3d 1581; on that, the last request through a code local (`request = 0x27; if (...)
+// request = 0x28;` then one call; retail's 0x28 block falls into the shared call) 1546 (the 0x27 load is hoisted ahead
+// of the tests); the code local alone 1515. Body unchanged.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

@@ -1373,6 +1373,16 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // the unit-vector table (the draw helper written out, probe) 164 (864 B); the sine named ahead of the axis draw 164 (863
 // B); `long rate` 185 (881 B); `fraction * (oscillation * oscillation) * 0.15f` 189 (886 B); the time product and the
 // oscillation ahead of the fraction draw 187 (880 B). Body unchanged.
+// M3 lane 11 r219 (fast screen with 0x118140, 0x117c80, 0x30bf0, 0x1462e0 and 0x1ecf50, all MATCH; control 114).
+// Retail's head reads the rate straight from the field (`movsx edx, word [eax+2]`), starts the time product before the
+// seed step, stores and reloads time (`fstp`/`fld`) before the cosine and converts the fraction after it. Time computed
+// first with the rate read from the field, then the fraction, then the oscillation gives that x87 block (store, reload,
+// cosine, then the fraction's `fild`) and puts the turn at retail's row, but 147 (884 B): the turn keeps the axis's i
+// component in a register where retail multiplies it from memory (one spill fewer, the 0x1c frame, 4 bytes longer), so
+// the tail rows shift. Other orders: time and oscillation ahead of the fraction 142 (880 B, `fst` without reload), with
+// a three-use seed pointer local 141, with time from an inline helper 142 (same code); the product in double cast to
+// real 161 (882 B), with the fraction between 205; on the 147 form, the sine and cosine named before the turn 171/173
+// (864 B), the sine named before the axis draw 162 (880 B). Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

@@ -2122,6 +2122,12 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // limited copy 208, ahead of the scaled vector 211; the direct arm's limited copy ahead of its step 210 (3048 B); the
 // first arm scaling `&state->input` in place of the input pointer 485 (3055 B); the input pointer declared after the
 // four flags 214. Body unchanged.
+// M3 lane 11 r219 (fast screen with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0 and 0xa75d0, all MATCH; control 198): the held
+// 52 lead re-applied 52 (3048 B). On it: the input length as `(i*i + j*j) + k*k` 60; `k*k + (j*j + i*i)` 60; `k*k +
+// (i*i + j*j)` 60; a bare `k*k + j*j + i*i` 402 (3050 B); through dot3f 402 (3050 B; the x87 block keeps the lead's
+// j2, k2, i2 order whatever the source tree); the first arm's named speed after the cross call or after the scaled
+// vector's declaration 55 (the speed load moves after the products as retail, but the cross's operand sides flip); the
+// speed as a `real const &` at the arm's top 96 (3047 B). Body unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
