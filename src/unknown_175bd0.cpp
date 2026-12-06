@@ -2853,6 +2853,15 @@ static inline bool effect_location_in_zone_178c80(s_location const *location, po
 // set_location block, and two scratch picks); colour A one below colour B 130; colour A raised 40 (same code).
 // Reading: retail needs colour B and the tint placed before the effect splits the system, and colour A after all of
 // them (it is the value spilled), which two symmetric colour reads in one block give in neither order.
+// M3 lane GB r78 (12 compiled fast trials with 0x178eb0, 0x179020, 0x177040, 0x176f60, 0x178bc0 and 0x175a80 all MATCH;
+// control 128 at 556/552 B, +0x2, al=85, mk=48; body unchanged): on the `effect_location` base (rebuilt 42 at 552 B,
+// al=24, mk=15), declaring `color_a` at top of function 42 (same code), + naming `tinted` 41 (al=18, mk=13: `color_a`
+// still takes `EBX` and `tinted` spills to `[esp+0x58]`), reading `color_a` ahead of `set_location` 130 (552 B, mk=20),
+// declaring `effect_location` after `set_location` or after `spawn` 184 each (568 B: reverts to direct form). On the
+// direct family (`location_point_in_zone_inline` + `effect_particle_system_location_next` + `position` pointer +
+// `definition_location_index`), `color_a` declared at top 179 (568 B, al=38, mk=26), `spawn_here = false` before
+// switch 179, `placement` local 179, `spawn.scale`/`unknown` ahead of `set_location` 186, `first_person` `if` / nested
+// `if` on `node_index` 187/187 (576 B: `particle_system` still takes `EDI` across the colour call).
 // @retail 0x178c80
 void function_178c80(real scale, s_effect_datum *effect, s_particle_system_datum *particle_system, s_effect_particle_system_definition *definition, real unknown, bool field_b4)
 {
