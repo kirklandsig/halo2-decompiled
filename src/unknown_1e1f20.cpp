@@ -1389,6 +1389,18 @@ void swarm_leader_detach(long actor_index);
 // and in-condition `other`/`prop` declarations all 297; flipped `unknown007` 298 (with both `continue`s 298); `do-while`
 // memory walk + `clump_index` + `unit_index` + direct `prop_node_get` 295; `do-while` `prop_walk` diagnostic flips the
 // allocation (`204`, 982 B, `+0x139`, matching the entire head, slot loop with `lea` after `test`, and memory walk).
+// M3 lane GD r18 (25 compiled fast trials across 2 batches with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150 and 0x1e23c0 all
+// MATCH; control 59 at 974/980 B, fr 0x20, +0x40; 4 form rebuilt 4 at 980 B; handler-named form rebuilt 297 at 996 B,
+// fr 0x24; body unchanged): on the 4 form, shifted byte-pointer call arg 4, `s_slot_owner_entry` cast arg 4 (same code
+// each). On the handler-named form: dropping constant `4` from `slot_index <= 3` + `memory_index <= 3` + pointer-stepped
+// `counts` loop 298 (`997 B`), from `memory_index <= 3` + `counts` only 298; prop-iterator bit-loop variants (early
+// `return index`, `mask` local, `high_water`+`bitmap`, `word_index`+`mask`+`bits`, no `data` local, `iter_begin` +
+// `while` bit loop) 297 each, `result == NONE` in bit-loop condition 323 (`1006 B`, fr 0x28), direct `for` scan 243
+// (`948 B`); direct `while (prop_index != NONE)` prop walk (reused `node`, separate `after_node`, or combined with
+// bit-loop locals) 289/289/289 (`996 B`, fr 0x24, al=115, mk=21); outer `ref_pool`/`view_pool` 343 (`1028 B`, fr 0x28);
+// `prop_walk.index = NONE` 297; `joint_state`/`s_joint_invitation` body 297; in-place `function_1e1250` 297; dropping
+// `memory` local 281 (`964 B`, fr 0x20, +0x3: folds walk pointer into `[edx+ebp+0x194]`, head still flipped); `memories`
+// pointer ahead of memory loop 278 (`964 B`, fr 0x20, +0x3: same fold); `(1 << type) & 1` unit test 300 (`998 B`).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {
