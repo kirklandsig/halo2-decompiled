@@ -1449,6 +1449,13 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // read from the count's home, the pass head's count compare against memory, the lowest scan's loop-head pad, the
 // closure's operand order, the compaction's span and the third exit); current, heading, departure flag, lowest y,
 // lowest x 112 (same code). The compaction as `hull_count = i - j;` with `sizeof(short) * (i - j)` 153. Body unchanged.
+// w4b r1322 (wave 4, fast with 0x239b80, 0x239cb0 and 0x239d50, all MATCH; control 119 at 784/784 B): adopted retail's
+// statement order in the `== 2` block (`short current = count;`, `bool left_start = false;`, `real previous_angle =
+// 0.f;` moved ahead of the lowest scan, `lowest_y` before `lowest_x`) with the departure as `if (!left_start)
+// left_start = points2d_differ(...)` 111 (784/784 B; 112 with the `left_start || points2d_differ(...)` form). Other
+// declaration orders 111-116 (previous_angle first, current last, left_start/current swapped), none lower. Not
+// reproduced: the 104 of GA r50 on this base; what is left is retail's `mov edi, [esp+0x28]` reading the count's home
+// for `current`.
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {
@@ -1456,11 +1463,11 @@ short function_239e50(short count, point2f const *points, short *indices)
 
 	if (function_239b80(count, points) == 2)
 	{
-		bool left_start = false;
-		real lowest_x = FLT_MAX;
-		real lowest_y = FLT_MAX;
 		short current = count;
-
+		bool left_start = false;
+		real previous_angle = 0.f;
+		real lowest_y = FLT_MAX;
+		real lowest_x = FLT_MAX;
 		for (short i = 0; i < count; ++i)
 		{
 			if (lowest_y - k_real_epsilon > points[i].y ||
@@ -1473,7 +1480,6 @@ short function_239e50(short count, point2f const *points, short *indices)
 			}
 		}
 
-		real previous_angle = 0.f;
 		do
 		{
 			if ((short)hull_count < count)
@@ -1512,7 +1518,8 @@ short function_239e50(short count, point2f const *points, short *indices)
 				previous_angle = best_angle;
 				if (current == NONE)
 					break;
-				left_start = left_start || points2d_differ(&points[indices[0]], &points[current]);
+				if (!left_start)
+					left_start = points2d_differ(&points[indices[0]], &points[current]);
 				if (current == indices[0])
 					break;
 			}
