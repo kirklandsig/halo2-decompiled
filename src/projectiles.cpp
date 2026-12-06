@@ -1419,6 +1419,13 @@ extern vector3f *g_4687ac;
 // the block form with `end` scoped into the first side query's block 185 (741 B); with one block vector shared by both
 // side queries 166; with a plain named negated radius 166. Still BLOCKED-BY 0x16a040 (retail expands it three times;
 // its out-of-line declaration is in a file another lane holds). Body unchanged.
+// M3 lane 13 r203 (fast screen with 0xf8eb0, 0x16a040, 0x1c8df0, 0x1697c0 and 0x30bf0; control 163, aligned 145). Same
+// code (163, fast): the start and end points through the existing point_offset_along_vector and the side through the
+// existing cross3f(up, &delta, &side), in place of hand-written copies of their bodies. Held by machine 3 with this
+// round's 0xcd7b0 form: the batch full check with both lost the layout-sensitive 0x185be0. Body unchanged. The opposite pair stays written out: retail's x product takes the negated radius first,
+// and the helper there gives 180 (769 B), for all four points 180. The side formed from the first query's vector
+// (no delta) 180 (747 B). Still BLOCKED-BY 0x16a040 (retail expands it three times; its out-of-line declaration is
+// in a file another lane holds this round).
 // @retail 0xfc030
 bool function_fc030(long projectile_index, point3f const *point, s_collision_result_1697c0 *collision)
 {
@@ -3411,6 +3418,13 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // as compound `+=` 982 (same code); flag 5 set without its test 1010; the speed curve's else-arm copies dropped (the loop
 // head already copies) 1078 (4622 B). Retail calls 0x24590 at the distance site, where ours expands it. BLOCKED-BY
 // 0xfaa30. Body unchanged.
+// M3 lane 12 r237 (H2M_FAST with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690 MATCH, 0xfc330 4; control 982,
+// aligned 906). Retail spills the contrail index to a stack slot (the 4 bytes of frame ours lacks, 0x118 against
+// 0x114) and keeps the projectile's table displacement in ESI for later re-fetches, where ours keeps the contrail index
+// in EDI and spills the displacement; the callee-saved roles differ from the entry on. Forms: the definition looked up
+// after the contrail block 1016; `remaining` read just before the loop 1012; `armed` started true with no default
+// case 1004; the attachment cleared through a fresh object lookup after 0xfd460 1099 (4750 B); hit_player and the
+// collision count declared just before the loop 1012. BLOCKED-BY 0xfaa30. Body unchanged.
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {

@@ -66,7 +66,7 @@ extern real g_4c9798[36];
 // MiniMax A (11-18): no new form, no lower score (174): the five source variants tried this round score 250, 280, 264, 258
 // and 258; the frame's homes still run mode, maximum, extent, size, distance, aspect, border where retail's start with
 // the size, and the mode bit still loads the flags into EDX where retail uses EAX.
-// score 155 (was 172): Frame 0x28 and entry/rows/flags (EAX) agree verbatim through +0xe9. Mode/size homes, rounding reloads (BLOCKED-BY 0x48e70) and second plane differ.
+// score 144 (was 155): Frame 0x28 and entry/rows/flags (EAX) agree verbatim through +0xe9, at retail's 1479 B. Mode/size homes, rounding reloads (BLOCKED-BY 0x48e70) and second plane differ.
 // r275 unchanged. The far plane's near distance goes into a named local so the three
 // point components share one load; the mode bit still loads the flags into edx where retail
 // uses eax, and the size stays in a register across the rounding calls where retail reloads it.
@@ -729,6 +729,19 @@ extern real g_4c9798[36];
 // normal copied member by member from the direction 328 (retail's 1479 B, first +0x2: the entry convention moves);
 // the far plane's dot with the point first 155; the depth scale as an if/else 155; the extent read as element 1 of
 // the state's real array 155 (the same code each). Still BLOCKED-BY 0x48e70. Body unchanged.
+// M3 lane 8 r284 (H2M_FAST with 0x48e70, 0x1cf50 and 0x1ddd0, all MATCH each run; control 155; 0x48e70's file is on
+// this round's avoid list). Kept 155 -> 144 (plain confirmed, retail's 1479 B; callers 0x31170 and 0x32350 unchanged):
+// the far plane's point in its own local `far_point` instead of reusing the near plane's `point`. Other forms: the
+// two constant stores of the 8..11 block written once after the if/else 237 (1443 B); the far plane through its own
+// plane pointer 155 (same code); each plane in its own block with its own pointer, point and normal 155; the far
+// normal in its own local 155. On the 144 body: a far normal local 155; the far normal straight into the plane with
+// the dot on the plane 343 (1458 B, first +0x2); the stored normal kept and the dot taken on the plane 343 (1458 B);
+// the border product cast first 144 (rows in retail's order, a steering cast, held as a lead); the near normal
+// through vector3f_negate_ab with its header 156 (1489 B); the near point renamed 144 (same code); a long height limit
+// 228 (1469 B); the near distance read at each use 152 (1472 B); the far plane pointer 144; the far point declared
+// ahead of the near distance 144; the near point in a block of its own 144. Retail's far plane copies the direction
+// into the plane and reads it back for the dot, which needs the near plane's normal homes and the size slot of the
+// rounding reloads: still BLOCKED-BY 0x48e70.
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {
@@ -831,12 +844,13 @@ void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
         : 1000.0f;
     plane = (plane3f *)&g_4c9798[20];
     real near_distance = *(real const *)(tag + 0x2c);
-    point.x = direction.i * near_distance + origin.x;
-    point.y = direction.j * near_distance + origin.y;
-    point.z = direction.k * near_distance + origin.z;
+    point3f far_point;
+    far_point.x = direction.i * near_distance + origin.x;
+    far_point.y = direction.j * near_distance + origin.y;
+    far_point.z = direction.k * near_distance + origin.z;
     normal = direction;
     plane->n = normal;
-    plane->d = dot3f(&normal, (vector3f const *)&point);
+    plane->d = dot3f(&normal, (vector3f const *)&far_point);
     plane->i *= scale;
     plane->j *= scale;
     plane->k *= scale;

@@ -663,7 +663,7 @@ short function_210310(long object_index, long a)
 	return result;
 }
 // @retail 0x2108a0
-short function_2108a0(long index)
+inline short function_2108a0(long index)
 {
 	short result = NONE;
 	s_unknown_4e0348 *globals = (s_unknown_4e0348 *)g_4e0348;
