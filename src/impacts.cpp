@@ -2918,6 +2918,18 @@ s_impact_component_iterator g_5021bc;
 // lookup `157` (`al=11, mk=4`); direct `s_impact_data` field stores `181`; unsigned `0xffffffffu` compare, `!=
 // constraint->impact_index`, `ptr + sizeof`, `ptr + idx`, `0xffffu` (lookup or impact) and `160u` all stay `9`
 // (`al=8, mk=1`, `0xffffu` without `s_impact *impact` `49`). Body unchanged.
+// M3 lane 7 r280 (fast screen with 0x226a60 and 0x226f80, MATCH each run; lane 4 r313's 9 form re-measured 9). Ledger on
+// 9 as before: the second component's index 152 (test block n3 with the -1 constant, lookup arm n5 with the 0xffff
+// constant and the pool pointer value, impact-data block n9, NULL arm -8), each material word 144. A forced-ranking
+// search on 9 finds one single decision that matches: the index's register pick ECX -> EDX (no other). Forms on 9:
+// the lookup as the pool's byte arithmetic `g_51e9b8->data + (index & 0xffff) * 0xa0` 9 (same code); the ternary
+// inverted as 0x277b80's `== NONE ? NULL : havok_component_get(...)` 29 (the NULL arm moves inline); a two-return
+// NONE-tolerant getter (0x1d96d0's shape, a file-local copy, diagnostic) 9; the index named after the impact-index
+// test for the test, the lookup and the data 9 (the local is the index candidate itself, 152); a NONE-tolerant getter
+// masking its own parameter in place 9 (152 again); the permuter on 9 (62 tries) 9. Reading: GC r19's
+// `g_51e9b8->size *` lookup counts four in the lookup arm because the masked index and the component share one
+// register there; retail's constant-size lookup keeps the separate masked temp, so that arm's count is fixed. Body
+// unchanged.
 // @retail 0x226ce0
 void function_226ce0(void)
 {

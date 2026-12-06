@@ -2141,6 +2141,21 @@ PRIVATE inline long score_string_list_1608e0()
 // fix 679 (same score); inline `show_icon` + `seconds` 700 (2861 B, fr 0x79c, with color fix or scoped colors 700).
 // Left on the mk=21 lead: `xmm0`/`xmm1` fade swap (`1.0f` hoist), one `origin.x` dword reload after `0x15f120`, two
 // header `bounds.top`/`lea` swaps, and `19eae0`'s `team == NONE` branch. Body unchanged.
+// M3 lane GD r22 (37 compiled fast trials across 3 batches with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120,
+// 0x163350 and 0x1631f0 all MATCH; control 679 at 2879/2879 B, +0x2, fr 0x798, al 578, mk 230; body unchanged). Clean
+// forms on HEAD: scoped `title_bg/fg` + `header_bg/fg` (retail color order) 679 (with `team_count + player_count + 2`
+// 678, with `header_alpha` 679, + 4 true `divss` 678); inline player `show_icon` only / `seconds` only 712 / 679; clean
+// combo (`s_short_point2d` + scoped colors + `row_position.y += 0x18` before header fade + inline `show_icon`/`seconds`,
+// single widths, no separate `origin`) 703 (fr 0x798, mk 141). On GA r84's `mk=21` lead (match-only, held as a patch):
+// moving `row_position.y += 0x18` ahead of the header fade + `name_width` first (`0xec - score - time`, then
+// `time_width`, then `score_width`) hits 481 (2879/2879 B, +0x9e, fr 0x79c, ebp=1, 717/718 insns, mk 23; with
+// `title_fg.red/green/blue = 1.0f` before `PIN` or `{1,1,1,1}` init 315 at exact 718/718 insns, 2879/2879 B, mk 29,
+// hoisting `1.0f` before `jbe`; with upper-first clamp on title only 301 at exact 718/718 insns, 2879/2879 B, mk 19,
+// leaving only `origin.x` reload, `++row_number` placement, four `bounds.top`/`lea` lines, loop align and `19eae0`'s
+// `team == NONE` branch; upper-first clamp on all four fades 297 at 718/718, mk 38). Also on the lead: `title_bounds`
+// `{origin.y, origin.x, ...}` 683 (ebp=0), `{y, x, ...}` 698 (ebp=0), `long x/y` 415 (fr 0x7a0), `fade_mul_first` 481
+// (same code), `0.0f`/`1.0f` fade literals 685..690 (fr 0x7a4), `volatile` height 655 (721 insns), header bounds
+// `l_r_t_b` / `t_l_b_r` / `t_l_r_b` / `direct_right` 503 / 519 / 492 / 461. Body unchanged.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {
