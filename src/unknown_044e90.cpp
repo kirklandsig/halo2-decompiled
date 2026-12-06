@@ -911,6 +911,23 @@ struct s_visibility_bound_record
 // `.n = p.n` 400, `p.d=-p.d; planes[j]=p` 239, direct `0x1428b0` into `planes[j]` 467) all break the 6-plane loop
 // (al 147..319, mk 89..185). Diagnostics: `count >= 1` 401/419 still hoists `xor eax, eax` to `!state->active`; 2/4 dead
 // locals 405/405 (phase-invariant). Body unchanged.
+// M3 lane GB r80 (36 untried fast trials across 3 batches with 0x458d0, 0x45a80, 0x44720, 0x45560, 0x1428b0, 0x165010
+// and 0x2dd930 all MATCH; control 430 at 1751/1742 B, +0x10; body unchanged): clean ablations without match-only V
+// regress or sit below the keep bar (non-template RAII + `s_vis_frustum_108` + `vector3f_assign` 428 at 1761 B, + S
+// 436; `0x45560` lookup + workspace + `vector3f_assign` 485; + RAII + S 467; + `byte *const &tree` 467). On the
+// match-only V+S+`0x45560`-lookup+`s_vis_frustum_108`+`ikj`/`vector3f_assign` lead: combining matched `0x45560`'s
+// `byte *const &tree = *(byte **)(geometry + 0x2c);` with separate manual `s_visibility_plane_storage<1024>/<2048>`
+// (`second, first, third, fourth`) and `*= transform->scale` stops `if (!parts)` jump-threading even with post-list
+// `planes`/`query` and fixes the `mulss xmm0..2, xmm3` bottom-arm scale reload, reaching exact 1742/1742 B and
+// 456/456 insns (398, +0xc7, al=48, mk=30; with `planes`/`query` before lists 398, al=44, mk=32: 53/53 head insns and
+// all 347 insns from view loop through `ret 8` match verbatim, leaving only the `xor eax, eax` hoist across `count >
+// 0`..`!state->active`). On that manual-separate base: chained counts/capacities 398 (al=62), + chained `view` 391
+// (al=71), 4-caller `init_visibility_list` 418, split `query.planes`/`query.count` 396 (mk=30), workspace union 398
+// (+0x57, al=90), `count >= 1` 402 (still hoists `xor eax, eax` to `!state->active`), `active` local 418, pre-loop
+// `view` 398 (same code), clean `vector3f_assign` without `pi/pk/pj` 418, `scale` local 417, no S 442 (1778 B). On
+// the RAII lead: `state` local 417 (`+0xb5`), `state->active == 0` 412, `views`+`count` reversed outer `<= 0` 429,
+// `short const *range_counts` 449, `p = *function_1428b0(...)` 416, `query` ctor post 418, ctor field order `ici` 412,
+// `query` split after `second` 418 (al=49, mk=32), `query` between `second,first` and `third,fourth` 418. Body unchanged.
 // @retail 0x44e90
 void __stdcall function_44e90(short entry_index, short section_index)
 {
