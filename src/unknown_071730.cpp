@@ -762,6 +762,15 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // after them where retail places it after the team-balance arm; the second session is reloaded into EBP four more
 // times around the player scan. All of it is match-only (a folded test, `inline` on another file's helper that a
 // matched function calls): held as a patch, body unchanged; still BLOCKED-BY 0x5b080's expansion at this site.
+// M3 lane GD r17 (14 fast trials with 0x5b080, 0x5b040, 0x5b060, 0x58d20, 0x706f0, 0x71e00, 0x71ff0 and 0x72140, all
+// MATCH each run; control 317 at 1597/1589 B, +0x7, al 185, mk 99): `local_14 = { 0 }` brace zero-init 400 (al 184);
+// flipped player-count compare 317; early exits chained with `else if` 317; merged `!local_8 || !local_9` 418 (1582 B,
+// +0x32 restoring `arg_0=EBP`/`owner=EBX`, al 176, mk 115); `local_14.kind = 4` ahead of payload `memset` 317; direct
+// `return true;` in the mode-6 exit 350 (1584 B); split `time_now()` / `-=` for both elapsed times 339; `local_14`
+// zeroed between the player-count block and `local_17` 317; typed progress struct for `local_11` 317; typed 12-byte
+// player-id array indexing 341; reversed `local_27` sum 317; flattened `else if (!network_session_members_ready)` with
+// `local_22` beside `local_21` 317; `local_16` declared before `local_15` 317; `local_17 < local_21` 317. Body
+// unchanged at 317; still BLOCKED-BY 0x5b080's expansion and 0x75890's `/Ob1` boundary.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {
