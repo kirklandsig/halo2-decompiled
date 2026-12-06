@@ -383,9 +383,6 @@ bool window_manager_main_menu_focused(void)
 
 /* the window manager's clock, in milliseconds */
 extern dword g_54d5b8;
-/* the window manager's clock (+0x1264) when the main menu was last focused
-   (set by unknown_147f6d.cpp) */
-dword g_54e7fc;
 
 /* whether the main menu has been left for 200 milliseconds */
 // @retail 0x14a250
