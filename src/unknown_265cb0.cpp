@@ -1624,7 +1624,7 @@ real function_2683f0(long actor_index, long node_index, short type)
 	return result;
 }
 
-// score 158 (was 158; 168 before lane 2 r119): The 0x80 frame agrees. The contact head reverses the base and index in its address.
+// score 149 (was 158; 168 before lane 2 r119): The 0x80 frame agrees. The contact head reverses the base and index in its address.
 // Earlier stacked line, merged: 158 (was 158; 168 earlier): The 0x80 frame agrees. The contact head reverses the base and index in its address.
 // M3 lane 6 r223 (h2m fast with 0x26be00/0x26be30/0x25d690/0x25d740/0x25d810, all MATCH; control 158): 0x26be00 is now
 // this machine's and its file is open, so its lookup was respelled there: `(index & 0xffff) * size + data` 158, the
@@ -2651,6 +2651,26 @@ real function_2683f0(long actor_index, long node_index, short type)
 // definition read at each use 354 (aligned 51), plus the positive arm's NONE case first 354 (aligned 45); the flag-free
 // block with the vehicle definition 362 (2882 B), with the dots as well 362. The positional count rises in each because
 // the players loop keeps main's search shape, where retail's is 0x1c8180 expanded (BLOCKED-BY 0x1c8180's file flags).
+// M3 lane GB r79 (30 clean + 9 diag fast trials, plus plain LTCG confirm with all 33 in-file functions, 7 external peers
+// and 0x185be0/0x1c4590 MATCH; control 158, 2880/2880 B, +0x5c, al=96, mk=54): KEPT 158 -> 149 (-9 plain, 2880/2880 B,
+// +0x5c, al=90, mk=48) by flattening the positive arm's slot check (`if (actor->unknown31c != NONE && actor->unknown31c !=
+// player_slot) continue;` ahead of `if (actor->unknown31c == NONE) ... else if (...)`), matching all 17 instructions of
+// retail's positive arm and its tail-merged count store verbatim. Other clean forms on main: flag-free `score = 0.0f` 215
+// (`al=70, mk=34`), + positive-arm reorder 215 (`al=64, mk=28`), + `byte *vehicle_def` 365 (`al=67, mk=25`), +
+// `vector3d_from_points3d` for `direction` 354 (`al=45, mk=19`); `player = NULL` ahead of loop 1 with `short` index 350,
+// single `long` index 367 (`+ real_to_long` 367), direct `player = &g_4f55cc[p]` 369; `ai_player_index_get` at site 1 /
+// both without `__forceinline` 780 / 779 (2692 B, `object_get_forward` drops out of line); `prop_get` as file-local inline
+// + `long` seconds-to-ticks + the tag-data lookup + `data_iterator_init` + `event_player_get` + `real_to_long` 158 (same code).
+// Match-only lead (NOT kept: widens loop 1's `short` index through a `long` copy around the hand-written `0x1c8180` loop):
+// `player = NULL` ahead of loop 1 + `long` index copy + `vehicle_def` + `vector3d_from_points3d` + `score = 0.0f` +
+// positive-arm reorder reaches 17 (`2880/2880 B, al=19, mk=14`, + `event_player_get`/`real_to_long` 17; without
+// `vector3d_from_points3d` 191) with zero `__forceinline` and zero edits outside this file. On GA r76's 17 form (also
+// match-only): index-first `actor_get` 17; `event_player_get` + `real_to_long` 17; file-local inline `prop_get` 17;
+// 2-level `pool_datum_get` variants 17; `short`-returning int ticks 496 (`al=23`); `long`-returning int ticks +
+// the tag-data lookup + `data_iterator_init` + `max_real` 17; `positive = false` twin with inline `prop_get` / 2-level 197.
+// Diagnostics (reverted) on GA r76's 17 form + `event_player_get`/`real_to_long`: inline `prop_get` keeps the exact same
+// `+0x5c` dead-local wrap threshold (`d44/d56 -> 1`, `d68 -> 11`, `d76 -> 0 MATCH`, same as without inline `prop_get`),
+// while 2-level `pool_datum_get` cycles the `dot3f` rows (`d16/d56/d76 -> 1`, `d36 -> 17`) with `+0x5c` still unflipped.
 // @retail 0x266640
 void function_266640(long actor_index)
 {
@@ -2838,12 +2858,9 @@ void function_266640(long actor_index)
 				}
 				if (positive)
 				{
-					if (actor->unknown31c != NONE)
-					{
-						if (actor->unknown31c != player_slot) continue;
-						if (*(short *)(data + 0x320) > 0) *(short *)(data + 0x320) -= 2;
-					}
-					else { actor->unknown31e = 0; *(short *)(data + 0x320) = 0; }
+					if (actor->unknown31c != NONE && actor->unknown31c != player_slot) continue;
+					if (actor->unknown31c == NONE) { actor->unknown31e = 0; *(short *)(data + 0x320) = 0; }
+					else if (*(short *)(data + 0x320) > 0) *(short *)(data + 0x320) -= 2;
 					actor->unknown31c = player_slot;
 				}
 				else
