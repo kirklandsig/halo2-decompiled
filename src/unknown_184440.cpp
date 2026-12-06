@@ -816,6 +816,11 @@ __forceinline bool function_184448(long arg_0)
 // material lookup as one three-part test through the global with no table local 978 (aligned 1019); the table local
 // read ahead of the result pointer with one three-part test 962 (a moved declaration); the second table read through
 // the global instead of the head's local 965 (aligned 943). Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 6 r299 (fast screen with 0x9cca0, 0x184060, 0x184250, 0x14a300 and 0x48e70, all MATCH; control 965). 0x48e70's
+// file is again another lane's this round. Forms: the record and surface pointers declared ahead of the region table
+// local 965; each world-bounds row setting the far limit first 965; the enable test written `== false` 965; the
+// material table pointer and the result row read as const 965; the effect definition index named once for its NONE
+// test and the definition lookup 965 (the same code each). Body unchanged; still BLOCKED-BY 0x48e70.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {

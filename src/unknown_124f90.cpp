@@ -4193,6 +4193,10 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // `signed char zone` (`518`, fr 0xe4, `test bx, bx`), `+ z_idx` (`518`), `byte zone` + `z_idx` (`518`), and combined
 // with scoped velocity + 2-step rotate (`498`/`523`) all break matched `0x11c120` and `0x178c80`. Still BLOCKED-BY
 // `local_4` spill / 0x1420f0 / 0x1427f0 / 0x16f3a0. Body unchanged.
+// M3 lane 8 r289 (fast screens with 0x125b40, 0x220790, 0x185be0 and 0x1c4590, MATCH each run; control 336). Aimed at the
+// NONE constant against the 0x155760 result: the result held in a `long` 529 (2309 B), as a `word` 336 (same code); the
+// else arm's two NONE stores chained 336, cluster first 336 (same code each); the player-state pointer as a ternary in
+// both arms 555 (2339 B). Body unchanged.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

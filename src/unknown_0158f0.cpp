@@ -577,6 +577,13 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // table slot 99 (77); `(dword)palette == 0` test 99 (77); comma-evaluated `size` arg 99 (77); `const` `== NULL`
 // ternary `result`/`created` locals 103 at 26 B (96). `D3DDevice_CreatePalette2` stays an out-of-line call in every
 // straight-line form; still BLOCKED by the link-wide inlining threshold.
+// M3 lane 15 r204 (fast screens with 0x1d3f0, 0x158f0, 0x159b0, 0x15a60, 0x12280 and 0x122c0; control 99 at 30 B,
+// 0x1d3f0 77; the five peers MATCH each run): the create call assigned to `*out` inside a `? true : false` return 103
+// at 26 B (96); `*out = palette;` with `return palette ? true : false;` 103 at 26 B (96); `*out = NULL;`, `if (palette)
+// *out = palette;` and `return *out != NULL;` 95 at 34 B (77, compare padding); `if ((*out = ...) == NULL) return
+// false; return true;` 103 at 26 B (96); `created = palette != NULL; *out = created ? palette : NULL;` 93 at 36 B (96,
+// compare padding, a steering form). The SDK's palette-creation call stays out of line in each: still BLOCKED by the
+// link-wide inlining threshold.
 // @retail 0x15b10
 bool function_015b10(
 	long index,
