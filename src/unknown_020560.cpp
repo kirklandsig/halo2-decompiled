@@ -1893,6 +1893,17 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // (same code: array locals are scalar-replaced like plain vectors); the delta recomputed inside scan 2 ahead of each
 // offset 640 (2264 B); the offset computed ahead of the `i != nearest` test 665 (2024 B); the samples pointer itself
 // `const` 418 (same code). Body unchanged.
+// M3 lane GD r20 (18 compiling untried fast trials across 2 batches with 0x22750, 0x22c30, 0x24550, 0x146020 and
+// 0x23690 all MATCH throughout; control 418 at 2094/2122 B, +0x2, fr=0x1c, al=273, mk=262; body unchanged): plain
+// non-union `struct` for `delta`/`offset` (samples 418, entries+length_sq 635 at fr=0x20, offset-only 418) matches
+// union `vector3f` identically; inline count helper 418, inline direction-lerp helper 418, post-increment `i++` 418,
+// `const` max distance before `count == 1` 418, `dword` byte count in `copy_light_sample` 418 (all same code);
+// `delta` copied from `*position` then subtracted in-place 418 on samples (`2122 B, fr=0x1c`), 608 on entries +
+// `length_sq3f` (`fr=0x20, mk=93`), 576 on entries + `distance_sq3f` (`fr=0x20`); outer `fraction < 1.0f` 426. On the
+// `402` (`fr=0x2c`, `580/580` insns, `al=91, mk=60`) lead: `samples[nearest]` in `first` and `0x22c30` 402 (`al=87,
+// mk=59, edi=0`); early-return `count <= 0` fallback 583 (`2122 B, fr=0x2c, edi=0`); post-inc + const max, inline
+// count+lerp, and `const &` `first` all 402 (`edi=0`); `source->entries[nearest]` in both `0x22c30` and
+// `copy_light_sample` 617 (`fr=0x30`). Body unchanged.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)
