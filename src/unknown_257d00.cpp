@@ -3262,6 +3262,17 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // so its state webs are split where ours is one. Forms: case 4 through dot3f 611 (2400 B, +0x9); case 5's ternary
 // negated alone 489; with the dot 603; the dot with case 2's turn vector as an aggregate copy 623 (2384 B); the dot
 // with the displacement declared ahead of the point 611 (same code as the dot). Body unchanged.
+// M3 lane GC r14 (12 fast trials with 0x110ab0 164 and 0x258a00, 0x258cf0, 0x25a130 and 0x259ec0 all MATCH; control
+// 399 at 2416/2396 B, +0x51, al=313, mk=96; body unchanged): on main: case 4 k,j,i sub with facing copy + minor retail
+// orders (case 9/11 cmp, case 20 k,j,i + idx-first, tail 456-first + 465 ternary) 397 (2420 B, mk=92, -2 under keep
+// bar); dropping local_30/goto keeping case 13 480 (2400 B). On GD r11's 419 base (2396 B, act=ebx, +0x51): adding
+// minor retail orders + case 6 split OR hits 470 at exact 2396/2396 B (al=289, mk=61: tail, case 5 reloads, cases
+// 7/8/0/10/12 and case 20 scan match); `else if (b0 != NONE) local_3 = d1` 496 (2368 B); dropping local_30/goto + case
+// 12 direct return 636 (+0x9). On the full retail-shaped base (case 2 agg, case 4 direct k,j,i, case 5/7-8/6/18/20, no
+// u18): splitting `arg_2` into switch vs tail `s_258cf0 *` locals, switch-scoped state local, case 5 `((s_258cf0
+// *)arg_2)->field_0` compare, and `__forceinline` slot 4c/7e helpers all copy-propagate and tie 633 (2380 B, +0x9,
+// mk=60/64); `__forceinline` tail helper 614 (2412 B, +0x2, mk=98/101); direct returns without local_30/goto 638
+// (2372 B, +0x9).
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

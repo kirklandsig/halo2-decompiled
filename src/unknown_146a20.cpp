@@ -622,6 +622,15 @@ bool g_47f05b;
 // (same code); the first placement's null arm as `if (!block) { g_479894 = NULL; goto build_pool; }` 35 (141 B, the test
 // turned to `jne` with the null arm first), the same with the test on g_479888 36 (140 B); `switch (block != NULL)` with
 // a `case true:` arm 50 (155 B). The abstract allocator's vtable store drops in each. Body unchanged.
+// M3 lane 16 r239 (fast with 0x146b80, 0x22c3e0, 0x146ac0 MATCH and 0x146e30 120; control 34, aligned 4). Retail's other
+// builds of this object (0x146b80, 0x146e30) store the 1 and NONE as immediates and drop the store; the call site's
+// arguments are evaluated before the inlined constructor chain, so what keeps it must sit in a constructor only this site
+// uses. Header and call-site forms (restored): a size-only fixed constructor (buffer after the allocator, novtable fixed
+// base) with the buffer as `this ? this + 1 : NULL` 35 (140 B, aligned 1: that test folds before the store goes), the
+// same with `g_479888 ? new (block) ... : NULL` 35, without the test 35 (aligned 1 each, only the store missing).
+// Diagnostic: lane 14 r79's branch in the shared base constructor keeps the fixed base's own vtable store (61), which in
+// this image is a table of its own, so retail's kept 0x453760 store is the abstract's. Lane 4 r166's held twin re-measured:
+// still a match with 0x146b80, 0x22c3e0 and 0x146ac0 kept. Body unchanged.
 // @retail 0x146a20
 void function_146a20(void)
 {

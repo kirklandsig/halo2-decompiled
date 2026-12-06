@@ -2958,6 +2958,23 @@ s_impact_component_iterator g_5021bc;
 // join). Forms: the walk through that iterator with the component read back from it 162 (same code); the second
 // component set by an if/else with no initialiser 162; constraints that already have an impact skipped by `continue`
 // 162; the datum iterator with the count test as 0x226f80's ternary 162 (aligned 54, masked 9). Body unchanged.
+// M3 lane 4 r313 (fast screen with 0x226a60, 0x226f80, 0x2264a0, 0x2276d0 and 0x22a560, MATCH each run; control 162 at
+// 672 B, +0x1c). Lead 9, held as a patch (match-only: a new one-caller helper and a one-use pointer): a file-local
+// `__forceinline` iterator in 0x14b560's player-iterator shape (the datum's address in its own local, the result
+// assigned last in each arm, stored to the global's component field at the join, `return component != NULL`), with
+// the count as 0x226f80's ternary and 0x226a60's `s_impact *impact` ahead of the store: 672/672 B, 198/198
+// instructions, first difference +0xfa; only the second component's index is in ECX where retail has EDX (so the
+// first material word takes DX for CX). That iterator alone 143 (673 B). Ledger on 9: the index (a temp) ranks 152
+// (test block +48 at three candidates, lookup +40 at five, impact-data block +72 at nine, less 8 across the NULL
+// arm) above the two material words at 144 each (impact-data block only; ties 149/148 against the index's 100). A
+// forced-ranking search that puts the index at 143 gives a byte match as the search's best (151 alone, or one
+// material word at 153 alone, does not), so one candidate fewer in the test block or the lookup, or one more
+// referenced in the impact-data block, should match. On 9, same code each: the contact position named, the outer
+// datum index named, both material words named, the material words through 0x226a60's dereferenced casts, the
+// second component's lookup as an if/else; the second component set to NULL first and looked up under the test 133.
+// Other trials: GD r6's stepped iterator with the count ternary and the impact pointer re-measured 45; with one
+// `component` local read back from the global 45; the datum written to the global field and read back 162; 0x6b380's
+// body as a file-local `bool` iterator 162 (164 with the count ternary and the impact pointer). Body unchanged.
 // @retail 0x226ce0
 void function_226ce0(void)
 {

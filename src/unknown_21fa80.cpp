@@ -444,6 +444,8 @@ PRIVATE inline c_channel_effects_view *channel_effects()
 // (ours fld), stream/gain sit in EBP/EBX against retail's EBX/EBP, the -64 constant is hoisted into xmm3 from the top,
 // and retail's dead {0, pairs} pair before the stream's mix-bin call is missing. The same reworked forms with /Op 542
 // fast (control 534).
+// w2d r1318 (fast 534 = full): `changed` tested with the driver flag first 543; `mode`/`direct` declared ahead of `gain_bits`
+// 547. Still blocked by the file's /Op (see above).
 // @retail 0x21fa80
 void function_21fa80(long channel_index, s_looping_channel_properties const *properties,
 	s_looping_effect_playback const *effects, bool force)

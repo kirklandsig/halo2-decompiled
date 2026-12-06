@@ -2603,6 +2603,17 @@ static __forceinline long player_round_ticks(real value)
 // tests, the current weapon read twice at the 0x12c test and a second target-reset tail); the requests and moving
 // flag alone 709 (2780 B); with the weapon read twice at the 0x12c test 750 (2808 B), with the dropped flag too 749
 // (2685 B). Body unchanged; still BLOCKED-BY 0xccd20 (one halving short of a call here) and 0x151b80.
+// M3 lane GA r79 (14 compiled untried fast trials with 0x151b80 (5), 0x151aa0 (43), and 0x151940/0x14e970/0x151c10/
+// 0x151c90/0x14d3a0 MATCH throughout; control 693 at 2721/2740 B, fr=0x4c, +0x2, !! 674, al=680, mk=384, 34/33 calls;
+// body unchanged): typing parameter `byte *input` as `s_player_action *input` dropping `actions`/`buttons`/`candidate`
+// locals 696 (2723 B, mk=380; keeping `candidate` 693 same code; + three shr 689 at 2740 B, al=668, mk=376);
+// `player_current_weapon` preset `NONE` + `if (slot != NONE)` on the 693 base 699 (2712 B, !! 671, mk=382; + three shr
+// 689 at 2729 B, mk=378; + 6 player_get records 696 at 2718 B, mk=368); typed `s_player_view_14f820` in
+// `player_clear_weapon_view` 693 same code (+ three shr 686 at 2740 B); typing `byte *player` as `s_player *player`
+// without idle/rest/target references 700 (2710 B, !! 670, al=678, mk=377; + three shr 695 at 2727 B, al=666, mk=373);
+// tail target reset with early returns 693 same code (+ three shr 686 at 2740 B); `static inline` seat animation
+// progress helper 734 (2678 B, 35/33 calls, stays out of line); combined typed `s_player_action` + `player_current_weapon`
+// `if` + typed view + three shr + 6 records 701 (2720 B, mk=364). Still BLOCKED-BY 0xccd20, 0xe68c0's file flags and 0x151b80.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

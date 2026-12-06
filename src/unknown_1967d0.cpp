@@ -1507,6 +1507,12 @@ static inline long team_score_195ed0(long team)
 // 201 (1241 B, 8/7 calls). On main's inline helpers: both ternary 113 (1210 B); `short`-param ternary 184 (1226 B);
 // `__forceinline` active + ternary score (`long`/`short`) 322/310 (9/7 calls, all three arms called); direct
 // `g_511a74[team]` in player loop 246 (with ternary score 245). Body unchanged.
+// M3 lane 2 r201 (H2M_FAST with 0x196470, 0x1587f0, 0x161e60, 0x162030 and 0x199310, all MATCH; control 100; no guard,
+// the clamp over the file's score copy): the score copy `__forceinline` with the team test copy taking a `short` and the
+// rank loop's team a `short` 221 (1257 B); both copies `__forceinline` with the `short` team 220 (1261 B); the team test
+// copy `__forceinline` and the score copy taking a `short`, `short` team, 320 (1051 B, all three reads called); that with
+// the team test copy taking a `short` too 310 (1061 B); the score copy `__forceinline` taking a `short` and the team
+// test copy taking a `short`, `long` team, 198 (1241 B). Body unchanged.
 // @retail 0x195ed0
 void function_195ed0(void)
 {

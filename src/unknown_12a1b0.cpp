@@ -655,6 +655,14 @@ void function_11bed0(s_location *location, point3f const *point);
 // `data->data + (word)index` at both sites 84 (225 B); the sound through datum_get_absolute_inlined at both sites 131
 // (256 B), at the latch only 106 (240 B). 0x11bed0 stays expanded in all five. Still BLOCKED-BY 0x11bed0's inline
 // decision. Body unchanged.
+// M3 lane 8 r282 (H2M_FAST with 0x11bed0, 0x16bc00, 0x219d90, 0x125920, 0x14a280 and 0x1d48f0, all MATCH; control
+// 80). On round 88's walk (161 re-measured): the sound declared before the loop and assigned in it 161, the same
+// with a NULL initialiser 161; the latch through the file's do-while scan data_find_index 161; the latch start
+// declared ahead of the loop 161 (all four the same code); the latch computed ahead of the location update 172
+// (290 B). 0x11bed0 stays expanded in all five. Reading: retail expands 0x11bed0 at matched 0x21dde0's
+// unconditional loop site and calls it here under one test; ours expands under one test and calls at 0x125920
+// (three more tests) and in 0x1d48f0's loop (after four early `continue` tests): the same calibration. Still
+// BLOCKED-BY 0x11bed0's inline decision. Body unchanged.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -3732,6 +3740,13 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // instead 657; all three 657; the start-state copy as the chained store `track->next_state = track->field_c_4 = 0;`
 // 506 (same code: retail stores the zero and reads the byte back); the fade-start test written in place without the
 // `start_with_fade` bool 651 (2503 B, aligned 345). Body unchanged.
+// M3 lane 4 r313 (fast screen with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070 and 0x21cf80, all MATCH; control 506 at 2504 B):
+// the restart bit named at the top beside `alternate` 758 (2504 B); the track loop under a `track_count > 0` guard 507;
+// the loop counter declared ahead of `result = false` 506 (same code); the track count named ahead of the loop 638
+// (2518 B, first difference +0x2: the frame grows); the loop counter as `short` 639 (2511 B). Reading: after the lookup
+// call both builds compare the index ahead of its home store (one block), but after the creation call this build
+// compares only after the index and `created` stores where retail compares first, so retail's join test is already in
+// the creation call's block when it is scheduled. Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

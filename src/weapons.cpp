@@ -3795,6 +3795,13 @@ struct s_ammo_conversion_entry
 // credit, `available` read through `weapon->magazines[i]`, on main 179 (736 B) and on the clean form 159 (732 B,
 // retail forms it in the loop head and keeps it on the stack); the other magazine bound to a reference with `source`
 // taken from it ahead of the sum 204 (718 B), after the sum 162 (733 B). Body unchanged.
+// M3 lane 12 r236 (fast screen with 0xa88a0, 0x1896c0, 0x101640 and 0xb7360, all MATCH each run; control 59). Allocator
+// view on main: the magazine offset 190 is coloured ahead of the source pointer 132 and takes ECX (retail: offset EDX,
+// source ECX). Forms: the same-definition total through a new file-local inline summing a magazine's two counts, on
+// `source` set first, 204 (718 B), on `&other->magazines[i]` with `source` set after 162 (733 B); `source` set first with
+// the total as loaded then `+= unloaded` 204 (718 B); `source = other->magazines + i;` with the plain sum 204 (718 B); the
+// total as the other magazine's unloaded count, then `source`, then `+= source->rounds_loaded` 51 (masked 2: a second
+// path to the same data, the mixed sum's code). Body unchanged.
 // @retail 0xffc60
 bool __stdcall function_ffc60(long weapon_index, long other_index, long player_index, long event_index, short *rounds)
 {
@@ -5110,6 +5117,13 @@ struct s_weapon_projectile_creation
 // rejected target reset as two statements, object first (retail's store order), re-measured on this base 1125; the two
 // loop-top flags renamed so their name order swaps 1105, the create flag renamed to sort after the network flag 1105
 // (both the same code: these byte homes do not follow name order). Body unchanged.
+// M3 lane 1 r214 (H2M_FAST with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880, 0xfd980,
+// 0x146320 and 0x1ecf50, all MATCH; control 1105 at 5194 B, aligned 827): scope moves for the frame packer, each the
+// same code (1105, aligned 827): the center and clipped points declared at the marker loop's top or at the function's
+// top; the creation record declared ahead of the projectile loop; the synchronized node's point and inverse declared at
+// the projectile loop's top; the damage buffer declared at the marker loop's top. The packer follows interference and
+// reference counts, not scope. BLOCKED-BY 0x101fb0 (a contributor's: its unknown register summary is what puts the zero
+// and the direction components where retail has them, see lane 11 r208 above). Body unchanged.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {
