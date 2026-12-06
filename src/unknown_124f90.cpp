@@ -4139,6 +4139,15 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // `vector3f_add_scaled` without `cross` 562 (`0xe4`); `arg_1` scalar copies 580 (`0xf8`); `2*w` before dot 526 (`0xec`);
 // `cam_forward` local pointer for `&local_6->field_20` 467 (`0xec`, with 3-step `+=` 465); bare `local_4` truth test 336
 // (same code). Still BLOCKED-BY `local_4` spill / 0x1420f0 / 0x1427f0 / 0x16f3a0.
+// M3 lane 1 r218 (fast screens with 0x220790 and 0x125b40, MATCH each run; control 336, aligned 314, register-masked
+// 112). Allocator reading: NONE is one constant candidate (priority 26, eight references from the loop head through the
+// else arm, the player arm's compares included) and takes EBX; the 0x155760 result ranks -6 (+36 from its two blocks,
+// -42 for the five blocks it spans unread) and is spilled. Re-measured: the velocity rows in 0x1427f0's scalar form 447
+// (0xec frame): forward, up and position then sit at retail's low homes and the rest four bytes high, since retail's
+// frame has no cell for that result (EBX). Forms: the state pointer chosen by a ternary in both arms 555 (2339 B); that
+// selection made once above the vehicle test 543 (2274 B: retail tests g_4686c4 in each arm); the else arm's two NONE
+// stores swapped 336 (masked 114); the in-use test negated with its arms swapped 448 (the stores are then laid out
+// first and NONE still holds EBX over the player arm), with the scalar velocity rows 522. Body unchanged.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

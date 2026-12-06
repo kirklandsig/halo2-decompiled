@@ -535,6 +535,14 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // M3 w2e r1318 (fast; control 212): the walk's cone cosine named ahead of the dot test 212 (same code). The remaining
 // rows are the rank-decided operand sides already listed (the forward scale-add's i term loads the forward member into
 // xmm5 and multiplies, where retail copies the strength and multiplies by memory; retail 0x29466c). Body unchanged.
+// M3 lane 12 r238 (H2M_FAST listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130, all MATCH each run;
+// control 212, aligned 30 with addresses masked). The steering helper's first dot written direction-first 212, the avoidance
+// k drop's product named 212, the neighbour's forward through a pointer local 212, the path strength declared ahead of its
+// vector 212 (identical code each); the neighbour alias dropped (the iterator result cast once in the `while` condition)
+// 408 at 3716 B, aligned 27: the first steering site is then retail's (`mulss xmm3, [ebx + 0x28]`) and the second still
+// ours, the same as the diagnostic phase 7 (one symbol fewer). Diagnostic (removed): on that form 1-5 unused locals placed
+// between the two sites 212 (1 and 2 give this body's exact code), 212, 500, 502, 483, so the sides follow the count of
+// symbols, not where they sit. Body unchanged.
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {

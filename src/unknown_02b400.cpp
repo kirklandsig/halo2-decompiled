@@ -1302,6 +1302,20 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // confirming the volume-loop zero-trip branch itself stops inlining. On if(volume_count>0) diag (c=3, ret 4, fr=0xd0),
 // moving accel.k -= gravity outside if/else collapses /=, vector3f_scale and asymmetric inv*k vs k*inv to identical
 // 825 (3437 B, al=177, mk=82; + vector3f_rotate_into_axes 794, fr=0xe8). Body unchanged.
+// M3 lane GC r17 (20 untried fast trials across 2 batches with 0x38390, 0x391f0 and 0x28580 MATCH; control 822 at
+// 3483/3483 B, +0x17; body unchanged): on clean HEAD (no volume guard): `if (!outside) result = true;` in 0x38390 840
+// (breaks 0x38390, still inlines); pre-radius `volume_count` + direct `g_4e0348` volume loop 870 (`c=2`). On the
+// `if (volume_count > 0)` match-pursuit lead (`c=3, ret 4, fr=0xd0, +0xbe`): refined base (GC r1 + GD r13) 784 (`al=124,
+// mk=44`); pre-radius `volume_count` 698 (`3483 B`, `al=159, mk=52`); direct `g_4e0348` in `if`/`for` 791 (`mk=40`);
+// Transform 1 left-first row 2/3 (`left*y + forward*x + up*z`) + no-`s` Transform 2 787 (`mk=42`), + raw `g_48568c[13]`
+// scale guard with `m1->` rows 809 (`mk=40`, eliminates all 5 extra `movaps` while keeping Transform 2 row loads);
+// single-if `/=` lifetime 795 (`al=87, mk=44`); Arm 1 `inv*` + Arm 2 `/= life` 809 (`mk=40`); both-arms full velocity
+// update (`vector3f_scale` + `accel.k -= grav` + `vector3f_scale` + `vector3f_add`, both operand orders) 804 (**`al=59,
+// mk=34`**); `g_509418 * accel + velocity` inside both arms 818 (**`mk=33`**, `al=72`, 0 masked diffs across `R[642..855]`
+// and `R[500..605]`; outside 818 `al=89`; `lo`-first bounds 818 `mk=33`; no-`r` bounds + inline jitter 841; `z*up` T1 +
+// `local.x*forward` T2 818 `mk=39`; `real life; inv=1/life; lifetime=life` 818 `mk=41`; + direct `g_4e0348` 824);
+// ternary `vector3f_scale` 828 (`mk=59`); mixed Arm 2 `k*inv` 809 (`mk=40`). Still blocked by `0x38390` inlining and
+// lifetime-arm tail-merging. Body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

@@ -710,6 +710,16 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // hoists `lea`; `#pragma auto_inline(off)` 514 at `984 B` un-inlines helper; `#pragma inline_depth(1)` around `0x1e55d0`
 // 302); combined with r291's 233 lead gives **225 at retail's exact `1164/1164 B` (`333/335` insns, `al 38, mk 19`, 0
 // bad peers; held as a diagnostic lead)**. Still BLOCKED-BY `0xb7430` / `0xb77d0` / `0xdc370` / state ESI.
+// M3 lane 16 r241 (fast screen with ten matched peers; control 302, 1188/1164 B). The output pointer and the input now
+// take EBX and EDI as retail; the state parameter stays one range from the countdown through the 0x1e5b50 argument
+// (ESI), where retail ends it at each case's call and reloads the parameter's home for the 0x1e5b50 argument and the
+// object-index reads (a range split; a forced-ranking search does not reach it). Forms: round 291's 233 lead
+// re-measured 233 (1172 B); on it the 0x1e5b50 argument read through the parameter's address 233 (same code), a second
+// pointer from the parameter for that argument and both object-index reads 233 (same code), the countdown and switch
+// written on the parameter with `state` set only afterwards 233 (same code); on main the parameter-address read 302
+// (same code); on the lead the position stored to the object as three component stores 228 (1168 B, rows worse:
+// retail copies it as three dwords). Copy propagation merges every spelling of the state into the one parameter.
+// Still BLOCKED-BY 0xb7430.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

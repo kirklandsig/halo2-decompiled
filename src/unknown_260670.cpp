@@ -698,6 +698,19 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // (`al=139, mk=112`), positive nested sorted `else break` 260 (3034 B), drop `path` local in `0x56` tail 261 (`al=146`),
 // `position` pointer in `0x54`/`0x55` setup loops 607 (`al=146`). Site-2 `0x2600a0` stays expanded in all 20 trials.
 // Body unchanged; still BLOCKED-BY 0x262a30 and site-2 0x2600a0.
+// M3 lane GC r18 (16 compiled untried fast trials across 2 batches with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30,
+// 0x13e2d0, 0x260060, 0x2600e0, 0x11e000, 0x260160, 0x2623a0 and 0x261280 all MATCH; control 257, 3038/3077 B, +0x2a,
+// al=113, mk=41): `positions[selected].reference` directly to `function_262a30` alone, with dropped `length` local
+// (keeping `(double)`), with `range` loaded before `delta`, with split/nested sorted `break` + nested `function_2600a0`,
+// and with `else if` split `break` all score 254 (3041 B, `al=109, mk=40`, -3, under keep bar); swapped
+// `g_51eca0`/`g_51ec9c` store order + `positions[selected].reference` 256 (`al=110, mk=41`); flipped `0x5e8` condition,
+// `positions[selected]` in `0x260160`, typed `context->unknown51..618` bools, pre-increment `++i` in all 7 loops, and
+// `<=` + swapped `best_score`/`selected` assign all tie 257 (`al=113, mk=41..42`); `result` assigned before
+// `if (reported_entry)` 272 (3023 B, `al=118, mk=55`); `prop_index` two-use local 525 (`al=117, mk=45`); direct
+// `*has_path = function_2715a0(scratch)` 529 (3022 B, `al=141, mk=53`); scoped `s_path_source` in its 3 blocks 607
+// (`al=119, mk=45`); reversed ternary `*reported_owner = owner == actor_index ? NONE : owner` + direct reference 609
+// (3036 B, `al=117, mk=47`). Site-2 `0x2600a0` stays expanded and main-loop `range` load stays hoisted above the three
+// squares in all 16 trials. Body unchanged; still BLOCKED-BY 0x262a30 and site-2 0x2600a0.
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, s_261d20_entry *reported_entry, long *reported_owner, byte *scratch, bool *has_path)

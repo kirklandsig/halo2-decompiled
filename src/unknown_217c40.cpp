@@ -3,12 +3,6 @@
 #include "globals.h"
 #include <math.h>
 
-struct s_input_state
-{
-    byte unknown00[0x10];
-    byte values[0x38];
-};
-
 struct s_gamepad_preferences
 {
     real look_sensitivity_horizontal;
@@ -36,9 +30,6 @@ struct s_217c40
     byte field_4f;
 };
 
-extern byte g_4e61b9;
-extern s_input_state g_4e61dc[3];
-extern s_input_state g_4e630c;
 extern byte g_51ea18[0x6f * 4];
 extern bool g_51ebcc[4];
 bool function_218510(long arg_0);
