@@ -1365,6 +1365,12 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // step; retail keeps the three flags in stack bytes 0x11-0x13 where ours holds `update` in BL; retail's tail has three
 // epilogues, ours two. Retail also inlines 0x2641c0 here (its declaration in src/unknown_265cb0.cpp is noinline) and
 // calls 0x25c820 at the release site where ours expands it. Body unchanged.
+// M3 lane 8 r286 (fast screen with 0x1e34e0 (25 each time), 0x263210, 0x264330, 0x265680, 0x264210 and 0x2641c0, all
+// MATCH each run; control 404 at 1624 B). Forms: `sampled_one` typed `long` 408 (1628 B); the motion and context
+// records declared at function scope 404; the sampler's follow-up test nested as `if (sample) { if (update && ...) }`
+// 404; `sample` and `update` declared one per line 404; both flags declared after the 0x263670 call 404 (the 404s the
+// same code). Retail keeps the actor index in EBX for the whole body (its in-loop uses include the expanded sampler's
+// register operands) and both loop flags in stack bytes; ours gives `update` BL. Body unchanged; blockers as before.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
