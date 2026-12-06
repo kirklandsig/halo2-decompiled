@@ -1247,6 +1247,15 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // 740; after the maximum height 740; the source radius read into a local ahead of the 0.2f default 746; the radius as
 // one ternary re-measured 773 (2961 B, aligned 378); first_output declared ahead of the flags with the source radius
 // local 719. None lowers the count. Body unchanged; still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
+// M3 lane GB r83 (19 compiled fast trials with 0x2c0d00, 0x270930, 0x2c4030, 0x2c3900, 0x2c3550, 0x2c35c0 and 0x2c3680
+// MATCH unless noted, 0x2c0d60 718; control 625 at 2986/2986 B, +0xa; body unchanged): `step < count && result`, scoped
+// `cache`, `vector3d_from_points3d` for `direction`, and `word f = entry->flags` in type chain 625 each; `if (found) ...
+// else` 627; `delta.k = 0.0f` before `avoidance_normalize2d` 634; `if (step == count - 1 && flag)` 641 (2975 B);
+// `__thiscall` `s_avoidance_search::search` 649 (0x2c4030 5); `y`-first `avoidance_normalize2d` 677 (0x2c3680 144);
+// `return result` at `truncated` 704, at `!found` 750 (2970 B), at both 750, with local `output_count` 809 (3020 B);
+// hoisted `out_frame` in node walk 712; `if (avoid)` first in retry 713; `final_complete && step == count - 1` 743;
+// `obstacle_list_add` for state point 745 (3009 B); `radius = state->source.radius; if (radius < 0.2f)` 746; out-of-line
+// `normalize2d` 762 (2929 B). Still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,
