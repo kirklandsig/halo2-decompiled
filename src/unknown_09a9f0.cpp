@@ -1469,6 +1469,10 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // through a byte pointer (`data[(index & 0xffff) * 12 + 2]`) on R 77; so the compiler merges both lookups whatever the
 // spelling, and retail's second lookup needs both its data load and its masked index to come from other values. Form:
 // a named header pointer used for the flag test and the object read, no second store, 77 (160 B). Body unchanged.
+// M3 lane 2 r207 (reduced-image screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8). Index widths on
+// the two lookups: no second store with the header test on `(word)object_index` and the plain object read 72, both
+// `(word)` 84 (155 B), the header test on `(short)object_index` 72; the second store kept with both lookups `(word)` 48;
+// the second store kept with the object read on `(word)entity->object_index` 18. Body unchanged.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {
