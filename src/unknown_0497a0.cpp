@@ -993,6 +993,11 @@
 // + camera shifts inline + retail persp store order 605 (2633 B, fr 0x60, first +0x6, mk 165); point2f wave + dead store
 // into w->k + d before c + add_scaled/scale perspective 652 (w reused, fr 0x68) and with separate c 637 (2597 B, fr 0x60,
 // first +0x18, al 543, mk 116: exact entry and x87 `fxch st(3)` sequence, but wave pair sits at +0x28/+0x2c).
+// M3 lane 16 r244 (fast screens with 0x4a1e0, unchanged at 303 in the reduced image, and 0x42c50/0x42b20/0x43720/0x43740
+// MATCH; control 536 at 2622 B, aligned 593, masked 183): the two point stores chained (`result->p10 = result->p0 = v1;`)
+// 538; the 1.0 store after the second point 538; the default reciprocal as an if/else on the first shape with a divide in
+// each arm 602 (2623 B); the overall maximum with the second colour's maximum first 536 (same code). Re-measured: the first
+// cross staged into `w` with the second add reading `w` 533 (frame still 0x54), with both crosses staged 533. Body unchanged.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,

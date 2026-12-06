@@ -3330,6 +3330,16 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // `ref1`/`ref2` matches retail's entire case 18 load/spill/`g_502400` schedule verbatim (`617` on 419, `613` on dual-goto
 // at `mk=103`, `+0x9, act=edi`); case 4 `(displacement*facing)` `(k+j)+i` 419; 2-site tail helper + case 20 `(k+j)+i`
 // 477 (`2396 B, +0xa`: swaps `actor` EBP / `datum` EBX).
+// M3 lane 12 r239 (H2M_FAST with 0x258a00, 0x258cf0 and 0x25a130, all MATCH; control 399 at 2416 B; body unchanged):
+// allocator ranking on the body with case 2's aggregate copy and case 4's facing read in place: the state 190 over the
+// actor 187 in the deciding pass (ties go to the state); a forced-ranking search with the state below gives 417 (2384 B),
+// so the flip alone does not beat 399. On lane 3 r318's 216 lead (re-applied: 216) the state's margin comes from case
+// 21's flag set after the 0x1c1080 call (+32: two pointer uses in a block of eight candidates); retail reloads the state
+// from its argument slot there (0x259a46) because EDI carries the call's argument. That lead with its volatile read only
+// 295 (2400 B, registers right), with its unused local only 610, with neither 486 (2396 B, exchanged); on the last,
+// case 6's fill helper dropped 486, case 18's held targets dropped 480, both 480, one inline helper for the four request
+// cases' flag set and type post 485, that helper with both drops 370 (2396 B, 618/618 instructions, still exchanged; it
+// keeps the lead's match-only forms; its last pass ranks the state 202 over the actor 171).
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

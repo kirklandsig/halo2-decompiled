@@ -719,6 +719,12 @@ void function_11bed0(s_location *location, point3f const *point);
 // First difference +0x1: ours saves one register and loads the pool into EBX where retail saves EBX and EBP and
 // keeps the pool in EBP; ours expands 0x11bed0 and carries an element pointer. Still BLOCKED-BY 0x11bed0's inline
 // decision (the link's calibration); round 88's walk is the body to restore once the link calls 0x11bed0 here.
+// M3 lane 8 r288 (fast screen with 0x11bed0 and 0x219cc0, both MATCH; control 77). Diagnostic: the whole walk written
+// twice in a row expands 0x11bed0 at both sites (430 B), so no per-caller size budget keeps retail's call out of line.
+// Forms: round 88's walk 148 (271 B); that with 0x125920's spelling of the call (an `s_location` local passed by
+// address, then copied into the sound) 170 (287 B, still expanded); a `for` through next_sound_datum at both sites with
+// `if (audible != 1) continue;` 86 (231 B); a guarded do-while through next_sound_datum at the latch 86 (same code); a
+// `for` with the inline scan in its increment and the `continue` test 148. Body unchanged.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -3845,6 +3851,18 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // result` 600/561; separate `for` energy loops 766 (2596 B); flat/nested `start_sound` local on HEAD 600/506;
 // `source_flags` ptr 506; `const track_definition` 506; combined `&&` `track_alternate` 615 (2518 B); one-caller
 // `byte_flags_set` helper on final flags 500 (-6, not kept: one-caller helper).
+// M3 lane GC r22 (18 compiled untried fast trials across 2 batches with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070,
+// 0x21cf80, 0x21a050, 0x21a080, 0x21bd00, 0x21be20 and 0x21b940 all MATCH; control 506 at 2504/2518 B, +0x4, fr 0x3c,
+// al 363, mk 213; body unchanged): on HEAD, existing `looping_track_get(index, (short)i)` 699 (2521 B, fr 0x40);
+// existing `flag_set_12a1b0` on impulse bits (4-call from byte bit 0) 615 (2490 B, fr 0x3c), 5-call from 0 631 (2507 B,
+// fr 0x38), 5-call ahead of `next_definition`/`local_2e47c8` 669 (2497 B, fr 0x40, mk 208), 5-call + `s_short_bounds *` +
+// swapped fade arms 629 (2507 B, fr 0x38); `result = true` inside lookup arms 521 (2504 B); `source_update_phase`
+// bitfield 641 (2518 B); short-counted gains clear alone 711 (2518 B). On the `s_track_phase` + `flag_set_12a1b0` +
+// guard-scoped `alternate` + short clear + `s_short_bounds *` + swapped fade stack: `if (index != NONE)` + nested
+// creation exit 752 (fr 0x38; + `end_flags` 747; + `next` after impulse 765, fr 0x40; + `looping_track_get` 773, fr
+// 0x3c); outer `if (index != NONE)` + `next` after impulse 724 (2503 B, fr 0x40, mk 196); `if (index == NONE)` first +
+// 4-call `flag_set_12a1b0` 717 (exact 2518 B, fr 0x3c, +0xaa: entry verbatim through `0x21cf80`, lookup branch sense
+// inverted; + `end_flags` 722; plain `char` 731; + `sound_class` after copy 720, with 5-call 726 at fr 0x38).
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
