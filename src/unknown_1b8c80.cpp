@@ -1280,6 +1280,11 @@ extern "C" void _ReadWriteBarrier(void);
 // Allocator view of the 18 form: the named data base is a candidate (12) ranked above the slot (10); in a
 // forced-ranking search the slot ranked first reaches 5 at best (the index load still follows the barrier), so that
 // family cannot match. Body unchanged.
+// M3 lane 13 r207 (fast screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6): the state copied from the slot parameter
+// by a 4-byte memcpy after the lookup, ahead of the barrier, 6; the same memcpy ahead of the lookup with no barrier 44
+// (208 B); the memcpy after the barrier 6; the state assigned inside the flags test's condition, with the barrier, 6; the
+// memcpy at the head of the NONE block with no barrier 44 (208 B). The memcpy'd local is turned back into a plain copy
+// and propagated like the other copy forms above. Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
