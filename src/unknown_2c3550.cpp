@@ -1299,6 +1299,10 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // hack-free 0x2c0d00 MATCH hits 780 at 2993 B, fr 0x1f84, al 126, mk 86; + `avoidance_length2d`+`planar_scale`+`goto done`
 // 780, fr 0x1f80, mk 85, showing `final_complete`/`truncated` still pack into one dword and 0x2c0d00's ignored loop still
 // copies center via `edx` instead of `xmm0/1/2`). Still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
+// M3 lane 8 r289 (fast screens with 0x270930, 0x2c4030, 0x2c3900 and 0x2c0d00 MATCH, 0x2c0d60 718; control 625): the count's
+// or the source's address taken at the top as a diagnostic (to leave them in their homes as retail) 625 each and both
+// 625 (same code: an address that does not escape is propagated); the failure scan's test with the output flag first
+// 630; the entry clear as `flag != NULL` 625 and the completion copy `bool const` 625 (same code). Body unchanged.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

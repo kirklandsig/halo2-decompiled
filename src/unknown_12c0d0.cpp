@@ -10,6 +10,7 @@
 #include "globals.h"
 #include "physical_memory.h"
 #include "unknown_12b400.h"
+#include "unknown_122870.h"
 #include "async.h"
 #include <xtl.h>
 #include <string.h>
@@ -616,8 +617,8 @@ long function_122c70(s_tag_iterator *iterator);
 long function_213760(dword location, long size, void *buffer, dword *bytes_read, bool *done, long category, long priority);
 
 /* where the cache file keeps the bitmaps' shared pixel data, and its size */
-dword g_547858;
-long g_54785c;
+#define g_547858 (cache_file_globals.header.map_fields.shared_pixel_data_offset)
+#define g_54785c (cache_file_globals.header.map_fields.shared_pixel_data_size)
 bool g_4e6468;
 
 struct s_bitmap_group_view

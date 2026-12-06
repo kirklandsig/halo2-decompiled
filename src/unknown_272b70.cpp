@@ -2020,6 +2020,12 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // vehicle, flags` 41 (846 B, +0x9f); `request` store order `type, flags, object, seat` 34; plain `for` actor iterator
 // loop 32, outer decls in retail stack order 32, and `leave_type` local 32 (same code each); seat bit 11 tested first
 // in `else if` 33. Still BLOCKED-BY contributor 0xe68c0's held parameter order.
+// M3 lane 6 r299 (fast screen with 0x274a10, 0x274da0 and 0x274470, all MATCH; control 32). Allocator reading: the
+// count's sign extension (priority 84) takes ECX as the first free register although ESI is free for it as well;
+// retail's takes ESI. Forms: the busy test written `NONE != ...` 32 (same code); the unit test with the unit index on
+// the left 33 (first +0x91); the best seat index as a long 168 (first +0x2); `success` declared with the request and
+// the slot in the outer block 32 (same code); the chosen seat cleared index first 34. Body unchanged; still BLOCKED-BY
+// contributor 0xe68c0's parameter order.
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {

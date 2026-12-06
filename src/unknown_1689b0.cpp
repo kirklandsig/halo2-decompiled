@@ -2696,6 +2696,12 @@ real magnitude3d(vector3f const *v);
 // 0xb95c): the two hit records declared in their own arms 358; the clamp's edge length through dot3f(&edge, &edge) 358;
 // the middle rows written positive first 358; both radius minima as conditional expressions 358; the half vector in a
 // block of its own around the available length 358 (each the same code; the frame stays 0xb95c). Body unchanged.
+// M3 lane 13 r209 (reduced-image screen with 0x120790 and 0x2469b0, MATCH each run; control 358). Frame reading on this
+// body: ten cells tie at density 1000 and come out face sum +0x54, edge radius +0x6c, face count +0x70, face radius
+// +0x74, edge sum +0x78, where retail's exits read face sum +0x44, edge sum +0x54, edge radius +0x7c, face radius +0x84
+// (the homes past 0x80 take four-byte displacements: the 16 extra bytes). Forms: the edge sum declared ahead of the
+// face sum 358 (same code), the two sums initialised face first 355, the tallies declared face first 358, the radii
+// declared ahead of the counts 358, the nearest distance declared ahead of the sums 358. Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)
