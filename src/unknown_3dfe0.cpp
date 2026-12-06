@@ -647,6 +647,11 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // the hidden-object bit in a named bool inside the not-force arm 21 (same code); the two timestamps typed `long` in the
 // cache record with plain NONE tests 21 (same code, 0x3d2c0 still matches); the interpolation test inverted with the
 // copy arm first 21 (same code); the sampler's result tested `!= 0` without the byte cast 22. Body unchanged.
+// M3 lane 7 r282 (fast screen with 0xd1850, MATCH; control 21). No-code references to the force byte at the join, meant
+// to keep its register piece live through the force arm: `__assume(force || !(object[0xc1] & 1))` 21, the same on the
+// round 175 time-variable entry 208 (both dropped before allocation, same code); `__assume(object != NULL)` after the
+// lookup 21 (same code); a redundant `else force = false;` after the hidden return 226 (833 B). Probe, not equivalent:
+// the thresholds only when `!force` 229 (836 B). Body unchanged.
 // @retail 0x3dfe0
 void function_3dfe0(long cache_index, long object_index, real priority)
 {

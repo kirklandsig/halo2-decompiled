@@ -1292,6 +1292,18 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // then trade their stores): with the first product from the `direction` local 215 (1261 B), with cross3f_staged
 // for the second product 221 (1272 B), with `right` declared ahead of previous_up 47 (same code), with both 215
 // (1261 B). Body unchanged.
+// M3 lane 3 r363 (H2M_FAST with 0x1f0870 (198) and 0x1c3770 (MATCH); control 45, 22 real rows). Reading: the second
+// product's six products are not re-sorted in this function's rank pass (the helper comes in from another file with
+// its own operand order), while a same-file helper sorts them with this function's ranks (right.i 0x2cc0, right.j
+// 0x2ea0, right.k 0x2ee0, forward.k on level 6), where no level falls between right.i and right.j. Forms: `vector3f
+// right;` declared first in the function 45 (same code: its number follows first use, not the declaration); that with
+// cross3f_staged for the second product 217 (1270 B), with cross3f 57 (1264 B), with the else arm's forward pointer
+// 43; both products through function_1f087b 49 (1264 B), with the else pointer 47 (1264 B). The second product
+// through other files' helpers: vector_basis_cross 255 (left a call, 1224 B), function_28e65d 217, initial_cross 57,
+// cross_product_170c00 57, matrix_cross 217; a rank trace shows initial_cross is not re-sorted here either.
+// function_1f087b's written operand order is inert (the second operand first in the subtrahends, in all six
+// products, in local_0 only, or in the minuends: 45 each, same code); its statements in j-i-k or j-k-i order 45
+// (same code), with k ahead of j (i-k-j, k-i-j) 217 (1270 B, cross3f_staged's code). Body unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {

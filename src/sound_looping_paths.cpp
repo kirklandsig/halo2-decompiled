@@ -1530,6 +1530,12 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // element), `gain` read ahead of `portal` and `used` zeroed after `existing.count` are match-only orders, and with
 // only the other parts (the iterator helper for both scans, the separate fade iterator, word_flags_set) the count
 // is 527 (3305 B; HEAD 302 in the same screen). Body unchanged.
+// M3 lane 16 r245 (reduced-image screen with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0 and 0x14b240, all MATCH
+// each run; control 302): the gain expression reading `choice->portal` at each use (no portal local) 371 (+0x27); the
+// gain loop testing `choices.count` directly (no `count = choices.count`) 790 (3302 B); one function-scope `index`
+// shared by the target loop and the detail tail 305; re-measured the one-use level named ahead of the portal 296 (under
+// the bar); the existing list and its count cleared ahead of the used words on this body 302; the used bit set ahead of
+// the found index 302 (same code). Body unchanged.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

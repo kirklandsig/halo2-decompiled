@@ -1412,6 +1412,13 @@ void function_245400(s_source_245400 const *source, long index,
 // regresses matched caller 0x16c2f0 (MATCH -> 107, 528/508 B: LTCG drops ecx-preserved knowledge across
 // consecutive `call 0x142640` sites, adding 5 `lea ecx, [esp+0x14]` reloads), proving 0x142640 was not declared
 // `inline` in retail. Still BLOCKED-BY 0x142640 (`/Ob1`) and operand-rank ties.
+// M3 lane 14 r207 (fast screen with 0x245aa0, 0x245400, 0x244de0, 0x245270 and 0x142640, all MATCH each run; control
+// 163). Listing: retail keeps two dead address forms (the second material entry's `lea` and the second vertex's `add`)
+// and re-reads the matrix scale from memory for each point component, where ours holds it in XMM4. Lane 14 r156's
+// one-point form (second plane pointer and second side declared first) re-measured 200 (786 B); the second vertex
+// pointer local removed, its address written in the edge call, 163; `inline` on 0x244de0's definition (diagnostic,
+// 0x245540 is its only caller) 163; the first code's index read in the material read and again at the emit call 165;
+// the scale test written `!(scale == 1.f)` 163. Body unchanged; still BLOCKED-BY 0x142640.
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,

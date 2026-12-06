@@ -3401,6 +3401,12 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // dual-wield tail test drops masked diffs to 46 across all 849 instructions (826 at 3392 B, al=253, mk=46; without
 // `cross3f_staged` 858, mk=68), leaving 0 masked diffs across the entire second half (0x11268a..0x112db8) and only the
 // dead entry render-model store, the overlay loop's `channel_play` expansion and 7 first-projection scheduler lines.
+// M3 lane 7 r282 (fast screen with 0x10f890, 0x111590, 0x1130f0 and 0x113410, MATCH each run; control 739, aligned
+// 378, masked 208). Retail's +0x20 store of the render-model chain is never read: the later +0x20 references are the
+// overlay id and the weight spill, each after its own store, and no call receives that address. Forms: the overlay
+// ratio as `0.5f + x * 0.5f` 739 (same code, still factored); as `(real)(x * 0.5f) + 0.5f` 834 (3403 B, the two-step
+// form's code); the definition looked up right after the unit 745; the default angles as a braced initialiser 739; a
+// separate activity flag for the 0x114 block 739 (same code each). Body unchanged.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
