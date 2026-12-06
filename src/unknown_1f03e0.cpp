@@ -831,6 +831,12 @@ PRIVATE inline real shape_dot(vector3f const &a, vector3f const &b);
 // components above it, which no in-place spelling of the dot gives. Forms: that dot 239; with the rows i, j, k 243
 // (1248 B); with the rotation cross through cross3f_staged 239 (same code); with `(1.0f - cosine)` as the first
 // factor 239 (same code); the dot as `axis.i * limited.i + (axis.j * limited.j + axis.k * limited.k)` 253 (1248 B).
+// M3 lane 13 r203 (H2M_FAST with 0x1e5af0 and 0x30bf0; control 235, aligned 122). `up` is still the ground normal until
+// the acceptance store, so its rotation-block references were moved to the ground normal: the acceptance cross reading
+// `&ground->normal` 344 (1265 B, 0x1e5af0 42), the axis cross reading it 297 (1229 B, 0x1e5af0 36), both 292 (1240 B,
+// 0x1e5af0 42); lane 2 r145's 166 lead re-measured 166 (1231 B), with the acceptance cross so 333, with both 294 (each
+// 0x1e5af0 42). A forced-ranking search on the 166 lead (30 single decisions) is best at 148 (an XMM pick for the row-i
+// result). Body unchanged.
 // @retail 0x1f1460
 void function_1f1460(s_shape_state const *ground, vector3f *up_result, vector3f *forward_result,
     s_shape_carrier_contact const *state)
@@ -2646,6 +2652,14 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // in its head (no `contacts` local) 413; the iteration loop and its fallback test reading it at each use 413; both 412
 // (one point, under the bar; aligned 177/131/66); both with `count` not volatile 532 (2092 B, 0x1f19c0 drops to 11);
 // both with the two stepping subtractions through vector3d_from_points3d 413. Body unchanged.
+// M3 lane 13 r203 (H2M_FAST with 0x1f19c0, 0x1f2a80 and 0x1f2e60, all MATCH each run; control 413, aligned 138, 118 with
+// registers masked). A forced-ranking search on this body (20 single decisions) gets no lower than 411. Forms: both
+// stepping subtractions through vector3d_from_points3d with the bit-3 helper at both settings tests 464 (2105 B); the
+// subtractions with the one-contact arm's scaled normal named (`along`) 444 (2109 B); all three 418 (2109 B, retail's
+// 547 instructions, aligned 114, masked 91); the non-flying arm without its repeated flag test (`if (flag) subtract;
+// else { the defaults; the input-length default; }`) 455 (2073 B), with the bit-3 helper at both tests 409 (2089 B, four
+// points, under the bar), that with `along` 475 (2109 B), with the subtractions through vector3d_from_points3d as well
+// 463 (2109 B). Body unchanged.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)
