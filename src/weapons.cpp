@@ -3802,6 +3802,15 @@ struct s_ammo_conversion_entry
 // the total as loaded then `+= unloaded` 204 (718 B); `source = other->magazines + i;` with the plain sum 204 (718 B); the
 // total as the other magazine's unloaded count, then `source`, then `+= source->rounds_loaded` 51 (masked 2: a second
 // path to the same data, the mixed sum's code). Body unchanged.
+// M3 lane GA r82 (19 untried fast trials across 2 batches with 0x150e30, 0xa88a0, 0x1896c0, 0x101640, 0xb7360, 0xa7cd0,
+// 0xb58c0, 0x138880 and 0x138860 MATCH; control 59 at 731/731 B, +0xa1; body unchanged): on 59, `short *magazine_rounds`
+// pointer 214 (740 B, `i*16` in EDX), `rounds_unloaded < rounds_total_maximum` before computing `available` 220 (743 B,
+// `i*16` in EDX; on clean `source`-first 197 at 731 B), `acquired = total > 0` 163 (731 B), conversion arm first 168
+// (731 B), `*rounds = 0` before flags 63 (731 B), `short loaded` 81 (731 B), single-statement `loaded` MIN / separate
+// `remaining` local 165 each (733 B); function-scope `source`, loop-scope `transfer`, `short *const rounds`, `1u` tail
+// shift, nested `transfer > 0` / `mode != 4` + conversion `continue`, matched `function_138860`/`function_138880`,
+// `magazine`/`magazine_definition` references, `while` outer loop, pointer arithmetic, and explicit sub + `else if`
+// leftover check all tie 59 (same code). Body unchanged.
 // @retail 0xffc60
 bool __stdcall function_ffc60(long weapon_index, long other_index, long player_index, long event_index, short *rounds)
 {
@@ -5145,6 +5154,14 @@ struct s_weapon_projectile_creation
 // of 0x138880's shape that takes the mode local gives retail's mode block row for row, 1165 (5180 B, aligned 824);
 // the range test through a predicate of 0x138840's shape 1090 (5212 B, aligned 840); both on the local 1149
 // (5196 B). BLOCKED-BY 0x101fb0 as above. Body unchanged.
+// M3 lane 3 r361 (reduced-image screen with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000,
+// 0x138880, 0xfd980, 0x146320 and 0x1ecf50, all MATCH; control 1105 at 5194 B, aligned 827, stack-masked 558). The
+// marker select as one preset flag (`bool selected = true;`, set from the modulo test under the count and bit-12
+// test, then `if (!selected) continue;`) 1151 (5192 B, aligned 832: retail's `sete` / `test` / `je` rows, the rest
+// moves); the average loop's adds as `average.x += pos->x` 1105 (same code); the average's scale as `reciprocal *
+// average.x` 1105 (same code: retail multiplies each sum by the reciprocal in place, ours copies the reciprocal
+// first, and the operand spelling does not decide it); both 1105; the preset flag with the compound adds 1151.
+// BLOCKED-BY 0x101fb0 as above. Body unchanged.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {

@@ -2074,6 +2074,12 @@ long function_cbd50(long unit_index, short weapon_index);
 // ahead of the unit lookup 345 (1309 B); the parameter-address line after the unit lookup 40; `state` ahead of
 // `control` 40; the hand routine's parameters as (hand, unit index) 40 (same code each); the interruptibility as one
 // direct `!= 0` assignment 334 (1272 B). Body unchanged; the lead stays held.
+// M3 lane 16 r241 (fast screen with 0x1103a0, 0xcbd50, 0x10ff40 and 0x111650; control 164; the held 40 lead
+// re-measured at 40). On the lead: the pool copy at entry used for the entry unit lookup 40; `bool result = false;`
+// ahead of the unit lookup 40; the slot header included for its existing inline object accessor 40; the entry unit
+// through that accessor 40 (same code each); control, state and the controlling field each through the pool lookup with
+// no unit local 333 (1278 B). A forced-ranking search over 30 decisions: the search's best is 22 (the unit to ECX, or
+// the offset ranked above the unit). Body unchanged; the lead stays held.
 // @retail 0x110ab0
 bool __stdcall function_110ab0(long unit_index)
 {
@@ -2620,6 +2626,15 @@ bool __stdcall function_110ab0(long unit_index)
 // (aligned 332); the second weapon's clear tested as `!(count <= 0)` 445 (same code); the 0x700005c group's ternary
 // arms swapped on `!= 0x400000c` 456 (1797 B); the state switch's default arm ahead of the false group 445 (same code).
 // Body unchanged.
+// M3 lane 16 r241 (fast screen with 0x10ff40, 0x111650, 0x110ab0 and 0xcbd50; control 445). Round 280's 461 lead
+// re-measured 461 (1825 B). The result's web fails and is split; its last piece covers the overlay phase and still fails
+// (30 overlay blocks where it is live and unreferenced), so every arm stores the result to the unit index's dead slot
+// where retail keeps it in DL and reloads the slot only on the two true edges; `requested` then gets EDX (retail ECX)
+// because the overlay flag takes ECX first. On the lead: the 0x400076c group as `if (requested != 0x600008c) result =
+// interruptible;` 433 (1789 B; held as a patch, match-only); the 0x700005c group as `if (requested == 0x400000c)
+// result = allow;` 461 (same code); both 433 (same code); both with the overlay flag typed bool 435; on the 433 the
+// overlay flag replaced by `interruptible` reset and set again 435, `byte depleted` 439 (1801 B), both 433 (1797 B,
+// the result still in memory). Still BLOCKED-BY 0xcbd50. Body unchanged.
 // @retail 0x1103a0
 bool __stdcall function_1103a0(long unit_index, long requested, bool allow)
 {
@@ -3319,6 +3334,21 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // class-type local with a constructor 739 (the store is dropped in both); the graph through the state's graph_get() 739
 // (same code). Diagnostic, restored at once: the chain in a volatile local in an entry block 751 (3440 B: its own cell
 // at +0x34 and the definition re-read, not the shared +0x20 cell). Body unchanged.
+// M3 lane GB r82 (22 compiled fast trials across 2 batches + plain full-LTCG confirmation over all 45 markers in
+// this file and the three layout flippers, all 41 matched peers + 0x185be0/0x1c4590/0x24cf66 MATCH, 0x110ab0 164,
+// 0x1103a0 445, 0x111650 557; control 739 at 3404/3403 B, fr=0xd8, al=378, mk=208): LEAD 683, HELD at machine 3 review (an equivalent rewrite of the test that stands in for the inlined predicate; body stays at 739) (-56 pts, exact
+// 3403/3403 B, al=279, mk=144, 0 lost): writing the final dual-wield test as `((slot0 != NONE && slot1 != NONE) ==
+// false)` (matching retail's `cmp +0x212; je single; cmp +0x213; jne dual; single; dual` at 0x112c6e..0x112db8, where
+// retail inlines the negated dual-wielding predicate and lays the entire 104-instruction tail single-arm first). Also
+// tried: existing `function_cd660(unit_index)` 775 (3374 B, fr=0xd4, +0x23, al=282, mk=146: stays a call from its /Ob1
+// file); `!(slot0 != NONE && slot1 != NONE)` 739 (folds back to dual-first); `== 0`, `!(bool)(...)`, `bool` local, and
+// flag-set dual-wielding all 683 (same code, `if (dual)` dual-first 739); nested dual-arm ifs 739; nested outer guard
+// 739; `cross3f(&matrix.up, &matrix.forward, &matrix.left)` 791 (3434 B); existing `function_1427f0` 1165 (3065 B,
+// fr=0xd4, out of line from its /Ob1 file); on 739: nested `animation_114` id 817, `active = false` if 821, sibling
+// `for` + 2-step ratio + ternary clamp 874 (fr=0xd4, 2 fpatan). On 683: scalar `project_112070` 861 (fr=0xd4, al=261,
+// mk=123), + `for` loop 807 (fr=0xd4, 41 calls, 2 fpatan, al=236, mk=105), nested `animation_114` id 811, `active` if
+// 830, 2-step ratio 832, `for` alone 896; full retail bundle (683 + scalar projection + `for` + 2-step ratio + aggregate
+// angles + `active` if + nested `animation_114` id) 862 (3365 B, fr=0xd4, +0x23, 41 calls, 2 fpatan, al=105, mk=69).
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
@@ -4243,6 +4273,16 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // ahead of `local_13` 557 (same code); the periodic test as `== 0` 557 (same code); the periodic resource guard with
 // the flags test first 557 (aligned 211); the 0x113910 result computed after the two request reads 674; the 0xc000043
 // case's flag as one direct expression 615 (2575 B). Still BLOCKED-BY 0xe6a20. Body unchanged.
+// M3 lane 16 r241 (fast screen with 0xe6a20, 0xe6b00, 0x113910 and 0x111590, all MATCH; control 557, 2573/2577 B).
+// Retail re-tests the state's frozen bit inside each expanded channel update although the block's own guard has just
+// tested it; ours folds that test away. On the held 0xe6a20 change (lane 8 r280's 350): the three channel guards
+// through the existing field-bit test macro 328 (2563 B); plus the threaded clear test `(local_5 == 0x7000101 &&
+// unknown7c == 0x400000c) || local_5 == 0x400000c` 318 (2558 B; held as a patch, needs 0xe6a20's owner); on 318,
+// local_28 computed first 637, retail's decision shape (local_28 first, local_29 and local_30 cleared together, both
+// set by ifs) 644. On main: the guard forms with the threaded test 607 (2578 B); the decision byte lead re-measured
+// 519 (2577 B, match-only flag); that lead with the guard forms and threaded test 592. Rank order: the entry lookup's
+// index product (depth 3) sorts above the pool-data load (depth 2), giving `[edx + edi + 8]` where retail has
+// `[edi + edx + 8]`. Still BLOCKED-BY 0xe6a20. Body unchanged.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {
