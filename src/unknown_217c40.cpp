@@ -476,6 +476,11 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // `fabsf` 25; both absolute offsets declared bare at the top of the snap block and assigned where they were 25; the first
 // offset in two steps (`first_offset = first_angle; first_offset -= table[quadrant];`) 25 (the three 25s the same code:
 // the offset is still forwarded into its one fabs). Body unchanged.
+// w3e r1320 (fast with 0x12b450/0x12b690/0x218510, all MATCH; control 25). LEAD, not kept without a byte match (ruling
+// on #1879, as for lane 2 round 192): each offset's `(real)fabs(offset)` written at its three uses (the gate and the two
+// snap products) in place of a named absolute is 2 (2012 B; only the two hoisted constant loads differ, the link-order
+// block above). The recorded `raw / larger * step` with a named larger absolute (20) is not plain: it scores above 2
+// and the named larger exists only to move registers.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {

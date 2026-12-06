@@ -1443,7 +1443,8 @@ struct s_looping_promotion_table
 void function_126df0(short curve, long new_sound, long old_sound, real duration);
 
 /* fades out every playing sound of a track's ring over a duration in seconds */
-// score 2 (was 0): matched until 2026-11-24, when the ring's shared step became store-then-test (the user's trade:
+// score 0 (was 2): matches again (m3 lane 14 r205; the form is the last paragraph of this note). Earlier header:
+// 2 (was 0): matched until 2026-11-24, when the ring's shared step became store-then-test (the user's trade:
 // 0x21be20, 0x21b870 and 0x21b0e0 match with it). Left: the two reloads after the 0x12a810 call, ours the first index
 // (`mov ecx, [esp + 0x24]`) then the count (`mov edx, [esp + 0x18]`), retail the count then the first index.
 // M3 lane 14 r154 (reduced image with 0x126df0, 0x12a810, 0x21be20 and 0x21b870; the three ring users MATCH at every
@@ -1741,6 +1742,23 @@ void function_126df0(short curve, long new_sound, long old_sound, real duration)
 // diagnostic, reverted: 0xbfe40's bit argument read through its own address 2 (0xbfe40 16, 0x1c35f0 11); the
 // fade-out arm's flag set ahead of its curve and time stores 7 (0x126df0 5); the shared step's links pointer
 // const-qualified 2 (same code, all four users MATCH). All restored; body unchanged.
+// M3 lane 14 r205 (fast screen with 0x126df0, 0x21be20, 0x21b870 and 0x12a810, MATCH each run unless given; control
+// 2). Split pass read again: when the table global takes EBP, eight uncoloured candidates are marked for splitting in
+// number order (NONE, zero, 0xffff, the 0x80 constant drawing no piece, the first index, the count and two more); the
+// pieces draw 4, 19, 15, 14, 21, 12, 22, so retail's order needs the first index and the count in the third and fourth
+// places (one constant fewer in the set) or the fifth and sixth (one piece more ahead of them). The zero constant's
+// uses are the shared step's count and the definition accessor's NULL arm; NONE's and 0xffff's are the shared step, the
+// lookup macros and 0x126df0's fade, none in a spelling of this body's own. Forms: 0x126df0's fade-out setter given a
+// fresh lookup of the element's flags word 88 (297 B; 0x126df0 79); re-measured: the lookups in a nested block that
+// assigns the curve 2, the duration in a `real const` local at the top 2, the flags pointer named between the fade-out
+// arm's stores 2, the curve passed straight as `== 0` 28. Then five forms not in this note: the playback array read
+// into a local ahead of the walk 90 (298 B), with the tag-instance table local below as well 90; the tag instance
+// named before the definition's cast 2; the instance by pointer arithmetic 2 (same code each); the tag-instance table
+// read into a local ahead of the walk (`instances = g_4e3b44`, indexed in the body): MATCH, with 0x126df0, 0x21be20,
+// 0x21b870 and 0x12a810 MATCH (fast check and plain check the same). Why: the named local takes number 7, after the
+// first index, and is folded into the global's load before allocation, so its freed number is the fifth in the free
+// list in place of the next link's; the pieces draw 4, 20, 16, 15, 7, 22, 13, the count's piece (7) now sorts below
+// the first index's (15), and the two latch reloads come out count first, as retail's. Kept: a named local.
 // @retail 0x21bd00
 void __stdcall looping_sound_fade_out(real duration, long first_sound_index)
 {
@@ -1748,11 +1766,12 @@ void __stdcall looping_sound_fade_out(real duration, long first_sound_index)
 	{
 		s_track_sound_iterator iterator;
 		long index;
+		s_tag_instance *instances = g_4e3b44;
 		track_sound_iterator_new(&iterator, first_sound_index);
 		while ((index = track_sound_iterator_next(&iterator)) != NONE)
 		{
 			s_sound_playback *playing = SOUND_PLAYBACK_GET(index);
-			s_looping_playback_definition *definition = (s_looping_playback_definition *)g_4e3b44[playing->definition_index & 0xffff].bytes;
+			s_looping_playback_definition *definition = (s_looping_playback_definition *)instances[playing->definition_index & 0xffff].bytes;
 			long promotion_index = (char)definition->unknown02[0];
 			s_looping_promotion *promotion = (s_looping_promotion *)sound_class_definition_get((short)promotion_index);
 			bool curve = !(promotion->flags & 0x400);
@@ -3740,6 +3759,13 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // instead 657; all three 657; the start-state copy as the chained store `track->next_state = track->field_c_4 = 0;`
 // 506 (same code: retail stores the zero and reads the byte back); the fade-start test written in place without the
 // `start_with_fade` bool 651 (2503 B, aligned 345). Body unchanged.
+// M3 lane 4 r313 (fast screen with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070 and 0x21cf80, all MATCH; control 506 at 2504 B):
+// the restart bit named at the top beside `alternate` 758 (2504 B); the track loop under a `track_count > 0` guard 507;
+// the loop counter declared ahead of `result = false` 506 (same code); the track count named ahead of the loop 638
+// (2518 B, first difference +0x2: the frame grows); the loop counter as `short` 639 (2511 B). Reading: after the lookup
+// call both builds compare the index ahead of its home store (one block), but after the creation call this build
+// compares only after the index and `created` stores where retail compares first, so retail's join test is already in
+// the creation call's block when it is scheduled. Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

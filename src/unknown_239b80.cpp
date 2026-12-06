@@ -1440,6 +1440,15 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // remaining pockets are (1) any direct `count` read for `current` in BB2 pulling `hull_count < count` into `count`'s
 // `edx` split, and (2) `short hull_count` needing a fifth compaction value to keep `indices` above `current` without
 // hoisting `indices[i]` above `test di, di; jle`.
+// M3 lane 5 r298 (H2M_FAST with 0x239b80, 0x239cb0 and 0x239d50 MATCH, 0x23a6f0 129; control 119 at 784 B, aligned
+// 25, masked 14). Most of the count is one row of shift from the head (retail zeroes the heading first and reads the
+// current point's start from the count's home; ours keeps the count in EDX and reloads it for the pass head). Forms
+// (declaration orders in the `== 2` block, match-only): departure flag, current, lowest x, lowest y 119 (same code);
+// departure flag, lowest y, lowest x, current 119; heading, departure flag, current, lowest y, lowest x 113 (aligned 26,
+// masked 11); heading, current, departure flag, lowest y, lowest x 112 (aligned 26, masked 11: left are the current's
+// read from the count's home, the pass head's count compare against memory, the lowest scan's loop-head pad, the
+// closure's operand order, the compaction's span and the third exit); current, heading, departure flag, lowest y,
+// lowest x 112 (same code). The compaction as `hull_count = i - j;` with `sizeof(short) * (i - j)` 153. Body unchanged.
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {
@@ -2215,6 +2224,12 @@ bool function_23a220(point2f const *points, short count, point2f const *point, r
 // `(plane->d - dot) / denominator` 204 (887 B, `0.f` drops to XMM4 at R[32], al=36, mk=12); crossing helper taking `&output[result]`
 // 258 (906 B, frame 0x1018); `vector2f` by-value subtract/fraction 337 (955 B, frame 0x1030); local `point2f` copies 311 (922 B,
 // frame 0x1024). Body unchanged.
+// W1 wave r1318 (fast, with 0x239b80, 0x239cb0, 0x239d50 MATCH; 0x17dd80 409 before and after): 129 -> 42 at 888/887 B by adopting
+// the old 42 lead in the source: the `!negative` arm copies the points before `result = count`, and the fraction is an if/else
+// (`0.f` in the else arm) with no dead initialiser. What still differs (all register names): retail makes the zero at the top
+// of the join block in XMM2 (0x23a746) where this build makes it at the first compare in XMM1, so dy, dx, the denominator and
+// the fraction rotate by one register through 0x23a7b0-0x23a8b0. Tried on the 42 form: `!(previous_distance < 0.f)` 43,
+// `distance < 0.f - epsilon` 42, the numerator as the loop's `distance` 235 (retail recomputes it).
 // @retail 0x23a6f0
 short function_23a6f0(point2f *output, short count, point2f const *points,
 	plane2f const *plane, short capacity, dword *point_mask, bool *clipped, real epsilon)
@@ -2255,9 +2270,11 @@ short function_23a6f0(point2f *output, short count, point2f const *points,
 			real dy = previous->y - current->y;
 			real dx = previous->x - current->x;
 			real denominator = plane->n.i * dx + dy * plane->n.j;
-			real fraction = 0.f;
+			real fraction;
 			if (denominator != 0.f)
 				fraction = 0.f - (current->y * plane->n.j + plane->n.i * current->x - plane->d) / denominator;
+			else
+				fraction = 0.f;
 			fraction = fraction < 0.f ? 0.f : fraction > 1.f ? 1.f : fraction;
 			output[result].x = dx * fraction + current->x;
 			output[result].y = dy * fraction + current->y;
@@ -2292,8 +2309,8 @@ short function_23a6f0(point2f *output, short count, point2f const *points,
 			result = 0;
 		else if (!negative)
 		{
-			result = count;
 			memcpy(output, points, count * sizeof(point2f));
+			result = count;
 		}
 	}
 	else

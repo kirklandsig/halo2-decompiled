@@ -1447,6 +1447,19 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // 450, + continue + 18a5e0 447, + s_decibels(0xc2800000ul) 384); `if (index == NONE) continue;` 302 (same code; on b09
 // + s_decibels(0xc2800000ul) 529 at 3304 B, hoists 0xc2800000 in EBP); direct PIN_126660 replacing approach_126660 805
 // (3460 B, fr=0x4e4).
+// M3 lane 5 r298 (H2M_FAST with 0x18bb80, 0x188f90, 0x18a5a0, 0x18a5e0, 0x18a720, 0x16b840, 0x2195f0, 0x2197f0, 0x2197b0,
+// 0x219650, 0x18d730, 0x18dc90 and 0x14b240, all MATCH; control 302, aligned 78, register-masked 47). Colouring read
+// (the blend block, loop weight 2, six values referenced there): the square takes 192 there alone, the blend 120 + 16
+// and the fraction 72 there + 8 in each of its seven pin blocks = 128, so the square and the blend colour first. Forms,
+// on the level named ahead of the portal (re-measured 296, under the bar): the existing list appended as
+// `existing.count++; existing.elements[existing.count - 1] = ...` 503 (3334 B, aligned 78, masked 44: the count is
+// stored first and the used bit is retail's load, or, store, but the index is the new count less one); that append as
+// `long slot = existing.count++; existing.elements[slot] = ...` 500 (3334 B, aligned 75, masked 43: the append and
+// the used bit exactly retail's; the extra bytes are the fade scan's loop-head pad, `lea esp, [esp]`, since the NONE
+// compares as immediates run longer than retail's EBX compares; the override loop's add then takes the other operand
+// order); the element stored, then `existing.count++` 296 (same code); the used bit as `used[j >> 5] |= 1 << (j & 31)`
+// 299; the existing count cleared after the iterator setup 296 (same code); the used words cleared by `used[0] =
+// used[1] = 0` 299. Body unchanged.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)
