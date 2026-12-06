@@ -9,6 +9,9 @@
 
 #include "axis_sweep_2e1090.h"
 
+struct block_30c150;
+void __cdecl function_30c150(block_30c150 *block);
+
 // The short array owned by a grid entry gives its block back when destroyed.
 #define ARRAY_2E4FF0(name, type) \
 	struct name \
@@ -48,7 +51,7 @@ struct s_311340;
 class class_30bf50
 {
 public:
-	REFERENCED_NEW_2D88A0(0x28)
+	REFERENCED_NEW_WITH_RELEASE(0x28, block_30c150, function_30c150)
 	// built from a body's description (0x30beb0)
 	class_30bf50(s_311340 const *description);
 	virtual ~class_30bf50();

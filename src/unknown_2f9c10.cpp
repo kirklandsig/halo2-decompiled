@@ -2,6 +2,7 @@
 // Havok (third-party physics library): an array of 256-byte elements whose
 // storage comes from the allocator's stack area: its constructor and
 // destructor (the same shape as the arrays in unknown_2e18e0.cpp).
+#include "stack_array_storage.h"
 #include "reference_counted_2d88a0.h"
 #include "pair_agents_2eab70.h"
 #include "side_swap_collectors_2eb1d0.h"
@@ -23,35 +24,6 @@ inline void *stack_allocate_2f9c10(long size)
 	return block;
 }
 
-struct element_2f9c10
-{
-	char bytes[0x100];
-};
-
-struct array_2f9c10
-{
-	element_2f9c10 *data;
-	long size;
-	unsigned long capacity_and_flags;
-
-	array_2f9c10() : data(0), size(0), capacity_and_flags(0x80000000) {}
-	~array_2f9c10()
-	{
-		if ((capacity_and_flags & 0x80000000) == 0)
-		{
-			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(element_2f9c10), 0x12);
-		}
-	}
-};
-
-struct stack_array_2f9c10 : array_2f9c10
-{
-	element_2f9c10 *stack_block;
-	long stack_capacity;
-
-	stack_array_2f9c10(long capacity);
-	~stack_array_2f9c10();
-};
 
 // @retail 0x2f9c10
 stack_array_2f9c10::stack_array_2f9c10(long capacity)

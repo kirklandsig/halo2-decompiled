@@ -37,6 +37,9 @@ extern error_handler_2d97d0 *g_480178;
 
 // the dispatcher of pair queries (0x2e5fd0)
 #include "agent_table_2e5d50.h"
+
+struct block_30c150;
+void __cdecl function_30c150(block_30c150 *block);
 typedef s_1c3a40 dispatcher_2e5fd0;
 
 // the world's settings for the bodies it steps (0x30c770)
@@ -95,7 +98,7 @@ struct fixed_description_3101c0 : s_311340
 class c_311ba0 : public hkEntity
 {
 public:
-	REFERENCED_NEW_2D88A0(0x28)
+	REFERENCED_NEW_WITH_RELEASE(0x28, block_30c150, function_30c150)
 
 	char unknown3c[0xa0 - sizeof(hkEntity)];
 

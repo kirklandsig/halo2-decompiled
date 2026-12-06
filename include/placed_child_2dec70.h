@@ -13,14 +13,21 @@ struct child_info_2dec70 : shape_info_2de750
 	__m128 transform[4];
 };
 
+void __cdecl function_1c2480(void *object);
+
 class placed_child_2dec70 : public shape_2de750
 {
 public:
 	// the class's own operator new: a block with the class's tag; unlike
 	// REFERENCED_NEW_2D88A0 it leaves the size unrecorded
-	static void *operator new(unsigned int size)
+	enum allocation_category { block_category = 0x22 };
+	static void *operator new(unsigned int size, allocation_category category = block_category)
 	{
-		return g_memory_2d88a0->allocate_block(size, 0x22);
+		return g_memory_2d88a0->allocate_block(size, category);
+	}
+	static void __cdecl operator delete(void *object, allocation_category)
+	{
+		function_1c2480(object);
 	}
 	static void operator delete(void *object)
 	{
@@ -33,4 +40,5 @@ public:
 	placed_child_2dec70(child_info_2dec70 const &info);
 };
 
+typedef char assert_placed_child_allocation[sizeof(placed_child_2dec70) == 0x50 ? 1 : -1];
 #endif
