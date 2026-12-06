@@ -2,6 +2,56 @@
 
 The newest entry comes first.
 
+## 2026-12-05: 11141 functions match
+
+```
+matched 11141 of 11326 game functions (2465086 of 2786206 bytes, 88.47%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 513 (#1885): `0x2ca284` match.
+
+## 2026-12-05: 11140 functions match
+
+```
+matched 11140 of 11326 game functions (2464501 of 2786206 bytes, 88.45%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- Machine 3's batch 512 (#1883): `0x55e10` and `0x102100` match.
+
+## 2026-12-05: 11138 functions match
+
+```
+matched 11138 of 11326 game functions (2463306 of 2786206 bytes, 88.41%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @coldspear's #1882: `0x12ce00` 193 → 188 (the priority as one if/else chain with no dead initializer), `0x239e50` 119 → 111 (retail's declaration and statement order in the `== 2` block) and `0x1f1460` 235 → 232 (the rotation dot through the file's `dot3f`, the rows written i, j, k); no new matches. Landing review: the one flag is a known false positive (a local variable name already used on main).
+
+## 2026-12-05: 11138 functions match
+
+```
+matched 11138 of 11326 game functions (2463306 of 2786206 bytes, 88.41%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- Machine 3's batch 511 (#1881): no new matches.
+
+## 2026-12-05: 11138 functions match
+
+```
+matched 11138 of 11326 game functions (2463306 of 2786206 bytes, 88.41%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- Machine 3's batch 510 (#1880): `0x21bd00` and `0x299460` match.
+
 ## 2026-12-05: 11136 functions match
 
 ```

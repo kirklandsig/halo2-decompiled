@@ -681,6 +681,12 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // (the bounds copy retail's, the first pass unchanged, the pair unchanged; the gain is the getter's one-use local, so not
 // kept), in both passes through a named rectangle pointer 188 (851 B); the getter as one expression 14 (draw pass), 188
 // (both). Body unchanged.
+// M3 lane 13 r204 (reduced-image screen with 0x2008fc 0x200891, both MATCH; control 14). The allocator ranks the half-height copy and
+// the stepped x's draw piece level (162 each, cost 9 among 18 candidates in the draw block); the half height's defining
+// statement comes later, so it colours first. Forms: the draw pass's sequence index read from the entry at each use (no
+// short local, as the first pass) 14; the half height in two statements (`span * size`, then `*= 0.5f`) 14; both half
+// extents so 14; the bounds copied with `memcpy` from the record's +8 14 (the four the same code: the source stays `add
+// esi, 8`); the sprite size read through a `short const *` to its width/height pair 121 (853 B). Body unchanged.
 // @retail 0x200462
 void function_200462(long arg_0)
 {

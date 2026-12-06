@@ -663,6 +663,16 @@ void function_11bed0(s_location *location, point3f const *point);
 // unconditional loop site and calls it here under one test; ours expands under one test and calls at 0x125920
 // (three more tests) and in 0x1d48f0's loop (after four early `continue` tests): the same calibration. Still
 // BLOCKED-BY 0x11bed0's inline decision. Body unchanged.
+// M3 lane 13 r205 (H2M_FAST with 0x11bed0, 0x14a280, 0x1d48f0, 0x125920 and 0x1e1500; control 80). Round 88's walk
+// with 0x11bed0 moved into its /Ob1 neighbour file re-measured: a byte match here, with 0x14a280 14, 0x11bed0 19,
+// 0x125920 11, 0x1697c0 111, 0x17c0e0 137 and 0x1e1500 42; with only 0x14a280 and 0x11bed0 in the reduced image both
+// match. Diagnostics on that move, reverted at once: 0x1d48f0 without its floating-point control-word calls, with its
+// 0x11bed0 call after its loop, or at its entry, and 0x14a280 moved into an /Ob1 /arch:SSE file, all give the same
+// losses; with 0x1d48f0's call removed and a 16-byte-aligned local around the call here instead the same flip
+// appears, and with no aligned caller at all everything listed matches. So an aligned-frame caller of an /Ob1
+// 0x11bed0 is the whole trigger, while the implied-test form (0x11bed0 left expandable and called everywhere) keeps
+// 0x14a280 with 0x1d48f0's call: retail's 0x11bed0 was most likely expandable with every site rated as a call.
+// Body unchanged. Still BLOCKED-BY 0x11bed0's inline decision (this site two written levels short).
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -1443,7 +1453,8 @@ struct s_looping_promotion_table
 void function_126df0(short curve, long new_sound, long old_sound, real duration);
 
 /* fades out every playing sound of a track's ring over a duration in seconds */
-// score 2 (was 0): matched until 2026-11-24, when the ring's shared step became store-then-test (the user's trade:
+// score 0 (was 2): matches again (m3 lane 14 r205; the form is the last paragraph of this note). Earlier header:
+// 2 (was 0): matched until 2026-11-24, when the ring's shared step became store-then-test (the user's trade:
 // 0x21be20, 0x21b870 and 0x21b0e0 match with it). Left: the two reloads after the 0x12a810 call, ours the first index
 // (`mov ecx, [esp + 0x24]`) then the count (`mov edx, [esp + 0x18]`), retail the count then the first index.
 // M3 lane 14 r154 (reduced image with 0x126df0, 0x12a810, 0x21be20 and 0x21b870; the three ring users MATCH at every
@@ -1741,6 +1752,23 @@ void function_126df0(short curve, long new_sound, long old_sound, real duration)
 // diagnostic, reverted: 0xbfe40's bit argument read through its own address 2 (0xbfe40 16, 0x1c35f0 11); the
 // fade-out arm's flag set ahead of its curve and time stores 7 (0x126df0 5); the shared step's links pointer
 // const-qualified 2 (same code, all four users MATCH). All restored; body unchanged.
+// M3 lane 14 r205 (fast screen with 0x126df0, 0x21be20, 0x21b870 and 0x12a810, MATCH each run unless given; control
+// 2). Split pass read again: when the table global takes EBP, eight uncoloured candidates are marked for splitting in
+// number order (NONE, zero, 0xffff, the 0x80 constant drawing no piece, the first index, the count and two more); the
+// pieces draw 4, 19, 15, 14, 21, 12, 22, so retail's order needs the first index and the count in the third and fourth
+// places (one constant fewer in the set) or the fifth and sixth (one piece more ahead of them). The zero constant's
+// uses are the shared step's count and the definition accessor's NULL arm; NONE's and 0xffff's are the shared step, the
+// lookup macros and 0x126df0's fade, none in a spelling of this body's own. Forms: 0x126df0's fade-out setter given a
+// fresh lookup of the element's flags word 88 (297 B; 0x126df0 79); re-measured: the lookups in a nested block that
+// assigns the curve 2, the duration in a `real const` local at the top 2, the flags pointer named between the fade-out
+// arm's stores 2, the curve passed straight as `== 0` 28. Then five forms not in this note: the playback array read
+// into a local ahead of the walk 90 (298 B), with the tag-instance table local below as well 90; the tag instance
+// named before the definition's cast 2; the instance by pointer arithmetic 2 (same code each); the tag-instance table
+// read into a local ahead of the walk (`instances = g_4e3b44`, indexed in the body): MATCH, with 0x126df0, 0x21be20,
+// 0x21b870 and 0x12a810 MATCH (fast check and plain check the same). Why: the named local takes number 7, after the
+// first index, and is folded into the global's load before allocation, so its freed number is the fifth in the free
+// list in place of the next link's; the pieces draw 4, 20, 16, 15, 7, 22, 13, the count's piece (7) now sorts below
+// the first index's (15), and the two latch reloads come out count first, as retail's. Kept: a named local.
 // @retail 0x21bd00
 void __stdcall looping_sound_fade_out(real duration, long first_sound_index)
 {
@@ -1748,11 +1776,12 @@ void __stdcall looping_sound_fade_out(real duration, long first_sound_index)
 	{
 		s_track_sound_iterator iterator;
 		long index;
+		s_tag_instance *instances = g_4e3b44;
 		track_sound_iterator_new(&iterator, first_sound_index);
 		while ((index = track_sound_iterator_next(&iterator)) != NONE)
 		{
 			s_sound_playback *playing = SOUND_PLAYBACK_GET(index);
-			s_looping_playback_definition *definition = (s_looping_playback_definition *)g_4e3b44[playing->definition_index & 0xffff].bytes;
+			s_looping_playback_definition *definition = (s_looping_playback_definition *)instances[playing->definition_index & 0xffff].bytes;
 			long promotion_index = (char)definition->unknown02[0];
 			s_looping_promotion *promotion = (s_looping_promotion *)sound_class_definition_get((short)promotion_index);
 			bool curve = !(promotion->flags & 0x400);

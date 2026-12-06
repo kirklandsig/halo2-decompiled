@@ -2756,6 +2756,19 @@ void function_1f86a0(long actor_index);
 // written first in the default arm 139, the object index stored last 141, read through a fresh element lookup 120
 // (867 B), every default store through the slot-state view (as 0x1b9640 writes them) 178 (875 B), the arm's test
 // nested as `else { if (...) }` 2 and the slot byte in a named bool 2 (same code each). Body unchanged.
+// M3 lane GD r16 (26 compiled fast trials with 0x1b8c80, 0x1b8d40, 0x1ba990, 0x1b9e70, 0x1ba5c0 and 0x1b9640/0x1b9890/
+// 0x1b99d0 MATCH; control 3 at 861/861 B, 246/246 insns, al 2, mk 0; FORMS-slot-data-block already confirmed not to
+// apply here; body unchanged): on main (3): dropping redundant `result = NONE;` in `failed:` 8 (`or eax, -1` moves
+// before `pop ebx`); `if (joint_index != NONE) { release; result = NONE; } else result = joint_index;` 3 (same code,
+// `else` folds to NONE); outer `bool failed = false;` ahead of `if (joint_index != NONE)` 16 (249 insns). On the
+// score-2 lead: `&&` in both waiting/default arms 146 (247 insns, `al 9`), sequential `if`s 150 (`248`, `al 7`, shifts
+// default load to `eax` via extra `edx` reload), outer `flags & 0x20` 142, negated `&&` arms first 146, empty-if-else
+// arms 2; `selection->object_index` + `state->flags |= 0x29` 146, `state->unknown1c` + `state->flags |= 0x29` 145,
+// `state->seat_index = NONE` 141, `state->unknown28/2c` 146, three separate bit sets (`0x01/0x08/0x20`) 2, `near_radius`
+// before `state->unknown1c` 6, reversed `selection->object_index == actor->unknown26c` 4, `state->seat_index` in waiting
+// arm 129 (`al 2`, shifts `O[131]` to `eax`), `object_header_get` 2, `((s_slot_4c *)slot)->unknown1c` 2, reusing `unit`
+// reload / new `actor_unit` local 2 each, named `bool waiting` field on `s_slot_4c` 2, seat ternary 138, shared vehicle
+// init inline helper taking `state` 178 / `selection` 141 / both 2, `selection` from `(byte *)slot + 0x1c` 2.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

@@ -519,6 +519,22 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // header-setup declaration moved ahead of this body 99 (77); `return created == true;` 78 at 51 B (96: compare
 // padding, not retail's code, NOT kept). The SDK call stays out of line wherever the body sits in its file: still
 // BLOCKED by the link-wide inlining threshold. Body unchanged.
+// M3 lane GC r15 (10 untried fast trials + 1 flag diag with 0x1d3f0 at 77 and all 8 matched peers 0x12280, 0x122c0,
+// 0x158f0, 0x159b0, 0x15a60, 0x15b70, 0x15c90 and 0x15cd0 MATCH unless noted; control 99 at 30/95 B; body unchanged):
+// inline struct constructor wrapper 99 (77); inline struct member method wrapper 99 (77); `__assume((dword)size <= 3)`
+// on loaded size 99 (77); `D3D__pDevice` non-null guard 81 at 47 B (97, guard padding, NOT kept); 4-case `switch` on
+// table value with `default: NULL` 40 at 95 B (77, jump-table padding, NOT kept); shared plain `inline` 4-caller
+// template finish helper 103 at 26 B (96, breaks 0x158f0/9b0/a60); `if (out) ... else if (result) Release` 81 at 47 B
+// (77, guard padding, NOT kept); ternary `index < 0 ? 0 : index` clamp 89 at 40 B (77, clamp padding, NOT kept);
+// `D3DResource *` cast chain 99 (77); nested scopes with local `dest` alias 99 (77); diag `/O2 /Ot /Ob2 /G6 /Gr` 99
+// (77). `D3DDevice_CreatePalette2` stays out of line in every non-loop form; still BLOCKED by the link-wide threshold.
+// M3 lane 3 r360 (H2M_FAST with 0x1d3f0 and 0x158f0; control 99, 0x1d3f0 77): the library's palette call redeclared
+// here with `__forceinline` 99 (77; it compiles, nothing moves); redeclared `inline` 99 (77); the call assigned inside
+// the NULL test 99 (77); both noinline declarations of this function dropped (diagnostic: this body then expands into
+// 0x1d3f0, 173 B there, 75) 99, the library call still a call at the caller's site too; a `short` index 96 at 33 B (77,
+// only a sign extension added). Reading: the build links the texture members of the SDK's library as objects ahead of
+// the libraries, while the palette member is left to the library, and only the listed members expand here; the list
+// lives in the build tool, so this stays BLOCKED by the build's member list, not by this body.
 // @retail 0x15b10
 bool function_015b10(
 	long index,

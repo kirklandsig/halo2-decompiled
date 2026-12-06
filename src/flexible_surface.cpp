@@ -1294,6 +1294,13 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // (140, 884 B, spills axis.k instead of cross_j); versine local 119 (breaks 0x1ecf50); no dot local 140 (breaks 3);
 // cross3f / cross3f_staged 135/135 (880 B, break all 4); all cross inline 153, staged out 162, local vector copy 153
 // (fr=0x24), local axis copy 155 (880 B) all break all 4 callers. Body unchanged.
+// M3 lane 5 r298 (H2M_FAST with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x1ecf50 and 0x2551f0, all MATCH; control 114 at
+// 884 B). The rotation's XMM registers are given out by the per-block scratch pass (the global ranking holds only the
+// integer values and one XMM value), so the colouring order says nothing about the axis's i member. Forms: the time
+// product rate first ahead of the draw (no rate local) re-measured 147; on it the turn through the existing
+// rotate_vector_146320 171 (863 B), through the header's function_x84d9e8 154 (880 B), the first with the axis taken
+// from the table 171 (864 B); function_x84d9e8 with one random-state pointer for the three draws, declared first, 119
+// (887 B), and that on the rate-first time product 125 (888 B). Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {
