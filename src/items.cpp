@@ -2299,6 +2299,23 @@ struct s_item_flags_view_10b850
 // `case 4:` plus `default: __assume(0)` 813 and 844; the shared variable typed byte 813, with that switch 813 (the same
 // code where 813: the variable is split per assignment, and the dead stores are dropped). Body unchanged; still
 // BLOCKED-BY 0x16a040.
+// M3 lane 5 r297 (fast screens with 0x10b190, 0x10b360, 0x10d5f0 and 0x10ca80, all MATCH; control 813; body
+// unchanged). The two-point ray test's out-of-line declaration is still on main, in a file another lane holds this
+// round, so still BLOCKED-BY 0x16a040. Forms through the shared bit-vector helpers: the two entry tests through
+// bit_vector_test 897 (4132 B); the bit-14 test through it 834 (4080 B); the gravity flag through it 813 (same code);
+// all four 860 (re-measure); the bit-29 set through bit_vector_set 897 (4132 B: retail's `or dword ptr [item + 4]` on
+// memory, but the entry tests lose their shape), with the bit-29 test through bit_vector_test too 860 (4096 B). On lane
+// 1 r186's held lead (re-measured 777 at 4112 B), the bit-29 set through bit_vector_set in place of its one-caller
+// orientation helper 787 (4111 B), with the test under the second lookup 789 (4125 B): that helper is worth ten there.
+// M3 lane GC r16 (12 untried fast trials with 0x10b190, 0x10b360, 0x10d5f0, 0x10ca80, 0x109a00, 0x10b4d0 and 0x10d710
+// all MATCH each run; 0x10c880 18; control 813 at 4096/4096 B, fr=0x154, al=582, mk=307; body unchanged): on 813 base,
+// explicit flow if/else side/flow adds 893 (4130 B, fr=0x144, mk=305), item->flags_word RMW 891 (4136 B), swapped dot
+// args / bounce position-before-velocity / commuted second gravity product / outer marker matrix / reordered switches /
+// early spin_axis / typed s_item_tag_def_10b850 / commuted 12.0f and 15.0f multiplies all 813 (4096 B, mk 307-309); on
+// GB44 clean stack (zero __assume, zero new helpers), adding mixed physics_gravity_get() + g_51e9c4->unknown0 drops
+// masked diffs to 186 (876 at 4062 B, fr=0x13c, al=455, double gravity load restored), and with flow if/else + early
+// bounce position + swapped dots reaches 854 (4080 B, fr=0x138, al=450, mk=201). Still blocked by noinline 0x16a040,
+// entry dead-byte stores needing unreachable default, and double gravity reload.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {

@@ -1049,6 +1049,32 @@ struct s_24e9c7_points
 // `addss xmm1, xmm5 .. mulss xmm1, xmm4` register-for-register but stays `fr=0x44`, 145; on `b2_07` 152 at `fr=0x44`, or
 // 127 at `fr=0x48` with `scale` after `across`); `points[0]`/`points[1]` += `up` early 154-171 (`fr=0x4c..0x50`); multi-use
 // `origin_y` local 177-191 (`699-704 B`); `size` before `across` 136/143; `forward_i`-only 144-160 (`fr=0x44`). Body unchanged.
+// M3 lane 12 r235 (fast screen with 0x24e59f and 0x22a664, both MATCH; control 125, aligned 119, masked 94): the up, side
+// and back points as aggregate initialisers, each alone and all three, 125 each (same code); the alpha stored straight
+// into the draw state's field in each arm (no alpha local) 125 (same code). Body unchanged.
+// M3 lane 1 r216 (fast screen with 0x24e59f and 0x22a664, both MATCH; control 125, aligned 119): retail's statement order
+// read off its schedule (the across pair right after the size as `size * (0.0f - forward_j)` and `size * forward_i`, then
+// the height, the result and the half width, up x, the first corner's base copy, up y, the first corner's up sums, the
+// side as two scalars, then the back pair and the corners) 154 (754 B, frame 0x54: the placement's y is loaded once into
+// EDX and copied for the later corners as retail does, and the scalar side y takes [ebp-8], but the up and back pairs get
+// homes and across j stays in a register); with unary minus 159 (759 B); the side as a pair 154; across built as the
+// perpendicular and then scaled in place 163 (762 B); the back as two scalars 152; a forward_i local 147 (751 B); the
+// first corner's y sum ahead of its x sum 143 (745 B). The geometry through the existing planar_scale (across as the
+// perpendicular scaled by the size, up as the forward scaled by the result and negated, side as across scaled by the
+// half width) 146 (748 B); with unary minus 146; up ahead of across 142 (738 B); the side scaled in place in across 146.
+// Body unchanged.
+// M3 lane GB r79 (23 clean fast trials + 1 flag diag across 2 batches with 0x24e59f and 0x22a664 MATCH except B2_03;
+// control 125 at 743/743 B, +0x17, al=119, mk=95; body unchanged): in-place `planar_scale` on `across` (perp before
+// `size`) + `planar_scale` and `0.0f -` on `up` + in-place `planar_scale` on `across` for `side` 132 (750 B, `fr=0x48`,
+// `1.0f` in `xmm5`, exact `-4/-0x14/-0x18/-0x28`, `result` stays at `-8` with `s8=1`; + `sprite` ptr 130; + separate
+// `side` 132; + `scale` first / `dy,dx,scale` first 132, `mk=95`; + origins first 130, `al=118`; + `points[0..1] += up`
+// early 174 at `fr=0x50`; + scalar `side_x`/`side_y` 139 at `fr=0x44`, `s8=3`; + separate `perp` + `sprite` 130; +
+// `height`/`width` before `up` 130). Same in-place `across` with direct `up` 145 (`al=103`, `fr=0x48`, `xmm5`; +
+// `points[0]` between `up.x`/`up.y` + `sprite` 145, `mk=90`; with `half_width` before `result` 145, + `sprite` 143 at
+// `al=101`, + `half_width_f` before `up` 220 at `fr=0x44`, + `planar_scale` `up` 130, + scalar `side` 146, + `forward_i`
+// local only 126 at `752 B` / + `points[0]` mid 143, + `size` local first / `height_f,width_f` 142 with `1.0f` in
+// `xmm1`, + `origin` local 144 at `fr=0x4c`). Diagnostic `/O1 /Oi /Gr /arch:SSE` (matching siblings 0x24ecae/0x24f0fc)
+// on main 125 (same 743 B code). Body unchanged.
 // @retail 0x24e9c7
 real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement)
 {

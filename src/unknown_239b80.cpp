@@ -1408,6 +1408,54 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // `if (hull_count >= count)` first 166; `switch` 159; separate `lowest` 211 (0x239d50 80); `long current` 245 (0x239d50
 // 34); `long i` lowest scan 658; `byte_count`/`count_copy`/`(long)hull_count` 203 (0x239d50 80); `long span` on 99
 // base 118.
+// M3 lane GB r76 (142 valid compiled fast trials + 16 diagnostics across 10 batches with 0x239b80/0x239cb0/0x239d50/
+// 0x23a160/0x23a220 MATCH unless noted and 0x23a6f0=129; control 119 at 784/784 B, +0x28; body unchanged): solved
+// Epilogue 3 (`mov ax, word ptr [esp+0x10]` instead of `xor ax, ax`) and dropped `bool done`: a single `return
+// hull_count;` at function end with `done_loop:;` right after `do-while` (inside `if (== 2)`), `if (j < i) goto
+// done_loop;` and `break;` at the end of `else` keeps Epilogue 1 before compaction, Epilogue 2 after `for (i)`, cold
+// `memmove` after Epilogue 2, and Epilogue 3 at `!= 2` (matching all 40 tail insns `0x23a0ff..0x23a15d`). On clean
+// HEAD + `if (!left_start)` this single-exit form scores 114 at 785/784 B (-5 under bar, +1 B; 115 without `if
+// (!left_start)`; 122 with `short hull_count` + `sizeof(short) * (i - j)`). Match-only leads (held as patches): on
+// GB r74's `short hull_count` + hoisted `short target = indices[i]` + `(from, to)` equality (or inline closure), this
+// single-exit form reaches **93** (`784/784 B`, +0x40, al=11, mk=11, 0x239d50 MATCH; `current` first in `if (== 2)`
+// reaches **92**, al=11, mk=11; identical 93 with `if (hull_count >= count)` first, `bool done`, `while` lowest scan,
+// `point2f lowest`, `while (!left_start || !eq)`, `if (!= 2) {} else`, `count > ...`, `next` outer/post-scan, shared
+// `i`, `PRIVATE`, `__stdcall`, TU reorder, lowest-scan ptr, forceinline lowest helper, `short current;` at top; 94-95
+// with other decl orders or forceinline candidate helper; 96 with `switch`; 98 at 785 B with `short const *pi =
+// &indices[i]` moving load after `jle`; 170 with `short current = count` before `if (== 2)`; 210 with two `break`s and
+// no `goto`; 226 with `done_loop:` outside `if (== 2)` or `if (j < i) return` 229). Without hoisted `target` on single-
+// exit (`CL=1, E3=1, 0x239d50 MATCH`): `long hull_count` + `short span` reaches **96** (`785/784 B`, al=11, mk=8, held
+// as a patch; same with `unsigned long` or `(long)span << 1`; 99 at 784 B with `long hull_count` + `(short)hull_count`
+// or `short hull_count` + `int span` + `(short)span`; 104 with `sizeof(short) * (i - j)`; 116 with `long/int span`; 117
+// with `sizeof(short) * (short)(i - j)` or `<< 1`), whereas pure `short hull_count` + `sizeof(short) * hull_count`
+// (`target` inside `for (j)`, `if (i > 0)`, `short/unsigned short span`, `src`/`bytes`/`(long)hull_count`, `limit = i`,
+// `while (j < i)`, `__stdcall`, postinc/preinc, forceinline compaction/candidate helpers) drops `0x239d50` to 80
+// (203-236; `for (j = 0; j < i && indices[j] != indices[i]; j++)` 253; `short const *pc`/`&rc = count` 253 fr=0x10;
+// `first = indices[0]` 314). Diagnostics (reverted): on the 93 base, making ONLY `current = count` a volatile read
+// (plain `hull_count < count`!) drops to **7** (`784/784 B`, al=6, mk=6: 241/247 insns exact, `hull_count < count`
+// automatically flips to `cmp bx, word ptr [esp+0x28]` with zero back-edge `edx` reload; **10** with al=6, mk=3 on
+// the 96 base; **12** on `pi`; **31** on `(short)(i - j)`), and non-volatile value-changing `current = 0` or `NONE`
+// also flips `hull_count < count` to `cmp bx, word ptr [esp+0x28]` (al=7), whereas `current = count + 1` keeps the
+// back-edge `edx` reload (93) and unreachable `memmove(&count, &count, 0)` regresses (267/282), proving the two
+// remaining pockets are (1) any direct `count` read for `current` in BB2 pulling `hull_count < count` into `count`'s
+// `edx` split, and (2) `short hull_count` needing a fifth compaction value to keep `indices` above `current` without
+// hoisting `indices[i]` above `test di, di; jle`.
+// M3 lane 5 r298 (H2M_FAST with 0x239b80, 0x239cb0 and 0x239d50 MATCH, 0x23a6f0 129; control 119 at 784 B, aligned
+// 25, masked 14). Most of the count is one row of shift from the head (retail zeroes the heading first and reads the
+// current point's start from the count's home; ours keeps the count in EDX and reloads it for the pass head). Forms
+// (declaration orders in the `== 2` block, match-only): departure flag, current, lowest x, lowest y 119 (same code);
+// departure flag, lowest y, lowest x, current 119; heading, departure flag, current, lowest y, lowest x 113 (aligned 26,
+// masked 11); heading, current, departure flag, lowest y, lowest x 112 (aligned 26, masked 11: left are the current's
+// read from the count's home, the pass head's count compare against memory, the lowest scan's loop-head pad, the
+// closure's operand order, the compaction's span and the third exit); current, heading, departure flag, lowest y,
+// lowest x 112 (same code). The compaction as `hull_count = i - j;` with `sizeof(short) * (i - j)` 153. Body unchanged.
+// w4b r1322 (wave 4, fast with 0x239b80, 0x239cb0 and 0x239d50, all MATCH; control 119 at 784/784 B): adopted retail's
+// statement order in the `== 2` block (`short current = count;`, `bool left_start = false;`, `real previous_angle =
+// 0.f;` moved ahead of the lowest scan, `lowest_y` before `lowest_x`) with the departure as `if (!left_start)
+// left_start = points2d_differ(...)` 111 (784/784 B; 112 with the `left_start || points2d_differ(...)` form). Other
+// declaration orders 111-116 (previous_angle first, current last, left_start/current swapped), none lower. Not
+// reproduced: the 104 of GA r50 on this base; what is left is retail's `mov edi, [esp+0x28]` reading the count's home
+// for `current`.
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {
@@ -1415,11 +1463,11 @@ short function_239e50(short count, point2f const *points, short *indices)
 
 	if (function_239b80(count, points) == 2)
 	{
-		bool left_start = false;
-		real lowest_x = FLT_MAX;
-		real lowest_y = FLT_MAX;
 		short current = count;
-
+		bool left_start = false;
+		real previous_angle = 0.f;
+		real lowest_y = FLT_MAX;
+		real lowest_x = FLT_MAX;
 		for (short i = 0; i < count; ++i)
 		{
 			if (lowest_y - k_real_epsilon > points[i].y ||
@@ -1432,7 +1480,6 @@ short function_239e50(short count, point2f const *points, short *indices)
 			}
 		}
 
-		real previous_angle = 0.f;
 		do
 		{
 			if ((short)hull_count < count)
@@ -1471,7 +1518,8 @@ short function_239e50(short count, point2f const *points, short *indices)
 				previous_angle = best_angle;
 				if (current == NONE)
 					break;
-				left_start = left_start || points2d_differ(&points[indices[0]], &points[current]);
+				if (!left_start)
+					left_start = points2d_differ(&points[indices[0]], &points[current]);
 				if (current == indices[0])
 					break;
 			}
@@ -2170,6 +2218,25 @@ bool function_23a220(point2f const *points, short count, point2f const *point, r
 // the two epsilon tests as separate ifs (no else) 265 (875 B); both dedupes through one inline helper that takes the
 // output and the count and returns the new count 443 (725 B: the helper stays out of line); the point mask read once
 // into a local at entry (`point_mask ? *point_mask : 0`) and tested per point 282 (879 B). Body unchanged.
+// M3 lane GD r13 (26 fast trials across 2 batches with 0x239b80, 0x239d50, 0x23a430, 0x23a2b0 MATCH and 0x239e50/0x17dd80
+// unchanged; control 129 at 887/887 B, +0x53, al=85, mk=20; body unchanged): on main (129): `if (result < capacity)`
+// positive-branch guard 129 (al=87, mk=22); tail early returns (0x23a430 style) 340 (943 B), early return in `!negative`
+// only 248 (917 B); tail `if (positive) { if (!negative) ... } else result = 0` 128 (al=107, mk=42; with if/else fraction
+// 248); `__forceinline` crossing helper `(current, previous, plane, out)` 271 (920 B, frame 0x1018), `(output, result, ...)`
+// 249 (880 B, frame 0x1014). On the match-only 42 base (`memcpy` before `result = count` + if/else fraction: 42 at 888/887 B,
+// 286/286 insns, al=28, mk=6, 0 diffs across O[128..285]): `__forceinline` fraction taking `dx, dy` by value, `plane2f_dist`
+// helper for all 3 distances, `__forceinline` dedupe predicate, `(output, result, ...)` crossing helper, unary minus on
+// fraction or `-epsilon` or both, `0.f > fraction` clamp, and alphabetical renames of crossing locals all 42 (identical code);
+// `if/else-if` or `pin_real` clamp inside nonzero arm 46 (al=31, mk=10); upper clamp first 43; `if (result < capacity)` 43;
+// `(plane->d - dot) / denominator` 204 (887 B, `0.f` drops to XMM4 at R[32], al=36, mk=12); crossing helper taking `&output[result]`
+// 258 (906 B, frame 0x1018); `vector2f` by-value subtract/fraction 337 (955 B, frame 0x1030); local `point2f` copies 311 (922 B,
+// frame 0x1024). Body unchanged.
+// W1 wave r1318 (fast, with 0x239b80, 0x239cb0, 0x239d50 MATCH; 0x17dd80 409 before and after): 129 -> 42 at 888/887 B by adopting
+// the old 42 lead in the source: the `!negative` arm copies the points before `result = count`, and the fraction is an if/else
+// (`0.f` in the else arm) with no dead initialiser. What still differs (all register names): retail makes the zero at the top
+// of the join block in XMM2 (0x23a746) where this build makes it at the first compare in XMM1, so dy, dx, the denominator and
+// the fraction rotate by one register through 0x23a7b0-0x23a8b0. Tried on the 42 form: `!(previous_distance < 0.f)` 43,
+// `distance < 0.f - epsilon` 42, the numerator as the loop's `distance` 235 (retail recomputes it).
 // @retail 0x23a6f0
 short function_23a6f0(point2f *output, short count, point2f const *points,
 	plane2f const *plane, short capacity, dword *point_mask, bool *clipped, real epsilon)
@@ -2210,9 +2277,11 @@ short function_23a6f0(point2f *output, short count, point2f const *points,
 			real dy = previous->y - current->y;
 			real dx = previous->x - current->x;
 			real denominator = plane->n.i * dx + dy * plane->n.j;
-			real fraction = 0.f;
+			real fraction;
 			if (denominator != 0.f)
 				fraction = 0.f - (current->y * plane->n.j + plane->n.i * current->x - plane->d) / denominator;
+			else
+				fraction = 0.f;
 			fraction = fraction < 0.f ? 0.f : fraction > 1.f ? 1.f : fraction;
 			output[result].x = dx * fraction + current->x;
 			output[result].y = dy * fraction + current->y;
@@ -2247,8 +2316,8 @@ short function_23a6f0(point2f *output, short count, point2f const *points,
 			result = 0;
 		else if (!negative)
 		{
-			result = count;
 			memcpy(output, points, count * sizeof(point2f));
+			result = count;
 		}
 	}
 	else

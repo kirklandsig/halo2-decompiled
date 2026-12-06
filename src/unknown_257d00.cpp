@@ -3262,6 +3262,40 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // so its state webs are split where ours is one. Forms: case 4 through dot3f 611 (2400 B, +0x9); case 5's ternary
 // negated alone 489; with the dot 603; the dot with case 2's turn vector as an aggregate copy 623 (2384 B); the dot
 // with the displacement declared ahead of the point 611 (same code as the dot). Body unchanged.
+// M3 lane GC r14 (12 fast trials with 0x110ab0 164 and 0x258a00, 0x258cf0, 0x25a130 and 0x259ec0 all MATCH; control
+// 399 at 2416/2396 B, +0x51, al=313, mk=96; body unchanged): on main: case 4 k,j,i sub with facing copy + minor retail
+// orders (case 9/11 cmp, case 20 k,j,i + idx-first, tail 456-first + 465 ternary) 397 (2420 B, mk=92, -2 under keep
+// bar); dropping local_30/goto keeping case 13 480 (2400 B). On GD r11's 419 base (2396 B, act=ebx, +0x51): adding
+// minor retail orders + case 6 split OR hits 470 at exact 2396/2396 B (al=289, mk=61: tail, case 5 reloads, cases
+// 7/8/0/10/12 and case 20 scan match); `else if (b0 != NONE) local_3 = d1` 496 (2368 B); dropping local_30/goto + case
+// 12 direct return 636 (+0x9). On the full retail-shaped base (case 2 agg, case 4 direct k,j,i, case 5/7-8/6/18/20, no
+// u18): splitting `arg_2` into switch vs tail `s_258cf0 *` locals, switch-scoped state local, case 5 `((s_258cf0
+// *)arg_2)->field_0` compare, and `__forceinline` slot 4c/7e helpers all copy-propagate and tie 633 (2380 B, +0x9,
+// mk=60/64); `__forceinline` tail helper 614 (2412 B, +0x2, mk=98/101); direct returns without local_30/goto 638
+// (2372 B, +0x9).
+// M3 lane 5 r298 (H2M_FAST with 0x258a00, 0x258cf0, 0x25a130 and 0x259ec0 MATCH, 0x110ab0 164; control 399 at 2416 B,
+// aligned 125, masked 76). The extra 20 bytes sit in the switch's cases (about 12 by case 2's block, 16 more by case 6,
+// then the tail gives some back). Combinations on main: case 5's ternary negated with the +0x465 byte as `? 1 : 0` 493
+// (2420 B); case 20's result written as two clears (`if (unknownac || d0) local_3 = false;` and `else if (b0 != NONE &&
+// !d1) local_3 = false;`) with case 5 negated 509 (2428 B), with the +0x465 form too 513 (2432 B); case 13 through the
+// shared exit with the +0x465 form 475 (2404 B); case 18's two targets read into block-scope locals ahead of the
+// validation calls 613 (+0x9, actor and state exchanged), with case 5 negated 610. Body unchanged.
+// M3 lane GA r81 (26 fast trials across 2 batches with 0x110ab0 164 and 0x258a00/0x258cf0/0x25a130/0x259ec0/0x259d90
+// MATCH; control 399 at 2416/2396 B, +0x51, act=ebx; body unchanged): still differs in case 2's 3-word turn-facing
+// copy, case 4's direct facing dot (removing the facing copy without unknown018 in cases 5/9/11 flips actor/state),
+// the switch join block after case 7/8, case 6's split OR, case 18's held targets, and case 20's inline return-1 /
+// cross-jump. Tried on 399: typing s_cs_state directly (no local_2 cast) 401; case 2 member-wise i/j/k + unknown41c/420
+// 479 (act=ebx); case 20 no-runtime-assignment clears alone or else-only 524/524 (2440 B); case 20 direct y,x,z/z,y,x
+// subtraction 401 (+ minor retail orders 398, -1 under bar); case 20 direct dz/dx/dy loop + dx/dy/dz else (matches
+// retail's 17-insn else FP verbatim) + minor 398; case 18 nested 2-use ref_a/ref_b 635 (+0x9, act=edi); drop case 13 +
+// case 5 !0xe70e0 + case 7/8 ternary + case 20 inline `{ local_30 = 1; goto local_31; }` (matches retail's 0x2597ee
+// join, all three case 5 reload arms, and case 20's 13-insn if-arm epilogue verbatim, shifted +4 insns by case 4's
+// facing copy) 499 (+ exact FP + minor 502; + case 6 split OR 538; + case 2 member i/j/k 517/529; if-arm-only goto
+// 484 / + FP+minor 483, al=157, mk=87; without case 5/7-8 swaps 537). On the 419 (2396 B, act=ebx) direct-dot + u18
+// base: typed s_cs_state 417 (without u18 578, act=edi); case 2 member i/j/k 438 (2380 B, mk=95); + case 20 y,x,z/z,y,x
+// + minor 430 (2384 B, mk=86); + typed s_cs_state + case 6 split OR 419 (2396 B, mk=90); case 20 direct y,x,z/z,y,x
+// 417; case 20 inline goto + exact FP + minor + case 6 split + member i/j/k 446 (2416 B, mk=83; without i/j/k 450;
+// without case 6 split 444).
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

@@ -1057,6 +1057,24 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // written with their operands the other way round 640 each (same code: the products follow ranks). Lead (not kept,
 // a gain of 2): move the existing accessor into the shared header and read the rate through it everywhere here. Body
 // unchanged.
+// M3 lane 13 r202 (H2M_FAST with 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x142eb0, all MATCH each
+// run; control 642 at 4242 B, aligned 95). The flag block and the zero vector copy differ from retail as one step of the
+// scratch register rotation (retail's flag word in EAX with the copy in ECX and the vector pointer in EDX, ours one
+// register on). The record's flag word through a `dword const &` for the bit-2/bit-1 pair 644 (4238 B); for the
+// bit-25/bit-26 pair 644 (4238 B); one reference for all four bits 634 (4242 B); a reference per pair 638 (4241 B); the
+// four bits through a const reference to the whole record 634 (the same code as one reference for all four). The flag
+// block and the vector copy keep their registers in each; the 634 forms change only the float blocks' schedules (the
+// added name shifts symbol ranks), a steering lead, not kept. Body unchanged.
+// M3 lane GD r16 (fast screens with 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x142eb0, all MATCH
+// each run; control 642 at 4242/4259 B, 977/982 insns, al 168, mk 77; 13 valid trials, body unchanged): direct
+// `(1 << local_26[3])` in both type tests without a mask local 860 (al 356, mk 103); `short type` local in both tests
+// 708 (al 355, mk 102); positive `if (local_21)` wrapping the body 642 (same code); `if (!local_21) local_21 = local_20`
+// 676 (4239 B, al 220); `s_object_marker local_24` at top of the clamped-slot block 642 (same code); scalar `dx/dy/dz`
+// projection helper (with or without `ax/ay/az` preloads) 642 each (same code); direct 3-component Block-2 velocity
+// projection without `local_53` 619 (4236 B, al 208, mk 86: shorter and worse aligned, not kept); stepwise `j,i,k` SSE
+// dot 635 (4239 B, al 164, mk 78: -7 under bar and shorter); named Block-2 `|field_28| * rate` local 642; shared
+// `vector3f_add` at all five add sites (dropping `function_1d24a3`) 642; `local_34` at Block-1 top 642, with
+// `response_fraction` inside Block 2 642 (same code each).
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {

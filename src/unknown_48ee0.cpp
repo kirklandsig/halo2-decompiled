@@ -66,7 +66,7 @@ extern real g_4c9798[36];
 // MiniMax A (11-18): no new form, no lower score (174): the five source variants tried this round score 250, 280, 264, 258
 // and 258; the frame's homes still run mode, maximum, extent, size, distance, aspect, border where retail's start with
 // the size, and the mode bit still loads the flags into EDX where retail uses EAX.
-// score 155 (was 172): Frame 0x28 and entry/rows/flags (EAX) agree verbatim through +0xe9. Mode/size homes, rounding reloads (BLOCKED-BY 0x48e70) and second plane differ.
+// score 144 (was 155): Frame 0x28 and entry/rows/flags (EAX) agree verbatim through +0xe9, at retail's 1479 B. Mode/size homes, rounding reloads (BLOCKED-BY 0x48e70) and second plane differ.
 // r275 unchanged. The far plane's near distance goes into a named local so the three
 // point components share one load; the mode bit still loads the flags into edx where retail
 // uses eax, and the size stays in a register across the rounding calls where retail reloads it.
@@ -724,6 +724,38 @@ extern real g_4c9798[36];
 // on the plane 334 (1470 B, first +0x2); the raw size with one nested conditional clamp plus that border 155; with
 // those, the height limit as a long 222 (1481 B); the two size limits computed ahead of the extent 185 (first +0x29).
 // Still BLOCKED-BY 0x48e70. Body unchanged.
+// M3 lane 5 r296 (H2M_FAST with 0x48e70, 0x1cf50 and 0x1ddd0, all MATCH each run; control 155; 0x48e70's file is on
+// this round's avoid list): the height limit copied from the width limit 281 (1457 B, first +0x2); the far plane's
+// normal copied member by member from the direction 328 (retail's 1479 B, first +0x2: the entry convention moves);
+// the far plane's dot with the point first 155; the depth scale as an if/else 155; the extent read as element 1 of
+// the state's real array 155 (the same code each). Still BLOCKED-BY 0x48e70. Body unchanged.
+// M3 lane 8 r284 (H2M_FAST with 0x48e70, 0x1cf50 and 0x1ddd0, all MATCH each run; control 155; 0x48e70's file is on
+// this round's avoid list). Kept 155 -> 144 (plain confirmed, retail's 1479 B; callers 0x31170 and 0x32350 unchanged):
+// the far plane's point in its own local `far_point` instead of reusing the near plane's `point`. Other forms: the
+// two constant stores of the 8..11 block written once after the if/else 237 (1443 B); the far plane through its own
+// plane pointer 155 (same code); each plane in its own block with its own pointer, point and normal 155; the far
+// normal in its own local 155. On the 144 body: a far normal local 155; the far normal straight into the plane with
+// the dot on the plane 343 (1458 B, first +0x2); the stored normal kept and the dot taken on the plane 343 (1458 B);
+// the border product cast first 144 (rows in retail's order, a steering cast, held as a lead); the near normal
+// through vector3f_negate_ab with its header 156 (1489 B); the near point renamed 144 (same code); a long height limit
+// 228 (1469 B); the near distance read at each use 152 (1472 B); the far plane pointer 144; the far point declared
+// ahead of the near distance 144; the near point in a block of its own 144. Retail's far plane copies the direction
+// into the plane and reads it back for the dot, which needs the near plane's normal homes and the size slot of the
+// rounding reloads: still BLOCKED-BY 0x48e70.
+// M3 lane 3 r360 (H2M_FAST with 0x48e70, 0x1cf50 and 0x1ddd0, all MATCH each run; control 144). `inline` on 0x48e70's
+// one definition is a match-only form, so every trial carries it: alone 136 (1484 B; retail's reloads of the size and
+// aspect after each rounding call appear; 0x184440 965 -> 1014); with a long height limit, the raw size with one nested
+// conditional clamp, the border product first and the near normal through vector3f_negate_ab 98 (1500 B); plus the
+// far normal straight into the plane with the dot on the plane 82 (1470 B); lane 7's r272 form (the far plane on the
+// near point) re-measures 16 at retail's 1479 B, held as a lead. On that lead: the extent assigned in both arms 340
+// (1487 B); the extent as one conditional 340; the clamp written back into one size local 219; the mode chain with one
+// zero store (`&&` in the else-if, or one `||` test in the else) 328 each (1481 B), with the offset switch as an if
+// 328 each, as `- 1 == 0` 148/151 (1479 B; state and tag homes right, the flags word leaves EAX). Reading: the 16 rows
+// are frame homes only. Retail puts the size (with the raw size) in the lowest slot, mode next, the extent with the
+// width limit and the distance with the height limit. Ours orders mode (six refs, four stores before merging) ahead of
+// the size (five), and the extent (three) behind both limits (four each), so it joins the newer height-limit slot.
+// Retail's order needs mode at no more than the size's count and the extent counted ahead of the width limit, without
+// moving the state/tag colours. Body unchanged.
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {
@@ -826,12 +858,13 @@ void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
         : 1000.0f;
     plane = (plane3f *)&g_4c9798[20];
     real near_distance = *(real const *)(tag + 0x2c);
-    point.x = direction.i * near_distance + origin.x;
-    point.y = direction.j * near_distance + origin.y;
-    point.z = direction.k * near_distance + origin.z;
+    point3f far_point;
+    far_point.x = direction.i * near_distance + origin.x;
+    far_point.y = direction.j * near_distance + origin.y;
+    far_point.z = direction.k * near_distance + origin.z;
     normal = direction;
     plane->n = normal;
-    plane->d = dot3f(&normal, (vector3f const *)&point);
+    plane->d = dot3f(&normal, (vector3f const *)&far_point);
     plane->i *= scale;
     plane->j *= scale;
     plane->k *= scale;

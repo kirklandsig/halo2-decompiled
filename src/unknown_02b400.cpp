@@ -1274,6 +1274,34 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // transform }`, retail's block order, 839 (3499 B, aligned 715), with the alpha product as `distance / (0.2f * 0.2f)
 // * fade * 256.0f` 839 (same code); the structure pointer read ahead of the radius (retail reads the global there)
 // 822, with the count as well 822. The 0x38390 call expands in every form (`ret 8`). Body unchanged.
+// M3 lane GD r13 (32 fast trials across 4 batches with 0x38390, 0x391f0 and 0x28580 MATCH; control 822 at 3483/3483 B,
+// +0x17; body unchanged): on clean HEAD (822): combined point_offset_along_vector + `<` volume/exclusion + `/(0.2f*0.2f)`
+// alpha 869 (3499 B), split lifetime arms 854 (3499 B), direct g_509418 + point_offset_along_vector 822 (same code). On the
+// `if (volume_count > 0)` lead (`b3_t06`: `al=75, mk=43`; `b4_t01`: `al=74, mk=53`; `3435..3451/3483 B`, `+0xbe`,
+// `0x38390` out-of-line, `3/3` calls): `1.0f / (particle->lifetime = random_real_range_28580(0.1f, 0.8f))` drops `al`
+// `90 -> 84` (`mk 58 -> 52`); direct `g_509418` + `vector3f_scale(&particle->velocity, scale, &particle->velocity)` +
+// `r * *(real *)(state + 0x30..0x38)` eliminates all 11 spawn diffs and reaches **0 masked diffs across the entire
+// second half (`R[498..855]`, 358 insns)** (`al=75, mk=43`, `825`); `vector3f_scale(&accel, g_509418, &accel)` +
+// `vector3f_add` snaps `length_sq3f`, velocity clamp `.j`, and position step `.j` verbatim (`al=74`, `809`); raw `g_48568c`
+// Transform 1 sinks `pz` past the extent guard (`798`, `al=185, mk=97`); Arm 1/2 `vz * inv`, `vz` before `vy`, `/=`,
+// post-gravity `vector3f_scale`, outside `inv`, and ternary `inv` all still tail-merge `vx*inv`/`vz*inv` (`791..841`,
+// `mk=54..101`); dropping the volume guard still inlines `0x38390` (`942`, `3596 B`). Body unchanged.
+// M3 lane 2 r201 (H2M_FAST with 0x38390, 0x391f0, 0x28580 and 0x36b50; control 822): the particle loop as `for (j = start;
+// j < start + count; ++j)` (retail's `lea; cmp; jge` entry) with the scan as a for loop that breaks on a hit under
+// `if (!inside)` 831 (3491 B); the volume element read through the structure global per element, with that loop, 866
+// (3499 B); the structure global read ahead of the radius with the for-break scan 827 (3491 B), with the loop as well
+// 830, alone 822 (same code); the element per global read, the loop and the for-break scan 863 (3507 B). The 0x38390
+// call expands in every form. Body unchanged.
+// M3 lane GA r80 (13 compiled untried fast trials across 2 batches with 0x38390, 0x391f0, 0x28580 and 0x142570 MATCH;
+// control 822 at 3483/3483 B, +0x17; body unchanged): cross-TU transform4x3f_apply_point stays out of line (1171 at
+// 3141 B, + !wrapped + for/break 1152); main + long divisor + for(j=start; j<start+count; ++j) 831 (3483 B). Full clean
+// retail bundle without if(volume_count>0) (long divisor, direct g_4e0348, for-j, random_real_28580/range, split
+// lifetime, vector3f_scale/add, point_offset_along_vector, if(!wrapped), for/break scan): 1ret 969 (3605 B), 2ret 949
+// (3591 B), direct g_48568c[13..25] 941 (al=367, mk=141), vector3f_rotate_into_axes 1057 (3687 B, fr=0xe8), bool
+// geometry_ready 979, else-scan exclusion 941 -- all still inline 0x38390 (c=2, ret 8) despite exceeding retail size,
+// confirming the volume-loop zero-trip branch itself stops inlining. On if(volume_count>0) diag (c=3, ret 4, fr=0xd0),
+// moving accel.k -= gravity outside if/else collapses /=, vector3f_scale and asymmetric inv*k vs k*inv to identical
+// 825 (3437 B, al=177, mk=82; + vector3f_rotate_into_axes 794, fr=0xe8). Body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

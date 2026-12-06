@@ -1373,6 +1373,22 @@ void swarm_leader_detach(long actor_index);
 // retail stores `al` to the dead parameter home before its `je`), as `definition != NULL && bit` 58. On the 4 form: the
 // slot argument as `slot_index >= 4 ? NULL : ...` 4, the slot argument named inside the `if (stop)` block 4 (same code
 // each: the slot address stays ahead of the handler loads). Body unchanged.
+// M3 lane 1 r215 (fast screen with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150 and 0x1e23c0, all MATCH; control 59). The
+// counted bit as a named bool inside `if (definition)` (`bool counted = bit; if (counted)`) 54 (976 B), with
+// `actor != other` 53; the bool declared false right after the actor lookup and set under `if (definition)` 5 (980 B,
+// the byte store into the dead index slot as retail), with `actor != other` 4 (the listed 4 form; both are flag forms,
+// match-only); `actor != other` alone 58. Body unchanged.
+// M3 lane GB r78 (22 compiled fast trials across 2 batches with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150 and 0x1e23c0 all
+// MATCH; control 59 at 974/980 B, +0x40, al=13, mk=7; body unchanged): on the 4 form, `s_slot *slot =
+// &actor->slots[slot_index]` (as `actor_behavior.cpp:251`) with `stop` / direct / `handler` / `handler`+`stop` all 297
+// (996 B); `handler` + `t_slot_proc stop = handler->stop` without `slot` 4 (980 B, same code); `if (slot_index < 4) arg
+// = &actor->slots[slot_index]` moves `lea` after `test` without triggering the 297 flip (`281`, 964 B, al=15, mk=6:
+// `jge` vs `setge`); ternary `slot` ahead of `stop` 298 (996 B). On the handler-named form (`297`): ternary `slot`
+// ahead of `handler`, `actor == other` `continue`, `memory_index` `continue`, `memory_index` `do-while`, `while (true)`
+// + `break` on `prop_iterator` or `prop_walk`, flipped `unknown00a`, `while` slot loop, `const` handler + `slot_index++`,
+// and in-condition `other`/`prop` declarations all 297; flipped `unknown007` 298 (with both `continue`s 298); `do-while`
+// memory walk + `clump_index` + `unit_index` + direct `prop_node_get` 295; `do-while` `prop_walk` diagnostic flips the
+// allocation (`204`, 982 B, `+0x139`, matching the entire head, slot loop with `lea` after `test`, and memory walk).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

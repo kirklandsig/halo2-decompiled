@@ -69,14 +69,8 @@ long function_17cfa0(long definition_index, long first_index, short cluster_inde
 void __stdcall function_180b60(s_cluster_query const *arg_0, real arg_1, long arg_2);
 dword vector3d_pack(vector3f const *arg_0);
 
-__forceinline void function_180d81(real const *arg_0, real const *arg_1, real *arg_2)
-{
-    real const volatile *local_0 = arg_0;
-    real const volatile *local_1 = arg_1;
-    if ((local_0[1] - local_0[0]) * *local_1 + local_0[0] < 0.0f) *arg_2 = 0.0f;
-    else if ((local_0[1] - local_0[0]) * *local_1 + local_0[0] > 1.0f) *arg_2 = 1.0f;
-    else *arg_2 = (local_0[1] - local_0[0]) * *local_1 + local_0[0];
-}
+#define PIN(value, minimum, maximum) ((value) < (minimum) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
+
 __forceinline real function_180d82(void)
 {
     g_4e7408->seed = g_4e7408->seed * 0x19660d + 0x3c6ef35f;
@@ -620,6 +614,29 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // 91 (same code); the three range tests as nested ifs 91 (same code), with the short count-loop index 102 (same code as
 // the short index alone, re-measured 102: entry and count loop are then retail's, first difference +0x29). Body
 // unchanged.
+// M3 lane 13 r202 (H2M_FAST with 0x142570, 0x180b60 and 0x17cfa0, all MATCH each run; control 91). The four transforms
+// as calls of the existing 0x142570 with `inline` on its definition (a held form; its other callers not screened), so
+// the link expands it here as retail's copies might be: 210 (2668 B; the x rows keep our product sides and the y and z
+// rows lose theirs, the same code as its own text written here); that with the short count-loop index 221; the four
+// expanded calls through a plain `for` over the corners 139 (2683 B), with the short index 144; the file's helper
+// through that loop with the luminance written constant first in blue, green, red order (as the matched lighting
+// code spells it) 285 (2663 B). The short count-loop index alone re-measured 102. Body unchanged.
+// M3 lane 11 r214 (H2M_FAST with 0x180b60, 0x180c60 and 0x17cfa0, all MATCH each run; control 91). Kept: the two clamps
+// through the PIN macro that the neighbour file uses, in place of the file-local helper with volatile pointer reads
+// (same code, 91: the macro's per-test evaluation gives retail's three reads of each bound). The whole body moved into
+// the file of 0x180b60/0x180c60 (its retail neighbours, no /Ob1) 91 (same code). A grid of C89-style forms: one short
+// strip index shared by the count loop and the strip loop, the vertex counter also the strip loops' running base, the
+// colour/vector overlay replaced by scoped locals (the colour inside a nested luminance test, the packed vector inside
+// the vertex loop with its `.k` stored there, the tint colour in a block), and two-statement rows; the shared index with
+// the shared counter and two-statement rows 104 at 2683 B (entry, count loop and the count/counter slot pair retail's;
+// left the centre sums, call setups, luminance, preheader and rows); scoped locals alone 165 (the vertex loop's
+// preheader becomes retail's: the `.k` store after the pretest), with two-statement rows 118; the shared index with
+// main's rows 291 (2663 B). The three draws through the existing random-real helper of unknown_0259d0.h (NULL/0 or the
+// file and line, same code) 281 (2667 B; the x row's first product and the y row's third turn to retail's, the z row
+// then multiplies in x's own register); on it the rows in 0x142570's own text (one expression each) 140 at 2683 B,
+// shared index and counter 122, scoped locals 134, short index 151 (each row's sum is grouped up + forward first where
+// retail's x row adds up + left first); unused locals 1-7 at the top of that form (diagnostic) 122-199, the grouping
+// never moves. Body otherwise unchanged.
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {
@@ -661,8 +678,8 @@ long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1
                     for (; local_12 < arg_5->field_5000; local_12++)
                     {
                         s_180d80 const *local_13 = &arg_5->field_0[local_12];
-                        function_180d81(&arg_0->field_ec, &local_13->field_c, &local_11.field_c.i);
-                        function_180d81(&arg_0->field_f4, &local_13->field_10, &local_11.field_c.j);
+                        local_11.field_c.i = PIN((arg_0->field_f0 - arg_0->field_ec) * local_13->field_c + arg_0->field_ec, 0.0f, 1.0f);
+                        local_11.field_c.j = PIN((arg_0->field_f8 - arg_0->field_f4) * local_13->field_10 + arg_0->field_f4, 0.0f, 1.0f);
                         local_0[local_12].field_c = vector3d_pack(&local_11.field_c);
                         local_0[local_12].field_0.x = local_13->field_0.x + local_3.i;
                         local_0[local_12].field_0.y = local_13->field_0.y + local_3.j;

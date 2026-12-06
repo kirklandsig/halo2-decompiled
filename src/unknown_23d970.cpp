@@ -1244,6 +1244,34 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // 47/221; member-wise forward copy + `cross3f_staged` 236. On `cross3f_staged` (`217`, al=39, mk=18), both `fwd.j` and `fwd.k`
 // rank above `right`; diagnostic 1 extra paren on `* 0.33f` (`55`, al=35, mk=14) moves `fwd.k` below `right.i` while `fwd.j`
 // stays above `right`, still missing retail's `right.k, right.j > fwd.k > right.i > fwd.j, fwd.i` rank order. Body unchanged.
+// M3 lane 12 r235 (fast screen with 0x1f0870 (198), 0x1c3770, 0x130f60, 0x23dda0, 0x23dd30, 0x23cea0, 0x23e400 and
+// 0x23da00, the matched ones MATCH; control 45, aligned 26, masked 12). Allocator reading on main: right.i carries nine
+// references to right.j's seven because the second product multiplies right.i in place (`right.i * forward.j`, its last
+// use), so it colours first and takes XMM1; retail multiplies right.j in place (`right.j * forward.k`) and copies
+// right.i. In the operand sort forward.k is one load weighing 0xc008 in both of its rows, right.i 0x2cc0, right.j
+// 0x2f00 and right.k 0x2f40, so retail's sides (right.j above forward.k, forward.k above right.i) are out of reach of
+// one forward.k load with right's members as plain leaves. Forms: the target's type test as `object[0xaa] == 0` 324
+// (1261 B); the 0x348 bit as a 0x8000 mask test 302 (1261 B); both 334 (1245 B); the frame time read once into a named
+// local 137 (first +0x4); the delay clamp's difference named once 102 (1261 B: the clamp then computes it once where
+// retail computes it in each arm; the camera block unchanged); the player's controller index named for its test and
+// the slot 337 (first +0x4), with the else arm's forward pointer or a player-state pointer local 337 each; the second
+// product through cross3f re-measured 57 (1264 B). Body unchanged.
+// M3 lane GC r15 (18 compiled fast trials across 2 batches with 0x1f0870 198 and 0x1c3770/0x130f60/0x23dda0/0x23dd30/
+// 0x23cea0/0x23e400/0x23da00 MATCH; control 45 at 1262/1261 B, +0x5f, al=20, mk=8; body unchanged): on the clean
+// `controls` + `real_to_long` + pointer-taking `camera_dir_angles_23de50` base (`43`, al=18, mk=6): combined inline
+// `orthonormal_up_23de50` (`cross3f` + `cross3f_staged` / `__forceinline` `function_1f087b` + `30bf0`) 221 / 223
+// (1272 B); by-value `vector3f` cross returns (first alone + staged / `function_1f087b` / retail-side `k,j,i`, or both
+// by value) 291..328 (1324..1350 B); `vector3f const &` cross helpers 217 (1270 B, al=25, mk=9); in-place `command->up =
+// previous_up` 372 (1243 B); typed `s_player_state_up` + `cross3f_staged` 217 (1270 B, al=25, mk=9); out-of-line
+// `camera_aim_23de50` 666 (949 B) and `observer_target_position_23de50` (alone or + `observer_reset_limit_23de50`) 637
+// (958 B); diagnostic cross-TU LTCG `k,j,i` staged cross (both external helper and `function_1f087b` switched to `k,j,i`
+// in its TU) 217 each (1270 B, al=25, mk=9: identical to same-TU `cross3f_staged`; `__forceinline` unreferenced cross-TU
+// stayed out of line at 255, 1224 B). Body unchanged.
+// M3 lane 3 r360 (H2M_FAST with 0x1f0870 and 0x1c3770; control 45): `direction` given a dead zero initialiser (both
+// paths assign it through the difference call) 219 (1261 B: the first product's colours move, none retail's); the else
+// arm's forward through a reference to the output's forward 43 (the listed pointer form's code, under the bar); that
+// reference declared at the top of the else arm 48; the `advance` flag declared just ahead of its tail block instead of
+// at the top 342 (the entry convention moves), with the reference 342. Body unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {

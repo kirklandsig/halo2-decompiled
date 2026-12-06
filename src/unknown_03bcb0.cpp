@@ -2288,6 +2288,32 @@ PRIVATE inline void *primitive_mask_get(s_primitive_data_4d0b0 *data, long index
 // definition pointer as a pointer to const 290 (same code). Reading: retail keeps the mask arm's bitmap in EBX across
 // the texture call and stores the unread byte 1 into packed's home right after that call; ours spills the bitmap.
 // Body unchanged; still BLOCKED-BY 0x449e0's per-site expansion and the unread byte.
+// M3 lane 5 r296 (H2M_FAST with 0x4daa0, 0x3bea0, 0x4d720, 0x449e0, 0x4dc60, 0x4d640 and 0x4d9c0, all MATCH; control
+// 290 at 1418 B): the geometry through the existing out-of-line 0x449e0 with a false load flag 545 (1288 B); the entry
+// index decoded from the packed word at each use 399; the compound walk's bitmap tag as a plain long 299; the 0x100000
+// test as a plain mask 352; the instance test as a plain 0x1000 mask 393. Reading: retail reloads the mode into EDI
+// from its home just before the 0x4d720 call although 0x4daa0 keeps EDI, as round GA r47's dropped flag argument to
+// 0x4d720 would leave it. Body unchanged.
+// M3 lane 8 r284 (H2M_FAST with 0x4daa0, 0x3bea0, 0x4d720, 0x449e0, 0x4dc60, 0x4d640 and 0x4d9c0, all MATCH; control
+// 290 at 1418 B). A forced-ranking search on this body (10 compiles) found nothing below 290: the first difference is
+// in the scheduler's first region (retail reads the tag and the definition ahead of the packed decode). Forms: the index
+// decoded with an unsigned shift 290 (same code); the override block storing `second` ahead of the tag 290 (same
+// code); the entry bound by reference first 290 (same code); the top byte decoded after the tag store 396; the part
+// index read from the packed word at its one use (no local) 288, with the top byte decoded ahead of the index 288,
+// with a `(short)` cast at that use 288, as `(byte)packed` 401. Reading: retail reloads the mode before 0x4d720 and
+// keeps two stores (0, then 1 after the palette call) to an unread byte, the shape a call argument dropped late at
+// link time leaves; no allowed form gives it. Body unchanged.
+// M3 lane GD r17 (14 fast trials with 0x4daa0, 0x3bea0, 0x4d720, 0x449e0, 0x4dc60, 0x4d640 and 0x4d9c0, all MATCH each
+// run; control 290 at 1418/1418 B, al 180, mk 79): per-path `bitmap`/`texture` NONE (no top init) 409 (1402 B, al 169,
+// mk 76); arm-1 `bitmap = NONE` inside 423 (1401 B, al 162, mk 70); `else { byte *structure = (byte *)g_4e0348; ... }`
+// geometry 395 (1400 B, al 175, mk 64), with `geometry = NULL` 395 (same), with shared `section` 408 (1398 B, al 163,
+// mk 73); hoisted `data` pointer once in mode 3 436 (1398 B); typed `mapping` pointer in arms 2 and 3 390 (1418 B);
+// `!compound` ahead of `(entry->unknown00 >> 29) != 3` 290 (al 184, mk 85); `byte part_index` + `signed char value` 401;
+// `short part_index = (byte)(packed & 0xff)` 408 (1398 B, al 171, mk 69); compound inner `bitmaps` pointer 423 (1406 B);
+// `strip`/`filtered` inlined into `function_4daa0` 290 (same code); per-path NONE + `structure` geometry 432 (1398 B,
+// al 166, mk 63); per-path NONE + `short part_index` 428 (1386 B, al 163, mk 69). Fixing the `bitmap` spill and
+// `g_4e0348` reload shrinks the body 16-20 B below retail's 1418 B (matching the missing unread byte and `0x4d720` mode
+// reload), breaking lockstep alignment despite cutting masked diffs to 63. Body unchanged at 290.
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)

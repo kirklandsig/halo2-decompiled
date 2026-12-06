@@ -1333,6 +1333,31 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // and is stored from it, an order by score); the two flags set true one per line 404 (same code); the focus test in a
 // two-use bool 437 (1620 B, first difference at +0x6); the counter read into a short local for the maximum 404 (same
 // code). Body unchanged; blockers as before.
+// M3 lane 5 r297 (fast screens; control 404 at 1624 B; body unchanged). Call reading: our build expands 0x25c820 at
+// one site here (the release block) where retail expands it at none, and the release site sits two test levels above a
+// call: one extra real test around its 0x25c820 call keeps it expanded (451, 1640 B), two make it a call with case 1's
+// call kept, as retail (443, 1600 B; three 427 at 1616 B; diagnostics, reverted). With the release pair written in each
+// arm in place of the gotos (488, 1680 B) only the first arm in source order expands it, and one extra test there moves
+// the expansion to the next arm (518): this build allows one expansion in this function, retail none. Forms: the release
+// flag set in the cases and tested after the switch re-measured 442 (1644 B, still expanded), in retail's case order
+// 0/4/2/1/3 412 (1628 B, still expanded); the walk as `for (long index = next; index != NONE; index = next)` re-measured
+// 473, with the release flag 453 (1600 B, still expanded), with the release pair in each arm 539 (1504 B: no 0x25c820
+// expansion, retail's set of calls, but case 2's 0x25d740 becomes a call where retail expands it; with 0x2641c0's
+// out-of-line declaration also dropped, diagnostic, 471 at 1564 B, the actor index still a stack argument); the arms in
+// numeric case order 476 (1684 B) and in retail's order 503 (1692 B), each still expanding one site. 0x2641c0's
+// out-of-line declaration dropped (diagnostic, re-measure) 509 with 0x264210 at 114 and the release site still
+// expanded, so 0x2641c0's expansion does not use up what 0x25c820's takes. Deleting the sampling block, case 0, case 1,
+// case 4 or the two closing target blocks (diagnostics) leaves the release site expanded. Blockers as before.
+// M3 lane GC r16 (12 untried fast trials with 0x263210, 0x264330, 0x265680, 0x264210, 0x2641c0, 0x264b50, 0x25c820 and
+// 0x25d700 all MATCH each run, 0x1e34e0 25; control 404 at 1624/1616 B, fr=0xa4, al=209, mk=143; body unchanged):
+// `if (2641c0) { if (update && ...) } else sample = false` 460 (1652 B, al=206, mk=141; + delta 476, + weapon ternary
+// 460, + case 2 `sp`/`<=` 474); single-exit tail with `reset_timer` 421 (1644 B, al=202, mk=139), + `target_prop` local
+// 426 (1636 B, mk=141); nested `if (target_prop != NONE)` tail 409 (1616 B); case 3 `if/else` short `decrement` 404
+// (same code); `actor_prop_view_get` 404 (same code); `long volatile maximum` + `if (2641c0) else` + `target_prop` tail
+// + `short old_state` 473 (mk=139; with `word volatile` + `if/else` decrement 470, mk=138); full retail-shaped walk
+// (`0x26be00`/`0x26be30` + cases `0/4/2/1/3` + `if (2641c0) else` + `target_prop` tail + `if/else` decrement + `delta` +
+// `short old_state` + `long volatile maximum`) 498 (1668 B, fr=0x9c, al=133, mk=59). Actor index still stacked (`ret 4`)
+// and blockers (`noinline 0x2641c0`, expanded release `0x25c820`) unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {

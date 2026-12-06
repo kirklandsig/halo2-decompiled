@@ -1391,6 +1391,26 @@ struct s_physical_block_iterator
 // and the walk's sub); `candidate_older` replaced by in-body `bool older` 210; `current` declared first / before head /
 // before offset / after tail 39 / 38 / 37 / 37; `prefetch` ahead of step 340 (1196 B); `offset` ahead of `previous` 50;
 // stage-1/2 `!= NONE` first 72 / 76.
+// M3 lane 13 r203 (H2M_FAST with 0x13d320 and the six file peers, all MATCH each run; control 201; the 37 form rebuilt 37 at
+// 1213 B, registers masked 9: result/NONE and the scan's maximum/bit in each other's EBX/EDI, the loop-top head/tail order).
+// To end the page count's function-wide piece early, on the 37 form: the new entry's page count recomputed through the
+// size-to-pages inline 84 (1236 B, not merged), the deletion walk's end recomputed so 198 (1244 B), both 248 (1267 B); the
+// loop-top test as `head != next_tail` 38, on this body 202. Body unchanged.
+// M3 lane 7 r278 (fast screen with 0x13d320 and the six file peers, all MATCH each run; control 201; the 37 form rebuilt 37
+// at 1213 B). A colouring trace of it: the allocation result's piece sees EDI at 600 from the page count's uncoloured
+// piece live across the insertion, so it takes EBX. On the 37 form: the case 0 helper returning its test directly
+// (`return a->time < b->time || ...;`) 207 (1243 B, case 0 threaded past the loop again); the top test as `limit_index
+// <= 0 || pages < ...` 171; the page count filled through an out-parameter of the size-to-pages inline (`long pages;`
+// then the call with `&pages`) 93 (first difference +0x338: the loop-top head/tail reload order becomes retail's, but
+// the walk then sums into the best offset's register and reloads the best offset for its second test, and the EDI
+// penalty stays: scan and insertion EBX/EDI unchanged), with the walk sum spelled `pages + best.offset` 93 (same
+// code), also with `blocks.block->pages + blocks.block->offset` 93, with the best offset named once for both walk
+// tests ahead of the walk 93 or inside it 93; the walk's first test as `blocks.block->offset - best.offset < pages`
+// re-measured 99, with the out-parameter page count LEAD 97 (1213 B, first difference +0x356, held as a patch): the
+// loop-top order, the scan's maximum/bit (EDI/EBX) and the insertion's result EDI / NONE EBX are all retail's, and
+// only the walk's first test differs (retail loads the page count into EBX and adds the best offset; this form
+// subtracts). Open: the out-parameter form with the walk's sum kept in the page count's load (retail's `mov ebx,
+// pages; add ebx, edi`). Body unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

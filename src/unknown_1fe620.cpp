@@ -638,6 +638,25 @@ static __forceinline long real_to_long(real value);
 // match-only composite (`340` at `1861 B`, `+0x1ad`), interleaved trig 348 (`+0xa3`), inline `k, j, i` subtraction 340,
 // local `{0, 0, 1}` up vector for both cross and outputs 340, `vector3f *side = &local_6` 340. Body unchanged; still
 // BLOCKED-BY 0x210850 and 0x1697c0.
+// M3 lane 15 r199 (H2M_FAST with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH each run; control 373).
+// The sign step through the header's generator step on the state's first word, testing bit 15 of its result, 417; through
+// random_next with its result compared above 0x7fff 435 (1869 B); the new seed compared unsigned against the top bit 380
+// (1863 B: `cmp`/`jb`, retail `test eax, 0x80000000`/`jbe`); one random-state pointer read ahead of the timer draw and
+// used by every draw 458 (1866 B); the two lower bounds written at the draws' arguments 389; both limits read from the
+// settings at each use 426 (1824 B). Ranking reading (main's body): the random-state value ranks 63 (the range draws'
+// block +60 with six references, a load and a store per draw) and takes ESI; the third input ranks 3 (B5-B8 and B18,
+// less 15 for eight blocks spanned unread). Retail forwards the seed in EAX from the sign step through the three range
+// draws and stores it once, so its random-state value has one reference there instead of six; ours reloads and stores
+// at every draw. The alias view lists the resolved point as aliased with the calls (its address reaches 0x1fe410 and
+// 0x2104b0), which is the capture recorded above for 0x1697c0's parameter-address reads. Body unchanged.
+// M3 lane 1 r217 (fast screen with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH each run; control 373,
+// aligned 324, masked 112). Diagnostics on 0x2104b0, reverted: an opaque import call in its node branch gives 359 here
+// (masked 93) but costs six other matched callers of 0x2104b0/0x210850 (0x1adff0, 0x1c0b80, 0x1f4a20, 0x25a380,
+// 0x26d570, 0x275380), so retail's 0x2104b0 is not opaque to its callers; a store through a pointer to its own flag
+// 373 and a global stored to itself 373 (same code each). Forms: the +0x38 rate named for its two uses beside the two
+// limits 375; with the third draw's bounds named there too 420; all three range draws through function_259d0 on the
+// state local 438 (1856 B, masked 85), with the rate local 434; the state local read ahead of the timer draw and used
+// there and in the sign step 477 (1875 B); the displacement length through magnitude3d 373 (same code). Body unchanged.
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {

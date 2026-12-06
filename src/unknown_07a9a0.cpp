@@ -966,6 +966,7 @@ long function_1931a0(long count, s_surface_description *variant);
 long function_193250(s_surface_description *variant);
 long function_1932c0(s_surface_description *variant);
 long function_193300(s_surface_description *variant);
+bool function_193470(s_surface_description *variant);
 long network_session_get_maximum_players(c_class_58d20 *session);
 bool balance_teams_by_count(long player_count, const long *parties, long team_count, long maximum_team_size,
 	bool flag_parties, long minimum, long maximum, bool use_parties, long *imbalance);
@@ -1043,8 +1044,9 @@ static inline long ratings_allowed_imbalance(s_surface_description *variant)
 	default: __assume(0);
 	}
 }
-// score 871 (was 871): The frame is 0xd0 versus 0xb4. The opening variant lookup expands and the upper-capacity
-// selector remains a call. Earlier score 964.
+// score 841 (was 871): The frame is 0xd0 versus 0xb4, 2812/2828 B. The opening variant lookup expands and the
+// upper-capacity selector remains a call; add_mask now uses function_193470 and retail's three-way minimum
+// (matching 0x7eace..0x7eb08 and placing out->add_mask = (1 << available) - 1 at 0x7ec66). Earlier score 871, 964.
 // Frame 0xd0 versus 0xb4. The opening lookup expands and the upper-capacity selector remains a call.
 // Earlier score 871 (was 871; earlier 964): The frame is 0xd0 versus 0xb4. The opening variant lookup expands and the upper-capacity
 // The 0xd0 frame exceeds retail by 0x1c, and the opening variant lookup expands.
@@ -2190,6 +2192,26 @@ static inline long ratings_allowed_imbalance(s_surface_description *variant)
 // retail-shaped lower half with indexed `for` word histogram 894 (2764 B, al 1139, mk 434); scoped `machine_ids` +
 // `long histogram[16]` memset + `if` excess 944 (2704 B, fr 0xb0, mk 462); excess tested inline without local 871
 // (same code). Still BLOCKED on the link-wide inlining split.
+// M3 lane 13 r203 (H2M_FAST with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x631f0 and
+// 0x91e30, MATCH unless noted; control 871 at 2780 B; body unchanged): the opening's capacity tests with the getter
+// calls on the left 871 (same code); its two variant-size calls in the other order 871 (same code); `!variant` tested
+// first 871; the capacity getter called at each of its five uses 878 (2860 B, 0x73530 8); the top lookup taking the
+// index accessor's result directly with the index local read again below it 861 (2800 B: a mix of direct and local
+// reads, match-only; the top lookup still expands, the gain is positional); the index accessor called at every use
+// (no local) 861 (2844 B, 0x73530 8). Still BLOCKED on the link-wide inlining split.
+// M3 lane GA r81 (26 compiled untried fast trials across 2 batches + plain full-LTCG confirmation over all 22 functions in
+// this file, 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x193470, 0x631f0, 0x91e30, 0x0c2d00,
+// 0x185be0 and 0x1c4590 all MATCH, 0x91f00 34, 0x24cf66 2; control 871 at 2780/2828 B, fr=0xd0, jt=6): KEPT 871 -> 841
+// (-30 pts, 2812/2828 B, fr=0xd0, 0 lost): consistent existing matched `function_193470(variant)` at both sites
+// (`use_parties` and `add_mask`, 857 at 2796 B alone) plus retail's three-way `add_mask` minimum (`variant->type <= 3 ? 1
+// : (variant->type == 4 ? variant->field_5fc : variant->height)`), matching 0x7eace..0x7eb08 and placing `out->add_mask =
+// (1 << available) - 1` at retail's 0x7ec66 tail. Also tried: cross-TU `variant_upper_place(variant)` inlines 0x193300
+// (exact 7 jump tables; alone 865 at 2836 B, + 7 matched 0x193xxx accessors 874 at mk=428, + scoped long histogram 878 at
+// fr=0xb0/mk=393, + 0x63220 969, + full retail 984 at fr=0xa4, + 2-term split 865, + 193470/4b0 893/866), all breaking
+// matched 0x73530 (score 8) by moving session off EAX; all 7 matched 0x193xxx accessors keeping 0x193300 917 (+ add_mask
+// predicates 871, + adding_group pos 879, + retail exits/balance 891, + long histogram 940, + 0x63220 1050); `add_mask`
+// `193470`+`1934b0` 857 (+ 3-way min 847), `193470` alone 857, `1934b0` alone 883, all-5 `193470`+`1934b0` 884 (+ `1934d0`
+// 884, + 3-way min 875), `!193490`+`1934b0` 881, `group_count = summary->machine_count` 879, `imbalance` ptr + accessors 886.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
@@ -2335,7 +2357,7 @@ bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 	}
 	if (variant->type == 5 || variant->type == 3 || variant->type == 4)
 	{
-		bool use_parties = variant->type == 5 || variant->type == 2 || variant->type == 4;
+		bool use_parties = function_193470(variant);
 		result &= balance_teams_by_count(out->player_count, out->groups, teams, team_size,
 			ratings_party_limited(variant), ratings_party_minimum(variant), ratings_party_maximum(variant), use_parties, &out->imbalance);
 	}
@@ -2347,11 +2369,11 @@ bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 	}
 	if (result && !adding_group && variant->type != 5)
 	{
-		if (variant->type == 2 || variant->type == 4)
+		if (function_193470(variant))
 		{
 			if (variant->type == 3 || variant->type == 4)
 			{
-				long minimum = variant->type == 4 ? variant->field_5fc : 1;
+				long minimum = variant->type <= 3 ? 1 : (variant->type == 4 ? variant->field_5fc : variant->height);
 				long maximum = function_193250(variant);
 				if (variant->type == 4 && variant->flag_604) maximum = ratings_party_minimum(variant) - 1;
 				for (long count = minimum; count <= maximum; count++)

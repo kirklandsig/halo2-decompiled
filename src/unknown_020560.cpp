@@ -1865,6 +1865,29 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // `vector3f_add_scaled(-1.0f)` on `offset`), while by-value/copy-struct `offset` blows up to 751 (2284 B, fr=0x28);
 // `opposite != NONE && opposite != nearest` 565 (2130 B, fr=0x2c, still `edi=0`); dual `source->entries[nearest]`
 // between scans drops `fr=0x2c` to `0x18` (618, 2180 B). Body unchanged at 418.
+// M3 lane 3 r358 (H2M_FAST with 0x24550, 0x22750, 0x22c30, 0x23690 and 0x146020, MATCH each run; control 418 at 2094 B).
+// Reading from a colouring trace: in the second scan each pass's offset components and products colour ahead of the
+// delta, so the delta's i and k take XMM6/XMM7 and its j is left uncoloured, where retail colours all three delta
+// components and leaves the offset's i to its home (the store at +0x14 each pass). Forms: the count as a const local
+// 418; the interpolation call reading the nearest sample's position directly 418; the second scan's index unsigned 431
+// (2097 B); the fraction's zero declared ahead of the second scan 418; the fraction declared beside the opposite index
+// 418. Body unchanged.
+// M3 lane GC r15 (22 untried fast trials across 2 batches with 0x22750, 0x22c30, 0x24550, 0x146020 and 0x23690 all
+// MATCH throughout; control 418 at 2094/2122 B, fr=0x1c, al=205, mk=142; body unchanged): forward-declared same-TU
+// `static` `vfp`/`dot`/`len` (void or `vector3f *`-returning, `i,j,k` or `k,j,i`), cross-TU `extern` LTCG `vfp`/`dot`/
+// `len`, and `__forceinline` `k,j,i` helpers all scalar-replace completely (`531`, fr=0x1c, edi=1, `ms=5` on `samples`
+// with early `first`; `439`, fr=0x1c, `mk=124` with `distance_sq3f`), showing cross-TU LTCG inlining of those helpers is
+// not what creates retail's 0x2c vector homes; outer-scope `offset` 531 (`length_sq3f`) / 439 (`distance_sq3f`); by-value
+// `vfp` 724 (2380 B, fr=0x24); early `samples` ahead of scan 1 709 (1992 B, fr=0x1c, edi=0). With `source->entries[i]`
+// in scan 2 + `(k+j)+i` dot + `length_sq3f(&offset)`, zero-helper inline reaches `633` (2051 B, fr=0x20, `mk=60`, `ms=5`,
+// `edi=0`; cross-TU `k,j,i` `635`, `mk=55`), reproducing retail's exact scan-2 dual walkers, `y,z,x` loads, `(k+j)+i` dot
+// and in-place `k*k` square while still missing the 12-byte `offset` spill (`fr=0x20` vs `0x2c`) and `nearest` in EDI.
+// M3 lane 3 r360 (H2M_FAST with 0x24550, 0x22750 and 0x22c30, all MATCH; control 418 at 2094 B): dead zero initialisers
+// (every path assigns the vector through the difference call before reading it) on `delta` 418 (same code); on scan 2's
+// `offset` 433 at retail's 2122 B (frame 0x28 against retail's 0x2c, the two delta/xmm4-xmm5 colours exchanged in
+// scan 1); on both 418 (2094 B: the delta initialiser undoes the offset one); the zero `offset` declared once ahead of
+// scan 2 433 (2122 B, same code as in the loop); the in-loop dead offset with `samples` read ahead of scan 1 and used
+// there 588 (2110 B). Body unchanged.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

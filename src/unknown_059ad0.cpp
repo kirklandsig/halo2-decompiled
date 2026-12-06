@@ -4943,6 +4943,19 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // kept arm 334/255, `bool accepted = true` / `bool ret = true` carrier 359/360/216, post-disconnect ternary (`result ?
 // true : result` / `!result ? result : true`) 350/350/207 (`setne al`), `if (!same && !better) goto disconnected; return
 // result;` 359/208, `state == 8` as `result = (sender == NONE); if (!result) acknowledge = true;` 351/349. Body unchanged.
+// M3 lane 15 r199 (H2M_FAST with 0x5e3f0, 0x58d90, 0x58d20 and 0x769a0, MATCH each run; control 295 at 1264/1264 B,
+// aligned 149; body unchanged). Diagnostic, never kept: 8, 24, 48 or 80 unused initialised locals ahead of the sender
+// lookup 295 each, so a symbol-count or tracking limit does not explain the folded result exits. On main's body: the
+// newer-version arm as one `version > old_version && selected != NONE` test 317 (1238 B); the better arm's and the
+// disconnect's connection calls naming the transition's map directly, `map` kept for the same arm 295 (same code);
+// `transition` and `map` declared first in the received block 295 (aligned 154); the two versions read ahead of the
+// selected-member lookup 295 (aligned 153); the received copy as a `long` array read by index 295 (same code). Retail
+// re-reads the session state at the state-9 join (`cmp [ebx + 0x741c], 9`), so the join keeps its own state read.
+// M3 lane 1 r217 (fast screen with 0x5e3f0, 0x58d90, 0x58d20 and 0x769a0, MATCH each run; control 295, aligned 149, masked
+// 133), on main's body: `__assume(host_state != NULL);` ahead of the timeout call, as 0x5e3f0 has it, 295 (same code);
+// with 0x5e3f0's named owner passed to that call 360; the current member named for the reason-9 test and the local
+// member pointer 295 (aligned 151), with the assume 295; the two versions read old first 295 (same code); diagnostic,
+// reverted: the result bound to a `bool &` for the kept arms' store 295 (same code, folded). Body unchanged.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)

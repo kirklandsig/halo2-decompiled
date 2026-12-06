@@ -1621,6 +1621,19 @@ void function_1e3b60(long actor_index);
 // pointer fetched again after the two entry calls for the list head 424 (1620 B); case 3's decrement test through a
 // fresh actor lookup 426 (1628 B); the unsampled arm's bonus test so 440 (1632 B); the target test so 420 (1632 B); the
 // tail's actor pointer fetched again after the loop 434 (1632 B). Body unchanged; BLOCKED-BY 0x262ba0.
+// M3 lane 13 r202 (H2M_FAST with 0x262ba0, 0x263210, 0x264330 and 0x265680, all but 0x262ba0 MATCH; 25 here in every
+// form; 0x262ba0 control 404 at 1624 B). In 0x262ba0: the prior state as a `word` read and compared at word width 404
+// (retail compares a stack word); the update flag copied into a block-local `admit` at the sampling block's top for its
+// one test 404; the next link read after the flag declarations 404; the word prior state with the block-local copy 404;
+// the word prior state with the late next link 404 (the same code each but for slot order: the actor index stays a
+// stack argument). Still BLOCKED-BY 0x262ba0.
+// M3 lane 3 r360 (H2M_FAST with 0x262ba0, control 404 there; 0x262ba0's file is on this round's avoid list, so only
+// caller forms). Diagnostic: a file-local inline predicate returning false, tested for an early return just ahead of
+// the 0x262ba0 call (folds away, halves that site's frequency) 25, 0x262ba0 404 (same code: the caller's call-site
+// frequency does not reach the callee's inline choices, unlike the folded test inside 0x262ba0 that lane 15 r190
+// measured); the call's argument read from the global just stored 25; the parameter `long const` 25; the closing NONE
+// store written in both arms of the `actor[6]` test 26; the actor pointer to const bytes 25. Body unchanged; still
+// BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {

@@ -1305,6 +1305,30 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // without `byte same` 640; on 157: `function_29bab3` mul swap 157, `basis_dot_xzy` + `vector3f_scale` 159 (`al=97`).
 // Machine 3 check (12-05, fast, reduced image): the shared `local_22 ? local_23 : -local_23` scalar with every other change
 // above 667, also without `byte same` 642, both worse than 462, so the gain rests on the repeated arms. Body unchanged.
+// M3 lane 7 r276 (fast screens, control 462): the position's home is decided by reference counts (7 against the shared
+// slot's 8: the 0x1f9760 output, the target point and the pre-call copy), so it stays at +0x8c until per-arm y rows add
+// references to it. Tried: the planar side offset named, then added 714; the radius read ahead of the side test 664; the
+// signed radius as a ternary in each coordinate, y first 722 (two diamonds, no per-arm y); the turn weight grouped as
+// retail computes it 661; the input copy declared at the top 462 (same code); local_26 through the existing
+// vector2d_from_points2d 665. Body unchanged.
+// M3 lane GA r80 (15 compiled untried fast trials across 2 batches with 15 companions, all 12 matched peers MATCH;
+// control 462 at 3504/3499 B, +0x100, fr=0x88; body unchanged): on the clean retail tail base (MIN both, 0.001f-first
+// MAX, 3-line turn-weight, dot<0 ternary, early field_50 and mode-2 i/j, byte same, drop local_28, tail dot3f),
+// existing point_offset_along_vector / vector3f_add_scaled with ternary 673/673 (mk=32), in if/else 774 (fr=0x8c);
+// if (!local_22) local_24 = -local_24 664 (mk=26); existing point2f_normalize.h planar_scale in if/else 702 (3506 B,
+// fr=0x88, mk=37: splits y into arms and x into join); point2f yx+v2d / xy with neg=-local_23 746 (al=91)/773 (fr=0x8c,
+// pos=+0x84: stack-stores center and runs local_14-center in x87); negating perp in if (!local_22) 603 (3499 B);
+// y-first ternary 695 (3499 B); the 2D offset written inline as a ternary / if-else 675 / 772; main + clean turn-weight + MIN +
+// tail dot 661 (3499 B, al=135); basis_dot_xzy + vector3f_scale normalize3d on main 664 (3499 B), on GC r9's 157 diag
+// 523 (3521 B) and + cross3f_staged 484 (3499 B, +0x100, al=77, mk=24, opening normalize3d byte-exact). Body unchanged.
+// w5b r1327 (fast with GB15's 12-VA companions; control 462 at 3504/3499 B, +0x100; 0x1f38c0 and 0x29b990 MATCH,
+// 0x110ab0 164 and 0x2922b0 219 unchanged): adopted the clean 456 base (-6). `dot_product2d` is read before `local_26`
+// (alone 461). Both clamps are `MIN(1.0f, ratio)`, retail's compare order (`comiss` with 1.0 first at 0x29bffe and
+// 0x29c3b5; with the first change 460). The 1st and 3rd frame-velocity dots are axis first (`dot3f(local_4,
+// &velocity)`, `dot3f(local_28, &velocity)`), retail's load order at 0x29c4c9 and 0x29c51d (with the first change 457).
+// Still 3504 B (retail 3499) with the position at +0x8c. On that base, tied at 456: tail `dot3f(&local_7, &local_9)` +
+// early `field_50`; + mode-2 `k` as one ternary; `local_24 = MAX(local_24, local_23)`. Worse: `local_27 = MIN(local_20,
+// local_27)` 457.
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
@@ -1404,7 +1428,7 @@ void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 					local_22 = 2;
 					if (!*(bool *)(local_0 + 0x4ae) && local_2->field_1c > local_16)
 					{
-						real local_25 = 1.0f - MIN((local_2->field_1c - local_16) / (local_2->field_1c - local_18), 1.0f);
+						real local_25 = 1.0f - MIN(1.0f, (local_2->field_1c - local_16) / (local_2->field_1c - local_18));
 						local_5.k *= local_25;
 					}
 					if (function_30bf0(&local_5) > 0.0f && fabs((double)local_5.k) > g_47ffd0)
@@ -1436,10 +1460,10 @@ void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 				else
 				{
 					real local_25 = MAX(local_16 * local_16, 0.001f);
+					real local_27 = dot_product2d(&local_15, &local_17);
 					real local_26 = local_2->field_1c * 0.5f;
 					local_26 *= local_26;
 					local_26 /= local_25;
-					real local_27 = dot_product2d(&local_15, &local_17);
 					if (!(local_27 > 0.0f)) local_27 = 0.0f;
 					local_24 = (1.0f - local_27) * 0.5f;
 					local_24 *= local_26 * 0.5f;
@@ -1473,7 +1497,7 @@ void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 					*(bool *)(local_0 + 0x654) = false;
 					if (local_2->field_1c > local_16)
 					{
-						local_6.k *= MIN((local_2->field_1c - local_16) / (local_2->field_1c - local_18), 1.0f);
+						local_6.k *= MIN(1.0f, (local_2->field_1c - local_16) / (local_2->field_1c - local_18));
 					}
 					else local_6.k = 0.0f;
 					local_6.i = 1.0f;
@@ -1488,8 +1512,8 @@ void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 					vector3f local_29;
 					cross3f(local_28, local_4, &local_29);
 					/* the velocity along the forward, side and up axes */
-					vector3f frame_velocity = { dot3f(&local_1->velocity, local_4), dot3f(&local_1->velocity, &local_29),
-						dot3f(&local_1->velocity, local_28) };
+					vector3f frame_velocity = { dot3f(local_4, &local_1->velocity), dot3f(&local_1->velocity, &local_29),
+						dot3f(local_28, &local_1->velocity) };
 					real local_30 = 1.0f / local_2->field_68;
 					real local_31 = local_6.i - local_30 * frame_velocity.i;
 					real local_32 = local_6.j - local_30 * frame_velocity.j;

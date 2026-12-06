@@ -53,6 +53,14 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 	rotate_direction(arg_0, arg_1, (real)sin(arg_2), (real)cos(arg_2));
 }
 
+// score 219 (was 265; w1h, fast build with 0x1e5450/0x30bf0/0x1697c0/0x1ecf50 MATCH and 0x1eb8a0 listed, 2888/2886 B): the
+// active block now ends in `return local_0` with `return true` after it (retail's inactive path is `mov al, 1`; the
+// entry no longer pushes EBX for the flag), the point array is declared at function scope and the range is read first in
+// the active block (prologue, entry and frame become retail's, first row off is the first fallback cross), and the two
+// angle totals are declared j then i (-4). Tried on it, no change or worse: OBJECT_DATUM_GET (needs an include),
+// `static const real` for FLT_MAX 223, helper product as `root * angle` 219, any order of local_7/8/9 219, tail `cross3f`
+// 231, tail without `local_19` 391, tail locals 17/18 swapped or k,j,i forward dot 219. Left: the first fallback cross
+// (retail loads g.i early, a fifth register), rays 0/1 `angle * root` (ours root * angle), tail dots.
 // score 265 (was 362): function_2922b5 calls existing rotate_direction with direct sin/cos (recovering all 63 insns of
 // rotation 1 and 55/57 of rotation 2) and natural i, j, k dot sums in the tail vector3f_assign (recovering [esp+0x5c]
 // spill and final store order, 2889/2886 B). Left: the success flag's entry piece takes EBX (retail returns literal 1 on
@@ -1411,6 +1419,15 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // `steering_max_angle_ptr`/`ref` 150, `if` max-angle 376, direct max-angle 445, shared `r` for rays 0/1 182,
 // `vector3f_add_scaled` up term with `ak` 239, `inv`/`ratio` min locals 485/423, `d0`+`d1` 150, `b4` `d`/`turn` local
 // 150/152, `ai`/`aj` tail locals 98.
+// M3 lane 3 r358 (H2M_FAST with 0x1e5450, 0x30bf0, 0x1697c0 and 0x1ecf50 MATCH and 0x1eb8a0 listed; control 265; body
+// unchanged). The 5 lead (held as a patch) rebuilt 5 at 2886 B. Reading from a colouring trace of it: the side vector's
+// three join pieces (i, k, j) colour by their symbols' creation order (k, j, i: retail's registers) but their reloads at
+// the fallback arm's end follow the piece numbers, and the i piece is numbered first; the reassociation ranks a field
+// load by its offset from the object pointer (the up axis's j at +0x80 ranks over forward's k at +0x78), so the tail's
+// swapped product comes from forward's k reaching that sort through another address form. Forms on the lead: the tail's
+// up axis through a named pointer 11; forward read through the basis pointer in the tail's dot 97 (2898 B); the up
+// pointer reassigned ahead of forward's in the tail 449; the arg_6 arm assigning up's pointer ahead of forward's 521
+// (2908 B); the side vector's length test written `!length` 5 (same code).
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)
@@ -1422,12 +1439,13 @@ bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	real local_4 = 3.402823466e38f;
 	*arg_5 = 0.0f;
 	bool local_5[4] = { false, false, false, false };
+	point3f local_13[4];
 	if (local_2->field_48 > 0.0f)
 	{
+		real local_6 = local_2->field_48;
 		arg_3->i = 0.0f;
 		arg_3->j = 0.0f;
 		arg_3->k = 0.0f;
-		real local_6 = local_2->field_48;
 		vector3f local_7;
 		vector3f local_8;
 		vector3f local_9;
@@ -1452,7 +1470,6 @@ bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 		}
 		point3f local_12 = local_1->unknown030;
 		*arg_4 = 1.0f;
-		point3f local_13[4];
 		vector3f_add_scaled((vector3f const *)&local_12, local_11, local_2->field_14, (vector3f *)&local_13[0]);
 		vector3f_add_scaled((vector3f const *)&local_12, &local_9, local_2->field_14, (vector3f *)&local_13[1]);
 		vector3f_add_scaled((vector3f const *)&local_12, local_11, -local_2->field_14, (vector3f *)&local_13[2]);
@@ -1484,8 +1501,8 @@ bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 		} while (--remaining);
 		if (local_0)
 		{
-			real local_17 = 0.0f;
 			real local_18 = 0.0f;
+			real local_17 = 0.0f;
 			real local_19 = local_2->field_30 > 0.0f ? local_2->field_30 * 0.01745329238474369f : 1.5707963705062866f;
 			if (3.402823466e38f > local_4)
 			{
@@ -1532,6 +1549,7 @@ bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 				local_18.i * local_17.i + local_18.j * local_17.j + local_18.k * local_17.k,
 				local_19->i * local_17.i + local_19->j * local_17.j + local_19->k * local_17.k);
 		}
+		return local_0;
 	}
-	return local_0;
+	return true;
 }

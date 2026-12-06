@@ -1541,6 +1541,52 @@ PRIVATE inline void initial_cross(const vector3f *a, const vector3f *b, vector3f
 // that pointer for the rotation's axis only 187 (1366 B); the velocity scale local read from `speed_scale` 365 (1369 B,
 // first +0x20); the rotation angle computed ahead of the rotated copy 122 (1392 B). Re-measured: the guard as
 // `fabs(angle) >= 0.0001f` 211 (1395 B); the velocity rows `scale * movement.x` 111 (same code). Body unchanged.
+// M3 lane GB r75 (fast with 0x1e5bb0, plus 0x1eb640/0x146320/0x10db60 when testing cross-TU helpers, all MATCH; control
+// 111 at 1393/1382 B, +0x1f3, ins 366/364, al 110, mk 57; 270+ trials, body unchanged): single-store exit + preset
+// `moved_away` (match-only) with `old_cross` through existing `cross3f_staged` 109 (1391 B, al 60, mk 25: all 18 side-dot
+// and 28 exit instructions match retail byte-for-byte; without preset 112, al 63, mk 28; held as a patch); both crosses
+// through `cross3f_staged` + single-exit + preset 82 (1387 B, 364/364 ins, al 95, mk 39; with existing `rotate_vector_170d70`
+// 84, al 108, mk 36, all 6 `old_cross` products exact; held as a patch); inline flag methods on `s_physics_initial_state`
+// (5x `set_flag` + `set_bit`/`clear_bit` for bit 6, avoiding sub-struct `lea`) + inline channel/tick helpers + single-exit
+// + preset 77 with `function_x84d9e8`/`rotate_direction` (1387 B, 364/364 ins, al 102, mk 40; without preset 114, mk 43;
+// held as a patch), 84 with `rotate_vector_170d70` (mk 36, `old_cross` exact); with `set_flag_inv(6, ...)` 104 at exact
+// 1382 B and first diff +0x2a6 (193 prefix insns exact; with `rotate_vector_170d70` 111 at +0x2a0); with 6x `set_flag`
+// flips all 8 rotation j/k products to copy-first (`rjk=8/0`, `rkgj=2`) with no dead code, as do 1/3/5 `set_flag` + channel
+// or tick helpers or `__forceinline` zero-angle + channel + tick (321/191-198: `rotated.{i,j,k}` move together across
+// 0x4008, never splitting i from j/k to hit retail's 4/4). Existing `channel_valid` (from unit_animation_access.cpp) +
+// single-exit 92 at 1380+2 B (not kept: positional only, al 112 and mk 71 worse than control 110/57, alignment dot and
+// `new_cross.k` spill regress, adds cross-TU fast caveat); existing `rotate_vector_146320` 111 (base), 108 (+ single-exit +
+// preset); `c_flags` sub-struct / ref-taking setter 303-346 (+0x3c, breaks bit 0 fold); ternary-assign flags 344-348;
+// direct member rows for crosses/moved-away 178-403; closing inline helpers taking `state` (`turn_cross`/`turn_check`/
+// `turn_full`/`apply_anim_rot`/`apply_anim_mov`) 536-1186 plain inline (no inline), 163-171 `__forceinline` (`ri=0/4`);
+// typed `state`/`animation` parameters 139-145 (`ri=0/4`); register-param permutations 108 (same code) or 369-395 (+0x0/
+// +0x20 if a reg param moves onto stack); TU function reorder 111 (same code). Body unchanged.
+// M3 lane 2 r201 (H2M_FAST with 0x1e5af0 and 0x1eb640, MATCH each run; control 111 at 1393 B): the moved-away flag
+// preset false and assigned its dot test inside `if (alignment > 0.99f)` 115 (1395 B), with the single store (goal
+// copied into the rotated vector, no early return) 115; the moved-away test written into the side test's condition (no
+// flag local) 170 (1363 B), with the single store 170, with its dot as (rotated, goal) 170; the single store with both
+// crosses through the existing cross3f_staged 112 (1389 B), with the old cross only through it 112 (1393 B), with the
+// new cross only 111, with both through cross3f 111. Body unchanged.
+// M3 lane 2 r203 (H2M_FAST with 0x1e5af0 and 0x1eb640, MATCH each run; control 111 at 1393 B, aligned 73). Reading: the
+// four rotation products that differ are the ones with the axis' j or k load (the dot's j and k and cross_i's two);
+// retail multiplies the copied vector component by the axis from memory there, ours loads the axis first; the
+// products against the axis' i load already agree. On main's body: the existing rotate_vector_170d70 for the rotation
+// 119 (1389 B, aligned 94), with both crosses through cross3f 119, through cross3f_staged 121, with the single store
+// (goal copied into the rotated vector, no early return) 119 (aligned 73); the existing rotate_direction declared here
+// 114 (1389 B, aligned 89). Body unchanged.
+// M3 lane GD r17 (26 fast trials with 0x1e5af0, 0x1eb640 and 0x1e6360, all MATCH each run; control 111 at 1393/1382 B,
+// +0x1f3, ins 366/364, al 73, mk 57): typed physics header struct 151 (1382 B); flags without redundant `else &= ~`
+// 386 (1338 B; with `cross3f_staged` + single-store exit 392); local `dword flags` 406 (1320 B); bit-6 plain `& 2` mask
+// 363 / `== 0` 336; nested `if (!landing)` anim guard 263; in-place `movement` scaling + copy to `state->velocity` 204
+// (with `cross3f_staged` + single-exit 195 at 1382 B, +0x23f; with `rotate_vector_170d70` 192); swapped `alignment`
+// dot / both dots 113/113; `basis_dot_xzy` side dots 112 (al 69, mk 51), all dots 130 (1372 B); nested `if (c) { if
+// (turning) }` + `cross3f_staged` + single-exit 112 (1389 B, al 67, mk 42, same as `cross3f_staged` + single-exit 112).
+// Float trig ablation lead (NOT kept: every component alone ties or regresses, and al/mk do not beat control):
+// `sinf(rotation), cosf(rotation)` + existing `cross3f_staged` + single-store exit 89 (1384/1382 B, exact 364/364 insns,
+// al 73, mk 58, all 29 exit insns lockstep exact; with `rotate_vector_170d70` 91, with `basis_dot_xzy` 120, with `fabsf`
+// 116), while `sinf/cosf` alone 122 (al 84, mk 86), `sinf/cosf` + single-exit 122 (with `cross3f` 122, with
+// `rotate_vector_170d70` 96), `sinf/cosf` + `cross3f` 122, `sinf/cosf` + `cross3f_staged` 106 (al 94, mk 70),
+// `cross3f_staged` + single-exit 112 (al 67, mk 42). Body unchanged at 111.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,

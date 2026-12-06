@@ -954,6 +954,22 @@
 // the special test as one mask compare `(flags & 0x40020) == 0x40020` 624; v3 copied from v2 when special or without
 // shape1 659 (2608 B); v4 declared ahead of v1 658 (2633 B); v1 declared after v2 to v4 711
 // (2654 B); w initialised from the source at its declaration with the else arm dropped 678 (first +0x6). Body unchanged.
+// M3 lane 14 r204 (fast screens with 0x42c50, 0x42b20, 0x43720 and 0x43740 MATCH, 0x4a1e0 303; control 536 at 2622 B):
+// the second displacement as the cross scaled in place by the existing vector3f_scale and then added by vector3f_add
+// 561; the colour inputs read through their pointers at each use (no copies) 639 (2571 B); the overall maximum tested in
+// place of its named local 593 (2625 B); both maxima grouped left to right 599; the second point stored from the first
+// point's result field 536. Body unchanged.
+// M3 lane 13 r205 (H2M_FAST with the file; control 536 at 2622 B). Frame view: our two x87 transfer cells for the
+// wave values do not overlap in lifetime and share one cell, the first cross is one 12-byte object joined into w's
+// slot, and v4 (7 references, reached first) packs ahead of v3. Forms: both wave expressions reading the local copy
+// v1 621 (2646 B: the plain sine is then evaluated first and stored at retail's +0x1c, since the first add's stores
+// to v1 alias its reads); the five basis vectors as members of one local record in retail's home order 606 (2662 B,
+// frame 0x6c: retail's input copies reuse v4's and v1's homes, so the five are separate locals); the two scaled adds
+// per component with the wave scale written in each row 663 (2658 B, frame 0x50: both wave values exactly retail's,
+// the plain sine first at +0x1c and the mixed wave at +0x18 scaled in SSE, but v4 and v2 rise to 13 references and
+// pack ahead of w and v3); that with the sines reading v1 653 (2646 B), and with the first cross staged into w as well
+// 639 (2641 B); the v1-reading sines with the first cross staged into w 621; the per-component adds with the first
+// cross staged into w 650 (2654 B, frame 0x50). Body unchanged.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,
@@ -2064,6 +2080,24 @@ PRIVATE __forceinline dword ribbon_pixel(color4f const *color)
 // are x first; case 4 rows first-then-second 561.
 // A search over sixteen single register decisions on the lead found no one decision that gives retail's bytes:
 // the two picks left move together, as one step of the rotation.
+// M3 lane 1 r214 (H2M_FAST with 0x42c50, 0x42b20, 0x43720 and 0x43740; control 217; lead = lane 11 r208's match-only
+// form, re-measured 6 at 2596 B, frame 0xac). The lead's six rows are two register picks: the colour pointer handed to
+// the packer is built in EAX where retail uses ECX, and the tail's vertex-count product is in ECX where retail uses EAX
+// (retail also loads the count ahead of the cursor reload). The allocator hands out its scratch integer registers in
+// rotation, and one more integer pick between the shader pointer's load and the colour pointer gives both of retail's
+// registers: a probe store of the slot ahead of the vertex position stores turns both picks into retail's, but it
+// moves the entry block (257; at three later points 255/254/249). Forms on the lead: loop-tail orders (cursor, u,
+// previous, index) 585 (2600 B)/8/8/6/6; the definition passed as input->definition 627 (2584 B); the alpha clamp as
+// if/else-if 6; the tint block's one-use pointers written at their uses, three ways, 6 each (same code); outer
+// position rows first 13; outer u/v first 12; the colour stored then copied 6; the vertex as outer + 1 655 (2556 B);
+// u/v interleaved 17; position rows interleaved 10. A forced-ranking search over the picks (budget 12): best 8.
+// Body unchanged.
+// M3 lane 12 r237 (H2M_FAST with 0x42c50, 0x42b20, 0x43720 and 0x43740, all MATCH each run; control 217, lead
+// re-measured 6 at 2596 B, same two picks). Forms on the lead aimed at one more rotating pick ahead of the position
+// stores: the outer pointer and the u/v stores moved below the switch 431 (2604 B); only the outer pointer moved there,
+// the u/v stores written through vertex[1], 286 (2604 B); the u/v stores after the position stores 330; the u/v stores
+// after the colour 599 (2580 B); the colour chain through vertex[1] 6 (same code); the visibility product inside the
+// clamp 512 (2656 B). Body unchanged.
 // @retail 0x42cf0
 bool __stdcall function_42cf0(s_ribbon_vertex *vertices, long unknown, s_ribbon_input *input)
 {

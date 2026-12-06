@@ -1497,6 +1497,39 @@ static inline long team_score_195ed0(long team)
 // player loop rolls and the flag load still leads the copy); the ranking and rank declared at the outer block's top
 // 100. Retail's 0x196470 tests the lookup's lower bound on a pointer based at the first settings field (0x511044) and
 // keeps NONE on its own counter, so its records' symbol starts above 0x510fa0, below the flag. Body unchanged.
+// M3 lane GD r13 (18 fast trials across 2 batches with 0x196470, 0x1587f0, 0x161e60, 0x162030, 0x199310, 0x199460 and
+// 0x23f3e0 all MATCH; control 100 at 1211/1210 B, +0xc, al=67, mk=45; body unchanged): calling real `function_1587f0`
+// emits 12/7 calls (expanding `0x1587f0` in all three arms while leaving `/Ob1` `0x161e60` and `0x162030` out of line
+// at each arm): with `short team` + `PIN` / `if-else-if` into `long score` / cast-in-arms / `0 >` / `team_count` local
+// / `while` 135 (1225 B, fr=0x78), direct `ranking.teams[rank]` 136 (1229 B), `>= 0 ? <= 0x7fff` 197 (1241 B), `long
+// team` + `if-else-if` into `long score` 192 (1241 B), no `entry` pointer 187 (1237 B, fr=0x74); `team_score_195ed0`
+// with real `0x161e60` + `short team` 165 (1210 B, 9/7 calls); plain-inline `short`-param helpers + 3rd arm `0x1587f0`
+// 201 (1241 B, 8/7 calls). On main's inline helpers: both ternary 113 (1210 B); `short`-param ternary 184 (1226 B);
+// `__forceinline` active + ternary score (`long`/`short`) 322/310 (9/7 calls, all three arms called); direct
+// `g_511a74[team]` in player loop 246 (with ternary score 245). Body unchanged.
+// M3 lane 2 r201 (H2M_FAST with 0x196470, 0x1587f0, 0x161e60, 0x162030 and 0x199310, all MATCH; control 100; no guard,
+// the clamp over the file's score copy): the score copy `__forceinline` with the team test copy taking a `short` and the
+// rank loop's team a `short` 221 (1257 B); both copies `__forceinline` with the `short` team 220 (1261 B); the team test
+// copy `__forceinline` and the score copy taking a `short`, `short` team, 320 (1051 B, all three reads called); that with
+// the team test copy taking a `short` too 310 (1061 B); the score copy `__forceinline` taking a `short` and the team
+// test copy taking a `short`, `long` team, 198 (1241 B). Body unchanged.
+// M3 lane 2 r203 (H2M_FAST with 0x196470, 0x1587f0, 0x161e60, 0x162030 and 0x199310, all MATCH; control 100,
+// aligned 75). Diagnostic (file flags, not kept): 0x161e60's file without /Ob1 442 (1301 B), with the clamp over the
+// real 0x1587f0 442 (the same code): the first loop's team test then expands where retail calls 0x161e60, so the
+// rank loop's inlined team tests come from an inline copy, as here. Forms: the score copy reading
+// `function_xaee93d()->statborg` directly 116 (1210 B, frame 0x78: the engine pointer stays in EBP and all three reads
+// change); the player loop's team a `char` 299; that with the direct statborg read 315 (1221 B); the player-rank store
+// through the device view's byte at 0xa0 100; the rank loop's entry a reference 100; the teams flag defined beside the
+// other results pieces in the globals file (declared extern here) 100 (the 100s the same code). Body unchanged.
+// M3 lane GB r79 (14 untried fast trials with 0x196470, 0x1587f0, 0x161e60, 0x162030, 0x199310, 0x199460 and 0x23f3e0
+// all MATCH throughout; control 100 at 1211/1210 B, +0xc, al=88, mk=64; body unchanged): on the `__forceinline` +
+// `short team` + mixed 3rd arm `0x1587f0` base (240): `ranking.teams[rank]` at arm 3 only / all 3 arms 234/230 (1269 B,
+// 8/7 calls), nested `if`s inside both `__forceinline` helpers 240 (+ `if/else-if/else` clamp 245 at 1275 B), `short`
+// param on both helpers / score helper only 201 (1241 B) / 228 (1259 B), `short team_count` local 240, `(short)` cast
+// inside arm 3 239, `__forceinline` per-player body helper in the 4x-unrolled loop 240, pointer-walk address loop 247
+// (all 10 keep cross-TU `0x1587f0` expanded at arm 3, `8/7` calls, `cmpBP=0`). On main's 100 base: `short team_count`
+// local 100, nested `if`s inside plain inline helpers 100, `(short)` cast inside arm 3 101 (1212 B), pointer-walk
+// address loop 155 (1224 B). Body unchanged.
 // @retail 0x195ed0
 void function_195ed0(void)
 {

@@ -1354,6 +1354,25 @@ void function_245400(s_source_245400 const *source, long index,
 // then gets XMM4-6 and the 1.0 constant XMM3/XMM7. Without a cross local the dot result takes XMM0 after the rotation
 // and the edge falls to XMM3-5, retail's. Left on 55: the cross block's product order (retail forms the three cross
 // components first, then the dot k, j, i), both transforms' row operand orders, and 4 B. Body unchanged.
+// M3 lane 13 r202 (H2M_FAST with 0x245aa0, 0x245400, 0x244de0, 0x245270 and 0x142640, all MATCH each run; control 163).
+// On main's body: the first code's index read after the second material code 165; the edge vector formed after the
+// two sides 205 (retail's 0x2c frame, first difference +0x3); the first form with the plane indices named once for their
+// pointers and the index test 165 (same code as without); the first two together 205; all three 205. Body unchanged;
+// still BLOCKED-BY 0x142640.
+// M3 lane 14 r205 (fast screen with 0x245aa0, 0x245400, 0x244de0 and 0x245270, MATCH each run unless given; control
+// 163): the edge vector declared ahead of the material test 163 (same code); the widened codes declared ahead of the
+// material test, which then compares them, 213; the plane-index test as a compare of the two plane pointers 224 (766 B;
+// 0x245aa0 108); the material table read through the source at each use, no table local, 208 (0x245aa0 3); the
+// transformed point at function scope 163 (listed, re-measured). Body unchanged; still BLOCKED-BY 0x142640.
+// M3 lane GD r17 (19 compiled fast trials with 0x245aa0, 0x245400, 0x244de0, 0x245270, 0x245850 and 0x142640, all MATCH
+// unless noted; control 163 at 783/783 B, +0x2, al 200, mk 83): `cross3f_staged` 163 (same code); `dot3f(&local_12,
+// &local_6)` / `dot3f(&local_6, &local_12)` / `cross3f_staged` + `dot3f` 235 each (757 B, al 146); three named cross
+// reals (no `local_12`) 241 (748 B); single triple-product expr (k,j,i or i,j,k) 241 (748 B); hoisted `vertices` pointer
+// 163 (same code, with triple-product 241); `vector3f_rotate_into_axes` 266 (832 B); out-of-line `function_142640` call
+// 377 (613 B, `0x245aa0` 3); `((word)code >> 15) != 0` 226 (760 B; with triple-product 230); signed `(bool)((code >>
+// 15) & 1)` 226 (760 B); separate `local_4 = &local_14` 163 (same code); inline `scale * local_6` 166 (785 B);
+// edge-first facing dot 209 (al 166); `first_mat` pointer only 163 (same code). Body unchanged at 163; still BLOCKED-BY
+// 0x142640.
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,
