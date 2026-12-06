@@ -2028,6 +2028,14 @@ PRIVATE __forceinline void biped_eye_point(point3f *point, long arg_159e6d, shor
 // (same code each). The 0x1e5bb0 call's bit tests through TEST_FIELD_BIT in place of field_bit_test: the animation
 // flags' bit 2 552 (2808 B), flags_348 bit 1 546 (2816 B, a 0xf8 frame), flags_c0 bit 6 610 (2808 B, a 0xf4 frame);
 // each drops one inline result's home and reshuffles the frame. Body unchanged.
+// M3 lane 8 r287 (fast screen with 0xdfa60, 0xe59e0, 0xe4770 and 0x1e6120, all MATCH each run; control 158). A model of
+// the cell sort (it reproduces this build's layout): material at three references with position at eleven gives
+// retail's position/facing/target order but sorts the 750-density cells bit-8 byte, material, boost (retail boost,
+// material, bit-8 byte); no placement of a three-reference material alone gives retail's order. Forms: lane 6 r244's
+// selected-address lead re-measured 132 (match-only), on it `boost` declared ahead of `material` 132, `facing`
+// declared ahead of `position` 132, case 4/5's `body` declared ahead of the state refresh 132 (the same code each);
+// on main the boost product reading the definition through a fresh lookup 630 (2848 B). Still BLOCKED-BY 0xe59e0
+// (contributor). Body unchanged.
 // @retail 0xdc5c0
 void __stdcall function_dc5c0(long arg_159e6d, s_biped_physics_output *output)
 {
@@ -7956,6 +7964,13 @@ void __stdcall function_b8600(long object_index, long unknown);
 // the grabbing query 557 (2224 B, aligned 244); the physics mode read once into a `long const` for the 4/5 test 477
 // (2257 B, aligned 177: retail's `movzx eax` and `cmp eax` rows, but three more bytes). Still BLOCKED-BY 0xb7430. Body
 // unchanged.
+// M3 lane 8 r287 (fast screen with 0xe0c70 63, 0xe0dc0, 0x1c4a80, 0x1e55d0 302, 0x1e67a0, 0x1427f0 and 0x1cd8a0; control
+// 474 at 2254 B). Retail's unparented arm reads the rate first, holds the object in EDI and keeps the index in ESI for the
+// whole arm (its 0xb7430 expansion with 0x1c4a80 called); ours holds the object in ESI and reloads the index from its
+// home. Forms: the new position integrated ahead of the object fetch 473 (2253 B, the fetch is still scheduled first);
+// `position` declared ahead of `current` 474; one exit (`result = still; goto done;` in the early arm, `result = true;`
+// before the label) 474 (same code), with `bool result = true;` as the initialiser 639 (2270 B); the sleeping flag read
+// through a fresh lookup 474 (same code). Still BLOCKED-BY 0xb7430. Body unchanged.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {
