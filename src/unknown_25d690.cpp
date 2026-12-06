@@ -4,6 +4,7 @@
 
 #include "unknown_11c920.h"
 #include "globals.h"
+#include "hud_messages.h"
 #include "props.h"
 #include "unknown_26b230.h"
 #include "unknown_1e46c0.h"
@@ -1181,7 +1182,7 @@ real function_259a0(dword *seed);
 
 struct s_object;
 s_object *function_badc0(long arg_0, dword arg_1);
-bool g_4f55ea;
+#define g_4f55ea (g_4f55dc[14])
 struct s_perception_origin_view;
 struct s_object_motion_view;
 short function_263ed0(long actor_index, s_perception_origin_view const *origin, point3f const *point,

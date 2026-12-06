@@ -291,11 +291,11 @@ outright. The checker's game totals count only `game` rows.
 
 Havok, the physics library linked into the game, is decompiled too: its rows
 in `config/functions.csv` have the `owner` `third:havok` (1,436 functions,
-mostly `0x2d0000`–`0x31ffff`). `python tools/check.py` counts them on their
-own line, and `python tools/ready.py --owner third:havok` lists the ones ready
-to write. It is easier than the game code in one way: Havok was a prebuilt
-library, compiled without LTCG, so its conventions don't depend on the rest of
-the program.
+mostly `0x2d0000`–`0x31ffff`), and all of them match. `python tools/check.py`
+counts them on their own line. The rules below still apply when a Havok file
+changes, for example for the whole-game build. Havok was easier than the game
+code in one way: it was a prebuilt library, compiled without LTCG, so its
+conventions don't depend on the rest of the program.
 
 - **Flags:** every Havok file starts `// @flags /O2 /GL-`. Don't add
   `/arch:SSE`: Havok's own `__m128` code doesn't need it, and its scalar code
