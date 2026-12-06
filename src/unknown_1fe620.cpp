@@ -687,6 +687,16 @@ static __forceinline long real_to_long(real value);
 // inline `0.0f - limit` on main's draws 389; `*local_3` copy at end 380; existing `vector3f_add` at end 378; `local_12 <
 // local_20` and `local_20 / local_12 * local_15` 373; negated prop conjunction 373; `if/else` for `0x70e/0x70d` 431;
 // `local_17` declared inside the timer-cap `if` 378. Still BLOCKED-BY 0x210850 and 0x1697c0.
+// M3 lane GD r24 (14 untried clean-main fast trials with caller 0x1fc7e0 unchanged at 1547 and 0x1fdce0, 0x1fe410,
+// 0x2104b0, 0x210850 and 0x259d0 all MATCH throughout; control 373 at 1861/1861 B, +0x2, fr=0x4c; body unchanged):
+// tail through direct `((vector3f *)(local_1 + 0x784))->i/j/k` cast, typed `s_aim_tail` struct at `+0x784`, `* 1.0f`
+// on `local_25.k`/`local_26.k`, `cos * local_6` product order on main, `0.0f - (...) * local_15` on `local_26.k`,
+// `rate * +0x38 * count` order for `local_18`, and `local_13 + slot_random_range(...)` add order all tie 373 (same
+// code); draws 1+2+3 via `slot_random_range` (with or without `local_10`) 391 (1861 B, +0x4, fr=0x48, `g_4e7408`
+// stays in ESI); ternary for `+0x7c0` 430 (1844 B); nested `if/else` resolver with two `local_4 = local_3->point`
+// copies 466 (1889 B), combined with draws 1+2+3 `slot_random_range` and direct `vector3f` tail 468 (1889 B, +0x4,
+// fr=0x48); flipped `if (local_12 >= local_20)` cap arm 378 (1861 B); all three range draws via `function_259d0` with
+// `first_lower`/`second_lower` 413 (1861 B). Still BLOCKED-BY 0x210850 and 0x1697c0. Body unchanged.
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {

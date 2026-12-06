@@ -1071,6 +1071,17 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // 30 single decisions on that long-type form found no match: best distance 31 of 38 with the rigid body picked into
 // ESI, lock 63 with case 0's temporary in ECX; four register moves differ at once (index ECX to ESI, object index EDX
 // to ECX, headers ESI to EDX, and the owner chain), so three or more decisions are needed together.
+// M3 lane GD r24 (20 untried fast trials across 2 batches with caller 0x1d5bf0 in brackets and 0x1d6560/0x1d6630/
+// 0x1d5ec0 all MATCH throughout; control 96 [0] at 268/256 B, +0x1; body unchanged): split `if (kind == 7 && type == 1)
+// return 0xc; if (kind == 7) return 1;` on main 100 (260 B) [0], on 24-form long/byte 101/94 (256 B) [0], on zero-one-
+// use `o,h,r,long type` + `(word)` case 0 102 (256 B) [13], on deferred `rigid_body` long 108 (240 B, +0xe) [0];
+// identical `type = ...` prefix in both `if (kind == 7)` and `else` (testing PRE hoist) with `headers` long/byte 111/108
+// (268 B, +0x7) [0] and global long 96 [0] (no PRE hoist); `__forceinline` dispatch helper (entry/deferred `rigid_body`)
+// 122 (276 B) [194] / 102 (264 B) [172]; retail function order (moved after 0x1d5ec0) on main 96 [0] / deferred `rigid_body`
+// long 93 (256 B, +0xe) [0]; `o,h,type,r` + `if (kind != 7)` with `if (type == 1)` long 91 (256 B, +0x1) [0] (under keep
+// bar; still keeps `rigid_body` in ECX), with `switch (type)` byte/long 94 [9] / 115 [194], with `absolute_index` 115
+// [194], with `model`/`bodies` split 102/110 [194]; deferred `rigid_body` long + `if (kind != 7)` with `switch`/`if`
+// 102 [172] / 93 (256 B, +0xe) [0]. Body unchanged.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {

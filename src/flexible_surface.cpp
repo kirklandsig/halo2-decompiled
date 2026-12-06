@@ -1343,6 +1343,14 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // `oscillation * oscillation * 0.15f` (NULL or `__FILE__/__LINE__`) 165 (882 B, emits `fld st(1); fmul st(2)`);
 // `__FILE__, __LINE__` on 114 / time-first / + both `random_unit_vector` 114/147/121; whole-function `vector3f *dir`
 // 119 (time-first 162); `random` + `clock` locals 126; inline `wind_time` helper 147. Body unchanged.
+// M3 lane 1 r220 (H2M_FAST with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x1ecf50 and 0x2551f0, all MATCH unless noted;
+// control 114 at 884 B). Reading: about 25 of the 114 are tail rows (the wave, clamp and wind stores) that are the same
+// instructions as retail's but sit 4 bytes later, so their address fields do not line up; a body at retail's 880 B
+// would drop them. Forms: the frame-count test written `g_55e710 < (long)g_4ba034` 114 (same code); the frame count
+// stored from a plain read of the global 211 (890 B, and 0x118140 53: main's address-taken read is needed by the
+// caller); the definition lookup after the fraction's draw 222 (896 B, 0x118140 53); the record named before the
+// definition lookup 119 (887 B); the wind strength as a `real` 114 (same code); the wave's first factor named as a
+// `real` 114 (same code). Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

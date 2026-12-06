@@ -1285,6 +1285,12 @@ extern "C" void _ReadWriteBarrier(void);
 // (208 B); the memcpy after the barrier 6; the state assigned inside the flags test's condition, with the barrier, 6; the
 // memcpy at the head of the NONE block with no barrier 44 (208 B). The memcpy'd local is turned back into a plain copy
 // and propagated like the other copy forms above. Body unchanged.
+// M3 lane 1 r220 (H2M_FAST with 0x1ba3f0/0x1ba5c0, both MATCH; control 6). Allocator view without the barrier: the
+// slot is candidate #1 over the second and third blocks only, with no split piece, so its load is placed at its first
+// use. Forms: the flags arm's point copy through the existing real_point3d_set, with/without the barrier 42/51 (213/216
+// B: float loads and stores); the flags arm ending in its own 0x450 store and `return`, the other arms unnested, without/
+// with the barrier 46/14 (212/209 B); the busy actor as an early exit with the slot cast at each use and no state local,
+// no barrier, 46 (212 B); the 0x86 field read into a `short` local ahead of the barrier 48 (210 B). Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
