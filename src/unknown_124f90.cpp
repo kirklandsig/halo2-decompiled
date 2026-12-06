@@ -4148,6 +4148,24 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // selection made once above the vehicle test 543 (2274 B: retail tests g_4686c4 in each arm); the else arm's two NONE
 // stores swapped 336 (masked 114); the in-use test negated with its arms swapped 448 (the stores are then laid out
 // first and NONE still holds EBX over the player arm), with the scalar velocity rows 522. Body unchanged.
+// M3 lane GD r20 (38 compiled fast trials across 3 batches with 0x125b40, 0x185be0, 0x1c4590 and 0x220790 MATCH each
+// run; control 336 at 2297/2290 B, fr 0xe8, 538/538 insns, al 334, mk 112; body unchanged). On this 336 base: local_6
+// before local_13 533 (fr 0xe8, +two-step rotate 557 fr 0xec mk 75, +scalar vel 531); ternary local_6 in if-arm only
+// 556 (+two-step 577); explicit if/else for local_6 in both arms 555 (fr 0xe4, local_4 takes EBX `test bx, bx`!), in
+// else-arm only 542 (fr 0xe4, `test bx, bx`); local_14 read inline 536 (+two-step 552); inverted inner local_3/local_14
+// checks 336/336 (same code); nested local_4 check 591; typed 12-byte object header indexing 336; function_1275d8
+// returning vector3f * 336; loop-top word local_4 336; velocity copy + two-step rotate 585 (fr 0xf4, `test bx, bx`,
+// al 217, mk 70); inline scalar velocity (retail row order) 447 (fr 0xec, +two-step 452, +real_point3d_set 454; via
+// local_1->velocity_scale or const view 446..453 fr 0xec). Match-pursuit with local inline 0x1427f0/0x1420f0/zone
+// helpers (reverted, 1-caller helpers): inline 0x1427f0 helper alone 384 (2286 B, fr 0xe8, 537/538, al 244, mk 108:
+// exact forward/up/position slots and verbatim 85-insn tail off by 1 slot; +real_point3d_set 384 mk 103); + two-step
+// rotate 380 (2300 B, fr 0xec, 538/538, al 216, mk 52; +if/else local_6 in both/if/else arms 543/541/533, else-only
+// gives fr 0xe8 `test bx, bx` al 191 mk 54; +inline 0x1420f0 helper 434 mk 49; renamed forward/up 380); zone helper
+// reading `cluster->zone` once into local + `z_idx` gives `test bx, bx` (result moves to dl, freeing EBX from NONE):
+// alone 538 (fr 0xe4), +two-step 556 (fr 0xe8, al 205, mk 67), +inline 0x1427f0+two-step 517 (2295 B, fr 0xe8, 535/538,
+// al 186, mk 52), +inline 0x1420f0(cross3f)+0x1427f0+two-step 518 (2297 B, fr 0xe8, 536/538, al 173, mk 44: prologue,
+// player/seat/interp, entire 55-insn 2nd rotate, fallbacks and 85-insn tail all match; residual is `or eax, -1` in
+// else-arm instead of `or esi, -1` at loop head, shifting positional score).
 // @retail 0x127400
 void function_127400(bool arg_0)
 {
