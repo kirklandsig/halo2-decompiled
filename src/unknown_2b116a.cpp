@@ -3636,7 +3636,7 @@ bool saved_game_storage_has_free_blocks(long blocks);
 long saved_game_file_type_size_in_blocks(long type);
 long saved_game_file_type_from_variant(s_game_variant *variant);
 void function_238c21(long controller, long type, word *name, long maximum_count);
-void function_238c69(long mode, long type, word *name, long maximum_count, long controller);
+void function_238c69(long controller, long mode, long type, word *name, long maximum_count);
 c_class_1473c9 *__stdcall function_23764f(s_screen_parameters *parameters);
 c_class_1473c9 *__stdcall function_2ba666(s_screen_parameters *parameters);
 bool __stdcall function_2523b7(long controller);
@@ -3746,7 +3746,7 @@ void function_2ba9f4(long controller)
 	}
 	else if (saved_game_storage_has_free_blocks(blocks))
 	{
-		function_238c69(6, saved_game_file_type_from_variant(&g_54e4a0), (word *)g_54e4a0.name, 0x20, controller);
+		function_238c69(controller, 6, saved_game_file_type_from_variant(&g_54e4a0), (word *)g_54e4a0.name, 0x20);
 	}
 	else
 	{

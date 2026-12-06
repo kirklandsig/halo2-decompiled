@@ -2108,6 +2108,10 @@ PRIVATE inline long score_string_list_1608e0()
 // EBX, and moves `imul 0x1c` into both arms (insns 400..665 zero masked diffs): held as a patch at 507 (al=157, mk=19,
 // +0x9e, 2884 B, fr=0x79c, ebp=1) and with `short x`/`short y` 386 (al=181, mk=20, +0x9e, 2884 B, fr=0x79c, ebp=1, insns
 // 0..114 zero masked diffs; match-only due to separate `origin` copy, double width call, and `!= 0` steering). Body unchanged.
+// M3 lane 3 r360 (H2M_FAST with 0x161420 and 0x1600f0, MATCH each run; control 679): dead zero initialisers (every path
+// assigns the local before its first read) on the foreground colour 679, on the row bounds 679 and on the two-short row
+// position 679; the text buffer declared ahead of the title buffer 679; the viewer pointer `const` 679 (all five the same
+// code: the dead stores fold away and the buffers keep their size-group homes). Body unchanged.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {

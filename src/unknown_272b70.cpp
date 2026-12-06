@@ -1970,6 +1970,15 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // `long index` local 32, the count's increment folded into the last store's subscript 32 (same code each); the two
 // float bounds in one chained assignment 34; `success` initialised false at its declaration 32 (same code). Still
 // BLOCKED-BY contributor 0xe68c0's parameter order. Body unchanged.
+// M3 lane GC r16 (11 compiled untried fast trials with 0x274a10, 0x274da0, 0x274470, 0xe68c0, 0xe6900, 0x1a80e0,
+// 0x1b8c80, 0x2116f0 and 0xc8200 all MATCH each run; control 32 at 846/846 B, al=21, mk=9; body unchanged): on main's
+// 32-base, `function_274a51` taking references (`const &`, `&`), staging `seat` fields into locals before `type`, writing
+// `seat` fields before `type`, and slot flag order `flag3/flag0/flag6/flag5` all 32 (same code); inline `z, y, x` vector
+// sub + squared distance 36 (846 B, +0x84); `function_274a51` taking `s_actor_datum const *` + `0x274470` slot order 77
+// (846 B, mk=8). On r209's `{slot, iterator}` + inline request + `0x274470` slot order 65-base (without touching
+// contributor `0xe68c0`): inline `leave_type_274a50(load)` helper 65 (mk=5), embedded assignment `(leave_type = ...)` 65
+// (mk=5), `(load ? 2 : 1) + 0x1c` 64 (mk=5), `(load ? 0x1f : 0x1e) - 1` 64 (mk=5), `(((dword)(load != false)) & 1) + 0x1d`
+// 45 (847 B, al=22, mk=4). Still BLOCKED-BY contributor 0xe68c0's held parameter order. Body unchanged.
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {

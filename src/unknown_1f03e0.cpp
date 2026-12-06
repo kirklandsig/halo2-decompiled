@@ -2068,6 +2068,18 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // aligned 153, masked 113; the first arm's speed named ahead of its cross re-measured 197). Forms: the direct arm's speed
 // bound by `real const &` to the state's field 560 (3032 B), with the first arm's speed named as well 559 (3032 B); the
 // direct arm's delta pair, its rotated pair, or both, as aggregate initialisers 198 each (same code). Body unchanged.
+// M3 lane 6 r296 (fast screen with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0 and 0x2b400, all MATCH; control 198,
+// aligned 153, masked 113). Forms: the function as a member of the history record (the record as `this`, the caller's
+// call changed with it) 198 (same code); the current velocity as a `vector3f const &` parameter 198 (same code); the
+// direct arm with no speed local and its delta pair as one aggregate initialiser 393 (3047 B, aligned 227); the first
+// arm's input scale ahead of its cross with the cross through the file's staged cross helper 519 (3057 B); the scale,
+// the facing row, then the staged cross just ahead of its use 536 (3057 B). Reading of the first cross (operand ranks
+// in the reassociation's last sort; a = up, b = facing): the loads at +0 rank by their pointer's symbol number, the
+// loads at +4 and +8 by a count of the float values made ahead of them (four states); retail's six products need
+// a.k >= b.j, a.k >= b.i, b.i > a.j, a.i >= b.k, a.i >= b.j and b.k > a.j, which is the state one step below main's
+// (or three above). The first arm's speed named ahead of the cross (197, a one-use local) gives exactly that step but
+// issues the speed load one product early. The held 65 form rebuilt on today's file 65 (3049 B, aligned 36). Body
+// unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
