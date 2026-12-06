@@ -1274,6 +1274,13 @@ bool balance_teams_by_count(long player_count, long const *party_indices, long t
 // maximum declared between the party array and the index 34; the excess declared bare at the top and assigned in the
 // result block 34; the imbalance declared bare and set to NONE just before the call 34 (all five the same code). Body
 // unchanged.
+// M3 lane 2 r204 (fast screen with 0x91e30 MATCH and 0x7e210 871 each run; control 34). Allocator reading on main:
+// open_slots 105 takes ESI, then the player count 63 sees EAX 1 / EDI 1 / EDX 0 and takes EDX; with the count in EAX
+// the party value (48) and party + 1 (40) would fall into retail's EDX and EDI. The EAX point is the fill value's
+// binding overlapping the count's range, and no EDX-bound operation lies in that range. Forms: the imbalance output
+// and the result in a nested block of their own 34; everything after open_slots in a nested block 34 (same code each);
+// on the call-setup order (extra_count, party_indices, player_count; definition, declaration and call) the nested
+// imbalance block 35, the nested block after open_slots 35, `bool result = false;` declared first 35. Body unchanged.
 // @retail 0x91f00
 bool balance_teams_can_add(long player_count, long const *party_indices, long extra_count, long team_count,
 	long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum, bool use_parties,
