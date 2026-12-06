@@ -2080,6 +2080,38 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // (or three above). The first arm's speed named ahead of the cross (197, a one-use local) gives exactly that step but
 // issues the speed load one product early. The held 65 form rebuilt on today's file 65 (3049 B, aligned 36). Body
 // unchanged.
+// M3 lane GA r84 (62 valid fast trials across 4 batches with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0 and
+// 0x2b400 all MATCH and 0x1f1460 232 / 0x1f2250 413 unchanged; control 198 at 3047/3047 B; body unchanged). Rebuilt
+// the held 65 (`3049 B`, `+0x74`, `626/626` insns, `al=36, mk=29`) and `d1`-inlined leads (`429` with Arm 1 speed,
+// `al=31, mk=25`; `430` without Arm 1 speed, `al=35, mk=23`). On the `d1`-inlined lead: unary `-dot3f` / `dot3f`
+// swapped / `point_offset_along_vector` 430 each (same code); `shape_dot` on `d2` or `d1` 435; `d1` `dot3f` swapped
+// 424 (`al=48`); in-place `+=` on `left` 442; Arm 1 `scaled` first 445; Arm 2 no `speed` local 432; Arm 1 speed after
+// cross 434 (`al=37, mk=23`); `projected` kept 275 (`+0x74`); flying #1/#2/#3 `contact_cross` 437/437/435; Arm 1
+// `function_1f087b`/`cross3f_staged` 436/431; all-6 `cross3f_staged` 433; flying #1..#3 `contact_cross` + #4 `1f087b`
+// 433/436; high-normal direct `state->facing` 444; `vector2d_from_points2d` Arm 2 302/305 (`626/626` insns);
+// `vector3f_add` Arm 3 435 (+ `vector2d_from_points2d` 310 at `3047 B`); push `vector3f_add_scaled` 410 (all three
+// 490 at `3047 B`); omitting `bool limited_step` moves the ground arm ahead of `ret 8` (365-489). On 65: dropping
+// Arm 2 speed / both speeds 82 / 87 (`3048 B`, `626/626` insns); inlining `d2` 433/434; Arm 2 `vector2d_from_points2d`
+// 422 (+ Arm 3 `vector3f_add` 423); Arm 3 `vector3f_add` 269; Arm 3 `vector3d_from_points3d` 431; damping
+// `planar_scale` 434; Arm 1 `cross3f_staged` 419; history `vector3d_from_points3d` diff/offset 420/65, `vector3f_add`
+// out 88 (`3047 B`), all four 419 (`al=40`). On HEAD (198): Arm 2 `planar_scale` on `rotated` 196 (`3050 B`, -2,
+// under keep bar; + in-place Arm 3 delta 578); `d1`-inlined `dot3f` low-normal 501 (+ `1f087b` 504; + both
+// `magnitude3d` 488). Confirms `d1` inlining shifts caller-local count by -1 (snapping 7/8 low-normal diffs to leave
+// only `d2 * normal.i`, while flipping Arm 1 and flying #2/#4 operand ranks). Body unchanged.
+// M3 lane GD r22 (29 compiled fast trials across 2 batches with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0 and
+// 0x2b400 all MATCH and 0x1f1460 232 / 0x1f2250 413 unchanged; control 198 at 3047/3047 B, al 211, mk 113; body
+// unchanged). Clean forms on HEAD: `point2f_normalize.h`'s `planar_scale` on rotated+limited 196 (3050 B, -2 under keep
+// bar); 2-use `dt` in Arm 2 / Arm 3 / both 578 / 498 / 528; dropping `input` pointer local 542; `vector3f_scale` +
+// `vector3f_add_scaled` for flying/low desired 515; `const &` bindings for `facing` and `normal` 198 (same code). On the
+// held 65 lead: `point2f_normalize.h`'s `planar_scale` 65 (3049 B, +0x74, 626/626, same code); dropping `planar_scale`
+// on Arm 2 rotated / limited / both 538 / 415 / 420; writing Arm 1's last `add_scaled` / `vector3f_scale` inline 549 /
+// 309 (without Arm 1 speed 431); Arm 1 `cross3f_staged` + no Arm 2 rotated `planar_scale` 425; writing low-normal
+// projection #1 / #2 / both inline 94 (fixes `normal.i * d1`) / 284 / 122; bare low-normal dots 101; writing flying #4
+// inline 409 (mk 30, + `d1`-inlined 434); `const &` `normal` in flying / low / both 428 / 411 / 415. On `d1`-inlined:
+// restoring caller-local count via 2-use Arm 2 `dt` / Arm 3 `dt` / history `game_time` 547 / 389 / 165 (`165` reverts
+// low-normal back to `normal.i` in `xmm6`, proving `normal.j` in `xmm6` tracks caller-local count `N - 1` mod 8 rather
+// than `d1`'s AST); without Arm 1 speed + no Arm 2 rotated `planar_scale` 235 (snaps low-normal `[510..540]` verbatim);
+// + Arm 1 inline scale 426. Body unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {

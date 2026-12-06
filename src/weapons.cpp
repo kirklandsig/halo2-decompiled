@@ -3811,6 +3811,17 @@ struct s_ammo_conversion_entry
 // shift, nested `transfer > 0` / `mode != 4` + conversion `continue`, matched `function_138860`/`function_138880`,
 // `magazine`/`magazine_definition` references, `while` outer loop, pointer arithmetic, and explicit sub + `else if`
 // leftover check all tie 59 (same code). Body unchanged.
+// M3 lane 14 r206 (H2M_FAST with 0xa88a0, 0x1896c0, 0x101640 and 0xb7360, all MATCH; control 59). Allocator reading on
+// main: the magazine offset ranks 190 (loop head +128, eight candidates; the same-definition arm +72 from its three
+// references; -10) against `source` 132 (+228 referenced, 144 of it in the debit block; -96 live across the conversion
+// scan); a forced decision ranking the offset just under `source` gives 26 (the loop's ECX/EDX pair turns retail's; the
+// arm's read order and the tail's scratch phase stay). Operand ranks of the clean form: through one pointer the loaded
+// count's load (+8) always outranks the unloaded count's (+6), so that form reads the loaded count first; retail reads
+// the unloaded count first through a three-node address and the loaded count through `source`, the mixed spelling.
+// Forms: `source` assigned ahead of the total, the total still read through `other->magazines[i]`, 56 (the arm reads
+// loaded, forms `source`, then reads unloaded; ranking unchanged); that with the total written into the clamp 56; the
+// clamp with no total local and `source` after it 59; the first form with the conversion clamp as `count > available ?
+// available : count` 56; the first form with `*rounds` credited ahead of the magazine 58. Body unchanged.
 // @retail 0xffc60
 bool __stdcall function_ffc60(long weapon_index, long other_index, long player_index, long event_index, short *rounds)
 {
@@ -5154,6 +5165,14 @@ struct s_weapon_projectile_creation
 // of 0x138880's shape that takes the mode local gives retail's mode block row for row, 1165 (5180 B, aligned 824);
 // the range test through a predicate of 0x138840's shape 1090 (5212 B, aligned 840); both on the local 1149
 // (5196 B). BLOCKED-BY 0x101fb0 as above. Body unchanged.
+// M3 lane 3 r361 (reduced-image screen with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000,
+// 0x138880, 0xfd980, 0x146320 and 0x1ecf50, all MATCH; control 1105 at 5194 B, aligned 827, stack-masked 558). The
+// marker select as one preset flag (`bool selected = true;`, set from the modulo test under the count and bit-12
+// test, then `if (!selected) continue;`) 1151 (5192 B, aligned 832: retail's `sete` / `test` / `je` rows, the rest
+// moves); the average loop's adds as `average.x += pos->x` 1105 (same code); the average's scale as `reciprocal *
+// average.x` 1105 (same code: retail multiplies each sum by the reciprocal in place, ours copies the reciprocal
+// first, and the operand spelling does not decide it); both 1105; the preset flag with the compound adds 1151.
+// BLOCKED-BY 0x101fb0 as above. Body unchanged.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {

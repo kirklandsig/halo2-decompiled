@@ -1379,6 +1379,20 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // to `cross3f` 246 (`1464 B`, `mk=86`); shared `rotation_from_axis_sine_cosine` with early `real t = 1.0f - cosine`
 // + `t * (axis->i * axis->j)` 196 (`1474 B`, `al=145, mk=78`, -3 under keep bar; `0x22850` `177 -> 157`, NOT kept);
 // `squares` j,k,i order 337 (`0x22850` `189`). Body unchanged.
+// M3 lane 3 r362 (fast screen with 0x1726d0, 0x170fd0 MATCH and 0x22850 177 each run; control 199). Retail's tail
+// reads all three forward components through one register (`[eax]`, `[eax+4]`, `[eax+8]`) and computes the difference
+// k, j, i; ours reads j and k through the view and i through the forward address. Forms: the dot through dot3f with
+// the forward first 302 (1464 B), with the original first 302; a forward pointer for the dot and the difference 288
+// (1475 B); the original scaled in place through vector3f_scale and the difference through vector3d_from_points3d 345
+// (1475 B); the difference written k, j, i 201. Each moves the register choice of the whole body. Body unchanged.
+// M3 lane GC r19 (12 compiled untried fast trials across 2 batches checking 0x1726d0, 0x170fd0, 0x3ea30, 0x24590,
+// 0x1c3770 all MATCH and 0x22850; control 199 at 1468/1464 B, fr=0x50, +0x2a, al=139, mk=76; body and header
+// unchanged): by-value `point3f scaled` (no `&original`) + `vector3d_from_points3d`+`magnitude3d` 292 (`mk=91`), +
+// `distance3d` (fwd/rev) 306/325 (`mk=89/93`); `basis_dot_xzy(&view->forward, &original)` 302 (`1464 B`, `mk=83`);
+// `k,j,i` diff with `inv * original.i` 201 (`al=142, mk=76`); drop `limit` local 330; `dot <= limit` 303; `double
+// tan_half` 328; 2nd-rotation `fwd` return pointer + `k,j,i` `inv*original.i` 290; both 1st-rotation return pointers
+// passed to `cross3f` 289 (`1455 B`); shared `rotation_from_axis_sine_cosine` with early `tk = t * axis->k` 342
+// (`1464 B`, `0x22850` 177), + early `t` and `t * (axis->i * axis->j)` 365 (`0x22850` 157). Body and header unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

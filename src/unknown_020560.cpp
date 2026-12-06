@@ -1893,6 +1893,37 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // (same code: array locals are scalar-replaced like plain vectors); the delta recomputed inside scan 2 ahead of each
 // offset 640 (2264 B); the offset computed ahead of the `i != nearest` test 665 (2024 B); the samples pointer itself
 // `const` 418 (same code). Body unchanged.
+// M3 lane GD r20 (18 compiling untried fast trials across 2 batches with 0x22750, 0x22c30, 0x24550, 0x146020 and
+// 0x23690 all MATCH throughout; control 418 at 2094/2122 B, +0x2, fr=0x1c, al=273, mk=262; body unchanged): plain
+// non-union `struct` for `delta`/`offset` (samples 418, entries+length_sq 635 at fr=0x20, offset-only 418) matches
+// union `vector3f` identically; inline count helper 418, inline direction-lerp helper 418, post-increment `i++` 418,
+// `const` max distance before `count == 1` 418, `dword` byte count in `copy_light_sample` 418 (all same code);
+// `delta` copied from `*position` then subtracted in-place 418 on samples (`2122 B, fr=0x1c`), 608 on entries +
+// `length_sq3f` (`fr=0x20, mk=93`), 576 on entries + `distance_sq3f` (`fr=0x20`); outer `fraction < 1.0f` 426. On the
+// `402` (`fr=0x2c`, `580/580` insns, `al=91, mk=60`) lead: `samples[nearest]` in `first` and `0x22c30` 402 (`al=87,
+// mk=59, edi=0`); early-return `count <= 0` fallback 583 (`2122 B, fr=0x2c, edi=0`); post-inc + const max, inline
+// count+lerp, and `const &` `first` all 402 (`edi=0`); `source->entries[nearest]` in both `0x22c30` and
+// `copy_light_sample` 617 (`fr=0x30`). Body unchanged.
+// M3 lane GA r85 (32 compiled untried fast trials across 3 batches with 0x22750, 0x22c30, 0x24550, 0x146020 and
+// caller 0x23690 MATCH unless noted; control 418 at 2094/2122 B, +0x2, fr=0x1c; body unchanged): `point3f const
+// *sample_pos = &source->entries[i].position;` ahead of direct `offset.i/j/k` field stores avoids the `source->entries`
+// reload blowup and recovers exact `fr=0x2c`, `delta` `k,i,j` loads (only `delta.k` spilled), `offset.i` dead store
+// before `jb`, and dual scan-2 walkers without `vector3f_add_scaled(-1.0f)` or one-caller helpers: 582 with
+// `distance_sq3f` (`2140 B, al=229, mk=165, edi=0`), 584 with 2nd diff `length_sq3f`, 635 with `length_sq3f(&offset)`
+// (`fr=0x20`), 593/595 with late `first`, and 453 with `vector2d_from_points2d` for `j,k` (`fr=0x1c`); loop-local
+// `entries` ptr inside scan 2 599 (`fr=0x18`); existing `particle_direction_squared_2b` on 2nd diff 416 on HEAD (`-2`
+// under bar), 549 on clean `entries` (`fr=0x20`), 572 on `first_pos` copy (`fr=0x2c`; 615 on `&offset`), and 402 on
+// the `402` lead (`580/580` insns, `fr=0x2c`, `al=92, mk=77`, dropping the one-caller distance helper; 635 on `&offset`);
+// `add_scaled(-1.0f)` on `samples[nearest]` + late `first` + 2nd diff 416 (`fr=0x1c`); on `402`, inline `j2/k2/i2`
+// 801 (`fr=0x30`), `entries` ref inside scan 2 628 (`fr=0x1c`), `j2` before `k2` in distance helper 402 (`al=92`),
+// in-place `v.j*=v.j` helper 619 (`fr=0x28`), `if (nearest >= 0)` diag around scan 2 586 (`edi=0`), BSP count re-read
+// in scan 2 / both / all 402 each (`edi=0`). Splitting scan 2's bound to `source->unknown00` lifts `nearest` into EDI
+// across BOTH scans (including retail's `0x232c3` remainder reload) alongside `fr=0x2c`, dual walkers and `offset.i`
+// dead store on `402` (`484`, `2137 B, al=81, mk=35` with `dist_sq_fields_22` or `particle_direction_squared_2b`,
+// `484` `mk=65` with `distance_sq3f`, `628` breaking `0x23690` with `length_sq3f(&offset)`, `510` in both scans), on
+// `sample_pos` `519` (`fr=0x2c`), on HEAD `552`, and on clean `entries` `320` at `2122/2122 B` (`fr=0x20, edi=1, w2=1`,
+// NOT kept: retail reads `count` once from `g_4e0344->bsp + 0x38` into `[esp+0x14]` and never reloads `source->unknown00`).
+// Body unchanged.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

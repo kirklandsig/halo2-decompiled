@@ -1319,6 +1319,30 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // ahead of the axis draw, 169 (863 B); sinf/cosf for the turn 121 (same code); the oscillation through cosf 121 (same
 // code); the first draw's seed address in a local after the product 169 (863 B). The tick count converted into a named
 // real first, then the rate, the draw and the product, 190 (894 B: the conversion goes to SSE). Body unchanged.
+// M3 lane GB r82 (14 compiled untried fast trials with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x1ecf50, 0x2551f0,
+// 0xd0080, 0x1faa20 and 0x28dbd0 all MATCH throughout; control 114 at 884/880 B, fr=0x1c, +0x2, al=66, mk=41; body
+// unchanged): narrowing `(real)((double)game_time * rate)` on 114 195 (886 B: emits `fild; fmulp` instead of `fimul`;
+// rate-first 195, + `(real)time` in cos 195, + `clock` ptr 180 at al=62/mk=36, + both `random_unit_vector` 180 at
+// al=62/mk=36; time-first no `rate` local 205, + `random` ptr before definition 200; fraction-first no `rate` local
+// 158 at 883 B); `long rate` + `(double)game_time * rate` 185 (881/880 B, al=64, mk=39: recovers `movsx` + `fimul`,
+// keeps `fst` and loses 1 head insn shifting positional alignment); `(long)rate` cast and `rate * (real)game_time` on
+// 114 114 each (same code); match-pursuit inline rotations on 114: 0x11d290 shape (`k,j,i` dot + `t0/t1/t2`) 156
+// (880 B, fr=0x1c), 0x194a10 shape (`i,k,j` dot + `cross_j/k/i` + `axis*k`) 140 (884 B, fr=0x1c), retail-order inline
+// (`(k+j)+i` dot + `cross_j/k` + inline `cross_i`, `axis*p` first) 140 (884 B, fr=0x1c, keeps both `g_55ecd4.j/k` in
+// XMM and spills `axis.k` while `axis.i` still takes an XMM register).
+// M3 lane GA r85 (32 untried fast trials across 3 batches with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x1ecf50 and
+// 0x2551f0 all MATCH throughout; control 114 at 884/880 B, fr=0x1c, +0x2; body unchanged): match-pursuit rotation
+// calling existing `cross3f` / `cross3f_staged` (`dot3f` + `cross3f(v, a, &cr)` 135 at 880/880 B, plain inline /
+// `dot3f(a, v)` + `vj, vk` 135, time-first 142, inline direct `g_55ecd4` 156, `vector3f_scale`+`vector3f_add_scaled`
+// 173 at 901 B, + `vi, vj, vk` 163) keeps `axis.i` un-enregistered in `[esp+0x18]` (3-4 memory operands) and matches
+// retail's `axis.j`/`axis.k`/`axis.i` dot sequence (`0x117f03..0x117f7d`), but computes `cr.i` first so `fr` stays
+// `0x1c`; 3-scalar `vi, vj, vk` rotations (`item_spin_vector` / `vj, vk, vi` / 5-local / plain inline / late `vi`)
+// 154-156 (880 B, hoist `1.0f` into `xmm7` and spill `v.j`); `axis_k`-only (`0x175bd0` shape) 155 (fr=0x18), `aj, ak`
+// only 114, by-value `vector3f axis` 140 (plain inline 159 at fr=0x18), 5-arg `(in, a, s, c, out)` 162, `0x1ecf50`-style
+// dot 141, inline body `vector3f v = g_55ecd4` 157 (fr=0x24), `rot_angle` wrapper 142 (880 B); `function_259d0` with
+// `oscillation * oscillation * 0.15f` (NULL or `__FILE__/__LINE__`) 165 (882 B, emits `fld st(1); fmul st(2)`);
+// `__FILE__, __LINE__` on 114 / time-first / + both `random_unit_vector` 114/147/121; whole-function `vector3f *dir`
+// 119 (time-first 162); `random` + `clock` locals 126; inline `wind_time` helper 147. Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

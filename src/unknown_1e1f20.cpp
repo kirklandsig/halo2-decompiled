@@ -1401,6 +1401,33 @@ void swarm_leader_detach(long actor_index);
 // `prop_walk.index = NONE` 297; `joint_state`/`s_joint_invitation` body 297; in-place `function_1e1250` 297; dropping
 // `memory` local 281 (`964 B`, fr 0x20, +0x3: folds walk pointer into `[edx+ebp+0x194]`, head still flipped); `memories`
 // pointer ahead of memory loop 278 (`964 B`, fr 0x20, +0x3: same fold); `(1 << type) & 1` unit test 300 (`998 B`).
+// M3 lane 13 r207 (fast screens with 0xf0fd0 and 0x1fb360, MATCH each run; control 59; the listed 4 form rebuilt, 4 at
+// 980 B; with the handler named and `handler->stop` tested and called, 297 at 996 B). Allocator ledger of the
+// handler-named form: the actor ranks 18 against the memory walk's stepped pointer 15; the held release-in-both-arms
+// form changes only the view-release block, whose referenced values go from 1 to 4 (the second release's index and
+// pool), so the actor loses 6 there (12) and the walk pointer is coloured first. On the handler-named form: a `slots` base
+// pointer ahead of the loop for the type read and the argument 297 (folds); the argument as `actor->slots + slot_index`
+// 297; the counted flag declared first, or right before the definition lookup, 297/297; the view index named from
+// `prop_node_get(...)->view_index` with no node local 295; the node read through `prop_node_get` at the test and at the
+// release 295; the node local for the test with `prop_node_get` at the release 295; the prop index named after the
+// iterator step for the callback, lookup and release 297. Reading of the ledger (no source form found): one more value
+// referenced in the walk's test or latch block, or a block boundary between the `current` store / 0x258600 call and the
+// walk's set-up, would also put the walk pointer first. Body unchanged (59).
+// M3 lane GB r83 (31 compiled fast trials across 3 batches with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150 and 0x1e23c0 all
+// MATCH; control 59 at 974/980 B, +0x40; 4 form rebuilt 4 at 980 B; handler-named form rebuilt 297 at 996 B; body
+// unchanged): on the 4 form, `actor->slots + slot_index` 4, inline `character_is_counted` helper replacing the counted
+// flag 4 (emits retail's `mov byte ptr [esp+0x34], al; je`), inline slot-address accessors (ternary / `if`) 4/4, `if`
+// testing table stop then copying to `stop` inside 4 (same code each); handler local with `stop` copy inside `if` 297.
+// On the handler-named form: pointer-stepped memory walk (`s_slot_memory_entry *m = actor->memory; m < actor->memory +
+// 4; ++m`) flips the allocator back to retail's entire prologue, slot loop (`lea` after `test ecx, ecx`), prop walk,
+// prop scan, actor scan and tail (`273` at 996 B, frame 0x1c; only the walk itself differs from `(short)(m -
+// actor->memory)` division); `view_index` (with `node`), `tracking`+`prop_index`, `unit`+`clump`+`view`, combined index
+// locals, and `prop_node_get` test with `node` local inside view-release `if` 295 each; `unit_index`, `clump_index`,
+// both, `joint_data`, `other_index`, `prop_actor`, `slot_type`+`handler`, `memory.type >= 0`, `view_pool`+`ref_pool`
+// before `if`, `view_pool`+`view_index` inside `if`, `swarm`+`unk3f4`, combined `unit` `&&`, `while` memory loop,
+// `owner_field` pointer inside prop-scan `if`, outer `joint_pool`, and `ref_pool` after callback 297 each; assigning
+// `iterator.actor` 299 (998 B); `memory->type = NONE` 304 (998 B); dropping `owner` local with two `actor_get` calls 364
+// (1046 B).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

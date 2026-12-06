@@ -3834,6 +3834,17 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // (same code); inline 5-if impulse helper 631 (same code). On the `s_track_phase` + 5-if stack (without `else result =
 // false`): 753 without `goto done` (787 with hoisted `tracks[i]`, 837 without `track`), 735 with `goto done` (fr 0x38,
 // mk 170; same 735 with inline impulse, old-end fade or end-arm helpers; 1060 with inline combine helper).
+// M3 lane GA r84 (24 compiled fast trials across 2 batches with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070, 0x21cf80,
+// 0x21a050, 0x21a080, 0x21bd00, 0x21be20 and 0x21b940 all MATCH; control 506 at 2504/2518 B, +0x4; body unchanged):
+// nested `if (index == NONE) { result = false; goto done; }` dropping the outer `if (index != NONE)`: `if (index ==
+// NONE)` first 771 (2485 B; + `alternate` in guard 742; + release `goto done` 742; + short clear + `track` first +
+// `start_sound` local + late-`alt` unmerged impulse + no `end_flags` 718 at exact 2518/2518 B, first diff +0x74, exact
+// `cmp eax, -1` ahead of `index`/`created` stores), `if (index != NONE)` first 746 (2501 B; + `alternate` in guard 647
+// moves creation cold after sound; + short clear/`start_sound`/`track` first/late-`alt`/no `end_flags`/cleanups/
+// release `goto`/`sound_class` after copy 731..735; + `start_sound` on HEAD 754); early release `goto done` / `return
+// result` 600/561; separate `for` energy loops 766 (2596 B); flat/nested `start_sound` local on HEAD 600/506;
+// `source_flags` ptr 506; `const track_definition` 506; combined `&&` `track_alternate` 615 (2518 B); one-caller
+// `byte_flags_set` helper on final flags 500 (-6, not kept: one-caller helper).
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

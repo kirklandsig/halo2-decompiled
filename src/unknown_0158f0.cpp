@@ -543,6 +543,25 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // linked as an object (a build-side diagnostic run, three link positions) 99 each, still a call, so the build's member
 // list is not the blocker; the title's free or allocation override cut to its default call 99 each. The sibling
 // texture creates expand their SDK call at the same entry-block site; the palette callee's cost is what differs.
+// M3 lane GD r20 (12 untried fast trials + 1 pragma diag with 0x1d3f0 and all 8 matched peers 0x12280, 0x122c0,
+// 0x158f0, 0x159b0, 0x15a60, 0x15b70, 0x15c90 and 0x15cd0 MATCH throughout; control 99 at 30/95 B, 0x1d3f0 77; body
+// unchanged): `g_43e8d8` defined below `0x15b10` 99 (77); `__forceinline` `D3DPALETTESIZE const *` helper 99 (77);
+// plain `inline` and `__forceinline` `(D3DPALETTESIZE, D3DPalette **)` helpers 99/99 (77/77); `D3DDevice_CreatePalette`
+// into `out` with `hr < 0` early return 87 at 42 B (77, status padding, NOT kept); into `&palette` with `hr == 0`
+// early return 99 (77); `(unsigned long)index` subscript cast 99 (77); early `!out` return 82 at 47 B (97, guard
+// padding, NOT kept); ternary `result` + `(bool)(palette != 0)` 103 at 26 B (96); plain non-template `inline` finish
+// helper 99 (77); early `index < 0 || index >= 4` return 81 at 48 B (77, bounds padding, NOT kept); local `device` +
+// `IDirect3DDevice8_CreatePalette == S_OK` direct return 99 (96); diag scoped `#pragma optimize("s", on)` 94 at 35 B
+// (96). `D3DDevice_CreatePalette2` stays out of line in every non-loop form; still BLOCKED by the link-wide threshold.
+// M3 lane GA r85 (10 untried fast trials with 0x1d3f0 at 77 and all 8 matched peers 0x12280, 0x122c0, 0x158f0, 0x159b0,
+// 0x15a60, 0x15b70, 0x15c90 and 0x15cd0 MATCH throughout; control 99 at 30/95 B; body unchanged): `unsigned short index`
+// across both TUs 96 at 33 B (77, adds `movzx`); static `__forceinline` struct method creator 99 (77); `union` raw-dword
+// NULL test 99 (77); pre-NULL `D3DDevice_CreatePalette` with `hr < 0 || palette == NULL` 2-arm tail 83 at 46 B (77,
+// spurious status padding, NOT kept); success-first `goto store` 99 (77); pre-NULL `D3DDevice_CreatePalette` success
+// early return 99 (77); `long const (&sizes)[6]` reference 99 (77); 2-arg `(table, index)` `__forceinline` creator helper
+// 99 (77); pre-NULL `IDirect3DDevice8_CreatePalette` NULL early return 103 at 26 B (77); `long const *entry = &g_43e8d8[0]`
+// with preset `result`/`created` and flag-first success arm 99 (77). `D3DDevice_CreatePalette2` stays out of line in
+// every non-loop form; still BLOCKED by the link-wide inlining threshold.
 // @retail 0x15b10
 bool function_015b10(
 	long index,

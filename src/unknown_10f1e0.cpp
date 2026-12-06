@@ -2080,6 +2080,18 @@ long function_cbd50(long unit_index, short weapon_index);
 // through that accessor 40 (same code each); control, state and the controlling field each through the pool lookup with
 // no unit local 333 (1278 B). A forced-ranking search over 30 decisions: the search's best is 22 (the unit to ECX, or
 // the offset ranked above the unit). Body unchanged; the lead stays held.
+// M3 lane 15 r202 (fast screen with 0x1103a0, 0x10ff40 and 0x111650; control 164). unknown_0a76b0.cpp already has
+// the pool-taking hand-weapon routine the held 40 lead needs (`unit_action_pool_hand_weapon_get(objects, unit_index,
+// hand)`, which matched 0xe8de0 and 0xe9190 call with a pool copy per call): with its unit and header types copied in
+// for the trial, both queries through it with a pool copy each, the set/clear depletion, `bool result` and the name
+// read first 40 (the held lead's code), so the lead needs that routine moved to a shared header rather than a new
+// helper; it stays match-only (two one-use pool copies, the declaration order) with the one EAX/ECX/EDX rotation left.
+// The same routine shape in main's declaration order 45 (1286 B), with main's `byte result` 172 (1306 B), passed
+// `g_4e0300` directly 361 (1243 B: the queries merge with the entry), one pool copy for both queries 349 (1257 B), a
+// copy for the first only 348 (1258 B); on the 40: the controlling field tested in place 40, no control local 40.
+// A forced-ranking search on the 45 (24 decisions): best 33 (the unit's EAX -> ECX pick); the allocator ranks the unit
+// 192 and the index offset 138 above the pool's 42, and retail's registers need the pool coloured first. Body
+// unchanged.
 // @retail 0x110ab0
 bool __stdcall function_110ab0(long unit_index)
 {
@@ -2635,6 +2647,12 @@ bool __stdcall function_110ab0(long unit_index)
 // result = allow;` 461 (same code); both 433 (same code); both with the overlay flag typed bool 435; on the 433 the
 // overlay flag replaced by `interruptible` reset and set again 435, `byte depleted` 439 (1801 B), both 433 (1797 B,
 // the result still in memory). Still BLOCKED-BY 0xcbd50. Body unchanged.
+// M3 lane 15 r202 (fast screen with 0x110ab0, 0x10ff40 and 0x111650; control 445): both queries through the
+// pool-taking hand routine of 0x110ab0's note (a pool copy per query) 494 (1817 B; 0x10ff40 MATCH -> 145: the unit
+// index is then passed in a register); with `bool result = true;`, no default arm, `bool depleted` and the
+// interruptibility set by an `if` 500 (1821 B); the routine form with the 0xc7070 argument read through a parameter
+// pointer (volatile) 473 (1813 B, 0x10ff40 MATCH), with the preset forms too 493 (1813 B), that read plain 461 (1825
+// B, round 280's lead shape). Body unchanged.
 // @retail 0x1103a0
 bool __stdcall function_1103a0(long unit_index, long requested, bool allow)
 {
@@ -3334,6 +3352,30 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // class-type local with a constructor 739 (the store is dropped in both); the graph through the state's graph_get() 739
 // (same code). Diagnostic, restored at once: the chain in a volatile local in an entry block 751 (3440 B: its own cell
 // at +0x34 and the definition re-read, not the shared +0x20 cell). Body unchanged.
+// M3 lane GB r82 (22 compiled fast trials across 2 batches + plain full-LTCG confirmation over all 45 markers in
+// this file and the three layout flippers, all 41 matched peers + 0x185be0/0x1c4590/0x24cf66 MATCH, 0x110ab0 164,
+// 0x1103a0 445, 0x111650 557; control 739 at 3404/3403 B, fr=0xd8, al=378, mk=208): LEAD 683, HELD at machine 3 review (an equivalent rewrite of the test that stands in for the inlined predicate; body stays at 739) (-56 pts, exact
+// 3403/3403 B, al=279, mk=144, 0 lost): writing the final dual-wield test as `((slot0 != NONE && slot1 != NONE) ==
+// false)` (matching retail's `cmp +0x212; je single; cmp +0x213; jne dual; single; dual` at 0x112c6e..0x112db8, where
+// retail inlines the negated dual-wielding predicate and lays the entire 104-instruction tail single-arm first). Also
+// tried: existing `function_cd660(unit_index)` 775 (3374 B, fr=0xd4, +0x23, al=282, mk=146: stays a call from its /Ob1
+// file); `!(slot0 != NONE && slot1 != NONE)` 739 (folds back to dual-first); `== 0`, `!(bool)(...)`, `bool` local, and
+// flag-set dual-wielding all 683 (same code, `if (dual)` dual-first 739); nested dual-arm ifs 739; nested outer guard
+// 739; `cross3f(&matrix.up, &matrix.forward, &matrix.left)` 791 (3434 B); existing `function_1427f0` 1165 (3065 B,
+// fr=0xd4, out of line from its /Ob1 file); on 739: nested `animation_114` id 817, `active = false` if 821, sibling
+// `for` + 2-step ratio + ternary clamp 874 (fr=0xd4, 2 fpatan). On 683: scalar `project_112070` 861 (fr=0xd4, al=261,
+// mk=123), + `for` loop 807 (fr=0xd4, 41 calls, 2 fpatan, al=236, mk=105), nested `animation_114` id 811, `active` if
+// 830, 2-step ratio 832, `for` alone 896; full retail bundle (683 + scalar projection + `for` + 2-step ratio + aggregate
+// angles + `active` if + nested `animation_114` id) 862 (3365 B, fr=0xd4, +0x23, 41 calls, 2 fpatan, al=105, mk=69).
+// M3 lane 3 r362 (fast screen; control 739 at 3404 B). Call map: retail expands the first 0x11df30 and calls the
+// overlay loop's channel_play; main does the reverse. The overlay loop as `for (long i = 0; i < 3; i++)` 884 (3349 B,
+// frame 0xd4; the first 0x11df30 then expands as retail's, 41 calls) and as a `while` 739 (same code as main). What keeps
+// the loop's channel_play expanded is its literal 0 flags argument: on the `for` form, the flags through a local set to
+// 0 just before the call (match-only: a local that only holds a constant) makes it a call, 819 (3339 B), with every
+// call retail's but the dual-wield tail order; with the held `== false` tail test as well the 41 calls are retail's
+// in order, 821 (3334 B). One more test ahead of that call instead 879. The tail's flags local declared at function scope
+// and passed in the loop (a moved declaration, match-only) 725 at 3420 B on main's do-while (the loop's expansion then
+// calls 0x1cb410 instead of 0x1c6470; still expanded), 917 on the `for` form. Body unchanged.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
@@ -4268,6 +4310,13 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // 519 (2577 B, match-only flag); that lead with the guard forms and threaded test 592. Rank order: the entry lookup's
 // index product (depth 3) sorts above the pool-data load (depth 2), giving `[edx + edi + 8]` where retail has
 // `[edi + edx + 8]`. Still BLOCKED-BY 0xe6a20. Body unchanged.
+// M3 lane 15 r202 (fast screen; control 557, aligned count with stack offsets, globals and call targets masked 121):
+// the periodic request's three names through `stored_names` (mode, weapon_class, weapon_type: matched 0x1cd070's
+// spelling) 557 (same code; the +0x74/+0x78 loads keep our order); every unknown70/74/78/7c read through
+// `stored_names` 557 (same code); the bit owner named once for 0x10eea0 and 0x10ee70 557 (same code; its address
+// stays in EDI where retail forms it again after the 0x1c7380 call); `bool local_28;` declared at the top 557 (same
+// code); local_29 and local_30 declared at the top and assigned in place 622 (2580 B). Still BLOCKED-BY 0xe6a20.
+// Body unchanged.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {

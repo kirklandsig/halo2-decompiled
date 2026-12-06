@@ -1440,6 +1440,43 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // lead. Forms: the vehicle test's dot through a named offset vector (i, j, k rows) summed k, i, j 857 (3716 B); that dot
 // as one expression 719; the vehicle index read ahead of the dot 718 (same code); the entry dot spelled with the
 // previous direction first 720 (the product still loads it first: operand order follows the parameters). Body unchanged.
+// M3 lane GD r20 (23 untried fast trials across 2 batches with 0x2c0d00, 0x29a190, 0x29cbb0, 0x2c41b0, 0x2c3550,
+// 0x29c860, 0x2c3030, 0x2c2060 and 0x25d810; all 7 matched peers MATCH, 0x29cbb0 378 and 0x2c41b0 625 throughout;
+// control 718 at 3731/3731 B, +0x4a, al=165, mk=68; body unchanged): direct `g_4e0300->data` for `unit_index` + 2-use
+// `word device_flags` 718 (3731 B, al=158, mk=66); + clean retail math bundle (early `enabled`, `<=` distance gates,
+// dir-first vel dots, `(sphere_flags | obstacle_flags) | moving`) 715 (3731 B, al=157, mk=47; all 4 direct objects
+// 715 same code; -3 under keep bar); + direct `g_51e9b8->data` (`havok_component_get`) 715 (3731 B, al=156, mk=46;
+// also + direct `g_4f55f0->data` 715; without `word device_flags` 860 at 3713 B; direct `g_51e9b8->data` alone 718);
+// direct `*(long *)(object + 0x248)` + `word device_flags` + math bundle 838 (3731 B, al=142, mk=46), + direct
+// `unit_index` 857 (3713 B, al=135, mk=54; + `(j+k)+i` sphere dot + dir-first vel 857), + vehicle
+// `vector3d_from_points3d`/`dot3f` 812 (3731 B, al=136, mk=52; all 4 direct objects 815; keeping `ai_object_get` 856);
+// local `s_tag_instance *tags` for model+physics 720, across all 4 tag lookups 717; combined nested sphere height+dist
+// guard 718 (al=161, mk=60); outer-loop `point3f const *pos` 720; shift-bool object/unit/def flags 865 (3713 B).
+// Match-pursuit probes with `else straight = true;`: `unit_index` + `device_flags` + math 357 (3731 B, al=150, mk=41),
+// + direct `g_51e9b8->data` 356 (3731 B, +0x91, al=149, mk=40; without `device_flags` 407 at 3713 B); + direct `+0x248`
+// + vehicle `vector3d_from_points3d` 459 (3745 B, al=130, mk=47; all 4 direct objects 459, mk=45). Body unchanged.
+// M3 lane GA r85 (37 compiled untried fast trials across 4 batches with 0x2c0d00, 0x29a190, 0x29cbb0, 0x2c41b0,
+// 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060 and 0x25d810; all 7 matched peers MATCH and 0x29cbb0 378 throughout; control
+// 718 at 3731/3731 B, +0x4a, al=169; body unchanged): retail parameter order (`previous_direction` after `direction`,
+// 0x2c41b0 625 -> 624, makes all 78 opening insns byte-exact) on HEAD 764 (3733 B, al=172), + clean retail math 763
+// (al=169, mk=59), + direct `object+0x248` 850 (3717 B, flips both marker loops to EBX/EBP), + `word device_flags` 838
+// (3733 B, al=150, mk=57), + direct `g_4e0300->data` for `unit_index` (+ math + `device_flags` 764 al=165; + `dir248`
+// without/with `device_flags` 851/850 at 3717 B; + all 4 direct objects + `dx,dz,dy` dot 845 at 3733 B, al=134, mk=57).
+// Single-file on HEAD param order: uninitialized `straight` with inner `else` setting both flags + outer `else` 865
+// (+0x3c); two distinct `__forceinline` model/physics tag helpers 716 (al=167, -2); 2-step `object_physics_get` helper
+// 854 (3720 B, no `mov edx, ecx`); `sphere->node == NONE` first + `!(squared <= r*r)` 780 (3727 B); nested 2-level
+// sphere height ifs + `<=` 718 (al=165, still reloads `position`); direct `+0x248` + `dx,dz,dy` vehicle dot + clean math
+// 810 (3731 B, al=133, mk=53, both marker loops EBX/EBP; + direct `unit_index` 846 at 3731 B, al=111, mk=47; +
+// `basis_dot_xzy` 847, al=120, mk=37; + all 4 direct objects 847, mk=37; + `word device_flags` 846, al=125); direct
+// `unit_index` + clean math + `dot3f(&difference, direction)` without/with `device_flags` 716 (al=144, mk=49) / 715
+// (al=159, mk=51, -3 under bar; all 4 direct + `dx,dz,dy` 828). Match-pursuit breakthroughs with `else straight = true;`:
+// retail param order + direct `unit_index` + direct `+0x248` + `dx,dz,dy` + clean math WITHOUT `word device_flags`
+// reaches 248 (3733/3731 B, 921/921 insns, +0x202, al=106, mk=42, 0x2c41b0 624: first 275 and next 370 insns 100%
+// byte-exact; with `word device_flags` 484; keeping `vehicle_index` 405; with `basis_dot_xzy` 260 at 3738 B, al=103,
+// mk=35; + vel swaps / `object_radius` after / `k,j,i` obj / sphere swap / all-4 obj all 260; with `v3d+dot3f` 263,
+// `v3d+k,i,j` 393); single-file (HEAD param order) + `else straight = true;` + direct `unit_index` + direct `+0x248` +
+// clean math reaches 289 (3731/3731 B, +0x91, al=102, mk=39 with `dx,dz,dy`; 293, al=114, mk=33 with `v3d+dot3f` +
+// dir-first vel dots; 400 with `v3d+k,i,j`). Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,
