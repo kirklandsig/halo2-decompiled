@@ -2497,6 +2497,16 @@ struct s_unit_motion
 // accumulator form (expanded); mixed phase-3 clamp 50 (222 B, expanded); `real half = 0.5f` local 86 on HEAD / 28 on
 // accumulator; all-3 split on HEAD 120 (275 B, 6/6 MATCH); early `if (motion->done)` return on HEAD 104 (258 B,
 // expanded into 0xc7840 1055).
+// M3 lane 14 r208 (fast screens with 0xc7840 491, 0x1e5af0, 0x1faf80, 0x1faa20 and 0xc60c0; control 86). The remaining
+// time split per phase on the accumulator form (GC r22's held form, rewritten) re-measured: a byte match by itself,
+// expanded into 0xc7840 (1054) with 0xc60c0 369, 0x1e5af0 42, 0x1faf80 227 and 0x1faa20 298 lost. New: that form with
+// the acceleration and deceleration phases through one file-local inline phase helper (duration, rate, time and the
+// position and velocity pointers, returning the time left) 70 (238 B) and kept OUT of line by the link, but 0xc7840
+// then takes limits in EBX (668) and the same four callers are lost; the helper's step clamped by `if (time <= step)`
+// 69 (238 B), the same losses; an integrate-only helper (rate, step and the two pointers) on the split form a byte
+// match by itself but expanded again (1054, same losses), on this body 86 (same code). So a helper that clamps the
+// step raises the inline cost enough, one that only integrates does not. BLOCKED-BY 0xc7840's register parameters.
+// Body unchanged.
 // @retail 0xc7750
 bool function_c7750(s_unit_motion const *motion, real position, real velocity, real time, real *out_velocity,
 	real *out_position)
@@ -8217,6 +8227,22 @@ public:
 // inline helper returning `empty && !loaded` 557 (1731 B, kept out of line), forced inline 6; the definition-match
 // helper taking the two weapon indices with its own lookups 643 (1913 B); the dual-wield pair as plain `!= NONE`
 // tests 326 (1772 B). Body unchanged.
+// M3 lane 14 r208 (fast screens with 0x106030, 0x1008f0, 0x100b40, 0xcd0c0, 0xa3420, 0xe9000, 0xe5470, 0x159dd0,
+// 0xcd6a0 and 0xcbd50, all MATCH; control 508). Lead, held at machine 3's review: the held-total loop's hand-written
+// copy of 0x106030's body (the engine state, the item flag, the owner's player and the 0x159dd0 test) replaced by a
+// call of the existing function_106030 on the held weapon, 508 -> 495 (1815 B; the call pattern is unchanged:
+// 0x106030 is still expanded there and at the slot site); the plain check of the whole file agrees, but the full
+// check loses 0xc2d00 (src/unknown_0bffa0.cpp, a layout-sensitive function), so the body stays at 508. On main's body: `dual` cleared by two
+// byte stores 526 (1815 B); modes cleared by four byte stores 528; the slot loop indexed with a per-pass slot
+// pointer 508 (same code). On the kept form: dual's two stores 545; the slot rounds through the existing
+// function_1008f0 552; the held total through function_1008f0 574, both 612; the holder's slot as `held_index =
+// NONE; if (index != NONE) ...` 491 (aligned 352 -> 304; four points, a lead); the state byte read at each use 545;
+// the first magazine pass as a plain `for` with no count guard 597; the held-definition test nested inside the
+// dual test 505, with the if-form holder 515; the `hand_dual` copy dropped (`if (!dual[hand]) modes[hand] = false;`)
+// 495 (same code); the holder read through the entry's `unit` 553. Lane 8 r288's held 4 form rebuilt on today's
+// tree (both files): 4 at 1785 B with every neighbour matching; on it 1 to 8 or 16 unused initialised locals at the
+// if-block top 4 each and 220 a byte match (diagnostic), so the four swapped address sums need some 220 more symbols
+// ahead of the temporaries, which no small natural edit gives.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
@@ -9394,6 +9420,12 @@ real function_50650(real cosine);
 // as a patch): the 472 form; its gain needs the predicted angles named (used once each) and the reciprocal's
 // declaration moved, which are match-only forms. Its frame is 0x90 against retail's 0x80; the entry is then retail's
 // (frame test first, the vector preloaded in XMM0, XMM2, XMM1). Body unchanged; BLOCKED-BY 0xc7750.
+// M3 lane 14 r208 (fast screens with 0xc7750 86, 0x1e5af0, 0x1faf80, 0x1faa20 and 0xc60c0, MATCH each run; control 491,
+// aligned 464, masked 266): `wraps` computed at the top, ahead of the to-frame block, 659 (2425 B); the turn clamp
+// through the file's MIN macro 491, the dot clamp's first test written `dot < -1.0f` 491, `target` declared with the
+// frame-local vectors 491 (the same code each); the speeds declared without initialisers and zeroed in an else arm of
+// the speed test 544 (2452 B). Both 0xc7750 calls sit at top level in retail too, with the same calls ahead of them
+// (0x30bf0 three times, 0xc7300 twice, 0xc75d0). Body unchanged; BLOCKED-BY 0xc7750.
 // @retail 0xc7840
 void function_c7840(transform4x3f const *frame, vector3f *current, vector3f const *desired, real rate, vector3f *velocity,
 	real const *limits, real max_speed, real acceleration)

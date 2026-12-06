@@ -1536,6 +1536,14 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // shared by the target loop and the detail tail 305; re-measured the one-use level named ahead of the portal 296 (under
 // the bar); the existing list and its count cleared ahead of the used words on this body 302; the used bit set ahead of
 // the found index 302 (same code). Body unchanged.
+// M3 lane 13 r209 (reduced-image screen with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0 and 0x14b240, all MATCH
+// each run; control 302). Reading: retail forms the cube in the fraction's register (the square in XMM2 is copied for
+// the x3 term only after the cube), so its cube term is evaluated first and the fraction dies into it; ours forms the
+// square's x3 term first and the cube in place on the square, which is why the square (192) and the blend (136) rank
+// above the fraction (128). Forms, each the same blend code (the +3 is the override loop's add operand order): the cube
+// written `fraction * (fraction * fraction)` 305; a named square declared ahead of the fraction with the blend
+// `square * 3.0f - square * fraction * 2.0f` 305, declared at the loop body's top 305, with the cube `fraction * square`
+// 305; the square named at the blend with the cube `fraction * square` 305. Body unchanged.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)
