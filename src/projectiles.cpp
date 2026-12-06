@@ -3541,6 +3541,14 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // after the contrail block 1016; `remaining` read just before the loop 1012; `armed` started true with no default
 // case 1004; the attachment cleared through a fresh object lookup after 0xfd460 1099 (4750 B); hit_player and the
 // collision count declared just before the loop 1012. BLOCKED-BY 0xfaa30. Body unchanged.
+// M3 lane 14 r208 (fast screens with 0xfaa30, 0x24590, 0x30bf0, 0x1ca690 MATCH, 0xfc330 4, 0xfaa60 1168; control 982 at
+// 4682 B, aligned 906, masked 410). Retail expands 0xfaa30 at the arming test, re-reading the projectile through the
+// table offset it keeps in ESI from the entry (so the contrail index is spilled), and calls 0x24590 at both magnitude
+// sites where ours expands it. Forms: the guidance turn's field pointer to the velocity dropped (the field read at
+// each use) 1030 (4695 B); gravity chosen by one conditional and multiplied once 1032 (4662 B); the loop's speed
+// through the existing magnitude3d 982 (same code; retail's square root there is inline as well); the guidance
+// basis crosses through the header cross3f (forward x up, then left x forward) 1031 (4664 B); the movement block's
+// crosses through it 982 (aligned 912); both 997. BLOCKED-BY 0xfaa30. Body unchanged.
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {
@@ -4165,6 +4173,20 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // direction through the header's normalize3d 1166 (4808 B); through this file's projectile_normalize 1115 (same code);
 // the two scales declared first, ahead of the projectile lookup 1161 (4808 B); between the direction copy and its
 // normalisation 1161 (4808 B); that with normalize3d 1175 (4808 B). BLOCKED-BY 0xfaa30. Body unchanged.
+// M3 lane 14 r208 (fast screens with 0xf8eb0 982, 0xfaa30 and 0xfbfd0; control 1168 at 4796 B, aligned 711, masked
+// 323: since 0xfbfd0 became `inline` its XMM zero no longer lives across that call here). Re-measured on this base:
+// the header normalize3d 1207 (4776 B); with the two scales declared ahead of it 1210 (4764 B); the falloff assigned
+// in both arms (lane 3 r351's form) 1200 (4828 B); normalize3d, scales ahead and that falloff 1198 (4796 B); with the
+// damage definition index read at each use as well 1180 (4804 B, aligned 681, masked 298); the index read at each
+// use alone 1201 (4828 B: the drift test's false edge is then threaded past the damage block as retail's, but NONE
+// is kept in EDX for the compares); projectile_normalize 1168 (same score); `long collision_count` (retail's dword
+// compare) 1170 with 0xf8eb0 1043; the effect section in its own block 1226 (4728 B, aligned 616), with the long
+// count 1225; the vitality test's flag byte in a named local 1168 (same code). New: the definition looked up ahead
+// of the projectile pointer (0xf8200's matched order) 1218 (4840 B); with the index at each use 1210; with
+// normalize3d 1206; with normalize3d and the falloff 1217; with the scales-ahead normalize3d 1193; with the
+// scales-ahead normalize3d, the falloff and the index at each use 1160 (4788 B, aligned 713): eight points, but it
+// needs two declaration moves and the falloff fraction held in damage_scale, so not kept. Without the moves:
+// normalize3d with the index at each use 1198, plus the falloff 1206. Still BLOCKED-BY 0xfaa30. Body unchanged.
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
 	point3f *end_point, vector3f *displacement, short collision_count)
