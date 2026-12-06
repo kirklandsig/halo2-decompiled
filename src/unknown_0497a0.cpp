@@ -954,6 +954,11 @@
 // the special test as one mask compare `(flags & 0x40020) == 0x40020` 624; v3 copied from v2 when special or without
 // shape1 659 (2608 B); v4 declared ahead of v1 658 (2633 B); v1 declared after v2 to v4 711
 // (2654 B); w initialised from the source at its declaration with the else arm dropped 678 (first +0x6). Body unchanged.
+// M3 lane 14 r204 (fast screens with 0x42c50, 0x42b20, 0x43720 and 0x43740 MATCH, 0x4a1e0 303; control 536 at 2622 B):
+// the second displacement as the cross scaled in place by the existing vector3f_scale and then added by vector3f_add
+// 561; the colour inputs read through their pointers at each use (no copies) 639 (2571 B); the overall maximum tested in
+// place of its named local 593 (2625 B); both maxima grouped left to right 599; the second point stored from the first
+// point's result field 536. Body unchanged.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,

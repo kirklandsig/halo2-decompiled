@@ -1103,7 +1103,8 @@ void __stdcall function_1421f0(transform4x3f *out, rigid_transform_scaled const 
 bool function_a98b0(long index, vector3f *position);
 bool function_a9940(long index, vector3f *up, vector3f *forward);
 
-// score 20 (was 20; 87 before b10C, 97 earlier): ours is 5 bytes longer (1399 against 1394). Left: only the
+// score 18 (w3e r1320 fast; was 20 at 1399 B, 87 before b10C, 97 earlier): now retail's 1394 B. Left: the else-arm defaults'
+// `jmp` and `xor eax, eax; xor dl, dl`, and the index in EAX instead of retail's ESI copy. Before w3e, only the
 // no-model branch's parent lookup (ours takes the index in ECX and reloads the pool, retail has the index in ESI
 // copied to EAX and the pool still in ECX from the current-object lookup).
 // M3 lane 6 r223 (h2m fast with 0xb8bd0/0xbdc40/0xbfa40, all MATCH; control 20 at 1399 B): `inline` added to this
@@ -1678,6 +1679,12 @@ bool function_a9940(long index, vector3f *up, vector3f *forward);
 // M3 lane 1 r188: in the no-model arm, both lookups indexed by a second read of the parent field taken as a wider
 // `(long)*(__int64 *)(object + 0x14)` and truncated back MATCH (the tested read stays plain); held: a width-changing
 // re-read that only keeps the compiler from merging the two reads is a steering form, not kept.
+// w3e r1320 (fast with 0xb8bd0, 0xbdc40, 0xbc820, 0xbd020, 0xbee60, 0xbfa40 and 0xbdb60, all MATCH; control 20 at 1399 B):
+// adopted lane 3's else-arm defaults form (recorded above at 18, 1394 B): in the no-model arm `parent` and `parent_mirrored`
+// are declared without initialisers and set to 0/false in an `else` of the parent test, so the pool stays in ECX as in
+// retail. Not adopted: `(word)parent_index` lookups (17 at 1396 B, `movzx eax, cx`: a narrowing cast, and retail's code
+// copies the long index and masks it with `and eax, 0xffff`, it shows no word read), the wider re-read of the parent field
+// (lane 1 r188) and the one-member record (lane 13 r173), both held for the maintainer.
 // @retail 0xbd090
 void __stdcall function_bd090(long object_index)
 {
@@ -1798,13 +1805,18 @@ void __stdcall function_bd090(long object_index)
     }
     else
     {
-        transform4x3f const *parent = 0;
-        bool parent_mirrored = false;
+        transform4x3f const *parent;
+        bool parent_mirrored;
         long parent_index = *(long *)(object + 0x14);
         if (parent_index != NONE)
         {
             parent = object_node_matrix(object_get(parent_index), *(signed char *)(object + 0x18));
             parent_mirrored = (bool)((*(dword *)((byte *)object_get(parent_index) + 4) >> 10) & 1);
+        }
+        else
+        {
+            parent = 0;
+            parent_mirrored = false;
         }
         function_bdc40((point3f *)(object + 0x64), (vector3f *)(object + 0x70), (vector3f *)(object + 0x7c),
             *(real *)(object + 0xa0), (bool)((*(dword *)(object + 4) >> 10) & 1), parent, parent_mirrored, matrices);

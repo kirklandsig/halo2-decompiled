@@ -1269,6 +1269,17 @@ extern "C" void _ReadWriteBarrier(void);
 // through the existing actor_datum_get (squads.h) viewed as the actor, with the barrier 6 (same code), without it 44
 // (208 B); the state `s_slot_4c const *` with the barrier 6 (same code); the flags arm's point copy ahead of the 0x420
 // and 0x41c stores 40 (207 B); the 0x44d store first in the flags arm 15. Body unchanged.
+// M3 lane 1 r216 (fast screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6): the state's flags byte typed `char` 6; the
+// point copied as the target's vector member 6 (both the same code); no barrier, the busy test inverted with an empty
+// then-arm 44 (208 B); no barrier, the busy field in a named long after the lookup 44 (208 B). With the pool's data read
+// into a named pointer, the barrier right after that read, a two-use data-block view of the slot and the lookup written
+// out on the named data 18 (205 B: the slot loads in the entry block and the 0x26c compare stays in memory, with no +0xc
+// temporary left, but the pool takes EAX, the data base ECX and the slot EDX, and the index loads after the barrier); the
+// masked index named first 18 (same code); the view ahead of the barrier or ahead of the pool read 18/18; the plain cast
+// in place of the view 10; the view with no barrier 50 (210 B); the view after the written-out lookup 47 (207 B).
+// Allocator view of the 18 form: the named data base is a candidate (12) ranked above the slot (10); in a
+// forced-ranking search the slot ranked first reaches 5 at best (the index load still follows the barrier), so that
+// family cannot match. Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -2737,6 +2748,14 @@ void function_1f86a0(long actor_index);
 // lead, each 2: the object index read into a local in the arm, the bit-6 store without `!= 0`, as `(flags & 0x40) !=
 // 0`, the slot's byte in a named bool; the store through `selection->object_index` 141; the seat read through `unit`
 // 256 (842 B). A forced-ranking search over the 64 register picks found no single pick that matches. Body unchanged.
+// M3 lane 1 r215 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3). Allocator reading
+// on the 2 lead: the default arm's object-index load is a scratch temporary, not one of the colouring picks; its search
+// starts at EAX but finds EAX and ECX bound over its lifetime and takes EDX. A forced-ranking search of 40 cut, flag and
+// priority decisions on the lead gave nothing below 2. Forms: the slot-byte test negated with its arms swapped (the
+// default arm first) 34 (that arm is then laid out first and its load takes ECX); on the lead, the flags `|= 0x29`
+// written first in the default arm 139, the object index stored last 141, read through a fresh element lookup 120
+// (867 B), every default store through the slot-state view (as 0x1b9640 writes them) 178 (875 B), the arm's test
+// nested as `else { if (...) }` 2 and the slot byte in a named bool 2 (same code each). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {
