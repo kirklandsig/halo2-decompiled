@@ -1311,6 +1311,16 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // signed radius as a ternary in each coordinate, y first 722 (two diamonds, no per-arm y); the turn weight grouped as
 // retail computes it 661; the input copy declared at the top 462 (same code); local_26 through the existing
 // vector2d_from_points2d 665. Body unchanged.
+// M3 lane GA r80 (15 compiled untried fast trials across 2 batches with 15 companions, all 12 matched peers MATCH;
+// control 462 at 3504/3499 B, +0x100, fr=0x88; body unchanged): on the clean retail tail base (MIN both, 0.001f-first
+// MAX, 3-line turn-weight, dot<0 ternary, early field_50 and mode-2 i/j, byte same, drop local_28, tail dot3f),
+// existing point_offset_along_vector / vector3f_add_scaled with ternary 673/673 (mk=32), in if/else 774 (fr=0x8c);
+// if (!local_22) local_24 = -local_24 664 (mk=26); existing point2f_normalize.h planar_scale in if/else 702 (3506 B,
+// fr=0x88, mk=37: splits y into arms and x into join); point2f yx+v2d / xy with neg=-local_23 746 (al=91)/773 (fr=0x8c,
+// pos=+0x84: stack-stores center and runs local_14-center in x87); negating perp in if (!local_22) 603 (3499 B);
+// y-first ternary 695 (3499 B); the 2D offset written inline as a ternary / if-else 675 / 772; main + clean turn-weight + MIN +
+// tail dot 661 (3499 B, al=135); basis_dot_xzy + vector3f_scale normalize3d on main 664 (3499 B), on GC r9's 157 diag
+// 523 (3521 B) and + cross3f_staged 484 (3499 B, +0x100, al=77, mk=24, opening normalize3d byte-exact). Body unchanged.
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

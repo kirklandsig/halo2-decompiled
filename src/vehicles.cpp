@@ -2376,6 +2376,12 @@ long function_10f5f0(long object_index);
 // (2276 B), without the cast 561 (same code as the written-out shifts). Type recovery: nothing here moves the frame,
 // since the definition is only read (a typed definition cannot change a read), and the rates pair at +0x1f4/+0x22c is
 // the {maximum, reverse, acceleration, deceleration} block that 0x2053c0 reads as rates[0..3] (see 0xeec90).
+// M3 lane 12 r237 (H2M_FAST with 0xef4f0, 0xf06c0, 0x10f5f0, 0x113e40, 0xf1320 and 0xefc30, all MATCH; control 561,
+// aligned 354). The linear velocity as a local of its own in each of the two blocks that fetch it (the frame gap is
+// one vector) 561 (other code, the frame stays 0x1990); the idle test as `!function_113e40(...) ||
+// function_10f5f0(...) == 0x400000c` 561 (same code); the boost floor as `boost <= 0.0f` 567; the 0x111650 result in a
+// local of its own, or'ed at the return 567 (2268 B); the names filled after the 0xe6830 call 564. Still BLOCKED-BY
+// 0x113e40 (its file is another lane's this round) and 0x10f5f0. Body unchanged.
 // @retail 0xefde0
 bool __stdcall function_efde0(long vehicle_index)
 {
