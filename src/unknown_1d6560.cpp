@@ -1041,6 +1041,20 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // [13], headers, rigid body, object index, absolute index 96 [171], rigid body, headers, object index, absolute
 // index 93 [13], object index, headers, rigid body, absolute index 93 [13]; the body index as `char` or `short` (the
 // caller's declaration with it) 89 [14] each (the index goes on the stack). Body unchanged.
+// M3 lane GB r81 (40 untried fast trials across 2 batches with caller 0x1d5bf0 in brackets and 0x1d6560/0x1d6630/0x1d5ec0
+// all MATCH; control 96 [0] at 268/256 B; body unchanged): `__stdcall`, `__thiscall` (on `s_havok_component` and
+// `s_physics_model_owner`) and parameter orders keeping `owner` before `level` (`rckol`, `crkol`, `ckrol`, `kolcr`, `olcrk`)
+// on the exact `24`-form (`if/else` case 7, `bit2`, 256 B) all compile to the exact same `24 [0]` (`al=25, mk=10`; with
+// ternary case 7 `49 [0]` at 260 B, `long type` `97 [0]` at 256 B); `__cdecl` breaks the caller `70 [156]` / `72 [169]`.
+// On zero-one-use-local `o,h,r,t` (`headers[(word)object_index].object` case 0): `__stdcall`, `__thiscall` (comp/owner) and
+// all 6 tested parameter orders (`rckol`/`crkol`/`kolcr`/`olcrk`, `__fastcall`/`__stdcall`) stay `39 [13]` (long `97 [13]`),
+// proving LTCG `DecideRegArgs` follows `rigid_body`'s entry cost 8 vs `component`'s 4 regardless of convention or param
+// order. With `__stdcall`: `hoart` `83 [2]`, `horat` `21 [13]` (`256 B`, `g_4e0300` first), `ohTr` byte/long `106 [11]` /
+// `126 [194]`, `bodies` array local byte/long `122 [194]` / `117 [194]`, `object_header_get` helper byte/long `106 [9]` /
+// `122 [194]`, HEAD `96 [0]`. Deferred `rigid_body` with `headers[component->object_index & 0xffff].object` case 0 and
+// `if/else` case 7 (`byte` `kind != 7` / `kind == 7`, `long` `if (type == 1)`) `92 [0]` / `93 [0]` / `93 [0]` (`+0xe`, 256 B,
+// all 7 retail registers exact, under 8-point bar; with `__stdcall` + `(word)` case 0 `95 [0]`, hoisted `model` `105 [194]`).
+// Body unchanged.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {

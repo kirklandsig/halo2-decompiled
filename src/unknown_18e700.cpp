@@ -9,11 +9,6 @@ struct s_saved_game_header;
 struct s_game_options;
 struct s_18eaa0;
 struct s_18f0a0;
-struct s_input_state
-{
-    byte unknown00[0x10];
-    byte values[0x38];
-};
 struct s_18e700
 {
     long field_0;
@@ -36,7 +31,6 @@ struct s_18e701
     byte field_0[0x2f];
     bool field_2f;
 };
-extern s_input_state g_4e61dc[3];
 extern bool g_4ed39c;
 extern bool g_4ed39d;
 extern bool g_4ed39e;
