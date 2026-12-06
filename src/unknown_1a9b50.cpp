@@ -2058,6 +2058,34 @@ static __forceinline long real_to_long(real value);
 // `arg_1` 11; the entry test in an inline helper 11; the tail if/else swapped 11; the entry test through `arg_1` with the
 // typed pointer declared inside 11; one combined entry flag 495. The final `field_2d` read takes no part (11 with it
 // changed). Next: an entry form whose `field_2d` read does not share the tail argument's address.
+// M3 lane 16 r240 (50 fast screens, 0x1a9d80 and 0x1aa0d0 listed for the callee trial; body unchanged at 23). Reading
+// of the shared address, from an allocator diagnostic on the 11 form: the optimizer makes one address temporary for
+// `local_0 + 0x2d`, defined in the entry block that reads `field_2d` and used again by the tail argument and the final
+// read; at the tail it is rebuilt into EAX without advancing the scratch rotation, so `&field_2c` takes EAX again and
+// `field_1c` ECX (retail: EAX, ECX, EDX, then EAX for the 0x1f4280 argument and ECX for the final byte). The temporary
+// appears only when an explicit address is dominated by an earlier read of the same address: with the tail passing
+// another flag's address (a diagnostic) there is none and the count is 1. A forced-ranking search over that
+// temporary's allocator decisions found nothing better than 11, so the sharing has to go at the source. On the 11 form
+// unless said (1904 B unless said): tail `&local_0->field_2c + 1` 11; entry `(&local_0->field_2c)[1]` 11; entry
+// `!(field_14 || field_2d)` 11; `if (field_14 || field_2d) local_2 = false; else local_2 = true;` 11; tail through
+// `(s_1aa0d0 *)arg_1` 11; tail cast through a byte pointer 11; entry read as a `const byte` through its address 11;
+// the result test as `local_2 != false` 11, through a cast of its own address 11, through a const reference 13; a
+// positive inline predicate for the entry 11; entry or tail through an inline one-past function 11 each; a forced
+// inline wrapper for the tail call 11 (a plain inline one stays a call, 37); 0x1a9d80 taking two references (0x1a9d80
+// still MATCH, 0x1aa0d0 unchanged) 11; one pointer local for either tail argument 13; a pointer local for `field_2d`
+// declared at the body's top or at the entry 13; an entry const reference 13; the entry through an indexed pointer
+// local to `field_2c` 13; the parameter read through its own address for everything 13, for the body 13, for the entry
+// only 333; two pointer locals at the tail 333. One pointer local at the tail with the second argument written as that
+// pointer plus one removes the sharing and gives retail's registers everywhere, 6 (four rows around a `lea ecx, [eax +
+// 1]` and one product's operand order in the velocity dot): held as a patch on the 11 form. Entry shapes that move the
+// false exit or the result byte: the flags split two and one with `local_2 = !field_2d` 510 (1908 B); a ternary 510; a
+// three-deep chain with `local_2 = true` in the last arm 152; `field_13` then `if (field_14 || field_2d)` false, else
+// true and the body 457; two computed bools 519 (1909 B); `local_2` preset false then `if (!field_14 && !field_2d)`
+// 507 (nested 507); `local_2 = !field_14; if (local_2 && !field_2d)` 508; a chain assigning and then testing `local_2`
+// 121; preset true cleared by the chain 123; a negated inline predicate 512 (1906 B); a named `blocked` bool negated
+// 511; a predicate with early returns 499, with a result local 500; the actor lookup ahead of the result test 500, at
+// the function's top 478 (1906 B), first in the else arm 523 (1911 B). Next: a tail form whose second address is not
+// the same base and offset as the entry read, without the extra `lea`.
 // @retail 0x1aab50
 bool __stdcall function_1aab50(long arg_0, s_slot *arg_1)
 {

@@ -619,6 +619,14 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // register through the force arm (where retail reloads the object): right after `bool update = false;` 30 (the force
 // byte moves to BL, still no reload), the same on update after the return 216 (836 B), right after the elapsed clamp
 // 58, that on update after the return 52. Body unchanged.
+// M3 lane 13 r204 (reduced-image screen with 0xd1850, 0x3d2c0, 0x3db00 and 0x3e4e0, all MATCH; control 21). Allocator reading on
+// main: the object's whole-range candidate is never coloured (live through 34 blocks with no weighted reference), so
+// the entry load goes through a scratch register and only a later piece, from the force test on, takes EBX. With
+// `update` declared ahead of `force` (re-measured 218) the object is one unsplit EBX piece (no force-arm reload) and
+// the update timestamp, no longer scored off ESI, takes it ahead of the sample timestamp. Forms: the force flag as
+// `!(cache->initialized && cache->valid)` 21 (same code); the force/hidden arms swapped (`if (!force) { if (hidden)
+// return; } else update = true;`) 25; `if (!force && hidden) return;` then `if (force) update = true;` 25; `bool
+// update = force;` with that hidden return 228; the elapsed clamp ahead of the force computation 172. Body unchanged.
 // @retail 0x3dfe0
 void function_3dfe0(long cache_index, long object_index, real priority)
 {

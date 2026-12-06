@@ -1388,6 +1388,13 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // function's top 46 (session 97: the entry block then holds two session uses among five candidates, +20, and the summary
 // block +6), declared after the result ahead of the state test 46, declared ahead of the pair 46; on main, the variant
 // declared at the function's top 52 (session ESI). Body unchanged.
+// M3 lane 13 r204 (reduced-image screen with 0x6e500, 0x72700, 0x6e910, 0x5c5c0 and 0x5b080; control 22): retail's opening (both
+// addresses formed in the flag-true block) without the preset pair. The two stored tables through a file-local inline
+// getter with two out-pointers that returns the flag 46 (the pair's code, session ESI, callers 69/94); the getter
+// returning the machines pointer with the players through one out-pointer 46; the first getter on the plain `for` copy
+// with the reference-bound mask (8 rebuilt) 36; the two address tests joined by a non-short-circuit `|`, or as `!(a !=
+// NULL & b != NULL)`, 152 each (495 B, setcc code). Same code as main (22): the test as `!(flag && &a && &b)`; both
+// addresses named ahead of the flag test. Body unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {

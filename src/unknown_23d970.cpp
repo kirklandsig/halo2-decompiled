@@ -1256,6 +1256,17 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // retail computes it in each arm; the camera block unchanged); the player's controller index named for its test and
 // the slot 337 (first +0x4), with the else arm's forward pointer or a player-state pointer local 337 each; the second
 // product through cross3f re-measured 57 (1264 B). Body unchanged.
+// M3 lane GC r15 (18 compiled fast trials across 2 batches with 0x1f0870 198 and 0x1c3770/0x130f60/0x23dda0/0x23dd30/
+// 0x23cea0/0x23e400/0x23da00 MATCH; control 45 at 1262/1261 B, +0x5f, al=20, mk=8; body unchanged): on the clean
+// `controls` + `real_to_long` + pointer-taking `camera_dir_angles_23de50` base (`43`, al=18, mk=6): combined inline
+// `orthonormal_up_23de50` (`cross3f` + `cross3f_staged` / `__forceinline` `function_1f087b` + `30bf0`) 221 / 223
+// (1272 B); by-value `vector3f` cross returns (first alone + staged / `function_1f087b` / retail-side `k,j,i`, or both
+// by value) 291..328 (1324..1350 B); `vector3f const &` cross helpers 217 (1270 B, al=25, mk=9); in-place `command->up =
+// previous_up` 372 (1243 B); typed `s_player_state_up` + `cross3f_staged` 217 (1270 B, al=25, mk=9); out-of-line
+// `camera_aim_23de50` 666 (949 B) and `observer_target_position_23de50` (alone or + `observer_reset_limit_23de50`) 637
+// (958 B); diagnostic cross-TU LTCG `k,j,i` staged cross (both external helper and `function_1f087b` switched to `k,j,i`
+// in its TU) 217 each (1270 B, al=25, mk=9: identical to same-TU `cross3f_staged`; `__forceinline` unreferenced cross-TU
+// stayed out of line at 255, 1224 B). Body unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {

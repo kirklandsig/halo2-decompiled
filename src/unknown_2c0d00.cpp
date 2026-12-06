@@ -1403,6 +1403,19 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // declared after the squared distance 718 (same code); that with the char type 828; the sphere's combined radius
 // declared ahead of its difference rows 718 (same code); the self-unit test as `!unit[0xaa]` 718 (same code). Body
 // unchanged.
+// M3 lane GC r15 (21 compiled fast trials across 2 batches with 0x2c0d00, 0x29a190, 0x2c3550, 0x29c860, 0x2c3030,
+// 0x2c2060 and 0x25d810 MATCH, 0x29cbb0 378 and 0x2c41b0 675 unchanged; control 718 at 3731/3731 B, +0x4a, al=142,
+// mk=39; body unchanged): uninitialized `straight` set true after `actor_get` or after `unit` fetch (or with
+// `if (actor_index == NONE)` first) plus `else straight = true` 722 each (+0x3c, al=142, mk=40: VC still merges both
+// stores ahead of the branch); out-of-line actor setup helper 1101 (3548 B, breaks 0x29a190); `__forceinline` cone
+// helper 718 (same code); sphere `vector3d_from_points3d` 862 (3713 B; + both `<=` gates 859, + nested Z-range 859);
+// nested Z-range alone 718 (same code); nested model/physics/count without `model_index` local 863 (3713 B; with local
+// tag-table pointer 718, no `mov edx, ecx`); typed `s_model_tag_2c` 720; multi-use `z_pad = local_a47c5e + 1.0f` 773
+// (3724 B); `4.0f * (dz * dz)` + `<=` + `&difference`-first dot 718 (al=136, mk=35); explicit `(j+k)+i` sphere dot +
+// both `<=` gates 723 (mk=29; + dir-first vehicle `dot3f` + `(obs|sph)|mov` 722, mk=27); inline `k,j,i` marker offsets
+// 766 (3725 B); `dot3f(&offset, &offset)` + `<=` 718 (mk=36); vehicle `vector3d_from_points3d` keeping `vehicle_index`
+// 724; clean full bundle 860 (3713 B, mk=34); match-pursuit `al=100` lead + typed model + `(j+k)+i` sphere dot 446
+// (3731 B, +0x91, al=121, mk=31). Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,
