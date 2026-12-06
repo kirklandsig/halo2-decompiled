@@ -1296,6 +1296,13 @@ bool balance_teams_by_count(long player_count, long const *party_indices, long t
 // bare top `imbalance`, `for (i = player_count - 1; ++i < total; )`, `for (i = -1; ++i < player_count; )`, and
 // `while (count-- > 0)` copy (pointers or index) all 46; `dword` fill index only 47; fill countdown on r223 75;
 // ternary result on r223 63 (203 B); `/Oa` diagnostic 46 (breaks 0x91fc0 117).
+// M3 lane 5 r300 (H2M_FAST with 0x91e30 and 0x91fc0 MATCH and 0x7e210 841 each run; control 34). On main's parameter
+// order: the extra count turned into the total in place (`extra_count += player_count`, open slots, fill bound and call
+// through it) 27 (190 B, first +0xe: `mov ebx, eax; add ebx, edx` where retail has `lea ebx, [edx + eax]`, the player
+// count still in EDX, so the gain is positional; not kept); as `extra_count = player_count + extra_count` 27 and
+// `extra_count = extra_count + player_count` 27 (same code); on it the clamp as `excess > 0 ? excess : 0` 39, the
+// imbalance declared with the next party at the top 56 (+0x2); the total as `total = extra_count; total += player_count`
+// 34 (same code). Body unchanged.
 // @retail 0x91f00
 bool balance_teams_can_add(long player_count, long const *party_indices, long extra_count, long team_count,
 	long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum, bool use_parties,
