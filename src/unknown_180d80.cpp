@@ -660,6 +660,17 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // and 4/4 y-rows, under keep bar), + unshared short 91 (`+0x9f`), + `S` long/short/shared 127/132/296 (`125`/`130` rbg), +
 // main rows 280 (`2663 B`). Without `3SC`, `vector3f delta` ties main 91 verbatim and shifts GB r70's 76 base to 102
 // (`2683 B`, `+0xe0`, 4/4 z-rows).
+// M3 lane GD r25 (24 compiled untried fast trials across 2 batches with 0x180b60, 0x180c60, 0x17cfa0, 0x439d0, 0xd47d0,
+// 0x131c20, 0x30bf0, 0x13d830 and 0x142570 all MATCH each run; control 91 at 2683/2683 B, +0xa, al=130, mk=26; body
+// unchanged): removing the extra inner `{...}` block after the entry guard or replacing `vector3f_scale` with direct
+// `*=` stores tie main 91 (and unshared short count index 102, +0x29, mk=24); `(short)((field_5002[i] - 1) / 2)`
+// accumulation 572 (2668 B). On `3SC` (`kpack` + rbg luminance): `for (long v = 0; v < 4; v++)` with 3-accumulator
+// `rx/ry/rz` (either `forward+left+up` or `up+left+forward`, or 2S without inner brace) scores 86 (2683 B, +0xa, 4/4
+// y-rows and 4/4 z-rows exact, 18 cross-copy pipelining diffs from loop unrolling; with unshared short count index 91,
+// +0x9f; with `S` 125), with 1S or 0x142570-style 1-expr rows 272 (2667 B; short 277; + `S` 299 at 2647 B), and with
+// main's 3-stmt helper 280 (2663 B). With 4 separate transform calls on `3SC` + rbg: 3-accumulator 3-stmt (main order)
+// 210 (2667 B, mk=34; short 221, mk=32; + `S` 281/292 at 2663 B), symmetric 3-stmt 228, 2-stmt `up+left+forward` 116
+// (2683 B, same code as `forward+left+up`), and 1-stmt temp 315 (2637 B).
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {

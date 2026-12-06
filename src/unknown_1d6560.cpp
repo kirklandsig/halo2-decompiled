@@ -1082,6 +1082,20 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // bar; still keeps `rigid_body` in ECX), with `switch (type)` byte/long 94 [9] / 115 [194], with `absolute_index` 115
 // [194], with `model`/`bodies` split 102/110 [194]; deferred `rigid_body` long + `if (kind != 7)` with `switch`/`if`
 // 102 [172] / 93 (256 B, +0xe) [0]. Body unchanged.
+// M3 lane GB r86 (28 untried fast trials across 3 batches with caller 0x1d5bf0 in brackets and 0x1d6560/0x1d6630/
+// 0x1d5ec0 all MATCH; control 96 [0] at 268/256 B, +0x1; body unchanged): HEAD two-read with deferred `rigid_body`
+// 100 (264 B) [0], with `headers` local 91 (260 B) [2], HEAD `if (kind != 7)` + `if (type == 1)` 98 (260 B) [0];
+// deferred `rigid_body` after `if (kind == 7)` with `o,a,h,t` byte 93 (256 B, +0xe, `if`/`?` bit2 same, all 7 retail
+// regs + `mov esi, ecx`) [0] / long 103 [172], with `switch (kind)` + `o,h,byte t` (zero one-use locals) 92 (`?` bit2)
+// / 95 (`if` bit2) (256 B, +0xe) [0], with `h,o,t` byte/long `if (kind != 7)` 96 [13] / 116 [194]; hoisting
+// `rigid_bodies` or `model` before `if (kind == 7)` / `switch (kind)` on deferred `rigid_body` 96-109 [194]; hoisting
+// `body_offset = rigid_body_index * sizeof` before `if (kind == 7)` on `o,a,h,t` byte 85 (260 B, +0xa, byte-exact
+// case 7, match-only one-use locals) [0], without `absolute_index` 107 (264 B) [0], `body_offset` before `type` 121
+// [194], long `type` 116 [194], `body_offset` + `rigid_body` both in entry 30 (256 B, match-only) [0]; zero-one-use
+// `o,h,byte type,r` + `if (kind != 7)` + `if (type == 1)` 91 (256 B, under keep bar) [0], long + `(word)` case 0 96
+// [0]; `o,t,r` (no `a`/`h`) byte/long 106 [9] / 124 [194]; `rigid_bodies` in entry with body formed at uses (`o,a,b,h,t`
+// long / `h,o,a,b,t` byte) 89 [14] / 94 [172]; `model`-first long 86 [2], byte + `(r,c,k,o,l)` params 25 [2]; both
+// `model` and `rigid_bodies` locals in entry long 95 [0]. Body unchanged.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {
