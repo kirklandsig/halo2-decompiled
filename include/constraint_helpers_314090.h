@@ -3,6 +3,8 @@
 #include "lane_b_constraint_dependencies.h"
 #include "registry_reference_31b9e0.h"
 
+void __cdecl function_1d8dd0(void *block);
+
 // Description layouts follow the retail constructors and import/export copies.
 // The base occupies twelve bytes, followed by aligned vector fields.
 struct c_component_joint_snapshot_3 : lane_b_rigid_constraint_description
@@ -105,7 +107,7 @@ typedef registry_reference_31b9e0 motion_reference_314710;
 class c_314710 : public motion_reference_314710
 {
 public:
-	REFERENCED_NEW_2D88A0(0x26)
+	REFERENCED_NEW_WITH_RELEASE(0x26, void, function_1d8dd0)
 	float radius_squared;
 	byte unknown0c[4];
 	__m128 position_a, rotation_a, position_b, rotation_b;

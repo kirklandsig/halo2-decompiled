@@ -3,6 +3,7 @@
 // the other way round: the query's direction is flipped, and the collectors
 // (the second one optional) are wrapped in ones that keep the original
 // direction.
+#include "lane_b_flip_collectors.h"
 #include <xmmintrin.h>
 
 static __declspec(align(16)) const unsigned long g_4124a0[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
@@ -25,22 +26,7 @@ struct query_2ee0a0
 	long field_24;
 };
 
-class nearest_base_2ee0a0
-{
-public:
-	virtual ~nearest_base_2ee0a0() {}
-	float distance;
-	nearest_base_2ee0a0() : distance(3.40282347e+38f) {}
-};
-
-class flipped_2ee0a0 : public nearest_base_2ee0a0
-{
-public:
-	virtual ~flipped_2ee0a0() {}
-	__m128 direction;
-	long target;
-	flipped_2ee0a0(__m128 const &direction_, long target_) : direction(direction_), target(target_) {}
-};
+typedef lane_b_flip_cast_collector flipped_2ee0a0;
 
 class list_2eda30
 {

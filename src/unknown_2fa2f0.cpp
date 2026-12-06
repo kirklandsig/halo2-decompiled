@@ -3,6 +3,8 @@
 // that welds their contacts: each part's convex contact is gathered, the
 // contacts are taken closest first, and a contact's surface hides the
 // contacts behind it; each part's kept points are then brought up to date.
+#include "stack_array_storage.h"
+#include "welded_contact_entries.h"
 #include "pair_agents_2eab70.h"
 #include "child_query_2f9950.h"
 #include "reference_counted_2d88a0.h"
@@ -178,70 +180,8 @@ public:
 	int function_2fa0d0(ray_2f97e0 const *ray, entries_2fa0d0 *entries, int first, int end, limits_2f97e0 const *limits);
 };
 
-// appends a blank entry (src/unknown_2f9e80.cpp)
-struct block_2f9b40;
-class class_2f9e80
-{
-public:
-	entry_2fa0d0 *data;
-	long size;
-	unsigned long capacity_and_flags;
+typedef char assert_welded_contact_entry[sizeof(entry_2fa0d0) == 0x80 ? 1 : -1];
 
-	block_2f9b40 *function_2f9e80();
-};
-
-// the entries, held in place while there are four or fewer (raw storage: the
-// entries are not constructed)
-struct welded_2fa2f0 : class_2f9e80
-{
-	__declspec(align(16)) float storage[4 * sizeof(entry_2fa0d0) / sizeof(float)];
-
-	welded_2fa2f0()
-	{
-		data = (entry_2fa0d0 *)storage;
-		size = 0;
-		capacity_and_flags = 0x80000004;
-	}
-	~welded_2fa2f0()
-	{
-		if ((capacity_and_flags & 0x80000000) == 0)
-		{
-			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(entry_2fa0d0), 0x12);
-		}
-	}
-};
-
-// part buffers of 256 bytes from the allocator's stack area
-// (src/unknown_2f9c10.cpp)
-struct element_2f9c10
-{
-	char bytes[0x100];
-};
-
-struct array_2f9c10
-{
-	element_2f9c10 *data;
-	long size;
-	unsigned long capacity_and_flags;
-
-	array_2f9c10() : data(0), size(0), capacity_and_flags(0x80000000) {}
-	~array_2f9c10()
-	{
-		if ((capacity_and_flags & 0x80000000) == 0)
-		{
-			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(element_2f9c10), 0x12);
-		}
-	}
-};
-
-struct stack_array_2f9c10 : array_2f9c10
-{
-	element_2f9c10 *stack_block;
-	long stack_capacity;
-
-	stack_array_2f9c10(long capacity);
-	~stack_array_2f9c10();
-};
 
 // a kept point of a pair: its points in the two bodies' frames and the normal
 // (src/unknown_302eb0.cpp)
