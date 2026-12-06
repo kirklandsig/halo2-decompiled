@@ -2,7 +2,7 @@
 // Havok (third-party physics library): a box's half extents, its corner
 // furthest along a direction (w tags which corner), the corners for a list
 // of tags, and all eight corners (w holding the radius).
-#include <xmmintrin.h>
+#include "box_shape.h"
 
 static __declspec(align(16)) const unsigned long g_4124a0[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
@@ -20,37 +20,21 @@ static __declspec(align(16)) const float g_4134e0[8][4] = {
 
 void __cdecl function_2fe350(void const *query, const __m128 *half_extents, float tolerance, void *out);
 
-class class_2fe410
-{
-public:
-	long field_0;
-	long field_4;
-	long field_8;
-	long field_c;
-	__m128 half_extents;
-
-	void get_half_extents(__m128 *out) const;
-	void function_2fe420(void const *query, float tolerance, void *out) const;
-	void get_support(const __m128 *direction, __m128 *out) const;
-	void get_corners(const unsigned short *tags, int count, __m128 *out) const;
-	__m128 *get_all_corners(__m128 *out) const;
-};
-
 // @retail 0x2fe410
-void class_2fe410::get_half_extents(__m128 *out) const
+void c_shape_first_vector::get_first_vertex(__m128 *out) const
 {
 	*out = half_extents;
 }
 
 // the query against the box, its tolerance grown by the box's radius
 // @retail 0x2fe420
-void class_2fe410::function_2fe420(void const *query, float tolerance, void *out) const
+void c_box_shape::get_bounds(void const *query, float tolerance, box_2fcba0 *out) const
 {
 	function_2fe350(query, &half_extents, tolerance + *(const float *)&field_c, out);
 }
 
 // @retail 0x2fe450
-void class_2fe410::get_support(const __m128 *direction, __m128 *out) const
+void c_box_shape::get_support(const __m128 *direction, __m128 *out) const
 {
 	__m128 corner = half_extents;
 	*out = corner;
@@ -60,7 +44,7 @@ void class_2fe410::get_support(const __m128 *direction, __m128 *out) const
 }
 
 // @retail 0x2fe490
-void class_2fe410::get_corners(const unsigned short *tags, int count, __m128 *out) const
+void c_box_shape::gather(const unsigned short *tags, int count, __m128 *out) const
 {
 	for (int i = count - 1; i >= 0; i--)
 	{
@@ -72,7 +56,7 @@ void class_2fe410::get_corners(const unsigned short *tags, int count, __m128 *ou
 }
 
 // @retail 0x2fe4f0
-__m128 *class_2fe410::get_all_corners(__m128 *out) const
+__m128 *c_box_shape::get_vertices(__m128 *out) const
 {
 	__m128 extents = half_extents;
 	extents.m128_f32[3] = *(const float *)&field_c;

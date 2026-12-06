@@ -56,14 +56,7 @@ public:
 };
 
 // an object of 0xe0 bytes made from a source (0x2fdcf0 builds it)
-class class_2fdcf0
-{
-public:
-	REFERENCED_NEW_2D88A0(0x22)
-
-	char storage[0xe0];
-
-	class_2fdcf0(void const *source);
-};
+struct c_shape_arrays;
+typedef c_shape_arrays class_2fdcf0;
 
 #endif

@@ -1305,6 +1305,12 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // without `byte same` 640; on 157: `function_29bab3` mul swap 157, `basis_dot_xzy` + `vector3f_scale` 159 (`al=97`).
 // Machine 3 check (12-05, fast, reduced image): the shared `local_22 ? local_23 : -local_23` scalar with every other change
 // above 667, also without `byte same` 642, both worse than 462, so the gain rests on the repeated arms. Body unchanged.
+// M3 lane 7 r276 (fast screens, control 462): the position's home is decided by reference counts (7 against the shared
+// slot's 8: the 0x1f9760 output, the target point and the pre-call copy), so it stays at +0x8c until per-arm y rows add
+// references to it. Tried: the planar side offset named, then added 714; the radius read ahead of the side test 664; the
+// signed radius as a ternary in each coordinate, y first 722 (two diamonds, no per-arm y); the turn weight grouped as
+// retail computes it 661; the input copy declared at the top 462 (same code); local_26 through the existing
+// vector2d_from_points2d 665. Body unchanged.
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

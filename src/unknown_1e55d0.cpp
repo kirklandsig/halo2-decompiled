@@ -98,7 +98,7 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // 1164) and the frame still agrees at 0x94; the output pointer's and the input pointer's registers still trade with
 // each other against retail, and that trade is settled by the 0x1ec690 stub's convention in src/stubs/bipeds.cpp:
 // BLOCKED-BY 0x1ec690.
-// MiniMax S (11-16): score 319 (was 319): no new form; the aligned 0x94 frame still agrees, but retail takes its
+// MiniMax S (11-16): at 319 (from 319): no new form; the aligned 0x94 frame still agrees, but retail takes its
 // first argument in EAX and keeps the move pointer in EBX and the input pointer in EDI, while this build takes all
 // three arguments on the stack and keeps the move pointer in EDI and the input pointer in EBX; the swap is settled
 // by the stub for the case-3 callee 0x1ec690, which lives in a file this lane may not edit.
@@ -691,6 +691,12 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // passed through an address-taken pointer local, as 0xb77d0 keeps its parameter, 233 (same code: its NULL test still
 // folds; 0x118700 6), with the address-taken parameter 234. Left on the lead: the state's ESI piece, the velocity NULL
 // test, the range test's reload order and 0xdc370's calls. Body unchanged.
+// M3 lane 1 r215 (fast screen with 0xb77d0, 0x1c4b00, 0x1ed340, 0x2901e0, 0x1c4a80, 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0xb7740
+// and 0x118700, all MATCH unless given; control 302). The input's shape in a named pointer tested and read at every
+// shape use 353 (1180 B), declared inside the shape test's block 353, with case 6 ahead of cases 4 and 5 352; the
+// velocity as a `vector3f *` local instead of the reference 302 (same code); the object index read from the state
+// ahead of the dispatch (a diagnostic of the state's range) 381 (1200 B, 0x118700 21). Still BLOCKED-BY 0xb7430
+// (0x1c4a80's third retail caller, disabled, so this build expands 0x1c4a80 here). Body unchanged.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

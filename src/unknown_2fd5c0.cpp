@@ -3,17 +3,7 @@
 // spanned by vertices stored four to a block: a ray clipped against its
 // planes, and its vertices copied out one to a vector with the shape's
 // radius as fourth term.
-#include <xmmintrin.h>
-
-// the one-byte answer of a test, returned through a hidden pointer
-class answer_2fd5c0
-{
-public:
-	answer_2fd5c0() {}
-	answer_2fd5c0(bool value_) : value((char)value_) {}
-
-	char value;
-};
+#include "convex_hull_shape.h"
 
 // a segment from one point to another
 struct ray_2fd5c0
@@ -173,4 +163,14 @@ __m128 *convex_2fd5c0::function_2fd730(__m128 *out) const
 		next->copy(vertex);
 	}
 	return out;
+}
+
+answer_2fd5c0 c_shape_array_members::cast_ray(ray_2fd5c0 const *ray, hit_2fd5c0 *hit) const
+{
+	return ((convex_2fd5c0 const *)this)->function_2fd5c0(ray, hit);
+}
+
+__m128 *c_shape_array_members::get_vertices(__m128 *out) const
+{
+	return ((convex_2fd5c0 const *)this)->function_2fd730(out);
 }

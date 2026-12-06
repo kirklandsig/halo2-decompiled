@@ -1269,6 +1269,11 @@ bool balance_teams_by_count(long player_count, long const *party_indices, long t
 // loops in a new `__forceinline` helper taking the list, the source, the count and the total 34 (same code), on the lead
 // 46 (same code); the two counts as `long const` by-value parameters 34, on the lead 46 (same code each); `register` on
 // the count parameter does not build here. Body unchanged.
+// M3 lane 8 r283 (fast screen with 0x91e30 and 0x91fc0 MATCH and 0x7e210 871 each run; control 34): the maximum
+// zeroed in the copy loop's `for` initialiser (declared bare) 34; the party list as an array-syntax parameter 34; the
+// maximum declared between the party array and the index 34; the excess declared bare at the top and assigned in the
+// result block 34; the imbalance declared bare and set to NONE just before the call 34 (all five the same code). Body
+// unchanged.
 // @retail 0x91f00
 bool balance_teams_can_add(long player_count, long const *party_indices, long extra_count, long team_count,
 	long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum, bool use_parties,

@@ -620,6 +620,13 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // 91 (same code); the three range tests as nested ifs 91 (same code), with the short count-loop index 102 (same code as
 // the short index alone, re-measured 102: entry and count loop are then retail's, first difference +0x29). Body
 // unchanged.
+// M3 lane 13 r202 (H2M_FAST with 0x142570, 0x180b60 and 0x17cfa0, all MATCH each run; control 91). The four transforms
+// as calls of the existing 0x142570 with `inline` on its definition (a held form; its other callers not screened), so
+// the link expands it here as retail's copies might be: 210 (2668 B; the x rows keep our product sides and the y and z
+// rows lose theirs, the same code as its own text written here); that with the short count-loop index 221; the four
+// expanded calls through a plain `for` over the corners 139 (2683 B), with the short index 144; the file's helper
+// through that loop with the luminance written constant first in blue, green, red order (as the matched lighting
+// code spells it) 285 (2663 B). The short count-loop index alone re-measured 102. Body unchanged.
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {

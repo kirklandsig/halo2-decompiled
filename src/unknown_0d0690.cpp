@@ -2067,6 +2067,10 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // blue. Retail also adds red as product + colour1 term but green and blue as colour1 term + product. On the lead:
 // green and blue written colour1 term first 147 (same code); `real complement = 1.0f - square;` named after the
 // square 441 (2175 B), after the base pin 196, each with the green/blue exchange 441 / 196. Body unchanged.
+// M3 lane 12 r236 (fast screen with 0x3db00, 0x170d70 and 0x117c80 MATCH, 0xd4080 239; control 501): `real complement =
+// 1.0f - square;` for the three colour-2 rows 505; `real doubled = square * 2.0f;` for them 544 (2174 B); an attenuation
+// local for `1.0f - (0.1f * length + 0.6f)` 536 (2169 B, aligned 259, masked 206); the colour-1 pin written straight into
+// the record 624 (2125 B; 0xd4080 484, 0x3db00 8); the first luminance named apart from the second 504. Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
@@ -2592,6 +2596,15 @@ real function_30bf0(vector3f *vector);
 // lower. Left on 69: the rotation's products and dot sum in another operand order (retail sums k, i, j), the
 // luminance's XMM1/XMM2 names with colour0 and colour2 scaled memory-first, and the final pins storing each field
 // ahead of the next compare (retail compares first). Body unchanged.
+// M3 lane 1 r214 (H2M_FAST with 0xd37f0, 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80, 0x30bf0, 0x170d70 and 0x209520; control
+// 215; lead = lane 5 r295's match-only chain, re-measured 59). On the lead the turn's own block differs in operand sides
+// only (20 of its 59 rows, the same count on main): retail's sides need the two j loads ranked below the cosine and the
+// i and k loads above it, where ours ranks v.j lowest and axis.j highest. Diagnostics on the lead: dead initialised longs
+// K = 1..8 at the fallback block's top 59/230/229/57/55/228/228/55 and ahead of the angle 59/230/229/57/57/229/229/55
+// (the turn's block unchanged at every K); one-load probe stores K = 1..8 in the entry block or at the fallback block's
+// top give the turn period-8 states, none of them retail's. Forms: the turn through function_x84d9e8 251 on main, 247 on
+// the lead; on the lead the luminance summed red first, or each product field first, 59 (same code); the mobile factor
+// named ahead of the luminance 185. Body unchanged.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {

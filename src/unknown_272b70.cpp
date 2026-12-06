@@ -1965,6 +1965,11 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // (same code); the append through a candidate pointer 150 (first difference at +0x7b); that local with retail's slot
 // order 41. All match-only and none lower; still BLOCKED-BY contributor 0xe68c0's parameter order (the leave type is
 // computed ahead of the unit's push only when the unit is declared first).
+// M3 lane 1 r215 (fast screen with 0x274a10, 0x274da0, 0x274470, 0xe68c0, 0xe6900, 0x1a80e0, 0x2116f0 and 0xc8200, all
+// MATCH; control 32). The displacement computed ahead of the actor-index store 46; the append index in a three-use
+// `long index` local 32, the count's increment folded into the last store's subscript 32 (same code each); the two
+// float bounds in one chained assignment 34; `success` initialised false at its declaration 32 (same code). Still
+// BLOCKED-BY contributor 0xe68c0's parameter order. Body unchanged.
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {

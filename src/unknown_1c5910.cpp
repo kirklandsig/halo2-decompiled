@@ -12,3 +12,8 @@ c_1c5910::~c_1c5910()
 }
 
 // @retail 0x1c5970 deleting c_1c5910
+
+void c_1c5910::get_bounds(void const *transform, float tolerance, bounds_2fbcc0 *out) const
+{
+	((shape_ray_2fbb70 const *)field_c)->bounds(transform, tolerance, out);
+}
