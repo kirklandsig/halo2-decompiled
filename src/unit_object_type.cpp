@@ -3467,6 +3467,16 @@ void function_c5740(long unit_index, bool start)
 // lookups as well 98 (aligned 36). The allocator ranks the material 27 (EBP), the weapon path's tag 44 (EBX) and the
 // unit index's whole-body piece 7 (EBX); the definition index's whole-body piece has no positive weight, where retail
 // loads it into EBP at entry and leaves the unit index and the material in their stack homes. Body unchanged.
+// M3 lane 4 r317 (H2M_FAST with 0x1012c0, 0xcf040, 0x188180, 0x189060 and 0xbaf80, all MATCH; control 97). Allocator
+// reading: the first pass colours the material (27, EBP) and a whole-body piece of the unit index (7, EBX) and leaves the
+// definition index's whole-body web uncoloured (no positive weight over the eleven blocks ahead of its two uses), where
+// retail colours that web EBP from the entry. Forms: the weapon index chosen by a conditional (NONE without a current
+// slot) behind one gate 123 (331 B, 0xcf040 11); the root's effect value and location read as the record's forward and
+// +0x28 fields 97 (same code); the current slot read at each use 102; the weapon gate as two nested ifs 97 (same code);
+// the weapon's definition as a typed object-definition pointer with its footstep tag read at the test and at the call,
+// with the typed root, 94 (the same allocation, only the argument setup shifted; three points, not kept); that with the
+// slot read at each use 99; that with the material's sound tag read at each use through a named element 94. Still
+// BLOCKED-BY 0x1012c0 (its file is another lane's this round) and 0xcf040's call line (contributor). Body unchanged.
 // @retail 0xceee0
 void __stdcall function_ceee0(long unit_index, long definition_index, short material_index, point3f const *point,
 	vector3f const *forward)
@@ -7981,7 +7991,7 @@ public:
 // MiniMax E (11-15): no new form, no lower score (492): the call boundaries agree with retail's except that 0x106030 (src/weapons.cpp) is expanded here where retail calls it out of line, and that file is not this lane's. What is left in this file is the pool register, the base and index order of the first lookup and the frame slot layout.
 // MiniMax E (11-20): no new form, no lower score (508): the frame agrees (0x3c) and the body is 1799 bytes against retail's 1785, but the first block still loads the pool global into eax and the unit into ebp where retail loads the global into ecx and takes the first unit's row pointer in edx, so the frame homes differ (+0x38/+0x40/+0x14 against +0x28/+0x2c/+0x24); the call to 0x106030 (src/weapons.cpp, another file) is expanded here where retail calls it out of line: BLOCKED-BY 0x106030.
 // MiniMax A (11-20): no new form, no lower score (508): the head still loads the object pool into EAX and the table into ECX where retail loads the pool into ECX and keeps it in that register, the unit's pointer goes to EBP and a frame slot where retail keeps it in EDX, and the 0x106030 call boundary and the frame's flag bytes still differ.
-// score 508 (was 508; Codex M455's 493 not kept at review, see below): Early object and tag homes differ.
+// score 495 (was 508; Codex M455's 493 not kept at review, see below): Early object and tag homes differ.
 // Early object/tag spills, magazine flags, later register/slot choices and the
 // expanded 0x106030 call remain. The ordinary whole-file check confirmed the
 // indexed pass and native countdown at 492 (530 before), then at retail length.
@@ -8228,11 +8238,12 @@ public:
 // helper taking the two weapon indices with its own lookups 643 (1913 B); the dual-wield pair as plain `!= NONE`
 // tests 326 (1772 B). Body unchanged.
 // M3 lane 14 r208 (fast screens with 0x106030, 0x1008f0, 0x100b40, 0xcd0c0, 0xa3420, 0xe9000, 0xe5470, 0x159dd0,
-// 0xcd6a0 and 0xcbd50, all MATCH; control 508). Lead, held at machine 3's review: the held-total loop's hand-written
-// copy of 0x106030's body (the engine state, the item flag, the owner's player and the 0x159dd0 test) replaced by a
-// call of the existing function_106030 on the held weapon, 508 -> 495 (1815 B; the call pattern is unchanged:
-// 0x106030 is still expanded there and at the slot site); the plain check of the whole file agrees, but the full
-// check loses 0xc2d00 (src/unknown_0bffa0.cpp, a layout-sensitive function), so the body stays at 508. On main's body: `dual` cleared by two
+// 0xcd6a0 and 0xcbd50, all MATCH; control 508). KEPT (first held at review because the full check lost 0xc2d00,
+// a layout-sensitive function, then landed by machine 3 once that loss was accepted): the held-total loop's
+// hand-written copy of 0x106030's body (the engine state, the item flag, the owner's player and the 0x159dd0 test)
+// replaced by a call of the existing function_106030 on the held weapon, 508 -> 495 (1815 B; the call pattern is
+// unchanged: 0x106030 is still expanded there and at the slot site); the plain check of the whole file agrees. On
+// main's body: `dual` cleared by two
 // byte stores 526 (1815 B); modes cleared by four byte stores 528; the slot loop indexed with a per-pass slot
 // pointer 508 (same code). On the kept form: dual's two stores 545; the slot rounds through the existing
 // function_1008f0 552; the held total through function_1008f0 574, both 612; the holder's slot as `held_index =
@@ -8439,23 +8450,8 @@ bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 					for (long m = 0; m < held_count; m++)
 					{
 						long rounds;
-						bool by_definition = false;
 
-						if (g_4e6948->state == 2 && *((byte *)held_weapon + 0x12c) & 1)
-						{
-							long owner_index = *(long *)((byte *)held_weapon + 0x154);
-
-							if (owner_index != NONE)
-							{
-								long player_index = UNIT_GET(owner_index)->unknown13c;
-
-								if (player_index != NONE && function_159dd0(player_index))
-								{
-									by_definition = true;
-								}
-							}
-						}
-						if (by_definition)
+						if (function_106030(held[hand]))
 						{
 							byte *held_definition = UNIT_DEFINITION_GET(held_weapon);
 
@@ -9832,6 +9828,14 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // load moves ahead of the branch as in retail, first difference +0x478, aligned 50 -> 45; match-only lead); the shake
 // built in two statements on one local 52; the minimum and maximum through a `real const *` to +0x5c 104; the stun
 // block's globals pointer declared at its first use 67. Body unchanged.
+// M3 lane 4 r317 (H2M_FAST with 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0 and 0xcaa60, all MATCH; control 62, aligned 29).
+// Allocator reading with the shake fields read at each use: the definition's whole-body web sums +150 over eleven
+// referenced blocks less 129 over 51 live blocks (21), and the computation block alone gives +60 (five reads, six
+// candidates referenced there); retail's reads go through a copy in EAX whose references the definition never gets.
+// Forms: the 0x1147e0 test on the hard flag local 212 (1606 B); the definition pointer to const 62 (same code); the
+// stun amount assigned in the test's condition and used for the add 62 (same code); the stun amount as a named local
+// under a nested player test, its test and the add reading it 62 (same code: the add still loads the report scale
+// first); all three shake fields named 64 (aligned 27). Body unchanged.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {
@@ -10871,6 +10875,14 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // call 125 (aligned 46; a read moved past a call, two points, not kept). Loop pads: retail's code ahead of the outer
 // loop is 10 bytes shorter (the entry's second unit lookup and its `shl`), so its head needs retail's 9-byte pad
 // where ours gets none; they follow the entry. Body unchanged.
+// M3 lane 4 r317 (H2M_FAST with 0xcfc90, 0xcf040, 0x24f590, 0x185be0 and 0xcbd50, all MATCH; control 127, aligned 36).
+// Reading of the one-lookup entry: the pool's data pointer is then carried in ESI through the boarding arm and the weapon
+// block (retail reloads it from the pool in EDI after the material, point and normal stores), so retail's stores to
+// those locals end the data value where ours keeps it. Forms: the definition read from the unit pointer after the
+// weapon query 366 (2219 B); the definition's own lookup made after the weapon query 366 (the same code: the second
+// lookup joins the first); the hit scale clamp as an if / else-if chain 127 (same code); the seat group byte typed
+// unsigned 127 (same code); the definition's lookup declared ahead of the unit pointer 127 (same code). Still BLOCKED-BY
+// 0xcbd50 (contributor) for the entry. Body unchanged.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {

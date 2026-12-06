@@ -553,6 +553,13 @@ void function_22fba9(c_class_1473c9 *screen)
 // publications with or without text dispatch. Resetting the cursor on exhaustion across the last
 // two, last three or all five lists scored 55/115/170. Nonnegative unsigned sizes for models,
 // both final lists or all lists scored 30/60/168. Signed sizes for models or both scored 30/60.
+// M3 lane 2 r208 (h2m fast with 0x22facd/0x22fa5b/0x22f9bf, all MATCH each run; control 23): redundant `if (0 < count)`
+// guards around all five loops at once 71 (420 B); around the bitmap, block-24 and block-18 loops 27 (416 B: each
+// guard only moves its counter's zero store below the `jle`, the text/model resets and the EAX copy stay); around the
+// block-24 and text loops 28 (417 B); those three guards with `long i = 0;` above the pane lookup 29 (first +0xb);
+// `register` on the pane 23 (same code); re-measured, `long i;` after the flag with `for (i = 0;` in the first loop and
+// the text loop on its own counter 66. A three-deep forced-ranking search (40 builds, single decisions only within its
+// budget) found nothing below 23. Body unchanged.
 // A live suffix length scored 37/72/195. A checked traversal yielding the model ordinal or
 // both final ordinals scored 152/51. Normalizing model count gives the MOV and direct ESI push
 // at 414 bytes, but moves the clear before the count test and adds a branch to the back edge.

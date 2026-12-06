@@ -3885,6 +3885,15 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // duration in place 551 (2500 B, first difference +0x2); the normalization scale as an if/else with no initialiser
 // 701 (2488 B); the clamped minimum as its own named local 723 (2488 B, the same as the `if (minimum <= 0.001f)` clamp).
 // Reading: at the tail retail loads the result ahead of `pop edi` and ours after it (the same slot). Body unchanged.
+// M3 lane 15 r205 (fast screen with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070 and 0x21cf80, all MATCH; control 506 at
+// 2504/2518 B, +0x4; body unchanged): `alternate` computed inside the `definition_index != NONE` guard 655 (2488 B,
+// first difference +0x1c; it gives retail's entry, where retail holds the constant 1 in EBX and ours keeps the flags
+// byte in BL, but the shorter body shifts everything after it); inline track phase helpers for the start arm 506, the
+// stop arm 506, both 506, and start + stop + update 506 (same code each time); the combined lookup identifier written
+// back into `identifier` in place of `lookup_identifier` 538 (2504 B). Frame reading: `track` takes `source`'s home and
+// `track_alternate` takes `sound_flags`'s home, while retail keeps the track pointer in EBP, NONE in ESI and `state` in
+// EBX through the loop; those loop register roles are the remaining gap, and each retail-shaped piece tried is
+// match-only on its own.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
