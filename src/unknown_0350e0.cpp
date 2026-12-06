@@ -3433,6 +3433,19 @@ void function_0222d0(D3DRENDERSTATETYPE state, dword value);
 // An axis snapshot with reflection per entry or once per rendering pass scored 421/603. A half-span
 // doubled on pass admission scored 540, the reversed transverse vector 502, a world-space endpoint 475.
 // The two per-entry projection forms add eight stack bytes. The opening camera-delta schedule remains.
+// w6e r1330 (fast with 0x2f2d0 142, 0x2df00, 0x2e3f0 and 0x222d0 MATCH, 0x20d80 1; control 281 at 2286 B, retail
+// 2285; body unchanged). The '129' in the lane 3 r327 paragraph is a conditional-factor try on its 43 base (2287 B),
+// read by the maintainer as main's own aligned count, not a form. Swept this note for scores under 281: 43 and 50
+// (existing helpers, PIN at all six clamps, the 1.0 default beside the tint, retail's arm order, the scale pair
+// ahead of the angle, and for 43 0x2f2d0's parameters reordered) are marked 'not kept' / 'match-only' / 'held' and
+// need another function or the moved declaration; 265 to 280 are the listed forms marked match-only or needing
+// another file; 268 and 274 are PIN spellings of clamp_2e9e0's own code. No plain form lowers it. Score mass
+// (aligned hunks by retail address): front block 0x2e9e0-0x2ecb5 about 56 rows (the delta, forward dot, reflection,
+// 1.0 default and the two attenuation clamps; first differing listing row 0x2eaee, where retail subtracts x first
+// and loads the camera axis j before i and k); seed/jitter, curve and atan2 sums 0x2ecbb-0x2edaf about 16 (retail's
+// camera sums put the global first only in the j term); opacity, size and loop head 0x2edaf-0x2ef31 about 15; loop
+// colour, point and vertex data 0x2ef31-0x2f174 about 10; draw call and saved-record tail about 6. The first block's
+// operand ranks stay the lead; nothing plain moves them.
 // @retail 0x2e9e0
 long __stdcall function_2e9e0(byte const *context, s_2e3f0_record const *record)
 {
