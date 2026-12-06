@@ -671,6 +671,19 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // the source's goal block through one two-site inline helper 605 (the second arm's +0x14/+0x10 store order is lost);
 // the random seed as `&g_4e7408->unknown0` 257 (same code); both history resets through the actor view's typed
 // `unknown3fe` and `unknown400[]` entries in the same walk 607 (3039 B). Body unchanged.
+// M3 lane 7 r277 (H2M_FAST with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0, 0x260060 and 0x2600e0, all MATCH
+// each run; control 257 at 3038/3077 B, aligned 144). The hash-table find 0x13e2d0 is called by all five of its retail
+// callers, so retail never expands it. Diagnostic (flags, restored): `inline` on 0x262a30's definition with `/Ob1` on the
+// hash table's file 625 at 3115 B: the owner lookup then compiles to retail's block exactly (the 0x13e2d0 call, the
+// unfolded `lea ecx; test ecx, ecx`, `rep movsd`/`movsb`) while 0x1e280, 0x140b20, 0x2628f0 and 0x2623a0 still MATCH;
+// the 38 bytes over retail's length are the sorted-loop 0x2600a0 site, still expanded. Forms: the direction block's
+// source set-up through 0x1f90f0's path-source initialiser (a file-local copy for the screen) 266 (one squared-length
+// product row of the expanded 0x11e000 flips); `if (selected == NONE) return result;` with `if (!parameters[0x56])
+// return result;` for the tail 253 (3050 B, aligned 159), with the initialiser as well 262; the NONE return alone 250
+// (3054 B, aligned 164); the 0x56 return alone inside the selected block 246 (3050 B, aligned 152: a second epilogue
+// with the result in EBX, where retail jumps to one shared exit, so not kept); both returns with the random failure
+// as `return result;` 299; the count-0 path returning `result` 805. Body unchanged; still BLOCKED-BY 0x262a30 and the
+// sorted-loop 0x2600a0 site.
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, s_261d20_entry *reported_entry, long *reported_owner, byte *scratch, bool *has_path)

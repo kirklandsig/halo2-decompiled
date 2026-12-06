@@ -1419,6 +1419,13 @@ extern vector3f *g_4687ac;
 // the block form with `end` scoped into the first side query's block 185 (741 B); with one block vector shared by both
 // side queries 166; with a plain named negated radius 166. Still BLOCKED-BY 0x16a040 (retail expands it three times;
 // its out-of-line declaration is in a file another lane holds). Body unchanged.
+// M3 lane 13 r203 (fast screen with 0xf8eb0, 0x16a040, 0x1c8df0, 0x1697c0 and 0x30bf0; control 163, aligned 145). Same
+// code (163, fast): the start and end points through the existing point_offset_along_vector and the side through the
+// existing cross3f(up, &delta, &side), in place of hand-written copies of their bodies. Held by machine 3 with this
+// round's 0xcd7b0 form: the batch full check with both lost the layout-sensitive 0x185be0. Body unchanged. The opposite pair stays written out: retail's x product takes the negated radius first,
+// and the helper there gives 180 (769 B), for all four points 180. The side formed from the first query's vector
+// (no delta) 180 (747 B). Still BLOCKED-BY 0x16a040 (retail expands it three times; its out-of-line declaration is
+// in a file another lane holds this round).
 // @retail 0xfc030
 bool function_fc030(long projectile_index, point3f const *point, s_collision_result_1697c0 *collision)
 {

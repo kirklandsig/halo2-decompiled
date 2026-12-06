@@ -1269,6 +1269,17 @@ extern "C" void _ReadWriteBarrier(void);
 // through the existing actor_datum_get (squads.h) viewed as the actor, with the barrier 6 (same code), without it 44
 // (208 B); the state `s_slot_4c const *` with the barrier 6 (same code); the flags arm's point copy ahead of the 0x420
 // and 0x41c stores 40 (207 B); the 0x44d store first in the flags arm 15. Body unchanged.
+// M3 lane 1 r216 (fast screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6): the state's flags byte typed `char` 6; the
+// point copied as the target's vector member 6 (both the same code); no barrier, the busy test inverted with an empty
+// then-arm 44 (208 B); no barrier, the busy field in a named long after the lookup 44 (208 B). With the pool's data read
+// into a named pointer, the barrier right after that read, a two-use data-block view of the slot and the lookup written
+// out on the named data 18 (205 B: the slot loads in the entry block and the 0x26c compare stays in memory, with no +0xc
+// temporary left, but the pool takes EAX, the data base ECX and the slot EDX, and the index loads after the barrier); the
+// masked index named first 18 (same code); the view ahead of the barrier or ahead of the pool read 18/18; the plain cast
+// in place of the view 10; the view with no barrier 50 (210 B); the view after the written-out lookup 47 (207 B).
+// Allocator view of the 18 form: the named data base is a candidate (12) ranked above the slot (10); in a
+// forced-ranking search the slot ranked first reaches 5 at best (the index load still follows the barrier), so that
+// family cannot match. Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
