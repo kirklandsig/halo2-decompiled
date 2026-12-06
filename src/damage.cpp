@@ -6189,6 +6189,17 @@ struct s_damage_object_creation
 // detached/crate `if`s + `do-while`, 8-byte location copy, or 2-use `keep_mask = ~piece_nodes` all tie 223 (`793 B,
 // fr=0x13dc`); `detached_nodes = 0` ahead of `if (section_mask_a)` 175 (`799 B`, 229 on `for/break`); section masks
 // written before `node_mask` 166 (`795 B, al=38, mk=8`).
+// w6g r1330 (fast with 0xdb810/0xdbb40/0xd6800/0xd8a40/0xa6430/0xd5b60/0xd5de0 MATCH; control 167 at 795 B, first
+// +0x58): lead, not adopted (a moved declaration is match-only): `long detached_nodes = 0;` declared after 0xba690's
+// call, just before the node loop, 163 at 808 B, first +0x37: the store then follows the inlined lookup's `test edi,
+// edi` as in retail 0xdbdc3 (retail `mov [esp+0x10], 0`; ours stores ecx, still 0 from `xor ecx, ecx`) and retail's 808
+// bytes and node-loop pad return; callers 0xa6430/0xd5de0/0xd6800/0xd8a40 stay MATCH, 0xd7b80 309 and 0xb7b40 357
+// unchanged. On that zero: `do ... while (detached_nodes != 0)` 163 (same code; on the current zero 167, same code);
+// the named root node 163; the piece pointer (`piece`, two uses) 165, with the root node and the do-while 165 (the old
+// 77 was a different head, control 146, in a one-file harness; it does not reproduce here); zero at the block top 167,
+// before the section test 177. Left on the 163 form (226 listing lines): section loop 13, post-0xdb810 reload 9,
+// node-loop preheader and loop 33 (node_count shares the offset's slot in retail, 0x10/0x14 swapped), the search 26
+// (retail's for/break NONE start, 0xdbe50), creation copy and tail 82.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {

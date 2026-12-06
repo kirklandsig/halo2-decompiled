@@ -3296,6 +3296,15 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // + minor 430 (2384 B, mk=86); + typed s_cs_state + case 6 split OR 419 (2396 B, mk=90); case 20 direct y,x,z/z,y,x
 // 417; case 20 inline goto + exact FP + minor + case 6 split + member i/j/k 446 (2416 B, mk=83; without i/j/k 450;
 // without case 6 split 444).
+// w5h r1328 (fast with 0x110ab0 164 and 0x258a00, 0x258cf0, 0x25a130, 0x259ec0 MATCH; control 399 at 2416/2396 B,
+// +0x51; body unchanged). Leads, match-only under the 11-25 ruling (flipped compares, moved stores): cases 9 and 11
+// comparing `local_0->unknown018 == arg_1` 398 (retail `cmp [ebx + 0x18], eax` at 0x259898 and `cmp [ebx + 0x18], edx`
+// at 0x259925; cases 5, 6 and 7/8 keep the argument first, 0x25980d, 0x25996a, 0x2597c8); with the second facing
+// publish storing `unknown456 = true` ahead of the `unknown458` copy as well 396 (retail stores the byte at 0x2595ca,
+// between the copy's second and third dwords). On 396: `? 1 : 0` at +0x465 396 (2420 B, same code); `*(short
+// *)g_502400` ahead of `field_3 |= 0x20` in case 14 627 (+0x9, the actor and state registers exchanged). Left: case 2's
+// `vector3f_assign`, which retail copies into `unknown424` as dwords at 0x2596cf (every aggregate spelling exchanges
+// the registers), and the tail's scratch-register rotation.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

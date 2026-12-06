@@ -2,6 +2,16 @@
 
 The newest entry comes first.
 
+## 2026-12-06: 11141 functions match
+
+```
+matched 11141 of 11326 game functions (2465086 of 2786206 bytes, 88.47%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @coldspear's #1886, #1888, #1889: `0x14f820` 693 → 686 and `0x1d24a0` 642 → 636, with notes on fourteen more functions (`0x259430` stays at 399, its reorders kept as leads); no new matches. Landing review: the one flag is a known false positive (a local variable name already used on main).
+
 ## 2026-12-05: 11141 functions match
 
 ```
