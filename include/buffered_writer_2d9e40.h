@@ -13,6 +13,8 @@ public:
 	bool_2d9e40(bool value_) : value(value_) {}
 	operator bool() const { return value != 0; }
 };
+void __cdecl release_stream_storage_2d7860(void *block);
+
 class stream_writer_2d9e40 : public c_sized_reference_a9ef0
 {
 public:
@@ -26,17 +28,7 @@ public:
 class buffered_writer_2d9e40 : public stream_writer_2d9e40
 {
 public:
-	static void *operator new(unsigned int size)
-	{
-		buffered_writer_2d9e40 *object = (buffered_writer_2d9e40 *)g_memory_2d88a0->allocate_block(size, 0x15);
-		object->memory_size = (unsigned short)size;
-		return object;
-	}
-	static void __cdecl operator delete(void *object)
-	{
-		g_memory_2d88a0->release_block(object,
-			((buffered_writer_2d9e40 *)object)->memory_size, 0x15);
-	}
+	REFERENCED_NEW_WITH_RELEASE(0x15, void, release_stream_storage_2d7860)
 	stream_writer_2d9e40 *stream;
 	char *buffer;
 	int size;
