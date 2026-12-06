@@ -741,6 +741,27 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // false` 450; dropping `local_11` 450; `local_11` before `local_10` 400; `player_count` in loop 405; early returns
 // 461/350; `local_23`/`local_24` outer scope 333. Body unchanged; still BLOCKED-BY 0x5b080 call-site expansion and
 // 0x75890 non-inlining.
+// M3 lane 16 r240 (12 fast screens with 0x5b080, 0x5b040, 0x5b060, 0x58d20, 0x706f0, 0x71e00, 0x71ff0 and 0x72140, all
+// MATCH each run; control 317 at 1597 B, 53 calls against retail's 52; body unchanged). Diagnostics on the getter's
+// expansion (always-true tests or discarded calls, restored): the main arm under exactly one more single test that the
+// live-state test implies (`else if (local_2->state > 2)`, or `<= 8`) turns both getters into calls (55 calls, 510/511
+// at 1521 B), so no whole number of enclosing tests gives retail's split of an expanded value getter beside a called
+// data getter: the two flip between the same two levels. No per-caller allowance is in play either: 3, 8, 40 or 150
+// extra expansions of the byte getter, or 12 of the data getter itself, between the surface lookup and the data getter
+// (results discarded, no code) leave it expanded, 317 each with the same code. Combined lead, to size what is left
+// once all three link-time choices are retail's: lane GD r14's structure (an `ok` flag for the four early exits, the
+// kind-3 arm split from the readiness arm by `if (transition)`, the members-ready result assigned to `transition`)
+// alone 408 (1591 B, 51 calls); with the getter under a folded `local_2 ?` test 445 (1557 B, retail's 52 calls); plus
+// both elapsed times through 0x75890 with `inline` on its definition 399 (1573 B, 457 instructions against 463,
+// aligned 109, 45 masked; 0x776a0 in that file then differs, 102); plus `transition = true` cleared by the negated
+// players-match test 403 (1572 B, 458 instructions, aligned 88, 49 masked); the same two link-time steps on today's
+// body 375 (1569 B, aligned 245). Left on the 403 form: the property clear's zero is EAX and comes ahead of the
+// player-count compare, where retail keeps a zero in ECX across the two flag stores, the seven clearing stores and
+// both missing-input compares (re-zeroed after each clock read); the value getter's result and the progress pointer
+// sit in other slots (0x20 for retail's 0x2c, 0x30 for 0x24); the deadline block for the early exits is laid out right
+// after them where retail places it after the team-balance arm; the second session is reloaded into EBP four more
+// times around the player scan. All of it is match-only (a folded test, `inline` on another file's helper that a
+// matched function calls): held as a patch, body unchanged; still BLOCKED-BY 0x5b080's expansion at this site.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {
