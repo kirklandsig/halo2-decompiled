@@ -1530,6 +1530,18 @@ static inline long team_score_195ed0(long team)
 // (all 10 keep cross-TU `0x1587f0` expanded at arm 3, `8/7` calls, `cmpBP=0`). On main's 100 base: `short team_count`
 // local 100, nested `if`s inside plain inline helpers 100, `(short)` cast inside arm 3 101 (1212 B), pointer-walk
 // address loop 155 (1224 B). Body unchanged.
+// M3 lane GB r81 (17 untried fast trials across 2 batches with 0x196470, 0x1587f0, 0x161e60, 0x162030, 0x199310, 0x199460
+// and 0x23f3e0 all MATCH throughout; control 100 at 1211/1210 B, +0xc; body unchanged): on main's 100 base: hybrid
+// `if (< 0) entry->value = 0; else entry->value = (short)(> 0x7fff ? ...)` 135 (`short team` 217, via `long score` local
+// 100), plain `inline` helpers with mixed 3rd arm `0x1587f0` 191 (`short`-param helpers + `short team` 201), `short team` +
+// `team_score_195ed0(short)` with `statborg` local 147 (`1221 B, bp=1`), flipped `>= 0` / `<= 0x7fff` nested `if/else` 121
+// (`short team` 269); real `function_1587f0` in all 3 arms with `short team` + nested `else { if }` 182 (`12` calls), and
+// with `rank = 0; if (rank < ranking.team_count) for (...)` guard 189 (`short team`, `11` calls) / 171 (`long team`, `bp=1`,
+// `11` calls: proves even cross-TU `0x1587f0` outlines Arm 3 under a 1-level site-frequency cut). On `__forceinline` + `short
+// team` + mixed 3rd arm `0x1587f0` (`240`): `if (team >= 0)` inside plain `for` 176 (`al=25, mk=25, bp=1, 7 calls`: confirms
+// both `cmp word ptr [esp + 0x82], bp` and out-of-line `call 0x1587f0` follow site frequency without a repeated loop test),
+// `rank = 0; if (rank < count) do ... while` 240, hybrid `if`/ternary 231 (via `long score` 240), early outer return 240,
+// flipped `>= 0` / `<= 0x7fff` 271. Body unchanged.
 // @retail 0x195ed0
 void function_195ed0(void)
 {
