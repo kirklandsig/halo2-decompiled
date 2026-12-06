@@ -25,15 +25,15 @@ and the native port replaces them (see [Native port](#native-port)).
 
 ## Latest whole-game build (2026-12-06)
 
-`python tools/game_build.py` on `main` at `343058c4f`, with the same counts as
-the earlier measurements:
+`python tools/game_build.py` on `main` at `e27eba508` (after batch 531), with
+the same counts as the earlier measurements:
 
 | Step | 2026-12-02 | 2026-12-04 | 2026-12-06 |
 | --- | --- | --- | --- |
 | Compile | all 1883 objects compile | all 1884 objects compile | all 1885 objects compile |
 | Link with the stub files | links | links | links |
 | Symbols left unresolved without the stub files | 36 | 25 | 17 |
-| Game functions with source that the build cannot reach | 2357 | 994 | 141 |
+| Game functions with source that the build cannot reach | 2357 | 994 | 120 |
 | Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2540 |
 | Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 10 of 2540 |
 
@@ -53,15 +53,15 @@ below), and `g_444ae0` is defined for the game build (#1845). The console
 build takes the library code from the SDK's libraries, and the native port
 replaces it.
 
-### The 141 unreachable functions
+### The 120 unreachable functions
 
 A linked program keeps only the code its entry point can reach. These
 functions have source, but nothing in the build points at them yet:
 
 | Why | 2026-12-02 | 2026-12-04 | 2026-12-06 |
 | --- | --- | --- | --- |
-| only retail's read-only tables (virtual tables and constant dispatch tables) hold their address | 1451 | 541 | 77 |
-| called only by other unreachable functions | 811 | 384 | 53 |
+| only retail's read-only tables (virtual tables and constant dispatch tables) hold their address | 1451 | 541 | 74 |
+| called only by other unreachable functions | 811 | 384 | 35 |
 | inlined into every caller we have | 55 | 46 | 5 |
 | referenced from initialised data | 10 | 7 | 5 |
 | no caller found yet | 30 | 16 | 1 |
@@ -78,7 +78,9 @@ were 2213, 139, 129 and 18 of 2499.
 - **Retail's read-only tables.** Machine 3's Codex lane B builds retail's
   virtual and dispatch tables from retail, a group at a time, keeping every
   match. Its rounds took most of the 541 table-only functions, and the
-  functions they call, into the image.
+  functions they call, into the image. Its latest round (the listener,
+  collector and sweep-array tables) took the unreachable count from 141 to
+  120 on 2026-12-06.
 - **Shared objects.** Machine 3's Codex lane P moves globals that retail keeps
   as fields of one object into that object (HUD flags, preferences, render
   state, the window manager, controller input, network settings), so every
@@ -115,9 +117,9 @@ image has, not that all the code behind them matches retail.
 
 Roughly in order of how much of the game each item brings into the image:
 
-1. **Retail's remaining read-only tables.** 77 functions are reachable only
+1. **Retail's remaining read-only tables.** 74 functions are reachable only
    through a table that retail keeps in `.rdata` and our source does not build
-   yet, and most of the 53 functions called only by unreachable ones hang off
+   yet, and most of the 35 functions called only by unreachable ones hang off
    them. Building a table means giving its class the members retail's table
    lists, in retail's order, so the compiler emits the same table at the same
    size. Codex lane B works through the largest groups; a single table or
