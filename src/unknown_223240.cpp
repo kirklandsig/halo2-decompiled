@@ -692,6 +692,16 @@ void function_2232a0(void)
 // 161 (598 B); the view count `unsigned long` 47; the source pointer typed as the callee's record pointer, the cast moved
 // to the read 47; the layout from one nested conditional expression 47 (the same code each). Body unchanged; still
 // BLOCKED-BY 0x2b5d0.
+// M3 lane GD r19 (12 compiling fast trials with 0x223240 and 0x2232a0 MATCH, 0x223080 2 on reduced image; control 47 at
+// 575/575 B, +0x13a, al 23, mk 22): `PRIVATE` (`static`) `g_47f0f8` 47, C++ reference `s_223240 &view` to terminal
+// element 47, explicit `if`/`else if`/`else` clamp 47, loop-scoped `local_5` 47, post-inc/dec 47 (same code each);
+// `view_count` before `for (long local_0 = 0; ...)` 161; `long local_3 = 0` without `else` 169; `++local_1; while
+// (local_1 < 4 && !local_player_exists(local_1)) ++local_1;` 306 (`442 B`); `s_223240 *base = g_47f0f8` for all three
+// sites 50; `PRIVATE g_47f0f8` + `view_count` after loop 40 (moved decl); in-place `local_2` clamp 154. Diagnostic
+// (restored, writes 0x223080's terminal body by hand): six index-form stores on `g_47f0f8[view_count]` followed by `term`
+// pointer for `field_0`/`0x2f800`/`memcpy` 56 (`575 B, +0x17e, al 18, mk 17`: matches all six folded `[eax+BASE+off]`
+// stores verbatim through `0x223658`, then folds the last three uses too instead of emitting `lea eax, [eax+BASE]`). Body
+// unchanged at 47; still BLOCKED-BY 0x2b5d0.
 // @retail 0x2234e0
 void function_2234e0(void)
 {
