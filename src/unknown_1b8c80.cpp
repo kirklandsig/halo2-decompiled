@@ -2805,6 +2805,22 @@ void function_1f86a0(long actor_index);
 // default test as `!= 0x20` or `!((flags >> 5) & 1)` 2 (same code), as `~flags & 0x20` 151 (868 B); the near radius,
 // seat or far radius stored through the slot-state view 142, 141, 144 (the flags byte is then not hoisted), both
 // radii 146 (871 B); re-measured the object index stored through `selection->object_index` 141. Body unchanged.
+// M3 lane GD r22 (34 compiled fast trials across 3 batches with 0x1b8c80, 0x1b8d40, 0x1ba990, 0x1b9e70, 0x1ba5c0,
+// 0x1b9640, 0x1b9890 and 0x1b99d0 all MATCH; control 3 at 861/861 B, +0x1cb, 246/246 insns, mk 0; body unchanged).
+// Slot-data-block form re-confirmed inapplicable (`slot` reloaded at 0x1ba3bc for `unknown24 = 0`); `s_seat_selection::
+// flags` confirmed 1 byte (`unknown7` read later in the file). On main (3): direct `return joint_index`/`return NONE`
+// in `failed:` 235 (248 insns); `if (joint_index == NONE) { result = joint_index; goto done; }` 3 (same code). On the
+// match-only score-2 lead (`result = joint_index` in `failed:`): union bit6 `TEST_FIELD_BIT`, `(flags & 0x40) >> 6`,
+// pointer-add / byte-mul-12 / `0xffffu` / `*(short *)((byte *)object_get + 0x1fc)` / header-ptr / `s_slot_object_view &`
+// seat lookups, `flags = flags | 0x29` / `(byte)` cast, `*(long *)((byte *)slot + 0x1c)`, explicit `goto after_init`,
+// manual `element_502424_get`, `root` / `short seat` / `vehicle` / `sel_obj` locals, `s_seat_selection &` /
+// `s_4c_element &` / `long const &obj`, shared outer `element`, `goto set_seat` after default, default-first with
+// `goto is_waiting`, `((byte *)state + 0x1c)`, `*(word *)&selection->flags & 0x20`, `*((byte *)slot + 0xc) != 0`, and
+// nested post-join / `1b9e70` `if`s all compile to the exact same `score 2` code (`edx` at +0x1cb). Also tried:
+// `(word)actor->unknown018` 134 (250 insns); `if (joint_index == NONE) goto failed;` 3 (+0x145); swapping the two
+// `element_index != NONE` stores 4 (+0x137); `!waiting` `goto do_default` 33 (lays default arm first at `ecx`, showing
+// `or al, 0x29` preserves the continuous mod-3 scratch cursor across its forced `al` pick and `call 0x1b8c80` does not
+// reset it, with waiting arm shifting to `dl`/`eax`/`ecx`/`edx`/`eax`/`ecx`/`dx`). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

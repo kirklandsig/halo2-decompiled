@@ -738,6 +738,12 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // mp233 299, 6 lost), `0x1e5b50` duplicated in every case 396 (1252 B), typed state with inline getters 302 (same code),
 // `init_output` `__forceinline` 318, separate `case 4`/`case 5` after `case 6` 317, `__forceinline` `0xb77d0` with
 // `&linear_velocity` 312 (0x118700 6; + getters + `case 6` 301, 0x118700 6). Still BLOCKED-BY 0xb7430 and state ESI.
+// M3 lane 8 r287 (fast screen with 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0,
+// 0x118700, 0x1f0450 and 0x1fa810, all MATCH each run; control 302 at 1188 B). The allocator ranks the state's piece from
+// the countdown through the 0x1e5b50 argument at 64, referenced in every block it spans, so it takes ESI. Forms: a named
+// `mode_data = state + 0x10` for the five case arguments 315 (1180 B), with case 6 ahead of cases 4 and 5 318; the mode
+// read into a `long` for the switch 302 (same code); the countdown through a `byte &` bound to `state[1]` 312 (1196 B);
+// the countdown as `if (state[1] != 0) state[1]--;` 303. Still BLOCKED-BY 0xb7430. Body unchanged.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {
