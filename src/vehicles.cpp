@@ -2605,6 +2605,12 @@ PRIVATE __forceinline real vehicle_speed_fraction(real speed, byte const *defini
 // own (the first lookups formed outside the velocity's scope) 9; `i` declared ahead of the overlay channel 9; the
 // vehicle index parameter renamed (name order) 9; the animation state local renamed so the three reloaded values sort
 // state, graph, index by name 9 (the 9s the same code). Body unchanged.
+// M3 lane 7 r284 (fast screen with caller 0xf0f50 MATCH each run; control 9): the eight callback calls through one
+// file-local inline sender that supplies the 0 and 1 constants (7 parameters per site) 13, the same sender
+// `__forceinline` 13 (only the cross flips; the SIB pair and the three reloads stay); the two engine-overlay arms
+// as `real fraction = 0.0f; if (period > 0.0f) fraction = ...;` 195; the speed-fraction helper taking (definition,
+// speed) 9 (same code); the six overlay finds as a loop over a static table of the six set constants 637 (1876 B:
+// the loop stays rolled, retail has six calls). Body unchanged.
 // @retail 0xf0760
 void __stdcall function_f0760(long vehicle_index, vehicle_animation_value_callback callback, void *user)
 {
