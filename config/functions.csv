@@ -3305,7 +3305,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 000ee9b0,455,game,speed,a16 pad,,,000b9ef0,src/vehicles.cpp,matched
 000eeb80,261,game,speed,a16 pad,,,000b9b90 000ee9b0 0010f430 001cdf50,src/vehicles.cpp,matched
 000eec90,979,game,speed,a16 pad,,,000d1210 000f42f0 002053c0 002054b0 00372d48,src/vehicles.cpp,matched
-000ef070,1144,game,speed,a16 pad,,,002053c0,src/vehicles.cpp,todo
+000ef070,1144,game,speed,a16 pad,,,002053c0,src/vehicles.cpp,matched
 000ef4f0,896,game,speed,a16 pad,,,000eec90 000ef070 000f42f0 002053c0,src/vehicles.cpp,matched
 000ef870,751,game,unknown,a16,,,000b77d0 000ba1d0,src/vehicles.cpp,matched
 000efb60,196,game,speed,a16 pad,,,,src/vehicles.cpp,matched
@@ -3359,7 +3359,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 000f8110,68,game,speed,a16 pad,,,001896c0,src/equipment.cpp,matched
 000f8160,44,game,speed,a16 pad,,,001896c0,src/equipment.cpp,matched
 000f8190,100,game,speed,a16 pad,,,000b8540 000baeb0,src/unknown_0f8190.cpp,matched
-000f8200,1261,game,speed,a16 pad,,,000fbd40 000fd8b0,src/projectiles.cpp,todo
+000f8200,1261,game,speed,a16 pad,,,000fbd40 000fd8b0,src/projectiles.cpp,matched
 000f86f0,249,game,speed,a16 pad,,,000b8d30,src/projectiles.cpp,matched
 000f87f0,1463,game,speed,a16 pad,,,00030bf0 000ba1d0 000f86f0 0017c900,src/projectiles.cpp,todo
 000f8db0,39,game,speed,a16 pad,,,,src/projectiles.cpp,matched
@@ -7951,7 +7951,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00227af0,1708,game,speed,a16 pad,,,00030bf0 001d08e0 00227810,src/impacts.cpp,todo
 002281a0,574,game,speed,a16 pad,,,00141590 001d08e0,src/impacts.cpp,matched
 002283e0,221,game,speed,a16 pad,,,,src/impacts.cpp,matched
-002284c0,267,game,speed,a16 pad,,,002285d0,src/impacts.cpp,todo
+002284c0,267,game,speed,a16 pad,,,002285d0,src/impacts.cpp,matched
 002285d0,412,game,speed,a16 pad,,,0011bed0 0011c120 001883e0,src/impacts.cpp,matched
 00228770,1981,game,speed,a16 pad,,,00030bf0 001201a0 001d08e0 001d0a20 001d0bb0 002277b0 00227990 002281a0 00228f30 002294a0,src/impacts.cpp,matched
 00228f30,1274,game,speed,a16 pad,,,001d09d0 002273d0 00229430,src/impacts.cpp,matched
