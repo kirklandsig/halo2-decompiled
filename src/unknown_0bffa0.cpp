@@ -1571,6 +1571,10 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // calls 479 (2814 B); the tail's matrix address in a named const pointer 479 (2814 B: any named tail pointer gives
 // the 479 code); the cone plane's normal copied ahead of the plane point 560 (2817 B); the cone depth stored right
 // after the plane offset 553 (2803 B); the cone arm's count store after the entry clear 296. Body unchanged.
+// M3 lane 3 r364 (fast screen with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run; control 290):
+// the cone arm's plane flag written `0.0f < offset` 290; the sphere radius read ahead of the arm test 294; the entry
+// pointer as `entries + i` 290; the cone plane point and the sphere reference axis each renamed (same-size stack
+// slots ordered by name) 290/290 (same code each). Body unchanged.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {
