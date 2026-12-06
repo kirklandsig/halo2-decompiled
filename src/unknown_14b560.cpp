@@ -2683,6 +2683,18 @@ static __forceinline long player_round_ticks(real value)
 // 0x151b80 42; the plain player read at its lookup 687 here, 0x151b80 17. Forms here: the 0x10 block nested with the
 // target index named for its test and its call 686 (same code); that with the victim read inside the charge test 683
 // (-3, under the bar); the current object fetched at each seat-slot test 686 (same code). Body unchanged.
+// M3 lane 6 r300 (reduced-image screen with 0x151b80 (5); control 686). The drop pair through an always-inline helper
+// taking the flag as a parameter (called with false) 686 (same code: the constant still reaches the site). New cause,
+// the callee's inline cost: with 0x151b80's held handle-overlay form (its note; 0x151b80 then MATCH) the first 0x151b80
+// site stays a call here: 816 (2621 B), the same as the constant-local diagnostic. In both, 0xccd20 still expands (the
+// b8540 call and the NONE store follow 0x151ea0), so 33 calls is a coincidence of counts, not retail's set. On the
+// held form: request locals per block 705 (2732 B, frame 0x6c); + the candidate written at each call 672 (2730 B);
+// + the victim read inside the charge test, the two-step weapon lookup, the activity or-chain and the `moving` flag set
+// by an `if` 651 (2728 B, frame 0x74, first difference +0x5a); + the six record blocks 659 (2718 B, first difference
+// +0x81, opening identical to retail's). Left: ours keeps the candidate in ESI where retail holds 0xfffd there (`and
+// word [ebp+0x1c], si`), and 0xccd20 expands: the 0x10 site as nested tests 659, through the unit getter 643 (2729 B),
+// as two tests 619 (2743 B), all still expanded. Without the held form that bundle 801 (2838 B), records + victim 689.
+// Held as a patch (the user's decision on the overlay device). Still BLOCKED-BY 0xccd20's inline decision and 0x151b80.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

@@ -2258,6 +2258,12 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // first team-type test written 3, 4, 5 831 (a test's operands reordered by score, not kept), both team-type tests that
 // way 837; the two party-limit failures as one `||` test on this body 864 (2796 B). Still BLOCKED on the link's inline
 // choices. Body unchanged.
+// M3 lane 6 r300 (reduced-image screen with 0x73530 and 0x63220, MATCH unless noted; control 832 at 2812 B). Loop
+// rating probes: the player loop as `while` 859 (2792 B; 0x631f0 still a call); the type-5 scan as `while` 832 (same
+// code, so no site here sits at the threshold the preceding `for` would move); the output clear ahead of the three
+// getters 832 (2828 B, the session then goes on the stack, 0x73530 8); the player value through the existing 0x63220
+// 984 (2636 B: the top lookup becomes a call, 0x63220 stays one), with the player loop as `while` as well 984. Body
+// unchanged; still BLOCKED on the link's inline choices.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

@@ -1301,6 +1301,13 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // subtraction through vector3d_from_points3d 1368 (6238 B); the result as one initialised bool 1334 (6262 B); the
 // contact count named once for the guard, call, loop and result 1382; the wheel count named once 1447 (6265 B).
 // Body unchanged.
+// M3 lane 6 r300 (fast screens with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, all MATCH; control 1319 at
+// 6249 B, 951 opcode-aligned differences). Block-layout reading of the friction limit: retail lays the out-of-range
+// result right after each compare (`jb` to the next test, then the 0.0 or 1.0 store and a jump to the join) and selects
+// the near-zero arm's result by a default store. Tried: both range arms as range-first if/else chains 1389 (6265 B: the
+// 0.0 arms merge into one shared block, unlike retail's per-arm copies), the same as range-first conditional
+// expressions 1389; with the near-zero arm as a default store and an `if` 1378 (6249 B, 940 opcode differences); the
+// first range arm alone as a chain 1328; the default-store arm alone 1368 (950). Body unchanged.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
