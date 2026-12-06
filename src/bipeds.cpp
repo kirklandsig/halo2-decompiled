@@ -5267,6 +5267,12 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // read once into a two-use local at the top of the walking/flying block, the special flag still a direct compare,
 // 589 (2715 B); the turn's sine computed before its cosine 408 (aligned 349); the 0.98 dot written i first, the planar
 // cosine written i first, the turn's negation as unary minus 408 each (same code). Body unchanged.
+// M3 lane 14 r204 (H2M_FAST with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360, 0xe1c40 and 0x1faf80, all MATCH; control 408).
+// The stationary limit as a 0.99 default overridden when the control flag is clear 507 (2724 B: the limit block is then
+// retail's row for row, but the turn sine's negation still lacks retail's copy of the zero register, so the tail runs
+// one row short); that with the flight rate overridden the same way 435 (2722 B); that with the turn's sine computed
+// before its cosine 511 (2724 B); the planar sine through cross_product2d 565 at retail's 2712 B; the planar overshoot
+// through cross_product2d 408. Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
