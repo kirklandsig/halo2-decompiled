@@ -1643,6 +1643,19 @@ PRIVATE inline void initial_cross(const vector3f *a, const vector3f *b, vector3f
 // the moved-away dot and the snap copy) through the state's stored goal 293 (1435 B, +0x171); the snap copy alone from
 // the stored goal 175 (1403 B); the alignment dot alone from it 155 (1387 B); the angle declared ahead of the movement
 // vector 111; the two crosses declared new first 111 (the same code each). Body unchanged.
+// M3 lane GD r30 (25 compiled untried fast trials across 2 batches with 0x1e5af0, 0x1e6360, 0x1e6120, 0x1e54d0 and
+// 0x1eb640 MATCH each run; control 111 at 1393/1382 B, +0x1f3, ins=366/364, al=68; body unchanged): diagnostic rotation
+// helper variants: `vector_j`+`vector_k` locals 118, no `vector_k` local 112 (`1389 B`), `vector->n[0..2]`/`axis->n[0..2]`
+// 111 (identical), `vector_i/j/k` locals or `vector3f old = *vector` out-of-line as plain inline 412 (`1165 B`) and
+// `__forceinline` 192/190 (`1397/1388 B`), `__forceinline` staged `out_i/j/k` 173 (`1384 B`; with `vector_i/j/k` 188,
+// with `old=cross3f_staged, new=cross3f` 156 at `1382 B`, with `vector_j/k` + `(j+k)+i` dot 160 at `1382 B`, flipping
+// turn-block `rot.{j,k}*goal.j` and `fwd.i*goal.{j,k}` but leaving rotation `axis.{j,k}` load-first), `__forceinline`
+// `axis_i/j/k` locals 254 (`1437 B`, `+0x122`). Caller forms: `moved_away` as ternary `alignment > 0.99f ? ... : false`
+// 111 (same code as `&&`), `<= 0.99f ? false : ...` 112; `bool snapped` single-exit + `old=cross3f_staged, new=cross3f`
+// 149 (`1382 B`); duplicated-else single-exit + ternary with `cross3f_staged`/`cross3f` or `rotate_vector_170d70` or
+// `vector_j/k` rot 171-181 (`1418-1422 B`); direct `s_biped_physics_output *state` param (dropping cast alias via typedef)
+// 145; typed physics-header struct 151 (`1382 B`); multi-use `vector3f *state_forward` 165 (`1382 B`); `memcpy` into
+// `rotated` 111 (identical); `rate * angle` + `(double)` trig casts 150 (`1397 B`). Body unchanged.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,

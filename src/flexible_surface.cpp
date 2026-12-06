@@ -1373,6 +1373,18 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // the unit-vector table (the draw helper written out, probe) 164 (864 B); the sine named ahead of the axis draw 164 (863
 // B); `long rate` 185 (881 B); `fraction * (oscillation * oscillation) * 0.15f` 189 (886 B); the time product and the
 // oscillation ahead of the fraction draw 187 (880 B). Body unchanged.
+// M3 lane GC r26 (18 compiled untried fast trials across 2 batches with 0x118140, 0x117c80, 0x30bf0, 0x1462e0 and
+// 0x1ecf50 MATCH throughout; control 114 at 884/880 B, fr=0x1c, +0x2, al=45, mk=25; body unchanged): grouping
+// `g_55ecd0`/`g_55ecd4` into one 16-byte struct 114 (same code; + `g_55e710`/`g_55e714` struct 114; + time-first 147;
+// + both `random_unit_vector` + `vector3f_scale` 119 at 887 B, al=42, mk=23; + `long rate` 185 at 881 B), moving the
+// four globals right above `0x117dd0` 114, `scale_vector_by_double` on 114 114 (same code); raw `_random` step before
+// `time` 163 (881 B, al=50, mk=24: recovers both early `mov esi` and `movsx` while keeping `fst`; + wind struct 163;
+// + returned `axis_ptr` 202 at 880 B), raw `_random` after `time` 147 (884 B: `movsx` + `fstp/fld`, late `mov esi`);
+// `(real)game_time * (long)field_2_3` or `(real)field_2_3` after `fraction` 163/163 (881 B), `(real)((real)game_time *
+// (real)field_2_3)` before `fraction` 146 (884 B); `short rate` + `time` + `oscillation` + inline draw 191 (880 B);
+// `(oscillation * oscillation) * fraction * 0.15f` 189 (886 B); `cross3f_staged(&axis, &g_55ecd4, &cr)` with `+ cr*s`
+// 154 (880 B, fr=0x1c); inline retail-order `cj/ck/ci` Rodrigues with `axis*proj` first 156 (880 B, fr=0x1c, mk=27).
+// Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

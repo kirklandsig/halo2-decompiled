@@ -2122,6 +2122,25 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // limited copy 208, ahead of the scaled vector 211; the direct arm's limited copy ahead of its step 210 (3048 B); the
 // first arm scaling `&state->input` in place of the input pointer 485 (3055 B); the input pointer declared after the
 // four flags 214. Body unchanged.
+// M3 lane GC r26 (65 compiled untried fast trials across 6 batches with 0x1f0450/0x24590/0x1f03e0/0x30bf0/0xa75d0/
+// 0x2b400 MATCH and 0x1f1460 232 / 0x1f2250 413 unchanged; control 198 at 3047/3047 B, +0xd; body unchanged): zero-one-
+// use-local double-magnitude3d + 3-object limiting with 2-use bool limited_step, 2-use reused d in low-normal,
+// function_1f087b on flying #1-#3 and low-normal, contact_cross on flying #4, planar_scale(&rotated, state->speed,
+// &rotated), inline Arm 2 `limited = direction * step` and direct member output stores reaches 448 (3048 B, 626/626
+// insns, al=66, mk=39; + direct first 444 al=62; + input after flags 442 at 3047 B), matching Arm 1's cross and speed
+// slot, all 60 Arm 2 insns, input magnitude3d, all 91 history insns, low-normal cross #6 and all 4 speed bands verbatim
+// while planar_scale's by-value speed commutes Arm 3 out.k and blocks Arm 1's jmp 0x1f0f58 tail-share. Replacing
+// planar_scale on rotated with inline `rotated.x *= state->speed; rotated.y *= state->speed;` + function_1f087b on
+// flying #4 uncommutes Arm 3 out.k and restores Arm 1's tail-share at 305 (3054 B, 627/626, al=56, mk=40; + swapped
+// history vector3f_add 305; + inline history change 305 / 301 direct-first / 306 fly4 contact_cross; without fly4 303);
+// restoring 2-use `real speed = state->speed;` after rotated + swapped history vector3f_add returns to exact 3047 B and
+// 626/626 (451 al=71 mk=44; fly4 contact_cross 450 al=68 mk=41; direct-first 447 al=67), confirming any binding of
+// state->speed in Arm 2 re-commutes Arm 3 out.k. Also tried: omitting bool limited_step on double-magnitude3d bases
+// 493-590 (shifts ground arm ahead of ret 8); 2-site rotate_planar helper 487 on main / 577 on clean double-magnitude3d;
+// Arm 1 point_offset_along_vector 198 (same code); low-normal separate point_offset_along_vector 479; main
+// magnitude3d(&change) alone 509; main history helpers 497 (+ magnitude3d 506, al=134, mk=92); 2-use Arm 2/3 dt and
+// history game_time 488/315/530; Arm 3 vector3f_add 560/404, inline scale 567/407, add_scaled push 565/411. Body
+// unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {

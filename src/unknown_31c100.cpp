@@ -18,7 +18,7 @@ struct scratch_31c100
 	unsigned char active;
 };
 scratch_31c100 *g_484b38;
-char g_4153f4[32] = "MiNumJacobians"; // verified at 0x4153f4
+char g_4153f4[16] = "MiNumJacobians"; // verified at 0x4153f4
 extern char *g_480154;
 extern char *g_480158;
 
