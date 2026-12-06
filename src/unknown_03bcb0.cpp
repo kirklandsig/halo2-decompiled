@@ -2375,6 +2375,17 @@ PRIVATE inline void *primitive_mask_get(s_primitive_data_4d0b0 *data, long index
 // `entry` only 397. NOT kept (combination whose parts alone regress and mixed short/long index copy): `definition` first
 // + `long part_index` + `entry_index` on `entry` and the 3 tail calls 254 (1418/1418 B, 420/420 insns, +0x7, mk=74,
 // recovers `mov edi, [esp+0x50]` before 0x4d720; + 1caa0 prefetches 251). Still BLOCKED-BY 0x449e0 and [esp+0x58].
+// M3 lane 7 r283 (H2M_FAST with 0x4daa0, 0x3bea0, 0x4d720, 0x449e0, 0x4dc60, 0x4d640 and 0x4d9c0, all MATCH each run;
+// control 290 at 1418/1418 B, 77 rows with registers and offsets masked). Forms on this body: the compound flag read
+// right after the definition, ahead of the tag store, 398 (1398 B); the entry pointer formed ahead of the override
+// block 437 (1398 B); `extra`, `mask` and `stream` declared together ahead of the mode-5 block 414 (1430 B); the mode-5
+// test with `!compound` ahead of the entry's tag 290 (same code). Lane GA r56's part index read at its one use (no
+// local) re-measured 288 in the fast screen, the fast check and the plain check (this file's 32 functions and 14 peers
+// otherwise as before), under the keep bar, so not kept. On that 288 form: the definition read first 398; the tag
+// stored ahead of the packed decode 288; `!compound` ahead of the mode-3 type test 288; the entry pointer formed ahead
+// of the override block 437 (1398 B); the compound flag ahead of the tag store 398 (1398 B). Retail decodes the part
+// index at the top, zero-extended from the low byte and kept in a frame slot; the unread byte at [esp+0x58] is still
+// the cause above. Body unchanged.
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)

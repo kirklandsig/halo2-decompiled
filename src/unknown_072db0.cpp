@@ -2664,6 +2664,11 @@ bool function_1900a5(long index);
 // duplicate scan as an empty-body loop with the match in its condition 633 (same code); both polls' range tests as one
 // unsigned compare each, `(dword)state > 1` and `(dword)state <= 1`, 655 (2846 B). Still blocked by `/arch:SSE` and
 // the `/Ob1` inlining of 0x647d0 and 0x75890. Body unchanged.
+// M3 lane 1 r222 (H2M_FAST with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x75890, 0x80940, 0x80bf0, 0x80aa0, 0x80d70,
+// 0x73ca0, 0x741f0, 0x755d0, 0x73ae0 and 0x73040, all MATCH each run; control 633 at 2862 B, +0x1a). Forms: the
+// logged-out arm as an early return through the existing online_logon_connected() 762 (2864 B); the read-failure count
+// as one conditional assignment 633; the logged-out reset loops through a group pointer 633; the incomplete arm as a flat
+// else-if chain 633; the request's state step as an if/else 633 (the last four the same code). Body unchanged.
 // @retail 0x74aa0
 void function_074aa0(void)
 {
