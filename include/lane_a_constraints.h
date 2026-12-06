@@ -49,6 +49,8 @@ struct lane_a_constraint_interface
 // Registry virtuals share the counted reference's out-of-line teardown.
 // This interface introduces no intermediate table during destruction.
 typedef registry_reference_31b9e0 constraint_reference_31b9e0;
+void __cdecl free_constraint_312900(void *object);
+
 class lane_a_constraint : public constraint_reference_31b9e0, public lane_a_constraint_interface
 {
 public:
@@ -56,11 +58,16 @@ public:
 	void *body_b;
 	void *owner;
 	long priority;
-	static void *operator new(unsigned int size)
+	enum allocation_category { block_category = 0x27 };
+	static void *operator new(unsigned int size, allocation_category category = block_category)
 	{
-		lane_a_constraint *object = (lane_a_constraint *)g_memory_2d88a0->allocate_block(size, 0x27);
+		lane_a_constraint *object = (lane_a_constraint *)g_memory_2d88a0->allocate_block(size, category);
 		object->flags = (unsigned short)size;
 		return object;
+	}
+	static void __cdecl operator delete(void *object, allocation_category)
+	{
+		free_constraint_312900(object);
 	}
 	static void __cdecl operator delete(void *object)
 	{
