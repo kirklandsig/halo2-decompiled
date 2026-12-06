@@ -2662,6 +2662,17 @@ real function_30bf0(vector3f *vector);
 // it once at 0xd4580) only classifies the type for one select, so it is not a status flag; and the named mobile factor,
 // sine, cosine and scale0 are each used once with no byte match (69/76/78 stack on the flag), so none is kept. Left on
 // 85: the flag rows, the turn's operand order, the luminance's register names and the final pin stores.
+// M3 lane 8 r286 (fast screen with 0xd37f0 501, 0x3db00 MATCH, 0x3dfe0 21, 0xd1e10, 0x117c80, 0x30bf0, 0x170d70 and
+// 0x209520; control 215). The match-only chain rebuilt: early square 85, with the test-set flag and the mobile factor
+// named after the luminance 69, with the final pins per field against constant bounds 57 (1870 B). On 57: the mobile
+// factor as `real k = 0.75f; if (mobile) k = 1.18f;` 48; as `real k = 1.18f; if (!mobile) k = 0.75f;` 47; that with
+// `real k = 1.18f;` declared ahead of the luminance and the `if` after it 43 (plain check 43, 1870 B: the luminance
+// block is then retail's, k in XMM1 live across the sum so the green and red products take XMM2); `real k;` with a
+// full if/else 57, negated 58; the whole k ahead of the luminance 189 (1873 B); scale0 named 64 (1872 B); the luminance
+// first in its product 57; the falloff term named 57; the k term named with the 0.7 folded in 57 (the 57s the same
+// code); the three scales named 230. Left on 43: the turn's operand order inside the shared rotation helper (about 26
+// rows: retail ranks axis i and k loads above v's i and k, those above the cosine, and both j loads lowest, ours puts
+// the axis j loads first) and colour0's first element scaled scale-first where retail loads the field first.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {

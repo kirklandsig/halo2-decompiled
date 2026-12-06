@@ -627,6 +627,21 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // `!(cache->initialized && cache->valid)` 21 (same code); the force/hidden arms swapped (`if (!force) { if (hidden)
 // return; } else update = true;`) 25; `if (!force && hidden) return;` then `if (force) update = true;` 25; `bool
 // update = force;` with that hidden return 228; the elapsed clamp ahead of the force computation 172. Body unchanged.
+// M3 lane 3 r361 (reduced-image screen with 0xd1850 and 0x3d2c0, both MATCH; control 21). The round 175 time-variable
+// entry re-measured 208 at 828 B: aligned, it is retail's code but for one row, the force arm's reload of the object
+// (`mov ebx, [esp + 0x14]`). Allocator reading of that row: the object's range is cut at the force arm only when the
+// force byte's register piece is still live through that arm and is coloured ahead of the object's walk; the walk
+// then has EBX alone left from the force definition on, and the force arm, where the object is live but not
+// referenced, falls out of the piece. Diagnostics on that entry, a store of the force byte to a spare cache byte:
+// inside the force arm 210 (834 B) and at the join after both arms 206 (834 B) each give retail's force arm exactly,
+// reload included, the only extra row being the diagnostic store; the same store ahead of the elapsed clamp (the
+// byte's priority raised, its range unchanged) 36 (830 B) gives no reload. So the row follows the byte's range, not
+// its rank: a forced-ranking search over twelve priority decisions on that entry leaves 207 or 208. Natural forms
+// on that entry, 208 each with the same code: the sample flag started as a copy of the force flag and set true at
+// the join; the force local reused as the sample flag with the call's argument taken as a copy ahead of the clamp;
+// a combined not-force hidden return followed by `if (force) update = true;`. On `bool update = false;` right after
+// the zero-elapsed return (re-measured 216): both elapsed reads of the game time through an offset from a
+// neighbouring global 243 (813 B, frame 0x10; the time becomes a plain temp). Body unchanged.
 // @retail 0x3dfe0
 void function_3dfe0(long cache_index, long object_index, real priority)
 {

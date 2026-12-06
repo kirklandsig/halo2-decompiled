@@ -782,6 +782,13 @@ __forceinline bool function_184448(long arg_0)
 // three-scalar helper 978 (4557 B). With 0x48e70 opaque to its callers the masked count falls 14 and 0x48ee0 gains 10,
 // which reads as retail's 0x48e70 carrying no link-time register summary; a flags move waits for a byte match. Still
 // BLOCKED-BY 0x48e70.
+// M3 lane 16 r242 (fast screen with the callers 0x9cca0/0x184060/0x184250 and 0x14a300, all MATCH each run; control 965,
+// aligned 938, masked 457). Retail fills the per-face bounds pair at the top of each face pass, ahead of the plane copy;
+// on main's body (no other change) that pair declared right after the face-record pointer 977, at the top of the loop
+// body 977, after the worklist read 977 (4590 B each). The worklist's first entry stored ahead of the count's
+// initialiser 965 (masked 452); the material table pointer read at the head beside the other globals 962 (positional,
+// a declaration moved past code, under the bar), with the worklist order 962, with the bounds pair after the face
+// record 974. Body unchanged; still BLOCKED-BY 0x48e70 (its file is on this round's avoid list).
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {
