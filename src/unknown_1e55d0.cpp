@@ -786,6 +786,14 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // `shape_block_1e55d0` (uniform `shape` local) + store-before-bind + TFB 279 (1208 B, mk 70, matching 0x1e5707..
 // 0x1e5762 and the capsule calls verbatim, leaving the single `object_index` spill at [esp+0x18] before 0xb7740
 // plus expanded 0x1c4a80 shifting the tail). Still BLOCKED-BY 0xb7430.
+// M3 lane 7 r283 (fast screen with 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0,
+// 0x118700, 0x1f0450 and 0x1fa810, all MATCH each run; control 281 at 1192 B). Reading: retail reads the object index from
+// the state again (through the parameter's home) for the position move, the shape of 0xb7430 expanded with its own
+// index argument. Forms: that second read as a `moved_index` local for the move part 286 (1196 B); the shape match as one
+// conditional on the compound test with the body's shape read in each arm 313 (1220 B); the velocity bound as a pointer
+// with a plain pointer test 281 (same code: the null test still folds); the compound test read straight from the body
+// ahead of the `current` local 286 (1196 B); the input local declared ahead of the state local 281 (same code). Body
+// unchanged.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {
