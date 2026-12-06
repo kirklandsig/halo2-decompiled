@@ -532,6 +532,9 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // way (`if (!(strength > 0)) { if (!flag) k drop } else` the helper) 237 (3721 B), 229 on the 204 form; the second site
 // called ahead of the path step's scaled add and strength sum 487 (3708 B), 483 on the 204 form. In none of them does
 // either site fold the previous dot's i load (`mulss xmmN, [ebx + 0x28]`) as retail does. Body unchanged.
+// M3 w2e r1318 (fast; control 212): the walk's cone cosine named ahead of the dot test 212 (same code). The remaining
+// rows are the rank-decided operand sides already listed (the forward scale-add's i term loads the forward member into
+// xmm5 and multiplies, where retail copies the strength and multiplies by memory; retail 0x29466c). Body unchanged.
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {
