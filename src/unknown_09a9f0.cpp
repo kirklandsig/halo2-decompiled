@@ -1443,6 +1443,14 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // blocks (24, ECX) and the table data another (30); ranking either last in a forced compile leaves the code unchanged,
 // and the data in EBP gives 51 with the address still merged, so a merged address is never recomputed: retail's two
 // lookups were already separate before allocation. Body unchanged.
+// M3 lane 13 r204 (reduced-image screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8). Retail's second lookup
+// and attach are 0xbb780's body (index in EAX, `mov ebx, eax` ahead of the attach), inlined. Join forms, the flagged
+// arm's NONE store ahead of a join: the creation result stored to the entity, the field cleared when flagged, then `if
+// (entity->object_index != NONE)` around the attach block with the field read at each use 61 (176 B: the two lookups
+// are formed apart as retail's, but the join stays as a reload and re-test of the field); that with the write and attach
+// through 0xbb780 67; with the index local for the first test and the header 61; the result set in the unflagged arm,
+// the field cleared in the other and `if (result)` around the attach block 72 (the constant join is threaded before the
+// lookups are compared, so they merge); that with the object read and attach on the field 75. Body unchanged.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {
