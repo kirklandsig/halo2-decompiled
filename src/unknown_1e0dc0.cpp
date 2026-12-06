@@ -13,7 +13,6 @@
 #include <string.h>
 #include "unit_requests.h"
 
-extern bool g_4f55e8;
 void function_caf00(long unit_index);
 long function_1e4a10(long tag_index);
 void function_d5c90(long object_index, real *body_vitality, real *shield_vitality);

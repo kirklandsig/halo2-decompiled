@@ -687,6 +687,12 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // z-rows: `flup` 75 (`73` rbg, `76` 3SC+rbg, `78` 76-base), `ulfp` 75, `pflu` 76, `lfpu` 76, `pulf` 74, `lufp`/`fulp`
 // 83, `plfu` 66, `flpu` 66 (Copies 1-2 100% verbatim retail, `64` rbg, `58` on 3SC+rbg at exact 2683/2683 B with only
 // 10 transform diffs left), `fplu` 62, and `lpuf` 60 (Copies 3-4 100% verbatim retail). Body unchanged.
+// M3 lane 8 r289 (fast screens with 0x180b60, 0x180c60, 0x17cfa0, 0x439d0, 0xd47d0, 0x131c20, 0x30bf0, 0x13d830 and 0x142570,
+// all MATCH each run; control 91). On the short count-loop index (102 re-measured, first +0x29: entry and count loop
+// retail's, the centre sums flip to the low field first): the centre test and sums through a `real const *` to the
+// first bound 102 (same code), the definition pointer declared after the zero vector and count sum 103, the count sum
+// declared just ahead of its loop 128, each centre sum spelled low + high 102 (same code: spelling does not order
+// them). The bounds pointer on the long index 93. Body unchanged.
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {

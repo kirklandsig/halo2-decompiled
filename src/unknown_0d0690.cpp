@@ -2127,6 +2127,21 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // (2150 B); the colour-0 pin made ahead of the direction-2 rotation 526 (2191 B); the bias read from the parameters at
 // each of its three adds 539 (aligned 213); the second scale factor computed ahead of the first colour scaling 534
 // (2204 B, aligned 210); the direction-1 turn angle named ahead of the colour-1 store 526 (aligned 223). Body unchanged.
+// M3 lane GB r88 (26 compiled fast trials across 2 batches checking 0xd4080 (215), 0x3dfe0 (21) and 7 matched peers
+// 0x3db00, 0xd1e10, 0x117c80, 0x13b390, 0x30bf0, 0x170d70 and 0x209520 all MATCH; control 501 at 2189/2189 B, fr=0x28,
+// +0x2b; body unchanged): on main's 501 order, LHS `(1.0f - (0.1f * length + 0.6f)) * lighting_function(...)` 501 (same
+// code). On the held retail-order leads (re-measured 147 at 2189 B and 138 reusing `primary` at 2189 B): removing the
+// `attenuation` local via LHS `(1 - (0.1*length+0.6)) * lighting_function` 206 (`2203 B`: MSVC still evaluates the
+// call first and duplicates the clamp tail; with inlined luminance 206, inlined `scale0` 184 at `2199 B`, `1.4f` left
+// 206, mask LHS 206, separated scale1/scale2 227 at `2189 B`, flat product 318, `lightmap * base` 391, `(k,j,i)`
+// rotation 312, bias before normalize 538); on `138` with `attenuation`: `dword flags` local 380 (`test ebx, eax` stays),
+// `dword mask` before loop + `flags` local 558 (`2192 B`, flips `test` to mask-first `test edx, ecx` but hoists shift
+// above `jle`), `entry` pointer loop 147, `flags` local + `color3f product` 261 (`2189 B`; on `147` 269 at `2175 B,
+// 566/566` insns, `lightmap * base` 458, no `input_normal` local 319 — all keep red `term += chain`), `(block, type,
+// query, ...)` parameter order updating 0xd4080 151 (`0xd4080` 220; + `product` 316), `0x30bf0`-style `v->i * inv` on
+// `direction0` 288 (`2190 B`, matches lines 395-400 verbatim; direct `function_30bf0` call stays out of line 423 at
+// `2085 B`), `(k,j,i)` dot + `cj/ck/ci` rotation on `138` 155 (`2189 B`, cuts masked diffs 116 -> 96, matches cross_j/k
+// rows), 1-arg `(k*k + j*j) + i*i` first normalize 360 (puts `i*i` last, swaps `j`/`k`). Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)

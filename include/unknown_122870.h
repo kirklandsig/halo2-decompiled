@@ -3,9 +3,28 @@
 #define UNKNOWN_122870_H
 
 #include "unknown_11c920.h"
+#include <stddef.h>
 
 struct s_cache_tag_group;
 struct s_cache_tag_instance;
+
+/* Both header views share these fields before the short map name. */
+struct s_cache_map_fields
+{
+	byte unknown04[0x10];
+	dword shared_pixel_data_offset;
+	long shared_pixel_data_size;
+	byte unknown1c[0x54 - 0x1c];
+};
+
+struct s_current_map
+{
+	dword unknown00; /* copied into the saved game header */
+	s_cache_map_fields fields;
+	char short_name[32];
+	byte unknown74[4];
+	char map_name[0x100];
+};
 
 struct s_cache_header
 {
@@ -20,11 +39,28 @@ struct s_cache_header
 	byte unknown20[0x100];
 	char build_version[0x20];
 	short type;
-	byte unknown142[0x56];
-	char name[32];
-	byte unknown1b8[0x644];
+	byte unknown142[2];
+	union
+	{
+		s_current_map current_map;
+		struct
+		{
+			dword map_value;
+			s_cache_map_fields map_fields;
+			char name[32];
+		};
+	};
+	byte unknown2bc[0x7fc - 0x2bc];
 	long footer_signature;
 };
+
+typedef char assert_current_map_size[(sizeof(s_current_map) == 0x178) ? 1 : -1];
+typedef char assert_current_map_map_name[(offsetof(s_current_map, map_name) == 0x78) ? 1 : -1];
+typedef char assert_loaded_header_size[(sizeof(s_cache_header) == 0x800) ? 1 : -1];
+typedef char assert_loaded_header_map[(offsetof(s_cache_header, current_map) == 0x144) ? 1 : -1];
+typedef char assert_loaded_header_short_name[(offsetof(s_cache_header, name) == 0x198) ? 1 : -1];
+typedef char assert_loaded_header_pixel_offset[(offsetof(s_cache_header, map_fields) + offsetof(s_cache_map_fields, shared_pixel_data_offset) == 0x158) ? 1 : -1];
+typedef char assert_loaded_header_pixel_size[(offsetof(s_cache_header, map_fields) + offsetof(s_cache_map_fields, shared_pixel_data_size) == 0x15c) ? 1 : -1];
 
 struct s_cache_tags_header
 {
@@ -68,6 +104,8 @@ struct s_cache_file_globals
 	s_cache_tags_header *tags;
 	s_structure_bsp_header *bsp;
 };
+
+typedef char assert_loaded_header_offset[(offsetof(s_cache_file_globals, header) == 8) ? 1 : -1];
 
 extern s_cache_file_globals cache_file_globals;
 
