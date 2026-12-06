@@ -14,11 +14,13 @@ PRIVATE bool test_bit(dword flags, long bit)
 	return (flags >> bit) & 1;
 }
 
+extern dword g_4b81fc[];
+#define g_4b8464 (g_4b81fc[D3DRS_MULTISAMPLEMODE])
+#define g_4b846c (g_4b81fc[D3DRS_SHADOWFUNC])
+
 dword g_4b8344;
 dword g_4b8340;
-dword g_4b8464;
 dword g_4b8450;
-dword g_4b846c;
 dword g_4b8448;
 dword g_4b8308;
 dword g_5093b4;

@@ -789,6 +789,19 @@ __forceinline bool function_184448(long arg_0)
 // initialiser 965 (masked 452); the material table pointer read at the head beside the other globals 962 (positional,
 // a declaration moved past code, under the bar), with the worklist order 962, with the bounds pair after the face
 // record 974. Body unchanged; still BLOCKED-BY 0x48e70 (its file is on this round's avoid list).
+// M3 lane GC r20 (18 untried fast trials with 0x9cca0, 0x184060, 0x184250, 0x14a300, 0x48e70, 0x173fd0, 0x175180,
+// 0x175430, 0x188dd0, 0x1895f0 and 0x23a220, all MATCH each run; control 965 at 4590/4590 B, +0x7, fr=0x11d4,
+// ins=1000/994, al=710, mk=278; body unchanged): `function_184448` as `if/else if` interface pointer (no ternary ref)
+// 960 (al=711, mk=279); sound midpoint `lo + hi` with location before velocity 963 (al=709, mk=278); both together
+// 958 (under the keep bar of 8, al=710, mk=279); world bounds aggregate initializer alone 960 (al=730, mk=282), with
+// `if/else if` 978, plus sound order 978; interleaved sample u-add before v-draw 1002 (fr=0x11cc, +0x1d, 4555 B,
+// al=709, mk=287); sample `(rand + idx) * spacing` 965, `spacing * (idx + rand)` 965, force mul order (`field_c *
+// falloff`, `dir * falloff`) 965 (same code each); zero-spacing else in retail's store order 965; inline `if/else`
+// force clamps 975; worklist duplicate scan with `bool found` and `break` 970 (994/994 ins, mk=276); swapped `local_15
+// != arg_3` origin branch 966; origin plane dot via existing `function_184441` 984; `plane3f u_plane, v_plane` with
+// interleaved sample add 1008 (mk=274); clean combo (`u_plane`/`v_plane` + interleave + direct `g_440b94` axes +
+// `do/while` carryover + `if/else if` particle init) 975 (mk=254), plus 3-scalar plane transform and force mul order
+// 1017 (fr=0x11cc, +0x1c, 4558 B, al=695, mk=231). Still BLOCKED-BY 0x48e70.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {
