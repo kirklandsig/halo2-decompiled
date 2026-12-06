@@ -18,7 +18,23 @@ solver_result_31a8c0 const *class_31a870::function_31a8c0(float const *step, flo
 	return result + 1;
 }
 
+// Both diagonal-motion tables call the same step on this prefix.
+class motion_31b060 : public class_3114d0
+{
+public:
+	__m128 saved_40;
+	__m128 saved_50;
+	void function_31b060(float const *step);
+
+	MOTION_STEP_319F70
+};
+
+typedef char assert_diagonal_step_prefix[
+	offsetof(class_31ad80, saved_40) == offsetof(motion_31b060, saved_40) &&
+	offsetof(class_31ad80, saved_50) == offsetof(motion_31b060, saved_50) &&
+	offsetof(class_31ad80, diagonal) == sizeof(motion_31b060) ? 1 : -1];
+
 void class_31ad80::integrate(lane_a_motion_step const *step)
 {
-	step_319f70(&step->delta_time);
+	((motion_31b060 *)this)->function_31b060(&step->delta_time);
 }
