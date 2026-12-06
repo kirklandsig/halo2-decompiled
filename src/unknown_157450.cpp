@@ -1339,6 +1339,13 @@ static inline void input_counter_set_inlined(long c, long a, long b, long value)
 // uncast present 77; the old mask itself ORed in place and stored 77 (cast or not), both with a plain present 63 (384 B);
 // on a plain present, the OR with present's low word read through its address 63, stored in one expression 63, through
 // a named word copy of present 63 (each the plain-present code). Body unchanged.
+// M3 lane 13 r204 (reduced-image screen with 0xb58c0/0x196780, both MATCH; control 23). Allocator reading on the plain present (63):
+// present is coloured for the whole body (priority 15, EDI) and the globals pointer takes EBP, where retail keeps
+// present in memory with block pieces (EBX in the loop, ESI at the compare). Forms: playing and present as one
+// two-element accumulator array, no volatile, 61 (384 B); present as a plain `long` 63 (384 B); the plain present with
+// the mask stored in one expression (`*team_mask = old_team_mask | present_teams;`) 63; the engine pointer fetched at
+// the head of the change block 23 (the engine index load moves ahead of the stores as retail's, but the engine table
+// load moves with it); the engine test computed there into a bool 105. Body unchanged.
 // @retail 0x158140
 void function_158140(void)
 {
