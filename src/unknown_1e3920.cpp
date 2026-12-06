@@ -1649,6 +1649,15 @@ void function_1e3b60(long actor_index);
 // swarm arm ending in its own NONE store and return 32; the reset lookup and its three stores in a block of their own 25
 // (same code); 0x204ca0's argument read from the global just stored 85 (first +0x0). Body unchanged; still BLOCKED-BY
 // 0x262ba0.
+// M3 lane 1 r221 (fast screen with 0x262ba0, control 404 there; 25 here in every form): the one difference is the
+// actor index pushed where retail passes it in EAX, and that is decided in 0x262ba0, whose note has this round's
+// forms. On lane 13's retail-shaped body of 0x262ba0 (462 there): the walk cursor's address captured 25 (494 there);
+// the flags written through an address-taking inline setter 25 (442 there); the two flag assignments in retail's
+// order 25 (442); the sampler's result tested the other way round 25 (459); the context record declared first 25 (442);
+// a noinline redeclaration of 0x26be00 and an out-of-line 0x26be30 call after the loop 25 each (462, same code). A
+// forced-ranking search there: the whole actor index needs a first-pass count of 65 (it has 17, the walk index's loop
+// piece 64); with that one decision 0x262ba0 takes the index in EAX (350 there), and on main's body of 0x262ba0 the
+// same decision changes nothing. Body unchanged; still BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {
