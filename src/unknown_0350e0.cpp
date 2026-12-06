@@ -718,6 +718,18 @@ PRIVATE __forceinline vector3f rotate_axis_vector(matrix3x3 const *matrix, vecto
 // locals in the caller 317 (1797 B, still shared); lane 15 r166's in-place pairs rebuilt 169 (1773 B, still shared),
 // with the named complement 335 (1783 B), with the matrices through pointer locals 325 (1800 B). Not kept: all are
 // on the held 132 form and none lowers it.
+// w6e r1330 (fast with 0x137ed0, MATCH in each; control 334 at 1781 B, retail 1779; body unchanged). Swept this note
+// for every recorded score under 334 and its mark: 224 (GB r11, a transform4x3f builder with in-place rows) is 'held
+// as a patch (not kept)' and needs a builder and row helper this file does not have (the transform builders are
+// file-local to 0x1546f0's and 0x17fd20's files); 160, 195 and 132 add the four trig values named ahead of both
+// builders, each named once and passed once to a builder call, which the notes mark one-use trig locals / 'held as a
+// patch'; 330 uses the other file's in-place row helper; 327, 317 and 325 sit on those held forms; 333 and 332 are
+// under the 3-point bar. No plain recorded form lowers it. Score mass: all 334 rows from +0x10 differ (338 retail
+// rows); retail's two builders end at 0x3a0fe, pass 1 runs 0x3a0fe-0x3a330 and pass 2 0x3a330-0x3a537, ending in
+// scalar movss stores to 0x467120/0x467124 where ours publishes through nine dword copies; the first difference is
+// the builders' axis load order (retail i, j, k; ours j, k, i). Own forms: the second pass's rows in their own named
+// locals 334 (same code); the second pass stored straight to g_467104 334; that with each angle in its own block 333
+// (1779 B). Not kept: one point.
 // @retail 0x39e50
 void __stdcall function_39e50(real step)
 {
@@ -3421,6 +3433,19 @@ void function_0222d0(D3DRENDERSTATETYPE state, dword value);
 // An axis snapshot with reflection per entry or once per rendering pass scored 421/603. A half-span
 // doubled on pass admission scored 540, the reversed transverse vector 502, a world-space endpoint 475.
 // The two per-entry projection forms add eight stack bytes. The opening camera-delta schedule remains.
+// w6e r1330 (fast with 0x2f2d0 142, 0x2df00, 0x2e3f0 and 0x222d0 MATCH, 0x20d80 1; control 281 at 2286 B, retail
+// 2285; body unchanged). The '129' in the lane 3 r327 paragraph is a conditional-factor try on its 43 base (2287 B),
+// read by the maintainer as main's own aligned count, not a form. Swept this note for scores under 281: 43 and 50
+// (existing helpers, PIN at all six clamps, the 1.0 default beside the tint, retail's arm order, the scale pair
+// ahead of the angle, and for 43 0x2f2d0's parameters reordered) are marked 'not kept' / 'match-only' / 'held' and
+// need another function or the moved declaration; 265 to 280 are the listed forms marked match-only or needing
+// another file; 268 and 274 are PIN spellings of clamp_2e9e0's own code. No plain form lowers it. Score mass
+// (aligned hunks by retail address): front block 0x2e9e0-0x2ecb5 about 56 rows (the delta, forward dot, reflection,
+// 1.0 default and the two attenuation clamps; first differing listing row 0x2eaee, where retail subtracts x first
+// and loads the camera axis j before i and k); seed/jitter, curve and atan2 sums 0x2ecbb-0x2edaf about 16 (retail's
+// camera sums put the global first only in the j term); opacity, size and loop head 0x2edaf-0x2ef31 about 15; loop
+// colour, point and vertex data 0x2ef31-0x2f174 about 10; draw call and saved-record tail about 6. The first block's
+// operand ranks stay the lead; nothing plain moves them.
 // @retail 0x2e9e0
 long __stdcall function_2e9e0(byte const *context, s_2e3f0_record const *record)
 {
