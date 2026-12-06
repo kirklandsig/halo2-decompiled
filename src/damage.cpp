@@ -4193,6 +4193,14 @@ enum
 // below 304. Forms: the kill test split as nested ifs after the first two tests 309, after the third 309, after the first
 // 309 (all the same code); the owner-store pointer in its own `{}` block 309 (same code); the pass loop tested `i != NONE`
 // 314 (1892 B). Body unchanged.
+// M3 lane GC r17 (12 untried fast trials with 0xd9b60, 0xdb210, 0xd8cb0, 0xd82e0, 0xd5b60, 0xd9490 and 0xd9640 all
+// MATCH; control 309 at 1885/1880 B, +0x21, al=85, mk=13; body unchanged): on clean HEAD: `def_tag_index` local 309,
+// block-local `victim` / `victim_index` in kill block 309/309, split outer `if (data->unknown7e != NONE)` 309, inline
+// aftermath report helper 309 (all identical code); `0xd82e0`-style `region` pointer 441 (`1887 B`, `mk=17`);
+// `if (object_index != NONE) do ... while` parent walk 313 (`1885 B`). On `r140` 283 lead (`1880 B`, `+0x32`, `al=41,
+// mk=8`): inline aftermath report helper, inline owner helper, and inline `damage_effect_def_get` all tie 283 (same
+// code); inline kill helper stays out of line under `/Ob1` 549 (`1792 B`). Still blocked by the four register-ranking
+// decisions (`lea` head, count `EDI`/`lea`, event `AX`, kill `EBX`). Body unchanged.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)
