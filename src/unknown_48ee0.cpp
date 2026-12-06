@@ -808,6 +808,18 @@ extern real g_4c9798[36];
 // `distance` declared before `aspect` and `border` 19 (1479 B, +0x21); 1-zero-store `mode` + `default: offset = 0.0f`
 // 328 (1481 B, `mode` at `[esp+0xc]`, swaps `state`/`tag`), plus `border` declared before `if (mode > 0)` 209 (1470 B,
 // frame 0x24). Still BLOCKED-BY 0x48e70. Body unchanged.
+// M3 lane GC r23 (12 untried clean-main fast trials + 12 restored `inline 0x48e70` diagnostics with 0x48e70, 0x1cf50
+// and 0x1ddd0 MATCH each run; control 144 at 1479/1479 B, +0xe9; body unchanged): on clean 144 main,
+// `point_offset_along_vector` on plane 2, `max_area` local and `y, z, x` `far_point` tie 144; `point_offset_along_vector`
+// on both planes 199 (`1468 B`); dropping `distance` local 333 (`1467 B`); `aspect_ratio` local 332 (`1468 B`); `fov`
+// local 264 (`1481 B`); `else mode = (g_485a40 > 0.0f && tag14 == 0) ? 1 : 0` and full nested ternary 325/325 (`1479 B`);
+// `plane_from_point_normal` helper 343 (`1458 B`); `vector3f_negate_ab` on row 1 332 (`1470 B`); `memcpy` for `g_485a0c`
+// 291 (`1401 B`). Restored diagnostics on the `inline 0x48e70` 16-lead (rebuilt 16 at 1479 B, +0x29): `&&` / full
+// ternary `mode` (+ `case 0` / `if (tag8e == 1)`) 328 each (`1481 B`); `else mode = (g <= 0 || tag14 != 0) ? 0 : 1` and
+// `else if (g <= 0 || tag14 != 0) mode = 0; else mode = 1` 150 each (exact `1479 B`, swaps `state`/`tag`); `mode = 2`
+// preset + `&&`-ternary 63 (`1479 B`); dropping `distance` 322 (`1482 B`); `distance == 0.0f` reversed ternary 20
+// (`1479 B`); `size = raw_size` + `if (raw_size < ...)` 235 (`1484 B`); 2-step `raw_size` clamp 229 (`1485 B`). Still
+// BLOCKED-BY 0x48e70. Body unchanged.
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {

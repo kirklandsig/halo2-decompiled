@@ -1320,6 +1320,20 @@ bool balance_teams_by_count(long player_count, long const *party_indices, long t
 // declared first 34 (same code); the copy loop storing the party first and taking the maximum from the stored copy 75; the
 // balance call inside the `if` with the result started false 82 (204 B); the copy loop as a `while` 34 (same code); an early
 // `return false` when the balance fails 63 (203 B). Body unchanged.
+// M3 lane GC r24 (25 compiled untried fast trials + 2 diagnostics across 2 batches with 0x91e30/0x91fc0 MATCH each run
+// and 0x7e210 832 unless noted; control 34 at 190/190 B, +0x14; body unchanged): `party_indices[i] >= next_party` on
+// main / r223 (`(extra_count, party_indices, player_count)` + one-expression clamp, 46 at 192 B) 81 / 80 (169 / 171 B,
+// `cmovle`) and `next_party <= party_indices[i]` on r223 80; `short i` both loops on main / r223 79 / 78 (190 B,
+// `player_count` in EAX via `movsx`, 0x7e210 836), copy only 78 (176 B, EAX, 0x7e210 836), fill only 79 (198 B, EDX);
+// on r223: `open_slots = -total + cap`, `total`/`capacity`/`open_slots`, `open_slots -= total`, `total = extra; total +=
+// player`, all 10 `const` params (0x7e210 836), `int` locals, `dst = parties` pointer, `while` fill with separate init,
+// and `long const total`/`open_slots` all 46 (192 B, EDX); `if (extra_count > 0)` fill guard 77 (200 B, 0x7e210 835);
+// descending fill `total - 1` down to `player_count` 75 (195 B); `if (balance_teams_by_count(...))` 86 (206 B);
+// `capacity` at top with inline `capacity - total` 67 (193 B); copy storing `long party` before test 75 (190 B, 0x7e210
+// 836); `imbalance -= open_slots` in place on r223 / main 35 / 34 (190 B, EDX); `imbalance <= open_slots` and `<` clamp
+// ternaries 66 / 66 (205 B, branch). Diagnostics (reverted): grouping `{next_party, imbalance, parties[16]}` /
+// `{next_party, parties[16]}` on r223 scores 56 / 57 (190 B: takes `next_party` out of pass 1, but aliasing breaks
+// `rep stosd` into a plain fill loop and keeps `player_count` in EDX). Body unchanged.
 // @retail 0x91f00
 bool balance_teams_can_add(long player_count, long const *party_indices, long extra_count, long team_count,
 	long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum, bool use_parties,
