@@ -1451,6 +1451,16 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // through 0xbb780 67; with the index local for the first test and the header 61; the result set in the unflagged arm,
 // the field cleared in the other and `if (result)` around the attach block 72 (the constant join is threaded before the
 // lookups are compared, so they merge); that with the object read and attach on the field 75. Body unchanged.
+// M3 lane 2 r205 (reduced-image screen with 0xa5b10, 0xa5b40, 0xa5b80, 0x108e10 and 0xbb780, MATCH throughout; control 8;
+// R = retail's shape, no second store and a plain index, 77 at 160 B). Reading: the table global is loaded after the NONE
+// test and kept, the data pointer and the masked index are formed again, which is what the matched 0x10fa80 shows at
+// a join one of whose paths skipped the lookup. Forms on R: a NONE test of the entity's stored index ahead of the header
+// flag in one `&&` test inside the local's NONE block (the object block then joins a path without the lookup) 75, that
+// with the flag indexed through the stored index 75 (160 B each: the stored value is forwarded and the test folded
+// before the lookups are compared); the object read through a table-pointer local declared in the unflagged arm 77,
+// that with the stored index 77, with the attach on the stored index too 82 (157 B); one table-pointer local for the
+// flag test and one for the object read, both declared in the NONE block, 77 (a one-use copy of the table pointer is
+// propagated and the header address shared; 0xd1540's copies each have two reads). Body unchanged.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {
