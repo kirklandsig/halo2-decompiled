@@ -2546,6 +2546,13 @@ void function_27dd10(void)
 // >> 1` 2 (same code everywhere); the bit test as `(local_2 & 1) == 1` 2 (0x281b60 2, 0x288570 3, 0x289580 78); the
 // group end as `arg_7 < arg_5 + 8 ? arg_7 : arg_5 + 8` 8 (0x281b60 8, five walk users 6); the inner loop's test as
 // `local_3 > arg_5` 10 (0x281b60 10, 0x288570 124). Body unchanged.
+// M3 lane 6 r298 (fast screen with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/0x2898b0;
+// control 2 / 2). Allocator view as 0x281b60's note: the count is #24 and the pass-0 flags #52, reloads in ascending
+// number, and the interpolation blocks are numbered ahead of the entry. Forms: the blend-1 arm testing the scale
+// component first and the rotation last 2; its translation and scale tests nested under one else 2 (both the same
+// code); in function_288572 the group end as `arg_5 + 8 < arg_7 ? arg_5 + 8 : arg_7` 53 (0x281b60 53, 0x285750 53,
+// 0x288570/0x289580/0x28aaa0 9); the output cursor declared ahead of the in-place flag 2 (0x288570 3, 0x289580 78);
+// the in-place flag tested `arg_0 == 4 || arg_0 == 0` 2 (same code). Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3149,6 +3156,15 @@ void function_2818e0(void)
 // 2; the flags word declared bare and assigned from the cursor 2 (all five the same code everywhere; 0x27dff0 2 each).
 // Body unchanged.
 // M3 lane 4 r315: the five shared walk forms listed above 0x27dff0 this round, measured here: 397, 2, 2, 8, 10.
+// M3 lane 6 r298 (fast screen with 0x27dff0 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/0x2898b0;
+// control 2 / 2). Allocator view: the pass-0 reloads tie and go out by ascending candidate number; here the count is
+// #25 and the pass-0 flags #53 (in 0x285750, matched with retail's order, the count is #61 and the pass-0 flags #27),
+// and the three passes' interpolation blocks are numbered ahead of the entry (B1..B5), which 0x285750 does not do.
+// Forms: the blend-2 arm testing the scale component first and the rotation last 2; its translation sums written
+// source first 2; its scale product written source first 2 (the three the same code); in function_288572 the
+// scratch-output pointer set ahead of the three frame-state stores 14 (0x27dff0 14, 0x285750 12, 0x288570 12), the
+// active-output pointer restored ahead of the three frame-state restores 13 (0x27dff0 13, 0x285750 11, 0x288570 98).
+// Body unchanged.
 // @retail 0x281b60
 void function_281b60(void)
 {

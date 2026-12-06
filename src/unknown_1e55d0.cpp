@@ -38,8 +38,8 @@ void __stdcall function_1f0450(s_shape_state *state, byte *out, s_shape_carrier_
 void __stdcall function_1fa810(long *ticks, s_motion_adjustment_result *out, s_motion_adjustment const *input);
 void function_1ec690(byte const *input, s_state_c570 *state, byte *output);
 void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *output);
-void function_1fc4b0(s_tracked_point *state, s_tracking_state const *input, s_tracking_output *output);
-void function_1e5b50(byte const *input, s_contact_dispatch_output *output, byte const *state);
+void function_1fc4b0(s_tracked_point *state, s_tracking_output *output, s_tracking_state const *input);
+void function_1e5b50(byte const *state, s_contact_dispatch_output *output, byte const *input);
 void function_b7740(long object_index, vector3f const *linear, vector3f const *angular, bool skip);
 void function_1c4b00(long object_index, void *linear, void *angular, bool force);
 void __stdcall function_b9b90(long object_index, bool disable);
@@ -76,7 +76,7 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // of the registers retail uses because 0x1ec690 is still a stub in the file this lane may not edit, and the arms and
 // the rate load are unchanged.
 // MiniMax G (11-20): no new form, no lower score (319): the aligned 0x94 frame still agrees and the first argument still arrives in eax as retail has it, but the output and the input take the other two of the registers retail uses because 0x1ec690 is still a stub; the rest of the body is unchanged.
-// score 302 (was 319; r239 unchanged; 348 in r189's baseline): r130 (below) reads the objects through object_get (same code). The aligned 0x94 frame agrees. Left: retail keeps the output in EBX and the input in EDI (0x1ec690,
+// score 281 (was 302): parameter orders of 0x1e5b50 and 0x1fc4b0 as retail's call setup (GB r85); earlier score 302 (was 319; r239 unchanged; 348 in r189's baseline): r130 (below) reads the objects through object_get (same code). The aligned 0x94 frame agrees. Left: retail keeps the output in EBX and the input in EDI (0x1ec690,
 // still a stub, takes its input in EDI in retail) and never gives the state a register; it lays the non-compound and
 // capsule arms after the epilogue, calls 0x1c4a80 where ours expands it, loads the rate once and tests the 0x20 flag by
 // shift. Round 191's line at the end of this note has the latest forms.
@@ -744,6 +744,37 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // `mode_data = state + 0x10` for the five case arguments 315 (1180 B), with case 6 ahead of cases 4 and 5 318; the mode
 // read into a `long` for the switch 302 (same code); the countdown through a `byte &` bound to `state[1]` 312 (1196 B);
 // the countdown as `if (state[1] != 0) state[1]--;` 303. Still BLOCKED-BY 0xb7430. Body unchanged.
+// M3 lane GB r85 (56 compiled fast trials across 7 batches with 12 peers 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0x1c4a80,
+// 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450 and 0x1fa810 MATCH unless noted; plain-confirmed
+// across 34 VAs including src/unknown_1e67a0.cpp, src/unknown_1fc2f0.cpp and flippers, 31/31 matched peers MATCH,
+// 0x1e5bb0 unchanged 111; baseline 302 at 1188/1164 B, +0x8f). Lane form 262 (-40; plain-confirmed at 1192/1164 B, +0xbb,
+// al=158, mk=127): (1) 0x1e5b50 reordered to `(const byte *state, s_contact_dispatch_output *output, const byte *contact)`
+// (definition in src/unknown_1e67a0.cpp, declarations and calls updated; retail 0x1e56fb..0x1e5702 sets up
+// `mov ecx, [ebp+8]; mov eax, edi; mov esi, ebx; call 0x1e5b50`; uniquely among all 6 parameter permutations forces
+// `state` out of ESI into EAX across the switch, alone 281 at 1192 B, +4 B from retail's two `[ebp+8]` reloads plus
+// 2 B jump-table pad `mov edi, edi`; `(state, contact, output)` and `(contact, state, output)` 283 with swapped ESI/EAX
+// setup; `(output, contact, state)` 300 and `(output, state, contact)` stay in ESI); (2) 0x1fc4b0 reordered to
+// `(s_tracked_point *tracked, s_tracking_output *output, s_tracking_state const *state)` (definition in
+// src/unknown_1fc2f0.cpp; retail 0x1e56ee..0x1e56f6 sets up `push eax; mov ecx, edi; mov edx, ebx; call 0x1fc4b0`,
+// alone with 0x1e5b50 281, with case 6 drops 264 -> 262); (3) `case 6` placed ahead of `case 4`/`case 5` (matching
+// retail 0x1e56b5/0x1e56ee fall-through and matched sibling 0x1e5b50). All 104 instructions from 0x1e55d0 through
+// `call 0x1e5b50` now match retail verbatim. HELD match-pursuit lead (score 2 at retail's exact 1164/1164 B, +0x29c,
+// al=2, mk=0, 0 bad peers, zero `#pragma`, zero `volatile`, held as a patch; NOT kept: always-false `&position == NULL`
+// for disabled 0xb7430, address-taken `physics` parameter, one-caller `shape_block_1e55d0`): kept changes plus
+// `shape_block_1e55d0` (flag-free ternary `same`, keeping 0xdc370 a call), `*(vector3f *)(out + 0xc) = *g_4687a4;`
+// before binding `velocity` (recovering `test ebx, ebx`), `TEST_FIELD_BIT` on `0x20`, `void *const *physics_ref = &physics;`,
+// and `&position == NULL` match 339/341 instructions (only one swapped `movss xmm3, [esp+0x2c]; movss xmm0, [esp+0x24]`
+// after `call 0xb87b0`; without `physics_ref` 34 at +0x175, al=5, mk=3; without `&position == NULL` via 1- or 2-level
+// `__forceinline` move helper 214 at 1224 B, plain `inline` 377 at 972 B). Other trials: on kept 262: `shape_block_1e55d0`
+// with HEAD shape 262 (al=140, mk=124), with retail ternary shape 266 (1212 B, al=53, mk=37), `+ TEST_FIELD_BIT` 277
+// (1204 B), rate second 262; on the 60 lead before 0x1e5b50 reorder: `state += 0x10` in cases 106/110, `default: break`
+// 315, `__forceinline` switch 106, `mode_data` helper 304, `thiscall` 61, non-`__stdcall`/reordered 0x1e55d0 params 106
+// (loses 0x118700), 0x1e5b50 permutations 56/56/4/4/2; on the score-2 lead: `__forceinline` move / `point_offset_along_vector`
+// / `point3f *` / inverted bounds / `x,y,z` init / top `position` / input-first add / `velocity * rate` / `vector3f_add_scaled`
+// / `real pz, py, px` decl all 2, compute `z,y,x` 161, `pz,py,px`/`px,py,pz` bounds 173, `object_get` before position 73.
+// Still BLOCKED-BY 0xb7430 (disabled; expands 0x1c4a80 and sets post-0xb87b0 reload order) and 0xdc370 expansion.
+// Machine 3 review (GB r85): kept (1) and (2), the parameter orders shown by retail's call setup: 281 in the full
+// check, 0 lost. (3), the `case 6` move, is case order (match-only) and is left as main had it: 281 -> 262 with it.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {
@@ -767,7 +798,7 @@ void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_bipe
 	case 2: function_1fa810((long *)(state + 0x10), (s_motion_adjustment_result *)out, (s_motion_adjustment const *)input); break;
 	case 3: function_1ec690(input, (s_state_c570 *)(state + 0x10), out); break;
 	case 4:
-	case 5: function_1fc4b0((s_tracked_point *)(state + 0x10), (s_tracking_state const *)input, (s_tracking_output *)out); break;
+	case 5: function_1fc4b0((s_tracked_point *)(state + 0x10), (s_tracking_output *)out, (s_tracking_state const *)input); break;
 	case 6:
 	{
 		real ticks = (real)g_510c54->field_2_3 * 0.3f;
@@ -779,7 +810,7 @@ void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_bipe
 	}
 	default: __assume(0);
 	}
-	function_1e5b50(input, (s_contact_dispatch_output *)out, state);
+	function_1e5b50(state, (s_contact_dispatch_output *)out, input);
 	if (INPUT_SHAPE(input))
 	{
 		s_havok_component *component = havok_component_get(*(long *)(input + 0x18));

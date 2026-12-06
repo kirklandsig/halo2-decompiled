@@ -1316,6 +1316,10 @@ bool balance_teams_by_count(long player_count, long const *party_indices, long t
 // `imbalance + deficit` 58 (191 B), guarded `extra_count` fill (`if (player_count < total)`) 71 (195 B, `ret 0x20`,
 // `extra_count` to stack, `player_count` EAX, 0x7e210 835), and output cursor `p` continued by `for (; i < total; i++)`
 // 77 (173 B, `ret 0x20`, 0x7e210 836); `/Ow` diag on main 34 (breaks 0x91fc0).
+// M3 lane 16 r244 (fast screens with 0x91e30 and 0x91fc0 MATCH and 0x7e210 832 each run; control 34): the party array
+// declared first 34 (same code); the copy loop storing the party first and taking the maximum from the stored copy 75; the
+// balance call inside the `if` with the result started false 82 (204 B); the copy loop as a `while` 34 (same code); an early
+// `return false` when the balance fails 63 (203 B). Body unchanged.
 // @retail 0x91f00
 bool balance_teams_can_add(long player_count, long const *party_indices, long extra_count, long team_count,
 	long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum, bool use_parties,

@@ -567,6 +567,16 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // palette; return !!palette;` 99 (96); a bool from the compare picking `*out = palette` or `*out = NULL` 93 at 36 B
 // (96, compare padding); `*out = NULL;` then `if (palette) *out = palette;` and `return palette != NULL;` 95 at 34 B
 // (77, padding). The SDK call stays out of line in each: still BLOCKED by the link-wide inlining threshold.
+// M3 lane GA r88 (12 compiled untried fast trials with 0x1d3f0 at 77 and all 8 matched peers 0x12280, 0x122c0,
+// 0x158f0, 0x159b0, 0x15a60, 0x15b70, 0x15c90 and 0x15cd0 MATCH throughout; control 99 at 30/95 B; body unchanged):
+// inline out-store helper 99 (77); single `result` local initialized by create call with 2-arm `created` 101 at 28 B
+// (96); anonymous-namespace `__forceinline` ref-out helper 99 (77); non-static `__forceinline` struct method holding
+// `out` 99 (77); `IDirect3DDevice8_CreatePalette` `hr == 0 && palette != NULL` 2-arm tail 99 (77);
+// `D3D__pDevice->CreatePalette` `hr != S_OK || palette == NULL` 2-arm tail 99 (77); 6-element struct array `g_43e8d8`
+// 99 (77); preset `created`/`result` with success-first flag-first 2-arm override 99 (77); C++-style cast ref to
+// table slot 99 (77); `(dword)palette == 0` test 99 (77); comma-evaluated `size` arg 99 (77); `const` `== NULL`
+// ternary `result`/`created` locals 103 at 26 B (96). `D3DDevice_CreatePalette2` stays an out-of-line call in every
+// straight-line form; still BLOCKED by the link-wide inlining threshold.
 // @retail 0x15b10
 bool function_015b10(
 	long index,

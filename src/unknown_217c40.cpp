@@ -479,6 +479,11 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // function in another file, inlined at link; the products as `raw / 32767.0f * boost`; the scale bound to a
 // `real const &` at the top of the stick block; the controller loop as a do-while; the clamp helper plain `inline`.
 // Body unchanged.
+// M3 lane 6 r298 (fast screen with 0x12b450/0x12b690, both MATCH each run; control 25, the at-each-use form re-measured 2):
+// on the at-each-use form the scale and the reciprocal's 1.0 as file-scope named constants, the scale defined first, 2 (same
+// code: both fold into the shared literals, the entry pair unchanged); on the kept body the quadrants built by `|=` under
+// two ifs each 387 (1988 B); the clamp helper as two early returns 25 (same code); the clamp tests as `<=` / `>=` 41; both
+// gates as `!(absolute >= limit)` 343 (2020 B). Body unchanged.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {

@@ -1264,6 +1264,17 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // the three entry clears 755; the flag clear ahead of the object-index clear 626; the last-step flag after `ignored`,
 // ahead of the out-count test 623 (aligned 379, masked 179); that flag between the step's two pointers and `ignored`
 // 625. Still BLOCKED-BY 0x2c0d60. Body unchanged.
+// M3 lane GB r86 (23 compiled untried fast trials across 2 batches with 0x270930, 0x29a190, 0x2c0d00, 0x2c3550,
+// 0x2c35c0, 0x2c3680, 0x2c3900 and 0x2c4030 MATCH and 0x2c0d60 718 throughout; control 625 at 2986/2986 B, +0xa;
+// body unchanged): `planar_normalize` (`point2f_normalize.h`), early `node_index = node->parent`, `truncated` before
+// `inserted_count` / after `search->value28`, reversed `*out_count < 4` copy-out, `flags |=` (1/2/4/8), nested
+// `if (cache)`, `blocking` before `local_obstacles`, inline `obstacle_list_reset`, and inverted `out[i].type == NONE`
+// trace body all 625 (2986 B); double `g_4f55f0->data` actor lookup 627, `actors` data + `offset` 628, transform `x`
+// ahead of `entry` 628, failure `flag` ahead of bit test 630; explicit `delta.i/j` + `planar_normalize` 683, `last`
+// after `*out_count >= 4` 685, combined `planar_normalize` + early `parent` + transform `x` + `actors` offset 688,
+// `vector2f_normalize.h` `planar_normalize` / `normalize2d_fast` 689 each, `while (node_index != 0 && inserted_count
+// < 64)` 709, `long node_index` + early `parent` 711, `previous_node` as `goal_node` 718, passthrough `&out[(*out_count)++]`
+// 738 (3013 B). Still BLOCKED-BY 0x2c0d60 and 0x2c0d00. Body unchanged.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,
