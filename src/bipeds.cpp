@@ -4403,6 +4403,13 @@ PRIVATE inline point3f *biped_rigid_body_position(s_havok_component *component, 
 // per axis 369 (1892 B, masked 119: retail's add order, products serialised); both 398 (1863 B, masked 114: the hit
 // takes XMM5-7 unspilled and the centre drops to memory); `weighted` set from `position->x * mass` per axis 384
 // (masked 113); that with the member-wise hit 368 (masked 109). Still BLOCKED-BY 0xe16b0. Body unchanged.
+// M3 lane 3 r363 (H2M_FAST with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430, all MATCH; control 305, aligned 286, masked
+// 221). Retail's byte store at [esp + 0x13] before the 0xe16b0 call is the slot's only write and nothing reads it; the
+// value is still in AL at the call, as an argument the callee ignores would be. Forms: the switch on the state byte
+// through a `(char)` cast 304 (retail's movsx, a steering cast, one point); the held flag written inside the 0x138fa0
+// argument with no named bool 398 (1894 B); the push clamp as `0.7f < scale ? 0.7f : scale` 305, the third scan's
+// scale with the distance first 305, the default case without its `break` 305 (the same code each). Still
+// BLOCKED-BY 0xe16b0. Body unchanged.
 // @retail 0xe0ef0
 bool __stdcall function_e0ef0(long arg_159e6d)
 {
@@ -5372,6 +5379,11 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // node pointers formed ahead of its test, 568 (2712 B, masked 136: retail's `movsx; shr 5; test; jle` block and
 // length, but the wall rows still differ, so it pays only once they match); all three 553 (2700 B); the wall sine in
 // the overshoot's k-first spelling 408 (same code). Body unchanged.
+// M3 lane 3 r363 (H2M_FAST with 0x11dbb0, 0x107ed0, 0x27a100 and 0xe1c40, all MATCH; control 408 at 2722 B). Reading
+// of the length: by the jump targets the 10 extra bytes are spread over the arms (wall arm -2, planar arm +6, limit
+// block +6, wall turn -5, planar turn +7), so no one block holds them. Forms: the turn sine as a ternary on a named
+// sine step 569 (2712 B); the turned copy declared ahead of the angle 464 (2720 B); the wall cosine ahead of the wall
+// sine 596 (2724 B); the planar cosine ahead of the planar sine 614 (2735 B); both orders 599 (2725 B). Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
