@@ -2676,6 +2676,11 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // else { the defaults; the input-length default; }`) 455 (2073 B), with the bit-3 helper at both tests 409 (2089 B, four
 // points, under the bar), that with `along` 475 (2109 B), with the subtractions through vector3d_from_points3d as well
 // 463 (2109 B). Body unchanged.
+// M3 lane 12 r238 (H2M_FAST with 0x1f19c0, 0x1f2a80 and 0x1f2e60, all MATCH unless noted; control 413, aligned
+// 213/181/118 exact, stack-masked, register-masked). The height computed ahead of the normalize block 521 (2105 B,
+// 0x1f19c0 drops to 11); the inner loop's admission test with the NONE test first 413 (aligned 216); the object velocity
+// declared at function scope 413 (identical code); the candidate test with `dot < minimum` first 505 (2055 B); the first
+// loop's list base read once ahead of the loop with the count read in the loop head 415. Body unchanged.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)

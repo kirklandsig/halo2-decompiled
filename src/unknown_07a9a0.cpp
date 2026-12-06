@@ -2212,6 +2212,15 @@ static inline long ratings_allowed_imbalance(s_surface_description *variant)
 // predicates 871, + adding_group pos 879, + retail exits/balance 891, + long histogram 940, + 0x63220 1050); `add_mask`
 // `193470`+`1934b0` 857 (+ 3-way min 847), `193470` alone 857, `1934b0` alone 883, all-5 `193470`+`1934b0` 884 (+ `1934d0`
 // 884, + 3-way min 875), `!193490`+`1934b0` 881, `group_count = summary->machine_count` 879, `imbalance` ptr + accessors 886.
+// M3 lane 15 r201 (H2M_FAST with 0x73530 and 0x63220, MATCH each run; control 841 at 2812 B). Diagnostics on the
+// inline choices (not kept): one extra test ahead of the top variant lookup makes it a call as in retail 842 (2780 B;
+// 0x193300 still called); on that, the capacity call tested after `!summary || !variant` (two tests ahead) expands
+// 0x193300 as retail's jump table 850 (2832 B), after `!variant` alone 852, first in the chain 850 (2816 B), so at
+// retail's three tests ahead our site is one level too cold; 0x631f0 redeclared as always inline here 850 (same code);
+// the player loop's variant test removed around 0x631f0 857 (still a call). The player loop as the call to 0x63220
+// 969 (2652 B: the top lookup becomes a call, 0x193300 and 0x63220 stay calls); on it the capacity after two tests
+// 931, the type-5 block removed 1115, the player loop as `while` 1069 (0x63220 still a call each). Still BLOCKED on
+// the link's inline choices. Body unchanged.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
