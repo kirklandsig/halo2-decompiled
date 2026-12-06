@@ -4692,6 +4692,12 @@ real g_47ff30 = 2.5f;
 // through vector3f_scale and the final scaling as two vector3f_scale calls on the field 751 (3278 B, +0x66); with the
 // fractions as `PIN(...) / maximum_speed` 737 (3265 B); with the three projected speeds through dot3f 765 (3292 B).
 // Body unchanged.
+// w7a r1330 (fast, control 672, 3244 B): the three projected-speed dots rebuilt on today's body. Forward through the
+// existing dot3f(&linear_velocity, facing) alone 721 (3223 B); up and left each as one expression summed k, j, i alone
+// 672 (same code as the statement form, which already sums k, j, i); both together 716 (3223 B); dot3f on all three
+// 710; dot3f with its arguments swapped 716/721 (identical). The recorded 668 does not reproduce on this body. Retail's
+// forward dot at 0xf26aa-0xf26c7 adds j to i first (`addss xmm3, xmm0` at 0xf26b9) and k last, a (j + i) + k grouping
+// that dot3f's (i + j) + k cannot give, so the written-out forward sum stays. Body unchanged.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {

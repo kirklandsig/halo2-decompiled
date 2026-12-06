@@ -2657,11 +2657,11 @@ real function_30bf0(vector3f *vector);
 // square` alone moved behind the direction1 negate (no flag): 85, the pin and blend block then has no differing row and
 // the peers are unchanged; retail loads the length at 0xd4203 and squares it at 0xd4244, ahead of the first
 // limited-colour compare, and `square` has six uses. Not adopted: the notes above mark that move "held" / "match-only"
-// (kept only with a match); the maintainer is asked to rule on it. The test-set mobile flag (retail stores 0 at
-// 0xd409c, 1 at 0xd40c7, reads it once at 0xd4580) only classifies the type for one select, so it is not a status flag;
-// and the named mobile factor, sine, cosine and scale0 are each used once with no byte match (69/76/78 stack on the
-// flag), so none is kept. Left on 85: the flag rows, the turn's operand order, the luminance's register names and the
-// final pin stores.
+// (kept only with a match), and the maintainer's 12-06 ruling keeps it match-only (statement order and moved
+// declarations go in only with a byte match). The test-set mobile flag (retail stores 0 at 0xd409c, 1 at 0xd40c7, reads
+// it once at 0xd4580) only classifies the type for one select, so it is not a status flag; and the named mobile factor,
+// sine, cosine and scale0 are each used once with no byte match (69/76/78 stack on the flag), so none is kept. Left on
+// 85: the flag rows, the turn's operand order, the luminance's register names and the final pin stores.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {
