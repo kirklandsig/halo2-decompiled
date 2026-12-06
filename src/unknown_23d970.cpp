@@ -1286,6 +1286,12 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // aligned 53: the value is then held in a register where retail loads it four times); as a const reference there 228
 // (1272 B, aligned 42), the reference used by the second product only 228 (the same code); cross3f for the first
 // product with the written-out staged second 58 (1264 B, aligned 44), with the reference 216 (1267 B, aligned 44).
+// M3 lane 11 r217 (H2M_FAST with 0x1f0870 (198), 0x1c3770 and 0x130f60, the matched ones MATCH; control 45). On
+// the else arm through the existing forced-inline angle helper of src/unknown_130f60.cpp (the observer's yaw and
+// pitch as its two-real argument) re-measured 47 (1264 B: that arm is retail's, the second product's j and k rows
+// then trade their stores): with the first product from the `direction` local 215 (1261 B), with cross3f_staged
+// for the second product 221 (1272 B), with `right` declared ahead of previous_up 47 (same code), with both 215
+// (1261 B). Body unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {
