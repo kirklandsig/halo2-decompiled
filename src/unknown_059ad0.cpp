@@ -4996,6 +4996,26 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // 293, with `remote` declared ahead of `local` 292, `remote` first alone 292 (1266 B); the inverted host test 301, with
 // the mask and `remote` first 305.
 // Body unchanged.
+// M3 lane GC r20 (26 untried fast trials + 1 diagnostic across 2 batches with 0x5e3f0, 0x58d90, 0x58d20, 0x769a0,
+// 0x62ca0, 0x75870 and 0x94520, all MATCH; control 295 at 1264/1264 B, +0x2a, al=90, mk=75; body unchanged): on the
+// flat else-if flag-base without `owner`, direct range 350, no-flags `goto proceed`/`goto acknowledge` 370 (1236 B),
+// `proceed`-only 381, `acknowledge`-only 368, `accepted` local copied/returned 367/362, `keep` local 373, `result |=
+// true` 362, `else if (acknowledge)` + `!result` return 360, `if (!result) ... else return result` 367, ternary `result
+// ? true : result` 364, `if (result) goto recv_done; return result;` 360; diagnostic `#pragma auto_inline(off)` +
+// `__forceinline` received helper 869 (762 B, stayed out of line). On exact r208 `96` base (`96` at 1264/1264 B,
+// +0x94, al=14, mk=10, exact 354/368 insns leaving 9 bytes of diff: kept-arms `mov al, 1; mov [esp+0xb], al` + CL
+// tests and post-disconnect `test al, al; jne <state-8 epilogue>`): `bool disconnect = false` with `goto refused` ties
+// 96 (al=14, mk=10, no `goto disconnected`), `return result ? result : false;` at end ties 96, `if (!result) return
+// result; else goto done;` after disconnect hits 48 (1264 B, mk=5: `xor al, al` and byte-home swap remain), `if
+// (acknowledge) ... else if (result) return true;` hits 341 (al=10, mk=6: state-8 folds), `if (!result &&
+// !acknowledge) return result;` and `if (!result) { if (!acknowledge) return result; ... }` 119 each, `if
+// (!acknowledge && !result) return result;` 360, `if (acknowledge) ... else if (!result) return result;` 356,
+// `result = valid` zero-goto 176 (1275 B), split `result = true` 231, `kept` local 145, end `!result`/`result`/`!=
+// false` returns 369/377/364. Body unchanged at 295.
+// M3 lane 15 r203 (reduced-image screen with 0x5e3f0, MATCH each run; control 295): the host path's jump to the
+// acknowledgement as the explicit else of its no-sender test 295 (same code); the identity test as `!memcmp(...)` 295
+// (same code); the channel-7 accept as `result = true; return result;` 303 (1266 B); the state-8 accept so 339 (1266
+// B); the acknowledgement ending `goto done;` in place of its own return 304 (1271 B). Body unchanged at 295.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)

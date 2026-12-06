@@ -54,8 +54,8 @@ void __stdcall function_1f0450(s_shape_state *state, byte *out, s_shape_carrier_
 void __stdcall function_1fa810(long *ticks, s_motion_adjustment_result *out, s_motion_adjustment const *input);
 void function_1ec690(byte const *input, s_state_c570 *state, byte *output);
 void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *output);
-void function_1fc4b0(s_tracked_point *state, s_tracking_state const *input, s_tracking_output *output);
-void function_1e5b50(byte const *input, s_contact_dispatch_output *output, byte const *state);
+void function_1fc4b0(s_tracked_point *state, s_tracking_output *output, s_tracking_state const *input);
+void function_1e5b50(byte const *state, s_contact_dispatch_output *output, byte const *input);
 void function_b7740(long object_index, vector3f const *linear, vector3f const *angular, bool skip);
 void function_1c4b00(long object_index, void *linear, void *angular, bool force);
 void __stdcall function_b9b90(long object_index, bool disable);
@@ -91,14 +91,14 @@ void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_bipe
 	case 2: function_1fa810((long *)(state + 0x10), (s_motion_adjustment_result *)out, (s_motion_adjustment const *)input); break;
 	case 3: function_1ec690(input, (s_state_c570 *)(state + 0x10), out); break;
 	case 4:
-	case 5: function_1fc4b0((s_tracked_point *)(state + 0x10), (s_tracking_state const *)input, (s_tracking_output *)out); break;
+	case 5: function_1fc4b0((s_tracked_point *)(state + 0x10), (s_tracking_output *)out, (s_tracking_state const *)input); break;
 	case 6:
 		state[1] = (byte)real_to_long((real)g_510c54->field_2_3 * 0.3f);
 		function_1eb6f0((s_ease_input *)input, (s_ease_state *)(state + 0x10), (s_ease_output *)out);
 		break;
 	default: __assume(0);
 	}
-	function_1e5b50(input, (s_contact_dispatch_output *)out, state);
+	function_1e5b50(state, (s_contact_dispatch_output *)out, input);
 	c_movement_shape *shape = *(c_movement_shape **)(input + 0x14c);
 	if (shape)
 	{
@@ -400,7 +400,7 @@ struct s_contact_dispatch_output
 };
 
 // @retail 0x1e5b50
-void function_1e5b50(const byte *contact, s_contact_dispatch_output *output, const byte *state)
+void function_1e5b50(const byte *state, s_contact_dispatch_output *output, const byte *contact)
 {
 	if (contact[0x14] & 0x20)
 	{
@@ -1593,6 +1593,25 @@ PRIVATE inline void initial_cross(const vector3f *a, const vector3f *b, vector3f
 // and the angle 201, between the angle and the call 201 (the frame grows and the four products stay load-first); the old
 // cross computed ahead of the alignment test 170 (1371 B); the alignment dot read from the forward parameter 256 (1391 B).
 // Body unchanged.
+// M3 lane GC r20 (33 untried fast trials with 0x1e5af0, 0x1eb640 and 0x1e6360, all MATCH each run; control 111 at
+// 1393/1382 B, +0x1f3, ins=366/364, al=52, mk=37; body unchanged): existing `vector3f_assign` for velocity 150
+// (1382 B), without scale local 198, with `cross3f_staged` + single-exit 133, + preset `moved_away` 163, +
+// `rotate_vector_170d70` 168; existing `vector3f_scale` + `cross3f_staged` + single-exit 133 (with or without scale
+// local), + `rotate_vector_170d70` 123; existing `bit_vector_set` for all 6 flags 361 (+0x3c), + staged + preset 354,
+// for bit 6 only (with `bit_vector_test`) 312 (+0xbf, flips `rotated.j`/`rotated.k` rotation products to copy-first
+// but `&state->flags` shifts `+0xbf`), + staged + preset 319, + `vector3f_scale` 319, bits 1..4 and 6 314;
+// `bit_vector_test` + `vector3f_scale` 163, + staged + preset 163; `basis_dot_xzy` for alignment only + staged +
+// single-exit 136; `old_cross` via `cross3f_staged` + `new_cross` via `cross3f` with early return 112 (al=40, mk=28),
+// with single-exit 112 (al=26, mk=22: all 46 side-dot and exit insns byte-exact), + `rotate_vector_170d70` 121/121,
+// + inline `(i*i+j*j)+k*k` 181; on `old_cross=cross3f_staged, new_cross=cross3f` + single-exit + match-only preset
+// `moved_away`: 109 (1391 B, al=24, mk=20: 344/364 insns exact, same with `initial_cross`/`bit_vector_test`/typed
+// channel fields), + `rotate_vector_170d70` 84 (al=53, mk=23), + `sinf/cosf` 123, + inline `(i*i+j*j)+k*k` 145/145/134,
+// + `vector3f_scale`/`vector3f_assign` 163/163. Body unchanged.
+// M3 lane 2 r206 (H2M_FAST with 0x1e5af0, 0x1eb640 and 0x1e6360, MATCH each run; control 111 at 1393 B, aligned 73,
+// masked 57): the rotation's axis as the `up` parameter 292 (1398 B, first +0x2); the rotated vector copied from the
+// `forward` parameter 191 (1399 B, +0x122); both 364; the axis and both side dots through `up` 181 (1382 B, +0x122);
+// the rotation written out here with every product axis-first 111 (aligned 69; the four product rows unchanged, their
+// order follows the operands' ranks, not the spelling). Body unchanged.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,

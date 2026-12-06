@@ -1089,6 +1089,28 @@ struct s_24e9c7_points
 // fr=0x58`); temp-var add helper, `real points[4][2]`, pointer walk `p++`, and `points` before `bounds` all tie 125;
 // `half_width` before `result` on main 131 (`743 B`); `union` 2D vector with `planar_scale` + early `half_width` 141
 // (`745 B, al=80, mk=61`). Diagnostic `/Op` 144 (`746 B`, does not flip `addss` operand order or spill `across.y`).
+// M3 lane 11 r216 (H2M_FAST with 0x24e59f and 0x22a664, both MATCH unless said; control 125 at 743/743 B, +0x17,
+// aligned 119, register-masked 94; body unchanged). The frame packer's counts for main's form: the 4-byte homes go
+// by counted references (first bitmap 4, result 3, kind 2, bitmap index 2) and the 8-byte `back` (3, its y only)
+// follows them all, so retail's cell at -0xc/-8 above result needs a 4-byte home that reaches its third counted
+// reference before the result's return load, or two of them; an 8-byte point never sorts there. Tried on that reading:
+// across as a point with scalar `side_x`/`side_y` and the first corner copy between `up.x` and `up.y` 132 (743 B,
+// +0x5, frame 0x44: the spill homes at -8 above result, but no second cell, and the across products still form late
+// with the negation after the product); the perpendicular point with `across.x = size * across.x` 146 (739 B), with
+// the half width before the result 152, with the scale read first as well 152; the perpendicular scaled by the size
+// through planar_scale ahead of the size statement, scale first, scalar sides 131 (742 B, aligned 127), with the
+// half width first 147, with the first corner copy late 134 (745 B), the perpendicular after the size 147 (739 B);
+// the side through planar_scale from that point, separate or in place, 147 each (755 B, frame 0x48, aligned 104:
+// retail's six across instructions exact, the width conversion then comes after the up products). Diagnostics: 8, 13,
+// 16, 24, 32 and 40 dead initialised locals at the top 125 each (same code, so the memory-first corner sums are not a
+// symbol-count tie); the corner origin through a reference to the placement pointer 191 (748 B, and 0x24e59f drops
+// to 33), through a reference to the point 138 (742 B), through a pointer local 125 (same code).
+// M3 lane 11 r217 (H2M_FAST with 0x24e59f and 0x22a664, both MATCH; control 125). Across as one point (retail's -8
+// cell holds across.y and then side.y): declared at the top of the drawn block with a separate side 144 (746 B,
+// result still at -8); with the side scaled in place in across, back and the corner sums from across, 144 (746 B:
+// across is then formed early but stays in registers, no spill); either one with across declared at function scope
+// ahead of `result` 144 (746 B); the in-place form with across.x as `size * (0.0f - forward_j)` 139 (742 B: retail's
+// subtraction before the multiply, result still at -8). Body unchanged.
 // @retail 0x24e9c7
 real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement)
 {

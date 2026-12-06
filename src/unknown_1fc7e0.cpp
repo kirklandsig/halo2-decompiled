@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-// score 1547 (4688/5128 B; was 1696, 4700 B): TEST_FIELD_BIT on weapon/seat/unit flags, x87 dx^2+dz^2+dy^2 order in actor_target_visibility, flags default check, vector3d_from_points3d + vector3f_add_scaled prop follow/lead, and fsubr minimum_range adjust. fecheck: behaves like retail
+// Earlier 1547 (4688/5128 B; was 1696, 4700 B): TEST_FIELD_BIT on weapon/seat/unit flags, x87 dx^2+dz^2+dy^2 order in actor_target_visibility, flags default check, vector3d_from_points3d + vector3f_add_scaled prop follow/lead, and fsubr minimum_range adjust. fecheck: behaves like retail
 // 0x24cf66 (a layout flipper, score 2; an accepted loss) and gained nothing. Batch r294 (#574) lost 0x1c83c0 and
 // 0x1e2f50 with it; r183 cleared 0x1e2f50's cost (see the aim
 // push below) and the fast check then kept 0x1c83c0, 0x1e2f50 and all 43 matched callees. fecheck: behaves like retail
@@ -275,49 +275,22 @@ real weapon_barrel_estimate_time_to_target(long weapon_index, short barrel_index
 real function_30bf0(vector3f *v);
 bool function_1c8d20(long actor_index, long excluded_object, point3f const *origin,
 	vector3f const *direction, long *blocking_index);
-
-/* whether a ray from the actor's eyes reaches the target point: 0 when
-   nothing is hit, 2 when the hit is short of a unit of distance, else 4 */
-static inline short actor_target_visibility(s_actor_combat_view *actor, point3f const *target)
-{
-	s_collision_result_1697c0 collision;
-	short visibility;
-	long flags = 0x15808c2f;
-	vector3f vector;
-	point3f const *origin = &actor->look_position;
-
-	collision.unknown24 = NONE;
-	if (actor->unknown26c != NONE)
-		flags = 0x15808c0f;
-	vector.i = target->x - origin->x;
-	vector.j = target->y - origin->y;
-	vector.k = target->z - origin->z;
-	if (!function_1697c0(flags, origin, &vector, NONE, NONE, &collision))
-	{
-		visibility = 0;
-	}
-	else
-	{
-		real dx = target->x - origin->x;
-		real dy = target->y - origin->y;
-		real dz = target->z - origin->z;
-		real d2 = dx * dx;
-		real distance;
-
-		d2 += dz * dz;
-		d2 += dy * dy;
-		distance = (real)sqrt(d2);
-
-		/* the hit's fraction of the ray (+4) */
-		if (1.0f > distance || !(1.0f > distance * *(real *)(collision.unknown00 + 4)))
-			visibility = 4;
-		else
-			visibility = 2;
-	}
-	return visibility;
-}
+short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const *arg_4, short arg_3,
+	long arg_0, long arg_5, bool arg_6, bool arg_7, bool arg_8, long *arg_9);
 
 /* one tick of the actor's combat */
+// score 1101 (was 1547): M3 lane GD r26 kept calling existing matched function_1c8df0 (inlined at both visibility sites,
+// replacing the local copy, 1547 -> 1129) and `if (weapon_tag_data->barrel_count <= 0) allowed = false;` in special_mode
+// case 1 (1129 -> 1101 plain, 5112/5128 B, 1277/1284 insns, 55/55 calls, all 48 matched peers/callees MATCH). Remaining:
+// 0x1fe0e0 inlines here where retail calls it, 0x1e4220 stays a call at three constant-bool sites where retail inlines it,
+// frame 0xac vs 0xa4 (aim_position does not share with base), and late outputs/vector helpers. Tried on 1c8df0 base (fast,
+// 41 trials across 4 batches; control 1547): call 1c8df0 alone 1129; + special_mode case 1 if-false 1102; + late
+// fire/second_barrel/scale decls with scale=1.0f in fire arms 1115 (matches all 80 tail insns; with sw_if + MIN(1,x)>0 +
+// vector3d_from_points3d on aim 1095 at 5128/5128 B, or + point_offset_along_vector on min_range 1095 at 1283/1284 insns,
+// NOT kept: declaration move); vector3f_add on aim_offset/aim_point 1145 (1102 on core, mk 157; + direct cluster_index
+// 1114, mk 149); MIN(1,x)>0 alone 1122 (1103 with sw_if); PIN macro 1539; switch case 2 first 1547; if/else-if
+// special_mode 1121; direct cluster_index 1133; dot3f facing 1103; aim_point ptr 1209; aim_point_base ptr 1125;
+// aim_position block before aim/transition 1106/1095 (fr still 0xac); long next_state 1099.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {
@@ -466,7 +439,8 @@ void __stdcall function_1fc7e0(long actor_index)
 		{
 		case 1:
 			function_1e9720(0x11, actor->team);
-			allowed = weapon_tag_data->barrel_count > 0;
+			if (weapon_tag_data->barrel_count <= 0)
+				allowed = false;
 			break;
 		case 2:
 			allowed = weapon_tag_data->barrel_count > 1;
@@ -512,7 +486,7 @@ void __stdcall function_1fc7e0(long actor_index)
 			if (view)
 				actor->visibility = view->unknown06;
 			else if (actor->target_ticks % period == 0)
-				actor->visibility = actor_target_visibility(actor, &aim_position);
+				actor->visibility = function_1c8df0(NONE, &actor->look_position, &aim_position, NONE, NONE, 0, false, actor->unknown26c != NONE, true, NULL);
 			actor->unknown739 = state->unknown69;
 			actor->unknown73c = true;
 			if (state->location.cluster_index != NONE)
@@ -530,7 +504,7 @@ void __stdcall function_1fc7e0(long actor_index)
 			function_210850(&actor->aim_position, &aim_position);
 			evaluated = true;
 			if (actor->target_ticks % period == 0)
-				actor->visibility = actor_target_visibility(actor, &aim_position);
+				actor->visibility = function_1c8df0(NONE, &actor->look_position, &aim_position, NONE, NONE, 0, false, actor->unknown26c != NONE, true, NULL);
 		}
 
 		actor->unknown73a = false;

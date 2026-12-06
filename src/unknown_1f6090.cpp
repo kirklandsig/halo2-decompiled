@@ -368,6 +368,49 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // - req ternary 1580; + short/direct `surface_index` 1571/1569; + `!crossing` first 1562 at al=471, mk=270; + shared
 // `direction` 1576; + 16-byte tail copy 1592). Left: keeping `xor esi, esi` with the single clear, bounds-check-free
 // facing switch without `__assume(0)`, and `case 1/6` `if (moved)` layout (`0x1f7423..0x1f756f`).
+// M3 lane GA r85 (24 untried fast trials across 3 batches with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and 0x26d100
+// all MATCH throughout, plus 0x137fe0 MATCH in control; control 1509 at 7132/7132 B, +0x2, fr=0x1ac, 79/77 calls,
+// al=567, mk=352; body unchanged): standalone on 1509: `play`+`done` single-clear pending-anim 1591 (7140 B, `esi=0`),
+// 5-clear tail-merged pending-anim (`else if (unknown6cc)`) 1582 (7140 B, `esi=0`, `clr=1`), `play`+`valid`
+// (`if (play) { call; clear; } else if (!valid) { clear; } else if (unknown6cc) 44d=1;`) 1603 (7156 B, `esi=1`,
+// `clr=1`); false-first `unknown6d1` `if/else` 1562 (7132 B); `vector3f_add` for last-point `target` 1596 (7116 B,
+// al=562: matches all 9 insns `0x1f7a30..0x1f7a68` verbatim; `position.x + input->i` alone 1509); `short`/`direct`
+// `surface_index` 1513/1565 (7132 B); `switch (axis)` facing 1591 (7120 B); `case 1/6` `if/else` around `node_index`
+// 1509 and nested `else { if (crossing) }` 1509 (same code); `long action_offset` at both `0x346` sites 1592 (7120 B).
+// On GB r78's clean 9-piece `1336` lead (re-measured 1336 at 7140 B, `al=453, mk=252, esi=1, clr=2`): **`play`+`valid`**
+// resolves the `xor esi, esi` vs single-clear cliff, hitting **exact `7132/7132 B`** with `esi=1` and `clr=1` (matching
+// all 66 insns `0x1f66b0..0x1f67f2` verbatim; positional 1552, `al=518, mk=270` from removing the 2 duplicate-clear
+// insns; + false-first `unknown6d1` 1570 at 7112 B, + `vector3f_add` 1559 at 7120 B); `play`+`done` 1576 (7112 B,
+// `esi=0`; + `6d1`+`pos` 1575, + 16B jump copy 1589, - req ternary + `6d1`/`pos`/`short` 1575 at `al=474, mk=274`);
+// 5-clear tail-merge 1566 (`esi=0, clr=1`; plain `else` 1583 at `al=483, mk=279`; + `vector3f_add`+`6d1` 1587; + 16B
+// jump 1578). Body unchanged.
+// M3 lane 1 r220 (H2M_FAST with 0x26c590 and 0x1f38c0, both MATCH; control 1509 at 7132 B). Reading from an aligned
+// count: main's facing switch is 20 instructions longer than retail's (each case keeps its own copy of the store tail
+// and a bounds-failed path), which happens to offset a deficit of 16 instructions built up before it (the shared 0x27
+// request site, the unit-action add, the two-arm 0x6d1 store, the 0x6cc re-read, the weave rotation); with an
+// `__assume(0)` default the switch has retail's shape and count (no bounds check, stores sunk into one tail; only the
+// tail sits under case 3 where retail keeps it under case 0), but the deficit before it then shifts every later row:
+// 1712 (7008 B). Both trace calls: retail reads the sector index into EDI after the 0x210770 call and before calling
+// 0x1fa7f0, then pushes, as for a callee it must assume writes memory; this build calls 0x1fa7f0 between the pushes
+// and reads the index after it, even with the index and the pathfinding pointer read into locals first (diagnostic,
+// one-use locals, 1493), so the order follows what the link knows of 0x1fa7f0 at this caller, not the source (the
+// matched 0x1b2770 calls it between the pushes as this build does). Forms: both trace calls through the header's
+// legacy-order overload 1507 (7120 B, same call code); the weave test's comma written as a nested `if` with its own
+// `else` clearing 0x6fa 1592 (7120 B, the two clears no longer merge); the `__assume(0)` default with the last request
+// as one call choosing 0x28 or 0x27 1716 (7004 B). Body unchanged.
+// M3 lane GA r88 (25 compiled untried fast trials across 3 batches with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and
+// 0x26d100 MATCH throughout; control 1509 at 7132/7132 B, +0x2, al=567, mk=328; body unchanged): on 1509, `case 1/6`
+// `!moved` first 1508 (7132 B, -1 under keep bar), two `if`s 1591 (7120 B), `!crossing` first 1509 (`mk=304`),
+// `moved || jumped` 1596 (7116 B), `if/else` lined-up without early `break` (with or without `case 5` first +
+// `!function_210770`) 1579 (7132 B); 3-site turn-in-place helper plain `inline` / `__forceinline` 1727 (6976 B, 82/77
+// calls) / 1592 (7120 B); facing switch `k`-per-case or `vector3f` assigns 1711 (7008 B), `facing.k = v.k` before
+// switch 1658 (7060 B). On GA r85's clean `play`+`valid` base: `!moved` first 1543 (7132 B, `al=446, mk=252`), two
+// `if`s 1559, `!crossing` first 1551 (7132 B, `mk=248`), `moved || jumped` 1559 (7120 B), `moved | jumped` 1556,
+// nested `else` 1552 (7132 B), `if/else` lined-up + `case 5` first 1569 (7116 B), plain `inline` turn helper 1702.
+// On GB r78's clean `1336` base: `moved || jumped` hits exact 7132/7132 B and 1685/1685 insns (`77/77` calls,
+// `al=435`, `mk=246`, positional 1535); `if/else` lined-up (alone or + `case 5` first + `!function_210770`) 1558
+// (7148 B), + `vector3f_add`/16B jump/`actor->unknown5ac` 1561 (7120 B), nested `surface` `if/else` 1549 (7132 B);
+// two `if`s + turn helper 1685. Body unchanged.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

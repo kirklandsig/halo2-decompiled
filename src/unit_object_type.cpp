@@ -2479,6 +2479,24 @@ struct s_unit_motion
 // 369): one function-scope step for all three phases 28, the changes written out at each use 28, the time parameter
 // decremented in place (no copy) 28, the shared step with the changes written out 28 (the same code each). Left on
 // it: the time arrives in XMM2 and each step takes XMM3 (retail XMM3 and XMM2). Body unchanged.
+// M3 lane GC r22 (21 compiled untried fast trials across 2 batches with 0xc7840 491, 0x1e5af0, 0x1faf80, 0x1faa20,
+// 0xc60c0, 0xc7300 and 0xc75d0 MATCH unless noted; control 86 at 254/227 B, +0x8, al 23, mk 18; body unchanged):
+// HELD MATCH (0 differences, exact 227/227 B, held as a patch): on the accumulator form, splitting `remaining_time`
+// across all three phases (`after_accel = time; ... after_accel = time - step;`, `after_coast = after_accel; ...
+// after_coast = after_accel - step;`, `after_decel = after_coast; ... after_decel = after_coast - step;`) breaks the
+// single 99-priority live range below phase 3's change (84), putting time in XMM3 and step in XMM2 and matching
+// retail byte for byte (same MATCH with `real remaining_time = time;` in phase 1 or with parameters reordered to
+// `(motion, time, position, velocity, out_position, out_velocity)`), but it still expands into 0xc7840 (1054 at
+// 2836 B) and loses 0xc60c0 (369), 0x1e5af0 (42), 0x1faf80 (227) and 0x1faa20 (298) until 0xc7840's body and the
+// inlining boundary are resolved. Ablations on the accumulator form: splitting only phase 1 (`after_accel`) 28 (227 B,
+// expanded), only phase 2 (`after_coast`) 64 (236 B, out of line: 0xc7840 668, same 4 callers lost), only phase 1+2
+// 64 (236 B, out of line), only phase 2+3 64 (236 B, out of line), only phase 1+3 28 (227 B, expanded); parameter
+// orders `(motion, time, position, velocity, out_position, out_velocity)`, `(motion, position, velocity, time,
+// out_position, out_velocity)`, `(motion, time, position, velocity, out_velocity, out_position)` and
+// `(motion, out_position, out_velocity, time/position, ...)` all 86 on HEAD (6/6 MATCH, 0xc7840 491) and 28 on the
+// accumulator form (expanded); mixed phase-3 clamp 50 (222 B, expanded); `real half = 0.5f` local 86 on HEAD / 28 on
+// accumulator; all-3 split on HEAD 120 (275 B, 6/6 MATCH); early `if (motion->done)` return on HEAD 104 (258 B,
+// expanded into 0xc7840 1055).
 // @retail 0xc7750
 bool function_c7750(s_unit_motion const *motion, real position, real velocity, real time, real *out_velocity,
 	real *out_position)
@@ -6046,6 +6064,15 @@ static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, ve
 // copy 173 (767 B; on 3-local to-frame 176); `TEST_FIELD_BIT` enabled 169; aggregate `clamped_direction` 169; `memcpy`
 // aim copy on 3-local to-frame 182; `magnitude2d` pitch 169 (180 on 3-local to-frame + `forward`); renamed vectors on
 // 3-local to-frame 182.
+// M3 lane GC r22 (15 compiled untried fast trials across 2 batches with 0xc8290, 0xde190, 0x1fe120, 0xc60c0, 0x11f0d0
+// and 0x11df30 MATCH, 0xc7840 491 unless noted; control 169 at 768/767 B, +0x4a, al 41, mk 12; body unchanged):
+// separate `vector3f aim` inside `if (looking)` (`forward = aim` before/after `0x11d000`) 212/215 (790/785 B, +0x2);
+// `local` written into `forward` with `function_11df30(&angles, &forward)` 167 (mk 30; + swapped cross operands 171);
+// `vector3f_scale` + `vector3f_add_scaled` tail (up-first or forward-first) 169/169 (same code); stepwise local rows
+// 169 (same code); `real dir[3]` 169 (al 53); `vector3f const *aim` copy 178 (775 B); `point2f angles` 169 (same code);
+// shared `unit_vector_from_frame` stepwise up-first 169 (`0xc7840` 483), stepwise forward-first 183 (770 B, `0xc7840`
+// 493), caching `frame->forward` 169 (`0xc7840` 499), via `vector3f_scale`+`vector3f_add_scaled` 169 (`0xc7840` 487),
+// via `matrix3x3 const *rot` 169 (`0xc7840` 494).
 // @retail 0xcba50
 bool __stdcall function_cba50(long unit_index, vector3f *direction, bool looking)
 {
@@ -8144,6 +8171,41 @@ public:
 // the count guard ahead of the `while` 319 (same code); the slot loop through a slot pointer 321. HELD lead (held
 // as a patch): the `while` pass and the two forced-inline helpers are match-only forms, and the frame's last cell
 // needs the local inside 0x106030. Body unchanged.
+// M3 lane 16 r243 (H2M_FAST with the same ten neighbours, all MATCH each run unless noted; control 508, lane 4's
+// held lead re-measured 319). New cause: in retail the store into the held-index pair ends the pool data pointer's
+// value (the hand loop reads the pool's data twice per pass, keeps the pool global in EBP and the definitions table
+// in EBX, and reloads the unit's row offset from the frame), as a store into an escaped local does. On the 319 lead:
+// the pair passed to an undefined extern (diagnostic) 382 at 1805 B with that hand loop; the dual-wield pair filled
+// through an inline reader that reads its own pointer parameter through the parameter's address (`long const *const
+// *reference = &held; (*reference)[hand] != NONE`) 371 (1796 B, the same effect); a pointer to the element, a cursor
+// over the pair, the value read back, an empty inline call, a plain inline reader and a non-static reader 319 each
+// (same code); one cursor shared with the slot loop 321; the hand loop in a `__forceinline` helper 472 (1785 B), as a
+// plain static one 663. With the reader and the argument-only local inside 0x106030 (lane 4's 328 form) 237 at
+// 1785 B, retail's length and 0x3c frame. On that: the engine's answer through a small inline helper (`bool result =
+// true;` ahead of the engine lookup; the same in place) 236 with retail's pickup tail; the held weapon's state byte
+// read at each use 343 alone, 347 with the engine helper (1801 B, but 16 differing rows when aligned); the match
+// helper taking the other weapon's pointer (retail loads the weapon's own definition index first in the first-slot
+// loop) 347 (14 rows); the holder's slot as `long held_index = NONE; if (index != NONE) held_index = ...;` on a named
+// holder 345 (12 rows: the hand's sum is then formed first); and the dual-wield helper reading the flags word once
+// per test through a named definition pointer 4 at 1785 B (`check.py --fast` agrees, the ten neighbours MATCH): the
+// definitions table then outranks the unit's row offset by one for EBX. The four rows left are swapped address
+// operands (`[offset + data + 8]` twice, the weapon-empty loop's `[difference + address]` and the last loop's hand
+// sum); they follow the function's symbol count: the same body with 220 unused initialised locals at the top
+// (diagnostic) is a byte MATCH, 200 and 240 give 1, 260 gives 2, so retail's body carried about that many more
+// symbols ahead of the loops' temporaries. Did not move it: the file's masked-index getter at the held weapon, the
+// holder or inside the dual-wield helper (same code), the dual-wield helper taking the weapon pointer (345), the held
+// index read back from the pair (345), the pair's element written without a local 360, the first held weapon's two
+// tests as separate branches 343, main's ternary holder 361, main's hand-written held-total loop 416. Without the
+// local inside 0x106030 the 4 form measures 373 (1798 B). HELD lead (held as a patch, both files): 0x106030's file
+// was another lane's this round, the helpers and the own-parameter read are match-only forms, and the symbol count
+// is still open. BLOCKED-BY 0x106030 (the argument-only local). Body unchanged.
+// M3 lane 8 r288 (fast screen with 0x106030, MATCH; the held 4 form rebuilt on today's tree, 4 at 1785 B).
+// Diagnostics on it: 220 unused initialised locals at the if-block's top a byte match again; 28, 60 and 92 give 4, 5
+// and 5 (no 32-symbol period); the 220 placed ahead of the hand pair or after the last loop 454 (1793 B). Forms on
+// the 4 form: every unit lookup through the file's unit_at_masked_index 424; the first magazine pass as a plain
+// inline helper returning `empty && !loaded` 557 (1731 B, kept out of line), forced inline 6; the definition-match
+// helper taking the two weapon indices with its own lookups 643 (1913 B); the dual-wield pair as plain `!= NONE`
+// tests 326 (1772 B). Body unchanged.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
@@ -9288,6 +9350,39 @@ real function_50650(real cosine);
 // `desired + offset` 491; the turn angle as `rate * speed` 491; the speed through magnitude3d 491 (the same code each);
 // the speed test as `fabs(speed) >= 0.0001f && speed != 0.0f` 576 (2455 B). Retail keeps the yaw result in BL across
 // the second 0xc7750 call, ours in a stack byte. BLOCKED-BY 0xc7750. Body unchanged.
+// M3 lane 16 r243 (H2M_FAST with 0xc7750 86, 0x1e5af0, 0x1faf80, 0x1faa20, 0xc60c0, 0xc7300 and 0xc75d0; control 491,
+// aligned 464). Measured on two bases: main's, and one with 0xc7750's register form (28 at 227 B) kept out of line by
+// a diagnostic that is never kept. On the out-of-line base main's body is 668 (2420 B) and loses 0x1e5af0 42,
+// 0x1faf80 228, 0x1faa20 309 and 0xc60c0 382: `limits` then holds EBX for the whole body and is passed in EBX where
+// retail pushes it. There: speeds zeroed in an else arm 670; plus the velocity copy through normalize_inline 674;
+// plus the late reciprocal 677; plus separate new speeds 677 (callers lost each time); current, desired, speed and
+// offset as yaw/pitch pairs with the else-arm zeros 629 (2456 B) with all four callers MATCH, so the pairs give
+// retail's convention; plus separate new speeds 630; plus the final angles as a pair 626; plus normalize_inline and
+// the late reciprocal 641; plus the predicted angles named as a pair 605 (2486 B); plus the target turned in place
+// and the prediction through the existing axis turn on a copy of the frame-local current 604 (2487 B); plus the
+// to-frame helper reading the vector's three components into locals 485 (2501 B, aligned 368; callers MATCH, where
+// the same helper form loses them on main's scalar body). From that: without the in-place target 546; without the
+// named predicted pair 508; without the late reciprocal 497; without the final pair 485; the last from-frame through
+// matrix_transform_vector 485 and the turn written out with named cross terms 485 (same code each); without the
+// separate new speeds 477 (2507 B, aligned 356), and from that without the in-place target 546, without the
+// predicted pair 487, without the late reciprocal 480, without the final pair 485, without the current pair 492,
+// without the desired pair 477 (same code), without the offset pair 485, without the speed pair 475. The prediction
+// written out in place of the axis turn gives retail's exact 2483 bytes there (601, 603 without the new speeds, 601
+// with the copy kept) but `limits` takes EBX again and the callers are lost (0x1e5af0 41, 0x1faf80 210, 0x1faa20
+// 192, 0xc60c0 173); without the preloading helper as well 621 with the callers MATCH; without the in-place target
+// as well 638, lost. 0xc7750's register form left to the link with the 485 body: expanded twice, 1135 (2900 B).
+// On main's base (0xc7750 unchanged): the 477 form (pairs for current, desired, speed, offset and final angles, the
+// named predicted pair, else-arm zeros, normalize_inline on the velocity copy, the late reciprocal, the in-place
+// target, the axis turn on the copy and the preloading to-frame helper) 472 (2501 B, aligned 392, every companion as
+// on main); without the late reciprocal 483; without the speed pair 642 (callers lost); without the final pair 481;
+// without the preloading helper 516; without it and the axis turn 631. Only the calls to existing helpers and the
+// helper's named locals (normalize_inline, the axis turn, the in-place target, the preloading helper) 625; plus the
+// else-arm zeros 501; plus the late reciprocal 509; without the preloading helper 645; without normalize_inline 640;
+// normalize_inline, the in-place target and the helper alone 669 (callers lost); the 509 form plus the offset pair
+// 565 (callers lost), plus the speed pair 514, plus current and desired 501, plus the final pair 496. HELD lead (held
+// as a patch): the 472 form; its gain needs the predicted angles named (used once each) and the reciprocal's
+// declaration moved, which are match-only forms. Its frame is 0x90 against retail's 0x80; the entry is then retail's
+// (frame test first, the vector preloaded in XMM0, XMM2, XMM1). Body unchanged; BLOCKED-BY 0xc7750.
 // @retail 0xc7840
 void function_c7840(transform4x3f const *frame, vector3f *current, vector3f const *desired, real rate, vector3f *velocity,
 	real const *limits, real max_speed, real acceleration)

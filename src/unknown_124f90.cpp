@@ -4166,6 +4166,23 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // al 186, mk 52), +inline 0x1420f0(cross3f)+0x1427f0+two-step 518 (2297 B, fr 0xe8, 536/538, al 173, mk 44: prologue,
 // player/seat/interp, entire 55-insn 2nd rotate, fallbacks and 85-insn tail all match; residual is `or eax, -1` in
 // else-arm instead of `or esi, -1` at loop head, shifting positional score).
+// M3 lane GB r83 (13 compiled fast trials with 0x125b40, 0x220790, 0x14ddc0, 0x14de70, 0x155760 and 0x16f3a0 MATCH each
+// run; control 336 at 2297/2290 B, fr 0xe8, +0x12; body unchanged): existing `quaternion_rotate_point` 473 (2306 B, fr
+// 0xec); `function_1275d8` in `unknown_141590.cpp` or `unknown_11cb00.cpp` form 473/473 (2306 B, fr 0xec); `short` loop
+// counter 576 (2328 B, fr 0xec); `!function_14ddc0` early `continue` 448 (2292 B); direct `SOUND_SYSTEM->listeners[i]`
+// without `local_1` 457 (2286 B); named `player_index` 466 (2314 B, fr 0xec); swapped `local_3 == NONE || ...` arms 336;
+// `vector3d_from_points3d` + `vector3f_add_scaled` interpolation 492 (2296 B, fr 0xec); `0x1420f0` left-axis formula 488
+// (2311 B); `local_11.cluster_index < 0` 428 (2313 B); `local_1->active = true` after zone test 340; calling `0x16f3a0`
+// directly 537 (2290 B, fr 0xe4, stays a call). Still BLOCKED-BY `local_4` spill / 0x1420f0 / 0x1427f0 / 0x16f3a0.
+// M3 lane 2 r206 (H2M_FAST with 0x125b40 and 0x220790, MATCH each run; control 336, aligned 314, masked 112).
+// Allocator reading: the NONE constant is one candidate (26: its register pays only at the two global compares and the
+// else arm's two stores) and takes EBX; the 0x155760 result is -6 (+28 at its definition, +8 at its test, -22 for the
+// block it spans with eleven values referenced) and is spilled. A forced-ranking search over 40 float and 40 integer
+// decisions found no single one that lowers the count. Forms: lane 14 r195's velocity scaled in a named vector copy
+// 565 (2348 B, frame 0xf4: the result takes EBX and the compares go to immediates as retail, but the copy's home grows
+// the frame); the velocity rows in the inverse-transform scalar form 447 (2300 B); the seat's blend factor read through
+// `local_19` at all four uses 493, from the seat at all four 475; one player-state pointer declared above the vehicle
+// test and set in each arm 472 (2283 B). Body unchanged.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

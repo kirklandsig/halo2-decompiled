@@ -11,6 +11,8 @@ helpers only they call. */
 #include "bit_vector.h"
 #include "vector_products.h"
 #include "normalize3d.h"
+#include "vector2f_normalize.h"
+#include "vector2f_products.h"
 #include "unknown_1428b0.h"
 #include "unknown_1c62f0.h"
 #include "unknown_1cafc0.h"
@@ -516,634 +518,66 @@ void function_eec90(long vehicle_index, real *steering)
    defines a vector2f pointer of the same name and value, which C++ keeps as a separate variable. */
 point2f *g_468778 = (point2f *)&g_440b2c.forward;
 
-/* a 2d vector made unit length, or the default when it's too short */
-PRIVATE inline void vehicle_normalize2d(point2f *v, point2f const *fallback)
+/* 2d vector math helpers matching vector3f_assign / vector3f_add_scaled */
+PRIVATE inline void vector2f_assign(vector2f *vector, real i, real j)
 {
-	real length = (real)sqrt(v->y * v->y + v->x * v->x);
+	vector->i = i;
+	vector->j = j;
+}
 
-	if (!(0.0001f > (real)fabs(length)))
-	{
-		real inverse = 1.0f / length;
+PRIVATE inline void vector2f_perpendicular(vector2f const *vector, vector2f *result)
+{
+	result->i = 0.0f - vector->j;
+	result->j = vector->i;
+}
 
-		v->x = inverse * v->x;
-		v->y = v->y * inverse;
-		if (length != 0.0f)
-			return;
-	}
-	*v = *fallback;
+PRIVATE inline void vector2f_add_scaled(vector2f const *a, vector2f const *b, real scale, vector2f *result)
+{
+	result->i = b->i * scale + a->i;
+	result->j = b->j * scale + a->j;
 }
 
 /* direct turn control: the input turned into the frame of the velocity,
    the angle it asks the vehicle to turn, and whether it's reversing */
-// score 107 (was 116): earlier 218 before the reversing test had retail's `>=` NaN sense (b9N, 11-17); frame, length and layout
-// retail's; left: SSE register colouring (the 1.0 constant in xmm2 against retail's xmm3, the normalized
-// forward/heading in other registers) and the atan2 sums' x87 operand orders.
-// (the velocity copy's eax/ecx and the blend rows are now retail's.)
-// M3 lane 15 r138 (H2M_FAST; the colouring is the 1.0 web against the input rotation's throttle temporary: retail gives
-// the temporary XMM2 and 1.0 XMM3, ours the reverse, and the entry schedule follows): the velocity normalize as `*=`
-// 107 (same code); its y row as `velocity.y * inverse` 107 (same code); as two divisions by speed 107 (same code, one
-// reciprocal); a `vector3f const *controls` local for both magnitude sites 239 (1133 B); the input.y row ahead of
-// input.x in the interleave 117.
-// MiniMax S (11-20): no new form, no lower score (107): the 1.0 constant takes XMM2 where retail takes XMM3 (retail loads it right after the first add of the entry magnitude), and every normalize's registers follow from that.
-// MiniMax I (11-20): no new form, no lower score (107): the frame, the length and the layout are retail's and what is left is the colouring of the entry magnitude - this build loads the 1.0 constant into xmm2 where retail has xmm3 and adds the first two squares after the square root, and the difference cascades through the rest of the xmm allocation; the permutation search over the body found no lower form.
-// MiniMax D (11-19): 107 (was 116): the velocity copy x first and the speed's squares accumulated make both retail's;
-// MiniMax G (11-19): no new form, no lower score (116): what is left is the velocity copy's colouring (i in ECX where
-// retail holds it in EAX, so both loads and the first store differ) and the entry magnitude's SSE order (the 1.0 in xmm2
-// against retail's xmm3, and the first addss after the fsqrt); the entry magnitude written out flat measures 123, the
-// two-term nested form 123, dot3f of the throttle vector 281 and the velocity copy x first 120, so the body stands.
-// forward/heading in other registers), the blend rows' k copy (the one extra instruction) and store order, the
-// velocity copy's eax/ecx and two x87 operand orders in the atan2 sums.
-// MiniMax I (11-17): no new form, no lower score (218): the frame, the length and the layout are retail's and what is
-// left is the velocity copy's colouring (ours holds the i component in ECX where retail holds it in EAX, so both loads
-// and the first store differ), the entry magnitude's SSE order (retail adds the throttle's i and j squares before it
-// computes the k square and keeps the 1.0 in xmm3 from there, ours computes the k square first and loads the 1.0 into
-// xmm2 at the end) and the reversing compare's shape; the velocity copy written the other way round measures 222 and
-// the speed's squares the other way round 222, so the body stands;
-// MiniMax D (11-17): no new form, no lower score (126): the frame, the length and the layout are retail's and what is
-// left is the register colouring and two x87 shapes - the velocity copy's i in ECX where retail has EAX, the 1.0
-// constant in xmm2 against retail's xmm3 (retail adds the entry magnitude's first two squares before the square root)
-// and the reversing compare's ja against retail's fxch and jb; the velocity copy the other way round (130), the blend
-// rows' additions the other way round (126), the reversing test written as >= (218), the magnitude read from the
-// vehicle's own fields (128) and the permuter's tries all score no lower.
-// xmm2 against retail's xmm3, the normalized forward/heading in other registers), the velocity copy's eax/ecx, two
-// x87 operand orders in the atan2 sums and the reversing compare's operand order (`fxch`, jb).
-// MiniMax C (11-10): the score is 126 (was 126); the entry magnitude is added after the velocity copy where retail adds the two squares before the square root, so the 1.0 constant lands in xmm2 instead of xmm3 and the x87 operand order of the sums differs.
-// MiniMax R (11-09): the input rotation before the forward copy with the entry magnitude after the velocity copy is 122 (four points, under the bar) and the permuter's thirty tries found no variant, so the original body is kept at 126.
-// MiniMax R (11-06): no new form, no lower score (126); the frame agrees and only the SSE colouring and x87 operand orders of the note below are left.
-// MiniMax R (11-09): the input rotation before the forward copy with the entry magnitude after the velocity copy is 122 (four points, under the bar) and the permuter's thirty tries found no variant, so the original body is kept at 126.
-// MiniMax R (11-06): no new form, no lower score (126); the frame agrees and only the SSE colouring and x87 operand orders of the note below are left.
-// Earlier: frame 0x20 versus 0x28, initial magnitude and vector homes differ.
-// Entry magnitude/direction/shared-normalizer subsets 306/337/324/327/309/339/303
-// restored; early magnitude observation needs a match. Existing turn approach 330.
-// Shared byte writer 306, retained after plain confirmation; with turn approach/product terms 310/310.
-// Round 77: the reversing bit written as bit 9 of the flags word (word_flags_set) 314: the writer is
-// then retail's (`or/and byte ptr [esi+0x349]`, one exit each; ours split it into load/op/store), and
-// only its position against the longer retail body moves the count. Restored on that count.
-// Round 425: one velocity/direction workspace 321; one heading/blend workspace 307; both 322;
-// complete 2D role names alone/with either/both 306/321/307/322; both with long reverse result 319.
-// All original source restored; the 0x28 frame and entry magnitude remain unresolved.
-// Lane 13 round 25: retail keeps the three-axis input magnitude squared from the entry to the end (its slot is
-// read after the turn approach: the reversing bit needs it above 0.09, not dt) and recomputes it for the gear
-// (length_sq3f at both, the flag test fixed) 312 at 1171 bytes; forward's 2D left vector as a point2f `left`, the
-// angle's y the input's dot with it (retail's 0x28 frame and slot order) 312 (aligned 160 -> 119); then the shared
-// normalizer taking its fallback (blend falls back to forward), the existing vehicle_approach with a rates pointer
-// and the bit-9 flag writer (round 77's form, repeated because it only pays once the body has retail's length) 187
-// at 1145; the magnitude before the velocity copy 216 (1144); with blend's left vector as a point2f `blend_left`
-// 132; with the velocity copied y first 128; the fallback direction stored y first 130; both 126 (kept). On it:
-// `fabs(...) >= 1.9198622f` (retail's fxch/jb) 218 at 1145; the atan2 terms or operands swapped 126 each;
-// compile-only screens, none better: statement orders of the forward copy/input/normalize/left/heading (144),
-// the normalizer's products as `*=`, either operand order or y first, magnitude term orders/groupings/dot3f.
-// Also on 126: the velocity as one point2f copy 130; the entry magnitude written out 128.
-// Lane 13 round 28: blend.x first with `velocity * inverse` and the fallback x first 128; the magnitude after the
-// velocity copy with k's x term first and blend.x first 128; the normalizer as `*=` 126; the velocity and fallback
-// copied x first 132 (300 compile-only statement-order combinations screened; their best three 128/128/130).
-// Round 182 (the 1.0 constant still lands in xmm2 after the input magnitude's z term, retail's xmm3 before it):
-// the normalizer returning the old length with each caller copying its fallback on 0 126 (identical); the
-// normalizer forced inline 126 (identical); the input magnitude after the speed root 278; left/blend/blend_left
-// declared at the top 126 (identical); one controls-vector pointer for both magnitudes 243.
-// Round 103 (first difference: the velocity copy loads x into ECX, retail EAX; then the 1.0 constant): the
-// velocity as an aggregate initializer `{ i, j }` 130; the short-speed fallback as `direction = velocity` 275
-// (1159 bytes); forward, heading or the input vector as aggregate initializers 126 each (identical).
-// Round 44 (lane 11): k written in both blend rows 126, k declared after blend 126, heading declared before forward
-// 126 (all identical code); the input rotation before the forward copy 122; forward normalized before the input
-// rotation 270 (1146 bytes). Retail loads the 1.0 constant between the entry magnitude's i/j add and its k
-// product (XMM3; ours after the whole sum, XMM2), and writes blend.y before blend.x.
-// Round 13 (lane 17), at 126: the velocity copied x first alone 130 (VC then loads y first and squares it first; the
-// y-first copy loads x first, as retail, but into ECX); the short-speed arm written first (`if (0.0001f > ...)`)
-// 134; `speed` declared with the top locals 126; the normalizer's y product written `inverse * v->y` 126; `left`
-// written y first 126. Retail's normalizers keep the source operand order (x: inverse loaded, y: v->y loaded) where
-// ours loads inverse for both.
-// Round 253: Complete input capture with normalized-output staging, initial shared normalization and
-// full-width reversing truth subsets 0-7: 507/507/576/576/508/508/575/575. All helper and
-// target source restored; frame/velocity-copy, early 1.0 residence and later SSE colouring
-// remain.
-// F320: initial existing fallback normalizer, complete 2D role names and repeated steering-product
-// name subsets 349/126/349/126/349/126/349; all with component direction copy 310. The normalizer
-// forms grow to 1189/1170 bytes; neutral forms retain 1144. Original body/helper restored; initial
-// velocity receivers and 1.0 SSE residence remain.
-// M314: Existing squared-length helper with named squares/running sum/native input value/scalar
-// inputs 126/144/331/138; each with library velocity copy 130/148/331/142. Complete original
-// helper and target restored; early 1.0 residence and velocity-copy receivers remain.
-// Round 370: Initial/helper reciprocal lifecycles and complete helper-output staging,
-// subsets 1/2/4/3/5/6/7, then all with enclosing speed: 278/126/507/278/502/507/502/502.
-// Complete staged graph with existing normalizer forced inline 348; original helper/body restored.
-// Velocity receivers, early 1.0 residence and later SSE/x87 colouring remain.
-// M329: Complete positive angular-admission channel, bool/byte/short/long, direct
-// producer 189/189/188/190; complete if/else 189/189/188/190. Every consumer was
-// complemented consistently. All regress; original reversing channel, helpers and body restored.
-// M336: Existing 2D normalizer success states, bool/byte/short/long, admission-owned
-// or initial-failure-owned: 126/126/126/126/126/126/126/126. Original helper restored;
-// velocity-copy receivers, early 1.0 residence and later SIMD/x87 homes remain.
-// P287: Complete input-product/angular-projection boundaries, subsets 1/2/4/3/5/6/7,
-// then all with steering-time definition observation: 225/126/126/225/225/126/225/297.
-// Original body restored; velocity receivers, early 1.0 and x87/SSE ranks remain.
-// M338: Test-owned angular offset/gear/signed rate outcomes, subsets 1/2/4/3/5/6/7 and final flag arms:
-// 211/195/126/224/211/195/224/234. Original body restored; velocity receivers and early 1.0/SSE/x87 homes
-// remain. NOT kept: no gain; non-retail gear-store/length forms restored.
-// F353: Existing shared 2D speed/helper magnitudes and paired angular dots, subsets 1-7; all with real
-// vector workspaces 225/126/225/126/225/126/225/225.
-// NOT kept: no gain; original full body/helpers restored.
-// Y560: Complete weighted-forward blend products, row/staged scalar then row/staged
-// vector, y/x then x/y publication: 126/126/131/131/210/126/211/131. NOT kept: no byte match;
-// original coefficient/products and whole body restored; velocity/unity and SIMD/x87 homes remain.
-// F355: Complete perpendicular and heading-blend point initializers, seven subsets, then the complete fallback copy:
-// 126/126/126/126/126/126/126/277. NOT kept: no gain; original body restored.
-// F358: Existing native then inline 2D normalizers at forward/heading/blend, each seven subsets plus explicit blend length:
-// 340/325/344/393/403/388/456/456/126/126/126/126/126/126/126/126. NOT kept: no exact native expansion; original provider calls, fallback graph and full body restored.
-// P301: Existing 2D normalizer output/fallback/both reference contracts, original
-// and forced inline, then both with bulk fallback copy or float root: 126 each.
-// Original helper, callers and complete body restored; velocity-copy receivers,
-// early unity SIMD residence and later angular x87/SSE homes remain.
-// M378: Complete forward/heading/both memcpy, velocity with forward/heading/both,
-// then all and forward/heading memmove: 128/132/134/132/136/138/404/407. NOT kept: all regress;
-// original complete scalar copies, helpers and body restored; entry velocity/unity homes remain.
-// AC528: Initial speed acceptance/rejection in bool/byte/short/long
-// 225/225/225/225/225/225/225/225. NOT kept: no exact match or eligible gain; original complete body restored.
-// Velocity-copy receivers, early unity and SIMD/x87 homes remain. No retained candidate.
-// P329: Reused speed/heading-weight/angle declarations, six orders then reciprocal scope/role names:
-// 126/126/126/126/126/126/126/126. NOT kept: no byte match; original complete body restored.
-// Velocity-copy receivers and unity SIMD/x87 homes remain.
-// Y591: Scalar initial velocity/direction/paired perpendicular vectors, seven subsets,
-// then all with velocity-role names: 153/126/240/233/249/240/249/249. NOT kept: no exact allocation
-// repair; original complete vector workspaces, helper contracts and body restored.
-// M382: Actual initial/helper x87 magnitude result storage and consistent float-root API, masks
-// 1/2/4/3/5/6/7 then all without redundant root casts: 282/507/126/511/282/507/513/513.
-// NOT kept: no precision match or early unity/home repair; original helper and complete body restored.
-// M384: Actual reverse-angle/absolute-result/steering-angle return storage, real/double
-// at producer or entry-declared: 126/126/126/126/126/126/126/126. NOT kept: no equality for
-// result materialization; original full body restored; entry velocity/unity and angular homes remain.
-// M388: Squared-norm inputs to sqrt, initial/helper real and double carriers:
-// 225/128/126/126/225/225/128/309. NOT kept: no gain or precision equality; last form
-// grows to 1150/1144. Original helper/body restored; velocity/unity and angular homes remain.
-// Round 92 (lane 9), at 126: dead pointer locals 1-8 (diagnostic) 126 each (aligned 74: not numbering; the cause is
-// the entry magnitude's schedule, retail adds i*i + j*j before squaring k and loads 1.0 into the freed XMM3); the
-// velocity as a vector2f through magnitude2d 225; the input rotation before the forward copy 122; both 120 (under the
-// gain bar); a local_velocity pointer for its four reads 126, with the rotation moved 122; on 120: the entry magnitude
-// after the velocity copy 122, the local_velocity pointer 122.
-// Round 68 (lane 13), at 126: the velocity copied x first with the speed's squares written y then x 130 (VC
-// still loads y first, into ECX); the y-first copy with y then x squares 126; dot3f(controls, controls) at both
-// magnitude sites 287 (1131 bytes: the two sites CSE); the blend rows as heading + forward * k 126; the blend
-// weight's dot written forward x first 126 (identical). The 1.0 constant is held for the whole function (retail
-// XMM3, ours XMM2); its register follows the entry schedule (retail adds i*i + j*j before squaring k).
-// Round 95 (lane 9), at 126: a tick-length getter for dt 126 (identical); the input magnitude written out at both
-// sites in 0xf1cd0's by-name order 321 (1102 bytes: VC CSEs the two sites), at the entry only 128, grouped
-// t + (s + k) 313, k + (t + s) 303, (t + k) + s 321.
-// P391: Absolute speed/helper magnitude results in real/double at their original roots,
-// speed/helper/both then immutable both: 225/129/126/127/225/309/225/309. NOT kept:
-// one-use results do not match; paired doubles grow to 1150/1144. Original helper and full
-// body restored; entry velocity registers, early unity and later SSE/x87 homes remain.
-// P400: Reciprocal arithmetic domains, initial/helper/both double receivers of real
-// division 289/507/513; double numerator with real receivers 284/507/530; both double
-// divisions/receivers 511; complete component division 126. NOT kept: no exact
-// precision or unity-allocation repair; original helper and complete body restored.
-// T78: Final retained-magnitude admission at its post-approach producer,
-// bool/byte/short/long positive then complementary: 156/156/161/160/156/156/161/160.
-// NOT kept: every one-use result regresses and grows to 1153..1157/1144. Original
-// complete body restored; entry velocity/unity and later SSE/x87 homes remain.
-// Round 101 (m3 lane 9, fast), at 126 (aligned 87, masked 23): the velocity as a planar aggregate copy
-// (`velocity = *(point2f const *)&vehicle->local_velocity`) 130; that with the speed's squares written y then x 122
-// (the copy is then retail's: x into EAX, y into ECX, x stored and squared first; four points, under the bar, not
-// kept). On it: the entry magnitude after the speed 274 (1147 bytes), after the velocity copy 124; the magnitude as
-// two statements (i and j squares, then `+=` the third), adjacent 128, around the copy and the speed 278/278 (the
-// 1.0 load only moves ahead of both adds). The reversing test as `fabs(atan2(...)) >= 1.9198622f` gives retail's
-// `fxch; fcompi; jb` (ours `!(... < c)` is `fcompi; ja`, which also differs from retail for a NaN angle) but is two
-// bytes longer until the SSE homes agree: alone 218 at 1145 (masked 20), with the velocity form 214 at 1145
-// (aligned 80, masked 20; a score rise, not kept). On that 214 form: the normalize helper's products as `*=` for
-// y / for both / y through a named local / y statement first / both value-first / both inverse-first 214, 214,
-// 214, 213, 214, 214 (same code: VC picks the product's destination itself); the direction as `velocity / speed`
-// 214 (same code). Left: retail holds 1.0 in XMM3 (ours XMM2; it loads between the entry sum's two adds), keeps the
-// normalized forward in XMM1/XMM0 where it was computed and multiplies it in place by the blend weight (ours moves
-// it to XMM4/XMM7 and multiplies a copy of the weight), and loads each normalize's y into a register ahead of the
-// divide.
-// Round 180 (m3 lane 4, fast; aligned/masked = difflib counts with addresses / also stack offsets masked, 74/61 at
-// 126; only 23 instructions differ once registers and offsets are masked too): the planar velocity copy with the
-// speed's squares y first re-measured 122 (aligned 70, masked 57); with heading as a planar copy of the local
-// velocity 128, forward as a planar copy of the vehicle's forward 124, both 130; with the reversing test as
-// `fabs(...) >= 1.9198622f` 214 (1145 bytes, masked 55), that with the forward copy 222. Left: the entry magnitude's
-// add order (retail adds i*i + j*j before squaring k, so 1.0 lands in XMM3), each normalize's y loaded ahead of the
-// divide, and the blend rows stored y first. Also: both perpendicular x terms as a unary minus 126 (same code).
-// Round 184 (m3 lane 4, fast; aligned/masked as difflib counts with addresses / also registers masked, 74/26 at 126):
-// the controls read through a `vector3f controls` member over throttle/steering/unknown1b8 (no cast at either
-// length_sq3f site) 126 (same code); re-measured: the planar velocity copy with y-first squares 122. A compile-only
-// screen of vehicles.cpp (/O2 /Ob1 /arch:SSE /Gr, no /GL) reproduces our ef070 exactly but the entry convention, so 84
-// statement-order/planar/compare/blend combinations ran there first: the x87 operand order of the angle's atan2 sums
-// follows the order in which input and forward are first written, not the products' spelling, and retail's order
-// comes from input.x, forward.x, input.y, forward.y written interleaved: in the build 120 (masked 22), with the planar
-// copy 116 (both statement orders picked by score, not kept); that with `fabs(...) >= 1.9198622f` and blend.x
-// written first 216 at 1145 bytes (aligned 59, masked 15: the best structure, LEAD); blend.x first alone 126
-// (aligned 69), with the planar copy 122 (aligned 65); the interleave, planar copy and blend.x first 116 (aligned 61,
-// masked 17). The normalizer's `*=`/operand spellings, the input products' operand order and the entry magnitude's
-// placement give identical code in the screen. Left on the lead: the entry magnitude's schedule (retail adds i*i +
-// j*j before squaring k, so 1.0 lands in XMM3), input.y's products (the interleave reorders them), each normalize's y
-// loaded ahead of the divide, and the reversing atan2's first product (retail loads input.y first).
-// Then on the interleave + planar copy (+ blend.x first, e6 116; + `>=` compare, e3 216): heading as a planar copy on
-// e3 222 (1145 bytes); the reversing sum written from blend directly (`input.y * blend.x - blend.y * input.x`) with
-// `>=` on e6 216 (1144 bytes, aligned 64); blend_left.y written first on e6 116 (same code); the entry magnitude
-// after the direction block on e6 154; left computed just before the angle on e3 237 (1132 bytes).
-// Round 154 (m3 lane 8, fast; compile-only screen of vehicles.cpp for the rest, positional/aligned/register-masked,
-// base 117/75/14): the throttle and steering read once into named locals for the input rotation 277 (1136 bytes;
-// screen aligned 85, masked 20); same code in the screen: the three normalizes as the existing normalize2d_fast with
-// the caller's `== 0.0f` fallback test (0x1b0cd0's idiom with the same g_468778 default), dt passed straight to
-// vehicle_approach. The entry magnitude written out changes only the order of its loads (screen aligned 77). The
-// masked residue is still the entry schedule (1.0 in xmm2), each normalize's y loaded ahead of the divide in retail,
-// and the reversing compare (retail's `>=` NaN sense). Later the same round: round 184's e6 (interleave, planar copy
-// with y-first squares, blend.x first) with the normalizer's y product written first 115 (aligned 61, masked 13; a
-// lead made of statement orders, not kept), with the `>=` reversing test too 215 (1145 bytes, masked 11). A byte
-// walk of that 1145-byte form (reduced image against retail) puts the extra byte in the heading normalize (ours
-// copies the inverse into another register; retail loads y first), not in an addressing fold. Compile-only: the
-// normalizer reading x and y once into locals changes the whole function (936 bytes).
-// M3 lane 1 r100 (fast, 0xef4f0 still matched): 1..8 unused long locals at entry 126 each (same code); the normalizer with
-// separate source and destination pointers 126 (same code), with its y row written before its x row 125 (the forward rows swap
-// registers, nothing else), both together 125; its components through a real array 126 (same code); both rows value-first 126,
-// the length as x*x + y*y 126, both rows as divisions by the length 126 (VC makes the reciprocal itself), the y component read
-// into a local ahead of the reciprocal 126 (same code each). Reading: integer scratch registers are handed out in turn (EAX,
-// ECX, EDX skipping busy ones); retail's velocity copy is one step off ours and agrees again at the forward copy, which is the
-// entry magnitude's pointer evaluated after the copy (the 124 order above) rather than before it. On the SSE side retail colours
-// the vector components first (forward and blend in XMM0/XMM1), then the two-use scalars (reciprocal and blend weight XMM2,
-// 1.0 XMM3); ours colours the scalars first (reciprocal XMM0, 1.0 XMM2, forward XMM4/XMM7, heading XMM3/XMM5). The 1.0 load's
-// place, each normalize's y loaded ahead of the divide and `forward * k` against `k * forward` all follow from that order.
-// Round 121 (m3 lane 9, fast), at 126: every 2-D work vector typed vector2f (i/j members) with a vector2f normalize 126
-// (same code); the gear written only when there is input (`if (length_sq3f(...) != 0.0f) vehicle->gear = !reversing;`)
-// 195 (1133 bytes); `angle += offset` 126 (same code).
-// MiniMax S (11-14): no new form, no lower score (126): the frame, the length and the layout are retail's, and what is
-// left is register colouring alone (the velocity copy's i in ECX where retail has EAX, the 1.0 constant in xmm2 against
-// retail's xmm3, the throttle load in xmm3 against xmm2, and the two normalise blocks). The velocity copy written x
-// first gives retail's registers but stores and squares y first (130), the copy as two scalar locals moves the stack
-// homes (153), and the permuter's 25 tries found only 125 with a volatile cast, a constant local and reordered
-// statements, none of which the rules allow, so the body stands.
-// MiniMax B (11-13): no new form, no lower score (126): the velocity copy still takes x in ECX and y in EAX where retail takes
-// x in EAX and y in ECX, the entry magnitude's schedule (retail adds i*i + j*j before squaring k, so its 1.0 lands in XMM3) and
-// the reversing atan2's operand order remain; the known leads (the planar velocity copy with y-first squares 122, the blend rows
-// written x first) are statement orders or under the eight-point bar.
-// MiniMax G (11-12): no new form, no lower score (126): nothing new this round; the SSE register colouring of the 1.0 constant
-// and the remaining homes remain.
-// MiniMax G (11-12): no new form, no lower score (126): the frame, the length and the layout are retail's; left are
-// the SSE register colouring (the 1.0 constant) and the remaining homes.
-// MiniMax G (11-20): no new form, no lower score (107): the frame, the length and the layout are retail's and what is left is the entry magnitude's colouring - this build loads the 1.0 constant into xmm2 where retail has xmm3 and adds the first two squares after the square root instead of before it, and that difference cascades through the rest of the xmm allocation; the normalized components' product orders and the permutation search found no lower form.
-// MiniMax H (11-11): no new form, no lower score (126); the velocity copied as a planar aggregate with the speed's
-// squares written y then x 122 (four points, under the bar) and the y-first squares alone 126 (same code), so the
-// original body is kept; the 1.0 constant still lands in xmm2 instead of xmm3. Later in the same round: the velocity
-// copied x first 130 and the input magnitude computed after the speed 166 (the magnitude has to come first), so the
-// body's order stays.
-// M3 lane 7 r163 (fast with 0xef4f0, which stays matched): the velocity copied x first with the entry magnitude after
-// the copy 132, with the speed's squares y first 132; one `controls` pointer for both magnitude sites 243 (1133 bytes,
-// the entry convention changes); the gear test from the entry magnitude (no recompute) 256 (1090); 1-7 unused locals
-// inside vehicle_normalize2d 126 each (diagnostic: the normalizes' y operand order does not move); the turn bound as
-// `steer * (0.0f > steer ? rates[1] : rates[0])` 126 (same code).
-// P530: Existing 2D normalizer returns success/failure in bool/byte/short/long,
-// with all three callers owning their fallback copies: 126/126/126/126/126/126/126/126.
-// NOT kept: no native velocity/unity repair; original helper, three calls and complete body restored.
-// b9N (11-17) walk against retail, fast build on r840: every field offset, jcc sense, constant (readf: 1.0, 0.0001,
-// 1.9198622, +-pi, +-pi/4, 4/pi, 0.09), callee argument and stack home agrees with retail (0xef070..0xef4dc); the
-// sums' trees are retail's (entry magnitude (t*t + s*s) + z*z; gear recompute at 0xef3bb) and both atan2 sums carry
-// the same operands (0xef331..0xef353, 0xef36d..0xef391; only the product load order differs). One behaviour
-// difference, fixed: retail's reversing flag is `fabs(atan2(..)) >= 1.9198622f` (0xef355 fabs, 0xef35d fxch, 0xef35f
-// fcompi, 0xef363 jb skips the flag for an unordered angle); the old `!(... < 1.9198622f)` compiled `fcompi; ja`,
-// which sets the flag for a NaN angle. That raises 126 to 218 in the fast build (1145 bytes: the one extra
-// instruction is the blend rows' k copy, `movaps`, where retail 0xef2ae/0xef2c4 multiplies forward in place; retail
-// stores blend.y at 0xef2b6 before blend.x at 0xef2cc, ours x first; the rest is positional). Blend rows as
-// k * forward, as heading + forward * k, x first, and k's dot sum x first: each 218. 0xef4f0, 0xeec90, 0x2053c0,
-// 0x2054b0 stay MATCH. Retail's two `0.0f - v` negations, left.x (subss at 0xef22f from the zero register 0xef228)
-// and blend_left.x (x87 fchs at 0xef32f), compile the same from `0.0f - v`.
-// Round 611: initial velocity reused for heading 255, blend 256, both 255; in-place
-// direction with heading reuse 153, with heading and blend reuse 255. Whole blend
-// assignment 282, whole heading reload 289, separate velocity scopes 218.
-// In-place direction alone 116 at retail length with the original slots, kept.
-// Shared direction/heading renamed or declared after forward 153/153.
-// NOT kept: the shared direction/heading swaps the velocity and forward slots.
-// Velocity-copy registers, early unity and the normalizer/angle registers still differ.
-// Round 563. Velocity-copy registers and the early unity load still differ. point setter for velocity copy
-// 239; point setter for in-place velocity scale 235; point setter for forward copy 118; point setter for
-// heading copy 122; point setter for input rotation 120; point setter for both perpendiculars 116; point
-// setter for heading blend 218; point setter for all three vehicle vector copies 247.
-// N405: Speed scope, initial-velocity scope, heading scope, nested speed scope,
-// work points declared at first store, separate producer scopes and reversing
-// scope all score 116. Tag lookup after the first velocity copy scores 141.
-// NOT kept: none recovers the first velocity-copy receivers or early unity.
-// Selective vector2f velocity, input and perpendiculars, alone, paired and together 116 each;
-// indexed velocity 116; existing in-place initial normalizer 131. NOT kept: velocity-copy
-// registers and the late unity load persist.
-// Round 636: velocity receivers and early unity still differ. Entry dot 281; successive entry squares 120;
-// named planar and third-axis terms 222; entry throttle, steering or both shared with rotation 277/276/286;
-// component-array squares 218; successive squares at both observations 325.
-// M3 lane 16 r143 (fast with 0xef4f0): the velocity copy's EAX/ECX follow the copy's evaluation order and the speed's
-// x87 order follows the definitions in reverse, so no plain form gives both: the copy as a brace initialiser 120 (i in
-// EAX, j in ECX as retail, but y stored and squared first), at the top 122; the planar aggregate copy 120 (the same);
-// x first with the speed accumulated (`s = x*x; s += y*y;`) 219 (1145 B: the copy and the speed are then retail's
-// instruction for instruction, but the blend gains the k copy), with the planar copy 219, with the velocity normalize y
-// first 223; on it the blend rows x first 117 (1144 B), k's dot x first 219, both 117; the entry magnitude written out
-// 118; the entry magnitude after the copy 116 (same code). LEAD (statement orders and an accumulated sum, so not kept):
-// the x-first or planar copy with the accumulated speed, blend rows x first and the input rows interleaved with the
-// forward copy (input.x, forward.x, input.y, forward.y) 107 (1144 B; main's body with only the interleave 108, forward
-// first in the interleave 115, without blend x first 217). On the 107 form: k's dot x first 107 (same code), the entry
-// magnitude after the copy 109, heading as a planar copy 113, dt or dt and the bound folded into the call 107 (same),
-// 1 unused local 107 and 2-24 (long or real) 217. Left on it: the 1.0 constant takes XMM2 where retail takes XMM3 (so
-// retail can load it right after the first add of the entry magnitude), and every normalize's registers follow.
-// Raw length with branch-owned direction 318, with copy at normalization 306;
-// scalar raw pair with branch-owned direction 239; immutable raw pair with branch-owned direction 284;
-// ordered absolute-speed predicate 135; three-component norm with zero vertical input 218;
-// scalar raw pair with fallback arm first 242; immutable raw pair before control magnitude 284.
-// NOT kept: The velocity receivers and early unity placement remain displaced.
-// Initial-only and independent two-site input snapshots: named component stores 133/135,
-// shared vector setter 137/139, library vector copy 303/333. Named field references at
-// the initial observation or both 221/320. The copy receivers and early unity still differ.
-// M3 lane 5 r218 (fast with 0xef4f0, which stays MATCH; control 107, aligned 67, registers masked 25): the reversing sum
-// on blend itself with the negation written in the sum (no blend_left local) 107 (same code); the angle computed ahead of
-// the reversing test 219; the reversing angle in a named local tested afterwards 107 (same code); the three controls
-// copied into a vector local for the entry magnitude 299 (1145 bytes); the blend weight written out in both rows from a
-// named alignment dot 112; dt folded into the approach call 107 (same code). Diagnostics (reverted), redundant pairs
-// around a float operation, one / two / three pairs: the first speed square 229 / 110 / 108; the input.x row, the
-// normalizer's reciprocal, the blend weight 107 each (same code), so this function's operand orders do not follow the
-// pair count. Listing: at the gear site both builds add the first two squares before the third product; at the entry
-// retail does too and loads 1.0 into the first square's freed XMM3, ours finishes all three products first and loads 1.0
-// into XMM2; each normalize's y row is `y * inverse` with y loaded first in retail, ours multiplies the dying inverse by
-// the stored y; the reversing sum's first product is input.y * blend.x in retail (the negated blend.y waits on the x87
-// stack and takes an fxch), ours multiplies the negated value first.
-// Shared scale-based planar normalizer for forward, heading, blend, forward/heading, forward/blend,
-// heading/blend, or all three, 107 each. All three with shared scale for the initial velocity, 107.
-// NOT kept: the XMM3 square and x87 sum still diverge at +0x69 and unity still loads into XMM2.
-// Round 454: first +0x69 interleaves the x87 speed sum and first SSE input square differently. Shared planar dot
-// in entry, gear or both 285/187/305; entry dot finished after speed root 107; explicit planar partial or running
-// magnitude finished after root 280/280; running magnitude finished before root 112; planar input snapshot 118.
-// Unity still occupies XMM2 instead of XMM3. Body restored.
-// Round 629: The early SSE sum and unity register still differ.
-// control norm between the two velocity copies 227.
-// control norm after the first speed square 109.
-// control norm before the speed root 109.
-// first square before the second velocity copy 107.
-// first square before the control norm and second copy 227.
-// named velocity squares after control norm 118.
-// named velocity squares around control norm 118.
-// named velocity squares before control norm 118.
-// NOT kept: every form ties or raises the score.
-// Round 463. Captured controls in steering/lift/throttle order, then computed the full sum, paired sum
-// after the velocity stores, paired sum after the first velocity product, or finished after the root
-// 221/222/222/282. Component-order capture with the same producer placements 118/120/120/249.
-// The frame stays 0x28. Unity still loads into XMM2 after the third square.
-// The frame and velocity-copy registers agree. The entry SSE and x87 scheduling still differ.
-// One forward/heading fallback pointer, acquired at the first normalization, before the second forward
-// component, before the second input component, at the start of the forward copy, before input rotation,
-// after speed root, before speed root, or before the velocity copy: 111/122/118/118/118/278/133/141.
-// NOT kept: the earliest form moves the first difference earlier; the others keep +0x69 and raise the score.
-// Typed control-vector member at entry, gear, rotation and their combinations
-// 107 each; a reference shared across the observation sites 241.
-// NOT kept: direct membership leaves the unity register unchanged, and the
-// reference shortens the body to 1133 bytes.
-// Complete rotation product locals, mutable/const/along-first/transverse-first 116 each. In-place
-// row accumulation 228, aggregate input after the forward copy 217, all products staged 116,
-// and row products with named angle projections 116. NOT kept: early SSE and x87 scheduling still differs.
-// Interleaved running control and speed sums with four two-product schedules: third control square
-// before the root 231 each, after the root 280 each. NOT kept: the 0x28 frame remains, the first
-// SSE difference moves earlier to +0x50 and the schedule still diverges.
-// Explicit double CRT boundary at root/reversing arc/root plus reversing arc/steering arc/
-// root plus steering arc/both arcs/all three: 109/107/109/107/109/107/109.
-// Explicit float CRT calls for the root, arcs and absolute values: 109.
-// NOT kept: the independent SSE square and x87 sum still diverge at +0x69.
-// Shared planar dot directly at the speed root or through a named squared speed,
-// with either heading alignment form, 112 each. Squared speed before the input
-// magnitude 114 each. Input magnitude after the speed root 142 each.
-// All move the first difference back to the velocity loads at +0x2e.
-// The first SSE square still follows the x87 sum and unity still takes XMM2. Separate scalar/point outputs:
-// scaled arm first 219/219, raw arm first 225/225, raw initializer 301/301, component selection 171/171.
-// NOT kept: each form increases the score and length.
-// The early SSE planar sum and unity register still differ.
-// shared planar magnitude 112; typed planar magnitude 112.
-// fast planar normalizer 222; shared axial dots 107.
-// shared lateral dots 107; shared axial and lateral dots 107.
-// shared planar crosses 243; shared cross and dot pairs 243.
-// NOT kept: the dot forms tie. The cross forms change the frame and shorten the function.
-// GA2 (fast with 0xef4f0/0x2053c0 MATCH, control 107, aligned 115, masked 31): single-exit normalize2d returning real
-// with point2f_scale on all 4 sites 222 (1145 B, masked 24: matches movaps/faddp and reversing atan2 fxch), on 3 sites
-// 107 (value-first scale 107); perp+add_scaled helpers 111; in-place y-first blend 217 (1145 B, aligned 112, masked 28);
-// reversing atan2 unary-neg/x-first 107, ix*bx 107, angle_between helper 107; accumulated entry length_sq3f 110;
-// xx+yy normalize with y-first blend 217 (aligned 112, masked 28); explicit forward normalize else 218; forward declared
-// first 107; xy normalize + rotate_2d helper 281; left after heading 129; blend helper 217; diag #pragma optimize("t") 107.
-// NOT kept: 1.0f stays in XMM2 (retail XMM3) and forward.y/x in XMM7/XMM4 (retail XMM0/XMM1) across all forms.
-// The SSE planar sum and unity still differ at +0x69. Steering/reversing/both perpendiculars
-// as one subtracted scalar 245/107/152, steering scalar at its angle 239; initialized steering/
-// reversing/both points 107/107/107, both projections using the components at their use 238.
-// NOT kept: the initialized points tie and omitting the steering copy changes the frame.
-// The ordered magnitude decision at the sample, after the velocity copy, after the root
-// or after normalization 296/297/290/279. Conditional reversing arm, magnitude first,
-// conditional magnitude arm or both tests evaluated 112/116/127/124.
-// NOT kept: all raise the score. The unity register and entry interleave still differ.
-// Direct nonnegative speed comparison with complemented/explicit unordered test:
-// accumulated square 247/288, direct root 282/293, named products 256/297,
-// shared planar magnitude 252/293. NOT kept: every form raises the score.
-// The early SSE sum and unity register still differ.
-// The initial SSE square and x87 sum still trade order. Whole forward copy,
-// component copy, direct weighted pair, and weighted initializer followed by
-// translation score 338/112/112/112. Const weighted point, weighted scalars,
-// weighted point with component stores, and a heading destination copy score
-// 218/217/218/283. NOT kept: the best forms still diverge at +0x69 and score higher.
-// Unity still needs XMM3 at the first control sum. First velocity through the shared normalizer with its own
-// fallback: saved length test 570, early fallback 315, fallback alternative 315, combined short or zero guard
-// 317, staged normalized pair 570, saved fallback decision 222, named raw coordinates 570, short-input guard
-// alone 302. NOT kept: the helper forms disturb the entry and move away from the 1144-byte extent.
-// The opening SSE square still follows the x87 addition and the unity register differs. Initial planar
-// normalizer with its own input as fallback 222, reuse for heading 242, for blend 147, and for both 139.
-// The aggregate velocity copy gives 222/242/147/139. NOT kept: the common normalizer raises the score.
-// The opening SSE and x87 interleave and XMM3 unity still differ. A branch or ternary
-// selecting reciprocal or identity scores 285/291 in place, 308/304 with a pair,
-// 284/288 with scalar inputs, and 284/288 with both scalar products before the stores.
-// NOT kept: the scores rise, and retail skips scaling in the low-speed path.
-// M3 lane GB round 13 (38 trials: 35 real + 3 diag, fast with 0xef4f0/0x2053c0 both MATCH; control 107 at 1144 B,
-// al=67, mk=23, 1.0f in XMM2): vehicle_add_scaled2d(&heading, &forward, k, &blend) 217 (1145 B, mk=20: fixes the
-// reversing atan2 fxch and leaves 0 masked diffs across the last 159 instructions; b*s+a / y-first / norm_local_y /
-// dot_x_first / norm_ret_real_3 all 217, mk=20; with y*=inv;x*=inv 216, mk=20; + norm_ret_real_4 222, + flat_mag 222,
-// + no blend_left 107, mk=23); heading reused as blend (x-first/y-first/+=) 233 (1145 B, mk=20); blend=forward in-place
-// 338/324; scale_temp+add / scale2d+add2d 218 (mk=20); vehicle_normalize2d y*=inv;x*=inv 106 (1144 B, mk=23, -1 under
-// bar); normalize_vector2d returning real on 3/4 sites 107/222; full 2D helper suite 111; norm local y / x,y 107;
-// reversing atan2 operand/addend swaps and unary neg 107; non-interleaved input/forward 109/117; top declaration orders
-// 107; inline heading+forward*k 107; diag 1..3 dead real locals 107 each. 1.0f stays in XMM2 (retail XMM3, with
-// forward.y/x in XMM0/XMM1) across every trial. Body unchanged.
-// The early control sum still crosses the speed root and unity takes XMM2.
-// Start with one square at entry or after velocity capture and finish at the
-// normalization or rotation join: 141/142/141/142. Start with the planar sum
-// at those sites: 253/254/253/254. NOT kept: all move the difference to +0x50.
-// M3 lane 13 r161 (fast, control 107): the three normalizes through the existing normalize2d_fast with the caller's
-// `== 0.0f` fallback (forward/heading/blend as vector2f) 260 (1124 B: the zero test after scaling is threaded away);
-// `left` computed just ahead of blend_left 158; the heading copy ahead of the forward normalize 130 (1149 B); dt read
-// at entry 286; the normalizer taking references 107 (same code). Reading: the allocator ranks the 1.0 constant (73)
-// just above heading.x (68); a forced-ranking search with 1.0 below heading.x gives 1.0 XMM3 and 94, but the entry
-// schedule and each normalize's product sides remain (retail ranks y above the reciprocal and x below it, so y is
-// loaded ahead of the divide; ours ranks the reciprocal above both). Diagnostics, reverted: a pointer to y, y read
-// into a local after the reciprocal, k declared at the top: 107 each (same code; copies propagate and the ranks
-// follow first assignment).
-// M3 lane 1 r176 (fast, control 107): the four atan2 dot products through the existing dot_product2d
-// (vector2f_products.h), side vector first 107, input first 107 (same code); the blend weight's dot through it 107
-// (same code); both numerators through the existing cross_product2d (no side vectors) 243 (1128 B), the reversing one
-// only 217. The entry sum still adds the k square before i + j, so 1.0 takes XMM2.
-// M3 lane 7 r238 (fast with 0xef4f0 MATCH; retail adds the i and j squares ahead of the speed's root, which frees
-// XMM3 for 1.0, so the schedule follows the 1.0 register): `left` with its y member set first 111; `blend_left` y
-// first 107; the blend weight's dot with the x term first 107; the turn rate passed straight to the approach (no `dt`
-// local) 107; the input rows with the velocity operand first in each product 107 (each the same code or the same
-// colouring).
-// M3 lane 5 r261 (H2M_FAST with 0xef4f0 MATCH; control 107, aligned 58, registers masked 13). Reading of the product
-// sides (the reassociation's operand ranks; a product's higher-ranked leaf is the one copied or loaded into the
-// destination): a local vector's members rank by the order of their first reference in the body (velocity.x, velocity.y,
-// the velocity reciprocal, input.x, forward.x, input.y, forward.y, ... heading.x, heading.y, k, blend.x), the normalize
-// helper's own length and reciprocal rank above every body symbol, and blend.y is a late temporary just below them. So
-// each helper expansion multiplies `reciprocal * x` and `reciprocal * y` (ours); retail's three expansions have
-// `reciprocal * x` but `y * reciprocal` (y loaded ahead of the divide and kept as the new component), which needs the
-// expansion's reciprocal ranked between its vector's x and y, while the in-function velocity normalize has both rows
-// reciprocal-first in both builds. Probes of the helper (operand ranks read without a build of the tree; none moves a
-// rank): y through a reference local declared after the reciprocal, y as `(&v->x)[1]`, the rows through a walked
-// component pointer, the length written x first, the helper taking `real *` components, a pointer local for the
-// vector at the call; the y row as a division by the length (its operand becomes a later temporary, still second).
-// One reciprocal symbol for the velocity normalize and all three expansions (a function-level local passed to the
-// helper by reference) ranks below every member, so all rows turn member-first: 205 at 1144 B (aligned 63, masked 12;
-// y is then loaded ahead of the divide as retail, but x too); the same through a statement macro with a
-// function-level reciprocal 361 (1206 B); the reference-local y 107 (same code).
-// M3 lane 3 r328 (H2M_FAST with 0xef4f0 and 0x2053c0, both MATCH; control 107). Allocator reading: the 1.0 constant
-// ranks 73 (36 of it in the blend normalize's block, where the divide reuses it as the reciprocal) against the
-// normalised heading x at 68; a forced-ranking search with the 1.0 at 67 gives 94 (1.0 in XMM3, the entry schedule
-// retail's but for one faddp). Rank reading of the helper rows: the members number 15/19 (forward), 25/27 (heading)
-// and 30/160 (blend) against the helper's reciprocals 176/180/184, so every row is reciprocal-first, where retail's y
-// rows need y above the reciprocal. Forms: the helper's y row first 106; its members read into its own locals first
-// 512 (929 B: the helper is no longer expanded); scaled into a local point and copied back 512 (929 B); the fallback
-// copied member by member 262 (1120 B); the speed root as one expression 114. Diagnostic (a cast, reverted): the rows
-// through a real array view of the point 107 (same code).
-// coldspear (12-02) walk against retail, fast build on r1131: 107, unchanged; no behaviour difference found. Walked
-// against retail: the entry sum at 0xef0d9-0xef0fb (the three control squares), the speed root and the 0.0001 test
-// (0xef115 skips the scaling when 0.0001 > |speed|), input.x/input.y at 0xef157-0xef17a, the three normalizes (the
-// `jp` at 0xef1f1, 0xef27a and 0xef318 follows `test ah, 0x44`: a NaN length keeps the scaled vector, an exact zero
-// takes the fallback copy at 0xef1f3, as vehicle_normalize2d), the two atan2 arcs and the 1.9198622 test (0xef357),
-// the gear store (0xef3f4-0xef40d: the byte at +0x38b is kept when the controls are zero, else !reversing), the
-// +-0.785398 clamp and 1.2732395 scale (0xef41b-0xef43c), the rate pick (0xef44a-0xef456), the approach, and the
-// 0.09 test (0xef4bd). Constants, offsets, widths, comparison senses and branch shapes all agree. What is left is the
-// same schedule difference as above: at the entry retail adds i*i and j*j (0xef0e6) before the speed's fsqrt
-// (0xef0ea) and loads 1.0 into XMM3 (0xef0ec); ours adds them after the fsqrt and 1.0 takes XMM2. Tried this lane:
-// the gear read (`: vehicle->gear`) through a one-use char accessor, the inline-symbol lever that matched 0xef870,
-// 107 (same code); reverted.
-// coldspear (12-02, second pass) entry-schedule variants on r1131 (fast with 0xef4f0 and 0x2053c0 MATCH; base 107, none
-// better, all restored; accessors and helpers below are one-use file-local inlines): the speed squared and root through
-// a vector2f length helper (length_sq2f's spelling) 112, through a two-real components helper 114, through a square
-// accessor 114; the entry sum as a planar helper plus k*k 109, as a three-real by-value helper (inline or forceinline)
-// 228, as three square-accessor calls 230, with a components helper 230; both the speed and the entry through the
-// helpers 114/235/235; the entry through a staged `r = i*i; r += j*j; r += k*k` helper at both sites 112; the planar
-// partial at the top with k*k added after the velocity copy 112, after the first speed square 112, after the root 280
-// (1147 B); the entry sum after the root 277 (1147 B); the entry between the velocity copy and the squares 109; the
-// controls in locals at the top 118; two locals with k*k after the root 249; steering first in the sum 109; one-use
-// accessors at throttle 110, steering 111, lift 109, lift at the gear site too 119; the velocity copy through an
-// i or j accessor 107 each (same code); the speed through a vector3f planar-speed accessor 308 (1133 B); the speed
-// squares y first 115; the speed root ahead of the velocity copy 300; a function-level `real const unity = 1.0f` for
-// the velocity normalize 107 (same code). Reading: the staged and planar forms move the first difference to +0x50 and
-// swap which of steering and lift loads into XMM1/XMM2 (retail: steering XMM2, lift XMM1); the plain length_sq3f form
-// keeps retail's loads and is the only one at 107, so it stays. Retail's i*i + j*j before the fsqrt with 1.0 loaded
-// next (0xef0e6-0xef0ec) was not reached by any spelling of the sum, the helpers or the accessor lever.
-// coldspear (12-03) helper and type walk, fast build on r1202: 107 (unchanged), nothing kept. No helper body to take:
-// normalize2d_fast (include/unknown_11cc90.h) has no `!= 0` fallback exit (retail copies the default at 0xef1f3,
-// 0xef27c and 0xef31a), and the file's vehicle_normalize2d already serves all three normalizes; length_sq3f was
-// measured above.
-// Type forms, all 107 with the same code: the definition's +0x220 and +0x22c as members of a file-local view (steering
-// scale and turn_rates[4], the array passed on as `real const *`), and throttle, steering and lift as a vector3f
-// `controls` union member (read through controls.i and controls.j, and passed to length_sq3f without the cast). The
-// definition reads were never part of the gap (0xef413 and 0xef44f already agree). What differs is the colouring of
-// the 1.0 constant (retail XMM3, loaded at 0xef0ec between the fsqrt and the z*z product; ours XMM2 after it) and the
-// entry's x87/SSE interleave.
-// M3 lane GA r68 (21 compiled fast trials across b1/b2 on 107 with 0xef4f0, 0xeec90, 0x2053c0, 0x2054b0 MATCH; body
-// unchanged): typing all seven 2D locals as union `vector2f` 107 (y-first 106, + `vector2f_scale`/`dot_product2d` 107);
-// `point2f_scale` inside `vehicle_normalize2d` 107 (y-first 106, returning `real` 107), `else`-structured normalizer 314
-// (1152 B), `__forceinline` normalizer 107, `/= length` inside normalizer 107 (y-first 106, all four normalizes 107),
-// `point2f_dot` + y-first scale 106; `point2f_perp` 111; `point2f_add_scaled` (x-first or y-first) and `blend.y` before
-// `blend.x` 217 each (1145 B, mk 32->28, recovers retail's `fxch st(1)` in reversing `atan2`); clean lexical rename, named
-// `dot`, named `atan2` args, and `x`-first reversing `atan2` 107 each (same code); `forward` copy before `input` 117.
-// Across all 21 forms `forward.y` stays in XMM7 (retail XMM0, preloaded before `divss`) and `1.0f` in XMM2 (retail XMM3).
-// M3 lane 16 r235 (fast screen with 0xef4f0 and 0x2053c0, both MATCH each run; control 107): the normalize helper
-// with its reciprocal declared ahead of the length 107 (same code), and with its y row first 106; the reciprocal
-// written to a caller local through a pointer parameter, each local declared between its vector's x and y copies,
-// 217 (1145 B), the same with the three locals declared at the top 217 (so the local numbers at the call, not at its
-// declaration, and every row stays reciprocal-first); the helper's parameters in (fallback, vector) order 107. The
-// 1.0 web (73) still ranks above the normalised heading x (68).
-// M3 lane 1 r211 (fast screen with 0xef4f0 and 0x2053c0, both MATCH each run; control 107): `k` started at 1.0f and
-// reduced by the heading/forward dot (`k -= ...`) 107 (same code); the speed root over one squared-sum expression (no
-// speed_squared statements) 114; the entry normalize's rows y first 114; the input magnitude after the velocity copy
-// with the speed squares y first 114; the final flag's magnitude test held in a named bool 137 (1153 B). Body
-// unchanged.
-// M3 lane 16 r237 (fast screen with 0xef4f0 and 0x2053c0, both MATCH each run; control 107): the speed root, the
-// normalize helper's root or both as `sqrtf(...)` 107 (same code: these blocks are shorter than a scheduler window);
-// the helper taking the two component pointers (x, y) with a member-wise fallback 265 (1120 B); the blend rows as
-// `heading + forward * k` 107 (same code); forward, heading and blend typed as the shared 2d vector type, with the
-// helper's length through the existing magnitude2d 107 (same code); the helper's length summed x first 107 (same
-// code). Reading of the scheduler's entry block: retail's i and j control squares add before the speed's fsqrt
-// because the 1.0 constant takes XMM3 there and waits only for that add; here 1.0 takes XMM2 and waits for the k
-// square, so the order follows the 1.0 colouring. A forced-ranking search (8 decisions) found none below 185. Body
-// unchanged.
-// M3 lane 6 r295 (H2M_FAST with 0xef4f0 and 0x2053c0, both MATCH each run; control 107, aligned 58 / registers and
-// offsets masked 13): the shared planar normalize of the point-pair header (its in/out scale called with `1.f / m`,
-// the form that matched 0x1ff360) inside the helper 107, and written at the three sites with the caller's `== 0.0f`
-// fallback 107; the 2-D vector header's early-return normalize through the helper (diagnostic cast) 107 (all the
-// same code: the helper's spelling never reaches the product sides); `blend = heading;` then `+= forward * k` per row
-// 270 (1157 B). Diagnostic (reverted, a reused name): the blend weight held in `speed` 244 at 1134 B but aligned
-// 58 -> 49, masked 13 -> 11: the weight then ranks below forward, so the blend rows multiply forward in place (no k
-// copy, retail's), forward and heading take the low registers and 1.0 loads ahead of the fsqrt (XMM4; retail XMM3).
-// Left on it: each normalize's y row stays reciprocal-first (retail loads y ahead of the divide), which is the 10
-// bytes, and forward.x/forward.y sit in XMM0/XMM1 (retail XMM1/XMM0). Lead: a blend weight whose first assignment
-// comes before forward's (the operand ranks follow first assignment). Body unchanged.
-// M3 lane 4 r314 (H2M_FAST with 0xef4f0 and 0x2053c0, both MATCH each run; control 107): the blend weight started at
-// 1.0f at the top and reduced by the dot (`k -= ...`) 244 (1134 B: the 1.0 constant is then the weight's own initial
-// value, loaded ahead of the fsqrt as retail's, and forward takes XMM0/XMM1, but every normalize's y row stays
-// reciprocal-first and loses its load), that with the helper's y row first 217 (1144 B); forward copied as the planar
-// prefix of the vehicle's forward vector 117, forward and heading both as planar copies 123; the input rows after the
-// forward normalize 269 (1146 B); the left perpendicular after the heading normalize 129. Body unchanged.
 // @retail 0xef070
 void function_ef070(long vehicle_index)
 {
 	s_vehicle *vehicle = VEHICLE_GET(vehicle_index);
 	byte *definition = VEHICLE_DEFINITION_GET(vehicle);
-	point2f velocity;
-	point2f forward;
-	point2f heading;
-	point2f input;
+	vector2f velocity;
+	vector2f forward;
+	vector2f heading;
+	vector2f input;
 
 	real input_magnitude_squared = length_sq3f((vector3f const *)&vehicle->throttle);
 
-	velocity.x = vehicle->local_velocity.i;
-	velocity.y = vehicle->local_velocity.j;
+	velocity = *(vector2f const *)&vehicle->local_velocity;
+	planar_normalize(&velocity);
+	vector2f_assign(&input,
+		vehicle->throttle * velocity.i - vehicle->steering * velocity.j,
+		vehicle->throttle * velocity.j + vehicle->steering * velocity.i);
+	forward = *(vector2f const *)&vehicle->forward;
+	if (planar_normalize(&forward) == 0.0f)
+		forward = *(vector2f const *)g_468778;
 
-	real speed_squared = velocity.x * velocity.x;
-	speed_squared += velocity.y * velocity.y;
-	real speed = (real)sqrt(speed_squared);
+	vector2f left;
+	vector2f_perpendicular(&forward, &left);
 
-	if (!(0.0001f > (real)fabs(speed)))
-	{
-		real inverse = 1.0f / speed;
+	heading = *(vector2f const *)&vehicle->local_velocity;
+	if (planar_normalize(&heading) == 0.0f)
+		heading = *(vector2f const *)g_468778;
 
-		velocity.x = inverse * velocity.x;
-		velocity.y = inverse * velocity.y;
-	}
-	input.x = vehicle->throttle * velocity.x - vehicle->steering * velocity.y;
-	forward.x = vehicle->forward.i;
-	input.y = vehicle->steering * velocity.x + vehicle->throttle * velocity.y;
-	forward.y = vehicle->forward.j;
-	vehicle_normalize2d(&forward, g_468778);
+	real k = 1.0f - dot_product2d(&heading, &forward);
+	vector2f blend;
+	vector2f_add_scaled(&heading, &forward, k, &blend);
+	if (planar_normalize(&blend) == 0.0f)
+		blend = forward;
 
-	point2f left;
+	vector2f blend_left;
+	vector2f_perpendicular(&blend, &blend_left);
 
-	left.x = 0.0f - forward.y;
-	left.y = forward.x;
-
-	heading.x = vehicle->local_velocity.i;
-	heading.y = vehicle->local_velocity.j;
-	vehicle_normalize2d(&heading, g_468778);
-
-	real k = 1.0f - (heading.y * forward.y + heading.x * forward.x);
-	point2f blend;
-
-	blend.x = forward.x * k + heading.x;
-	blend.y = forward.y * k + heading.y;
-
-	vehicle_normalize2d(&blend, &forward);
-
-	point2f blend_left;
-
-	blend_left.x = 0.0f - blend.y;
-	blend_left.y = blend.x;
-
-	bool reversing = (real)fabs(atan2(input.y * blend_left.y + blend_left.x * input.x,
-		blend.y * input.y + blend.x * input.x)) >= 1.9198622f;
-	real angle = (real)atan2(input.y * left.y + left.x * input.x, forward.y * input.y + forward.x * input.x);
+	bool reversing = (real)fabs(atan2(dot_product2d(&input, &blend_left), dot_product2d(&blend, &input))) >= 1.9198622f;
+	real angle = (real)atan2(dot_product2d(&input, &left), dot_product2d(&forward, &input));
 	real offset;
 
 	if (reversing)
@@ -4704,6 +4138,21 @@ real g_47ff30 = 2.5f;
 // 710; dot3f with its arguments swapped 716/721 (identical). The recorded 668 does not reproduce on this body. Retail's
 // forward dot at 0xf26aa-0xf26c7 adds j to i first (`addss xmm3, xmm0` at 0xf26b9) and k last, a (j + i) + k grouping
 // that dot3f's (i + j) + k cannot give, so the written-out forward sum stays. Body unchanged.
+// M3 lane GB r84 (26 compiled fast trials across 4 batches with 0x2053c0, 0x2056e0, 0xef4f0 and 0xef070 MATCH each run;
+// control 672 at 3244/3244 B, +0x2, fr=0x100; body unchanged): unscalarized existing-helper forms (`PIN(...)/max`,
+// `vector3f_assign`, `normalize3d(&up)`, `vehicle->unknown25c` + `vector3f_scale` end, `dot3f` all 3, `real_point3d_set`)
+// alone 701 (3200 B, fr=0xfc, 1.0f=XMM7), + `vector2f` planar copies + `cross_product2d` 712 (fr=0x104), + force
+// scale/add_scaled 714 (fr=0x100), + up bank scale/add_scaled 696 (fr=0xfc), + torque `vector3f_scale`+`vector3d_from_points3d`
+// 696 (fr=0xfc), + planar+bank+torque 708 (fr=0x104), + transform between cos/sin 702 (fr=0xfc), + planar+torque+transform
+// 713 (fr=0x104); `normalize3d(&up)` alone on main 737; manual `up` normalize on non-planar unscalarized 691 (fr=0x100);
+// helper-scoped `angular_velocity` + planar + manual `up` 712 (fr=0x108); caller `VEHICLE_ABS` + if/else PIN 676 (fr=0x104).
+// Diagnostic leads (not kept: require match-only `real const *friction` or statement-macro re-reads): planar + `normalize3d`
+// + `dot3f` + torque + transform between cos/sin + `real const *friction` 619 (3253 B, fr=0x104, 1.0f=XMM7, rates=EDX,
+// state=EBX; with `&force` as `angular_velocity` 619; with helper-scoped `angular_velocity` 621; with bank `vector3f_scale`+
+// `add_scaled` 614 at 3250 B; with if/else PIN 666 at 3244 B; with statement-macro if/else PIN 652 at 3251 B; without planar
+// 724 / 676 manual `up`, + 5-arg scale / forward-left-up order / transform after sin 724/724/722; with planar + manual `up`
+// 670 at acc=+0x34). Still differs: fr=0x104 vs 0xfc (`angular_velocity` stays separate from `force`), `boost` in XMM4 vs
+// XMM6, and clean non-re-read friction still hoists the definition fields ahead of direction.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -6275,6 +5724,24 @@ PRIVATE inline void vehicle_cross(vector3f const *a, vector3f const *b, vector3f
 // decisions) found none below it. The allocator ranks a load at offset 0 through a pointer parameter by that
 // parameter's place counted from the last one, which is what moves the dot's operand sides. Not kept (a drop of 3);
 // the 115 order is the lead. Body unchanged.
+// M3 lane GB r84 (40 compiled fast trials across 4 batches with 0xf4800=948, 0xf4250, 0x30bf0 and 0xef070 MATCH each run;
+// control 118 at 797/806 B, +0x99; body unchanged): combining retail caller 0xf4800's parameter order `(vehicle_index,
+// state, result, facing)` with no-`double` / `long double` angles (dropping 0xf4800's frame from 0xfc to 0xf8 throughout)
+// and `vector3d_from_points3d` directly on `&facing->up` (no `vector3f *up` local): on main's `goto rotate_up:` with
+// `unsigned char flipping` + `long double angle` + `cross3f` roll cross 112 (796/806 B, -6 under keep bar; with
+// `vector3f_negate_ab` 123 at 789 B); block-local `axis` + shared `cosine`/`sine` + `bool flipping` + default
+// `vector3f_scale`/`add_scaled` + roll direct `result->up.i/j/k` + `cross3f_staged` final cross 146 (840 B, first diff
+// pushed to +0x11a: matches lines 1-82, 5/6 first-cross products, all 23 roll-arm insns, and all 35 final-cross/exit insns;
+// default first 206 at 888 B; without `vector3f_scale` via `rotate_up_rows` / `dst = &result->up` / `cos`-first roll
+// helper 175-198 at +0x0 because unmerged x87 trig spills `axis`). Other `(index, state, result, facing)` + `bool` trials:
+// block-local `cosine`/`sine` split 153 (`unsigned char` 161), `biped_rotate`-style helper 129 (`788 B`), row-helper roll
+// 153, both `scale`/`add_scaled` 239, shared `scale`/`add_scaled` + `cross3f` 140, `long double` split 155 / shared 129 /
+// direct-rows `goto build_left` 128 (`786 B`; with `&facing->up` direct `-=` 145 at +0x49; with `vector3d_from_points3d`
+// 180, default-first/case2-first/sine-first 180, direct `forward` stores 178, default `scale`/`add_scaled` 184), `forward`
+// `scale`/`add_scaled` 268, 0x18c250 helper 351, shared `axis` direct rows 252 / `rotate_up_rows` 252 / roll-helper 176 /
+// direct default 301 / `&facing->up` 247 / two pointers 216 / orthonormalize helper 359 / combined 370 / block-local `axis`
+// direct rows 227. Still differs: default arm's `cosine * up.i` vs roll arm's `up.i * cosine` merging cleanly at 0xf4713
+// without hoisting `axis * sine` or spilling `axis`, and the `+0x11a` first-cross `fwd.k * up.i` operand order.
 // @retail 0xf44a0
 bool __stdcall function_f44a0(long vehicle_index, matrix3x3 *facing, s_vehicle_physics_state *state,
 	matrix3x3 *result)
@@ -7557,6 +7024,11 @@ bool __stdcall function_f8070(long bit, word const *flags);
 // 0xf000584 751; final clamp as `MAX(0.0f, MIN(1.0f, result))` 759 (2981 B) and `MIN(1.0f, MAX(0.0f, result))` 768
 // (2946 B). Still BLOCKED by the file's `/Ob1` preventing `0xf78e0` auto-inlining at the 15 limit sites while keeping
 // the entry definition in EBP.
+// M3 lane 5 r301 (reduced-image screen with 0xf78e0, 0xf78b0, 0xf8070 and 0x24590, all MATCH each run; control 751):
+// the tag table local declared ahead of the vehicle 753 (2974 B); the redundant `forced = false;` in the 0xc0005a5 zero
+// arm dropped 760 (2978 B); that arm and the `forced = true` path as an if/else 760 (2978 B); `forced = true` set ahead
+// of the 0xc0005a5 test and cleared in its arm 754 (2975 B); the 0x1f0 kind read once into a named `short` for both
+// tests 751 (same code). Body unchanged.
 // @retail 0xf6d10
 bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *active)
 {
@@ -8691,6 +8163,12 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // `vector3f_scale` on `local_461a4b` 969; `vector3f_add_scaled` on bank `desired.up` 978; `vector3d_from_points3d` on
 // `velocity` 966; `vector3f_add_scaled` on `drift` 1067; `vector3f_add_scaled`/`vector3f_add` on strafe `acceleration`
 // 1034; `vehicle_larger` for `fastest` 1051.
+// M3 lane 3 r362 (fast screen with 0xf44a0, 0xf4360, 0xf42f0, 0xf4250 and 0xf1380; control 948, frame 0xfc). Retail
+// keeps `boosting` in a stack byte (`mov [esp+0x63], cl`) and multiplies the speed after the velocity correction. Forms:
+// 0xf44a0's angle as `long double` 948 here (0xf44a0 118 -> 117, frame still 0xfc); the pitch read through
+// vehicle->forward with the pointer declared after it 967, with the long double 967; `bool boosting` declared at its
+// assignment 1112 (5112 B), with the speed after the velocity correction 1003 (5123 B), and those two with the long
+// double 950 (5107 B, frame 0xfc: the long double makes the two retail forms nearly free). Body unchanged.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {

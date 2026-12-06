@@ -1303,6 +1303,23 @@ bool balance_teams_by_count(long player_count, long const *party_indices, long t
 // `extra_count = extra_count + player_count` 27 (same code); on it the clamp as `excess > 0 ? excess : 0` 39, the
 // imbalance declared with the next party at the top 56 (+0x2); the total as `total = extra_count; total += player_count`
 // 34 (same code). Body unchanged.
+// M3 lane GD r23 (22 untried compiled fast source trials + 1 `/Ow` diag across 2 batches; 0x91e30/0x91fc0 MATCH on all
+// 22 source trials, 0x7e210 832 unless noted; control 34 at 190/190 B, +0x14; body unchanged): 4-byte `s_party_id`
+// struct-to-struct fill on main / r223 lead (`(extra_count, party_indices, player_count)` + one-expression clamp) / both
+// loops on r223 34 / 46 / 46 and ctor-initialized `s_party_slot` fill on r223 46 (SROA folds back to scalar `long` with
+// `rep stosd`, `player_count` still EDX); defining `0x91f00` before `0x91e30` on main / r223 34 / 46; `open_slots`
+// between copy and fill on main / r223 82 (174 B) / 82 (174 B), inside `if (result)` on r223 76 (190 B), and `capacity`
+// at top + `open_slots` between loops on r223 59 (196 B) (all keep `player_count` in EDX); on r223: `!(party + 1 <
+// next_party)` 47, `fill = parties` indexed fill 46, `__forceinline` clamp helper alone 35 (190 B), bare top `result`
+// 46, `long const excess` 35 (190 B), `fill_end = player_count + extra_count` 46, `next_party = 0` in copy `for`-init
+// 46, `imbalance = NONE` between loops 49, `byte` bool params 63 (202 B, 0x7e210 836), `deficit = total - capacity` +
+// `imbalance + deficit` 58 (191 B), guarded `extra_count` fill (`if (player_count < total)`) 71 (195 B, `ret 0x20`,
+// `extra_count` to stack, `player_count` EAX, 0x7e210 835), and output cursor `p` continued by `for (; i < total; i++)`
+// 77 (173 B, `ret 0x20`, 0x7e210 836); `/Ow` diag on main 34 (breaks 0x91fc0).
+// M3 lane 16 r244 (fast screens with 0x91e30 and 0x91fc0 MATCH and 0x7e210 832 each run; control 34): the party array
+// declared first 34 (same code); the copy loop storing the party first and taking the maximum from the stored copy 75; the
+// balance call inside the `if` with the result started false 82 (204 B); the copy loop as a `while` 34 (same code); an early
+// `return false` when the balance fails 63 (203 B). Body unchanged.
 // @retail 0x91f00
 bool balance_teams_can_add(long player_count, long const *party_indices, long extra_count, long team_count,
 	long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum, bool use_parties,

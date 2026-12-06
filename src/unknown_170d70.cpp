@@ -1379,6 +1379,12 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // to `cross3f` 246 (`1464 B`, `mk=86`); shared `rotation_from_axis_sine_cosine` with early `real t = 1.0f - cosine`
 // + `t * (axis->i * axis->j)` 196 (`1474 B`, `al=145, mk=78`, -3 under keep bar; `0x22850` `177 -> 157`, NOT kept);
 // `squares` j,k,i order 337 (`0x22850` `189`). Body unchanged.
+// M3 lane 3 r362 (fast screen with 0x1726d0, 0x170fd0 MATCH and 0x22850 177 each run; control 199). Retail's tail
+// reads all three forward components through one register (`[eax]`, `[eax+4]`, `[eax+8]`) and computes the difference
+// k, j, i; ours reads j and k through the view and i through the forward address. Forms: the dot through dot3f with
+// the forward first 302 (1464 B), with the original first 302; a forward pointer for the dot and the difference 288
+// (1475 B); the original scaled in place through vector3f_scale and the difference through vector3d_from_points3d 345
+// (1475 B); the difference written k, j, i 201. Each moves the register choice of the whole body. Body unchanged.
 // M3 lane GC r19 (12 compiled untried fast trials across 2 batches checking 0x1726d0, 0x170fd0, 0x3ea30, 0x24590,
 // 0x1c3770 all MATCH and 0x22850; control 199 at 1468/1464 B, fr=0x50, +0x2a, al=139, mk=76; body and header
 // unchanged): by-value `point3f scaled` (no `&original`) + `vector3d_from_points3d`+`magnitude3d` 292 (`mk=91`), +
@@ -1387,6 +1393,18 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // tan_half` 328; 2nd-rotation `fwd` return pointer + `k,j,i` `inv*original.i` 290; both 1st-rotation return pointers
 // passed to `cross3f` 289 (`1455 B`); shared `rotation_from_axis_sine_cosine` with early `tk = t * axis->k` 342
 // (`1464 B`, `0x22850` 177), + early `t` and `t * (axis->i * axis->j)` 365 (`0x22850` 157). Body and header unchanged.
+// M3 lane GA r87 (19 compiled untried fast trials across 2 batches checking 0x1726d0, 0x170fd0, 0x3ea30, 0x24590,
+// 0x1c3770 all MATCH and 0x22850=177 unless noted; control 199 at 1468/1464 B, fr=0x50, +0x2a, ins=359/359, al=135,
+// mk=76; body and header unchanged): on 199: `real angles[2]` 275 (`1465 B, mk=93`), no `half` local 326 (`1464 B`),
+// `real tan_half` 326 (`1464 B`), separated `original = view->forward` 199 (same code), `dot3f(&view->forward, &original)`
+// + `k,j,i` diff 302 (`1464 B, mk=92`), `sqrt(length_sq3f(&diff))` 199 (same code), block-scoped `matrix3x3 m` per
+// rotation 212 (`1475 B, al=149, mk=78`), `view->ratio` after `angles` 199 (same code), `vector3f_add_scaled(&view->forward,
+// &original, 0.0f - inv, &diff)` 290 (+ `dot3f` 341, `point_offset_along_vector` + `dot3f` 341), `dot3f` + by-value
+// `point3f scaled` + `vector3d_from_points3d` + `magnitude3d` 321, `sinf`/`cosf` locals both rotations 280 (`1464 B`),
+// inline `/ dot` without `inv` local 330 (+ `dot3f` + `k,j,i` diff 332). Shared `rotation_from_axis_sine_cosine`
+// (include/vector_products.h): `squares + (1-squares)*cosine` 199 (same code, `0x22850` 177), `(axis->i*axis->j)*t` 210
+// (`0x22850` 177), no shared `tk` 348 (`0x22850` 193), early `real t = 1.0f - cosine` before `forward.i` 186 (`0x22850`
+// 158, NOT kept: contradicts both retail bodies and worsens `ins=360/359`, `al=144`, `mk=93` via accidental block shift).
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

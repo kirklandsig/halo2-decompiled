@@ -698,6 +698,12 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // copy is propagated); the corners built in place (`= x; -= half width`, `= half width; += x`, the repeated ones
 // copied) 28 (849 B: the bounds' x1/y1 homes swap XMM1/XMM2, the pair unchanged); corner 3's y copied from corner
 // 2's 12 (same code). Body unchanged.
+// M3 lane 5 r301 (reduced-image screen with 0x2008fc 0x200891, both MATCH; control 14). A forced-ranking search on the
+// bounds-record pointer form (12) over 40 decisions finds nothing below 12 (the best single decisions, the stepped x's
+// piece raised one stamp or a pick moved, give 18), so the XMM3/XMM4 pair needs more than one decision. Forms: each
+// corner's y stored ahead of its x 22; the half extents written `0.5f * (span * size)` 14; the half height in a `{}`
+// scope that closes after the corners 14; the corner array declared ahead of the pulse query 14 (the three the same
+// code); the corners built from a `point2f` copy of the stepped position 118 (866 B). Body unchanged.
 // @retail 0x200462
 void function_200462(long arg_0)
 {

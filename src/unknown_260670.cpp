@@ -725,6 +725,30 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // 0x262a30 and the flag are match-only). Left on it: result's frame rank, the range load hoisted above the squares
 // (our XMM2 against retail's XMM1), the expanded 0x11e000's product orders and the `mov al, 1` against the 0x680
 // store order. Body unchanged.
+// M3 lane GA r86 (25 fast trials across 3 batches with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0, 0x260060,
+// 0x2600e0, 0x261280, 0x2623a0, 0x2628f0, 0x1e280, 0x140b20, 0x260160, 0x25f7b0, 0x11e000 and 0x1e1c0; control 257
+// at 3038/3077 B, +0x2a): verified on the held 37 lead (`T00` 37, 3077/3077 B, `mk=4`) that `/Ob1` on
+// `src/fixed_hash_table.cpp` breaks matched `0x1e1c0` (`179`, `75/191 B`, because retail `0x1e1c0` inlines `0x13e270`),
+// so bare `/Ob1` on the hash-table file is not viable. On the 37 lead: `if (count <= 0) return result;` fixes all 17
+// frame-slot diffs (`fd=+0x568`, first 349 insns byte-exact, 186 at 3077 B from 2-insn `test ax, ax` shift); manual
+// `i,j,k` `delta` subtraction recovers retail's `0x11e000` `j,k,i` load and `k,j,i` dot order (`405`, swaps
+// `xmm3`/`xmm6`); `distance_squared < range * range` 37; renaming `result` to `a_result` 37 (confirms ref-count 6 vs
+// 7, not name order); `goto done` for all three exits 163; `if (!0x260160) return result;` 239 (`+0x568`, 3078 B,
+// second epilogue); `short candidate` 275; `delta` `i,k,j` 404; `basis_dot_xzy` 438; `*(real *)(parameters + 0x680)`
+// or `context->unknown67c[0]` 479/479; `range_sq` local 562; `chosen` pointer after `reported_entry` 685 (with
+// `candidate`/`<`/`basis_dot`/`p680`/`range_sq`/`i,k,j` 637-765). On HEAD (257, all 16 peers MATCH): `chosen`+`p680`
+// 257; `0x54` loop as `while` alone or with `0x56` loop as `while` 257/257; `if (count <= 0) return result;` 244
+// (3054 B, NOT kept: redundant test of sorted loop's own bound). Body unchanged at 257.
+// M3 lane GC r22 (12 compiled untried fast trials with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0, 0x260060,
+// 0x2600e0, 0x261280, 0x2623a0, 0x2628f0, 0x11e000, 0x260160 and 0x25f7b0 all MATCH; control 257 at 3038/3077 B,
+// +0x2a, al 155, off 119, mk 92; body unchanged): reusing `range` at the post-if `unknown18` compare 629 (3038 B,
+// fr 0x8a4: spills `range` across the inner calls; with `length_sq3f` 629); `range * range > dot3f(&delta, &delta)`
+// 257 (same code); `delta.i*i + delta.j*j + delta.k*k` 440 (3022 B); shared `s_type_f17a25 *path` across both
+// `0x271300` sites 257 (same code); `while` loop subsets: `0x56`+main 257, `0x53`+main 257 (site-2 still expanded),
+// all 5 pre-sort loops 661 (2951 B), all 7 loops 997 (2832 B), `0x54`+main + early tail exits 611 (3010 B, fr 0x8a4,
+// off 84, mk 77; + reused `range` + shared `path` 541), `0x54`+main + direct `positions[selected].reference` +
+// `selected == NONE` early return 620 (3001 B, fr 0x8a4, off 70, mk 69: sorted loop including `call 0x2600a0` matches
+// retail except the +4 frame). Still BLOCKED-BY 0x262a30 and Opus-owned 0x13e2d0.
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, s_261d20_entry *reported_entry, long *reported_owner, byte *scratch, bool *has_path)

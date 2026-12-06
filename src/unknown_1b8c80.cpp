@@ -1285,6 +1285,12 @@ extern "C" void _ReadWriteBarrier(void);
 // (208 B); the memcpy after the barrier 6; the state assigned inside the flags test's condition, with the barrier, 6; the
 // memcpy at the head of the NONE block with no barrier 44 (208 B). The memcpy'd local is turned back into a plain copy
 // and propagated like the other copy forms above. Body unchanged.
+// M3 lane 1 r220 (H2M_FAST with 0x1ba3f0/0x1ba5c0, both MATCH; control 6). Allocator view without the barrier: the
+// slot is candidate #1 over the second and third blocks only, with no split piece, so its load is placed at its first
+// use. Forms: the flags arm's point copy through the existing real_point3d_set, with/without the barrier 42/51 (213/216
+// B: float loads and stores); the flags arm ending in its own 0x450 store and `return`, the other arms unnested, without/
+// with the barrier 46/14 (212/209 B); the busy actor as an early exit with the slot cast at each use and no state local,
+// no barrier, 46 (212 B); the 0x86 field read into a `short` local ahead of the barrier 48 (210 B). Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -2799,6 +2805,32 @@ void function_1f86a0(long actor_index);
 // default test as `!= 0x20` or `!((flags >> 5) & 1)` 2 (same code), as `~flags & 0x20` 151 (868 B); the near radius,
 // seat or far radius stored through the slot-state view 142, 141, 144 (the flags byte is then not hoisted), both
 // radii 146 (871 B); re-measured the object index stored through `selection->object_index` 141. Body unchanged.
+// M3 lane GD r22 (34 compiled fast trials across 3 batches with 0x1b8c80, 0x1b8d40, 0x1ba990, 0x1b9e70, 0x1ba5c0,
+// 0x1b9640, 0x1b9890 and 0x1b99d0 all MATCH; control 3 at 861/861 B, +0x1cb, 246/246 insns, mk 0; body unchanged).
+// Slot-data-block form re-confirmed inapplicable (`slot` reloaded at 0x1ba3bc for `unknown24 = 0`); `s_seat_selection::
+// flags` confirmed 1 byte (`unknown7` read later in the file). On main (3): direct `return joint_index`/`return NONE`
+// in `failed:` 235 (248 insns); `if (joint_index == NONE) { result = joint_index; goto done; }` 3 (same code). On the
+// match-only score-2 lead (`result = joint_index` in `failed:`): union bit6 `TEST_FIELD_BIT`, `(flags & 0x40) >> 6`,
+// pointer-add / byte-mul-12 / `0xffffu` / `*(short *)((byte *)object_get + 0x1fc)` / header-ptr / `s_slot_object_view &`
+// seat lookups, `flags = flags | 0x29` / `(byte)` cast, `*(long *)((byte *)slot + 0x1c)`, explicit `goto after_init`,
+// manual `element_502424_get`, `root` / `short seat` / `vehicle` / `sel_obj` locals, `s_seat_selection &` /
+// `s_4c_element &` / `long const &obj`, shared outer `element`, `goto set_seat` after default, default-first with
+// `goto is_waiting`, `((byte *)state + 0x1c)`, `*(word *)&selection->flags & 0x20`, `*((byte *)slot + 0xc) != 0`, and
+// nested post-join / `1b9e70` `if`s all compile to the exact same `score 2` code (`edx` at +0x1cb). Also tried:
+// `(word)actor->unknown018` 134 (250 insns); `if (joint_index == NONE) goto failed;` 3 (+0x145); swapping the two
+// `element_index != NONE` stores 4 (+0x137); `!waiting` `goto do_default` 33 (lays default arm first at `ecx`, showing
+// `or al, 0x29` preserves the continuous mod-3 scratch cursor across its forced `al` pick and `call 0x1b8c80` does not
+// reset it, with waiting arm shifting to `dl`/`eax`/`ecx`/`edx`/`eax`/`ecx`/`dx`). Body unchanged.
+// M3 lane 7 r281 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3; the 2 lead rebuilt
+// at 2). Allocator reading on the lead: the default arm's object-index load is the twentieth scratch temporary of the
+// EAX/ECX/EDX rotation, and the seat block's five (the index product, the object table, its data, the record and the
+// seat short) come right before it (diagnostics: the seat replaced by a constant, the load takes ECX; the bit-6 value
+// replaced by a constant, ECX; the load removed, its temporary goes). Every rotating temporary from the joint head to
+// the seat short already has retail's register, so retail has exactly one more rotating temporary (or a preferred EAX
+// pick) between the seat short and that load, with no instruction of its own. Forms on the lead: the default arm's
+// 0x20 test through the slot-state view's flags 142 (861 B, the flags byte is no longer hoisted); the default stores
+// in a file-local inline taking the selection and the object index 141, as `__forceinline` 141; the waiting arm's 0x20
+// test through the slot-state view 142; its bit-6 value read through the slot-state view 143 (865 B). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

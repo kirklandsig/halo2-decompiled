@@ -217,6 +217,66 @@ extern descriptor_callback const g_412368[6] =
 	0
 };
 
+class two_point_2de750;
+class class_2ddcd0;
+struct s_2ddcd0;
+class class_2ddd00;
+struct s_2ddd00;
+
+two_point_2de750 *__cdecl function_2df320(radius_info_2de750 const &);
+void __cdecl function_2df380(void *);
+void __cdecl function_2df2f0(class_2ddcd0 const *, s_2ddcd0 *);
+void __cdecl function_2df300(class_2ddd00 *, s_2ddd00 const *);
+
+// Retail startup at 0x378cb0 uses these operations for the two-point shape.
+extern descriptor_callback const g_4124d0[6] =
+{
+	(descriptor_callback)function_2df320,
+	(descriptor_callback)function_2df380,
+	(descriptor_callback)function_175f40,
+	(descriptor_callback)function_2df2f0,
+	(descriptor_callback)function_2df300,
+	0
+};
+
+class radius_only_2deff0;
+class class_2decc0;
+
+radius_only_2deff0 *__cdecl function_2df400(radius_info_2de750 const &);
+void __cdecl function_2df460(void *);
+void __cdecl function_2df3e0(class_2decc0 const *, s_2fc4e0 *);
+
+// Retail startup at 0x378cf0 uses these operations for the radius-only shape.
+extern descriptor_callback const g_412508[6] =
+{
+	(descriptor_callback)function_2df400,
+	(descriptor_callback)function_2df460,
+	(descriptor_callback)function_175f40,
+	(descriptor_callback)function_2df3e0,
+	(descriptor_callback)function_2fe250,
+	0
+};
+
+class placed_child_2dec70;
+struct child_info_2dec70;
+class class_2de810;
+struct s_2de810;
+
+placed_child_2dec70 *__cdecl function_2df4c0(child_info_2dec70 const &);
+void __cdecl function_2df520(void *);
+void __cdecl function_2df4a0(class_2de810 const *, s_2de810 *);
+
+// Retail startup at 0x378d20 uses these operations for the transformed child shape.
+extern descriptor_callback const g_412550[6] =
+{
+	(descriptor_callback)function_2df4c0,
+	(descriptor_callback)function_2df520,
+	(descriptor_callback)function_175f40,
+	(descriptor_callback)function_2df4a0,
+	(descriptor_callback)function_2fe250,
+	0
+};
+
 // Retail startup 0x378d60 passes these operations to the descriptor at 0x48039c.
 extern descriptor_callback const g_413090[6] =
 {
