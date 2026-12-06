@@ -1316,6 +1316,18 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // `local.x*forward` T2 818 `mk=39`; `real life; inv=1/life; lifetime=life` 818 `mk=41`; + direct `g_4e0348` 824);
 // ternary `vector3f_scale` 828 (`mk=59`); mixed Arm 2 `k*inv` 809 (`mk=40`). Still blocked by `0x38390` inlining and
 // lifetime-arm tail-merging. Body unchanged.
+// M3 lane GC r19 (18 compiled untried fast trials across 2 batches with 0x38390, 0x391f0 and 0x28580 MATCH unless noted;
+// control 822 at 3483/3483 B, +0x17; body unchanged): on clean HEAD (no volume guard): `vector3d_from_points3d` +
+// `basis_dot_xzy` in `0x38390` (with/without `plane_distance_to_point`) 822 (`0x38390` 2, still `c=2`); `result`-only /
+// early-return `0x38390` 840 (`0x38390` 51/74, `c=2`); no-`break` `for (... && !outside)` `0x38390` 1026 (`c=3`,
+// `0x38390` 381); `vector3d_from_points3d` + `length_sq3f` volume loop 858 (`c=2`); `real_truncate` wrap 906 (`fr=0xdc`,
+// same with typed `g_4e0348` struct); per-arm asymmetric velocity update without volume guard 873 (`c=2`; + vol/excl vec
+// helpers 868, `c=2`). On the `if (volume_count > 0)` lead (`c=3, ret 4, fr=0xd0, +0xbe`): velocity clamp `*= scale` 818
+// (`al=74, mk=35`, fixes clamp load order); Arm 1 `inv*k` vs Arm 2 `k*inv` with per-arm `g_509418 * accel + velocity`
+// (and with `real life` local or direct `g_4e0348` count) 798 (`3435 B`, `al=81/84, mk=38/34`; scalar `vx/vy/vz` 815);
+// both-arm `/=` (`particle->lifetime` vs `life`) outside 815 (`mk=35`), inside 818 (`mk=35`), Arm 1 `/=` vs Arm 2
+// `vector3f_scale` 815 (`mk=35`) -- all still tail-merge `vx*inv`/`vz*inv`. Still blocked by `0x38390` inlining and
+// lifetime-arm tail-merging. Body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
