@@ -3079,6 +3079,11 @@ vector3f const g_45326c[1] = { { 0.0f, 0.0f, -1.0f } };
 // the three sums centre first 190, z child first 192, all child first 188. With the helper add kept, the scale as
 // `member = inverse * member` 4 and `member = member * inverse` 4 (same code as main). Body unchanged; the recorded
 // lead (the child's x and y named in dead reads: a byte match, not keepable) stands.
+// M3 lane 8 r288 (fast screen with 0x1ca690, MATCH; control 4): with the centre scaled through vector3f_scale, the add's
+// destination spelled `(vector3f *)&center.x` 4; all three add arguments as `&member.x` pointers 4; the child position
+// typed vector3f (cast at 0xb9dd0's call) with the natural add order 4; one `vector3f *sum` to the centre for the add's
+// input and result 199 (frame moves, first +0x37); the centre typed vector3f throughout with the per-member scale 4.
+// Body unchanged.
 // @retail 0xfc330
 void __stdcall function_fc330(long projectile_index, bool detach_contrail, real contrail_time)
 {
