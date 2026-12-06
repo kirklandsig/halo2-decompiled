@@ -51,6 +51,20 @@ inline long unit_get_current_weapon(long unit_index)
 	return result;
 }
 
+/* the weapon in a unit's hand (0 or 1), the unit looked up through the pool
+   the caller passes (unknown_0a76b0.cpp and unknown_10f1e0.cpp give each
+   lookup its own copy of the pool, so each looks the unit up again, as retail
+   does) */
+inline long unit_action_pool_hand_weapon_get(s_record_pool *objects, long unit_index, long hand)
+{
+	short index = (&((s_unit_weapon_view *)((s_object_header_weapon_view *)objects->data)[unit_index & 0xffff].object)->current_weapon_index)[hand];
+	long weapon_index = NONE;
+
+	if (index != NONE)
+		weapon_index = ((s_unit_weapon_view *)((s_object_header_weapon_view *)objects->data)[unit_index & 0xffff].object)->weapon_indices[index];
+	return weapon_index;
+}
+
 /* the weapon in one of a unit's weapon slots */
 static __forceinline long unit_weapon_in_slot(s_unit_weapon_view const *unit, short slot)
 {
