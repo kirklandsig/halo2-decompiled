@@ -729,6 +729,18 @@ void function_2232a0(void)
 // `local_2 + 1` with the view count declared after it 73; 0x223080's three header stores with the type store last 28
 // (0x223080 itself 3); its two rectangle copies as one pair copy 88 (0x223080 33). The base is still added ahead of the six
 // stores. Body unchanged; still BLOCKED-BY 0x2b5d0.
+// M3 lane GD r27 (24 compiled untried fast trials across 2 batches with 0x223240 and 0x2232a0 MATCH, 0x223080 2 on the
+// reduced image unless noted; control 47 at 575/575 B, +0x13a): in-file forms on the 47 base — `long` array fields for
+// `field_c`/`field_80` 47, `if (local_2 > 0) do ... while` 47 (same code each); `view_count` declared in place and
+// assigned `local_2 + 1` after the loop 40 (reproduces the moved-declaration `xor cl, cl` shift with early `add eax,
+// base`, under the bar) or `local_0 + 1` 42 (`+0x126`); `g_485ac2` tested first 59 (`+0x68`); `++local_0` after the
+// loop or inline in the terminal index (no `view_count`) 84/84 (`+0x9`); `local_1 < 4` first 104 (`576 B`); `local_1 ==
+// 4` 113; `bool found` scan 118 (`556 B`); `long local_4` 154 (`+0x3e`). Diagnostics (all restored): `0x223080` with
+// `switch (arg_0)` 47 (`0x223080` 117), duplicated `memcpy` in both arms 47, four explicit dword rectangle copies 47,
+// `PRIVATE` same-TU `0x223080` 47, `0x2f800` without `(void)&second;` 47, and compiler flag probes `/O2 /Ob1`, `/O2 /Oi`,
+// `/O2 /G7`, `/Ox`, `/O2 /Oa`, `/O2 /Ow` and `0x223080` without `/arch:SSE` 47 each (`/O1 /Oi` 416 at `332 B`, breaks
+// peers). Every trial still emits `add eax, base` before the six terminal stores rather than six folded stores followed
+// by `lea eax, [eax + base]`. Body unchanged; still BLOCKED-BY 0x2b5d0.
 // @retail 0x2234e0
 void function_2234e0(void)
 {

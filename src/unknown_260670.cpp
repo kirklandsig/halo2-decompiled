@@ -749,6 +749,21 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // off 84, mk 77; + reused `range` + shared `path` 541), `0x54`+main + direct `positions[selected].reference` +
 // `selected == NONE` early return 620 (3001 B, fr 0x8a4, off 70, mk 69: sorted loop including `call 0x2600a0` matches
 // retail except the +4 frame). Still BLOCKED-BY 0x262a30 and Opus-owned 0x13e2d0.
+// M3 lane GB r87 (21 compiled untried fast trials across 2 batches with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30,
+// 0x13e2d0, 0x260060, 0x2600e0, 0x261280, 0x2623a0, 0x2628f0, 0x11e000, 0x260160 and 0x25f7b0 all MATCH every run;
+// control 257 at 3038/3077 B, +0x2a, fr=0x8a0, al=123, mk=77; body unchanged): `0x54`+main `while` with scoped or
+// unscoped `i` both 622 (`2998 B`, `fr=0x8a4`, `al=71, mk=48`: sorted loop and `call 0x2600a0` match retail, but
+// `sorted_i` merges into the 4-byte cell between `within_limit` and `finite_distance`, splitting the two bools to
+// `+0xb`/`+0x13`), + early `selected == NONE`/`!parameters[0x56]` returns + direct `positions[selected].reference`
+// 609 (`3012 B`, `fr=0x8a4`, `al=79, mk=57`); `0x54`+`0x56`+main and `0x54`+`0x53`+main `while` 661 each (`2951 B`,
+// both `0x2600a0` sites called); `0x54`+sorted, `0x54`+`0x55`, `0x54`+`0x53`, `0x54`+`0x56` `while` (without main)
+// and `memcpy` for `position->unknown1c` all 257 (same code); positive direct-line + dropped `length` + direct
+// `positions[selected].reference` 254 (`3041 B`, `al=117, mk=78`, -3 under keep bar); `!(range * range <= d)` 259;
+// `selected == NONE` early return + random failure returning `g_470fa0` 289 (`3070 B`); `target_object` `if/else`
+// 353; `*(real *)(parameters + 0x680)` + swapped sort globals 524; `context->unknown67c[0]` 525; manual `i,j,k` /
+// `i,k,j` `delta` 563/563 (`3032 B`, `fr=0x8a4`); `s_actor_view` tail 567 (`fr=0x8a4`); `const` `request` range 607;
+// `if/else` setting `parameters[0x67c]` 239 (`3058 B`, `al=129, mk=83`: NOT kept, adds an extra branch absent in
+// retail). Still BLOCKED-BY 0x262a30 and Opus-owned 0x13e2d0.
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, s_261d20_entry *reported_entry, long *reported_owner, byte *scratch, bool *has_path)

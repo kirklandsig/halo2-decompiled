@@ -1275,6 +1275,30 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // `vector2f_normalize.h` `planar_normalize` / `normalize2d_fast` 689 each, `while (node_index != 0 && inserted_count
 // < 64)` 709, `long node_index` + early `parent` 711, `previous_node` as `goal_node` 718, passthrough `&out[(*out_count)++]`
 // 738 (3013 B). Still BLOCKED-BY 0x2c0d60 and 0x2c0d00. Body unchanged.
+// M3 lane GD r28 (69 compiled untried fast trials across 5 batches; all 10 matched peers 0x270930/0x29a190/0x2c0d00/
+// 0x2c3550/0x2c35c0/0x2c3680/0x2c3900/0x2c3cc0/0x2c3d40/0x2c4030 MATCH and 0x2c0d60 718 throughout; control 625 at
+// 2986/2986 B, fr 0x1f88, +0xa, al 328, mk 178; body unchanged). On main's 625 declaration order: `for (short node_index
+// = search->value1e; node_index != 0; )` with early `node_index = node->parent` 625 (exact 2986 B, fr 0x1f88, al 295,
+// mk 163; matches all 31 node-walk insns verbatim); existing `avoidance_length2d` + `planar_scale` 665 (2986 B, al 310,
+// mk 173, matches all 34 trace-normalize insns verbatim and drops the loop-2 pad); `dot_product2d_stepwise` +
+// `planar_scale` 670; file-local `byte value04` in `s_avoidance_search`/0x2c3900/0x2c4030 713 (2986 B, al 318, mk 167,
+// drops all 3 `test/setne`s with 0x2c3900/0x2c4030 still MATCH); single-exit `goto done` 696 (2970 B, fr 0x1f8c, al 317,
+// mk 167, recovers all 3 retail epilogues); single-store `if/else` `radius` 773 (2961 B, mk 162); `short last_step =
+// count - 1` 646; `slot_type_enabled(9)` 787 (2945 B); renamed transform `point3f`s, `radius > 0.2f` literal,
+// `s_actor_view`/`actor_get`, `while (step < count)`, `real_point3d_set` all 625 (same code); on the `for` node walk:
+// `out_step` ptr, `*(point2f *)&entry->point.point`, `real_point3d_set`, `vector3d_from_points3d`, `actor_get`,
+// `found = true` retry, `while (--i >= 0)` copy-out, `input` ref all 625 (al 295, mk 163), `*(point2f *)&previous_point`
+// 714, `last` ternary 653, `last` after `ignored` 623 (al 276, mk 160); non-order combos of `avoidance_length2d`+`planar_scale`,
+// `byte value04`, `for` node walk, `goto done`, `radius` if/else and local `output_count` score 659..804 (al 225..291,
+// mk 118..163). Match-only leads (held as patches, NOT kept: require the 3 retail entry declaration moves `actor`,
+// `first_output` and `last`): `byte value04` + `for` node walk + ternary `radius` + retail entry order hits 584 (exact
+// 2986/2986 B, fr 0x1f88, +0x2c, al 219, mk 113; ablations: no `actor` move 728, no `first_output` move 632, no `last`
+// move 654, no decl moves 753, no `byte value04` 650, no `for` node walk 662, no ternary `radius` 633, + `goto done` 625
+// at 2970 B mk 101); adding local `output_count` + `planar_normalize` + `obstacle_list_add` at state-point drops `xor esi,
+// esi`, hits al 115 / mk 93 (829 at 3041 B, fr 0x1f8c, 660+ exact insns; + `goto done` mk 91; restored diagnostic with
+// hack-free 0x2c0d00 MATCH hits 780 at 2993 B, fr 0x1f84, al 126, mk 86; + `avoidance_length2d`+`planar_scale`+`goto done`
+// 780, fr 0x1f80, mk 85, showing `final_complete`/`truncated` still pack into one dword and 0x2c0d00's ignored loop still
+// copies center via `edx` instead of `xmm0/1/2`). Still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

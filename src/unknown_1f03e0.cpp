@@ -2118,6 +2118,10 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // length does; the 91 lead with that test unnamed 573 (3055 B). On main: a two-use history-time local 485 (3053 B); the
 // input length through shape_dot 190 (3047 B, re-measured; its x87 sum is (j2 + k2) + i2 where retail's is (i2 + j2) + k2,
 // so not retail's arithmetic); the low-normal arm reading the state's normal in place 549; all three 228.
+// M3 lane 5 r302 (H2M_FAST with 0x1f0450 and 0x24590 MATCH; control 198): the general arm's step computed ahead of its
+// limited copy 208, ahead of the scaled vector 211; the direct arm's limited copy ahead of its step 210 (3048 B); the
+// first arm scaling `&state->input` in place of the input pointer 485 (3055 B); the input pointer declared after the
+// four flags 214. Body unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {

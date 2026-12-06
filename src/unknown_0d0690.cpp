@@ -2122,6 +2122,11 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // initialised locals ahead of the scan on the product-local form 332, 335, 338, 330, 320, 320, 330, 312 (red's sum
 // never turns). Left on the product-local form: red's sum, the result register (ours XMM0 with the complement in
 // XMM1, retail the reverse), the scan test, the first normalize's sum order, the rotation rows and three scalings.
+// M3 lane 4 r316 (fast screens with 0x3db00 MATCH and 0xd4080 239; control 501, aligned 226; every form moves the
+// first difference to +0x19): value1c computed after the three colour scalings (its luminance in its own local) 556
+// (2150 B); the colour-0 pin made ahead of the direction-2 rotation 526 (2191 B); the bias read from the parameters at
+// each of its three adds 539 (aligned 213); the second scale factor computed ahead of the first colour scaling 534
+// (2204 B, aligned 210); the direction-1 turn angle named ahead of the colour-1 store 526 (aligned 223). Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)

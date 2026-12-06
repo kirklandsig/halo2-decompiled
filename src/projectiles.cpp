@@ -2629,6 +2629,11 @@ real game_time_get_seconds(void);
 // 230 (1464 B, aligned 84) for K = 8, never retail's cross rows. Left on the lead: the cross products' leading
 // operands, the rotation's register homes (retail holds to.j in a register, ours reads it from the frame and spills
 // one product), and the wander arm's two scalar homes.
+// M3 lane 4 r316 (fast screens with 0xf86f0 MATCH and 0xf8eb0 982; control 332, aligned 115): the target velocity
+// declared at the top beside the direction 332 (same code); the lead time pinned ahead of the target-speed call 372
+// (1480 B); the drift arm's sine and cosine taken ahead of the amount and the dot 355 (aligned 140); the wander arm's
+// two clocks from one named game time 332 (same code); the drift arm's distance test as `!(distance <= 0.0001f)` 332
+// (aligned 118). Body unchanged.
 // @retail 0xf87f0
 void function_f87f0(long projectile_index, point3f *aim_point)
 {

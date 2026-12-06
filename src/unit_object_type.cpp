@@ -6083,6 +6083,17 @@ static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, ve
 // shared `unit_vector_from_frame` stepwise up-first 169 (`0xc7840` 483), stepwise forward-first 183 (770 B, `0xc7840`
 // 493), caching `frame->forward` 169 (`0xc7840` 499), via `vector3f_scale`+`vector3f_add_scaled` 169 (`0xc7840` 487),
 // via `matrix3x3 const *rot` 169 (`0xc7840` 494).
+// M3 lane 4 r316 (fast screens with 0xc60c0, 0x1faf80, 0x1e5af0 and 0x1faa20 MATCH and 0xc7840 491 unless noted;
+// control 169 at 768/767 B, +0x4a): MATCH with the shared to-frame helper reading its vector into three locals first,
+// called here into `forward`, then `atan2(forward.j, forward.i)` for the yaw and a one-line inline pitch helper, but
+// the three-local helper moves 0xc7840's current vector off EDI (0xc7840 621) and costs 0xc60c0 376, 0x1faf80 175 and
+// 0x1e5af0 40 (held lead); the same call on the two-row helper 209 (681 B, the helper stays a call); the helper's row
+// order written out here into `local` or `forward` (with 0x11df30, with both atan2 forms, with the angles and clamped
+// vectors declared ahead of the three reads) 169/167/167/167/167 (first difference still at the cross products);
+// 0xc7750 in its own `/Ob1` file in its matching three-phase form keeps 0xc7840's register convention only together
+// with the angle, speed and offset pairs in 0xc7840 (0xc7750 MATCH, 0xc7840 629, all four callers MATCH; held lead),
+// and the three-local helper on top of that still costs all four callers (0xc7840 606-609, 0xc60c0 173). Body
+// unchanged.
 // @retail 0xcba50
 bool __stdcall function_cba50(long unit_index, vector3f *direction, bool looking)
 {

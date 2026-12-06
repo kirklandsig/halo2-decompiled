@@ -2677,6 +2677,12 @@ static __forceinline long player_round_ticks(real value)
 // still expand `0x151b80` and `0xccd20`, `c=34`), reusing `unit` at `+0x212`/`+0x213` 690 (`2731 B`), `s_player *record`
 // on both `actions & 2` sites 684 (`2734 B, mk=147`), two block-scoped requests + `bool moving` `if`-form 737 (`2798 B,
 // fr=0x74, +0xf, c=34`). Still BLOCKED-BY 0xccd20, 0xe68c0's file flags and 0x151b80.
+// M3 lane 5 r302 (H2M_FAST with 0x151b80 (5) and 0x151aa0 (43); control 686). Retail hands the first 0x151b80 call a
+// literal false too (`xor cl, cl`) and still calls it, so the literal is not the whole cause. Diagnostics on 0x151b80's
+// body (restored): no hand local, `!primary` at both uses, 806 here (2823 B: the false site still expands, larger),
+// 0x151b80 42; the plain player read at its lookup 687 here, 0x151b80 17. Forms here: the 0x10 block nested with the
+// target index named for its test and its call 686 (same code); that with the victim read inside the charge test 683
+// (-3, under the bar); the current object fetched at each seat-slot test 686 (same code). Body unchanged.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {
