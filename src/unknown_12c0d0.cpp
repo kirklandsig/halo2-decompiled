@@ -1577,6 +1577,22 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // (drops `result=ESI`); combining `both_nested` with mixed-read `2xAND` hits 84 (662 B) and with `fb` 81 (659/658 B,
 // `al=34, mk=15`, keeps `bmp=EBP, res=ESI, pri=ECX, 2xAND` and matches all 33 switch/epilogue insns, still lacking
 // `xor ebx, ebx` after `0x12c990`).
+// M3 lane 5 r298 (H2M_FAST with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0 and 0x12cb80,
+// all MATCH throughout; control 193 at 645 B, aligned 85, masked 40). Forms: the fallback loop's candidate declared
+// ahead of the loop 193 (same code); that with the restricted priority arm (`if (restricted) priority = 2; else if
+// ...`) and the fallback switch setting `failed` for the single exit 191 (664 B); the loop as a `while` with its index
+// stepped at the end, with the arm and the switch 191 (same code as the `for`), and with the getter's result set ahead
+// of the build call too 220 (669 B); the fallback switch raising the failure flag first and returning from each case
+// 208 (631 B, the dead result-home stores gone). Body unchanged.
+// w4b r1322 (wave 4, fast with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0 and 0x12cb80, all
+// MATCH; 15 callers re-checked, unchanged): adopted the priority as one if/else chain with no dead initialiser (`long
+// priority;`, `if (restricted) priority = 2;`, then wait 7, flags & 8 5, else `priority = 2` and `flags & 16` 1) 188
+// (651 B, was 193 at 645 B). Not adopted, the 65/130/121/78/76 forms need the `0x12c960` E1 change (another function)
+// and the 65 form duplicates its arms; the plain-looking `shared` local forms (flat or `!restricted` arm + repeated
+// priority + `failed = true` switch, 167 at 658/658 B) use a local that only moves registers; the nested duplicated-arm
+// `shared` form re-measured 148 (663 B, NOT kept). Re-measured on the main body: `failed = true` switch alone with the
+// original priority 191, with the chain 198, with the clean else 255; uninitialised-priority variants that leave
+// `restricted` unset are invalid.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
@@ -1617,14 +1633,17 @@ D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
         return result;
 
     long level = unscaled ? 0 : texture_cache_bitmap_level(bitmap, scale);
-    long priority = 2;
-    if (!restricted)
+    long priority;
+    if (restricted)
+        priority = 2;
+    else if (wait)
+        priority = 7;
+    else if (flags & 8)
+        priority = 5;
+    else
     {
-        if (wait)
-            priority = 7;
-        else if (flags & 8)
-            priority = 5;
-        else if (flags & 16)
+        priority = 2;
+        if (flags & 16)
             priority = 1;
     }
     bool waited;

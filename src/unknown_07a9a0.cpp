@@ -2190,6 +2190,13 @@ static inline long ratings_allowed_imbalance(s_surface_description *variant)
 // retail-shaped lower half with indexed `for` word histogram 894 (2764 B, al 1139, mk 434); scoped `machine_ids` +
 // `long histogram[16]` memset + `if` excess 944 (2704 B, fr 0xb0, mk 462); excess tested inline without local 871
 // (same code). Still BLOCKED on the link-wide inlining split.
+// M3 lane 13 r203 (H2M_FAST with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x631f0 and
+// 0x91e30, MATCH unless noted; control 871 at 2780 B; body unchanged): the opening's capacity tests with the getter
+// calls on the left 871 (same code); its two variant-size calls in the other order 871 (same code); `!variant` tested
+// first 871; the capacity getter called at each of its five uses 878 (2860 B, 0x73530 8); the top lookup taking the
+// index accessor's result directly with the index local read again below it 861 (2800 B: a mix of direct and local
+// reads, match-only; the top lookup still expands, the gain is positional); the index accessor called at every use
+// (no local) 861 (2844 B, 0x73530 8). Still BLOCKED on the link-wide inlining split.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
