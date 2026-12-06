@@ -713,6 +713,34 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // store 336; the not-ready and ready arms as two separate tests (`!transition && live && flag`, then `if (transition)`)
 // 421 (1590 B); the second live test negated per operand 317 (same code). Body unchanged; still BLOCKED-BY 0x5b080's
 // expansion at this site.
+// M3 lane GD r14 (100 clean fast trials + 1 inline-depth diagnostic across 9 batches with 0x5b080, 0x5b040, 0x58d20,
+// 0x706f0, 0x71e00, 0x71ff0 and 0x72140, all MATCH each run; baseline 317 at 1597/1589 B, +0x7, fr=0x3e4, 463/463
+// insns, 53 calls, al=165, mk=96). Structural findings: (1) both retail dead state stores (0x71780 [esp_3+0x20],
+// 0x717c1 [esp_1+0x18]) are the same frame slot F+0x14; (2) replacing `goto local_28` with `bool ok` auto-expands both
+// `session_state_is_live` calls cleanly (51 calls); (3) `transition = true; if (!network_session_players_match(...))
+// transition = false; else ...` matches retail 0x71962..0x719da verbatim and flips arg_0=EBP/owner=EBX/`mov ebx, 1`
+// tail, but shrinks fr to 0x3e0 because without inlined 0x75890 clobbering ESI at 0x71891, `local_10` stays in ESI and
+// `local_19` reuses `local_9`'s slot; (4) `if (local_21 ...) { ... } if (transition) { ... transition =
+// network_session_members_ready(...); if (!transition) ... }` puts kind3 inline at 204, prevents tail-merging of the
+// six `transition = false` stores, and restores arg_0=EBP/fr=0x3e4/l23=0x18/`mov ebx, 1` tail, cutting masked diff to
+// mk=59 (with `bool ok` + `if (!transition)` timeout + `goto local_31`: 437, 1605 B, +0x32, al=126, mk=59; without
+// `goto local_31`: 447, 1611 B, al=128, mk=61, last 52 insns exact), while raising lockstep score because expanding
+// `session_state_is_live` (+2) breaks 317's accidental net-0 shift cancellation at balance_teams (expanded 0x5b080 +7
+// vs non-inlined 0x75890 -3). Diagnostic (not kept): `#pragma inline_depth(0)` around `get_data_4a00()` on the `bool
+// ok` + `k3_seq` + `members_ready` assign form gave 445 (1557 B, exact 52 calls, al=115, mk=51, lines 41-71 exact).
+// Other forms: `bool ok` on 317 (neg/pos) 432/427; zero-goto `bool ok` + `pm_true` + `k3_seq` 421 (1589 B, fr=0x3e0,
+// al=121, mk=64); `pm_true` alone 440 (fr=0x3e0, al=140, mk=81); `k3_seq` alone 443; `members_ready` assign on 317 /
+// `k3_seq` / `bool ok` neg+`k3_seq` / `bool ok` pos+`k3_seq` / zero-goto `bool ok`+`pm_true`+`k3_seq` 426/426/408/417/434;
+// `goto local_28` + `k3_seq` + `members_ready` assign (`if (!transition)` timeout with/without `goto local_31`) 412/425;
+// `if (!transition)` timeout with the mode-12 call in its else arm 380; positive-nested readiness chain
+// 455/352; pointer-stepped /
+// single-pointer player scan 326/343/346 (a0=EBP, l23=0x18, `mov ebx, 1`, shifted by alignment NOP at ident loop);
+// `c_session_client *` / `s_session_summary *` / `unsigned __int64 local_23` / direct balance (no `local_25`) / flipped
+// deadline / nested `local_11+8` / positive outer ifs / no outer brace / `memset` before `local_12` or `transition =
+// false` after kind4 `memset` all 317 (al=161..165); full `memset` for kind4 431; `kind3`+`kind4` before `transition =
+// false` 450; dropping `local_11` 450; `local_11` before `local_10` 400; `player_count` in loop 405; early returns
+// 461/350; `local_23`/`local_24` outer scope 333. Body unchanged; still BLOCKED-BY 0x5b080 call-site expansion and
+// 0x75890 non-inlining.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

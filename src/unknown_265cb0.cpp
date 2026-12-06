@@ -2627,6 +2627,19 @@ real function_2683f0(long actor_index, long node_index, short type)
 // fewer) 653 (2845 B); the view test joined to the state test (`node->state >= 1 && view`, no `continue`) 158 (same
 // code); the level test as `best_level < level` 160; the strongest test with `view != NULL` 158 (same code); the
 // players iterator's two NONE stores in the other order 160. Body unchanged.
+// M3 lane 2 r200 (H2M_FAST with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810, 0x1c8180 and 0x1c8150, all MATCH;
+// control 158; lane 5 r284's one-row lead re-applied: 1; 106 dead initialised locals 1, 108 MATCH, as recorded).
+// Symbol weight of candidate forms on the lead (diagnostics, reverted): the character settings through a file-local
+// getter with its own actor lookup 410 (that lookup is not merged); 0x26be00's lookup through the existing actor_get
+// (`actor->first_prop_index`, 0x26be00 still MATCH) 1, still 1 with 106 dead locals (a getter inside an expanded
+// callee adds under two locals' worth); the AI-player slot through a file-local `&g_4f55cc[index]` getter at its three
+// uses 1 (104 dead locals still 1); the integer tick counts through one file-local helper 1; the two rounded tick
+// counts through a file-local seconds-to-ticks helper 1 (the same code each); those three with event_player_get at
+// both unit arguments and 0x146650 for the game time: 40, 60 and 70 dead locals still 1; the vehicle definition
+// through a file-local getter 1, with event_player_get and 60 or 68 dead locals still 1. event_player_get at both
+// sites: 72 dead locals 1, 76 MATCH; at the first site only: 76 MATCH, 80 23 (first +0x638, another row's window), 84
+// MATCH. Only getters holding a whole pool lookup carry weight (about 16 locals each); with both event_player_get
+// calls about 76 locals' worth is still missing on the lead. Body unchanged.
 // @retail 0x266640
 void function_266640(long actor_index)
 {

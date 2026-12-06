@@ -2952,6 +2952,24 @@ struct s_unit_event
 // the two marker notifies through the object pointer (no reload after 0xa8360) 559 (1836 B); the seat-eject walk as
 // a `for` starting the iterator in its init clause 420; the damage-source call under nested mode and NONE tests 420;
 // the marker flag as `(flags & 0x100000) != 0` 420 (the 420s the same code).
+// M3 lane GC r14 (45 fast trials + 1 plain check across 6 batches with all 10 matched damage.cpp peers MATCH unless
+// noted; control 420 at 1868/1868 B, +0xc; body unchanged): on named `region_states` without `&region_index` (L),
+// combining existing `unit_weapon_in_slot(unit_weapon_view_get(object_index), ...->current_weapon_index)` and
+// existing `function_e6900` cuts aligned/masked diffs to 523 (1852 B, `al=64, mk=24`, entire second half 0xda532..0xda847
+// byte-exact; + two-use `s_record_pool *objects = g_4e0300` across `0x60`/`0x300`/`0x20000` 523 `al=93`, through
+// vehicle 514 `al=63, mk=21`, from entry 576, mixed with `unit_weapon_view_get` 523/498; on HEAD 420/442; + two-use
+// per-notification `const` pointers 519 `al=60, mk=21`; + 4-use `byte *flags_byte` 523; + inline datum/object getters
+// 520). Replacing the duplicated destroy body with a single body drops `object` below `datum_offset` for ESI and
+// automatically puts `g_4e0300` in EDI across `0x60`/`0x300`/`0x20000` (5x `[edi+0x44]` reloads, matching `0xda1ca..0xda472`
+// verbatim): clean single-body ternary (`!((flags & 1) ? db110 : ...)`) hits 380 (1900 B, `al=62, mk=19`) and 335 with
+// two-use notification pointers (`+0x76, al=40, mk=18`; direct ternary 381/336; `||` form 516 breaks 3 callers); with a
+// `survived`/`destroy_body` flag (`bool` or `long`, any `state == 1`/`!= 1` branch shape, held as a patch) hits 341
+// (`1868/1868 B, al=47, mk=5`) and **297** with two-use notification pointers (confirmed plain: `1868/1868 B, +0x76,
+// 552/553 insns, al=25, mk=4`, all 10 peers MATCH; `1e77c0` / orig seat block 297 `mk=7`; `DAMAGE_OBJECT` in
+// `unit_weapon_in_slot` 519; vehicle bitfield struct, `word *vf`, `word_flags_set` on all 6 bits, `survived` before
+// vehicle, and byte-ptr arithmetic all tie 297 `mk=4`; `goto` 321 `mk=12`; `veh_datum` 300 `mk=7`). NOT kept: `region_states`
+// and the `survived` flag are match-only; only `mov esi, 1` at `0xda475` (`or word [eax+0x352], si`, `cmp [edx+8], esi`)
+// and six `[base+offset]` SIB operand orders remain against retail.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -6135,6 +6153,18 @@ struct s_damage_object_creation
 // Forms on the section loop: its test written count-first 167; both ORs as plain assignments of the or 167; the
 // info test with `&& info->unknowne0 != 0` 181 (aligned 39); both mask tests with the mask first 167; `info !=
 // NULL` 167 (the 167s the same code).
+// M3 lane GC r14 (20 compiled fast trials across 3 batches with 0xdb810/0xdbb40/0xd6800/0xd8a40/0xa6430/0xd5b60 all
+// MATCH; control 167 at 795/808 B, +0x58, al=37, mk=7; body unchanged): two-use `s_record_pool *objects = g_4e0300`
+// spanning entry and piece lookup 165 (`810 B, fr=0x13e4, al=69, mk=13`; + `entry_datum` 165; + two-use `piece` 156 at
+// `809 B, al=62, mk=12`: NOT kept, worse aligned/masked and larger frame; lifts `info` above `bit` so `info=EAX,
+// bit=EDX` and the 7-byte node-loop pad return, but `objects` spills and leaves `datum_offset` in EDI, confirming
+// retail's 11th entry candidate occupies neither a register nor a slot); two-use `havok_pool = g_51e9b8` 170 (`fr=0x13e4`),
+// both pools 164 (`fr=0x13e8`; + `piece` + `for/break` 211; + `do-while` + late zero 215), `havok_pool` + `piece` +
+// `for/break` 214 (`fr=0x13e0`); two-use `crate_tag_index` 212 on HEAD and `for/break` (`fr=0x13e0`); `s_location` copy,
+// `tags = g_4e3b44`, two-use `node_index`, two-use `piece_node_index`, and both node locals all 167 (same code;
+// `piece_node_index` + `for/break` 223); inline havok-component getter + `piece` 168 (`al=28, mk=6`); on the `82`
+// match-only lead (`first_mask` + `root_node` + `piece` + `do-while`): early zero 111 (`810 B, al=22, mk=7`), late zero
+// + `s_location` 82 (`808 B, al=33, mk=13`), late zero + `piece_node_index` 93 (`808 B, al=41, mk=13`).
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {

@@ -724,6 +724,11 @@ extern real g_4c9798[36];
 // on the plane 334 (1470 B, first +0x2); the raw size with one nested conditional clamp plus that border 155; with
 // those, the height limit as a long 222 (1481 B); the two size limits computed ahead of the extent 185 (first +0x29).
 // Still BLOCKED-BY 0x48e70. Body unchanged.
+// M3 lane 5 r296 (H2M_FAST with 0x48e70, 0x1cf50 and 0x1ddd0, all MATCH each run; control 155; 0x48e70's file is on
+// this round's avoid list): the height limit copied from the width limit 281 (1457 B, first +0x2); the far plane's
+// normal copied member by member from the direction 328 (retail's 1479 B, first +0x2: the entry convention moves);
+// the far plane's dot with the point first 155; the depth scale as an if/else 155; the extent read as element 1 of
+// the state's real array 155 (the same code each). Still BLOCKED-BY 0x48e70. Body unchanged.
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {

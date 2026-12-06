@@ -2606,6 +2606,18 @@ real *function_120790(real *out, real const *plane, real const *point, short axi
 // retail, but into XMM1 and stored at once); the point-count clamp written `point_count <= 8 ? point_count : 8` 518
 // (same code; retail loads 8 first and copies the count under `jg`); the edge loop zero-based with `(vertex + 1) %
 // point_count` 630 (2900 B), with that clamp too 630. Body unchanged.
+// M3 lane GC r14 (42 fast trials across 4 batches with 0x120790, 0x2469b0, 0x16a440, 0x1689b0, 0x1696d0 and 0x1697c0
+// all MATCH; control 518 at 2880/2882 B, fr=0xb954, +0x1; body unchanged): clean on main: ikj half magnitude 583
+// (2872 B, fr=0xb960, mk=169), + normalize3d 594, dot3f along 652 (fr=0xb964), cross3f_staged 518. Match-only helper
+// leads (held as a patch): plain `static inline` prism helper stays out of line (1565-1604 B, 1905-1945); `__forceinline`
+// prism helper alone 621 (2861 B, fr=0xb958, mk=54; edge-first 575, xzy 601/621, bool return 601, + ray/mid helpers
+// 640/643, shared helpers 579 at fr=0xb964); pairing `__forceinline` prism and segment closest-point helpers on the
+// relative-first structural base restores exact fr=0xb964 (+0x2e), exact all 27 stack homes AND retail's xmm1/xmm2 split
+// with zero dead locals at 475 (2867 B, al=190, mk=56; matches lines 0..102 and most of 281..569 byte for byte; sequential
+// half_sq or param reorder 476 at al=184, prism ptr 475, ret_sep 566, only_clamp 610, recompute_edge 693, xzy 562/580,
+// norm3d 607, inv avg 564/579), and edge-first on that two-helper base reaches 269 (2866 B, fr=0xb964, +0x2e, al=215,
+// mk=45; with (i+k)+j half 299). Left on the two-helper lead: ebx/ebp vertex cursor, perpendicular cross operand sides,
+// normalize_inline first multiply and average multiply sides.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

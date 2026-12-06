@@ -299,6 +299,21 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // `? 0x28 : 0x27` 1596 (7116 B: the request block is the same code, only the axis turn's operand order moves); the code
 // in a local set by the test 1561 (7132 B); the test negated with the 0x27 arm first 1509, the action read as `unit +
 // 0x36 + offset` 1509, the surface test with no first pointer local 1509 (the same code each). Body unchanged.
+// M3 lane GA r79 (38 compiled untried fast trials across 3 batches + full-check confirmation; all 6 core peers and 4
+// matched rotate_direction callers MATCH throughout; control 1509 at 7132/7132 B, fr=0x1ac, +0x2, al=1225, mk=431):
+// best form 1322 (held by machine 3: the jump helper's __forceinline is a match-only form, and without it 1611;
+// 7136/7132 B, 1699/1698 insns, 1673/1673 code insns, !! 1318, al=1133, mk=328):
+// the existing shared 3-D normalize helper, existing matched cross-TU rotate_direction (src/unknown_1eb8a0.cpp),
+// prologue block lookup ahead of actor, pending-animation valid/play + `else if (actor->unknown6cc)` veto CFG,
+// __forceinline point2f const * actor_path_jump_pending, per-case facing.k = v.k, inline lined-up ternary (dropping 1-use
+// lined_up local), and current->unknown5ac != NONE double test. Every active piece ablates cleanly on 1322 (no block-first
+// 1566, no lined-up ternary 1535, no current->unknown5ac 1571, no shared normalize 1578, no per-case facing.k 1670, no
+// pending-anim CFG 1591, no __forceinline jump 1611; redundant nested `if (moved)` dropped with identical 1322). Also
+// tried: rotate_direction / rotate_vector_146320 alone 1596/1596 (7116 B); typed unit action struct 1509; 16-byte jump
+// struct copy alone 1604 (on 1322: 1561 at 7120 B, mk=318); shared 0x27/0x28 request code on 1322: 1535 at exact 7132 B
+// (mk=307; + jump16 1564); shared probe_dir on b3_t03 + block-first + rotate_direction/rotate_vector_146320 1380/1380
+// (7176 B, mk=314; without the shared normalize 1622); zero-sete case 1/6 if/else alone 1572 (on 1322: 1558, on 1380: 1599).
+// Body unchanged (the 1322 form is held).
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

@@ -1992,6 +1992,13 @@ PRIVATE inline long projectile_object_root(long object_index)
 // both reads 264 (1213 B, the prologue's first instruction then differs); the cluster table and plane table read
 // through the global at each use 265 (same code); the speed local with the early owner name 272 (1197 B); the early
 // owner name with the global read at each use 264. BLOCKED-BY 0xfbfd0. Body unchanged.
+// M3 lane 11 r213 (fast screens with 0xfbfd0, 0xfbd40 and 0xfd8b0 MATCH, 0xfaa60 1115; control 265 at 1211 B, aligned
+// 96, masked 42): both timer tests as `1.0f <= ticks` 265 (same code); the forward pointer as `vector3f const *` 265
+// (same code); the owner type test as `header->type == 0` 273 (1203 B); `long cluster_index` 236 (1207 B) but masked 42
+// -> 46, and retail tests the cluster as a word (`cmp ax, 0xffff`, then `movsx`): positional only, not kept; under_water
+// assigned from the condition 265 (1210 B, aligned 101); the cluster pointer re-measured 265; the cluster table in a
+// named local 265; the bsp global read at each use 265; the water test against `(byte)NONE` 265 (the same code each).
+// BLOCKED-BY 0xfbfd0. Body unchanged.
 // @retail 0xf8200
 bool __stdcall function_f8200(long projectile_index, byte const *data, long unused)
 {
@@ -2114,6 +2121,7 @@ bool __stdcall function_f8200(long projectile_index, byte const *data, long unus
 }
 
 real function_17c900(short function_type, real input);
+real game_time_get_seconds(void);
 
 // MiniMax A (11-12): no new form, no lower score (348): the frame of 0x30 agrees but retail takes the projectile index off the stack and forms the entry address itself, keeping the projectile in esi where we keep the index in esi and the projectile in ebx on the stack, so the aim point stack home sits four bytes higher; the declaration and the call contract may not change, so the body stands.
 /* where a guided projectile aims: its target's point, led by the target's
@@ -2505,6 +2513,13 @@ real function_17c900(short function_type, real input);
 // Allocator reading: of the direction's XMM candidates ours colours two (i and j, priority 44 each, live after the
 // normalisation) and leaves the third uncoloured (weighted cost <= 0) while the early zero takes XMM3; retail gives k
 // XMM1, j XMM2, i XMM3 and the zero XMM4, with j and k live from their x87 stores. Body unchanged.
+// M3 lane 14 r204 (fast screens with 0x146630 MATCH; control 332). Kept: the drift time through the existing
+// game_time_get_seconds (0x146630) in place of its body written out here, 332 (the same code). Tried: the target
+// distance through distance3d 343; the wobble through rotate_direction 356, with the sine and cosine named 348; the
+// lead step through point_offset_along_vector 332; the cross product through cross3f_staged 332.
+// On the match-only lead (salt read in the wander arm, the aim point written in each arm; 331, first +0x4f) the getter
+// gives 331; a forced-ranking search over 40 allocation choices found no match, the search's best 319 (one XMM
+// candidate ranked last in its pass), first difference still +0x4f.
 // @retail 0xf87f0
 void function_f87f0(long projectile_index, point3f *aim_point)
 {
@@ -2556,7 +2571,7 @@ void function_f87f0(long projectile_index, point3f *aim_point)
 		cross3f(up, &to_target, &axis);
 		function_30bf0(&axis);
 
-		real time = (g_510c54 && g_510c54->active) ? (real)g_510c54->game_time * g_510c54->rate : 0.0f;
+		real time = game_time_get_seconds();
 		real angle = time * 6.5f;
 		real amount = PIN(distance * 0.05f, 0.0f, 2.0f);
 		real dot = axis.k * to_target.k + axis.j * to_target.j + axis.i * to_target.i;
@@ -3390,6 +3405,12 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // `along` and `rotated` as separate forward and up locals 986 (4682 B); end point and ternary together 1061; the speed
 // curve's forward bound by `vector3f const &` to the projectile's 1071 (4630 B). Body unchanged; BLOCKED-BY 0xfaa30
 // (contributor code in this /Ob1 file; retail expands it at two of its five sites here).
+// M3 lane 11 r213 (fast screen with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690 MATCH, 0xfc330 4; control
+// 982 at 4682 B, aligned 906, masked 410): the movement block testing `moved` first 1073 (4627 B: the arms that leave
+// `moved` false are threaded past it), the block nested under `if (moved)` the same 1073; the speed curve's velocity step
+// as compound `+=` 982 (same code); flag 5 set without its test 1010; the speed curve's else-arm copies dropped (the loop
+// head already copies) 1078 (4622 B). Retail calls 0x24590 at the distance site, where ours expands it. BLOCKED-BY
+// 0xfaa30. Body unchanged.
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {

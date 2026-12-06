@@ -8,6 +8,7 @@
 // values.
 #include "unknown_30d1b0.cpp"
 #include "world_3101c0.h"
+#include "world_pair_filter.h"
 #include "stream_holder_2d8e70.h"
 #include "tagged_objects_2e4ff0.h"
 #include "owned_reference_318b90.h"
@@ -140,13 +141,6 @@ struct step_values_3101c0
 		field_18 = 0.01f;
 		field_1c = 20;
 	}
-};
-
-// a reference-counted object the world keeps last
-class last_object_3101c0 : public referenced_2d88a0
-{
-public:
-	REFERENCED_NEW_2D88A0(4)
 };
 
 struct s_30cb70

@@ -5267,6 +5267,12 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // read once into a two-use local at the top of the walking/flying block, the special flag still a direct compare,
 // 589 (2715 B); the turn's sine computed before its cosine 408 (aligned 349); the 0.98 dot written i first, the planar
 // cosine written i first, the turn's negation as unary minus 408 each (same code). Body unchanged.
+// M3 lane 14 r204 (H2M_FAST with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360, 0xe1c40 and 0x1faf80, all MATCH; control 408).
+// The stationary limit as a 0.99 default overridden when the control flag is clear 507 (2724 B: the limit block is then
+// retail's row for row, but the turn sine's negation still lacks retail's copy of the zero register, so the tail runs
+// one row short); that with the flight rate overridden the same way 435 (2722 B); that with the turn's sine computed
+// before its cosine 511 (2724 B); the planar sine through cross_product2d 565 at retail's 2712 B; the planar overshoot
+// through cross_product2d 408. Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
@@ -7870,6 +7876,14 @@ void __stdcall function_b8600(long object_index, long unknown);
 // both 474 (same code each: the homes are not a name tie); animation_id declared with the lookup as its initialiser after
 // the names[1] store (alone on this body) 599 (2245 B); the `still` and +0xc1 tests as one `&&` 474 (same code). Still
 // BLOCKED-BY 0xb7430. Body unchanged.
+// M3 lane 11 r213 (fast screen with 0xe0c70 63, 0xe0dc0, 0x1c4a80, 0x1e55d0 302, 0x1427f0 and 0x1cd8a0; control 474
+// at 2254 B, aligned 180, masked 84). The sleeping flag as `(current->object_flags & 0x100) != 0` (0xb7430's spelling)
+// 474; the moved object's havok component read through `current` rather than a second lookup 459 (2239 B) but aligned
+// 184 and masked 96, positional only (retail's expanded 0xb7430 fetches the object again there), not kept; `real
+// change` declared at its call 474; the lean decay test as `unknown3a4 < 0.0f` 474; 0x1c4a80's flags as `false, false`
+// 474; the lean steps as `4.0f * rate` 474 (the same code each); the havok branch's velocity store through `biped` 472
+// (2237 B) but aligned 182 and masked 89 (retail fetches the object again there), not kept. Still BLOCKED-BY 0xb7430.
+// Body unchanged.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {

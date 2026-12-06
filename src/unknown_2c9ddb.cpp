@@ -769,6 +769,12 @@ c_class_1473c9 *__stdcall function_2bb31d(s_screen_parameters *parameters);
 // (574 B, aligned 34, masked 39); that with the default arm's count named for the copy and the request 92 (557 B, aligned
 // 24, masked 23: the copy is called as in retail). Body unchanged; only the constant pointer stops the edited variant's
 // address from taking EBX.
+// M3 lane 13 r202 (H2M_FAST with 0x13fac0, 0x212bc0, 0x238c69, 0x2ca244, 0x2ba9f4, 0x1489b5 and 0x216a50, all MATCH each
+// run; control 61). Two load arms, the default arm first, the variant declared in each half and the count named once
+// for the copy and both requests: `long const` count 172 (600 B); a plain `long` count 173 (585 B, retail's length); the
+// count as the name array's element count 172 (600 B); the edited name pointer named once for the copy and both
+// requests 173 (585 B); the game type read into a local at the default arm's top, ahead of the stores, 161 (594 B). The
+// variant's address is held in EBX in each. Body unchanged.
 // @retail 0x2ca284
 void c_class_2c9e69::handle_item(s_controller_reference **controller, long *item)
 {

@@ -2467,6 +2467,12 @@ struct s_unit_motion
 // 83 (260 B, a call; a new helper and a three-point gain, not kept), the same inline returning whether time remains,
 // tested in the conditions, 83 (same code); all three phases through it (coast with acceleration 0) 126 (282 B).
 // Still BLOCKED-BY the link-time inliner's limit at 0xc7840's two sites and 0xc7840's register parameters. Body unchanged.
+// M3 lane 11 r213 (fast screen with 0xc7840 491, 0x1e5af0, 0x1faf80, 0x1faa20, 0xc60c0, 0xc7300 and 0xc75d0; control
+// 86): the first phase's test as `0.0f < step` 86, both phase changes as `step * acceleration` 86, the coast step as
+// `velocity * step + position` 86, both velocity updates as `velocity + change` 86 (the same code each); the coast
+// phase tested on the field with the step read inside 89; `result = remaining_time > 0.0f;` re-measured 108. Both
+// builds call the same list from 0xc7840, so no expansion there spends retail's budget ahead of these calls. Still
+// BLOCKED-BY the link-time inliner at 0xc7840's two sites and 0xc7840's register parameters. Body unchanged.
 // @retail 0xc7750
 bool function_c7750(s_unit_motion const *motion, real position, real velocity, real time, real *out_velocity,
 	real *out_position)
@@ -6000,6 +6006,11 @@ static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, ve
 // vector's length named before its zero test 169; `left` declared first, ahead of up and forward, at the enabled
 // block's top 169; the transform declared at that block's top 169; the direction read into k, j, i in that order 169;
 // the local vector declared ahead of the three direction reads 169 (the same code each). Body unchanged.
+// M3 lane 14 r204 (fast screens with 0xc8290, 0xde190, 0x1fe120, 0xc60c0, 0x11f0d0 and 0x11df30 MATCH, 0xc7840 491;
+// control 169). The first cross through cross3f_staged 169; the clamp tests written with the angle first 169; both crosses
+// with their operands exchanged (`cross3f(&forward, &up, &left); cross3f(&left, &forward, &up);`, the same up) 168, with
+// the second staged 168, with the first staged 168 (768 B each: up.i is still loaded ahead of the aim copy, and the x87
+// tail's forward terms and second final pop are unchanged). Body unchanged.
 // @retail 0xcba50
 bool __stdcall function_cba50(long unit_index, vector3f *direction, bool looking)
 {
@@ -9217,6 +9228,11 @@ real function_50650(real cosine);
 // out) or (frame, v, out) 491 each (same code). Forms: `wraps` computed after the four angles 660 (2426 B); the
 // `unchanged` flag declared ahead of `wraps` 654 (2425 B); the axis scaled through the file's vector_scale_in_place
 // on the velocity copy 490 (one point, under the bar). Body unchanged; BLOCKED-BY 0xc7750.
+// M3 lane 11 r213 (fast screen with 0xc7750 86, 0x1e5af0, 0x1faf80, 0x1faa20, 0xc60c0, 0xc7300 and 0xc75d0 MATCH;
+// control 491): the final turn scaling through the file's vector_scale_in_place 491; the final angles summed as
+// `desired + offset` 491; the turn angle as `rate * speed` 491; the speed through magnitude3d 491 (the same code each);
+// the speed test as `fabs(speed) >= 0.0001f && speed != 0.0f` 576 (2455 B). Retail keeps the yaw result in BL across
+// the second 0xc7750 call, ours in a stack byte. BLOCKED-BY 0xc7750. Body unchanged.
 // @retail 0xc7840
 void function_c7840(transform4x3f const *frame, vector3f *current, vector3f const *desired, real rate, vector3f *velocity,
 	real const *limits, real max_speed, real acceleration)
@@ -9599,6 +9615,18 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // minimum named in it 63 (1602 B, first +0xc6); the same function in this machine's /Ob1 file stays a call (147 at
 // 1578 B, the definition passed in EAX through `mov eax, ecx`). The owner fields read through `unit` in place of the
 // three lookups 409 (1582 B, first +0xf). Body unchanged.
+// M3 lane 11 r213 (fast screen with 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0, 0xcaa60, 0xbc190, 0x10b4d0 and 0x242660
+// MATCH; control 62). Re-measured: the 0xc98a0 order 56, with +0x13c named 56, lane 14 r182's lead 50. On that lead with
+// the shake fields read at each use (386) the allocator ranks the definition 20 against unit_index's 11 (the computation
+// block alone adds 60), so the definition takes EBX; with the fields named (50) the definition stays uncoloured and its
+// piece over the shake and stun blocks takes ECX, where retail reloads it into EDX and computes through a copy in EAX
+// (`mov eax, edx`), whose reads do not count for the definition. A forced-ranking search over 21 decisions on the 386
+// form found nothing below it. Diagnostic only, reverted at once: the definition as a volatile local 239 with the fields
+// at each use, 229 without (each read reloads the pointer). On the 56 form: the computation through `((real const
+// *)definition)[0x16]` and its neighbours (a lexically different pointer expression) 385; the reverse (the test through
+// the index form) 385; the range test folded into the block's condition with the fields at each use 385; the test as
+// `report->distance < range` 56 (same code); the index-form computation on the object-first, type-first order 386. Body
+// unchanged.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {

@@ -1564,6 +1564,19 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // request bits as `flags & 1` and `(flags >> n) & 1` 193; the fallback test as `!result && wait` 193 (aligned 82);
 // the loaded arm braced with `!= NULL` 193; the candidate arm clearing the wait first with `!= NULL` 193 (the 193s
 // the same code). Body unchanged.
+// M3 lane GC r14 (18 fast trials across 2 batches with 0x12c960/0x12ccf0/0x12c990/0x12c450/0x12c820/0x12cb10/0x12ccb0/
+// 0x12cb80 all MATCH unless noted; control 193 at 645/658 B, +0x16; body unchanged): `long *block_ptr` in `0x12c990`
+// `else if` stays 1xAND at 193 on HEAD (same code) and 232 with E1 + clean priority + `failed = true` switch (all 8
+// peers MATCH); two-use `entries`/`physical` locals in `0x12c990` `else if` 232 (breaks `0x12c990`); `shared` local
+// assigned ahead of flat throttle test, `0x12de70`-style nested throttle (with or without `shared`), and two-use
+// `throttle`/`mode` locals with E1 + clean priority + `failed = true` switch all tie 232 (on HEAD 198); split
+// `if`/`else if` early return on HEAD 221. On GC r8's `both_nested` 65 lead: bare `bool restricted` declared ahead of
+// `result` (same store site), renaming `a_restricted`/`z_texture`, inline default-texture switch helper, and `block_ptr`
+// in `0x12c990` all tie 65 (656/658 B, `al=32, mk=15`); early `restricted = false` before `g_468841` 115 (658/658 B,
+// `restricted` still takes `[esp+0x18]` vs retail `[esp+0x14]`); `if (!loaded)` first 98; `D3DResource *fb = NULL` 218
+// (drops `result=ESI`); combining `both_nested` with mixed-read `2xAND` hits 84 (662 B) and with `fb` 81 (659/658 B,
+// `al=34, mk=15`, keeps `bmp=EBP, res=ESI, pri=ECX, 2xAND` and matches all 33 switch/epilogue insns, still lacking
+// `xor ebx, ebx` after `0x12c990`).
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

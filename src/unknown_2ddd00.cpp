@@ -2,7 +2,7 @@
 // Havok (third-party physics library): setting an object from a
 // description: its first value and two vectors, each vector's last word
 // taken from the description's second value.
-#include <xmmintrin.h>
+#include "physics_part_tables.h"
 
 struct class_2df1f0
 {
@@ -29,7 +29,6 @@ public:
 	__m128 field_20;
 
 	void function_2ddd00(s_2ddd00 const *arg_0);
-	void function_2ddd30(__m128 const *direction, __m128 *out) const;
 };
 
 // @retail 0x2ddd00
@@ -45,7 +44,7 @@ void class_2ddd00::function_2ddd00(s_2ddd00 const *arg_0)
 // the end of the segment furthest along a direction, its last word naming
 // which end it is
 // @retail 0x2ddd30
-void class_2ddd00::function_2ddd30(__m128 const *direction, __m128 *out) const
+void c_part_c::get_support(__m128 const *direction, __m128 *out) const
 {
 	__m128 const start = field_10;
 	__m128 const end = field_20;
