@@ -10,6 +10,16 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
+- @NiceLikeTryce's #1912: game build: `g_4153f4` now takes retail's 16 bytes (the next table starts at `0x415404`). The checker build scores the same, no new matches.
+
+## 2026-12-06: 11152 functions match
+
+```
+matched 11152 of 11326 game functions (2478231 of 2786206 bytes, 88.95%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
 - Machine 3's batch 534 (#1911): no new matches.
 
 ## 2026-12-06: 11152 functions match
