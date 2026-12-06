@@ -2316,6 +2316,13 @@ struct s_item_flags_view_10b850
 // masked diffs to 186 (876 at 4062 B, fr=0x13c, al=455, double gravity load restored), and with flow if/else + early
 // bounce position + swapped dots reaches 854 (4080 B, fr=0x138, al=450, mk=201). Still blocked by noinline 0x16a040,
 // entry dead-byte stores needing unreachable default, and double gravity reload.
+// M3 lane 5 r299 (fast with 0x10b360 and 0x109a00 MATCH; control 813). With stack offsets masked only 391 of 869
+// instructions line up. One bool for the three entry tests and the carrier result with its address taken (diagnostic,
+// reverted) 889 (4131 B): retail's entry byte stores come back, but not its re-read of the object flags before the bit-29
+// test nor the memory `or`, so retail wrote those results through a pointer (an inline helper's out-parameter, most
+// likely); the same bool without the pointer 813 (same code). The gravity-flag test ahead of the velocity copy 861; the
+// tick length read after the carrier call 872 (4110 B); the velocity and angular copies ahead of the carrier call 867.
+// Body unchanged; still BLOCKED-BY 0x16a040.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {
