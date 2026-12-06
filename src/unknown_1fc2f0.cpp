@@ -202,7 +202,7 @@ void function_1fc660(s_tracked_point *tracked, s_tracking_state const *state, s_
 
 /* the tracked velocity, its change limited to half a unit per second */
 // @retail 0x1fc4b0
-void function_1fc4b0(s_tracked_point *tracked, s_tracking_state const *state, s_tracking_output *output)
+void function_1fc4b0(s_tracked_point *tracked, s_tracking_output *output, s_tracking_state const *state)
 {
 	vector3f velocity;
 	vector3f delta;

@@ -482,7 +482,8 @@ static inline void input_counter_set_inlined(long c, long a, long b, long value)
 }
 
 /* recomputes the teams that have players */
-// score 23 (was 23): the word mask's one reload ahead of the first jne, and present's update in EBX remain.
+// score 11 (was 23): from +0x60 the change test's registers are one step behind retail's (playing ECX for EDX, the
+// saved mask EAX for ECX, its zero extension EDX for EAX), so the engine-index load stays below the mask store.
 // M3 lane 6 r223 (h2m fast; control 23): retail's change block ORs the reloaded word register with present read from
 // memory (`or ecx, [esp+0x10]`) and compares present loaded into ESI, the pattern of a plain spilled local, while the
 // playing update is a memory OR (`or [esp+0x14], edx`). Forms: the mask stored as one expression with present first
@@ -1359,15 +1360,29 @@ static inline void input_counter_set_inlined(long c, long a, long b, long value)
 // with the in-place OR 63, with the uncast dword update local 63; the saved mask returned from a file-local inline that
 // holds it in a local 63 (forwarded away); the two saved values as members of one local record with the in-place OR on
 // the member 59 (384 B); `*team_mask = old_team_mask |= present_teams;` 63. Body unchanged.
+// M3 lane 5 r301 (reduced-image screen with 0xb58c0/0x196780, both MATCH each run; control 23). Kept: no field pointer,
+// the saved mask read from `globals->team_mask` at entry, a plain present and the field updated in place after the
+// playing store (`globals->team_mask |= present_teams;`) 11 (390 B; entry, scan and the saved mask's single dword
+// reload are retail's; the update ORs the saved register with present read from memory, as retail). Forms before it:
+// the pointer's `*team_mask |= present_teams;` ahead of the playing store, plain present 11 (same code), volatile 129;
+// with the word cast 11; after the playing store 130; a word update local read through the pointer 11, a dword one 131;
+// the field updated in place ahead of the playing store with the pointer kept 130; added teams computed after the
+// mask update 11. On the kept form: present cast to a word in the OR 11, the mask stored first 11, a volatile present
+// 129 (375 B); added teams after both stores or between them 11/11; present and playing declared
+// in the other order 13; the saved mask read ahead of the old playing teams 16; the field stored as the saved mask ORed
+// with present 139; the engine-globals accessor at each use 130; the engine pointer named ahead of or after the added
+// teams 7 (first difference +0x84: registers all retail's, but its table load is scheduled ahead of the stores;
+// match-only), named after both stores 11, between them 82; a pointer to the engine slot, or the engine index, named
+// ahead of the stores 33/33; the player's team read at each use 28; the change tests written old value first 12; no
+// saved mask (the compare reading the field) 130.
 // @retail 0x158140
 void function_158140(void)
 {
 	s_game_engine_globals *globals = function_xaee93d();
 	dword old_playing_teams = globals->playing_teams;
-	word *team_mask = &globals->team_mask;
-	word old_team_mask = *team_mask;
+	word old_team_mask = globals->team_mask;
 	dword playing_teams = 0;
-	volatile dword present_teams = 0;
+	dword present_teams = 0;
 	s_record_pool_iterator iterator;
 	s_engine_player *player;
 
@@ -1392,8 +1407,7 @@ void function_158140(void)
 		long team;
 
 		globals->playing_teams = (word)playing_teams;
-		dword updated_team_mask = old_team_mask | (word)present_teams;
-		*team_mask = (word)updated_team_mask;
+		globals->team_mask |= present_teams;
 		if (game_engine_get() && globals->index24 != NONE)
 		{
 			function_b58c0(globals->index24, 1);

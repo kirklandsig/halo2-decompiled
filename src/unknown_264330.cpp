@@ -1385,6 +1385,18 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // counter step named as a short 404; the maximum test as `(short)maximum < counter` 405. The actor index stays a
 // stack argument in each (`ret 4`). Body unchanged; BLOCKED-BY 0x2641c0's noinline declaration and the release
 // site's 0x25c820 expansion, as before.
+// M3 lane GB r85 (16 compiled untried fast trials across 2 batches with 0x263210, 0x264330, 0x265680, 0x265050, 0x264210,
+// 0x2641c0, 0x264b50, 0x25c820 and 0x25d700 all MATCH each run, 0x1e34e0 25; control 404 at 1624/1616 B, +0x2, 35 calls;
+// body unchanged): `update && sample` in sampling check 402 (1620 B, -2 under bar); `__forceinline` helpers around the
+// switch (`prop_state_dispatch`), loop body (`update_prop`), or sampling block (`sample_prop`), `case 3` weapon ternary,
+// `case 3` `ticks < 2` first, and `case 2` positive `function_25da40` guard all tie 404 (1624 B, 35 calls, `0x25c820` still
+// expanded at release); retail case order `0/4/2/1/3` with `release_tracking` kept 412 (1628 B); `case 2` `x`-first `<= 1.0f`
+// 421 (1628 B); `sample`/`update` set in `if/else` (not live across `0x263670`) 432 (1628 B; + `update && sample` 427 at
+// 1624 B); non-volatile `short maximum` + single `target_view` tail 432 (1620 B); `__forceinline` switch with each-arm
+// release 488 (1680 B, 37 calls); `__forceinline` `case 3` / tail without `#pragma inline_depth(0)` 498 (1676 B, 33 calls) /
+// 549 (1736 B, 32 calls, `0x25d700` expands); `for`-walk + each-arm release + flattened `case 2` early `break` 539 (1504 B,
+// 36 calls, `0x25d740` still cools to a call). Still blocked by `0x2641c0` noinline, release-site `0x25c820` expansion, and
+// stacked `actor_index` (`ret 4`). Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
