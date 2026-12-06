@@ -10,6 +10,7 @@
 #include "screen_widgets.h"
 #include "unknown_19b516.h"
 #include "online_message_entries.h"
+#include <stddef.h>
 
 /* a screen request as the channels keep and build them: the parameters,
    with field_c cleared on construction */
@@ -217,7 +218,7 @@ struct s_window_manager_1248
    fifth, index 4, is shared by all controllers) and three single windows
    that only take index 4. function_148262 maps a channel and an index to one
    of them. The profile being edited (g_54e5d0, at +0x1038) is defined on its
-   own, as are 0x54d5a0 (value08), 0x54e7cc (m1234) and 0x54e7fc (m1264), and
+   own, as are 0x54d5a0 (value08) and 0x54e7cc (m1234), and
    the other files read them by those names; 0x1476c7 clears them through these
    members, since retail keeps those stores in order with the stores to the
    rest of the object. */
@@ -240,7 +241,7 @@ public:
 	byte unknown11[0x14 - 0x11];
 	color3f color14;
 	long m20;
-	byte unknown24[0x28 - 0x24];
+	dword last_input_time;
 	long m28;
 	c_window_channel_45997c default_window;
 	c_window_channel_234e33 windows_5[5];
@@ -281,11 +282,18 @@ public:
 	byte unknown1246[0x1248 - 0x1246];
 	s_window_manager_1248 main_menu_music;
 	byte unknown125c[0x1264 - 0x125c];
-	/* g_54e7fc */
+	/* window manager time when the main menu was last focused */
 	dword m1264;
 };
 
+typedef char assert_window_manager_input_time[(offsetof(c_window_manager, last_input_time) == 0x24) ? 1 : -1];
+typedef char assert_window_manager_menu_time[(offsetof(c_window_manager, m1264) == 0x1264) ? 1 : -1];
+typedef char assert_window_manager_size[(sizeof(c_window_manager) == 0x1268) ? 1 : -1];
+
 extern c_window_manager g_54d598;
+#define g_54d5bc (g_54d598.last_input_time)
+#define g_54e7fc (g_54d598.m1264)
+
 /* the session menu values at 0x54e7b8..0x54e7c8 are these window manager
    fields: stores to them may alias other stores, as retail orders them
    (0x2c4ea0) */
