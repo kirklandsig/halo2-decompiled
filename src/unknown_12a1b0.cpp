@@ -673,6 +673,21 @@ void function_11bed0(s_location *location, point3f const *point);
 // 0x11bed0 is the whole trigger, while the implied-test form (0x11bed0 left expandable and called everywhere) keeps
 // 0x14a280 with 0x1d48f0's call: retail's 0x11bed0 was most likely expandable with every site rated as a call.
 // Body unchanged. Still BLOCKED-BY 0x11bed0's inline decision (this site two written levels short).
+// M3 lane GA r83 (25 untried compiled fast source trials + 2 diagnostics with 0x11bed0, 0x16bc00, 0x16bbc0,
+// 0x219cc0, 0x219d90, 0x21cf80, 0x21a1e0, 0x125920, 0x14a280 and 0x1d48f0 all MATCH; control 80 at 222/217 B,
+// +0x1; body unchanged): on round 88's walk, conditional operator `?:` call on while / guarded do-while 161 / 161,
+// early `if (index == NONE) return;` + do-while 161, 3/4/8-case empty switches on guarded do-while and 8/16-case
+// empty switches on while all 162 (282 B), empty `if (audible != 1) {} else` on guarded do-while 161, `(long)audible`
+// on guarded do-while 161, no `start` local on guarded do-while 161, `bool` predicate on guarded do-while 161,
+// guarded do-while with latch in `while (...)` condition (plain / `continue`) 161 / 161, `for` + switch `continue`
+// 162, inline latch helper on `for` / guarded do-while 161 / 161, single-step ternary `while` 167 (289 B), direct
+// indexing without `sound` local on while / guarded do-while / direct `LOOPING_SOUNDS` macro all 151 (281 B), `sound`
+// local inside `if` only 160 (281 B); on main's walk, guarded index do-while (with `data_next_absolute_index_inlined`
+// or `data_find_index`) 88 (197 B), advance-first `continue` while 104 (241 B). Diagnostics (reverted): 4-way
+// non-empty switch duplicating the latch 518 (569 B, 0x11bed0 still expanded) and `#pragma auto_inline(off)` around
+// this function 161 (281 B, 0x11bed0 still expanded). Still BLOCKED-BY 0x11bed0 / 0x1d48f0 (note for those owners:
+// lane 8 r275's helper test kept 0x1d48f0's 0x11bed0 call inside the marked aligned-local helper, whereas 0x279410's
+// pattern keeps aligned locals in inline helpers that do not hold the ebx-callee call).
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
