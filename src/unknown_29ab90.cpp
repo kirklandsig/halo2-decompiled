@@ -904,6 +904,16 @@ PRIVATE __forceinline real function_29ab91(vector3f arg_0)
 // to the member, with the pointer or reference to `local_15.n[0]`, with the pointer declared at the top of the block,
 // ahead of site 1 or after its copy, and with the dot through dot_product2d or with its arguments swapped; pointers to
 // both members 280 (1867 B); a pointer to j with i stored directly 280. Body unchanged at 4.
+// M3 lane 8 r284 (H2M_FAST with 0xedff0, 0x1f38c0, 0x1f9e70 and 0x29b2e0, all MATCH each run; control 4). Rank
+// reading (the compiler's operand sort): written j, i the members take ordinals j 26, i 27 (squares i first, as retail); written
+// i, j they take i 25, j 27 (the +4 address temporary takes 26 between them); the dead-store lead keeps j 26, i 27 with
+// the i store first. Through a pointer the i member is split late (0x11bc0, just above the site-1 copy's i at 0x11b80),
+// which flips the turn dot. The allocator's colouring, its scratch picks and its late memory-operand pass are the same
+// for both orders, so site 2's ECX/EDX are set after all of those. Forms: i stored through the vector's array element
+// then j 8; i then j through the array element 17 (first +0x15b); j then i through the array element 4 (same code);
+// the pointer to i with the j store first 6; a pointer to j with i stored directly 280 (1867 B). On the pointer lead
+// (2): `local_15` declared ahead of `local_13` 2, at the top of the block 2, `local_13` declared without an
+// initialiser and assigned at site 1 2. Body unchanged at 4.
 // @retail 0x29ab90
 void __stdcall function_29ab90(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

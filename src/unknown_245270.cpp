@@ -1359,6 +1359,11 @@ void function_245400(s_source_245400 const *source, long index,
 // two sides 205 (retail's 0x2c frame, first difference +0x3); the first form with the plane indices named once for their
 // pointers and the index test 165 (same code as without); the first two together 205; all three 205. Body unchanged;
 // still BLOCKED-BY 0x142640.
+// M3 lane 14 r205 (fast screen with 0x245aa0, 0x245400, 0x244de0 and 0x245270, MATCH each run unless given; control
+// 163): the edge vector declared ahead of the material test 163 (same code); the widened codes declared ahead of the
+// material test, which then compares them, 213; the plane-index test as a compare of the two plane pointers 224 (766 B;
+// 0x245aa0 108); the material table read through the source at each use, no table local, 208 (0x245aa0 3); the
+// transformed point at function scope 163 (listed, re-measured). Body unchanged; still BLOCKED-BY 0x142640.
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,
