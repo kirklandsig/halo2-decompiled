@@ -1422,6 +1422,20 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // 48: the loop-top block (n 10) is the only one where a single new reference would do (+60) and its callee reads only
 // the node (lane 8 r229: a dropped parameter is no reference); no callee in the loop reads EBX on entry beyond the
 // three already known. Body unchanged; blockers as before.
+// M3 lane GC r24 (12 compiled untried fast trials + 2 diagnostics with 0x263210, 0x264330, 0x265680, 0x264b50, 0x264210,
+// 0x2641c0, 0x25c820 and 0x25d700 all MATCH each run, 0x1e34e0 25; control 404 at 1624/1616 B, +0x2; body unchanged):
+// case 2 `point3f const *state_pos = &function_25d690(node)->position` (reproduces retail's dead `add eax, 4` at
+// 0x262f05) 416 (1624 B) and `vector2d_from_points2d` y*y+x*x 416 (1624 B); changed-state view via `function_25d740`
+// 427 (1628 B); tail `end_view` `if/else if` with shared `maximum` store (reproduces retail's three epilogues and
+// `cmp esi, -1` re-test) 421 (1644 B); tail nested `if/else if` 404, explicit `*(p+0x10) = *(p+0x10) + call` in cases 0/4
+// 404, and case 1 reusing `view` 404 (same code each); case 3 decrement ternary ordered by `view[0x69]` 439 (1620 B,
+// +0x6, frame 0xa0); `while (index != NONE)` with inner `next` 437 (1616 B, +0x6, frame 0xa0); `maximum` after
+// `function_265680` 406 (1624 B); main combo (`state_pos` + `25d740` + reuse `view`) 426 (1628 B); clean `0x26be00`/
+// `0x26be30` walk + plain `short maximum` + `short old_state` + `25d740` + `state_pos` + cases 0/4/2/1/3 + nested tail
+// 492 (1668 B, +0x6). Diagnostics (reverted): `0x25c860` taking an unused leading `actor_index` parameter (0x25c860 and
+// 0x25d020 MATCH) scores 404 on main (same code) and 492 on walk+S+P (`0x1e34e0` still 25), ruling out unused callee
+// parameters as the cause of retail's EAX/EBX actor index. Still BLOCKED-BY `0x2641c0` noinline, release `0x25c820`
+// expansion and stacked `actor_index`.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {

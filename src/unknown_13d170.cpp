@@ -1474,6 +1474,10 @@ struct s_physical_block_iterator
 // default `d1`/`d2` diff locals 82, `block_time` local 305 (1194 B), `first != NONE` / `next_index != NONE` arms first 69 / 68,
 // single-use `long new_limit = pages; if (limit < / <= / > new_limit) new_limit = limit;` 71 (+0x9d, `cmovl`, `EBX`/`EDI`
 // still swapped). Still blocked by `pages`'s function-wide `plain_cost = +6` (600 penalty on `EDI`). Body unchanged.
+// M3 lane 5 r302 (H2M_FAST; control 201): the default arm's two ages clamped by `if (age < 0) age = 0;` statements,
+// both declared first, 277 (the frame changes, first difference +0x1), each declared and clamped in turn 274 (1213 B);
+// `better` declared with no initialiser 201 (same code); case 0 as `time != best.time ? time < best.time : pages <
+// best.pages` and as an if/else on `time != best.time` 284 each (1182 B). Body unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

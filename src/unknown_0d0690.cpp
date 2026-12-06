@@ -2122,6 +2122,11 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // initialised locals ahead of the scan on the product-local form 332, 335, 338, 330, 320, 320, 330, 312 (red's sum
 // never turns). Left on the product-local form: red's sum, the result register (ours XMM0 with the complement in
 // XMM1, retail the reverse), the scan test, the first normalize's sum order, the rotation rows and three scalings.
+// M3 lane 4 r316 (fast screens with 0x3db00 MATCH and 0xd4080 239; control 501, aligned 226; every form moves the
+// first difference to +0x19): value1c computed after the three colour scalings (its luminance in its own local) 556
+// (2150 B); the colour-0 pin made ahead of the direction-2 rotation 526 (2191 B); the bias read from the parameters at
+// each of its three adds 539 (aligned 213); the second scale factor computed ahead of the first colour scaling 534
+// (2204 B, aligned 210); the direction-1 turn angle named ahead of the colour-1 store 526 (aligned 223). Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
@@ -2710,6 +2715,15 @@ real function_30bf0(vector3f *vector);
 // code); the three scales named 230. Left on 43: the turn's operand order inside the shared rotation helper (about 26
 // rows: retail ranks axis i and k loads above v's i and k, those above the cosine, and both j loads lowest, ours puts
 // the axis j loads first) and colour0's first element scaled scale-first where retail loads the field first.
+// M3 lane 14 r207 (fast screen with 0xd37f0 501, 0x3db00, 0x117c80, 0x30bf0, 0x170d70 and 0x209520; control 215; lane 8
+// r286's 43 chain rebuilt, 43 at 1870 B, first +0x3a7). Diagnostic grid on the 43 chain, not run before at this size: K
+// unused initialised longs at the top (0-7, then 8 to 192 in steps of 8) x 0-3 redundant paren pairs on the angle
+// product: K0 43/36/223/234, K1 43/34/225/34, K2 229/40/213/236, K3 229/39/212/236, K4 41/40/212/236, K5 45/40/213/171,
+// K6 230/51/218/237, K7 230/49/214/237 (for 0/1/2/3 pairs); with 0/1 pairs K8 50/43, K16 63/65, K24 73/66, K32 73/66, K40
+// 86/79, K48 63/65, every larger K 63-92; no cell matches (on 34 the dot still loads axis.i first and the j and k
+// products keep ours sides). Forms on the 43 chain: colour0 through a `color3f *` for its copy and its scale 218; direction2
+// formed by vector3f_negate_ab(&direction1, &direction2) 310 (1841 B); the axis in a named `vector3f const *` just ahead
+// of the turn 48, at the function's top 450 (1878 B, 0x3db00 lost). Body unchanged.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {

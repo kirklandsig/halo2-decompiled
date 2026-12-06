@@ -2847,6 +2847,17 @@ void function_1f86a0(long actor_index);
 // 0x20 test through the slot-state view's flags 142 (861 B, the flags byte is no longer hoisted); the default stores
 // in a file-local inline taking the selection and the object index 141, as `__forceinline` 141; the waiting arm's 0x20
 // test through the slot-state view 142; its bit-6 value read through the slot-state view 143 (865 B). Body unchanged.
+// M3 lane GD r27 (18 compiled untried fast trials on the score-2 lead with 8 peers 0x1b8c80, 0x1b8d40, 0x1ba990,
+// 0x1b9e70, 0x1ba5c0, 0x1b9640, 0x1b9890 and 0x1b99d0 all MATCH each run; control 3, lead 2 at 861/861 B, +0x1cb;
+// slot-data-block form inapplicable; body unchanged): on the lead, `memcpy(..., 2)` for seat, `memcpy(..., 4)` into
+// `state->unknown1c`, 4-byte struct copy into `state->unknown1c`, 2-byte struct copy for seat, `(dword)` cast on
+// `state->unknown1c`, `*(word *)` seat store/read, `__forceinline` seat getter, and `__forceinline` default-arm helper
+// taking `(state, selection, element)` all compile to the exact same `score 2` (`edx` at +0x1cb); `memcpy(..., 4)`,
+// 4-byte struct copy, or `*(long *)selection` through `selection` 141 (861 B, flags reload dropped); seat store through
+// `((s_seat_selection *)&state->unknown1c)->seat_index` or `((s_seat_selection *)((byte *)slot + 0x1c))->seat_index`
+// 129 (865 B, reloads `slot` into `edx` and flips +0x1cb to retail's `eax`); default arm in 0x1b9890 order 123 (861 B),
+// `seat_index = NONE` first 8 (861 B, still `edx`), `flags |= 0x29` right after `unknown1c` 8 (861 B, still `edx`);
+// `!TEST_FIELD_BIT((selection->flags >> 5) & 1)` in default arm 216 (861 B, frame 0x10). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {
