@@ -7534,6 +7534,17 @@ bool __stdcall function_f8070(long bit, word const *flags);
 // four-insn definition lookups ours re-derives where retail reads [ebp+0x264/0x1f0/0x20c], 18 inserts are retail's
 // rezeroing and call tails. All three need the entry definition kept apart from the 15 expanded 0xf78e0 sites, which
 // only the file's /Ob1 stops.
+// M3 lane GB r82 (13 valid compiled untried fast trials with 0xf78b0, 0xf78e0, 0xf8070, 0x24590, 0xf5d70, 0xe6fe0,
+// 0xd1210 and 0x11d580 all MATCH throughout; control 751 at 2974/2974 B, +0xf, 750/764 insns, al=243, mk=106; body
+// unchanged): on the 751 base under /Ob1: `((vehicle->object_flags & 0xc) != 0) == false` and positive `!= false` at
+// 0xe000583 751 each (folds without `setne cl; test cl, cl`); direct byte mask `(vehicle->flags348 & 0x20)` at
+// 0x4000580 752 (2974 B); `if/else` for `velocity` and `speed` in 0xb000597 751; `MAX(0.0f, MIN(1.0f, blend))` in
+// 0xb000597 757 (2977 B); nested `if (name == 0xc0005a5) { if (0.0f >= ...) ... }` 751; `speed_ratio` local in
+// 0x14000599 751; positive `reverse` (`speed < 0 ? -speed : 0`, no second `fabs`) in 0xe00057c 784 (2941 B); `if
+// (turning > result)` in 0x1300057e 751; `forward_speed` `if` in 0xd00057b 753 (2974 B); `vehicle->unknown34f == 0` in
+// 0xf000584 751; final clamp as `MAX(0.0f, MIN(1.0f, result))` 759 (2981 B) and `MIN(1.0f, MAX(0.0f, result))` 768
+// (2946 B). Still BLOCKED by the file's `/Ob1` preventing `0xf78e0` auto-inlining at the 15 limit sites while keeping
+// the entry definition in EBP.
 // @retail 0xf6d10
 bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *active)
 {
