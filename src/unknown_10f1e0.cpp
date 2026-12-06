@@ -2074,6 +2074,12 @@ long function_cbd50(long unit_index, short weapon_index);
 // ahead of the unit lookup 345 (1309 B); the parameter-address line after the unit lookup 40; `state` ahead of
 // `control` 40; the hand routine's parameters as (hand, unit index) 40 (same code each); the interruptibility as one
 // direct `!= 0` assignment 334 (1272 B). Body unchanged; the lead stays held.
+// M3 lane 16 r241 (fast screen with 0x1103a0, 0xcbd50, 0x10ff40 and 0x111650; control 164; the held 40 lead
+// re-measured at 40). On the lead: the pool copy at entry used for the entry unit lookup 40; `bool result = false;`
+// ahead of the unit lookup 40; the slot header included for its existing inline object accessor 40; the entry unit
+// through that accessor 40 (same code each); control, state and the controlling field each through the pool lookup with
+// no unit local 333 (1278 B). A forced-ranking search over 30 decisions: the search's best is 22 (the unit to ECX, or
+// the offset ranked above the unit). Body unchanged; the lead stays held.
 // @retail 0x110ab0
 bool __stdcall function_110ab0(long unit_index)
 {
@@ -2620,6 +2626,15 @@ bool __stdcall function_110ab0(long unit_index)
 // (aligned 332); the second weapon's clear tested as `!(count <= 0)` 445 (same code); the 0x700005c group's ternary
 // arms swapped on `!= 0x400000c` 456 (1797 B); the state switch's default arm ahead of the false group 445 (same code).
 // Body unchanged.
+// M3 lane 16 r241 (fast screen with 0x10ff40, 0x111650, 0x110ab0 and 0xcbd50; control 445). Round 280's 461 lead
+// re-measured 461 (1825 B). The result's web fails and is split; its last piece covers the overlay phase and still fails
+// (30 overlay blocks where it is live and unreferenced), so every arm stores the result to the unit index's dead slot
+// where retail keeps it in DL and reloads the slot only on the two true edges; `requested` then gets EDX (retail ECX)
+// because the overlay flag takes ECX first. On the lead: the 0x400076c group as `if (requested != 0x600008c) result =
+// interruptible;` 433 (1789 B; held as a patch, match-only); the 0x700005c group as `if (requested == 0x400000c)
+// result = allow;` 461 (same code); both 433 (same code); both with the overlay flag typed bool 435; on the 433 the
+// overlay flag replaced by `interruptible` reset and set again 435, `byte depleted` 439 (1801 B), both 433 (1797 B,
+// the result still in memory). Still BLOCKED-BY 0xcbd50. Body unchanged.
 // @retail 0x1103a0
 bool __stdcall function_1103a0(long unit_index, long requested, bool allow)
 {
@@ -4234,6 +4249,16 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // ahead of `local_13` 557 (same code); the periodic test as `== 0` 557 (same code); the periodic resource guard with
 // the flags test first 557 (aligned 211); the 0x113910 result computed after the two request reads 674; the 0xc000043
 // case's flag as one direct expression 615 (2575 B). Still BLOCKED-BY 0xe6a20. Body unchanged.
+// M3 lane 16 r241 (fast screen with 0xe6a20, 0xe6b00, 0x113910 and 0x111590, all MATCH; control 557, 2573/2577 B).
+// Retail re-tests the state's frozen bit inside each expanded channel update although the block's own guard has just
+// tested it; ours folds that test away. On the held 0xe6a20 change (lane 8 r280's 350): the three channel guards
+// through the existing field-bit test macro 328 (2563 B); plus the threaded clear test `(local_5 == 0x7000101 &&
+// unknown7c == 0x400000c) || local_5 == 0x400000c` 318 (2558 B; held as a patch, needs 0xe6a20's owner); on 318,
+// local_28 computed first 637, retail's decision shape (local_28 first, local_29 and local_30 cleared together, both
+// set by ifs) 644. On main: the guard forms with the threaded test 607 (2578 B); the decision byte lead re-measured
+// 519 (2577 B, match-only flag); that lead with the guard forms and threaded test 592. Rank order: the entry lookup's
+// index product (depth 3) sorts above the pool-data load (depth 2), giving `[edx + edi + 8]` where retail has
+// `[edi + edx + 8]`. Still BLOCKED-BY 0xe6a20. Body unchanged.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {
