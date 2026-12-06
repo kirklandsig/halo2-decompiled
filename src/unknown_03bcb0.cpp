@@ -2386,6 +2386,12 @@ PRIVATE inline void *primitive_mask_get(s_primitive_data_4d0b0 *data, long index
 // of the override block 437 (1398 B); the compound flag ahead of the tag store 398 (1398 B). Retail decodes the part
 // index at the top, zero-extended from the low byte and kept in a frame slot; the unread byte at [esp+0x58] is still
 // the cause above. Body unchanged.
+// M3 lane 8 r291 (H2M_FAST with 0x4daa0, 0x3bea0, 0x4d720, 0x449e0, 0x4dc60, 0x4d640 and 0x4d9c0, all MATCH each run;
+// control 290 at 1418/1418 B). Forms: the early return tested as `mode == 16` ahead of the 0x4000 bit 436 (1398 B);
+// the part index as `(byte)packed & 0xff` 408 (1400 B); the top byte decoded first 396; the index decoded first 290
+// (same code); the part index as a `dword` 290 (same code); the definition looked up with a `(word)` cast on the tag
+// 407 (1401 B). Reading: retail zero-extends the part index from AL (`xor ecx,ecx; mov cl,al`, then `and ecx,0xff`)
+// after forming the definition pointer and gives the top byte its own byte cell. Body unchanged.
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)
