@@ -3,10 +3,12 @@
 // and its constructor over a new memory stream on a caller's block.
 #include "stream_holder_2d8e70.h"
 
+void __cdecl release_stream_storage_2d7860(void *block);
+
 class memory_stream_2d9f00 : public referenced_2d88a0
 {
 public:
-	REFERENCED_NEW_2D88A0(0x15)
+	REFERENCED_NEW_WITH_RELEASE(0x15, void, release_stream_storage_2d7860)
 
 	long field_8;
 	char *buffer;

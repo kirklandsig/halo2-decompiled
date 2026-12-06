@@ -4158,6 +4158,14 @@ real g_47ff30 = 2.5f;
 // 724 / 676 manual `up`, + 5-arg scale / forward-left-up order / transform after sin 724/724/722; with planar + manual `up`
 // 670 at acc=+0x34). Still differs: fr=0x104 vs 0xfc (`angular_velocity` stays separate from `force`), `boost` in XMM4 vs
 // XMM6, and clean non-re-read friction still hoists the definition fields ahead of direction.
+// M3 lane 15 r204 (fast screens with 0x2056e0, 0x2053c0 and 0xef4f0, all MATCH each run; control 672 at 3244 B): the
+// up and left speeds through dot3f with forward written out 732 (3217 B); the bank and slip magnitudes through
+// vehicle_magnitude 672 (same code); the first cross (left) through cross3f_staged 672 (same code); the torque rows
+// scaled inline by a named torque scale 676; the mass read declared ahead of the speed product 720. Frame reading (ours
+// 0x100, retail 0xfc): twelve 4-byte slots, four 12/16-byte slots (up; force; linear velocity with the quaternion; left
+// with the rotation axis, torque and angular output) and three 52-byte transforms. A 12-byte object never joins a
+// 4-byte slot, so retail's sharing of the three masses with force (+4/+8/+0xc) needs the masses in one 12-byte object,
+// while retail's left and bank-axis components sit in separate cells (0x58/0x5c/0x64). Body unchanged.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -5747,6 +5755,18 @@ PRIVATE inline void vehicle_cross(vector3f const *a, vector3f const *b, vector3f
 // direct default 301 / `&facing->up` 247 / two pointers 216 / orthonormalize helper 359 / combined 370 / block-local `axis`
 // direct rows 227. Still differs: default arm's `cosine * up.i` vs roll arm's `up.i * cosine` merging cleanly at 0xf4713
 // without hoisting `axis * sine` or spilling `axis`, and the `+0x11a` first-cross `fwd.k * up.i` operand order.
+// M3 lane 15 r204 (pass-2 reassociation ranks and compiled counts; control 117 in the reduced image, 118 in the full
+// check). The dot's i term ranks forward.i as an offset-0 read through the facing parameter (group 3, its place from
+// the last parameter) and up.i through the up local (group 1), so ours loads forward first; in the left cross every
+// product loads forward first (up groups i 1, j 0, k 0), and retail's order needs up.i between forward.j and forward.k
+// and up.k above forward.i. The left cross through `&facing->up` with cross3f_staged 117 (up groups i 4, j 6, k 0),
+// with the normalize through it too 117; the projection subtracted through `facing->up` 134 (first +0x49); the dot as
+// `dot3f(&facing->forward, &facing->up)` 117; the left cross through cross3f (up or facing->up) 128; the parameter
+// order (index, state, result, facing) re-measured 115 (first +0x105), and on it 48 builds of cross helper (staged,
+// cross3f, vehicle_cross) by cross, subtraction, normalize and fallback through up or facing->up, best 115 (cross3f and
+// vehicle_cross 126, the subtraction through facing 130-141); the up rotation and left cross written in both paths
+// with the default arm returning 371 on that order, 373 on main (no tail merge); the angle as `long double` 117 (a
+// type picked by score, not kept). Body unchanged.
 // @retail 0xf44a0
 bool __stdcall function_f44a0(long vehicle_index, matrix3x3 *facing, s_vehicle_physics_state *state,
 	matrix3x3 *result)
@@ -8174,6 +8194,17 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // vehicle->forward with the pointer declared after it 967, with the long double 967; `bool boosting` declared at its
 // assignment 1112 (5112 B), with the speed after the velocity correction 1003 (5123 B), and those two with the long
 // double 950 (5107 B, frame 0xfc: the long double makes the two retail forms nearly free). Body unchanged.
+// M3 lane 15 r204 (fast screens with 0xf44a0, 0xf4360, 0xf42f0, 0xf4250, 0xf1380 and 0x2056e0, all MATCH each run
+// except 0xf44a0 at 117/118; control 948 at 5094 B, frame 0xfc). Frame reading: four 36-byte slots (the desired matrix
+// alone, as it carries a reference from the entry as 0x142eb0's returned output; current with the rotation copy;
+// inertia with facing; flipped alone); a 12/16-byte object never joins a slot under half its size. The two matrix
+// calls as two statements (product into desired) 1131 (5046 B); the product into a block-scoped matrix with 0xf44a0's
+// angle as `long double` 1145 (5032 B), the block matrix alone 1129 (5047 B); those two with `bool boosting` 1124
+// (5051 B, frame 0xd8 as retail, the matrices paired as retail: desired with inertia, current with the rotation copy
+// and facing, flipped with the product), plus the reversal sum and the strafe target as block locals 1123, the strafe
+// target alone 1112 (5063 B), the sum alone 1123; the two splits on main's body 977. Left on the 0xd8 form: retail's
+// slot order (the target group at +0x54 ahead of facing, the strafe velocity with force, the sum with the target) and
+// 31-43 bytes of displacement-width difference. Body unchanged.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {

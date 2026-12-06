@@ -4,6 +4,9 @@
 #include <xmmintrin.h>
 #include <stddef.h>
 
+struct s_30b620;
+void __cdecl function_30b620(s_30b620 *block);
+
 struct cast_30b810;
 class shape_312800;
 

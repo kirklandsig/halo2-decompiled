@@ -6,6 +6,7 @@
 // 0x312800; it fills a description and is set from one, 0x3126b0, 0x312790).
 #include "contact_volume_slots.h"
 #include "world_object_30b340.h"
+#include "listened_object_315950.h"
 #include "description_312430.h"
 #include "stack_array_30d740.h"
 
@@ -151,7 +152,20 @@ public:
 	}
 
 	pointers_312800 field_3c;
-	pointers_312800 field_48;
+	listeners_315950 field_48;
+
+	virtual ~overlapped_312800();
+	virtual void *v3();
+	REFERENCED_NEW_2D88A0(0x2c)
+#if GAME_BUILD
+	virtual long kind() = 0;
+	virtual void get_bounds(__m128 *out) const = 0;
+	virtual void add_body(void *body, bool check) = 0;
+	virtual void remove_body(void *body) = 0;
+	virtual void slot_9();
+	// The world asks through a bounds record containing the two vectors.
+	void get_bounds(bounds_312800 *out) { get_bounds(&out->minimum); }
+#endif
 
 	// brings the pairs of overlapping objects up to date with new bounds
 	void function_315a10(bounds_312800 const *bounds);
@@ -174,6 +188,16 @@ class placed_shape_312800 : public overlapped_312800
 {
 public:
 	placed_shape_312800(description_315ba0 const *description);
+	virtual ~placed_shape_312800();
+	virtual void *v3();
+#if GAME_BUILD
+	// 0x4144fc. Only the placed bounds operation is concrete here.
+	virtual void get_bounds(__m128 *out) const;
+	virtual void cast_bodies(__m128 const *start, cast_30b810 const *cast, void *collector, void *start_collector) = 0;
+	virtual void query_second(long collector) = 0;
+	virtual void query_first(long collector) = 0;
+	virtual void set_shape(shape_312800 *shape) = 0;
+#endif
 
 	void *field_54;
 	bounds_312800 bounds;
@@ -187,6 +211,10 @@ public:
 	// gives the object another shape, its bounds brought up to date
 	void function_30b780(shape_312800 *shape);
 };
+
+typedef char assert_placed_word_array[offsetof(placed_shape_312800, field_3c) == 0x3c ? 1 : -1];
+typedef char assert_placed_listeners[offsetof(placed_shape_312800, field_48) == 0x48 ? 1 : -1];
+typedef char assert_placed_base_size[sizeof(placed_shape_312800) == 0xc0 ? 1 : -1];
 
 // a description with bounds, zero when built (0x312310)
 struct c_contact_query_bounds_info : description_315b80
@@ -212,7 +240,7 @@ public:
 	virtual ~c_contact_query_transform_volume();
 	CONTACT_VOLUME_SLOTS
 
-	REFERENCED_NEW_2D88A0(0x2c)
+	REFERENCED_NEW_WITH_RELEASE(0x2c, s_30b620, function_30b620)
 
 	pointers_312800 bodies;
 };
