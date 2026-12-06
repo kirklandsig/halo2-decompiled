@@ -3310,6 +3310,15 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // ratio 874 (3345 B, first difference +0x23: frame 0xd4, the entry exact to there; aligned 305); with the aggregate
 // angles copy as well 897 (3334 B). Diagnostic (restored): the chain fetched through a file-local `__forceinline`
 // helper's out-parameter, the local never read, 739 (same code: the store is dropped). Body unchanged.
+// M3 lane 15 r200 (H2M_FAST; control 739 at 3404 B). Retail's 4-byte cells are ours plus one: the dead render-model
+// store at +0x20 (the cell the overlay id and the 0x114 weight spill reuse later), the definition at +0x24, an
+// unreferenced cell at +0x28 and the unit at +0x2c, where ours has the definition at +0x20, an unreferenced +0x24, the
+// unit at +0x28 and a separate cell at +0x3c for the overlay id and the weight. Forms: the overlay ratio through a
+// file-local `(b - a) * t + a` lerp called with (0.5, 1, x) 739 (same code: the sum is still factored to (x + 1) * 0.5
+// after inlining); the render-model chain held in an anonymous one-pointer aggregate in an entry block 739, in a
+// class-type local with a constructor 739 (the store is dropped in both); the graph through the state's graph_get() 739
+// (same code). Diagnostic, restored at once: the chain in a volatile local in an entry block 751 (3440 B: its own cell
+// at +0x34 and the definition re-read, not the shared +0x20 cell). Body unchanged.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
