@@ -5195,6 +5195,12 @@ struct s_weapon_projectile_creation
 // rotations); `function_x84d9e8` + `vector3f_add_scaled` 1170 (`5166 B, fr=0x1ea0, mk_st=181`); `function_x84d9e8` +
 // `vector3f_scale` on `inherited_speed` 1188 (`5148 B, fr=0x1e9c, mk_st=155`); `function_x84d9e8` + `uv` dot +
 // `vector3f_add_scaled` `actor_speed` 1194 (`5159 B, fr=0x1e9c, mk_st=158`). Body unchanged at 1105.
+// M3 lane 8 r288 (fast screen with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880,
+// 0xfd980, 0x146320 and 0x1ecf50, all MATCH each run; control 1105 at 5194/5212 B, first +0x1). Forms: the
+// dual-wield scale as `scale = (real)dual;` 1190 (5178 B); the special marker as a short, the draw narrowed at its
+// store, 1144 (5190 B); the marker count as a long 1126 (5212 B); the damage tag read at its test and at its store
+// with no local 1105 (5194 B); the target type byte read by index with no header pointer 1105 (5194 B).
+// BLOCKED-BY 0x101fb0 as above. Body unchanged.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {

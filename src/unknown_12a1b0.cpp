@@ -719,6 +719,12 @@ void function_11bed0(s_location *location, point3f const *point);
 // First difference +0x1: ours saves one register and loads the pool into EBX where retail saves EBX and EBP and
 // keeps the pool in EBP; ours expands 0x11bed0 and carries an element pointer. Still BLOCKED-BY 0x11bed0's inline
 // decision (the link's calibration); round 88's walk is the body to restore once the link calls 0x11bed0 here.
+// M3 lane 8 r288 (fast screen with 0x11bed0 and 0x219cc0, both MATCH; control 77). Diagnostic: the whole walk written
+// twice in a row expands 0x11bed0 at both sites (430 B), so no per-caller size budget keeps retail's call out of line.
+// Forms: round 88's walk 148 (271 B); that with 0x125920's spelling of the call (an `s_location` local passed by
+// address, then copied into the sound) 170 (287 B, still expanded); a `for` through next_sound_datum at both sites with
+// `if (audible != 1) continue;` 86 (231 B); a guarded do-while through next_sound_datum at the latch 86 (same code); a
+// `for` with the inline scan in its increment and the `continue` test 148. Body unchanged.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {

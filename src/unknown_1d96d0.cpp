@@ -86,24 +86,12 @@ PRIVATE inline bool valid_index_u16(long index)
   return true;
  return false;
 }
-PRIVATE inline s_havok_component *havok_component_try_get(long component_index)
-{
- if (component_index != NONE)
-  return havok_component_get(component_index);
- return NULL;
-}
 PRIVATE inline real contact_effective_impulse(s_havok_component const *component,
  s_havok_component_element48 const *contact, real total_mass)
 {
  real impulse = contact->impulse;
  return havok_rigid_body_clamped_mass(havok_component_rigid_body_get(contact->rigid_body_index_a, component)) *
   (1.0f / total_mass) * impulse;
-}
-PRIVATE inline bool above_threshold(real value, real threshold)
-{
- if (value >= threshold)
-  return true;
- return false;
 }
 PRIVATE inline bool object_definition_is_damageable(s_object_definition const *definition)
 {
@@ -112,7 +100,7 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
  return false;
 }
 
-// score 976 (was 986): BLOCKED-BY 0x20670 until r197: the full build expands the compiler's array-constructor helper for
+// Earlier 976 (was 986): BLOCKED-BY 0x20670 until r197: the full build expands the compiler's array-constructor helper for
 // the 16 damage entries into an in-line loop where retail calls 0x20670 (`push 0x1da540; push 0x10; push 0x94`);
 // the reduced image keeps the call (985, 3660 bytes). Beyond it: retail's frame is 4 bytes smaller, its zero register
 // is EBX (ours EBP) and the entry count's zero is stored after the array is built (ours at entry). Round 158 (m3 lane
@@ -364,11 +352,29 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // test with the impulse compare ahead of the NONE test 978; the entry-count bound ahead of the contact bit 976 (same
 // code); the link-count bound ahead of the 0.001 threshold 975; the link count post-incremented in the last field
 // store 976 (same code). All three main-loop reductions stay. Body unchanged.
-// score 885 (was 976, 3659/3691 B, 1000/1073 masked-matched): multi-return/inline helpers (`valid_index_u16`, `havok_component_try_get`,
+// Earlier 885 (was 976, 3659/3691 B, 1000/1073 masked-matched): multi-return/inline helpers (`valid_index_u16`, `havok_component_try_get`,
 // `contact_effective_impulse` reading `impulse` first, `above_threshold`, `object_definition_is_damageable`, `magnitude3d`,
 // `collision_damage_recent_inlined`, `MAX`, typed object/model/contact views, and direct `other_immovable` assignment) stop
 // all three main-loop strength reductions (`imul=2`), recover both retail `jae` bounds, and fix the prologue zero register (`ebx`).
 // Remaining diffs: frame `0xc58` vs `0xc5c` and declaration-order / `local_21` spill (`[esp+0x13]` vs `bl`).
+// score 849 (was 885): M3 lane GD r26 (37 fast trials + plain check, all 11 callees MATCH). Kept: removed unnecessary
+// `havok_component_try_get` (writing the contact ternary directly and testing `other_component_index != NONE` before
+// `havok_component_get`, eliminating the spurious post-get NULL branch and matching 19 insns at 0x1d9f90..0x1d9fc6,
+// 885 -> 850) and removed unnecessary `above_threshold` (writing `>=` directly, fixing `object_speed` x87 sum order,
+// 850 -> 849, 3643/3691 B, al 1040, mk 132, imul=2). Remaining diffs: frame 0xc58 vs 0xc5c, `other_immovable` in `bl`
+// vs `[esp+0x13]`, `effective_impulse` in `xmm4`/`xmm7` vs `xmm3` (`1.0f` in `xmm3` vs `xmm4`), `damage_entry_count`
+// loaded before `cmp`, `addss` operand order at both `unknown14` pair updates, and top declaration order. Also tried
+// (fast, on 885/850/held): `if (m_fixed || kind == 6) other_immovable = true;` alone 935 (+ `other_comp_if` 997);
+// `add_component_impulse_bonus` ptr helper 997; `real bonus = component->unknown14` 873 (loads once vs retail's twice);
+// `sqrt(length_sq3f)` both/other 850/850; `/ total_mass` 850; `if` for contact `other_component` 894; sequential `*=`
+// for `effective_impulse` in helper 889 / main site 850 (mk 136); dropping `object_definition_is_damageable` (alone
+// 850, with `above_threshold` 960, imul=0) or `valid_index_u16` (960, imul=0); nested damage `if` 850; `force_entries`
+// element ptr 915; `applied_other_force` `if` 850. Held match-only lead (declaration moves): `other_immovable` `if` +
+// `other_damageable = true` ahead of `if (other_component)` 880 (exact 3691 B, fr 0xc5c, `[esp+0x13]` x5, mk 98), +
+// retail top order (`damage_entry_count`/`force_entry_count` before `object`, `definition`, `object_speed`,
+// `object_damageable`, `total_mass`) 815 (3691 B, fr 0xc5c, +0x56, mk 64; + main-site sequential `*=` 815, mk 62;
+// `real bonus` 842; `valid_index_u16` by ref/ptr 815; direct `(dword)` bound 815; double-nested damage `if` 815;
+// `applied_other_force` `if` 833).
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {
@@ -403,7 +409,7 @@ void function_1d96d0(long havok_component_index)
  {
   s_havok_component_element48 *contact = &component->unknown88.data[contact_index];
   long other_object_index = contact->object_index_b;
-  s_havok_component *other_component = havok_component_try_get(contact->component_b);
+  s_havok_component *other_component = contact->component_b != NONE ? havok_component_get(contact->component_b) : NULL;
   real effective_impulse = contact_effective_impulse(component, contact, total_mass);
   bool other_immovable = other_component == NULL;
   if (other_component)
@@ -429,7 +435,7 @@ void function_1d96d0(long havok_component_index)
    function_1da550(component->object_index, contact_index, &damage_entries[damage_entry_count]))
    ++damage_entry_count;
   if (other_immovable && object_damageable && other_object_index != NONE &&
-   above_threshold(effective_impulse, 0.001f) && valid_index_u16(force_entry_count))
+   effective_impulse >= 0.001f && valid_index_u16(force_entry_count))
   {
    real adjusted_fixed_impulse = max_fixed_impulse;
    real best_contact_impulse = -FLT_MAX;
@@ -462,9 +468,9 @@ void function_1d96d0(long havok_component_index)
  if (best_object_index != NONE)
  {
   long other_component_index = havok_object_get(best_object_index)->havok_component_index;
-  s_havok_component *other_component = havok_component_try_get(other_component_index);
-  if (other_component != NULL)
+  if (other_component_index != NONE)
   {
+   s_havok_component *other_component = havok_component_get(other_component_index);
    real other_speed = magnitude3d(&other_component->rigid_bodies.data[0].linear_velocity);
    if (collision_damage_recent_inlined(other_component))
     other_speed += other_component->unknown14;
@@ -478,7 +484,7 @@ void function_1d96d0(long havok_component_index)
    }
   }
  }
- if ((above_threshold(max_fixed_impulse, 0.001f) || above_threshold(max_object_impulse, 0.0f)) &&
+ if ((max_fixed_impulse >= 0.001f || max_object_impulse >= 0.0f) &&
   !TEST_FIELD_BIT(object->immune_to_collision_damage))
  {
   long model_tag_index = definition->model_tag_index;
