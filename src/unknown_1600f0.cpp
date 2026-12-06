@@ -2072,6 +2072,46 @@ PRIVATE inline long score_string_list_1608e0()
 // call) 679 (same code). Held lead: the three caption lookups calling the existing function_161ef0 (main's hand-written
 // copy of its body removed) 679, the same code, with 0x161ef0 and the file's other functions MATCH in the fast and plain
 // checks, but the full check loses the layout flipper 0x185be0 (11127 against 11128), so main's body stays.
+// M3 lane GB r74 (44 valid compiled fast trials across 4 batches with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120,
+// 0x163350 and 0x1631f0 MATCH unless noted; control 679 at 2879/2879 B, +0x2, fr 0x798, al 597, mk 395, ms 241): on
+// HEAD, 3-caller `scoreboard_score_width(bool, bool)` + `scoreboard_time_width(bool)` shared with 0x1600f0 and 0x1603f0
+// 687 (2879 B; 1-arg bool form 699 at 2888 B; with 0x1600f0/0x1603f0 calling `scoreboard_name_width` subtracted in
+// `0x1608e0`'s order broke both row builders), + 4-`divss` `(real)total_rows` 689 (2888 B); clean 3-caller
+// `s_short_point2d` + plain `height` + `0.5f * ((real)row_number / (real)total_rows)` 703 (2856 B, fr 0x79c, +0x45,
+// d=4, ms 191; with `fade_count` 705), + 3-caller width helpers + early `origin.x` 694 (2879 B, fr 0x79c). Held
+// match-pursuit lead (held as a patch; relies on `origin`/`row_position` whole copy, double score-width evaluation,
+// early `row_position.y`, `panel->team_count` re-read, and statement order): 3-caller `s_short_point2d` + 3-caller
+// `scoreboard_score_width(bool, bool)`/`scoreboard_time_width(bool)` (or direct double expression, same code) + plain
+// `height` + `screen_height` ahead of `x` (or between `width` and `x`, same code) + counted `row_number = 0` with 4
+// true `divss` + early `++row_number` in team loop + `row_player`/`player` ahead of fade + `long team_row` hits 548 at
+// exact 2879/2879 B, fr 0x79c, first diff +0x45 (`local_player` EBX, `panel` EBP, plain `height` naturally in
+// `[esp+0x28]`), d=4, al 413, mk 223, ms 104, keeping `score_string_list_1608e0()` and all 7 peers MATCH (late team
+// increment 551; `bool show_icon` 569 at fr 0x7a0, + `masked_player` 552 at 2884 B, fr 0x79c; `origin.x` stored before
+// clamp 687/697; `xy` title scalars 663 at fr 0x798; nested scroll 685; 1-arg `scoreboard_score_width` 696). Body
+// unchanged at 679.
+// M3 lane 3 r358 (H2M_FAST with 0x161420, 0x1600f0 and 0x1603f0, MATCH each run; control 679): both loops' row alpha
+// as one PIN of the fade expression (no row fade local) 679; the selected flag compared `player_index == row_player`
+// 679; the team gap added as `+= team_count ? 0x15 : 0` 679; the place bounds' bottom stored ahead of its right 679;
+// the panel's team count stored after the team gap 679 (all the same code). Body unchanged.
+// M3 lane GC r15 (92 fast trials across 8 batches with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350 and
+// 0x1631f0 MATCH; control 679 at 2879/2879 B, +0x2, fr=0x798, al=433, mk=136; body unchanged). On zero-`volatile`
+// 3-caller `s_short_point2d` + 3-caller `scoreboard_score_width(bool, bool)`/`scoreboard_time_width(bool)` + `name_width`
+// first + counted `row_number = 0` (`div=4`, no `fade_count`) + `team` ahead of fade + `++row_number` ahead of `19eae0`:
+// `origin` after clamp + `long show_icon` 531 (2879/2879 B, +0x45, fr=0x79c, al=306, mk=46, panel EBP; inline `bool` 536
+// mk=45; `bool show_icon` / if-else 559..565 at fr=0x7a0, ebp=0; `masked` + `bool` 519 at 2887 B, fr=0x79c, mk=54);
+// `origin.x` directly before clamp 666 (2879 B, mk=48, ebp=0: `row_position = origin` CSEs across `0x15f120` into EBP,
+// stealing EBP from `panel`); `short x; origin.x = x; short y; origin.y = y;` + `bool show_icon` 474 (2881 B, +0x45,
+// fr=0x79c, ebp=1, al=275, mk=47; `byte show_icon` param on `0x1603f0` 472 mk=46). Dropping team `entry` before `flag1128`
+// clears all 10 team-loop `color`/`entry` diffs, `team_count + player_count` snaps insns 0..35 (+0x94), `real header_alpha`
+// before `row_number++` snaps `row_number = 2` (+0x9e), and `byte show_icon = (...) ? 1 : 0` passed as `(show_icon != 0)`
+// gives `show_icon` BL (`mov bl, 1; jmp; xor bl, bl`), spills `row_player & 0xffff` to `[esp+0x6c]` so `idx * 0x21c` keeps
+// EBX, and moves `imul 0x1c` into both arms (insns 400..665 zero masked diffs): held as a patch at 507 (al=157, mk=19,
+// +0x9e, 2884 B, fr=0x79c, ebp=1) and with `short x`/`short y` 386 (al=181, mk=20, +0x9e, 2884 B, fr=0x79c, ebp=1, insns
+// 0..114 zero masked diffs; match-only due to separate `origin` copy, double width call, and `!= 0` steering). Body unchanged.
+// M3 lane 3 r360 (H2M_FAST with 0x161420 and 0x1600f0, MATCH each run; control 679): dead zero initialisers (every path
+// assigns the local before its first read) on the foreground colour 679, on the row bounds 679 and on the two-short row
+// position 679; the text buffer declared ahead of the title buffer 679; the viewer pointer `const` 679 (all five the same
+// code: the dead stores fold away and the buffers keep their size-group homes). Body unchanged.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {

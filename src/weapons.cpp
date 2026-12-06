@@ -3785,6 +3785,23 @@ struct s_ammo_conversion_entry
 // `other_magazine` inside `if (available > 0)` 202 (720 B), no `magazine_definition` local 208 (713 B), `long available`
 // 181 (718 B), swapped `==` 60, `source` at loop top 196 (741 B, fr=0x24), early return on `mode == 4` / both 229 / 235,
 // hoisted `weapon->magazines` / `found`+uninit `transfer` / two-`if` debit / `if/else` MIN all 59 (same code). Body unchanged.
+// M3 lane 14 r203 (H2M_FAST with 0xa88a0, 0x1896c0, 0x150e30, 0x101640, 0xb7360, 0xa7cd0 and 0xb58c0, all MATCH;
+// control 59). Allocator reading: on main the other weapon ranks -5 with a cost of 24 (the same-definition sum reads
+// it twice in a two-weight block) and is coloured in the first pass (EBX), while the weapon's cost is 0 and only its
+// entry piece is coloured later (EBP). With the clean form (`source` set first, the sum read through it, 204 at
+// 718 B) the other weapon's first-pass cost drops to 0 or below and the weapon (-53, cost 14) takes EBX; a
+// forced-ranking search on that form (8 single decisions) gets no lower than 146. Forms: on the clean form, the other
+// weapon's definition index named for the test and the scan 204 (same code); the magazine pointer formed only at the
+// credit, `available` read through `weapon->magazines[i]`, on main 179 (736 B) and on the clean form 159 (732 B,
+// retail forms it in the loop head and keeps it on the stack); the other magazine bound to a reference with `source`
+// taken from it ahead of the sum 204 (718 B), after the sum 162 (733 B). Body unchanged.
+// M3 lane 12 r236 (fast screen with 0xa88a0, 0x1896c0, 0x101640 and 0xb7360, all MATCH each run; control 59). Allocator
+// view on main: the magazine offset 190 is coloured ahead of the source pointer 132 and takes ECX (retail: offset EDX,
+// source ECX). Forms: the same-definition total through a new file-local inline summing a magazine's two counts, on
+// `source` set first, 204 (718 B), on `&other->magazines[i]` with `source` set after 162 (733 B); `source` set first with
+// the total as loaded then `+= unloaded` 204 (718 B); `source = other->magazines + i;` with the plain sum 204 (718 B); the
+// total as the other magazine's unloaded count, then `source`, then `+= source->rounds_loaded` 51 (masked 2: a second
+// path to the same data, the mixed sum's code). Body unchanged.
 // @retail 0xffc60
 bool __stdcall function_ffc60(long weapon_index, long other_index, long player_index, long event_index, short *rounds)
 {
@@ -5094,6 +5111,40 @@ struct s_weapon_projectile_creation
 // aligned 829). Allocator reading: the three direction components are float candidates over the dot product to the
 // rotation with 9, 7 and 6 references and cost 4 x references - 24, so the third stays in memory; the zero is
 // coloured in a later pass and finds only XMM7 free. Body unchanged.
+// M3 lane 5 r295 (fast screen with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880,
+// 0xfd980, 0x146320 and 0x1ecf50, all MATCH; control 1105 at 5194 B, aligned 827, stack-masked 558): the mode local
+// typed `char`, the field's own type, 1155 (5178 B); the mode read twice with no local 1155 (5178 B, same code); the
+// rejected target reset as two statements, object first (retail's store order), re-measured on this base 1125; the two
+// loop-top flags renamed so their name order swaps 1105, the create flag renamed to sort after the network flag 1105
+// (both the same code: these byte homes do not follow name order). Body unchanged.
+// M3 lane 1 r214 (H2M_FAST with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880, 0xfd980,
+// 0x146320 and 0x1ecf50, all MATCH; control 1105 at 5194 B, aligned 827): scope moves for the frame packer, each the
+// same code (1105, aligned 827): the center and clipped points declared at the marker loop's top or at the function's
+// top; the creation record declared ahead of the projectile loop; the synchronized node's point and inverse declared at
+// the projectile loop's top; the damage buffer declared at the marker loop's top. The packer follows interference and
+// reference counts, not scope. BLOCKED-BY 0x101fb0 (a contributor's: its unknown register summary is what puts the zero
+// and the direction components where retail has them, see lane 11 r208 above). Body unchanged.
+// M3 lane 6 r296 (fast screen with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880,
+// 0xfd980, 0x146320 and 0x1ecf50, all MATCH; control 1105 at 5194 B, aligned 827, register-masked 486). Reading of the
+// mode block: retail sign-extends the mode once (`movsx eax, byte ptr [eax + 0xc]`) and runs the range test and the
+// expanded 0x138880's `== 4` on that one value, keeping 0x138880's result byte (clear, set under the test, then
+// negated into the create flag); ours keeps the byte in AL for 0x138880's compare and widens it apart for the range
+// test. 0x138880 itself compares the byte in retail, so the expanded copy reads the caller's widened value. Forms:
+// 0x138880 (a machine 3 body, restored) with a widened `long` local in either declaration order 1105 (same code;
+// 0x138880, 0x138860 and 0x138840 MATCH), reading the mode through a one-line accessor 1105 (same code); here the
+// mode local as `int` 1105 (same code), as `short` 1108; the create flag from the mode local (`mode != 4`, three
+// spellings) 1177 (5178 B, aligned 828: the one sign-extending load and all three compares on EAX are then retail's,
+// but the flag is a setne with no result byte); the range test as `mode > 3 && mode < 6` 1105 (other code, aligned
+// 829); 0x138880 at the loop's end in place of the open `!= 4` test 1109 (5212 B, aligned 848); the create flag
+// stored ahead of the network flag 1123; the kind as an if chain 1131; the default arm falling through into case 2
+// 1099 (aligned 825, under the threshold; its synchronize store then follows the create flag where retail stores it
+// ahead of the second kind test), with the create flag first 1123, with case 1 last 1099 (same code), with the
+// `> 3 && < 6` range 1099, with 0x138880 at the loop's end 1084 (5212 B, aligned 838, register-masked 499: a
+// positional gain from the equal size while more rows differ and the mode block is further from retail's, not kept).
+// Diagnostics with file-local predicates (new one-caller helpers, leads only): the `== 4` test through a predicate
+// of 0x138880's shape that takes the mode local gives retail's mode block row for row, 1165 (5180 B, aligned 824);
+// the range test through a predicate of 0x138840's shape 1090 (5212 B, aligned 840); both on the local 1149
+// (5196 B). BLOCKED-BY 0x101fb0 as above. Body unchanged.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {

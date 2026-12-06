@@ -704,6 +704,64 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // the stored count first 390, the kind-3 arm as the else of the negated deadline test 390 (both the same code). All
 // three steps are match-only (a helper body by hand, a folded test, `inline` on another file's helper): held as a
 // patch, body unchanged.
+// M3 lane 6 r294 (H2M_FAST with 0x5b080, 0x5b040, 0x58d20, 0x706f0, 0x71e00, 0x71ff0 and 0x72140, all MATCH each run;
+// control 317 at 1597 B). Allocator reading (own words): the parameter colours first (22) and takes EBX because EBP
+// carries a 1200 neighbour penalty, so the owner (10) gets EBP; retail's tail keeps the constant 1 in EBX (the result
+// byte, the +8 state compare and store, the return), which is not a candidate here at all. Forms: the data getter's
+// statement moved after the three time reads (diagnostic for a per-caller inline budget) 355 (1589 B, the getter is
+// still expanded); the reset arm returning true itself 350 (1584 B); the reset arm setting the result before its state
+// store 336; the not-ready and ready arms as two separate tests (`!transition && live && flag`, then `if (transition)`)
+// 421 (1590 B); the second live test negated per operand 317 (same code). Body unchanged; still BLOCKED-BY 0x5b080's
+// expansion at this site.
+// M3 lane GD r14 (100 clean fast trials + 1 inline-depth diagnostic across 9 batches with 0x5b080, 0x5b040, 0x58d20,
+// 0x706f0, 0x71e00, 0x71ff0 and 0x72140, all MATCH each run; baseline 317 at 1597/1589 B, +0x7, fr=0x3e4, 463/463
+// insns, 53 calls, al=165, mk=96). Structural findings: (1) both retail dead state stores (0x71780 [esp_3+0x20],
+// 0x717c1 [esp_1+0x18]) are the same frame slot F+0x14; (2) replacing `goto local_28` with `bool ok` auto-expands both
+// `session_state_is_live` calls cleanly (51 calls); (3) `transition = true; if (!network_session_players_match(...))
+// transition = false; else ...` matches retail 0x71962..0x719da verbatim and flips arg_0=EBP/owner=EBX/`mov ebx, 1`
+// tail, but shrinks fr to 0x3e0 because without inlined 0x75890 clobbering ESI at 0x71891, `local_10` stays in ESI and
+// `local_19` reuses `local_9`'s slot; (4) `if (local_21 ...) { ... } if (transition) { ... transition =
+// network_session_members_ready(...); if (!transition) ... }` puts kind3 inline at 204, prevents tail-merging of the
+// six `transition = false` stores, and restores arg_0=EBP/fr=0x3e4/l23=0x18/`mov ebx, 1` tail, cutting masked diff to
+// mk=59 (with `bool ok` + `if (!transition)` timeout + `goto local_31`: 437, 1605 B, +0x32, al=126, mk=59; without
+// `goto local_31`: 447, 1611 B, al=128, mk=61, last 52 insns exact), while raising lockstep score because expanding
+// `session_state_is_live` (+2) breaks 317's accidental net-0 shift cancellation at balance_teams (expanded 0x5b080 +7
+// vs non-inlined 0x75890 -3). Diagnostic (not kept): `#pragma inline_depth(0)` around `get_data_4a00()` on the `bool
+// ok` + `k3_seq` + `members_ready` assign form gave 445 (1557 B, exact 52 calls, al=115, mk=51, lines 41-71 exact).
+// Other forms: `bool ok` on 317 (neg/pos) 432/427; zero-goto `bool ok` + `pm_true` + `k3_seq` 421 (1589 B, fr=0x3e0,
+// al=121, mk=64); `pm_true` alone 440 (fr=0x3e0, al=140, mk=81); `k3_seq` alone 443; `members_ready` assign on 317 /
+// `k3_seq` / `bool ok` neg+`k3_seq` / `bool ok` pos+`k3_seq` / zero-goto `bool ok`+`pm_true`+`k3_seq` 426/426/408/417/434;
+// `goto local_28` + `k3_seq` + `members_ready` assign (`if (!transition)` timeout with/without `goto local_31`) 412/425;
+// `if (!transition)` timeout with the mode-12 call in its else arm 380; positive-nested readiness chain
+// 455/352; pointer-stepped /
+// single-pointer player scan 326/343/346 (a0=EBP, l23=0x18, `mov ebx, 1`, shifted by alignment NOP at ident loop);
+// `c_session_client *` / `s_session_summary *` / `unsigned __int64 local_23` / direct balance (no `local_25`) / flipped
+// deadline / nested `local_11+8` / positive outer ifs / no outer brace / `memset` before `local_12` or `transition =
+// false` after kind4 `memset` all 317 (al=161..165); full `memset` for kind4 431; `kind3`+`kind4` before `transition =
+// false` 450; dropping `local_11` 450; `local_11` before `local_10` 400; `player_count` in loop 405; early returns
+// 461/350; `local_23`/`local_24` outer scope 333. Body unchanged; still BLOCKED-BY 0x5b080 call-site expansion and
+// 0x75890 non-inlining.
+// M3 lane 16 r240 (12 fast screens with 0x5b080, 0x5b040, 0x5b060, 0x58d20, 0x706f0, 0x71e00, 0x71ff0 and 0x72140, all
+// MATCH each run; control 317 at 1597 B, 53 calls against retail's 52; body unchanged). Diagnostics on the getter's
+// expansion (always-true tests or discarded calls, restored): the main arm under exactly one more single test that the
+// live-state test implies (`else if (local_2->state > 2)`, or `<= 8`) turns both getters into calls (55 calls, 510/511
+// at 1521 B), so no whole number of enclosing tests gives retail's split of an expanded value getter beside a called
+// data getter: the two flip between the same two levels. No per-caller allowance is in play either: 3, 8, 40 or 150
+// extra expansions of the byte getter, or 12 of the data getter itself, between the surface lookup and the data getter
+// (results discarded, no code) leave it expanded, 317 each with the same code. Combined lead, to size what is left
+// once all three link-time choices are retail's: lane GD r14's structure (an `ok` flag for the four early exits, the
+// kind-3 arm split from the readiness arm by `if (transition)`, the members-ready result assigned to `transition`)
+// alone 408 (1591 B, 51 calls); with the getter under a folded `local_2 ?` test 445 (1557 B, retail's 52 calls); plus
+// both elapsed times through 0x75890 with `inline` on its definition 399 (1573 B, 457 instructions against 463,
+// aligned 109, 45 masked; 0x776a0 in that file then differs, 102); plus `transition = true` cleared by the negated
+// players-match test 403 (1572 B, 458 instructions, aligned 88, 49 masked); the same two link-time steps on today's
+// body 375 (1569 B, aligned 245). Left on the 403 form: the property clear's zero is EAX and comes ahead of the
+// player-count compare, where retail keeps a zero in ECX across the two flag stores, the seven clearing stores and
+// both missing-input compares (re-zeroed after each clock read); the value getter's result and the progress pointer
+// sit in other slots (0x20 for retail's 0x2c, 0x30 for 0x24); the deadline block for the early exits is laid out right
+// after them where retail places it after the team-balance arm; the second session is reloaded into EBP four more
+// times around the player scan. All of it is match-only (a folded test, `inline` on another file's helper that a
+// matched function calls): held as a patch, body unchanged; still BLOCKED-BY 0x5b080's expansion at this site.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

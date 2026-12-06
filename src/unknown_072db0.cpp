@@ -2595,6 +2595,32 @@ bool function_1900a5(long index);
 // `memcpy` 633 (same code); no properties copy, the record's bytes read in place 798 (2829 B, the cursor moves to +0x70);
 // the request loop's variant fetched in a nested `if` instead of the assignment inside the condition 633 (same code);
 // the two flags declared ahead of the value-group pointer 633. Body unchanged.
+// M3 lane 6 r294 (H2M_FAST with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x75890, 0x80940, 0x80bf0, 0x80aa0, 0x80d70, 0x73ca0
+// and 0x741f0, all MATCH each run; control 633 at 2862 B, aligned 411, masked 246). Forms: the duplicate scan's index
+// declared beside the two counts and assigned per player 633 (same code); the scanned record read through a const
+// reference local 633 (aligned 411, masked 213: the scan pointer starts at the record base as retail's 0x50c474 cursor,
+// type compared at +0xc; lead, no positional gain); the request loop's `added < 4` bound replaced by a break after the
+// fourth request 660 (2846 B); the record taken as `read_records[records_used++]` 662 (2894 B). Retail jumps straight to
+// the next player when the scan finds a duplicate, with the scan index, the record count and the variant all re-read
+// from the stack each pass. Body unchanged.
+// M3 lane 13 r202 (H2M_FAST with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x75890, 0x80940, 0x80bf0, 0x80aa0, 0x80d70,
+// 0x73ca0 and 0x741f0, all MATCH each run; control 633 at 2862 B, aligned 253, masked 273). Forms: the scanned record as
+// a const reference local with `if (existing < records_used) continue;` after the type-5 scan 659 (2878 B, masked 252);
+// that reference with the last read time in a two-use local ahead of the request test 636 (masked 241); the user flags'
+// 0xbad00000 test ahead of the low-bits test 637; the slot state test ahead of the type/team test 640; both users-loop
+// clear loops counted by a `dword` index 633 (same code). Body unchanged.
+// M3 lane 11 r214 (H2M_FAST with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x75890, 0x80940, 0x80bf0, 0x80aa0, 0x80d70,
+// 0x73ca0 and 0x741f0, plus 0x647d0 and 0x755d0 on the lead forms, all MATCH each run; control 633 at 2862 B, aligned
+// 411, masked 255). M3 lane GB r33's lead (/arch:SSE on this file, `inline` on 0x647d0, match-only forms) rebuilt on
+// today's sources 111 (+0x2af, aligned 82, masked 32); on it the player cursor taken from a players array pointer read
+// once per group 107 (+0x2e7, aligned 78, masked 28), held as a patch. On the 111 lead: `properties_used += 6` ahead of
+// the fill loop at five placements 415/415/546/553/253; the record-type compares spelled record-first in the duplicate
+// scan 112, in the completion match 401, both 402; a new inline matching helper (record, identity, type) in the scan 561
+// and in both 342 (2878 B). On the 107 form the fill placements 411/411/253/411. A forced-ranking search on the 111 lead
+// found nothing better. Left on the 107 form: the identity pieces in ecx/edx/esi where retail has eax/ecx/edx (retail
+// keeps the variant on the stack and loads the stack word at +0x18 ahead of the type-5 test), the record fill order
+// (retail reads properties_used first and steps both cursors ahead of the fill loop), the 0x75790 call setup and the
+// completion loop's registers. Body unchanged.
 // @retail 0x74aa0
 void function_074aa0(void)
 {

@@ -1383,6 +1383,39 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // dot3f(direction, &left) 718 (aligned 167); the up dot as dot3f(&offset, &up) 718; the marker test as `if
 // (!function_26f8f0(marker)) continue;` 718; that with the left-axis swap 718; the marker as `first_markers + m` 718
 // (all the same allocation). Body unchanged.
+// M3 lane GC r12 (28 compiled fast trials across 2 batches with 0x2c0d00, 0x29a190, 0x2c3550, 0x29c860, 0x2c3030,
+// 0x2c2060 and 0x25d810 MATCH, 0x29cbb0 378 and 0x2c41b0 675 unchanged; control 718 at 3731 B, al=130, mk=39; body
+// unchanged): on main, `(obstacle_flags | sphere_flags) | moving` 718 (same); `+ squared <= r*r` + `dot3f(&difference,
+// direction)` 718 (al=124, mk=35); `+` dir-first vehicle `dot3f` 715 (al=121, mk=31, -3 under keep bar); stepwise
+// entry dot 772; nested marker `if` 718; inline marker `offset` 766; marker `pos` ptr 717; sphere `local_a47c5e` before
+// `center` 718; sphere `pos` ptr 720; both `<=` gates + OR grouping 718 (mk=32); `(j+k)+i` sphere dot 721; wrapped
+// height guard 727; `word moving` 721. On the match-pursuit `else straight = true` + `enabled` + `word device_flags` +
+// direct `g_4e0300->data` lead (`359`, 3731 B, al=123, mk=27): `+` OR grouping / `sphere_rad` first / `moving |
+// (sphere | obstacle)` 359 each; `+` stepwise entry dot + nested markers + dir-first vehicle `dot3f` 412 (`mk=25`); `+`
+// inline marker `offset` 466; `+` direct `+0x248` + `vector3d_from_points3d` + `dot3f(&delta, direction)` + dir-first
+// vehicle `dot3f` 458 (`al=100, mk=28`, new low aligned count; with `dword all_flags` 443 at exact 3731 B, al=101;
+// `(j+k)+i` / stepwise sphere dot 458/458, wrapped height guard 458, `word`/`dword` moving 459/458, `!blocking` first
+// 453). Body unchanged.
+// M3 lane 12 r235 (fast screen with 0x2c0d00, 0x29a190, 0x29cbb0, 0x2c41b0, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060 and
+// 0x25d810; the seven matched peers MATCH, 0x29cbb0 378 and 0x2c41b0 675 throughout; control 718, aligned 165, masked 68).
+// Retail's byte at [esp+0x13] stored again on the no-actor path is the straight flag itself (read once, by the first
+// marker test). Forms: the object type as a `char` local (for the `long` of a char read) 828; the object radius sum
+// declared after the squared distance 718 (same code); that with the char type 828; the sphere's combined radius
+// declared ahead of its difference rows 718 (same code); the self-unit test as `!unit[0xaa]` 718 (same code). Body
+// unchanged.
+// M3 lane GC r15 (21 compiled fast trials across 2 batches with 0x2c0d00, 0x29a190, 0x2c3550, 0x29c860, 0x2c3030,
+// 0x2c2060 and 0x25d810 MATCH, 0x29cbb0 378 and 0x2c41b0 675 unchanged; control 718 at 3731/3731 B, +0x4a, al=142,
+// mk=39; body unchanged): uninitialized `straight` set true after `actor_get` or after `unit` fetch (or with
+// `if (actor_index == NONE)` first) plus `else straight = true` 722 each (+0x3c, al=142, mk=40: VC still merges both
+// stores ahead of the branch); out-of-line actor setup helper 1101 (3548 B, breaks 0x29a190); `__forceinline` cone
+// helper 718 (same code); sphere `vector3d_from_points3d` 862 (3713 B; + both `<=` gates 859, + nested Z-range 859);
+// nested Z-range alone 718 (same code); nested model/physics/count without `model_index` local 863 (3713 B; with local
+// tag-table pointer 718, no `mov edx, ecx`); typed `s_model_tag_2c` 720; multi-use `z_pad = local_a47c5e + 1.0f` 773
+// (3724 B); `4.0f * (dz * dz)` + `<=` + `&difference`-first dot 718 (al=136, mk=35); explicit `(j+k)+i` sphere dot +
+// both `<=` gates 723 (mk=29; + dir-first vehicle `dot3f` + `(obs|sph)|mov` 722, mk=27); inline `k,j,i` marker offsets
+// 766 (3725 B); `dot3f(&offset, &offset)` + `<=` 718 (mk=36); vehicle `vector3d_from_points3d` keeping `vehicle_index`
+// 724; clean full bundle 860 (3713 B, mk=34); match-pursuit `al=100` lead + typed model + `(j+k)+i` sphere dot 446
+// (3731 B, +0x91, al=121, mk=31). Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

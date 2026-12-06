@@ -2,6 +2,8 @@
 // Havok (third-party physics library): an accessor that returns a small
 // descriptor by value (hidden return pointer).
 
+#include "physics_part_tables.h"
+
 struct descriptor_2ddca0
 {
 	long kind;
@@ -16,14 +18,8 @@ struct descriptor_2ddca0
 	}
 };
 
-class class_2ddca0
-{
-public:
-	descriptor_2ddca0 get_descriptor() const;
-};
-
 // @retail 0x2ddca0
-descriptor_2ddca0 class_2ddca0::get_descriptor() const
+descriptor_2ddca0 c_part_c::get_descriptor() const
 {
 	return descriptor_2ddca0(2, 0x10, false);
 }

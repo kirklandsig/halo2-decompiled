@@ -8493,65 +8493,90 @@ void __stdcall function_29b00(long tag, long first_bitmap, real first_alpha, rea
 void __stdcall function_2a2f0(volatile long tag, volatile real alpha);
 PRIVATE __forceinline real filter_transition_time_289e0()
 {
-    return g_510c54 && g_510c54->active ? (real)g_510c54->game_time * g_510c54->rate : 0.0f;
+    real result;
+    if (g_510c54 && g_510c54->active)
+        result = (real)g_510c54->game_time * g_510c54->rate;
+    else
+        result = 0.0f;
+    return result;
 }
 
 void function_14ac0();
 
-#if GAME_BUILD
-// Retail 0x289e0
+// @retail 0x289e0
 bool function_289e0()
 {
-    byte active = g_4670cc.changed; // Retail's active flag is at +1 in the current canonical declaration.
+    bool active = g_4670cc.changed; // Retail's active flag is at +1 in the current canonical declaration.
     if (active && g_485a80)
     {
         byte *settings = (byte *)g_485a80;
         long first_tag = *(long *)(settings + 0x1c), rings_tag = *(long *)(settings + 0x24);
         long last_tag = *(long *)(settings + 0x2c), slide_tag = *(long *)(settings + 0x3c);
         long overlay_tag = *(long *)(settings + 0x44);
-        color3f const *color = (color3f const *)((byte *)g_4686cc + 4);
-        g_4b99b0[0] = 1;
-        g_4b99b0[1] = 0;
-        *(color3f *)(g_4b99b0 + 4) = *color;
-        *(real *)(g_4b99b0 + 0x10) = *(real *)(g_4b99b0 + 0x14) = *(real *)(g_4b99b0 + 0x18) = 0.699999988079071f;
-        *(real *)(g_4b99b0 + 0x1c) = *(real *)(g_4b99b0 + 0x20) = 0.05000000074505806f;
-        *(real *)(g_4b99b0 + 0x24) = *(real *)(g_4b99b0 + 0x28) = 0.0f;
+        g_filter_buffer_storage.state.field_00 = 1;
+        g_filter_buffer_storage.state.field_01 = 0;
+        g_filter_buffer_storage.state.color = *(color3f const *)((byte *)g_4686cc + 4);
+        g_filter_buffer_storage.state.field_10 = 0.699999988079071f;
+        g_filter_buffer_storage.state.field_14 = 0.699999988079071f;
+        g_filter_buffer_storage.state.field_18 = 0.699999988079071f;
+        g_filter_buffer_storage.state.field_1c = 0.05000000074505806f;
+        g_filter_buffer_storage.state.field_20 = 0.05000000074505806f;
+        g_filter_buffer_storage.state.field_24 = 0.0f;
+        g_filter_buffer_storage.state.field_28 = 0.0f;
         if (g_4670cc.active)
         {
-            *(long *)(g_4b99b0 + 0x34) = 1;
-            *(long *)(g_4b99b0 + 0x38) = 3;
+            g_filter_buffer_storage.state.field_34 = 1;
+            g_filter_buffer_storage.state.field_38 = 3;
             function_14bc0(1, 0, false);
             function_14b60(1, 0, 1.0f, 0);
-            if (g_4b99b0[1])
+            if (g_filter_buffer_storage.state.field_01)
             {
-                function_14bc0(*(short *)(g_4b99b0 + 0x38), 0, false);
+                function_14bc0((short)g_filter_buffer_storage.state.field_38, 0, false);
                 if (g_485607 && !g_4858b8) function_14ac0();
                 D3DDevice_Clear(0, 0, 0xf0, 0x8080ff, 1.0f, 0);
             }
         }
         real fraction = 0.0f;
         real *override_value = (real *)g_4670cc.index;
-        if (override_value) fraction = *override_value < 0.0f ? 0.0f : *override_value > 1.0f ? 1.0f : *override_value;
+        if (override_value)
+        {
+            if (*override_value < 0.0f) fraction = 0.0f;
+            else if (*override_value > 1.0f) fraction = 1.0f;
+            else fraction = *override_value;
+        }
         else if (g_4670cc.output.value > 0.0f)
         {
             real elapsed = filter_transition_time_289e0() - g_4670cc.start.value;
             if (elapsed < 0.0f) elapsed = 0.0f;
             else elapsed = game_time_get_seconds() - g_4670cc.start.value;
-            fraction = elapsed / g_4670cc.output.value;
-            fraction = fraction < 0.0f ? 0.0f : fraction > 1.0f ? 1.0f : fraction;
+            real ratio = elapsed / g_4670cc.output.value;
+            if (ratio < 0.0f) fraction = 0.0f;
+            else if (ratio > 1.0f) fraction = 1.0f;
+            else fraction = ratio;
         }
-        real progress = function_288e0(fraction);
-        *(real *)(g_4b99b0 + 0x48) = progress;
-        if (progress > 0.15000000596046448f && g_4670cc.elapsed.value == 0.0f) g_4670cc.elapsed.value = filter_transition_time_289e0();
-        real fade = 1.0f - progress * progress;
-        fade = fade < 0.0f ? 0.0f : fade > 1.0f ? 1.0f : fade;
-        real rectangle[4] = {0.0f, 640.0f, 0.0f, 480.0f};
-        real sliding[4] = {(1.0f - progress) * 640.0f, (1.0f - progress) * 640.0f + 640.0f, 0.0f, 480.0f};
-        *(real *)(g_4b99b0 + 0x2c) = (real)pow((double)progress, 3.0) - 0.25f;
-        real center = progress * 2.0f - 1.0f;
-        center = 1.0f - center * center;
-        *(real *)(g_4b99b0 + 0x30) = 1.0f - center * center * 0.6600000262260437f;
-        function_2a8d0(first_tag, 0, rectangle, rectangle, 0, color, 1.0f, false, false, false, false, false, false);
+        g_filter_buffer_storage.state.progress = function_288e0(fraction);
+        if (g_filter_buffer_storage.state.progress > 0.15000000596046448f && g_4670cc.elapsed.value == 0.0f) g_4670cc.elapsed.value = filter_transition_time_289e0();
+        real slide_x = (1.0f - g_filter_buffer_storage.state.progress) * 640.0f;
+        real fade_raw = 1.0f - g_filter_buffer_storage.state.progress * g_filter_buffer_storage.state.progress;
+        real fade;
+        if (fade_raw < 0.0f) fade = 0.0f;
+        else if (fade_raw > 1.0f) fade = 1.0f;
+        else fade = fade_raw;
+        real rectangle[4];
+        rectangle[0] = 0.0f;
+        rectangle[2] = 0.0f;
+        rectangle[1] = 640.0f;
+        rectangle[3] = 480.0f;
+        real sliding[4];
+        sliding[0] = slide_x;
+        sliding[2] = 0.0f;
+        sliding[1] = slide_x + 640.0f;
+        sliding[3] = 480.0f;
+        g_filter_buffer_storage.state.field_2c = pow(g_filter_buffer_storage.state.progress, 3.0f) - 0.25f;
+        real c = g_filter_buffer_storage.state.progress * 2.0f - 1.0f;
+        real center = 1.0f - c * c;
+        g_filter_buffer_storage.state.field_30 = 1.0f - center * center * 0.6600000262260437f;
+        function_2a8d0(first_tag, 0, rectangle, rectangle, 0, (color3f const *)((byte *)g_4686cc + 4), 1.0f, false, false, false, false, false, false);
         real first_angle = fade * 0.2666666805744171f, second_angle = fade * 0.20392157137393951f;
         for (long i = 0; i < 3; ++i)
         {
@@ -8559,58 +8584,71 @@ bool function_289e0()
             real started = g_4670cc.elapsed.value;
             if (started != 0.0f)
             {
-                real elapsed = filter_transition_time_289e0() - started;
-                if (elapsed < 0.0f) elapsed = 0.0f;
-                else elapsed = filter_transition_time_289e0() - started;
+                phase = filter_transition_time_289e0() - started < 0.0f ? 0.0f : filter_transition_time_289e0() - started;
                 real period = (started - g_4670cc.start.value) * 1.100000023841858f + (real)i * 0.5f;
                 if (period > 0.0f)
-                    phase = period >= elapsed ? (real)pow((double)elapsed / period, 2.0) : (elapsed - period) / period * 2.0f + 1.0f;
-                else phase = elapsed * 2.0f;
+                {
+                    if (period >= phase)
+                        phase = (real)pow((double)phase / (double)period, 2.0);
+                    else
+                        phase = (phase - period) / period * 2.0f + 1.0f;
+                }
+                else
+                    phase *= 2.0f;
             }
-            real size = 0.7199999690055847f / (1.0f - progress * 0.699999988079071f) / (1.0f + (real)i * progress * 2.0f);
-            real first_alpha = phase * -0.6283185482025146f * ((real)i + 1.0f) * 1.100000023841858f;
-            real second_alpha = phase * 0.41887903213500977f * ((real)i + 1.0f) * 1.100000023841858f;
-            function_29b00(last_tag, 0, second_angle, second_alpha, size, 1, first_angle, first_alpha, size, false);
+            real size = 0.7199999690055847f / (1.0f - g_filter_buffer_storage.state.progress * 0.699999988079071f) / (1.0f + (real)i * g_filter_buffer_storage.state.progress * 2.0f);
+            function_29b00(
+                last_tag,
+                0,
+                second_angle,
+                (phase * 0.41887903213500977f) * ((real)i + 1.0f) * 1.100000023841858f,
+                size,
+                1,
+                first_angle,
+                (phase * -0.6283185482025146f) * ((real)i + 1.0f) * 1.100000023841858f,
+                size,
+                false);
         }
-        function_2a8d0(rings_tag, 0, sliding, rectangle, 0, color, 1.0f, false, true, false, false, false, false);
-        if (g_4b99b0[0] || g_4b99b0[1])
+        function_2a8d0(rings_tag, 0, sliding, rectangle, 0, (color3f const *)((byte *)g_4686cc + 4), 1.0f, false, true, false, false, false, false);
+        if (g_filter_buffer_storage.state.field_00 || g_filter_buffer_storage.state.field_01)
         {
-            *(real *)(g_4b99b0 + 0x3c) = 0.0f;
-            g_4b99b0[0x40] = 0;
-            g_4b99b0[0x41] = g_4b99b0[1];
-            *(long *)(g_4b99b0 + 0x44) = *(long *)(g_4b99b0 + 0x34);
+            g_filter_buffer_storage.state.field_3c = 0.0f;
+            g_filter_buffer_storage.state.field_40 = 0;
+            g_filter_buffer_storage.state.field_41 = g_filter_buffer_storage.state.field_01;
+            g_filter_buffer_storage.state.field_44 = g_filter_buffer_storage.state.field_34;
             function_34420(function_29080, 0, function_298f0, 0, 0);
-            *(real *)(g_4b99b0 + 0x3c) = 0.0f;
-            g_4b99b0[0x40] = g_4b99b0[0x41] = 0;
-            *(long *)(g_4b99b0 + 0x44) = 0;
+            g_filter_buffer_storage.state.field_3c = 0.0f;
+            g_filter_buffer_storage.state.field_40 = 0;
+            g_filter_buffer_storage.state.field_41 = 0;
+            g_filter_buffer_storage.state.field_44 = 0;
             function_34420(function_296c0, 0, function_298f0, 0, 0);
-            function_2a8d0(slide_tag, 0, 0, 0, -14, color, fade, true, false, false, true, true, false);
+            function_2a8d0(slide_tag, 0, 0, 0, -14, (color3f const *)((byte *)g_4686cc + 4), fade, true, false, false, true, true, false);
             function_2a2f0(overlay_tag, fade);
-            if (g_4b99b0[0])
+            if (g_filter_buffer_storage.state.field_00)
             {
-                *(real *)(g_4b99b0 + 0x3c) = 1.0f;
-                g_4b99b0[0x40] = g_4b99b0[0x41] = 0;
-                *(long *)(g_4b99b0 + 0x44) = *(long *)(g_4b99b0 + 0x38);
+                g_filter_buffer_storage.state.field_3c = 1.0f;
+                g_filter_buffer_storage.state.field_40 = 0;
+                g_filter_buffer_storage.state.field_41 = 0;
+                g_filter_buffer_storage.state.field_44 = g_filter_buffer_storage.state.field_38;
                 function_34420(function_296c0, 0, function_298f0, 0, 0);
-                *(real *)(g_4b99b0 + 0x3c) = 2.0f;
-                g_4b99b0[0x40] = 1;
-                g_4b99b0[0x41] = 0;
-                *(long *)(g_4b99b0 + 0x44) = *(long *)(g_4b99b0 + 0x34);
+                g_filter_buffer_storage.state.field_3c = 2.0f;
+                g_filter_buffer_storage.state.field_40 = 1;
+                g_filter_buffer_storage.state.field_41 = 0;
+                g_filter_buffer_storage.state.field_44 = g_filter_buffer_storage.state.field_34;
                 function_34420(function_29370, 0, function_298f0, 0, 0);
             }
         }
         active = g_4670cc.changed;
         g_4670cc.active = 0;
     }
-    if (!g_4670cc.index && *(real *)(g_4b99b0 + 0x48) == 1.0f)
+    if (!g_4670cc.index && g_filter_buffer_storage.state.progress == 1.0f)
     {
         memset(&g_4670cc, 0, sizeof(g_4670cc));
         memset(g_4b99b0, 0, sizeof(g_4b99b0));
-        return g_4670cc.changed != 0;
+        return g_4670cc.changed;
     }
     return active;
 }
-#endif
 
 byte g_509414;
 byte *g_4c5008;

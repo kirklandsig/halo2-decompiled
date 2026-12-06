@@ -6,6 +6,7 @@
 #include "unknown_11c920.h"
 #include "slot_handler.h"
 #include "ai_actor.h"
+#include "vector_products.h"
 
 /* the actor's tag entry function_1e4f90 returns (0x40 bytes) */
 struct s_actor_tag_entry
@@ -1199,6 +1200,43 @@ extern point2f *g_468778;
 // index (`local_0->prop_index != NONE`) in place of the pointer test 391 (1567 B). On lane 3 r321's form (the unit index
 // read at each call, the first dot as `dot3f(&local_7->unknown2c, &local_0->unknown290)`), re-measured 414 at 1549 B: the
 // dot's operands swapped 414 (same code); no facing pointer, each use read through the view 386 (1558 B). Body unchanged.
+// M3 lane 16 r238 (fast screen with 0x265d30, 0x25d740, 0x25d690, 0x1e4f90, 0x1a9d80 and 0x1a9e00, all MATCH; control 280
+// at 1557 B, aligned 101, register-masked 41). Allocator reading on main: the slot 161 (ESI), the facing pointer 152 (EDI),
+// the actor 128 (EBP), the direction pointer 73 (EBX in the far arm) and the view 44 (EBX); the prop pointer's main piece
+// and arg_0's piece after the join stay uncoloured (weighted cost not positive), where retail reloads arg_0 into EDI at the
+// join. Forms: the facing pointer formed from the view call with the -0.4 dot through it 362 (1549 B); the direction
+// pointer declared right after the datum lookup 394 (1568 B), with the facing pointer from the call 360 (1555 B); the
+// unit index named in the facing arm only with the facing pointer from the call 363 (1554 B), with the early direction
+// pointer 382 (1571 B). Body unchanged.
+// M3 lane 3 r359 (fast screen with 0x265d30, 0x25d740, 0x25d690, 0x1e4f90, 0x1a9d80 and 0x1a9e00, all MATCH; control
+// 280 at 1557 B). GC r7's C3 form (the unit index named in the facing arm only, the -0.4 dot through dot3f, a two-use
+// planar pointer) re-measured 362 (1550 B). Forms: the three facing copies as memcpy 280 on main and 362 on C3 (the same
+// code each); the copy vector declared ahead of the facing pointer on C3 362 (same code); a one-use unit-index local in
+// the field_12 arm as well, on C3 372 (1549 B: that arm then reads the index into the actor's register, as retail
+// does), and without the facing-arm local 362. Allocator reading on the 372 form: the facing pointer 176 (the dot block
+// 48, the 0.8 arm 36, the first prediction block 36, the first arm 20, the two fallback copies 18 each) against the
+// slot 158, so the facing pointer takes ESI, the slot EBP and the actor EDI (spilled, frame 0x44). The search's best is
+// the facing pointer in EDI, 199 at frame 0x40 (230 on the C3 form). 36 of the facing pointer's points come from the
+// two integer candidates for the copy vector's first two components (the 0.8 arm and both fallback copies); without
+// them it would rank about 140, under the slot. Body unchanged.
+// M3 lane 2 r204 (fast screen; control 280 at 1557 B). Allocator reading on lane 3 r321's form (414 at 1549 B): the
+// facing pointer 176 is coloured ahead of the slot 157 because two integer values for the copy vector's first two
+// components (defined at the four copies into it, read by the two planar copies) raise the candidate counts of the 0.8
+// arm and both fallback copies; with the slot coloured first (facing 156 or slot 177, the best of a forced-ranking
+// search) it is 293, the weight and prediction rows' XMM choices and operand order and two scratch choices staying. On
+// main the search's best single decision is the view pointer left in memory, 218 (the prop pointer then in EBX from its
+// NULL). Operand ranks: the weight dot's k and j products sort by the pointers' first-mention numbers (facing 12 below
+// direction 17, so the direction load goes first where retail loads the facing first); the prediction rows' j and k
+// loads rank through address temporaries whose numbers do not follow declared locals (the k row's ranks lowest, so the
+// scale goes first there), and unused locals or float parentheses ahead of them do not move it. Forms: the slot alias
+// declared first 280, on the r321 form 414 (same code each); the weight dot as dot3f with the direction or the facing
+// pointer first 280 (same code); the direction pointer declared bare ahead of the facing pointer or at the top 280
+// (same code); the facing pointer first mentioned in the far arm with the near arms reading the view 343 (1552 B), on
+// the r321 form 429 (1571 B); the weight dot as dot3f of the datum's and view's addresses 282 (1555 B), of the
+// direction pointer and the view's address 383, of the view's address and the direction pointer 383, of the datum's
+// address and the facing pointer 386, on the r321 form 419 (1535 B) and 411; every facing read through the facing
+// pointer, the -0.4 dot written out 413 (1562 B) or through dot3f 370 (1558 B), with the unit index read at each call
+// 410 and 412 (1549 B each). Body unchanged.
 // @retail 0x1aa0d0
 bool __stdcall function_1aa0d0(long arg_0, s_slot *arg_1)
 {
@@ -1382,7 +1420,7 @@ static __forceinline long real_to_long(real value);
 // what still differs is the false exit's place, the facing pointer that retail forms late through the view pointer
 // in EAX, and the view helper retail keeps out of line (0x25d740, in another file): BLOCKED-BY 0x25d740.
 // MiniMax E (11-20): no new form, no lower score (382): the false exit still lands after the main exit instead of at 0x1aac35 and 0x25d740 stays expanded here where retail keeps it out of line; 0x25d740 lives in src/unknown_25d690.cpp, which this lane may not edit, so the difference is not reachable from this file.
-// score 382 (was 382): m3 lane 9 r134 (fast; the stacked score lines below merged into this one note): the
+// score 23 (was 382): m3 lane 9 r134 (fast; the stacked score lines below merged into this one note): the
 // M3 lane 15 r124 (H2M_FAST with 0x25d740, MATCH each run; control 382, 21 calls = retail's): today's body already keeps
 // 0x25d740 a call; left are the false exit's place and the actor/facing ESI hand-over in the velocity block. The result
 // preset false at its declaration with the else arm kept 382 (same code); the view read through a const reference for the
@@ -1994,179 +2032,248 @@ static __forceinline long real_to_long(real value);
 // none under masked 21 (the 110 state is masked 28); 1..15 on the direct-row form give masked 26..33. On main: the
 // rejection as an early `return false` 508; a computed entry flag 508 (1921 B, the false exit placed as retail's but
 // 0x25d740 expanded); the flag preset true, cleared, then tested 522 (frame 0x50). Body unchanged at 382.
+// M3 lane GD r12 (116 fast trials + plain & full checks; 382 -> 23 kept at 1904/1904 B, 522/522 insns, +0x1d7,
+// frame 0x58, 21/21 calls, masked 0, all 15 matched peers in file + 0x25d690/0x25d740 MATCH): clean entry
+// `if (local_0->field_13) local_2 = false; else { local_2 = !local_0->field_14 && !local_0->field_2d; if (local_2) { ... } }`
+// solves both 0x1aac35 false-exit placement and out-of-line 0x25d740 with zero redundant tests; paired with existing
+// helpers (`point_offset_along_vector`, `vector3d_from_points3d`, `dot3f`), `s_ai_object *object`, no early facing
+// pointer, `if (...) local_10 = true;`, separate `real minimum_speed;` for `function_fa1a0` output (fixing ticks reuse),
+// `real local_17;` initialized in the `0.0f > dot3f(...)` arm, `dot3f(&local_11, &object->velocity)`, natural i*x+j*y
+// 2D dot, and `long local_15 = local_0->field_30;` with `(real)local_15 * g_510c54->rate * local_14` passed directly.
+// Progression: entry+helpers 345 (al 61, mk 31); + `vector3d_from_points3d`/`dot3f` rel_vel 347 (al 55, mk 27);
+// + separate `minimum_speed` & arm `local_17` 351 (al 43, mk 19); + `dot3f(&local_11, &object->velocity)` 87 (mk 19)
+// and inline scale 365 (mk 7); + `short local_15` 51 (mk 2); + `long local_15` 23 (mk 0). Left: +0x1c/+0x20/+0x24
+// cyclic stack-slot permutation (`&position`/`local_12`/`object`/`local_19`/`local_20`, 14 lines; tried decl/scope/name
+// orders, `vector3f_add_scaled` 23, `magnitude3d` 488 [22 calls], `direct_ijk` 70, `into_l11` 72, `init_direct` 279,
+// `two_ifs` 25, `actor_pos` ptr 358) and 9 scratch-register lines (`ecx/eax/edx` vs `edx/ecx/eax`) at the final 3 calls
+// (`tail_flip`/`tail_mul_swap` 23, `inline_l32` 72, `l30_inside` 41).
+// M3 lane 7 r276 (fast screens with 0x25d740, 0x25d690 and six matched peers; body unchanged at 23): the first
+// `function_fa1a0` call's input speed as its own `real speed = local_3->field_28;` (`local_19` left as the vertical-speed
+// output only) clears the +0x1c/+0x20/+0x24 slot permutation: 13; with `local_31` folded into `real_to_long(...)` 11
+// (folding `local_26` instead also 11; the fold alone on main 70). A one-use field copy, so not kept without a match.
+// The 11 left on it: the ecx/edx reload pair after the position copy and the scratch registers of the last three calls
+// (edx/ecx/eax wanted). Both come from the entry's `local_0->field_2d` read: its address is shared with the tail's
+// `&local_0->field_2d` argument, which then does not advance the scratch rotation. An entry test on another flag (a
+// diagnostic, not the same meaning) gives 1, only the entry offset differing. Not moved by: the tail address through
+// `arg_1` 11; the entry test in an inline helper 11; the tail if/else swapped 11; the entry test through `arg_1` with the
+// typed pointer declared inside 11; one combined entry flag 495. The final `field_2d` read takes no part (11 with it
+// changed). Next: an entry form whose `field_2d` read does not share the tail argument's address.
+// M3 lane 16 r240 (50 fast screens, 0x1a9d80 and 0x1aa0d0 listed for the callee trial; body unchanged at 23). Reading
+// of the shared address, from an allocator diagnostic on the 11 form: the optimizer makes one address temporary for
+// `local_0 + 0x2d`, defined in the entry block that reads `field_2d` and used again by the tail argument and the final
+// read; at the tail it is rebuilt into EAX without advancing the scratch rotation, so `&field_2c` takes EAX again and
+// `field_1c` ECX (retail: EAX, ECX, EDX, then EAX for the 0x1f4280 argument and ECX for the final byte). The temporary
+// appears only when an explicit address is dominated by an earlier read of the same address: with the tail passing
+// another flag's address (a diagnostic) there is none and the count is 1. A forced-ranking search over that
+// temporary's allocator decisions found nothing better than 11, so the sharing has to go at the source. On the 11 form
+// unless said (1904 B unless said): tail `&local_0->field_2c + 1` 11; entry `(&local_0->field_2c)[1]` 11; entry
+// `!(field_14 || field_2d)` 11; `if (field_14 || field_2d) local_2 = false; else local_2 = true;` 11; tail through
+// `(s_1aa0d0 *)arg_1` 11; tail cast through a byte pointer 11; entry read as a `const byte` through its address 11;
+// the result test as `local_2 != false` 11, through a cast of its own address 11, through a const reference 13; a
+// positive inline predicate for the entry 11; entry or tail through an inline one-past function 11 each; a forced
+// inline wrapper for the tail call 11 (a plain inline one stays a call, 37); 0x1a9d80 taking two references (0x1a9d80
+// still MATCH, 0x1aa0d0 unchanged) 11; one pointer local for either tail argument 13; a pointer local for `field_2d`
+// declared at the body's top or at the entry 13; an entry const reference 13; the entry through an indexed pointer
+// local to `field_2c` 13; the parameter read through its own address for everything 13, for the body 13, for the entry
+// only 333; two pointer locals at the tail 333. One pointer local at the tail with the second argument written as that
+// pointer plus one removes the sharing and gives retail's registers everywhere, 6 (four rows around a `lea ecx, [eax +
+// 1]` and one product's operand order in the velocity dot): held as a patch on the 11 form. Entry shapes that move the
+// false exit or the result byte: the flags split two and one with `local_2 = !field_2d` 510 (1908 B); a ternary 510; a
+// three-deep chain with `local_2 = true` in the last arm 152; `field_13` then `if (field_14 || field_2d)` false, else
+// true and the body 457; two computed bools 519 (1909 B); `local_2` preset false then `if (!field_14 && !field_2d)`
+// 507 (nested 507); `local_2 = !field_14; if (local_2 && !field_2d)` 508; a chain assigning and then testing `local_2`
+// 121; preset true cleared by the chain 123; a negated inline predicate 512 (1906 B); a named `blocked` bool negated
+// 511; a predicate with early returns 499, with a result local 500; the actor lookup ahead of the result test 500, at
+// the function's top 478 (1906 B), first in the else arm 523 (1911 B). Next: a tail form whose second address is not
+// the same base and offset as the entry read, without the extra `lea`.
 // @retail 0x1aab50
 bool __stdcall function_1aab50(long arg_0, s_slot *arg_1)
 {
 	s_1aa0d0 *local_0 = (s_1aa0d0 *)arg_1;
 	bool local_2;
-	if (!local_0->field_13 && !local_0->field_14 && !local_0->field_2d)
+	if (local_0->field_13)
+		local_2 = false;
+	else
 	{
-		local_2 = true;
-		s_actor_view *local_1 = actor_get(arg_0);
-		s_1aab50 *local_3 = (s_1aab50 *)function_1e4f90(arg_0);
-		s_prop_node_view *local_4 = NULL;
-		if (local_3)
+		local_2 = !local_0->field_14 && !local_0->field_2d;
+		if (local_2)
 		{
-			if (local_1->prop_index != NONE)
+			s_actor_view *local_1 = actor_get(arg_0);
+			s_1aab50 *local_3 = (s_1aab50 *)function_1e4f90(arg_0);
+			s_prop_node_view *local_4 = NULL;
+			if (local_3)
 			{
-				local_4 = prop_node_get(local_1->prop_index);
-				real local_5 = 3.402823466e+38f;
-				bool local_6 = true;
-				if (!local_0->field_12 && !local_0->field_17 && !local_0->field_18)
+				if (local_1->prop_index != NONE)
 				{
-					if (local_1->unknown225 || !function_1e2030(arg_0))
-						local_5 = local_3->field_10;
-					if (local_4->unknown28 > local_5 && function_1e2030(arg_0))
+					local_4 = prop_node_get(local_1->prop_index);
+					real local_5 = 3.402823466e+38f;
+					bool local_6 = true;
+					if (!local_0->field_12 && !local_0->field_17 && !local_0->field_18)
 					{
-						local_0->field_14 = true;
-						goto local_7;
-					}
-				}
-				else
-					local_6 = false;
-				local_0->field_2c = true;
-				if (local_6 && !((s_prop_state_64 *)function_25d690((s_prop_datum *)local_4))->unknown64 && local_3->field_1c > local_4->unknown28)
-				{
-					local_0->field_10 = 0x10;
-					local_0->field_14 = true;
-				}
-			}
-			else
-				local_0->field_2c = false;
-		}
-	local_7:
-		if (local_0->field_12)
-			local_0->field_13 = local_1->unknown018 == NONE || !function_110ab0(local_1->unknown018);
-		else if (!local_0->field_18)
-		{
-			s_1aa0d2 *local_8 = (s_1aa0d2 *)function_25d690((s_prop_datum *)local_4);
-			s_prop_view_fields *local_9 = (s_prop_view_fields *)function_25d740((s_prop_node *)local_4);
-			vector3f const *facing = &local_9->unknown2c;
-			bool local_10 = false;
-			vector3f local_11;
-			if (0.8f > local_4->unknown28)
-			{
-				local_11 = *facing;
-				local_10 = true;
-			}
-			else
-			{
-				real local_12 = (real)sqrt(length_sq3f(&local_8->field_1c));
-				vector3f const *object_velocity = &ai_object_get(local_1->unknown018)->velocity;
-				real local_14 = 0.0f;
-				if (local_12 > 0.0f)
-					local_14 = (1.0f + (local_8->field_1c.k * facing->k + local_8->field_1c.j * facing->j + local_8->field_1c.i * facing->i) / local_12) * 0.5f;
-				real local_15 = (real)local_0->field_30;
-				real local_16 = local_15 * g_510c54->rate * local_14;
-				local_11.k = local_16 * local_8->field_1c.k + local_8->field_4.z - local_1->position.z;
-				local_11.j = local_16 * local_8->field_1c.j + local_8->field_4.y - local_1->position.y;
-				local_11.i = local_16 * local_8->field_1c.i + local_8->field_4.x - local_1->position.x;
-				real local_17 = 0.0f;
-				if (0.0f > facing->k * local_11.k + facing->j * local_11.j + facing->i * local_11.i)
-					local_11 = *facing;
-				else
-				{
-					local_17 = function_30bf0(&local_11);
-					if (local_17 == 0.0f)
-						local_11 = *facing;
-				}
-				if (!local_0->field_17)
-				{
-					if (local_3->field_1c > local_17 && !function_25d9b0(local_1->prop_index) && !((s_prop_state_64 *)local_8)->unknown64)
-					{
-						local_0->field_14 = true;
-					}
-					else if (local_3->field_20 > local_17)
-					{
-						real local_19 = local_3->field_28;
-						real local_20;
-						vector3f local_22;
-						/* retail reuses the speed variable as the vertical speed output and stores that result below */
-						if (function_fa1a0(local_19, 1.0f, &local_1->position, &local_8->field_4, &local_15, NULL, NULL, false, &local_22, NULL, NULL, NULL, &local_19, &local_20) ||
-							(local_3->field_2c > local_15 && function_fa1a0(local_15 + 0.03f, 1.0f, &local_1->position, &local_8->field_4, NULL, NULL, NULL, false, &local_22, NULL, NULL, NULL, &local_19, &local_20)))
+						if (local_1->unknown225 || !function_1e2030(arg_0))
+							local_5 = local_3->field_10;
+						if (local_4->unknown28 > local_5 && function_1e2030(arg_0))
 						{
-							if (normalize2d((point2f *)&local_22) == 0.0f)
+							local_0->field_14 = true;
+							goto local_7;
+						}
+					}
+					else
+						local_6 = false;
+					local_0->field_2c = true;
+					if (local_6 && !((s_prop_state_64 *)function_25d690((s_prop_datum *)local_4))->unknown64 && local_3->field_1c > local_4->unknown28)
+					{
+						local_0->field_10 = 0x10;
+						local_0->field_14 = true;
+					}
+				}
+				else
+					local_0->field_2c = false;
+			}
+		local_7:
+			if (local_0->field_12)
+				local_0->field_13 = local_1->unknown018 == NONE || !function_110ab0(local_1->unknown018);
+			else if (!local_0->field_18)
+			{
+				s_1aa0d2 *local_8 = (s_1aa0d2 *)function_25d690((s_prop_datum *)local_4);
+				s_prop_view_fields *local_9 = (s_prop_view_fields *)function_25d740((s_prop_node *)local_4);
+				bool local_10 = false;
+				vector3f local_11;
+				if (0.8f > local_4->unknown28)
+				{
+					local_11 = local_9->unknown2c;
+					local_10 = true;
+				}
+				else
+				{
+					real local_12 = (real)sqrt(length_sq3f(&local_8->field_1c));
+					s_ai_object *object = ai_object_get(local_1->unknown018);
+					real local_14 = 0.0f;
+					if (local_12 > 0.0f)
+						local_14 = (1.0f + dot3f(&local_8->field_1c, &local_9->unknown2c) / local_12) * 0.5f;
+					long local_15 = local_0->field_30;
+					point3f predicted;
+					point_offset_along_vector(&local_8->field_4, &local_8->field_1c, (real)local_15 * g_510c54->rate * local_14, &predicted);
+					vector3d_from_points3d(&local_1->position, &predicted, &local_11);
+					real local_17;
+					if (0.0f > dot3f(&local_9->unknown2c, &local_11))
+					{
+						local_17 = 0.0f;
+						local_11 = local_9->unknown2c;
+					}
+					else
+					{
+						local_17 = function_30bf0(&local_11);
+						if (local_17 == 0.0f)
+							local_11 = local_9->unknown2c;
+					}
+					if (!local_0->field_17)
+					{
+						if (local_3->field_1c > local_17 && !function_25d9b0(local_1->prop_index) && !((s_prop_state_64 *)local_8)->unknown64)
+						{
+							local_0->field_14 = true;
+						}
+						else if (local_3->field_20 > local_17)
+						{
+							real local_19 = local_3->field_28;
+							real local_20;
+							real minimum_speed;
+							vector3f local_22;
+							/* retail reuses the speed variable as the vertical speed output and stores that result below */
+							if (function_fa1a0(local_19, 1.0f, &local_1->position, &local_8->field_4, &minimum_speed, NULL, NULL, false, &local_22, NULL, NULL, NULL, &local_19, &local_20) ||
+								(local_3->field_2c > minimum_speed && function_fa1a0(minimum_speed + 0.03f, 1.0f, &local_1->position, &local_8->field_4, NULL, NULL, NULL, false, &local_22, NULL, NULL, NULL, &local_19, &local_20)))
 							{
-								local_22 = local_1->unknown290;
 								if (normalize2d((point2f *)&local_22) == 0.0f)
-									local_22 = *g_4687a8;
+								{
+									local_22 = local_1->unknown290;
+									if (normalize2d((point2f *)&local_22) == 0.0f)
+										local_22 = *g_4687a8;
+								}
+								local_0->field_24 = local_20;
+								local_0->field_18 = true;
+								local_0->field_1c = *(point2f *)&local_22;
+								local_0->field_28 = local_19;
 							}
-							local_0->field_24 = local_20;
-							local_0->field_18 = true;
-							local_0->field_1c = *(point2f *)&local_22;
-							local_0->field_28 = local_19;
+						}
+					}
+					else if (local_0->field_2e)
+					{
+						if (local_0->field_34 > local_17)
+							local_10 = true;
+						else if (0.0f > local_17)
+						{
+							vector3f rel_vel;
+							vector3d_from_points3d((point3f const *)&object->velocity, (point3f const *)&local_8->field_1c, &rel_vel);
+							if (dot3f(&rel_vel, &local_11) > 0.7f)
+								local_10 = true;
+						}
+					}
+					else
+					{
+						if (0.5f > local_17 - dot3f(&local_11, &object->velocity) * (real)local_15 * g_510c54->rate)
+							local_10 = true;
+					}
+				}
+				if (local_0->field_18 || (local_10 && !local_0->field_2e))
+				{
+					point2f local_25 = *(point2f const *)&local_11;
+					if (normalize2d(&local_25) > 0.0f)
+					{
+						real local_26 = local_0->field_17 ? 0.0f : 0.95f;
+						if (local_26 > local_1->unknown290.i * local_25.x + local_1->unknown290.j * local_25.y)
+						{
+							local_0->field_18 = false;
+							goto local_27;
 						}
 					}
 				}
-				else if (local_0->field_2e)
+				if (local_10)
 				{
-					local_10 = local_0->field_34 > local_17 || (0.0f > local_17 &&
-						(local_8->field_1c.k - object_velocity->k) * local_11.k + (local_8->field_1c.j - object_velocity->j) * local_11.j + (local_8->field_1c.i - object_velocity->i) * local_11.i > 0.7f);
-				}
-				else
-					local_10 = 0.5f > local_17 - (object_velocity->k * local_11.k + object_velocity->j * local_11.j + local_11.i * object_velocity->i) * local_15 * g_510c54->rate;
-			}
-			if (local_0->field_18 || (local_10 && !local_0->field_2e))
-			{
-				point2f local_25 = *(point2f const *)&local_11;
-				if (normalize2d(&local_25) > 0.0f)
-				{
-					real local_26 = local_0->field_17 ? 0.0f : 0.95f;
-					if (local_26 > local_1->unknown290.j * local_25.y + local_1->unknown290.i * local_25.x)
+					s_unit_request local_28;
+					memset(&local_28, 0, sizeof(local_28));
+					local_28.type1a.unknown4 = 0;
+					local_28.type = 0x1a;
+					point2f *local_29 = (point2f *)(local_28.arguments + 4);
+					*local_29 = *(point2f *)&local_11;
+					local_28.type1a.unknown6 = true;
+					if (normalize2d(local_29) == 0.0f)
 					{
-						local_0->field_18 = false;
-						goto local_27;
+						*local_29 = *(point2f *)&local_1->unknown290;
+						if (normalize2d(local_29) == 0.0f)
+							*local_29 = *g_468778;
+					}
+					if (function_e6900(local_1->unknown018, &local_28))
+					{
+						unit_submit_entry_request(0x13, NONE, local_1->unknown018, 0xd, NULL);
+						local_0->field_12 = true;
 					}
 				}
 			}
-			if (local_10)
+		local_27:
+			long local_30 = g_510c54->game_time;
+			if (!local_0->field_12 && !local_0->field_18)
 			{
-				s_unit_request local_28;
-				memset(&local_28, 0, sizeof(local_28));
-				local_28.type1a.unknown4 = 0;
-				local_28.type = 0x1a;
-				point2f *local_29 = (point2f *)(local_28.arguments + 4);
-				*local_29 = *(point2f *)&local_11;
-				local_28.type1a.unknown6 = true;
-				if (normalize2d(local_29) == 0.0f)
+				if (local_0->field_17)
 				{
-					*local_29 = *(point2f *)&local_1->unknown290;
-					if (normalize2d(local_29) == 0.0f)
-						*local_29 = *g_468778;
+					if ((real)local_0->field_1a * g_510c54->rate > 0.5f)
+						local_0->field_14 = true;
 				}
-				if (function_e6900(local_1->unknown018, &local_28))
+				else
 				{
-					unit_submit_entry_request(0x13, NONE, local_1->unknown018, 0xd, NULL);
-					local_0->field_12 = true;
+					real local_31 = (real)g_510c54->field_2_3 * local_3->field_14;
+					long local_32 = real_to_long(local_31);
+					if (local_30 >= local_0->field_c + local_32)
+						local_0->field_14 = true;
 				}
 			}
-		}
-	local_27:
-		long local_30 = g_510c54->game_time;
-		if (!local_0->field_12 && !local_0->field_18)
-		{
-			if (local_0->field_17)
-			{
-				if ((real)local_0->field_1a * g_510c54->rate > 0.5f)
-					local_0->field_14 = true;
-			}
+			if (!local_0->field_12 && !local_0->field_17 && !local_0->field_18)
+				function_1a9d80(arg_0, local_3->field_1c, &local_0->field_2c, &local_0->field_2d);
 			else
-			{
-				real local_31 = (real)g_510c54->field_2_3 * local_3->field_14;
-				long local_32 = real_to_long(local_31);
-				if (local_30 >= local_0->field_c + local_32)
-					local_0->field_14 = true;
-			}
+				function_1f4280(arg_0);
+			if (!local_0->field_17 && !local_0->field_18 && !local_0->field_12)
+				function_1a9e00(arg_0, local_0->field_34, local_0->field_2d);
 		}
-		if (!local_0->field_12 && !local_0->field_17 && !local_0->field_18)
-			function_1a9d80(arg_0, local_3->field_1c, &local_0->field_2c, &local_0->field_2d);
-		else
-			function_1f4280(arg_0);
-		if (!local_0->field_17 && !local_0->field_18 && !local_0->field_12)
-			function_1a9e00(arg_0, local_0->field_34, local_0->field_2d);
 	}
-	else
-		local_2 = false;
 	return local_2;
 }
 

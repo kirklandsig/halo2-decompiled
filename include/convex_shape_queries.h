@@ -1,0 +1,80 @@
+#ifndef CONVEX_SHAPE_QUERIES_H
+#define CONVEX_SHAPE_QUERIES_H
+
+#include "unknown_1efac0.h"
+#include <xmmintrin.h>
+#include <stddef.h>
+
+/* a physics model's shape: c_a's header, 0x80 at +6 and the tag element
+   it belongs to (or 0) at +8 */
+struct c_model_shape : c_a
+{
+	union { long element; long field_8; };
+
+	c_model_shape() : element(0) {}
+	c_model_shape(word references) { unknown06 = references; element = 0; }
+	c_model_shape(void *owner) : element((long)owner) {}
+};
+
+struct box_2fcba0;
+struct ray_input_2fcc80;
+struct ray_output_2fcc80;
+struct body_2df110;
+class collector_2df110;
+
+struct hit_2fcc80
+{
+	bool value;
+};
+
+struct descriptor_2fcb50
+{
+	long kind;
+	bool flag;
+	long stride;
+
+	descriptor_2fcb50(long kind_, long stride_, bool flag_)
+	{
+		kind = kind_;
+		stride = stride_;
+		flag = flag_;
+	}
+};
+
+// A triangle's first corner and a box's half extents occupy the same vector.
+struct c_shape_first_vector
+{
+	char header[0x10];
+	union { __m128 half_extents; long field_10; };
+
+	void get_first_vertex(__m128 *out) const;
+	long *get_vertex_storage(long index);
+};
+
+// The convex shapes share the query interface, the tag word at +8 and the
+// radius at +0xc. Derived shapes provide the support vertex used by reach.
+struct __declspec(novtable) c_convex_shape : c_model_shape
+{
+	union { float radius; long field_c; };
+
+	c_convex_shape() {}
+	c_convex_shape(word references) : c_model_shape(references) {}
+	c_convex_shape(void *owner) : c_model_shape(owner) {}
+
+	virtual long shape_kind() const = 0;
+	virtual void get_bounds(void const *transform, float tolerance, box_2fcba0 *out) const = 0;
+	virtual float reach(__m128 const *direction) const;
+	virtual hit_2fcc80 cast_ray(ray_input_2fcc80 const *input, ray_output_2fcc80 *output) const = 0;
+	virtual void collect_hit(void const *query, body_2df110 const *body, collector_2df110 *collector) const;
+	virtual descriptor_2fcb50 get_descriptor() const = 0;
+	virtual __m128 *get_vertices(__m128 *out) const = 0;
+	virtual void get_support(__m128 const *direction, __m128 *out) const = 0;
+	virtual void gather(unsigned short const *offsets, int count, __m128 *out) const;
+	virtual void get_first_vertex(__m128 *out) const;
+	virtual long vertex_count() const = 0;
+};
+
+typedef char assert_convex_shape_radius[(offsetof(c_convex_shape, radius) == 0xc) ? 1 : -1];
+typedef char assert_convex_shape_header[(sizeof(c_convex_shape) == 0x10) ? 1 : -1];
+
+#endif

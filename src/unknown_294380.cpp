@@ -517,6 +517,24 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // sites, to change the temporaries numbered there: the k drop as `local_19.k = local_19.k - ...` 212, the path strength
 // summed as `local_5 = local_5 + path_strength` 212, both 212, the avoidance strength summed that way 212 (each the same
 // code), the path minimum declared with the path strength 727 (3719 B). Body unchanged.
+// M3 lane 7 r275 (H2M_FAST listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130, all MATCH each run;
+// control 212). The two zero vectors (and the count) initialised ahead of the nearest distance, its point and the
+// speed 208 (the entry block is then retail's); with that, the request's speed vector stored before its forward 204
+// (the tail stores retail's too; both are order moves, kept only with a match); on that 204 form the forward scale
+// written per component 216 (3716 B: the reload after the walk becomes retail's, the entry moves again), the scaled
+// add's i product written field-first like j and k 204 (same code), the count declared ahead of the centroid sum 204
+// (same code). Left on the 204 form: the operand sides at the walk's alignment i term, the two steering helper sites
+// and the scaled centre, and the reload order after the walk. Body unchanged.
+// M3 lane 13 r203 (H2M_FAST listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130, all MATCH each run;
+// control 212). The steering helper's two resets through a nested reset-if-opposed inline called twice 212 and the helper
+// taking the direction by const reference 212 (both identical code: the helper's own shape does not renumber either
+// site); lane 7 r275's 204 form re-measured 204. Code moved between the two sites: the avoidance test's arms the other
+// way (`if (!(strength > 0)) { if (!flag) k drop } else` the helper) 237 (3721 B), 229 on the 204 form; the second site
+// called ahead of the path step's scaled add and strength sum 487 (3708 B), 483 on the 204 form. In none of them does
+// either site fold the previous dot's i load (`mulss xmmN, [ebx + 0x28]`) as retail does. Body unchanged.
+// M3 w2e r1318 (fast; control 212): the walk's cone cosine named ahead of the dot test 212 (same code). The remaining
+// rows are the rank-decided operand sides already listed (the forward scale-add's i term loads the forward member into
+// xmm5 and multiplies, where retail copies the strength and multiplies by memory; retail 0x29466c). Body unchanged.
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {

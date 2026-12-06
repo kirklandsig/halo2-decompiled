@@ -3,7 +3,7 @@
 // ray must cross the triangle's plane (or start on it) before the nearest hit
 // so far, at a point inside all three edges (with a small tolerance); the
 // hit's normal faces the ray's start and comes back normalized.
-#include <xmmintrin.h>
+#include "triangle_shape.h"
 
 static __declspec(align(16)) const float g_412420[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 static __declspec(align(16)) const unsigned long g_4124a0[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
@@ -12,11 +12,6 @@ struct ray_input_2fcc80
 {
 	__m128 from;
 	__m128 to;
-};
-
-struct hit_2fcc80
-{
-	bool value;
 };
 
 // the dot product of two vectors' first three terms
@@ -68,17 +63,8 @@ struct ray_output_2fcc80
 	float fraction;
 };
 
-class triangle_2fcc80
-{
-public:
-	char unknown0[0x10];
-	__m128 corners[3];
-
-	hit_2fcc80 function_2fcc80(ray_input_2fcc80 const *input, ray_output_2fcc80 *output) const;
-};
-
 // @retail 0x2fcc80
-hit_2fcc80 triangle_2fcc80::function_2fcc80(ray_input_2fcc80 const *input, ray_output_2fcc80 *output) const
+hit_2fcc80 c_triangle_shape::cast_ray(ray_input_2fcc80 const *input, ray_output_2fcc80 *output) const
 {
 	hit_2fcc80 hit;
 	__m128 normal = _mm_sub_ps(corners[1], corners[0]);

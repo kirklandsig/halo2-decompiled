@@ -1264,6 +1264,22 @@ extern "C" void _ReadWriteBarrier(void);
 // predicate taking the state 6; the 0x50c test through a second `actor_get`, with the barrier, 44 (208 B); two lookups at
 // the top (0x1c10f0's shape), the busy test on the first and every store through the second, with the barrier 6 (same
 // code), without it 44 (208 B). Body unchanged.
+// M3 lane 5 r295 (fast screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6). Allocator view: the slot is candidate #1
+// over the NONE block and the flags arm only (two references), so its load follows the busy test. Forms: the actor
+// through the existing actor_datum_get (squads.h) viewed as the actor, with the barrier 6 (same code), without it 44
+// (208 B); the state `s_slot_4c const *` with the barrier 6 (same code); the flags arm's point copy ahead of the 0x420
+// and 0x41c stores 40 (207 B); the 0x44d store first in the flags arm 15. Body unchanged.
+// M3 lane 1 r216 (fast screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6): the state's flags byte typed `char` 6; the
+// point copied as the target's vector member 6 (both the same code); no barrier, the busy test inverted with an empty
+// then-arm 44 (208 B); no barrier, the busy field in a named long after the lookup 44 (208 B). With the pool's data read
+// into a named pointer, the barrier right after that read, a two-use data-block view of the slot and the lookup written
+// out on the named data 18 (205 B: the slot loads in the entry block and the 0x26c compare stays in memory, with no +0xc
+// temporary left, but the pool takes EAX, the data base ECX and the slot EDX, and the index loads after the barrier); the
+// masked index named first 18 (same code); the view ahead of the barrier or ahead of the pool read 18/18; the plain cast
+// in place of the view 10; the view with no barrier 50 (210 B); the view after the written-out lookup 47 (207 B).
+// Allocator view of the 18 form: the named data base is a candidate (12) ranked above the slot (10); in a
+// forced-ranking search the slot ranked first reaches 5 at best (the index load still follows the barrier), so that
+// family cannot match. Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -2721,6 +2737,38 @@ void function_1f86a0(long actor_index);
 // + `goto found` 2/235; early `return NONE` + `accept` without outer `result` 235 (`t_flags` still beats `entry` for BL);
 // single-exit `joint_index` without outer `result` 238 (`entry` takes EBX, `push ebx` at top); permuter on score-2 base
 // (53 tries, 733 s, --fast --jobs 1 --anneal) best 2.
+// M3 lane 8 r281 (fast screens with 0x1b8c80, 0x1b8d40, 0x1ba990, 0x1b9e70 and 0x1ba5c0, all MATCH each run; control 3).
+// LEAD (match-only, 2): the failed path as `result = joint_index; if (joint_index != NONE) { release; result = NONE; }`
+// gives retail's `cmp ebx, -1; je` to the shared `mov eax, ebx` exit; `joint_index = NONE` after the release with one
+// `result = joint_index` (and the same with the success path falling into it through a label in place of `done`) 15
+// (863 B: `or ebx, -1; mov eax, ebx`); `result = joint_index` ahead of the joint block with the failed path setting
+// NONE 18; `result` uninitialised with `else result = NONE` 235. Left on the lead: the default arm's object index
+// load takes EDX where retail takes EAX (the scratch cursor stands at EDX after the seat block's four temporaries and
+// the hoisted flags byte holds EAX; retail's picks fit the default arm being allocated before the seat block). On the
+// lead, each 2: the object index read into a local in the arm, the bit-6 store without `!= 0`, as `(flags & 0x40) !=
+// 0`, the slot's byte in a named bool; the store through `selection->object_index` 141; the seat read through `unit`
+// 256 (842 B). A forced-ranking search over the 64 register picks found no single pick that matches. Body unchanged.
+// M3 lane 1 r215 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3). Allocator reading
+// on the 2 lead: the default arm's object-index load is a scratch temporary, not one of the colouring picks; its search
+// starts at EAX but finds EAX and ECX bound over its lifetime and takes EDX. A forced-ranking search of 40 cut, flag and
+// priority decisions on the lead gave nothing below 2. Forms: the slot-byte test negated with its arms swapped (the
+// default arm first) 34 (that arm is then laid out first and its load takes ECX); on the lead, the flags `|= 0x29`
+// written first in the default arm 139, the object index stored last 141, read through a fresh element lookup 120
+// (867 B), every default store through the slot-state view (as 0x1b9640 writes them) 178 (875 B), the arm's test
+// nested as `else { if (...) }` 2 and the slot byte in a named bool 2 (same code each). Body unchanged.
+// M3 lane GD r16 (26 compiled fast trials with 0x1b8c80, 0x1b8d40, 0x1ba990, 0x1b9e70, 0x1ba5c0 and 0x1b9640/0x1b9890/
+// 0x1b99d0 MATCH; control 3 at 861/861 B, 246/246 insns, al 2, mk 0; FORMS-slot-data-block already confirmed not to
+// apply here; body unchanged): on main (3): dropping redundant `result = NONE;` in `failed:` 8 (`or eax, -1` moves
+// before `pop ebx`); `if (joint_index != NONE) { release; result = NONE; } else result = joint_index;` 3 (same code,
+// `else` folds to NONE); outer `bool failed = false;` ahead of `if (joint_index != NONE)` 16 (249 insns). On the
+// score-2 lead: `&&` in both waiting/default arms 146 (247 insns, `al 9`), sequential `if`s 150 (`248`, `al 7`, shifts
+// default load to `eax` via extra `edx` reload), outer `flags & 0x20` 142, negated `&&` arms first 146, empty-if-else
+// arms 2; `selection->object_index` + `state->flags |= 0x29` 146, `state->unknown1c` + `state->flags |= 0x29` 145,
+// `state->seat_index = NONE` 141, `state->unknown28/2c` 146, three separate bit sets (`0x01/0x08/0x20`) 2, `near_radius`
+// before `state->unknown1c` 6, reversed `selection->object_index == actor->unknown26c` 4, `state->seat_index` in waiting
+// arm 129 (`al 2`, shifts `O[131]` to `eax`), `object_header_get` 2, `((s_slot_4c *)slot)->unknown1c` 2, reusing `unit`
+// reload / new `actor_unit` local 2 each, named `bool waiting` field on `s_slot_4c` 2, seat ternary 138, shared vehicle
+// init inline helper taking `state` 178 / `selection` 141 / both 2, `selection` from `(byte *)slot + 0x1c` 2.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

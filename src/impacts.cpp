@@ -1049,6 +1049,12 @@ struct s_227af0
 // declared as const pointers 4 (same code); `normal` as a pointer to the impact's normal, also used for the top copy,
 // 325 (1714 B). Diagnostics, removed: 1 to 8 dead initialised locals between the two top copies 4, 14, 14, 14, 14, 4,
 // 4, 10, and the same at the top of the body 4, 14, 14, 14, 14, 4, 4, 10 (their place does not matter). Body unchanged.
+// M3 lane 14 r205 (fast screen with 0x227810 MATCH each run; control 4). The two register-passed pointers (`up` in
+// EAX, `position` in EDI) are declared in the order retail's only call sets them up (EAX first), so their symbol
+// numbers are fixed by evidence. Pairings of listed forms: the fallback axis through a block-local pointer with `up` in
+// the third cross 6 (the third cross's j product then reversed too), with `up` in the second cross 10, with the first
+// length named 28; the two zero stores chained with `up` in the third cross 10; the two zero stores exchanged with
+// `up` in the second cross 10. Body unchanged.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,
@@ -2953,6 +2959,28 @@ s_impact_component_iterator g_5021bc;
 // 0x20` 162; the data's contact view named once for both finds 162 (same code each); the count's impact-list index
 // named for its two uses 162. Diagnostic (a steering form, restored): the constraint loop wrapped in a once-through
 // `do ... while (false)` 273 (748 B, the component still in ESI), so the inner loop's depth is not the lever.
+// M3 lane 11 r212 (H2M_FAST with 0x226a60 and 0x226f80 MATCH each run; control 162, aligned 57, 12 masked). Retail's
+// outer walk has the shape of data_iterator.h's datum iterator (the bounded do/while scan, the datum stored once at the
+// join). Forms: the walk through that iterator with the component read back from it 162 (same code); the second
+// component set by an if/else with no initialiser 162; constraints that already have an impact skipped by `continue`
+// 162; the datum iterator with the count test as 0x226f80's ternary 162 (aligned 54, masked 9). Body unchanged.
+// M3 lane 4 r313 (fast screen with 0x226a60, 0x226f80, 0x2264a0, 0x2276d0 and 0x22a560, MATCH each run; control 162 at
+// 672 B, +0x1c). Lead 9, held as a patch (match-only: a new one-caller helper and a one-use pointer): a file-local
+// `__forceinline` iterator in 0x14b560's player-iterator shape (the datum's address in its own local, the result
+// assigned last in each arm, stored to the global's component field at the join, `return component != NULL`), with
+// the count as 0x226f80's ternary and 0x226a60's `s_impact *impact` ahead of the store: 672/672 B, 198/198
+// instructions, first difference +0xfa; only the second component's index is in ECX where retail has EDX (so the
+// first material word takes DX for CX). That iterator alone 143 (673 B). Ledger on 9: the index (a temp) ranks 152
+// (test block +48 at three candidates, lookup +40 at five, impact-data block +72 at nine, less 8 across the NULL
+// arm) above the two material words at 144 each (impact-data block only; ties 149/148 against the index's 100). A
+// forced-ranking search that puts the index at 143 gives a byte match as the search's best (151 alone, or one
+// material word at 153 alone, does not), so one candidate fewer in the test block or the lookup, or one more
+// referenced in the impact-data block, should match. On 9, same code each: the contact position named, the outer
+// datum index named, both material words named, the material words through 0x226a60's dereferenced casts, the
+// second component's lookup as an if/else; the second component set to NULL first and looked up under the test 133.
+// Other trials: GD r6's stepped iterator with the count ternary and the impact pointer re-measured 45; with one
+// `component` local read back from the global 45; the datum written to the global field and read back 162; 0x6b380's
+// body as a file-local `bool` iterator 162 (164 with the count ternary and the impact pointer). Body unchanged.
 // @retail 0x226ce0
 void function_226ce0(void)
 {

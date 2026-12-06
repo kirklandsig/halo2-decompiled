@@ -1494,6 +1494,17 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // the rows through dot3f 610 (2862 B); the components read in an if/else on the scale test 554 (2756 B); the rows as
 // three scalars instead of the local vector 539 (2801 B); the up row computed first 491 (2812 B); each row written
 // point-first (vi * forward.i + ...) 290 (identical, canonicalised). Body unchanged.
+// M3 lane 15 r198 (H2M_FAST with 0xc1a80/0x141590/0x163db0/0x11f5f0/0x30bf0, all MATCH; control 290, aligned 273). The
+// shared cross helper's store order (six) crossed with the shared scale's store order inside normalize3d (six), both
+// headers edited together: cross i, j, k with scale k, j, i 289 (2831 B, aligned 274), cross i, k, j with scale k, j, i
+// 293, the other pairs 294 to 604. Round 84's lead (entry first, the cone arm's clear through `entry`, the cone bounds
+// after the corners) re-measured 288 (aligned 247); on it the scale orders i, k, j 483, j, i, k 494, j, k, i 494, k, i, j
+// 482, k, j, i 287 (2831 B, aligned 248); the entry move alone with scale k, j, i 287 (gains of 3, not kept). The
+// projection helper's parameters as references 290 (same code); the tables declared directions, faces, vertices 424
+// (2832 B), directions, vertices, faces re-measured 367; a face-row pointer declared after the tables, ahead of the up
+// negate, 485 (2814 B). Rank reading: a projection row's products rank as the member load's weight plus twice the scaled
+// component's weight, wrapped at 0x10000, so a level-3 member times the middle component sorts lowest (ours forward.j vj
+// in the first sphere projection); retail's sphere rows need the forward members ranked j, i above k. Body unchanged.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {

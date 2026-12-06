@@ -2280,6 +2280,29 @@ PRIVATE inline void *primitive_mask_get(s_primitive_data_4d0b0 *data, long index
 // top 290; the top byte masked with 0xff 290; the compound flag through TEST_FIELD_BIT 290; the filtered terms compared
 // with zero 290; the mask and stream declared separately 290 (the same code each). Round GA r47's byte match still needs
 // its three steering pieces (a `__forceinline` copy of 0x449e0, an unread parameter on 0x4d720, a redundant store).
+// M3 lane 7 r275 (H2M_FAST with 0x4daa0, 0x3bea0, 0x4d720, 0x449e0, 0x4dc60, 0x4d640 and 0x4d9c0, all MATCH; control
+// 290): the packed word read through its own address for the three decodes 290 (same code); the second mask arm's
+// texture read ahead of its bitmap with the bitmap published ahead of the texture call 421 (1430 B, a diagnostic: the
+// order of that publication against the call is behaviour); the constant-initialised extra, mask and stream pointers
+// declared at the top 396 (1427 B); the compound flag read right after the definition lookup 398 (1398 B); the
+// definition pointer as a pointer to const 290 (same code). Reading: retail keeps the mask arm's bitmap in EBX across
+// the texture call and stores the unread byte 1 into packed's home right after that call; ours spills the bitmap.
+// Body unchanged; still BLOCKED-BY 0x449e0's per-site expansion and the unread byte.
+// M3 lane 5 r296 (H2M_FAST with 0x4daa0, 0x3bea0, 0x4d720, 0x449e0, 0x4dc60, 0x4d640 and 0x4d9c0, all MATCH; control
+// 290 at 1418 B): the geometry through the existing out-of-line 0x449e0 with a false load flag 545 (1288 B); the entry
+// index decoded from the packed word at each use 399; the compound walk's bitmap tag as a plain long 299; the 0x100000
+// test as a plain mask 352; the instance test as a plain 0x1000 mask 393. Reading: retail reloads the mode into EDI
+// from its home just before the 0x4d720 call although 0x4daa0 keeps EDI, as round GA r47's dropped flag argument to
+// 0x4d720 would leave it. Body unchanged.
+// M3 lane 8 r284 (H2M_FAST with 0x4daa0, 0x3bea0, 0x4d720, 0x449e0, 0x4dc60, 0x4d640 and 0x4d9c0, all MATCH; control
+// 290 at 1418 B). A forced-ranking search on this body (10 compiles) found nothing below 290: the first difference is
+// in the scheduler's first region (retail reads the tag and the definition ahead of the packed decode). Forms: the index
+// decoded with an unsigned shift 290 (same code); the override block storing `second` ahead of the tag 290 (same
+// code); the entry bound by reference first 290 (same code); the top byte decoded after the tag store 396; the part
+// index read from the packed word at its one use (no local) 288, with the top byte decoded ahead of the index 288,
+// with a `(short)` cast at that use 288, as `(byte)packed` 401. Reading: retail reloads the mode before 0x4d720 and
+// keeps two stores (0, then 1 after the palette call) to an unread byte, the shape a call argument dropped late at
+// link time leaves; no allowed form gives it. Body unchanged.
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)

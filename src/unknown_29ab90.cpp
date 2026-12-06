@@ -882,6 +882,38 @@ PRIVATE __forceinline real function_29ab91(vector3f arg_0)
 // Lead, not kept (a dead store kept only to shape the code): `local_15.j = 0.0f;` ahead of the i, j copy emits no code
 // and gives j its rank first: MATCH on the fast screen with all four peers MATCH. A source form that refers to local_15.j
 // ahead of the i copy without a dead store would carry it.
+// M3 lane 7 r275 (H2M_FAST with 0xedff0, 0x1f38c0, 0x1f9e70 and 0x29b2e0, all MATCH each run; control 4). Reading: the
+// allocator's colouring and scratch-cursor lists are identical for the j, i copy, the i, j copy and the dead-store lead
+// (which matches here too), so site 2's registers follow the order of the two stores into local_15 (the first stored
+// member's load takes ECX) and the squares' order follows which member is referenced first; retail needs the i store
+// first with local_15.j referenced before it. Forms: i read into a named real ahead of a j, i copy 4; an extra
+// self-assignment of j after an i, j copy 8 (diagnostic, removed: the reference count does not order the squares, only
+// the first reference); the copy through the vector's array members, i then j 17, j then i 13 (first +0x15b: the array
+// spelling renumbers earlier code); local_15 declared at the top of its block 4 (same code); local_15 as a point2f
+// copied x then y 8. Body unchanged at 4.
+// M3 lane 5 r296 (H2M_FAST with 0xedff0, 0x1f38c0, 0x1f9e70 and 0x29b2e0, all MATCH each run; control 4): site 2 as
+// the planar aggregate copy of the vector, as sites 1 and 3, 277 (1866 B, first +0x15b); both components read into
+// named reals i then j and stored j then i 4 (same code); read j then i, stored i then j 8; both members read through
+// a planar view of the vector pointer, i then j, 8. Diagnostic (temporary, removed): site 2 through a copy of 0x2b400's
+// body defined in another file, so the link expands it across files, 8 with the i, j copy and 4 with the j, i copy:
+// the sum's order is set by this caller's member ranks, not by the expanded body's own file. LEAD (held as a patch,
+// match-only: a one-use pointer to a field): the i, j copy with i stored through `real *forward_i = &local_15.i;` 2
+// (1863 B, first +0x3d9): site 2 is then retail's (i in ECX, j in EDX, i squared first; the pointer gives local_15.i a
+// late rank above local_15.j), and only the turn dot's i product is left, multiplying local_15.i by local_13.i where
+// retail multiplies local_13.i by local_15.i (local_15.i now ranks just above local_13.i). The same 2 with a `real &`
+// to the member, with the pointer or reference to `local_15.n[0]`, with the pointer declared at the top of the block,
+// ahead of site 1 or after its copy, and with the dot through dot_product2d or with its arguments swapped; pointers to
+// both members 280 (1867 B); a pointer to j with i stored directly 280. Body unchanged at 4.
+// M3 lane 8 r284 (H2M_FAST with 0xedff0, 0x1f38c0, 0x1f9e70 and 0x29b2e0, all MATCH each run; control 4). Rank
+// reading (the compiler's operand sort): written j, i the members take ordinals j 26, i 27 (squares i first, as retail); written
+// i, j they take i 25, j 27 (the +4 address temporary takes 26 between them); the dead-store lead keeps j 26, i 27 with
+// the i store first. Through a pointer the i member is split late (0x11bc0, just above the site-1 copy's i at 0x11b80),
+// which flips the turn dot. The allocator's colouring, its scratch picks and its late memory-operand pass are the same
+// for both orders, so site 2's ECX/EDX are set after all of those. Forms: i stored through the vector's array element
+// then j 8; i then j through the array element 17 (first +0x15b); j then i through the array element 4 (same code);
+// the pointer to i with the j store first 6; a pointer to j with i stored directly 280 (1867 B). On the pointer lead
+// (2): `local_15` declared ahead of `local_13` 2, at the top of the block 2, `local_13` declared without an
+// initialiser and assigned at site 1 2. Body unchanged at 4.
 // @retail 0x29ab90
 void __stdcall function_29ab90(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

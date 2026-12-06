@@ -98,7 +98,7 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // 1164) and the frame still agrees at 0x94; the output pointer's and the input pointer's registers still trade with
 // each other against retail, and that trade is settled by the 0x1ec690 stub's convention in src/stubs/bipeds.cpp:
 // BLOCKED-BY 0x1ec690.
-// MiniMax S (11-16): score 319 (was 319): no new form; the aligned 0x94 frame still agrees, but retail takes its
+// MiniMax S (11-16): at 319 (from 319): no new form; the aligned 0x94 frame still agrees, but retail takes its
 // first argument in EAX and keeps the move pointer in EBX and the input pointer in EDI, while this build takes all
 // three arguments on the stack and keeps the move pointer in EDI and the input pointer in EBX; the swap is settled
 // by the stub for the case-3 callee 0x1ec690, which lives in a file this lane may not edit.
@@ -680,6 +680,36 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // `reduced` local alone 302; the clamp written in the capsule's constructor argument 302; that if/else with case 6
 // ahead of cases 4/5 296 (1192 B, under the bar); the parameter itself passed to 0x1e5b50 and read for the object index
 // 302 (the same code where 302). Body unchanged; still BLOCKED-BY 0xb7430.
+// M3 lane 4 r312 (fast screen with 0xb77d0, 0x1c4b00, 0x1ed340, 0x2901e0, 0x1c4a80, 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0xb7740
+// and 0x118700, all MATCH unless given; control 302 at 1188 B, aligned 341). Reading: retail loads the state from its
+// parameter slot into EAX once for the dispatch (each case adds 0x10 to that EAX) and reads the slot again for 0x1e5b50,
+// where ours holds it in ESI from the head through that call. On main, the state as a reference bound to the parameter
+// (plain or const) 302 (same code); the parameter's address taken and read back through it, as 0xb77d0 does with its
+// linear velocity, with the state a reference to it 303. On r291's 233 lead (rebuilt: 1172 B, aligned 47): the two
+// reference forms 233 (same code); the address-taken parameter 234 (aligned 43: the first position product then takes
+// retail's operand side, `movaps xmm0, xmm2; mulss xmm0, [ebx]`, but the state keeps ESI at the head); the velocity
+// passed through an address-taken pointer local, as 0xb77d0 keeps its parameter, 233 (same code: its NULL test still
+// folds; 0x118700 6), with the address-taken parameter 234. Left on the lead: the state's ESI piece, the velocity NULL
+// test, the range test's reload order and 0xdc370's calls. Body unchanged.
+// M3 lane 1 r215 (fast screen with 0xb77d0, 0x1c4b00, 0x1ed340, 0x2901e0, 0x1c4a80, 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0xb7740
+// and 0x118700, all MATCH unless given; control 302). The input's shape in a named pointer tested and read at every
+// shape use 353 (1180 B), declared inside the shape test's block 353, with case 6 ahead of cases 4 and 5 352; the
+// velocity as a `vector3f *` local instead of the reference 302 (same code); the object index read from the state
+// ahead of the dispatch (a diagnostic of the state's range) 381 (1200 B, 0x118700 21). Still BLOCKED-BY 0xb7430
+// (0x1c4a80's third retail caller, disabled, so this build expands 0x1c4a80 here). Body unchanged.
+// M3 lane GD r16 (10 source trials + 6 pragma diagnostics with 0x1e5b50, 0x1fc4b0, 0x1c4a80, 0xb7740, 0xb77d0,
+// 0x1c4b00, 0x118700, 0x1eb6f0, 0x1ed340 and 0x2901e0 all MATCH each run; control 302 at 1188/1164 B, 345/335 insns,
+// al 342, mk 313; body unchanged): source trials on main: typed `c_z_capsule_temp const *` fields (as in 0xa9f70) 302,
+// `length_sq3f(&velocity)` 302, `point_offset_along_vector` 302, shifted active flag `(bool)((... >> 8) & 1)` 302,
+// typed state struct 302 (same code each); scoped capsule block (as 0xa9f70) 307 (`1192 B`); `__forceinline bool`
+// capsule helper 307 (`1192 B`); tiny 2-stmt plain `inline bool` capsule helper (moving margin/radius/matrix out) 381
+// (`1120 B`, stays out of line); typed `s_biped_physics_move` struct 312 (`1196 B`); shared `object_index & 0xffff`
+// slot index in move block 328 (`1208 B`, `mk 235`). Pragma diagnostics (not kept: new `#pragma`): file-scope
+// `#pragma inline_depth(1)` (or `(0)`) around `capsule_update_1e55d0` stops `0xdc370` expansion and reproduces retail's
+// exact 13-insn two-branch `call 0xdc370` block (297 at `1184 B`, `al 333, mk 304`; with 2-exit return 292 at `1180 B`,
+// hoists `lea`; `#pragma auto_inline(off)` 514 at `984 B` un-inlines helper; `#pragma inline_depth(1)` around `0x1e55d0`
+// 302); combined with r291's 233 lead gives **225 at retail's exact `1164/1164 B` (`333/335` insns, `al 38, mk 19`, 0
+// bad peers; held as a diagnostic lead)**. Still BLOCKED-BY `0xb7430` / `0xb77d0` / `0xdc370` / state ESI.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

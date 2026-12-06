@@ -292,6 +292,41 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // `__forceinline` jump 1667/1710); `rotate_vector_170d70` 1596 (+ `normalize3d` 1581); `switch (override_axis)` with
 // automatic facing in `default:` 1724 (+ pending CFG 1678, + jump 1610); shared vector helpers 1596; `jump_p2f` +
 // facing `k` 1645 (+ `normalize3d` 1637); pending CFG + facing `k` + `normalize3d` 1655.
+// M3 lane 12 r234 (H2M_FAST with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x137fe0, 0x26c590 and 0x26d100, all MATCH; control
+// 1509). Reading: retail shares one 0x27/0x28 request call at the end of the request block and lays the 0x27 arm
+// first (`mov ecx, 0x27; jmp` at both 0x27 sites, 0x28 falling into the call), as one call with a chosen code would;
+// ours lays the 0x28 arm first and merges the first site into the 0x27 arm. Forms: the last request as one call with
+// `? 0x28 : 0x27` 1596 (7116 B: the request block is the same code, only the axis turn's operand order moves); the code
+// in a local set by the test 1561 (7132 B); the test negated with the 0x27 arm first 1509, the action read as `unit +
+// 0x36 + offset` 1509, the surface test with no first pointer local 1509 (the same code each). Body unchanged.
+// M3 lane GA r79 (38 compiled untried fast trials across 3 batches + full-check confirmation; all 6 core peers and 4
+// matched rotate_direction callers MATCH throughout; control 1509 at 7132/7132 B, fr=0x1ac, +0x2, al=1225, mk=431):
+// best form 1322 (held by machine 3: the jump helper's __forceinline is a match-only form, and without it 1611;
+// 7136/7132 B, 1699/1698 insns, 1673/1673 code insns, !! 1318, al=1133, mk=328):
+// the existing shared 3-D normalize helper, existing matched cross-TU rotate_direction (src/unknown_1eb8a0.cpp),
+// prologue block lookup ahead of actor, pending-animation valid/play + `else if (actor->unknown6cc)` veto CFG,
+// __forceinline point2f const * actor_path_jump_pending, per-case facing.k = v.k, inline lined-up ternary (dropping 1-use
+// lined_up local), and current->unknown5ac != NONE double test. Every active piece ablates cleanly on 1322 (no block-first
+// 1566, no lined-up ternary 1535, no current->unknown5ac 1571, no shared normalize 1578, no per-case facing.k 1670, no
+// pending-anim CFG 1591, no __forceinline jump 1611; redundant nested `if (moved)` dropped with identical 1322). Also
+// tried: rotate_direction / rotate_vector_146320 alone 1596/1596 (7116 B); typed unit action struct 1509; 16-byte jump
+// struct copy alone 1604 (on 1322: 1561 at 7120 B, mk=318); shared 0x27/0x28 request code on 1322: 1535 at exact 7132 B
+// (mk=307; + jump16 1564); shared probe_dir on b3_t03 + block-first + rotate_direction/rotate_vector_146320 1380/1380
+// (7176 B, mk=314; without the shared normalize 1622); zero-sete case 1/6 if/else alone 1572 (on 1322: 1558, on 1380: 1599).
+// Body unchanged (the 1322 form is held).
+// M3 lane GB r78 (16 compiled fast trials across 2 batches with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x137fe0, 0x26c590 and
+// 0x26d100 all MATCH; control 1509 at 7132/7132 B, +0x2, fr=0x1ac, al=996, mk=791; body unchanged): deleting the
+// un-inlined one-caller `actor_path_jump_pending` helper and writing direct `point2f` + 2 `real` inline stores (as
+// `0x1f5560` and retail `0x1f6e64`/`0x1f7524`): alone 1638 (7196 B, mk=733); on GA r79's clean parts (`normalize3d`,
+// `rotate_direction`, block-first prologue, pending-anim `play` + `else if (unknown6cc)` veto CFG, per-case `facing.k`,
+// inline lined-up ternary, `current->unknown5ac != NONE`) 1535 at exact 7132/7132 B (al=800, mk=661; without block-first
+// 1553; with 4-real stores 1569 at 7152 B; + 16-byte jump copy `s_type_c3b527` 1564 at 7116 B); + shared `0x27`/`0x28`
+// request ternary hits 1336 (-173 pts, 7140/7132 B, al=794, mk=683, NOT kept: length +8 B off 7132 B and individual parts
+// regress; same 1336 with swapped unit-action offset add or nested case 1/6 `else { if (crossing) ... }`; + 16-byte jump
+// copy 1561 at 7120 B; with `0x27`-first local 1454 at 7144 B); + `default: __assume(0)` on facing switch recovers exact
+// retail `0x1b0` frame and `+0x36` (1550 at 7136 B, mk=577; + 16-byte jump copy 1547 at exact 7132/7132 B, mk=596; +
+// `0x27`-first local 1536 at exact 7132/7132 B, mk=604, same with nested case 1/6; + ternary 1554 at 7140 B; + both 1557
+// at 7120 B). Left: case 1/6 `if (moved)` layout (`0x1f7423..0x1f756f`) and weave rotation schedule.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

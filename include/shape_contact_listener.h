@@ -1,0 +1,39 @@
+#ifndef SHAPE_CONTACT_LISTENER_H
+#define SHAPE_CONTACT_LISTENER_H
+
+#include "unknown_1efac0.h"
+#include <xmmintrin.h>
+#include <stddef.h>
+
+struct transform_2df220;
+struct s_contact_body;
+
+struct c_shape_contact_fields : c_a
+{
+	long kind;
+	c_shape_contact_fields(long value) : kind(value) { unknown06 = 0x80; }
+};
+
+// The last two slots notify game code when a contact starts or ends.
+struct c_shape_contact_listener : c_shape_contact_fields
+{
+	c_shape_contact_listener(long value) : c_shape_contact_fields(value) {}
+	static void operator delete(void *block)
+	{
+		g_480118->allocate((long)block, ((c_a *)block)->flags, 0x22);
+	}
+
+	virtual void *v3();
+	virtual long shape_kind() const { return 0x16; }
+	virtual void get_bounds(transform_2df220 const &transform, float tolerance, __m128 *out) const;
+	virtual float reach(__m128 const &direction) const;
+	virtual void clear_hit(byte *answer, long ray, long hit);
+	virtual void collect_hits(void const *ray, void const *body, void const *collector);
+	virtual void added(s_contact_body const *a, s_contact_body const *b, void *contact);
+	virtual void removed(s_contact_body const *a, s_contact_body const *b);
+};
+
+typedef char assert_contact_listener_kind[(offsetof(c_shape_contact_listener, kind) == 8) ? 1 : -1];
+typedef char assert_contact_listener_size[(sizeof(c_shape_contact_listener) == 0xc) ? 1 : -1];
+
+#endif

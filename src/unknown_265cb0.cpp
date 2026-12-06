@@ -2622,6 +2622,35 @@ real function_2683f0(long actor_index, long node_index, short type)
 // hits 0 (MATCH, 2880 B); five inline helpers right above the function + 10/20/48 dead locals flips all 16 `dot3f` lines
 // (`sc=1`, only `+0x5c` left). Best form 17 (plain LTCG confirmed), held by machine 3: it rests on the
 // `__forceinline` redeclaration (779 without it, measured by machine 3), accepted only with a byte match.
+// M3 lane 13 r200 (H2M_FAST with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810, 0x1c8180 and 0x1c8150, all MATCH;
+// control 158, aligned 70). Forms on main: the props loop's record test through the looked-up `prop` (one lookup
+// fewer) 653 (2845 B); the view test joined to the state test (`node->state >= 1 && view`, no `continue`) 158 (same
+// code); the level test as `best_level < level` 160; the strongest test with `view != NULL` 158 (same code); the
+// players iterator's two NONE stores in the other order 160. Body unchanged.
+// M3 lane 2 r200 (H2M_FAST with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810, 0x1c8180 and 0x1c8150, all MATCH;
+// control 158; lane 5 r284's one-row lead re-applied: 1; 106 dead initialised locals 1, 108 MATCH, as recorded).
+// Symbol weight of candidate forms on the lead (diagnostics, reverted): the character settings through a file-local
+// getter with its own actor lookup 410 (that lookup is not merged); 0x26be00's lookup through the existing actor_get
+// (`actor->first_prop_index`, 0x26be00 still MATCH) 1, still 1 with 106 dead locals (a getter inside an expanded
+// callee adds under two locals' worth); the AI-player slot through a file-local `&g_4f55cc[index]` getter at its three
+// uses 1 (104 dead locals still 1); the integer tick counts through one file-local helper 1; the two rounded tick
+// counts through a file-local seconds-to-ticks helper 1 (the same code each); those three with event_player_get at
+// both unit arguments and 0x146650 for the game time: 40, 60 and 70 dead locals still 1; the vehicle definition
+// through a file-local getter 1, with event_player_get and 60 or 68 dead locals still 1. event_player_get at both
+// sites: 72 dead locals 1, 76 MATCH; at the first site only: 76 MATCH, 80 23 (first +0x638, another row's window), 84
+// MATCH. Only getters holding a whole pool lookup carry weight (about 16 locals each); with both event_player_get
+// calls about 76 locals' worth is still missing on the lead. Body unchanged.
+// M3 lane 7 r277 (H2M_FAST with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810, 0x1c8180 and 0x1c8150, all MATCH
+// each run; control 158, aligned 96). Kept (identical code, 158): the three dot products through dot3f in place of their
+// written-out k, j, i sums, and the elapsed-time test reading the game time through 0x146650. Also identical: the two
+// 0x1fb7e0 unit arguments through event_player_get (not kept: it needs that header included here). Forms on main: the
+// direction through vector3d_from_points3d 164, with the dots 196 (aligned 71); the slot search through
+// ai_player_index_get 653 (2686 B: the forward-vector helper then stays a call), both searches through it 653; the
+// scoring block without the `positive` flag (the score cleared inside the visible arm when not established, far and
+// slow, then `if (score > 0.0f)`) 215 (aligned 70), with the dots 215; that with the direction call and the vehicle
+// definition read at each use 354 (aligned 51), plus the positive arm's NONE case first 354 (aligned 45); the flag-free
+// block with the vehicle definition 362 (2882 B), with the dots as well 362. The positional count rises in each because
+// the players loop keeps main's search shape, where retail's is 0x1c8180 expanded (BLOCKED-BY 0x1c8180's file flags).
 // @retail 0x266640
 void function_266640(long actor_index)
 {
@@ -2693,7 +2722,7 @@ void function_266640(long actor_index)
 		*(short *)(data + 0x310) < 2 && actor->unknown086 < 8)
 	{
 		s_ai_player *player = &g_4f55cc[*(short *)(data + 0x310)];
-		if (player->unknown0c <= 0 || g_510c54->game_time - player->unknown0c > g_510c54->field_2_3 * 3)
+		if (player->unknown0c <= 0 || function_146650() - player->unknown0c > g_510c54->field_2_3 * 3)
 		{
 			short first = g_510c54->field_2_3 * 3;
 			short second = g_510c54->field_2_3 * 15;
@@ -2774,10 +2803,10 @@ void function_266640(long actor_index)
 				vector3f relative;
 				vector3d_from_points3d((point3f const *)&vehicle->velocity, (point3f const *)&unit->velocity, &relative);
 				if (function_30bf0(&velocity) > 0.0f)
-					approach = velocity.k * direction.k + velocity.j * direction.j + velocity.i * direction.i;
+					approach = dot3f(&velocity, &direction);
 				if (function_30bf0(&relative) > 0.0f)
 				{
-					real value = relative.k * direction.k + relative.j * direction.j + relative.i * direction.i;
+					real value = dot3f(&relative, &direction);
 					if (value > approach) approach = value;
 				}
 				if (reference != NONE && prop_ref_get(reference)->unknown27 < 1)
@@ -2787,7 +2816,7 @@ void function_266640(long actor_index)
 				{
 					if (visible)
 					{
-						facing = direction.k * forward.k + direction.j * forward.j + direction.i * forward.i;
+						facing = dot3f(&direction, &forward);
 						if (facing > 0.8660253882408142f) score = (facing - 0.8660253882408142f) * 7.4641008377075195f;
 						else if (distance < 1.0f) score = 1.0f;
 					}

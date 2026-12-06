@@ -10,6 +10,8 @@
 #include "unknown_1eb350.h"
 #include "havok_reference.h"
 #include "shape_2de750.h"
+#include "tag_shape_tree.h"
+#include "physics_part_tables.h"
 
 struct c_transformed_point
 {
@@ -1043,6 +1045,9 @@ struct c_child_transform : c_havok_reference_counted
  long field_c;
  c_query_transform transform;
  c_child_transform(c_havok_reference_counted *child);
+ float function_2de8e0(__m128 const &direction) const;
+ answer_2de9e0 function_2de9e0(ray_2de9e0 const *ray, hit_2de9e0 *hit) const;
+ void function_2deb20(ray_2de9e0 const *ray, description_2deb20 const *description, void *collector) const;
 };
 
 // @retail 0x1ef070
@@ -1132,4 +1137,44 @@ void const *c_shape_global_owner::make_shape(dword key, void *storage) const
   else return function_1ef070(key, storage);
  }
  return surface_empty_shape(storage);
+}
+
+void c_part_c::get_first_vertex(__m128 *out) const
+{
+	((c_vertex_shape *)this)->c_vertex_shape::get_first_vertex(out);
+}
+
+void c_1ea9b0::query_sphere(__m128 const *sphere, s_surface_key_array *keys)
+{
+	((c_surface_query_library *)this)->query_sphere(sphere, keys);
+}
+
+void c_1ea9b0::query_box(c_query_transform const *matrix, __m128 const *extent, float tolerance, s_surface_key_array *keys)
+{
+	((c_surface_query_library *)this)->query_box(matrix, extent, tolerance, keys);
+}
+
+void c_1ea9b0::query_bounds(s_query_bounds const *bounds, s_surface_key_array *keys)
+{
+	((c_surface_query_library *)this)->query_bounds(bounds, keys);
+}
+
+typedef char assert_part_child_storage[
+	(offsetof(c_child_transform, field_c) == offsetof(c_part_b, owner)) ? 1 : -1];
+typedef char assert_part_matrix_storage[
+	(offsetof(c_child_transform, transform) == offsetof(c_part_b, transform)) ? 1 : -1];
+
+float c_part_b::reach(__m128 const &direction) const
+{
+	return ((c_child_transform const *)this)->function_2de8e0(direction);
+}
+
+answer_2de9e0 c_part_b::cast_ray(ray_2de9e0 const *ray, hit_2de9e0 *hit) const
+{
+	return ((c_child_transform const *)this)->function_2de9e0(ray, hit);
+}
+
+void c_part_b::collect_hit(ray_2de9e0 const *ray, description_2deb20 const *body, void *collector) const
+{
+	((c_child_transform const *)this)->function_2deb20(ray, body, collector);
 }

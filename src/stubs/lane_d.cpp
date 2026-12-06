@@ -20,10 +20,12 @@ class c_class_6a600;
 
 
 
+#if !GAME_BUILD
 // @stub 0x195a40
 void function_195a40(void)
 {
 }
+#endif
 
 
 union point3f;

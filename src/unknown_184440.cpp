@@ -110,9 +110,7 @@ bool function_23a220(point2f const *arg_0, short volatile arg_1, point2f const *
 
 __forceinline real function_184441(vector3f const *arg_0, point3f const *arg_1)
 {
-    vector3f const *local_0 = arg_0;
-    point3f const *local_1 = arg_1;
-    return local_0->k * local_1->z + local_0->j * local_1->y + local_0->i * local_1->x;
+    return arg_0->k * arg_1->z + arg_0->j * arg_1->y + arg_0->i * arg_1->x;
 }
 __forceinline real function_184442(vector3f *arg_0)
 {
@@ -744,6 +742,46 @@ __forceinline bool function_184448(long arg_0)
 // 903; the per-face bounds as four statements in member order 900 (same code); as a two-pass loop 913. Retail keeps the
 // two bounds constants from the world-bounds stores live into the first face iteration (reloaded only on the back edge),
 // where every form here loads them again at the loop top. Body unchanged; `inline` on 0x48e70 is a match-only lead.
+// M3 lane GA r78 (18 fast trials across two batches with 0x9cca0, 0x184060, 0x184250, 0x14a300 and 0x48e70, all MATCH;
+// control 965 at 4590/4590 B): `particle_object_for_tag` from effects.h 986 (`4573 B`); `do/while` worklist loop 965
+// (`4573 B`); `do/while` + `local_14 = 0` + aggregate `local_3[3]` + aggregate `local_33[2]` at the top of the `do` loop
+// 976 (`4590 B`: reproduces retail's exact `FLT_MAX`/`-FLT_MAX` carryover from the world-bounds stores into the first
+// face iteration with reload only on the back edge); with direct `g_440b94` axes (`frame 0x11cc`, `+0x1c`) 986, plus
+// `bsp3d_get_plane` 978, with aggregate `local_33[2]` right after `local_16` (`4590 B`, `frame 0x11cc`, exact
+// `[esp+0xa0..0xac]` stores before `jns`) 974, as a `for` loop 992 (`4573 B`); `do/while` + four-statement `local_33` at
+// loop top / before flip 983/983; 4-scalar plane transform without `local_0` copy 1021 (`4529 B`, `frame 0x11c4`, all
+// four stores at end); plane transform via temp `plane3f` 981; 3-scalar point transform 1021 (`4523 B`); `if/else` clamp
+// 1000 (`4560 B`); 3-use vertex element pointer in edge loop 977; sound midpoint `0.5f * (lo + hi)` 965; combined
+// `bsp3d_get_plane`/`particle_object_for_tag`/`do/while`/4-scalar plane/axes 1007 (`4546 B`), with aggregate `local_3`
+// 995 (`4550 B`), plus `function_259d0` sample offsets and early force lookup 1021 (`4533 B`). Body unchanged; still
+// BLOCKED-BY 0x48e70.
+// M3 lane GD r15 (40 untried fast trials across 3 batches with 0x9cca0, 0x184060, 0x184250, 0x14a300 and 0x48e70 MATCH
+// each run, 0x48ee0 155 or 156 under `inline` on 0x48e70; control 965 at 4590/4590 B, fr=0x11d4). Structural discovery:
+// retail's unreferenced +0xf4/+0x104 dwords beside [+0xe8..+0xf0] and [+0xf8..+0x100] -- and the sample loop reading
+// those slots instead of `local_29`/`local_30` -- are two 16-byte `plane3f` locals (`u_plane`, `v_plane`, set from
+// `local_29`/`local_30` and `function_184441`, read by both the bounds loop and the sample loop), supplying the exact
+// 8 missing frame bytes on the structural lead (`fr=0x11cc`) and recovering retail's full entry register assignment
+// (`EDI` start face, `EDX` scenario, `ECX` surface list, memory-only `local_5`, `ESI`/`EBX` material lookup).
+// Individual/real-callee trials on main (no 0x48e70 edit): `function_188690` (outlined `call`) 1014 (4544 B), with
+// axes/`bsp3d_get_plane`/`do/while` carryover 1009 (fr=0x11cc, +0x23); `function_120850` (noinline) 1074;
+// `function_137bd0` (outlined) 996; `shape_transform_point` (`scale * x`) 1021; all real callees 1153; `box3f`/`box2f`
+// carryover 1074; `plane3f u_plane, v_plane` alone on main 980 (`fr=0x11dc`), sample reading `local_55`/`local_56` 973.
+// Match-only leads (held as patches): unified structural form with `plane3f u_plane, v_plane` + `bsp3d_get_plane` +
+// `shape_transform_point` + 3-scalar plane + float normalizer + `short_rectangle2d` + `do/while` carryover + direct
+// `g_440b94` axes + `bool local_29` + `long` counters + `found` flag reaches 934 (`4572 B`, `fr=0x11c4`, `al=470`,
+// `mk=363`) without touching 0x48e70 (clean ablation without one-use locals/moved decls/reorders: 971..1006, `fr=0x11cc`,
+// `+0x1c/+0x23`, `mk=313`), and with `inline` on 0x48e70 (0x48ee0 156) reaches 877 (`4590/4590 B`, `fr=0x11cc`, `+0x23`,
+// `al=406`, `mk=259`, exact entry/world-bounds/carryover through instruction 74; `box3f`/`box2f` ties 904, `global_material_get`
+// 898, `else_list_first` 899, `particle_object_for_tag` 941, `function_259d0` 890/904). Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 8 r285 (fast screen with 0x9cca0, 0x184060, 0x184250, 0x14a300 and 0x48e70 MATCH, each run; control 965):
+// 0x48e70 built in a file of its own flags plus /GL- (a flags diagnostic, restored) 989 (4607 B, masked 457 -> 443) with
+// 0x48ee0 144 -> 134 (first +0xe9 -> +0x29); the plane transform helper reading three scalars (no 12-byte copy) 999
+// (4541 B, frame 0x11cc as retail's, first +0x1d, masked 431); the two projected vectors as 16-byte planes carrying their
+// offsets, the sample loop on them 967 (frame 0x11dc); both 1003 (4552 B, frame 0x11d4); the dot helper without its two
+// one-use pointer renames 965 (kept: a cleanup at the same count, masked 457 -> 453); that with both 1003; that with the
+// three-scalar helper 978 (4557 B). With 0x48e70 opaque to its callers the masked count falls 14 and 0x48ee0 gains 10,
+// which reads as retail's 0x48e70 carrying no link-time register summary; a flags move waits for a byte match. Still
+// BLOCKED-BY 0x48e70.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {

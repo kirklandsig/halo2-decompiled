@@ -1419,6 +1419,13 @@ extern vector3f *g_4687ac;
 // the block form with `end` scoped into the first side query's block 185 (741 B); with one block vector shared by both
 // side queries 166; with a plain named negated radius 166. Still BLOCKED-BY 0x16a040 (retail expands it three times;
 // its out-of-line declaration is in a file another lane holds). Body unchanged.
+// M3 lane 13 r203 (fast screen with 0xf8eb0, 0x16a040, 0x1c8df0, 0x1697c0 and 0x30bf0; control 163, aligned 145). Same
+// code (163, fast): the start and end points through the existing point_offset_along_vector and the side through the
+// existing cross3f(up, &delta, &side), in place of hand-written copies of their bodies. Held by machine 3 with this
+// round's 0xcd7b0 form: the batch full check with both lost the layout-sensitive 0x185be0. Body unchanged. The opposite pair stays written out: retail's x product takes the negated radius first,
+// and the helper there gives 180 (769 B), for all four points 180. The side formed from the first query's vector
+// (no delta) 180 (747 B). Still BLOCKED-BY 0x16a040 (retail expands it three times; its out-of-line declaration is
+// in a file another lane holds this round).
 // @retail 0xfc030
 bool function_fc030(long projectile_index, point3f const *point, s_collision_result_1697c0 *collision)
 {
@@ -1992,6 +1999,21 @@ PRIVATE inline long projectile_object_root(long object_index)
 // both reads 264 (1213 B, the prologue's first instruction then differs); the cluster table and plane table read
 // through the global at each use 265 (same code); the speed local with the early owner name 272 (1197 B); the early
 // owner name with the global read at each use 264. BLOCKED-BY 0xfbfd0. Body unchanged.
+// M3 lane 11 r213 (fast screens with 0xfbfd0, 0xfbd40 and 0xfd8b0 MATCH, 0xfaa60 1115; control 265 at 1211 B, aligned
+// 96, masked 42): both timer tests as `1.0f <= ticks` 265 (same code); the forward pointer as `vector3f const *` 265
+// (same code); the owner type test as `header->type == 0` 273 (1203 B); `long cluster_index` 236 (1207 B) but masked 42
+// -> 46, and retail tests the cluster as a word (`cmp ax, 0xffff`, then `movsx`): positional only, not kept; under_water
+// assigned from the condition 265 (1210 B, aligned 101); the cluster pointer re-measured 265; the cluster table in a
+// named local 265; the bsp global read at each use 265; the water test against `(byte)NONE` 265 (the same code each).
+// BLOCKED-BY 0xfbfd0. Body unchanged.
+// M3 lane 4 r314 (fast screens with 0xfaa60, 0xfbfd0, 0xfbd40 and 0xfd8b0; control 265 at 1211 B, 47 aligned rows): the
+// speed setter's call moved to the end, after the owner block, 261 (1214 B; retail does that update right after the
+// 0xfbd40 call, so not kept); the +0x16c scale through a field pointer for its store and both speed products 265, the
+// pointer taken only for the two products 265, the definition's speed factor through a field pointer 265 (the same
+// code each: the products still load the definition first); the object pool read into a local after the setter's
+// call or right after the 0xfbd40 call (retail's place), used for the owner block's header lookup, 261/261 (1214 B):
+// the read sinks into the owner block and the data member is read again after the root walk, 52 aligned rows, so
+// the drop is positional only. BLOCKED-BY 0xfbfd0. Body unchanged.
 // @retail 0xf8200
 bool __stdcall function_f8200(long projectile_index, byte const *data, long unused)
 {
@@ -2114,6 +2136,7 @@ bool __stdcall function_f8200(long projectile_index, byte const *data, long unus
 }
 
 real function_17c900(short function_type, real input);
+real game_time_get_seconds(void);
 
 // MiniMax A (11-12): no new form, no lower score (348): the frame of 0x30 agrees but retail takes the projectile index off the stack and forms the entry address itself, keeping the projectile in esi where we keep the index in esi and the projectile in ebx on the stack, so the aim point stack home sits four bytes higher; the declaration and the call contract may not change, so the body stands.
 /* where a guided projectile aims: its target's point, led by the target's
@@ -2499,6 +2522,19 @@ real function_17c900(short function_type, real input);
 // and main sum k, j, i, and retail still loads j and k into XMM registers at their x87 stores); with projectile_normalize
 // 355 (1474 B); with both 356 (1475 B); with vector3d_from_points3d and the wander offset through direction_from_angles
 // and point_offset_along_vector 336 (1478 B). Body unchanged.
+// M3 lane 8 r281 (fast screens with 0xf8eb0 982 and 0xf86f0 MATCH; control 332). The direction declared ahead of the
+// target point 332; both declared at the top, ahead of the salt 332; the center pointer const 332; the definition
+// pointer const 332; the direction built with a braced initialiser after the target call 332 (the same code each).
+// Allocator reading: of the direction's XMM candidates ours colours two (i and j, priority 44 each, live after the
+// normalisation) and leaves the third uncoloured (weighted cost <= 0) while the early zero takes XMM3; retail gives k
+// XMM1, j XMM2, i XMM3 and the zero XMM4, with j and k live from their x87 stores. Body unchanged.
+// M3 lane 14 r204 (fast screens with 0x146630 MATCH; control 332). Kept: the drift time through the existing
+// game_time_get_seconds (0x146630) in place of its body written out here, 332 (the same code). Tried: the target
+// distance through distance3d 343; the wobble through rotate_direction 356, with the sine and cosine named 348; the
+// lead step through point_offset_along_vector 332; the cross product through cross3f_staged 332.
+// On the match-only lead (salt read in the wander arm, the aim point written in each arm; 331, first +0x4f) the getter
+// gives 331; a forced-ranking search over 40 allocation choices found no match, the search's best 319 (one XMM
+// candidate ranked last in its pass), first difference still +0x4f.
 // @retail 0xf87f0
 void function_f87f0(long projectile_index, point3f *aim_point)
 {
@@ -2550,7 +2586,7 @@ void function_f87f0(long projectile_index, point3f *aim_point)
 		cross3f(up, &to_target, &axis);
 		function_30bf0(&axis);
 
-		real time = (g_510c54 && g_510c54->active) ? (real)g_510c54->game_time * g_510c54->rate : 0.0f;
+		real time = game_time_get_seconds();
 		real angle = time * 6.5f;
 		real amount = PIN(distance * 0.05f, 0.0f, 2.0f);
 		real dot = axis.k * to_target.k + axis.j * to_target.j + axis.i * to_target.i;
@@ -3384,6 +3420,19 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // `along` and `rotated` as separate forward and up locals 986 (4682 B); end point and ternary together 1061; the speed
 // curve's forward bound by `vector3f const &` to the projectile's 1071 (4630 B). Body unchanged; BLOCKED-BY 0xfaa30
 // (contributor code in this /Ob1 file; retail expands it at two of its five sites here).
+// M3 lane 11 r213 (fast screen with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690 MATCH, 0xfc330 4; control
+// 982 at 4682 B, aligned 906, masked 410): the movement block testing `moved` first 1073 (4627 B: the arms that leave
+// `moved` false are threaded past it), the block nested under `if (moved)` the same 1073; the speed curve's velocity step
+// as compound `+=` 982 (same code); flag 5 set without its test 1010; the speed curve's else-arm copies dropped (the loop
+// head already copies) 1078 (4622 B). Retail calls 0x24590 at the distance site, where ours expands it. BLOCKED-BY
+// 0xfaa30. Body unchanged.
+// M3 lane 12 r237 (H2M_FAST with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690 MATCH, 0xfc330 4; control 982,
+// aligned 906). Retail spills the contrail index to a stack slot (the 4 bytes of frame ours lacks, 0x118 against
+// 0x114) and keeps the projectile's table displacement in ESI for later re-fetches, where ours keeps the contrail index
+// in EDI and spills the displacement; the callee-saved roles differ from the entry on. Forms: the definition looked up
+// after the contrail block 1016; `remaining` read just before the loop 1012; `armed` started true with no default
+// case 1004; the attachment cleared through a fresh object lookup after 0xfd460 1099 (4750 B); hit_player and the
+// collision count declared just before the loop 1012. BLOCKED-BY 0xfaa30. Body unchanged.
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {

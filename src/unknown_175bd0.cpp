@@ -2825,6 +2825,43 @@ static inline bool effect_location_in_zone_178c80(s_location const *location, po
 // alone 165 (556 B). Reading on the 166 form: retail reads both colours right after the location index (A to a stack
 // home, frame 0x44, B in EDI) with the system in ESI; here they are read at the call with the system in EDI. Body
 // unchanged.
+// M3 lane GA r78 (18 fast trials with 0x178eb0, 0x179020, 0x177040, 0x176f60, 0x178bc0 and 0x175a80, all MATCH unless
+// noted; control 128 at 556/552 B): on main's body, `point3f const *position = &location->matrix.position` 128, `const`
+// definition parameter 128, spawn constructor 128 (same code each); on the direct early-colour base with the header zone
+// helper and inline walk step (`184` at `568 B`), `position` pointer 184, `const` definition 184, `__forceinline` emit
+// helper 184, `__forceinline` set_location helper 184, `pixel32` union for both colours 184, named `node_flag` 191
+// (`576 B`), named `cluster_index` 191 (`568 B`), `__thiscall` on `definition` 184 (breaks both callers, 3 each); on the
+// `effect_location` lead with both queries as arguments and `position` pointer 42 (`552 B`, `+0x22`), with `s_location
+// const &` 42, `pixel32` union for colour A 42, colours after spawn stores 42, dropping `owning_definition` 40 (`552 B`,
+// `+0x22`: matches the entire loop including both zone products, leaving only colour A in `EBX` vs `tinted` in `BL`),
+// dropping `definition_location_index` too 42 (`+0x8`), colour B first 130 (`+0xb`). Body unchanged.
+// M3 lane 15 r199 (H2M_FAST with 0x178eb0, 0x179020 and 0x177040, MATCH each run; control 128; body unchanged). Lane 4
+// r310's direct family rebuilt: 184 (568 B), 2 with the volatile system read. On it: the tint named with multiplied()
+// as the argument 179 (572 B); the spawn record built by an initialiser after the colour reads, the walk in that block
+// 184; the colours as outer-scope locals with the type query alone in the block 184 (same code each). Lane GA r78's
+// location-local form rebuilt: 43, with the definition's index named 41; on that colour A passed from the field at the
+// call 54; the cluster test through the effect (the local kept for set_location and the zone tests) 40; the location
+// local declared just ahead of the walk instead (head through the effect) 184 (the local is propagated: the direct
+// form's code). Allocator reading. Direct form: the effect (57) takes EBP, the last register the system's web could
+// use, so the web is split before the colours (36 each, two references in the join block) are reached; the split walk
+// still finds EDI free at the colour call, so the system's entry piece keeps that use (three references, 52), takes
+// EDI, and both colours go to the frame. Location-local form: the zone tests reference the local, not the effect, so
+// the effect ranks -5 (9 with the cluster test through the effect) and is placed after the colours: colour A (tie
+// stamp above colour B's) takes EBX, colour B EDI, then the effect's EBP splits the system ahead of the colour call as
+// in retail, and the tint (a call-crossing temporary) finds no saved register. A forced-ranking search on the 40 form:
+// colour A ranked last gives 11 (left: the location local's early `lea`, where retail forms `&effect->location` in the
+// set_location block, and two scratch picks); colour A one below colour B 130; colour A raised 40 (same code).
+// Reading: retail needs colour B and the tint placed before the effect splits the system, and colour A after all of
+// them (it is the value spilled), which two symmetric colour reads in one block give in neither order.
+// M3 lane GB r78 (12 compiled fast trials with 0x178eb0, 0x179020, 0x177040, 0x176f60, 0x178bc0 and 0x175a80 all MATCH;
+// control 128 at 556/552 B, +0x2, al=85, mk=48; body unchanged): on the `effect_location` base (rebuilt 42 at 552 B,
+// al=24, mk=15), declaring `color_a` at top of function 42 (same code), + naming `tinted` 41 (al=18, mk=13: `color_a`
+// still takes `EBX` and `tinted` spills to `[esp+0x58]`), reading `color_a` ahead of `set_location` 130 (552 B, mk=20),
+// declaring `effect_location` after `set_location` or after `spawn` 184 each (568 B: reverts to direct form). On the
+// direct family (`location_point_in_zone_inline` + `effect_particle_system_location_next` + `position` pointer +
+// `definition_location_index`), `color_a` declared at top 179 (568 B, al=38, mk=26), `spawn_here = false` before
+// switch 179, `placement` local 179, `spawn.scale`/`unknown` ahead of `set_location` 186, `first_person` `if` / nested
+// `if` on `node_index` 187/187 (576 B: `particle_system` still takes `EDI` across the colour call).
 // @retail 0x178c80
 void function_178c80(real scale, s_effect_datum *effect, s_particle_system_datum *particle_system, s_effect_particle_system_definition *definition, real unknown, bool field_b4)
 {

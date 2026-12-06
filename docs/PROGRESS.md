@@ -2,6 +2,166 @@
 
 The newest entry comes first.
 
+## 2026-12-05: 11141 functions match
+
+```
+matched 11141 of 11326 game functions (2465086 of 2786206 bytes, 88.47%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 513 (#1885): `0x2ca284` match.
+
+## 2026-12-05: 11140 functions match
+
+```
+matched 11140 of 11326 game functions (2464501 of 2786206 bytes, 88.45%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- Machine 3's batch 512 (#1883): `0x55e10` and `0x102100` match.
+
+## 2026-12-05: 11138 functions match
+
+```
+matched 11138 of 11326 game functions (2463306 of 2786206 bytes, 88.41%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @coldspear's #1882: `0x12ce00` 193 → 188 (the priority as one if/else chain with no dead initializer), `0x239e50` 119 → 111 (retail's declaration and statement order in the `== 2` block) and `0x1f1460` 235 → 232 (the rotation dot through the file's `dot3f`, the rows written i, j, k); no new matches. Landing review: the one flag is a known false positive (a local variable name already used on main).
+
+## 2026-12-05: 11138 functions match
+
+```
+matched 11138 of 11326 game functions (2463306 of 2786206 bytes, 88.41%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- Machine 3's batch 511 (#1881): no new matches.
+
+## 2026-12-05: 11138 functions match
+
+```
+matched 11138 of 11326 game functions (2463306 of 2786206 bytes, 88.41%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- Machine 3's batch 510 (#1880): `0x21bd00` and `0x299460` match.
+
+## 2026-12-05: 11136 functions match
+
+```
+matched 11136 of 11326 game functions (2459648 of 2786206 bytes, 88.28%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @coldspear's #1879: `0x213970` 33 → 7 (the write block without a goto: the write sets its own success flag and the close runs under it; same behaviour) and `0xbd090` 20 → 18 (the no-model arm's parent defaults set in an `else` of the parent test, now the same length as retail); a note on `0x217c40`, no new matches. Landing review: the one flag is a known false positive (a local variable name already used on main).
+
+## 2026-12-05: 11136 functions match
+
+```
+matched 11136 of 11326 game functions (2459648 of 2786206 bytes, 88.28%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 509 (#1878): `0x170630` match.
+
+## 2026-12-05: 11135 functions match
+
+```
+matched 11135 of 11326 game functions (2458253 of 2786206 bytes, 88.23%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 508 (#1877): `0x134390` match.
+
+## 2026-12-05: 11134 functions match
+
+```
+matched 11134 of 11326 game functions (2456896 of 2786206 bytes, 88.18%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @coldspear's #1876: `0x298370` behaviour fix (the 0x11cc90 call now passes the forward copy first and the aiming copy second, as retail does; same score) and `0x17dd80` 387 → 381 (the angle test calls 0x17d900 before loading the radius term); notes on five neighbours, no new matches.
+
+## 2026-12-05: 11134 functions match
+
+```
+matched 11134 of 11326 game functions (2456896 of 2786206 bytes, 88.18%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @coldspear's #1874: `0x23a6f0` 129 → 42 (the `!negative` arm copies the points before the count is set, and the fraction is an if/else with no dead initialiser) and `0x2922b0` 265 → 219; scores only, no new matches.
+
+## 2026-12-05: 11134 functions match
+
+```
+matched 11134 of 11326 game functions (2456896 of 2786206 bytes, 88.18%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 506 (#1875): `0x41640` match.
+
+## 2026-12-05: 11134 functions match
+
+```
+matched 11134 of 11326 game functions (2457959 of 2786206 bytes, 88.22%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- Machine 3's batch 505 (#1873): no new matches.
+
+## 2026-12-05: 11134 functions match
+
+```
+matched 11134 of 11326 game functions (2457959 of 2786206 bytes, 88.22%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- Machine 3's batch 504 (#1872): `0x1e2a90` and `0x24cf66` match.
+
+## 2026-12-05: 11132 functions match
+
+```
+matched 11132 of 11326 game functions (2454854 of 2786206 bytes, 88.11%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @ultragi-st's #1870: `0x289e0` matches (1686 B): the filter transition state's two flags are typed `bool`, and its stub, the last one in its stubs file, is removed.
+
+## 2026-12-05: 11131 functions match
+
+```
+matched 11131 of 11326 game functions (2453168 of 2786206 bytes, 88.05%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @coldspear's #1871: for the game build only, `0x195a40` built from its draft in place of its stub (the check build is unchanged; the function stays unmatched).
+
+## 2026-12-05: 11131 functions match
+
+```
+matched 11131 of 11326 game functions (2453168 of 2786206 bytes, 88.05%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- Machine 3's batch 503 (#1869): no new matches.
+
 ## 2026-12-05: 11131 functions match
 
 ```

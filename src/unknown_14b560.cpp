@@ -2592,6 +2592,34 @@ static __forceinline long player_round_ticks(real value)
 // with three shr 695), double `player_current_weapon` 694 (`al=452`), `lunge ? 2 : 1` with three shr 687, `rest = 0` first
 // with three shr 691, 4-/5-/6-part clean retail bundles 710/725/743/758 (`mk=249`), `+ 2 requests + movif` 817 (`fr=0x74`,
 // `+0x18`). Still BLOCKED-BY 0xccd20, 0xe68c0's file flags and 0x151b80.
+// M3 lane 12 r234 (H2M_FAST with 0x14e970, 0x151c10, 0x151c90 and 0x151940 MATCH, 0x151b80 5 and 0x151aa0 43
+// unchanged; control 693 at 2721 B, 34 calls). The call sets differ only by the expanded first 0x151b80 and 0xccd20
+// (each expansion keeps its own inner calls, hence 34 against 33). Forms: the 0x80 pair as `bool dropped =
+// function_151aa0(...); if (dropped || function_151b80(player_index, dropped))` inside an `actions & 0x80` block
+// 835 (2605 B: the first 0x151b80 becomes a call, as for a non-constant flag); that with the two requests block-scoped
+// and `bool moving = false; if (...) moving = true;` 780 (2654 B, retail's 0x74 frame and 33 calls' worth but for
+// 0xccd20); with a guard in front of 0xccd20 as a diagnostic only (implied test, reverted) 803 (2634 B, 33 calls,
+// 676 rows against retail's 714: retail still has the activity bits as one shift/or chain, the separate 0x20/0x40
+// tests, the current weapon read twice at the 0x12c test and a second target-reset tail); the requests and moving
+// flag alone 709 (2780 B); with the weapon read twice at the 0x12c test 750 (2808 B), with the dropped flag too 749
+// (2685 B). Body unchanged; still BLOCKED-BY 0xccd20 (one halving short of a call here) and 0x151b80.
+// M3 lane GA r79 (14 compiled untried fast trials with 0x151b80 (5), 0x151aa0 (43), and 0x151940/0x14e970/0x151c10/
+// 0x151c90/0x14d3a0 MATCH throughout; control 693 at 2721/2740 B, fr=0x4c, +0x2, !! 674, al=680, mk=384, 34/33 calls;
+// body unchanged): typing parameter `byte *input` as `s_player_action *input` dropping `actions`/`buttons`/`candidate`
+// locals 696 (2723 B, mk=380; keeping `candidate` 693 same code; + three shr 689 at 2740 B, al=668, mk=376);
+// `player_current_weapon` preset `NONE` + `if (slot != NONE)` on the 693 base 699 (2712 B, !! 671, mk=382; + three shr
+// 689 at 2729 B, mk=378; + 6 player_get records 696 at 2718 B, mk=368); typed `s_player_view_14f820` in
+// `player_clear_weapon_view` 693 same code (+ three shr 686 at 2740 B); typing `byte *player` as `s_player *player`
+// without idle/rest/target references 700 (2710 B, !! 670, al=678, mk=377; + three shr 695 at 2727 B, al=666, mk=373);
+// tail target reset with early returns 693 same code (+ three shr 686 at 2740 B); `static inline` seat animation
+// progress helper 734 (2678 B, 35/33 calls, stays out of line); combined typed `s_player_action` + `player_current_weapon`
+// `if` + typed view + three shr + 6 records 701 (2720 B, mk=364). Still BLOCKED-BY 0xccd20, 0xe68c0's file flags and 0x151b80.
+// M3 lane 5 r298 (H2M_FAST with 0x151b80 (5), 0x151aa0 (43), 0x151940 and 0x14e970, unchanged each run; control 693 at
+// 2721 B). On the three flag tests as shift-and-test (re-measured 686 at 2740 B, under the bar): the two activity bools
+// as bitwise ors of single-bit shifts (retail's shift/or chains) 711 (2750 B); as bitwise ors of the two mask tests
+// 714 (2715 B); the 0x60 block entered on `dword melee = buttons & 0x20; if (melee || (buttons & 0x40))` with the else
+// arm on `melee` 695 (2747 B); both 726 (2760 B); the tick count converted at each of its two uses 687 (2740 B). Body
+// unchanged; still BLOCKED-BY 0xccd20 (one halving short of a call), 0xe68c0's file flags and 0x151b80.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

@@ -1274,6 +1274,33 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // Shared `rotate_direction` (restored): `vector_j`+`vector_k` copies recover fr=0x20 and +0x35 (148, 893 B, al=38, mk=23)
 // but break all 4 matched callers (0x1ecf50 197, 0xd0080 96, 0x1faa20 250, 0x28dbd0 87); `vector_k` only 119 (breaks all 4);
 // `(j+k)+i` dot / `cross_j,k,i` order / `projected` first all tie 114 (all 4 MATCH). Body unchanged.
+// M3 lane 12 r234 (H2M_FAST with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x1ecf50 and 0x2551f0, all MATCH; control 114).
+// The rotation's XMM registers come from the per-block scratch allocator, not the global ranking: retail uses the
+// axis's i member from its stack home at all four uses and keeps the vector's k in a register, ours loads the i member
+// once and reads the vector's k from the global again. Unused initialised longs at the top (diagnostic only, not
+// kept): 1-3 119 (887 B), 4 146 (880 B), 5-12 131 (882 B), 16-32 156 (891 B), so no symbol-count state beats the
+// body. Forms: the time product ahead of the draw with the `short` rate 121 (retail's movsx load and the store and
+// reload of the time, but the seed pointer loads after the tick count's fild where retail loads it between the
+// pushes); that spelled rate first 121 (same code); a seed-state pointer local for the three draws with that order,
+// declared first or after the definition, 126 each (887 B; the pointer load does not move); the draw inside the
+// angle after the oscillation with no fraction local 191 (880 B). Body unchanged.
+// M3 lane GA r79 (17 untried fast trials across 2 batches checking 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x1ecf50,
+// 0xd0080, 0x1faa20 and 0x28dbd0, all MATCH unless noted; control 114 at 884/880 B, fr=0x1c, +0x2; bodies unchanged):
+// on 114 base: time before fraction without rate local (game_time first / cast rate) 147/147 (884 B); time via
+// function_146650() or clock ptr before fraction (no rate local) 121/121 (884 B, movsx + fstp/fld, mov esi still late);
+// swapped draws (init random_unit_vector, axis table) 114; cross-TU rotate_vector_146320 119 (887 B, retail axis.j/k/i
+// order and g_55ecd4.k in xmm5, g_55ecd4.j in memory); 2-use direction ptr in refresh block 119; late g_55ecd4 def 114.
+// Shared rotate_direction (restored): inline cross_i keeps all 4 matched callers and all 3 g_55ecd4 components in XMM
+// (140, 884 B, spills axis.k instead of cross_j); versine local 119 (breaks 0x1ecf50); no dot local 140 (breaks 3);
+// cross3f / cross3f_staged 135/135 (880 B, break all 4); all cross inline 153, staged out 162, local vector copy 153
+// (fr=0x24), local axis copy 155 (880 B) all break all 4 callers. Body unchanged.
+// M3 lane 5 r298 (H2M_FAST with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x1ecf50 and 0x2551f0, all MATCH; control 114 at
+// 884 B). The rotation's XMM registers are given out by the per-block scratch pass (the global ranking holds only the
+// integer values and one XMM value), so the colouring order says nothing about the axis's i member. Forms: the time
+// product rate first ahead of the draw (no rate local) re-measured 147; on it the turn through the existing
+// rotate_vector_146320 171 (863 B), through the header's function_x84d9e8 154 (880 B), the first with the axis taken
+// from the table 171 (864 B); function_x84d9e8 with one random-state pointer for the three draws, declared first, 119
+// (887 B), and that on the rate-first time product 125 (888 B). Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

@@ -1,25 +1,13 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): the corner of a triangle furthest
 // along a direction.
-#include <xmmintrin.h>
-
-class triangle_2fcfd0
-{
-public:
-	long field_0;
-	long field_4;
-	long field_8;
-	long field_c;
-	__m128 vertices[3];
-
-	void function_2fcfd0(__m128 const *direction, __m128 *out) const;
-};
+#include "triangle_shape.h"
 
 // out: the corner with the largest dot product with the direction, its
 // fourth word the corner's offset (0x00, 0x10 or 0x20) tagged with
 // 0x3f000000
 // @retail 0x2fcfd0
-void triangle_2fcfd0::function_2fcfd0(__m128 const *direction, __m128 *out) const
+void c_triangle_shape::get_support(__m128 const *direction, __m128 *out) const
 {
 	__m128 row0 = vertices[0];
 	__m128 row1 = vertices[1];

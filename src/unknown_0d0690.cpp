@@ -2059,6 +2059,18 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // 234, product struct 463, blend helper 516, mixed add 370 at mk 22, base into color2 414 losing 0x3db00); with base *
 // lightmap blend 147 at 2189/2189 B (al 61, mk 29; without luminance assign 169 at al 75, mk 41; with lighting_mix_channel
 // helper 140 at al 58, mk 26; function_x84d9e8 434/402, rotate_direction 629). Body unchanged.
+// M3 lane 14 r203 (H2M_FAST with 0xd4080 239, 0x3db00, 0xd1e10, 0x117c80, 0x13b390 and 0x170d70 MATCH, 0x3dfe0 21;
+// control 501; lane GC r11's held 147 lead rebuilt 147 at 2189 B, aligned 90, masked 45). Allocator reading of the
+// lead's blend: the three lightmap pins rank 191, 197 and 203 (each carries its channel's whole product chain, 12
+// references, cost 18) and take xmm3/xmm2/xmm1, while the base red ranks 34 and the base green and blue are not
+// coloured; retail makes the base pins the chains' registers (xmm1/xmm3/xmm2) and spills the lightmap green and
+// blue. Retail also adds red as product + colour1 term but green and blue as colour1 term + product. On the lead:
+// green and blue written colour1 term first 147 (same code); `real complement = 1.0f - square;` named after the
+// square 441 (2175 B), after the base pin 196, each with the green/blue exchange 441 / 196. Body unchanged.
+// M3 lane 12 r236 (fast screen with 0x3db00, 0x170d70 and 0x117c80 MATCH, 0xd4080 239; control 501): `real complement =
+// 1.0f - square;` for the three colour-2 rows 505; `real doubled = square * 2.0f;` for them 544 (2174 B); an attenuation
+// local for `1.0f - (0.1f * length + 0.6f)` 536 (2169 B, aligned 259, masked 206); the colour-1 pin written straight into
+// the record 624 (2125 B; 0xd4080 484, 0x3db00 8); the first luminance named apart from the second 504. Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
@@ -2126,6 +2138,7 @@ real g_467484 = 15.0f;
 real g_467494 = 5.0f;
 real function_30bf0(vector3f *vector);
 
+// score 215 (was 254): exact retail 1870/1870 B and frame 0x40 (aligned 174 -> 111, masked 70 -> 58; lines 29..113 verbatim) with existing lighting_normalize_ordered + basis_dot_xzy, retail 0xd37f0 call convention, and four one-use locals (k, scale0, scale1, scale2) removed; entry mobile clear, early square, rotation schedule and final pin compare interleave remain.
 // MiniMax R (11-17): no new form, no lower score (378): the normalize's k product with the inverse first measures 372, the same as
 // the squared length summed as (k, i, j), both under the keep bar; the frame is still 0x4c against retail's 0x40 and retail still
 // clears the mobile flag byte in the entry block where this build clears it after the first branch, so the body is as it was.
@@ -2163,7 +2176,7 @@ real function_30bf0(vector3f *vector);
 // root, and the three components are stored in the other order (retail stores the x and the y before the z).
 // MiniMax D (11-01): no new form tried, no lower score.
 // MiniMax H (11-13): no new form, no lower score (378); the frame is 0x4c against retail's 0x40 and the normal copy and the limited, rotation and colour homes are elsewhere.
-// MiniMax C (11-16): score 378 (was 378): no new form, no lower score; the frame is still 0x4c against retail's
+// MiniMax C (11-16): earlier score line, 378 (was 378): no new form, no lower score; the frame is still 0x4c against retail's
 // 0x40 and the normal copy and the limited, rotation and colour homes are still in other slots.
 // MiniMax H (11-18): no new form, no lower score (378): the frame is still 0x4c against retail's 0x40, retail clears
 // the mobile flag byte in the entry block where this build clears it after the first branch, and the query's four
@@ -2172,7 +2185,6 @@ real function_30bf0(vector3f *vector);
 // MiniMax G (11-19): no new form, no lower score (378): the frame is still 0x4c against retail's 0x40 and the normal
 // copy and the limited, rotation and colour homes are still in other slots; the permuter over 300 s made ten tries and
 // reached no lower score than its own 370, and the test-set mobile flag measures 362 (kept only with a byte match).
-// score 215 (was 254): exact retail 1870/1870 B and frame 0x40 (aligned 174 -> 111, masked 70 -> 58; lines 29..113 verbatim) with existing lighting_normalize_ordered + basis_dot_xzy, retail 0xd37f0 call convention, and four one-use locals (k, scale0, scale1, scale2) removed; entry mobile clear, early square, rotation schedule and final pin compare interleave remain.
 // Earlier score line, 276 (was 378): frame 0x40 and 1872/1870 B recovered (aligned 364 -> 227, masked 306 -> 160) with existing shared helpers (normalize3d, rotate_vector_170d70 in place on direction2, vector3f_negate_ab for direction0, vector3f_scale for color0/1/2), both-arm tag lookup and select-store color2 floors; mobile clear in entry, normalize x87 order, 0xd37f0 block/query registers, early square, hoisted angle load, scale order and final pin interleave remain.
 // M3 lane 13 r148 (h2m fast, 0x3db00 matching unless noted): the shared normalize's j/k products as `*=` 378 (same code);
 // the shared normalize as an in/out helper, every call passing the same vector, 378 and 0xd37f0 529 -> 530 (once inlined
@@ -2569,6 +2581,62 @@ real function_30bf0(vector3f *vector);
 // 422..433 (fr 0x3c, 0x3db00 lost), also inline luminance 330, pinned_real final 245 (with c1+k+scales 353), pin_real final
 // 406 (447), lighting_pin_color by ref 215 (same code), lighting_normalize_ordered (k,i,j) 452, direct limited from base 433,
 // base via lighting_pin_color 537.
+// M3 lane 5 r295 (fast screen with 0xd37f0 501, 0x3db00 MATCH, 0x3dfe0 21, 0xd1e10, 0x117c80, 0x30bf0, 0x170d70 and
+// 0x209520; control 215 = plain; without 0x209520 listed the screen reads 239). The stack of score lines merged: this
+// note's score line moved to its top. Forms: scale0's two factors swapped 215 (same code); the mobile flag started
+// false and set under the test 351; `real square = length * length;` moved up behind the direction1 negate 85 (plain
+// check 85; the pin and blend block then matches retail's; a moved declaration, held as a match-only lead), with the
+// test-set flag 224 (the rotation's products change operand order, first difference +0x140). On 85: named sine and
+// cosine 86; scale0 named 82; the three scales named 97 (1872 B); the mobile factor named (`real k`) 79; the flag
+// cleared at the function's top and set after the length 224. On 85 with the test-set flag: the mobile factor named
+// 69 (first difference +0x3a7, the entry clear now retail's), named sine and cosine 76, scale0 named 78 (1871 B); the
+// flag cleared ahead of the parameter-address lines 224; the flag set in a switch 473 (0x3db00 12). On 69: the final
+// pins per field through lighting_pin 59 (1872 B); named sine and cosine 62 (1871 B); a diagnostic grid of 0-7 unused
+// initialised locals at the top by 0-3 paren pairs on the angle, best 64 (one local with one or three pairs), no cell
+// lower. Left on 69: the rotation's products and dot sum in another operand order (retail sums k, i, j), the
+// luminance's XMM1/XMM2 names with colour0 and colour2 scaled memory-first, and the final pins storing each field
+// ahead of the next compare (retail compares first). Body unchanged.
+// M3 lane 1 r214 (H2M_FAST with 0xd37f0, 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80, 0x30bf0, 0x170d70 and 0x209520; control
+// 215; lead = lane 5 r295's match-only chain, re-measured 59). On the lead the turn's own block differs in operand sides
+// only (20 of its 59 rows, the same count on main): retail's sides need the two j loads ranked below the cosine and the
+// i and k loads above it, where ours ranks v.j lowest and axis.j highest. Diagnostics on the lead: dead initialised longs
+// K = 1..8 at the fallback block's top 59/230/229/57/55/228/228/55 and ahead of the angle 59/230/229/57/57/229/229/55
+// (the turn's block unchanged at every K); one-load probe stores K = 1..8 in the entry block or at the fallback block's
+// top give the turn period-8 states, none of them retail's. Forms: the turn through function_x84d9e8 251 on main, 247 on
+// the lead; on the lead the luminance summed red first, or each product field first, 59 (same code); the mobile factor
+// named ahead of the luminance 185. Body unchanged.
+// M3 lane 6 r296 (fast screen with 0xd37f0 501, 0x3db00 MATCH, 0x3dfe0 21, 0xd1e10, 0x117c80, 0x30bf0, 0x170d70 and
+// 0x209520; control 215, aligned 111, masked 58; lane 5 r295's match-only chain rebuilt: early square 85, with the
+// test-set flag and the named mobile factor 69 (aligned 53, masked 37); the per-field final pins written with the
+// bound locals 213 here, so the 59 was not reproduced with this spelling). On main: direction2 through one named
+// `vector3f *` for its copy, negate and turn 291 (1853 B), for the negate and turn only 291 (1854 B), with the axis
+// named too 292; the pin bounds const-qualified 215 (same code), as function statics 226 (1872 B), declared at the
+// function's top 212 (1871 B, aligned 131; a moved declaration and under the threshold, not kept); the luminance read
+// from the record's colour0 copy 221. On the 69 lead, with a file-local copy of rotate_vector_170d70 (diagnostic): the
+// cross's i products written axis first 69 (same code); the dot in all 48 spellings (six term orders by eight operand
+// orders) 69 each (same code: operands are put in a canonical order before the last ranking, so no spelling of a
+// product or sum moves the turn); statement orders projection, i, j, k 69 and projection, j, k, i 69 (same code),
+// i, j, k, projection 93, j, k, i, projection 93, j, k, projection, i 93, i, j, projection, k 100, k, j, i,
+// projection 86, projection, k, j, i 82; the dot named apart from its scale 69, the `1.f - cosine` named 69 (same
+// code); the three rows through temporaries 238; the axis read from g_4687b0 inside the helper 69 (aligned 54); the
+// angle passed with the sine, cosine and axis read inside 227 (aligned 59), the axis ahead of them 226 (aligned 60);
+// the angle passed with the axis still a parameter 226 (aligned 55), cosine first 227 (aligned 60); the angle and the
+// axis both read inside 226 (aligned 52, masked 30: the turn's differing rows 26 -> 12, but the dot's k product then
+// takes the negate's stored value from its register, one instruction short of retail), with the cosine first 227
+// (aligned 56), the axis first 226 (aligned 52), both 227 (aligned 56); 1..7 unused initialised longs inside that
+// helper 227/224/69/223/224/224/223 (aligned 57/59/54/54/58/56/56). Also on 69: direction2 through a named pointer
+// 170, through a reference 170, a pointer for the negate and turn only 277; the luminance from the record 75; const
+// bounds 69 (same code); named sine and cosine re-measured 62, cosine first 74; 1..7 unused initialised longs ahead
+// of the luminance 69/223/223/67/71/224/223. Reading of the turn (operand ranks in the reassociation's last sort): a
+// load at +0 ranks by its pointer's symbol number mod 8 (v 0, axis 5), the sine, cosine and projection sit between
+// levels 1 and 2, and each +4/+8 load takes one level for the whole turn, fixed by which statement names it first:
+// dot first (main) v.j 2, v.k 4, axis.k 4, axis.j 6; cross j then cross k first v.k 4, axis.k 2, both j loads 6;
+// cross k then cross j first axis.j 4, v.j 0, v.k 6, axis.k 2. Retail's fifteen products and its (k + i) + j dot need
+// both j loads below the scalars with v.j not below axis.j, v.i and v.k above the cosine, and axis.i and axis.k above
+// those (axis.k strictly above v.k, axis.i strictly above v.i): no statement order above gives two low j loads, and
+// named sine and cosine move only v.i (to level 1) and those two scalars (below level 1). Left on 69: that turn, the
+// luminance's XMM1/XMM2 names with colour0 scaled memory first, and the six final-pin stores that retail issues after
+// the next compare. Body unchanged.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {

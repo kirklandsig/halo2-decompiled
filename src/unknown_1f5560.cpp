@@ -1506,7 +1506,7 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // The 0x3c frame, entry argument roles and initial direction homes agree. The first
 // difference is XMM2 versus retail XMM1 for zero. The radius then occupies XMM7 versus XMM5, and the build
 // threads the type-zero center around the addition and side test that retail shares with type one.
-// Earlier score 239 (was 238): retail keeps the direction at +0x1c/+0x20, the radius at
+// Earlier at 239 (from 238): retail keeps the direction at +0x1c/+0x20, the radius at
 // +0x14 and the normalizer's length in the dead argument slot at +0x54, where this build keeps the direction at
 // +0x28/+0x2c, the radius at +0x20 and the length at +0x14; it also zeroes in xmm2 where retail zeroes in
 // xmm1 and multiplies the direction's y first where retail multiplies the x first.
@@ -1543,7 +1543,7 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // only with a byte match, so the body stands; the permuter's 23 tries over the reduced image
 // (with --allow-mismatch, since the reduced score 254 differs from the full 231) found nothing below the
 // baseline either.
-// Earlier score 238 (was 238): Frame 0x3c, result/flag homes and exits agree (1182 bytes against 1173). Retail's zero, radius and
+// Earlier at 238 (from 238): Frame 0x3c, result/flag homes and exits agree (1182 bytes against 1173). Retail's zero, radius and
 // direction sit in other SSE registers (xmm1/xmm5/xmm2-3; it keeps the result in xmm0 up to the type exit),
 // shares the left type-0 arm's `+ target.y` and flag re-test with the type-1 arm (ours threads that arm),
 // spills the lateral term to the type slot, and puts radius/desired, then direction, below the
@@ -1860,7 +1860,7 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // predicate 198, in-place radial scale 206, shared opposite radius 242, destination and shared subtraction 231, in-
 // place side scale 294. NOT kept: the complementary predicate reverses the stored side and loses the shared radial
 // tail. In-place radial scaling shortens below retail. The radius register still differs.
-// MiniMax R (11-20): score 226 (was 226): no new form; the first difference is still the radius in xmm4 where retail
+// MiniMax R (11-20): at 226 (from 226): no new form; the first difference is still the radius in xmm4 where retail
 // loads it into xmm5 at +0x4f, and the cosine block keeps its own allocation of the direction, the desired vector and
 // the zero, so the whole body stays 223 instructions away from retail's.
 // Delayed lateral with shared minimum 306, early forward rejection 306, two fraction
@@ -2084,6 +2084,44 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // 198 (same code); `local_origin = actor->position` with `x`/`y` overwritten 258 (1188 B); `forward_maximum` local 249
 // (1184 B); factoring `center - origin` in `lateral` only 253 (1157 B) / `forward` only 259 (1156 B); `inverse * v->x`
 // in `movement_normalize2d` 198 (same code). Radius stays XMM4 (BLOCKED-BY 0x210690/0x210770); body unchanged.
+// M3 lane 4 r312 (fast screen with 0x29a190, 0x1f9580, 0x210690, 0x210770 and 0x26ccb0, all MATCH; control 198). On
+// the held 129 lead (radius local + `inline` on 0x210690): the left type-zero arm written y first 224 (1163 B, aligned
+// 112 -> 99): that arm then ends at `mulss xmm0, xmm5` and shares `+ target->y` with the type-one arm's tail as
+// retail does (the perpendicular's y takes XMM0, the centre's y register); LEAD, match-only (an order by score). On it:
+// both type-zero arms y first 136 (1175 B); the type-one arm y first 124 (1174 B, aligned 130); the type-one scale in
+// a two-use local 225, with that arm y first 130; `(0.0f - radius) * difference.x` 224 (same code); on the lead
+// alone, the not-left arm y first 136, the side test written x first 129 (same code). The left arm y first on main
+// 242, with the radius local 205. A forced-ranking search on the 224 form, 180 single decisions: best distance 84 (one
+// lateral-block temporary in XMM3), no match. Left there: the side's i and the facing x in each other's XMM6/XMM7;
+// the type-one arm multiplies from memory where retail loads the difference into XMM3/XMM0 first; ours spills the
+// centre and keeps the lateral distance, retail the other way round. Body unchanged.
+// M3 lane 1 r215 (fast screen with 0x29a190, 0x1f9580, 0x210690, 0x210770 and 0x26ccb0, all MATCH; control 198).
+// Allocator reading: the float values colour globally; the radius ranks 114 and finds XMM5 taken by a value ranked 181,
+// so it lands in XMM4. Forms: the type-zero centre through one named signed distance (`left ? radius : 0.0f -
+// radius`) 287 (1132 B); the side test written `0.0f < dot` 198 (same code); the radius read just ahead of the type
+// arms 285; the 3-D direction initialised without its k 253 (1182 B); re-measured: the type-zero centre as target
+// plus a planar_scale offset per arm 253, the type-one centre through planar_scale 244. Body unchanged.
+// M3 lane GD r16 (16 pure-main fast trials + 24 diagnostic trials on the held inline-0x210690 + trace_radius lead;
+// peers 0x29a190, 0x1f9580, 0x210690, 0x210770 and 0x26ccb0 all MATCH throughout; control 198 at 1173/1173 B, +0x4f,
+// al=207, mk=80). Pure main: point2f side/adjustment 198 (same code), with point2f planar_normalize 198, adjustment +
+// center operand order 198, (1.3f - 0.11f) * radius denominator 198; file-existing function_1f9581 on all four dots or
+// lateral/forward 226 (1176 B, mk 60); separate center/origin dot locals 226 (mk 60); in-place point_along2d helper
+// (p + v * s or p + s * v) on type 0/1 256 (1182 B, al 180, mk 58), on type 0/1 and side adjustment 268 (1187 B, al 182,
+// mk 45: spills lateral to [esp+0x50], keeps center.x/y in registers, loads 1.0f into dead radius reg in both fraction
+// arms and computes desired.y first), on side adjustment alone 276 (mk 74), copy-input variant on all five sites 239
+// (1176 B, mk 43); desired through point_along2d + vector2d_from_points2d 196 (1177 B, -2 under bar, mk 59); switch
+// (type) 253 (1152 B); normalize2d_fast on vector2f direction/desired 267 (1194 B); 2-D struct copy into 3-D buffers
+// 240. Diagnostic on held lead (inline 0x210690 + trace_radius, 129 at 1173 B, +0xd7, al 110, mk 49; both files
+// restored): point_along2d on side adjustment alone 256 (mk 26), plus left type-0 arm y first 138 at retail's exact
+// 1173/1173 B (al 100, mk 20: side.i in XMM6, radius in XMM5, left arm tail-merged with type-1 + target->y, lateral
+// spilled to [esp+0x50], center in XMM1/XMM4, 1.0f in XMM5 in both fraction arms, and all 84 instructions from call
+// 0x210770 through ret 0x10 byte-identical to retail; same with s * v, point2f side, point2f normalize, or forward/
+// lateral operand swaps); plus desired via point_along2d + vector2d_from_points2d 243 (1160 B, al 100, mk 18); all five
+// sites via point_along2d 233 (1173 B, mk 29), with left y first 239 (1163 B, mk 19); copy-input helper 268 (with
+// function_1f9581 233, mk 29); uninitialized neg_r declared ahead of difference in type 1 239/225 (copy-propagated back
+// to memory-folded mulss); direct per-arm side adjustment + left y first 245 (mk 39); switch (type) 277. Still
+// BLOCKED-BY 0x210690/0x210770 call summaries on main; left on the mk=20 lead are direction.x/y in XMM3/XMM7 vs XMM2/
+// XMM3 and type-1 register-loaded difference.x/y before mulss. Body unchanged.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)

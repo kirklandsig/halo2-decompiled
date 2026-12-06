@@ -1958,6 +1958,27 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // ahead of the stores 63, the unit read into a local between the stores 62 (848 B).
 // On the held lead, the candidate's unit re-fetched through a fresh actor lookup at the 0xe6900 call 109 (871 B), so
 // the actor pointer held across both calls is retail's.
+// M3 lane 4 r312 (fast screen with 0x274a10, 0x274da0, 0x274470, 0xe68c0, 0xe6900, 0x1a80e0, 0x2116f0 and 0xc8200, all
+// MATCH; control 32 at 846/846 B, aligned 31). On main: the slot stores seat, vehicle, flags 41 (that arm's stores then
+// run in retail's order, but the seat's index is read ahead of the clear and the arm's temporaries trade AX/CX/DX); the
+// slot's vehicle, seat, flags 41; seat, vehicle, both floats, flags 41; the appended actor index in a two-use local 32
+// (same code); the append through a candidate pointer 150 (first difference at +0x7b); that local with retail's slot
+// order 41. All match-only and none lower; still BLOCKED-BY contributor 0xe68c0's parameter order (the leave type is
+// computed ahead of the unit's push only when the unit is declared first).
+// M3 lane 1 r215 (fast screen with 0x274a10, 0x274da0, 0x274470, 0xe68c0, 0xe6900, 0x1a80e0, 0x2116f0 and 0xc8200, all
+// MATCH; control 32). The displacement computed ahead of the actor-index store 46; the append index in a three-use
+// `long index` local 32, the count's increment folded into the last store's subscript 32 (same code each); the two
+// float bounds in one chained assignment 34; `success` initialised false at its declaration 32 (same code). Still
+// BLOCKED-BY contributor 0xe68c0's parameter order. Body unchanged.
+// M3 lane GC r16 (11 compiled untried fast trials with 0x274a10, 0x274da0, 0x274470, 0xe68c0, 0xe6900, 0x1a80e0,
+// 0x1b8c80, 0x2116f0 and 0xc8200 all MATCH each run; control 32 at 846/846 B, al=21, mk=9; body unchanged): on main's
+// 32-base, `function_274a51` taking references (`const &`, `&`), staging `seat` fields into locals before `type`, writing
+// `seat` fields before `type`, and slot flag order `flag3/flag0/flag6/flag5` all 32 (same code); inline `z, y, x` vector
+// sub + squared distance 36 (846 B, +0x84); `function_274a51` taking `s_actor_datum const *` + `0x274470` slot order 77
+// (846 B, mk=8). On r209's `{slot, iterator}` + inline request + `0x274470` slot order 65-base (without touching
+// contributor `0xe68c0`): inline `leave_type_274a50(load)` helper 65 (mk=5), embedded assignment `(leave_type = ...)` 65
+// (mk=5), `(load ? 2 : 1) + 0x1c` 64 (mk=5), `(load ? 0x1f : 0x1e) - 1` 64 (mk=5), `(((dword)(load != false)) & 1) + 0x1d`
+// 45 (847 B, al=22, mk=4). Still BLOCKED-BY contributor 0xe68c0's held parameter order. Body unchanged.
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {

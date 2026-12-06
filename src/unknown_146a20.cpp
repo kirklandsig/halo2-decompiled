@@ -616,6 +616,32 @@ bool g_47f05b;
 // `g_479894 = g_479888 ? new (block) ... : NULL;` form (35, aligned 1: only the dead base vtable store), `block` read after
 // the three global stores 35 (same code), the pool placed through `block` 40 (135 B), the count increment between the
 // constructions 39 (136 B), g_479880 stored first 40, `block` as a `byte *` 35 (same code). Body unchanged.
+// M3 lane 2 r199 (fast with 0x146b80, 0x22c3e0 and 0x146ac0 MATCH and 0x146e30 120 each run; control 34). Header
+// (restored): the abstract loop's value as `-(long)(i == 3)` 34 (same code); the count header's constructor with a
+// defaulted count parameter 34 (same code). Body: the three global stores through a file-local `__forceinline` helper 34
+// (same code); the first placement's null arm as `if (!block) { g_479894 = NULL; goto build_pool; }` 35 (141 B, the test
+// turned to `jne` with the null arm first), the same with the test on g_479888 36 (140 B); `switch (block != NULL)` with
+// a `case true:` arm 50 (155 B). The abstract allocator's vtable store drops in each. Body unchanged.
+// M3 lane 16 r239 (fast with 0x146b80, 0x22c3e0, 0x146ac0 MATCH and 0x146e30 120; control 34, aligned 4). Retail's other
+// builds of this object (0x146b80, 0x146e30) store the 1 and NONE as immediates and drop the store; the call site's
+// arguments are evaluated before the inlined constructor chain, so what keeps it must sit in a constructor only this site
+// uses. Header and call-site forms (restored): a size-only fixed constructor (buffer after the allocator, novtable fixed
+// base) with the buffer as `this ? this + 1 : NULL` 35 (140 B, aligned 1: that test folds before the store goes), the
+// same with `g_479888 ? new (block) ... : NULL` 35, without the test 35 (aligned 1 each, only the store missing).
+// Diagnostic: lane 14 r79's branch in the shared base constructor keeps the fixed base's own vtable store (61), which in
+// this image is a table of its own, so retail's kept 0x453760 store is the abstract's. Lane 4 r166's held twin re-measured:
+// still a match with 0x146b80, 0x22c3e0 and 0x146ac0 kept. Body unchanged.
+// M3 lane GC r16 (10 compiled untried fast trials with 0x146ac0, 0x146b80, 0x146bf0, 0x146da0, 0x146de0, 0x146fd0 and
+// 0x22c3e0 all MATCH each run, 0x146e30 120; control 34 at 141/146 B; header, src/unknown_22c0a0.cpp and body restored):
+// non-polymorphic composition struct `s_havok_fixed_arena_146a20` (`c_havok_fixed_memory allocator; byte storage[0x15000]`)
+// 35 (140 B, al=1, mk=1: retail's arm reload and join lea, abstract vtable store 0x453760 still dropped); with explicit
+// null ternary `arena ? &arena->allocator : NULL` 28 (139 B, al=3, NOT kept: sinks g_479894 store past join, moves length
+// away from 146 B); array placement `new (block) c_havok_fixed_storage_146a20[1]` 32 (146 B, al=3, emits array cookie,
+// NOT kept); cross-TU LTCG constructors in src/unknown_22c0a0.cpp (`c_havok_fixed_memory(void*, long)` on main 34 / +
+// derived storage 35; `c_havok_abstract_allocator()` + `c_havok_fixed_memory_base(void*, long)` 35; 1-arg
+// `c_havok_fixed_memory(long)` with `novtable` base 35; `c_havok_abstract_allocator()` only + `novtable` base 35);
+// `c_havok_fixed_memory_base` calling empty virtual `method6(0)` or inline `init_fixed` 35/35 (140 B, al=1). Abstract
+// vtable store 0x453760 still drops in all 10 compiled forms. Body unchanged.
 // @retail 0x146a20
 void function_146a20(void)
 {

@@ -611,6 +611,22 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // (835 B); the tail from the valid test as one 175 (849 B); the sample decision, stationary test and sample call as one
 // (the update-time test left in place) 240; only the blend step as one 21 (same code); the clamp as `elapsed < 1` 51
 // (829 B: a compare with 1). Body unchanged.
+// M3 lane 13 r201 (h2m fast with 0xd1850, 0x3d2c0, 0x3db00 and 0x3e4e0, all MATCH; control 21, `bool update = false;`
+// right after the zero-elapsed return re-measured 216). Types of the time values, to remove a candidate from the entry
+// block: one `long now` read of the game time for both elapsed values 21, with update after the return 216; update
+// elapsed held as an unsigned `dword` with its test on `(long)update_elapsed` 21, with update after the return 216
+// (same code each). The sample flag's `true` initialiser moved ahead of the force test, so a value is live in a
+// register through the force arm (where retail reloads the object): right after `bool update = false;` 30 (the force
+// byte moves to BL, still no reload), the same on update after the return 216 (836 B), right after the elapsed clamp
+// 58, that on update after the return 52. Body unchanged.
+// M3 lane 13 r204 (reduced-image screen with 0xd1850, 0x3d2c0, 0x3db00 and 0x3e4e0, all MATCH; control 21). Allocator reading on
+// main: the object's whole-range candidate is never coloured (live through 34 blocks with no weighted reference), so
+// the entry load goes through a scratch register and only a later piece, from the force test on, takes EBX. With
+// `update` declared ahead of `force` (re-measured 218) the object is one unsplit EBX piece (no force-arm reload) and
+// the update timestamp, no longer scored off ESI, takes it ahead of the sample timestamp. Forms: the force flag as
+// `!(cache->initialized && cache->valid)` 21 (same code); the force/hidden arms swapped (`if (!force) { if (hidden)
+// return; } else update = true;`) 25; `if (!force && hidden) return;` then `if (force) update = true;` 25; `bool
+// update = force;` with that hidden return 228; the elapsed clamp ahead of the force computation 172. Body unchanged.
 // @retail 0x3dfe0
 void function_3dfe0(long cache_index, long object_index, real priority)
 {
