@@ -3401,6 +3401,12 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // dual-wield tail test drops masked diffs to 46 across all 849 instructions (826 at 3392 B, al=253, mk=46; without
 // `cross3f_staged` 858, mk=68), leaving 0 masked diffs across the entire second half (0x11268a..0x112db8) and only the
 // dead entry render-model store, the overlay loop's `channel_play` expansion and 7 first-projection scheduler lines.
+// M3 lane 7 r282 (fast screen with 0x10f890, 0x111590, 0x1130f0 and 0x113410, MATCH each run; control 739, aligned
+// 378, masked 208). Retail's +0x20 store of the render-model chain is never read: the later +0x20 references are the
+// overlay id and the weight spill, each after its own store, and no call receives that address. Forms: the overlay
+// ratio as `0.5f + x * 0.5f` 739 (same code, still factored); as `(real)(x * 0.5f) + 0.5f` 834 (3403 B, the two-step
+// form's code); the definition looked up right after the unit 745; the default angles as a braced initialiser 739; a
+// separate activity flag for the 0x114 block 739 (same code each). Body unchanged.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
@@ -4356,6 +4362,18 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // guards restores retail's re-tested `test byte ptr [ebp+0x6c], 1` inside all three inlined `channel_update` calls
 // without a cast: alone 634 (2591 B, mk=87), + ch9c inside 637 (off=138, mk=78), all 5 guards 637, + multi-if `local_30`
 // + nested clear `if` 591 (2585 B, fr=0x80, +0x28, off=127, mk=69). Still BLOCKED-BY 0xe6a20. Body unchanged.
+// M3 lane GC r23 (11 untried fast trials with 0x111590/0x113910/0x10eef0/0xe6a20/0xe6b00/0x10dc70/0x10eaf0 all MATCH
+// each run; control 557 at 2573/2577 B, +0x0, fr=0x7c, al=316, mk=106): reusing `local_6` via `if (!local_28) local_6 =
+// true;` 636 (2557 B, al=301, mk=101) or `local_6 |= !local_28;` 602 (2573 B, al=273, mk=119); explicit `else { if
+// (!((++g_55e70c ^ arg_0) & 0xf)) ... }` 557 (same code); `do { if (local_2->flags & 1) break; ... } while (0);` over
+// the 3 channel blocks (shared frozen exit, ch9c check inside) 1330 (3096 B, fr=0x80, +0x28: loop inlining bonus expands
+// deeper calls); `short local_17` (pelvis node index) 614 (2575 B); `short local_20` (bit count) 557 (same code);
+// `word channel_flags` at channel 0 614 (2576 B); nested `if (frame_count > 1)` in channel 0 557 (same code); named
+// `effective_action` in the clear check 626 (2557 B); `dword flags_9c` nested in channel_9c (active check outside) 598
+// (2571 B); tail calls stored into `bool a`/`bool b` before `local_10 | a | b` 562 (2575 B). Retail's `cmp [ebp], -1;
+// je 0x111c7a` jump-threads straight to `xor cl, cl` (channel-0 validity false), confirming `local_28` originally sat
+// ahead of `local_29`, though that order still moves `local_4` into ESI. Still BLOCKED-BY 0xe6a20 (contributor-owned).
+// Body unchanged.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {
