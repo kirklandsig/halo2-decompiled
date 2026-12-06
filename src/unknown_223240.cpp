@@ -712,6 +712,16 @@ void function_2232a0(void)
 // kept out of registers 69), so the fold is settled before allocation; the view count declared after the loop 62;
 // 0x2b5d0's parameters record cleared after the 98304 store gives 0x2b5d0 69 (that file is built without SSE code, so
 // the float store stays an integer immediate). Body unchanged; still BLOCKED-BY 0x2b5d0.
+// M3 lane GD r23 (14 compiling untried fast trials + 1 `/G6` flag diag with 0x223240 and 0x2232a0 MATCH, 0x223080 2 on
+// the reduced image, each run; control 47 at 575/575 B, +0x13a): retail function order (223240, 2232a0, 2234e0) 47,
+// nested typed `s_223240_view` inside `s_223240` 47, `void *` 4th param on 0x223080 47, `s_223080` member method 47,
+// `s_223080 &` reference param on 0x223080 47, `__stdcall` on 0x223080 47, `memcpy` for `field_b0`/`field_b8` in
+// 0x223080 47, nested typed view struct in `s_223080` keeping `memcpy` 47, `view_count = 1; view_count += local_2;` 47,
+// `local_0` declared at top 47, `short local_4` declared at top 47, `++local_1` hoisted ahead of `for` 47, `views =
+// &g_47f0f8[1]` for loop and tail only 47, uninitialized `.bss` `g_47f0f8` diagnostic 47, `/G6` diagnostic 47 (same
+// `add eax, base` at +0x13a each). Whole-image scan confirms 0x2234e0 is the sole game function with 6 same-block folded
+// stores before `lea reg, [reg + base]`; matched 0x298d90 emits folded `+4` then `lea [reg + base]` before `+0` only
+// when the zero-offset address also feeds an out-of-line call. Body unchanged; still BLOCKED-BY 0x2b5d0.
 // @retail 0x2234e0
 void function_2234e0(void)
 {

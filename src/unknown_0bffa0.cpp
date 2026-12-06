@@ -1515,6 +1515,56 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // folding the point register where retail loads the matrix member into the destination, and the cone reciprocal
 // hoisted into the centre projection. On the 243, the cone arm's centre projection through the same helper copy 555
 // (2798 B). Body unchanged.
+// M3 lane 6 r297 (fast screen with 0xc1a80/0x141590/0x163db0/0x11f5f0/0x30bf0, all MATCH unless said; control 290 at
+// 2830 B, aligned 273, register-masked 122; body unchanged). Callee parameter orders (diagnostic, the lever that matched
+// 0x42cf0): 0x163db0 declared (rectangle, camera, result, identifier) 290 (same code) with its matched callers 0x1733e0
+// 16 and 0x172ee0 11; (camera, rectangle, result, identifier) / (camera, result, identifier, rectangle) / (camera,
+// identifier, result, rectangle) 290 each with 0x1733e0 14 / 19 / 8; (result, camera, identifier, rectangle) 294 (2826
+// B) with 0x441b0 2: main's order is the only one the other callers accept and this tail does not follow it.
+// Operand-rank readings of the sphere arm (diagnostic; levels as lane 1 r205, written here as each member's level minus
+// retail's, mod 4, for forward (i,j,k) left (i,j,k) up (i,j,k); main is 011 021 011 and retail 000 000 000). In the
+// first sort a load through a pointer weighs by its pointer's symbol number (mod 8 on a 0x2000 grid: the cross's first
+// parameter is symbol 484 and its offset-0 load weighs 0x18008), so the +4/+8 members are loads through numbered
+// address temporaries and the levels are the order those temporaries are numbered in. What moves that order:
+// - the cross helper. Row order: nothing (six orders, re-measured). Store order of the left cross x store order of the
+//   forward cross, all 36 pairs: 12 level sets, none retail's or a rotation of it. Both crosses as direct-store helpers
+//   (no staging), 36 pairs: only the forward cross's row order counts, six sets, rows j, k, i gives 111 121 111. Staged
+//   x direct and direct x staged, 25 pairs: the left cross staged with j or k stored first and the forward cross direct
+//   with rows j, k, i gives 222 222 222, retail's nine levels two levels up; the left cross storing i first 333 323 333.
+// - named float locals turn all nine together on that form: the cone scale local dropped +1, a named negative radius
+//   +1, the cone half extents written into the four edge expressions +2, width/height named +2; integer and pointer
+//   locals move only forward.i/j, left.i and up.i, and only in pairs; unused locals at the loop top 1, 4, 5, 6, 7
+//   nothing, 2 and 3 a partial change; the sphere test in a named bool -1. 000 000 000 with the half extents in the edge
+//   expressions (scale local kept), with the scale dropped + a named negative radius, and with all four: 524 at retail's
+//   2840 B (aligned 355, masked 130) / 548 (2821 B) / 530 (2832 B); the bare form 592 (2784 B), with a named negative
+//   radius alone 600 (2777 B), with the bool 617 (2840 B, the head changes). In the 524 listing every product of both
+//   crosses and the three normalize scalings have retail's operand order, but both crosses are scheduled differently
+//   (the direct one computes and stores row by row) and the vertex table loads 1.0 early. The left cross's row order
+//   x store order on it, 24 pairs with j or k stored first: 524-525, and 454 at 2832 B for rows j,i,k / j,k,i / k,j,i
+//   with k stored first; none has retail's schedule. A staged cross defers its first source store and keeps the other
+//   two in source order, so retail's machine order j, k, i means stores written i, j, k: main's helper is the right
+//   one for both crosses and the numbering has to come from somewhere else.
+// - with main's helper for both crosses: float locals turn the six +4/+8 loads together (scale dropped 022 032 022,
+//   half extents in the edges 033 003 033, both 100 110 100), a named negative radius 322 332 322, the plane pointer
+//   100 110 100, a named point count or a named kind 211 221 211; round 84's three pieces move nothing. left.j stays
+//   one level above the other five in all 19 combinations (retail: level with them): the left vector's j temporary is
+//   numbered after its k temporary here and before it in retail.
+// - the left normalize decides that. No change: the length sum's term order (five orders), the scale's store order
+//   (three), the scale in place, 0x30bf0's own text, direction_normalize_c0840, length_sq3f, a named total. Any
+//   parenthesised pair in the sum (the header's normalize_inline, `(i*i + k*k) + j*j`, `i*i + (j*j + k*k)`, four more,
+//   the whole sum in one pair, a double total) gives 122 112 122: left.j one level below the five, and it stays there in
+//   34 local-count combinations (best sets: half extents in the edges 100 130 100, named negative radius 033 023 033).
+//   Parenthesised products: the first 300 310 300, the second or the third 122 112 122, the first two 011 001 011,
+//   all three 122 132 122; a doubled pair 233 203 233; the squares in three named locals 211 201 211; the sum cast to
+//   double 133 103 133; per-member double casts 022 032 022; sqrtf 300 330 300; the three members read into float
+//   locals 211 231 211; into double locals 322 322 322 (a probe: the one form with main's helper where the nine move
+//   as one; with the half extents in the edges 300 300 300, 504 at 2815 B; with scale dropped, half extents and plane
+//   pointer 507). left.j minus the five is +1 or -1 in every other spelling.
+// Scores of the natural forms that came out: normalize_inline for the left normalize 566 (2810 B); with the half extents
+// in the edge expressions 535 (2817 B, masked 109); with the plane pointer 522 (2812 B); with the scale dropped + a
+// named negative radius 548; with half extents + a named point count 549; with width/height named + the plane pointer
+// 583 (2793 B). Left for the next round: a left-normalize spelling that numbers left.j level with left.k while both
+// crosses stay main's helper, then the local counts above to turn the .i trio and the six onto retail's set.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {
