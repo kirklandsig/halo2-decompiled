@@ -6,6 +6,7 @@
 #include "unknown_11c920.h"
 #include "globals.h"
 #include "unknown_0259d0.h"
+#include "unknown_234c64.h"
 #include "files.h"
 
 s_type_acf665 *file_ref_create(s_type_acf665 *file, bool replace, const char *name);
@@ -16,7 +17,6 @@ bool function_155f60(void);
 
 extern dword g_51ebec;
 extern dword g_54d5b8;
-dword g_54d5bc;
 
 bool game_loop_running();
 bool function_163870(void);
