@@ -4956,6 +4956,21 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // with 0x5e3f0's named owner passed to that call 360; the current member named for the reason-9 test and the local
 // member pointer 295 (aligned 151), with the assume 295; the two versions read old first 295 (same code); diagnostic,
 // reverted: the result bound to a `bool &` for the kept arms' store 295 (same code, folded). Body unchanged.
+// M3 lane GB r80 (22 untried fast trials across two batches with 0x5e3f0, 0x58d90, 0x58d20, 0x769a0, 0x62ca0 and
+// 0x75870, all MATCH; control 295 at 1264/1264 B, +0x2a, al=149, mk=134; body unchanged): on main's body, `switch
+// (state)` emits a jump table (366 at 1264 B, +0x1b; with `map + 0xb8` 383), and `if (same || better) return result;`
+// with post-disconnect `if (result) goto done; return result;` ties 295 (al=149). On the match-only `proceed`/
+// `acknowledge` flag base (`if (state > 2 && state <= 8)` 292 at al=37, mk=28; `switch (state)` with `!result &&
+// acknowledge`, nested `!result`, `acknowledge` only, `if (result) return result;`, no `goto disconnected`, or
+// `disconnect` flag 359..361 at +0x1b), rebuilding r208's `bool invalid = state <= 2 || state > 8;` 96 lead (+0x94,
+// al=17, mk=13): `if (proceed) ... else if (acknowledge)` 96, `if (!result)` wrapping both `proceed` and `acknowledge`
+// 96, `if (!result && proceed)` + `if (!result && acknowledge)` 96 (all identical code); `host_state` ahead of
+// `host_identity` 319 (al=25); positive `bool valid = true` zero-goto `received` with `if (!same && !better)` 219
+// (1230 B, on 32-style `accept:` 157); `if (acknowledge) ... else if (result) return result; return result;` 256
+// (emits duplicate `mov al, [esp+9]`); 4-way `long action` + `switch (action)` 396 (1297 B); `if (!result) { if
+// (acknowledge) ... return result; } return true;` on the 96 base 333 (1264 B, al=20, mk=16: exact post-disconnect
+// test and byte homes, but state-8 folds to `mov al, 1`); with `acknowledge` returning `result` and outer `return
+// false;` / `return result;` 366 (1236 B: reason exits and acknowledge fold). Body unchanged.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)
