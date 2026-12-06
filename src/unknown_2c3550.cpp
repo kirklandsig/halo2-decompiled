@@ -1256,6 +1256,14 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // hoisted `out_frame` in node walk 712; `if (avoid)` first in retry 713; `final_complete && step == count - 1` 743;
 // `obstacle_list_add` for state point 745 (3009 B); `radius = state->source.radius; if (radius < 0.2f)` 746; out-of-line
 // `normalize2d` 762 (2929 B). Still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
+// M3 lane 2 r206 (H2M_FAST with 0x270930, 0x2c4030, 0x2c3900, 0x2c3550, 0x2c35c0 and 0x2c3680, MATCH each run;
+// control 625, aligned 393, masked 182). Allocator reading: our late colouring passes give the entry pieces of `state`,
+// `count`, `flag` and `object_index` registers at negative priorities (-24, -61, -13, -2); retail leaves `count` and
+// `state` in their parameter homes (re-read 16 times) and keeps the object index in ESI and the flag in EDI. Forms: the
+// path data pointer read after the radius clamp 626; the object-index clear moved to the top 722; the actor block after
+// the three entry clears 755; the flag clear ahead of the object-index clear 626; the last-step flag after `ignored`,
+// ahead of the out-count test 623 (aligned 379, masked 179); that flag between the step's two pointers and `ignored`
+// 625. Still BLOCKED-BY 0x2c0d60. Body unchanged.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,
