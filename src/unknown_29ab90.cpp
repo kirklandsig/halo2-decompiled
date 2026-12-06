@@ -956,6 +956,13 @@ PRIVATE __forceinline real function_29ab91(vector3f arg_0)
 // to 8). Diagnostics (reverted): aggregate `local_15` + `p13 = &local_13` + `dj; di; di + dj` 4 at `+0x3c1` (site 2 and
 // dot multiply sides match retail verbatim, but `ord(di) > ord(dj)` swaps XMM1/XMM2, confirming `local_15`'s split comes
 // from site 2 rather than the turn dot); `(local_15.j = ...) + (local_15.i = ...)` 4 (same code). Body unchanged at 4.
+// M3 lane GC r22 (12 compiled untried fast trials with 0xedff0, 0x1f38c0, 0x1f9e70 and 0x29b2e0, all MATCH unless
+// noted; control 4 at 1863/1863 B, +0x28d, al 4, mk 0; body unchanged): `local_15.j` then `local_15.n[0]` 4; copying
+// `local_15` ahead of site 1's normalize (`j,i`, `i,j`, or brace-init) 114/114/114 (1867 B, +0x15b);
+// `(local_15.i = local_3->i) + (local_15.j = local_3->j)` 8 (mk 2); `local_13` declared uninitialised at top of
+// `if (local_2)` 4; all three planar vectors typed `point2f` (`y,x` copy, no `(point2f *)` casts) 4;
+// `point2f_normalize.h` swapped `if`/`else` 16 (1863 B, +0x251, 4/4 MATCH), `planar_scale` `y`-first (`j,i`/`i,j`)
+// 301/300 (breaks 0xedff0), direct `*=` without `planar_scale` (`j,i`/`i,j`) 30/34 (1865 B, breaks 0xedff0).
 // @retail 0x29ab90
 void __stdcall function_29ab90(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

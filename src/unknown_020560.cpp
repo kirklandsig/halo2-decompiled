@@ -1929,6 +1929,16 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // pointer with scan 2 skipping by pointer compare 635 (2040 B; 0x23690 220); the override copies as the first arm of a
 // positive `if (g_5093f4)` 591 (2083 B); `count < 2` for the single-sample copy 420; the `fraction >= 1.0f` copy tested
 // before the `<= 0.0f` copy 418 (2098 B, different code). Body unchanged.
+// M3 lane GB r86 (17 compiled untried fast trials across 2 batches with 0x22750, 0x22c30, 0x24550, 0x146020 and
+// caller 0x23690 all MATCH each run; control 418 at 2094/2122 B, +0x2, fr=0x1c; body unchanged): on HEAD, removing
+// `__stdcall` 418, `position` as 1st or 2nd parameter (caller updated) 418/418, `point_offset_along_vector(-1.0f)`
+// for `delta` 418 (all same code), early-return `!second` 420 (2103 B), `vector3f_negate_ab` + `vector3f_add` for
+// `delta` 439 (2094 B) / for `offset` 685 (2244 B); on clean `entries` + `first` ahead, `vector3f_negate_ab` +
+// `vector3f_add` for `delta` 550 (2110 B, fr=0x20) / with `length_sq3f(&offset)` 628 (2059 B); on the `401` (`fr=0x2c`)
+// lead, removing `__stdcall`, `position` as 1st or 2nd parameter, and `sample_count = count` local all tie 401
+// (2124 B, fr=0x2c), early-return `!second` 461 (2128 B, fr=0x2c), `scaled_difference3f(..., 1.0f)` for `delta` 582
+// (2140 B, fr=0x2c), `first` before `samples` + `delta` from `samples[nearest]` 618 (2180 B, fr=0x18), and
+// `vector3f_negate_ab` + `vector3f_add` for `offset` 691 (2232 B). Body unchanged.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)
