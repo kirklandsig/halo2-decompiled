@@ -2535,6 +2535,11 @@ void function_27dd10(void)
 // everywhere); quaternion_multiply's sign mask by four element stores 2 (same code), as `{ 0 }` plus a store of the
 // top lane 2 (0x281b60 297, every multiply user regresses); blend 1's rotation source as the decoded record's address
 // cast 2 (same code). Body unchanged.
+// M3 lane 11 r215 (fast screen with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/0x2898b0;
+// control 2 / 2). In function_288572: the inner for as a while with `arg_5++` after the flags shift 2; the group end
+// `long const` 2; the destination-mask test as a nested if under the lookup 2; the cursor chosen by an if/else-if chain
+// 2; the flags word declared bare and assigned from the cursor 2 (all five the same code everywhere; 0x281b60 2 each).
+// Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3132,6 +3137,11 @@ void function_2818e0(void)
 // loop as a do-while 399 (1637 B; 0x27dff0 410); the walk state as its first four parameters 2; function_288573 with the
 // output and node first 2 (same code each); quaternion_multiply's sign mask by four element stores 2 (same code), as
 // `{ 0 }` plus a store of the top lane 297 (1685 B; 0x285750 214, 0x288570 280). Body unchanged.
+// M3 lane 11 r215 (fast screen with 0x27dff0 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/0x2898b0;
+// control 2 / 2). In function_288572: the inner for as a while with `arg_5++` after the flags shift 2; the group end
+// `long const` 2; the destination-mask test as a nested if under the lookup 2; the cursor chosen by an if/else-if chain
+// 2; the flags word declared bare and assigned from the cursor 2 (all five the same code everywhere; 0x27dff0 2 each).
+// Body unchanged.
 // @retail 0x281b60
 void function_281b60(void)
 {

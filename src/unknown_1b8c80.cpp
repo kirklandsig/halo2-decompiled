@@ -2769,6 +2769,17 @@ void function_1f86a0(long actor_index);
 // arm 129 (`al 2`, shifts `O[131]` to `eax`), `object_header_get` 2, `((s_slot_4c *)slot)->unknown1c` 2, reusing `unit`
 // reload / new `actor_unit` local 2 each, named `bool waiting` field on `s_slot_4c` 2, seat ternary 138, shared vehicle
 // init inline helper taking `state` 178 / `selection` 141 / both 2, `selection` from `(byte *)slot + 0x1c` 2.
+// M3 lane 1 r218 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3). Allocator reading
+// on the 2 lead: the default arm's object-index load is a plain step of the scratch rotation (EAX, ECX, EDX). It comes
+// right after the waiting arm's seven temporaries (the bit-6 byte, the 0x26c compare, then the seat block's index,
+// table, data, record and seat short) and lands on EDX. The waiting arm's registers are retail's, so retail has one
+// more step between the seat block and that load. Diagnostics (not kept): with a plain copy in place of the 0x1b8c80
+// call (one more temporary in the waiting arm) the load takes EAX; dropping the default arm's `|=`, its float stores,
+// its seat store or the post-arm 0x20 test each leaves EDX. Forms: the 0x1b8c80 argument, the 0x26c compare or both
+// read through `state->unknown1c` 3 on main, 2 on the lead (same code); the flags byte read into a local ahead of the
+// slot test and tested in both arms 20 (19 on the lead: the load then takes EAX as retail, but the slot load and the
+// whole waiting arm move one register on); that local declared only around the default arm's test 3/2 (same code);
+// the seat read through the head's unit 256 (842 B), through a named vehicle unit pointer 2 (same code). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

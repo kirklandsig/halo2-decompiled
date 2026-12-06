@@ -150,15 +150,6 @@ bool voice_observer_talked_recently(c_voice_observer *observer, long player_inde
 	return false;
 }
 
-struct s_input_state
-{
-	byte unknown00[0x10];
-	byte values[0x38];
-};
-
-extern byte g_4e61b9;
-extern s_input_state g_4e61dc[3];
-extern s_input_state g_4e630c;
 bool function_589e0(long player_index);
 bool function_53750(long player);
 
