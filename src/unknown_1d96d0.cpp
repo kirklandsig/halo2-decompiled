@@ -375,6 +375,24 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // `object_damageable`, `total_mass`) 815 (3691 B, fr 0xc5c, +0x56, mk 64; + main-site sequential `*=` 815, mk 62;
 // `real bonus` 842; `valid_index_u16` by ref/ptr 815; direct `(dword)` bound 815; double-nested damage `if` 815;
 // `applied_other_force` `if` 833).
+// M3 lane GA r90 (fast screen with all 11 matched callees; control 849 at 3643/3691 B, +0x2, al 410, mk 113; 39
+// compiled untried trials across 4 batches, all 11/11 callees MATCH). Held match-only lead (declaration order +
+// `other_immovable` `if` + `other_damageable = true` ahead of `if (other_component)` + `force_entries` right after the
+// two zeroed counts + main-site sequential `*=`): 807 at exact 3691/3691 B, fr 0xc5c, +0x56, al 287, mk 40 (matching
+// 220/231 opening insns; with `contact_effective_impulse` helper 807, al 285, mk 41). Findings on 807 and 849: renaming
+// non-address-taken 4-byte locals (ascending/descending/original `local_N`) gives identical 849/807 (spill slots follow
+// global allocation, not local names); `effective_impulse` is spilled to `[esp+0x4c]` and post-pass cached in `xmm7`
+// (writing back to `[esp+0x4c]` at Site 2), whereas retail globally colors both Loop 1 `effective_impulse` and Loop 3
+// `inv_total_mass` into `xmm3` (pushing `1.0f` to `xmm4`, `best_contact_impulse` to `xmm5`, `0.0f` to `xmm6`, Loop 1
+// `inv_total_mass` to `xmm7`). On 807: `if (effective_impulse >= max_fixed_impulse)` (and/nested) or swapped
+// `MAX(effective_impulse, max_fixed_impulse)` 783 (mk 39, positional: `comiss; jb` vs retail's `movss; comiss; ja`; on
+// 849 843, mk 424); `/ total_mass` at main site 773 (mk 62) / all 3 sites 807 (mk 41); `MAX(getMass(), 1.0f)` 1008;
+// `if/else` mass into `effective_impulse` 807 (all 3 sites 868; on 849 849); `real min_mass = 1.0f` 815 (mk 51, flips
+// `object_speed` x87 sum order; on 849 850); `a = a + b`, `a = b + a`, value/ptr/ref/late-defined/byte-offset/recent-pair
+// helpers all keep `[reg+0x14]` left of locals at Sites 2 and 4 (807, mk 40; struct diagnostic 807, mk 51); `valid_index_u16`
+// late-defined / nested `if` / ptr-count helper all keep `mov eax, [esp+0x40]; cmp eax, 0x10` (807, mk 40; direct
+// `(dword)damage_entry_count < 16` 887, imul=0); nested `force_entries`/`best_object_index` 807 (on 849 849); explicit
+// `j*j+k*k+i*i` for `other_speed` 807; counts below `object_damageable` 807 (al 293, mk 46). Body unchanged.
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {

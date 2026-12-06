@@ -2187,6 +2187,10 @@ PRIVATE inline long score_string_list_1608e0()
 // volatile cast on the `295` lead clears all 362 insns `0..361` (including the 4 header `bounds.top`/`lea` swaps) down
 // to `mk=13` (`al=281`, `444` at `719/718`), leaving only loop align and inlined `0x19eae0` (`team == NONE` branch) in
 // masked opcodes plus the `xmm0`/`xmm1` fade swap.
+// M3 lane 13 r209 (reduced-image screen with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350 and 0x1631f0,
+// all MATCH each run; control 679). Local widths: `x` as `long` 703 (2856 B); `y` as `short` 707 (2856 B); `width` as
+// `long` 679 (same code); `screen_height` as `short` 682; `row_number` as `short` 684; the three column widths as `short`
+// 679 (same code); `total_rows` as `short` 698 (+0xc). Body unchanged.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {
