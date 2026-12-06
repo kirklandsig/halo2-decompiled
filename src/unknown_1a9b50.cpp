@@ -1219,6 +1219,24 @@ extern point2f *g_468778;
 // the facing pointer in EDI, 199 at frame 0x40 (230 on the C3 form). 36 of the facing pointer's points come from the
 // two integer candidates for the copy vector's first two components (the 0.8 arm and both fallback copies); without
 // them it would rank about 140, under the slot. Body unchanged.
+// M3 lane 2 r204 (fast screen; control 280 at 1557 B). Allocator reading on lane 3 r321's form (414 at 1549 B): the
+// facing pointer 176 is coloured ahead of the slot 157 because two integer values for the copy vector's first two
+// components (defined at the four copies into it, read by the two planar copies) raise the candidate counts of the 0.8
+// arm and both fallback copies; with the slot coloured first (facing 156 or slot 177, the best of a forced-ranking
+// search) it is 293, the weight and prediction rows' XMM choices and operand order and two scratch choices staying. On
+// main the search's best single decision is the view pointer left in memory, 218 (the prop pointer then in EBX from its
+// NULL). Operand ranks: the weight dot's k and j products sort by the pointers' first-mention numbers (facing 12 below
+// direction 17, so the direction load goes first where retail loads the facing first); the prediction rows' j and k
+// loads rank through address temporaries whose numbers do not follow declared locals (the k row's ranks lowest, so the
+// scale goes first there), and unused locals or float parentheses ahead of them do not move it. Forms: the slot alias
+// declared first 280, on the r321 form 414 (same code each); the weight dot as dot3f with the direction or the facing
+// pointer first 280 (same code); the direction pointer declared bare ahead of the facing pointer or at the top 280
+// (same code); the facing pointer first mentioned in the far arm with the near arms reading the view 343 (1552 B), on
+// the r321 form 429 (1571 B); the weight dot as dot3f of the datum's and view's addresses 282 (1555 B), of the
+// direction pointer and the view's address 383, of the view's address and the direction pointer 383, of the datum's
+// address and the facing pointer 386, on the r321 form 419 (1535 B) and 411; every facing read through the facing
+// pointer, the -0.4 dot written out 413 (1562 B) or through dot3f 370 (1558 B), with the unit index read at each call
+// 410 and 412 (1549 B each). Body unchanged.
 // @retail 0x1aa0d0
 bool __stdcall function_1aa0d0(long arg_0, s_slot *arg_1)
 {

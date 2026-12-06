@@ -1882,6 +1882,12 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // in scan 2 + `(k+j)+i` dot + `length_sq3f(&offset)`, zero-helper inline reaches `633` (2051 B, fr=0x20, `mk=60`, `ms=5`,
 // `edi=0`; cross-TU `k,j,i` `635`, `mk=55`), reproducing retail's exact scan-2 dual walkers, `y,z,x` loads, `(k+j)+i` dot
 // and in-place `k*k` square while still missing the 12-byte `offset` spill (`fr=0x20` vs `0x2c`) and `nearest` in EDI.
+// M3 lane 3 r360 (H2M_FAST with 0x24550, 0x22750 and 0x22c30, all MATCH; control 418 at 2094 B): dead zero initialisers
+// (every path assigns the vector through the difference call before reading it) on `delta` 418 (same code); on scan 2's
+// `offset` 433 at retail's 2122 B (frame 0x28 against retail's 0x2c, the two delta/xmm4-xmm5 colours exchanged in
+// scan 1); on both 418 (2094 B: the delta initialiser undoes the offset one); the zero `offset` declared once ahead of
+// scan 2 433 (2122 B, same code as in the loop); the in-loop dead offset with `samples` read ahead of scan 1 and used
+// there 588 (2110 B). Body unchanged.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)
