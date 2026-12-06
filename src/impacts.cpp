@@ -1049,6 +1049,12 @@ struct s_227af0
 // declared as const pointers 4 (same code); `normal` as a pointer to the impact's normal, also used for the top copy,
 // 325 (1714 B). Diagnostics, removed: 1 to 8 dead initialised locals between the two top copies 4, 14, 14, 14, 14, 4,
 // 4, 10, and the same at the top of the body 4, 14, 14, 14, 14, 4, 4, 10 (their place does not matter). Body unchanged.
+// M3 lane 14 r205 (fast screen with 0x227810 MATCH each run; control 4). The two register-passed pointers (`up` in
+// EAX, `position` in EDI) are declared in the order retail's only call sets them up (EAX first), so their symbol
+// numbers are fixed by evidence. Pairings of listed forms: the fallback axis through a block-local pointer with `up` in
+// the third cross 6 (the third cross's j product then reversed too), with `up` in the second cross 10, with the first
+// length named 28; the two zero stores chained with `up` in the third cross 10; the two zero stores exchanged with
+// `up` in the second cross 10. Body unchanged.
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,

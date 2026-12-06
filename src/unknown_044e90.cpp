@@ -898,6 +898,19 @@ struct s_visibility_bound_record
 // control 430, aligned 267, masked 129): the view count read once into a named local for the outer loop 432 (1744 B);
 // the frustum range count named per view 483 (1783 B); both 436 (1760 B); the part count named once in the bottom arm
 // 444 (1764 B); all three 459 (1766 B). Body unchanged.
+// M3 lane GD r15 (32 untried fast trials across 3 batches with 0x458d0, 0x45a80, 0x44720, 0x45560, 0x1428b0, 0x165010
+// and 0x2dd930 all MATCH; control 430 at 1751/1742 B): on GA r75/GD r12's match-only V+S+RAII+frustum+ikj base (405 at
+// 1748 B, +0xc7, al 45, mk 22 with split query.planes; 398, al 58, mk 24 with single-load query_data; 403, al 46 with
+// aggregate/ctor query pre): two sequential `if (!parts)` / `if (parts)` 431 (still jump-threads), `query` or
+// `planes+query` declared inside `for (view)` / `for (i)` 431/431/417, nested block around lists+loop 431, `__forceinline`
+// helper for the `count > 0` body after `parts` 431, ternary `parts ? align_tree(...) : ...` 358 (456/456 insns, still
+// jump-threads), `s_vis_list_base(buf, cap)` parameterized base ctor 418 (same code), `s_visibility_plane_query` ctor
+// pre/post 403/419, reusing `geometry` for `query_data` 405/419/398 (same code as separate local), function-scope `parts`
+// shared with `contained` 405 (same code), `parts` if/else assign 405, `state`+`count` locals 404 (+0xb5), `while (view)`
+// 401 (1742 B), header `visible_entry_geometry(entry_index)` 426 (+0x14). Plane struct copies (`planes[j] = p; d=-d` 428,
+// `.n = p.n` 400, `p.d=-p.d; planes[j]=p` 239, direct `0x1428b0` into `planes[j]` 467) all break the 6-plane loop
+// (al 147..319, mk 89..185). Diagnostics: `count >= 1` 401/419 still hoists `xor eax, eax` to `!state->active`; 2/4 dead
+// locals 405/405 (phase-invariant). Body unchanged.
 // @retail 0x44e90
 void __stdcall function_44e90(short entry_index, short section_index)
 {
