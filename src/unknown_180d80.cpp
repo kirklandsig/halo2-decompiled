@@ -637,6 +637,11 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // shared index and counter 122, scoped locals 134, short index 151 (each row's sum is grouped up + forward first where
 // retail's x row adds up + left first); unused locals 1-7 at the top of that form (diagnostic) 122-199, the grouping
 // never moves. Body otherwise unchanged.
+// M3 lane 8 r286 (H2M_FAST with 0x180b60 and 0x17cfa0, both MATCH each run; control 91). On the short count-loop
+// index (re-measured 102, first difference +0x29: the count sum's slot, the centre sums' operand order, the 0x13d370
+// call setup): the count sum declared just ahead of the count loop 128; the count sum typed short 102 (same code); the
+// strip loops' running base typed long 375 (2660 B); the vertex counter declared in its for 152; the 0x13d370 size
+// written as a shift 102 (same code). Body unchanged.
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {

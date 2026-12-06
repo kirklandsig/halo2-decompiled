@@ -2785,6 +2785,20 @@ void function_1f86a0(long actor_index);
 // slot test and tested in both arms 20 (19 on the lead: the load then takes EAX as retail, but the slot load and the
 // whole waiting arm move one register on); that local declared only around the default arm's test 3/2 (same code);
 // the seat read through the head's unit 256 (842 B), through a named vehicle unit pointer 2 (same code). Body unchanged.
+// M3 lane 8 r286 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3; the 2 lead rebuilt
+// at 2). Allocator reading (scratch temporaries, lead): the 0x1b8c80 call's argument and result are pre-bound, the
+// waiting arm's own temporaries are the bit-6 byte (ECX), the 0x26c compare (EDX) and the seat block's five (EAX, ECX,
+// EDX, EAX, ECX), leaving the cursor at EDX for the default arm's object-index load with nothing busy; with the seat
+// block deleted (diagnostic) the load still takes EDX (six fewer temporaries), so retail needs exactly one more cursor
+// step between the seat short and that load. Forms on the lead: the seat through a file-local inline getter 227 (836
+// B); the seat read with a `(short)` cast, through a `long` local, through a pointer or a reference to the seat field,
+// the object index through a pointer to either field 2 each (same code); the seat store moved after the if/else
+// behind a flag set by the 0x26c test 65 (864 B), the flag assigned from the compare 146 (871 B), behind a `goto` to a
+// label after the default arm 2 (same code: the scratch order follows the final layout); the bit-6 value spelled
+// `& 0x40` or without `!= 0` in the 0x1ba990 argument, the waiting arm or both, or as a ternary 2 (same code); the
+// default test as `!= 0x20` or `!((flags >> 5) & 1)` 2 (same code), as `~flags & 0x20` 151 (868 B); the near radius,
+// seat or far radius stored through the slot-state view 142, 141, 144 (the flags byte is then not hoisted), both
+// radii 146 (871 B); re-measured the object index stored through `selection->object_index` 141. Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {
