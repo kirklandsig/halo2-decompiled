@@ -1457,6 +1457,23 @@ struct s_physical_block_iterator
 // brackets): the new handle in a `next_block` local 37 (20), the block address through a blocks-base local 390, the busy
 // test as `busy = false; if (proc) busy = proc(current);` 378 (34, 1184 B), `previous = current` at the top of the found
 // arm 69 (14), `current` declared right before the walk 37 (20). Body unchanged.
+// M3 lane GB r85 (40 untried compiled fast trials across 4 batches with 0x13d320 and the 6 file peers, all MATCH each run;
+// control 201 on HEAD; on the match-only `size_to_pages` + `candidate_older` + two-stage insert base: single
+// `entry->previous = NONE` 71 at +0xcc/+0x2f9, dual `entry->previous = NONE` without `first` local 67, with `long first =
+// physical->first` 64 at +0xcc/+0x2f9, 1213/1213 B): `size_to_pages` copy-then-shift (`long pages = size; pages >>= shift`),
+// unsigned `(1u << shift) - 1u`, `page_mask` helper, return copy `long r = pages`, local subclass method `size_to_pages`,
+// `candidate_is_better` switch `__forceinline`, `candidate_weighted_better` default inline, `min_pages` helper, `long &limit`
+// (clamp-only or shared with top guard), `allocated` tmp assigned before test, `__forceinline find_best` (with or without
+// `next` local), `__forceinline delete_range` by value, `s_physical_block_iterator` ctor+`next()` method,
+// `if ((candidate->pages += segment_pages) >= pages)`, `__forceinline evict_oldest`, `long slot = current & 0xffff`, nested
+// walk `if`, `__forceinline block_busy`, `long end = pages; end += best.offset` in walk, and nested/un-elsed `oldest` checks
+// all tie the base (71/67/64, bit-scan and insertion `EBX`/`EDI` still swapped); `can_allocate` top-guard inline 73 (+0x19b),
+// `bool allowed` guard 66, `limit_index < 1` 233, `case 0` two-if `candidate_older` 211 (1240 B), `busy = false; if (proc &&
+// proc(current)) busy = true;` 375 (+0x11), uninit `result` assigned in `else` branches 383 (1219 B), `__forceinline
+// commit_candidate` wrapping `if (have_best)` 344 (+0x6b), `__forceinline scan_ring` 214 (1200 B), `entry->time` first 70,
+// default `d1`/`d2` diff locals 82, `block_time` local 305 (1194 B), `first != NONE` / `next_index != NONE` arms first 69 / 68,
+// single-use `long new_limit = pages; if (limit < / <= / > new_limit) new_limit = limit;` 71 (+0x9d, `cmovl`, `EBX`/`EDI`
+// still swapped). Still blocked by `pages`'s function-wide `plain_cost = +6` (600 penalty on `EDI`). Body unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {
