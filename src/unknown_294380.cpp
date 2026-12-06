@@ -543,6 +543,24 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // ours, the same as the diagnostic phase 7 (one symbol fewer). Diagnostic (removed): on that form 1-5 unused locals placed
 // between the two sites 212 (1 and 2 give this body's exact code), 212, 500, 502, 483, so the sides follow the count of
 // symbols, not where they sit. Body unchanged.
+// M3 lane 1 r219 (H2M_FAST listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130, all MATCH each run;
+// control 212, aligned 30 rows, 23 with registers masked). The helpers' parameter orders, which renumber the temporaries
+// the operand sides follow: the scaled add taking (sum, direction, strength) 164 at retail's 3716 B (first +0x14c,
+// aligned 25/18; a helper parameter order chosen by count with no retail call to show it, match-only, not kept), on
+// lane 16 r213's 385 lead 411 (3721 B, aligned 11); the steering reset taking (direction, record) 212, on the lead 385
+// (same code each); the clamp helper taking its strength by value (the target step passes the field, its named
+// strength gone) 530 at 3738 B, on the lead 552 (3747 B); the wander step through the clamp helper on the lead 464
+// (3725 B). A screen with this file compiled alone for LTCG and linked with chosen objects (its count for this body 31
+// rows), all 288 orders of the three helpers' parameters (6 x 2 x 24) on this body, on the 385 lead and on the
+// entry-order plus tail-order form: only the scaled add's order changes the code (aligned rows by its order, this body
+// 31/26/31/26/31/34, the lead 7/12/9/14/12/15, the third form 25/20/25/20/25/28; the reset's and the clamp's orders
+// never do), no order matches. A second screen on the entry-order plus tail-order form, the scaled add's six orders by
+// the four spellings of the reset's two dots, with and without the unnamed reciprocal, the wander step through the
+// clamp helper and the centroid sum through vector3f_add either way (288 forms): least 7 rows, the 385 lead itself,
+// where only the second reset site's previous dot is left. Re-measured: the entry initialisers ordered count, the two
+// zero vectors, nearest distance, speed 208; the 385 lead 385 (3720 B, aligned 6). Every add through the existing
+// vector3f_add_scaled (sum, direction, strength, sum), the file's own add helper gone, 408 at 3716 B (aligned 27/23),
+// on the 385 lead 411 (3721 B, aligned 11); the file's helper calling it 236 (3718 B). Body unchanged.
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {

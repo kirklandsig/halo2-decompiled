@@ -702,6 +702,16 @@ void function_2232a0(void)
 // pointer for `field_0`/`0x2f800`/`memcpy` 56 (`575 B, +0x17e, al 18, mk 17`: matches all six folded `[eax+BASE+off]`
 // stores verbatim through `0x223658`, then folds the last three uses too instead of emitting `lea eax, [eax+BASE]`). Body
 // unchanged at 47; still BLOCKED-BY 0x2b5d0.
+// M3 lane 7 r279 (fast with 0x223240, 0x2232a0 and 0x223080; control 47). 0x2b5d0's parked body in 0x2b5a0's file
+// switched on (its stub removed) 28, but 0x223240 19, 0x12b450 120, 0x12b690 23 and 0x137ed0 42; with `standard` on
+// this marker as well 28 with 0x223240, 0x12b450, 0x12b690, 0x137ed0, 0x223080, 0x2232a0, 0x25820, 0x2b790 and 0x13f10
+// all MATCH (0x2b5d0 60). So with that copy the only gap left here is the terminal record's base, added right after the
+// multiply where retail folds it into each store; the marker can stay only once that matches. On that base: 0x223080's
+// closing copy removed (diagnostic) 104 and its type store moved after the copy (diagnostic) 70, the base still added
+// early in both; a forced-ranking search over 12 decisions never folds it (the search's best 53, the record pointer
+// kept out of registers 69), so the fold is settled before allocation; the view count declared after the loop 62;
+// 0x2b5d0's parameters record cleared after the 98304 store gives 0x2b5d0 69 (that file is built without SSE code, so
+// the float store stays an integer immediate). Body unchanged; still BLOCKED-BY 0x2b5d0.
 // @retail 0x2234e0
 void function_2234e0(void)
 {

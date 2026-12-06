@@ -458,6 +458,38 @@ __forceinline real function_29cc7e(vector3f *arg_0)
 // written speed-first 378 (identical code). Allocator reading: the actor offset is one candidate from the entry to the
 // tail setters (priority 64: +192 from the entry block, -154 for 58 blocks live and unreferenced) and takes EBX; a
 // forced-ranking search (20 decisions) stops at the frame word, which no allocator decision moves. Body unchanged.
+// M3 lane 1 r219 (H2M_FAST with 0x29c860, 0x29cb10, 0x210770, 0x2108a0 and 0x29a190, MATCH each run; control 378, aligned
+// 133/45 exact/register-masked by a difflib count). Operand-rank reading: in both steering blocks retail's left product
+// has the left scalar as its destination (`movss xmm0, [left]; mulss xmm0, xmm2`), so the left scalar outranks the
+// direction and forward-copy components there; the named `left_i` has the lowest number of the group, and where it is
+// declared in the outer scopes does not change that. A value that is the shared negation itself does outrank them: with
+// the left vector built `{-local_8.j, local_8.i, 0.0f}` and `real left_i = -local_8.j;` declared inside each steering
+// block (two one-use block locals, match-only) 353 at retail's 2825 B and frame 0x5b4 (first +0xab; aligned 88/47): both
+// left products then have retail's sides and the scalar keeps its own home (+0x54) as retail. On that: the i sum first
+// in the first block 353 (same code); the 0.9 block's statements ordered first i product, j row, second i product 389
+// (retail's interleave but for one register copy), j row first 387, through two named sums 353 (same code); the left
+// vector declared ahead of local_12 and local_11 350 (retail's store order); both blocks through the existing
+// vector3f_assign 348, with the negation written in the argument 484 (2814 B: it folds into a subtraction), the first
+// block alone 350, the 0.9 block alone 348; the i rows through the existing dot_product2d 348 (same code), with the 0.9
+// block's j row first 386; both blocks through one always-inline rotation helper (result, vector, forward; the negation
+// a local inside it) 346 (the first block's four loads then in retail's order), its stores through vector3f_assign 346,
+// on the first block only 346, with the left vector passed and read through a pointer 573 (2809 B), without the
+// declaration move 349; that helper plus the earlier lead parts above (the 0x5d1 test's dot through dot_product2d, the
+// path offset named, the 0x44 setting read ahead of that test) 336 with the dot written speed-first, 338 vector-first,
+// 351 without the early read (336: aligned 64/30, 15 hunks; held as a patch, match-only: one-use locals, a new helper, a
+// declaration move); the helper's rows as accumulate statements, either row first, interleaved, or stored through
+// vector3f_assign 338-340; the rotation built in a temporary vector and copied 538-539 (2896 B). Left on the 336 lead:
+// the second normalize's j product (retail multiplies the loaded j in place), one register copy in each steering block
+// (retail computes both i-row products before the left product; this build sinks the i row to its store), and the tail
+// with the two vectors' slots. Other placements of the scalar on the negation-built vector: declared at the head of the
+// main arm 440 (2815 B), beside local_17 482 (2831 B: a second home), the negation written at each use 582 (it folds
+// into subtractions). The existing vector3f_assign on this body: both blocks 403 (2800 B), with the negation-built
+// vector 393, the 0.9 block alone 403. Diagnostic, reverted at once: 0x299460 reading its sixth parameter through the
+// parameter's own address gives this body the 393 form's code (frame 0x5b4, the side test reading the vector's home)
+// but moves 0x299460 and costs matched 0x29a190 in the screen, so it is not usable. Allocator reading on the 393 form:
+// the actor offset's tail piece (priority 64) takes EBX after local_0 takes the last free register; one priority step
+// either way changes nothing, two steps down 427, a cut ahead of one use 364, and a forced-ranking search over that
+// piece's cut points (14 decisions) never gives retail's tail (the home read at both setters). Body unchanged.
 // @retail 0x29cbb0
 void function_29cbb0(long arg_0, long arg_1, vector3f const *arg_2, vector3f *arg_3,
 	short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
