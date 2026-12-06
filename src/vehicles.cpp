@@ -7969,7 +7969,7 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
    start, thrust toward the speed along the facing (faster diving, with
    boost), strafing, lift against gravity, and a torque that turns the
    vehicle toward its facing, pitched and banked into its turns */
-// score 959 (was 978): earlier 1052, 1087, 1095; frame 0xfc versus 0xd8; index/offset and vector/rotation homes remain.
+// score 948 (was 959): earlier 978, 1052, 1087, 1095; spin magnitude now uses existing length_sq3f(&vehicle->angular_velocity) (matching all 11 x87 spin instructions byte-for-byte); frame 0xfc versus 0xd8, index/offset and vector/rotation homes remain.
 // M3 lane 12 r195 (fast; a frame trace of the stack packing): ours has four 36-byte slots (desired alone,
 // current+rotation copy, inertia+facing, flipped alone), retail three; desired is live from entry because its address
 // comes back from 0x142eb0 and goes on to 0x141f60. The first product into its own matrix 1031 (desired/inertia and
@@ -8613,6 +8613,21 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // as `i != 3` (stays rolled) 1145 (5142 B), as a two-arm ternary store 1163 (5158 B, masked 363, the closest
 // structure: 64 B over retail with about 13 extra register copies), as `i < 3` 1232 (unrolls), with a `continue` arm
 // 1171. Body unchanged.
+// M3 lane GA r82 (34 compiled untried fast trials across 3 batches with 0xf44a0=118 and 0xf4360, 0xf42f0, 0xf4250,
+// 0xf1380 and 0x2056e0 all MATCH; control 959 at 5094/5094 B, fr=0xfc, +0x2): KEPT 959 -> 948 (-11, exact 5094/5094 B,
+// fr=0xfc, 0xf44a0=118 unchanged) replacing the hand-written angular_velocity norm-squared in `spin` with existing
+// `length_sq3f(&vehicle->angular_velocity)` (matches all 11 x87 instructions of the spin magnitude verbatim with zero
+// side effects elsewhere). Also tried on 959: `normalize_inline(&desired.up)` 1122 (5012 B); flipped `axis` normalize
+// arm 959; `vehicle_cross` between `cos(bank)` and `sin(bank)` 959; `backward` negation between `sin`/`cos` of tilt
+// angle 1045 (both splits 1045); `-(strafe / strafe_maximum)` 1046; `slip_bank` if/else 1060; `turn_bank >= 0.0f` arm
+// order 959; `cross3f` at all 3 sites 959; `dot3f` + `basis_dot_xzy` 1005; `vector3f_scale` at 4 sites 1054;
+// `maximum_turn_rate` after `force` 1047; recomputed turn rate at `spin` 1036; combined retail forms 1129 / + helpers
+// 1108. On kept 948: `length_sq3f` at `axis` 1052, at `desired.up` 1051, at all 3 1066; `dot_product2d_stepwise` at
+// `horizontal_speed` 949, at both 961; `dot3f` at `drift` 1004, at `side_speed` 948; `basis_dot_xzy` at `along` 948;
+// `vector3f_add_scaled` brakes 948; `PIN`/`MIN` on `step`/`change` 948; `vector3f_negate_ab` on `axis` 948;
+// `vector3f_scale` on `local_461a4b` 969; `vector3f_add_scaled` on bank `desired.up` 978; `vector3d_from_points3d` on
+// `velocity` 966; `vector3f_add_scaled` on `drift` 1067; `vector3f_add_scaled`/`vector3f_add` on strafe `acceleration`
+// 1034; `vehicle_larger` for `fastest` 1051.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -8967,9 +8982,7 @@ void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state
 	torque.k = (inertia.up.k * local_461a4b.k + inertia.left.k * local_461a4b.j +
 		inertia.forward.k * local_461a4b.i) * torque_scale;
 
-	real spin = (real)sqrt(vehicle->angular_velocity.i * vehicle->angular_velocity.i +
-		vehicle->angular_velocity.j * vehicle->angular_velocity.j +
-		vehicle->angular_velocity.k * vehicle->angular_velocity.k) / maximum_turn_rate;
+	real spin = (real)sqrt(length_sq3f(&vehicle->angular_velocity)) / maximum_turn_rate;
 	real change;
 
 	if (spin > vehicle->unknown374)

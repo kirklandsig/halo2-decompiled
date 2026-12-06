@@ -5293,6 +5293,16 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // one row short); that with the flight rate overridden the same way 435 (2722 B); that with the turn's sine computed
 // before its cosine 511 (2724 B); the planar sine through cross_product2d 565 at retail's 2712 B; the planar overshoot
 // through cross_product2d 408. Body unchanged.
+// M3 lane GA r82 (14 compiled untried fast trials with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100 and 0x1faf80,
+// all MATCH; control 408 at 2722/2712 B, fr=0x78, +0x4e; body unchanged): `bool changed = physics_mode != 3` emits
+// `setne dl` at 587 (2697 B), with `if (changed && ...)` 605 (2699 B), plus nested `bool special` 604 (2702 B, putting
+// `changed`/`wall`/`special` at `+0x13`/`+0x12`/`+0x11`, showing retail's `changed` has lowest live-range priority);
+// cleanly nested `if (mode != 3) { changed = true; if (mode != 6) ... }` keeping `long special` 411 (2723 B); wall
+// `sine` summed `(k + j) + i` alone 408 (same code); `dot3f(&facing, &biped->forward)` 606 (2730 B); `biped_rotate`
+// axis-first cross 408 (same code), `cross.j`-first 505 (2718 B), `(cosine, sine)` parameter order 412 (2722 B);
+// `dot_product2d_stepwise` on 0.98f dot 433 (2722 B), on both cosines 556 (2732 B), plus `cross_product2d` 529
+// (2734 B); flight `rate` as 0.99f default overridden alone 600 (2736 B); `function_x84d9e8` wall turn on 408 408 (same
+// code).
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
