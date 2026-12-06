@@ -4981,6 +4981,21 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // (acknowledge) ... return result; } return true;` on the 96 base 333 (1264 B, al=20, mk=16: exact post-disconnect
 // test and byte homes, but state-8 folds to `mov al, 1`); with `acknowledge` returning `result` and outer `return
 // false;` / `return result;` 366 (1236 B: reason exits and acknowledge fold). Body unchanged.
+// M3 lane 16 r242 (fast screen with 0x5e3f0, 0x58d90 and 0x58d20, MATCH each run; control 295). Retail's range test is one
+// reason-2 block (`jle` into it from the low edge, the high edge falling into it); main has two arms. On main's body: the
+// range as `if (state <= 2 || state > 8)` with `return result;` 370 (1245 B: the block leaves the head and the
+// acknowledgement moves up), with `goto done;` 368 (1247 B), that with the reason-1 and reason-9 exits also `goto done;`
+// 360 (1264 B), as `if (state > 2 && state <= 8) { ... } else` 370 (same code as the first); the host path as `if (sender
+// != NONE) goto acknowledge;` ahead of the reason-5 store re-measured 308 (1264 B; 317 when first listed), that with the
+// single range test 367 (1245 B). One exit at a time through `goto done;` (main's label): the high reason-2 arm 291
+// (1264 B: its exit reads the result byte back as retail's does), the low reason-2 arm 293, the reason-1 exit 301 (1267
+// B), the reason-9 exit 301 (1267 B); LEAD, 289 (1264 B, aligned 143, the plain fast check agrees; a gain of 6, under the
+// bar): both reason-2 arms `goto done;` (the head's exit then reads the byte; left are the acknowledgement block laid out
+// after the reason-5 exit, the received block's setup with the map in ESI, the reason-1 block's place and the kept arms).
+// On it: with the reason-1 exit 301, with the reason-9 exit 301, with both 305 (1273 B); the old mask read through `map`
+// 293, with `remote` declared ahead of `local` 292, `remote` first alone 292 (1266 B); the inverted host test 301, with
+// the mask and `remote` first 305.
+// Body unchanged.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)

@@ -1587,6 +1587,12 @@ PRIVATE inline void initial_cross(const vector3f *a, const vector3f *b, vector3f
 // 116), while `sinf/cosf` alone 122 (al 84, mk 86), `sinf/cosf` + single-exit 122 (with `cross3f` 122, with
 // `rotate_vector_170d70` 96), `sinf/cosf` + `cross3f` 122, `sinf/cosf` + `cross3f_staged` 106 (al 94, mk 70),
 // `cross3f_staged` + single-exit 112 (al 67, mk 42). Body unchanged at 111.
+// M3 lane 16 r242 (fast screen with 0x1e5af0 and 0x1eb640, MATCH each run; control 111 at 1393 B, aligned 73, masked 57).
+// A value's first use moved ahead of the rotation, so the copy's j and k are numbered later (declarations alone do not
+// move them): the alignment dot computed ahead of the rotated copy 210 (1382 B, frame 0x24, first +0x2), between the copy
+// and the angle 201, between the angle and the call 201 (the frame grows and the four products stay load-first); the old
+// cross computed ahead of the alignment test 170 (1371 B); the alignment dot read from the forward parameter 256 (1391 B).
+// Body unchanged.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,
