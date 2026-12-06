@@ -2067,6 +2067,29 @@ struct s_actor_looking_structure_view
 // 211 (931 B); the axis passed to the helper by value 222 (924 B; all four move the frame from +0x2); forward's i and j
 // copied member by member ahead of the k clear 204 (927 B); the candidate copied from the actor's facing member by
 // member in i, j, k order 126 (925 B). Re-measured: the up axis named in a pointer ahead of the loop 143. Body unchanged.
+// M3 lane 2 r207 (reduced-image screen with 0x296e60, 0x146320, 0x2980d0 and 0x297660 MATCH each run; control 13). The
+// shared rotation in place of this file's in-place copy, grid of rotation x score x locals (rotation through the angle
+// wrapper / at the site on a named angle / at the site with named sine and cosine; score grouped `(i + k) + j`, flat
+// i, j, k, dot3f(&dir, &forward), dot3f(&forward, &dir), flat i, k, j; locals as main, no `best` pointer, no
+// `structure` local): wrapper 124/123/25, 25/41/143, 32/31/128, 32/31/128, 25/41/143; site 123/123/4, 35/25/141,
+// 32/28/127, 32/28/127, 35/25/141; named trig 128/124/9, 25/25/141, 35/31/128, 35/31/128, 25/25/141. Lead, held at
+// machine 3's review: the site call with the grouped score and no `structure` local, 4 (the private in-place copy and
+// its angle wrapper removed; left are two operand sides in the rotation's cross terms, cross k's `v.i * axis.j` and
+// cross i's `axis.j * v.k`), but the full check loses 0xc2d00 (src/unknown_0bffa0.cpp, a layout-sensitive function)
+// with it, so the body stays at 13.
+// On the 4 form: the fraction default ahead of the copy, the angle ahead of the copy, the angle ahead of the fraction,
+// both ahead of the copy 4 each (same code); the fraction after the rotation 126 (927 B); the angle as
+// `0.785398185f * (real)i` 4, with an implicit conversion 4; `best_index` and `best_score` ahead of the array 4, the
+// best score ahead of the best index 6 (with the array first or last); the pathfinding pointer as a ternary 213; the
+// actor fetched ahead of the result 4; the loop counter declared ahead of the loop 4; `i++` 4; `sinf`/`cosf` 139
+// (927 B), one of them 80/80; the float overloads `sin(angle)`/`cos(angle)` 4 (same code); a named sine 14, a named
+// cosine 35, both cosine first 25; the existing `__forceinline` pathfinding getter of 0x299460's file 126 (927 B), at
+// both calls 236 (934 B); the current direction as a named pointer or reference through the loop body 145/145
+// (928 B). Diagnostics on the 4 form: 1-7 unused initialised longs at the top 14/4/4/4/4/4/4; redundant paren pairs
+// on the angle 84/147/149. The shared rotation's own spelling, tried on the 4 form and restored: each cross term's two
+// products written axis first, singly or together, 17 combinations 4 each (the products are sorted by rank); the dot
+// written flat in the other five orders 4 each (0x296e60 lost in three), grouped as a pair plus one in all six orders
+// 143-145 (927 B; 0x146320 or 0x296e60 lost).
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
