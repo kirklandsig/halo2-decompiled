@@ -2101,6 +2101,27 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // radius`) 287 (1132 B); the side test written `0.0f < dot` 198 (same code); the radius read just ahead of the type
 // arms 285; the 3-D direction initialised without its k 253 (1182 B); re-measured: the type-zero centre as target
 // plus a planar_scale offset per arm 253, the type-one centre through planar_scale 244. Body unchanged.
+// M3 lane GD r16 (16 pure-main fast trials + 24 diagnostic trials on the held inline-0x210690 + trace_radius lead;
+// peers 0x29a190, 0x1f9580, 0x210690, 0x210770 and 0x26ccb0 all MATCH throughout; control 198 at 1173/1173 B, +0x4f,
+// al=207, mk=80). Pure main: point2f side/adjustment 198 (same code), with point2f planar_normalize 198, adjustment +
+// center operand order 198, (1.3f - 0.11f) * radius denominator 198; file-existing function_1f9581 on all four dots or
+// lateral/forward 226 (1176 B, mk 60); separate center/origin dot locals 226 (mk 60); in-place point_along2d helper
+// (p + v * s or p + s * v) on type 0/1 256 (1182 B, al 180, mk 58), on type 0/1 and side adjustment 268 (1187 B, al 182,
+// mk 45: spills lateral to [esp+0x50], keeps center.x/y in registers, loads 1.0f into dead radius reg in both fraction
+// arms and computes desired.y first), on side adjustment alone 276 (mk 74), copy-input variant on all five sites 239
+// (1176 B, mk 43); desired through point_along2d + vector2d_from_points2d 196 (1177 B, -2 under bar, mk 59); switch
+// (type) 253 (1152 B); normalize2d_fast on vector2f direction/desired 267 (1194 B); 2-D struct copy into 3-D buffers
+// 240. Diagnostic on held lead (inline 0x210690 + trace_radius, 129 at 1173 B, +0xd7, al 110, mk 49; both files
+// restored): point_along2d on side adjustment alone 256 (mk 26), plus left type-0 arm y first 138 at retail's exact
+// 1173/1173 B (al 100, mk 20: side.i in XMM6, radius in XMM5, left arm tail-merged with type-1 + target->y, lateral
+// spilled to [esp+0x50], center in XMM1/XMM4, 1.0f in XMM5 in both fraction arms, and all 84 instructions from call
+// 0x210770 through ret 0x10 byte-identical to retail; same with s * v, point2f side, point2f normalize, or forward/
+// lateral operand swaps); plus desired via point_along2d + vector2d_from_points2d 243 (1160 B, al 100, mk 18); all five
+// sites via point_along2d 233 (1173 B, mk 29), with left y first 239 (1163 B, mk 19); copy-input helper 268 (with
+// function_1f9581 233, mk 29); uninitialized neg_r declared ahead of difference in type 1 239/225 (copy-propagated back
+// to memory-folded mulss); direct per-arm side adjustment + left y first 245 (mk 39); switch (type) 277. Still
+// BLOCKED-BY 0x210690/0x210770 call summaries on main; left on the mk=20 lead are direction.x/y in XMM3/XMM7 vs XMM2/
+// XMM3 and type-1 register-loaded difference.x/y before mulss. Body unchanged.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)

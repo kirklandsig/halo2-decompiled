@@ -1267,6 +1267,11 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // (958 B); diagnostic cross-TU LTCG `k,j,i` staged cross (both external helper and `function_1f087b` switched to `k,j,i`
 // in its TU) 217 each (1270 B, al=25, mk=9: identical to same-TU `cross3f_staged`; `__forceinline` unreferenced cross-TU
 // stayed out of line at 255, 1224 B). Body unchanged.
+// M3 lane 3 r360 (H2M_FAST with 0x1f0870 and 0x1c3770; control 45): `direction` given a dead zero initialiser (both
+// paths assign it through the difference call) 219 (1261 B: the first product's colours move, none retail's); the else
+// arm's forward through a reference to the output's forward 43 (the listed pointer form's code, under the bar); that
+// reference declared at the top of the else arm 48; the `advance` flag declared just ahead of its tail block instead of
+// at the top 342 (the entry convention moves), with the reference 342. Body unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {
