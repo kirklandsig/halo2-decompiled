@@ -100,8 +100,9 @@ into the object retail keeps them in (see Shared objects below).
     in the game build (#1871), and UI lists phase 3 (#1823, #1832, #1859:
     differing slots in the UI tables 92 to 24), and the five Havok service
     registrations retail keeps at `0x461de4` to `0x461ee0`, linked into the
-    startup list the way retail's initialisers do (#1909), which brought the
-    five functions referenced from initialised data into the image.
+    startup list the way retail's initialisers do (#1909), which brought those
+    five functions into the image along with their three tables and the eight
+    functions they call (16 in all).
   - @NiceLikeTryce: the game state allocator built in place with retail's
     table at `0x453498` (#1837), the HaloScript external globals table with
     all 1,053 of retail's entries (#1838), `g_444ae0` for the game build
