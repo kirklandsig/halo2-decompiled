@@ -642,6 +642,11 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // a combined not-force hidden return followed by `if (force) update = true;`. On `bool update = false;` right after
 // the zero-elapsed return (re-measured 216): both elapsed reads of the game time through an offset from a
 // neighbouring global 243 (813 B, frame 0x10; the time becomes a plain temp). Body unchanged.
+// M3 lane 15 r203 (reduced-image screen with 0xd1850 and 0x3d2c0, both MATCH; control 21; a forced-ranking search on
+// main over three decisions found nothing below 21): the cache index masked as `(word)cache_index` 241 (first +0x12);
+// the hidden-object bit in a named bool inside the not-force arm 21 (same code); the two timestamps typed `long` in the
+// cache record with plain NONE tests 21 (same code, 0x3d2c0 still matches); the interpolation test inverted with the
+// copy arm first 21 (same code); the sampler's result tested `!= 0` without the byte cast 22. Body unchanged.
 // @retail 0x3dfe0
 void function_3dfe0(long cache_index, long object_index, real priority)
 {
