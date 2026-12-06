@@ -669,6 +669,10 @@ static __forceinline long real_to_long(real value);
 // `xmm1..xmm4` rotation; `k, j, i` 348, `i, k, j` 341, `k, i, j` 348, inline `i, j, k` with `* 1.0f` 340, member-by-
 // member `local_4` copy 354 (+0x1ab), `local_21 * local_6.i` swap 340 (same code), interleaved `local_25` before
 // `cos/sin(local_14)` 158 (+0xa3). Still BLOCKED-BY 0x210850 single-site expansion and 0x1697c0 point capture. Body unchanged.
+// M3 lane 16 r242 (fast screen with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH; control 373, aligned
+// 324, masked 112). Same code (373) each: both clamps' tangent products written distance first; the rescale written
+// count * rate * +0x38; the doubled limit written `2.0f * limit` in its test and its tangent; the three end sums written
+// point first. The doubled limit named once for its test and its tangent 431 (1870 B). Body unchanged.
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {
