@@ -733,6 +733,14 @@ void function_11bed0(s_location *location, point3f const *point);
 // named view and leaf pointers with a bsp local 159, without the bsp local 159 (all expanded). Diagnostic: the same
 // with a local copy of the point as well keeps the call OUT of line here (43 at 217 B, masked 6) but changes 0x11bed0
 // (49) and its callers. So named locals add nothing to 0x11bed0's inline cost; only real code does. Body unchanged.
+// M3 lane 6 r300 (fast screens with 0x11bed0, 0x11be90, 0x21dde0, 0x125920, 0x14a280, 0x16f120 and 0x1d48f0; control
+// 77, round 88's walk 148 at 271 B, all listed MATCH). New cause tried: 0x11bed0's inline cost through its sibling
+// 0x11be90 (the else arm written as the call `function_11be90(location, <leaf query>)`, which retail's arm mirrors):
+// 160 (281 B, still expanded; 0x21dde0 1); the whole body as that call with the leaf NONE when the bsp index is NONE
+// 132 (269 B, still expanded; 0x11bed0 35, 0x21dde0 39); the arms in positive order 159 (0x11bed0 20, 0x21dde0 17);
+// the NONE arm as an early return 160 (0x21dde0 1); the leaf stored first and read back through the location for the
+// cluster 148 (same code, 0x11bed0 and 0x21dde0 MATCH). Expanded in every form, so neither the extra inlined level nor
+// the forwarded reads add cost here. Body unchanged; still BLOCKED-BY 0x11bed0's inline decision.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
