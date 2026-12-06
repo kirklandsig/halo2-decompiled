@@ -967,6 +967,7 @@ long function_193250(s_surface_description *variant);
 long function_1932c0(s_surface_description *variant);
 long function_193300(s_surface_description *variant);
 bool function_193470(s_surface_description *variant);
+long function_193400(s_surface_description *variant);
 long network_session_get_maximum_players(c_class_58d20 *session);
 bool balance_teams_by_count(long player_count, const long *parties, long team_count, long maximum_team_size,
 	bool flag_parties, long minimum, long maximum, bool use_parties, long *imbalance);
@@ -1032,21 +1033,9 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 {
 	return (variant->type == 4 && variant->flag_604) || variant->type == 5;
 }
-static inline long ratings_allowed_imbalance(s_surface_description *variant)
-{
-	switch (variant->type)
-	{
-	case 1: return 0;
-	case 2: return 0;
-	case 3: return *(bool *)&variant->field_5f8 ? 1 : 0;
-	case 4: return variant->field_5f8;
-	case 5: return variant->field_5f8;
-	default: __assume(0);
-	}
-}
-// score 841 (was 871): The frame is 0xd0 versus 0xb4, 2812/2828 B. The opening variant lookup expands and the
-// upper-capacity selector remains a call; add_mask now uses function_193470 and retail's three-way minimum
-// (matching 0x7eace..0x7eb08 and placing out->add_mask = (1 << available) - 1 at 0x7ec66). Earlier score 871, 964.
+// score 832 (was 841): The frame is 0xd0 versus 0xb4, 2812/2828 B. The opening variant lookup expands and the
+// upper-capacity selector remains a call; imbalance now uses existing matched function_193400 with retail's false-first
+// excess ternary (0x7ea40..0x7ea92) and add_mask minimum matches 0x7eaea..0x7eb08. Earlier score 841, 871, 964.
 // Frame 0xd0 versus 0xb4. The opening lookup expands and the upper-capacity selector remains a call.
 // Earlier score 871 (was 871; earlier 964): The frame is 0xd0 versus 0xb4. The opening variant lookup expands and the upper-capacity
 // The 0xd0 frame exceeds retail by 0x1c, and the opening variant lookup expands.
@@ -2212,6 +2201,34 @@ static inline long ratings_allowed_imbalance(s_surface_description *variant)
 // predicates 871, + adding_group pos 879, + retail exits/balance 891, + long histogram 940, + 0x63220 1050); `add_mask`
 // `193470`+`1934b0` 857 (+ 3-way min 847), `193470` alone 857, `1934b0` alone 883, all-5 `193470`+`1934b0` 884 (+ `1934d0`
 // 884, + 3-way min 875), `!193490`+`1934b0` 881, `group_count = summary->machine_count` 879, `imbalance` ptr + accessors 886.
+// M3 lane 15 r201 (H2M_FAST with 0x73530 and 0x63220, MATCH each run; control 841 at 2812 B). Diagnostics on the
+// inline choices (not kept): one extra test ahead of the top variant lookup makes it a call as in retail 842 (2780 B;
+// 0x193300 still called); on that, the capacity call tested after `!summary || !variant` (two tests ahead) expands
+// 0x193300 as retail's jump table 850 (2832 B), after `!variant` alone 852, first in the chain 850 (2816 B), so at
+// retail's three tests ahead our site is one level too cold; 0x631f0 redeclared as always inline here 850 (same code);
+// the player loop's variant test removed around 0x631f0 857 (still a call). The player loop as the call to 0x63220
+// 969 (2652 B: the top lookup becomes a call, 0x193300 and 0x63220 stay calls); on it the capacity after two tests
+// 931, the type-5 block removed 1115, the player loop as `while` 1069 (0x63220 still a call each). Still BLOCKED on
+// the link's inline choices. Body unchanged.
+// M3 lane GB r82 (35 valid compiled untried fast trials across 3 batches + plain full-LTCG confirmation over all 22
+// functions in this file, 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x193470, 0x193400,
+// 0x631f0, 0x91e30, 0x0c2d00, 0x185be0, 0x1c4590, 0x24cf66, 0x214ac0 and 0x214b80 all MATCH; control 841 at
+// 2812/2828 B, fr=0xd0, jt=6, al=801, mk=514): KEPT 841 -> 832 (-9 pts, 2812/2828 B, fr=0xd0, jt=6, al=750, mk=482,
+// 0 lost): replaced the file-local duplicate ratings_allowed_imbalance with existing matched function_193400 (alone 834
+// at 2812 B, al=766, mk=497), wrote excess in retail's false-first polarity `out->imbalance <= function_193400(variant)
+// ? 0 : out->imbalance - function_193400(variant)` (alone 841, al=787, mk=506; with function_193400 832, al=758, mk=492,
+// matching all 31 instructions 0x7ea40..0x7ea92 verbatim), and wrote add_mask minimum as `variant->type > 3 ? (variant->type
+// != 4 ? variant->height : variant->field_5fc) : 1` (with function_193400 834, al=758, mk=487; combined 832, al=750,
+// mk=482, matching all 11 instructions 0x7eaea..0x7eb08 verbatim). Also tried on 841: function_1934b0 in add_mask 847
+// (al=789, mk=494, moves else-if available > 0 to retail's tail; + 1933d0 max or if-min 847; + 193400 843; + 193400 +
+// if-balance 868); function_193440 alone 864 (+ 193400 865, + 1934b0 874, + 1933d0/if-min 865); function_1933d0+1933a0
+// 869 (al=662, mk=364); function_1934d0 alone 841; all matched 0x193xxx accessors together 886 (2756 B, al=612, mk=318);
+// function_193400 + excess `if` 863 (fr=0xcc), + `> 3 ? == 4` min 834, + all 3 team sites 1934b0 879, + 1933d0 all 871
+// (mk=394), + 1933a0 all 852 (mk=386), + 1934d0 at add_mask max 832; opening `{ result = false; return result; }` /
+// add_mask `== false` / 1933d0 max on 841 841 each; excess early `{ result = false; return result; }` 860; `if (!balance)`
+// 863; scoped long histogram 896 (fr=0xb0, al=761, mk=466); combo 859; moving `capacity > function_193300` to 3rd test
+// expands 0x193300 (jt=7, 915/915/910, + scoped long histogram 865 at fr=0xb0, mk=453) but breaks matched 0x73530. Still
+// BLOCKED on the link-wide inline split (opening 0x192e60 expanded vs 0x193300 and 0x631f0 called).
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
@@ -2364,7 +2381,7 @@ bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 	else out->imbalance = 0;
 	if (!adding_group)
 	{
-		long excess = out->imbalance > ratings_allowed_imbalance(variant) ? out->imbalance - ratings_allowed_imbalance(variant) : 0;
+		long excess = out->imbalance <= function_193400(variant) ? 0 : out->imbalance - function_193400(variant);
 		if (excess > available) result = false;
 	}
 	if (result && !adding_group && variant->type != 5)
@@ -2373,13 +2390,13 @@ bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 		{
 			if (variant->type == 3 || variant->type == 4)
 			{
-				long minimum = variant->type <= 3 ? 1 : (variant->type == 4 ? variant->field_5fc : variant->height);
+				long minimum = variant->type > 3 ? (variant->type != 4 ? variant->height : variant->field_5fc) : 1;
 				long maximum = function_193250(variant);
 				if (variant->type == 4 && variant->flag_604) maximum = ratings_party_minimum(variant) - 1;
 				for (long count = minimum; count <= maximum; count++)
 				{
 					if (count <= available && balance_teams_can_add(out->player_count, out->groups, count, teams, team_size,
-						ratings_party_limited(variant), ratings_party_minimum(variant), ratings_party_maximum(variant), true, ratings_allowed_imbalance(variant)))
+						ratings_party_limited(variant), ratings_party_minimum(variant), ratings_party_maximum(variant), true, function_193400(variant)))
 						out->add_mask |= 1 << (count - 1);
 				}
 			}

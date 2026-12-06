@@ -1231,6 +1231,22 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // 0x1f84); the copy-out through a local output count on main's 0x2c0d00 797 (3029 B, frame 0x1f88; retail's three byte
 // cells appear); both 782 (3009 B). Screened: 0x2c0d00 with plain stores, aggregate, y first or a whole memcpy 18 each
 // (the radius then travels in XMM0 with `ret 4`). Body unchanged; still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
+// w5e r1328 (fast with 0x270930/0x2c4030/0x2c3900 MATCH each run; control 625). Every form the note records below 625
+// is a held, match-only or blocked form (659 and 650 need moved declarations, 661 and 643 need 0x2c0d60's order), so
+// none was rebuilt. Plain forms measured on this body: the pathfinding read after the radius 626; `ignored` declared
+// after the out-count test 626; the start node assigned before the start pointer 701; the ignored-group loop as `if
+// (group == ignored) add` with no `continue` 625 (same code); the failure exit as `return false;` 750 (2970 B); the
+// state point's object and radius read into locals ahead of the count test (retail's load order at 0x2c467e-0x2c468a)
+// 683. Reading: the prologue is the first drift (retail loads the source radius before 0.2f, keeps the count off BP),
+// so the stack-slot layout (`flags` 0x10 vs 0x14, result 0x17 vs 0x13) shifts most later rows; retail also reloads the
+// result byte at the out-count exit where ours folds it to `mov al, 1`. Body unchanged.
+// M3 lane 3 r361 (reduced-image screen with 0x2c0d00, 0x270930, 0x2c4030 and 0x2c3900 MATCH and 0x2c0d60 718, each
+// run; control 625, aligned 393). Retail's entry zeroes three cells off one cleared register (the actor pointer, the
+// flags and the first-output index, a word cell written again after each step) and stores the radius once, after the
+// larger value is chosen. Entry forms on the kept body: first_output declared with its zero right after the flags
+// 740; after the maximum height 740; the source radius read into a local ahead of the 0.2f default 746; the radius as
+// one ternary re-measured 773 (2961 B, aligned 378); first_output declared ahead of the flags with the source radius
+// local 719. None lowers the count. Body unchanged; still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

@@ -1281,6 +1281,28 @@ bool balance_teams_by_count(long player_count, long const *party_indices, long t
 // and the result in a nested block of their own 34; everything after open_slots in a nested block 34 (same code each);
 // on the call-setup order (extra_count, party_indices, player_count; definition, declaration and call) the nested
 // imbalance block 35, the nested block after open_slots 35, `bool result = false;` declared first 35. Body unchanged.
+// M3 lane GA r83 (25 untried compiled fast source trials + 1 `/Oa` flag diagnostic with 0x91e30 and 0x91fc0 MATCH
+// and 0x7e210 841 unless noted; control 34 at 190/190 B, +0x14; r223 lead rebuilt 46 at 192 B; body unchanged):
+// `next_party` zero-initialized in both arms of `if (player_count > 0)` on r223 / main 54 / 42 (190 B) and `<= 0`
+// first 54 (`xor eax, eax` hoisted, `player_count` still EDX); `extra_count += player_count` on r223 25 (190/190 B,
+// matches all 33 insns from `0x91f63` through epilogue, NOT kept: reuses `extra_count` for `total`, replaces `lea`
+// with `mov/add`, `player_count` still EDX); `long existing = player_count; player_count += extra_count;` 50;
+// `total - extra_count` on r223 (both / fill / copy) 67 (193 B, `player_count` EAX) / 73 (191 B) / 72 (190 B);
+// `src < party_indices + player_count` pointer-end copy on r223 65 (190/190 B: `end` takes EDX so `player_count`
+// takes EAX with retail's plain `mov eax, [esp+0xc]; rep stosd`, matching prologue, fill, 7-push call and clamp tail);
+// split register params `(extra, team..use, parties, player, max)` 46 (0x7e210 845); `cap - extra - player` 71;
+// `next = party + 1; parties[i] = next - 1` 88 (169 B, 0x7e210 849); `end - fill` pointer-diff fill 67 (204 B);
+// `int` params, `typedef` array-ref param, `long const *const` param (0x7e210 849), `open_slots = cap` before `total`,
+// bare top `imbalance`, `for (i = player_count - 1; ++i < total; )`, `for (i = -1; ++i < player_count; )`, and
+// `while (count-- > 0)` copy (pointers or index) all 46; `dword` fill index only 47; fill countdown on r223 75;
+// ternary result on r223 63 (203 B); `/Oa` diagnostic 46 (breaks 0x91fc0 117).
+// M3 lane 5 r300 (H2M_FAST with 0x91e30 and 0x91fc0 MATCH and 0x7e210 841 each run; control 34). On main's parameter
+// order: the extra count turned into the total in place (`extra_count += player_count`, open slots, fill bound and call
+// through it) 27 (190 B, first +0xe: `mov ebx, eax; add ebx, edx` where retail has `lea ebx, [edx + eax]`, the player
+// count still in EDX, so the gain is positional; not kept); as `extra_count = player_count + extra_count` 27 and
+// `extra_count = extra_count + player_count` 27 (same code); on it the clamp as `excess > 0 ? excess : 0` 39, the
+// imbalance declared with the next party at the top 56 (+0x2); the total as `total = extra_count; total += player_count`
+// 34 (same code). Body unchanged.
 // @retail 0x91f00
 bool balance_teams_can_add(long player_count, long const *party_indices, long extra_count, long team_count,
 	long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum, bool use_parties,

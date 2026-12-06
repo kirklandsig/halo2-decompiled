@@ -2535,6 +2535,19 @@ real game_time_get_seconds(void);
 // On the match-only lead (salt read in the wander arm, the aim point written in each arm; 331, first +0x4f) the getter
 // gives 331; a forced-ranking search over 40 allocation choices found no match, the search's best 319 (one XMM
 // candidate ranked last in its pass), first difference still +0x4f.
+// M3 lane GA r82 (24 untried fast trials across 3 batches with 0xf8eb0, 0xf86f0, 0xfa580, 0x146630, 0x30bf0, 0xba1d0
+// and 0x17c900; all 6 matched peers MATCH, control 332 at 1463/1463 B, +0x4, 0xf8eb0 982; body unchanged): on 332,
+// `rotate_vector_170d70` / `function_x84d9e8` + `point_offset_along_vector` 360 each (1467 B, fr 0x34), + `direction_from_angles`
+// 376 (1483 B), two-step `lead` + `vector3f_add_scaled` 355 (1463 B), direct `projectile->position` (no `center`) 332,
+// `direction_from_angles` + `vector3f_add_scaled` on wander only 345 (1476 B). Match-pursuit 3-exit `(projectile_index >> 16)`
+// leads (all raise 0xf8eb0 982 -> 1025, not kept): `vector3d_from_points3d` + `normalize3d` + in-place lead clamps +
+// two-step `lead` + `cross3f`/`cross3f_staged` + `rotate_vector_170d70`/`function_x84d9e8` + `vector3f_add_scaled`/
+// `point_offset_along_vector` + in-place wander `PIN` + `direction_from_angles` 232 (1466/1463 B, fr 0x30, +0x20d:
+// first 137 insns byte-exact, only 1 extra spill in rotation swapping wander `[esp+0x10]`/`[esp+0x14]`; wander-top
+// `salt` 317 at 1479 B); textbook cross + `vector3f rotated` + `vector3f_add_scaled`/`point_offset_along_vector` 225
+// at exact 1463/1463 B (fr 0x2c, zero-spill 71/71 drift rotation and 116/116 wander/else op-for-op; `vector3f_scale`+
+// `vector3f_add` 231; `cross3f` 244 at 1465 B; `i,j,k` dot 308; direct `real_point3d_set`/in-place/`cross_jk` 316-325;
+// textbook cross + `rotate_vector_170d70` 341 at 1474 B). Body unchanged.
 // @retail 0xf87f0
 void function_f87f0(long projectile_index, point3f *aim_point)
 {
@@ -2976,6 +2989,15 @@ vector3f const g_45326c[1] = { { 0.0f, 0.0f, -1.0f } };
 // 4 (first +0x1f5); the child position held in the function's `position` (declared at the top, the projectile's own
 // position read into it later as now) 22; the add written out with x and y in place and z as `child + centre` 188
 // (frame moves). Body unchanged; the 2 lead stays match-only (store orders).
+// M3 lane 2 r205 (reduced-image screen; control 4: the x and y adds load the child where retail loads the centre).
+// Every form that names the centre's and the child's members in the function's own text moves the early homes
+// (first +0x37) and turns the scale into a copy of the inverse: the sum written out with `+=` per member 188 (x and y
+// retail's, z loads the centre), `+=` for x and y with z as `child + centre` 188 (z still loads the centre),
+// `centre + child` for x and y with z as `child + centre` 192; each of those with the scale as `inverse * member`,
+// `member * inverse` or through vector3f_scale the same count; the sum through the existing real_point3d_set with
+// the three sums centre first 190, z child first 192, all child first 188. With the helper add kept, the scale as
+// `member = inverse * member` 4 and `member = member * inverse` 4 (same code as main). Body unchanged; the recorded
+// lead (the child's x and y named in dead reads: a byte match, not keepable) stands.
 // @retail 0xfc330
 void __stdcall function_fc330(long projectile_index, bool detach_contrail, real contrail_time)
 {

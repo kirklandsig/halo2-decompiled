@@ -2986,6 +2986,28 @@ s_impact_component_iterator g_5021bc;
 // c_type_47f957 locals assigned b, then a, in both arms of the second component's lookup written as an if/else. All
 // three parts are needed (40 / 142 / 9 without each); the words assigned a, then b, in each arm 25; the words named
 // once ahead of the data set 9 (the second component's index takes ECX where retail has EDX). Body unchanged.
+// M3 lane 15 r201 (H2M_FAST with 0x226a60 and 0x226f80, MATCH each run; lane 4 r313's 9 form re-measured 9). Ledger
+// on 9: the second component's index ranks 152 (its test block +48 at three candidates, the lookup arm +40 at five, the
+// NULL arm -8, the impact-data block +72 at nine) above each material word at 144 (impact-data block only); one
+// candidate fewer in the test block, two more in the NULL arm, or one more in the impact-data block would tie them,
+// and ties go to the words. Forms on 9 (no copied arms): the index named at the top of the constraint body, ahead of
+// the impact-index test, for the test, the lookup and the data 12 (the load moves ahead of the branch, the index still
+// ECX: the test-block count moves with it); make-room handed the data's rigid-body index (0x277b80's form) 10; the
+// second find compared with NONE 9; the first rigid-body index as a two-use local 167 (686 B); both material words
+// as named c_type_47f957 locals after the second component 9 (same code). Body unchanged.
+// M3 lane GC r19 (19 compiled untried fast trials across 2 batches with all 10 matched peers MATCH unless noted;
+// control 162 at 672/672 B, +0x1c; body and header unchanged): modifying shared `data_datum_iterator_next_inlined`
+// (data_iterator.h) to assign `datum = found` last in the found arm reproduces lane 4 r313's `9` (`672/672 B, 198/198
+// insns, +0xfa, al=8, mk=1`) with count ternary + `s_impact *impact` and scores `49` (`-113`, `673 B, al=17, mk=5`)
+// cleanly without `s_impact *impact` (NOT kept: checking all 231 functions across the 7 header-caller files regresses
+// 8 matched functions including `0xc1720`, `0x14df40`, `0x204450`). On the `9` base: `g_51e9b8->data + g_51e9b8->size *
+// (index & 0xffff)` drops the lookup arm from 5 candidates to 4 and flips `component_b` index into EDX / `material_a`
+// into CX (`131`, `672 B, 198/198 insns, al=4, mk=4`, matching `0x226e27..0x226f7f` verbatim, differing only at the
+// `imul` lookup); `(word)` index / byte-offset `(word)` `159` (+ `(word)` impact `162`, breaks `0x2264a0`/`0x226a60`);
+// `c_type_47f957` locals declared once ahead of lookup (a,b or b,a) `157` (`al=16, mk=11`); `component_a` ahead of
+// lookup `157` (`al=11, mk=4`); direct `s_impact_data` field stores `181`; unsigned `0xffffffffu` compare, `!=
+// constraint->impact_index`, `ptr + sizeof`, `ptr + idx`, `0xffffu` (lookup or impact) and `160u` all stay `9`
+// (`al=8, mk=1`, `0xffffu` without `s_impact *impact` `49`). Body unchanged.
 // @retail 0x226ce0
 void function_226ce0(void)
 {

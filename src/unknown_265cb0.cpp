@@ -1624,7 +1624,7 @@ real function_2683f0(long actor_index, long node_index, short type)
 	return result;
 }
 
-// score 149 (was 158; 168 before lane 2 r119): The 0x80 frame agrees. The contact head reverses the base and index in its address.
+// score 82 (was 149; 158 before GB r79; 168 before lane 2 r119): The 0x80 frame agrees. Left: the contact head's base/index order (+0x5c), the players iterator and loop-1 search (BLOCKED-BY 0x1c8180's /Ob1 file), and the 16 dot3f component-order rows (i,k,j vs k,j,i).
 // Earlier stacked line, merged: 158 (was 158; 168 earlier): The 0x80 frame agrees. The contact head reverses the base and index in its address.
 // M3 lane 6 r223 (h2m fast with 0x26be00/0x26be30/0x25d690/0x25d740/0x25d810, all MATCH; control 158): 0x26be00 is now
 // this machine's and its file is open, so its lookup was respelled there: `(index & 0xffff) * size + data` 158, the
@@ -2671,6 +2671,38 @@ real function_2683f0(long actor_index, long node_index, short type)
 // Diagnostics (reverted) on GA r76's 17 form + `event_player_get`/`real_to_long`: inline `prop_get` keeps the exact same
 // `+0x5c` dead-local wrap threshold (`d44/d56 -> 1`, `d68 -> 11`, `d76 -> 0 MATCH`, same as without inline `prop_get`),
 // while 2-level `pool_datum_get` cycles the `dot3f` rows (`d16/d56/d76 -> 1`, `d36 -> 17`) with `+0x5c` still unflipped.
+// M3 lane GC r18 (22 compiled untried fast trials across 2 batches + plain LTCG confirm with all 32 other in-file
+// functions, 7 external peers and 0x185be0/0x1c4590 MATCH; control 149, 2880/2880 B, +0x5c, al=68, mk=26): KEPT
+// 149 -> 82 (-67 plain, 2880/2880 B, +0x5c, al=39, mk=7) by replacing hand-written `direction` subtraction with
+// `vector3d_from_points3d(&point, &actor->position, &direction)` and dropping `bool positive` / `if (visible ||
+// established)` in favor of clearing `score = 0.0f` inside `if (visible)` when `!established && distance > 3.5f &&
+// approach < 0.5f` and testing `if (score > 0.0f)`. The entire scoring block, positive/negative arms, retain check, loop
+// bottom and both epilogues now match retail verbatim (137 consecutive instructions, `mk=0` from the dot3f block to the
+// end). Other untried forms on 149: `player = NULL` hoisted ahead of loop 1 (short index) 365 (`al=71, mk=26`), direct
+// `player = &g_4f55cc[p]` 373 (`al=82, mk=35`), with clean `score = 0.0f` 368 (`al=68, mk=22`), single `long` index 367
+// (`al=77, mk=30`), `real_to_long` + typed `state->unknown62`/`view->unknown3c`/`unit->unknown1fc` 149 (same code),
+// `positive = score > 0.0f` inside `if (distance < 15.0f)` without `if (visible || established)` 215 (`al=56, mk=15`).
+// Follow-up trials on the kept 82 form: `event_player_get` x2, `real_to_long` + typed fields, `s_player_datum`,
+// `object_header_get` x3, all combined, swapped `dot3f` args, and `for`-header players iterator all 82 (same code);
+// `else if (distance > 3.5f && approach < 0.5f) score = 0.0f;` after `if (established)` 232 (2851 B, `al=55, mk=17`);
+// `score` declared inside `if (unit->unknown1fc == NONE)` 100 (`al=43, mk=9`). On GA r76's match-only 17 form: adding
+// `event_player_get` x2 + `s_player_datum` + `real_to_long` + typed fields + `object_header_get` x3 stays 17 (`al=16,
+// mk=0`); adding `forward = {0,0,0}` on top gives 18 (`al=16, mk=0`, `vector3d_from_points3d` still `i,k,j`).
+// M3 lane 1 r219 (H2M_FAST with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810, 0x1c8180 and 0x1c8150, MATCH each
+// run; control 82, aligned 44 rows, 10 with registers masked: the head's address order, the players loop's search and
+// the dot rows). The one-row lead rebuilt on this body (`inline` on 0x1c8180's definition, its call and
+// ai_player_index_get for the two searches, the always-inline declaration of object_get_forward, the vehicle
+// definition named, `forward = {0, 0, 0}`): 18 at 2880 B (no row left with registers masked: the head and the dot rows'
+// component order), match-only as before. Diagnostics on it (unused initialised locals, removed at once): 1 extra 18,
+// 2 or 4 extra 1 (the dot rows become retail's; only the head is left), 76 extra 1, 108 extra MATCH, as recorded; the
+// same 108 placed in another function of this file, ahead of this one (0x2640c0) or after it (0x2641c0), 18 each, so
+// the count that decides the head is this function's own; the events header included without a use, 76 extra 1 and 108
+// extra MATCH (an include alone carries no weight). Forms on that lead: the iterator's datum index named and passed
+// to both searches 18 (same code); event_player_get at both unit arguments 18 (same code); the tick rate named as a
+// real and used at both rounded counts 150 (2881 B), with the datum index named 133. On this body: 1, 2, 3, 4 or 6
+// unused locals 82 each (the dot rows do not move here), the tick rate named 378, event_player_get at both unit
+// arguments 82 (same code). Still BLOCKED-BY 0x1c8180's file flags, and the head by this function's own symbol count
+// (about four 64-number steps short on the lead). Body unchanged.
 // @retail 0x266640
 void function_266640(long actor_index)
 {
@@ -2810,9 +2842,7 @@ void function_266640(long actor_index)
 				point3f point;
 				function_b9dd0(unit_index, &point);
 				vector3f direction;
-				direction.i = actor->position.x - point.x;
-				direction.j = actor->position.y - point.y;
-				direction.k = actor->position.z - point.z;
+				vector3d_from_points3d(&point, &actor->position, &direction);
 				real distance = function_30bf0(&direction);
 				bool established = actor->unknown31c == player_slot && actor->unknown31e > (short)threshold;
 				bool retain = true;
@@ -2831,7 +2861,6 @@ void function_266640(long actor_index)
 				}
 				if (reference != NONE && prop_ref_get(reference)->unknown27 < 1)
 					visible = false;
-				bool positive = false;
 				if (distance < 15.0f)
 				{
 					if (visible)
@@ -2839,24 +2868,21 @@ void function_266640(long actor_index)
 						facing = dot3f(&direction, &forward);
 						if (facing > 0.8660253882408142f) score = (facing - 0.8660253882408142f) * 7.4641008377075195f;
 						else if (distance < 1.0f) score = 1.0f;
+						if (!established && distance > 3.5f && approach < 0.5f) score = 0.0f;
 					}
-					if (visible || established)
+					if (established)
 					{
-						if (established)
+						if (distance < 2.5f) score += 1.0f;
+						else if (!(distance > 3.5f))
 						{
-							if (distance < 2.5f) score += 1.0f;
-							else if (!(distance > 3.5f))
-							{
-								real decrease = distance - 2.5f;
-								if (decrease < 0.0f) decrease = 0.0f;
-								score += 1.0f - decrease;
-							}
-							if (approach > 0.5f) score += 1.0f;
+							real decrease = distance - 2.5f;
+							if (decrease < 0.0f) decrease = 0.0f;
+							score += 1.0f - decrease;
 						}
-						if (established || !(distance > 3.5f && approach < 0.5f)) positive = score > 0.0f;
+						if (approach > 0.5f) score += 1.0f;
 					}
 				}
-				if (positive)
+				if (score > 0.0f)
 				{
 					if (actor->unknown31c != NONE && actor->unknown31c != player_slot) continue;
 					if (actor->unknown31c == NONE) { actor->unknown31e = 0; *(short *)(data + 0x320) = 0; }

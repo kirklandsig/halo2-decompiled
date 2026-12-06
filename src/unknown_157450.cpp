@@ -1346,6 +1346,19 @@ static inline void input_counter_set_inlined(long c, long a, long b, long value)
 // the mask stored in one expression (`*team_mask = old_team_mask | present_teams;`) 63; the engine pointer fetched at
 // the head of the change block 23 (the engine index load moves ahead of the stores as retail's, but the engine table
 // load moves with it); the engine test computed there into a bool 105. Body unchanged.
+// M3 lane 2 r205 (reduced-image screen with 0xb58c0/0x196780, both MATCH each run; control 23). Allocator reading on a
+// plain present (63): the tail's OR is formed in present (read, write, then the store reads it: 42 of its 15 points at
+// seven candidates in the change block), because the narrowed word OR sorts present's word view (a symbol numbered at
+// its cast, or at the narrowing) above the saved mask, which is dead after the store. Diagnostics, not candidates: with
+// the in-place OR kept on the saved mask (the updated mask stored a second time right after) present falls to -11 and
+// the body is retail's shape at 390 B (one dword reload ahead of the first jne, present loaded for the compare,
+// `or reg, [present]`; 92 from the extra store's registers); present read once more after the update 97 (406 B, first
+// difference +0x56: entry and loop retail's); the saved mask read once more after main's update 115, after the in-place
+// OR 108; an empty do-while between the OR and the store 63 (no block kept). So one cause is left: retail's OR stays in
+// place on the saved mask. Forms, all on a plain present: the saved mask read after the two accumulators are cleared
+// with the in-place OR 63, with the uncast dword update local 63; the saved mask returned from a file-local inline that
+// holds it in a local 63 (forwarded away); the two saved values as members of one local record with the in-place OR on
+// the member 59 (384 B); `*team_mask = old_team_mask |= present_teams;` 63. Body unchanged.
 // @retail 0x158140
 void function_158140(void)
 {
@@ -5152,14 +5165,6 @@ bool function_15f3a0(long local_index, s_player_score_display *display)
     return result;
 }
 
-struct s_input_state
-{
-    byte unknown00[0x10];
-    byte values[0x38];
-};
-extern byte g_4e61b9;
-extern s_input_state g_4e61dc[3];
-extern s_input_state g_4e630c;
 bool function_162c50(long player_index, long *spectated_player_index);
 
 /* the fields of a player that 0x15bb20 reads and writes, typed */

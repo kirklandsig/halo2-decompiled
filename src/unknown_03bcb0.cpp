@@ -1434,6 +1434,18 @@ void function_41040(long index, long part_index, long group, byte weight,
 // byte store forms, which gives retail's key operand order. A declaration chosen only to steer the compiler is not
 // kept, and without it the form is 9 (its other parts are match-only), so the body stays as main's. The flag-then-
 // choice form is also the likely route for the contributor function 0x1caa0 (22, the same reversed switch arms).
+// w6c r1330 (fast, control 305 at 1196/1204 B; 0x1caa0 0x4cbb0 0x44940 0x449e0 0x4dfa0 0x4de20 0x4e0d0 0x15d70 0x40f60
+// 0x41020 all MATCH). Every recorded form below 305 is marked above (9/20 match-only and HELD, 55 is that 9 form with
+// the default grouped, 81/96 not kept, 246 a one-use copy), so no plain recorded form exists to adopt. Own plain trials
+// on this body: early `if (mode == NONE) return false;` 362; primitive if/else `4 || 5` 366 (1164 B); `case 4,5` first
+// with `1,2,3,default` grouped 365 (1164 B); matched 0x1caa0's flag-then-choice (`bool primary` set in the switch, then
+// `primary ? section[0x10] : section[0x11]`, also with `signed char` casts) 341 at 1188 B: it does give retail's arm
+// order at 0x4cfe9/0x4cff2 (+0x10 first, `jmp 0x4cff9`, +0x11 falls into the join), but `out->value10` is then
+// forwarded instead of reloaded after 0x1cb20 (retail 0x4d00c) and the later rows shift; `pass = 0` after the object
+// load in cases 18 and 19 305 (same code). Score mass (rough counts of differing aligned rows, align.py): prologue
+// tag/stage/pass registers plus our `add esi` against retail's `mov edx, [esi + 0x4ba138]` (0x4cc0b) and `lea esi`
+// (0x4cc17) ~12, case 18 `pass * 10` ~8, geometry lookup load order (retail 0x4cec1-0x4cf12) ~20, key/imul scheduling
+// (0x4cf16-0x4cfd4) ~25, primitive switch arm order ~8, and the 8 B size gap after the code. Nothing plain moved it.
 // @retail 0x4cbf0
 bool __stdcall function_4cbf0(long tag, long context, long pass, long stage,
     long entry_index, long handle, void *record)
@@ -2314,6 +2326,23 @@ PRIVATE inline void *primitive_mask_get(s_primitive_data_4d0b0 *data, long index
 // al 166, mk 63); per-path NONE + `short part_index` 428 (1386 B, al 163, mk 69). Fixing the `bitmap` spill and
 // `g_4e0348` reload shrinks the body 16-20 B below retail's 1418 B (matching the missing unread byte and `0x4d720` mode
 // reload), breaking lockstep alignment despite cutting masked diffs to 63. Body unchanged at 290.
+// M3 lane GC r18 (15 compiled untried fast trials across 2 batches with 0x4daa0, 0x3bea0, 0x4d720, 0x449e0, 0x4dc60,
+// 0x4d640 and 0x4d9c0 MATCH each run; control 290 at 1418/1418 B, +0x4, al=147, mk=46; body unchanged): `packed`
+// bitfield struct view, `primitive_mask_get` local `byte flags`, hoisted `data->buffers`, `TEST_FIELD_BIT(buffer->flags
+// & 1)`, compound walk without `continue` + outer `j`, nested `if (mode == 3)`, inline `(packed & 0xff)` + mask
+// `flags`/`buffers`, single-exit `if (!((entry->unknown00 & 0x4000) && mode == 16))`, nested `if (mode == 5)` +
+// `texture` declared before `bitmap`, and nested mode 18/19 override check all tie 290 (`al=147, mk=46`). `entry->tag
+// == NONE` first in mode 3 298 (`al=176, mk=76`); `s_primitive_mapping_4d0b0 const *mapping` (arm-2 texture-first) 390
+// (`al=148, mk=46`); two-site `primitive_mapping_get` helper 390 (`al=148, mk=46`); `word part_index` + `char value`
+// 419 (`1418 B, al=136, mk=48`); `long` prefetch counter 445 (`1390 B, al=178, mk=50`). Still BLOCKED-BY 0x449e0's
+// per-site expansion and the unread byte at [esp+0x58].
+// M3 lane 5 r300 (H2M_FAST with 0x4daa0, 0x3bea0, 0x4d720, 0x449e0, 0x4dc60, 0x4d640 and 0x4d9c0, all MATCH each run;
+// control 290 at 1418 B). Retail ends with `ret 0x1c`, so all seven parameters stay (none is dropped). Forms: the
+// existing out-of-line marker taken off 0x449e0's four declarations with the geometry through a call to it 438 (1398 B; 0x44ac0
+// and 0x3fdf0 then expand it too and lose their match), the call alone 545 (1288 B); the top byte read at its one
+// use in the 0x4d9c0 call (no local) 432 (1401 B); the compound flag through TEST_FIELD_BIT 290, as an implicit bool
+// conversion 290 (same code each), as a byte 317 (1419 B); the tag published ahead of the packed decode 290 (same
+// code). Body unchanged; still BLOCKED-BY 0x449e0's per-site expansion and the unread byte.
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)

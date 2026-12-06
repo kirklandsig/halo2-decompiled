@@ -2112,6 +2112,35 @@ PRIVATE inline long score_string_list_1608e0()
 // assigns the local before its first read) on the foreground colour 679, on the row bounds 679 and on the two-short row
 // position 679; the text buffer declared ahead of the title buffer 679; the viewer pointer `const` 679 (all five the same
 // code: the dead stores fold away and the buffers keep their size-group homes). Body unchanged.
+// w5d r1328 (fast with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350, 0x1631f0, all MATCH; control 679,
+// 2879/2879 B, +0x2, fr 0x798): the row total summed team count first (`team_count + player_count + 2`) 678, same size
+// (the earlier "team count first 678" records, re-measured on today's body; `2 +` first or `team + 2 + player` 678
+// too), left as a one-point lead. With the height's sum team first as well 678; the height's sum alone, or its terms
+// reordered, 679. Not lower: the scores table as one conditional initialiser 705 (first difference +0x0); the name/time
+// label lefts summed in other orders, `0xec - time - score`, the team counter bumped ahead of the name block, the
+// player's place ahead of `++row_number`, the icon test's clauses reordered, the team's `entry` declared after
+// `seconds` 678 each; the team fetched ahead of the row fade 692; the player fetched ahead of the row fade 705 (2858
+// B); `row_position[1] += 0x14` after the icon test 684; the dim test's clauses reordered 687; `seconds` reading the
+// entry expression 684. Mass: the first count drift is the viewer offset (retail EBX before the pushes, ours EDI after)
+// and the frame's four bytes; every later row is that shift plus register homes (the listing pairs 1:1 after the
+// total's sum). Body unchanged.
+// M3 lane GA r84 (48 valid fast trials across 5 batches with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120,
+// 0x163350 and 0x1631f0 all MATCH; control 679 at 2879/2879 B, +0x2, fr 0x798; body unchanged). Two findings:
+// (1) passing both `show_icon` and `seconds` inline as call arguments to `game_engine_player_row_build` evaluates
+// `show_icon` before `seconds` under right-to-left argument order and gives retail's exact `mov bl, 1; jmp; xor bl, bl;
+// ... push ebx` and dual `imul 0x1c` with zero `byte != 0` steering at exact 2879/2879 B (331 at +0x9e, fr 0x79c, ebp=1,
+// mk=25; `top`-first header bounds 324; `origin_after` 354; inline team `seconds` 647 at 2864 B; `bool`/`byte` locals
+// 472/477/684-686); (2) retail's four header widgets pass dark gray `0.125f` (`[esp+0x58]`) as `color_a` (ECX) and
+// white `1.0f` (`[esp+0x44]`) as `color_b` (EAX), whereas main passes them swapped; scoped `title_bg`/`title_fg` then
+// `header_bg`/`header_fg` puts all four structs in retail's exact `[esp+0x44]`/`[esp+0x58]` slots. Combined with
+// `s_short_point2d origin` (`origin.x = x` before clamp, `origin.y = y` after, `title_bounds = { origin.y, x,
+// origin.y + 0x14, origin.x + 0x10c }`, held as a patch; match-only due to separate origin copy, double width call, and
+// `panel->team_count` gap test): 480 at exact 2879/2879 B (+0x9e, fr 0x79c, ebp=1, mk=21; all 318 instructions of the
+// team+player loops and epilogue after `19eae0` are byte-exact, with title fields 477 mk=22, `origin_after` 502 mk=23,
+// single width 692 mk=59, 4-caller fade/clamp helpers and `if/else` clamp 502/457). On HEAD alone: header color-arg
+// fix 679 (same score); inline `show_icon` + `seconds` 700 (2861 B, fr 0x79c, with color fix or scoped colors 700).
+// Left on the mk=21 lead: `xmm0`/`xmm1` fade swap (`1.0f` hoist), one `origin.x` dword reload after `0x15f120`, two
+// header `bounds.top`/`lea` swaps, and `19eae0`'s `team == NONE` branch. Body unchanged.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {

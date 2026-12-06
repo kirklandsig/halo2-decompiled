@@ -2982,6 +2982,18 @@ struct s_unit_event
 // pulls `accumulator` into `ESI`). Clean on HEAD (`&region_index` kept): `n1`/`n2` + `unit_weapon_in_slot` + `e6900`
 // 463 (`1868 B, al=164, mk=19`, puts `datum_offset` in `ESI`, `g_4e0300` in `EBX`, and retail's exact `0xda4f3..0xda560`
 // scratch registers, still no `mov esi, 1`), + ternary destroy 504 (`1900 B`), + `||` with `!(flags & 1)` 488 (`1884 B`).
+// M3 lane GD r19 (21 fast trials across 2 batches with all 10 matched damage.cpp peers MATCH unless noted; control 420 at
+// 1868/1868 B, +0xc; body unchanged): on the `297` (`1868 B, +0x76, al=28, mk=5`) near-match base, `goto destroy_body` inside
+// `else if` 321 (`1884 B`), `bool destroy = true` with `else false` 336 (`1900 B`), `long destroy = 0`/`1` 297, inline kill
+// helper from both arms 519 (`1852 B`), `damage_try_verify_type(object_index, 2)` 113 (`1868 B`, extra `test eax, eax; je`
+// realigns tail pad), explicit `else survived = false` 297, `barrel_index` moved inside arms 548 (`1900 B`, promotes `1` to
+// `EDI` from `0x20000` through `push edi`/`or [eax+0x30], edi` unlike retail's `ESI=1` ending at `0xda4f9`), outer `flags &
+// 0x10001` 297, `__forceinline` `damage_object_type` 412 (`1900 B`, `0x60`/`0x300` SIB still `[offset+base+3]` while
+// `0x20000`/vehicle stay `[base+offset+3]`), reversed `idx[ptr]` on `n1`/`n2` 297, duplicated `body_vitality`/`0xd6800` with
+// single `accumulator |= 1` 297, inline `damage_should_destroy_body` predicate 297 (341 without `n1`/`n2`), inline vehicle
+// flags helper 468 (`1788 B`), unsigned `1u` shifts/stores/state 297, 3-way uninitialized `survived` 297, byte `vehicle[0x352]
+// |= 1` 297, word `unknown18` flags 324 (`7/10` peers), and uniform `s_damage_object_datum` across all lookups 297. On clean
+// HEAD: `goto destroy_body` + `unit_weapon_in_slot` + `function_e6900` + `n1`/`n2` 463; `goto destroy_body` alone 487.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -4193,6 +4205,14 @@ enum
 // below 304. Forms: the kill test split as nested ifs after the first two tests 309, after the third 309, after the first
 // 309 (all the same code); the owner-store pointer in its own `{}` block 309 (same code); the pass loop tested `i != NONE`
 // 314 (1892 B). Body unchanged.
+// M3 lane GC r17 (12 untried fast trials with 0xd9b60, 0xdb210, 0xd8cb0, 0xd82e0, 0xd5b60, 0xd9490 and 0xd9640 all
+// MATCH; control 309 at 1885/1880 B, +0x21, al=85, mk=13; body unchanged): on clean HEAD: `def_tag_index` local 309,
+// block-local `victim` / `victim_index` in kill block 309/309, split outer `if (data->unknown7e != NONE)` 309, inline
+// aftermath report helper 309 (all identical code); `0xd82e0`-style `region` pointer 441 (`1887 B`, `mk=17`);
+// `if (object_index != NONE) do ... while` parent walk 313 (`1885 B`). On `r140` 283 lead (`1880 B`, `+0x32`, `al=41,
+// mk=8`): inline aftermath report helper, inline owner helper, and inline `damage_effect_def_get` all tie 283 (same
+// code); inline kill helper stays out of line under `/Ob1` 549 (`1792 B`). Still blocked by the four register-ranking
+// decisions (`lea` head, count `EDI`/`lea`, event `AX`, kill `EBX`). Body unchanged.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)
@@ -6189,6 +6209,25 @@ struct s_damage_object_creation
 // detached/crate `if`s + `do-while`, 8-byte location copy, or 2-use `keep_mask = ~piece_nodes` all tie 223 (`793 B,
 // fr=0x13dc`); `detached_nodes = 0` ahead of `if (section_mask_a)` 175 (`799 B`, 229 on `for/break`); section masks
 // written before `node_mask` 166 (`795 B, al=38, mk=8`).
+// w6g r1330 (fast with 0xdb810/0xdbb40/0xd6800/0xd8a40/0xa6430/0xd5b60/0xd5de0 MATCH; control 167 at 795 B, first
+// +0x58): lead, not adopted (a moved declaration is match-only): `long detached_nodes = 0;` declared after 0xba690's
+// call, just before the node loop, 163 at 808 B, first +0x37: the store then follows the inlined lookup's `test edi,
+// edi` as in retail 0xdbdc3 (retail `mov [esp+0x10], 0`; ours stores ecx, still 0 from `xor ecx, ecx`) and retail's 808
+// bytes and node-loop pad return; callers 0xa6430/0xd5de0/0xd6800/0xd8a40 stay MATCH, 0xd7b80 309 and 0xb7b40 357
+// unchanged. On that zero: `do ... while (detached_nodes != 0)` 163 (same code; on the current zero 167, same code);
+// the named root node 163; the piece pointer (`piece`, two uses) 165, with the root node and the do-while 165 (the old
+// 77 was a different head, control 146, in a one-file harness; it does not reproduce here); zero at the block top 167,
+// before the section test 177. Left on the 163 form (226 listing lines): section loop 13, post-0xdb810 reload 9,
+// node-loop preheader and loop 33 (node_count shares the offset's slot in retail, 0x10/0x14 swapped), the search 26
+// (retail's for/break NONE start, 0xdbe50), creation copy and tail 82.
+// M3 lane 8 r286 (fast screen with 0xdb810 and 0xdbb40, both MATCH each run; control 167). Forms: `info` declared in
+// the `if` condition 167 (same code); the piece search counting in `first_node` itself (a for loop with a break, then
+// NONE when it ran off the end) 167 (same code); the section loop's index declared ahead of `for (; i < section_count;
+// i++)` 167 (same code); the for/break search with the zero declared after 0xba690's call 225 (791 B); the for/break
+// search with `first_node` declared at the block's top and set NONE ahead of the loop 223 (793 B); re-measured the
+// for/break search with its own index 223. On the for/break form the datum offset takes EDI (frame 0x13dc) and the
+// section count takes EAX but is spilled; a forced-ranking search over 16 single decisions on it, best 208. Body
+// unchanged.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {

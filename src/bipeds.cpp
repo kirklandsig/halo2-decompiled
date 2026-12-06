@@ -3483,6 +3483,16 @@ void __stdcall function_1c3770(long object_index, dword flags);
 // with a `long const &` ahead and both tests on the reference 14 (246 B: the char lands in DL, `movsx eax, dl; test
 // eax, eax`, then the compare folds), the same with a plain long ahead 14. So the sign test must be on the char and the
 // short arm read the char, as in the lead. Body unchanged.
+// w6d r1330 (fast with 0x1d5120, 0x1c3770, 0xe0d70, 0xe0e00, 0xe1a80, all MATCH; control 63, 245 B). Score mass by
+// align.py: the extra `push ebp` (the pool base and body count borrow EBP) and the select block (ours: `movsx edx, [ecx
+// + ebp + 0x18]` sign-extended first; retail: `mov al, [ecx + 0x18]; test al, al; jl; movsx edx, al; cmp edx, [ecx +
+// 0x74]; jge; movsx ax, al; jmp; or eax, -1; movsx edx, ax`) carry about 30 rows; the call setup (retail pushes
+// `&settled` [esp + 8] first, then loads the count into EAX, with the rate formed before it) about 12; the tails about
+// 10 (`mov edi, 0x9fff` + two word ANDs against retail's two `and byte ptr [esi + 0x349], 0x9f`, and the split
+// load/or/store of +0x134 against `or dword ptr [esi + 0x134]`). Plain forms of mine, in the body only: the byte as a
+// `char steps` local 82 (253 B); the select on the component's field directly, no `body` local, 67 (248 B); the select
+// as a NONE start with an `if` 67 (248 B). Every plain recorded form that lowers the score reorders 0x1d5120's
+// parameters (another file) or is match-only. No plain form beats 63. Body unchanged.
 // @retail 0xe0c70
 void function_e0c70(long arg_159e6d)
 {
@@ -4355,6 +4365,15 @@ PRIVATE inline point3f *biped_rigid_body_position(s_havok_component *component, 
 // word_flags_set 307; the component's ragdoll bit named in a bool ahead of its test 305; the bit 8 set of the
 // inactive arm through word_flags_set 305; the component index named ahead of its NONE test 305 (the same code
 // each). Still BLOCKED-BY 0xe16b0. Body unchanged.
+// w6d r1330 (fast with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430, all MATCH; control 305 at 1908 B). The "probe" of round
+// 186's note is `real probe = direction.i;`, an unused local kept only to shift the allocator's ranking (the note calls
+// it a diagnostic, not source to keep), and the "shared variable" is the third scan's scale stored in the centre
+// scale's variable; the 15, 97 and 21 there are measured on the HELD form (0xe16b0's unread bool parameter, the
+// `(char)` switch, the helper rewrites), so neither is plain on this body and neither can be adopted. On this body: the
+// centre's reciprocal named once (`real scale = 1.0f / total`, three uses) 305, with the third scan's scale then
+// assigned to that same variable 305 (the same code each). The first row that differs is the frame (0x44 against 0x4c):
+// retail stores `(flags_348 >> 9) & 1` into a dead byte at [esp + 0x13] before the 0xe16b0 call (0xe1133-0xe1142),
+// which needs 0xe16b0 to take that value (another function, outside this body). Body unchanged.
 // @retail 0xe0ef0
 bool __stdcall function_e0ef0(long arg_159e6d)
 {
@@ -5300,6 +5319,16 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // one row short); that with the flight rate overridden the same way 435 (2722 B); that with the turn's sine computed
 // before its cosine 511 (2724 B); the planar sine through cross_product2d 565 at retail's 2712 B; the planar overshoot
 // through cross_product2d 408. Body unchanged.
+// M3 lane GA r82 (14 compiled untried fast trials with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100 and 0x1faf80,
+// all MATCH; control 408 at 2722/2712 B, fr=0x78, +0x4e; body unchanged): `bool changed = physics_mode != 3` emits
+// `setne dl` at 587 (2697 B), with `if (changed && ...)` 605 (2699 B), plus nested `bool special` 604 (2702 B, putting
+// `changed`/`wall`/`special` at `+0x13`/`+0x12`/`+0x11`, showing retail's `changed` has lowest live-range priority);
+// cleanly nested `if (mode != 3) { changed = true; if (mode != 6) ... }` keeping `long special` 411 (2723 B); wall
+// `sine` summed `(k + j) + i` alone 408 (same code); `dot3f(&facing, &biped->forward)` 606 (2730 B); `biped_rotate`
+// axis-first cross 408 (same code), `cross.j`-first 505 (2718 B), `(cosine, sine)` parameter order 412 (2722 B);
+// `dot_product2d_stepwise` on 0.98f dot 433 (2722 B), on both cosines 556 (2732 B), plus `cross_product2d` 529
+// (2734 B); flight `rate` as 0.99f default overridden alone 600 (2736 B); `function_x84d9e8` wall turn on 408 408 (same
+// code).
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
@@ -7917,6 +7946,16 @@ void __stdcall function_b8600(long object_index, long unknown);
 // bits 474, the count as a `char` local 474 (the same code each). 0x1427f0 called on its own with its output local
 // passed to 0x1cd8a0 495 (retail's `mov eax, edx` is the out pointer kept across the call, but the address is formed
 // again); the crouch toggle's two arms storing through a fresh object lookup 637 (2290 B). Body unchanged.
+// M3 lane 3 r361 (reduced-image screen with 0xe0c70 63, 0xe0dc0, 0x1c4a80, 0x1e55d0 302, 0x1e67a0, 0x1427f0 and
+// 0x1cd8a0; control 474 at 2254 B, aligned 180). The settle block's count stored through a `char *` local taken from
+// the member's address ahead of the tick computation gives retail's three rows exactly (`or 0x20`, the +0x3aa store,
+// `or 0x40`: the store through the pointer keeps the two bit sets apart) but 558 at 2261 B (aligned 178; the seven
+// added bytes shift every later row), a one-use pointer to a field and a rise, so a lead only; the same store written
+// `*((char *)biped + 0x3aa)` 474 (same code as main, the bits still merged). The toggle condition as `(!crouched &&
+// crouching) || (crouched && !crouching && released)` re-measured 553 (2247 B, aligned 177), with crouched read after
+// the grabbing query 557 (2224 B, aligned 244); the physics mode read once into a `long const` for the 4/5 test 477
+// (2257 B, aligned 177: retail's `movzx eax` and `cmp eax` rows, but three more bytes). Still BLOCKED-BY 0xb7430. Body
+// unchanged.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {

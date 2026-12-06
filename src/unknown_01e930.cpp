@@ -784,6 +784,21 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // Diagnostics, removed at once: an address-taken dword zeroed twice through an inline setter at the top, in one block or
 // in two sibling blocks, 294 (both stores removed: an inlined address does not keep them); a second record whose 0x18
 // member is stored twice before its own status call 195 (1100 B, one store kept, a behaviour change). Not moved.
+// M3 lane GC r17 (22 untried fast trials + 2 diagnostics with all 13 peers MATCH; in-place control 282 at 1088/1098 B;
+// body and file unchanged): in this file (5 trials), s_bink_bitmap *bm pointer 307 (1063 B), s_bink_globals *bink
+// pointer 282, XPhysicalProtect with size local 291 (1082 B), 3-way if/else-if/else for unknown03 282, short width/
+// height locals 282. Screened in /arch:SSE src/unknown_1564e0.cpp (17 trials + 2 diagnostics, restored): exact 1087 B
+// lead with single loading bool, function_80e14, interleaved surround, and { long format; dword copy_flags; } pair
+// after width/height reaches 294 (1087 B, frame 0x40, al=13, mk=5; two-bool loading 294, al=14, mk=6); moving pair
+// after XPhysicalProtect 236 (1098 B, al=28, mk=18), before surround 266 (1088 B, al=43, mk=11), bare before surround
+// 294 (al=13, mk=5), copy_flags before height 294 (al=23, mk=8); packed u64 helper 294 (al=15, mk=14), inline long
+// helper setting copy_flags 294 (al=15, mk=14); function_1358c0(fmt.format) 294 (al=13, mk=5); tail h local 294
+// (al=13, mk=5), tail w/h locals 295 (1086 B); bm pointer puts 0xa in ebp 318 (1062 B, al=26); by-value MEMORYSTATUS
+// 329 (frame 0x50), double dwLength 294, non-forceinline post-memset zeros 355 (frame 0x30, stayed call), forceinline
+// pre-memset zeros 294 (DSE'd), forceinline post-memset zeros 273 (1098 B, keeps 1 store after memset). Diagnostics
+// (removed at once): two sibling non-volatile 32-byte structs with empty __asm {} 294 (DSE'd); two sibling 32-byte
+// volatile +0x18 probes on the mk=5 base hit 7 at +0x2da (1098/1098 B, frame 0x40, al=7, mk=0: automatic 3-byte loop
+// pad and first 730 bytes exact, leaving only esi/di vs ebp/si for 0xa/height).
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

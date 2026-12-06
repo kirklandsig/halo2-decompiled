@@ -1411,6 +1411,36 @@ struct s_physical_block_iterator
 // only the walk's first test differs (retail loads the page count into EBX and adds the best offset; this form
 // subtracts). Open: the out-parameter form with the walk's sum kept in the page count's load (retail's `mov ebx,
 // pages; add ebx, edi`). Body unchanged.
+// M3 lane GB r81 (36 untried fast trials across 2 batches with 0x13d320 and the 6 file peers, all MATCH; control 201 on
+// HEAD, 37 base rebuilt 37 at 1213/1213 B, +0xcc, al=32, mk=16; body unchanged): `default, case 1, case 0` + block-scoped
+// `bool older` reproduces the exact 37 form (1213 B, al=32, mk=16) without a `candidate_older` helper (`default, case 1,
+// case 0` with helper also 37). On the 37 base: `long total = candidate->pages + segment_pages` (for `default`, both cases
+// via total-taking helper, or after `+=`) 229/229/206; `size_to_pages` out-pointer with inner temp or C++ reference out-param
+// (with or without `best` declared first) 37 each (`out_ptr` directly to `*out` + `best` first 93 at +0x338, same as without
+// `best` first); `size_to_pages` with swapped params / `(size, shift)` / `(dword)size` / return copy 37 each, `~(-1 << shift)`
+// 352; `physical_block_get` helper 37; `for (long current = ...)` 184; inline `tail = (tail + 1) % 256` 37; reversed first
+// walk test `best.offset + pages > offset` 39; failure limit clamp via `MIN` macro 38, local `limit` `cmov` (`limit > pages`
+// / `limits < limit`) 37/44, local `limit` ternary 37, reversed ternary 39, `limit_update` helper 37; `entry_fill` helper 39;
+// early return on top guard 393; two-return `size_to_pages` (7 variants: plain/else/swap/shift/forceinline/inverted/no-helper)
+// 306 each (`ret 8` in fast, snaps bit-scan EDI/EBX and insertion `result=EDI`/`NONE=EBX`, loses entry ESI and walk `add ebx,
+// edi`). Body unchanged.
+// M3 lane GD r21 (32 compiled untried fast trials across 4 batches with 0x13d320 and the 6 file peers, all MATCH each run;
+// control 201 on HEAD, true 37 base rebuilt 37 at 1213/1213 B, +0xcc, al=31, mk=9; body unchanged): on HEAD, `if
+// (candidate->pages < pages) continue;` 201 (same code). On the 37 base: keeping `long next = (i + 1) % 256; ... i = next;`
+// restores retail's loop-top head/tail reload order (37 at +0x2f9, 1213 B, al=31, mk=11; same with `candidate_older` inline
+// helper 37 at +0x2f9); wrapping the `if (pages < ...)` body in `__forceinline allocate_pages` with its own inner `long
+// result = NONE;` (149 at 1213 B, al=92, mk=20; same with `long const &pages` and `long const &limit_index`) or shadowing
+// `long inner_result = NONE;` inside `if (pages < ...)` directly on the 37 base (100 at 1214 B, 389/389 insns, al=82, mk=12)
+// snaps the bit-scan loop (`scan_max=EDI, scan_bit=EBX`) to retail verbatim alongside retail's `add ebx, edi` walk (insertion
+// `result`/`NONE` stays `EBX`/`EDI` and slot offsets shift); sharing `long &result` with `allocate_pages` (or wrapping the
+// limit check too, by value or `const &`) gives 93 at +0x338 (1213 B, loop-top order retail's, walk/bit-scan reverted). Also
+// on 37 base: `if (candidate->pages < pages) continue;` 37, `__forceinline` `delete_overlapping` 37, `find_best` 37,
+// `insert_block` 37 (plain `inline` 281 at 1053 B), `commit_best` `__forceinline` 344 / plain `inline` 731 (839 B), clamp
+// `limit < pages ? limit : pages` 38, mutated `limit_index` 44, unsigned remainder test 37, non-const `physical` + `++pages`
+// 37, `pages = 0; pages = size_to_pages(...)` 37, struct-returning `size_to_pages` 37, `for (; offset < physical->page_count; )`
+// 37, `size` by `const &` 37, `bumped = pages + 1` local 37; on out-param `size_to_pages_out`, + `delete_overlapping` helper
+// or walk `count` local 93 each; diagnostic two-return `size_to_pages` with `&size` stack pin 250 (1213 B, al=57, mk=24).
+// Body unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

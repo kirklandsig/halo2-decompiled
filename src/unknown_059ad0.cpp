@@ -4956,6 +4956,46 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // with 0x5e3f0's named owner passed to that call 360; the current member named for the reason-9 test and the local
 // member pointer 295 (aligned 151), with the assume 295; the two versions read old first 295 (same code); diagnostic,
 // reverted: the result bound to a `bool &` for the kept arms' store 295 (same code, folded). Body unchanged.
+// w6h r1330 (fast with 0x5e3f0, 0x58d90, 0x58d20, MATCH each run; control 295 at 1264 B, aligned 149). The "32 lead" is
+// lane 1 r144's 44 form (kept arms, post-disconnect true edge and acknowledgement end jumping to one `accept: result =
+// true;` block after `done: return result;`) on round 208's 96 flag base (single return, else-if reasons,
+// `acknowledge`/`proceed` flags), so it is a flag-base form: match-only, left at +0x94 with the true exits still going
+// to a last-laid copy. Plain parts alone on today's body: kept arms `return true;` 307 (1273 B); post-disconnect `if
+// (result) return true; return result;` or `if (!result) return result; return true;` 294 each (1265 B, gain 1: a
+// lead); the acknowledgement end `goto accept` to a label after `done` 295; that with the post-disconnect `goto accept`
+// 300; with the state-8 arm `goto accept` too 339/352; state-8 `sender == NONE` tested first 295. Score mass: the
+// acknowledgement block laid after reason 5 (ours 51 rows, retail's 48 at the end, 0x5ec37) is about 100 rows with the
+// later jump targets; the rest is the received block's copy setup and the end. No plain part gains 3.
+// M3 lane GB r80 (22 untried fast trials across two batches with 0x5e3f0, 0x58d90, 0x58d20, 0x769a0, 0x62ca0 and
+// 0x75870, all MATCH; control 295 at 1264/1264 B, +0x2a, al=149, mk=134; body unchanged): on main's body, `switch
+// (state)` emits a jump table (366 at 1264 B, +0x1b; with `map + 0xb8` 383), and `if (same || better) return result;`
+// with post-disconnect `if (result) goto done; return result;` ties 295 (al=149). On the match-only `proceed`/
+// `acknowledge` flag base (`if (state > 2 && state <= 8)` 292 at al=37, mk=28; `switch (state)` with `!result &&
+// acknowledge`, nested `!result`, `acknowledge` only, `if (result) return result;`, no `goto disconnected`, or
+// `disconnect` flag 359..361 at +0x1b), rebuilding r208's `bool invalid = state <= 2 || state > 8;` 96 lead (+0x94,
+// al=17, mk=13): `if (proceed) ... else if (acknowledge)` 96, `if (!result)` wrapping both `proceed` and `acknowledge`
+// 96, `if (!result && proceed)` + `if (!result && acknowledge)` 96 (all identical code); `host_state` ahead of
+// `host_identity` 319 (al=25); positive `bool valid = true` zero-goto `received` with `if (!same && !better)` 219
+// (1230 B, on 32-style `accept:` 157); `if (acknowledge) ... else if (result) return result; return result;` 256
+// (emits duplicate `mov al, [esp+9]`); 4-way `long action` + `switch (action)` 396 (1297 B); `if (!result) { if
+// (acknowledge) ... return result; } return true;` on the 96 base 333 (1264 B, al=20, mk=16: exact post-disconnect
+// test and byte homes, but state-8 folds to `mov al, 1`); with `acknowledge` returning `result` and outer `return
+// false;` / `return result;` 366 (1236 B: reason exits and acknowledge fold). Body unchanged.
+// M3 lane 16 r242 (fast screen with 0x5e3f0, 0x58d90 and 0x58d20, MATCH each run; control 295). Retail's range test is one
+// reason-2 block (`jle` into it from the low edge, the high edge falling into it); main has two arms. On main's body: the
+// range as `if (state <= 2 || state > 8)` with `return result;` 370 (1245 B: the block leaves the head and the
+// acknowledgement moves up), with `goto done;` 368 (1247 B), that with the reason-1 and reason-9 exits also `goto done;`
+// 360 (1264 B), as `if (state > 2 && state <= 8) { ... } else` 370 (same code as the first); the host path as `if (sender
+// != NONE) goto acknowledge;` ahead of the reason-5 store re-measured 308 (1264 B; 317 when first listed), that with the
+// single range test 367 (1245 B). One exit at a time through `goto done;` (main's label): the high reason-2 arm 291
+// (1264 B: its exit reads the result byte back as retail's does), the low reason-2 arm 293, the reason-1 exit 301 (1267
+// B), the reason-9 exit 301 (1267 B); LEAD, 289 (1264 B, aligned 143, the plain fast check agrees; a gain of 6, under the
+// bar): both reason-2 arms `goto done;` (the head's exit then reads the byte; left are the acknowledgement block laid out
+// after the reason-5 exit, the received block's setup with the map in ESI, the reason-1 block's place and the kept arms).
+// On it: with the reason-1 exit 301, with the reason-9 exit 301, with both 305 (1273 B); the old mask read through `map`
+// 293, with `remote` declared ahead of `local` 292, `remote` first alone 292 (1266 B); the inverted host test 301, with
+// the mask and `remote` first 305.
+// Body unchanged.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)

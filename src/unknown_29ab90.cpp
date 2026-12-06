@@ -926,6 +926,25 @@ PRIVATE __forceinline real function_29ab91(vector3f arg_0)
 // (1863/1863 B, mk 0): proves site 2 matches retail verbatim (ECX/EDX, i-first squares, 4-insn scale) with the single
 // existing `planar_normalize` whenever `local_15` is aggregate-copied and `local_15.j` is referenced before `local_15.i`
 // while `local_13` stays unsplit; only the turn dot's two products swap. Body unchanged at 4.
+// M3 lane GD r19 (29 compiling fast trials across 2 batches with 0xedff0, 0x1f38c0, 0x1f9e70 and 0x29b2e0, all MATCH each
+// run; control 4 at 1863/1863 B, +0x28d): aggregate `local_15` + brace-init/member-init/aggregate `local_13` with
+// `dot_j; dot_i; dot_i + dot_j;` (or direct/stepwise `j` then `i`) 297/297/297/297/305 (`1863 B, +0x15b`: matches Site 2
+// verbatim `ECX/EDX` + `i`-first squares + 4-insn scale and turn-dot `xmm2=j*j`/`xmm1=i*i`/`addss xmm1,xmm2`, but direct
+// `local_13` member use splits Site 1 to 4-insn scale and reverses dot multiply operands); pointer-taking inline
+// `set_v2f_from_3d` (`i,j`/`j,i`) 277/277 (`1866 B`); `const &` `set_v2f_ref` (`i,j`/`j,i`) 277/277 (`1866 B`); inline
+// `planar_normalize_from_3d` at Site 2 / all 3 sites 277/280 (`1866/1867 B`); plain-struct ctor taking `vector3f const *`
+// or `const &` (`: j,i`, `: i,j`, body `i,j`/`j,i`) and `operator=` (`j,i`/`i,j`) all 277 (`1866 B`: inline member init
+// leaves `local_15` unsplit at Site 2); mixed `.i`/`n[1]` and `n[1]`/`.i` 17/13 (`+0x15b`); `(point2f *)&local_15` `x,y`/`y,x`
+// 8/4; `local_15.i = (local_15.j = local_3->j, local_3->i)` 4; `dword` bitcopy (`i,j`/`j,i`) 280/280 (`1867 B`); non-const
+// `local_3` (`j,i`/`i,j`) 4/8; aggregate copy from `local_4` 287 (`1869 B`); plain struct `local_15` (`j,i`) 4. Body
+// unchanged at 4.
+// M3 lane 5 r300 (H2M_FAST with 0xedff0, 0x1f38c0, 0x1f9e70 and 0x29b2e0, all MATCH each run; control 4). Rank reading
+// (the compiler's operand sort, leaf ranks): on this body local_15.i 0x10360 > local_15.j 0x10340 (i squared first, as
+// retail) and local_13.i 0x11b80 > local_15.i (the turn dot's i product as retail); only the first stored member's
+// load takes ECX. On the held pointer lead (2) local_15.i rises to 0x11bc0, above local_13.i, which flips that
+// product. Forms: the pointer lead re-measured 2; on it the site-1 copy member by member, i then j 297, j then i 305
+// (first +0x15b: site 1 splits); the site-1 member copy alone, i then j 297, j then i 305; the j, i copy through a
+// const reference to the vector in a block of its own 4 (same code). Body unchanged at 4.
 // @retail 0x29ab90
 void __stdcall function_29ab90(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

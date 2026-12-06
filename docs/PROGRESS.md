@@ -2,6 +2,76 @@
 
 The newest entry comes first.
 
+## 2026-12-06: 11143 functions match
+
+```
+matched 11143 of 11326 game functions (2468879 of 2786206 bytes, 88.61%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- Machine 3's batch 519 (#1895): no new matches.
+
+## 2026-12-06: 11143 functions match
+
+```
+matched 11143 of 11326 game functions (2468879 of 2786206 bytes, 88.61%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- Machine 3's batch 518 (#1894): no new matches.
+
+## 2026-12-06: 11143 functions match
+
+```
+matched 11143 of 11326 game functions (2468879 of 2786206 bytes, 88.61%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- Machine 3's batch 517 (#1893): no new matches.
+
+## 2026-12-06: 11143 functions match
+
+```
+matched 11143 of 11326 game functions (2468879 of 2786206 bytes, 88.61%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @coldspear's #1890: Notes on `0xf2360` and a corrected note line on `0xd4080` (comment lines only, unchanged code); no new matches. This closes their matching row. Landing review: the one flag is a known false positive (a local variable name already used on main).
+
+## 2026-12-06: 11143 functions match
+
+```
+matched 11143 of 11326 game functions (2468879 of 2786206 bytes, 88.61%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 516 (#1892): `0x24cf66` match.
+
+## 2026-12-06: 11142 functions match
+
+```
+matched 11142 of 11326 game functions (2466990 of 2786206 bytes, 88.54%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 515 (#1891): `0x1aab50` match.
+
+## 2026-12-06: 11141 functions match
+
+```
+matched 11141 of 11326 game functions (2465086 of 2786206 bytes, 88.47%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @coldspear's #1886, #1888, #1889: `0x14f820` 693 → 686 and `0x1d24a0` 642 → 636, with notes on fourteen more functions (`0x259430` stays at 399, its reorders kept as leads); no new matches. Landing review: the one flag is a known false positive (a local variable name already used on main).
+
 ## 2026-12-05: 11141 functions match
 
 ```
