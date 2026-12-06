@@ -672,6 +672,15 @@ void function_2232a0(void)
 // (107), 0x25820 its pad (12: `sub esp, 0x34` against retail's 0x38) and this function goes to 53. So retail carries
 // the 8-byte need up to 0x2b5d0 and 0x25820 but not on into 0x223240's callers; the switch stays off. Body unchanged;
 // still BLOCKED-BY 0x2b5d0.
+// M3 lane GD r15 (13 compiling untried fast trials with 0x223240 and 0x2232a0 MATCH, 0x223080 2 on reduced image; control
+// 47 at 575/575 B, +0x13a): s_223080 embedded as first member of s_223240 (no casts) 47, inherited base class 47, embedded
+// with view_count after loop 40 (re-measure, moved decl), incomplete `extern g_47f0f8[]` defined after functions 47,
+// non-zero-offset wrapper struct 47, function_2232a0 defined after function_2234e0 47, `unsigned long local_0` 47 (same
+// `add eax, base` at +0x13a each); local `views` pointer for loop + terminal only 50. Diagnostics in 0x223080 (restored):
+// `s_2f800_view` struct assignment in place of memcpy 47, rectangles inside view struct + struct assignment 47, `field_0`
+// store moved before/after memcpy 78/78 (breaks 0x2232a0 and 0x223080); cross-TU inline helper for the last 3 uses with
+// the 6 stores in index form (lane 14 r198's untried hypothesis) 56 (+0x17e, all 9 uses fold, still no `lea`). Body
+// unchanged; still BLOCKED-BY 0x2b5d0.
 // @retail 0x2234e0
 void function_2234e0(void)
 {

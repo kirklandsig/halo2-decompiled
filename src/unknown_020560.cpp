@@ -1872,6 +1872,16 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // 418; the interpolation call reading the nearest sample's position directly 418; the second scan's index unsigned 431
 // (2097 B); the fraction's zero declared ahead of the second scan 418; the fraction declared beside the opposite index
 // 418. Body unchanged.
+// M3 lane GC r15 (22 untried fast trials across 2 batches with 0x22750, 0x22c30, 0x24550, 0x146020 and 0x23690 all
+// MATCH throughout; control 418 at 2094/2122 B, fr=0x1c, al=205, mk=142; body unchanged): forward-declared same-TU
+// `static` `vfp`/`dot`/`len` (void or `vector3f *`-returning, `i,j,k` or `k,j,i`), cross-TU `extern` LTCG `vfp`/`dot`/
+// `len`, and `__forceinline` `k,j,i` helpers all scalar-replace completely (`531`, fr=0x1c, edi=1, `ms=5` on `samples`
+// with early `first`; `439`, fr=0x1c, `mk=124` with `distance_sq3f`), showing cross-TU LTCG inlining of those helpers is
+// not what creates retail's 0x2c vector homes; outer-scope `offset` 531 (`length_sq3f`) / 439 (`distance_sq3f`); by-value
+// `vfp` 724 (2380 B, fr=0x24); early `samples` ahead of scan 1 709 (1992 B, fr=0x1c, edi=0). With `source->entries[i]`
+// in scan 2 + `(k+j)+i` dot + `length_sq3f(&offset)`, zero-helper inline reaches `633` (2051 B, fr=0x20, `mk=60`, `ms=5`,
+// `edi=0`; cross-TU `k,j,i` `635`, `mk=55`), reproducing retail's exact scan-2 dual walkers, `y,z,x` loads, `(k+j)+i` dot
+// and in-place `k*k` square while still missing the 12-byte `offset` spill (`fr=0x20` vs `0x2c`) and `nearest` in EDI.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)
