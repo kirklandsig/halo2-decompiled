@@ -3,6 +3,7 @@
 // 40-byte extents, as used by the startup calls at 0x3793f0..0x37950e.
 #include "tagged_objects_2e4ff0.h"
 #include "descriptor_callbacks.h"
+#include <new>
 
 // Install the descriptor's virtual table, reference count and callback table
 // through the same constructor as the retail startup registration.
@@ -358,3 +359,182 @@ extern descriptor_callback const g_4144c4[6] =
 	(descriptor_callback)function_312290,
 	0
 };
+
+// These descriptors have static storage supplied by their getters. Construct
+// the descriptor there and run its destructor on the same storage at exit.
+template<class Storage, Storage &storage>
+class c_descriptor_registration
+{
+public:
+	c_descriptor_registration(descriptor_callback const *operations, long description_size)
+	{
+		::new (&storage) eight_values_2d96c0(0, 0, operations, description_size, 0, 0, 0, 0);
+	}
+
+	~c_descriptor_registration()
+	{
+		((eight_values_2d96c0 *)&storage)->eight_values_2d96c0::~eight_values_2d96c0();
+	}
+};
+
+class c_314710;
+class lane_a_ball_socket;
+class lane_a_hinge;
+class lane_a_limited_hinge;
+class lane_a_prismatic;
+class lane_a_ragdoll;
+class lane_a_spring;
+struct c_component_joint_snapshot_3;
+struct c_component_joint_snapshot_4;
+struct c_component_joint_snapshot_5;
+struct joint_registration_3140b0;
+struct joint_registration_record_3128f0;
+struct lane_a_hinge_description;
+struct lane_a_limited_hinge_description;
+struct lane_a_ragdoll_description;
+struct motion_registration_314370;
+struct s_314320;
+
+extern joint_registration_record_3128f0 g_480658;
+extern joint_registration_record_3128f0 g_480680;
+extern joint_registration_record_3128f0 g_4806a8;
+extern joint_registration_3140b0 g_4806d0;
+extern motion_registration_314370 g_4806f8;
+extern joint_registration_3140b0 g_480720;
+extern joint_registration_3140b0 g_480748;
+extern unsigned char g_480c38[40];
+
+lane_a_ragdoll *__cdecl construct_ragdoll_312980(lane_a_ragdoll_description const *);
+void __cdecl construct_description_3129e0(void *);
+void __cdecl export_ragdoll_3128d0(lane_a_ragdoll const *, lane_a_ragdoll_description *);
+void __cdecl lane_a_import_ragdoll(lane_a_ragdoll *, lane_a_ragdoll_description const *);
+lane_a_limited_hinge *__cdecl construct_limited_hinge_313370(lane_a_limited_hinge_description const *);
+void __cdecl construct_description_3133d0(void *);
+void __cdecl export_limited_hinge_3132f0(lane_a_limited_hinge const *, lane_a_limited_hinge_description *);
+void __cdecl lane_a_import_limited_hinge(lane_a_limited_hinge *, lane_a_limited_hinge_description const *);
+lane_a_hinge *__cdecl construct_hinge_313b60(lane_a_hinge_description const *);
+void __cdecl construct_description_313bc0(void *);
+void __cdecl export_hinge_313b00(lane_a_hinge const *, lane_a_hinge_description *);
+void __cdecl lane_a_import_hinge(lane_a_hinge *, lane_a_hinge_description const *);
+lane_a_ball_socket *__cdecl allocate_ball_socket_3140e0(c_component_joint_snapshot_4 const *);
+void __cdecl construct_description_314140(void *);
+void __cdecl export_ball_socket_314090(lane_a_ball_socket *, c_component_joint_snapshot_4 *);
+void __cdecl import_ball_socket_3140a0(lane_a_ball_socket *, c_component_joint_snapshot_4 const *);
+c_314710 *__cdecl construct_motion_limits_314380(s_314320 const *);
+void __cdecl construct_description_3143e0(void *);
+void __cdecl export_motion_limits_314350(c_314710 *, s_314320 *);
+void __cdecl import_motion_limits_314360(c_314710 *, s_314320 const *);
+lane_a_spring *__cdecl allocate_spring_314880(c_component_joint_snapshot_3 const *);
+void __cdecl construct_description_3148e0(void *);
+void __cdecl export_spring_314830(lane_a_spring *, c_component_joint_snapshot_3 *);
+void __cdecl import_spring_314840(lane_a_spring *, c_component_joint_snapshot_3 const *);
+lane_a_prismatic *__cdecl allocate_prismatic_314c20(c_component_joint_snapshot_5 const *);
+void __cdecl construct_description_314c80(void *);
+void __cdecl export_prismatic_314b80(lane_a_prismatic *, c_component_joint_snapshot_5 *);
+void __cdecl import_prismatic_314b90(lane_a_prismatic *, c_component_joint_snapshot_5 const *);
+kind_object_3192b0 *__cdecl function_31c4f0();
+void __cdecl lane_a_construct_constraint_aggregate(void *);
+
+// Startup at 0x379190 installs the operations in the descriptor at 0x480658.
+extern descriptor_callback const g_4145f8[6] =
+{
+	(descriptor_callback)construct_ragdoll_312980,
+	(descriptor_callback)construct_description_3129e0,
+	(descriptor_callback)function_175f40,
+	(descriptor_callback)export_ragdoll_3128d0,
+	(descriptor_callback)lane_a_import_ragdoll,
+	0
+};
+static c_descriptor_registration<joint_registration_record_3128f0, g_480658>
+	g_ragdoll_registration(g_4145f8, 0x90);
+
+// Startup at 0x3791d0 installs the operations in the descriptor at 0x480680.
+extern descriptor_callback const g_4147c8[6] =
+{
+	(descriptor_callback)construct_limited_hinge_313370,
+	(descriptor_callback)construct_description_3133d0,
+	(descriptor_callback)function_175f40,
+	(descriptor_callback)export_limited_hinge_3132f0,
+	(descriptor_callback)lane_a_import_limited_hinge,
+	0
+};
+static c_descriptor_registration<joint_registration_record_3128f0, g_480680>
+	g_limited_hinge_registration(g_4147c8, 0x90);
+
+// Startup at 0x379210 installs the operations in the descriptor at 0x4806a8.
+extern descriptor_callback const g_4148e0[6] =
+{
+	(descriptor_callback)construct_hinge_313b60,
+	(descriptor_callback)construct_description_313bc0,
+	(descriptor_callback)function_175f40,
+	(descriptor_callback)export_hinge_313b00,
+	(descriptor_callback)lane_a_import_hinge,
+	0
+};
+static c_descriptor_registration<joint_registration_record_3128f0, g_4806a8>
+	g_hinge_registration(g_4148e0, 0x60);
+
+// Startup at 0x379250 installs the operations in the descriptor at 0x4806d0.
+extern descriptor_callback const g_414958[6] =
+{
+	(descriptor_callback)allocate_ball_socket_3140e0,
+	(descriptor_callback)construct_description_314140,
+	(descriptor_callback)function_175f40,
+	(descriptor_callback)export_ball_socket_314090,
+	(descriptor_callback)import_ball_socket_3140a0,
+	0
+};
+static c_descriptor_registration<joint_registration_3140b0, g_4806d0>
+	g_ball_socket_registration(g_414958, 0x30);
+
+// Startup at 0x379290 installs the operations in the descriptor at 0x4806f8.
+extern descriptor_callback const g_414a08[6] =
+{
+	(descriptor_callback)construct_motion_limits_314380,
+	(descriptor_callback)construct_description_3143e0,
+	(descriptor_callback)function_175f40,
+	(descriptor_callback)export_motion_limits_314350,
+	(descriptor_callback)import_motion_limits_314360,
+	0
+};
+static c_descriptor_registration<motion_registration_314370, g_4806f8>
+	g_motion_limits_registration(g_414a08, 0x14);
+
+// Startup at 0x3792d0 installs the operations in the descriptor at 0x480720.
+extern descriptor_callback const g_414b0c[6] =
+{
+	(descriptor_callback)allocate_spring_314880,
+	(descriptor_callback)construct_description_3148e0,
+	(descriptor_callback)function_175f40,
+	(descriptor_callback)export_spring_314830,
+	(descriptor_callback)import_spring_314840,
+	0
+};
+static c_descriptor_registration<joint_registration_3140b0, g_480720>
+	g_spring_registration(g_414b0c, 0x40);
+
+// Startup at 0x379310 installs the operations in the descriptor at 0x480748.
+extern descriptor_callback const g_414c08[6] =
+{
+	(descriptor_callback)allocate_prismatic_314c20,
+	(descriptor_callback)construct_description_314c80,
+	(descriptor_callback)function_175f40,
+	(descriptor_callback)export_prismatic_314b80,
+	(descriptor_callback)import_prismatic_314b90,
+	0
+};
+static c_descriptor_registration<joint_registration_3140b0, g_480748>
+	g_prismatic_registration(g_414c08, 0xa0);
+
+// Startup at 0x3795d0 installs the operations in the descriptor at 0x480c38.
+extern descriptor_callback const g_415404[6] =
+{
+	(descriptor_callback)function_31c4f0,
+	(descriptor_callback)lane_a_construct_constraint_aggregate,
+	(descriptor_callback)function_175f40,
+	(descriptor_callback)function_175f40,
+	(descriptor_callback)function_175f40,
+	0
+};
+static c_descriptor_registration<unsigned char[40], g_480c38>
+	g_constraint_aggregate_registration(g_415404, 0x1);

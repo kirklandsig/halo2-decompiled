@@ -2862,6 +2862,16 @@ static inline bool effect_location_in_zone_178c80(s_location const *location, po
 // `definition_location_index`), `color_a` declared at top 179 (568 B, al=38, mk=26), `spawn_here = false` before
 // switch 179, `placement` local 179, `spawn.scale`/`unknown` ahead of `set_location` 186, `first_person` `if` / nested
 // `if` on `node_index` 187/187 (576 B: `particle_system` still takes `EDI` across the colour call).
+// M3 lane GD r18 (18 compiled fast trials across 2 batches with 0x178eb0, 0x179020, 0x177040, 0x176f60, 0x178bc0 and
+// 0x175a80 all MATCH; control 128 at 556/552 B, fr 0x40, +0x2; body unchanged): direct base rebuilt 184 (568 B, fr
+// 0x48, al=83, mk=21); on it: non-null `short zone_index` out-param to `location_point_in_zone_inline` 184, `location`
+// declared in `while` condition 184, `dword colors[2]` 183, `color_a` alone 147 (`552 B`, fr 0x44, +0x1a, al=37, mk=6),
+// `color_b` alone 148 (`552 B`, fr 0x44, +0x1a, al=39, mk=6), `particle_system` / `effect` reference params (callers
+// MATCH) 184/184, named `bool first_person` 191 (`576 B`), inline spawn-init+colour helpers (colour args or `effect`
+// arg) 184/184, `color_b` ahead of `if` with `color_a` after `set_location` 189, `short mode` inline walker 184,
+// `spawn_here = true` before switch 184, direct `effect_location_next` 184 (mk=19). `effect_location` base rebuilt 40
+// (`552 B`, fr 0x44, +0x22, al=58, mk=14); on it: `set_location(&effect->location)` 40, `short mode` inline walker 40,
+// direct `effect_location_next` 43 (mk=12).
 // @retail 0x178c80
 void function_178c80(real scale, s_effect_datum *effect, s_particle_system_datum *particle_system, s_effect_particle_system_definition *definition, real unknown, bool field_b4)
 {
