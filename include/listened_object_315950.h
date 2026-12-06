@@ -6,12 +6,10 @@
 // deleting destructor 0x30b450).
 #include "reference_holder_30b3a0.h"
 
-class class_315950;
-
 class listener_315950
 {
 public:
-	virtual void object_destroyed(class_315950 *object) = 0;
+	virtual void object_destroyed(c_reference_a9f20 *object) = 0;
 };
 
 // arrays of 4-byte elements that give their blocks back when destroyed
@@ -44,6 +42,16 @@ public:
 	listeners_315950 listeners;
 
 	virtual ~class_315950();
+	virtual void *v3();
+#if GAME_BUILD
+	// Retail 0x4137a4. The checker constructs a separate deleting-destructor
+	// view of this base. The game uses the abstract volume interface.
+	virtual long kind() = 0;
+	virtual void get_bounds(__m128 *out) const = 0;
+	virtual void add_body(void *body, bool check) = 0;
+	virtual void remove_body(void *body) = 0;
+	virtual void slot_9();
+#endif
 
 	REFERENCED_NEW_2D88A0(0x2c)
 };

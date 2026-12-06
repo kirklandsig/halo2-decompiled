@@ -28,3 +28,32 @@ class class_3127d0 : public class_30b700
 };
 
 // @retail 0x3127d0 deleting class_3127d0
+
+struct object_480af0;
+object_480af0 *__cdecl function_315b70();
+struct s_class_descriptor_315b40;
+s_class_descriptor_315b40 *__cdecl function_315b90();
+
+void *overlapped_312800::v3()
+{
+	return function_315b70();
+}
+
+void *placed_shape_312800::v3()
+{
+	return function_315b90();
+}
+
+#if GAME_BUILD
+void function_175f40();
+
+void overlapped_312800::slot_9()
+{
+	function_175f40();
+}
+
+void placed_shape_312800::get_bounds(__m128 *out) const
+{
+	function_312760((bounds_312800 *)out);
+}
+#endif
