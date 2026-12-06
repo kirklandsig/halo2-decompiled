@@ -2387,6 +2387,12 @@ struct s_item_flags_view_10b850
 // bool and the velocity copy as one local aggregate (retail's copy sits right after the byte, and its address goes to
 // three callees) 889 (4131 B: the stores come back but the flags are read once; the known callees do not keep the
 // address). Body unchanged; still BLOCKED-BY 0x16a040.
+// M3 lane 6 r299 (fast screen with 0x10b190, 0x10b360, 0x10d5f0, 0x10ca80, 0x109a00, 0x10b4d0 and 0x10d710, all MATCH;
+// control 813). Retail's second collision-type switch tests 1, 3 and 4 separately and keeps a default; its settle arm
+// stores the two flags ahead of the 0xb9b90 call. Forms: the bit-14 test spelled like the entry tests, `(bool)((flags >>
+// 14) & 1)`, 846 (4122 B); the flow material as a short 813; the zero velocity copied after the angular projection
+// 813; the 0xb9b90 call ahead of the two flag stores 813 (the same code each); the second nudge as `position = point;`
+// then three `+=` rows 888 (4144 B). Body unchanged; still BLOCKED-BY 0x16a040.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {

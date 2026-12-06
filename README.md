@@ -69,9 +69,9 @@ Decompilation is under way, and 11149 retail functions now match byte for
 byte. The checker reports:
 
 ```
-matched 11149 of 11326 game functions (2474762 of 2786206 bytes, 88.82%)
+matched 11149 of 11326 game functions (2474125 of 2786206 bytes, 88.80%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
-matched 12618 of 17654 functions in scope (2769549 of 3904218 bytes, 70.94%)
+matched 12618 of 17654 functions in scope (2768912 of 3904218 bytes, 70.92%)
 ```
 
 Matched code so far includes:
@@ -84,7 +84,7 @@ Matched code so far includes:
 - the game's data arrays, object lists and hash tables;
 - geometry, quaternion and matrix maths;
 - input, file paths, localized strings, random numbers and game state;
-- most of the Havok physics library's functions, from collision agents and
+- all of the Havok physics library's functions, from collision agents and
   constraints to ragdolls and file streams.
 
 Every function is checked automatically on every build, so a match stays a
@@ -95,11 +95,15 @@ lands.
 
 Matching every function is half of the finish line. The other half is a game
 that builds from this source alone, linked with the SDK's libraries for the
-console or with native replacements for a PC port. A first whole-game test
-compiles every file and links with the checker's stub files. Without the stubs,
-36 symbols are still missing, 2357 functions are not reachable yet and 124
-globals lack their starting values. [docs/RECOMPILING.md](docs/RECOMPILING.md)
-has the details and the plan for a native port.
+console or with native replacements for a PC port. `tools/game_build.py`
+compiles every file and links the game. On 2026-12-06 all 1885 objects compile
+and the game links with the checker's stub files. Without the stubs, 17
+symbols are missing, all of them library code that is not decompiled; 120
+functions with source are not reachable yet (2357 on 2026-12-02), and 88 of
+2540 named globals do not hold retail's starting value yet.
+[docs/RECOMPILING.md](docs/RECOMPILING.md) has the details,
+[what is needed now](docs/RECOMPILING.md#what-is-needed-now) and the plan for
+a native port.
 
 ## The target
 
@@ -145,11 +149,15 @@ So the work runs in stages:
    matches, it gets names from what the code does, structs for the data it
    reads, and a source file named after its subsystem, without changing a byte
    of the build.
-5. **Havok (in progress, alongside 3).** The physics library is decompiled the
-   same way. It was a prebuilt library compiled without LTCG, so it matches
-   with plain per-file flags; see
+5. **Havok (done).** The physics library was decompiled the same way, and
+   all 1436 of its functions match. It was a prebuilt library compiled
+   without LTCG, so it matched with plain per-file flags; see
    [docs/DECOMPILING.md](docs/DECOMPILING.md#havok).
-6. **Native port.** The game and Havok code from stages 3 and 5, with the Xbox
+6. **Whole-game build (in progress, alongside 3).** The matched source,
+   linked on its own, makes the complete game: every call, table and
+   starting value comes from this repository.
+   [docs/RECOMPILING.md](docs/RECOMPILING.md) tracks the gaps.
+7. **Native port.** The game and Havok code from stages 3 and 5, with the Xbox
    SDK, Bink and the other libraries replaced.
 
 ## Build and check
@@ -209,15 +217,20 @@ ready-made prompt for AI coding agents.
    pinned [Active claims](https://github.com/kirklandsig/halo2-decompiled/issues/9)
    issue lists claims; the maintainers' automated lanes make way for
    contributors), and open a draft pull request saying what you are taking.
-   `python tools/open_work.py` lists what is open.
+   `python tools/open_work.py` lists what is open. Each person holds at most
+   two claims at a time.
 3. Decompile, run `python tools/check.py`, and push as functions match.
    [docs/DECOMPILING.md](docs/DECOMPILING.md) explains the conventions and
    the compiler's quirks.
 
-Havok functions are open too, and a gentler start than the game's: no
-whole-program optimisation, so they match with plain per-file flags.
-`python tools/ready.py --owner third:havok` lists the ready ones; claim a
-range the same way.
+Havok is finished: all 1436 of its functions match. The game functions
+still open are mostly the harder ones; read a function's source notes first,
+since they record what earlier attempts measured.
+
+The whole-game build is open work too: retail's tables, starting values and
+shared objects, claimed the same way.
+[docs/RECOMPILING.md](docs/RECOMPILING.md#what-is-needed-now) lists what it
+still needs.
 
 Not ready to write code? Analysis helps too: several contributors have
 mapped a function or a subsystem in a `docs/` note that the next person then

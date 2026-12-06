@@ -725,6 +725,14 @@ void function_11bed0(s_location *location, point3f const *point);
 // address, then copied into the sound) 170 (287 B, still expanded); a `for` through next_sound_datum at both sites with
 // `if (audible != 1) continue;` 86 (231 B); a guarded do-while through next_sound_datum at the latch 86 (same code); a
 // `for` with the inline scan in its increment and the `continue` test 148. Body unchanged.
+// M3 lane 14 r208 (fast screens with 0x11bed0, 0x21dde0, 0x16f120, 0x125920, 0x14a280 and 0x1d48f0; control 77). New
+// cause: 0x11bed0's own source form (its inline cost here), measured with round 88's walk (148, 271 B, expanded).
+// 0x11bed0 with leaf and cluster locals stored once after the test 159 (286 B, still expanded; 0x11bed0 48, 0x125920
+// 166, 0x1d48f0 449); with the bsp index read once into a `short` local 148 (0x11bed0 5, 0x21dde0 6); with the
+// cluster read through named leaf and view pointers in an if/else 145 (0x11bed0 23); the first two together 159;
+// named view and leaf pointers with a bsp local 159, without the bsp local 159 (all expanded). Diagnostic: the same
+// with a local copy of the point as well keeps the call OUT of line here (43 at 217 B, masked 6) but changes 0x11bed0
+// (49) and its callers. So named locals add nothing to 0x11bed0's inline cost; only real code does. Body unchanged.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {

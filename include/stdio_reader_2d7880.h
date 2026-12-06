@@ -12,17 +12,7 @@ public:
 class stdio_reader_2d7880 : public marked_reader_2d7880
 {
 public:
-	static void *operator new(unsigned int size)
-	{
-		stdio_reader_2d7880 *object = (stdio_reader_2d7880 *)g_memory_2d88a0->allocate_block(size, 0x15);
-		object->memory_size = (unsigned short)size;
-		return object;
-	}
-	static void __cdecl operator delete(void *object)
-	{
-		g_memory_2d88a0->release_block(object,
-			((stdio_reader_2d7880 *)object)->memory_size, 0x15);
-	}
+	REFERENCED_NEW_WITH_RELEASE(0x15, void, release_stream_storage_2d7860)
 	FILE *file;
 	bool_2d9e00 is_ok;
 	stdio_reader_2d7880(const char *name);
