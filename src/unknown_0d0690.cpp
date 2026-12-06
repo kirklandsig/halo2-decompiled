@@ -2085,6 +2085,48 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // 147 (with green/blue swap 147, with `limited_lightmap * limited_base` 369); scalar lightmap pins 407 (fr 0x2c);
 // separate `mixed` struct 434 (2172 B, + `vector3f_scale`/`vector3f_add_scaled` 539); in-place `limited_base *=` on `147`
 // 464/533 (2173/2169 B). Body unchanged.
+// M3 lane 13 r208 (fast screens with 0xd4080 239, 0x3db00, 0xd1e10, 0x117c80, 0x13b390 and 0x170d70 MATCH, 0x3dfe0 21, all
+// unchanged unless named; control 501, aligned 305; body unchanged). The held retail-order leads rebuilt on today's
+// tree: 147 (aligned 90) and, with the first pin's local reused for the lightmap pin, 138 (aligned 93); the
+// lightmap-first blend on the 147 form 369 (aligned 77). New on them: lighting_normalize_ordered (main's helper) at
+// both normalizes in place of normalize3d 426 (aligned 127: the length and the normalize's magnitude then take each
+// other's homes, [esp+0x10] and the record argument's slot), at the first normalize only 297 (aligned 111); the
+// lightmap-first blend with the first pin's local reused 383 (aligned 117); the scan as a `__forceinline` helper of
+// (block, type) returning the entry, on the 138 form 788 (1955 B) and on the lightmap-first form 785 (1959 B): the
+// helper uses up the inline budget, normalize3d stays a call at both sites and 0xd4080 rises to 395 (1872 B), and the
+// scan test is still `test flags, mask`. On main's order: one `limited` local for the first pin and the lightmap pin
+// 525 (2193 B); that with the blend's product spelled lightmap first 463 (2205 B, aligned 312: sixteen bytes long and
+// more rows apart, not a gain); the product spelled lightmap first alone 515 (2201 B, a re-measure).
+// Allocator reading of the lightmap-first lead's blend (the four registers left there): base blue ranks 210, green
+// 207, red 204 and the complement 204 (created later, it wins the tie), so they take XMM0, XMM1, XMM3 and XMM2;
+// retail's XMM2 (blue), XMM3 (green), XMM1 (red) and XMM0 (complement) need the complement first, then red, blue,
+// green. Retail also keeps every channel's sum in one register: red adds the colour-1 term into the base chain,
+// green and blue add the base chain into the term, so red's chain has two more references than the other two.
+// Operand-rank reading of that asymmetry (the reassociation sort puts the higher-ranked operand of a sum first, a
+// rank being node height first, then weight): the lead's parenthesised `((base * lightmap) * square) * 2.0f` is height
+// 8, a flat `base * lightmap * square * 2.0f` one four-operand product of height 4, the red term (a bare load times
+// the complement) height 3 and the green and blue terms (loads at an offset) height 4, so in both spellings every
+// sum is product first. Only a product of height 3 gives retail's green and blue: the base times lightmap product
+// made first in a statement of its own, then `product * square * 2.0f + colour1 * (1.0f - square)`. Forms on the 147
+// lead (all match-only, none kept): the flat product base first 300 (aligned 106, first +0x2b), lightmap first 234
+// (2193 B, aligned 95), base first with the first pin's local reused 359 (2193 B), the sum spelled term first 300
+// (same code); the product made first into a `product` local 312 (2189 B, aligned 104: green and blue then add the
+// chain into the term as retail, red does too), in place in the base pin's local 457 (2174 B), with the first
+// pin's local reused 455 (2171 B), in place in the lightmap pin's local 337 (2189 B); the product-local form with a
+// colour-1 pointer for the copy, the blend and the scale 272 (2176 B), for the copy and the blend 269 (2176 B), with
+// a named complement 332. Red's term outranks its product there because the colour-1 red load is a pooled
+// temporary whose number follows the dereferences ahead of it: with the record as the last parameter it does not
+// move; with the normal initialised member by member (one aggregate copy fewer) it drops to the pool's first slot
+// and all three sums are retail's (red: chain += term; green, blue: term += chain) but the normal's copy is then
+// not retail's (550 at 2163 B); with both copies member by member it is the seventh slot. One to eight unused
+// initialised locals ahead of the scan on the product-local form 332, 335, 338, 330, 320, 320, 330, 312 (red's sum
+// never turns). Left on the product-local form: red's sum, the result register (ours XMM0 with the complement in
+// XMM1, retail the reverse), the scan test, the first normalize's sum order, the rotation rows and three scalings.
+// M3 lane 4 r316 (fast screens with 0x3db00 MATCH and 0xd4080 239; control 501, aligned 226; every form moves the
+// first difference to +0x19): value1c computed after the three colour scalings (its luminance in its own local) 556
+// (2150 B); the colour-0 pin made ahead of the direction-2 rotation 526 (2191 B); the bias read from the parameters at
+// each of its three adds 539 (aligned 213); the second scale factor computed ahead of the first colour scaling 534
+// (2204 B, aligned 210); the direction-1 turn angle named ahead of the colour-1 store 526 (aligned 223). Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
@@ -2673,6 +2715,15 @@ real function_30bf0(vector3f *vector);
 // code); the three scales named 230. Left on 43: the turn's operand order inside the shared rotation helper (about 26
 // rows: retail ranks axis i and k loads above v's i and k, those above the cosine, and both j loads lowest, ours puts
 // the axis j loads first) and colour0's first element scaled scale-first where retail loads the field first.
+// M3 lane 14 r207 (fast screen with 0xd37f0 501, 0x3db00, 0x117c80, 0x30bf0, 0x170d70 and 0x209520; control 215; lane 8
+// r286's 43 chain rebuilt, 43 at 1870 B, first +0x3a7). Diagnostic grid on the 43 chain, not run before at this size: K
+// unused initialised longs at the top (0-7, then 8 to 192 in steps of 8) x 0-3 redundant paren pairs on the angle
+// product: K0 43/36/223/234, K1 43/34/225/34, K2 229/40/213/236, K3 229/39/212/236, K4 41/40/212/236, K5 45/40/213/171,
+// K6 230/51/218/237, K7 230/49/214/237 (for 0/1/2/3 pairs); with 0/1 pairs K8 50/43, K16 63/65, K24 73/66, K32 73/66, K40
+// 86/79, K48 63/65, every larger K 63-92; no cell matches (on 34 the dot still loads axis.i first and the j and k
+// products keep ours sides). Forms on the 43 chain: colour0 through a `color3f *` for its copy and its scale 218; direction2
+// formed by vector3f_negate_ab(&direction1, &direction2) 310 (1841 B); the axis in a named `vector3f const *` just ahead
+// of the turn 48, at the function's top 450 (1878 B, 0x3db00 lost). Body unchanged.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {

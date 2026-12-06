@@ -2644,6 +2644,26 @@ bool function_1900a5(long index);
 // 633; `team` declared ahead of `valid` 633; the identity and property buffers declared at the group loop's scope
 // 633 (same code each). This supports the earlier reading: the cursor follows the most-read field, and retail's two
 // inlined user getters (0x647a0, 0x647d0) each test the valid flag. Body unchanged.
+// M3 lane GC r21 (11 compiled untried fast trials with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x75890, 0x80940,
+// 0x80bf0, 0x80aa0, 0x80d70, 0x73ca0, 0x741f0, 0x647d0 and 0x755d0 all MATCH each run; control 633 at 2862/2862 B,
+// +0x1a, off=479, mk=354; src/unknown_054fe0.cpp and body restored): on main's 633 base, XUID-typed `unknown10` and
+// `record->identity` struct copies 633 (same code, off=387, mk=301); `records_used++` at `record` + `properties_used
+// += 6` ahead of `j < 6` fill 679 (2894 B, same with XUID fields); literal `j < 6` + `+= 6` alone 696 (2910 B); `bool
+// due` flag set by two ifs for `state == 1` / `state == 4` 612 (2878 B, NOT kept: flag set in test and length grows);
+// XUID + fill + `due` 726; `bool logged_in` from one-case logon `switch` 759 (2878 B); completion-loop `values` pointer
+// 633 (same code). Match-pursuit combos without a `0x75890` twin (two-use `last_read`/`last_write` + `if/return`
+// `query_time_now` + `logged_in` + `due` + XUID + fill): `/arch:SSE` only 811, `/arch:SSE` + `inline 0x647d0` 650
+// (off=325, mk=244; confirms `last_read`/`last_write` still load straight into ESI without `0x75890`'s `mov esi, eax`
+// copy), + `dword type/count` + stepped `while` dup scan 685. Still blocked by `/arch:SSE` and `/Ob1` inlining of
+// 0x647d0 and 0x75890. Body unchanged.
+// M3 lane 11 r218 (fast screens with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x75890, 0x80940, 0x80bf0, 0x80aa0, 0x80d70,
+// 0x73ca0 and 0x741f0, all MATCH each run; control 633 at 2862/2862 B, +0x1a). Forms: the request's state step as
+// `player->state++` (1 -> 2, 4 -> 5) 643 (2862 B); the completion's incomplete arm as `player->state--` (2 -> 1, 5 -> 4)
+// 675 (2830 B); the retry test with the configured interval first, `valuec74 <= now - player->time`, 633 (only that
+// compare's operands swap, to `cmp eax, ecx; jg`, where retail and main compare the elapsed time first); the type-5
+// duplicate scan as an empty-body loop with the match in its condition 633 (same code); both polls' range tests as one
+// unsigned compare each, `(dword)state > 1` and `(dword)state <= 1`, 655 (2846 B). Still blocked by `/arch:SSE` and
+// the `/Ob1` inlining of 0x647d0 and 0x75890. Body unchanged.
 // @retail 0x74aa0
 void function_074aa0(void)
 {

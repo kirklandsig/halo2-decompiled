@@ -789,6 +789,33 @@ __forceinline bool function_184448(long arg_0)
 // initialiser 965 (masked 452); the material table pointer read at the head beside the other globals 962 (positional,
 // a declaration moved past code, under the bar), with the worklist order 962, with the bounds pair after the face
 // record 974. Body unchanged; still BLOCKED-BY 0x48e70 (its file is on this round's avoid list).
+// M3 lane GC r20 (18 untried fast trials with 0x9cca0, 0x184060, 0x184250, 0x14a300, 0x48e70, 0x173fd0, 0x175180,
+// 0x175430, 0x188dd0, 0x1895f0 and 0x23a220, all MATCH each run; control 965 at 4590/4590 B, +0x7, fr=0x11d4,
+// ins=1000/994, al=710, mk=278; body unchanged): `function_184448` as `if/else if` interface pointer (no ternary ref)
+// 960 (al=711, mk=279); sound midpoint `lo + hi` with location before velocity 963 (al=709, mk=278); both together
+// 958 (under the keep bar of 8, al=710, mk=279); world bounds aggregate initializer alone 960 (al=730, mk=282), with
+// `if/else if` 978, plus sound order 978; interleaved sample u-add before v-draw 1002 (fr=0x11cc, +0x1d, 4555 B,
+// al=709, mk=287); sample `(rand + idx) * spacing` 965, `spacing * (idx + rand)` 965, force mul order (`field_c *
+// falloff`, `dir * falloff`) 965 (same code each); zero-spacing else in retail's store order 965; inline `if/else`
+// force clamps 975; worklist duplicate scan with `bool found` and `break` 970 (994/994 ins, mk=276); swapped `local_15
+// != arg_3` origin branch 966; origin plane dot via existing `function_184441` 984; `plane3f u_plane, v_plane` with
+// interleaved sample add 1008 (mk=274); clean combo (`u_plane`/`v_plane` + interleave + direct `g_440b94` axes +
+// `do/while` carryover + `if/else if` particle init) 975 (mk=254), plus 3-scalar plane transform and force mul order
+// 1017 (fr=0x11cc, +0x1c, 4558 B, al=695, mk=231). Still BLOCKED-BY 0x48e70.
+// M3 lane 15 r203 (reduced-image screen with the callers 0x9cca0/0x184060/0x184250, all MATCH each run, and 0x48e70
+// MATCH in the control; control 965): the particle system's spawn result tested `!= NONE` with the cell loops nested
+// under it in place of its `continue` 965 (same code); the zero-spacing arm as `else if (local_15 == arg_3)` with the
+// `continue` in a last else 965 (same code); the spacing read as one conditional initialiser 972; the world-bounds
+// loop through a bounds element pointer 965 (4573 B, other code); the system guard split into the NONE test and the
+// rest, two `continue`s 965 (same code). Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 3 r363 (H2M_FAST with 0x9cca0, 0x184060, 0x184250, 0x14a300 and 0x48e70, all MATCH unless said; control 965,
+// aligned 938, masked 744). Head reading: retail holds the region table pointer in EDX, the surface record in ECX (home
+// +0xe4), the start face in EDI and the record pointer only in memory (+0x98, zeroed on the NONE arm); ours ECX, EBX,
+// ESI and EDI. Forms: the NONE test as `arg_0 != NONE` with the arms swapped 986 (and 0x9cca0 and 0x184060 drop to 15
+// each); the record pointer initialised NULL where declared, the NONE arm setting only the surface record, 966; the
+// material lookup as one three-part test through the global with no table local 978 (aligned 1019); the table local
+// read ahead of the result pointer with one three-part test 962 (a moved declaration); the second table read through
+// the global instead of the head's local 965 (aligned 943). Body unchanged; still BLOCKED-BY 0x48e70.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {

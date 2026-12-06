@@ -1522,8 +1522,9 @@ bool function_2469b0(s_shapes const *shapes, point3f const *start,
 	vector3f const *direction, s_ray_shape_result *result);
 
 real *function_120790(real *out, real const *plane, real const *point, short axis, byte side);
+real magnitude3d(vector3f const *v);
 
-// score 418 (was 518): 2871 B against 2882 (frame 0xb954 vs 0xb964, al 241, mk 82); if (use_normal) arm first matches retail's raycast CFG (0x16af7c..0x16b199), cutting 100 diffs (198 aligned, 137 masked); frame 0xb964, zero-based edge loop and average divisions still differ. Earlier 518 (was 551): 2880 B against 2882 (aligned 552 vs 567, frame 0xb954 vs 0xb964); existing shared helpers replace hand-written bodies (plane_distance_to_point, point_offset_along_vector, vector3d_from_points3d, normalize_inline, distance3d, inline radius * radius and 0.0f - radius). Earlier 551 (was 580): frame 0xb964, plane.j cursor, ESI query zero and initial sum homes agreed; count/clearance homes, zero-based edge loop, normal arm layout, and average divisions still differ.
+// score 358 (was 418): 2898 B against 2882 (frame 0xb95c vs 0xb964, exact 629/629 insns, al 105, mk 34); zero-based edge loop with named successor `next`, `vector3d_from_points3d(&positive, &middle, &half)` + existing `magnitude3d(&half)` (matches all 20 half-distance insns verbatim), and plain `sum / count` average divisions (matches all 44 exit insns verbatim), plain-confirmed with all 20 file peers, 0x24590 and 0x120790/0x2469b0/0x17a380 MATCH; remaining: 8-byte frame delta (0xb95c vs 0xb964) from cross/dot spill packing (`clamped`/`negative`/`sums`/`hit`/`face_hit`), vertex cursor EBX vs EBP, and perpendicular cross operand coloring. Earlier 418 (was 518): 2871 B against 2882 (frame 0xb954 vs 0xb964, al 241, mk 82); if (use_normal) arm first matches retail's raycast CFG (0x16af7c..0x16b199), cutting 100 diffs (198 aligned, 137 masked); frame 0xb964, zero-based edge loop and average divisions still differ. Earlier 518 (was 551): 2880 B against 2882 (aligned 552 vs 567, frame 0xb954 vs 0xb964); existing shared helpers replace hand-written bodies (plane_distance_to_point, point_offset_along_vector, vector3d_from_points3d, normalize_inline, distance3d, inline radius * radius and 0.0f - radius). Earlier 551 (was 580): frame 0xb964, plane.j cursor, ESI query zero and initial sum homes agreed; count/clearance homes, zero-based edge loop, normal arm layout, and average divisions still differ.
 // The projected and first point now have retail's stack homes.
 // MiniMax C (11-19): no new form, no lower score (551): the two surface sums grouped with their counts and radii, in
 // either order, give 551 (2877 B) on the reduced image; the count and clearance homes and the radius square after the
@@ -2653,6 +2654,12 @@ real *function_120790(real *out, real const *plane, real const *point, short axi
 // lead): the perpendicular's candidate one priority point lower gives 207; the vertex cursor in EBP gives 458; the
 // cursor is coloured in a later pass than its rival, after EBX's benefit has gone, so the cursor's own count does not
 // reach it. Next: a plain form that lowers the perpendicular's count by one reference.
+// M3 lane 3 r362 (fast screen with 0x120790 and 0x2469b0, MATCH each run; control 418 at 2871 B). Retail's edge loop
+// counts from zero and stores the successor `i + 1` for the modulo and the next pass (`inc eax; mov [esp+0xd0], eax;
+// cdq; idiv`). On main's normal-arm-first form: the zero-based loop with the successor named at its top 592 (2887 B,
+// first difference +0x2e); with `(vertex + 1) % count` written in the call 616 (2891 B); the named successor with the
+// averages as divisions 618 (2892 B); with the tallies declared face count, edge radius, edge count, face radius 592
+// (same code); with the edge vector ahead of the relative vector 596 (2888 B). Body unchanged.
 // M3 lane GC r19 (18 compiled untried fast trials across 2 batches with 0x120790, 0x2469b0, 0x16a440, 0x17a380,
 // 0x1689b0, 0x1696d0 and 0x1697c0 all MATCH; control 418 at 2871/2882 B, +0x1, fr=0xb954, al=320, mk=89; body
 // unchanged): clean on 418: vector3f_add_scaled for projected and candidate 418 (same code), block-scoped hit and
@@ -2666,6 +2673,29 @@ real *function_120790(real *out, real const *plane, real const *point, short axi
 // vector3f_scale + vector3f_add 630, candidate copy + += 651, swapped cross3f(plane_normal, edge, &perpendicular) 252
 // (2864 B, fr=0xb964, +0x2e, al=134, mk=41, hits lane 13 r206's perpendicular-lower coloring with opposite cross sign;
 // adding vector3f_scale averages + distance3d perturbs coloring to 563 at al=156, mk=51).
+// M3 lane GA r87 (43 compiled untried fast trials across 4 batches + plain confirmation over all 21 file @retail
+// functions, 0x24590, 0x120790, 0x2469b0, 0x17a380 and all layout flippers, all matched peers/flippers MATCH; control
+// 418 at 2871/2882 B, fr=0xb954, +0x1): KEPT minimal 3-change improvement 418 -> 358 (-60 plain-confirmed, 2898/2882 B,
+// fr=0xb95c, exact 629/629 insns, al=105, mk=34): zero-based edge loop with `long next = (vertex + 1) % prism->point_count`,
+// `vector3f half; vector3d_from_points3d(&positive, &middle, &half); real available = magnitude3d(&half);` (matches all 20
+// half-distance insns verbatim and restores `plane_distance_to_point` `xmm1`/`xmm0` order with zero extra loop-entry
+// `jmp`/`movss xmm3`), and plain `sum / count` average divisions (matches all 44 exit insns verbatim). Other untried
+// trials on the relative-first zero-based `next` base: early `nearest_squared_local` 569 (`2882 B, fr=0xb964, +0x96`),
+// + retail tally order 567 (`2882 B, +0x103`, + `vector3f_add_scaled` projected/candidate 567), + `sum / count` 602
+// (`fr=0xb958, al=113, mk=37`), + `vector3f_scale` exits 598, + `(i*i+k*k)+j*j` half 585 (`+ sum / count` 587 at
+// `fr=0xb964, al=114, mk=36`; `half.j*half.j + (half.i*half.i + half.k*half.k)` 587; + `separation` in both arms 587 at
+// `al=111, mk=33`; `basis_dot_xzy` half 598 at `al=108, mk=35`; `edge` before `relative` 516 at `2883 B, fr=0xb964,
+// al=102`, + prism-scope `nearest` + `sep` in both arms 515 at `al=100, mk=34`; `vector3f_scale` exits 573; `long next =
+// vertex + 1` 594/586; `dot3f(&edge,&edge)` + `basis_dot_xzy` perp 583/578; `cross3f_staged` perp 580; `dot3f` plane
+// distance fwd/rev 572/572; `r196` `along i,j,k` + prism vertices + `-radius` 600/582/580 at `mk=33`). Ablations on the
+// kept `magnitude3d(&half)` base (`358`, `356` with `sep` in both arms + early `nearest`, `al=102, mk=31`, kept minimal
+// `358` without statement/decl moves): `along i,j,k` 610 (`al=93, mk=29`), `edge` first 542 (`fr=0xb958, mk=31`),
+// `cross3f_staged` perp 604 (`mk=31`), prism-scope `first`/`second` + `-radius` 356, `vector3f_add_scaled` both 356,
+// `basis_dot_xzy` perp 598, `1.0f / count` exits 579, `magnitude3d(&half)` on 1-based HEAD 572 (+ `sum / count` 604).
+// M3 lane 16 r245 (reduced-image screen with 0x120790 and 0x2469b0, MATCH each run; control 358 at 2898 B, frame
+// 0xb95c): the two hit records declared in their own arms 358; the clamp's edge length through dot3f(&edge, &edge) 358;
+// the middle rows written positive first 358; both radius minima as conditional expressions 358; the half vector in a
+// block of its own around the available length 358 (each the same code; the frame stays 0xb95c). Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)
@@ -2694,12 +2724,13 @@ bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 			bool inside = true;
 			long count = prism->point_count > 8 ? 8 : prism->point_count;
 			point3f closest;
-			for (long next_vertex = 1; next_vertex <= count; ++next_vertex)
+			for (long vertex = 0; vertex < count; ++vertex)
 			{
+				long next = (vertex + 1) % prism->point_count;
 				point3f first;
 				point3f second;
-				function_120790(first.n, prism->plane.n.n, (real const *)&prism->points[next_vertex - 1], prism->axis, prism->side);
-				function_120790(second.n, prism->plane.n.n, (real const *)&prism->points[next_vertex % prism->point_count], prism->axis, prism->side);
+				function_120790(first.n, prism->plane.n.n, (real const *)&prism->points[vertex], prism->axis, prism->side);
+				function_120790(second.n, prism->plane.n.n, (real const *)&prism->points[next], prism->axis, prism->side);
 				vector3f relative;
 				vector3d_from_points3d(&first, &projected, &relative);
 				vector3f edge;
@@ -2795,7 +2826,9 @@ bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 				middle.x = (negative.x + positive.x) * 0.5f;
 				middle.y = (negative.y + positive.y) * 0.5f;
 				middle.z = (negative.z + positive.z) * 0.5f;
-				real available = distance3d(&positive, &middle);
+				vector3f half;
+				vector3d_from_points3d(&positive, &middle, &half);
+				real available = magnitude3d(&half);
 				if (use_normal)
 				{
 					face_sum.x += middle.x;
@@ -2816,19 +2849,17 @@ bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 		}
 		if (face_count > 0)
 		{
-			real inverse = 1.0f / face_count;
-			out->x = face_sum.x * inverse;
-			out->y = face_sum.y * inverse;
-			out->z = face_sum.z * inverse;
+			out->x = face_sum.x / face_count;
+			out->y = face_sum.y / face_count;
+			out->z = face_sum.z / face_count;
 			*out_radius = face_radius;
 			result = true;
 		}
 		else if (edge_count > 0)
 		{
-			real inverse = 1.0f / edge_count;
-			out->x = edge_sum.x * inverse;
-			out->y = edge_sum.y * inverse;
-			out->z = edge_sum.z * inverse;
+			out->x = edge_sum.x / edge_count;
+			out->y = edge_sum.y / edge_count;
+			out->z = edge_sum.z / edge_count;
 			*out_radius = edge_radius;
 			result = true;
 		}

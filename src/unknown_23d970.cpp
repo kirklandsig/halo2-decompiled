@@ -1272,6 +1272,38 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // 220 (1268 B, holds `ak` in XMM5); `s_observer_state` `euler_angles2f` union passed to `camera_dir_angles_23de50` 43; full
 // typed combo + `object_is_biped`/`biped_dead_flag` + `seconds_to_ticks` 35 (1261 B, +0xb5, byte-shift artifact from `bool`
 // `object_is_biped`). Body unchanged.
+// M3 lane 11 r216 (H2M_FAST with 0x1f0870 (198), 0x1c3770 and 0x130f60, the matched ones MATCH; control 45 at
+// 1262/1261 B, +0x5f, aligned 26, register-masked 12; body unchanged). The operand sort's weights on main: in the
+// second product forward.i and forward.j weigh 0x0008, forward.k 0xc008, right.i 0x2cc0, right.j 0x2f00 and right.k
+// 0x2f40; retail's sides need forward.k between right.i and right.j. Diagnostic, dead initialised longs at the top,
+// K = 136..156 (K = 0..31 is listed above): 45, 45, 22, 58, 219, 219, 219, 58, 56, 56, 56, 58, 219, 219, 219, 58, 56,
+// 219, 219, 217, 224; the 22 at K = 138 is 1261 B but aligned 26, masked 15 (the first product's i row turns
+// local-first and the length happens to fit; the second product is unchanged), 56 is aligned 35, 58 aligned 41, 219
+// aligned 41 to 57. At K = 145 the weights read right.i 0x3ae0, right.j 0x4920, right.k 0x4960 with forward.k still
+// 0xc008 and the other loads 0x0008 and 0x2008: the locals move (not evenly), forward.k's load does not, so no count
+// of extra symbols in this range puts it between them. Source forms: both products written out, the second staged k,
+// j, i, 228 (1272 B, aligned 39); with forward.k in a named local first read between right.i and right.j 228 (1268 B,
+// aligned 53: the value is then held in a register where retail loads it four times); as a const reference there 228
+// (1272 B, aligned 42), the reference used by the second product only 228 (the same code); cross3f for the first
+// product with the written-out staged second 58 (1264 B, aligned 44), with the reference 216 (1267 B, aligned 44).
+// M3 lane 11 r217 (H2M_FAST with 0x1f0870 (198), 0x1c3770 and 0x130f60, the matched ones MATCH; control 45). On
+// the else arm through the existing forced-inline angle helper of src/unknown_130f60.cpp (the observer's yaw and
+// pitch as its two-real argument) re-measured 47 (1264 B: that arm is retail's, the second product's j and k rows
+// then trade their stores): with the first product from the `direction` local 215 (1261 B), with cross3f_staged
+// for the second product 221 (1272 B), with `right` declared ahead of previous_up 47 (same code), with both 215
+// (1261 B). Body unchanged.
+// M3 lane 3 r363 (H2M_FAST with 0x1f0870 (198) and 0x1c3770 (MATCH); control 45, 22 real rows). Reading: the second
+// product's six products are not re-sorted in this function's rank pass (the helper comes in from another file with
+// its own operand order), while a same-file helper sorts them with this function's ranks (right.i 0x2cc0, right.j
+// 0x2ea0, right.k 0x2ee0, forward.k on level 6), where no level falls between right.i and right.j. Forms: `vector3f
+// right;` declared first in the function 45 (same code: its number follows first use, not the declaration); that with
+// cross3f_staged for the second product 217 (1270 B), with cross3f 57 (1264 B), with the else arm's forward pointer
+// 43; both products through function_1f087b 49 (1264 B), with the else pointer 47 (1264 B). The second product
+// through other files' helpers: vector_basis_cross 255 (left a call, 1224 B), function_28e65d 217, initial_cross 57,
+// cross_product_170c00 57, matrix_cross 217; a rank trace shows initial_cross is not re-sorted here either.
+// function_1f087b's written operand order is inert (the second operand first in the subtrahends, in all six
+// products, in local_0 only, or in the minuends: 45 each, same code); its statements in j-i-k or j-k-i order 45
+// (same code), with k ahead of j (i-k-j, k-i-j) 217 (1270 B, cross3f_staged's code). Body unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {

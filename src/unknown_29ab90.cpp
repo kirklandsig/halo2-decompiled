@@ -945,6 +945,35 @@ PRIVATE __forceinline real function_29ab91(vector3f arg_0)
 // product. Forms: the pointer lead re-measured 2; on it the site-1 copy member by member, i then j 297, j then i 305
 // (first +0x15b: site 1 splits); the site-1 member copy alone, i then j 297, j then i 305; the j, i copy through a
 // const reference to the vector in a block of its own 4 (same code). Body unchanged at 4.
+// M3 lane GA r86 (13 clean + 2 diagnostic fast trials with 0xedff0, 0x1f38c0, 0x1f9e70 and 0x29b2e0, all MATCH unless
+// noted; control 4 at 1863/1863 B, +0x28d): plain `point2f` brace-init `{ local_3->i, local_3->j }` 8; `point2f`
+// `local_13` aggregate copy with `vector2f` `local_15` (`j,i`) 4 (same code); `local_15` declared at function scope
+// (`j,i`/`i,j`) 4/8; renaming `local_15` ahead of `local_13` (`j,i`/`i,j`) 4/8; `vector3f_assign(&local_4, ...)` after
+// site 2 49 (`1875 B`); `local_16 = 1.0f` before site 2 88 (`1871 B`); `normalize2d_fast` at sites 2 and 3 12 (`1864 B`,
+// site 3 becomes two-exit); uniform aggregate `local_15` with `dj; di; di + dj` reading `local_13.n[1]/n[0]` 308
+// (`1855 B`), `(&local_13)->j/i` 305, or `((point2f const *)&local_13)->y/x` 305 (each folds in C1XX and splits site 1);
+// `dot_product2d_stepwise` rewritten `dj; di; return di + dj` with aggregate `local_15` 277 (`1866 B`, breaks 0x1f9e70
+// to 8). Diagnostics (reverted): aggregate `local_15` + `p13 = &local_13` + `dj; di; di + dj` 4 at `+0x3c1` (site 2 and
+// dot multiply sides match retail verbatim, but `ord(di) > ord(dj)` swaps XMM1/XMM2, confirming `local_15`'s split comes
+// from site 2 rather than the turn dot); `(local_15.j = ...) + (local_15.i = ...)` 4 (same code). Body unchanged at 4.
+// M3 lane GC r22 (12 compiled untried fast trials with 0xedff0, 0x1f38c0, 0x1f9e70 and 0x29b2e0, all MATCH unless
+// noted; control 4 at 1863/1863 B, +0x28d, al 4, mk 0; body unchanged): `local_15.j` then `local_15.n[0]` 4; copying
+// `local_15` ahead of site 1's normalize (`j,i`, `i,j`, or brace-init) 114/114/114 (1867 B, +0x15b);
+// `(local_15.i = local_3->i) + (local_15.j = local_3->j)` 8 (mk 2); `local_13` declared uninitialised at top of
+// `if (local_2)` 4; all three planar vectors typed `point2f` (`y,x` copy, no `(point2f *)` casts) 4;
+// `point2f_normalize.h` swapped `if`/`else` 16 (1863 B, +0x251, 4/4 MATCH), `planar_scale` `y`-first (`j,i`/`i,j`)
+// 301/300 (breaks 0xedff0), direct `*=` without `planar_scale` (`j,i`/`i,j`) 30/34 (1865 B, breaks 0xedff0).
+// M3 lane GB r87 (22 compiled untried fast trials across 2 batches with 0xedff0, 0x1f38c0, 0x1f9e70 and 0x29b2e0
+// all MATCH every run; control 4 at 1863/1863 B, +0x28d; body unchanged): `DATUM`/`OBJECT_DATUM_GET` (as neighbour
+// 0x29b2e0) with `j,i` / `i,j` / brace-init / uniform aggregate 4 / 8 / 8 / 277 (`1866 B`, and diagnostic `&local_15.i`
+// 2 at `+0x3d9`: macros do not change the SROA ordering of `local_13.i` vs `local_15.i`); `s_actor_view` +
+// `&actor_view->unknown290` (`j,i`/`i,j`) 4/8; `local_3->n[0]/n[1]` (`i,j`) 8; all three planar locals `point2f`
+// with brace-init `local_15` 8; `function_29ab91` via existing `length_sq3f` (`j,i`/`i,j`) 4/8; `vector2f_normalize.h`
+// at site 3 only (`j,i`) 4; comma `local_15.j = ..., local_15.i = ...` and diagnostic `==` eval order 4/4;
+// `dot_product2d` (`13,15` / `15,13` on `j,i`, `13,15` on `i,j`) 17/17/21 (`1863 B`, `+0x15b`); `if (!(local_21 > 0.0f))`
+// clamp 209 (`1865 B`); turn dot ahead of `local_20` (as 0x29bab0) on `j,i` / `i,j` / `&local_15.i` 226 / 230 / 222
+// (`1866 B`); direct stepwise turn dot on `j,i` 297 (`+0x15b`, splits site 1). `permute.py --fast` cannot screen
+// this function (reduced image scores 119 vs full 4).
 // @retail 0x29ab90
 void __stdcall function_29ab90(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

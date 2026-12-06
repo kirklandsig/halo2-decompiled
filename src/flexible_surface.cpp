@@ -1330,6 +1330,49 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // (880 B, fr=0x1c), 0x194a10 shape (`i,k,j` dot + `cross_j/k/i` + `axis*k`) 140 (884 B, fr=0x1c), retail-order inline
 // (`(k+j)+i` dot + `cross_j/k` + inline `cross_i`, `axis*p` first) 140 (884 B, fr=0x1c, keeps both `g_55ecd4.j/k` in
 // XMM and spills `axis.k` while `axis.i` still takes an XMM register).
+// M3 lane GA r85 (32 untried fast trials across 3 batches with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x1ecf50 and
+// 0x2551f0 all MATCH throughout; control 114 at 884/880 B, fr=0x1c, +0x2; body unchanged): match-pursuit rotation
+// calling existing `cross3f` / `cross3f_staged` (`dot3f` + `cross3f(v, a, &cr)` 135 at 880/880 B, plain inline /
+// `dot3f(a, v)` + `vj, vk` 135, time-first 142, inline direct `g_55ecd4` 156, `vector3f_scale`+`vector3f_add_scaled`
+// 173 at 901 B, + `vi, vj, vk` 163) keeps `axis.i` un-enregistered in `[esp+0x18]` (3-4 memory operands) and matches
+// retail's `axis.j`/`axis.k`/`axis.i` dot sequence (`0x117f03..0x117f7d`), but computes `cr.i` first so `fr` stays
+// `0x1c`; 3-scalar `vi, vj, vk` rotations (`item_spin_vector` / `vj, vk, vi` / 5-local / plain inline / late `vi`)
+// 154-156 (880 B, hoist `1.0f` into `xmm7` and spill `v.j`); `axis_k`-only (`0x175bd0` shape) 155 (fr=0x18), `aj, ak`
+// only 114, by-value `vector3f axis` 140 (plain inline 159 at fr=0x18), 5-arg `(in, a, s, c, out)` 162, `0x1ecf50`-style
+// dot 141, inline body `vector3f v = g_55ecd4` 157 (fr=0x24), `rot_angle` wrapper 142 (880 B); `function_259d0` with
+// `oscillation * oscillation * 0.15f` (NULL or `__FILE__/__LINE__`) 165 (882 B, emits `fld st(1); fmul st(2)`);
+// `__FILE__, __LINE__` on 114 / time-first / + both `random_unit_vector` 114/147/121; whole-function `vector3f *dir`
+// 119 (time-first 162); `random` + `clock` locals 126; inline `wind_time` helper 147. Body unchanged.
+// M3 lane 1 r220 (H2M_FAST with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x1ecf50 and 0x2551f0, all MATCH unless noted;
+// control 114 at 884 B). Reading: about 25 of the 114 are tail rows (the wave, clamp and wind stores) that are the same
+// instructions as retail's but sit 4 bytes later, so their address fields do not line up; a body at retail's 880 B
+// would drop them. Forms: the frame-count test written `g_55e710 < (long)g_4ba034` 114 (same code); the frame count
+// stored from a plain read of the global 211 (890 B, and 0x118140 53: main's address-taken read is needed by the
+// caller); the definition lookup after the fraction's draw 222 (896 B, 0x118140 53); the record named before the
+// definition lookup 119 (887 B); the wind strength as a `real` 114 (same code); the wave's first factor named as a
+// `real` 114 (same code). Body unchanged.
+// M3 lane GA r88 (21 untried compiled fast trials + 1 pragma diag across 3 batches with 0x118140, 0x117c80, 0x30bf0,
+// 0x1462e0 and 0x1ecf50 MATCH throughout, plus 0xd0080 and 0x1faa20 MATCH on shared rotate_direction trials; control
+// 114 at 884/880 B, fr=0x1c, +0x2, al=66, mk=41; body unchanged): Rodrigues forms using `vector3f_scale` +
+// `vector3f_add_scaled` + `cross3f` keep `axis.i` as a memory operand at all uses and hold `v.j`/`v.k` in XMM:
+// `cross3f(v, a)` + `-s` 127 (887 B, fr=0x24, 209/209 insns), `cross3f(a, v)` + `+s` 122 (892 B, fr=0x24, al=81, mk=67),
+// in-place `vector3f_scale` + `vector3f_add_scaled` 133 (901 B, fr=0x18); `0x1055b0`-shape `(1-c)*dot3f` + `axis*dot`
+// inline/`__forceinline` 156 (880 B)/140 (884 B, mk=43); `vector3f cr` in `j, k, i` order 147 (880 B); `cross3f` before
+// `dot3f` 150 (880 B, fr=0x28); `cross3f(a, v)` + `+ cr*s` 150 (880 B, fr=0x18); `cross3f_staged` + `axis*projected` 135
+// (880 B); shared `rotate_direction` with retail cross operand orders / `j, k, i` + `axis*projected` 114/114 (same code,
+// matched callers intact). Head forms: `fraction` then `function_146650()` * inline `short` tick-rate 198 (884 B,
+// al=62, mk=36: recovers `movsx`, keeps `fst`; + `function_x84d9e8` 199); `dword *seed` time-first 166 (884 B);
+// `function_259a0` without `fraction` local (either factor order) 191/191 (880 B); `short rate` without `fraction` local
+// 191 (880 B); `long rate` + `double oscillation` 185 (881 B, al=65, mk=40); inline `wind_time_ticks` 147 (884 B);
+// `clock` ptr after `fraction` 185 (881 B); `sine` ahead of `axis` with inline `cos` 164 (863 B, fr=0x18); diag
+// `#pragma optimize("p", on)` 374 (1033 B). Body unchanged.
+// M3 lane 7 r282 (fast screen with 0x118140, 0x117c80 and 0x1eb640, all MATCH; control 114: without a function of the
+// shared turn's file listed the reduced image calls the turn out of line, 615 B). Reading: retail's turn spills two cross
+// terms (+0x18, shared with the fraction's integer, and +0x10) and gives the sine its own cell (+0x14); ours spills one
+// and shares the sine's cell with the fraction's integer, hence the 0x1c frame. Forms: the turn axis read straight from
+// the unit-vector table (the draw helper written out, probe) 164 (864 B); the sine named ahead of the axis draw 164 (863
+// B); `long rate` 185 (881 B); `fraction * (oscillation * oscillation) * 0.15f` 189 (886 B); the time product and the
+// oscillation ahead of the fraction draw 187 (880 B). Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

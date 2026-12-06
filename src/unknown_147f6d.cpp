@@ -1281,7 +1281,6 @@ c_class_1473c9 *__stdcall legalese_open(s_screen_parameters *parameters);
 c_class_1473c9 *__stdcall main_menu_open(s_screen_parameters *parameters);
 c_class_1473c9 *__stdcall function_2310b7(s_screen_parameters *parameters);
 extern dword g_54d5b8;
-extern dword g_54d5bc;
 
 struct s_controller_event;
 bool function_155f60(void);
@@ -1422,7 +1421,6 @@ done:
 
 extern char g_54d5a8;
 extern real g_54d5ac, g_54d5b0, g_54d5b4;
-extern dword g_54e7fc;
 void player_slots_initialize();
 
 // @retail 0x1476c7

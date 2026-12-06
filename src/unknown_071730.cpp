@@ -793,6 +793,31 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // the value getter (0x73360 at three tests, two of them `&&`; 0x705f0 deeper) call it, as ours do. Forms: the second
 // ready test with its arms swapped 317; the two ready tests nested positively 317; the player-count loop as `while`
 // 317, the index fill as `while` 317, both 317 (same code each). Body unchanged; still BLOCKED-BY 0x5b080's call-site level.
+// M3 lane GA r86 (10 fast trials with 0x5b080, 0x5b040, 0x5b060, 0x58d20, 0x706f0, 0x71e00, 0x71ff0 and 0x72140, all
+// MATCH each run; control 317 at 1597/1589 B, +0x7, 53 calls, al=346, mk=96): named `bool a_ready` with
+// `if (!a_ready || !local_2->function_058d20())` or positive `if (a_ready && local_2->function_058d20())` 317/317 (same
+// code: `0x5b080` stays expanded); `if (local_1->type == 11 && local_1->function_058d20())` with `else if (type == 11)`
+// 477 (`1615 B, mk=89`); `do { ... } while (false);` readiness chain from `field_360` 432 (`1605 B, 51 calls`, both
+// `session_state_is_live` calls auto-expand, `mk=85`), starting from `players_match` 441 (`1609 B, 51 calls, mk=70`:
+// restores `mov ebx, 1` tail and drops the ident-loop alignment pad, while `kind3` stays sunk), paired with `||`/`&&`
+// `a_ready` 432/432; `early_ok` structured early exits + `do` chain (plain and with `|| a_ready`) 427/427 (`1577 B,
+// +0x32, 51 calls`); reusing `transition` directly in `balance_teams` (no `local_25`) 410 (`1599 B, 53 calls`). Body
+// unchanged at 317; still BLOCKED-BY 0x5b080's call-site expansion and 0x75890's `/Ob1` boundary.
+// M3 lane 16 r244 (fast screens with 0x5b080, 0x5b040, 0x5b060, 0x58d20, 0x706f0, 0x71e00, 0x71ff0 and 0x72140, all MATCH
+// each run; control 317 at 1597 B): the first session read through the owner at each use (no local_1) 468 (1616 B); the second
+// session the same way (no local_2) 482 (1617 B); the owner read through arg_0 at each use (no local_0) 463 (1610 B); both
+// sessions at each use 504 (1634 B); the 0x3c pointer read at each use (no local_11) 450 (1584 B). Body unchanged; still
+// BLOCKED-BY 0x5b080's expansion at this site.
+// M3 lane GD r27 (15 untried fast trials on the 317 base with 0x5b080, 0x5b040, 0x5b060, 0x58d20, 0x706f0, 0x71e00,
+// 0x71ff0 and 0x72140, all MATCH each run; control 317 at 1597/1589 B, +0x7, 463/463 insns, 53 calls, al=520, mk=120):
+// `function_058d70` at both, first, or second live-state sites 317/317/317 (still called out of line); `switch
+// (local_1->type)` (`case 11:`, with `default:`, with extra empty cases, and paired with `function_058d70`)
+// 317/317/317/317 (still expands `0x5b080`); `switch` with early `return` on the two session-state exits 461 (1571 B);
+// pre-increment on the scan and identity loops 317; named `dword count` for the player-count update 317; named `long
+// *progress_state` pointer for `local_11 + 8` 317; named count local or `while` for the identity loop 317/317 (3-byte
+// `lea ebx, [ebx]` alignment pad stays); calling `function_75870`/`function_75890` directly 491 (1532 B, `+0x2`,
+// un-inlined under `/Ob1`); inverted `local_21` test paired with `function_058d70` 317. Body unchanged; still
+// BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

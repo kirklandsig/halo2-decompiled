@@ -1993,6 +1993,33 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // the aggregate 196 (849 B: the iterator shares the request's home); the existing request helper called in the load arm
 // 63 (848 B); main's slot store order 24. On main: the append through a short index local for its three stores 179.
 // Body unchanged; still BLOCKED-BY contributor 0xe68c0's parameter order.
+// M3 lane GB r84 (14 compiled untried fast trials with 0x274a10, 0x274da0, 0x274470, 0xe68c0, 0xe6900, 0x1a80e0,
+// 0x1b8c80, 0x2116f0 and 0xc8200 all MATCH each run; control 32 at 846/846 B, +0x9f; body unchanged): on main's 32-base,
+// inverted seat-loop `continue`, explicit `byte pad[3]` in `s_vehicle_load_candidate`, prefix `++` on all three counters,
+// and aggregate vector initializer `{ position.x - actor->position.x, ... }` all 32 (same code); `else if (bit11) 0.1f;
+// else 1.0f;` 33; `score = 1.0f` initializer 45; leave check merged into `if (load)`/`else` 106 (868 B); `memset` inside
+// `function_274a51` 123 (877 B); `request` declared inside `if (load)` with `function_274a51` 190 (+0x2); `slot` declared
+// inside `else` with `function_274a51` or inline request 199/199 (+0x2). On r209's `{slot, iterator}` + inline request +
+// 0x274470 slot order 65-base (without touching contributor 0xe68c0): request `object_index`/`seat_index` before `type` 66,
+// main's slot store order 69, leave check merged into `if (load)`/`else` 99 (866 B). Still BLOCKED-BY contributor 0xe68c0's
+// held parameter order.
+// M3 lane GD r25 (12 compiled untried fast trials with all 9 matched peers 0x274a10, 0x274da0, 0x274470, 0xe68c0,
+// 0xe6900, 0x1a80e0, 0x1b8c80, 0x2116f0 and 0xc8200 MATCH each run; control 32 at 846/846 B, +0x9f, al=79, mk=16;
+// body unchanged): on main's 32-base, `long const &actor_id` in append, direct `vector.i/j/k` squared distance, 2-use
+// `parent_index` local in leave guard, plain `inline function_274a51`, 2-use `max_extent` float local, and early
+// `continue` on NONE seat all tie 32 (same code); `else` ternary for bit 11 33; 3-use `seat_def` pointer 39;
+// `function_274a51` flags-first 34; `slot` filled seat, extents, vehicle, flags 41 (846 B, mk=14); inline request
+// without `function_274a51` 72 (846 B, +0x11, mk=13), and with `slot` filled seat, extents, vehicle, flags 68 (846 B,
+// +0x11, mk=11: fixes the +0x9f append block verbatim without the aggregate, leaving only the 2-byte-shorter 0xe68c0
+// call setup and late `unit_index`/`&request` loads). Still BLOCKED-BY contributor 0xe68c0's held parameter order.
+// M3 lane GC r24 (12 compiled untried fast trials with all 9 matched peers 0x274a10, 0x274da0, 0x274470, 0xe68c0,
+// 0xe6900, 0x1a80e0, 0x1b8c80, 0x2116f0 and 0xc8200 MATCH each run; control 32 at 846/846 B, +0x9f; body unchanged):
+// `s_unit_request` declared inside `function_274a51` 190 (846 B, +0x2, shrinks frame to 0x68c); `function_274a51` param
+// orders `(seat, unit, req)`, `(req, seat, unit)` and scalar `(obj, seat, unit, req)` all tie 32, and `(req, seat,
+// actor)` 81 (846 B, +0x11); `slot` store order `seat, flags, vehicle, extents` 51 (846 B, +0x11) and `extents, seat,
+// vehicle, flags` 41 (846 B, +0x9f); `request` store order `type, flags, object, seat` 34; plain `for` actor iterator
+// loop 32, outer decls in retail stack order 32, and `leave_type` local 32 (same code each); seat bit 11 tested first
+// in `else if` 33. Still BLOCKED-BY contributor 0xe68c0's held parameter order.
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {

@@ -2137,6 +2137,38 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // Forms: the cosine's upper clamp as an `if` storing 1.0f 250 (1141 B); the type-zero centres written radius first 198,
 // the type-one centre radius first 198, the perpendicular typed as a planar vector 198 (same code each); the result
 // declared ahead of the origin's address read 225 (first +0x3). Body unchanged; still BLOCKED-BY 0x210690/0x210770.
+// M3 lane GB r83 (24 compiled fast trials across 2 batches with 0x29a190, 0x1f9580, 0x210690, 0x210770, 0x26ccb0 and
+// 0x1e5450 all MATCH except `(void)&origin`; control 198 at 1173/1173 B, +0x4f; body unchanged): type-1 in-place
+// `difference *= -radius` 269 (1195 B, folds negation after multiply), via `vector2d_from_points2d` 269, via in-place
+// `planar_scale` 244 (1181 B); type-0 in-place `perpendicular *= +/-radius` 260 (1150 B), both in-place 254 (1178 B),
+// with y-first perp/!left 266 (1192 B); `center = *target` in type-1 265 (1192 B) / type-0 310 (1202 B); `lateral`
+// origin dot x-first, both `lateral`/`forward` x-first, `movement_normalize2d` y-first, `movement_normalize2d` via
+// `magnitude2d`, type-1 `dx`/`dy` locals, `z` local, typed `entry` struct, and `dot_product2d` for `left` only 198
+// each (same code); `movement_normalize2d` early-return style 267 (1194 B); expanded `offset = fraction * 1.5f *
+// lateral - lateral` 192 (1173 B, different float grouping, under keep bar); `desired` via `planar_scale(&side,
+// offset)` 196 (1177 B); `desired` subtracting origin first 220 (1185 B); `(forward_maximum - forward_minimum)`
+// denominator 241 (1175 B); `1.0 < cosine` double clamp 173 (1154 B, +0xd7: promotes cosine to x87 double, wrong width);
+// `(void)&origin` without `local_1` 242 (breaks 0x29a190 17); inline pathfinding lookup with `trace_radius` local 264
+// (1192 B). Still BLOCKED-BY 0x210690/0x210770 call summaries.
+// M3 lane GD r24 (11 untried clean-main fast trials + 5 restored `inline 0x210690` diagnostics with 0x29a190, 0x1f9580,
+// 0x210690, 0x210770, 0x26ccb0 and 0x1e5450 all MATCH throughout; control 198 at 1173/1173 B, +0x4f; body unchanged):
+// on pure main, type-1 out-of-place `planar_scale` 244 (1181 B), type-0/1 product-first `+ target` 198 (same code),
+// `dot_product2d` / `dot_product2d_stepwise` on all four dots 226 (1176 B) / 249 (1184 B), `movement_normalize2d` with
+// `< 0.0001f` branch first 226 (1176 B), `if/else` `fraction` 198 (same code), direct per-arm side adjustment without
+// `adjustment` local 239 (1176 B), early `return 0.0f` without `goto done` 248 (1184 B), `result` declared ahead of
+// `actor`/`entry` 225 (+0x3), closing `if (left) return 0.0f - result;` 264 (+0x45), type-1 by-value `point_along2d`
+// helper 261 (1189 B). Restored diagnostics on the held `inline 0x210690` + `trace_radius` + `point_along2d` + left-y-
+// first lead (rebuilt 138 at 1173 B, +0x93): type-1 by-value helper 248 (1184 B), out-of-place `planar_scale` 263
+// (1184 B), `dx/dy + nr` locals 245 (1158 B), `movement_normalize2d` `<` first 239 (1163 B). Still BLOCKED-BY
+// 0x210690/0x210770 call summaries. Body unchanged.
+// M3 lane 14 r207 (fast screen with 0x29a190, 0x1f9580, 0x210690, 0x210770 and 0x26ccb0, all MATCH; control 198; with
+// 0x210690's eight matched callers listed as well they all stay matched under its `inline`). Allocator reading on main:
+// the direction's x (181, 13 references from the normalize to the closing cosine) is coloured ahead of the radius (114)
+// and only XMM5-XMM7 are free across its range, so it takes XMM5 and the radius XMM4. On today's tree `inline` on
+// 0x210690's definition (match-only) 236 (1158 B); with the trace radius named inside the sector test 151 (1175 B; lane 4
+// r312's 129 was not reproduced, also with its local name), named at the sector read 152; with the left type-zero arm
+// y first 237 (1150 B); with the type-one arm y first 150 (1178 B), both arms y first 150. Body unchanged; still
+// BLOCKED-BY the 0x210690/0x210770 call summaries.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)

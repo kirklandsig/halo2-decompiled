@@ -3314,6 +3314,36 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // `case 20` pos 624); `case 2` by-value helper 607 (out of line; + `case 4` 632); `case 2` dword copy + `case 4` 611;
 // `case 5` negated/positive `if/else` on main 608/635 (`+0x9`); `case 12` / tail `0x10` early gotos 631/631 (`+0x9`);
 // tail `0x468` before `0x466` 401; `case 1` through `local_2` 399 (same code).
+// M3 lane GD r22 (21 compiled untried fast trials across 2 batches with 0x110ab0 164 and 0x258a00, 0x258cf0, 0x25a130,
+// 0x259ec0 and 0x259d90 all MATCH throughout; control 399 at 2416/2396 B, +0x51, act=ebx, al=194, mk=109; body
+// unchanged): on 399: `default: break;` + case 20 inline `{ local_30 = 1; goto local_31; }` + `else if (b0 != NONE)
+// local_3 = d1` 488 (`2416 B, act=ebx`), + `else if` inline goto 531 (`2444 B, act=ebx, mk=104`); zero-`goto` `short
+// local_30 = 0; ... { local_30 = 1; return local_30; }` + `default: break;` 471 (`2400 B, act=ebx, al=184`), + case
+// 5/7-8/20 473; case 4 `dot3f(&displacement, &local_2->field_c)` 611 (`+0x9, act=edi`), `vector3f const *facing`
+// `(k+j)+i` 620 (`+0x9, act=edi`), facing copy `(k+j)+i` 399 (`al=192`); case 20 parenthesized `(k*k+j*j)+i*i` 401;
+// `cs_slot_7e_fill` inline helper in case 18 (with or without `ref1`/`ref2` locals) 635 (`+0x9, act=edi`, even without
+// `ref1`/`ref2`, proving extra case 18 temporaries push `state` above `actor`); 2-site tail `cs_actor_publish_facing`
+// helper (flag-first or facing-first) 417 (`act=ebx`); `local_2` in case 1 and tail 399 (same code). On GD r11's 419
+// (`2396 B, act=ebx`) base: case 20 inline goto + `else if d1` 468 (`2384 B, act=ebx`, moves exit to case 20 end;
+// keeping case 9 `arg_1` 628 `+0x9`, + dropping case 2 `turn_facing` 628 `+0x9`); case 20 dual inline gotos 441 (`2412
+// B, act=ebx, mk=107`: matches retail `0x259bee..0x259c16` verbatim while tail-duplicating `d1`); `cs_slot_7e_fill` with
+// `ref1`/`ref2` matches retail's entire case 18 load/spill/`g_502400` schedule verbatim (`617` on 419, `613` on dual-goto
+// at `mk=103`, `+0x9, act=edi`); case 4 `(displacement*facing)` `(k+j)+i` 419; 2-site tail helper + case 20 `(k+j)+i`
+// 477 (`2396 B, +0xa`: swaps `actor` EBP / `datum` EBX).
+// M3 lane 12 r239 (H2M_FAST with 0x258a00, 0x258cf0 and 0x25a130, all MATCH; control 399 at 2416 B; body unchanged):
+// allocator ranking on the body with case 2's aggregate copy and case 4's facing read in place: the state 190 over the
+// actor 187 in the deciding pass (ties go to the state); a forced-ranking search with the state below gives 417 (2384 B),
+// so the flip alone does not beat 399. On lane 3 r318's 216 lead (re-applied: 216) the state's margin comes from case
+// 21's flag set after the 0x1c1080 call (+32: two pointer uses in a block of eight candidates); retail reloads the state
+// from its argument slot there (0x259a46) because EDI carries the call's argument. That lead with its volatile read only
+// 295 (2400 B, registers right), with its unused local only 610, with neither 486 (2396 B, exchanged); on the last,
+// case 6's fill helper dropped 486, case 18's held targets dropped 480, both 480, one inline helper for the four request
+// cases' flag set and type post 485, that helper with both drops 370 (2396 B, 618/618 instructions, still exchanged; it
+// keeps the lead's match-only forms; its last pass ranks the state 202 over the actor 171).
+// M3 lane 5 r302 (H2M_FAST with 0x110ab0 (164) and 0x258a00, 0x258cf0, 0x25a130 MATCH; control 399): case 20's flag
+// cleared by an if (`if (ac || d0) local_3 = false;`) 399, that with local_3 a bool initialised true 399, the bool alone
+// 399 (same code each); the clear with case 7/8's flag as `arg_1 == unknown018 ? unknown264 : true` 474 (2408 B); case
+// 20's else arm as `local_3 = unknownd1 != 0` 466 (2420 B). Body unchanged.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

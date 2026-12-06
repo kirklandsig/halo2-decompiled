@@ -245,7 +245,7 @@ void function_faa30(long projectile_index, short action)
 
 /* a projectile's speed: its definition's final speed once it has one */
 // @retail 0xfbfd0
-void function_fbfd0(long projectile_index)
+inline void function_fbfd0(long projectile_index)
 {
 	s_projectile *projectile = PROJECTILE_GET(projectile_index);
 	s_projectile_definition *definition = PROJECTILE_DEFINITION_GET(projectile->tag_index);
@@ -1426,6 +1426,42 @@ extern vector3f *g_4687ac;
 // and the helper there gives 180 (769 B), for all four points 180. The side formed from the first query's vector
 // (no delta) 180 (747 B). Still BLOCKED-BY 0x16a040 (retail expands it three times; its out-of-line declaration is
 // in a file another lane holds this round).
+// M3 lane 13 r208 (fast screens with 0xf8eb0 982 and 0x16a040, 0x1c8df0, 0x1697c0, 0xcf040, 0x24da18, 0x24e59f, 0x30bf0
+// MATCH; control 163 at 757/756 B, frame 0x48 against 0x34; body unchanged). Diagnostics with 0x16a040's out-of-line
+// declaration dropped (reverted at once: 0x1c8df0 then goes MATCH -> 450 at 1285/1175 B in every one of them, three
+// more of its sites expand; its first site as a call instead of the hand-written copy is the same code). This
+// function is unchanged by that alone (163). With the three queries written as 0x16a040 calls: 187 (735 B, frame
+// 0x3c, the collision pointer in EBP and the definition spilled); the side queries joined by `||` the same code.
+// On that three-call form, by how the radius is read (the test always on the field):
+// - one local read after the normalise 188 (736 B), at the head of the block 182, with a named negated radius 180,
+//   through the existing point_offset_along_vector 188, with a second local copied from it 193 (731 B): in all of
+//   these the collision pointer still takes EBP. Allocation reading: the collision's priority is 38 against the
+//   definition's 31 (one reference each in the entry block; the definition once in the test and once in the radius
+//   block, the collision in both side-query blocks), so one field read after the normalise is not enough.
+// - the field at each use 166 (742 B, aligned rows 291 -> 135): the definition takes EBP and the collision pointer is
+//   re-read from its home for the first query and once for both side queries, as retail has it; the head is retail's
+//   through the first call. The field is loaded four times there (retail once).
+// - the field for the start and a local for the rest 159 (749 B), a local for the start and the field for the rest
+//   159 (750 B, aligned 122), start and end through point_offset_along_vector with the field 159 (750 B).
+// - two locals with the same field initialiser after the normalise, one for the start and one for the end and the
+//   negation (either order, declared at the block head or at the reads, product operands either way round: the same
+//   code) 177 (732 B, aligned 122): one field load and a register copy as in retail, the definition in EBP. With a
+//   named negated radius 168 (741 B, aligned 141); the negation reading the field again 173 (736 B).
+// - the radius local at function scope for the test and read again after the normalise, a second local for the
+//   start 189 (720 B, aligned 122): the end products then take the side component first as retail does. Operand-rank
+//   reading: a product leads with the operand first referenced later (the side's i, j, k are numbered 14, 17, 19, a
+//   local first read after the normalise 20 and up); retail leads with the side component in all six start and end
+//   products and with the negated radius only in the two x products of the opposite pair. Both locals at function
+//   scope 176 (732 B, aligned 146); the function-scope local alone read again after the normalise 192 (731 B, the
+//   collision back in EBP).
+// - the return shape on the field-at-each-use form: `return first_side || second_side` 148 (763 B, aligned 134: the
+//   return-true block sits right after the first call as in retail, but the expression has its own two exits); one
+//   result variable through all three queries 190 (717 B).
+// With the declaration kept: the field in the test and one local after the normalise 193 (735 B).
+// Left on the best three-call form: the start products' operand order, the negated radius's stack slot (frame 0x30
+// against 0x34: retail forms the x product in the negated radius's register and reloads it), the return-true block
+// (ours keeps the last one, retail the first) and 24 bytes. Still BLOCKED-BY 0x16a040's out-of-line declaration,
+// which 0x1c8df0's match needs at this link's inline threshold. Nothing kept.
 // @retail 0xfc030
 bool function_fc030(long projectile_index, point3f const *point, s_collision_result_1697c0 *collision)
 {
@@ -2014,12 +2050,33 @@ PRIVATE inline long projectile_object_root(long object_index)
 // call or right after the 0xfbd40 call (retail's place), used for the owner block's header lookup, 261/261 (1214 B):
 // the read sinks into the owner block and the data member is read again after the root walk, 52 aligned rows, so
 // the drop is positional only. BLOCKED-BY 0xfbfd0. Body unchanged.
+// M3 lane 13 r208 (fast screens with 0xfbfd0, 0xfbd40 and 0xfd8b0 MATCH, 0xfaa60 1115, 0xf8eb0 982; control 265 at
+// 1211/1261 B). MATCH, applied by machine 3 under the finished-code rule: a byte match of this function, confirmed by the fast
+// check and by a full check (12613 matched against main's 12612, nothing lost, this function gained), with three
+// parts together, all three now in the code below:
+// (1) `inline` on the definition of the contributor's finished 0xfbfd0 (this file is built /Ob1, so only an inline
+// function is expanded; retail expands it after the 0xfbd40 call here and calls it in 0xfaa60). 0xfbfd0 stays
+// byte-identical and 0xfaa60 still calls it, but 0xfaa60 moves 1115 -> 1168 (4796 B against 4828; aligned rows 714 ->
+// 711: its XMM zero no longer lives across that call). With (1) alone this function is 133 at retail's 1261 B,
+// first difference +0x282, 19 aligned rows.
+// (2) the cluster's water byte read through a cluster pointer at each of its three uses
+// (`byte *cluster = clusters + cluster_index * 0xb0;` then `cluster[0x70]`) in place of the named `water` local:
+// retail forms the cluster pointer with an add, keeps the table in EDI and the byte in AL; with (1) and (2) the count
+// is 4 (the same with the cluster table in a named local as well). A named water local read through the cluster
+// pointer stays 133, with the table named too 133.
+// (3) the definition taken ahead of the projectile pointer
+// (`definition = PROJECTILE_DEFINITION_GET(PROJECTILE_GET(projectile_index)->tag_index);` first): the two speed
+// products then load the projectile's scale first as retail does. Operand-rank reading: both loads tie in the last
+// sort and keep the first sort's order, which follows the two pointers' numbers (the pointer referenced later
+// leads); swapping the products' operands in the source is the same code (133 / 4).
+// Other forms on (1)+(2): the definition declared first but assigned after the projectile 4; the tag index in a
+// local for the definition alone MATCH (the same code as (3)), used for the 0xfd8b0 call as well 328 (1275 B).
+// Without (1): (2)+(3) 264, (2) alone 264, (3) alone 265 (all 1211 B), so nothing of it is kept here.
 // @retail 0xf8200
 bool __stdcall function_f8200(long projectile_index, byte const *data, long unused)
 {
+	s_projectile_definition *definition = PROJECTILE_DEFINITION_GET(PROJECTILE_GET(projectile_index)->tag_index);
 	s_projectile *projectile = PROJECTILE_GET(projectile_index);
-	// retail reads the tag once at entry (the definition lives in EDI from there on)
-	s_projectile_definition *definition = PROJECTILE_DEFINITION_GET(projectile->tag_index);
 
 	bit_vector_set((dword *)&projectile->flags, 1, true);
 	projectile->target.object_index = NONE;
@@ -2083,15 +2140,15 @@ bool __stdcall function_f8200(long projectile_index, byte const *data, long unus
 	if (cluster_index != NONE)
 	{
 		byte *bsp = (byte *)g_4e0348;
-		byte water = *(*(byte **)(bsp + 0xa0) + cluster_index * 0xb0 + 0x70);
+		byte *cluster = *(byte **)(bsp + 0xa0) + cluster_index * 0xb0;
 
-		if (water != 0xff)
+		if (cluster[0x70] != 0xff)
 		{
-			byte *plane = *(byte **)(bsp + 0x68) + (water & 0x7f) * 0x18;
+			byte *plane = *(byte **)(bsp + 0x68) + (cluster[0x70] & 0x7f) * 0x18;
 			point3f *center = (point3f *)((byte *)projectile + 0x30);
 
 			if (*(short *)(plane + 2) != NONE &&
-				(!(water & 0x80) ||
+				(!(cluster[0x70] & 0x80) ||
 				0.0f > plane_distance_to_point((plane3f const *)(plane + 4), center)))
 			{
 				under_water = true;
@@ -2548,6 +2605,35 @@ real game_time_get_seconds(void);
 // at exact 1463/1463 B (fr 0x2c, zero-spill 71/71 drift rotation and 116/116 wander/else op-for-op; `vector3f_scale`+
 // `vector3f_add` 231; `cross3f` 244 at 1465 B; `i,j,k` dot 308; direct `real_point3d_set`/in-place/`cross_jk` 316-325;
 // textbook cross + `rotate_vector_170d70` 341 at 1474 B). Body unchanged.
+// M3 lane 13 r208 (fast screens with 0xf8eb0 982 and 0xf86f0, 0xf8db0, 0xfa580, 0xfbd40, 0x146630, 0x30bf0 MATCH;
+// control 332, aligned rows 260; body unchanged). Lane GA r82's two match-only leads re-measured: the helper lead 232
+// (1466 B, first difference +0x20d, aligned 93, 0xf8eb0 1025) and the written-out cross and rotation 225 (1463 B,
+// frame 0x2c against retail's 0x30, aligned 181). Retail's drift arm read row by row: the axis is up x direction with
+// the products led by to.k * up.j, up.k * to.j, up.k * to.i, to.k * up.i, up.i * to.j, to.i * up.j (a k component leads
+// over i and j, an i component over j, whichever vector it belongs to); the turn is rotate_vector_170d70's arithmetic
+// (dot summed k, j, i with the j product computed first, each row direction * projection + axis * cosine - cross *
+// sine), all six inputs in XMM registers, sine and cosine left in memory until a register frees, no spill; the three
+// rows are scaled by the amount and added to the target point straight into the aim point. Operand-rank reading on the
+// helper lead: the direction's components are numbered temporaries (weights 0x1980, 0x1a80, 0x1ac0 for i, j, k) and
+// the three up loads share the lowest leaf weight (8), so every product leads with the direction; through the global
+// with no up local the up loads weigh 0xc008, 8, 0x4008 for j, k, i (j and i lead), with a pointer local for the
+// direction 0x4008, 8, 8 (j leads). Retail's rows need up.k above the direction's i and j, up.j below its i and k, and
+// up.i between its j and k: a load-numbering state that moves with every added symbol, not a spelling of the cross.
+// Forms on the helper lead (all match-only, 0xf8eb0 1025, none a match): cross3f through the global 246 (1479 B); the
+// cross written out with the up local 341 (1474 B, frame 0x2c), through the global at each use 357 (1482 B), from
+// three named up components 346 (1474 B); cross3f_staged 232 (the same code); a pointer local for the direction
+// passed to cross3f 216 (1471 B, aligned 94), with cross3f_staged 216, passed to the rotation as well 216, declared
+// at the top and used by the normaliser too 355 (1485 B, +0x42), without the up local 246 (1481 B), with a pointer
+// local for the axis as well 214 (1469 B, aligned 92), declared ahead of the up pointer 238 (1476 B, aligned 87).
+// Diagnostic only: K unused initialised locals at the top of the lead give 239 (1474 B, aligned 89) for K = 1..7 and
+// 230 (1464 B, aligned 84) for K = 8, never retail's cross rows. Left on the lead: the cross products' leading
+// operands, the rotation's register homes (retail holds to.j in a register, ours reads it from the frame and spills
+// one product), and the wander arm's two scalar homes.
+// M3 lane 4 r316 (fast screens with 0xf86f0 MATCH and 0xf8eb0 982; control 332, aligned 115): the target velocity
+// declared at the top beside the direction 332 (same code); the lead time pinned ahead of the target-speed call 372
+// (1480 B); the drift arm's sine and cosine taken ahead of the amount and the dot 355 (aligned 140); the wander arm's
+// two clocks from one named game time 332 (same code); the drift arm's distance test as `!(distance <= 0.0001f)` 332
+// (aligned 118). Body unchanged.
 // @retail 0xf87f0
 void function_f87f0(long projectile_index, point3f *aim_point)
 {
@@ -2998,6 +3084,11 @@ vector3f const g_45326c[1] = { { 0.0f, 0.0f, -1.0f } };
 // the three sums centre first 190, z child first 192, all child first 188. With the helper add kept, the scale as
 // `member = inverse * member` 4 and `member = member * inverse` 4 (same code as main). Body unchanged; the recorded
 // lead (the child's x and y named in dead reads: a byte match, not keepable) stands.
+// M3 lane 8 r288 (fast screen with 0x1ca690, MATCH; control 4): with the centre scaled through vector3f_scale, the add's
+// destination spelled `(vector3f *)&center.x` 4; all three add arguments as `&member.x` pointers 4; the child position
+// typed vector3f (cast at 0xb9dd0's call) with the natural add order 4; one `vector3f *sum` to the centre for the add's
+// input and result 199 (frame moves, first +0x37); the centre typed vector3f throughout with the per-member scale 4.
+// Body unchanged.
 // @retail 0xfc330
 void __stdcall function_fc330(long projectile_index, bool detach_contrail, real contrail_time)
 {

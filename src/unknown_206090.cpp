@@ -1277,6 +1277,30 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // direction's normalisation through function_206097 1400 (6195 B), with the slip arm's 1421 (6163 B, frame 0x5b8);
 // normalize_inline with the slip scale through vector3f_scale 1416 (6195 B); vector3f_scale alone 1396 (6259 B).
 // Body unchanged.
+// M3 lane GD r26 (30 fast trials across 3 batches on the 1319 base with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and
+// 0x2277b0 all MATCH; control 1319 at 6249/6238 B, fr=0x5d0, ins=1451/1455, imul=0, al=2325, mk=1054; body unchanged).
+// Structural finding: placing `use_planar_velocity` ahead of retail's three separate `field_82` ternaries (`local_62`,
+// `local_64`, `local_63`) alone disables contact-loop strength reduction (`imul=3`, zero dead loops needed: 1720 at
+// 6550 B, mk=794 on HEAD; 62/63/64 ternaries 1359, imul=0). Also on HEAD: `basis_dot_xzy` 1333 (mk=1023), `magnitude3d`
+// site 7 1375 (mk=1023), `impact_data_set` 1370 (mk=993), direct return 1337, straight-line scale 1440, paired
+// `2079f0(true)` 1711 (imul=3), combo 1677 (mk=764). On direct-magnitude + straight-line scale + `normalize_inline` +
+// in-place `field_4c` + retail ternaries + `impact_data_set` + direct return (`1482`, fr=0x57c, imul=3, mk=715; + `for`
+// scale/proj 1411/1390 at 6238 B, mk=704/743): adding `contact` ptr gives `1534` (fr=0x57c, mk=698; without `2079f0(true)`
+// `1528`, still `imul=3`!), + early kinetic `sqrt` `1503` (mk=655), + `basis_dot_xzy` + `magnitude3d` `1542` (mk=649),
+// + direct `local_56` + `normal_copy` `1472` (fr=0x590, mk=660; without `2079f0(true)` `1483`, imul=3; keeping `206097`
+// `1498`), + retail tail `1493` (mk=640), + float wave + `cross3f_staged` torques `1517` (mk=616), + found-first tail
+// `1459`, + GB6 `local_19.field_c`/`local_48` order **`1458`** (`6158/6238 B`, fr=0x590, imul=3, al=1804, **`mk=572`**);
+// keeping `contact_velocity` without `normal_copy` gives `fr=0x588` (`1481`, mk=586; double mag `1462`/`1490`;
+// `vector3f_add_scaled` `1565`). Frame now brackets retail's `0x58c` (`0x588`/`0x590`) with `imul=3` and no fake loops.
+// M3 lane 7 r282 (fast screen, no caveat, fast = full 1319; 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0 MATCH each
+// run). Padding reading: ours pads the wheel loop's head (a jmp over the pad) and the query-result constructor loop,
+// retail pads neither, but pads the contact loop's head and the joins after both skip calls. Forms: the in-place add
+// helper as a 3-pass component loop like the scale helper 1397 (6265 B; unrolled before layout, no join padding); the
+// query-result array and the impact list declared ahead of the three counters and the flag 1311 (frame 0x5cc; a
+// declaration order, match-only: lead); the impact list after the query-result array 1319 (same code); the field_74
+// subtraction through vector3d_from_points3d 1368 (6238 B); the result as one initialised bool 1334 (6262 B); the
+// contact count named once for the guard, call, loop and result 1382; the wheel count named once 1447 (6265 B).
+// Body unchanged.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

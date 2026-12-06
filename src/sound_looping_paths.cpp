@@ -1489,6 +1489,53 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // 405, separate `loc` getter 440; diagnostic `approach_toward(value, target, max)` 470 (3338 B, shifts 1.0f to xmm6, but
 // matches both the `mov [eax+0x15/16]`-before-`subss [eax+8]` schedule and the entire 64-insn fade tail `movss xmm1, [ecx+8];
 // fabs; addss xmm1, xmm0; ... movss [ecx+8], xmm1; jbe` verbatim), `approach_local` 408, `approach_val` 219, `toward_local` 464.
+// M3 lane 11 r216 (H2M_FAST with 0x18bb80, 0x188f90, 0x18a5a0, 0x18a5e0, 0x18a720, 0x16b840, 0x2195f0, 0x2197f0,
+// 0x2197b0, 0x219650, 0x18d730, 0x18dc90 and 0x14b240, all MATCH; control 302, aligned 103, register-masked 70).
+// What splits NONE's range in lane GA r81's lead is the pool search's shape alone: a diagnostic copy of the
+// three-field iterator step over the guarded do-while search (data_find_index) for the first scan 527 (3305 B,
+// aligned 78, masked 45: `or ebx, -1` ahead of the target loop, the same code as the four-field helper there), and a
+// four-field bool step over the for search 302 (the control's code). In the colouring the for search leaves NONE's
+// last piece covering the first scan with no counted reference (weighted cost below zero, never coloured, so the
+// inlined allocator's 0x100 takes EBX); the do-while search leaves a piece from the target loop's preheader to the
+// fade scan's start with the two word stores counted, and that piece takes EBX. The lead rebuilt on this main (both
+// scans through data_datum_iterator_next_inlined with one iterator, `existing.count = 0;` ahead of `memset(used, 0,
+// sizeof(used))`, the append through a two-use `slot`, the gain named ahead of the portal) 221 in the screen and in
+// the plain check (3327 B, aligned 57, masked 30); with `word_flags_set(&sound->flags, 9, true)` too 221. In the
+// plain check 0x185be0 now keeps its match with either, but layout flipper 0x24cf66 drops to 2 (a load-order tie at
+// +0x3bd), so the lead stays held as a patch. Ablations of it: the used words cleared ahead of the count 463 (the
+// count is then stored from the zero register; only count-first gives retail's immediate between the two word
+// stores), `= { 0, 0 }` with the count after 462, the post-increment append 453 (3304 B), no gain local 230, a
+// two-use gain after the portal 227. On it: the floor as `s_decibels(0xc2800000ul)` 526 (3305 B: the constant is
+// hoisted into EBP, the targets move to EDI and the pool to EDX), as `s_decibels(-64.0f)` 478 (3333 B), as `.value =
+// -64.0f` 506 (-64 hoisted into XMM5, 1.0f moves to XMM6); the blend with a named cube, a named square and cube
+// (either factor order) or constant-first products 224 each (one code: the cube is always formed in the square's
+// register); the decibels read through the lookup ahead of the `sound` pointer 221 (same code); the listener and
+// cluster in locals 221 (same code); the new level in a local 224. Left on the lead: the fraction in XMM2 for XMM0,
+// the inlined allocator's `mov byte [ecx+2], 3` after its zero at both starts, the floor stored from the global for
+// retail's immediate, both approaches adding the value into the delta's register, the 0x200 bit set ahead of the
+// decibel store, and the listener and cluster stores scheduled after the gain compare. Body unchanged.
+// M3 lane GA r87 (12 compiled untried fast trials + plain full-LTCG confirmation over 0x18ae80, 0x18bb80, 12 sound/pool
+// peers and all 6 layout flippers 0x0c2d00, 0x185be0, 0x1c4590, 0x24cf66, 0x214ac0 and 0x214b80, all 19 peers/flippers
+// MATCH; control 302 at 3327/3327 B, fr=0x4e0, +0x2a6): lead 302 -> 218 (-84 plain-confirmed, exact 3327/3327 B,
+// fr=0x4e0, +0x2a6, al=43, mk=20; all matched flippers stay MATCH and 0x24cf66 also matches): both pool scans via
+// existing `data_datum_iterator_next_inlined` (include/data_iterator.h) with separate `fade_iterator`, `existing.count =
+// 0; memset(used, 0, sizeof(used));`, two-use `slot` append, `word_flags_set(&sound->flags, 9, true)`, and multi-use
+// `gain` ahead of `portal`. Other untried trials on the 218 base: reused single iterator 221 (`al=45, mk=22`), `if/else
+// if` fraction clamp 218 (same code; both fraction and blend 221), flipped `fabs(-range) < 0.0001f` branch 369 (`+0x27`),
+// `PIN_126660` for fraction and blend 221, existing `function_10e8e0` smoothstep 218 (same code), `word_flags_set` bit 9
+// false in existing scan 218 (same code), `*value = *value + PIN_126660(...)` 218 (same code), `real clamped =
+// PIN_126660(...); *value = *value + clamped;` 382 (`3333 B, al=41, mk=17`), value-returning `approach` 219 (`+
+// s_decibels(0xc2800000ul)` floor 526, still hoists `0xc2800000` into EBP).
+// Machine 3 review (GA r87): the 218 is a lead, not kept: the two-use `slot` append (count stored ahead of the
+// element), `gain` read ahead of `portal` and `used` zeroed after `existing.count` are match-only orders, and with
+// only the other parts (the iterator helper for both scans, the separate fade iterator, word_flags_set) the count
+// is 527 (3305 B; HEAD 302 in the same screen). Body unchanged.
+// M3 lane 16 r245 (reduced-image screen with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0 and 0x14b240, all MATCH
+// each run; control 302): the gain expression reading `choice->portal` at each use (no portal local) 371 (+0x27); the
+// gain loop testing `choices.count` directly (no `count = choices.count`) 790 (3302 B); one function-scope `index`
+// shared by the target loop and the detail tail 305; re-measured the one-use level named ahead of the portal 296 (under
+// the bar); the existing list and its count cleared ahead of the used words on this body 302; the used bit set ahead of
+// the found index 302 (same code). Body unchanged.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

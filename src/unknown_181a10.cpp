@@ -1483,6 +1483,17 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // bitfield / `case 5: default:` switches all 238-239 at `1243 B` (`surface` still sinks into `default:`); `plane_dot_xyz`
 // by-value coords 238; `batch_node_entity` helper 238; `next`/`ns` + `plane.d` assoc 238; non-const local `lo=1, hi=16`
 // passed by `long &` / struct clamp 238/238 (preset by `long &` or `enum` bounds 320/320, still `cmp value, limited`).
+// M3 lane GD r26 (fast with the file's seven matched functions, all MATCH; control 238 at 1247/1243 B, fr 0x40, al 376,
+// mk 126; 14 real trials, body unchanged): late-defined static or inline `pin_late` after `collect` (testing C2/LTCG vs
+// C1XX folding) 238/238 (same code); late-defined three-helper exclusion (static or inline member methods) 377/377 (1212 B,
+// folds further); late-defined preset pin after `collect` 326 (1243 B); late-defined `hkvec_to_point3f` for origin+hit 333,
+// `pt_set_late` for origin alone 251 (mk 114, `movss` origin stores), `plane_dist_late` 238, `root_entity_late` 238, all
+// late together 361; a typed transform struct 318 (mk 121); existing `c_type_47f957` material local in kind-24 arm
+// 286 (assigned 286), at function scope 311 (recovers fr 0x44, +0x1e, al 359, still moves second-node home).
+// M3 lane 4 r316 (fast screens with 0x1829b0, 0x1821d0, 0x182800 and 0x183670 MATCH; control 238, aligned 104): the
+// fraction test as `results[key].fraction <= distance` 304 (1243 B); the hit copied after the fraction test 306 (1245 B);
+// the origin and the hit both copied after it 306 (1245 B); the found flag stored last in the publication 255 (1251 B);
+// the contact normal published as one aggregate 271 (1243 B). Body unchanged.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

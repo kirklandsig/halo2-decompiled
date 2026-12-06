@@ -2141,6 +2141,52 @@ PRIVATE inline long score_string_list_1608e0()
 // fix 679 (same score); inline `show_icon` + `seconds` 700 (2861 B, fr 0x79c, with color fix or scoped colors 700).
 // Left on the mk=21 lead: `xmm0`/`xmm1` fade swap (`1.0f` hoist), one `origin.x` dword reload after `0x15f120`, two
 // header `bounds.top`/`lea` swaps, and `19eae0`'s `team == NONE` branch. Body unchanged.
+// M3 lane GD r22 (37 compiled fast trials across 3 batches with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120,
+// 0x163350 and 0x1631f0 all MATCH; control 679 at 2879/2879 B, +0x2, fr 0x798, al 578, mk 230; body unchanged). Clean
+// forms on HEAD: scoped `title_bg/fg` + `header_bg/fg` (retail color order) 679 (with `team_count + player_count + 2`
+// 678, with `header_alpha` 679, + 4 true `divss` 678); inline player `show_icon` only / `seconds` only 712 / 679; clean
+// combo (`s_short_point2d` + scoped colors + `row_position.y += 0x18` before header fade + inline `show_icon`/`seconds`,
+// single widths, no separate `origin`) 703 (fr 0x798, mk 141). On GA r84's `mk=21` lead (match-only, held as a patch):
+// moving `row_position.y += 0x18` ahead of the header fade + `name_width` first (`0xec - score - time`, then
+// `time_width`, then `score_width`) hits 481 (2879/2879 B, +0x9e, fr 0x79c, ebp=1, 717/718 insns, mk 23; with
+// `title_fg.red/green/blue = 1.0f` before `PIN` or `{1,1,1,1}` init 315 at exact 718/718 insns, 2879/2879 B, mk 29,
+// hoisting `1.0f` before `jbe`; with upper-first clamp on title only 301 at exact 718/718 insns, 2879/2879 B, mk 19,
+// leaving only `origin.x` reload, `++row_number` placement, four `bounds.top`/`lea` lines, loop align and `19eae0`'s
+// `team == NONE` branch; upper-first clamp on all four fades 297 at 718/718, mk 38). Also on the lead: `title_bounds`
+// `{origin.y, origin.x, ...}` 683 (ebp=0), `{y, x, ...}` 698 (ebp=0), `long x/y` 415 (fr 0x7a0), `fade_mul_first` 481
+// (same code), `0.0f`/`1.0f` fade literals 685..690 (fr 0x7a4), `volatile` height 655 (721 insns), header bounds
+// `l_r_t_b` / `t_l_b_r` / `t_l_r_b` / `direct_right` 503 / 519 / 492 / 461. Body unchanged.
+// M3 lane 12 r239 (H2M_FAST with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350 and 0x1631f0, all MATCH
+// each run; control 679 at 2879 B, fr 0x798; body unchanged). Behaviour lead: the four header calls give the dark gray
+// (0.125) colour as their first colour and white as the second (retail's `lea ecx` / `lea eax` at 0x160c86 / 0x160c82,
+// and 0x1631f0 copies ECX into the first colour), where this body passes them the other way round. Fixed by setting
+// the header's gray into `background` and white into `foreground` 678, by swapping the four calls' colour arguments
+// 679 (retail's slots: gray in the title's foreground cell, white in its background cell). Not kept: one point. New
+// lever: `short row_position[2]; row_position[0] = x;` right after x is computed (ahead of the screen height and the
+// clamp, as retail stores x at 0x160a28 before its `jge`) 677; with the gray-in-background fix 676; with the call
+// argument swap instead 677; on 676: the row total summed team count first 675, the title's far edges from
+// row_position 676, the width folded into x 676, the screen height between the width and x 685, x as `long` 705.
+// Also on main's body: x computed after the clamp 713 (2856 B); the call argument swap with the row total and the
+// height summed team count first 678 / 678; the call argument swap with `short y` 707 (2856 B). Allocation on 676:
+// x (priority 134) is live from its computation to the time label (the header's lefts are read from row_position,
+// which ours forwards from x), so it takes EBX over the viewer (61, EDI); retail's x (EDI) ends at the title's left
+// edge and the viewer holds EBX until y moves into BX at 0x160ab3.
+// M3 lane GB r87 (31 compiled untried fast trials + 1 diagnostic across 3 batches with 0x161420, 0x1600f0, 0x1603f0,
+// 0x161ef0, 0x15f120, 0x163350 and 0x1631f0 all MATCH; control 679 at 2879/2879 B, +0x2, fr 0x798; body unchanged).
+// Clean HEAD forms: naming `fade_start` before `alpha - fade_start` 679 (with 4 true `divss` 679); clean combo
+// (`s_short_point2d` without separate `origin`, single widths, `display.team_count` gap, `row_number++` in title fade,
+// scoped retail colors, inline `show_icon`/`seconds`) 721 (`2848 B`; with separate `origin` 716; no `origin` + double
+// width 698). Match-pursuit on GD r22's 0x79c lead (held as a patch; match-only): moving `++row_number` before
+// `header_bg`/`header_fg` cuts `mk` 55 -> 39 at `315` (`718/718`, `row_number++` in both header fades `310`, `top`-first
+// bounds `308`, `l,r,t,b` bounds `313`, field-by-field `title_bounds` `647`, direct `origin` without `x`/`y` `378` at
+// `fr 0x79c, +0x20`); combining `fade_start` + `row_number++` inside title fade with regular `PIN` and `title_fg.rgb`
+// AFTER `PIN` naturally hoists `1.0f` before `jbe` and reaches `290` (`2879/2879 B`, `718/718`, `+0x9e`, `fr 0x79c`,
+// `al 350`, `mk 30`, exact `xorps xmm2` at clamp; `++row_number` after header `PIN` `295` at `al 346, mk 28` snapping
+// `mov [esp+0x30], 2`; `if/else` clamp `435`; two-step `fade *= 2.0f`, `/ 0.5f`, and 4-site fade helpers `480`;
+// const `0`/`1` header fades `661` at `fr 0x7a4`; `{y, x, ...}` `331`). Diagnostic (reverted): reloading `origin.x` via
+// volatile cast on the `295` lead clears all 362 insns `0..361` (including the 4 header `bounds.top`/`lea` swaps) down
+// to `mk=13` (`al=281`, `444` at `719/718`), leaving only loop align and inlined `0x19eae0` (`team == NONE` branch) in
+// masked opcodes plus the `xmm0`/`xmm1` fade swap.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {

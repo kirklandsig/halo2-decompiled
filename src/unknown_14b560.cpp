@@ -2642,6 +2642,14 @@ static __forceinline long player_round_ticks(real value)
 // one arm alone, or `else { idle = 0; rest = 0; }`, 686 (same code). The score mass is the frame (0x4c, retail 0x74),
 // `ebx` kept as retail's unit offset, and the expanded first 0x151b80 / 0xccd20 (719 rows against retail's 714), which
 // shift every later pairing.
+// M3 lane 3 r362 (fast screen with 0x151b80 (5), 0x151aa0 (43) and 0xccd20; control 686). What heats the first 0x151b80
+// site is its literal `false` argument: the same call with the argument passed through a bool local (match-only: a
+// local that only holds a constant) stays a call, and 0xccd20 with it, giving retail's 33 calls in retail's order:
+// 816 (2621 B, frame 0x4c); the 0x151aa0 argument through the local as well 816 (same code). On that diagnostic: a
+// request local in each request block 705 (2732 B, frame 0x6c against 0x74); plus the candidate written out at each
+// call (retail forms `lea ecx, [ebp+0x28]` at every call) 672 (2730 B). Without the diagnostic: the request locals 784
+// (2840 B), with the written-out candidate 791 (2842 B). Lead: find the retail spelling that passes the 0x151b80 flag
+// as a non-literal. Body unchanged.
 // M3 lane GC r19 (18 compiled untried fast trials across 2 batches with 0x151b80 (5), 0x151aa0 (43) and 8 matched
 // peers 0x151940, 0x151c10, 0x151c90, 0x14e970, 0x14d3a0, 0xccd20, 0x10f690 and 0xcbd50 all MATCH; control 686 at
 // 2740/2740 B, +0x2, fr=0x4c, 34/33 calls, 719/714 insns, al=413, mk=176; body unchanged): on the 686 base, loading
@@ -2658,6 +2666,23 @@ static __forceinline long player_round_ticks(real value)
 // local across `rest = 0` 690 (2734 B, mk=172), inverted outer target latch with early return 686 (same code), seat
 // ready folded into `if` with `function_10f690` 686 (same code), combined 5-part clean bundle 692 (2729 B). Still
 // BLOCKED-BY 0xccd20, 0xe68c0's file flags and 0x151b80.
+// M3 lane GA r87 (13 compiled untried fast trials across 2 batches checking 0x151b80 (5), 0x151aa0 (43) and 7 matched
+// peers 0x151940, 0x151c10, 0x151c90, 0x14e970, 0x14d3a0, 0xccd20 and 0x1520f0 all MATCH; control 686 at 2740/2740 B,
+// fr=0x4c, +0x2, c=34/33, 719/714 insns; body unchanged): existing matched `function_1520f0(player_index)` for both view
+// clears stays out of line at 767 (`2638 B, c=36, mk=230`; with `victim`-in-`if` 767, `mk=229`); on `victim`-in-`if`
+// (`683`, -3 under keep bar): existing `s_unit_seat_definition::flags.bit11` (`include/units.h`) 692 (`2732 B, al=355,
+// mk=175`; + separate `0x20`/`0x40` melee + `rest = 0` first 690 at `al=327, mk=166`), `s_player *player` 683 (same code),
+// `s_player_action *action` local 688 (`2741 B, al=353, mk=150`), direct `(s_target_candidate *)(input + 0x28)` 688
+// (`mk=150`), `actions & 0x80` nested `if` / sequential `bool cleared` and `buttons & 0x10` nested `if` 683 each (all
+// still expand `0x151b80` and `0xccd20`, `c=34`), reusing `unit` at `+0x212`/`+0x213` 690 (`2731 B`), `s_player *record`
+// on both `actions & 2` sites 684 (`2734 B, mk=147`), two block-scoped requests + `bool moving` `if`-form 737 (`2798 B,
+// fr=0x74, +0xf, c=34`). Still BLOCKED-BY 0xccd20, 0xe68c0's file flags and 0x151b80.
+// M3 lane 5 r302 (H2M_FAST with 0x151b80 (5) and 0x151aa0 (43); control 686). Retail hands the first 0x151b80 call a
+// literal false too (`xor cl, cl`) and still calls it, so the literal is not the whole cause. Diagnostics on 0x151b80's
+// body (restored): no hand local, `!primary` at both uses, 806 here (2823 B: the false site still expands, larger),
+// 0x151b80 42; the plain player read at its lookup 687 here, 0x151b80 17. Forms here: the 0x10 block nested with the
+// target index named for its test and its call 686 (same code); that with the victim read inside the charge test 683
+// (-3, under the bar); the current object fetched at each seat-slot test 686 (same code). Body unchanged.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

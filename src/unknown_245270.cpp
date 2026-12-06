@@ -1395,6 +1395,30 @@ void function_245400(s_source_245400 const *source, long index,
 // written with its operands swapped 55; 0x142640's rows written forward, left, up 55, with the scalar first 55, and
 // the point transform's rows forward, left, up 55 (same code each; 0x142640 and 0x245400 stay matched: the rows
 // follow operand rank, not written order). Body unchanged; still BLOCKED-BY 0x142640.
+// M3 lane GC r21 (24 compiled fast trials with 0x245aa0, 0x245400, 0x244de0, 0x245270, 0x245850, 0x142640 and
+// 0x16c2f0, all MATCH unless noted; control 163 at 783/783 B, fr 0x24, +0x2, off 190, mk 110; body unchanged).
+// On main's 163 base: second_mat pointer read twice (compare and local_3) 213, both first_mat and second_mat
+// read twice with first_mat tail 213, second_mat before local_1 read twice 213, early return on equal materials
+// 163 (same code), NaN-preserving De Morgan facing test without same_side 216 (783 B), NaN-preserving ternary
+// facing test 209 (786 B), structured bool emit without inner early return 210 (783 B, off 146, mk 113). On
+// edge-before-decode with second_mat before local_1 read twice, named masked plane indices and shifted sides
+// (no 0x142640 edit): 191 (783 B, fr 0x24, off 149, mk 100, 7/7 peers MATCH: matches all 17 opening instructions
+// 0x245543..0x245573 verbatim including retail's dead `lea edx, [ecx + edx*8]` at +0x21); without named masked
+// indices (with main cross or triple product, second_mat or both_mat) 225/225/226/226 (765/762 B, 0x245aa0 3).
+// On decode-before-edge 0x2c order with second_mat read twice, named masked indices and shifted sides (7/7 peers
+// MATCH): main transforms 219 (796 B; both_mat 219), triple product 218 (793 B), inline 0x142640 body + triple
+// product 213 (796 B, off 128, mk 114), split NaN-preserving if/else facing returns 209 (783 B, fr 0x28). Key
+// blocker finding: adding `inline` to 0x142640's definition in src/unknown_141590.cpp (6 trials, 206..225)
+// regresses matched caller 0x16c2f0 (MATCH -> 107, 528/508 B: LTCG drops ecx-preserved knowledge across
+// consecutive `call 0x142640` sites, adding 5 `lea ecx, [esp+0x14]` reloads), proving 0x142640 was not declared
+// `inline` in retail. Still BLOCKED-BY 0x142640 (`/Ob1`) and operand-rank ties.
+// M3 lane 14 r207 (fast screen with 0x245aa0, 0x245400, 0x244de0, 0x245270 and 0x142640, all MATCH each run; control
+// 163). Listing: retail keeps two dead address forms (the second material entry's `lea` and the second vertex's `add`)
+// and re-reads the matrix scale from memory for each point component, where ours holds it in XMM4. Lane 14 r156's
+// one-point form (second plane pointer and second side declared first) re-measured 200 (786 B); the second vertex
+// pointer local removed, its address written in the edge call, 163; `inline` on 0x244de0's definition (diagnostic,
+// 0x245540 is its only caller) 163; the first code's index read in the material read and again at the emit call 165;
+// the scale test written `!(scale == 1.f)` 163. Body unchanged; still BLOCKED-BY 0x142640.
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,

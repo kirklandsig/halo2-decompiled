@@ -1441,6 +1441,43 @@ struct s_physical_block_iterator
 // 37, `size` by `const &` 37, `bumped = pages + 1` local 37; on out-param `size_to_pages_out`, + `delete_overlapping` helper
 // or walk `count` local 93 each; diagnostic two-return `size_to_pages` with `&size` stack pin 250 (1213 B, al=57, mk=24).
 // Body unchanged.
+// M3 lane 8 r287 (fast screen with 0x13d320 and the six file peers, all MATCH each run; control 201; the 37 form rebuilt
+// 37 at +0xcc, with the `next` local 37 at +0x2f9). A forced-ranking search on the `next` form: the outer walk's block
+// index piece (rank 20) ranked above the insertion result (72) leaves 4, and on the plain 37 form 2 (only the loop-top
+// head/tail load order): the walk index then takes EDI first, so the insertion result and the deletion walk's slot
+// maximum get EDI and NONE and the bit EBX, as retail; the walk index at rank 35 fixes only the scan (31), the result
+// alone moved to EDI leaves 10, the slot maximum ranked first leaves 7. No form below reaches that rank without changing
+// the code. On the `next` form: the walk iterator declared with the search's locals 37, the new entry as `blocks +
+// (result & 0xffff)` 37, `oldest_time` declared ahead of `oldest` 37, the limit clamp as one `if (... && limit > pages)`
+// with a plain store 343, the candidates array declared after the scalars 37, the scan as `long i = head; while (i !=
+// tail)` 37, `next` declared ahead of a `for (...; i = next)` header 37, the oldest test as its own `if` (no `else`) 37,
+// `previous = current` after the offset update 50, `current = block->next` after it 37, the NONE test negated with the
+// arms swapped 378, `block->offset == offset` 38, the prefetch through `block->next` ahead of the update 258, `head !=
+// next_tail` 38, the segment time and pages stored after the busy test 273. On the plain 37 form (walk index rank in
+// brackets): the new handle in a `next_block` local 37 (20), the block address through a blocks-base local 390, the busy
+// test as `busy = false; if (proc) busy = proc(current);` 378 (34, 1184 B), `previous = current` at the top of the found
+// arm 69 (14), `current` declared right before the walk 37 (20). Body unchanged.
+// M3 lane GB r85 (40 untried compiled fast trials across 4 batches with 0x13d320 and the 6 file peers, all MATCH each run;
+// control 201 on HEAD; on the match-only `size_to_pages` + `candidate_older` + two-stage insert base: single
+// `entry->previous = NONE` 71 at +0xcc/+0x2f9, dual `entry->previous = NONE` without `first` local 67, with `long first =
+// physical->first` 64 at +0xcc/+0x2f9, 1213/1213 B): `size_to_pages` copy-then-shift (`long pages = size; pages >>= shift`),
+// unsigned `(1u << shift) - 1u`, `page_mask` helper, return copy `long r = pages`, local subclass method `size_to_pages`,
+// `candidate_is_better` switch `__forceinline`, `candidate_weighted_better` default inline, `min_pages` helper, `long &limit`
+// (clamp-only or shared with top guard), `allocated` tmp assigned before test, `__forceinline find_best` (with or without
+// `next` local), `__forceinline delete_range` by value, `s_physical_block_iterator` ctor+`next()` method,
+// `if ((candidate->pages += segment_pages) >= pages)`, `__forceinline evict_oldest`, `long slot = current & 0xffff`, nested
+// walk `if`, `__forceinline block_busy`, `long end = pages; end += best.offset` in walk, and nested/un-elsed `oldest` checks
+// all tie the base (71/67/64, bit-scan and insertion `EBX`/`EDI` still swapped); `can_allocate` top-guard inline 73 (+0x19b),
+// `bool allowed` guard 66, `limit_index < 1` 233, `case 0` two-if `candidate_older` 211 (1240 B), `busy = false; if (proc &&
+// proc(current)) busy = true;` 375 (+0x11), uninit `result` assigned in `else` branches 383 (1219 B), `__forceinline
+// commit_candidate` wrapping `if (have_best)` 344 (+0x6b), `__forceinline scan_ring` 214 (1200 B), `entry->time` first 70,
+// default `d1`/`d2` diff locals 82, `block_time` local 305 (1194 B), `first != NONE` / `next_index != NONE` arms first 69 / 68,
+// single-use `long new_limit = pages; if (limit < / <= / > new_limit) new_limit = limit;` 71 (+0x9d, `cmovl`, `EBX`/`EDI`
+// still swapped). Still blocked by `pages`'s function-wide `plain_cost = +6` (600 penalty on `EDI`). Body unchanged.
+// M3 lane 5 r302 (H2M_FAST; control 201): the default arm's two ages clamped by `if (age < 0) age = 0;` statements,
+// both declared first, 277 (the frame changes, first difference +0x1), each declared and clamped in turn 274 (1213 B);
+// `better` declared with no initialiser 201 (same code); case 0 as `time != best.time ? time < best.time : pages <
+// best.pages` and as an if/else on `time != best.time` 284 each (1182 B). Body unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

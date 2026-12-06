@@ -1413,6 +1413,43 @@ void swarm_leader_detach(long actor_index);
 // iterator step for the callback, lookup and release 297. Reading of the ledger (no source form found): one more value
 // referenced in the walk's test or latch block, or a block boundary between the `current` store / 0x258600 call and the
 // walk's set-up, would also put the walk pointer first. Body unchanged (59).
+// M3 lane GB r83 (31 compiled fast trials across 3 batches with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150 and 0x1e23c0 all
+// MATCH; control 59 at 974/980 B, +0x40; 4 form rebuilt 4 at 980 B; handler-named form rebuilt 297 at 996 B; body
+// unchanged): on the 4 form, `actor->slots + slot_index` 4, inline `character_is_counted` helper replacing the counted
+// flag 4 (emits retail's `mov byte ptr [esp+0x34], al; je`), inline slot-address accessors (ternary / `if`) 4/4, `if`
+// testing table stop then copying to `stop` inside 4 (same code each); handler local with `stop` copy inside `if` 297.
+// On the handler-named form: pointer-stepped memory walk (`s_slot_memory_entry *m = actor->memory; m < actor->memory +
+// 4; ++m`) flips the allocator back to retail's entire prologue, slot loop (`lea` after `test ecx, ecx`), prop walk,
+// prop scan, actor scan and tail (`273` at 996 B, frame 0x1c; only the walk itself differs from `(short)(m -
+// actor->memory)` division); `view_index` (with `node`), `tracking`+`prop_index`, `unit`+`clump`+`view`, combined index
+// locals, and `prop_node_get` test with `node` local inside view-release `if` 295 each; `unit_index`, `clump_index`,
+// both, `joint_data`, `other_index`, `prop_actor`, `slot_type`+`handler`, `memory.type >= 0`, `view_pool`+`ref_pool`
+// before `if`, `view_pool`+`view_index` inside `if`, `swarm`+`unk3f4`, combined `unit` `&&`, `while` memory loop,
+// `owner_field` pointer inside prop-scan `if`, outer `joint_pool`, and `ref_pool` after callback 297 each; assigning
+// `iterator.actor` 299 (998 B); `memory->type = NONE` 304 (998 B); dropping `owner` local with two `actor_get` calls 364
+// (1046 B).
+// M3 lane 2 r206 (H2M_FAST with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150 and 0x1e23c0, all MATCH; control 59; the 4 form
+// rebuilt 4 at 980 B, the handler-named form 297). Reading of the 4 form's last rows: the slot address is formed once,
+// ahead of the type read, in both builds; ours then loads the handler into EDX (the slot offset's register, free after
+// the type read), and that write must wait for the `lea` that reads EDX, so the `lea` goes first; retail loads type,
+// handler and stop all into ECX, so the `lea` drops below the test. On the 4 form: the type named in a `short` local
+// 4; that with the handler named and `stop` read from it 4; the ternary argument named inside the `if (stop)` block 4;
+// the type in a `long` local 4; the ternary as `slot_index >= 4 ? NULL : ...` 4 (the same code each). Body unchanged.
+// M3 lane GC r23 (22 untried compiled fast trials across 2 batches on handler-named + `actor != other` + counted
+// helper/flag with 0x1e1250, 0x1e22d0, 0x1e2150 and 0x1e23c0 MATCH each run; control 59 at 974/980 B, 4-form rebuilt
+// 4 at 980 B, handler-named rebuilt 297 at 996 B; body unchanged): `if (actor->current >= 0) { short slot_index = 0;
+// do { ... } while (++slot_index <= actor->current); }` drops `slot_index` from the entry block (9 -> 8 values) and
+// flips the allocator back to retail's exact allocation (`270` at exact `980/980 B`, `+0x23`, `al=9, mk=9`: every
+// instruction from `0x1e1a32` through `ret 8`, including retail's slot loop `lea` after `test ecx, ecx`, matches
+// retail verbatim; same `270` with counted flag); declaring `slot_index = 0` ahead of `if (slot_index <=
+// actor->current)` returns to `297`. Two-call `while` on `prop_walk` (`walk_entry = function_26be30(&prop_walk);
+// while (walk_entry)`) also flips the allocation (`204` at `982 B`, `+0x139`, matching the entire head, slot loop and
+// memory walk verbatim; same `204` with `view_index` or counted flag). Plain `while` slot loop (`297`), `slot_index <
+// actor->current + 1` (`295`), `joint_index` / `joint_data` / `joint_pool` in memory body (`297` each), assign-`while`
+// `prop_walk` (`297`), 2-call `while` `other` (`297`), `other_index`+`self_index` (`297`), `slot` inside `if
+// (handler->stop)` (`297`), inline `actor_slot_stop` (`297`), `prop_walk` at top (`297`), `swarm_index` (`297`),
+// `view_pool`+re-read `prop_node_get` (`295`), 2-call `while` `prop_iterator` (`405`, `1078 B`), and inline
+// `actor_counts_release` (`456`, `797 B`, out of line). Body unchanged (59).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

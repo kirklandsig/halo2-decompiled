@@ -772,6 +772,54 @@ extern real g_4c9798[36];
 // (`1485 B, al=18, mk=2`); `size = raw_size` + `if/else if` 235 (`1484 B`); early `extent_sq` 276 (`1496 B, +0xe9`,
 // fixes `distance` at `[esp+0x18]`; + `else size > max` 283); inline limits helpers 379 (`1514 B`); `512`+`if` limits
 // 344 (`1491 B`); `distance` after switch 337 (`1488 B`). Still BLOCKED-BY 0x48e70.
+// M3 lane 11 r216 (H2M_FAST with 0x48e70, 0x1cf50 and 0x1ddd0, all MATCH each run; control 144; 0x48e70's file is on
+// this round's avoid list, so each lead trial carried its `inline` for the screen only and both files were restored).
+// Lane 7 r272's lead re-measures 16 at 1479 B (aligned 16): only the mode/size and distance/extent homes are exchanged.
+// Reading of the frame packing, reference by reference: the mode has four stores and two loads (6), the size three
+// stores and two loads (5), the raw size 3 (its store, an x87 reload that later folds into `fst`, one SSE load), the
+// extent 3, the distance 2. New forms on the lead: the clamp with the size expression written out in each arm (no raw
+// local) 16 (same code; the shared value is then an unnamed temporary in the size's slot); the mode chain with one
+// zero store written as a `goto` past the zero store 328, as a do/while(0) with a break 328, as
+// `!(g > 0) || (mode = 1, word != 0)` 328, with the inner test as a conditional expression 330, through a file-local
+// helper with three returns 328 (each 1481 B: the mode then has 5 references and the size packs first as retail, but
+// the state and tag exchange registers). Allocator ranks for those: the state gains 2 (the separate else block with
+// its zero store no longer subtracts 2 from it) and the tag loses 1 (a new edge block), -2 against -4, where the kept
+// chain has -4 against -3. The tie that puts the tag first again needs the entry block to reference three candidates
+// instead of four (the state earns 4 for each candidate there, the tag 2). The helper chain with the offset test as
+// `- 1 == 0` 148 (1479 B: state, tag, mode and size homes all right, but the flags word moves to EDX and the far
+// plane's products reorder; aligned 56); the conditional-expression chain with it 285. The limit test through a
+// file-local bool helper raises the state's rank by 6 (ranks read only, not screened); a named bool for the first bit
+// leaves both ranks. The one-variable clamp re-measured 219 (size and mode slots right, the raw arm's store folds away).
+// Distance/extent: retail's order needs the distance packed ahead of the extent's home, which a home with one store
+// and two loads (3 references against 2) cannot give. The base extent and the widened extent as two locals (a
+// conditional expression, or a by-value helper returning one) 266 each (1485 B): the distance and the base then take
+// retail's slots, but the else arm copies the base through a second home. Packing order read only, unchanged: the
+// inverse as an if/else or as a preset, the tangent term in a named local added twice, the extent reassigned by a
+// conditional, a by-value helper with `+=` (its parameter packs as the extent did). The inverse read from the state
+// field moves the width limit into the maximum's slot. Still BLOCKED-BY 0x48e70. Body unchanged.
+// M3 lane GD r24 (10 untried clean-main fast trials + 9 restored `inline 0x48e70` diagnostics with 0x48e70, 0x1cf50
+// and 0x1ddd0 all MATCH throughout; control 144 at 1479/1479 B, +0xe9; body unchanged): on clean 144 main, `raw_size`
+// + nested conditional clamp 144, plus two-statement `border` 144, plus `vector3f_negate_ab` 156 (1489 B), plus `long
+// max_height` and direct far plane with `far_point` 242 (1454 B); `if/else` `inverse`, `if/else` `max_width`/`max_height`,
+// `switch` `default: offset = 0.0f` and `safe_reciprocal` inline helper all tie 144; `else if (g <= 0) mode = 0; else
+// if (tag+0x14 != 0) mode = 0; else mode = 1;` 327 (1472 B, +0x3); `dword`/`word` limits 249 (1489 B). Restored
+// diagnostics on the `inline 0x48e70` 16-lead (rebuilt 16 at 1479 B, +0x29): `if/else` `inverse`, `safe_reciprocal`,
+// `if/else` limits, 3-arm `if/else-if/else` clamp from `raw_size` and `shadow_extent` inline helper all tie 16;
+// `distance` declared before `aspect` and `border` 19 (1479 B, +0x21); 1-zero-store `mode` + `default: offset = 0.0f`
+// 328 (1481 B, `mode` at `[esp+0xc]`, swaps `state`/`tag`), plus `border` declared before `if (mode > 0)` 209 (1470 B,
+// frame 0x24). Still BLOCKED-BY 0x48e70. Body unchanged.
+// M3 lane GC r23 (12 untried clean-main fast trials + 12 restored `inline 0x48e70` diagnostics with 0x48e70, 0x1cf50
+// and 0x1ddd0 MATCH each run; control 144 at 1479/1479 B, +0xe9; body unchanged): on clean 144 main,
+// `point_offset_along_vector` on plane 2, `max_area` local and `y, z, x` `far_point` tie 144; `point_offset_along_vector`
+// on both planes 199 (`1468 B`); dropping `distance` local 333 (`1467 B`); `aspect_ratio` local 332 (`1468 B`); `fov`
+// local 264 (`1481 B`); `else mode = (g_485a40 > 0.0f && tag14 == 0) ? 1 : 0` and full nested ternary 325/325 (`1479 B`);
+// `plane_from_point_normal` helper 343 (`1458 B`); `vector3f_negate_ab` on row 1 332 (`1470 B`); `memcpy` for `g_485a0c`
+// 291 (`1401 B`). Restored diagnostics on the `inline 0x48e70` 16-lead (rebuilt 16 at 1479 B, +0x29): `&&` / full
+// ternary `mode` (+ `case 0` / `if (tag8e == 1)`) 328 each (`1481 B`); `else mode = (g <= 0 || tag14 != 0) ? 0 : 1` and
+// `else if (g <= 0 || tag14 != 0) mode = 0; else mode = 1` 150 each (exact `1479 B`, swaps `state`/`tag`); `mode = 2`
+// preset + `&&`-ternary 63 (`1479 B`); dropping `distance` 322 (`1482 B`); `distance == 0.0f` reversed ternary 20
+// (`1479 B`); `size = raw_size` + `if (raw_size < ...)` 235 (`1484 B`); 2-step `raw_size` clamp 229 (`1485 B`). Still
+// BLOCKED-BY 0x48e70. Body unchanged.
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {

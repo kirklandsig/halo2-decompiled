@@ -619,6 +619,18 @@ void function_22fba9(c_class_1473c9 *screen)
 // redundant `if (0 < pane->model_count)` around the model loop 70 (419 B, the copy stays); that guard with one around
 // the text loop too 71 (420 B); the model count read once into a `long` ahead of its loop 156 (424 B); the text count so
 // 62 (421 B); both 163 (429 B). Body unchanged.
+// M3 lane 4 r315 (fast screen with 0x22facd/0x22fa5b/0x22f9bf/0x22f6ca/0x230427, all MATCH each run; control 23): the
+// text loop's tests as `if (!text || !animating) continue;` 23; the model's start under `if (model && animating)` with
+// its value0a store under a second `if (model)` 23; a new file-local inline helper starting a child's animation when the
+// flag is set, called by the bitmap, block-24, text and model loops, 23 (all three the same code); a new file-local helper
+// for the whole null-test, start and value0a step, called by the four numbered loops, plain `inline` 185 (355 B: kept out
+// of line), `__forceinline` 23 (same code). Body unchanged.
+// M3 lane 8 r288 (fast screen with 0x22facd/0x22fa5b, both MATCH; control 23). Reading: the memory-operand pass that
+// gives our `mov eax, esi` picks the first dead register in the order EAX, ECX, EDX, ESI, and EDX is dead at the model
+// loop's push in both builds, so retail's direct `[esi + 0x34]` read is a coloured register piece of the screen in that
+// loop, not that pass. Forms: the model start as a conditional expression statement 23; the start and the store under
+// two separate `if (model)` tests 23; the model assigned inside its test 23 (the three the same code); all five flag
+// tests as `animating == true` 32; the block-18 inner counter declared in its `for` with `++j` 23. Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

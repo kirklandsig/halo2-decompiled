@@ -2703,6 +2703,40 @@ real function_2683f0(long actor_index, long node_index, short type)
 // unused locals 82 each (the dot rows do not move here), the tick rate named 378, event_player_get at both unit
 // arguments 82 (same code). Still BLOCKED-BY 0x1c8180's file flags, and the head by this function's own symbol count
 // (about four 64-number steps short on the lead). Body unchanged.
+// M3 lane GA r86 (16 compiled fast trials + 6 diagnostics with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810,
+// 0x1c8180 and 0x1c8150, all MATCH each run; control 82 at 2880/2880 B, +0x5c, al=215, mk=11): on 82, `byte
+// *vehicle_def` with `vehicle_type` 82, `forward = *g_4687a4` 82, two-use `vector3f const *unit_vel = &unit->velocity`
+// 82, existing header getters (`event_player_get` x2 + `real_to_long` x2 + `handler_object_get` x3, and +
+// `actor_datum_get` x2) 82/82 (all same code); `forward = { 0.0f, 0.0f, 0.0f }` 83; `s_ai_player *player = NULL` ahead
+// of loop 1 364 (`+ players.datum_index` before `index` + `vehicle_def` 366); direct `*(short *)(vehicle_def + 0x1f0)`
+// without `vehicle_type` 354 (`mk=6`, with early `player = NULL` 350, `mk=7`); `ai_player_index_get` at site 2 alone
+// 651 (`2689 B`: drops `object_get_forward` out of line). On the match-only `17` lead (`ai_player_index_get` x2 +
+// `__forceinline object_get_forward` + direct `vehicle_def`): adding `event_player_get` x2 + `real_to_long` x2 +
+// `handler_object_get` x3 + `actor_datum_get` x2 stays 17 (`mk=0`; keeping `short vehicle_type` shifts to 363, `mk=3`,
+// with/without `unit_vel` or on the `long`-widened lead), and dead-local diagnostics (`d40/d56/d68 -> 1`, `d76 -> 0
+// MATCH`) show wrapping already-inline `object_get`/`actor_get` adds 0 symbols toward the `+0x5c` wrap threshold
+// (still 76). Body unchanged at 82; still BLOCKED-BY 0x1c8180's file flags and `+0x5c` symbol count.
+// M3 lane 16 r244 (fast screens with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810, 0x1c8180 and 0x1c8150, all MATCH;
+// control 82). On this body: the two event counts assigned in an if/else on the settings (no defaults first) 518 (2862 B);
+// the prop test reading the loop's `prop` local 652 (2846 B); the prop lookup moved inside the state test 92; the iterator
+// index read at its two uses (no `index` local) 82 (same code); the state lookup ahead of the view lookup 106. Lane 1 r219's
+// lead re-measured 18, every other caller of 0x1c8180 still MATCH in the reduced image (0x1bbc00, 0x1bbcc0, 0x1bbf40,
+// 0x1c9c80, 0x25c050, 0x267840, 0x267c50, 0x26ba60). Diagnostics on it (unused initialised locals, removed at once): 78 to
+// 102 extra 1, 108 MATCH, and 108 or 300 placed at the end of the body or ahead of the players loop MATCH as well, so the
+// count is the whole function's. The head's shared slot offset sorts by its symbol block: 102 extra locals move it three
+// blocks of 32, 108 four, and the fourth wraps it below the reloaded table pointer (retail's operand order). The lead still
+// needs about 100 more symbols (or 13 blocks fewer); no natural form found. Body unchanged.
+// M3 lane GB r87 (14 compiled untried fast trials + 4 diagnostics across 2 batches with 0x26be00, 0x26be30, 0x25d690,
+// 0x25d740, 0x25d810, 0x1c8180 and 0x1c8150 all MATCH; control 82 at 2880/2880 B, +0x5c, fr 0x80; body unchanged).
+// Clean forms on 82: declaring the 5 unit vectors at block top in retail frame order 82, `actor_prop_view_get(actor_index)`
+// 82, positive nested `unknown31c` guard 82, positive `if (distance > 0.0f)` wrap 82, `direction` first in `dot3f` sites
+// 1 and 2 82, renaming `direction` 82 (all same code); `players` iterator `datum_index, index, data` 83, `data, datum_index,
+// index` 84; `established`/`retain` after `distance` check 97; manual `relative` subtraction 101 (`2881 B`); `relative`
+// before `velocity` 248; `relative` from local `velocity` 262; `bool visible` initialized at `reference` check 420
+// (`fr 0x7c`); `switch (vehicle_type)` 679 (`2689 B`: drops `object_get_forward` out of line). Diagnostics on 82 (reverted):
+// `d32`/`d64` dead initialised locals stay `82`, `d96` flips all 16 `dot3f` rows to retail's `k, j, i` (`66`), and `d112`
+// also flips `+0x5c` (`65`, first diff `+0x428`), confirming both the 16 `dot3f` rows and `+0x5c` on 82 are the same
+// symbol-count wrap.
 // @retail 0x266640
 void function_266640(long actor_index)
 {
