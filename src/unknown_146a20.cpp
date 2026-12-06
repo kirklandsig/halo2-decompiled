@@ -664,6 +664,18 @@ bool g_47f05b;
 // + pointer store on storage 34 (141 B, join reload); `construct_pool` `__forceinline` helper on storage 35; diag
 // `#pragma optimize("s", on)` on storage 85 (99 B). The abstract vtable store 0x453760 still drops in all 16 forms + diag.
 // Body unchanged.
+// M3 lane GC r21 (14 compiled untried fast trials across 2 batches with 0x146ac0, 0x146b80, 0x146bf0, 0x146da0,
+// 0x146de0, 0x146fd0, 0x22c3e0, 0x1470f0, 0x147110 and 0x22c0a0, all MATCH unless noted; control 34 at 141/146 B,
+// +0x25; header, src/unknown_22c0a0.cpp and body restored): dropping `c_havok_fixed_memory_base` (direct inheritance
+// from `c_havok_abstract_allocator`) breaks `0x146b80` (`MATCH -> 3`) in every form and still drops `0x453760`: +
+// `c_havok_startup_pool` (`0x15010` storage) 35 (`140 B, al=1`), + default `c_havok_fixed_memory()` with body init 32
+// (`al=3`), + out-of-line default ctor in `src/unknown_22c0a0.cpp` 32, + out-of-line `c_havok_startup_pool()` /
+// `c_havok_startup_pool(long)` in `src/unknown_22c0a0.cpp` 35/35, + regular inline template `0x15000` 62 (`123 B`,
+// still outlines), + virtual destructor on startup pool 35, + constant-folded `if (size > 0)` in startup ctor 32, +
+// `if (this)` in abstract ctor 35, + unrolled abstract ctor 31 (`0x146b80` 9, `0x22c3e0` 6). File-only forms (10/10
+// peers MATCH): `s_havok_memory_arena_local` (`startup`/`pool` members) 35 (`140 B`), `do {} while (0)` in startup
+// ctor 35, `method6`/`method7` empty overrides on startup pool 35, `g_479888 ? new (block) ... : NULL` 35. The abstract
+// vtable store 0x453760 still drops in all 14 forms. Body unchanged.
 // @retail 0x146a20
 void function_146a20(void)
 {

@@ -797,6 +797,17 @@ extern real g_4c9798[36];
 // inverse as an if/else or as a preset, the tangent term in a named local added twice, the extent reassigned by a
 // conditional, a by-value helper with `+=` (its parameter packs as the extent did). The inverse read from the state
 // field moves the width limit into the maximum's slot. Still BLOCKED-BY 0x48e70. Body unchanged.
+// M3 lane GD r24 (10 untried clean-main fast trials + 9 restored `inline 0x48e70` diagnostics with 0x48e70, 0x1cf50
+// and 0x1ddd0 all MATCH throughout; control 144 at 1479/1479 B, +0xe9; body unchanged): on clean 144 main, `raw_size`
+// + nested conditional clamp 144, plus two-statement `border` 144, plus `vector3f_negate_ab` 156 (1489 B), plus `long
+// max_height` and direct far plane with `far_point` 242 (1454 B); `if/else` `inverse`, `if/else` `max_width`/`max_height`,
+// `switch` `default: offset = 0.0f` and `safe_reciprocal` inline helper all tie 144; `else if (g <= 0) mode = 0; else
+// if (tag+0x14 != 0) mode = 0; else mode = 1;` 327 (1472 B, +0x3); `dword`/`word` limits 249 (1489 B). Restored
+// diagnostics on the `inline 0x48e70` 16-lead (rebuilt 16 at 1479 B, +0x29): `if/else` `inverse`, `safe_reciprocal`,
+// `if/else` limits, 3-arm `if/else-if/else` clamp from `raw_size` and `shadow_extent` inline helper all tie 16;
+// `distance` declared before `aspect` and `border` 19 (1479 B, +0x21); 1-zero-store `mode` + `default: offset = 0.0f`
+// 328 (1481 B, `mode` at `[esp+0xc]`, swaps `state`/`tag`), plus `border` declared before `if (mode > 0)` 209 (1470 B,
+// frame 0x24). Still BLOCKED-BY 0x48e70. Body unchanged.
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {
