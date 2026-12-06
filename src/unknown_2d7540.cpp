@@ -107,3 +107,56 @@ void __cdecl function_2d7dd0()
 		*entries.data[i]->storage = 0;
 	}
 }
+#if GAME_BUILD
+// The registrations retail links into g_480174 at startup, for the game build only: each record holds its create
+// function, the next record (0 until linked) and the global the created object is stored in. Retail's initialisers
+// 0x378ad0, 0x378af0, 0x378b10, 0x378ba0 and 0x378c00 each do `record.next = g_480174; g_480174 = &record;` in this
+// order, so the records are defined (and linked) in ascending address order.
+class c_reference_name_registry;
+class class_2da270;
+class scratch_owner_2d88a0;
+class empty_2da2a0;
+class array_owner_2dc150;
+class bootstrap_service_2d8780;
+c_reference_name_registry *__cdecl function_2d73a0();
+class_2da270 *__cdecl function_2d7f40();
+scratch_owner_2d88a0 *__cdecl function_2d8990();
+empty_2da2a0 *__cdecl function_2da2a0();
+array_owner_2dc150 *__cdecl function_2dc150();
+extern c_reference_name_registry *g_48011c;
+extern bootstrap_service_2d8780 *g_480148;
+
+// The created objects' homes that nothing else in the source names yet (verified at 0x480160, 0x4801d4 and 0x4802a4:
+// zero in retail's image; no instruction names them, so they are written only through these records).
+scratch_owner_2d88a0 *g_480160;
+empty_2da2a0 *g_4801d4;
+array_owner_2dc150 *g_4802a4;
+
+typedef c_sized_reference_a9ef0 *(__cdecl *lane_a_create)();
+
+// verified at 0x461de4: 0x2d73a0, 0, 0x48011c
+lane_a_registration g_461de4 = { (lane_a_create)function_2d73a0, 0, (c_sized_reference_a9ef0 **)&g_48011c };
+// verified at 0x461df8: 0x2d7f40, 0, 0x480148
+lane_a_registration g_461df8 = { (lane_a_create)function_2d7f40, 0, (c_sized_reference_a9ef0 **)&g_480148 };
+// verified at 0x461e04: 0x2d8990, 0, 0x480160
+lane_a_registration g_461e04 = { (lane_a_create)function_2d8990, 0, (c_sized_reference_a9ef0 **)&g_480160 };
+// verified at 0x461e7c: 0x2da2a0, 0, 0x4801d4
+lane_a_registration g_461e7c = { (lane_a_create)function_2da2a0, 0, (c_sized_reference_a9ef0 **)&g_4801d4 };
+// verified at 0x461ee0: 0x2dc150, 0, 0x4802a4
+lane_a_registration g_461ee0 = { (lane_a_create)function_2dc150, 0, (c_sized_reference_a9ef0 **)&g_4802a4 };
+
+// Links one record at startup, as retail's initialisers do; the records themselves stay plain data.
+struct lane_a_registration_link
+{
+	lane_a_registration_link(lane_a_registration *entry)
+	{
+		entry->next = g_480174;
+		g_480174 = entry;
+	}
+};
+static lane_a_registration_link g_461de4_link(&g_461de4);
+static lane_a_registration_link g_461df8_link(&g_461df8);
+static lane_a_registration_link g_461e04_link(&g_461e04);
+static lane_a_registration_link g_461e7c_link(&g_461e7c);
+static lane_a_registration_link g_461ee0_link(&g_461ee0);
+#endif
