@@ -2994,6 +2994,23 @@ struct s_unit_event
 // flags helper 468 (`1788 B`), unsigned `1u` shifts/stores/state 297, 3-way uninitialized `survived` 297, byte `vehicle[0x352]
 // |= 1` 297, word `unknown18` flags 324 (`7/10` peers), and uniform `s_damage_object_datum` across all lookups 297. On clean
 // HEAD: `goto destroy_body` + `unit_weapon_in_slot` + `function_e6900` + `n1`/`n2` 463; `goto destroy_body` alone 487.
+// M3 lane 13 r208 (fast screens with the ten matched damage.cpp peers; control 420 at 1868/1868 B, +0xc, aligned rows
+// 211; body unchanged). Lane GD r19's held lead rebuilt: 297 (1868 B, +0x76, aligned 28, all peers MATCH). What it
+// lacks, read from its listing and an allocation trace: retail loads the constant 1 into ESI ahead of the vehicle
+// block's type test and uses it for the shift (`mov edx, esi`), the first vehicle flag (`or word [eax+0x352], si`,
+// which is why that one store stays a word while the other five narrow to bytes) and the state compare
+// (`cmp [edx+8], esi`); the scratch registers of the destroy body and of the mode test follow from that, and six pool
+// lookups read `[data+offset]` where retail reads `[offset+data]`. In the trace the constant 1 is one candidate with
+// 25 references, of which only the stores and the compare cost anything (1 each); it is split by block range, and
+// the piece that covers the vehicle type test and the first flag store ends there (2 references, weighted cost 0, so
+// no register), the state compare being left out of it; retail's piece runs on to the state compare (cost 1) and takes
+// the ESI that the datum offset has just freed. Subsets of the lead, to see what could stand without its steering
+// forms: without the named region-states pointer 502 (1868 B, +0x2; the region index leaves the stack and 0xdae60,
+// 0xdaaa0 and 0xdb760 lose their matches); without it and with unit_get_current_weapon for the two weapon lookups 545
+// (1852 B, same three peers lost); that with the destroy test written as one condition in place of the survived
+// local 553 (1884 B), and without the two notification pointers as well 551 (1900 B); the lead with only
+// unit_get_current_weapon restored 519 (1852 B, +0x5a, aligned 113, all peers MATCH). So the lead needs both the
+// one-use region-states pointer and the doubled weapon getter, and stays held.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)

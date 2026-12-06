@@ -1428,6 +1428,13 @@ void swarm_leader_detach(long actor_index);
 // `owner_field` pointer inside prop-scan `if`, outer `joint_pool`, and `ref_pool` after callback 297 each; assigning
 // `iterator.actor` 299 (998 B); `memory->type = NONE` 304 (998 B); dropping `owner` local with two `actor_get` calls 364
 // (1046 B).
+// M3 lane 2 r206 (H2M_FAST with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150 and 0x1e23c0, all MATCH; control 59; the 4 form
+// rebuilt 4 at 980 B, the handler-named form 297). Reading of the 4 form's last rows: the slot address is formed once,
+// ahead of the type read, in both builds; ours then loads the handler into EDX (the slot offset's register, free after
+// the type read), and that write must wait for the `lea` that reads EDX, so the `lea` goes first; retail loads type,
+// handler and stop all into ECX, so the `lea` drops below the test. On the 4 form: the type named in a `short` local
+// 4; that with the handler named and `stop` read from it 4; the ternary argument named inside the `if (stop)` block 4;
+// the type in a `long` local 4; the ternary as `slot_index >= 4 ? NULL : ...` 4 (the same code each). Body unchanged.
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

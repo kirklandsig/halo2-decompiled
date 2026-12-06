@@ -1477,6 +1477,14 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // `v3d+k,i,j` 393); single-file (HEAD param order) + `else straight = true;` + direct `unit_index` + direct `+0x248` +
 // clean math reaches 289 (3731/3731 B, +0x91, al=102, mk=39 with `dx,dz,dy`; 293, al=114, mk=33 with `v3d+dot3f` +
 // dir-first vel dots; 400 with `v3d+k,i,j`). Body unchanged.
+// M3 lane 1 r220 (H2M_FAST with the file's peers, 0x29cbb0 378 and 0x2c41b0 625 unchanged; control 718). On main:
+// `else straight = true;` alone 544 (3731 B, +0x91); the distance before the radius sum, same code 718; the offset
+// through the existing vector3d_from_points3d 862 (3713 B). On the 544 form: the entry dot's operands swapped 546; the
+// location copied through a named object pointer 544 (same code). The 544 form's remaining rows: scratch rotation one
+// step behind in the location copy (object read in EAX, retail's in EDX) and in the object query's argument loads; the
+// loop's pool read scheduled ahead of the index (retail's after it); the sphere test's radius sum computed first
+// (retail's last, whatever the statement order); the first marker loop's position/direction in EBP/EBX (retail
+// EBX/EBP) with a 2-byte loop pad (retail's 5-byte jump pad). Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,
