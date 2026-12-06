@@ -963,6 +963,17 @@ PRIVATE __forceinline real function_29ab91(vector3f arg_0)
 // `if (local_2)` 4; all three planar vectors typed `point2f` (`y,x` copy, no `(point2f *)` casts) 4;
 // `point2f_normalize.h` swapped `if`/`else` 16 (1863 B, +0x251, 4/4 MATCH), `planar_scale` `y`-first (`j,i`/`i,j`)
 // 301/300 (breaks 0xedff0), direct `*=` without `planar_scale` (`j,i`/`i,j`) 30/34 (1865 B, breaks 0xedff0).
+// M3 lane GB r87 (22 compiled untried fast trials across 2 batches with 0xedff0, 0x1f38c0, 0x1f9e70 and 0x29b2e0
+// all MATCH every run; control 4 at 1863/1863 B, +0x28d; body unchanged): `DATUM`/`OBJECT_DATUM_GET` (as neighbour
+// 0x29b2e0) with `j,i` / `i,j` / brace-init / uniform aggregate 4 / 8 / 8 / 277 (`1866 B`, and diagnostic `&local_15.i`
+// 2 at `+0x3d9`: macros do not change the SROA ordering of `local_13.i` vs `local_15.i`); `s_actor_view` +
+// `&actor_view->unknown290` (`j,i`/`i,j`) 4/8; `local_3->n[0]/n[1]` (`i,j`) 8; all three planar locals `point2f`
+// with brace-init `local_15` 8; `function_29ab91` via existing `length_sq3f` (`j,i`/`i,j`) 4/8; `vector2f_normalize.h`
+// at site 3 only (`j,i`) 4; comma `local_15.j = ..., local_15.i = ...` and diagnostic `==` eval order 4/4;
+// `dot_product2d` (`13,15` / `15,13` on `j,i`, `13,15` on `i,j`) 17/17/21 (`1863 B`, `+0x15b`); `if (!(local_21 > 0.0f))`
+// clamp 209 (`1865 B`); turn dot ahead of `local_20` (as 0x29bab0) on `j,i` / `i,j` / `&local_15.i` 226 / 230 / 222
+// (`1866 B`); direct stepwise turn dot on `j,i` 297 (`+0x15b`, splits site 1). `permute.py --fast` cannot screen
+// this function (reduced image scores 119 vs full 4).
 // @retail 0x29ab90
 void __stdcall function_29ab90(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
