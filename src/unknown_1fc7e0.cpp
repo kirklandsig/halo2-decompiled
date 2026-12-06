@@ -313,6 +313,17 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // Machine 3 review: the scale store moved into the three arms is match-only, and the direct-argument half was only
 // plain-measured together with it, so both are held and the body stays at 1101; the direct arguments alone (retail
 // re-reads both fields after the first call) can come back as their own full-check-measured change.
+// M3 lane 15 r205 (fast screen with 0x1fc7e0 and 19 peers/callees, all at their baseline counts; control 1102 at
+// 5112/5128 B, +0x2; body unchanged): `1.0f <= follow` and `1.0f <= blend.field_8` in the two State 2 tests 1102 (same
+// code); `unit` from a conditional expression 1264; `may_advance` declared after `evaluated` 1102 (same code); `ticks >
+// 2 ? ticks : 2` 1118 (5096 B); `rate < 0.0001f` 1102 (same code). Diagnostics, all restored: the 0x200110 cleanup alone
+// (dropping `local_0`, or both `local_0` and `local_1`; 0x200110 still MATCH) 1110 (5104 B, frame 0xa0); the r26 lead
+// re-measured at 976 (5132 B, first difference +0x3c3, 75 masked rows) and 1348 without /Ob1 on 0x1fdbf0's file, where
+// 0x1fe0e0 expands here again; on that flag-free lead, one, two or three extra tests enclosing the 0x1fe0e0 call (a
+// probe that changes behaviour) keep it a call at 992/994/1254, so this site is one halving too hot. Frame reading:
+// retail keeps `may_advance` in a frame byte (five flag bytes and the +4 slot shift) where ours holds it in a register.
+// `inline` on 0x1e4220 is match-only and the flag change is not allowed, so BLOCKED-BY 0x1fe0e0, 0x1e4220 and 0x200110
+// stands.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {
