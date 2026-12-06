@@ -1,12 +1,13 @@
 #ifndef PAIR_QUERY_2F4380_H
 #define PAIR_QUERY_2F4380_H
+#include "pair_agent_allocation.h"
 #include "reference_base_318970.h"
 
 // A pair agent returns its sized allocation with tag 0x1a.
 class class_2f4380 : public reference_base_318970
 {
 public:
-	REFERENCED_NEW_2D88A0(0x1a)
+	PAIR_AGENT_ALLOCATION()
 	class_2f4380() {}
 	explicit class_2f4380(count_untouched_318970 keep) : reference_base_318970(keep) {}
 };

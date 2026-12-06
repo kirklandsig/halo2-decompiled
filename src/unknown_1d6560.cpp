@@ -1096,6 +1096,10 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // [0]; `o,t,r` (no `a`/`h`) byte/long 106 [9] / 124 [194]; `rigid_bodies` in entry with body formed at uses (`o,a,b,h,t`
 // long / `h,o,a,b,t` byte) 89 [14] / 94 [172]; `model`-first long 86 [2], byte + `(r,c,k,o,l)` params 25 [2]; both
 // `model` and `rigid_bodies` locals in entry long 95 [0]. Body unchanged.
+// M3 lane 15 r204 (fast screens with the caller 0x1d5bf0 in brackets and 0x1d6560/0x1d6630/0x1d5ec0, all MATCH each
+// run; control 96 [0] at 268/256 B): case 11's inner choice as `level < 5 ? 3 : 5` 96 [0] (same code); case 11 as
+// `if (level >= 5) ... else if (level > 1) ... else ...` 99 [0]; the type cases ordered 0, 7, 1, 11 103 [0] and 11, 7,
+// 1, 0 98 [0]; both flag tests inverted (`(flags & 8) == 0` picking the low value) 96 [0] (same code). Body unchanged.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {
