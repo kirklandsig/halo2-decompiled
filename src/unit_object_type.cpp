@@ -8199,6 +8199,13 @@ public:
 // local inside 0x106030 the 4 form measures 373 (1798 B). HELD lead (held as a patch, both files): 0x106030's file
 // was another lane's this round, the helpers and the own-parameter read are match-only forms, and the symbol count
 // is still open. BLOCKED-BY 0x106030 (the argument-only local). Body unchanged.
+// M3 lane 8 r288 (fast screen with 0x106030, MATCH; the held 4 form rebuilt on today's tree, 4 at 1785 B).
+// Diagnostics on it: 220 unused initialised locals at the if-block's top a byte match again; 28, 60 and 92 give 4, 5
+// and 5 (no 32-symbol period); the 220 placed ahead of the hand pair or after the last loop 454 (1793 B). Forms on
+// the 4 form: every unit lookup through the file's unit_at_masked_index 424; the first magazine pass as a plain
+// inline helper returning `empty && !loaded` 557 (1731 B, kept out of line), forced inline 6; the definition-match
+// helper taking the two weapon indices with its own lookups 643 (1913 B); the dual-wield pair as plain `!= NONE`
+// tests 326 (1772 B). Body unchanged.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {

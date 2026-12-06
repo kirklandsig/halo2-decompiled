@@ -875,6 +875,13 @@ long g_55e6c0;
 // 0` 32; the format call given the stored flag, width and height fields together 29 (forwarded, same code); the level
 // loop's counter declared at the work arm's top 29; the entry as `g_4b4b58 + index` 29 (the two the same code). Body
 // unchanged.
+// M3 lane 6 r298 (fast screen with 0x1dc40/0x1db10/0x1d770/0x1ddd0, all MATCH each run; control 29). Allocator view on
+// main: the merged clamp (36: three arm blocks at 4, the join-block store at 24) is coloured in the first pass and takes
+// EAX there, while the height only gets a register as a fourth-pass piece (24), so no ranking between the two can
+// decide it; EAX has to be taken over the clamp's range before the first pass reaches it. Forms, top stores reordered
+// with everything else as main: the +0x8c clear ahead of the data store 31; the kind stored after the data store 29;
+// the kind stored after the +0x8c clear 29 (both the same code); `long offset = 0;` declared after the clamp's store
+// 36; the +0x8c clear right after the kind store 32. Body unchanged.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {
