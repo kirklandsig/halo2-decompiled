@@ -2112,6 +2112,18 @@ PRIVATE inline long score_string_list_1608e0()
 // assigns the local before its first read) on the foreground colour 679, on the row bounds 679 and on the two-short row
 // position 679; the text buffer declared ahead of the title buffer 679; the viewer pointer `const` 679 (all five the same
 // code: the dead stores fold away and the buffers keep their size-group homes). Body unchanged.
+// w5d r1328 (fast with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350, 0x1631f0, all MATCH; control 679,
+// 2879/2879 B, +0x2, fr 0x798): the row total summed team count first (`team_count + player_count + 2`) 678, same size
+// (the earlier "team count first 678" records, re-measured on today's body; `2 +` first or `team + 2 + player` 678
+// too), left as a one-point lead. With the height's sum team first as well 678; the height's sum alone, or its terms
+// reordered, 679. Not lower: the scores table as one conditional initialiser 705 (first difference +0x0); the name/time
+// label lefts summed in other orders, `0xec - time - score`, the team counter bumped ahead of the name block, the
+// player's place ahead of `++row_number`, the icon test's clauses reordered, the team's `entry` declared after
+// `seconds` 678 each; the team fetched ahead of the row fade 692; the player fetched ahead of the row fade 705 (2858
+// B); `row_position[1] += 0x14` after the icon test 684; the dim test's clauses reordered 687; `seconds` reading the
+// entry expression 684. Mass: the first count drift is the viewer offset (retail EBX before the pushes, ours EDI after)
+// and the frame's four bytes; every later row is that shift plus register homes (the listing pairs 1:1 after the
+// total's sum). Body unchanged.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {
