@@ -2653,6 +2653,15 @@ bool __stdcall function_110ab0(long unit_index)
 // interruptibility set by an `if` 500 (1821 B); the routine form with the 0xc7070 argument read through a parameter
 // pointer (volatile) 473 (1813 B, 0x10ff40 MATCH), with the preset forms too 493 (1813 B), that read plain 461 (1825
 // B, round 280's lead shape). Body unchanged.
+// M3 lane GC r21 (14 compiled untried fast trials with 0xcbd50 and 0x10ff40 MATCH unless noted, 0x111650 557, 0x110ab0
+// 164; control 445 at 1793/1793 B, +0x2, fr=8, off=401, mk=195; body unchanged): on main's 445 base, 0x600008d ternary
+// 505 (1749 B, off=390, mk=183), 0x600008d if/else 505, 0x400076c if/else 458, 0x700005c if/else 445 (same code), all
+// three 508, `overlay_name` local 445, `state_name` local 445, empty `default: break;` with `bool result = true` 505
+// (1841 B, fr=0xc, off=294), no `unit` local 452 (1797 B; 0x10ff40 145). On the fr=0xc caller-preserving base (`bool
+// result = true`, `bool depleted`, no default, if-arms for 0x400076c/0x700005c): reusing `interruptible` for the
+// overlay phase 459 (1793 B, +0x3, off=287, mk=170, 0x10ff40 MATCH), + 0x600008d ternary 497 (1761 B, off=273, mk=159;
+// same without reuse), nested overlay `if` + 0x600008d `if` 460 (1793 B, off=288), `state_name` + `overlay_name` locals
+// 459 (same code). Still BLOCKED-BY 0xcbd50. Body unchanged.
 // @retail 0x1103a0
 bool __stdcall function_1103a0(long unit_index, long requested, bool allow)
 {
@@ -3376,6 +3385,22 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // in order, 821 (3334 B). One more test ahead of that call instead 879. The tail's flags local declared at function scope
 // and passed in the loop (a moved declaration, match-only) 725 at 3420 B on main's do-while (the loop's expansion then
 // calls 0x1cb410 instead of 0x1c6470; still expanded), 917 on the `for` form. Body unchanged.
+// M3 lane GD r25 (19 compiled untried fast trials across 2 batches with 0x10f890, 0x111590, 0x1130f0 and 0x113410 all
+// MATCH each run; control 739 at 3404/3403 B, +0x2, fr=0xd8, 42/41 calls, 0/2 fpatan, al=584, mk=208; body unchanged):
+// `c_animation_channel *ch` on `channel_9c`/`channel_bc` (or all three with `channel_dc`) 761 (exact 3403/3403 B,
+// al=583, mk=207: reproduces retail's exact `cmp word ptr [eax+6], bx` on 9c/bc and `[ebp+0xe2]` on dc); 2-iter loop
+// over 9c/bc 889 (3371 B, fr=0xd4, 40 calls, 2 fpatan); existing `cross3f_staged(&matrix.up, &matrix.forward,
+// &matrix.left)` from `vector_products.h` 874 (3453 B, fr=0xe0, mk=199: matches retail's cross-product schedule); `ch` +
+// `cross3f_staged` 862 (3429 B, mk=191); overlay loop `for (short i)` / `for (byte i)` 884/884 (3349 B, fr=0xd4, +0x23,
+// 41 calls, 2 fpatan), `short i` do-while 739, pointer-stepped `for` 874 (3359 B, fr=0xd4, 2 fpatan), `for (short i)` +
+// 2-step ratio + `>= 0.0001f` 886 (3347 B, 2 fpatan); `real const half = 0.5f` (3 uses) 739 (same code);
+// `s_unit_animation_slot *` locals for slots 4/3/0 745; separate `tail_unit` local 739 (+ `ch` 761); overlay default
+// using `control` directly 858 (3373 B); tail reusing `unit` 836 (3387 B, fr=0xd0). Adding `ch` + `cross3f_staged` to
+// the retail bundle (`scalar project_112070` + `for` + 2-step ratio + aggregate angles + `active = false` if + nested
+// `animation_114` id) gives 827 (3403 B, fr=0xd4, +0x23, 41 calls, 2 fpatan, al=351, mk=120), and with the held
+// dual-wield tail test drops masked diffs to 46 across all 849 instructions (826 at 3392 B, al=253, mk=46; without
+// `cross3f_staged` 858, mk=68), leaving 0 masked diffs across the entire second half (0x11268a..0x112db8) and only the
+// dead entry render-model store, the overlay loop's `channel_play` expansion and 7 first-projection scheduler lines.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
@@ -4317,6 +4342,20 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // stays in EDI where retail forms it again after the 0x1c7380 call); `bool local_28;` declared at the top 557 (same
 // code); local_29 and local_30 declared at the top and assigned in place 622 (2580 B). Still BLOCKED-BY 0xe6a20.
 // Body unchanged.
+// M3 lane GC r21 (15 compiled untried fast trials with 0xe6a20, 0xe6b00, 0x113910, 0x111590, 0x10ff40, 0x1cb5b0 and
+// 0x1cd070 all MATCH each run; control 557 at 2573/2577 B, +0x0, fr=0x7c, off=310, mk=92; header and body restored):
+// main's `local_30 = local_6 || !local_28` coalesces `local_30` into `local_6`'s dead `+0x11` slot, whereas initializing
+// `local_30 = false` ahead of `local_6`'s read overlaps their live ranges and recovers retail's `fr=0x80` and all 18
+// stack homes (`+0x28`, exact `+0x3c`/`+0x48` for `local_9`/`local_8`). Multi-if `local_30` accumulation (`if (local_29
+// && ...) local_30 = true; if (local_30)`): with `local_30 = local_6 || !local_28` 557 (same code) / `local_28` first 691
+// / direct `local_29` 555; with `local_30 = false; if (local_6 || !local_28) local_30 = true;` 526 (2578 B, +0x28,
+// fr=0x80, al=150, mk=88; NOT kept: flag set in test, match-only) / `local_28` first 704 / separate `local_6` and
+// `!local_28` ifs 615 / + ch9c inside + nested clear `if` 598 (2567 B, off=131, mk=73); nested clear `if` alone 629;
+// `byte local_8` + `dword local_9` 612; `local_6 || !local_28` first in `if` 676; `local_30` first in `if` 617. Real
+// 1-bit `flag0 : 1` union on `s_animation_state::flags` tested via `!TEST_FIELD_BIT(local_2->flag0)` at the 3 channel
+// guards restores retail's re-tested `test byte ptr [ebp+0x6c], 1` inside all three inlined `channel_update` calls
+// without a cast: alone 634 (2591 B, mk=87), + ch9c inside 637 (off=138, mk=78), all 5 guards 637, + multi-if `local_30`
+// + nested clear `if` 591 (2585 B, fr=0x80, +0x28, off=127, mk=69). Still BLOCKED-BY 0xe6a20. Body unchanged.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {

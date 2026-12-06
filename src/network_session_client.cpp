@@ -1406,6 +1406,16 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // with the same code (callers 69/94): the pair declared players first; the variant and the summary as `*const` locals;
 // the address copy as a six-byte memcpy; the summary fetched by an in-place flag test instead of the getter; the
 // 0x49c8 value named in the call block. Body unchanged.
+// M3 lane 5 r301 (reduced-image screen with 0x6e500, 0x72700, 0x6e910, 0x5c5c0 and 0x5b080; control 22). Lane 7 r266's guard
+// form with the players pointer formed as `stored_machines + 1` re-measured 4: left is only `lea ecx, [eax + 0x6c]`
+// for retail's `lea ecx, [ebx + 0x4f90]` and the alignment it shifts. With `&session->data4f90` there it is 36 (session
+// ESI): the allocator ranks the session 97 over the player index 90; the pair arm block costs the session 16 (two
+// address uses among four candidates) where the `+ 1` form costs 8, and one more candidate in the player loop's latch
+// (index +8, session -2) or 7 points off the session elsewhere would give retail's ranking. Forms: the machines
+// record typed as a mask and sixteen machine addresses in the header (no `addresses` pointer) on main 22 (same code);
+// the variant passed as `session->data4db0` at the call, no variant local, on the `+ 1` form 42 and on the direct pair
+// 39 (the call block then counts two session uses, +40); the pair preset NULL in an else arm 36; the pair set under
+// 0x6ec80's `session_state_is_live(session) && flag` gate 36 (the live test folds). Body unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {

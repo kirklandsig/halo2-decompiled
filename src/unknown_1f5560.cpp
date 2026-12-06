@@ -2150,6 +2150,17 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // denominator 241 (1175 B); `1.0 < cosine` double clamp 173 (1154 B, +0xd7: promotes cosine to x87 double, wrong width);
 // `(void)&origin` without `local_1` 242 (breaks 0x29a190 17); inline pathfinding lookup with `trace_radius` local 264
 // (1192 B). Still BLOCKED-BY 0x210690/0x210770 call summaries.
+// M3 lane GD r24 (11 untried clean-main fast trials + 5 restored `inline 0x210690` diagnostics with 0x29a190, 0x1f9580,
+// 0x210690, 0x210770, 0x26ccb0 and 0x1e5450 all MATCH throughout; control 198 at 1173/1173 B, +0x4f; body unchanged):
+// on pure main, type-1 out-of-place `planar_scale` 244 (1181 B), type-0/1 product-first `+ target` 198 (same code),
+// `dot_product2d` / `dot_product2d_stepwise` on all four dots 226 (1176 B) / 249 (1184 B), `movement_normalize2d` with
+// `< 0.0001f` branch first 226 (1176 B), `if/else` `fraction` 198 (same code), direct per-arm side adjustment without
+// `adjustment` local 239 (1176 B), early `return 0.0f` without `goto done` 248 (1184 B), `result` declared ahead of
+// `actor`/`entry` 225 (+0x3), closing `if (left) return 0.0f - result;` 264 (+0x45), type-1 by-value `point_along2d`
+// helper 261 (1189 B). Restored diagnostics on the held `inline 0x210690` + `trace_radius` + `point_along2d` + left-y-
+// first lead (rebuilt 138 at 1173 B, +0x93): type-1 by-value helper 248 (1184 B), out-of-place `planar_scale` 263
+// (1184 B), `dx/dy + nr` locals 245 (1158 B), `movement_normalize2d` `<` first 239 (1163 B). Still BLOCKED-BY
+// 0x210690/0x210770 call summaries. Body unchanged.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)

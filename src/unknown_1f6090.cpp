@@ -384,6 +384,20 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // `esi=0`; + `6d1`+`pos` 1575, + 16B jump copy 1589, - req ternary + `6d1`/`pos`/`short` 1575 at `al=474, mk=274`);
 // 5-clear tail-merge 1566 (`esi=0, clr=1`; plain `else` 1583 at `al=483, mk=279`; + `vector3f_add`+`6d1` 1587; + 16B
 // jump 1578). Body unchanged.
+// M3 lane 1 r220 (H2M_FAST with 0x26c590 and 0x1f38c0, both MATCH; control 1509 at 7132 B). Reading from an aligned
+// count: main's facing switch is 20 instructions longer than retail's (each case keeps its own copy of the store tail
+// and a bounds-failed path), which happens to offset a deficit of 16 instructions built up before it (the shared 0x27
+// request site, the unit-action add, the two-arm 0x6d1 store, the 0x6cc re-read, the weave rotation); with an
+// `__assume(0)` default the switch has retail's shape and count (no bounds check, stores sunk into one tail; only the
+// tail sits under case 3 where retail keeps it under case 0), but the deficit before it then shifts every later row:
+// 1712 (7008 B). Both trace calls: retail reads the sector index into EDI after the 0x210770 call and before calling
+// 0x1fa7f0, then pushes, as for a callee it must assume writes memory; this build calls 0x1fa7f0 between the pushes
+// and reads the index after it, even with the index and the pathfinding pointer read into locals first (diagnostic,
+// one-use locals, 1493), so the order follows what the link knows of 0x1fa7f0 at this caller, not the source (the
+// matched 0x1b2770 calls it between the pushes as this build does). Forms: both trace calls through the header's
+// legacy-order overload 1507 (7120 B, same call code); the weave test's comma written as a nested `if` with its own
+// `else` clearing 0x6fa 1592 (7120 B, the two clears no longer merge); the `__assume(0)` default with the last request
+// as one call choosing 0x28 or 0x27 1716 (7004 B). Body unchanged.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

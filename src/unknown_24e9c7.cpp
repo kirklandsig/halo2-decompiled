@@ -1105,6 +1105,12 @@ struct s_24e9c7_points
 // 16, 24, 32 and 40 dead initialised locals at the top 125 each (same code, so the memory-first corner sums are not a
 // symbol-count tie); the corner origin through a reference to the placement pointer 191 (748 B, and 0x24e59f drops
 // to 33), through a reference to the point 138 (742 B), through a pointer local 125 (same code).
+// M3 lane 11 r217 (H2M_FAST with 0x24e59f and 0x22a664, both MATCH; control 125). Across as one point (retail's -8
+// cell holds across.y and then side.y): declared at the top of the drawn block with a separate side 144 (746 B,
+// result still at -8); with the side scaled in place in across, back and the corner sums from across, 144 (746 B:
+// across is then formed early but stays in registers, no spill); either one with across declared at function scope
+// ahead of `result` 144 (746 B); the in-place form with across.x as `size * (0.0f - forward_j)` 139 (742 B: retail's
+// subtraction before the multiply, result still at -8). Body unchanged.
 // @retail 0x24e9c7
 real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement)
 {
