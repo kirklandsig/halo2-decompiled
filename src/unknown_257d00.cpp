@@ -3305,6 +3305,15 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // *)g_502400` ahead of `field_3 |= 0x20` in case 14 627 (+0x9, the actor and state registers exchanged). Left: case 2's
 // `vector3f_assign`, which retail copies into `unknown424` as dwords at 0x2596cf (every aggregate spelling exchanges
 // the registers), and the tail's scratch-register rotation.
+// M3 lane GA r84 (24 compiled fast trials across 2 batches with 0x110ab0 164 and 0x258a00/0x258cf0/0x25a130/0x259ec0/
+// 0x259d90 MATCH; control 399 at 2416/2396 B, +0x51; body unchanged): `case 2` `vector3f_assign` reading `unknown4d8`
+// directly (dropping `turn_facing`) 401 (act=ebx; still `movss`; + direct `case 4` `dot3f`/`k,j,i` 611/611, + `B01`
+// join 587/587, + `clear` 578 at 2396 B, + `case 18` nested refs 635/593, + `case 5` `if/else` 623, all `+0x9`
+// exchanged); `case 2` `memcpy` or local `vector3f` copy matches retail's `mov edx/eax; lea ecx, [reg+0x424]; mov
+// [ecx], edx; mov edx, [reg+0x4e0]; mov [ecx+4/8]` verbatim at 607 (`+0x9`; + direct `case 4` `k,j,i` 624, + direct
+// `case 20` pos 624); `case 2` by-value helper 607 (out of line; + `case 4` 632); `case 2` dword copy + `case 4` 611;
+// `case 5` negated/positive `if/else` on main 608/635 (`+0x9`); `case 12` / tail `0x10` early gotos 631/631 (`+0x9`);
+// tail `0x468` before `0x466` 401; `case 1` through `local_2` 399 (same code).
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {
