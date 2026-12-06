@@ -5,29 +5,16 @@
    after a save, which falls back to the older of the two saves. */
 
 #include "unknown_11c920.h"
+#include "unknown_122870.h"
 #include "unknown_123b30.h"
 #include "globals.h"
 #include <xtl.h>
 #include <string.h>
-#include <stddef.h>
 
 #define ARENA (game_state_globals.arena)
-/* the map being played: a value the game state header keeps (and compares
-   when it reads a saved core back), and the map's path */
-struct s_current_map
-{
-	dword unknown00; /* copied to the header's unknown128 */
-	byte unknown04[0x74];
-	char map_name[0x100];
-};
-typedef char assert_current_map_size[(sizeof(s_current_map) == 0x178) ? 1 : -1];
-typedef char assert_current_map_map_name[(offsetof(s_current_map, map_name) == 0x78) ? 1 : -1];
+/* The saved game takes the map value and path from the loaded cache header. */
+#define g_547844 (cache_file_globals.header.current_map)
 
-/* retail's sits inside the loaded map's cache header (cache_file_globals,
-   which cache_files_load_map fills), so it keeps its address name: its own
-   storage would stay empty, every saved header would have no map name, and
-   function_124520 would refuse every revert */
-s_current_map g_547844;
 /* the build's version string, kept in the game state header */
 extern char const g_450698[];
 
