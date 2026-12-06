@@ -217,10 +217,10 @@ struct s_window_manager_1248
    fifth, index 4, is shared by all controllers) and three single windows
    that only take index 4. function_148262 maps a channel and an index to one
    of them. The profile being edited (g_54e5d0, at +0x1038) is defined on its
-   own, as are 0x54d5a0 (value08), 0x54e49c (mf04), 0x54e7cc (m1234) and
-   0x54e7fc (m1264), and the other files read them by those names; 0x1476c7
-   clears them through these members, since retail keeps those stores in order
-   with the stores to the rest of the object. */
+   own, as are 0x54d5a0 (value08), 0x54e7cc (m1234) and 0x54e7fc (m1264), and
+   the other files read them by those names; 0x1476c7 clears them through these
+   members, since retail keeps those stores in order with the stores to the
+   rest of the object. */
 class c_window_manager
 {
 public:
@@ -261,7 +261,11 @@ public:
 	byte unknowne88[0xe94 - 0xe88];
 	s_window_manager_e94 me94;
 	long mf04;
-	byte mf08[0x130];
+	union
+	{
+		s_game_variant edited_variant;
+		byte mf08[0x130];
+	};
 	/* the profile being edited (g_54e5d0) */
 	s_profile_edit profile_edit;
 	bool m1220;
@@ -285,6 +289,8 @@ extern c_window_manager g_54d598;
 /* the session menu values at 0x54e7b8..0x54e7c8 are these window manager
    fields: stores to them may alias other stores, as retail orders them
    (0x2c4ea0) */
+#define g_54e49c (g_54d598.mf04)
+#define g_54e4a0 (g_54d598.edited_variant)
 #define g_54e7b8 (g_54d598.m1220)
 #define g_54e7bc (g_54d598.m1224)
 #define g_54e7c0 (g_54d598.m1228)
