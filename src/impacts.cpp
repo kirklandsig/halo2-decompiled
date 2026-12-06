@@ -2930,6 +2930,11 @@ s_impact_component_iterator g_5021bc;
 // `g_51e9b8->size *` lookup counts four in the lookup arm because the masked index and the component share one
 // register there; retail's constant-size lookup keeps the separate masked temp, so that arm's count is fixed. Body
 // unchanged.
+// M3 lane 5 r302 (H2M_FAST with 0x226a60 and 0x226f80, MATCH each run; control 162). Lane 4 r313's 9 form rebuilt 9.
+// On 9: the step returning the component pointer, the loop testing that pointer, 9; the step plain `static inline` 9;
+// the active and count tests as two nested ifs 9 (same code each); the pointer-returning step with the salt stored
+// ahead of the index 129. On main: the pointer-returning step alone 143 (673 B; a one-caller helper, match-only); the
+// component set by one chained assignment with the global's field 162 (same code). Body unchanged.
 // @retail 0x226ce0
 void function_226ce0(void)
 {
