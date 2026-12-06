@@ -1334,6 +1334,23 @@ bool balance_teams_by_count(long player_count, long const *party_indices, long t
 // ternaries 66 / 66 (205 B, branch). Diagnostics (reverted): grouping `{next_party, imbalance, parties[16]}` /
 // `{next_party, parties[16]}` on r223 scores 56 / 57 (190 B: takes `next_party` out of pass 1, but aliasing breaks
 // `rep stosd` into a plain fill loop and keeps `player_count` in EDX). Body unchanged.
+// M3 lane GB r89 (24 untried compiled fast trials + 4 flag diagnostics across 2 batches with 0x91e30/0x91fc0 MATCH on
+// all source trials and 0x7e210 832 unless noted; control 34 at 190/190 B, +0x14; r223 lead rebuilt 46 at 192 B; body
+// unchanged): on r223 (`(extra_count, party_indices, player_count)` + one-expression clamp): `__thiscall` party-list
+// method `(extra_count, player_count)` / `(player_count, extra_count)` 46 / 45 (192 B, `player_count` stays EDX);
+// guarded `if (player_count < total)` + `count = total - player_count` + `dst = &parties[player_count]` 61 (198 B,
+// EDX); unguarded `remaining = total - player_count` + `dst` 54 (194 B, EDX); `extra_dst = &parties[player_count]`
+// declared before copy loop (unguarded / guarded) 61 (195 B) / 67 (199 B, both EDX); one-expression clamps `>= 0` 46
+// (192 B), `> 0` 46 (191 B), `<= 0` 46 (191 B), reversed `maximum_imbalance >= ...` 46 (192 B, all EDX); output cursor
+// copy + standard fill 75 (190 B, 0x7e210 836); `long i = 0; for (; i < player_count; i++)`, empty-inc fill,
+// `fill_start`/`fill_end` locals, and element-pointer copy all 46 (same code, EDX); `open_slots -= extra_count;
+// open_slots -= player_count;` 71 (190 B, EDX); `__forceinline` by-value template `max` 71 (193 B, stays out of line);
+// strict `<` copy test 47 (192 B, EDX); `capacity` at top + `total`/`open_slots` between loops 84 (175 B, `player_count`
+// EBX, 0x7e210 933); guarded `do-while` copy 58 (190 B); continuing `i` into new `long j = i` 69 (190 B, ECX, 0x7e210
+// 836); pointer-subtraction fill / copy (`p - parties < total` / `p - party_indices < player_count`) 85 (204 B) / 65
+// (191 B); `next_party < 0 ? 0 : next_party` fill 71 (195 B, moves `player_count` to EAX with retail's `lea`, 7-push
+// rotation and `and eax, ecx` clamp tail, but keeps `next_party` in EBP). Flag diagnostics (reverted) on r223: no
+// `/arch:SSE` 46 (breaks 0x91e30); `/Op` 46 (same code); `/O2 /Os` and `/O1 /Oi` 112 each (146 B, break 0x91e30/0x91fc0).
 // @retail 0x91f00
 bool balance_teams_can_add(long player_count, long const *party_indices, long extra_count, long team_count,
 	long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum, bool use_parties,
