@@ -4348,6 +4348,13 @@ PRIVATE inline point3f *biped_rigid_body_position(s_havok_component *component, 
 // weighted products 305 (same code); the body count read after the hit copy 330 (1909 B); the projection dot as
 // dot3f(&direction, &along) 305 (same code). Still BLOCKED-BY 0xe16b0.
 // Body unchanged.
+// M3 lane 4 r314 (H2M_FAST with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430, all MATCH each run; control 305 at 1908 B,
+// frame 0x44 against 0x4c, 125 aligned rows with registers and stack offsets masked). Retail's whole stack use is 0x60
+// and ours 0x58, both a multiple of 8, so the 8 bytes are the dead flag cell plus its padding, not a callee's alignment
+// need. Forms: the failed-activation bit 9 through word_flags_set 319 (1901 B); the failed-push arm's bit 8 through
+// word_flags_set 307; the component's ragdoll bit named in a bool ahead of its test 305; the bit 8 set of the
+// inactive arm through word_flags_set 305; the component index named ahead of its NONE test 305 (the same code
+// each). Still BLOCKED-BY 0xe16b0. Body unchanged.
 // @retail 0xe0ef0
 bool __stdcall function_e0ef0(long arg_159e6d)
 {
@@ -7904,6 +7911,12 @@ void __stdcall function_b8600(long object_index, long unknown);
 // 474; the lean steps as `4.0f * rate` 474 (the same code each); the havok branch's velocity store through `biped` 472
 // (2237 B) but aligned 182 and masked 89 (retail fetches the object again there), not kept. Still BLOCKED-BY 0xb7430.
 // Body unchanged.
+// M3 lane 12 r237 (H2M_FAST with 0xe0c70 63, 0xe0dc0, 0x1c4a80, 0x1e55d0 302, 0x1e67a0, 0x1427f0 and 0x1cd8a0; control
+// 474, aligned 180). The settle block's two bit sets stay merged into one `or 0x60` ahead of the +0x3aa store (retail:
+// `or 0x20`, the count, `or 0x40`) in every form: bit 14 as `flags_348 |= 0x4000` 474, the count stored before both
+// bits 474, the count as a `char` local 474 (the same code each). 0x1427f0 called on its own with its output local
+// passed to 0x1cd8a0 495 (retail's `mov eax, edx` is the out pointer kept across the call, but the address is formed
+// again); the crouch toggle's two arms storing through a fresh object lookup 637 (2290 B). Body unchanged.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {

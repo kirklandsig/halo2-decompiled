@@ -314,6 +314,19 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // (mk=307; + jump16 1564); shared probe_dir on b3_t03 + block-first + rotate_direction/rotate_vector_146320 1380/1380
 // (7176 B, mk=314; without the shared normalize 1622); zero-sete case 1/6 if/else alone 1572 (on 1322: 1558, on 1380: 1599).
 // Body unchanged (the 1322 form is held).
+// M3 lane GB r78 (16 compiled fast trials across 2 batches with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x137fe0, 0x26c590 and
+// 0x26d100 all MATCH; control 1509 at 7132/7132 B, +0x2, fr=0x1ac, al=996, mk=791; body unchanged): deleting the
+// un-inlined one-caller `actor_path_jump_pending` helper and writing direct `point2f` + 2 `real` inline stores (as
+// `0x1f5560` and retail `0x1f6e64`/`0x1f7524`): alone 1638 (7196 B, mk=733); on GA r79's clean parts (`normalize3d`,
+// `rotate_direction`, block-first prologue, pending-anim `play` + `else if (unknown6cc)` veto CFG, per-case `facing.k`,
+// inline lined-up ternary, `current->unknown5ac != NONE`) 1535 at exact 7132/7132 B (al=800, mk=661; without block-first
+// 1553; with 4-real stores 1569 at 7152 B; + 16-byte jump copy `s_type_c3b527` 1564 at 7116 B); + shared `0x27`/`0x28`
+// request ternary hits 1336 (-173 pts, 7140/7132 B, al=794, mk=683, NOT kept: length +8 B off 7132 B and individual parts
+// regress; same 1336 with swapped unit-action offset add or nested case 1/6 `else { if (crossing) ... }`; + 16-byte jump
+// copy 1561 at 7120 B; with `0x27`-first local 1454 at 7144 B); + `default: __assume(0)` on facing switch recovers exact
+// retail `0x1b0` frame and `+0x36` (1550 at 7136 B, mk=577; + 16-byte jump copy 1547 at exact 7132/7132 B, mk=596; +
+// `0x27`-first local 1536 at exact 7132/7132 B, mk=604, same with nested case 1/6; + ternary 1554 at 7140 B; + both 1557
+// at 7120 B). Left: case 1/6 `if (moved)` layout (`0x1f7423..0x1f756f`) and weave rotation schedule.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

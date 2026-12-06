@@ -1081,6 +1081,12 @@ PRIVATE inline void vehicle_normalize2d(point2f *v, point2f const *fallback)
 // Left on it: each normalize's y row stays reciprocal-first (retail loads y ahead of the divide), which is the 10
 // bytes, and forward.x/forward.y sit in XMM0/XMM1 (retail XMM1/XMM0). Lead: a blend weight whose first assignment
 // comes before forward's (the operand ranks follow first assignment). Body unchanged.
+// M3 lane 4 r314 (H2M_FAST with 0xef4f0 and 0x2053c0, both MATCH each run; control 107): the blend weight started at
+// 1.0f at the top and reduced by the dot (`k -= ...`) 244 (1134 B: the 1.0 constant is then the weight's own initial
+// value, loaded ahead of the fsqrt as retail's, and forward takes XMM0/XMM1, but every normalize's y row stays
+// reciprocal-first and loses its load), that with the helper's y row first 217 (1144 B); forward copied as the planar
+// prefix of the vehicle's forward vector 117, forward and heading both as planar copies 123; the input rows after the
+// forward normalize 269 (1146 B); the left perpendicular after the heading normalize 129. Body unchanged.
 // @retail 0xef070
 void function_ef070(long vehicle_index)
 {
@@ -2370,6 +2376,12 @@ long function_10f5f0(long object_index);
 // (2276 B), without the cast 561 (same code as the written-out shifts). Type recovery: nothing here moves the frame,
 // since the definition is only read (a typed definition cannot change a read), and the rates pair at +0x1f4/+0x22c is
 // the {maximum, reverse, acceleration, deceleration} block that 0x2053c0 reads as rates[0..3] (see 0xeec90).
+// M3 lane 12 r237 (H2M_FAST with 0xef4f0, 0xf06c0, 0x10f5f0, 0x113e40, 0xf1320 and 0xefc30, all MATCH; control 561,
+// aligned 354). The linear velocity as a local of its own in each of the two blocks that fetch it (the frame gap is
+// one vector) 561 (other code, the frame stays 0x1990); the idle test as `!function_113e40(...) ||
+// function_10f5f0(...) == 0x400000c` 561 (same code); the boost floor as `boost <= 0.0f` 567; the 0x111650 result in a
+// local of its own, or'ed at the return 567 (2268 B); the names filled after the 0xe6830 call 564. Still BLOCKED-BY
+// 0x113e40 (its file is another lane's this round) and 0x10f5f0. Body unchanged.
 // @retail 0xefde0
 bool __stdcall function_efde0(long vehicle_index)
 {
@@ -4667,6 +4679,19 @@ real g_47ff30 = 2.5f;
 // and the limit ahead of the direction and the force 724; the helper as plain `inline` 672 (same code). In each form
 // the friction field still loads ahead of the direction (retail loads it after the speed magnitude and reads it again
 // in the negative arm). Body unchanged.
+// M3 lane 4 r314 (H2M_FAST with 0x2056e0, 0x2053c0 and 0xef4f0, all MATCH each run; control 672). Retail's frame is
+// packed, not padded: none of its eight called callees asks callers for an 8-aligned stack (each has a matched retail
+// caller at 4 mod 8), so ours holds one more cell. Retail's homes read from its stack offsets: three masses at +4/+8/+0xc
+// (forward, left, up; the force vector later takes the same 12 bytes), up at +0x10 in a 16-byte slot, speed +0x20,
+// acceleration scale +0x24, maximum speed +0x28, left speed +0x2c, linear velocity +0x30, the reciprocal +0x3c, left
+// sharing +0x44 with a planar copy of the linear velocity, and a planar copy of the facing at +0x58 (the slip's x87
+// products read those two copies); one field load serves all three masses. Forms: the slip through cross_product2d
+// on planar copies of the facing and the linear velocity 757 (3280 B, frame 0x108), the copies declared ahead of the
+// turn fraction 757 (same code); with the masses as a vector3f from the field read at each use and the final scaling
+// from the field 765 (3296 B, frame 0xfc as retail's, first difference +0x66); the masses' squares scaled by the field
+// through vector3f_scale and the final scaling as two vector3f_scale calls on the field 751 (3278 B, +0x66); with the
+// fractions as `PIN(...) / maximum_speed` 737 (3265 B); with the three projected speeds through dot3f 765 (3292 B).
+// Body unchanged.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -5174,6 +5199,15 @@ PRIVATE inline real vehicle_angle_fraction(real angle)
 // a ternary 1000; the boost folded into the maximum acceleration before the 0xa75d0 call 1000; the halving of the
 // acceleration written per component 1000 (all five the same code as the control). The score is still set by the
 // call/inline split (0xa75d0 expanded here, 0x142640 called) and the 0x78 frame against 0x74. Body unchanged.
+// M3 lane 4 r314 (H2M_FAST with 0xa75d0, 0x142640, 0xba690 and 0xf6670, all MATCH each run; control 1000 at 4698 B).
+// Call-site probe (diagnostic, reverted): one extra test around the 0xa75d0 call makes it a call here (1075, 4634 B,
+// the call set then retail's apart from 0x142640), two tests 1040 (4666 B), so this site is one halving hotter than
+// retail's, though retail's bytes show no test there and the enclosing chain (the up.k and +0x370 tests) agrees.
+// `inline` on 0x142640 (match-only, diagnostic) expands it here but keeps 0xa75d0 expanded (1233, 4794 B) and costs
+// 0x16c2f0 (107); with the extra test as well, retail's whole call set, 1133 (4730 B). Forms: the 0xa75d0 call through a
+// forced-inline wrapper 1000, through a plain inline wrapper 1000, the limit, the two slow-bit scalings and the
+// transform in one forced-inline helper 1000, the slowdown's `&&` as two nested tests 1000, the throttle/steering
+// test inverted with the driven arm first 1000 (the same code each). Body unchanged.
 // @retail 0xf3010
 void __stdcall function_f3010(long vehicle_index, s_vehicle_physics_state *state, real steering)
 {
