@@ -3273,6 +3273,13 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // *)arg_2)->field_0` compare, and `__forceinline` slot 4c/7e helpers all copy-propagate and tie 633 (2380 B, +0x9,
 // mk=60/64); `__forceinline` tail helper 614 (2412 B, +0x2, mk=98/101); direct returns without local_30/goto 638
 // (2372 B, +0x9).
+// M3 lane 5 r298 (H2M_FAST with 0x258a00, 0x258cf0, 0x25a130 and 0x259ec0 MATCH, 0x110ab0 164; control 399 at 2416 B,
+// aligned 125, masked 76). The extra 20 bytes sit in the switch's cases (about 12 by case 2's block, 16 more by case 6,
+// then the tail gives some back). Combinations on main: case 5's ternary negated with the +0x465 byte as `? 1 : 0` 493
+// (2420 B); case 20's result written as two clears (`if (unknownac || d0) local_3 = false;` and `else if (b0 != NONE &&
+// !d1) local_3 = false;`) with case 5 negated 509 (2428 B), with the +0x465 form too 513 (2432 B); case 13 through the
+// shared exit with the +0x465 form 475 (2404 B); case 18's two targets read into block-scope locals ahead of the
+// validation calls 613 (+0x9, actor and state exchanged), with case 5 negated 610. Body unchanged.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {
