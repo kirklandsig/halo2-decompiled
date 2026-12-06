@@ -672,6 +672,10 @@ static inline long bungienet_user_voice_setting(short kind)
 // !available) setting = 1; else ...` 11; the request parameter `*const` 4 (same code); both fields read through a
 // `const &` bound to the request 4 (same code); the controller looked up again for the store, no controller local, 12
 // (95 B). Body unchanged.
+// M3 lane 6 r298 (fast screen with 0x8c5b0/0x8c660, both MATCH each run; control 4), all with the existing kind read:
+// the selector's test as `1 == kind` 4; the kind arm seeded `setting = 1;` with one availability `if` 12; the
+// availability test negated with the payload read in the else 4; `changed` seeded true and cleared when the settings
+// agree 22 (94 B); `long const controller_index` 4 (the 4s the same code). Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

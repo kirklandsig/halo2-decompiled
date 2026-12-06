@@ -398,6 +398,19 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // legacy-order overload 1507 (7120 B, same call code); the weave test's comma written as a nested `if` with its own
 // `else` clearing 0x6fa 1592 (7120 B, the two clears no longer merge); the `__assume(0)` default with the last request
 // as one call choosing 0x28 or 0x27 1716 (7004 B). Body unchanged.
+// M3 lane GA r88 (25 compiled untried fast trials across 3 batches with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and
+// 0x26d100 MATCH throughout; control 1509 at 7132/7132 B, +0x2, al=567, mk=328; body unchanged): on 1509, `case 1/6`
+// `!moved` first 1508 (7132 B, -1 under keep bar), two `if`s 1591 (7120 B), `!crossing` first 1509 (`mk=304`),
+// `moved || jumped` 1596 (7116 B), `if/else` lined-up without early `break` (with or without `case 5` first +
+// `!function_210770`) 1579 (7132 B); 3-site turn-in-place helper plain `inline` / `__forceinline` 1727 (6976 B, 82/77
+// calls) / 1592 (7120 B); facing switch `k`-per-case or `vector3f` assigns 1711 (7008 B), `facing.k = v.k` before
+// switch 1658 (7060 B). On GA r85's clean `play`+`valid` base: `!moved` first 1543 (7132 B, `al=446, mk=252`), two
+// `if`s 1559, `!crossing` first 1551 (7132 B, `mk=248`), `moved || jumped` 1559 (7120 B), `moved | jumped` 1556,
+// nested `else` 1552 (7132 B), `if/else` lined-up + `case 5` first 1569 (7116 B), plain `inline` turn helper 1702.
+// On GB r78's clean `1336` base: `moved || jumped` hits exact 7132/7132 B and 1685/1685 insns (`77/77` calls,
+// `al=435`, `mk=246`, positional 1535); `if/else` lined-up (alone or + `case 5` first + `!function_210770`) 1558
+// (7148 B), + `vector3f_add`/16B jump/`actor->unknown5ac` 1561 (7120 B), nested `surface` `if/else` 1549 (7132 B);
+// two `if`s + turn helper 1685. Body unchanged.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
