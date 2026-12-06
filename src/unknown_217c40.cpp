@@ -3,12 +3,6 @@
 #include "globals.h"
 #include <math.h>
 
-struct s_input_state
-{
-    byte unknown00[0x10];
-    byte values[0x38];
-};
-
 struct s_gamepad_preferences
 {
     real look_sensitivity_horizontal;
@@ -36,9 +30,6 @@ struct s_217c40
     byte field_4f;
 };
 
-extern byte g_4e61b9;
-extern s_input_state g_4e61dc[3];
-extern s_input_state g_4e630c;
 extern byte g_51ea18[0x6f * 4];
 extern bool g_51ebcc[4];
 bool function_218510(long arg_0);
@@ -481,6 +472,13 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // snap products) in place of a named absolute is 2 (2012 B; only the two hoisted constant loads differ, the link-order
 // block above). The recorded `raw / larger * step` with a named larger absolute (20) is not plain: it scores above 2
 // and the named larger exists only to move registers.
+// M3 lane 11 r215 (reduced-image screen with 0x12b450/0x12b690, both MATCH each run; every form on the fabs-at-each-use
+// body, re-measured 2). A forced-ranking search over scheduler decisions finds one byte match: the scale's entry load
+// given one more level of height. The three entry loads (1.0, the scale, zero) have equal priority and go out in
+// code-generation order, which follows the constants' stamps. Forms, all 2 (same code): both reciprocals through a plain
+// function in another file, inlined at link; the products as `raw / 32767.0f * boost`; the scale bound to a
+// `real const &` at the top of the stick block; the controller loop as a do-while; the clamp helper plain `inline`.
+// Body unchanged.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {

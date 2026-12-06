@@ -862,6 +862,12 @@ long g_55e6c0;
 // NULL 139 (474 B); round 51's signed packing with the pitch as `((dword)width << 2) / 64` 129 (485 B); round 51's packing
 // with that lookup inline 137 (476 B); the clamp positive-first (`count > 0 ? (count < 4 ? count : 4) : 0`) 32, on round
 // 51's packing 32 (484 B). Body unchanged.
+// M3 lane 11 r215 (fast screen with 0x1dc40/0x1db10/0x1d770/0x1ddd0, all MATCH each run; control 29; round 51's packing
+// in 0x1ddd0's own form re-measured 29 at 484 B, with `long levels` stored after the packing 29 at 484 B). Forms on that
+// levels form: the level-0 byte size named ahead of the loop and shifted per level 43 (484 B), on main's packing 43
+// (483 B); the width and height stored after the packing, in 0x1ddd0's order, 156 (493 B); the height term named
+// (`long rows = height - 1;`) right after the height store 42 (479 B), with the pitch named there too 94 (497 B).
+// Body unchanged.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {

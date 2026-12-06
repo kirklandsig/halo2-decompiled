@@ -104,12 +104,6 @@ struct s_object
 	short value2c;
 };
 
-struct s_input_state
-{
-	byte unknown00[0x10];
-	byte values[0x38];
-};
-
 void __stdcall function_23d970(s_view_state *state);
 bool function_015d00(dword **out, long count);
 
@@ -136,9 +130,6 @@ short g_51ec3c;
 byte g_470a20 = 2;
 extern real g_54e854;
 extern point3f *g_51ec28;
-byte g_4e61b9;
-s_input_state g_4e61dc[3];
-s_input_state g_4e630c;
 byte g_485af0;
 long g_470a3c = NONE, g_470a40 = NONE, g_470a44 = NONE, g_470a48 = NONE, g_470a4c = NONE, g_470a50 = NONE, g_470a54 = NONE, g_470a58 = NONE;
 byte g_470a38 = 1;

@@ -642,6 +642,13 @@ bool g_47f05b;
 // `c_havok_fixed_memory(long)` with `novtable` base 35; `c_havok_abstract_allocator()` only + `novtable` base 35);
 // `c_havok_fixed_memory_base` calling empty virtual `method6(0)` or inline `init_fixed` 35/35 (140 B, al=1). Abstract
 // vtable store 0x453760 still drops in all 10 compiled forms. Body unchanged.
+// M3 lane 5 r299 (fast with 0x146b80 and 0x22c3e0 MATCH, 0x146e30 120; control 34; header and body restored): an
+// `__assume(size != 0)` at the top of the fixed base's constructor (between the two vtable stores) 34 (same code: a
+// late-folding edge does not keep the store); the abstract constructor's loop counter as `short` 54 (131 B, 0x146b80 49,
+// 0x22c3e0 230: the loop stays a loop), the loop as a `while` 34 (same code), walking a word pointer 48 (137 B, 0x146b80
+// 36); both placements spelled `::new` 34; `block` declared `void *const` 34 (same code each). Retail's table at
+// 0x453760 holds eight pure slots and the shared destructor, so the kept store is the abstract allocator's. Body
+// unchanged.
 // @retail 0x146a20
 void function_146a20(void)
 {

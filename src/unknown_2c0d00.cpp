@@ -1433,6 +1433,13 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // clean math bundle `845`, `mk=58`; + early `enabled` `814`, `mk=53`); match-pursuit diagnostic adding `else straight =
 // true;` + `object_radius` first reaches `463` (3745 B, `+0x91`, `al=126`, `mk=47`, zero diffs across 357 consecutive
 // insns `ret[143..499]` and both marker loops `EBX`/`EBP` matched; with `object_index` left `522` at 3713 B). Body unchanged.
+// M3 lane 15 r201 (H2M_FAST with 0x2c0d00, 0x29a190, 0x2c41b0, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060 and 0x25d810;
+// the matched peers MATCH each run, 0x2c41b0 625; control 718). Retail's 0x2c41b0 computes the register argument
+// between its pushes of the unit index and the direction, where an argument declared after `direction` is evaluated;
+// that order (definition, four declarations, three calls) on the current body 764 (3733 B, 0x2c41b0 624), so it stays a
+// lead. Forms: the vehicle test's dot through a named offset vector (i, j, k rows) summed k, i, j 857 (3716 B); that dot
+// as one expression 719; the vehicle index read ahead of the dot 718 (same code); the entry dot spelled with the
+// previous direction first 720 (the product still loads it first: operand order follows the parameters). Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,
