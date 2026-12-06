@@ -2258,6 +2258,18 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // first team-type test written 3, 4, 5 831 (a test's operands reordered by score, not kept), both team-type tests that
 // way 837; the two party-limit failures as one `||` test on this body 864 (2796 B). Still BLOCKED on the link's inline
 // choices. Body unchanged.
+// M3 lane GB r88 (20 untried fast trials across 2 batches with 0x73530, 0x63220, 0x631f0, 0x192e60, 0x193300,
+// 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193470 and 0x91e30 all MATCH unless noted; control 832 at 2812/2828 B,
+// fr=0xd0, +0x2; body unchanged): combining `function_1934b0(variant)` at `add_mask` with `if (function_1934d0(variant))
+// maximum = function_1933d0(variant) - 1;` hits 829 (-3, under keep bar, 2808 B, exact rows 24 -> 36: reproduces retail's
+// `0x7eace..0x7eb35` including `cmp edx, edx` and moves `else if (available > 0)` to the tail); adding `1934d0`/`1933d0`/
+// `1933a0` in `balance_teams_can_add` 833 (2804 B; + `balance_teams_by_count` 830; + all-3 `1934b0` 875; + `if (!balance)`
+// 866; + `193440` 874; + inline `switch` min 833; + scoped `long histogram` 910 at fr=0xb0; without `1934d0` 835); `829`
+// + `if (!balance)` 863, + result-first spread 863; all `0x193xxx` accessors 883 (2756 B; + result-first spread + `if
+// (!balance)` + `first` ternary + scoped `long histogram` 930 at 2708 B, fr=0xb0); on HEAD: `first` ternary 832, inline
+// `excess` in `&&` 832, inverted `193470` 865, `out->imbalance = 0` first 862, unscoped `long histogram` 906 (fr=0xb0),
+// result-first party helpers 874, `variant` after `capacity` 848 (breaks `0x73530`). Still BLOCKED on the link's inline
+// choices.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

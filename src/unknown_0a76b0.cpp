@@ -25,6 +25,7 @@ The handlers of the unit request table at 0x467564
 #include "game_engine_events.h"
 #include "impacts.h"
 #include "object_tag_definitions.h"
+#include "unknown_1e1f20.h"
 #include <math.h>
 #include <string.h>
 
@@ -205,17 +206,9 @@ PRIVATE inline long unit_action_hand_weapon_get(s_unit_action_unit *unit, long h
 	return weapon_index;
 }
 
-/* the weapon in a unit's hand (0 or 1), the unit looked up through the pool
-   the caller passes */
-PRIVATE inline long unit_action_pool_hand_weapon_get(s_record_pool *objects, long unit_index, long hand)
-{
-	short index = (&((s_unit_action_header *)objects->data)[unit_index & 0xffff].unit->current_weapon_index)[hand];
-	long weapon_index = NONE;
-
-	if (index != NONE)
-		weapon_index = ((s_unit_action_header *)objects->data)[unit_index & 0xffff].unit->weapon_object_indices[index];
-	return weapon_index;
-}
+/* unit_action_pool_hand_weapon_get (the weapon in a unit's hand, the unit
+   looked up through the pool the caller passes) is in unknown_1e1f20.h, which
+   unknown_10f1e0.cpp shares */
 
 /* ends an action (its finished handler), and clears it */
 // @retail 0xe6960
