@@ -2076,6 +2076,12 @@ PRIVATE __forceinline dword ribbon_pixel(color4f const *color)
 // position rows first 13; outer u/v first 12; the colour stored then copied 6; the vertex as outer + 1 655 (2556 B);
 // u/v interleaved 17; position rows interleaved 10. A forced-ranking search over the picks (budget 12): best 8.
 // Body unchanged.
+// M3 lane 12 r237 (H2M_FAST with 0x42c50, 0x42b20, 0x43720 and 0x43740, all MATCH each run; control 217, lead
+// re-measured 6 at 2596 B, same two picks). Forms on the lead aimed at one more rotating pick ahead of the position
+// stores: the outer pointer and the u/v stores moved below the switch 431 (2604 B); only the outer pointer moved there,
+// the u/v stores written through vertex[1], 286 (2604 B); the u/v stores after the position stores 330; the u/v stores
+// after the colour 599 (2580 B); the colour chain through vertex[1] 6 (same code); the visibility product inside the
+// clamp 512 (2656 B). Body unchanged.
 // @retail 0x42cf0
 bool __stdcall function_42cf0(s_ribbon_vertex *vertices, long unknown, s_ribbon_input *input)
 {
