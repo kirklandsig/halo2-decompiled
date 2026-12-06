@@ -2683,6 +2683,18 @@ static __forceinline long player_round_ticks(real value)
 // 0x151b80 42; the plain player read at its lookup 687 here, 0x151b80 17. Forms here: the 0x10 block nested with the
 // target index named for its test and its call 686 (same code); that with the victim read inside the charge test 683
 // (-3, under the bar); the current object fetched at each seat-slot test 686 (same code). Body unchanged.
+// M3 lane 6 r300 (reduced-image screen with 0x151b80 (5); control 686). The drop pair through an always-inline helper
+// taking the flag as a parameter (called with false) 686 (same code: the constant still reaches the site). New cause,
+// the callee's inline cost: with 0x151b80's held handle-overlay form (its note; 0x151b80 then MATCH) the first 0x151b80
+// site stays a call here: 816 (2621 B), the same as the constant-local diagnostic. In both, 0xccd20 still expands (the
+// b8540 call and the NONE store follow 0x151ea0), so 33 calls is a coincidence of counts, not retail's set. On the
+// held form: request locals per block 705 (2732 B, frame 0x6c); + the candidate written at each call 672 (2730 B);
+// + the victim read inside the charge test, the two-step weapon lookup, the activity or-chain and the `moving` flag set
+// by an `if` 651 (2728 B, frame 0x74, first difference +0x5a); + the six record blocks 659 (2718 B, first difference
+// +0x81, opening identical to retail's). Left: ours keeps the candidate in ESI where retail holds 0xfffd there (`and
+// word [ebp+0x1c], si`), and 0xccd20 expands: the 0x10 site as nested tests 659, through the unit getter 643 (2729 B),
+// as two tests 619 (2743 B), all still expanded. Without the held form that bundle 801 (2838 B), records + victim 689.
+// Held as a patch (the user's decision on the overlay device). Still BLOCKED-BY 0xccd20's inline decision and 0x151b80.
 // M3 lane GB r88 (20 compiled fast trials across 2 batches with 0x151b80 (5) and 10 matched peers 0x151aa0 (now MATCH),
 // 0x151940, 0x151c10, 0x151c90, 0x14e970, 0x14d3a0, 0xccd20, 0x10f690, 0xcbd50 and 0x1520f0 all MATCH unless noted;
 // control 686 at 2740/2740 B, fr=0x4c, +0x2, calls=34/33; body unchanged): dropping `__forceinline` to `static inline`

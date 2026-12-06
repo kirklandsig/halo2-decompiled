@@ -4197,6 +4197,14 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // NONE constant against the 0x155760 result: the result held in a `long` 529 (2309 B), as a `word` 336 (same code); the
 // else arm's two NONE stores chained 336, cluster first 336 (same code each); the player-state pointer as a ternary in
 // both arms 555 (2339 B). Body unchanged.
+// M3 lane GD r30 (14 untried fast trials with 0x125b40, 0x220790, 0x18c060, 0x14ddc0, 0x14de70, 0x155760, 0x11d6a0 and
+// 0x11d950 MATCH every run; control 336 at 2297/2290 B, fr 0xe8, +0x12, al 217, mk 153; body unchanged): four remaining
+// add-term permutations in `function_1275d8`, `quaternionf` `vector`/`scalar` union members, base-first interpolation,
+// loop-top `short local_4 = 0`, loop-top `long local_3 = NONE`, unsigned `1UL <<` camera mask, and matrix-first
+// `velocity.i` all 336 (identical code); existing `vector3f_scale` (`normalize3d.h`) 477 (2299 B, fr 0xe8); env loop
+// output pointer + pre-increment 487 (2331 B, fr 0xec, al 152, mk 133); direct `local_6->field_0` interpolation 506
+// (2318 B, fr 0xec); named `bool use_vehicle` 713 (2492 B). Still BLOCKED-BY `local_4` spill / 0x1420f0 / 0x1427f0 /
+// 0x16f3a0.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

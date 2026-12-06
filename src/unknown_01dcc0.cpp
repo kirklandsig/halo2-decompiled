@@ -882,6 +882,16 @@ long g_55e6c0;
 // with everything else as main: the +0x8c clear ahead of the data store 31; the kind stored after the data store 29;
 // the kind stored after the +0x8c clear 29 (both the same code); `long offset = 0;` declared after the clamp's store
 // 36; the +0x8c clear right after the kind store 32. Body unchanged.
+// M3 lane 5 r303 (H2M_FAST with 0x1dc40/0x1db10/0x1d770/0x1ddd0, all MATCH each run; control 29). Allocator view on
+// round 51's packing with `long levels` stored after the packing (29, 484 B): levels, 36, is coloured in the first pass
+// with no register scores and takes EAX; the height's top piece (24, two references) is coloured later with a point
+// against EAX; a forced-ranking search's one match is still levels picking EDX. On the select-first form (round 51's
+// packing, the clamp stored where main stores it, the select ahead of the header word: 38, 483 B, the top block retail's)
+// the height's piece holds three references (store, packing, the format call's push) and ranks 48, so it keeps EAX up
+// to the push, where retail reloads it from the stack, and the select moves to EBX. Forms: round 51's lead with the
+// height term first in the one-expression OR 29 (484 B, the lead's code); that lead with the select ahead of the header
+// word 41; the select-first form re-measured 38, with the select read from the stored flag 38, with the height term
+// first 38, with a `long *header` for the header word and the register call 46. Body unchanged.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {
