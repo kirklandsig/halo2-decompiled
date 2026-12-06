@@ -2640,6 +2640,17 @@ real function_2683f0(long actor_index, long node_index, short type)
 // sites: 72 dead locals 1, 76 MATCH; at the first site only: 76 MATCH, 80 23 (first +0x638, another row's window), 84
 // MATCH. Only getters holding a whole pool lookup carry weight (about 16 locals each); with both event_player_get
 // calls about 76 locals' worth is still missing on the lead. Body unchanged.
+// M3 lane 7 r277 (H2M_FAST with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810, 0x1c8180 and 0x1c8150, all MATCH
+// each run; control 158, aligned 96). Kept (identical code, 158): the three dot products through dot3f in place of their
+// written-out k, j, i sums, and the elapsed-time test reading the game time through 0x146650. Also identical: the two
+// 0x1fb7e0 unit arguments through event_player_get (not kept: it needs that header included here). Forms on main: the
+// direction through vector3d_from_points3d 164, with the dots 196 (aligned 71); the slot search through
+// ai_player_index_get 653 (2686 B: the forward-vector helper then stays a call), both searches through it 653; the
+// scoring block without the `positive` flag (the score cleared inside the visible arm when not established, far and
+// slow, then `if (score > 0.0f)`) 215 (aligned 70), with the dots 215; that with the direction call and the vehicle
+// definition read at each use 354 (aligned 51), plus the positive arm's NONE case first 354 (aligned 45); the flag-free
+// block with the vehicle definition 362 (2882 B), with the dots as well 362. The positional count rises in each because
+// the players loop keeps main's search shape, where retail's is 0x1c8180 expanded (BLOCKED-BY 0x1c8180's file flags).
 // @retail 0x266640
 void function_266640(long actor_index)
 {
@@ -2711,7 +2722,7 @@ void function_266640(long actor_index)
 		*(short *)(data + 0x310) < 2 && actor->unknown086 < 8)
 	{
 		s_ai_player *player = &g_4f55cc[*(short *)(data + 0x310)];
-		if (player->unknown0c <= 0 || g_510c54->game_time - player->unknown0c > g_510c54->field_2_3 * 3)
+		if (player->unknown0c <= 0 || function_146650() - player->unknown0c > g_510c54->field_2_3 * 3)
 		{
 			short first = g_510c54->field_2_3 * 3;
 			short second = g_510c54->field_2_3 * 15;
@@ -2792,10 +2803,10 @@ void function_266640(long actor_index)
 				vector3f relative;
 				vector3d_from_points3d((point3f const *)&vehicle->velocity, (point3f const *)&unit->velocity, &relative);
 				if (function_30bf0(&velocity) > 0.0f)
-					approach = velocity.k * direction.k + velocity.j * direction.j + velocity.i * direction.i;
+					approach = dot3f(&velocity, &direction);
 				if (function_30bf0(&relative) > 0.0f)
 				{
-					real value = relative.k * direction.k + relative.j * direction.j + relative.i * direction.i;
+					real value = dot3f(&relative, &direction);
 					if (value > approach) approach = value;
 				}
 				if (reference != NONE && prop_ref_get(reference)->unknown27 < 1)
@@ -2805,7 +2816,7 @@ void function_266640(long actor_index)
 				{
 					if (visible)
 					{
-						facing = direction.k * forward.k + direction.j * forward.j + direction.i * forward.i;
+						facing = dot3f(&direction, &forward);
 						if (facing > 0.8660253882408142f) score = (facing - 0.8660253882408142f) * 7.4641008377075195f;
 						else if (distance < 1.0f) score = 1.0f;
 					}
