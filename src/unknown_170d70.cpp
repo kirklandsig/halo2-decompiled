@@ -1379,6 +1379,12 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // to `cross3f` 246 (`1464 B`, `mk=86`); shared `rotation_from_axis_sine_cosine` with early `real t = 1.0f - cosine`
 // + `t * (axis->i * axis->j)` 196 (`1474 B`, `al=145, mk=78`, -3 under keep bar; `0x22850` `177 -> 157`, NOT kept);
 // `squares` j,k,i order 337 (`0x22850` `189`). Body unchanged.
+// M3 lane 3 r362 (fast screen with 0x1726d0, 0x170fd0 MATCH and 0x22850 177 each run; control 199). Retail's tail
+// reads all three forward components through one register (`[eax]`, `[eax+4]`, `[eax+8]`) and computes the difference
+// k, j, i; ours reads j and k through the view and i through the forward address. Forms: the dot through dot3f with
+// the forward first 302 (1464 B), with the original first 302; a forward pointer for the dot and the difference 288
+// (1475 B); the original scaled in place through vector3f_scale and the difference through vector3d_from_points3d 345
+// (1475 B); the difference written k, j, i 201. Each moves the register choice of the whole body. Body unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

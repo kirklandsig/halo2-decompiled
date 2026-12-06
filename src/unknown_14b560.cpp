@@ -2642,6 +2642,14 @@ static __forceinline long player_round_ticks(real value)
 // one arm alone, or `else { idle = 0; rest = 0; }`, 686 (same code). The score mass is the frame (0x4c, retail 0x74),
 // `ebx` kept as retail's unit offset, and the expanded first 0x151b80 / 0xccd20 (719 rows against retail's 714), which
 // shift every later pairing.
+// M3 lane 3 r362 (fast screen with 0x151b80 (5), 0x151aa0 (43) and 0xccd20; control 686). What heats the first 0x151b80
+// site is its literal `false` argument: the same call with the argument passed through a bool local (match-only: a
+// local that only holds a constant) stays a call, and 0xccd20 with it, giving retail's 33 calls in retail's order:
+// 816 (2621 B, frame 0x4c); the 0x151aa0 argument through the local as well 816 (same code). On that diagnostic: a
+// request local in each request block 705 (2732 B, frame 0x6c against 0x74); plus the candidate written out at each
+// call (retail forms `lea ecx, [ebp+0x28]` at every call) 672 (2730 B). Without the diagnostic: the request locals 784
+// (2840 B), with the written-out candidate 791 (2842 B). Lead: find the retail spelling that passes the 0x151b80 flag
+// as a non-literal. Body unchanged.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

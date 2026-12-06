@@ -8685,6 +8685,12 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // `vector3f_scale` on `local_461a4b` 969; `vector3f_add_scaled` on bank `desired.up` 978; `vector3d_from_points3d` on
 // `velocity` 966; `vector3f_add_scaled` on `drift` 1067; `vector3f_add_scaled`/`vector3f_add` on strafe `acceleration`
 // 1034; `vehicle_larger` for `fastest` 1051.
+// M3 lane 3 r362 (fast screen with 0xf44a0, 0xf4360, 0xf42f0, 0xf4250 and 0xf1380; control 948, frame 0xfc). Retail
+// keeps `boosting` in a stack byte (`mov [esp+0x63], cl`) and multiplies the speed after the velocity correction. Forms:
+// 0xf44a0's angle as `long double` 948 here (0xf44a0 118 -> 117, frame still 0xfc); the pitch read through
+// vehicle->forward with the pointer declared after it 967, with the long double 967; `bool boosting` declared at its
+// assignment 1112 (5112 B), with the speed after the velocity correction 1003 (5123 B), and those two with the long
+// double 950 (5107 B, frame 0xfc: the long double makes the two retail forms nearly free). Body unchanged.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {
