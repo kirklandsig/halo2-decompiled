@@ -3376,6 +3376,22 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // in order, 821 (3334 B). One more test ahead of that call instead 879. The tail's flags local declared at function scope
 // and passed in the loop (a moved declaration, match-only) 725 at 3420 B on main's do-while (the loop's expansion then
 // calls 0x1cb410 instead of 0x1c6470; still expanded), 917 on the `for` form. Body unchanged.
+// M3 lane GD r25 (19 compiled untried fast trials across 2 batches with 0x10f890, 0x111590, 0x1130f0 and 0x113410 all
+// MATCH each run; control 739 at 3404/3403 B, +0x2, fr=0xd8, 42/41 calls, 0/2 fpatan, al=584, mk=208; body unchanged):
+// `c_animation_channel *ch` on `channel_9c`/`channel_bc` (or all three with `channel_dc`) 761 (exact 3403/3403 B,
+// al=583, mk=207: reproduces retail's exact `cmp word ptr [eax+6], bx` on 9c/bc and `[ebp+0xe2]` on dc); 2-iter loop
+// over 9c/bc 889 (3371 B, fr=0xd4, 40 calls, 2 fpatan); existing `cross3f_staged(&matrix.up, &matrix.forward,
+// &matrix.left)` from `vector_products.h` 874 (3453 B, fr=0xe0, mk=199: matches retail's cross-product schedule); `ch` +
+// `cross3f_staged` 862 (3429 B, mk=191); overlay loop `for (short i)` / `for (byte i)` 884/884 (3349 B, fr=0xd4, +0x23,
+// 41 calls, 2 fpatan), `short i` do-while 739, pointer-stepped `for` 874 (3359 B, fr=0xd4, 2 fpatan), `for (short i)` +
+// 2-step ratio + `>= 0.0001f` 886 (3347 B, 2 fpatan); `real const half = 0.5f` (3 uses) 739 (same code);
+// `s_unit_animation_slot *` locals for slots 4/3/0 745; separate `tail_unit` local 739 (+ `ch` 761); overlay default
+// using `control` directly 858 (3373 B); tail reusing `unit` 836 (3387 B, fr=0xd0). Adding `ch` + `cross3f_staged` to
+// the retail bundle (`scalar project_112070` + `for` + 2-step ratio + aggregate angles + `active = false` if + nested
+// `animation_114` id) gives 827 (3403 B, fr=0xd4, +0x23, 41 calls, 2 fpatan, al=351, mk=120), and with the held
+// dual-wield tail test drops masked diffs to 46 across all 849 instructions (826 at 3392 B, al=253, mk=46; without
+// `cross3f_staged` 858, mk=68), leaving 0 masked diffs across the entire second half (0x11268a..0x112db8) and only the
+// dead entry render-model store, the overlay loop's `channel_play` expansion and 7 first-projection scheduler lines.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
