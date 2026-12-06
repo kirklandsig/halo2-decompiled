@@ -599,7 +599,12 @@ struct s_item_collision_bsp
 	s_item_collision_instance *instances;
 };
 
-// score 18 (was 190; my stand-in image): the instance plane rotated in place through matrix_transform_vector and dot3f, the
+// score 22 (was 18): the spin axis through the existing cross3f, the instance index a plain short, and both velocity
+// sums through vector3f_add (the item's linear velocity first, the spin first in the angular sum); with these 0x24cf66
+// matches again (plain check 12618, 0 lost). Passing the contact distance straight to point_offset_along_vector (no
+// one-use `distance` local) gives 12 but is a match-only form, held until this function matches. Left: the marker x/y
+// register tie (10 rows) and 0x1462e0's argument setup order (2 rows).
+// Earlier at 18 (from 190; my stand-in image): the instance plane rotated in place through matrix_transform_vector and dot3f, the
 // distance and contact point through plane_distance_to_point and point_offset_along_vector, the spin through vector3f_scale
 // in both arms. Left: marker x/y register tie, the two cross products, 0x1462e0's argument order and the first angular sum.
 // Earlier: score 190 (was 198): Frame 0xa0, both plane calls and instance addressing agree. The rotated normal and contact-point registers still differ.
@@ -1238,6 +1243,28 @@ struct s_item_collision_bsp
 // same code); an up pointer local in the cross arm 22; one up pointer shared by the fallback copy and the cross 187
 // (1345 B); the angular sums through a pointer local to the item's angular velocity with the spin first for i 18, with
 // the item first for all three 18 (the same code both); cross3f for the spin with the seed's field address 18.
+// M3 lane 11 r218 (fast screens with this file's other functions at their main counts, and 0x1462e0, 0x24cf66,
+// 0x185be0, 0x1c4590, 0x41640, 0x1b2c0, 0xc2d00 and 0x54590 MATCH; control 18 at 1361/1361 B, +0x24a; the plain check
+// agrees at 12). Measured, 18 -> 12 at 1361 B: the spin axis through the existing cross3f (18 alone, as before: the six up-first
+// products need the operands' node phase one or two steps on), no `distance` local (16 alone), the instance index as a
+// plain `short` (22 with cross3f alone; with both 14), then both velocity sums through vector3f_add with the item's
+// linear velocity first and the spin first in the angular sum, as main's first row (12). Also tried: the velocity sums
+// and the 0xb77d0 call written in each spin arm 210 (1332 B); the angular sum alone through vector3f_add 23 (on the 14
+// form 46, either order); the linear sum alone 23; both sums item first 14; the speed as sqrt(length_sq3f(impulse)) 22;
+// the marker position through a two-use pointer 18 (same code) or copied to a local point 227 (1382 B); `position`
+// declared ahead of the distance 18 (same code); the hand-written cross in its five other row orders on both operand
+// sides 24-29; cross3f_staged 18, 14 at a shifted phase; the speed fallback through function_x82e52f 143 (stays out of
+// line); a pointer local to the item's angular velocity at three placements 18/18/22; on the 12 form the contact
+// through vector3f_add_scaled 12, the offset in a named local 12, the distance through dot3f 20, the contact written
+// back into the marker 73. Diagnostics, reverted at once: unused initialised locals and redundant float paren pairs
+// shift the node phase; the cross rows follow a four-phase cycle while the marker's x/y rows never move. The marker's
+// x, y and z are three float candidates of equal priority in the contact block with two registers left, and the
+// creation-order tie drops x where retail drops y (retail reloads y for the contact while x and z stay in XMM5/XMM4);
+// a forced-ranking search's best takes y out of the candidates (4), y one priority lower gives 13 on this form. The
+// three retail callers push the bool and the item and then take the impulse's address, so the parameter order stands;
+// 0x1462e0's two argument moves stay in our order (0x249170's calls do not settle it). Machine 3 review: the dropped
+// `distance` local is held (match-only while unmatched); cross3f, the plain short and both vector3f_add sums are kept,
+// 22 on the plain check with 0x24cf66 MATCH.
 // @retail 0x10cf80
 void function_10cf80(vector3f const *impulse, long item_index, bool trigger_effect)
 {
@@ -1262,7 +1289,7 @@ void function_10cf80(vector3f const *impulse, long item_index, bool trigger_effe
 			if (function_b8d30(item_index, 0xc0000c1, &marker, 1, false))
 			{
 				plane3f plane;
-				short const &instance_index = item->surface_index;
+				short instance_index = item->surface_index;
 				if (instance_index == NONE)
 				{
 					s_item_collision_data *collision = (s_item_collision_data *)g_4e0340;
@@ -1311,9 +1338,7 @@ void function_10cf80(vector3f const *impulse, long item_index, bool trigger_effe
 			*seed = *seed * 0x19660d + 0x3c6ef35f;
 			speed = (real)(*seed >> 16) * (1.0f / 65535.0f);
 		}
-		spin.i = g_4687b0->j * impulse->k - g_4687b0->k * impulse->j;
-		spin.j = g_4687b0->k * impulse->i - g_4687b0->i * impulse->k;
-		spin.k = g_4687b0->i * impulse->j - g_4687b0->j * impulse->i;
+		cross3f(g_4687b0, impulse, &spin);
 		if (!(function_30bf0(&spin) > 0.0f))
 			random_unit_vector(&spin, seed);
 		*seed = *seed * 0x19660d + 0x3c6ef35f;
@@ -1325,12 +1350,8 @@ void function_10cf80(vector3f const *impulse, long item_index, bool trigger_effe
 	{
 		vector3f velocity;
 		vector3f angular_velocity;
-		velocity.i = item->linear_velocity.i + impulse->i;
-		velocity.j = item->linear_velocity.j + impulse->j;
-		velocity.k = item->linear_velocity.k + impulse->k;
-		angular_velocity.i = spin.i + item->angular_velocity.i;
-		angular_velocity.j = item->angular_velocity.j + spin.j;
-		angular_velocity.k = item->angular_velocity.k + spin.k;
+		vector3f_add(&item->linear_velocity, impulse, &velocity);
+		vector3f_add(&spin, &item->angular_velocity, &angular_velocity);
 		function_b77d0(item_index, &velocity, &angular_velocity);
 	}
 	function_10d5f0(item_index);
