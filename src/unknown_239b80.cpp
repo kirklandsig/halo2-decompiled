@@ -1440,6 +1440,15 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // remaining pockets are (1) any direct `count` read for `current` in BB2 pulling `hull_count < count` into `count`'s
 // `edx` split, and (2) `short hull_count` needing a fifth compaction value to keep `indices` above `current` without
 // hoisting `indices[i]` above `test di, di; jle`.
+// M3 lane 5 r298 (H2M_FAST with 0x239b80, 0x239cb0 and 0x239d50 MATCH, 0x23a6f0 129; control 119 at 784 B, aligned
+// 25, masked 14). Most of the count is one row of shift from the head (retail zeroes the heading first and reads the
+// current point's start from the count's home; ours keeps the count in EDX and reloads it for the pass head). Forms
+// (declaration orders in the `== 2` block, match-only): departure flag, current, lowest x, lowest y 119 (same code);
+// departure flag, lowest y, lowest x, current 119; heading, departure flag, current, lowest y, lowest x 113 (aligned 26,
+// masked 11); heading, current, departure flag, lowest y, lowest x 112 (aligned 26, masked 11: left are the current's
+// read from the count's home, the pass head's count compare against memory, the lowest scan's loop-head pad, the
+// closure's operand order, the compaction's span and the third exit); current, heading, departure flag, lowest y,
+// lowest x 112 (same code). The compaction as `hull_count = i - j;` with `sizeof(short) * (i - j)` 153. Body unchanged.
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {

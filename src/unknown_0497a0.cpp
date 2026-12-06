@@ -954,6 +954,11 @@
 // the special test as one mask compare `(flags & 0x40020) == 0x40020` 624; v3 copied from v2 when special or without
 // shape1 659 (2608 B); v4 declared ahead of v1 658 (2633 B); v1 declared after v2 to v4 711
 // (2654 B); w initialised from the source at its declaration with the else arm dropped 678 (first +0x6). Body unchanged.
+// M3 lane 14 r204 (fast screens with 0x42c50, 0x42b20, 0x43720 and 0x43740 MATCH, 0x4a1e0 303; control 536 at 2622 B):
+// the second displacement as the cross scaled in place by the existing vector3f_scale and then added by vector3f_add
+// 561; the colour inputs read through their pointers at each use (no copies) 639 (2571 B); the overall maximum tested in
+// place of its named local 593 (2625 B); both maxima grouped left to right 599; the second point stored from the first
+// point's result field 536. Body unchanged.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,
@@ -2076,6 +2081,12 @@ PRIVATE __forceinline dword ribbon_pixel(color4f const *color)
 // position rows first 13; outer u/v first 12; the colour stored then copied 6; the vertex as outer + 1 655 (2556 B);
 // u/v interleaved 17; position rows interleaved 10. A forced-ranking search over the picks (budget 12): best 8.
 // Body unchanged.
+// M3 lane 12 r237 (H2M_FAST with 0x42c50, 0x42b20, 0x43720 and 0x43740, all MATCH each run; control 217, lead
+// re-measured 6 at 2596 B, same two picks). Forms on the lead aimed at one more rotating pick ahead of the position
+// stores: the outer pointer and the u/v stores moved below the switch 431 (2604 B); only the outer pointer moved there,
+// the u/v stores written through vertex[1], 286 (2604 B); the u/v stores after the position stores 330; the u/v stores
+// after the colour 599 (2580 B); the colour chain through vertex[1] 6 (same code); the visibility product inside the
+// clamp 512 (2656 B). Body unchanged.
 // @retail 0x42cf0
 bool __stdcall function_42cf0(s_ribbon_vertex *vertices, long unknown, s_ribbon_input *input)
 {

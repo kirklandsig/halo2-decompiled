@@ -2021,6 +2021,13 @@ PRIVATE __forceinline void biped_eye_point(point3f *point, long arg_159e6d, shor
 // case 1's +0x70 compare named as a bool ahead of the 0x1e6120 call 158; case 6's header formed as the pool base plus
 // the index instead of an element address 158; the boost block with the negated test and its arms swapped 165. A match
 // still needs 0xe59e0's parameter order: BLOCKED-BY 0xe59e0 (contributor). Body unchanged.
+// M3 lane 13 r203 (fast screen with 0xdfa60, 0xe59e0, 0xe4770, 0x1e6120 and 0x118700, all MATCH each run; control 158 at
+// 2828 B, +0x51). The packer's slot list on this body: position, facing and the target position tie at 10 references
+// (density 833) and keep creation order facing, target, position; boost (750) and the flags_c0 bit 8 temporary (750)
+// tie as well. Renames do not move them: `position` as `current_position` 158, `target_position` as `destination` 158
+// (same code each). The 0x1e5bb0 call's bit tests through TEST_FIELD_BIT in place of field_bit_test: the animation
+// flags' bit 2 552 (2808 B), flags_348 bit 1 546 (2816 B, a 0xf8 frame), flags_c0 bit 6 610 (2808 B, a 0xf4 frame);
+// each drops one inline result's home and reshuffles the frame. Body unchanged.
 // @retail 0xdc5c0
 void __stdcall function_dc5c0(long arg_159e6d, s_biped_physics_output *output)
 {
@@ -3469,6 +3476,13 @@ void __stdcall function_1c3770(long object_index, dword flags);
 // used once is a temporary of its block (two needs, one free register, EBP borrowed); a long candidate sharing the
 // char's register leaves EDX free for the size; only a long defined after the `jl` and live past the block folds, and
 // then the short select is gone. Body unchanged.
+// M3 lane 13 r203 (fast screen with 0x1d5120, 0x1c3770, 0xe0d70, 0xe0e00 and 0xe1a80, all MATCH; lane 4 r290's lead
+// re-measured 2). On that lead's pieces and the reorder: the field read into a `short` local, then the if/else select
+// 50 (246 B: `movsx ax, byte ptr [ecx + 0x18]; test ax, ax` at the top, the size in a borrowed EBP); the short local
+// set to NONE when out of range 50; the short local with a ternary select 48 (the size loaded into EDX first); the char
+// with a `long const &` ahead and both tests on the reference 14 (246 B: the char lands in DL, `movsx eax, dl; test
+// eax, eax`, then the compare folds), the same with a plain long ahead 14. So the sign test must be on the char and the
+// short arm read the char, as in the lead. Body unchanged.
 // @retail 0xe0c70
 void function_e0c70(long arg_159e6d)
 {
@@ -4328,6 +4342,12 @@ PRIVATE inline point3f *biped_rigid_body_position(s_havok_component *component, 
 // weighted copy) 369 (1892 B); the hit as a `point3f const *` from the lookup, no copy, 366 (1892 B); both 384 (1876 B);
 // the push clamp as an `if (push > 0.7f)` after the read 312; the loop index declared in each `for` 305 (same code).
 // Still BLOCKED-BY 0xe16b0. Body unchanged.
+// M3 lane 13 r203 (fast screen with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430, all MATCH; control 305, aligned 146): the mass
+// loop's weighted point formed as products of a named body position pointer (`weighted.x = position->x * mass`) 384
+// (1876 B); the failed-activation arm's flag set ahead of the state store 305 (same code); `total += mass` ahead of the
+// weighted products 305 (same code); the body count read after the hit copy 330 (1909 B); the projection dot as
+// dot3f(&direction, &along) 305 (same code). Still BLOCKED-BY 0xe16b0.
+// Body unchanged.
 // @retail 0xe0ef0
 bool __stdcall function_e0ef0(long arg_159e6d)
 {
@@ -5267,6 +5287,12 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // read once into a two-use local at the top of the walking/flying block, the special flag still a direct compare,
 // 589 (2715 B); the turn's sine computed before its cosine 408 (aligned 349); the 0.98 dot written i first, the planar
 // cosine written i first, the turn's negation as unary minus 408 each (same code). Body unchanged.
+// M3 lane 14 r204 (H2M_FAST with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360, 0xe1c40 and 0x1faf80, all MATCH; control 408).
+// The stationary limit as a 0.99 default overridden when the control flag is clear 507 (2724 B: the limit block is then
+// retail's row for row, but the turn sine's negation still lacks retail's copy of the zero register, so the tail runs
+// one row short); that with the flight rate overridden the same way 435 (2722 B); that with the turn's sine computed
+// before its cosine 511 (2724 B); the planar sine through cross_product2d 565 at retail's 2712 B; the planar overshoot
+// through cross_product2d 408. Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
@@ -7878,6 +7904,12 @@ void __stdcall function_b8600(long object_index, long unknown);
 // 474; the lean steps as `4.0f * rate` 474 (the same code each); the havok branch's velocity store through `biped` 472
 // (2237 B) but aligned 182 and masked 89 (retail fetches the object again there), not kept. Still BLOCKED-BY 0xb7430.
 // Body unchanged.
+// M3 lane 12 r237 (H2M_FAST with 0xe0c70 63, 0xe0dc0, 0x1c4a80, 0x1e55d0 302, 0x1e67a0, 0x1427f0 and 0x1cd8a0; control
+// 474, aligned 180). The settle block's two bit sets stay merged into one `or 0x60` ahead of the +0x3aa store (retail:
+// `or 0x20`, the count, `or 0x40`) in every form: bit 14 as `flags_348 |= 0x4000` 474, the count stored before both
+// bits 474, the count as a `char` local 474 (the same code each). 0x1427f0 called on its own with its output local
+// passed to 0x1cd8a0 495 (retail's `mov eax, edx` is the out pointer kept across the call, but the address is formed
+// again); the crouch toggle's two arms storing through a fresh object lookup 637 (2290 B). Body unchanged.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {

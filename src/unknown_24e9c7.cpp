@@ -1052,6 +1052,17 @@ struct s_24e9c7_points
 // M3 lane 12 r235 (fast screen with 0x24e59f and 0x22a664, both MATCH; control 125, aligned 119, masked 94): the up, side
 // and back points as aggregate initialisers, each alone and all three, 125 each (same code); the alpha stored straight
 // into the draw state's field in each arm (no alpha local) 125 (same code). Body unchanged.
+// M3 lane 1 r216 (fast screen with 0x24e59f and 0x22a664, both MATCH; control 125, aligned 119): retail's statement order
+// read off its schedule (the across pair right after the size as `size * (0.0f - forward_j)` and `size * forward_i`, then
+// the height, the result and the half width, up x, the first corner's base copy, up y, the first corner's up sums, the
+// side as two scalars, then the back pair and the corners) 154 (754 B, frame 0x54: the placement's y is loaded once into
+// EDX and copied for the later corners as retail does, and the scalar side y takes [ebp-8], but the up and back pairs get
+// homes and across j stays in a register); with unary minus 159 (759 B); the side as a pair 154; across built as the
+// perpendicular and then scaled in place 163 (762 B); the back as two scalars 152; a forward_i local 147 (751 B); the
+// first corner's y sum ahead of its x sum 143 (745 B). The geometry through the existing planar_scale (across as the
+// perpendicular scaled by the size, up as the forward scaled by the result and negated, side as across scaled by the
+// half width) 146 (748 B); with unary minus 146; up ahead of across 142 (738 B); the side scaled in place in across 146.
+// Body unchanged.
 // @retail 0x24e9c7
 real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement)
 {

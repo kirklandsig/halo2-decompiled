@@ -2065,6 +2065,15 @@ long function_cbd50(long unit_index, short weapon_index);
 // rotation left); helper + set/clear + name first, byte result 169; helper + && + bool + name first 327. Held as
 // a patch: a new one-caller helper (0x1103a0 through it goes 445 -> 494 and 0x10ff40 MATCH -> 145) and a declaration
 // order are match-only. Body unchanged.
+// M3 lane 14 r205 (fast screen with 0x1103a0, 0xcbd50 and 0x10ff40; control 164; the held 40 lead re-measured at 40).
+// On the lead the 40 rows are one scratch permutation from the entry through both queries (ours the index, the pool
+// and the index offset in EAX, EDX and ECX, retail in ECX, EAX and EDX). Colouring order: the name 203, the unit 192,
+// the offset 138, ..., the pool 42; coloured first, the pool would take EAX and leave the other two retail's
+// registers, but the unit's 192 comes from six entry-block references against the pool's 32 there. A forced-ranking
+// search's best single decision is again the unit's EAX -> ECX choice (22). Forms on the lead: the three flags declared
+// ahead of the unit lookup 345 (1309 B); the parameter-address line after the unit lookup 40; `state` ahead of
+// `control` 40; the hand routine's parameters as (hand, unit index) 40 (same code each); the interruptibility as one
+// direct `!= 0` assignment 334 (1272 B). Body unchanged; the lead stays held.
 // @retail 0x110ab0
 bool __stdcall function_110ab0(long unit_index)
 {
@@ -2606,6 +2615,11 @@ bool __stdcall function_110ab0(long unit_index)
 // `bool depleted` and the interruptibility set by an `if` 461 (1825 B, aligned 202); the same with an entry pool
 // copy for the weapon reads 461 (same code); with the overlay flag as one direct `bool` expression 463. No form
 // with the routine comes back to retail's 1793 B, so the queries' spelling is not what is left here. Body unchanged.
+// M3 lane 14 r205 (fast screen with 0x10ff40 and 0x111650; control 445, 333 rows aligned with stack offsets masked):
+// the overlay flag's two tests nested 445 (same code); the 0x600008d group with `interruptible` first in its `||` 445
+// (aligned 332); the second weapon's clear tested as `!(count <= 0)` 445 (same code); the 0x700005c group's ternary
+// arms swapped on `!= 0x400000c` 456 (1797 B); the state switch's default arm ahead of the false group 445 (same code).
+// Body unchanged.
 // @retail 0x1103a0
 bool __stdcall function_1103a0(long unit_index, long requested, bool allow)
 {
@@ -3288,6 +3302,14 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // and the NONE id skipped by `continue` 830. Diagnostic: one more test ahead of the loop's channel_play on the 830 form
 // makes that site a call as in retail (793, the first 0x11df30 still expanded), so the loop site is one halving too
 // hot. Lead: that form plus one retail-plausible halving at the loop site, with the dead chain still missing.
+// M3 lane 4 r313 (fast screen with 0x10f890, 0x111590, 0x1130f0 and 0x113410, MATCH each run; control 739 at 3404 B,
+// 849/849 instructions, aligned 336, masked 122). Our frame map is retail's +4 from +0x28 up; retail stores the dead
+// render-model chain (the definition's +0x38 tag, that tag's +4 tag, then its bytes) at +0x20. Forms: the zero angles
+// copied as one aggregate from the global 834 (3403 B, aligned 358); the overlay ratio as the product then `+= 0.5f`
+// with a ternary clamp 834 (aligned 331, masked 119); both 845 (3389 B); the overlay loop as a `for` with the two-step
+// ratio 874 (3345 B, first difference +0x23: frame 0xd4, the entry exact to there; aligned 305); with the aggregate
+// angles copy as well 897 (3334 B). Diagnostic (restored): the chain fetched through a file-local `__forceinline`
+// helper's out-parameter, the local never read, 739 (same code: the store is dropped). Body unchanged.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
@@ -4205,6 +4227,13 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // helper 557 (same code); the decision as a helper taking local_6 and the channel 623 (2563 B, aligned 201), the
 // same with the name helper too 623, both helpers with the decision computed first 771 (2480 B, aligned 362);
 // the decision as a helper taking local_6 and local_28 557 (same code). Still BLOCKED-BY 0xe6a20. Body unchanged.
+// M3 lane 14 r205 (fast screen with 0x113910 and 0x1103a0; control 557, 208 rows aligned with stack offsets masked).
+// Beyond the frame shift the aligned rows are the decision block, the 0xe6a20 word arguments, the bit owner's address
+// re-formed after the 0x1c7380 call, NONE in ESI and the unit index in EBX in the tail, and the request call's register
+// arguments (ours loads +0x74 then +0x78, retail +0x78 first, as the matched 0x1cd070 does). Forms: `local_14` declared
+// ahead of `local_13` 557 (same code); the periodic test as `== 0` 557 (same code); the periodic resource guard with
+// the flags test first 557 (aligned 211); the 0x113910 result computed after the two request reads 674; the 0xc000043
+// case's flag as one direct expression 615 (2575 B). Still BLOCKED-BY 0xe6a20. Body unchanged.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {
