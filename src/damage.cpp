@@ -2982,6 +2982,18 @@ struct s_unit_event
 // pulls `accumulator` into `ESI`). Clean on HEAD (`&region_index` kept): `n1`/`n2` + `unit_weapon_in_slot` + `e6900`
 // 463 (`1868 B, al=164, mk=19`, puts `datum_offset` in `ESI`, `g_4e0300` in `EBX`, and retail's exact `0xda4f3..0xda560`
 // scratch registers, still no `mov esi, 1`), + ternary destroy 504 (`1900 B`), + `||` with `!(flags & 1)` 488 (`1884 B`).
+// M3 lane GD r19 (21 fast trials across 2 batches with all 10 matched damage.cpp peers MATCH unless noted; control 420 at
+// 1868/1868 B, +0xc; body unchanged): on the `297` (`1868 B, +0x76, al=28, mk=5`) near-match base, `goto destroy_body` inside
+// `else if` 321 (`1884 B`), `bool destroy = true` with `else false` 336 (`1900 B`), `long destroy = 0`/`1` 297, inline kill
+// helper from both arms 519 (`1852 B`), `damage_try_verify_type(object_index, 2)` 113 (`1868 B`, extra `test eax, eax; je`
+// realigns tail pad), explicit `else survived = false` 297, `barrel_index` moved inside arms 548 (`1900 B`, promotes `1` to
+// `EDI` from `0x20000` through `push edi`/`or [eax+0x30], edi` unlike retail's `ESI=1` ending at `0xda4f9`), outer `flags &
+// 0x10001` 297, `__forceinline` `damage_object_type` 412 (`1900 B`, `0x60`/`0x300` SIB still `[offset+base+3]` while
+// `0x20000`/vehicle stay `[base+offset+3]`), reversed `idx[ptr]` on `n1`/`n2` 297, duplicated `body_vitality`/`0xd6800` with
+// single `accumulator |= 1` 297, inline `damage_should_destroy_body` predicate 297 (341 without `n1`/`n2`), inline vehicle
+// flags helper 468 (`1788 B`), unsigned `1u` shifts/stores/state 297, 3-way uninitialized `survived` 297, byte `vehicle[0x352]
+// |= 1` 297, word `unknown18` flags 324 (`7/10` peers), and uniform `s_damage_object_datum` across all lookups 297. On clean
+// HEAD: `goto destroy_body` + `unit_weapon_in_slot` + `function_e6900` + `n1`/`n2` 463; `goto destroy_body` alone 487.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
