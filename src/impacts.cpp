@@ -2981,6 +2981,11 @@ s_impact_component_iterator g_5021bc;
 // Other trials: GD r6's stepped iterator with the count ternary and the impact pointer re-measured 45; with one
 // `component` local read back from the global 45; the datum written to the global field and read back 162; 0x6b380's
 // body as a file-local `bool` iterator 162 (164 with the count ternary and the impact pointer). Body unchanged.
+// M3 lane 15 r200 (H2M_FAST): a byte match exists and is held (copied arms): lane 4 r313's 9 form (the file-local
+// component iterator step, 0x226f80's count ternary, 0x226a60's impact pointer) plus the two material words as
+// c_type_47f957 locals assigned b, then a, in both arms of the second component's lookup written as an if/else. All
+// three parts are needed (40 / 142 / 9 without each); the words assigned a, then b, in each arm 25; the words named
+// once ahead of the data set 9 (the second component's index takes ECX where retail has EDX). Body unchanged.
 // @retail 0x226ce0
 void function_226ce0(void)
 {
