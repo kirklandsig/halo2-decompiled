@@ -684,6 +684,20 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // with the result in EBX, where retail jumps to one shared exit, so not kept); both returns with the random failure
 // as `return result;` 299; the count-0 path returning `result` 805. Body unchanged; still BLOCKED-BY 0x262a30 and the
 // sorted-loop 0x2600a0 site.
+// M3 lane GB r79 (20 clean untried fast trials with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0, 0x260060,
+// 0x2600e0, 0x11e000, 0x260160, 0x2623a0 and 0x261280 all MATCH; control 257 at 3038/3077 B, +0x2a, al=141, mk=114):
+// passing `positions[selected].reference` directly to `function_262a30` 254 (3041 B, `al=135, mk=111`, under keep bar:
+// matches retail's `mov edx, ecx; push edx` setup), + positive direct-line branch first 254, + `const` range 254, +
+// store-first `*reported_owner` 256 (`al=137, mk=113`), + `selected == NONE` early return 261 (`al=142, mk=116`), +
+// `!parameters[0x56]` early return 245 (3052 B, `al=147, mk=119`, second epilogue: not kept), + `result` assigned after
+// `if (reported_owner)` 238 (3057 B, `al=161, mk=132`, duplicates `imul 0x78` index math: not kept). Other forms on 257:
+// `range *= range` 607 (`al=146`, flips `0x55` normalize `inv * j`), drop `(double)` cast and `length` local 261
+// (`al=146`), `sqrtf` for `unknown2c` 607, `basis_dot_xzy` in main loop 450 (3054 B, `al=230`), positive direct-line
+// branch first 257 (`al=139, mk=112`), `unknown4c` test in sorted `for` header 250 (3050 B, `al=159, mk=125`, extra
+// sorted-loop load: not kept), `!0x2600a0` `continue` / `bool valid` / nested `0x5e8` / all-nested sorted `if`s 257
+// (`al=139, mk=112`), positive nested sorted `else break` 260 (3034 B), drop `path` local in `0x56` tail 261 (`al=146`),
+// `position` pointer in `0x54`/`0x55` setup loops 607 (`al=146`). Site-2 `0x2600a0` stays expanded in all 20 trials.
+// Body unchanged; still BLOCKED-BY 0x262a30 and site-2 0x2600a0.
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, s_261d20_entry *reported_entry, long *reported_owner, byte *scratch, bool *has_path)
