@@ -2,6 +2,7 @@
 #define CHILD_LIST_2EDD00_H
 // Havok (third-party physics library): a list of child objects for a shape
 // holding children (constructor 0x2edd00) and the types it reads.
+#include "pair_agent_allocation.h"
 #include "growable_array_2d91d0.h"
 #include "sized_reference_a9ef0.h"
 
@@ -109,7 +110,7 @@ struct children_2edd00
 class sized_2edd00 : public c_sized_reference_a9ef0
 {
 public:
-	REFERENCED_NEW_2D88A0(0x1a)
+	PAIR_AGENT_ALLOCATION()
 
 	long field_8;
 

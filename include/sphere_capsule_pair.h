@@ -1,10 +1,9 @@
 #ifndef SPHERE_CAPSULE_PAIR_H
 #define SPHERE_CAPSULE_PAIR_H
 #include "single_contact_pair.h"
+#include "pair_collector_2f09b0.h"
 #include <stddef.h>
 
-struct body_2f09b0;
-class collector_2f09b0;
 struct hit_collector_2f88a0;
 
 
