@@ -10,6 +10,7 @@
 #include "unknown_0259d0.h"
 #include "main_globals.h"
 #include "globals.h"
+#include "hud_messages.h"
 #include "unknown_067e10.h"
 #include "unknown_440dd8.h"
 #include "object_queries.h"
@@ -194,8 +195,7 @@ void game_loop_tick(void)
 
 /* ---- the game options ---- */
 
-/* never set by the decompiled code */
-bool g_4f55e7;
+#define g_4f55e7 (g_4f55dc[11])
 
 void game_state_rollback_done();
 

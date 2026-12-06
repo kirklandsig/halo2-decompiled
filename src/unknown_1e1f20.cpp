@@ -1690,7 +1690,6 @@ long __stdcall function_1e02f0(long entry_index, long squad_index, long unit_ind
 
 #include "unit_requests.h"
 
-bool g_4f55e8;
 void function_caf00(long unit_index);
 long function_1e4a10(long tag_index);
 void function_d5c90(long object_index, real *body_vitality, real *shield_vitality);
@@ -1698,7 +1697,6 @@ bool function_1df5d0(short first, short second);
 bool function_1e11b0(long actor_index, bool active);
 bool function_114b60(short entry_index, short fallback_index, long unit_index, long priority, void const *extra);
 
-bool g_4f55e0;
 real function_259a0(dword *seed);
 long function_1469f0(real seconds);
 void *character_grenade_settings_get(long character_index, short key);

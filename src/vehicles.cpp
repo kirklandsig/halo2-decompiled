@@ -7090,6 +7090,14 @@ bool __stdcall function_f8070(long bit, word const *flags);
 // arm dropped 760 (2978 B); that arm and the `forced = true` path as an if/else 760 (2978 B); `forced = true` set ahead
 // of the 0xc0005a5 test and cleared in its arm 754 (2975 B); the 0x1f0 kind read once into a named `short` for both
 // tests 751 (same code). Body unchanged.
+// M3 lane 7 r283 (fast screen with 0xf78e0, 0xf78b0, 0xf8070 and 0x24590, all MATCH each run; control 751 at 2974 B):
+// the limit of each of the nine one-expression limit sites named in a `maximum` local in its case block 757 (2980 B;
+// the local stays on the x87 stack, so retail's staging of each expanded limit through the dead parameter home, `fstp
+// [esp + 0x2c]; mov reg, [esp + 0x2c]; push reg`, does not appear: that staging is an expanded call's return value
+// crossing the end of its case block); `result` declared first 751 (same code); the 0xc0005a5 test as `forced = name !=
+// 0xc0005a5 || 0.0f < vehicle->unknown25c; if (!forced) result = 0.0f;` 759 (2976 B; it also keeps the value on a
+// NaN, a behaviour change); the larger-magnitude helper as a plain `inline` 1198 (2531 B: it stays out of line under the
+// file's /Ob1). Body unchanged.
 // @retail 0xf6d10
 bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *active)
 {

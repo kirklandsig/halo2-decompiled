@@ -2,6 +2,26 @@
 
 The newest entry comes first.
 
+## 2026-12-06: 11152 functions match
+
+```
+matched 11152 of 11326 game functions (2478231 of 2786206 bytes, 88.95%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+3 new matches, none lost:
+- Machine 3's batch 533 (#1910): `0xc2d00`, `0x1103a0` and `0x110ab0` match.
+
+## 2026-12-06: 11149 functions match
+
+```
+matched 11149 of 11326 game functions (2474125 of 2786206 bytes, 88.80%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 532 (#1908): `0x158140` match.
+
 ## 2026-12-06: 11150 functions match
 
 ```
