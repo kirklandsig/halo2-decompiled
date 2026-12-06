@@ -1348,6 +1348,23 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // out-of-line declaration dropped (diagnostic, re-measure) 509 with 0x264210 at 114 and the release site still
 // expanded, so 0x2641c0's expansion does not use up what 0x25c820's takes. Deleting the sampling block, case 0, case 1,
 // case 4 or the two closing target blocks (diagnostics) leaves the release site expanded. Blockers as before.
+// M3 lane GC r16 (12 untried fast trials with 0x263210, 0x264330, 0x265680, 0x264210, 0x2641c0, 0x264b50, 0x25c820 and
+// 0x25d700 all MATCH each run, 0x1e34e0 25; control 404 at 1624/1616 B, fr=0xa4, al=209, mk=143; body unchanged):
+// `if (2641c0) { if (update && ...) } else sample = false` 460 (1652 B, al=206, mk=141; + delta 476, + weapon ternary
+// 460, + case 2 `sp`/`<=` 474); single-exit tail with `reset_timer` 421 (1644 B, al=202, mk=139), + `target_prop` local
+// 426 (1636 B, mk=141); nested `if (target_prop != NONE)` tail 409 (1616 B); case 3 `if/else` short `decrement` 404
+// (same code); `actor_prop_view_get` 404 (same code); `long volatile maximum` + `if (2641c0) else` + `target_prop` tail
+// + `short old_state` 473 (mk=139; with `word volatile` + `if/else` decrement 470, mk=138); full retail-shaped walk
+// (`0x26be00`/`0x26be30` + cases `0/4/2/1/3` + `if (2641c0) else` + `target_prop` tail + `if/else` decrement + `delta` +
+// `short old_state` + `long volatile maximum`) 498 (1668 B, fr=0x9c, al=133, mk=59). Actor index still stacked (`ret 4`)
+// and blockers (`noinline 0x2641c0`, expanded release `0x25c820`) unchanged.
+// w5f r1328 (fast with 0x263210, 0x264330, 0x265680, 0x264210 and 0x2641c0 MATCH, 0x1e34e0 25; control 404 at 1624 B):
+// re-measured the recorded declaration order (not kept): `update` declared ahead of `sample` 402 (1620 B), with both
+// ahead of the `old_state` read 402 (same code). Score mass: the entry drifts the count by one row at +0x2 (frame 0xa4
+// against retail's 0xa0, and the actor index from the stack where retail takes it in EAX), so most rows pair out of
+// step; retail keeps the three flags in stack bytes 0x11-0x13 where ours holds `update` in BL; retail's tail has three
+// epilogues, ours two. Retail also inlines 0x2641c0 here (its declaration in src/unknown_265cb0.cpp is noinline) and
+// calls 0x25c820 at the release site where ours expands it. Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {

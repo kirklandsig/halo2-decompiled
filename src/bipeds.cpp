@@ -3483,6 +3483,16 @@ void __stdcall function_1c3770(long object_index, dword flags);
 // with a `long const &` ahead and both tests on the reference 14 (246 B: the char lands in DL, `movsx eax, dl; test
 // eax, eax`, then the compare folds), the same with a plain long ahead 14. So the sign test must be on the char and the
 // short arm read the char, as in the lead. Body unchanged.
+// w6d r1330 (fast with 0x1d5120, 0x1c3770, 0xe0d70, 0xe0e00, 0xe1a80, all MATCH; control 63, 245 B). Score mass by
+// align.py: the extra `push ebp` (the pool base and body count borrow EBP) and the select block (ours: `movsx edx, [ecx
+// + ebp + 0x18]` sign-extended first; retail: `mov al, [ecx + 0x18]; test al, al; jl; movsx edx, al; cmp edx, [ecx +
+// 0x74]; jge; movsx ax, al; jmp; or eax, -1; movsx edx, ax`) carry about 30 rows; the call setup (retail pushes
+// `&settled` [esp + 8] first, then loads the count into EAX, with the rate formed before it) about 12; the tails about
+// 10 (`mov edi, 0x9fff` + two word ANDs against retail's two `and byte ptr [esi + 0x349], 0x9f`, and the split
+// load/or/store of +0x134 against `or dword ptr [esi + 0x134]`). Plain forms of mine, in the body only: the byte as a
+// `char steps` local 82 (253 B); the select on the component's field directly, no `body` local, 67 (248 B); the select
+// as a NONE start with an `if` 67 (248 B). Every plain recorded form that lowers the score reorders 0x1d5120's
+// parameters (another file) or is match-only. No plain form beats 63. Body unchanged.
 // @retail 0xe0c70
 void function_e0c70(long arg_159e6d)
 {
@@ -4348,6 +4358,22 @@ PRIVATE inline point3f *biped_rigid_body_position(s_havok_component *component, 
 // weighted products 305 (same code); the body count read after the hit copy 330 (1909 B); the projection dot as
 // dot3f(&direction, &along) 305 (same code). Still BLOCKED-BY 0xe16b0.
 // Body unchanged.
+// M3 lane 4 r314 (H2M_FAST with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430, all MATCH each run; control 305 at 1908 B,
+// frame 0x44 against 0x4c, 125 aligned rows with registers and stack offsets masked). Retail's whole stack use is 0x60
+// and ours 0x58, both a multiple of 8, so the 8 bytes are the dead flag cell plus its padding, not a callee's alignment
+// need. Forms: the failed-activation bit 9 through word_flags_set 319 (1901 B); the failed-push arm's bit 8 through
+// word_flags_set 307; the component's ragdoll bit named in a bool ahead of its test 305; the bit 8 set of the
+// inactive arm through word_flags_set 305; the component index named ahead of its NONE test 305 (the same code
+// each). Still BLOCKED-BY 0xe16b0. Body unchanged.
+// w6d r1330 (fast with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430, all MATCH; control 305 at 1908 B). The "probe" of round
+// 186's note is `real probe = direction.i;`, an unused local kept only to shift the allocator's ranking (the note calls
+// it a diagnostic, not source to keep), and the "shared variable" is the third scan's scale stored in the centre
+// scale's variable; the 15, 97 and 21 there are measured on the HELD form (0xe16b0's unread bool parameter, the
+// `(char)` switch, the helper rewrites), so neither is plain on this body and neither can be adopted. On this body: the
+// centre's reciprocal named once (`real scale = 1.0f / total`, three uses) 305, with the third scan's scale then
+// assigned to that same variable 305 (the same code each). The first row that differs is the frame (0x44 against 0x4c):
+// retail stores `(flags_348 >> 9) & 1` into a dead byte at [esp + 0x13] before the 0xe16b0 call (0xe1133-0xe1142),
+// which needs 0xe16b0 to take that value (another function, outside this body). Body unchanged.
 // @retail 0xe0ef0
 bool __stdcall function_e0ef0(long arg_159e6d)
 {

@@ -58,7 +58,7 @@ struct s_1d24a1
 };
 PRIVATE __forceinline real function_1d24a1(vector3f const *arg_0, vector3f const *arg_1)
 {
- return (real)((double)arg_0->k * arg_1->k + (double)arg_0->j * arg_1->j + (double)arg_0->i * arg_1->i);
+ return (real)((double)arg_0->i * arg_1->i + (double)arg_0->j * arg_1->j + (double)arg_0->k * arg_1->k);
 }
 PRIVATE __forceinline real function_1d24a6(vector3f const *arg_0, vector3f const *arg_1)
 {
@@ -101,7 +101,8 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
  arg_3->k = local_0.k - arg_2->k * local_1;
  return function_30bf0(arg_3);
 }
-// score 642 (was 705): m3 lane 7 r270 kept the swap-remove as a remove_at member of the contact list (used here and by
+// score 636 (was 642; w5i: the double dot helper summed i, j, k, block 1's call taking the direction first; earlier
+// 642 (was 705)): m3 lane 7 r270 kept the swap-remove as a remove_at member of the contact list (used here and by
 // 0x1d2070), the loop head reading the component's list field, and the in-place subtracts through the existing
 // vector3d_from_points3d (its entry at the end).
 // Earlier first line: 705 (was 736): m3 lane 3 r342 kept the angular coefficients read from the record at each use and the three
@@ -1065,6 +1066,26 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // four bits through a const reference to the whole record 634 (the same code as one reference for all four). The flag
 // block and the vector copy keep their registers in each; the 634 forms change only the float blocks' schedules (the
 // added name shifts symbol ranks), a steering lead, not kept. Body unchanged.
+// M3 lane GD r16 (fast screens with 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x142eb0, all MATCH
+// each run; control 642 at 4242/4259 B, 977/982 insns, al 168, mk 77; 13 valid trials, body unchanged): direct
+// `(1 << local_26[3])` in both type tests without a mask local 860 (al 356, mk 103); `short type` local in both tests
+// 708 (al 355, mk 102); positive `if (local_21)` wrapping the body 642 (same code); `if (!local_21) local_21 = local_20`
+// 676 (4239 B, al 220); `s_object_marker local_24` at top of the clamped-slot block 642 (same code); scalar `dx/dy/dz`
+// projection helper (with or without `ax/ay/az` preloads) 642 each (same code); direct 3-component Block-2 velocity
+// projection without `local_53` 619 (4236 B, al 208, mk 86: shorter and worse aligned, not kept); stepwise `j,i,k` SSE
+// dot 635 (4239 B, al 164, mk 78: -7 under bar and shorter); named Block-2 `|field_28| * rate` local 642; shared
+// `vector3f_add` at all five add sites (dropping `function_1d24a3`) 642; `local_34` at Block-1 top 642, with
+// `response_fraction` inside Block 2 642 (same code each).
+// w5i r1330 (fast with 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x142eb0 MATCH, callers 0x11bce0
+// and 0x1152e0 MATCH, 0xefde0 561 before and after; control 642 at 4242 B): kept 636, the r270 lead: the double dot
+// helper (`function_1d24a1`) summed i, j, k, with block 1's call taking the direction first (`&local_31, &local_30`).
+// Block 1's x87 dot at 0x1d2898-0x1d28e2 is now retail's: main's six fld/fmul rows there took each product's operands
+// the other way round (the two SSE rows interleaved there still differ). Lead, not adopted: the single-precision dot
+// (`function_1d24a6`) through a three-use accumulator (`s = j*j; s += i*i; s += k*k`) reaches 629 and reproduces the
+// projection's (j+i)+k SSE dot at 0x1d2bf4-0x1d2c0d, but the one-expression `j*j + i*i + k*k` is the same code as 642.
+// On the 629 form, block 2's call, the SSE dot's three call sites and the projection's own dot with their operands
+// swapped stay 629; block 4's hand-written dot through the double helper 635 (4245 B). Left: retail loads forward.i, j
+// and k together ahead of the projection's subtracts (0x1d2bbb-0x1d2bcd), where ours loads k at its use.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {
@@ -1125,7 +1146,7 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
       vector3f local_31 = local_75;
       real local_32 = function_30bf0(&local_31);
       if (local_32 == 0.0f) local_31 = *g_4687b0;
-      real local_33 = function_1d24a1(&local_30, &local_31);
+      real local_33 = function_1d24a1(&local_31, &local_30);
       real local_34;
       real local_35 = function_1d2280(true, local_18, havok_component_rigid_body_mass_get(local_15, local_14),
        local_32, arg_1 * local_12->field_20, local_33, local_12->field_24, local_12->field_1c,

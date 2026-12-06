@@ -1521,6 +1521,15 @@ static inline long team_score_195ed0(long team)
 // change); the player loop's team a `char` 299; that with the direct statborg read 315 (1221 B); the player-rank store
 // through the device view's byte at 0xa0 100; the rank loop's entry a reference 100; the teams flag defined beside the
 // other results pieces in the globals file (declared extern here) 100 (the 100s the same code). Body unchanged.
+// M3 lane GB r79 (14 untried fast trials with 0x196470, 0x1587f0, 0x161e60, 0x162030, 0x199310, 0x199460 and 0x23f3e0
+// all MATCH throughout; control 100 at 1211/1210 B, +0xc, al=88, mk=64; body unchanged): on the `__forceinline` +
+// `short team` + mixed 3rd arm `0x1587f0` base (240): `ranking.teams[rank]` at arm 3 only / all 3 arms 234/230 (1269 B,
+// 8/7 calls), nested `if`s inside both `__forceinline` helpers 240 (+ `if/else-if/else` clamp 245 at 1275 B), `short`
+// param on both helpers / score helper only 201 (1241 B) / 228 (1259 B), `short team_count` local 240, `(short)` cast
+// inside arm 3 239, `__forceinline` per-player body helper in the 4x-unrolled loop 240, pointer-walk address loop 247
+// (all 10 keep cross-TU `0x1587f0` expanded at arm 3, `8/7` calls, `cmpBP=0`). On main's 100 base: `short team_count`
+// local 100, nested `if`s inside plain inline helpers 100, `(short)` cast inside arm 3 101 (1212 B), pointer-walk
+// address loop 155 (1224 B). Body unchanged.
 // @retail 0x195ed0
 void function_195ed0(void)
 {
