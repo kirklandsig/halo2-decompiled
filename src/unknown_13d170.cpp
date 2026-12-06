@@ -1411,6 +1411,19 @@ struct s_physical_block_iterator
 // only the walk's first test differs (retail loads the page count into EBX and adds the best offset; this form
 // subtracts). Open: the out-parameter form with the walk's sum kept in the page count's load (retail's `mov ebx,
 // pages; add ebx, edi`). Body unchanged.
+// M3 lane GB r81 (36 untried fast trials across 2 batches with 0x13d320 and the 6 file peers, all MATCH; control 201 on
+// HEAD, 37 base rebuilt 37 at 1213/1213 B, +0xcc, al=32, mk=16; body unchanged): `default, case 1, case 0` + block-scoped
+// `bool older` reproduces the exact 37 form (1213 B, al=32, mk=16) without a `candidate_older` helper (`default, case 1,
+// case 0` with helper also 37). On the 37 base: `long total = candidate->pages + segment_pages` (for `default`, both cases
+// via total-taking helper, or after `+=`) 229/229/206; `size_to_pages` out-pointer with inner temp or C++ reference out-param
+// (with or without `best` declared first) 37 each (`out_ptr` directly to `*out` + `best` first 93 at +0x338, same as without
+// `best` first); `size_to_pages` with swapped params / `(size, shift)` / `(dword)size` / return copy 37 each, `~(-1 << shift)`
+// 352; `physical_block_get` helper 37; `for (long current = ...)` 184; inline `tail = (tail + 1) % 256` 37; reversed first
+// walk test `best.offset + pages > offset` 39; failure limit clamp via `MIN` macro 38, local `limit` `cmov` (`limit > pages`
+// / `limits < limit`) 37/44, local `limit` ternary 37, reversed ternary 39, `limit_update` helper 37; `entry_fill` helper 39;
+// early return on top guard 393; two-return `size_to_pages` (7 variants: plain/else/swap/shift/forceinline/inverted/no-helper)
+// 306 each (`ret 8` in fast, snaps bit-scan EDI/EBX and insertion `result=EDI`/`NONE=EBX`, loses entry ESI and walk `add ebx,
+// edi`). Body unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

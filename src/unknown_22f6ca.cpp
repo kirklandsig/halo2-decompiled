@@ -613,6 +613,12 @@ void function_22fba9(c_class_1473c9 *screen)
 // the `if` condition, with `long i = 0;` above it 25 (the listed counter-above-the-lookup code), as the block's first
 // statement 66, after the flag 66; the model's index store as `(short)(i & 0xffff)` 23; the flag getter's widget
 // through a named `c_widget *` 23 (both the same code). Body unchanged.
+// M3 lane 11 r215 (fast screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH each run; control 23). Allocator view: in the
+// model loop the screen is read at the call (its ESI argument, cost 1) and at the push (cost 3), but those two uses only
+// sit in pieces that span the whole function and are not worth a register, so the push reads a scratch copy. Forms: a
+// redundant `if (0 < pane->model_count)` around the model loop 70 (419 B, the copy stays); that guard with one around
+// the text loop too 71 (420 B); the model count read once into a `long` ahead of its loop 156 (424 B); the text count so
+// 62 (421 B); both 163 (429 B). Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

@@ -10,7 +10,6 @@
 
 #define MAXIMUM_CONTROLLERS 4
 
-dword g_4e61cc[MAXIMUM_CONTROLLERS];
 byte g_440070[12];
 
 static inline dword string_length_bounded(const char *string, dword maximum_length)
