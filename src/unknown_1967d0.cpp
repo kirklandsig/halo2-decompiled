@@ -1574,6 +1574,20 @@ static inline long team_score_195ed0(long team)
 // (same code); `__forceinline` + `long team` + mixed 3rd arm 191 (1237 B, 8/7 calls). Diagnostic `#pragma
 // inline_depth(0)` around `0x195ed0` on `__forceinline` + `short team` + mixed 3rd arm 957 (565 B, 13/7 calls).
 // Body unchanged.
+// M3 lane GA r88 (20 compiled untried fast trials across 2 batches with 0x196470, 0x1587f0, 0x161e60, 0x162030,
+// 0x199310, 0x199460 and 0x23f3e0 all MATCH throughout; control 100 at 1211/1210 B, +0xc, al=67, mk=45; body
+// unchanged): on main's plain `inline` helpers: flat inlined active check inside ternary `team_score_195ed0` 190
+// (1173 B, `al=52, mk=38`); ternary `team_score_195ed0` with `if/else-if/else` stores 179 (1229 B), two early outer
+// returns 95 (1211 B, `al=59, mk=45`, under keep bar), nested active `if` 95 (same code), reversed rank/score store
+// order 108, `while` rank loop 163 (1213 B, 6/7 calls), `(flags & 0x20) != 0` 172 (1210 B; same on main 172);
+// ternary `long`/`short` `team_score_195ed0(short)` with `short team` across all 3 arms 192 (1241 B, `al=52, mk=38`,
+// repeats arm 2 range/mask test verbatim while arm 3 still calls `0x161e60`) / 196 (1244 B); plain 3-step early-return
+// helpers 184 (1237 B); direct `s_score_display` struct without cast 100 (same code); plain `inline short
+// team_score_195ed0(short)` + `short team` + mixed 3rd arm `0x1587f0` 223 (1257 B, 8/7 calls). On `__forceinline` +
+// `short team` + mixed 3rd arm `0x1587f0`: `short`-return `short`-param helpers 180 (1225 B, 8/7 calls), flat active
+// check 196 (1241 B, 8/7 calls), both ternary 243 (1274 B, 8/7 calls), early-return score 240 (1273 B, 8/7 calls),
+// ternary score + `if/else-if/else` 252 (1285 B), inverted `>= 0`/`<= 0x7fff` direct stores / local 271 / 257 (all
+// keep cross-TU `0x1587f0` expanded at arm 3 without an enclosing loop guard). Body unchanged.
 // @retail 0x195ed0
 void function_195ed0(void)
 {
