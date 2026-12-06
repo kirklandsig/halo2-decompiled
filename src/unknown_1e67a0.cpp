@@ -54,8 +54,8 @@ void __stdcall function_1f0450(s_shape_state *state, byte *out, s_shape_carrier_
 void __stdcall function_1fa810(long *ticks, s_motion_adjustment_result *out, s_motion_adjustment const *input);
 void function_1ec690(byte const *input, s_state_c570 *state, byte *output);
 void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *output);
-void function_1fc4b0(s_tracked_point *state, s_tracking_state const *input, s_tracking_output *output);
-void function_1e5b50(byte const *input, s_contact_dispatch_output *output, byte const *state);
+void function_1fc4b0(s_tracked_point *state, s_tracking_output *output, s_tracking_state const *input);
+void function_1e5b50(byte const *state, s_contact_dispatch_output *output, byte const *input);
 void function_b7740(long object_index, vector3f const *linear, vector3f const *angular, bool skip);
 void function_1c4b00(long object_index, void *linear, void *angular, bool force);
 void __stdcall function_b9b90(long object_index, bool disable);
@@ -91,14 +91,14 @@ void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_bipe
 	case 2: function_1fa810((long *)(state + 0x10), (s_motion_adjustment_result *)out, (s_motion_adjustment const *)input); break;
 	case 3: function_1ec690(input, (s_state_c570 *)(state + 0x10), out); break;
 	case 4:
-	case 5: function_1fc4b0((s_tracked_point *)(state + 0x10), (s_tracking_state const *)input, (s_tracking_output *)out); break;
+	case 5: function_1fc4b0((s_tracked_point *)(state + 0x10), (s_tracking_output *)out, (s_tracking_state const *)input); break;
 	case 6:
 		state[1] = (byte)real_to_long((real)g_510c54->field_2_3 * 0.3f);
 		function_1eb6f0((s_ease_input *)input, (s_ease_state *)(state + 0x10), (s_ease_output *)out);
 		break;
 	default: __assume(0);
 	}
-	function_1e5b50(input, (s_contact_dispatch_output *)out, state);
+	function_1e5b50(state, (s_contact_dispatch_output *)out, input);
 	c_movement_shape *shape = *(c_movement_shape **)(input + 0x14c);
 	if (shape)
 	{
@@ -400,7 +400,7 @@ struct s_contact_dispatch_output
 };
 
 // @retail 0x1e5b50
-void function_1e5b50(const byte *contact, s_contact_dispatch_output *output, const byte *state)
+void function_1e5b50(const byte *state, s_contact_dispatch_output *output, const byte *contact)
 {
 	if (contact[0x14] & 0x20)
 	{
