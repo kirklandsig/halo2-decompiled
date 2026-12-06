@@ -7428,6 +7428,19 @@ void function_0224f0(dword stage, D3DTEXTURESTAGESTATETYPE type, dword value);
 // Two opposite corners packed before clipping or just after clipping 550 (2507 bytes). Packing at the filter, with
 // corners or packed limits used afterward, 510 (2532 bytes). NOT kept: frame 0x40 against 0x44 and length farther
 // from 2507. The early pack restores the length but still loses the four frame bytes.
+// w6b r1330 (fast; control 552 at 2484 B = 529 differing lines + 23 length; body unchanged, nothing plain lower).
+// Score mass: retail has 582 instructions to our 578. Its four bounds copies (fstp temp, mov ecx, mov [bounds], ecx,
+// 0x4700a-0x4705e) are the extra ones, so every line after them is a few positions out and ~420 of the 529 differing
+// lines (the three render-state groups and the loop) are that shift, not content. The aligned differences are about 20:
+// direction/bounds slots four bytes out (+0x18 against +0x14, ~12 lines), the strength clamp (retail stores 0.0, or
+// stores 1.0 before the ja and x after it, 0x46f4b-0x46f6d; ours stores x first), `mov al, 1` (0x47315) scheduled
+// differently, and the loop counter (retail `mov [esp+0x20], 0x10` 0x47734 and `dec` 0x47859, ours `cmp esi, 16`).
+// Lane 1's 292 form needs its one-caller bounds helper (not plain). Without it the plain loops measure: for (i = 0;
+// i < 16; i++) with `strength / (i + 1)` 576 (2466 B), the same with offset `(real)i / 16.0f * 80.0f - 4.0f` 576,
+// do-while with `++i` last 576, `long i;` before the for 576; the offset as `(real)i / 16.0f` in the do-while 552 (same
+// code). Strength clamp as a nested ternary, if/else ternary, `> 1` tested first, two plain ifs: 552, 552, 553, 552.
+// Declaring bounds, screen or projected first, or bounds after screen: 552 each. Dot product with direction first in
+// each product, or terms in i, j, k or k, j, i order: identical listing, 552.
 // @retail 0x46ea0
 void function_46ea0(long tag, point3f const *position)
 {
