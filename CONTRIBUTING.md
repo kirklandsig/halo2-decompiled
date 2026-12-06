@@ -81,11 +81,16 @@ address range or by source file:
      every 48 hours after that. Otherwise it lapses and its functions are
      open to everyone. Earlier work and credit stay, and it can be claimed
      again.
-   - Havok, the physics library (rows with `owner` `third:havok`, mostly
-     `0x2d0000`–`0x31ffff`), is open for claims the same way.
-     `python tools/ready.py --owner third:havok` lists the ready functions,
-     and [docs/DECOMPILING.md](docs/DECOMPILING.md#havok) has its flags and
-     conventions.
+   - Each person holds at most two claims at a time, so there is open work
+     for everyone; finish or release one to take another. A draft pull
+     request with no new work for five days is closed. Its work and credit
+     stay.
+   - Havok, the physics library (rows with `owner` `third:havok`), is
+     finished: all 1436 of its functions match.
+   - The whole-game build is claimable too: a retail table, a block of
+     globals or a class's layout.
+     [docs/RECOMPILING.md](docs/RECOMPILING.md#what-is-needed-now) lists
+     what is open and the rules for that work.
    - Merged work is open for follow-up, but ask its author first, on the
      issue or on their pull request. If they haven't answered within 48 hours,
      others may go ahead. The author's work and credit stay, and the change
