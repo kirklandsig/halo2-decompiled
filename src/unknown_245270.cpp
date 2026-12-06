@@ -1419,6 +1419,20 @@ void function_245400(s_source_245400 const *source, long index,
 // pointer local removed, its address written in the edge call, 163; `inline` on 0x244de0's definition (diagnostic,
 // 0x245540 is its only caller) 163; the first code's index read in the material read and again at the emit call 165;
 // the scale test written `!(scale == 1.f)` 163. Body unchanged; still BLOCKED-BY 0x142640.
+// M3 lane 3 r364 (fast screen with 0x245aa0, 0x245400, 0x244de0, 0x245270, 0x142640 and 0x16c2f0, plus 0x109a00 and
+// 0x2105b0 for the move below; all MATCH unless noted; control 163). Lane 3 r357's 55 form re-measured 55 (787 B), with
+// 0x16c2f0 107 under the `inline` on 0x142640's definition. The same form with 0x142640 moved unchanged into a file of
+// its own built /O2 without /Ob1, no `inline` (retail's evidence: 0x142640's copies, scale select and rows are expanded
+// here while 0x16c2f0, 0x109a00 and 0x2105b0 call it) 55 (787 B), and 0x142640, 0x16c2f0, 0x109a00 and 0x2105b0 all stay
+// MATCH: the /Ob1 blocker is lifted without the `inline` (held as a patch; a file move for flags is kept only with a
+// match here). On r357's order without 0x142640: main's scale and matrix_transform_vector pair with the triple product
+// 153 (784 B); the edge scaled into a copy, then matrix_transform_vector, 182 (819 B); a `__forceinline` re-declaration
+// of 0x142640 in this file 359 (631 B, still a call; 0x245aa0 3). On the moved-file 55 form: the transformed point
+// declared at the block top 55, the edge declared at the block top 55 (same code each), the plane table read first in
+// the block 199 (783 B), the two normals bound to const references for the triple product 213 (789 B), the cross through
+// cross3f into a local with the facing value through dot3f 110 (783 B), through cross3f_staged 110 (same code). Body
+// unchanged; left on the 55 form: the cross block (retail holds the first normal's k in a register for its two
+// products) and the rows' term order in both transforms.
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,
