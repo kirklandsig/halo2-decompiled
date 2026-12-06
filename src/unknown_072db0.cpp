@@ -2621,6 +2621,18 @@ bool function_1900a5(long index);
 // keeps the variant on the stack and loads the stack word at +0x18 ahead of the type-5 test), the record fill order
 // (retail reads properties_used first and steps both cursors ahead of the fill loop), the 0x75790 call setup and the
 // completion loop's registers. Body unchanged.
+// M3 lane GB r80 (18 fast trials across 2 batches with 13 peers all MATCH; control 633 at 2862/2862 B; body and
+// src/unknown_054fe0.cpp unchanged): on main's 633 base, request-loop `players` pointer 633, `dword type/count` 633,
+// two-use `last_read`/`last_write` 640, `if/return query_time_now` 656. On the 107 lead (`/arch:SSE` + `inline 0x647d0`,
+// match-pursuit only): nested two-use `last_read`/`last_write` without the `query_time_elapsed` twin 265 (2862 B,
+// `al=76, mk=42`: confirms retail's `mov eax, [read_time]; test; je; mov esi, eax` comes from inlined `0x75890`), +
+// `goto next_player` dropping `duplicate` 272 (identical code to flat 2-use), + `properties_used += 6` before fill 578
+// (2846 B); `record->properties` before `record->count` with `properties_used += 6` ahead of stepped `properties++` loop
+// 405 (2846 B, `al=89, mk=44`, matches `mov esi, 6`, `add ebp, 0x60` and `add eax, 0x10; inc ecx` verbatim; with `memcpy`
+// identity 405), `properties_used += 6` ahead of `record` 595 (hoists `values` ahead of `cmp [ecx], 5`); `long type`
+// cast 398, nested `if` on `record->type` 398, local `view_id` 398, `!= continue` 397 (`al=69, mk=39`); direct
+// `g_509454[group]` in request loop 511, `grp` local ahead of `type == 5` 511. Still blocked by `/arch:SSE` and cross-TU
+// `/Ob1` inlining of `0x647d0` and `0x75890`.
 // @retail 0x74aa0
 void function_074aa0(void)
 {

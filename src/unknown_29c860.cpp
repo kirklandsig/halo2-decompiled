@@ -448,6 +448,16 @@ __forceinline real function_29cc7e(vector3f *arg_0)
 // filled member by member with its k from the zero vector's k 510 (2826 B). Body unchanged.
 // w2d r1318 (fast 378 = full): re-read against retail, structure identical (aligned diff is the extra frame word plus its
 // stack-offset shifts); no new form tried beyond the lanes above. Still BLOCKED-BY 0x299460/0x29cb10.
+// M3 lane 12 r238 (H2M_FAST with 0x29c860 and 0x29cb10, MATCH each run; control 378, aligned 133/78/45 exact, stack-masked,
+// register-masked; 0x299460 now matches and the frame word stays). The left vector from a one-member initialiser
+// (`{left_i}`) with j and k assigned after 545 at 2831 B (aligned 111/98/55): frame 0x5b4 and the side test reads the
+// vector's home as retail, as with the k-less initialiser, but j and k are first zeroed by integer stores; any whole-vector
+// initialiser that leaves members to the compiler stops the forwarding, member stores alone never do. The path entry
+// address through the entry base (`0x53c + index * 0x1c + 0xc`) 378 (identical code); the speed magnitude computed ahead
+// of the second normalisation 626; the 0x44 speed test held in a bool ahead of the 0x5d1 test 487 (2834 B); that test
+// written speed-first 378 (identical code). Allocator reading: the actor offset is one candidate from the entry to the
+// tail setters (priority 64: +192 from the entry block, -154 for 58 blocks live and unreferenced) and takes EBX; a
+// forced-ranking search (20 decisions) stops at the frame word, which no allocator decision moves. Body unchanged.
 // @retail 0x29cbb0
 void function_29cbb0(long arg_0, long arg_1, vector3f const *arg_2, vector3f *arg_3,
 	short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

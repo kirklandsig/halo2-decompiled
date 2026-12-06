@@ -2056,6 +2056,12 @@ void function_150820(dword *bits, bool local_only)
 // modes array as `byte` 43; the weapon test as an outer `if (weapon_index != NONE)` holding the modes array and the
 // call 43; `modes[hand]` as a nested test 43; the weapon as `slot != NONE ? unit->weapons[slot] : NONE` with one test
 // 43; the slot and weapon tests in one condition, the weapon read at both uses 43 (all the same code).
+// M3 lane GC r17 (10 untried fast trials with 0x151b80 5 and 0x151940/0x152bf0/0x151c10/0xa8f80/0xcd4e0 MATCH; control
+// 43 at 210/210 B, +0x18; body unchanged): s_player_datum + s_player_object_header lookups 43, direct pool array
+// indexing without tail_player_get/tail_object_get 43, s_tail_player &player reference 43, member unit_handle() on
+// s_tail_player 43, inline tail_player_unit_get(player) 43, hand as (primary == 0 ? 1 : 0) 43, offset-first byte
+// arithmetic in tail_player_get 43 (all identical code); result |= function_cd4e0(...) 95 (193 B), result =
+// function_cd4e0(...) || result 87 (198 B), hand as 1 - (long)primary 68 (210 B).
 // @retail 0x151aa0
 bool function_151aa0(long player_index, bool primary)
 {
