@@ -1562,6 +1562,18 @@ static inline long team_score_195ed0(long team)
 // still declares the block's pieces as separate globals, so only this function would see one object (the
 // coordinator's ruling of 2026-11-27 holds one-object forms until the whole block is modelled consistently), and
 // because the form takes the first piece's address. Needs a ruling before it is applied.
+// M3 lane GD r24 (14 untried source trials + 1 `#pragma inline_depth(0)` diag across fast checks with 0x196470,
+// 0x1587f0, 0x161e60, 0x162030, 0x199310, 0x199460 and 0x23f3e0 all MATCH throughout; control 100 at 1211/1210 B,
+// +0xc; body unchanged): both helpers ternary 113 (1210 B); ternary score with `short team` 216 (1257 B), with mixed
+// 3rd arm `0x1587f0` long/short team 191 (1237 B, 8/7 calls) / 240 (1273 B, 8/7 calls), with `if/else-if/else` + 3rd
+// arm `0x1587f0` 192 (1237 B, 8/7 calls), with `(short)` arm casts 95 (1211 B, under keep bar), with `entry` declared
+// ahead of `team` 95 (1211 B, under keep bar); `(short)rank < ranking.team_count` loop test on main / ternary score
+// 149 / 144 (1210 B, `cmp word ptr [esp + 0x82], bp` without a repeated loop guard) and on `__forceinline` + `short
+// team` + mixed 3rd arm 226 (1269 B, 8/7 calls); no `entry` pointer on main 105 (1213 B) and on `__forceinline` +
+// `short team` + mixed 3rd arm 243 (1273 B, 8/7 calls); `statborg` local inside main's `team_score_195ed0(long)` 100
+// (same code); `__forceinline` + `long team` + mixed 3rd arm 191 (1237 B, 8/7 calls). Diagnostic `#pragma
+// inline_depth(0)` around `0x195ed0` on `__forceinline` + `short team` + mixed 3rd arm 957 (565 B, 13/7 calls).
+// Body unchanged.
 // @retail 0x195ed0
 void function_195ed0(void)
 {
