@@ -61,7 +61,7 @@ void class_30af80::function_30b0a0(long value)
 	}
 }
 
-void c_contact_query_bounds_volume::remove_body(long value)
+void c_contact_query_bounds_volume::remove_body(void *body)
 {
-	((class_30af80 *)this)->function_30b0a0(value);
+	((class_30af80 *)this)->function_30b0a0((long)body);
 }

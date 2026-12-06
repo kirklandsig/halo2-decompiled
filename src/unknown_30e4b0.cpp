@@ -20,9 +20,11 @@ public:
 class added_30e4b0 : public overlapped_312800
 {
 public:
+#if !GAME_BUILD
 	// Slots 0 through 4 come from the reference holder.
 	virtual void slot_5() {}
 	virtual void get_bounds(bounds_312800 *bounds) {}
+#endif
 };
 
 // where an object is in the world's list, or -1
