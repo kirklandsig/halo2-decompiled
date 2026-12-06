@@ -693,6 +693,12 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // first bound 102 (same code), the definition pointer declared after the zero vector and count sum 103, the count sum
 // declared just ahead of its loop 128, each centre sum spelled low + high 102 (same code: spelling does not order
 // them). The bounds pointer on the long index 93. Body unchanged.
+// M3 lane 14 r209 (H2M_FAST with 0x180b60, 0x180c60, 0x17cfa0, 0x439d0, 0xd47d0, 0x131c20, 0x30bf0, 0x13d830 and 0x142570,
+// all MATCH each run; control 91, aligned 61, masked 34). Rank reading: the centre sums' two field leaves rank high 0x18008
+// over low 0x14008 on this body and low 0x1c008 over high 0x18008 on the short count index (re-measured 102), so only the
+// low field's leaf moves. Forms: the three range tests written bound first (`0.5f >= hi - lo`) 91 (same code), with the
+// short index 102 (same code); the luminance as weight times channel in red, green, blue order 91 (same code); the vertex
+// record written and read back through one named element pointer (six uses) 499, with the short index 507. Body unchanged.
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {
