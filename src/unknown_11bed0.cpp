@@ -57,16 +57,14 @@ void function_11bed0(s_location *location, point3f const *point)
 {
 	if (g_4686c4 == NONE)
 	{
-		location->cluster_index = g_4686c4;
-		location->bsp_index = g_4686c4;
 		location->leaf_index = NONE;
+		location->cluster_index = NONE;
 	}
 	else
 	{
 		long leaf_index = function_14a280(g_4e033c, 0, (point3f *)point);
 		location->leaf_index = leaf_index;
-		long cluster_index = leaf_index != NONE ? ((s_structure_bsp_leaves_view *)g_4e0348)->leaves[leaf_index].cluster_index : NONE;
-		location->bsp_index = g_4686c4;
-		location->cluster_index = cluster_index;
+		location->cluster_index = leaf_index != NONE ? ((s_structure_bsp_leaves_view *)g_4e0348)->leaves[leaf_index].cluster_index : NONE;
 	}
+	location->bsp_index = g_4686c4;
 }
