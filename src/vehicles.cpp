@@ -7522,6 +7522,18 @@ bool __stdcall function_f8070(long bit, word const *flags);
 // 0x20c sites and re-derives it at the 15 expanded 0xf78e0 sites; only an auto-expanded 0xf78e0 keeps those lookups
 // apart from an entry definition, which this file's /Ob1 does not allow, so the rest is blocked by the file's flags.
 // Body unchanged.
+// w6a r1330 (fast with 0xf78e0, 0xf78b0, 0xf8070 and 0x24590, all MATCH; control 751 at 2974 B, 750/764 insns; body
+// unchanged): the 118 form of M3 lane 14 r126 (`(flags & 4) || (flags & 8)` at 0xe000583) sits on that lane's HELD
+// lead (no /Ob1, 0xf78e0 expanded at 15 sites, plain 0xf78b0 body, dot3f/cross3f, explicit zero arms), all marked
+// diagnostic or match-only, so none of it is kept; its plain pieces on today's body: the positive `if (object_flags &
+// 0xc) { result = ... }` for 0xe000583 and for 0xf000584 (`if (unknown34f > 0)`) 751 each (same code), those two
+// with an `else result = 0.0f` arm 751 (the zero folds into the initialiser).
+// Score map: the fast score is positional, so the first drift (+0xf `xorps xmm4` against retail's xmm2, then the
+// entry definition load into EBP, 5 insns that ours lacks) shifts the rest; of 106 aligned blocks, 69 are replaces,
+// mostly [esp+0x28] against [esp+0x2c] (retail pushes EBP) and the limit staged through a stack temporary, 19 are the
+// four-insn definition lookups ours re-derives where retail reads [ebp+0x264/0x1f0/0x20c], 18 inserts are retail's
+// rezeroing and call tails. All three need the entry definition kept apart from the 15 expanded 0xf78e0 sites, which
+// only the file's /Ob1 stops.
 // @retail 0xf6d10
 bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *active)
 {

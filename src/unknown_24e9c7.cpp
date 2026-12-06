@@ -1063,6 +1063,18 @@ struct s_24e9c7_points
 // perpendicular scaled by the size, up as the forward scaled by the result and negated, side as across scaled by the
 // half width) 146 (748 B); with unary minus 146; up ahead of across 142 (738 B); the side scaled in place in across 146.
 // Body unchanged.
+// M3 lane GB r79 (23 clean fast trials + 1 flag diag across 2 batches with 0x24e59f and 0x22a664 MATCH except B2_03;
+// control 125 at 743/743 B, +0x17, al=119, mk=95; body unchanged): in-place `planar_scale` on `across` (perp before
+// `size`) + `planar_scale` and `0.0f -` on `up` + in-place `planar_scale` on `across` for `side` 132 (750 B, `fr=0x48`,
+// `1.0f` in `xmm5`, exact `-4/-0x14/-0x18/-0x28`, `result` stays at `-8` with `s8=1`; + `sprite` ptr 130; + separate
+// `side` 132; + `scale` first / `dy,dx,scale` first 132, `mk=95`; + origins first 130, `al=118`; + `points[0..1] += up`
+// early 174 at `fr=0x50`; + scalar `side_x`/`side_y` 139 at `fr=0x44`, `s8=3`; + separate `perp` + `sprite` 130; +
+// `height`/`width` before `up` 130). Same in-place `across` with direct `up` 145 (`al=103`, `fr=0x48`, `xmm5`; +
+// `points[0]` between `up.x`/`up.y` + `sprite` 145, `mk=90`; with `half_width` before `result` 145, + `sprite` 143 at
+// `al=101`, + `half_width_f` before `up` 220 at `fr=0x44`, + `planar_scale` `up` 130, + scalar `side` 146, + `forward_i`
+// local only 126 at `752 B` / + `points[0]` mid 143, + `size` local first / `height_f,width_f` 142 with `1.0f` in
+// `xmm1`, + `origin` local 144 at `fr=0x4c`). Diagnostic `/O1 /Oi /Gr /arch:SSE` (matching siblings 0x24ecae/0x24f0fc)
+// on main 125 (same 743 B code). Body unchanged.
 // @retail 0x24e9c7
 real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement)
 {
