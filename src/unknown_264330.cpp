@@ -1397,6 +1397,31 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // 549 (1736 B, 32 calls, `0x25d700` expands); `for`-walk + each-arm release + flattened `case 2` early `break` 539 (1504 B,
 // 36 calls, `0x25d740` still cools to a call). Still blocked by `0x2641c0` noinline, release-site `0x25c820` expansion, and
 // stacked `actor_index` (`ret 4`). Body unchanged.
+// M3 lane 1 r221 (fast screen with 0x1e34e0, 25 in every form, and 0x263210, 0x264210, 0x2641c0, 0x265680, 0x264330
+// and 0x25c820, all MATCH each run; control 404 at 1624 B; body unchanged). Base for the diagnostics: lane 13's
+// retail-shaped body (walk through 0x26be00/0x26be30, sampler written out, cases 0/4/2/1/3, the release site's
+// 0x25c820 call held out of line by the inline-depth pragma), re-measured 462 at 1644 B. On it: the walk cursor's
+// address stored to a file static (diagnostic) 494 (1672 B): every index use then loads from the cursor, the two
+// loop-top compares too (retail keeps EDI across the 0x263670 call, so retail's cursor is not captured), and the whole
+// actor index falls from 17 to -7 and is not coloured although EBX is then free; a noinline redeclaration of 0x26be00
+// in this file 462 (same code: the attribute has to sit on the definition); an out-of-line 0x26be30 call on the cursor
+// after the loop 462 (same code, the call is dropped as dead); the three flags written through an inline setter that
+// takes their address 442 (1636 B), and the two flag assignments as separate statements in retail's order 442 (the
+// same code: the gain is the store order alone; the colouring counts stay those of the 462 form, actor index 17, index
+// piece 64), on main's body 404 (same code, re-measure); that with the sampler's result tested as `if (sampled) {...}
+// else sample = false` 459 (1640 B); with the context record declared ahead of the motion record 442 (same count).
+// Measured rule for the counts: each use adds 2 x weight x n in its block (two uses in one block count twice) and a
+// block where the value is only live takes weight x n; pushes count in the first pass and are free once the value has
+// a memory home, which is why the index (160 whole) is entered again at 64. A forced-ranking search on the 462 form,
+// one decision, the whole actor index's first-pass count: 25 and 63 change nothing; 65 gives the register argument
+// (`mov ebx, eax` at entry, plain `ret`) and 350 (aligned distance 374 -> 276; left are the frame 0xa4, the flag store
+// order, the record homes, the sampler's failed path and case 1's 0x25c820 call not joined to the release block's);
+// 101 and 161 give 451, the top 428. So on that body the gap is 48 counts (17 against the index piece's 64). On
+// main's body the same decision does nothing at 31, 119 or 181 (the actor index still loads from its home into EBX
+// at entry) and at 635 it takes EBP (469), so retail's shape has to come first. No source form found that adds the
+// 48: the loop-top block (n 10) is the only one where a single new reference would do (+60) and its callee reads only
+// the node (lane 8 r229: a dropped parameter is no reference); no callee in the loop reads EBX on entry beyond the
+// three already known. Body unchanged; blockers as before.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
