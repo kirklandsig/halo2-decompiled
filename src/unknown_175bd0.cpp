@@ -4599,6 +4599,8 @@ done:
 }
 
 
+#include "unknown_234c64.h"
+
 struct s_effect_preview_screen_176cb0
 {
     byte unknown00[4];
@@ -4608,7 +4610,11 @@ struct s_effect_preview_screen_176cb0
     byte unknown14[0x70 - 0x14];
     long screen_id;
 };
-s_effect_preview_screen_176cb0 *g_54d760;
+typedef char assert_effect_preview_focus[
+    (offsetof(c_window_manager, windows_5) + 4 * sizeof(c_window_channel_234e33)
+     + offsetof(c_window_channel, focus) == 0x1c8) ? 1 : -1];
+#define g_54d760 ((s_effect_preview_screen_176cb0 *)g_54d598.windows_5[4].focus)
+
 void __stdcall function_174420(long system_index, bool view_pass, bool camera_relative, bool force_visible);
 
 PRIVATE __forceinline long data_datum_index_176cb0(s_record_pool *array, long index)
