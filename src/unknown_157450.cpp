@@ -1375,6 +1375,16 @@ static inline void input_counter_set_inlined(long c, long a, long b, long value)
 // match-only), named after both stores 11, between them 82; a pointer to the engine slot, or the engine index, named
 // ahead of the stores 33/33; the player's team read at each use 28; the change tests written old value first 12; no
 // saved mask (the compare reading the field) 130.
+// M3 lane 16 r245 (fast screen with 0xb58c0/0x196780, both MATCH each run; control 11). Allocator reading: in the
+// pass after the player loop the old playing teams take EBX (priority 56), then the saved mask's piece (46) and the
+// playing teams (28) take the first two free scratch registers, EAX and ECX; retail's ECX and EDX need EAX held over
+// the change block's head, where retail loads the engine index early (EAX) and keeps it to the table read. A
+// forced-ranking search over 67 single colour picks: none below 11; the mask piece in ECX with the playing teams in EDX
+// together (a forced compile) leave 4, the engine index then still loaded after the stores in ECX (a scratch-cursor and
+// schedule step), so three decisions. Forms: the engine index named at the change block's head with the table read
+// through it 33 (the load still sinks below the mask store; it also writes out the engine getter); the playing store
+// uncast 11; the player pointer declared ahead of the iterator 11; the counter declared ahead of the added teams 11;
+// the mask compare written old mask first (playing compare unchanged) 11 (the 11s the same code). Body unchanged.
 // @retail 0x158140
 void function_158140(void)
 {
