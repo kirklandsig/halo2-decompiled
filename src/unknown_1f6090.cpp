@@ -368,6 +368,22 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // - req ternary 1580; + short/direct `surface_index` 1571/1569; + `!crossing` first 1562 at al=471, mk=270; + shared
 // `direction` 1576; + 16-byte tail copy 1592). Left: keeping `xor esi, esi` with the single clear, bounds-check-free
 // facing switch without `__assume(0)`, and `case 1/6` `if (moved)` layout (`0x1f7423..0x1f756f`).
+// M3 lane GA r85 (24 untried fast trials across 3 batches with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and 0x26d100
+// all MATCH throughout, plus 0x137fe0 MATCH in control; control 1509 at 7132/7132 B, +0x2, fr=0x1ac, 79/77 calls,
+// al=567, mk=352; body unchanged): standalone on 1509: `play`+`done` single-clear pending-anim 1591 (7140 B, `esi=0`),
+// 5-clear tail-merged pending-anim (`else if (unknown6cc)`) 1582 (7140 B, `esi=0`, `clr=1`), `play`+`valid`
+// (`if (play) { call; clear; } else if (!valid) { clear; } else if (unknown6cc) 44d=1;`) 1603 (7156 B, `esi=1`,
+// `clr=1`); false-first `unknown6d1` `if/else` 1562 (7132 B); `vector3f_add` for last-point `target` 1596 (7116 B,
+// al=562: matches all 9 insns `0x1f7a30..0x1f7a68` verbatim; `position.x + input->i` alone 1509); `short`/`direct`
+// `surface_index` 1513/1565 (7132 B); `switch (axis)` facing 1591 (7120 B); `case 1/6` `if/else` around `node_index`
+// 1509 and nested `else { if (crossing) }` 1509 (same code); `long action_offset` at both `0x346` sites 1592 (7120 B).
+// On GB r78's clean 9-piece `1336` lead (re-measured 1336 at 7140 B, `al=453, mk=252, esi=1, clr=2`): **`play`+`valid`**
+// resolves the `xor esi, esi` vs single-clear cliff, hitting **exact `7132/7132 B`** with `esi=1` and `clr=1` (matching
+// all 66 insns `0x1f66b0..0x1f67f2` verbatim; positional 1552, `al=518, mk=270` from removing the 2 duplicate-clear
+// insns; + false-first `unknown6d1` 1570 at 7112 B, + `vector3f_add` 1559 at 7120 B); `play`+`done` 1576 (7112 B,
+// `esi=0`; + `6d1`+`pos` 1575, + 16B jump copy 1589, - req ternary + `6d1`/`pos`/`short` 1575 at `al=474, mk=274`);
+// 5-clear tail-merge 1566 (`esi=0, clr=1`; plain `else` 1583 at `al=483, mk=279`; + `vector3f_add`+`6d1` 1587; + 16B
+// jump 1578). Body unchanged.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

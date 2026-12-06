@@ -2653,6 +2653,12 @@ real *function_120790(real *out, real const *plane, real const *point, short axi
 // lead): the perpendicular's candidate one priority point lower gives 207; the vertex cursor in EBP gives 458; the
 // cursor is coloured in a later pass than its rival, after EBX's benefit has gone, so the cursor's own count does not
 // reach it. Next: a plain form that lowers the perpendicular's count by one reference.
+// M3 lane 3 r362 (fast screen with 0x120790 and 0x2469b0, MATCH each run; control 418 at 2871 B). Retail's edge loop
+// counts from zero and stores the successor `i + 1` for the modulo and the next pass (`inc eax; mov [esp+0xd0], eax;
+// cdq; idiv`). On main's normal-arm-first form: the zero-based loop with the successor named at its top 592 (2887 B,
+// first difference +0x2e); with `(vertex + 1) % count` written in the call 616 (2891 B); the named successor with the
+// averages as divisions 618 (2892 B); with the tallies declared face count, edge radius, edge count, face radius 592
+// (same code); with the edge vector ahead of the relative vector 596 (2888 B). Body unchanged.
 // M3 lane GC r19 (18 compiled untried fast trials across 2 batches with 0x120790, 0x2469b0, 0x16a440, 0x17a380,
 // 0x1689b0, 0x1696d0 and 0x1697c0 all MATCH; control 418 at 2871/2882 B, +0x1, fr=0xb954, al=320, mk=89; body
 // unchanged): clean on 418: vector3f_add_scaled for projected and candidate 418 (same code), block-scoped hit and
