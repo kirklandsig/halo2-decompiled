@@ -1505,6 +1505,16 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // negate, 485 (2814 B). Rank reading: a projection row's products rank as the member load's weight plus twice the scaled
 // component's weight, wrapped at 0x10000, so a level-3 member times the middle component sorts lowest (ours forward.j vj
 // in the first sphere projection); retail's sphere rows need the forward members ranked j, i above k. Body unchanged.
+// M3 lane 16 r241 (fast screen with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH; control 290).
+// Retail keeps 1.0 in XMM6 from the cone arm's scale store through the late reciprocal (ours XMM4, the direction's y/z
+// in XMM5/XMM6 against retail's XMM4/XMM5). The listed leads measured together for the first time: round 120's
+// parenthesised second projection helper for the four sphere projections re-measured 243 (2830 B); with round 181's
+// plane pointer and no cone scale local 245 (2827 B); with round 84's three pieces 243 (2827 B, the closest rows yet);
+// the plane pointer with round 84's pieces and no helper copy 290 (2827 B); that with the copy's pre-scale order k, j,
+// i 264. Left on the 243: the left cross, normalize and forward cross operand order, each projection's first product
+// folding the point register where retail loads the matrix member into the destination, and the cone reciprocal
+// hoisted into the centre projection. On the 243, the cone arm's centre projection through the same helper copy 555
+// (2798 B). Body unchanged.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {

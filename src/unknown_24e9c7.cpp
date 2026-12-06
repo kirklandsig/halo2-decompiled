@@ -1075,6 +1075,20 @@ struct s_24e9c7_points
 // local only 126 at `752 B` / + `points[0]` mid 143, + `size` local first / `height_f,width_f` 142 with `1.0f` in
 // `xmm1`, + `origin` local 144 at `fr=0x4c`). Diagnostic `/O1 /Oi /Gr /arch:SSE` (matching siblings 0x24ecae/0x24f0fc)
 // on main 125 (same 743 B code). Body unchanged.
+// M3 lane GC r18 (20 compiled untried fast trials + 1 `/Op` diag with 0x24e59f and 0x22a664 MATCH; control 125 at
+// 743/743 B, +0x17, al=87, mk=61; body unchanged): `scale` first + `point2f across` perpendicular before `size` via
+// `planar_scale` + `point2f points[4]` reaches 125 (`745 B`, `al=73, mk=58`, matching all 11 retail instructions
+// `0x24ead4..0x24eafd` register-for-register with `1.0f` in `xmm5` and `scale` in `xmm7`; identical with `1.0f`
+// offset helper or split `width`/`half_width`); double in-place `planar_scale` on `across` 145 (`755 B, al=71, mk=59`);
+// scalar `side` on that base 134 (`fr=0x44`), + aggregate `point2f forward` copy 152 (`758 B, fr=0x48, res=-0x10,
+// al=75, mk=58`), + `forward_i` + `half_width` before `result` + mid `points[0]` 155 (`734 B, fr=0x44`). Corner-sum
+// trials: explicit nested `back + (up + points[0])` 137 (`749 B`; with `across` perp + scalar `side` + early
+// `half_width` 146); 2-pass early `up` on `points[0..1]` 163 (`765 B, fr=0x50`: reproduces retail's `movaps; addss`
+// vector-first register sums for `back`/`side`, though memory adds stay memory-first); early `points[0].y/x` before
+// `side` 141 (`fr=0x4c`); by-value `point2f` add helper 409 (`947/949 B, fr=0x68`); `operator+` nested 299 (`861 B,
+// fr=0x58`); temp-var add helper, `real points[4][2]`, pointer walk `p++`, and `points` before `bounds` all tie 125;
+// `half_width` before `result` on main 131 (`743 B`); `union` 2D vector with `planar_scale` + early `half_width` 141
+// (`745 B, al=80, mk=61`). Diagnostic `/Op` 144 (`746 B`, does not flip `addss` operand order or spill `across.y`).
 // @retail 0x24e9c7
 real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement)
 {

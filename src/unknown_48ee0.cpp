@@ -756,6 +756,22 @@ extern real g_4c9798[36];
 // the size (five), and the extent (three) behind both limits (four each), so it joins the newer height-limit slot.
 // Retail's order needs mode at no more than the size's count and the extent counted ahead of the width limit, without
 // moving the state/tag colours. Body unchanged.
+// M3 lane GC r18 (31 compiled untried fast trials across 3 batches with 0x48e70, 0x1cf50 and 0x1ddd0 MATCH each run;
+// control 144 at 1479/1479 B, +0xe9, al=67, mk=35; body unchanged): clean main (no inline on 0x48e70): two-statement
+// `border = (real)width * 0.75f; border /= maximum;` 144 (`al=67, mk=34`: fixes retail's mul-before-div without a
+// cast); `0.75f * (real)width / maximum` 144; inline `compute_shadow_mode` helper 144; inline `plane_from_point_normal`
+// + `point_offset_along_vector` 354 (`1446 B`); inline limits helpers 361 (`1497 B`); 2-step clamp + 2-stmt border 245
+// (`1472 B, al=65, mk=32`). On `inline` 0x48e70 lead (re-measured 16 at 1479 B, +0x29, al=16, mk=0; both files restored):
+// 2-stmt `border` keeps exact `16` (`1479 B, al=16, mk=0`, no cast); inline `mode` helper, early `size` decl, local
+// renames, early `extent` decl, and `+ extent` on right all tie `16`; 2-step `size` clamp (`raw_size < 128 ? 128 :
+// raw_size; if (size > maximum) size = maximum;` or 2-step ternary) 108 (`1483 B, al=12, mk=5`: raises `size` to 6
+// refs and fixes all 11 `mode`/`size` homes while keeping `state`/`tag` exact); `mode = 2` + nested `if` 63 (`1479 B,
+// al=20, mk=6`: fixes `mode`/`size` homes, swaps `state`/`tag`); `mode = 0` + `&&` (with/without default switch) 328;
+// `mode` ternary 330 (`1481 B`); `else { size = maximum; if (!(raw_size > maximum)) size = raw_size; }` 32 (`1479 B,
+// al=31, mk=2, fr=0x2c`, with `<=` 34); `else { size = raw_size; if (size/raw_size > maximum) size = maximum; }` 226
+// (`1485 B, al=18, mk=2`); `size = raw_size` + `if/else if` 235 (`1484 B`); early `extent_sq` 276 (`1496 B, +0xe9`,
+// fixes `distance` at `[esp+0x18]`; + `else size > max` 283); inline limits helpers 379 (`1514 B`); `512`+`if` limits
+// 344 (`1491 B`); `distance` after switch 337 (`1488 B`). Still BLOCKED-BY 0x48e70.
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {

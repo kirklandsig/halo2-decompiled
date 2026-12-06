@@ -659,6 +659,13 @@ static inline long bungienet_user_voice_setting(short kind)
 // `short const &` 11; the selector seeded `setting = 1` with a one-case `switch (kind)` 30; no `changed` bool (the old
 // setting compared after the store) 28 (88 B); `changed` declared ahead of the lookup with the old setting compared
 // straight from the controller 5. Body unchanged.
+// M3 lane 11 r215 (fast screen with 0x8c5b0/0x8c660, both MATCH each run; control 4). Allocator view: request and kind
+// rank 20 each in the entry block; the tie goes to the later stamp, and stamps run last to first inside a block, so the
+// request (stamped at the entry) beats every value defined after it there (kind 6, request 8). Forms, all with the
+// existing kind read: `short const kind` 4; `long setting;` declared ahead of the kind read and assigned from the
+// selector after the index read 4; the controller block in its own braces 4; `long const controller_index` 4 (the 4s
+// the same code); the notify call reading `request->controller_index` again 27 (99 B: the request then lives in ESI to
+// the end and the index is read twice). Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
