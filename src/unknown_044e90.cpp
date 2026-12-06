@@ -928,6 +928,12 @@ struct s_visibility_bound_record
 // the RAII lead: `state` local 417 (`+0xb5`), `state->active == 0` 412, `views`+`count` reversed outer `<= 0` 429,
 // `short const *range_counts` 449, `p = *function_1428b0(...)` 416, `query` ctor post 418, ctor field order `ici` 412,
 // `query` split after `second` 418 (al=49, mk=32), `query` between `second,first` and `third,fourth` 418. Body unchanged.
+// M3 lane 13 r207 (fast screen with 0x458d0 and 0x45a80, both MATCH; control 430): the planes and query declared ahead of
+// the list set-up 430 (same code); the list set-up ahead of the query-data pick 488 (1792 B); the default node matrix
+// named for the 0x142a60 call 430 (same code); the bottom arm's object index read ahead of its tag 430 (same code); the
+// view ranges as `&views[...]` 430 (same code); the tag table entry read at the top for the bottom arm 443 (1764 B; it
+// also reads the table for an unset tag). Re-measured: `visible` read at the top of the bottom arm 397 (1778 B, listed
+// above, match-only). Body unchanged.
 // @retail 0x44e90
 void __stdcall function_44e90(short entry_index, short section_index)
 {
