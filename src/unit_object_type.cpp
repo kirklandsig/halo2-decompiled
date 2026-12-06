@@ -2479,6 +2479,24 @@ struct s_unit_motion
 // 369): one function-scope step for all three phases 28, the changes written out at each use 28, the time parameter
 // decremented in place (no copy) 28, the shared step with the changes written out 28 (the same code each). Left on
 // it: the time arrives in XMM2 and each step takes XMM3 (retail XMM3 and XMM2). Body unchanged.
+// M3 lane GC r22 (21 compiled untried fast trials across 2 batches with 0xc7840 491, 0x1e5af0, 0x1faf80, 0x1faa20,
+// 0xc60c0, 0xc7300 and 0xc75d0 MATCH unless noted; control 86 at 254/227 B, +0x8, al 23, mk 18; body unchanged):
+// HELD MATCH (0 differences, exact 227/227 B, held as a patch): on the accumulator form, splitting `remaining_time`
+// across all three phases (`after_accel = time; ... after_accel = time - step;`, `after_coast = after_accel; ...
+// after_coast = after_accel - step;`, `after_decel = after_coast; ... after_decel = after_coast - step;`) breaks the
+// single 99-priority live range below phase 3's change (84), putting time in XMM3 and step in XMM2 and matching
+// retail byte for byte (same MATCH with `real remaining_time = time;` in phase 1 or with parameters reordered to
+// `(motion, time, position, velocity, out_position, out_velocity)`), but it still expands into 0xc7840 (1054 at
+// 2836 B) and loses 0xc60c0 (369), 0x1e5af0 (42), 0x1faf80 (227) and 0x1faa20 (298) until 0xc7840's body and the
+// inlining boundary are resolved. Ablations on the accumulator form: splitting only phase 1 (`after_accel`) 28 (227 B,
+// expanded), only phase 2 (`after_coast`) 64 (236 B, out of line: 0xc7840 668, same 4 callers lost), only phase 1+2
+// 64 (236 B, out of line), only phase 2+3 64 (236 B, out of line), only phase 1+3 28 (227 B, expanded); parameter
+// orders `(motion, time, position, velocity, out_position, out_velocity)`, `(motion, position, velocity, time,
+// out_position, out_velocity)`, `(motion, time, position, velocity, out_velocity, out_position)` and
+// `(motion, out_position, out_velocity, time/position, ...)` all 86 on HEAD (6/6 MATCH, 0xc7840 491) and 28 on the
+// accumulator form (expanded); mixed phase-3 clamp 50 (222 B, expanded); `real half = 0.5f` local 86 on HEAD / 28 on
+// accumulator; all-3 split on HEAD 120 (275 B, 6/6 MATCH); early `if (motion->done)` return on HEAD 104 (258 B,
+// expanded into 0xc7840 1055).
 // @retail 0xc7750
 bool function_c7750(s_unit_motion const *motion, real position, real velocity, real time, real *out_velocity,
 	real *out_position)
@@ -6046,6 +6064,15 @@ static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, ve
 // copy 173 (767 B; on 3-local to-frame 176); `TEST_FIELD_BIT` enabled 169; aggregate `clamped_direction` 169; `memcpy`
 // aim copy on 3-local to-frame 182; `magnitude2d` pitch 169 (180 on 3-local to-frame + `forward`); renamed vectors on
 // 3-local to-frame 182.
+// M3 lane GC r22 (15 compiled untried fast trials across 2 batches with 0xc8290, 0xde190, 0x1fe120, 0xc60c0, 0x11f0d0
+// and 0x11df30 MATCH, 0xc7840 491 unless noted; control 169 at 768/767 B, +0x4a, al 41, mk 12; body unchanged):
+// separate `vector3f aim` inside `if (looking)` (`forward = aim` before/after `0x11d000`) 212/215 (790/785 B, +0x2);
+// `local` written into `forward` with `function_11df30(&angles, &forward)` 167 (mk 30; + swapped cross operands 171);
+// `vector3f_scale` + `vector3f_add_scaled` tail (up-first or forward-first) 169/169 (same code); stepwise local rows
+// 169 (same code); `real dir[3]` 169 (al 53); `vector3f const *aim` copy 178 (775 B); `point2f angles` 169 (same code);
+// shared `unit_vector_from_frame` stepwise up-first 169 (`0xc7840` 483), stepwise forward-first 183 (770 B, `0xc7840`
+// 493), caching `frame->forward` 169 (`0xc7840` 499), via `vector3f_scale`+`vector3f_add_scaled` 169 (`0xc7840` 487),
+// via `matrix3x3 const *rot` 169 (`0xc7840` 494).
 // @retail 0xcba50
 bool __stdcall function_cba50(long unit_index, vector3f *direction, bool looking)
 {
