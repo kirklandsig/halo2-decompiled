@@ -3501,6 +3501,12 @@ void __stdcall function_1c3770(long object_index, dword flags);
 // `char steps` local 82 (253 B); the select on the component's field directly, no `body` local, 67 (248 B); the select
 // as a NONE start with an `if` 67 (248 B). Every plain recorded form that lowers the score reorders 0x1d5120's
 // parameters (another file) or is match-only. No plain form beats 63. Body unchanged.
+// M3 lane 14 r206 (H2M_FAST with 0x1d5120, 0x1c3770 and 0xe0d70, all MATCH; control 63). Lane 4 r290's lead rebuilt on
+// today's tree 2 (245 B, +0x66). On the lead: the sign test repeated inside an outer sign test with the reference bound
+// between them 52 (249 B, EBP borrowed again); the true arm selecting `(short)wide` with the reference ahead 51 (239 B);
+// the reference bound inside the sign test with that true arm 49, the same with a plain long 49 (both load the size
+// into EDX first: once the char dies at the sign extension a scratch register is free); a `char const` index 2 and
+// the reference declared after the short 2 (same code each). Body unchanged.
 // @retail 0xe0c70
 void function_e0c70(long arg_159e6d)
 {
@@ -4382,6 +4388,13 @@ PRIVATE inline point3f *biped_rigid_body_position(s_havok_component *component, 
 // assigned to that same variable 305 (the same code each). The first row that differs is the frame (0x44 against 0x4c):
 // retail stores `(flags_348 >> 9) & 1` into a dead byte at [esp + 0x13] before the 0xe16b0 call (0xe1133-0xe1142),
 // which needs 0xe16b0 to take that value (another function, outside this body). Body unchanged.
+// M3 lane 14 r206 (H2M_FAST with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430, all MATCH; control 305, 124 aligned rows
+// masked; ours 496 rows against 493). Every stack-relative row counts while the frame differs, and the five missing
+// flag-store rows misalign nearly every row after +0x165. Forms: the mass loop's body position copied member by member
+// through a named position pointer 346 (masked 114); that with the hit copied the same way 355 (1910 B, masked 105);
+// the component index named ahead of its NONE test 305 (same code, as lane 4 r314); the projection scale as `-dot`
+// 305 (same code); the first and fourth together 346. The +0x34b byte typed `char` where it is declared needs an edit
+// in contributor 0xe18d0 (it takes the field's address as a byte pointer). Still BLOCKED-BY 0xe16b0. Body unchanged.
 // @retail 0xe0ef0
 bool __stdcall function_e0ef0(long arg_159e6d)
 {
@@ -5337,6 +5350,13 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // `dot_product2d_stepwise` on 0.98f dot 433 (2722 B), on both cosines 556 (2732 B), plus `cross_product2d` 529
 // (2734 B); flight `rate` as 0.99f default overridden alone 600 (2736 B); `function_x84d9e8` wall turn on 408 408 (same
 // code).
+// M3 lane 14 r206 (H2M_FAST with 0x11dbb0, 0x107ed0, 0x27a100 and 0xe1c40, all MATCH; control 408, 164 aligned rows
+// with registers and stack offsets masked). The tail's open rows are the yaw rotation's four independent products
+// (retail multiplies by axis.k first, ours by axis.j) with its cosine register, and the pitch j row's operand order;
+// every call and jump after the dispatch block also counts, from the 10 extra bytes ahead of it. Trig spellings
+// through the float library calls in place of the narrowed double calls, for the turn (T), yaw (Y) and pitch (P)
+// pairs: Y and P 501 (2712 B, masked 187); P 463 (2724 B, masked 162); Y 502 (2712 B, 649/650 rows); T 566 (2712 B);
+// T, Y and P 530 (2723 B, masked 164). Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {

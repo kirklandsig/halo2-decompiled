@@ -3367,6 +3367,15 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // mk=123), + `for` loop 807 (fr=0xd4, 41 calls, 2 fpatan, al=236, mk=105), nested `animation_114` id 811, `active` if
 // 830, 2-step ratio 832, `for` alone 896; full retail bundle (683 + scalar projection + `for` + 2-step ratio + aggregate
 // angles + `active` if + nested `animation_114` id) 862 (3365 B, fr=0xd4, +0x23, 41 calls, 2 fpatan, al=105, mk=69).
+// M3 lane 3 r362 (fast screen; control 739 at 3404 B). Call map: retail expands the first 0x11df30 and calls the
+// overlay loop's channel_play; main does the reverse. The overlay loop as `for (long i = 0; i < 3; i++)` 884 (3349 B,
+// frame 0xd4; the first 0x11df30 then expands as retail's, 41 calls) and as a `while` 739 (same code as main). What keeps
+// the loop's channel_play expanded is its literal 0 flags argument: on the `for` form, the flags through a local set to
+// 0 just before the call (match-only: a local that only holds a constant) makes it a call, 819 (3339 B), with every
+// call retail's but the dual-wield tail order; with the held `== false` tail test as well the 41 calls are retail's
+// in order, 821 (3334 B). One more test ahead of that call instead 879. The tail's flags local declared at function scope
+// and passed in the loop (a moved declaration, match-only) 725 at 3420 B on main's do-while (the loop's expansion then
+// calls 0x1cb410 instead of 0x1c6470; still expanded), 917 on the `for` form. Body unchanged.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)

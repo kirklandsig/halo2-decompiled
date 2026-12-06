@@ -666,6 +666,12 @@ static inline long bungienet_user_voice_setting(short kind)
 // selector after the index read 4; the controller block in its own braces 4; `long const controller_index` 4 (the 4s
 // the same code); the notify call reading `request->controller_index` again 27 (99 B: the request then lives in ESI to
 // the end and the index is read twice). Body unchanged.
+// M3 lane 4 r315 (fast screen with 0x8c5b0/0x8c660, both MATCH each run; control 4; allocator view re-read: request
+// and kind 20 each, all from the entry block of five candidates, request ahead on its stamp, 8 against 6). All with the
+// existing kind read: the setting as one conditional expression in the handler 11; the selector as `if (kind != 1 ||
+// !available) setting = 1; else ...` 11; the request parameter `*const` 4 (same code); both fields read through a
+// `const &` bound to the request 4 (same code); the controller looked up again for the store, no controller local, 12
+// (95 B). Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
