@@ -1710,102 +1710,6 @@ PRIVATE __forceinline s_object_definition *function_2284c1(long arg_0)
 	return (s_object_definition *)impact_tag_get(impact_object_header_get(havok_component_get(arg_0)->object_index)->object->definition_index);
 }
 
-// score 50 (was 81): with 0x2285d0's normal third (machine 3, for 0x2294a0's match) the call's arguments are formed in
-// retail's order; the notes below were measured on the earlier order.
-// Earlier 81: the impact arrives in EAX where retail passes it in ECX, and component_index then takes ECX
-// (retail ESI); every later difference follows. The allocator ranks the impact at 104 (three references in the
-// 12-candidate call block) above the four tag-lookup temporaries at 80 (cost 10 in 8-candidate blocks); ranked below
-// them (a forced-ranking search) the count is 34, with component_index still in EAX. Tried (M3 lane 1 r171): a
-// `has_component_b` bool for the test and the call 92 (279 B); the 0x2285d0 call written in each arm 146 (305 B); both
-// tag tests through the existing component_tag_index_get_2285d0 78 (270 B: its reference-bound locals add three
-// candidates to each lookup block, so the impact takes ECX as retail, but the component address is not folded,
-// `add eax, esi` where retail has `[eax + esi + 8]`); that with component_index assigned first in each arm 77 at 267 B
-// (lead, arm order by score); `*(long *)(impact_component_definition_get(x) + 0x58)` 125 (226 B); this helper
-// returning the +0x58 field 81 (same code), with object/bytes reference-bound locals 81; component_object_get_2285d0
-// plus impact_tag_get 91; the selection as a `use_component_b` bool and three conditional values 93; component_a
-// named once for the first lookup and the else arm 86; only the component_b lookup through
-// component_tag_index_get_2285d0 56 (268 B: entry and first lookup retail's; lead, parallel tests spelled differently),
-// only the component_a lookup through it 74.
-// HELD (needs the owner's OK; held as a patch), m3 lane 11 r172: 0x2285d0's parameters in the order retail's call sets
-// them up (component_index, unknownd, then normal, the one register argument, set up between the pushes of unknownb and
-// unknownd) take this function to 50 at 267 B with 0x2285d0 still matching: the impact then arrives in ECX and every
-// register is retail's. Left is retail's store of material_b back into its own home in the use-b arm (`mov word ptr
-// [esp + 0x1c], ax`), which this build drops (a forced-ranking search finds no decision for it). On the reorder: the
-// use-b arm's two material stores swapped 6 (plain; the materials then trade homes), the other arm's swapped 7, both 52;
-// the material names, their declaration order, component_index first in each arm, the condition negated with the arms
-// exchanged, member-wise copies, a constructed copy for the self-store: 50 each; short locals 112 (241 B); initialisers
-// at the declarations with a single if 96 (279 B).
-// GA23 (15 fast trials, 0x2285d0 untouched/MATCH, 0x2294a0=586): retail 0x2294a0 sets up `mov ecx, ebx` last after all
-// 10 stack pushes (confirming `impact` is param 1). On HEAD without touching 0x2285d0: macro 2284c1 / swap decl order /
-// helper plain locals / symmetric bool helper / direct no-helper / non-const impact / swap both material assigns /
-// `inline_depth(1)` diag all 81 (same code); `component_index` first in both arms 83 (270 B); both `component_a` and
-// `component_b` locals 91 (272 B, al 111->65, `impact` moves to EDX, confirming `lea eax,[..+0x5c]` setup order follows
-// 0x2285d0's parameter order); dead object header in helper 93; default-init single if 96; in-place material swap 100
-// (253 B); call-args locals at top diag 122; plain inline helper 125 (226 B, 0x2294a0->754). Body unchanged.
-// M3 lane 14 r162 (fast with 0x2285d0 MATCH and 0x2294a0 586 unchanged): still BLOCKED-BY 0x2285d0's parameter order
-// (contributor code; the reorder is held). Tried: component_b read once into a long used for the test, the use-b arm
-// and the call's flag 81 (same code); the condition negated with the arms exchanged 81 (same code); the use-a values
-// assigned first with a single overriding if 96 (277 B); the normal's address taken into a pointer at the top 91
-// (277 B); component_index initialised to NONE 81 (same code). Body unchanged.
-// M3 lane 5 r267 (fast screen with 0x2285d0 MATCH each run; control 81). Why the held reorder works (colouring order
-// read on both forms): the ranking is the same either way (the impact 104 = 22 + 16 + 4 + 72 less 10, each lookup
-// temporary 80), but with the normal as 0x2285d0's third parameter its EAX argument is formed before the impact's
-// last read (unknownd), so EAX is not free for the impact and it takes ECX; with the normal first it is formed last
-// and the impact keeps EAX. No form of this body can move that, so this stays BLOCKED-BY 0x2285d0's declared order.
-// Re-measured on the held reorder: 50 (267 B; only the use-b arm's self-store missing, its load is left dead), the
-// use-b arm's stores swapped 6. New on the held reorder, for the self-store: the second material written back into
-// the material_b parameter with no second local (the use-b arm then copies only the first) 41, the same with an
-// explicit `material_b = material_b;` 41 (same code: load and store both go); the test in a named bool with a
-// ternary for each material and the index 48 (271 B), the same writing material_b in place 48; the callee called in
-// each arm with the materials exchanged 136 (297 B, the two calls are not merged), on this body 146 (305 B).
-// Reading: in the swapped-store lead the kept self-store has the index load scheduled between its load and store;
-// retail keeps it with nothing between, so retail's second material is a separate object that only shares the
-// parameter's cell.
-// M3 lane 5 r269 (fast screen with 0x2285d0 MATCH and 0x2294a0 495; control 81): the per-component helper returning
-// the bool `+0x58 entry != NONE` for both tests 81 (same code). First difference is still the impact's register (EAX
-// for retail's ECX), set by 0x2285d0's declared parameter order (contributor code): BLOCKED-BY 0x2285d0.
-// GA53 (16 fast trials with 0x2285d0 MATCH and 0x2294a0 487; control 81 at 275/267 B; body unchanged): still
-// BLOCKED-BY contributor 0x2285d0's declared parameter order. Even as a const/non-const s_impact member (__thiscall),
-// LTCG still assigns impact to EAX (81 each, same code); impact as last param 86 (2294a0 521); writing material_b in
-// place 80 (267/267 B, drops self-store, impact still EAX); use-b defaults with single overriding if 96 (279 B);
-// s_havok_component pointer locals 94 (280 B); nested if with tag_a/def locals, two-if use_b bool, member-wise or
-// constructed material copies, inline component-select helper, late call-arg locals, impact const ref, and swapped
-// use-b or else material stores all 81 (same code).
-// M3 lane 3 r341 (H2M_FAST with 0x2285d0 and 0x2294a0; control 81). The test's +0x58 reads are now the typed object
-// definition's footstep effect tag index (include/object_tag_definitions.h; same code, 81). Allocator reading
-// unchanged: the impact ranks 104 (72 of it from three references in the 12-candidate call block) against 80 for
-// each lookup temporary (cost 10 in an 8-candidate block), and it gets EAX because nothing else holds EAX while it is
-// live: the normal's EAX argument is formed after its last read. Forms: component_index initialised from component_a
-// at its declaration, the materials still set in both arms, 85 (271 B); the materials initialised at their
-// declarations, component_index set in both arms, 88 (272 B); component_a bound to a `long const &` for the first
-// lookup and the else arm 81; component_b bound the same way for the test, the lookup and the use-b arm 83 (269 B).
-// Still BLOCKED-BY 0x2285d0's declared parameter order (contributor code; the reorder is held).
-// M3 lane 5 r278 (fast with 0x2285d0 MATCH; control 81). Allocator reading: in retail the normal's EAX argument is
-// formed between the unknownb push and the unknownd load, so EAX is busy while the impact and component_index are
-// both live and they take ECX and ESI; ours forms it first (main: `add eax, 0x5c` over the impact) or last, as
-// 0x2285d0's declared order sets it. Forms: the normal named in a pointer local just before the call 81 (same code);
-// both tests through the existing component_tag_index_get_2285d0 re-measured 78 (270 B: the lookup temporaries then
-// rank 110 above the impact's 107, so the impact takes ECX as retail, and component_index takes EAX, retail ESI);
-// this file's tag helper with only the component pointer bound to a reference 91 (277 B), with only the object
-// pointer bound 81 (same code); the helper tests with `has_component_b` named for the test and the call's flag 87
-// (269 B). Still BLOCKED-BY 0x2285d0's declared parameter order (contributor code; the reorder is held).
-// M3 lane 16 r225 (H2M_FAST with 0x2285d0 and 0x2294a0; control 81). A file-local inline wrapper taking the arguments
-// in retail's setup order (component_index, unknownd, normal, unknownb, ...) and calling 0x2285d0 unchanged 81, as
-// __forceinline or inline (same code: the expansion forwards the normal into the call; diagnostic only). With
-// 0x2285d0's own parameters in that order (held with 0x2294a0's match, needs the owner's OK) 50, plain too; with the
-// use-b arm storing second_material first 6. What is left there is the two material locals' homes: both have three
-// references, and the one that reaches the count first (first_material, pushed first) joins material_b's argument
-// home, where retail puts second_material. On that base: the declarations swapped 6 (same code); the else arm storing
-// second_material first 52, with the declarations swapped 52; without the use-b arm swap, the declarations swapped 50,
-// with the else arm swapped 7; second_material initialised at its declaration (to a or b) 6 (the dead store is not
-// counted). Body unchanged.
-// M3 lane 4 r303 (H2M_FAST with 0x2285d0 and 0x2294a0, both MATCH each run; control 50; the use-b arm's stores swapped
-// re-measured 6). Retail's own self-copies elsewhere (a byte scan finds a dword one in matched 0xaa4d0, where a hoisted
-// copy of a parameter is spilled back into that parameter's home) survive as spills; here ours loads material_b and
-// drops the store. Forms: second_material bound by reference to material_b, so the use-b arm assigns the parameter to
-// itself, 41 (match-only: a reference that renames a parameter; the compiler then drops the load as well as the store);
-// the use-b arm's second store after component_index 50, the else arm's 50, both 50 (same code); second_material
-// initialised to material_a at its declaration with the else arm's store dropped 84 (272 B). Body unchanged.
 // @retail 0x2284c0
 void impact_material_effects_get(
 	s_impact const *impact,
@@ -1824,20 +1728,21 @@ void impact_material_effects_get(
 	c_type_47f957 first_material;
 	c_type_47f957 second_material;
 
-	if (impact->component_b != NONE &&
+	bool use_component_b = impact->component_b != NONE &&
 		function_2284c1(impact->component_a)->footstep_effects.tag_index == NONE &&
-		function_2284c1(impact->component_b)->footstep_effects.tag_index != NONE)
-	{
-		second_material = material_b;
+		function_2284c1(impact->component_b)->footstep_effects.tag_index != NONE;
+	if (use_component_b)
 		first_material = material_a;
-		component_index = impact->component_b;
-	}
 	else
-	{
 		first_material = material_b;
+	if (use_component_b)
+		second_material = material_b;
+	else
 		second_material = material_a;
+	if (use_component_b)
+		component_index = impact->component_b;
+	else
 		component_index = impact->component_a;
-	}
 	impact_material_effects_get_for_component(component_index, impact->unknownd, &impact->normal, impact->unknownb, impact->component_b != NONE,
 		position, second_material, first_material, type,
 		first_value04, second_value04, first_value, second_value, first_value0c, second_value0c);
