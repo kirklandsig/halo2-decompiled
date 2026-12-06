@@ -60,6 +60,8 @@ void c_244c10::function_244c10(s_244c10 const *arg_0, void const *arg_1)
 
 #include "unknown_244980.h"
 
+typedef c_marker_collection c_marker_object;
+
 struct s_244980_ray
 {
     hkVector4 first;
