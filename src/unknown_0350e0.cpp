@@ -718,6 +718,18 @@ PRIVATE __forceinline vector3f rotate_axis_vector(matrix3x3 const *matrix, vecto
 // locals in the caller 317 (1797 B, still shared); lane 15 r166's in-place pairs rebuilt 169 (1773 B, still shared),
 // with the named complement 335 (1783 B), with the matrices through pointer locals 325 (1800 B). Not kept: all are
 // on the held 132 form and none lowers it.
+// w6e r1330 (fast with 0x137ed0, MATCH in each; control 334 at 1781 B, retail 1779; body unchanged). Swept this note
+// for every recorded score under 334 and its mark: 224 (GB r11, a transform4x3f builder with in-place rows) is 'held
+// as a patch (not kept)' and needs a builder and row helper this file does not have (the transform builders are
+// file-local to 0x1546f0's and 0x17fd20's files); 160, 195 and 132 add the four trig values named ahead of both
+// builders, each named once and passed once to a builder call, which the notes mark one-use trig locals / 'held as a
+// patch'; 330 uses the other file's in-place row helper; 327, 317 and 325 sit on those held forms; 333 and 332 are
+// under the 3-point bar. No plain recorded form lowers it. Score mass: all 334 rows from +0x10 differ (338 retail
+// rows); retail's two builders end at 0x3a0fe, pass 1 runs 0x3a0fe-0x3a330 and pass 2 0x3a330-0x3a537, ending in
+// scalar movss stores to 0x467120/0x467124 where ours publishes through nine dword copies; the first difference is
+// the builders' axis load order (retail i, j, k; ours j, k, i). Own forms: the second pass's rows in their own named
+// locals 334 (same code); the second pass stored straight to g_467104 334; that with each angle in its own block 333
+// (1779 B). Not kept: one point.
 // @retail 0x39e50
 void __stdcall function_39e50(real step)
 {
