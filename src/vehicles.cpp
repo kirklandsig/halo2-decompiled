@@ -3160,6 +3160,12 @@ PRIVATE __forceinline real vehicle_speed_fraction(real speed, byte const *defini
 // in place in both speed arms (no helper; named limits and a `fraction` local, the clamp at the call) 9 (same
 // code), in arm 3 only 17, in arm 2 only 13; the function-channel loop's graph through the existing
 // `state->graph_get()` 9 (same code; it is expanded); both together 9 (same code). Body unchanged.
+// M3 lane 15 r202 (fast screen with caller 0xf0f50 MATCH each run; control 9): the six overlay finds through the
+// header's set-first wrapper `overlay_find(set, 0x7000101, 0x7000101)` 225 (2011 B); `graph` declared `*const` alone 9
+// (same code); overlay 1's dot through basis_dot_xzy(&linear_velocity, &left) 378 (2007 B); the final loop's overlay
+// read into a by-value `c_type_709360 overlay` for its test and play 147; arm 2's input speed named (`real speed =
+// vehicle->speed;`, parallel to arm 3's) 13. A forced-ranking search over 40 reload-cut and flag decisions: none
+// below 9. Body unchanged.
 // @retail 0xf0760
 void __stdcall function_f0760(long vehicle_index, vehicle_animation_value_callback callback, void *user)
 {

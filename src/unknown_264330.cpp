@@ -1372,6 +1372,12 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // tracking base test written out 427 (1628 B); the cases in retail's layout order 0/4/2/1/3 with the release pair
 // written in each arm in place of the gotos 503 (1692 B, aligned 200, 37 calls), and that with the declaration and
 // pragmas dropped 757 (1900 B). The actor index is a stack argument in each. Body unchanged.
+// M3 lane 8 r286 (fast screen with 0x1e34e0 (25 each time), 0x263210, 0x264330, 0x265680, 0x264210 and 0x2641c0, all
+// MATCH each run; control 404 at 1624 B). Forms: `sampled_one` typed `long` 408 (1628 B); the motion and context
+// records declared at function scope 404; the sampler's follow-up test nested as `if (sample) { if (update && ...) }`
+// 404; `sample` and `update` declared one per line 404; both flags declared after the 0x263670 call 404 (the 404s the
+// same code). Retail keeps the actor index in EBX for the whole body (its in-loop uses include the expanded sampler's
+// register operands) and both loop flags in stack bytes; ours gives `update` BL. Body unchanged; blockers as before.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
