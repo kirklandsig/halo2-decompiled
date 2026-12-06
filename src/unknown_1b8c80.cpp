@@ -2858,6 +2858,14 @@ void function_1f86a0(long actor_index);
 // 129 (865 B, reloads `slot` into `edx` and flips +0x1cb to retail's `eax`); default arm in 0x1b9890 order 123 (861 B),
 // `seat_index = NONE` first 8 (861 B, still `edx`), `flags |= 0x29` right after `unknown1c` 8 (861 B, still `edx`);
 // `!TEST_FIELD_BIT((selection->flags >> 5) & 1)` in default arm 216 (861 B, frame 0x10). Body unchanged.
+// M3 lane 16 r247 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3). Scratch reading:
+// with the slot's byte in a named bool and the flags byte in a byte local ahead of the slot test, the default arm's
+// object-index load takes EAX as retail, but the scratch search for the slot pointer then finds EAX busy and moves the
+// rotation on, so the whole waiting arm comes out one register on (20); the flags local alone 20 (re-measured). So the
+// extra rotation step retail has lies after the seat block, not ahead of the waiting arm. Forms: the default arm's
+// object index through a file-local inline getter 3; the default arm's 0x20 test through a file-local inline bool
+// predicate 3, that predicate at the waiting and default tests 3, at those and the post-join test 3 (the same code
+// each). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {
