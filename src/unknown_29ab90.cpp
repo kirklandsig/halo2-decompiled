@@ -914,6 +914,18 @@ PRIVATE __forceinline real function_29ab91(vector3f arg_0)
 // the pointer to i with the j store first 6; a pointer to j with i stored directly 280 (1867 B). On the pointer lead
 // (2): `local_15` declared ahead of `local_13` 2, at the top of the block 2, `local_13` declared without an
 // initialiser and assigned at site 1 2. Body unchanged at 4.
+// M3 lane GD r17 (22 clean + 2 diagnostic fast trials with 0xedff0, 0x1f38c0, 0x1f9e70 and 0x29b2e0, all MATCH each
+// run; control 4 at 1863/1863 B, +0x28d): site-2 loop copy (`k=0..1` / `k=1..0`) 277/277 (1866 B); by-value 2-D maker
+// (`i,j` / `j,i` / from `vector3f const *`) 319 each (1891 B); same-file inline `set_v2f` (`i,j` / `j,i`) 280/280
+// (1867 B); `real local_15[2]` (`i,j` / `j,i`) 17/13; copy from `local_4` (`j,i` / `i,j`) 141/141 (1870 B); `local_13`
+// assigned after decl or via `memcpy` 4/4 (same code); `dot2d` taking `local_15` by value 300 (1883 B) or `const &`
+// 277 (1866 B); local ctor struct (`: j,i` / `: i,j`) 280/280 (1867 B); `vector3f local_15` (`j,i` / `i,j`) 85/85
+// (1863 B, mk 0/2); union nested brace init `{ { i, j } }` 8; `local_3->n[1]/n[0]` into `.j/.i` 4 (same code).
+// Diagnostic (not keepable: local read through its own pointer): uniform `*(vector2f const *)local_3` aggregate copy
+// with `p13 = &local_13` and `p13->j * local_15.j + p13->i * local_15.i` (or stepwise `j` then `i`) 4 at +0x3c1
+// (1863/1863 B, mk 0): proves site 2 matches retail verbatim (ECX/EDX, i-first squares, 4-insn scale) with the single
+// existing `planar_normalize` whenever `local_15` is aggregate-copied and `local_15.j` is referenced before `local_15.i`
+// while `local_13` stays unsplit; only the turn dot's two products swap. Body unchanged at 4.
 // @retail 0x29ab90
 void __stdcall function_29ab90(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
