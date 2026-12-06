@@ -3863,6 +3863,12 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // 0x3c); outer `if (index != NONE)` + `next` after impulse 724 (2503 B, fr 0x40, mk 196); `if (index == NONE)` first +
 // 4-call `flag_set_12a1b0` 717 (exact 2518 B, fr 0x3c, +0xaa: entry verbatim through `0x21cf80`, lookup branch sense
 // inverted; + `end_flags` 722; plain `char` 731; + `sound_class` after copy 720, with 5-call 726 at fr 0x38).
+// M3 lane 4 r316 (fast screen with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070 and 0x21cf80, all MATCH; control 506 at
+// 2504 B, 151 differing aligned rows): the two energy loops each with its own counter 506 (same code); the update-phase
+// compare with the global byte first 671 (2504 B, 152 rows); the old-end fade's start time read from the fade-in
+// duration in place 551 (2500 B, first difference +0x2); the normalization scale as an if/else with no initialiser
+// 701 (2488 B); the clamped minimum as its own named local 723 (2488 B, the same as the `if (minimum <= 0.001f)` clamp).
+// Reading: at the tail retail loads the result ahead of `pop edi` and ours after it (the same slot). Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
