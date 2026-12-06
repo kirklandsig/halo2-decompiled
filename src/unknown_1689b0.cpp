@@ -2639,6 +2639,20 @@ real *function_120790(real *out, real const *plane, real const *point, short axi
 // as `sum / count` 596 (2879 B); `inverse * sum` 417 (same code as the tally order); the point-count clamp as `count =
 // 8; if (point_count <= 8) count = point_count` 561, as `count = point_count; if (count > 8) count = 8` 585. The 11
 // missing bytes follow the frame (0xb954 here, retail 0xb964); no plain form tried restores it.
+// M3 lane 13 r206 (H2M_FAST on the function alone; control 418 at 2871 B; body unchanged). Leads rebuilt (match-only):
+// the two `__forceinline` helpers (prism closest point, segment clamp) relative-first 475 (2867 B, fr=0xb964, every
+// stack home as retail), edge-first 269 (2866 B); lane 7 r271's helper-free form edge-first 211 (2882 B), relative-first
+// 496. On the 475 lead: 0-7 dead locals x 0-3 parenthesis pairs, the plain cell is best (others 476-638); first/second
+// declared per iteration 475 (same code); successor index written in the second call 567; an explicit vertex pointer
+// stepped with the counter 539; successor index between the two reconstructions 580; the second reconstruction from
+// `(real const *)&prism->plane` 475 and the inside test as dot3f 475 (same code each); cross3f_staged 476; amount
+// through basis_dot_xzy 573; available through distance3d 566; the side test inside the segment helper 632 (2933 B);
+// a named pointer to the 2-D points 600 (2858 B); the count clamp as `count = point_count; if (count > 8) count = 8`
+// 579. On main: zero-based loop with a successor index 569 (2882 B, fr=0xb964, +0x96); `closest` at function scope
+// 418; inside first with the nearest reset after the plane distance 418. Reading (a forced-ranking search on the 475
+// lead): the perpendicular's candidate one priority point lower gives 207; the vertex cursor in EBP gives 458; the
+// cursor is coloured in a later pass than its rival, after EBX's benefit has gone, so the cursor's own count does not
+// reach it. Next: a plain form that lowers the perpendicular's count by one reference.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

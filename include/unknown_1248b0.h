@@ -4,9 +4,11 @@
 #define UNKNOWN_1248B0_H
 
 #include "unknown_11c920.h"
+#include <stddef.h>
 
 enum
 {
+	k_maximum_gamepads = 4,
 	k_gamepad_analog_button_count = 8,
 	k_gamepad_button_count = 8,
 	k_gamepad_thumbstick_axis_count = 4
@@ -16,12 +18,74 @@ struct s_type_ff3a2a
 {
 	byte analog_buttons[k_gamepad_analog_button_count];
 	byte analog_button_thresholds[k_gamepad_analog_button_count];
-	byte analog_button_frames_down[k_gamepad_analog_button_count];
-	byte button_frames_down[k_gamepad_button_count];
-	word analog_button_msec_down[k_gamepad_analog_button_count];
-	word button_msec_down[k_gamepad_button_count];
-	short thumbsticks[k_gamepad_thumbstick_axis_count];
+	union
+	{
+		struct
+		{
+			byte analog_button_frames_down[k_gamepad_analog_button_count];
+			byte button_frames_down[k_gamepad_button_count];
+			word analog_button_msec_down[k_gamepad_analog_button_count];
+			word button_msec_down[k_gamepad_button_count];
+			short thumbsticks[k_gamepad_thumbstick_axis_count];
+		};
+		byte values[0x38];
+	};
 };
+
+typedef s_type_ff3a2a s_input_state;
+
+struct s_gamepad_rumble
+{
+	word left;
+	word right;
+};
+
+struct s_saved_game_drive
+{
+	word utility_drive : 1;
+	word unused : 15;
+};
+
+/* The input initializer clears 0x1b0 bytes and sets bit zero of the
+   mounted-storage mask. Saved-game paths use that bit for the utility drive. */
+struct s_input_globals
+{
+	bool initialized;
+	bool suppressed;
+	bool feedback_suppressed;
+	byte unknown03;
+	dword update_time;
+	union
+	{
+		word memory_units;
+		s_saved_game_drive saved_game_drive;
+	};
+	char memory_unit_drive_letters[8];
+	byte unknown12[2];
+	void *gamepads[k_maximum_gamepads];
+	s_type_ff3a2a gamepad_states[k_maximum_gamepads];
+	long gamepad_types[k_maximum_gamepads];
+	s_type_ff3a2a suppressed_gamepad_state;
+	s_gamepad_rumble rumble[k_maximum_gamepads];
+	dword memory_unit_change_time;
+};
+
+typedef char assert_input_state_size[(sizeof(s_input_state) == 0x48) ? 1 : -1];
+typedef char assert_input_state_values[(offsetof(s_input_state, values) == 0x10) ? 1 : -1];
+typedef char assert_input_suppressed[(offsetof(s_input_globals, suppressed) == 1) ? 1 : -1];
+typedef char assert_input_globals_size[(sizeof(s_input_globals) == 0x1b0) ? 1 : -1];
+typedef char assert_input_storage_mask[(offsetof(s_input_globals, saved_game_drive) == 8) ? 1 : -1];
+typedef char assert_input_gamepads[(offsetof(s_input_globals, gamepads) == 0x14) ? 1 : -1];
+typedef char assert_input_states[(offsetof(s_input_globals, gamepad_states) == 0x24) ? 1 : -1];
+typedef char assert_input_types[(offsetof(s_input_globals, gamepad_types) == 0x144) ? 1 : -1];
+typedef char assert_input_suppressed_state[(offsetof(s_input_globals, suppressed_gamepad_state) == 0x154) ? 1 : -1];
+
+extern s_input_globals g_4e61b8;
+#define g_4e61b9 (g_4e61b8.suppressed)
+#define g_4e61c0 (g_4e61b8.saved_game_drive)
+#define g_4e61cc (g_4e61b8.gamepads)
+#define g_4e61dc (g_4e61b8.gamepad_states)
+#define g_4e630c (g_4e61b8.suppressed_gamepad_state)
 
 s_type_ff3a2a const *function_1249a0(short gamepad_index);
 
