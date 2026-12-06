@@ -1450,6 +1450,15 @@ void swarm_leader_detach(long actor_index);
 // (handler->stop)` (`297`), inline `actor_slot_stop` (`297`), `prop_walk` at top (`297`), `swarm_index` (`297`),
 // `view_pool`+re-read `prop_node_get` (`295`), 2-call `while` `prop_iterator` (`405`, `1078 B`), and inline
 // `actor_counts_release` (`456`, `797 B`, out of line). Body unchanged (59).
+// M3 lane 8 r289 (fast screens with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150 and 0x1e23c0, all MATCH; control 59). On main's
+// body: the counted bit cast to bool in the `&&` (the TEST_FIELD_BIT spelling) 54 (976 B: the `+0x54` address row is
+// fixed as well; left the slot loop's `lea`, the iterator compare and retail's byte store before the `je`), cast to
+// byte 54, `(byte)(flags >> 3) & 1` 54, written `!= 0` 59 (same code); a static inline helper doing the lookup and
+// returning the bool 58 (974 B), one returning the bit of the given definition 54. No direct form gives the byte store
+// into the dead index home; it only comes with a bool live from the function's top (the flag form). The count block
+// as a `__forceinline` helper taking the bit as a bool parameter: with `definition && bit` as the argument 58 (974 B),
+// under `if (definition)` with the cast bit 54, the bit in a named bool passed by const reference 54 or by pointer
+// 54 (the address is propagated away, no byte store). Body unchanged.
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {
