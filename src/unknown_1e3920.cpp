@@ -6,6 +6,7 @@
 #include "props.h"
 #include "ai_actor.h"
 #include "globals.h"
+#include "hud_messages.h"
 #include "slot_handler.h"
 #include "unknown_1e3920.h"
 #include "vector_products.h"
@@ -855,7 +856,7 @@ void __fastcall function_1e18f0(long actor_index, long old_weapon, long player_i
 
 /* Actor equipment cleanup uses retail SSE arithmetic. */
 
-extern bool g_4f55e8;
+#define g_4f55e8 (g_4f55dc[12])
 long function_1e4a10(long character_index);
 long function_1e4990(long character_index);
 void function_d5c90(long unit_index, real *body, real *shield);
@@ -1927,8 +1928,7 @@ void c_1e2990::function_1e2990(bool preserve)
 }
 
 #include "unknown_0259a0.h"
-#include "hud_messages.h"
-extern bool g_4f55e0;
+#define g_4f55e0 (g_4f55dc[4])
 real function_259a0(dword *seed);
 long function_1469f0(real seconds);
 void *character_grenade_settings_get(long character_index, short key);
