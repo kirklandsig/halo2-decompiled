@@ -771,6 +771,21 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // player-id array indexing 341; reversed `local_27` sum 317; flattened `else if (!network_session_members_ready)` with
 // `local_22` beside `local_21` 317; `local_16` declared before `local_15` 317; `local_17 < local_21` 317. Body
 // unchanged at 317; still BLOCKED-BY 0x5b080's expansion and 0x75890's `/Ob1` boundary.
+// M3 lane GD r19 (24 compiling fast trials across 3 batches with 0x5b080, 0x5b040, 0x5b060, 0x58d20, 0x706f0, 0x71e00,
+// 0x71ff0 and 0x72140, all MATCH each run; control 317 at 1597/1589 B, +0x7, al 271, mk 152, 53 calls): on HEAD,
+// `if (!transition)` timeout without `goto local_31` 367 (`1612 B`), `dword player_count` local ahead of `memset` 317
+// (`al 244, mk 149`), expanding 1st or 2nd live test alone 417/431 (`52 calls`), `balance_teams` as single `&&`/`||`
+// condition without `local_25` 317, positive `network_session_members_ready` `else` 317, explicit 6-field kind-4 clear
+// 332, `long *local_11` 317, flipped state-0 compares 317, flipped deadline sum 317, `local_27 > local_17` `else` 322,
+// zero-`ok` zero-`goto` early exits 427 (`1582 B`), `local_12`/`transition`/`memset` after `local_17` 317, 7 explicit
+// zero stores for `local_14` 441 (`1601 B, mk 124`), `kind = 0` before/after payload `memset` 400/317, clean retail-flow
+// combo (`bool ok` + `transition = true` + `k3_seq` + `members_ready` assign + `balance` `&&`/`||`, with/without `goto
+// local_31`) 434/434 (`al 216, mk 89, 51 calls`). Diagnostic on the folded `local_2 ? get_data_4a00()` + file-local
+// `time_elapsed` base (52 calls): `if (!transition)` timeout 403 (`1572 B, +0x32, al 118, mk 66`), `goto local_31` 403,
+// `memset` after player-count 417 (`1570 B`), `kind = 0` before/after payload `memset` 389 (`1589 B, al 115, mk 63`)/403,
+// and 7 explicit zero stores 401 (`1590 B, al 126, mk 55` — reproduces retail's `cmp eax, edx` ahead of the 2 flag bytes
+// and 7 zero stores plus register-held zero across both missing-input compares, though 0 takes `EBP` ahead of `arg_0`).
+// Body unchanged at 317; still BLOCKED-BY 0x5b080's expansion and 0x75890's `/Ob1` boundary.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

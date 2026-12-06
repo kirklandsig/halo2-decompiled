@@ -1477,6 +1477,18 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // bit 9 298; + 3-use `detail_slot` 296), blend-only PIN macro 302, inline blend 335, no-portal ternary 371, drop outer
 // `tag != NONE` in `loop_path_start` 546 (puts `or ebx, -1` in start arm), `j == existing.count` 517, `target_gain`/`fade_delta`
 // 302 each, no `target` ptr 305, cluster-first 301, `word_flags_set` bit 9 false 305.
+// M3 lane GB r81 (22 fast trials + 1 plain check across 2 batches with 0x18bb80, 0x188f90, 0x18a5a0, 0x18a5e0, 0x18a720,
+// 0x16b840, 0x2195f0, 0x2197f0, 0x2197b0, 0x219650, 0x18d730, 0x18dc90 and 0x14b240 all MATCH; control 302 at 3327/3327 B,
+// +0x2a6; body unchanged): on main's 302 base: `iterator.datum_index = NONE` at both scans 302 (+ clean bundle 466, + separate
+// fade iterator 463: does not split the NONE web), fade-only `data_datum_iterator_next_inlined` 466 (proves first scan splits
+// NONE), `loop_path_pin(fraction / range, ...)` inside the `if` 417 (uninit `fraction` 741), `fraction * (fraction * fraction)`
+// / `3.0f * (f*f) - 2.0f * f * (f*f)` / named `f2` 305 each, fade `>= 0.0001f` arm swap 302. On the 218 `data_datum_iterator_next_inlined`
+// lead (re-verified plain: 218 at 3327/3327 B, al=55, mk=28, still flips layout flipper 0x185be0 to score 2 at +0x21c on
+// current HEAD, so kept restored as a held lead): `byte listener; word cluster;` 218, `target_gain` local 218, `step` local
+// 218, fade `>= 0.0001f` swap 215 (worse al=65), `*(dword *)&decibels = 0xc2800000ul` 526 (still hoists 0xc2800000), `word *flags`
+// 405, separate `loc` getter 440; diagnostic `approach_toward(value, target, max)` 470 (3338 B, shifts 1.0f to xmm6, but
+// matches both the `mov [eax+0x15/16]`-before-`subss [eax+8]` schedule and the entire 64-insn fade tail `movss xmm1, [ecx+8];
+// fabs; addss xmm1, xmm0; ... movss [ecx+8], xmm1; jbe` verbatim), `approach_local` 408, `approach_val` 219, `toward_local` 464.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)
