@@ -742,6 +742,20 @@ extern real g_4c9798[36];
 // ahead of the near distance 144; the near point in a block of its own 144. Retail's far plane copies the direction
 // into the plane and reads it back for the dot, which needs the near plane's normal homes and the size slot of the
 // rounding reloads: still BLOCKED-BY 0x48e70.
+// M3 lane 3 r360 (H2M_FAST with 0x48e70, 0x1cf50 and 0x1ddd0, all MATCH each run; control 144). `inline` on 0x48e70's
+// one definition is a match-only form, so every trial carries it: alone 136 (1484 B; retail's reloads of the size and
+// aspect after each rounding call appear; 0x184440 965 -> 1014); with a long height limit, the raw size with one nested
+// conditional clamp, the border product first and the near normal through vector3f_negate_ab 98 (1500 B); plus the
+// far normal straight into the plane with the dot on the plane 82 (1470 B); lane 7's r272 form (the far plane on the
+// near point) re-measures 16 at retail's 1479 B, held as a lead. On that lead: the extent assigned in both arms 340
+// (1487 B); the extent as one conditional 340; the clamp written back into one size local 219; the mode chain with one
+// zero store (`&&` in the else-if, or one `||` test in the else) 328 each (1481 B), with the offset switch as an if
+// 328 each, as `- 1 == 0` 148/151 (1479 B; state and tag homes right, the flags word leaves EAX). Reading: the 16 rows
+// are frame homes only. Retail puts the size (with the raw size) in the lowest slot, mode next, the extent with the
+// width limit and the distance with the height limit. Ours orders mode (six refs, four stores before merging) ahead of
+// the size (five), and the extent (three) behind both limits (four each), so it joins the newer height-limit slot.
+// Retail's order needs mode at no more than the size's count and the extent counted ahead of the width limit, without
+// moving the state/tag colours. Body unchanged.
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {
