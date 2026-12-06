@@ -599,12 +599,7 @@ struct s_item_collision_bsp
 	s_item_collision_instance *instances;
 };
 
-// score 22 (was 18): the spin axis through the existing cross3f, the instance index a plain short, and both velocity
-// sums through vector3f_add (the item's linear velocity first, the spin first in the angular sum); with these 0x24cf66
-// matches again (plain check 12618, 0 lost). Passing the contact distance straight to point_offset_along_vector (no
-// one-use `distance` local) gives 12 but is a match-only form, held until this function matches. Left: the marker x/y
-// register tie (10 rows) and 0x1462e0's argument setup order (2 rows).
-// Earlier at 18 (from 190; my stand-in image): the instance plane rotated in place through matrix_transform_vector and dot3f, the
+// score 18 (was 190; my stand-in image): the instance plane rotated in place through matrix_transform_vector and dot3f, the
 // distance and contact point through plane_distance_to_point and point_offset_along_vector, the spin through vector3f_scale
 // in both arms. Left: marker x/y register tie, the two cross products, 0x1462e0's argument order and the first angular sum.
 // Earlier: score 190 (was 198): Frame 0xa0, both plane calls and instance addressing agree. The rotated normal and contact-point registers still differ.
@@ -1262,9 +1257,10 @@ struct s_item_collision_bsp
 // creation-order tie drops x where retail drops y (retail reloads y for the contact while x and z stay in XMM5/XMM4);
 // a forced-ranking search's best takes y out of the candidates (4), y one priority lower gives 13 on this form. The
 // three retail callers push the bool and the item and then take the impulse's address, so the parameter order stands;
-// 0x1462e0's two argument moves stay in our order (0x249170's calls do not settle it). Machine 3 review: the dropped
-// `distance` local is held (match-only while unmatched); cross3f, the plain short and both vector3f_add sums are kept,
-// 22 on the plain check with 0x24cf66 MATCH.
+// 0x1462e0's two argument moves stay in our order (0x249170's calls do not settle it). Machine 3 review: on the
+// older base this set scored 22 with 0x24cf66 MATCH; after batch 526 it scores 22 with 0x24cf66 still at 2, so the
+// body is unchanged here and the cross3f, plain short and vector3f_add forms stay a lead (the `distance` drop is
+// match-only while unmatched).
 // @retail 0x10cf80
 void function_10cf80(vector3f const *impulse, long item_index, bool trigger_effect)
 {
@@ -1289,7 +1285,7 @@ void function_10cf80(vector3f const *impulse, long item_index, bool trigger_effe
 			if (function_b8d30(item_index, 0xc0000c1, &marker, 1, false))
 			{
 				plane3f plane;
-				short instance_index = item->surface_index;
+				short const &instance_index = item->surface_index;
 				if (instance_index == NONE)
 				{
 					s_item_collision_data *collision = (s_item_collision_data *)g_4e0340;
@@ -1338,7 +1334,9 @@ void function_10cf80(vector3f const *impulse, long item_index, bool trigger_effe
 			*seed = *seed * 0x19660d + 0x3c6ef35f;
 			speed = (real)(*seed >> 16) * (1.0f / 65535.0f);
 		}
-		cross3f(g_4687b0, impulse, &spin);
+		spin.i = g_4687b0->j * impulse->k - g_4687b0->k * impulse->j;
+		spin.j = g_4687b0->k * impulse->i - g_4687b0->i * impulse->k;
+		spin.k = g_4687b0->i * impulse->j - g_4687b0->j * impulse->i;
 		if (!(function_30bf0(&spin) > 0.0f))
 			random_unit_vector(&spin, seed);
 		*seed = *seed * 0x19660d + 0x3c6ef35f;
@@ -1350,8 +1348,12 @@ void function_10cf80(vector3f const *impulse, long item_index, bool trigger_effe
 	{
 		vector3f velocity;
 		vector3f angular_velocity;
-		vector3f_add(&item->linear_velocity, impulse, &velocity);
-		vector3f_add(&spin, &item->angular_velocity, &angular_velocity);
+		velocity.i = item->linear_velocity.i + impulse->i;
+		velocity.j = item->linear_velocity.j + impulse->j;
+		velocity.k = item->linear_velocity.k + impulse->k;
+		angular_velocity.i = spin.i + item->angular_velocity.i;
+		angular_velocity.j = item->angular_velocity.j + spin.j;
+		angular_velocity.k = item->angular_velocity.k + spin.k;
 		function_b77d0(item_index, &velocity, &angular_velocity);
 	}
 	function_10d5f0(item_index);
