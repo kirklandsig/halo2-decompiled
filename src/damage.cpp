@@ -6245,6 +6245,11 @@ struct s_damage_object_creation
 // for/break search with its own index 223. On the for/break form the datum offset takes EDI (frame 0x13dc) and the
 // section count takes EAX but is spilled; a forced-ranking search over 16 single decisions on it, best 208. Body
 // unchanged.
+// M3 lane 8 r288 (fast screen with 0xdb810 and 0xdbb40, both MATCH; control 167): the section loop as a `while` with
+// its own increment 167; the section count declared in the `for`'s init beside the index 167 (both the same code); the
+// for/break search with a one-use `dword first_mask` for the section test 247 (777 B), with the zero declared after
+// 0xba690's call as well 250 (775 B). On the for/break search the hoisted first mask takes EDX, the bit EAX and the
+// count a frame cell, and the datum offset leaves its cell for EDI. Body unchanged.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {
