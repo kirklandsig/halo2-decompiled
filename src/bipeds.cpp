@@ -2048,6 +2048,12 @@ PRIVATE __forceinline void biped_eye_point(point3f *point, long arg_159e6d, shor
 // `position` declared first among the locals 158 (same code); case 4/5's refreshed animation state in its own local with
 // `state` left alone 158 (same code); the boost test as field_bit_test on control_flags bit 11 561 (the bit lands in a
 // byte home, retail tests `ch` in place). Still BLOCKED-BY 0xe59e0 (contributor). Body unchanged.
+// M3 lane 3 r365 (fast screen with 0xdfa60, 0xe59e0, 0xe4770 and 0x1e6120, all MATCH each run; control 158, masked
+// aligned 30 rows: the walking preload, case 1's rate setup, the fallback store schedule, one address operand order
+// and the jump-table pad; the rest is frame homes). The position query after the rigid-body lookup 690 (2808 B, +0x7);
+// the stun test negated with its arms swapped 193; the shape-material condition as two nested ifs 158 (same code); the
+// fallback's +0x434 and distance stores as one chained assignment, either order, 158/158 (same code). Still
+// BLOCKED-BY 0xe59e0 (contributor). Body unchanged.
 // @retail 0xdc5c0
 void __stdcall function_dc5c0(long arg_159e6d, s_biped_physics_output *output)
 {
@@ -3536,6 +3542,20 @@ void __stdcall function_1c3770(long object_index, dword flags);
 // repeated `test edx, edx; jl` on the widened value stays; an inline taking the char itself with both tests 52 (the
 // char is a block-local temp and the size borrows EBP). Retail's widened long is a candidate made after the `jl` with
 // no second sign test. Body unchanged.
+// M3 lane 3 r365 (fast screen with 0x1d5120, 0x1c3770 and 0xe0d70, all MATCH each run; lane 4 r290's lead re-measured
+// 2). On the lead's pieces and reorder, selection forms: a `long const &` bound inside the sign test with the true arm
+// from the char 52 (249 B, the size in a borrowed EBP); a plain long made inside the sign test with the true arm
+// `(char)wide` 49 (247 B: the long reuses the dead char's EAX and the size loads into EDX), as a `long const &` 49; the
+// lead with the true arm `(char)wide` 3 (`movsx ax, dl` for retail's `movsx ax, al`); a long made from the field inside
+// the sign test and used once 52; that long with a NONE start 52, or also set to NONE in the sign test's else arm 52
+// (the dead definitions are dropped); the final long set from the field before the compare and from the short after
+// the join 52. Diagnostics: the bound test written twice 52; the long made inside the sign test passed to the call in
+// place of the widened short 18 (it lives to the call in EDX, yet the compare still loads the size first), the same
+// reading the field 18; the count read once into a long at the test and passed at the call, on the lead and on the
+// inside-reference form, 93 (261 B: the count takes EBX and the argument moves to the stack). Reading: the only
+// spelling seen to fold the size with the extension after the `jl` is one long set from the field after the `jl`, set
+// to NONE in both failure arms and live to the call (no short select): a long with two live definitions reaching one
+// later use; retail's join widening of the short leaves no such use. Body unchanged.
 // @retail 0xe0c70
 void function_e0c70(long arg_159e6d)
 {
