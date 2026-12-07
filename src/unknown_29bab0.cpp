@@ -1343,6 +1343,18 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // (scalars cy/cx 763, init+pluseq 784, point2d_add_scaled + vector2d_from_points2d 747); direct local_26 in if/else
 // avoids spill (fr=0x88) without factoring 713 (3515 B); by-value point2f/vector2f ternary 847/807 (fr=0x94/0x90);
 // inline/__forceinline point2d_add_scaled with ternary 673/673 (3480 B). Body unchanged.
+// M3 lane GB r96 (14 compiled untried fast trials across 2 batches with 15 companions, all 13 matched peers MATCH and
+// 0x1eb8a0 567 / 0x2922b0 219 unchanged; control 456 at 3504/3499 B, +0x100, fr=0x88, al=200, mk=60; body unchanged):
+// on the 456 base, existing `normalize_inline(&local_9)` 762 (`+0x60`, emits `k*k+i*i+j*j` and copies `m` through `xmm2`),
+// matched sibling `0x29ab90`'s `if (sq > local_25)` turn-weight 662 (`3499 B`), `vector3f_add(&local_6, &local_7,
+// &local_6)` alone 662 (`3499 B`), all three 757 (`3502 B`), multiply-first dual ternaries `(local_22 ? r : -r) * perp +
+// local_8.x` / `y` 580 (`+0x4e`, two diamonds). On the clean retail tail base: `normalize_inline` + `vector3f_add` +
+// `cross3f_staged` 754 (`3499 B`, `+0x100`, `al=160`, `mk=51`), multiply-first dual ternaries 768 (`mk=60`), direct
+// `local_26` without `local_25` 782 (`fr=0x8c`); `if/else` tail-sinking probes (`cx = s * perp; cx += local_8.x;` 810 at
+// `fr=0x8c`, `mk=48`, `local_8` at `+0x84`; both `y`/`x` two-step `+=` 833; `point2d_add_scaled` without
+// `vector2d_from_points2d` 833) confirm C2 folds `s*perp + local_8.x` before tail-sinking and spills; `y`-first after
+// `signed_r` (`if/else` 717 `al=199, mk=56`, ternary 695, `if (!local_22)` 701) never hoists `y` into the arms. Body
+// unchanged.
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
