@@ -1518,6 +1518,19 @@ struct s_physical_block_iterator
 // `candidates[i]` direct indexing without `candidate` ptr 350, `s_physical_object * const physical` 67, outer loop without
 // `block` ptr 356 (1226 B), `candidate->pages = candidate->pages + segment_pages` 67. Still blocked by `pages`'s
 // function-wide `plain_cost = +6` (600 penalty on `EDI`).
+// M3 lane GB r95 (29 compiled untried fast trials across 2 batches with 0x13d320 and the 6 file peers all MATCH each
+// run; control 201 on HEAD; body unchanged): on clean HEAD, `default, case 1, case 0` + dual `MAX(x, 0)` + `best >
+// candidate` in `case 0` (with or without `first_block` inside `else`) 194/194 (1229 B, under keep bar). On the
+// `next`-local single-`NONE` `71` base (`1213 B`, `+0x2f9`, no `candidate_older` helper): `s_block_candidate &candidate`,
+// `case 1` `&candidates[i]` + `best = candidates[i]`, `default`-only `best_pages`/`cand_pages` locals, uninit `result`
+// (alone or with `limit_index`) before `pages`, and local bit-scan `high_water` local all tie 71; `case 0` `best >
+// candidate` 73, `bool older = candidate->time < best.time; if (...)` 82, `offset` before `previous`/`current` 84,
+// `_mm_prefetch` before `offset` 258, local bit-scan `bitmap` + `1u <<` 371 (`+0x11`, flips prologue pushes), `total`
+// for `>= pages` / + `case 0` 232/232 (1194 B). On the true dual-`NONE` `37` base (`1213/1213 B`, `+0x2f9` with `next`,
+// `+0xcc` without): `s_block_candidate &candidate`, Stage-1 direct pool reads, oldest `old` ptr, Stage-2 `next_idx`
+// local, `for (...; i = (i + 1) % 256)` with prefetch-only `next` (`+0xcc`), deletion-walk `b = blocks.block`, and
+// uninit `result` before `pages` all tie 37; `limit_index == type` 38, head `first` local 64, Stage-2 reusing `blocks`
+// 68, `head` updated before take 264. Still blocked by `pages`'s `plain_cost = +6` (600 penalty on `EDI`).
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {
