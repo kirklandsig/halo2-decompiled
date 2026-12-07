@@ -1442,6 +1442,10 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // flag cleared in an else arm, 460 (1652 B); the sampling arm's two flag sets as separate statements, sample first,
 // 404; the +0x350 counter step through a pointer local 404. Body unchanged; still BLOCKED-BY 0x2641c0's noinline
 // declaration (its file is in another lane's hands again this round).
+// M3 lane 16 r248 (reduced-image screen with 0x1e34e0 (25 throughout), 0x263210, 0x264330, 0x265680 and 0x264b50; control
+// 404 at 1624 B): `update` declared at function scope and cleared per node 404 (same code); the two flags set in separate
+// statements 404; the prior state held as a `short` 404; `sample` and `update` declared at function scope beside the
+// sampled flag and cleared per node 402 (1620 B; a declaration order, not kept). Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
