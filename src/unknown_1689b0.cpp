@@ -2754,6 +2754,23 @@ real magnitude3d(vector3f const *v);
 // M3 lane GA r97 (fast with 0x120790/0x2469b0/0x16a440/0x17a380/0x1689b0/0x1696d0/0x1697c0 MATCH; control 358 at
 // 2898/2882 B, +0x1): `vector3f_add` on the 3 fallbacks alone (no middle reorder) scores 357 (2908/2882 B, +0x2e,
 // -1 under keep bar and longer; same 357 with `&ray` first). Body unchanged.
+// M3 lane GD r38 (30 compiled untried fast trials across 4 batches with 0x120790, 0x2469b0, 0x16a440, 0x17a380,
+// 0x1689b0, 0x1696d0 and 0x1697c0 all MATCH; control 358 at 2898/2882 B, fr=0xb95c, +0x1; body unchanged): calling
+// existing `vector3f_scale(v, 1.f / m, v)` inside `normalize_inline`'s `(i*i+k*k)+j*j` body reproduces retail's exact
+// `movaps xmm1, xmm0; mulss xmm1, [esp+0x18]` direction normalization (`0x16af32..0x16af7a`) and drops HEAD 358 -> 346
+// (-12, 2897/2882 B, fr=0xb95c, 629/629, `relative.j` at `[esp+0xec]`; NOT kept here because a one-caller copy is
+// match-only and changing shared `normalize_inline` affects 10 other callers; `inv * v->k` and inline `(1.f / m)` stay
+// 358); on GA r96's held `vector3f_add` + positive-first `middle` + retail tally/init/sep `121` lead, it drops `121 ->
+// 114` (`2875/2882 B, fr=0xb964, +0x2e, 629/629, al=91, mk=26`, matching all 319 trailing instructions 317..635 byte for
+// byte). Other trials on the `121` / `114` leads: `inside` after `projected` 124; `nearest`+`inside` before `distance`
+// 127; `basis_dot_xzy` perp 573 (`630/629, [esp+0xec]`; swapped args on `114` 574); `cross_170` (`a*b-a*b`) perp/both
+// 114/114 (same code); swapped `cross3f(&prism->plane.n, &edge)` on `114` 503 (`cross_170` 503; + `ikj` dot 622); inline
+// `ikj` perp dot on `114` 624 (`fr=0xb95c, [esp+0xec]`), via inline helper `dot_ikj` / `dot_kji+dot_ikj` 114/114 (+
+// `edge` before `relative` 506); swapped `side` cross `> 0.0f` 117 (`mk=24`); `cross3f_staged` perp/side/both 191 each;
+// `b*a` perp inline 619 (+ `basis_dot_xzy` 390, + `ikj` 596, both `b*a` 607); `inv * v->i; v->j * inv; v->k * inv` 121;
+// `vptr` local 476; inline side dot + `cross3f_staged` on `114` 495; `prism`+`segment` / `segment`-only `__forceinline`
+// helpers on `121` 556/614; inline `magnitude3d` + `vector3f_scale` without `normalize_inline` wrapper 612 (HEAD 613; +
+// `ikj`/swapped crosses/`normal` copy 545..711).
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)
