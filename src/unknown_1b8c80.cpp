@@ -2889,6 +2889,19 @@ void function_1f86a0(long actor_index);
 // bit-6 cast, and inline `unit_get_local` all emit identical `score 2` (`edx` at +0x1cb); `bool has_target` ahead of
 // slot test 156 (866 B); `*(long *)((byte *)selection)` and `*(long *)(void *)selection` 141 (same-base pointer still
 // skips flags reload). Body unchanged.
+// M3 lane 12 r241 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3). Allocator
+// reading on main: when the scratch registers are handed out, both arms' 0x20 tests and the `|= 0x29` are still
+// memory-operand instructions on the selection pointer (the byte register comes from the last pass, which walks each
+// block backward and takes the first dead register, EAX; the common load is hoisted above the branch after that), so
+// the flags hoist is not a shared value of the arms and no flags spelling can add a rotation step. The default arm's
+// object-index load is the rotation step right after the seat short (ECX), with nothing busy, hence EDX. Retail's
+// sequence is also what comes out if the join's far-radius load (EDX, because EAX and ECX are busy there) were handed
+// out before the default arm's load: the load then starts at EAX and every later pick is unchanged. Forms: both arms'
+// 0x20 tests through the slot-state view with the default arm's object index stored through the selection 174 (873
+// B, first difference +0x51: the slot pointer then lives in a register through the loop); those tests with the body
+// as it is 176 (873 B); those tests with the object store and the `|= 0x29` through the slot-state view 135 (869 B);
+// those tests with every default store through the slot-state view 128 (872 B); all three 0x20 tests (both arms and
+// the join) through the slot-state view 174 (876 B). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

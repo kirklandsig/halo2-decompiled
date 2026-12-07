@@ -2721,6 +2721,17 @@ static __forceinline long player_round_ticks(real value)
 // `inline` `player_round_ticks` 719 (`2710 B, calls=38/33`, breaks `0x14d3a0`); on `victim`-in-`if` (`683`, -3 under
 // bar): + `can_lock` bool 683, + nested parent/seat 683 (`al=519, mk=308`), + typed view and `weapon_def_has_flag`
 // 683, + `(real)(first + second)` with `rest = 0` first 683. Still BLOCKED-BY 0xccd20, 0xe68c0's file flags and 0x151b80.
+// M3 lane 5 r305 (fast screen with 0x14d3a0, 0x151940 and 0x14e970 MATCH, 0x151b80 5, each run; control 686, 34 calls
+// against retail's 33). Whether the caller's call site sets the inliner's estimate for this function's own sites: the
+// call in 0x14d3a0 under one or two more tests that fold away (diagnostic, restored at once) 686 / 686 (the same code
+// here, 34 calls), so the estimate is local to this function. Retail expands 0x1520f0 at both 0x20 sites where this
+// build keeps it a call, and calls 0x151b80 and 0xccd20 where this build expands them, so all three decisions point at
+// the callees' own inline costs, not at this body's nesting. Retail's lunge flag is cleared and set in BL with a
+// store to its stack byte at both definitions, the request argument is built as `xor eax, eax; test bl, bl; setne
+// al; inc eax`, and the byte is read from its home after the request call. Forms: the flag typed as a byte with the
+// argument `(lunge != 0) + 1` 687 (2741 B: retail's setne, one byte long); the bool flag with `(lunge != false) + 1`
+// 687 (the same code); the byte-typed flag with the kept `lunge + 1` 686 (the same code as the body). Body unchanged;
+// still BLOCKED-BY 0x151b80, 0xccd20 and 0xe68c0's file flags.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

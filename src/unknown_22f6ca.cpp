@@ -638,6 +638,16 @@ void function_22fba9(c_class_1473c9 *screen)
 // loop, not that pass. Forms: the model start as a conditional expression statement 23; the start and the store under
 // two separate `if (model)` tests 23; the model assigned inside its test 23 (the three the same code); all five flag
 // tests as `animating == true` 32; the block-18 inner counter declared in its `for` with `++j` 23. Body unchanged.
+// M3 lane 1 r223 (fast screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH each run; control 23 at 416 B: the text and
+// model offset resets swapped, `mov` against retail's `and` and the reverse, and the model loop's EAX copy of the
+// screen). The element offset written out as a `long offset` local of the pane block, stepped in the `for`: in the
+// model loop, `for (i = 0, offset = 0; ...; i++, offset += sizeof(...))` 24 (416 B: the model reset stays `and` and
+// moves ahead of the guard's branch, the text reset stays `mov`); in the text loop 27 (417 B: its `mov` moves ahead
+// of the guard's branch and the model loop reloads the screen from its home); in both, sharing the local, 31
+// (417 B); the model loop with the offset reset first, `for (offset = 0, i = 0;` 69 (419 B); the text loop so 27
+// (the comma order changes nothing there). The element as a byte sum on the index with no offset local,
+// `(byte *)pane->models + i * sizeof(...)` with the text element as `pane->texts + i` 23, the text element as that
+// byte sum 23 (both the same code: the product is reduced to the same hidden offset). Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

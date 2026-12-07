@@ -2561,6 +2561,20 @@ void function_27dd10(void)
 // node_destination_get testing the mapped kind first, the identity kind at its end, 2; the destination-mask condition
 // as `!(arg_2 && !node_flags_test(...))` 2 (0x281b60 2 in all five; the 2s without a sibling change are the same
 // code everywhere). Body unchanged.
+// M3 lane 1 r223 (one-object family screen of all the file's samplers; control 2 / 2, 0x285750 MATCH). Split trace
+// re-read by candidate number: this function and 0x281b60 leave three float candidates without a register (the saved
+// frame fractions, one per pass), 0x285750 four (its 1.0f too), and the fourth freed number is what gives pass 0's
+// flags piece the lower number there. Diagnostics (wrong code): `* 2.0f` on the blend-1 rotation weight gives
+// retail's pair here (3, one extra multiply); `local_7 * 2.0f` at function_288572's frame-fraction restore gives it
+// here and in 0x281b60 but reverses 0x285750's; `local_7 + 1.0f` there gives it in both and keeps 0x285750's
+// (equal-valued constants are one candidate), with 0x281b60's translation sums changing sides. So one more float
+// constant that reaches allocation in blends 1 and 2 (or a 1.0f in code common to blends 1 to 3) is the missing
+// piece, and it has to leave no code. With all eighteen non-generic wrappers on compute_orientations 42 samplers
+// match (this one 4, 0x281b60 4, 0x285750 2). Forms in the blend-1 rotation arm of function_288573, w being the
+// blend weight: `w * 1.0f`, `1.0f * w`, `w + 0.0f`, `w - 0.0f`, `w / 1.0f`, `(1.0f - 0.0f) * w`, a weight local
+// seeded with 1.0f and then assigned w or multiplied by w, a named `real const` 1.0f factor 2 (the same code each);
+// `(real)(double)w` 2; `(real)(w * 1.0)` 6; `-(-w)` 7; a weight local reset to 1.0f when it equals 1.0f 61;
+// `w == 1.0f ? w : w` 130. Every fold happens before the candidates are numbered. Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3180,6 +3194,17 @@ void function_2818e0(void)
 // node_destination_get testing the mapped kind first, the identity kind at its end, 2; the destination-mask condition
 // as `!(arg_2 && !node_flags_test(...))` 2 (0x27dff0 2 in all five; the 2s without a sibling change are the same
 // code everywhere). Body unchanged.
+// M3 lane 1 r223 (one-object family screen, control 2 / 2; the split reading and the shared-walk diagnostics are in
+// this round's paragraph above 0x27dff0). This function also leaves three float candidates without a register where
+// 0x285750 leaves four. Forms in the blend-2 arm of function_288573: the translation as `+=` 2, source first 2, as
+// `1.0f * source + destination` 2, the scale as `*=` 2, source first 2 (the same code each); the scale as blend 3's
+// expression with a 1.0f weight, `((s - 1.0f) * 1.0f + 1.0f) * d`, 6 (1681 B: the subtract and the add stay); the
+// rotation through a named destination pointer 51. quaternion_multiply's sign row: four element stores into an
+// uninitialized dword row 2, dword stores through a cast into a float row or into a quaternion local 2 (the same
+// code each); a float row of three zeros with the sign stored through a cast 7 (36 samplers change); a float row
+// ending in `-0.0f` 8 (the literal folds to plus zero, so four float stores of one register: wrong code, and the
+// pair is retail's, the float zero being the fourth candidate); the row typed `long` or const 2 (same code).
+// Body unchanged.
 // @retail 0x281b60
 void function_281b60(void)
 {
