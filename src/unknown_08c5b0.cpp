@@ -697,6 +697,13 @@ static inline long bungienet_user_voice_setting(short kind)
 // first or the copy as an assignment 54, the eight-byte record one word earlier 47 (112 B: the kind is shifted out
 // of the dword, the copy stays), that with the existing kind read 50; the packed record bound by const reference
 // 32 (folded). Body unchanged.
+// M3 lane 13 r212 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4 at 98 B). Retail's `cmp ax, 1` is
+// the accumulator encoding (66 3D 01 00), so nothing but the register pair differs (request ECX / kind AX against ours
+// EAX / CX). Forms: the whole body as a plain `inline` member of the request record with the handler forwarding to it
+// 115 (12 B: it stays a call); that member forceinline with the existing kind read 4 (same code: an inlined `this`
+// takes no ECX preference), with a plain kind read 32 (95 B, the compare folds); the whole body as a file-local
+// forceinline taking the request, with the existing kind read 4 (same code), with a plain kind read 32 (95 B). Body
+// unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

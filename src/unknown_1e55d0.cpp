@@ -817,6 +817,26 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // decisions on the 79 form (float priorities, register picks and range cuts) found none below 79, so the x product and
 // the reload order are not one priority or one pick apart. Still BLOCKED-BY 0xb7430 (the 0x1c4a80 call) and the
 // 0xdc370 expansion.
+// M3 lane 16 r249 (reduced-image screens with 0x1e5b50, 0x1fc4b0, 0x1c4a80, 0x1c4b00, 0xb7740, 0xb77d0, 0x2056e0, 0x118700
+// and 0xb77d0's other callers; control 281 at 1192 B; body unchanged). Aimed at the two written-out callee bodies.
+// (1) 0xb77d0 marked `inline` on its definition and called here for the velocity block 286 (1196 B); 0x2056e0 then
+// expands it too (434 at 1390 B), and the cause is the `for` over the three axes ahead of its call: with that loop as a
+// `while` 0x2056e0 matches again with the helper still `inline`. 0x118700 (which does not call it) is 6 in every screen
+// with the `inline`. (2) On that, 0xb7430's disabled body switched on and called for the position move, the object
+// index read from the state again for it: 266 (1140 B); with one index local for both calls 282 (1124 B). The expanded
+// move then gives retail's rows from the object lookup to the last call: the 0x1c4a80 call with its two pushed zeros
+// and the x, y, z reloads after 0xb87b0. (3) With no velocity reference, the field address written at each use 277
+// (1148 B) and with the 0x20 test in shift form 275: the move parameter then leaves EAX for the stack, so the reference
+// stays. (4) On (2): the velocity store written ahead of the reference binding and the 0x20 test in shift form 258
+// (1148 B); with case 6 ahead of 4 and 5 and the match flag set by an if/else on the compound test 100 (1180 B, the
+// capsule destructor still expanded); with the whole shape block in one always-inline helper 50 at retail's 1164 B;
+// with the state read once through the physics parameter's address 18 at 1164 B (first difference +0x1cd). Left on the
+// 18 form: the expanded 0xb77d0's squares load j, k, i (retail i, j, k), the reloads after 0xb87b0 come y, z, x, and
+// two register picks inside the expanded move, whose own body differs in the reduced image. The reference declared in
+// the tail block 50, with one case-6 local as well 50 (the x product follows the pointer's symbol phase, and only the
+// address-taken parameter moved it). Held as a patch: `inline` on 0xb77d0 is match-only, and 0xb7430 switched on still
+// loses 0x1d0c20, 0x1d1b60, 0x1d3fc0, 0xe1c40, 0x115b10, 0x275380 and the layout flippers 0x24cf66 and 0x185be0 in a
+// listed plain check, the same with its 0x1c4a80 or its 0xb8600 declaration first. Still BLOCKED-BY 0xb7430.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

@@ -1448,6 +1448,21 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // vector3f_assign 118 (2892 B); the fallback arm's first cross through cross3f 12 (2887 B, join reloads unchanged);
 // its first and second crosses through cross3f 14; its two basis-pointer assignments swapped 7 (the two join `lea`s
 // follow that order, the reloads do not); its basis pointers assigned at its top 610. Body unchanged.
+// M3 lane GA r98 (37 compiled fast trials across 3 batches with 0x1e5450, 0x30bf0, 0x1697c0 and 0x1ecf50 MATCH and
+// 0x1eb8a0=567 throughout; control 219 at 2888/2886 B, +0x91; body unchanged): on clean HEAD 219: `s_2922b0_axes`
+// tail view and fresh `object_fwd` ptr both tie 219; `local_10`+`local_11` tail reuse 391 (`2872 B`); `s`/`c` +
+// `vector3f_scale`+`vector3f_add` `up_part` 551 (`2886 B`). On the held near-match lead (`2886/2886 B`, `667/667`
+// insns): `local_10`+`local_11` tail cross (either assign order or `local_11` declared first) 7 (`+0x297, al=2, mk=0`,
+// flipping `0x74*0x84` and `0x78*0x80`); direct `&up`/`&forward` 11 (`mk=0`); fresh `object_up`+`object_fwd` without
+// `c` (also `object_up` alone or `local_9` declared first) 7 (`+0x297, al=2, mk=0`, flipping `0x74*0x84` and
+// `0x74*0x7c`; `object_fwd` before `object_up` 7 flipping `0x70*0x84` and `0x78*0x80`; `object_fwd` alone 11 `mk=0`;
+// with `c` 10 fixing both `0x74` products while flipping `0x80*0x70` and `rot2`; with `d0` 155, `ai` 12, `aj` 100,
+// `ai+aj` 242, `vector3f_scale` `up_part` 89); `s_2922b0_axes` 168; `local_10`+`local_11` in tail dots 98 (`local_10`
+// only 471). Join-reload trials: `side_ptr = &local_9` in Cross 1 17 (`+0x20a, mk=0`); Cross 1 `k,i,j` stores
+// (compute `k,j,i`, `i,j,k`, `j,i,k` or direct) 564/563 (reproduces retail `k,j,i` join reloads while breaking Cross 1
+// `i,j,k` stores); Cross 1 `i,j,k` compute + `k,j,i` store 560, `i,k,j` store 458, `vector3f tmp` `i,j,k`/`k,j,i`
+// 692/712; Cross 2 `k,j,i` stores 153; Cross 3 `i,j,k` 449; `local_9`-only `k,j,i` corners 475; `local_9` after
+// `local_11` 449. Body unchanged at 219.
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)

@@ -2575,6 +2575,13 @@ void function_27dd10(void)
 // seeded with 1.0f and then assigned w or multiplied by w, a named `real const` 1.0f factor 2 (the same code each);
 // `(real)(double)w` 2; `(real)(w * 1.0)` 6; `-(-w)` 7; a weight local reset to 1.0f when it equals 1.0f 61;
 // `w == 1.0f ? w : w` 130. Every fold happens before the candidates are numbered. Body unchanged.
+// M3 lane 13 r212 (fast screen with 0x281b60, 0x285750, 0x288570, 0x289580, 0x28aaa0, 0x27f530 and 0x2898b0; control 2 here
+// and 2 at 0x281b60, the pass-0 count reload ahead of the flags reload in each). Forms: the interpolation's saved frame
+// state as a named three-member local record saved and restored member by member 55 (59 at 0x281b60: the record stays
+// in the frame; 0x285750 63, 0x288570 8); the vector blend taking the two vectors in place of the two outputs 2; the
+// scale blend taking the two scales 2 (0x285750 17); the real interpolation as `a + (b - a) * fraction` 2; the per-arm
+// apply taking the output by reference 2; the root offset scale given the walk's inheritance reference as a parameter
+// in place of reading the settings global 2 (the pair unchanged in each). Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3205,6 +3212,11 @@ void function_2818e0(void)
 // ending in `-0.0f` 8 (the literal folds to plus zero, so four float stores of one register: wrong code, and the
 // pair is retail's, the float zero being the fourth candidate); the row typed `long` or const 2 (same code).
 // Body unchanged.
+// M3 lane 13 r212 (fast screen with 0x27dff0, 0x285750, 0x288570, 0x289580, 0x28aaa0, 0x27f530 and 0x2898b0; control 2 here
+// and 2 at 0x27dff0). The six shared-walk forms listed at 0x27dff0 for this round: the saved frame state as a named
+// local record 59 here; the vector blend on the two vectors, the scale blend on the two scales, the real interpolation
+// as `a + (b - a) * fraction`, the per-arm apply taking the output by reference and the root offset scale given the
+// inheritance reference as a parameter 2 each (the pass-0 pair unchanged). Body unchanged.
 // @retail 0x281b60
 void function_281b60(void)
 {

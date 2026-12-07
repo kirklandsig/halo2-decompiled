@@ -1632,6 +1632,18 @@ static inline long team_score_195ed0(long team)
 // `datum_get_absolute_inlined` in player loop all 240 (1269 B, 8/7 calls, bp=0), `flags & 0x20` 236 (1269 B, 8/7 calls),
 // storing `entry->value` before `entry->unknown01` 239 (1269 B, 8/7 calls), `sb`+`running` locals 285 (1305 B, 8/7
 // calls). Body unchanged at 100.
+// M3 lane GA r98 (13 compiled untried source trials + 1 frequency diagnostic with 0x196470, 0x1587f0, 0x161e60,
+// 0x162030, 0x199310, 0x199460 and 0x23f3e0 all MATCH throughout; control 100 at 1211/1210 B, +0xc; body unchanged):
+// on main 100 base: Loop 1 `entry` pointer, Loop 4 `player_idx` local, and `bool has_scores` all tie 100 (same code);
+// `entry->value` stored before `entry->unknown01` 109; Loop 5 direct `address->data[7]` stores 144 (`1198 B`);
+// `short`-return ternary `team_score_195ed0(long)` 160 (`1210 B`); ternary `team_score_195ed0` without duplicate
+// `function_x340af0()` 164 (`1210 B, 6/7 calls`); `short clamped` before rank store 167; `0 < ranking.team_count -
+// rank` 207; Loop 2 direct `record->configuration.team_index` (no `team` local) 301. On `__forceinline` + `short
+// team` + mixed 3rd arm `0x1587f0` (240): `rank <= ranking.team_count - 1` 240, `has_scores` local 240, `while` with
+// `rank = 0` ahead of `0x23f3e0` 241 (all 8/7 calls, `bp=0`). Diagnostic (reverted): an extra outer branch ahead of
+// `0x23f3e0` drops Arm 3's frequency enough to outline `call 0x1587f0` and emit `xor ebp, ebp; cmp word ptr
+// [esp+0x82], bp; jle` verbatim (`7/7 calls, bp=1`, all 80 team-rank-loop insns exact) without any loop guard. Body
+// unchanged at 100.
 // @retail 0x195ed0
 void function_195ed0(void)
 {
