@@ -2094,6 +2094,14 @@ struct s_actor_looking_structure_view
 // rotation given `directions + i` 4 (the 4s the same code); the fraction as one ternary on the trace hit, no default,
 // 99 (first +0x2). The last reassociation pass sorts only the score and the tail dot here (the cross terms' products
 // are not in it), so the two cross operand orders are settled outside that sort. Body unchanged.
+// M3 lane 5 r307 (reduced-image screen with 0x2980d0, 0x297660, 0x296e60, 0x146320, 0x24590, all MATCH; control 4):
+// the shared rotation's two differing products spelled the other way round 4; its dot spelled axis first in each
+// product 4; the angle computed ahead of the copy into the direction 4 (the three the same code); the loop walking a
+// direction pointer for the copy, rotation, trace and score 176; the fraction defaulted after the trace call 130
+// (first +0x2). Diagnostic: the same rotation defined inline in this file too, with either spelling, 4 (same code):
+// neither pass sorts the rotation's memory-by-memory products, so neither the spelling nor the module sets their
+// operand sides. A named direction pointer, per iteration 145 (928 B), or one pointer for the loop and the best
+// direction 145 (926 B). Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
