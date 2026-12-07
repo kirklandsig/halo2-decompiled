@@ -1437,6 +1437,20 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // fetched ahead of the pair with the variant after it 55; the summary and the variant both ahead of the pair 55; the
 // variant after the summary with the member copy as a plain `for` 108 (477 B); the variant named just ahead of the
 // player loop 46; the summary then the variant with the pair tested players first 46. Body unchanged.
+// M3 lane 7 r286 (reduced-image screen with 0x6e500, 0x72700, 0x6e910, 0x5c5c0 and 0x5b080; control 22; the 36 form
+// (NULL-preset pair, plain `for` copy, reference-bound mask) rebuilt 36, callers 69/94). Ledger on the 36 form re-read
+// with the constants' own places: a constant is a candidate defined in the block that dominates its uses (the 1 in the
+// flag block because the result's `true` needs it too, the 6 in the count block because the copy step and the tail's
+// state compare share it, -1, 0xe4, 0x13c and 16 in a block ahead of the player loop that costs the session and the
+// index 4 each), so every count in the session's 99 and the index's 90 follows from retail's own instructions but the
+// pair arm's four candidates and the variant's definition block. Forms on the 36 form: the flag and both tables read
+// through a pointer to the session's stored part (a view record, diagnostic) 36 (propagated back, session 99); the
+// summary through a file-local inline with an early `return NULL` 130 (the NULL store gets a block of its own, session
+// 93 against 90, but the two arms are emitted as if/else with a jmp); the pair through a file-local inline that returns
+// early when the flag is clear, void 36, and bool-returning with the result tested ahead of the two pointers 36 (session
+// 99 in both: the constant exits are threaded before the ranking); the mask test through a file-local inline taking the
+// mask as `const long &` in place of the reference-bound copy 108 (477 B: no temporary is made, the read folds). Body
+// unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {

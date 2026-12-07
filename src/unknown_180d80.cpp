@@ -751,6 +751,16 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // counter/base still gives retail's slot pair but costs one row step that no accepted form here takes back.
 // HELD by machine 3: the 79 form relies on the one-use dx local and the merged loop index (match-only forms);
 // the row sums alone on main are 143, with a short count-loop index in its own for 154. Body unchanged (91).
+// M3 lane 3 r367 (fast screens with 0x180b60 and 0x17cfa0, MATCH each run; control 91). A forced-ranking search on main
+// finds no decision below 91. Lane 8 r293's form (the short index shared by the count and strip loops, the first range
+// difference named, the vertex counter as the strip base, two-statement rows, three pairs on the distance terms)
+// re-measured 72; with the luminance red, blue, green 70; with that and the vertex loop under its own test 67 (2683 B,
+// first +0x18f). Left on the 67 form: the 0x13d370 and 0x17cfa0 call setups' scratch rotation (our count takes EDX,
+// retail's EAX; the rotation runs on to the vertex loop head and turns retail's `mov eax, -1` into `or eax, -1`), the
+// x-row left and forward product forms in all four copies, and the x component of the centre add. Allocator reading (own
+// words): that count is a scratch pick, not a ranked value, so no single ranking decision moves it. On the 67 form the
+// rows in two statements with zero to three distance pairs 114/285/301/67; the x row term by term with the y and z rows
+// in two statements 306/67/83/282 (the 83 turns the x row's forward product only). All match-only; body unchanged (91).
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {
