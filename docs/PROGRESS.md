@@ -10,6 +10,47 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
+- @coldspear's #1949: - #1949 (coldspear): game build, retail's Havok tables `0x412248` (the clock) and `0x4123d8` (an array owner) are now emitted as retail has them, bringing `0x2da0d0`, `0x2da0f0` and `0x2dc190` into the game image. The clock class moves to a new header, `include/havok_services_2da2a0.h`, on retail's base, with `0x2da0d0` and `0x2da0f0` as its members and the same bytes; the array owner becomes one class in `include/array_owner_2dc150.h` with the array's constructor and destructor, and the two destructor markers name it. `src/unknown_2dc150.cpp` gains `/GX` (approved on #9), with retail's evidence in a note under its flags line: the factory and both destructors sit back to back as one object, and `0x2dc190` calls `0x2dc1c0`. Full check 11161, 0 lost; Havok 1436/1436; the game links with the stubs, and without them only the 17 library symbols stay unresolved.
+
+## 2026-12-07: 11161 functions match
+
+```
+matched 11161 of 11326 game functions (2484769 of 2786206 bytes, 89.18%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- Machine 3's batch 555 (#1950): no new matches.
+
+## 2026-12-07: 11161 functions match
+
+```
+matched 11161 of 11326 game functions (2484769 of 2786206 bytes, 89.18%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @coldspear's #1947: - #1947 (coldspear): game build, retail's table `0x412c90` is now emitted with its eight slots in retail's order, bringing `0x2ef6e0`, `0x2ef4b0` and `0x2ef220` into the game image. The Havok class `manifold_pair_2ef2f0` moves to a new header, `include/manifold_pair_2ef2f0.h`, with the types its declaration needs; `0x2ef6e0` and `0x2ef4b0` become its members with their bodies unchanged, and `0x2ef220` becomes a member reading the class's own fields with the same bytes. Slots 0, 3 and 7 are the shared forwarders, as with #1945. Full check 11161, 0 lost; Havok 1436/1436; the game links with the stubs, and without them only the 17 library symbols stay unresolved.
+
+## 2026-12-07: 11161 functions match
+
+```
+matched 11161 of 11326 game functions (2484769 of 2786206 bytes, 89.18%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @NiceLikeTryce's #1943, @coldspear's #1945: - #1943 (NiceLikeTryce): game build, Havok table `0x4122f0`: the class `c_2dbfc0` takes retail's 17 virtuals in order, with its ten matched entries as members and their code unchanged; slot 9 is a faithful copy of `0x2df110`, so the table and its functions come into the game image.
+- #1945 (coldspear): game build, Havok tables `0x412d48` and `0x412d68`: the triangle-terms pair agent and its swapped twin move to `include/triangle_terms_2f0e70.h` on lane B's single-contact base, with the six entries `0x2f1080`, `0x2f1270`, `0x2f1560`, `0x2f17d0`, `0x2f1890` and `0x2f1a50` as their slots 1, 2 and 4, code unchanged; both tables are in the game image with eight slots.
+
+## 2026-12-07: 11161 functions match
+
+```
+matched 11161 of 11326 game functions (2484769 of 2786206 bytes, 89.18%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
 - Machine 3's batch 554 (#1942): no new matches.
 
 ## 2026-12-07: 11161 functions match

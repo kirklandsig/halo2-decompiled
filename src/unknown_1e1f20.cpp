@@ -1511,6 +1511,11 @@ void swarm_leader_detach(long actor_index);
 // code); the definition's character index in a named local ahead of the lookup 59 (same code); one actor lookup ahead
 // of the definition, reused for the tail's flag 82 (968 B); the prop iterator's index set before its pool 59 (same
 // code); the counts loop index as `short` 58. Body unchanged (59).
+// M3 lane 6 r302 (fast screens with 0xf0fd0 and 0x1fb360, MATCH each run; control 59; the listed 4 form rebuilt, 4 at
+// 980 B; the handler-named form 297 at 996 B). On the handler-named form: the counts loop as a `for` with `i < 3` 297;
+// its index `short` 297; the prop node fetched ahead of the 0x1e2150 callback 325 (1012 B); the last block reading the
+// actor through `actor_get` at each of its three uses 325 (1025 B); the prop walk's index bound by `long const &` for
+// its three uses 297; the prop scan as a `for` re-measured 405 (1078 B). Body unchanged (59).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

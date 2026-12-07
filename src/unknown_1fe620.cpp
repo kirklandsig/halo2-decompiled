@@ -742,6 +742,15 @@ static __forceinline long real_to_long(real value);
 // (same code); `* 1.0f` cross terms 347 (same code); `j, i, k` cross + `local_27` LHS 215 (1861 B, +0x1c4, al=127,
 // mk=27); reading `+0x38` directly instead of hoisting `rate` 347 (1856 B, al=125, mk=21: confirms LTCG aliases `arg_1`
 // with `g_4e7408->unknown0` without hoisting `+0x38`). Still BLOCKED-BY 0x210850 and 0x1697c0.
+// M3 lane GD r42 (12 untried clean-main fast trials with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all 5
+// MATCH each run; control 373 at 1861/1861 B, +0x2, fr=0x4c, ins=466, al=254, mk=110; body unchanged): nested `if`
+// on `0x70e`, ternary `local_18` cap, nested `if`s for both angular caps and timer block, and shared inner
+// `timer_value`/`timer_result` inside `if (local_12 > local_19)` all tie 373 (same code each); `cross3f` and
+// `cross3f_staged` against `&g_440b2c.up` both 378 (1861 B, al=250, mk=106); interleaved `local_25` before
+// `cos`/`sin(local_14)` 379 (1861 B); 2-use locals for `+0x30` and `+0x84` 407 (1856 B); draw 1 alone through
+// `&local_10->unknown0` 423 (1861 B); unscaled `local_25`/`local_26` + `vector3f_scale` 430 (1861 B); `if/else`
+// for `+0x7c0` 437 (1862 B); `vector3f_scale` + `vector3f_add_scaled` + `vector3f_negate_ab` with `&g_440b2c.up`
+// 487 (1911 B). Still BLOCKED-BY 0x210850 and 0x1697c0.
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {

@@ -375,6 +375,17 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // ESI/EDI from the join after the target block (r241's reading), the 0x113da0 result tested as a byte, the two x87
 // square sums inside the expanded 0x1c8df0, and operand order in the aim block's scaled sums. Still BLOCKED-BY
 // 0x1fe0e0, 0x1e4220 and 0x200110 on main.
+// M3 lane GA r103 (17 compiled untried fast trials across 2 batches with all 19 matched callees MATCH throughout;
+// control 1102 at 5112/5128 B, +0x2, fr=0xac; body unchanged): typed `s_unit_definition` seat lookup (`unit.seats.address`),
+// `vector3f_scale` on `lead` alone, `MIN(x, 1.0f) > 0.0f` (`x > 1.0f ? 1.0f : x`), ternary `PIN` blend clamp, and
+// `special_mode` `case 2:` before `case 1:` all tie 1102 (identical 5112 B code); multi-use `aim_base` pointer 1109
+// (`5104 B`), direct `actor->state` in transition 1106 (`5108 B`), `shot_delay` `if`/`else` 1114 (`5100 B`),
+// `factor = actor->blend` clamp 1114 (`5100 B`), `bit_vector_set`/`bit_vector_test` helpers 1117 (`5100 B`),
+// `vector3f_add` on `aim_point` alone 1118 (`5096 B`), `difficulty` `if`/`else` 1121 (`5104 B`), 4-use `barrel` local
+// 1122 (`5096 B, fr=0xb4`), target selection `switch` 1133 (`5108 B`), `scale = fire ? 1.0f : 0.0f` 1154 (`5068 B,
+// fr=0xb0`), combined clean bundle (typed seats + direct grenade + `vector3f_scale` lead + `MIN(x,1)>0`) 1099
+// (`5108 B`, -3 under keep bar, NOT kept; + `vector3f_add` `aim_point` 1116). Still BLOCKED-BY 0x1fe0e0, 0x1e4220
+// and 0x200110 on main.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {
