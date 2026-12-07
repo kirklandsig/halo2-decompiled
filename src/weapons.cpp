@@ -4675,6 +4675,21 @@ struct s_weapon_projectile_creation
 // tag's byte pointer read in the test 943 and the unit tag's pointer read in the projection flag 943 (same code each);
 // the spread angle bounds passed directly 1012 (5198 B); the marker array declared first 943 (same code). Body
 // unchanged.
+// M3 lane GA r103 (18 compiled untried fast trials across 2 batches with all 12 matched peers/callees MATCH throughout;
+// control 943 at 5182/5212 B, +0x1, fr=0x1e9c; body unchanged): `active_unit` pointer walk (`while (active_unit->24c
+// != NONE)`) with `unit_tag`/`project` before `player_index`/`actor_index` eliminates the post-loop `actor_index`
+// reload (`cmp edx, -1`) but spills `unit->gunner` to `[esp+0x14]` (`fr=0x1ea0`, `1152`; + `||` tracer `1153`; +
+// `basis_dot_xzy(&direction, &motion)`/`(&creation.forward, &unit_velocity)` `1115`, matching both `(i+k)+j` dots; +
+// `vector3f_add_scaled` `actor_speed` `1122`; + reloading `spread` ternaries `1127` at `5212 B`; + no `marker` ptr
+// + `add_scaled` `1100`, + `basis_dot_xzy` `1127`, + `axis`/`owner` order `1102`); `active_unit` walk keeping HEAD
+// unit order `1120` (`fr=0x1e9c`, + `||` tracer `1155` at `fr=0x1ea0`); `basis_dot_xzy` both sites alone on HEAD
+// `1177` (`fr=0x1ea0`); HEAD + `spread` ternaries + `||` tracer `1111` (`fr=0x1ea0`); `long gunner` + `long *parent_slot`
+// keeping HEAD unit order `941` (`-2`, `fr=0x1e9c`; + `||` tracer `1128` at `fr=0x1ea0`); `long gunner` + `parent_slot`
+// + `unit_tag` first + `||` tracer keeps `gunner` in `edi`, eliminates the post-loop `actor_index` reload, drops the
+// `[esp+0x14]` dword home to 14 refs and `[esp+0x12]` tracer to 3 refs, and lands `player_controlled`/`has_motion` at
+// retail `[esp+0x26]`/`[esp+0x27]`, but leaves `network_projectile` isolated at `[esp+0x1b]` (`fr=0x1e9c`, `1134`; on
+// the `708` base + `add_scaled` + `0xd6660` damage order `1110`); `0xd6660` damage init order alone `944`; `unit_tag`
+// first alone `1129` (`fr=0x1e9c`). Body unchanged at 943.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {
