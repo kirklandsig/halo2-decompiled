@@ -1525,6 +1525,20 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // `plane_distance_to_point` 309 (1245 B), `vector3f_assign((vector3f *)&origin, ...)` + `plane_distance_to_point` 251
 // (1260 B) all keep `origin` in one 12-byte home (`fr 0x40`); `z,y,x` `origin` (or 3-local `origin_z/y/x`) + `y,x,z`
 // `hit` + aggregate publish + kind-24 `shape` + `0x168b40` plane 357/359 (1268 B).
+// M3 lane GB r95 (22 compiled untried fast trials across 2 batches with 0x1829b0, 0x1821d0, 0x182800, 0x183670, 0x182020
+// and 0x182b90 all MATCH throughout; control 238 at 1247/1243 B, +0x2, fr 0x40; body unchanged): retail scan confirms
+// 0x1822f0 is the only game-speed function emitting `mov reg, imm; cmp reg, reg2; jg; mov reg, imm2; cmp reg, reg2; jl`.
+// Classifier trials: `c_bounds(1,16)` ctor preset/ternary 320 (1243 B, al 234, mk 104)/238, late-defined static
+// `pin(value,lo,hi)` preset/ternary/struct-by-value 320/238/320, `c_batch_contact_shape::get_data()` + preset 321,
+// `dword limited` preset 320, and `0x1c5400`-style `get_shape()` + multi-return exclusion helper with preset pin 321
+// (`setne al; test al, al` + `mov ecx, 1`/`0x10`, still one data load and value-first `cmp`). Root double `type == 1`
+// check/helper 238/238 (still folds `cmp [eax+0x18], 1`). Late-defined `thiscall` ctor `s_pt3(x,y,z)` 251 (1260 B),
+// `set` for `origin`+`hit`+agg publish 334, `set_from(transform)` in `z,y,x` order 250 (1259 B, mk 101: exact
+// `[eax+0x58]; add eax, 0x50` load order, still one 12-byte home at fr 0x40); `point3f const &` `plane_dist` 238.
+// `plane.n` `k,j,i`/`i,j,k` then `dot3f` `plane.d` 240/239 (+ `next`/`next_shape` 239 at 1246 B); `0x1da550`-style
+// inline key decode + `switch (kind) { default: ... case 1: ... }` 238 (1243 B, `surface` still sinks). Non-overlapping
+// `vector3f pub_normal` in `if (valid)` (fields/assign on HEAD 311/311, with `hit` setter+agg 344, with 3-real `z,y,x`
+// `origin` 345 at 1279 B) stays at fr 0x40 without expanding `origin_x` into a 12-byte home.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {
