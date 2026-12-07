@@ -2751,6 +2751,9 @@ real magnitude3d(vector3f const *v);
 // `middle` via `vector3f_add` + `vector3f_scale` 464 (447 with orders, 460 with `point_offset_along_vector` 1.0f).
 // HELD by machine 3: vector3f_add on the fallbacks is a real form, but the positive-first middle is a two-term sum
 // reorder (match-only), so the 143 bundle waits for a byte match; next: measure vector3f_add alone. Body unchanged.
+// M3 lane GA r97 (fast with 0x120790/0x2469b0/0x16a440/0x17a380/0x1689b0/0x1696d0/0x1697c0 MATCH; control 358 at
+// 2898/2882 B, +0x1): `vector3f_add` on the 3 fallbacks alone (no middle reorder) scores 357 (2908/2882 B, +0x2e,
+// -1 under keep bar and longer; same 357 with `&ray` first). Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

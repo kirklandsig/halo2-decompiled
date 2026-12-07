@@ -1410,6 +1410,16 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // fr=0x18`), `vector3f_scale`+`vector3f_add_scaled`+scalar cross `182` (`910 B, fr=0x28`), `vector3f_scale(axis, proj)`+
 // `add_scaled` `151` (`880 B, fr=0x24`); head `double oscillation` on 114 / time-first `115`/`148`, `ticks` before
 // `fraction` `198`, `(real)(time * 0.005f)` `114`. Body unchanged.
+// M3 lane GA r97 (20 compiled untried fast trials across 2 batches with 0x118140, 0x117c80, 0x30bf0, 0x1462e0 and
+// 0x1ecf50 all MATCH throughout; control 114 at 884/880 B, fr=0x1c, +0x2; body unchanged): on 114: `0.15f`-first /
+// `osc`-first angle and ternary clamp all tie 114 (same code); existing header `rotate_vector_170d70` 140 (`884 B`),
+// no-rate `fraction` before `time` (direct `field_2_3`, either factor order) 163 (`881 B`), `fabs >= 0.0001f` 162
+// (`886 B`), `random` ptr at top / after `definition` + time-first 121 (`884 B`), time-first + `osc`-first 147, wave
+// without inner `(real)` casts 138 (`880 B`). On `vj`-after-`dot3f` (`B05` repro 113 at `fr=0x20, +0x35, 881 B`):
+// retail `j,k,i`/`k,j,i` dot + `cross_j/k/i` + `axis*proj` tie 113 (`+0x35, fr=0x20, 881 B`), inline `cross_i` 150
+// (`fr=0x1c, 880 B`), `vk` alone after `dot3f` 227 (`801 B`), no-rate time-first / frac-first 157/205 (`fr=0x1c,
+// 880 B`); `vj` at top + `k,j,i`/`j,k,i` dot + `cross_j/k/i` + `axis*proj` both 118 (`fr=0x20, +0x35, 880/880 B`).
+// Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {
