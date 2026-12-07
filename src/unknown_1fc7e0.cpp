@@ -335,6 +335,25 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // `prop_ref_get` at both sites 1102, natural `<` float compares 1102 (same code each); `threshold` ternary + direct
 // `actor->state` 1106 (al=451, mk=391); `state == 0 || state == 1 || state == 4` ramp order 1102 (al=464). Still
 // BLOCKED-BY 0x200110, 0x1fe0e0 and 0x1e4220.
+// M3 lane 12 r241 (fast screens with 0x1fe0e0, 0x1e4220, 0x200110, 0x1fdbf0, 0x1c8df0 and 0x113da0, all MATCH each run;
+// control 1102 at 5112/5128 B, +0x2; body unchanged). All five trials sit on the r26 lead, rebuilt on the current file and
+// re-measured at 976 (5132 B, +0x3c3; 133 aligned differences with stack offsets masked, 51 with registers masked too).
+// Besides the two x87 square sums inside the expanded 0x1c8df0 (ours k, j, i; retail i in place, then k, then j), what is
+// left on it is one allocation. From the join after the target block (0x1fd1a4) through the transition retail holds
+// actor_index in ESI and entry in EDI, loading both on the three edges that enter that region (the state 4 arm ahead of
+// its may_advance store, the skip edge of the target block, the reset block after its may_advance store) and at first
+// use on the main path. Ours reads both from their homes at each use and only registers them inside the transition,
+// entry in ESI first and actor_index in EDI. The allocator's ledger for the lead shows why: the actor_index piece that
+// covers the whole region has five counted references (two ahead of the transition, three in it; its other argument
+// uses in the region count nothing) and ends at a weighted cost of -2, so it stays uncoloured and the transition's
+// entry piece (cost 6) takes ESI. Forms on the lead: direct `actor->unit_index` / `grenade_entry->grenade_type`
+// arguments in the grenade block 973 (5136 B, the first difference moves to +0x413: retail's EDI/ESI pair there); the
+// 0x298b60/0x298bc0 test as two nested ifs 976 (same code); the 0x1f50e0 result in a named bool 976 (same code); and two
+// diagnostics that change behaviour, one more 0x1fe120(actor_index) call in the facing block 958 (5148 B) and two more
+// 1021 (5160 B). With two the entry piece reaches back to the state 4 arm (retail's EDI load there) but actor_index
+// still has no register in the region, so the missing weight is not just two references in that block. Nothing here
+// is keepable on main (the lead needs `inline` on 0x1e4220, /Ob1 on 0x1fdbf0's file and the 0x200110 change); still
+// BLOCKED-BY 0x200110, 0x1fe0e0 and 0x1e4220.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {

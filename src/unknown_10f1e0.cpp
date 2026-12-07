@@ -3532,6 +3532,16 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // direct expression 555 (2575 B, under the keep bar); the decision's `local_6 || !local_28` written in the test 608
 // (2593 B), with the direct local_29 622 (2605 B); the direct local_29 with local_28 computed first 742 (2510 B); the
 // channel-0 test folded into local_30 612 (2576 B). Still BLOCKED-BY 0xe6a20. Body unchanged.
+// M3 lane GB r93 (12 compiled untried fast trials with 0x111590, 0x113910, 0x10eef0, 0xe6a20, 0xe6b00, 0x10dc70,
+// 0x10eaf0, 0x10ff40, 0x1cb5b0 and 0x1cd070, all MATCH each run; control 557 at 2573/2577 B, +0x0, fr=0x7c, al=316,
+// mk=106; body unchanged): `dword channel_flags`, `local_30 = false;` ahead of `local_29` then `local_30 = local_6 ||
+// !local_28` (DSE'd back into `local_6`'s slot), `short`/`long` `!= 4` weapon loops, and split `g_55e70c++;` periodic
+// guard all tie 557 (same code); merged `(channel_flags & 0x4000)` guard 624 (`2561 B`, `mk=140`); `local_28` first
+// with `local_30 = false` + `=` 691 (`2581 B`, `fr=0x7c`) and `|=` (plain / direct `local_29`) 731/737 (`fr=0x7c`);
+// `!(unknown6e & 1)` first + threaded clear 629 (`2560 B`); nested `word flags_9c` + `(bool)((flags_9c >> 14) & 1)`
+// with `channel_9c` active check inside `if (function_111651)` 572 (`2575 B`, `al=149`, `mk=96`); single reused
+// `c_animation_channel *channel` across all three blocks with active check inside 572 (`2575 B`, `al=149`, `mk=96`).
+// Still BLOCKED-BY contributor `0xe6a20`'s bool parameters. Body unchanged.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {
