@@ -3576,6 +3576,24 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // ? local_6 : true` 618 (2560 B); `!(local_28 && !local_6)` 623 (2563 B); the clear test as `(local_5 == 0x7000101 ?
 // unknown7c : local_5) == 0x400000c` 626 (2557 B); local_30 started from `!local_28` and set by `if (local_6)` 574
 // (2577 B, frame 0x80; a flag set in a test, match-only). Still BLOCKED-BY 0xe6a20. Body unchanged.
+// M3 lane GB r101 (29 untried compiled fast trials across 3 batches with 0x111590, 0x113910, 0x10eef0, 0xe6a20,
+// 0xe6b00, 0x10dc70, 0x10eaf0, 0x10ff40, 0x1cb5b0, 0x1cd070 and 0xb6760 all MATCH each run; control 557 at
+// 2573/2577 B, +0x0, fr 0x7c, al 85, mk 45; headers and body restored): post-inline `function_0b6760` inlines cleanly
+// at all 6 tail channel sites (557, c 47) and all 3 channel-0 sites (557, c 47) while staying out of line at the 3
+// 0x700005c sites (all 12: 627, c 50; + ch9c inside 624; + threaded clear 627; + local_28 first 686); `function_e70b0`
+// for the action-state read inlines cleanly to the same code (557, c 47). `bool local_30 = (local_29 && ...) ||
+// local_6 || !local_28; if (local_30)` recovers fr 0x80 and all 18 stack homes (+0x28, 2576/2577 B, 582, al 86, mk 50)
+// without a flag set in a test and without flipping the 0x10f430/periodic blocks (whereas `can_interrupt` flips them:
+// 608, + local_28 first 613; ternary `local_30` on 557: 558). Swapping `active_flags` ahead of `local_35`/`local_37`
+// with `channel_9c`'s active check moved inside `if (function_111651(local_34))` fixes `channel_bc`'s control spill
+// and load order (571, al 77, mk 38; ablations: swap alone 597, al 84, mk 44; ch9c inside alone 572, al 79, mk 40;
+// + threaded clear 629, al 75, mk 36; + `word flags_9c` 571). Adding `flag14 : 1` on `c_animation_channel` ties 557
+// (with swap+ch9c 571). Pure real-forms bundle (swap + ch9c inside + threaded clear + `s_animation_state::flag0 : 1`
+// on the 3 channel guards + `flag14 : 1`) reaches al 73, mk 34 (603 at 2578 B, + `word flags_9c` 603); on the fr 0x80
+// `local_30` form: alone + swap+ch9c 582 (al 78, mk 43), + threaded 604 (al 77, mk 42, same with `e70b0`+`0b6760`x9),
+// + direct `local_29` 593 (2577 B), + `flag0 : 1`+`flag14 : 1` 595 (2582 B, fr 0x80, +0x28, al 71, mk 36; + direct
+// `local_29` 611; + `local_28` first 688; without threaded 592; + `word flags_9c` 595). Still BLOCKED-BY contributor
+// 0xe6a20. Body unchanged.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {
