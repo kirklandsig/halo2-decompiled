@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /Gr /GL-
 #include "unknown_11c920.h"
 #include "globals.h"
-#include "pair_filter_class.h"
+#include "contact_rule_filter.h"
 
 class c_1c3450;
 void function_1c3450(c_1c3450 *arg_0);
@@ -37,7 +37,7 @@ public:
  c_1c3410 *function_1c3410(dword arg_0);
 };
 
-// @retail 0x1c3410
+// The explicit filter view performs the same sized release as the native slot.
 c_1c3410 *c_1c3410::function_1c3410(dword arg_0)
 {
  ((pair_filter_base *)this)->pair_filter_base::~pair_filter_base();
@@ -45,5 +45,7 @@ c_1c3410 *c_1c3410::function_1c3410(dword arg_0)
  return this;
 }
 
-// @retail 0x1c58d0 adjustor c_1c3410::function_1c3410 0xc
-// @retail 0x1c58e0 adjustor c_1c3410::function_1c3410 0x10
+// The primary table at 0x4555ec and both secondary tables use these entries.
+// @retail 0x1c3410 deleting c_1c2d40
+// @retail 0x1c58d0 adjustor c_1c2d40 0xc
+// @retail 0x1c58e0 adjustor c_1c2d40 0x10

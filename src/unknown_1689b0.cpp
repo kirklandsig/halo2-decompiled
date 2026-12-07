@@ -2771,6 +2771,11 @@ real magnitude3d(vector3f const *v);
 // `vptr` local 476; inline side dot + `cross3f_staged` on `114` 495; `prism`+`segment` / `segment`-only `__forceinline`
 // helpers on `121` 556/614; inline `magnitude3d` + `vector3f_scale` without `normalize_inline` wrapper 612 (HEAD 613; +
 // `ikj`/swapped crosses/`normal` copy 545..711).
+// M3 lane 15 r208 (reduced-image screens with 0x120790, 0x2469b0, 0x16a440, 0x17a380, 0x1689b0, 0x1696d0 and 0x1697c0,
+// MATCH each run; control 358, frame 0xb95c). The edge count as `long count = prism->point_count; if (count > 8) count
+// = 8;` 619 (2901 B, frame 0xb958); the sums initialised `face_sum = edge_sum = *g_468788;` 626 (2911 B); the closest
+// point declared ahead of `inside` 358 (same code); the nearest distance declared at its initialiser in the prism loop
+// 358 (same code); the shapes declared after the result 358 (same code). Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

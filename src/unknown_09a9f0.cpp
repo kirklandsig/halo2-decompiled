@@ -1498,6 +1498,10 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // record 87 (191 B: the copy is emitted); the table-pointer form with the attach on the entity's stored index 42.
 // Other forms: the header record read by value into a local ahead of the flag test, on R 99 (200 B: the 12-byte copy
 // is emitted), with 0xbb780 99. Body unchanged.
+// M3 lane 5 r307 (reduced-image screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8), on this body: the
+// header test written `(flags & 0x10) == 0` 8; `result` declared ahead of `value` 8; `object_index` declared bare at the
+// top and assigned from the creation call 8 (the three the same code); the attach call on the entity's stored field 21;
+// `result = true` between the link store and the attach call 76 (182 B). Body unchanged.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {
