@@ -15,19 +15,19 @@
 #include <new>
 
 /* the destructors are never called: the objects live in tag data */
-// @retail 0x1c2370
+// @retail 0x1c2370 deleting
 c_part_a::~c_part_a()
 {
 	__assume(0);
 }
 
-// @retail 0x1c2380
+// @retail 0x1c2380 deleting
 c_part_b::~c_part_b()
 {
 	__assume(0);
 }
 
-// @retail 0x1c2360
+// @retail 0x1c2360 deleting
 c_part_c::~c_part_c()
 {
 	__assume(0);

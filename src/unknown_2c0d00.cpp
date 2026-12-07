@@ -1590,6 +1590,21 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // `k,j,i` 1-expr sphere 210 (`mk=24`), inline combined radius 389 (`3710 B`); 3-line `dx/dz/dy` or `z/x/y` vehicle dot
 // + swapped `vehicle_actor` dot 332 / 328 (`mk=51/44`, same 332 with wrapped Z-guard, `else if` Z-guard, or `dword
 // moving`; `word moving` 337 at `3724 B`). Body stays at 718.
+// M3 lane GD r41 (19 compiled untried fast trials across 2 batches with 0x2c0d00, 0x29a190, 0x2c3550, 0x29c860,
+// 0x2c3030, 0x2c2060 and 0x25d810 all MATCH, 0x29cbb0 378 and 0x2c41b0 625 throughout; control 718 at 3731/3731 B,
+// +0x4a, 923/921 insns, al=385, mk=68; body unchanged): clean HEAD trials (no dead `else straight = true;`): nested
+// sphere `if (squared <= combined_radius * combined_radius)` 718 (`3731/3731 B, al=382, mk=60`), BOTH object and sphere
+// nested `if (d <= r * r)` matching `0x2c1c00`/`0x2c1e70` 718 (`3731/3731 B, al=389, mk=54`, fixing all object-distance
+// and sphere-radius masked diffs while positional score stays pinned by `0x2c0e9a`); `object_index != settings->unknown18`
+// + `bool enabled` before `priority`, `k,j,i` 1-expr sphere `squared`, and separate `if (actor && settings)` all 718
+// (same code); `vector3d_from_points3d` + `i,j,k` 1-expr sphere 862 (`3713 B`), + `squared > r * r` 859 (`3713 B`),
+// combined `&&` sphere moving dots (`&difference`-first + `direction`-first) 863 (`3713 B`), `vector3d_from_points3d` +
+// `dot3f` vehicle dot 862 (`3713 B`), `vector3d_from_points3d` + `length_sq3f > r * r` object distance 863 (`3713 B`),
+// `if (dot <= 0.95f) straight = false` 842 (`3731 B, +0x3c`), single-call `target = blocking ? ...` 836 (`3710 B, +0x1`),
+// `if (!blocking)` first 755 (`3724 B`), inline `*(short *)(object + 0x138)` 863 (`3713 B`), `type == 7` split `if/else if`
+// 799 (`3750 B, +0x1`), `type == 0` `enemy` inside `if (actor)` 928 (`3697 B`), inline `object_flags` 863 (`3713 B`).
+// Diagnostic only (dead `else straight = true;`, never kept): single-file lead + nested sphere radius + swapped sphere
+// dots 483 (`3731 B, +0x91, mk=41`), + `if (!blocking)` first 489 (`3724 B, +0x91`). Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

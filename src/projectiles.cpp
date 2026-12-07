@@ -2670,6 +2670,20 @@ real game_time_get_seconds(void);
 // of the wander arm 358 (1473 B); the drift clock's time local dropped 332 (same code); the lead adds through the
 // existing point_offset_along_vector 332 (same code here, but other functions of the reduced image move); the drift
 // axis's up pointer dropped (the global passed to cross3f) 332 (same code). Body unchanged.
+// M3 lane GC r38 (28 compiled untried fast trials across 2 batches with 0xf8eb0 and 8 matched peers MATCH throughout;
+// control 332 at 1463/1463 B, +0x4, 0xf8eb0 982; body unchanged): clean 332-base trials (`0xf8eb0 982`): pair direction
+// helper + `point_offset_along_vector` `347` (`fr=0x34`), `rotate_vector_170d70` + in-place drift `PIN` `341` (`fr=0x34`),
+// direct `lead_factor` + `speed = PIN(distance / speed, ...)` `333`, `vector3d_from_points3d` wander offset `332` (same
+// code). On the match-pursuit 3-exit `(projectile_index >> 16)` lead (`0xf8eb0 1025`, match-only): combining two-step
+// in-place `speed` and `lead` `PIN`s, `distance = PIN(distance * 0.05f, 0.0f, 2.0f)` (or 1-stmt `amount`), `cross3f`,
+// `rotate_vector_170d70`, named `sine`/`cosine`, and pointer-passed `point2f` direction helper hits a new record **`mk=12,
+// al=56`** (`239`, `1475 B, +0x20d, fr=0x30`, 369/366 insns: entry+norm+lead `R[0..136]`, drift clock+clamp `R[153..179]`,
+// and all 117 wander+else insns `R[249..365]` byte-exact; only `cross3f` operand rank +2 insns and rotation preload order
+// +1 insn remain); 1-stmt `lead` hits **`mk=11`** (`252`, `1468 B, +0x154`, same `252` with `cross3f_staged`, `rot_vfirst_kji`/
+// `ijk`, 1-stmt `amount`, `vector3f_add_scaled`, `const` ptrs, or by-value `direction_from_angles` `mk=13`; `g_4687b0`
+// direct `257`, `mk=16`; `rot_vfirst_out` `257`, `mk=35`; inline `to_target` `328`, `fr=0x2c`; retail-order inline cross
+// `329`, `+0x51`); 1-stmt `speed` `280..290` (`mk=14` with `distance = PIN` + pointer helper, `279` inline `sin/cos`,
+// `280` `if/else if` drift clamp or `function_x84d9e8`). Body unchanged at 332.
 // @retail 0xf87f0
 void function_f87f0(long projectile_index, point3f *aim_point)
 {

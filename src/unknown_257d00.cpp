@@ -3419,6 +3419,34 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // `target_facing` 3-use ptr, inline 2D dot orders, `case 6` `slot_flags`/`radius`/`veh`, `case 18` `val`/`sel`, typed
 // `g_502400`/`g_5023fc`, early-break cases, nested `if`s, `case 20` `continue`/swapped `b0`, inverted `local_21`,
 // `case 5` `if/else`, `case 1`/`4` clears, prologue reorder/renames, direct returns (`488-643`, all `act=edi`). Body unchanged.
+// M3 lane GB r99 (167 compiled untried hand trials across 12 batches + 40 annealed permuter tries, fast check with
+// 0x110ab0, 0x258a00, 0x258cf0, 0x25a130, 0x259ec0 and 0x259d90 all MATCH, 0 caveats; control 399 at 2416/2396 B,
+// +0x51, act=ebx; body unchanged): solved both remaining request cases 100% verbatim -- case 18 via an inline helper
+// storing `+0x1e` selector before `long` `+0x20` value (on the 124 base: 124 at 2396 B, +0x182, al=49, mk=22, 65
+// straight equal insns across cases 18/21/14/20) and case 6 via a split-bit inline helper (`flags |= 0x01` before
+// vehicle, `|= 0x08` after seat, `|= 0x20` after far radius; or 2-bit `0x01`/`0x28`) plus a second inline helper
+// (`flags |= 0x48`), matching all 22 insns of case 6 verbatim including `mov [eax+0x22], dl` after `0x2c` and
+// `mov eax, [g_502400]` after `or [edi+3], 0x20` (inline without helpers fails to merge into `or dl, 0x29`, 364;
+// case 18 inline without helper 351). Case 2's `{ local_30 = 1; goto local_31; }` simplifies to `local_3 = true; break;`
+// with identical code (632); combining exact case 6 + exact case 18 + case 2 zero-goto on the clean base with zero
+// flag locals scores 346 (full and fast, 2396/2396 B, 596/596 insns, al=161, mk=38, act=edi; with verbatim tail
+// `t08` timer locals 615 at 595/596, al=157, mk=32 -- zero structural diffs left across all cases and tail, only the
+// actor=EDI/state=EBX swap, 2-line case 2 dot side and -1 tail scratch cursor). Diagnostic probes on that 346 base:
+// adding +1/+3/+8 actor GPR reads outside the loop (561/582/643) or +1 actor GPR read inside case 20's `while` loop
+// (480) still keeps act=edi, proving actor weight is not the lever -- only lowering `local_2`/`state` priority (2
+// non-CSE'd `local_2` refs) flips act=ebx. Flippers found with exact case 6 + case 18: `f18`+`cur_flags` 269 (al=43,
+// mk=16, 213 straight equal insns across case 2..case 6, act=ebx); zero-flag-local tail `horiz`/`vert` 220 (2400 B,
+// al=41, mk=19, act=ebx; flips back to act=edi 620 with split case 6); `vector3f const *state_vec` across tail publish
+// and jump 542 (al=44, mk=22, act=ebx, 212 straight equal insns, adds `lea esi`); `byte tflags` across all 4 tail
+// publish/jump uses 541 (596/596, al=56, mk=29, act=ebx, clears tail scratch cursor shift at 0x2595b1/0x259c4a/0x259cfa).
+// Also tried on the 346 base without flipping act=ebx: 40 annealed permuter tries (602 s, best 346), `if (!((field_3 |= 8)
+// & 0x10))` 346, `byte f = field_3 | 8` 376, `else if` tail forms 346, 1-byte `s_258cf0` bitfields 346, signed `char`
+// flags 346, `bool local_3` 346, named `s_actor_view` fields 346, direct `arg_2` union 346, `s_cs_order *command` 346,
+// `#pragma inline_depth(2)` 346, `case 13: break` 346, `s_258cf0` jump union 346, split `point2f`/`vector3f` fields
+// 507-615, case 4 origin/facing copies 656-684, case 5 timer local 610, `__forceinline` switch/tail/post/dec/pub
+// helpers 344-664, numerical switch order 629, retail file order before 0x259d90 346. HEAD 10-way bisection: case 2
+// agg/break (607), case 4 dot3f (611) and case 18/21 held refs (635) each flip HEAD to act=edi; case 20 `dx/dy/dz`
+// (401, al=136, mk=95) and tail `456`/`465` order (397, al=150, mk=110) stay act=ebx below keep bar. Body unchanged.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {
