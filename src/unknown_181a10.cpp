@@ -1570,6 +1570,17 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // on `c_batch_contact_shape` preset/ternary 320 (`1243 B`)/238 all keep 1 data load and value-first `cmp eax, ecx`.
 // `s_bsp_key` struct unpack + `switch (k.kind)` 238 (`1243 B`, `surface` still sinks), + `if (type == 1) ... else if
 // (type == 2)` root check 300 (`1243 B`). Body unchanged at 238.
+// M3 lane GA r102 (18 compiled untried fast trials + 1 `/Op` diagnostic with 0x1829b0, 0x1821d0, 0x182800, 0x183670,
+// 0x182020 and 0x182b90 all MATCH throughout; control 238 at 1247/1243 B, +0x2, fr 0x40; body unchanged): non-union
+// `s_pt3` aggregate copy 238 (same code, `fr 0x40`), non-union `s_pt3` by-value plane side helper 382 (`fr 0x4c`),
+// `hkTransform` + `hkVector4` + aggregate hit publish 349 (`fr 0x40`); runtime-stored non-const local `b[2]` bounds
+// ternary 238 / preset 320 (`1243 B`), out-pointer `get_bounds(&lo, &hi)` 238, and `0x182800`-style pointer-bound
+// `pin_ptr(v, &lo, &hi)` 238 all still constant-fold before compare canonicalization; separate plain `inline` exclusion
+// helpers 377 (`1212 B`) and nested exclusion shape local 318 (`1245 B`) still keep 1 data load; plane transform
+// `pj,pk,pi` `left*j`-first + local `plane_d` 240, separate `plane3f transformed` 351 (`fr 0x50`), `vector3f n = plane.n`
+// 342 (`fr 0x4c`, + `next_shape` + aggregate publish 358), local `plane_d` alone 240 (`dot3f` 239), `switch (data >> 29)`
+// `case 5: default:` 238 (`1243 B`, + `next_shape` + local `plane_d` 241, + `root->type == 1/2` 303); `/Op` diagnostic
+// 248 (`1252 B, fr 0x40`). Body unchanged.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

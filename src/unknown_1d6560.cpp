@@ -1162,6 +1162,11 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // single-exit `switch (type)` + `(word)` case 0 `93 [0]`, `long` + `if (type == 1)` + `(bit2 << 1) | 9` `93 [0]`; zero-one-
 // use `o, h, long type, r` + `if (kind != 7)` + direct returns + `(word)` case 0 `96 [0]` (`256 B`). On HEAD (`96 [0]`):
 // `(bit2 << 1) | 9` `96 [0]` (same code), two-read `if (kind != 7)` keeping `result` `103 [0]`.
+// M3 lane 12 r243 (H2M_FAST with the caller 0x1d5bf0 in brackets and 0x1d6560/0x1d6630/0x1d5ec0, all MATCH each run;
+// control 96 [0] at 268/256 B): round 60's one-read form rebuilt 28 [0] (256 B, aligned 18, masked 8); on it the rigid
+// body formed in two steps on the one local (`rigid_body = owner->model->rigid_bodies; rigid_body += index;`) 28 [0]
+// (same code), with a long type 89 [0]; the type declared `byte const` 28 [0]; the object index as `dword` 28 [0]; the
+// absolute index as a `word` local from `(word)object_index` 98 [13]. Body unchanged.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {
