@@ -3447,6 +3447,11 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // helpers 344-664, numerical switch order 629, retail file order before 0x259d90 346. HEAD 10-way bisection: case 2
 // agg/break (607), case 4 dot3f (611) and case 18/21 held refs (635) each flip HEAD to act=edi; case 20 `dx/dy/dz`
 // (401, al=136, mk=95) and tail `456`/`465` order (397, al=150, mk=110) stay act=ebx below keep bar. Body unchanged.
+// M3 lane 11 r221 (fast screens with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130, 0x259ec0 and 0x259d90 MATCH; control
+// 399 at 2416 B; body unchanged): case 7/8's flag as `bool local_9 = true; if (arg_1 == unknown018) local_9 =
+// unknown264;` 490; case 7/8 ending in a fallthrough into `case 0` 399 (same code); case 20's last arm as `else local_3 =
+// unknownb0 == NONE || unknownd1;` 514 (2432 B) and as `else if (unknownb0 != NONE && !unknownd1) local_3 = false;` 524
+// (2440 B); the facing test as `(field_3 & 3) == 3` 576 (a re-measure).
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

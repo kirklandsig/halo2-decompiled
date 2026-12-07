@@ -5540,6 +5540,18 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // `bool special = false` 571 (2721 B, 649/650, al=433, mk=125); mode-6 second weapon via `biped` instead of second
 // `BIPED_GET` 528 (2712/2712 B, 650/650, mk=152); mode-6 single-exit `changed = true`, explicit `axis->j * v->k` cross in
 // `biped_rotate`, and pitch `heading->c * cosine + sine * axis.c` (j reversed) all 408 (same code). Body unchanged.
+// M3 lane GD r43 (14 compiled untried fast trials across 2 batches with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100
+// and 0x1faf80 all MATCH; control 408 at 2722/2712 B, fr 0x78, +0x4e, 650/650 insns, al 425, mk 146; body unchanged):
+// synchronized instruction-delta combinations targeting the +1 wall1 / -4 turn / +2 clamp / +1 node_count cancellations:
+// wall1 + clamp cross3f + turned_j + sizeof(orientation) node_count (a/b ahead of test) 511 (2729 B, 652 insns, al 333,
+// mk 139); + nested bool special = false 509 (2733 B, 652 insns, al 323, mk 132, bf5d0/11dbb0/mode6 delta 0); + limit
+// override 539 (2724 B, 650 insns, al 317, mk 157; same 539 with rotate_vector_170d70; + dot_product2d 590 at 649 insns);
+// + uninitialized bool changed if/else 525 (2725 B, 651 insns, al 319, mk 159; + dot_product2d 476 at 2727 B, 650 insns,
+// al 329, mk 153); wall1 cross3f + node_count alone 584 (2697 B, 645 insns, al 321, mk 118); + nested bool special 574
+// (2701 B, 645 insns, al 311, mk 111: wall_test and anim_a00000f delta 0); + turned_j 571 (2718 B, 649 insns, al 297,
+// mk 111; without special 566 at 2714 B, al 307, mk 118); + limit override 565 (2689 B, 642 insns); + turned_j + limit
+// override 576 (exact 2712/2712 B, 646 insns, al 319, mk 144); limit + turned_j + clamp cross3f + node_count 540 (2716 B,
+// 650 insns). Body unchanged at 408.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
