@@ -2026,6 +2026,14 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // the left 33 (first +0x91); the best seat index as a long 168 (first +0x2); `success` declared with the request and
 // the slot in the outer block 32 (same code); the chosen seat cleared index first 34. Body unchanged; still BLOCKED-BY
 // contributor 0xe68c0's parameter order.
+// M3 lane 5 r304 (fast screen with 0x274a10, 0x274da0 and 0x274470, all MATCH; control 32). Allocator reading: the
+// count's sign extension in the append has no preference for ESI (only EBX is scored), so it takes ECX ahead of the
+// actor-index load; retail's shares ESI with the scaled row index. Forms: the row index taken with the count stepped at
+// the top of the append, `long index = candidate_count++;`, 38; the leave call's unit index named in a block of its own
+// inside the guard 32 (same code); the request helper taking the unit index by const reference 81 (first +0x11: the unit
+// is read after the request stores and the distance products reorder); the helper reading the seat's two fields into
+// locals ahead of the stores 32 (same code); the sorted count named once as a long for qsort and the loop bound 180
+// (860 B). Body unchanged; still BLOCKED-BY contributor 0xe68c0's parameter order.
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {
