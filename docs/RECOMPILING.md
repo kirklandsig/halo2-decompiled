@@ -25,7 +25,7 @@ and the native port replaces them (see [Native port](#native-port)).
 
 ## Latest whole-game build (2026-12-07)
 
-`python tools/game_build.py` on `main` at `519b80243` (after #1943 and #1945), with
+`python tools/game_build.py` on `main` at `1ff23a267` (after #1953), with
 the same counts as the earlier measurements:
 
 | Step | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 |
@@ -33,8 +33,8 @@ the same counts as the earlier measurements:
 | Compile | all 1883 objects compile | all 1884 objects compile | all 1885 objects compile | all 1886 objects compile |
 | Link with the stub files | links | links | links | links |
 | Symbols left unresolved without the stub files | 36 | 25 | 17 | 17 |
-| Game functions with source that the build cannot reach | 2357 | 994 | 104 | 62 |
-| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 5 of 2573 |
+| Game functions with source that the build cannot reach | 2357 | 994 | 104 | 50 |
+| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 4 of 2573 |
 | Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2573 |
 
 From 2026-12-07 the globals rows leave out 13 globals that are references to
@@ -57,26 +57,27 @@ below), and `g_444ae0` is defined for the game build (#1845). The console
 build takes the library code from the SDK's libraries, and the native port
 replaces it.
 
-### The 62 unreachable functions
+### The 50 unreachable functions
 
 A linked program keeps only the code its entry point can reach. These
 functions have source, but nothing in the build points at them yet:
 
 | Why | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 |
 | --- | --- | --- | --- | --- |
-| only retail's read-only tables (virtual tables and constant dispatch tables) hold their address | 1451 | 541 | 71 | 35 |
-| called only by other unreachable functions | 811 | 384 | 27 | 21 |
+| only retail's read-only tables (virtual tables and constant dispatch tables) hold their address | 1451 | 541 | 71 | 26 |
+| called only by other unreachable functions | 811 | 384 | 27 | 18 |
 | inlined into every caller we have | 55 | 46 | 5 | 5 |
 | referenced from initialised data | 10 | 7 | 0 | 0 |
 | no caller found yet | 30 | 16 | 1 | 1 |
 
 ### The globals
 
-Of the 2573 named `g_` globals in the game image, 2430 hold retail's starting
-value, 131 match except for a pointer value that is not verified yet, 5
+Of the 2573 named `g_` globals in the game image, 2431 hold retail's starting
+value, 131 match except for a pointer value that is not verified yet, 4
 differ, and 7 are zero where retail's value is not. Earlier on 2026-12-07,
-after #1932, the counts were 2401, 130, 25 and 7, and after #1936 they were
-2419, 132, 5 and 7 of 2563. Codex lane P's rounds 731 and 732 (#1938 to
+after #1932, the counts were 2401, 130, 25 and 7, after #1936 they were
+2419, 132, 5 and 7 of 2563, and after #1943 and #1945 2430, 131, 5 and 7;
+#1947 to #1953 left them as they are. Codex lane P's rounds 731 and 732 (#1938 to
 #1940) moved five separate globals into the objects retail keeps them in
 (2558), and its round 733 (#1942) added 15 named globals holding retail's
 values and verified one more pointer. Of the 20 that stopped differing after
@@ -95,14 +96,18 @@ values and verified one more pointer. Of the 20 that stopped differing after
   point. They now count as unverified instead of differing.
 - **2 now hold retail's values:** `g_55c2d0` and `g_4f938c` (#1936).
 
-The 5 that still differ are `g_55e5bc`, `g_55e5c8` and `g_55e5cc`, which
+The 4 that still differ are `g_55e5bc`, `g_55e5c8` and `g_55e5cc`, which
 retail fills at startup from two angle constants while link-time code
-generation folds ours into fixed values (#1936 lists what was tried);
-`g_44f6a4`, a script function definition with 6 bytes that differ; and
+generation folds ours into fixed values (#1936 lists what was tried); and
 `g_480bb8`, an object with one byte that our image sets where retail's is
-zero. The 7 that are zero where retail's are not are `g_415440` to
-`g_4154d8`, `g_445470` and `g_46fbf0`, all in `src/unknown_31c540.cpp` and
-`src/unknown_31c7d0.cpp`. On 2026-12-06 the counts were 2309, 140, 78 and 7
+zero. `g_44f6a4`, a script function definition, no longer counts as
+differing: retail's definition is 20 bytes (its fixed fields and three
+parameter types), and the 6 bytes after it that differed are the start of
+the next definition. The 7 that are zero where retail's are not are
+`g_415440` to `g_4154d8`, `g_445470` and `g_46fbf0`, all in
+`src/unknown_31c540.cpp` and `src/unknown_31c7d0.cpp`. They are the physics
+library's license data, which this project leaves out on purpose: it is
+third-party data, not game code, so it stays zero in our source. On 2026-12-06 the counts were 2309, 140, 78 and 7
 of 2534, and on 2026-12-04 2213, 139, 129 and 18 of 2499.
 
 13 more globals are left out of these counts since 2026-12-07: the game build
@@ -127,7 +132,8 @@ game build adds globals of its own, such as the static initializer in #1917.
   the image (102). Its round 617 marks thirteen more table entries for their
   classes and keeps the contact arrays on one storage type (#1942); with
   #1941 below, the count fell from 102 to 79 on 2026-12-07, and #1943 and
-  #1945 below took it to 62 the same day.
+  #1945 below took it to 62 the same day, #1947 to 59, #1949 to 55, and
+  #1951 and #1953 to 50.
 - **Shared objects.** Machine 3's Codex lane P moves globals that retail keeps
   as fields of one object into that object (HUD flags, preferences, render
   state, the window manager, controller input, network settings), so every
@@ -169,7 +175,23 @@ game build adds globals of its own, such as the static initializer in #1917.
     single-contact base, with their six entries as members and the code
     unchanged (#1945); slots 1, 2, 4 and 6 agree with retail, and slots 0,
     3, 5 and 7 come from the shared base, which still differs from retail's
-    shared functions.
+    shared functions. The box-box manifold pair agent at `0x412c90` comes
+    from its class `manifold_pair_2ef2f0`, in its own header with retail's
+    eight slots in order and its three entries as members with the same
+    bytes (#1947), which brought those three functions into the image (62 to
+    59); slots 0, 3 and 7 are the same shared forwarders. The Havok clock
+    table at `0x412248` comes from its class, in a small header on retail's
+    base, with `0x2da0d0` and `0x2da0f0` as its members, and the array owner
+    table at `0x4123d8` from one class with its constructor and destructor
+    (#1949); both tables are in the image, which brought four functions in
+    (59 to 55). Slot 0 of `0x412248` is retail's code in a copy of its own;
+    whether `/GX` explains that is an open build-flag question. Slot 3 of
+    the constraint table at `0x415360` is marked on the class that already
+    had its body, so all eight slots agree with retail (#1951). The child
+    lists kept for a pair of shapes and their swapped twin, tables
+    `0x412c08` and `0x412c28`, hold their own deleting destructors in slot
+    0, with the two unused stand-in classes dropped (#1953). Those two
+    brought five functions into the image (55 to 50).
   - @NiceLikeTryce: the game state allocator built in place with retail's
     table at `0x453498` (#1837), the HaloScript external globals table with
     all 1,053 of retail's entries (#1838), `g_444ae0` for the game build
@@ -200,19 +222,23 @@ image has, not that all the code behind them matches retail.
 
 Roughly in order of how much of the game each item brings into the image:
 
-1. **Retail's remaining read-only tables.** 35 functions are reachable only
+1. **Retail's remaining read-only tables.** 26 functions are reachable only
    through a table that retail keeps in `.rdata` and our source does not build
-   yet, and most of the 21 functions called only by unreachable ones hang off
+   yet, and most of the 18 functions called only by unreachable ones hang off
    them. Building a table means giving its class the members retail's table
    lists, in retail's order, so the compiler emits the same table at the same
    size. Codex lane B works through the largest groups; a single table or
    class is a good claim. The open tables, with their entries, class files and
    owners, are listed in
    [#9](https://github.com/kirklandsig/halo2-decompiled/issues/9#issuecomment-7491882594);
-   since that list, `0x4122f0` (#1943) and `0x412d48` + `0x412d68` (#1945)
-   are done, and @coldspear has `0x412c90`.
-2. **Starting values.** 5 globals differ from retail and 7 are zero where
-   retail's value is not (listed under [The globals](#the-globals)). Each
+   since that list, `0x4122f0` (#1943), `0x412d48` + `0x412d68` (#1945),
+   `0x412c90` (#1947), `0x412248` + `0x4123d8` (#1949), `0x415360` (#1951)
+   and `0x412c08` + `0x412c28` (#1953) are done. The keyed list `0x412b60` +
+   `0x412b80` is offered on #9 and waits on its owner's OK, and lane B has
+   `0x455e00`.
+2. **Starting values.** 4 globals differ from retail (listed under
+   [The globals](#the-globals)). The 7 that are zero where retail's value is
+   not are the physics library's license data, which stays out on purpose. Each
    needs its starting value from retail: numbers, a string, a pointer to
    another global or function, or a structure with its fields in retail's
    order. The 131 that match except for a pointer need that pointer checked
@@ -231,7 +257,16 @@ Roughly in order of how much of the game each item brings into the image:
 5. **The drafts.** `0x2b5d0`, `0x1fbac0`, `0xb7430` and `0x195a40` are in the
    image unmatched. Matching them is ordinary decompiling work, and it makes
    the image's code retail's.
-6. **Reporting in the tools.** `tools/game_build.py` reports compile failures
+6. **Storage objects without a retail address.** Matched code refers to 85
+   storage objects that our source names by what they hold rather than by
+   address, so the full check cannot yet confirm that the references land
+   where retail's do (7,849 references in all). For 65 of these objects every
+   reference agrees on one retail address, so recording that address would
+   let the check verify them; that is a change to the tools, for the
+   maintainer to decide. For the other 20 (487 references) the references
+   disagree, which means the object's layout differs from retail's: that is
+   layout work like item 3.
+7. **Reporting in the tools.** `tools/game_build.py` reports compile failures
    and unresolved symbols. The reachability and starting-value numbers on this
    page are measured by machine 3 for now and will move into the tool.
 
@@ -352,3 +387,37 @@ backend for DirectSound, and the host system for files, threads and input,
 with Xbox Live and voice stubbed at first. The port will live in a `port/`
 folder in this repository. It does not change the decompiled game source,
 which stays byte-matched to retail.
+
+A first measure of the distance to another compiler, taken on 2026-12-07:
+GCC in 32-bit mode, told to accept Microsoft's language extensions, with
+Microsoft's calling-convention and declaration keywords defined away and
+Microsoft's wide-character and `double` alignment rules. That checks syntax
+and types only, not code generation.
+
+| Step | Source files that compile (of 1,823) |
+| --- | --- |
+| the source as it is | 1,293 |
+| plus a stand-in for the SSE vector type | 1,520 (83%) |
+| plus Microsoft's `__declspec` forms (alignment, `noinline`, `naked`, `noreturn`) mapped to GCC's attributes | 1,522 |
+
+The stand-in gives the vector type the `m128_f32` element access the source
+uses (948 times) and provides the 32 SSE intrinsics the source calls, on
+GCC's own vector type; it would live in `port/`, not in the game source. The
+other 301 files fail mostly on the platform layer: Xbox and Windows types and
+calls (handles, error codes, timers, files), Xbox Live and networking types,
+and the sound and graphics devices, which the port replaces. About 90 fail on
+nothing else, and most of the rest fail on those first and then on what
+follows from them. The SDK's own headers cannot stand in for that layer
+under GCC (they carry Microsoft's inline assembly and declarations GCC
+rejects), so the port's platform layer declares what the game uses itself.
+
+Apart from the platform layer:
+
+- 18 files fail only because code jumps past a variable's initialisation,
+  which Microsoft's compiler accepts and GCC does not.
+- One real layout difference: GCC stores a pointer to a member function in 8
+  bytes, where Microsoft's compiler uses 4 for a class with single
+  inheritance. The screen delegate in `include/screen_widgets.h` holds one,
+  so under GCC it grows by 4 bytes and the lobby screen's size checks fail.
+  The port needs a 4-byte form for those callbacks, or a compiler that
+  follows Microsoft's layout.

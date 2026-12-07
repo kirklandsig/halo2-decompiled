@@ -2207,6 +2207,17 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // (1176 B, mk=60); type-1 `point2f scaled` and `point2f_normalize.h`'s `planar_scale(&difference, 0.0f - radius, &center)`
 // 244 each (1181 B, al=230, mk=55); type-1 `v * s + p` inline helper 249 (1184 B, mk=61); `center = difference` +
 // in-place scale/add 272 (1197 B, mk=58). Still BLOCKED-BY 0x210690/0x210770 call summaries; body unchanged.
+// M3 lane GD r42 (12 untried clean-main fast trials with 0x29a190, 0x1f9580, 0x210690, 0x210770, 0x26ccb0, 0x1e5450,
+// 0x2b400 and 0x1fa7f0, all 8 MATCH unless noted; control 198 at 1173/1173 B, +0x4f, ins=298/296; body unchanged):
+// out-of-line `normalize2d` on `direction` 331 (1132 B, 0x29a190 DIFF), on `desired` 286 (1110 B, +0xc2: splits
+// direction web and puts radius in XMM5), on both 404 (1061 B, 0x29a190 DIFF); shared `vector2f shift` added to
+// `target` once after the type arms 261 (1153 B), combined with `adjustment` into `target` 237 (1176 B, mk=60);
+// `vector2f` `direction` and `desired` with `vector2f` normalizer 220 (1173 B); both normalizers written out directly
+// in the body 217 (1173 B, 296/296 ins, mk=60, folds `fst` on `direction.y` first); `switch (type)` with `default:
+// return 0.0f` 284 (1156 B); ternary `angle` sign assignment 273 (1200 B); nested `if (type == 0 || type == 1)`
+// without `else goto done` 248 (1155 B); `origin` read directly after the first `*local_0` use 249 (1184 B);
+// `center = *target` initialized ahead of the type arms with `+=` in all arms 278 (1198 B). Still BLOCKED-BY
+// 0x210690/0x210770 call summaries.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)

@@ -2785,6 +2785,17 @@ real function_2683f0(long actor_index, long node_index, short type)
 // mk 9); combined `very_close` if 264; component/`vector3f_assign` `velocity` copy 276 (2900 B); direct `player =
 // &g_4f55cc[p]` loop 372; nested positive vehicle early-out 430 (2840 B); combined `||` `close` 618 (fr 0x7c). Still
 // BLOCKED-BY 0x1c8180's file flags and the symbol count for +0x5c and the 16 dot3f rows.
+// M3 lane GA r103 (20 compiled untried fast trials across 2 batches with all 13 matched peers MATCH throughout;
+// control 82 at 2880/2880 B, +0x5c; body unchanged): typed `s_actor_view` fields (`unknown054`, `unknown328`,
+// `prop_index`), inverted greeting elapsed `if`/`else`, negated `||` `vehicle_type` guard, `else if (actor->unknown31c
+// == player_slot)` branch, and `if (node->state >= 1 && view)` without `continue` all tie 82 (identical 2880 B code);
+// `facing` declared before `approach` 84; `vehicle_type` `4, 0, 1` order 87; `threshold` before `score` 87; `short`
+// search loop counters 94 (`2884 B`); inline `decrease` ternary 184; `approach > 0.5f` before `distance < 2.5f` 196;
+// explicit `(k+j)+i` dot sums 221; reusing `state->unknown5e` 351 (proving retail calls `function_25d690` twice);
+// `player_slot` loop before `player` loop 366; pointer walk in loop 1 385 (`2864 B`); `visible` initialized from
+// `reference` expression 420 (`+0x0`); `retain` declared before `if (score > 0.0f)` 422 (`2890 B`); swapped
+// `team_is_enemy` + `4.0f` 426; combined single vehicle early-return 430 (`2840 B`); `for`-loop props walk 758
+// (`2929 B`). Still BLOCKED-BY 0x1c8180's file flags and the symbol count for +0x5c and the 16 dot3f rows.
 // @retail 0x266640
 void function_266640(long actor_index)
 {

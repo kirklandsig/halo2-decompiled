@@ -32,9 +32,7 @@ s_class_descriptor_315b40 g_480b18;
 s_class_descriptor_315b40 g_480b40;
 // These singleton types and definitions already belong to unknown_3109b0.cpp.
 struct object_480af0;
-struct object_480b90;
 extern object_480af0 g_480af0;
-extern object_480b90 g_480b90;
 
 // @retail 0x315b40
 s_class_descriptor_315b40 *__cdecl function_315b40()
@@ -55,11 +53,6 @@ s_class_descriptor_315b40 *__cdecl function_315b90()
 void *class_30bf50::v3()
 {
 	return &g_480b40;
-}
-// @retail 0x319290
-object_480b90 *__cdecl function_319290()
-{
-	return &g_480b90;
 }
 
 class blocked_convex_2fd8d0;

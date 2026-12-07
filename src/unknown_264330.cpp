@@ -1484,6 +1484,11 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // `mov byte [esp+0x11], 1`, post-`0x264b50` `rep movsd`, and failed-path constant 0) and all three tail epilogues with
 // 16-bit `mov ax/cx/dx, word ptr [esp+0x1c]`; `actor_index` still loses EBX to `iterator.index` (`ret 4`). Blockers
 // unchanged.
+// M3 lane 13 r213 (fast screen with 0x264330, 0x265680, 0x264b50, 0x264210 and 0x2641c0 MATCH; control 404): the loop
+// tail's test with the state test first 404 (the compare moves after the call); the sampled block's counter reset first
+// with `sampled_one = sample = update = true;` 405; case 1's state store ahead of the tracking lookup 404 (the store
+// moves); the counter reset first with the flags as before 405; case 2's distance test as `<= 1.0f` with `break` 421
+// (1628 B). Blockers as before. Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
