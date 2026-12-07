@@ -685,6 +685,18 @@ static inline long bungienet_user_voice_setting(short kind)
 // an if/else on the compare 25 (91 B); the selector seeded `setting = 1` with only the availability test nested under
 // the kind test 15; the old setting read, the new one stored, then the flag set from the saved value 28 (88 B). Body
 // unchanged.
+// M3 lane 1 r223 (fast screen with 0x8c5b0/0x8c660, both MATCH each run; control 4; colouring re-traced: request 20
+// and kind 20 from two references each in the entry block, the request first on its stamp, 8 against 6, so it takes
+// EAX and the kind ECX). Reading tried this round: retail's pair is what comes out when the request is not a
+// candidate at all (the kind then colours alone and takes EAX, and the request's one hoisted load is a scratch value
+// that has to avoid it, ECX), which needs the parameter to have a single use. The request passed as a one-pointer
+// record by value (the handler table entry cast): with the existing kind read 4 (same code: the record's pointer is
+// a candidate like the plain parameter), with a plain read 32 (95 B, folded), through a pointer local 4 / 32, with
+// the index read first 5. Both fields taken from one use by copying a sub-record by value: a two-byte-packed
+// { kind, index } record at the kind 54 (118 B: the copy stays in a frame, request EAX), that with the index read
+// first or the copy as an assignment 54, the eight-byte record one word earlier 47 (112 B: the kind is shifted out
+// of the dword, the copy stays), that with the existing kind read 50; the packed record bound by const reference
+// 32 (folded). Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

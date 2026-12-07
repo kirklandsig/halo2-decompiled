@@ -2,6 +2,26 @@
 
 The newest entry comes first.
 
+## 2026-12-06: 11158 functions match
+
+```
+matched 11158 of 11326 game functions (2485061 of 2786206 bytes, 89.19%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- Machine 3's batch 540 (#1922): `0xcba50` and `0x24cf66` match.
+
+## 2026-12-06: 11157 functions match
+
+```
+matched 11157 of 11326 game functions (2483432 of 2786206 bytes, 89.13%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @NiceLikeTryce's #1921: - @NiceLikeTryce (#1921), game build: under GAME_BUILD only, the callback table at 0x4674ac takes retail's callback addresses, and the actor table at 0x47e548 ends with retail's child-slot handler, count 26 and a new 26-row table at 0x46f848 (every row checked against retail). The game links with stubs, the 17 unresolved symbols without stubs are unchanged, globals that differ from retail 78 -> 76, and the matching build is untouched.
+
 ## 2026-12-06: 11157 functions match
 
 ```
