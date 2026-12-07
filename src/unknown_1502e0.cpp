@@ -1767,8 +1767,6 @@ struct s_player_rebind_option
     byte identifier[12];
     byte unknown1a[0xe4 - 0x1a];
 };
-struct s_16658d_group;
-extern s_16658d_group *g_4e9bc8;
 void __stdcall function_167e86(long user_index, long hand);
 
 void __stdcall player_set_local_user(long player_index, long user_index);
