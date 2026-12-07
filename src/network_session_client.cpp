@@ -1423,6 +1423,12 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // only the machines pointer stored, the players address tested directly 39; both pointers typed const 36; the test
 // written `!(stored_machines && stored_players)` 36 (same code); the session's player record named per iteration as a
 // pointer 39 and as a reference 39 (callers 69/94 in all five). Body unchanged.
+// M3 lane 16 r248 (reduced-image screen with 0x6e500, 0x72700, 0x6e910, 0x5c5c0 and 0x5b080; control 22). Colouring on
+// main: the player index 86 over the session 85, the copy loop's two walked pointers (49 each) ahead of the member count
+// (40). Lane 7 r266's `stored_machines + 1` lead rebuilt 4 (callers MATCH). Forms: the tail's two tests with the 0x5dd0
+// value first 29; on the lead with `&session->data4f90` and the pair tested players first 36 (callers 69/94); on the
+// lead the 0x49c8 argument through the existing getter 128 (503 B, callers 69/94); the false result set in an else arm
+// of the state test 152 (491 B); the member's machine read as 0x6ec80 spells it 22 (same code). Body unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {

@@ -1453,6 +1453,10 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // inside loop 450 (1632 B) or at tail 421 (1632 B). Diagnostics (reverted): retail-shaped `walk+S+P` using
 // `iterator.index` directly (no `long index` local) still scalarizes the index loop piece ahead of `actor_index`
 // (`ret 4`, 463 with `short maximum` + `0x25d740`, 459 with `word volatile maximum`). Blockers unchanged.
+// M3 lane 16 r248 (reduced-image screen with 0x1e34e0 (25 throughout), 0x263210, 0x264330, 0x265680 and 0x264b50; control
+// 404 at 1624 B): `update` declared at function scope and cleared per node 404 (same code); the two flags set in separate
+// statements 404; the prior state held as a `short` 404; `sample` and `update` declared at function scope beside the
+// sampled flag and cleared per node 402 (1620 B; a declaration order, not kept). Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
