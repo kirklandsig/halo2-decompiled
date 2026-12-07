@@ -1623,6 +1623,15 @@ static inline long team_score_195ed0(long team)
 // (`1226 B, 7/7 calls, bp=0`, outlines Arm 3 `call 0x1587f0`); `if (team >= 0 && team < 8)` around score store 216
 // (`1257 B, 7/7 calls, bp=0`, outlines Arm 3); `unsigned long` rank counter 240 (`1269 B, 8/7 calls`); `if
 // (ranking.team_count > 0 || ranking.player_count > 0)` around both rank loops 278 (`1301 B, 8/7 calls`). Body unchanged.
+// M3 lane GB r95 (14 compiled untried fast trials with 0x196470, 0x1587f0, 0x161e60, 0x162030, 0x199310, 0x199460 and
+// 0x23f3e0 all MATCH throughout; control 100 at 1211/1210 B, +0xc; body unchanged): on main's 100 base: external-linkage
+// `inline` helpers, `(long)ranking.team_count`, and `TEST_FIELD_BIT` bit-5 check all 100 (same code); on ternary
+// `team_score_195ed0` (95): external-linkage `inline` helpers, nested active `if`, and `(dword)` mask with `1u << team`
+// all 95 (1211 B, under keep bar), `sb`+`running` locals 217 (1257 B). On `__forceinline` + `short team` + mixed 3rd arm
+// `0x1587f0` (240): external-linkage `inline` helpers, `short value` clamp local, `(long)ranking.team_count`, and
+// `datum_get_absolute_inlined` in player loop all 240 (1269 B, 8/7 calls, bp=0), `flags & 0x20` 236 (1269 B, 8/7 calls),
+// storing `entry->value` before `entry->unknown01` 239 (1269 B, 8/7 calls), `sb`+`running` locals 285 (1305 B, 8/7
+// calls). Body unchanged at 100.
 // @retail 0x195ed0
 void function_195ed0(void)
 {
