@@ -6104,6 +6104,18 @@ static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, ve
 // with the angle, speed and offset pairs in 0xc7840 (0xc7750 MATCH, 0xc7840 629, all four callers MATCH; held lead),
 // and the three-local helper on top of that still costs all four callers (0xc7840 606-609, 0xc60c0 173). Body
 // unchanged.
+// M3 lane 15 r206 (fast screens with 0xc60c0, 0x11df30 and 0x23bd70 MATCH and 0xc7840 491; control 169 at 768/767 B,
+// +0x4a): one to sixteen unused locals 169 each; dead reads of `forward.i` and `forward.j` after the rows (diagnostic
+// only) 20 at 767 B with both crosses retail's, of `forward.k` alone 186, of all three 167, so retail's text names the
+// first two members and not the third. The rows through the existing in-place unrotate helper 0x23bd70 on a
+// copy in a new local 195 (774 B), on `forward` 191; that with the yaw written on `forward` and a one-line inline pitch
+// 133 (771 B, aggregate copy through integer moves); the rows written here into `forward` through vector3f_assign 25
+// (767 B, the matrix members named: first row's sum order and the x87 tail differ); the copy through vector3f_assign
+// from the direction's members 17, from named i/j/k locals 15 (and with those declared k, j, i or j, k, i 15 each), as
+// three member stores 180 (770 B). The in-place helper reuses `forward`'s member symbols for input and output, so the
+// transform block has five candidates of two to four refs where the matching form has three of four refs; that is the
+// remaining 15. Lead not kept (new one-caller pitch inline and the angle helper's statements by hand, no match). Body
+// unchanged.
 // @retail 0xcba50
 bool __stdcall function_cba50(long unit_index, vector3f *direction, bool looking)
 {
@@ -8254,6 +8266,16 @@ public:
 // tree (both files): 4 at 1785 B with every neighbour matching; on it 1 to 8 or 16 unused initialised locals at the
 // if-block top 4 each and 220 a byte match (diagnostic), so the four swapped address sums need some 220 more symbols
 // ahead of the temporaries, which no small natural edit gives.
+// M3 lane 15 r206 (fast screens with the same ten neighbours, all MATCH; control 495, aligned 352). On today's body:
+// lane 13 r203's one `||` over the first held weapon's NONE test and dual-wield bits 510 (1799 B, aligned 348), with
+// the if-form holder 515 (aligned 299); the first pass's state test inverted 495, as a `while` under the count guard
+// 495, with `<= 0 continue` 495 (same code each); the magazine and state pointers ahead of the count guard 510; the
+// second-hand bit read first 510; the dual pair stored ahead of the second-hand test 495; the dual-wield if/else
+// swapped 487 (the not-dual stores move to the front where retail lays them out last: positional only, not kept);
+// `total += rounds` ahead of the flag store 488 (a memory add where retail loads, adds and stores around the flag
+// store: positional only, not kept); the first-slot store after the slot's magazine loop 495; the slot loop's count
+// test as if/else 495; `rounds <= 0 continue` 495; `continue` forms in the first-slot loop 508 (1793 B) and the last
+// loop 495. No existing helper does the definition-match test. Body unchanged; BLOCKED-BY 0x106030.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
