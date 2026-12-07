@@ -794,6 +794,29 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // with a plain pointer test 281 (same code: the null test still folds); the compound test read straight from the body
 // ahead of the `current` local 286 (1196 B); the input local declared ahead of the state local 281 (same code). Body
 // unchanged.
+// M3 lane 8 r291 (fast screen with 0x1e5b50, 0x1fc4b0, 0xb77d0, 0x1c4b00, 0x1ed340, 0x2901e0, 0x1c4a80 and 0xb7740;
+// control 281): the capsule arm written at its call site with the one-caller helper dropped re-measured 334 (1188 B; the
+// same four callees lost); the 0x20 flag test as `(bool)((flags >> 5) & 1)` 296 (1204 B); one shape local for the outer
+// test and both compares with the match flag set by an if/else on the compound type 299 (1224 B), with main's match
+// expression 288; the position through the existing point_offset_along_vector 281. Body unchanged.
+// M3 lane 12 r241 (fast screen with 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740,
+// 0xb77d0, 0x118700, 0x1f0450 and 0x1fa810, all MATCH each run; control 281 at 1192/1164 B, +0xbb; body unchanged). The
+// r291 lead (233 then) rebuilt on the current body, which already has r85's two parameter orders: 201 at 1176 B, and only
+// 12 of our 336 instructions differ once the listings are aligned (main: 174 of 346). With the velocity store written
+// ahead of the reference binding as well, 79 at 1180 B (first difference +0x173, 12 of 338 aligned; retail's
+// `test ebx, ebx` on the velocity pointer is back). Held as a patch; every part is a match-only form (case 6 ahead of 4
+// and 5, the match flag set by an if/else on the compound test, the one-bit field read of the 0x20 flag, the capsule
+// radius as an if/else, the object index read again for the move, the store ahead of the binding) or the always-false
+// `&position == NULL` argument that stands in for the disabled 0xb7430. What is left on the 79 form, in order: the x
+// product (retail copies the rate and multiplies by the velocity's i from memory, `movaps xmm0, xmm2; mulss xmm0, [ebx]`,
+// while j and k are loaded into their own registers and multiplied by the rate; ours loads all three); the three
+// position reloads after the 0xb87b0 call (retail x, y, z; ours z, y, x); the capsule's destructor at both exits of
+// the capsule arm (retail calls 0xdc370, ours expands it: most of the 16 extra bytes). Forms on the 79 lead: products written velocity first
+// 79 (same code); x rate first with y and z velocity first 79 (same code); the rate read from the global in each product
+// with no local 178 (1176 B, three memory multiplies), either operand order. A forced-ranking search of 30 single
+// decisions on the 79 form (float priorities, register picks and range cuts) found none below 79, so the x product and
+// the reload order are not one priority or one pick apart. Still BLOCKED-BY 0xb7430 (the 0x1c4a80 call) and the
+// 0xdc370 expansion.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

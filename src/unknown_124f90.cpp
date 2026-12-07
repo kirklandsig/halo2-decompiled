@@ -4205,6 +4205,28 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // output pointer + pre-increment 487 (2331 B, fr 0xec, al 152, mk 133); direct `local_6->field_0` interpolation 506
 // (2318 B, fr 0xec); named `bool use_vehicle` 713 (2492 B). Still BLOCKED-BY `local_4` spill / 0x1420f0 / 0x1427f0 /
 // 0x16f3a0.
+// M3 lane GC r28 (14 untried compiled fast trials with 0x125b40, 0x220790, 0x18c060, 0x14ddc0, 0x14de70, 0x155760,
+// 0x11d6a0 and 0x11d950 MATCH each run; control 336 at 2297/2290 B, fr 0xe8, +0x12, al 217, mk 153; body unchanged):
+// `s_sound_listener` transform union, `local_1` scoped inside `if` (else indexing `SOUND_SYSTEM->listeners[local_0]`),
+// separate `dot` local in `function_1275d8`, `local_23->scale = 1.0f` after `forward`, `local_32` before `local_29`,
+// typed player/unit structs, and typed seat struct all 336 (same code; separate `dot` al 218 mk 155); direct `local_1`
+// without `local_23` 476 (`2300 B`, fr 0xe8); explicit `if/else` for `local_6` in `if`-arm only 556 (`2350 B`, fr 0xe8),
+// ahead of `local_13` 445 (`2321 B`, fr 0xe8); `(short)function_155760(local_0)` in shift 473 (`2306 B`, fr 0xec);
+// `(local_0 != NONE && g_4686c4 != NONE)` ternary in both arms 555 (`2339 B`, fr 0xe4, `test bx, bx` but `sete/dec/and`);
+// alias guard in `function_1275d8` 1018 (`1757 B`, out of line); `(w*w)*2` + `dot*2` + `w*2` + two-step `+=` 535 (`2347 B`,
+// fr 0xec). Still BLOCKED-BY `local_4` spill / 0x1420f0 / 0x1427f0 / 0x16f3a0.
+// M3 lane 12 r241 (fast screens with 0x125b40, 0x220790, 0x18c060, 0x14ddc0, 0x14de70, 0x155760, 0x11d6a0, 0x11d950,
+// 0x11c120 and 0x178c80, all MATCH each run; control 336 at 2297/2290 B, +0x12, 142 of 538 rows different once the
+// listings are aligned with stack offsets masked; body unchanged). Six forms on the 336 body, all aimed at the register
+// of the 0x155760 result. r271's diagnostic re-measured on this body: both state-global tests as unsigned 16-bit 0xffff
+// compares 534 (2302 B), only the player arm's 550, only the other arm's 550 (2316 B each); each time the NONE constant
+// loses its register at the loop head too, EBX goes to the state address (loaded once ahead of the loop and read by
+// the conditional moves) and the result is still spilled. The result's zero test first in the vehicle condition 526
+// (2300 B: the same, the state address in EBX and NONE as immediates). The shift taken on the first call's result with
+// no second call (a diagnostic, retail calls twice) 564 (2326 B: the state address in EDI, the head's zero register in
+// ECX), and with the zero test first as well 566 (2328 B). So behind the constant the state address also outranks the
+// result, and neither a nearer test nor a second use gives the result EBX. Still BLOCKED-BY the result's spill,
+// 0x1420f0, 0x1427f0 and 0x16f3a0.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

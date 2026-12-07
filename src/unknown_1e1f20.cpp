@@ -1468,6 +1468,37 @@ void swarm_leader_detach(long actor_index);
 // typed `s_ai_object *unit` all 297 (996 B, fr 0x24); inline `character_is_counted` on H 289 (990 B, drops byte store).
 // On the 4-form, inline `actor_slot_stop` helper with `t_slot_proc stop` 4 (980 B, same code), with `s_slot_handler *`
 // 297, and taking `s_slot *` 297. Body unchanged (59).
+// M3 lane GC r28 (20 untried compiled fast trials across 2 batches with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150,
+// 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 MATCH each run; control 59 at 974/980 B, +0x40; body unchanged):
+// on the handler-named form H, direct `data_next_absolute_index_inlined` loop with `prop_pool`/`abs_index` flips the
+// allocator back to retail's exact `fr=0x20` layout (`196`, `964 B`, `+0x19a`, `al=54, mk=54`: all 111 prefix insns
+// including slot loop `lea` after `test ecx, ecx`, and all 138 suffix insns from `0x1e1bdf` through `ret 8`, match
+// retail byte-for-byte; using `prop_iterator.data`/`.index` returns to `298` at `fr=0x24`, confirming the flip comes
+// from `prop_pool` reload inside the `while` loop); `&actor->memory[memory_index] < &actor->memory[4]` bound 265
+// (`980 B`, `+0x3`, `fr=0x20`, drops countdown `4`); `actor->current >= slot_index` 298; shared `actor_view` from
+// definition lookup through final `unknown009` 290 (`991 B`); inline `character_is_counted_local` with `result` local,
+// `s_prop_node_view *node` before `prop_walk`, `view_pool` inside `if`, `view_index` inside `if`, inline
+// `actor_prop_remove_local`, `other_index` inside `if`, `handler` before slot loop, outer `memory_index`,
+// `prop_iterator_new_local`, `data_datum_iterator_next_inlined` (`data_iterator.h`), typed `s_slot_object_view *unit`,
+// `do-while` `prop_iterator`, and direct `g_502418->data` array indexing all 297 (`996 B`, `fr=0x24`). On the 4-form,
+// `(long)slot_index` in type lookup and byte-arith slot arg off `actor->slots` both 4 (`980 B`, same code). Body
+// unchanged (59).
+// M3 lane 5 r305 (fast screen with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and
+// 0x26be30, all MATCH each run; control 59; the listed 4 form rebuilt 4 at 980 B, the handler-named form 297 at 996 B,
+// lane 15 r195's held form MATCH in the fast image). Ranking re-read on the handler-named form and on the held form:
+// the actor 18 against the walk pointer's 15, and 12 against 15 with the release in both arms. The entry block's nine
+// values include the `value` parameter, so this round tried taking that parameter out of the count with reads through
+// its own address (diagnostics, reverted at once; this prompt's two rules on such reads disagree, so nothing of the
+// kind is kept). On the handler-named form: the 0x203ed0 argument read through a pointer-to-volatile 298; the counts
+// test read that way 297; both 214 at retail's 980 B (first difference +0x10f, aligned 4: the allocation is retail's
+// throughout, the walk pointer coloured ahead of the actor, and what is left is the argument itself, which the
+// volatile byte read loads as `xor ecx, ecx; mov cl, [value]` where retail has a plain dword load, plus the two pad
+// bytes after it); the argument read through a `bool const *` to the parameter 297, that with the counts test
+// volatile 297 (the plain read through the address folds and the parameter stays counted). The actor index read
+// through a pointer-to-volatile at the 0x258600 call 297, at the final release 292 (997 B). On the 4 form, both
+// `value` reads volatile 218 (980 B). Reading: one value fewer in the entry block does put the walk pointer first, as
+// the earlier ledgers said, but `value` cannot leave that count while its argument read stays a plain load. Body
+// unchanged (59).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

@@ -54,8 +54,9 @@ public:
 };
 
 // retail table 0x4129dc
-class lane_b_bv_agent : public lane_a_agent_base
+class lane_b_bv_agent : public c_wrapper_pair_base
 {
+	typedef c_wrapper_pair_base lane_a_agent_base;
 public:
 	lane_b_bv_agent(body_2ea940 const *a, body_2ea940 const *b, lane_a_dispatch *const *input, void *manager);
 	virtual void get_penetrations(body_2ea940 const *a, void const *b, void const *input, void *collector);

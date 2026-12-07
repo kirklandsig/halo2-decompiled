@@ -821,6 +821,43 @@ __forceinline bool function_184448(long arg_0)
 // local 965; each world-bounds row setting the far limit first 965; the enable test written `== false` 965; the
 // material table pointer and the result row read as const 965; the effect definition index named once for its NONE
 // test and the definition lookup 965 (the same code each). Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane GD r31 (24 untried fast trials across 2 batches with 0x9cca0, 0x184060, 0x184250, 0x14a300, 0x48e70,
+// 0x173fd0, 0x175180, 0x175430, 0x188dd0, 0x1895f0 and 0x23a220 all MATCH each run; control 965 at 4590/4590 B,
+// fr=0x11d4, +0x7, ins=1000/994, al=917, mk=612; body unchanged): `point_offset_along_vector` on both sample steps
+// 964 (4591 B, al=900, mk=598, one point under keep bar), on origin projection only 1009 (4553 B), on both 1005
+// (4557 B); `plane_distance_to_point` at origin projection 965 (al=920, mk=610), + origin `point_offset_along_vector`
+// 1009; `function_x82e52f` in `function_184447` 965; plain-float `function_184442` early return 966 (4590 B, al=897,
+// mk=588) / scale arm first 990 (4563 B, al=886, mk=564); `vector3f_add_scaled` on both forces 986 (4563 B); shared
+// inline force helper 1053 (4661 B, fr=0x11e4); inline `bounds_include` helper for all five bounds 987 (4557 B,
+// 994/994 ins); direct surface indexing (`local_6->field_2c[local_15]`) 985 (4595 B, al=908, mk=585), direct plane
+// indexing 1000 (4605 B), both 1006 (4611 B, al=877); `function_184448` `if/else if` with NULL guard 986 (4573 B),
+// + direct surface index 976, + plain-float normalize + sound `lo + hi` 988, + sample `point_offset_along_vector`
+// 983, + else arm `local_6` before `local_5` 975, + both 974 (al=893, mk=593), + plain-float normalize 980 (al=873,
+// mk=570), + `d - dot` 995 (with else+poav 984), + `bool found` worklist scan 975 (al=892, mk=593). Body unchanged;
+// still BLOCKED-BY 0x48e70.
+// M3 lane GC r30 (134 untried fast trials across 11 batches with 0x9cca0, 0x184060, 0x184250, 0x14a300, 0x48e70,
+// 0x173fd0, 0x175180, 0x175430, 0x188dd0, 0x1895f0 and 0x23a220 all MATCH unless noted; control 965 at 4590/4590 B,
+// +0x7, fr=0x11d4, ins=1000/994, al=803, mk=263; body unchanged). Isolated clean forms on HEAD (no 0x48e70 edit):
+// `function_259d0` sample offsets 975 (`mk=266`), + sample `point_offset_along_vector` 972 (`mk=263`), interleaved 992
+// (`fr=0x11cc, +0x1d`); `cross3f` / `cross3f_staged` 970 (`mk=256`); `vector3f_negate_ab` 965; `normalize_inline` 982
+// (`mk=244`); plain-float `k*k+j*j+i*i` normalize with `j*=inv, k*=inv` 966 (`mk=251`), scale arm first 990 (`mk=242`);
+// early velocity+force lookup before `vector3d_from_points3d` 981 (`mk=248`); 2-stmt falloff clamp 975; `powf` 984;
+// `vector3f_add_scaled` on Force 1 only 972 / Force 2 only 985; `plane3f u_plane, v_plane` + `plane_distance_to_point`
+// + sample `point_offset_along_vector` 979 (`mk=245`); clean HEAD bundles 976 (`mk=221`) / 1101 (`mk=200`); on GC r20's
+// 958 lead: + sample `point_offset_along_vector` 964, + `vector3f_negate_ab` 964, + plain-float normalize 960 (`mk=245`,
+// under keep bar), + `cross3f` 981, + `function_259d0` 981. Retail structural breakdown (single-file without 0x48e70 edit
+// reaches `fr=0x11cc, +0x23, al=580, mk=56` at 984 / 4537 B; restored diagnostic `inline` on 0x48e70 keeps 0x48e70 MATCH
+// and improves 0x48ee0 144 -> 136): combining `bsp3d_get_plane` + 3-scalar point/plane transforms + direct `g_440b94`
+// axes + `long` edge/vertex/axis indices + `bool` edge-side + hoisted neighbor lookup + `point3f *vertex` + `box2f`
+// face bounds after face lookup + `cross3f` + `plane3f u_plane, v_plane` + `function_184441` bounds dot on `point3f *p`
+// + `switch` in `function_184448` + `short_rectangle2d` (`short` cell loops, `bottom/right/top/left` zeroing) +
+// `point2f` `function_259d0` jitter + `point_offset_along_vector` samples + early velocity/force lookup + single-return
+// plain-float `function_184442` (`local_0 = 0.0f` on epsilon branch, eliminating the extra 4-byte slot to hit exact
+// `fr=0x11cc` and align all 90 stack slots) reaches 614 (`4590/4590 B, +0x23, al=446, mk=57`; held as a patch), and with
+// `vector3f_add_scaled` on Force 1 + worklist init order (`local_14=0` before `local_3`, `local_0[0]` before `local_13`)
+// reaches `al=382, mk=38` (`930, 4574 B, +0x23`, 508/524 exact addr-normalized verbatim instructions in the second half
+// `470..994`; held as a patch; `+=` plane transform matches all 45 transform instructions up to the 6-register `xmm0..xmm5`
+// shift from `xorps xmm0` vs retail `xorps xmm2`). Body unchanged; still BLOCKED-BY 0x48e70.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {

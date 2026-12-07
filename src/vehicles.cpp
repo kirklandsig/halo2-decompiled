@@ -2625,6 +2625,22 @@ PRIVATE __forceinline real vehicle_speed_fraction(real speed, byte const *defini
 // own (the first lookups formed outside the velocity's scope) 9; `i` declared ahead of the overlay channel 9; the
 // vehicle index parameter renamed (name order) 9; the animation state local renamed so the three reloaded values sort
 // state, graph, index by name 9 (the 9s the same code). Body unchanged.
+// M3 lane 7 r284 (fast screen with caller 0xf0f50 MATCH each run; control 9): the eight callback calls through one
+// file-local inline sender that supplies the 0 and 1 constants (7 parameters per site) 13, the same sender
+// `__forceinline` 13 (only the cross flips; the SIB pair and the three reloads stay); the two engine-overlay arms
+// as `real fraction = 0.0f; if (period > 0.0f) fraction = ...;` 195; the speed-fraction helper taking (definition,
+// speed) 9 (same code); the six overlay finds as a loop over a static table of the six set constants 637 (1876 B:
+// the loop stays rolled, retail has six calls). Body unchanged.
+// M3 lane 7 r285 (fast screen with caller 0xf0f50 MATCH each run; control 9). Rank reading of arm 3's sum: each forward
+// member is a height-2 load (rank 0x102018e/0x1020196/0x102019e for i/j/k) and each velocity member a height-1 leaf
+// (0x103c0/0x10340/0x10300), so every product sorts forward first, and a product ranks forward + 2 x velocity, which
+// puts i (the latest-numbered velocity member) first. Retail's i product loads the velocity first, which no height-1 leaf
+// can do against a height-2 load: only operands of equal rank keep the written orientation. Forms: arm 3's velocity
+// through a `vector3f const &` (folds back to the leaves before the sort) 13; the forward vector copied into a local for
+// the three products 317 (2055 B, the copy is kept); both small loops on their own for-scoped counters 13; the graph
+// and animation-state tests as nested ifs 9 (same code); the function-channel iterator block without its own braces 36.
+// The three reloads after the kind loop come out in ascending candidate number (vehicle index 14, state 22, graph 54).
+// Body unchanged.
 // @retail 0xf0760
 void __stdcall function_f0760(long vehicle_index, vehicle_animation_value_callback callback, void *user)
 {
@@ -4186,6 +4202,14 @@ real g_47ff30 = 2.5f;
 // with the rotation axis, torque and angular output) and three 52-byte transforms. A 12-byte object never joins a
 // 4-byte slot, so retail's sharing of the three masses with force (+4/+8/+0xc) needs the masses in one 12-byte object,
 // while retail's left and bank-axis components sit in separate cells (0x58/0x5c/0x64). Body unchanged.
+// M3 lane 4 r318 (fast screens with 0x2056e0, 0x2053c0 and 0xef4f0, MATCH each run; control 672). Retail loads the
+// maximum-speed field and then multiplies by boost where ours copies boost: field loads through the definition pointer
+// rank by that pointer's symbol number (a multiple of 8 here, 0x0008) against boost's 0xe0. The tick rate read after the
+// definition pointer (its number one lower) 686; the tick rate read through a named game-time pointer (one higher) 672
+// (same code); the unused angular-velocity output written into force 672 (same code: they already share a slot); that
+// with the three mass products held in force's components (forward i, left j, up k) until force is computed 679 (frame
+// 0xf8, one cell under retail's 0xfc); with the mass field read at each use and the final scaling through vector3f_scale
+// on the field as well 711 (frame 0xf4). Body unchanged.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -5803,6 +5827,19 @@ PRIVATE inline void vehicle_cross(vector3f const *a, vector3f const *b, vector3f
 // vehicle_cross 126, the subtraction through facing 130-141); the up rotation and left cross written in both paths
 // with the default arm returning 371 on that order, 373 on main (no tail merge); the angle as `long double` 117 (a
 // type picked by score, not kept). Body unchanged.
+// M3 lane 4 r318 (fast screens with 0xf4800 948, 0xf4250 and 0x30bf0 MATCH; control 118). The default arm and cases 1 and
+// 2 are 0xf4800's pitch and bank rotations, and in all four places retail keeps the up rotation's i row apart from j and k
+// (`cosine * up.i` with the cosine as the destination; here that one product sits in both predecessors of the shared up
+// rotation, the cosine held in XMM4 across the join and the sine left in memory). Pitch and roll helpers local to the file
+// (angle by value, scaled rows plus scaled up rows), one call per arm, bool 199 (759 B: the pitch helper stays out of
+// line, the two roll copies merge); both as `__forceinline` 251 (885 B, no merge); with the up rows through vector3f_assign
+// 269; with every row a member statement 411 (1017 B; the default arm then has retail's kind of code, but the axis
+// registers differ per arm and nothing merges); with the roll's cross through vehicle_cross 411; three written-out arms
+// sharing sine, cosine and axis locals with member-statement up rows 252 (the default arm wholly in x87); main's body with
+// the default arm carrying its own up rotation and left cross and returning 373 (no merge). Diagnostic (match-only):
+// `cosine * up.i` named in each arm with the shared up rows as member statements, bool 124 (793 B, retail's 214
+// instructions; the compiler finds the two products equal and computes one at the join in x87). Left: retail's default
+// arm holds nothing of the up rotation but the cosine load, its copy and `cosine * up.i`. Body unchanged.
 // @retail 0xf44a0
 bool __stdcall function_f44a0(long vehicle_index, matrix3x3 *facing, s_vehicle_physics_state *state,
 	matrix3x3 *result)
@@ -8249,6 +8286,14 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // target alone 1112 (5063 B), the sum alone 1123; the two splits on main's body 977. Left on the 0xd8 form: retail's
 // slot order (the target group at +0x54 ahead of facing, the strafe velocity with force, the sum with the target) and
 // 31-43 bytes of displacement-width difference. Body unchanged.
+// M3 lane 4 r318 (fast screens with 0xf44a0 118, 0xf4360, 0xf42f0, 0xf4250, 0xf1380 and 0x2056e0 MATCH; control 948).
+// Retail loads the pitch-angle field twice (ahead of the sine and again ahead of the cosine) and the bank from its stack
+// home twice (cosine, the cross, then the sine); ours loads each once and duplicates it on the x87 stack. The field read
+// at each use with no angle local 948 (same code, still one load); the bank block as cosine, cross, sine 948 (same code);
+// sinf/cosf at the pitch and bank sites 948 (same code); sine and cosine written through pointers by an inline local to
+// the file 948 (same code); both angles widened to double locals first 948 (still duplicated); sinf/cosf on the field
+// itself with the float overloads for the bank 959; the angle read through a pointer and both results written through
+// pointers 959 (still duplicated). Body unchanged.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {

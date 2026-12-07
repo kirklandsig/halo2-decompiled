@@ -2743,6 +2743,28 @@ real function_2683f0(long actor_index, long node_index, short type)
 // Forms on this body: the player pointer as one conditional expression on the short index 97; the iterator's data
 // stored after its two NONE stores 84; the unit index read ahead of the player test 84; the two NONE stores chained
 // 84 (the same 10 masked rows); the threshold held in a `short` with no casts at its two compares 82. Body unchanged.
+// M3 lane 8 r291 (fast screen with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810, 0x1c8180 and 0x1c8150, all MATCH;
+// control 82): declaration places and local names at the top, none of which moves the symbol count the +0x5c operand
+// order and the dot rows follow: the node iterator declared first 82; the node index read from the iterator at each use
+// 82; the two node results declared separately 82; the entry pointer declared ahead of the iterator's first call 82; the
+// byte view of the actor declared ahead of the node results 82 (same code each). Body unchanged.
+// M3 lane 5 r305 (fast screen with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810, 0x1c8180 and 0x1c8150, all MATCH
+// each run; control 82 at 2880 B). What weighs in the symbol count the dot rows and the +0x5c head follow, measured
+// with unused initialised locals at the top (diagnostics, removed at once). The scale on this body is not one
+// threshold: 72 extra 82, 74 extra 78, 76 extra 89, 78 to 96 extra 66 (all sixteen dot rows retail's), so the rows sit
+// in three windows two locals apart. Against the 72 mark: one more local initialised from an actor field 78, four 89
+// (one local each); one initialised by a second actor_get of the same index 78, four 88 with the head's base and index
+// in retail's order (first difference +0x428) but the dot rows out of phase; one from a conditional or from an `&&`
+// 78; one zero-initialised vector 66 (at least six locals' worth); four locals renamed to names 120 characters longer
+// 82 (names carry no weight); with 80 extra, one unused 64-element array or a record of one 80: 66 (no more than the
+// 80 alone). Without extra locals: one to eight unused actor_get results 82 (same code); `data` taken from a second
+// actor_get instead of the actor pointer 681 (first +0x13).
+// Zero initialisers on this body's own vectors (each a dead store, so match-only at best): `forward` 83 (as
+// recorded), `direction` 215, `relative` 92, `direction` and `relative` 215, `forward` and `direction` 66 (2880 B: the
+// sixteen dot rows become retail's with no extra local; the head and the players loop are left), all three 66. Not
+// kept: the gain comes from the symbol count through stores that emit no code. Lead: on the one-row lead the same two
+// initialisers should stand in for the two to four extra locals its dot rows needed. Still BLOCKED-BY 0x1c8180's
+// file flags, and the head by this function's own symbol count. Body unchanged.
 // @retail 0x266640
 void function_266640(long actor_index)
 {

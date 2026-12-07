@@ -1415,6 +1415,27 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // add, XMM1, so the cross still reads one component from a register). Forms: the original `vector3f const` 199; the
 // closing dot written i, j, k 199 (both the same code); the two angles as named reals in place of the pair 287 (1465 B);
 // the half angle `real const` 199; a const pointer to the second axis for the builder 287 (1474 B). Body unchanged.
+// M3 lane GC r27 (16 compiled untried fast trials across 2 batches with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770
+// MATCH unless noted, and 0x22850=177; control 199 at 1468/1464 B, +0x2a, fr=0x50, ins=359/359, al=176, mk=139; body
+// unchanged). Full-function `vector3f *forward = &view->forward` 371 (`352/359`, puts `squares` ahead of `fstp [esp+8]`
+// and `sine_axis` at `+0xc/+0x10`); both `forward` and `up` pointers 375 (+ `k,j,i` diff 375, + retail `a*b` cross 374,
+// + `cross3f_staged` 375, all moving `view` from `esi` to `eax` and breaking 0x1726d0/0x170fd0); `sinf(angles.y)` before
+// `cross3f` 219 (+ full `forward` ptr 371); scoped `forward` ptr after 1st rotation + `k,j,i` diff 324 (`359/359`);
+// 2nd-rotation `function_2477b1` return ptr with `i,j,k` diff 288 (`359/359`); 2-site `inline` rotation helpers stay out
+// of line (`1414`/`1406`) and `__forceinline` 2-site helpers (own `m`, shared `m`, `sin`/`cos` args, + `a*b` cross) score
+// `364`/`369`/`365`/`372` (`352..354/359`, breaking 0x1726d0/0x170fd0 via `view` in `eax`). Diagnostic volatile `up.k`
+// reload 337 (breaks 0x1726d0/0x170fd0, but confirms blocking `up.k` forwarding snaps `cross3f` outputs to retail's
+// `xmm0/xmm1/xmm2`). Body unchanged.
+// M3 lane GA r95 (12 compiled untried fast trials with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770 all MATCH
+// and 0x22850=177 throughout; control 199 at 1468/1464 B, fr=0x50, +0x2a; body and header unchanged): union `n[0..2]`
+// in `cross3f` 199, union `out->n[0..2]` in `function_2477b1` 199, plain `static inline` `function_2477b1` 199,
+// `0x143070`-order `function_2477b1` 199, `__forceinline` `cross3f` 199, `__forceinline` `rotation_from_axis_sine_cosine`
+// 199 (all six same code, still forwarding `up.k`); `vector * matrix` `function_2477b1` (`out == vector`) 201 (`1468 B`);
+// by-value `cross(a, b, &axis)` 402 (`1538 B, fr=0x5c`); return-by-value `axis = cross(&fwd, &up)` 414 (`1522 B,
+// fr=0x5c`, stops `up.k` forwarding via hidden return copy while keeping `view` in `esi`); shared `rotation_from_axis_sine_cosine`
+// with `tk` moved right after `tij` 342 (`1464/1464 B`, `0x22850=177`, forwards `up.k` in `xmm1` into both products);
+// inline tail helper taking `(&view->forward, &original)` 320 (`1472 B`); `2.0 * atan2(...)` + `double half` 374 (`1498 B`).
+// Body unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

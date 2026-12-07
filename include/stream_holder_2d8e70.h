@@ -1,17 +1,14 @@
 #ifndef STREAM_HOLDER_2D8E70_H
 #define STREAM_HOLDER_2D8E70_H
 // Havok (third-party physics library): a stream over another stream, holding
-// a reference to the stream beneath it. Its constructor leaves the reference
-// count alone, so its base has no constructor of its own.
-#include "reference_counted_2d88a0.h"
+// a reference to the stream beneath it. Its constructor preserves the allocation header.
+#include "sized_reference_a9ef0.h"
 
-class stream_base_2d8e70
+// The stream destructor at 0x2d8e70 restores the sized reference table, 0x452c30.
+class stream_base_2d8e70 : public c_sized_reference_a9ef0
 {
 public:
-	unsigned short memory_size;
-	unsigned short reference_count;
-
-	virtual ~stream_base_2d8e70() {}
+	stream_base_2d8e70() : c_sized_reference_a9ef0(referenced_2d88a0::preserve_reference()) {}
 };
 
 // a yes-or-no argument passed as an object

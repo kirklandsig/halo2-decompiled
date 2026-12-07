@@ -689,6 +689,25 @@ bool g_47f05b;
 // parameter as `long const &` 34 (same code). Body: `block` bound as a reference to g_479888 with both placements
 // through it 38 (144 B); `block` read after the three global stores 34; the pool built as
 // `c_havok_page_pool_allocator()` 34 (same code each). Body unchanged.
+// M3 lane GB r90 (12 untried file-only fast trials + 2 diagnostics with 0x146ac0, 0x146b80, 0x146bf0, 0x146da0,
+// 0x146de0, 0x146fd0, 0x22c3e0, 0x1470f0, 0x147110 and 0x22c0a0 all MATCH each run; control 34 at 141/146 B, +0x25;
+// body unchanged): file-local `c_havok_startup_146a20 : public c_havok_fixed_memory` (`byte storage[0x15010]`)
+// checking `m_unknown08[0] != 0` 28 (148 B, keeps `cmp`, drops 0x453760), `m_unknown04 == 0` 49 (158 B), `m_size !=
+// 0x15000` 35 (140 B, mk=1), `m_count != 0` 35 (140 B, mk=1), `m_buffer == NULL` 37 (147 B), `__declspec(align(16))`
+// `0x15000` storage member 35 (140 B, mk=1), private non-polymorphic storage second base 35 (140 B, mk=1), non-template
+// `inline` default-size ctor 35 (140 B, mk=1), and zero-trip `for (long i = 0; i < m_count; i++)` in ctor 35 (140 B,
+// mk=1); main body with `g_479888 ? new (...) : NULL` on pool 32 (144 B, changes null behavior), reassigned `byte *base`
+// before pool 34 (same code), `s_arena_146a20` pool member cast 34 (same code). Diagnostics (reverted): file-local mid
+// base with zero-trip `m_count` loop 35 (140 B, folds before DSE, drops 0x453760) or `m_unknown08[0]` check 72 (113 B,
+// outlines ctor). Abstract vtable store 0x453760 still drops in all 14 forms. Body unchanged at 34.
+// M3 lane 13 r211 (fast screen with 0x146b80, 0x22c3e0 and 0x146ac0, all MATCH each run, 0x146e30 120; control 34; body
+// unchanged). Reading: lane 16 r233 found that dead stores pair only through the same pointer expression, so retail's
+// kept 0x453760 store means the abstract part was built through another expression than the final vtable store at
+// this site alone. Forms on that reading: the block carried as an integer (`dword`) with the placement and the buffer
+// cast back from it 34 (same code); the placement through a `c_havok_fixed_memory *` copy of the block with the buffer
+// from `block` 34; the pool address written `+ 0x30 + 0x15010` (the fixed allocator plus its 0x15010-byte buffer, as
+// 0x22c390 reports) 34 (same code); round 42's tested-global form on the integer block 35 (140 B); that form with the
+// block read after the three global stores as a fixed-allocator pointer and the pool built with `()` 35 (140 B).
 // @retail 0x146a20
 void function_146a20(void)
 {

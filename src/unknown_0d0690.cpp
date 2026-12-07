@@ -2142,6 +2142,34 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // `direction0` 288 (`2190 B`, matches lines 395-400 verbatim; direct `function_30bf0` call stays out of line 423 at
 // `2085 B`), `(k,j,i)` dot + `cj/ck/ci` rotation on `138` 155 (`2189 B`, cuts masked diffs 116 -> 96, matches cross_j/k
 // rows), 1-arg `(k*k + j*j) + i*i` first normalize 360 (puts `i*i` last, swaps `j`/`k`). Body unchanged.
+// M3 lane GA r93 (33 compiled untried fast trials across 3 batches with 0xd4080 215, 0x3dfe0 21, and all 7 matched
+// peers 0x3db00, 0xd1e10, 0x117c80, 0x13b390, 0x30bf0, 0x170d70 and 0x209520 MATCH throughout; control 501 at
+// 2189/2189 B, fr=0x28, +0x2b, al=305, mk=222; body unchanged): zero-one-use `scale0` accumulation (`real scale0 =
+// 1.0f - (0.1f * length + 0.6f); luminance = ...; scale0 = (lighting_function(...) * scale0) * 1.4f;` or `*=`) eliminates
+// both the one-use `attenuation` local and `primary` reuse on the retail-order lead, hitting 138 at exact 2189/2189 B
+// (fr=0x28, al=84, mk=37, lines 292-566 verbatim minus one mulss commute at 488-490; held as a patch, NOT kept: order)
+// and 369 with `limited_lightmap * limited_base` (566/566 insns, al=71, mk=34; no `input_normal` 351; `entry` ptr 374;
+// `primary` reuse 140/392). Also on retail-order + `scale0` accumulation: inside-loop `mask` + `flags` 160; in-place
+// `limited_base *= limited_lightmap` + 2 `vector3f_scale` + `vector3f_add_scaled` 533; `product` local + 2 scales +
+// `vector3f_add_scaled` 538 (reusing `primary` 393); 1 scale (`square`) + expr in-place 527 / `product` 378; `product`
+// local `product * square * 2.0f` (`base*lm` 320, `lm*base` 455, parenthesized 433, no `input_normal` 329, `entry` ptr
+// 253 at 2176 B / 566 insns, reusing `primary` 271); inline `(k*k+j*j)+i*i` / stepwise `k,j,i` / `i*i+(j*j+k*k)` first
+// normalize 408/336/338/476/402/330 (all move `i*i` last, swapping `j`/`k`); `entry` ptr on `138` 380. On HEAD order:
+// `scale0` accumulation 535 (2170 B), inside-loop `mask` + `flags` 501 (same code), `normalize3d` + `luminance` assign +
+// `scale0` accumulation 548 (2159 B), in-place blend + 2 `vector3f_scale` + `vector3f_add_scaled` 477 (2189 B, 5 trailing
+// int3s, al=536 worse than 305, not kept). Body unchanged.
+// M3 lane GC r29 (20 compiled untried fast trials across 2 batches with 0xd4080 215, 0x3dfe0 21, and all 7 matched
+// peers 0x3db00, 0xd1e10, 0x117c80, 0x13b390, 0x30bf0, 0x170d70 and 0x209520 MATCH unless noted; control 501 at
+// 2189/2189 B, +0x2b, fr=0x28, ins=566/566, al=343, mk=296; body unchanged). On HEAD 501: `((1 << (type + 1)) & flags)`
+// mask LHS 501 (same code); dropping one-use `scale1`/`scale2` 501 (same code; dropping `scale0` too 522, `mk=319`);
+// 3-use `color1` ptr 500 (`al=347, mk=299`, -1 under bar); 3-use `direction2` ptr 517; `cross3f`+`dot3f` rotation 529;
+// `vector3f_negate_ab` on all 3 negates 536 (`2202 B`; + `normalize3d` on both 483 at `2193 B, 570/566, mk=311`, length
+// and `mk` worse, NOT kept); `normal = *input_normal` aggregate copy 467 (`2197 B`, breaks `0xd4080` `215 -> 413`);
+// separate `luminance0` + inline `scale0` 521. On retail-order + `normal = *input_normal` + `scale0` accumulation
+// (`242` with `luminance = lighting_pin` / `264` inline pin, `2169/2168 B, fr=0x28, d4080=215`): mask LHS 264 (same
+// code); `cross3f`+`dot3f` rotation 319; `kji`-dot + inline-`cross_i` + `proj*axis`-first rotation 265 (on `242` + drop
+// `scale1`/`scale2` 236 at `2170 B`; drop `scale1`/`scale2` alone 239; + `color1` ptr 255); `normalize_inline(&normal)`
+// 318; direct `lighting_pin_color(..., &record->color1)` 638 (loses `0x3db00`, `0xd4080` `486`). Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
@@ -2739,6 +2767,42 @@ real function_30bf0(vector3f *vector);
 // products keep ours sides). Forms on the 43 chain: colour0 through a `color3f *` for its copy and its scale 218; direction2
 // formed by vector3f_negate_ab(&direction1, &direction2) 310 (1841 B); the axis in a named `vector3f const *` just ahead
 // of the turn 48, at the function's top 450 (1878 B, 0x3db00 lost). Body unchanged.
+// M3 lane GA r92 (200+ fast trials across 12 batches with 0xd37f0 501, 0x3db00/0xd1e10/0x117c80/0x13b390/0x30bf0/0x170d70/
+// 0x209520 MATCH, 0x3dfe0 21; baseline 215 at 1870/1870 B, fr 0x40, al 111; body unchanged). Clean trials on HEAD (215):
+// existing rotate_direction (src/unknown_1eb8a0.cpp) 215 (identical bytes); shared lighting_luminance helper 215 (identical);
+// existing pinned_real on color2 210 (-5, under keep bar); 3-use `real inv_sq = 1.0f - square;` 213 (-2; recovers all 7
+// rotation product sides including `cos * v.j`, flips blend red to `[edi] * inv_sq`); passing unread `flag` as 7th param to
+// 0xd37f0 (dropping flag_reference/flag_value) 213 (0xd37f0 504, 0x3db00 MATCH); `(2.0f * lightmap) * limited` 214,
+// `lightmap * (limited * 2.0f)` 215, `color2*sq + (1-sq)*color1` 215; 2-use `real delta = 0.05f * length;` 350 (+ bias4 221,
+// + inv_sq 354, + pinned_real 376); inline max_real floor 222; 3-arg blend helper 412; dropping input_normal 367, + context
+// 497; vector3f_negate_ab on direction1 370. Match-only on HEAD: per-field final lighting_pin 201 (al 97), in-place pin01
+// helper 205, split `real k = 1.18f; ... if (!mobile) k = 0.75f;` 190 (al 130). On lane 8 r286's match-only chain (45 here,
+// 1872 B, al 26): naming `real scale0` snaps color0 to retail `[esi] * scale0` at 40 (al 21; param order (type, query,
+// record, flag) also snaps color0 at 42, 0x3db00 MATCH, 0x3dfe0 26; (query, flag, record, type) 44 loses 0x3db00); adding
+// 2-use `real delta = 0.05f * length;` + existing pinned_real on color2 reaches 31 at exact 1870/1870 B (+0x3a7, al 16, zero
+// pads, held as a patch); passing unread `flag` as 7th param to 0xd37f0 on `lead43 + scale0 + delta` reaches 33 (1871 B,
+// al 17, zero pads, `c0:M, c1:S, c2:M`, `ak*vk + ai*vi + vj*aj`, 0xd37f0 504, 0x3db00 MATCH). Diagnostic on `lead43 + scale0
+// + delta`: 5 dead top symbol pads (no angle parens needed) reaches 22 (1871 B, al 5 of 493 insns: 487/493 verbatim retail,
+// only `v.j * cos` vs `cos * v.j` differs because the four +4/+8 loads sit at consecutive even levels `(vj,vk,ak,aj)=(2,4,6,0)`
+// with `(vj-aj) mod 8 = 2`, whereas retail needs both `aj,vj < 1.5` and `vj >= aj`, which leaves only `(vj-aj) in {0,1}`); adding 3-use
+// `inv_sq` collapses `(vj,vk,ak,aj)` to `(0,2,6,0)` and achieves all 7 rotation product sides including `cos * v.j` (35, al 10,
+// lines 269..373 verbatim; at pad 3 dot matches too, lines 263..305 verbatim; `color1` ptr in blend also hits `cos * v.j` with
+// `bl=S` at 82), but named `inv_sq` flips blend red (`[edi] * inv_sq`) and drops `vk` from 4 to 2. Also tried on the lead:
+// 20 rotation helper dot/cross statement orders (cross_j/cross_k first give `cos > vj` at 33-36, 1870 B, but flip `aj > proj`;
+// row projection-first ties 22), vector3f_scale+add / add_scaled blend 294-313 (1888-1898 B), blend/floor helpers 88-346,
+// lighting_tag_get helper 24/42, rotate_direction identical to rotate_vector_170d70, pinned_real final 59, named sin/cos 27.
+// M3 lane GD r34 (27 compiled untried fast trials across 3 batches with 0xd37f0=501, 0x3dfe0=21 and all 7 matched
+// peers 0x3db00/0xd1e10/0x117c80/0x13b390/0x30bf0/0x170d70/0x209520 MATCH each run; control 215 at 1870/1870 B,
+// +0x1c, 493/493 insns, al=111, mk=58): on HEAD (215): 2-use `scale0` accumulation (`scale0 = 1-(0.1*length+0.6);
+// scale0 *= ...;`, twin of 0xd37f0) 320 (+ `delta` 317, + `inv_sq` 220, + `pinned_real` 367, early before luminance
+// 318, + `color1*(1-sq)` 367); `inv_sq + pinned_real` 219 (al 109); global `g_468718`/`g_468710` pin bounds 389
+// (1939 B); `vector3f *dir1` 219; `color3f *color2` 267; `real two = 2.0f;` 350; `(limited * lightmap) * 2.0f` 215
+// (same code); in-place `color0.* *= scale0` 211 (al 110, mk 56; + `pinned_real` 210 at al=105, under keep bar and
+// writes vector3f_scale out by hand); all three scales in-place `*=` 397. On GA r92's match-only `lead31` (re-measured
+// 31 at 1870/1870 B, +0x3a7, al=16, mk=21): `square` term first in blend 31 (same code); in-place `color0.* *= scale0`
+// 38 (+ `color2.* *= scale2` 46, + `color1` ptr 287, without `delta` 229); `real two = 2.0f;` 43 (snaps `color0 *
+// scale0` to retail verbatim); `dir1` ptr 52; `scale0` accum 232 (early 254, + `inv_sq` 54); `color2` ptr 131 (places
+// `v.j * a.j` last in dot). Body unchanged at 215.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {

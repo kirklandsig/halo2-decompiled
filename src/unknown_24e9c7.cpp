@@ -1134,6 +1134,32 @@ struct s_24e9c7_points
 // while moving `scale` ahead of `across` (plain, direct `half_width`, `dim` `planar_scale`, `add_pt2d`, or `neg_pt2d`
 // 142-148), collapsing `width`/`half_width` 145 (`mk=84`), or `dim` `planar_scale` 142 all drop `across.y`'s spill
 // (`fr=0x44`, `res=-0xc`, `s8=3`) because `result` then reuses `dy`'s register instead of taking `xmm1`.
+// M3 lane 7 r284 (fast screen with 0x22a664 MATCH each run; control 125). Frame reading (the compiler's frame packing): the
+// packer takes the homed objects by size, then by reference count (equal counts in the order they reached it), and
+// gives each its slot top down; here first_bitmap (4 refs) takes -4, result (3 refs, its third at the return) -8,
+// kind and bitmap_index (2 each) -0xc/-0x10 and `back` an 8-byte home at -0x18; retail's -8 (across j, later side
+// y) and -0xc are two 4-byte homes ranked ahead of result, so two scalars must be spilled with 3 or more references.
+// Forms (score, then the homed scalars): back as scalars 133 (frame 0x44: back y at -8, result -0xc); with
+// `size * (0.0f - forward_j)` 146 (739 B, the same frame); with side scalars too 146 (739 B); back scalars with
+// forward_i read once into a named local for across j and up x 140 (742 B: the 8-byte side point is homed instead);
+// that with `(0.0f - forward_j)` 143 (738 B), with the scale read ahead of the size 143 (738 B); back and side scalars
+// with the named forward_i 144 (742 B, side y at -8, frame 0x44), with `(0.0f - forward_j)` 147 (738 B). No form here
+// homes a second 4-byte scalar. Body unchanged.
+// M3 lane GB r92 (25 compiled untried fast trials + 1 flag diag across 2 batches with 0x24e59f and 0x22a664 all MATCH;
+// control 125 at 743/743 B, +0x17; body unchanged): on main, `sprite_count > 0` + `sprites[0].bounds` 126, early
+// `point2f points[4]` + inline scale/negate helpers + vector-left sums 177 (769 B, `fr=0x50`), chained 3-arg
+// `pt_add_vp`/`pt_add_pv` helpers 125/125, `0x24f0fc`-order direct alpha 125, real `point2f position` field in
+// `s_24e9c7_placement` 125, `0x24ecae`-style bounds init inside branches 178 (`fr=0x50`, `1.0f` in `xmm5`), early
+// `point2f points[4]` at block top or function top with all-scalar `up`/`side`/`back` (`+=` or `vec + pt`) 133 (`fr=0x44`,
+// `res=-0xc`) or with struct `up`/`side`/`back` 125. On the zero-`forward_j` `fr=0x48` base (rebuilt 142 at 747 B,
+// `res=-0x10`, `s8=5`, `fj=2`): early `points[4]` + chained `pt_add_vp` 142, `bh`/`bw` before `size` 142, `vector2f` +
+// `planar_scale` 142, all-scalar `up`/`side`/`back` (+ `side_y` first, or early `points[4]` with `+=`/`vec + pt`/struct
+// `back`, or explicit `0.0f -` all negations, or diagnostic `/O1 /Oi /Gr /arch:SSE`) 141 (`fr=0x48`, `res=-0x10`, `s8=5`),
+// scalar `up` + early `points[0].y` 139 (`fr=0x50`, `mk=89`), all-scalar + early `points[0].y` (late or early `points[4]`)
+// 144 (`fr=0x4c`, `mk=87`); zero-`forward_i`/`forward_j` `dy`/`dx` before `across` + split `width`/`half_width` (struct or
+// scalar vectors) 157 (`fr=0x44`, `s8=5`, `1.0f` in `xmm5`, spills `forward_j * result` to `-8`); retail 71-96 order 148
+// (`fr=0x44`). Every trial still emits 0 vector-left `addss xmm, [ebp-0x48..-0x2c]` memory sums (vs retail's 10) because
+// two-use register webs canonicalize after stack `points` elements under `/O1`.
 // @retail 0x24e9c7
 real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement)
 {
