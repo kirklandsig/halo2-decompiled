@@ -2,6 +2,56 @@
 
 The newest entry comes first.
 
+## 2026-12-07: 11160 functions match
+
+```
+matched 11160 of 11326 game functions (2486691 of 2786206 bytes, 89.25%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @coldspear's #1932: - #1932 (coldspear): game build, the last four behaviour slot handlers (`g_47f858`, `g_47f8a8`, `g_47f8f8` and `g_47faa8`) now start with mask 0 and copy it at start-up from a constant defined at its retail address with retail's value (`0x7f8` three times, `0x402`), as retail's initialisers at `0x378580` to `0x3785c0` do. Definitions only. Full check 11160, 0 lost; the game still links with the stubs.
+
+## 2026-12-07: 11160 functions match
+
+```
+matched 11160 of 11326 game functions (2486691 of 2786206 bytes, 89.25%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 547 (#1931): `0x23a6f0` match.
+
+## 2026-12-07: 11159 functions match
+
+```
+matched 11159 of 11326 game functions (2485804 of 2786206 bytes, 89.22%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @coldspear's #1929: - #1929 (coldspear): game build, the behaviour slot handlers' starting values. 41 handlers in 27 files now start with mask 0 and copy it at start-up from a constant defined at its retail address with retail's value, through the existing `c_slot_mask_initializer`, as retail's initialisers at `0x3779a0` to `0x377de0` do. Definitions only. Full check 11159, 0 lost; game build: globals that differ from retail 74 to 29, and it still links with the stubs.
+
+## 2026-12-07: 11159 functions match
+
+```
+matched 11159 of 11326 game functions (2485804 of 2786206 bytes, 89.22%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 546 (#1928): `0x24e9c7` match.
+
+## 2026-12-07: 11158 functions match
+
+```
+matched 11158 of 11326 game functions (2485061 of 2786206 bytes, 89.19%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- Machine 3's batch 545 (#1926): no new matches.
+
 ## 2026-12-07: 11158 functions match
 
 ```

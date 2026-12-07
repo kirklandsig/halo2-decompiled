@@ -751,6 +751,12 @@ void function_11bed0(s_location *location, point3f const *point);
 // 0x11bed0 OUT of line and match every instruction from `call 0x16bc00` to `ret` verbatim, confirming the 2-level inline
 // threshold calibration). Diagnostic `#pragma optimize("s", on)` (reverted) 187 (107 B, 4 calls: also un-inlines the loop
 // advance). Body unchanged; still BLOCKED-BY 0x11bed0's inline decision.
+// M3 lane 15 r207 (fast screen with 0x11bed0, 0x16bc00, 0x219d90, 0x125920, 0x14a280, 0x1d48f0, 0x21cf80, 0x219cc0 and
+// 0x21dde0, all MATCH; control 77). New cause tried: whether a release-assert `__assume` on a dereferenced pointer counts
+// as one of the two conditional levels the link needs before it keeps 0x11bed0 out of line. On 0x21cf80's spelling of
+// the walk (148, 271 B, expanded): `__assume(sound != NULL)` 148; with `__assume(data != NULL)` after the pool load 148;
+// both inside the loop 148; as a guarded do-while with the sound assume 148 (still expanded); main's body with the pool
+// assume in the loop 77 (same code). An assume adds no level. Body unchanged; still BLOCKED-BY 0x11bed0's inline decision.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -3935,6 +3941,13 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // 4-call `flag_set_12a1b0` 613 (mk 172), 4-call `bit_vector_set` 686; on GB r65 `s_track_phase` + 4-call `flag_set_12a1b0`
 // base 707 (+ `byte_flags_set` 707, + no-continue active 722, + no-continue both + `byte_flags_set` 720 at mk=113, +
 // no `end_flags` + `byte_flags_set` 704 at mk=130).
+// M3 lane 15 r207 (fast screen with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070 and 0x21cf80, all MATCH; control 495 at
+// 2504/2518 B, +0x4). Allocator reading: the constant 1 is one candidate from the entry to the end (37 references,
+// nearly all immediate operands, live and unreferenced over 121 blocks, priority -614), so it never gets a register and
+// the flags parameter's entry piece takes EBX; in the loop the track definition ranks 120 against the track's 100.
+// Forms: the seed as a conditional expression 552 (2499 B); the crossfade arm's state store ahead of its sound index
+// store 495 (same code); `(bool)` on the two post-walk alternate compares 628 (2496 B); the resume bit through the
+// existing `bit_vector_test(&flags, 4)` alone 728; `result = true;` ahead of the `created` declaration 496. Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

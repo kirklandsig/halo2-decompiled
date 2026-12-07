@@ -853,6 +853,20 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // (`1601 B`, `+0x32`, `fr=0x3e4`, `mk=120`: restores retail's `arg_0=EBP`/`owner=EBX` entry, drops the identity-loop
 // alignment pad, and matches the entire `mov ebx, 1` tail verbatim, shifted by +2 insns while `0x5b080` stays expanded).
 // Body unchanged at 317; still BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary.
+// M3 lane 16 r249 (fast screens with 0x5b080, 0x5b040, 0x5b060, 0x58d20, 0x706f0, 0x71e00, 0x71ff0, 0x72140, 0x71480,
+// 0x6d380, 0x6d4c0, 0x6e720 and 0x7e210; control 317 at 1597/1589 B, 185 rows different once aligned, 99 masked; body
+// unchanged). Retail's only call of 0x5b080 is this one, every other user expands it. First the data getter's own
+// source form, untried so far: its three tests in one `&&` chain 317, its live test through the existing inline
+// live-state helper 317, through 0x58d70 317, the state in a named local 317 (same code here each time, 0x5b080
+// and 0x6d4c0 still MATCH); a ternary return and two early returns 317 but 0x5b080 itself and 0x6d4c0 differ; an
+// inner ternary on the flag 441 (1613 B, the same two lost). So the callee's spelling does not move the site.
+// Then whether an earlier expansion uses up a budget (diagnostics): one more live-state test statement ahead of
+// the value getter 317, the value getter evaluated twice 317 (same code), one more 0x58d20 test statement there
+// 452 (1613 B, a third state compare, the data getter still expanded): expansions ahead do not cool the site, so
+// the site's own rating decides, as r226 and r300 read it. The type test as an empty `!= 11` arm with the chain
+// in its else: 317 (same code). r226's folded test re-measured on this body: 466 at 1553 B, frame 0x3e0, the
+// getter called (aligned 222, masked 117; the result then lives in BL and the parameter leaves EBP, so this
+// body's other rows are tuned to the expanded shape). Still BLOCKED-BY 0x5b080's expansion at this site.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {
