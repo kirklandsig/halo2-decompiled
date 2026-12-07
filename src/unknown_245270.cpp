@@ -1447,6 +1447,33 @@ void function_245400(s_source_245400 const *source, long index,
 // / direct edge sub / `local_14` at top all 55 (same code), `rot` pointer in edge or both 77 (790 B), 2-step edge rows 133
 // (783 B), and 3-step accumulated edge rows 56 (791 B, al 59, mk 29, 9/9 peers MATCH, matching vector x/z and point scale
 // verbatim). Still BLOCKED-BY 0x142640 (`/Ob1`) and operand-rank ties in cross (`a.k` in `xmm2`) and row terms (`forward.j`).
+// M3 lane 6 r301 (fast screen with 0x245aa0, 0x245400, 0x244de0, 0x245270, 0x142640 and 0x16c2f0; control 163 at 783 B,
+// al 200, mk 83, all six MATCH; body unchanged). Every form below sits on the reverted `inline` diagnostic for `0x142640`
+// (which leaves 0x16c2f0 at 107) with the decode-first head and `second_mat` read twice; all are match-only and none is
+// kept. Rebuilt: the triple-product `55` form 55 (787 B, +0x35, al 58, mk 40); `cross3f` + `dot3f` on that head 110
+// (783 B, al 60, mk 42). Cross written out into the vector local: 170 (791 B), first `k` named 176, both 177, second 170;
+// file-local cross helpers: first plane's `k` named ahead 135 (783 B: one load and a `movaps` copy as retail has, but
+// the two plane pointers swap ESI/EDI), second plane's `k` named 132, both 124, every product second-plane first or
+// first-plane first 110/110 (same code: the product sides follow rank, not the written order).
+// Operand-rank reads of the cross block: a load through pointer `p` at offset 0 has level (symbol number of `p`) mod 8
+// (rank 0x10008 + 0x2000 x level); the +4/+8 loads take their levels from the address temporaries' numbering; a named
+// float local ranks 0x10000 + 0x20 x its symbol number (0x103c0 here, just above level 0). At the 110 form the levels
+// are first.i 4, second.i 5, first.j 6, second.k 4, second.j 2, first.k 4; retail's six products need second.k > first.j,
+// first.k > second.j, first.k >= second.i, second.k >= first.i, second.j > first.i and second.i >= first.j. Dead
+// initialised locals at the top (long or float, 1..7) move only the two `.i` levels (+1 each); the edge written as three
+// member differences with ONE of them parenthesised moves every +4/+8 level by +2 (first.j 0, second.k 6, second.j 4,
+// first.k 6), which is retail's set: with it all six products take retail's sides (129 at 783 B, al 84, with 0, 4, 5, 6
+// or 7 dead locals: same code) and the cross block differs only in the first plane's `k`, loaded twice where retail
+// loads it once into XMM2 and copies it. Grid over 0/1/2/3 parenthesised differences: members written directly + `dot3f`
+// 110/129/48 (789 B, al 47)/50 (787 B); + written dot the same four; staged helper 112/131/50/52; three reals then the
+// dot 55/117/138/55. First plane's `k` written out in row i and named for row j: 131 / 46 (789 B, al 44, mk 44,
+// companions as the control) / 48 (787 B) = new best lead on the diagnostic; named for row i and written out in row j,
+// or two locals with the same initialiser (either declaration order): the same three codes; three reals with the name
+// between 117/138/55; named ahead of both rows 135 (783 B, shared load, pointers swapped)/158/169. The 46 form's
+// listing differs from retail's in that load (5 rows), one add/mul pair of the dot, and the term order of the rotation
+// and point rows. No spelling shares the load at retail's ranks. By this model (not screened) a named `k` at 0x103c0
+// leads both of its products only when second.i and second.j sit at level 0, and then second.j > first.i cannot hold,
+// so retail's shared value is not a low-numbered named local. Still BLOCKED-BY 0x142640 (`/Ob1`).
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,

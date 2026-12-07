@@ -659,6 +659,12 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // else { thresholds }` 39 (828 B: the threshold chain's branches invert, the reload still missing), the same on the kept
 // order 221 (830 B); the hidden return on `!force` ahead of the clamp with `if (force) update = true;` after it 218; the
 // force flag folded into the update-time test with the hidden return on `!force` 212 (829 B). Body unchanged.
+// M3 lane 7 r285 (fast screen with 0xd1850 and 0x3d2c0, both MATCH each run; control 21): the cache's initialized and
+// valid flags read into named bools at entry for the force flag 21 (same code); the hidden bit read into a named bool
+// beside the object lookup 237 (833 B, first +0x0); the object fetched through a pointer to its header element 21 (same
+// code); update started from the update-time test ahead of the force flag (`bool update = update time == NONE ||
+// update elapsed > 1;`, the later test dropped) 227 (first +0x0); the negative clamp as `elapsed = elapsed < 0 ? 1 :
+// elapsed;` 21 (same code). Body unchanged.
 // @retail 0x3dfe0
 void function_3dfe0(long cache_index, long object_index, real priority)
 {

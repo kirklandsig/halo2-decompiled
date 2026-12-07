@@ -842,6 +842,38 @@ extern real g_4c9798[36];
 // local 270 (1486 B: state and tag right, the field of view gets a home), with `!tag14` 328, with the tag term first
 // in the size sum 328. Left on the one-zero-store form: the tag ranked at least level with the state, and the
 // distance counted ahead of the extent. Body unchanged.
+// M3 lane 5 r305 (fast screen with 0x48e70, 0x1cf50 and 0x1ddd0 MATCH each run, 0x184440 965; control 144). Measured 144 ->
+// 130 (match-only, body left at 144 by machine 3; fast and plain confirmed, retail's 1479 B, first difference +0x11e; callers 0x31170, 0x32350 and 0x184440
+// unchanged): the base extent, the widened extent and the size computed from it are one local `size` (read from the
+// state, widened by the field of view, then overwritten by the size it yields), where there were two (`extent` and
+// `size`). Frame reading: that home then counts the extent's three references with the size's, reaches six ahead of
+// the mode's sixth and packs first, so the size and the mode take retail's slots; and the distance, with no extent
+// home packed ahead of it, joins the height limit's slot as retail's does. Left in the frame: the base extent's three
+// rows (store, add, load), which retail keeps in the width limit's slot and this body in the size's. Same score from
+// the merge with the clamp as a nested conditional into a second local, as a nested conditional assigned in place, or
+// clamped in place and then copied; the size copied out first and then clamped 144 (the old code).
+// On lane 7 r272's lead (`inline` on 0x48e70 a match-only diagnostic, both files restored after each run; rebuilt 16
+// at 1479 B): the same merge, the clamped size a nested conditional of it in its own local, 3 at 1479 B (aligned 3:
+// only the base extent's three rows, at the size's slot for retail's width-limit slot). HELD as a patch in this
+// lane's round scratch: 0x48e70's file is on this round's avoid list. On that 3 form: the one-zero-store mode chain
+// 328 (1481 B), the clamp in place 217, a short height limit 333. On the 16 lead: the distance reused for the raw size
+// 16; the small arm's width written `(real)max_width` 343 (1492 B: no longer shared with the maximum); the limit
+// flags read once into a local 326. On the 16 lead with the one-zero-store chain (328, 1481 B: state and tag
+// exchanged): the inverse as an if/else 328, with the zero test first 328, the limits as if/else statements 328, the
+// limit flags in a local 326 (1479 B), the clamp as a three-arm chain 328, `(real)max_width` in the small arm 343,
+// the widening as one conditional assignment 328. Rank reading for that chain: the state is ranked in the first pass
+// (-2) and the tag in the second (-4); the entry block counts four candidates (state, tag and the switch value twice),
+// and the blocks that cost the state there are the three mode stores and the tag test. None of the spellings above
+// moves either rank by the two points a tie needs.
+// What retail's layout still needs on the lead: the extent home packed behind the distance, or between the two
+// limits. With the counts read here (extent 3, distance 2, each limit 4) no order gives that; it would take the
+// distance at three before the extent's third reference, the extent at two, or the height limit at three, and no
+// source form found gives any of them with this code.
+// On the 130 body, without the `inline`: a long height limit 218 (1468 B), with the clamped size in a second
+// local 218; the border in two statements 129 (not kept, one point); the near normal through vector3f_negate_ab 142
+// (1489 B); the far plane on the near point 335 (1469 B); every lead form together 224 (1463 B); the one-zero-store
+// chain 326. `inline` on 0x48e70 with the merge on the old body 205 (1490 B). Still BLOCKED-BY 0x48e70 (its `inline`
+// also moves 0x184440, 965 -> 1014).
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {

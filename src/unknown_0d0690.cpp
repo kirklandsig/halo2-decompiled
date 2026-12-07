@@ -2810,6 +2810,18 @@ real function_30bf0(vector3f *vector);
 // 20 rotation helper dot/cross statement orders (cross_j/cross_k first give `cos > vj` at 33-36, 1870 B, but flip `aj > proj`;
 // row projection-first ties 22), vector3f_scale+add / add_scaled blend 294-313 (1888-1898 B), blend/floor helpers 88-346,
 // lighting_tag_get helper 24/42, rotate_direction identical to rotate_vector_170d70, pinned_real final 59, named sin/cos 27.
+// M3 lane GD r34 (27 compiled untried fast trials across 3 batches with 0xd37f0=501, 0x3dfe0=21 and all 7 matched
+// peers 0x3db00/0xd1e10/0x117c80/0x13b390/0x30bf0/0x170d70/0x209520 MATCH each run; control 215 at 1870/1870 B,
+// +0x1c, 493/493 insns, al=111, mk=58): on HEAD (215): 2-use `scale0` accumulation (`scale0 = 1-(0.1*length+0.6);
+// scale0 *= ...;`, twin of 0xd37f0) 320 (+ `delta` 317, + `inv_sq` 220, + `pinned_real` 367, early before luminance
+// 318, + `color1*(1-sq)` 367); `inv_sq + pinned_real` 219 (al 109); global `g_468718`/`g_468710` pin bounds 389
+// (1939 B); `vector3f *dir1` 219; `color3f *color2` 267; `real two = 2.0f;` 350; `(limited * lightmap) * 2.0f` 215
+// (same code); in-place `color0.* *= scale0` 211 (al 110, mk 56; + `pinned_real` 210 at al=105, under keep bar and
+// writes vector3f_scale out by hand); all three scales in-place `*=` 397. On GA r92's match-only `lead31` (re-measured
+// 31 at 1870/1870 B, +0x3a7, al=16, mk=21): `square` term first in blend 31 (same code); in-place `color0.* *= scale0`
+// 38 (+ `color2.* *= scale2` 46, + `color1` ptr 287, without `delta` 229); `real two = 2.0f;` 43 (snaps `color0 *
+// scale0` to retail verbatim); `dir1` ptr 52; `scale0` accum 232 (early 254, + `inv_sq` 54); `color2` ptr 131 (places
+// `v.j * a.j` last in dot). Body unchanged at 215.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {
