@@ -1499,6 +1499,13 @@ void swarm_leader_detach(long actor_index);
 // `value` reads volatile 218 (980 B). Reading: one value fewer in the entry block does put the walk pointer first, as
 // the earlier ledgers said, but `value` cannot leave that count while its argument read stays a plain load. Body
 // unchanged (59).
+// M3 lane 15 r207 (H2M_FAST with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and
+// 0x26be30, all MATCH each run; control 59). On main's body: the definition's actor in a named pointer ahead of the
+// 0x1e4990 call 59 (same code); the definition read from the cached actor 89 (962 B); the two count words through a
+// `short *` to the record's +6 59 (same code); the counts loop as a `for` with `i < 3` 58; the bit cast to bool in the
+// `&&` with `actor != other` 53 (976 B, the byte store still dropped). The matched creation side writes its bit through a
+// reference to its own dead parameter; here the actor index is still read after the store, so that form does not
+// apply. Body unchanged (59).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {
