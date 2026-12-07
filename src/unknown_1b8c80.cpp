@@ -1307,6 +1307,12 @@ extern "C" void _ReadWriteBarrier(void);
 // the barrier 6 (the dead store goes first and the copy is propagated as before). Reading: retail's slot value is a
 // copy made in the entry block the way an outgoing register argument is, with a block boundary after the add; every
 // inlined spelling propagates the copy to the first use after the branch. Body unchanged.
+// M3 lane 16 r248 (reduced-image screen with 0x1ba3f0 and 0x1ba5c0, MATCH each run; control 6). The allocator lists the
+// slot as live over B2..B3 (its first reference is the flags test), so its load follows the busy test's branch; retail's
+// ECX copy is live from the entry block. Forms without the barrier: the state through an integer cast 44 (208 B); a
+// second const pointer for the point copy 44 (208 B); the flags test through the slot's data block with the point through
+// the state 44 (208 B). With the barrier: the busy field read into a `long` after the lookup, ahead of the barrier 49
+// (210 B); diagnostic, an implied `&& state != NULL` after the flags test 6 (same code, folded). Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
