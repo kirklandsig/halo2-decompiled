@@ -1605,6 +1605,13 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // 799 (`3750 B, +0x1`), `type == 0` `enemy` inside `if (actor)` 928 (`3697 B`), inline `object_flags` 863 (`3713 B`).
 // Diagnostic only (dead `else straight = true;`, never kept): single-file lead + nested sphere radius + swapped sphere
 // dots 483 (`3731 B, +0x91, mk=41`), + `if (!blocking)` first 489 (`3724 B, +0x91`). Body unchanged.
+// M3 lane 11 r221 (fast screens with the caller 0x29a190 and 0x2c0d00, 0x26f8f0, 0x26f930, 0x26fbf0, 0x26fe20,
+// 0x25d810 and 0x1df560 MATCH; control 718; body unchanged): match-only `else straight = true;` on the no-actor path 544
+// (+0x91, al 158, mk 66); on it `bool enabled = true;` ahead of the settings test 377 (al 152, mk 60; retail's
+// `mov dl, 1` and folded `cmp [eax + 0x18], ecx` both land), + `dot3f(previous_direction, direction)` 379 (the i product
+// turns too), + the object radius ahead of the offset 383, + the radius after the squared length 377 (same code), + the
+// object offset through `vector3d_from_points3d` 349 (al 177, mk 76). All match-only leads; the parameter-move
+// combination above stays the closer one.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,
