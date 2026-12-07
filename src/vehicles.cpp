@@ -7178,6 +7178,12 @@ bool __stdcall function_f8070(long bit, word const *flags);
 // and zeroed on every path that leaves it at zero 794 (2938 B), with 0xe00057c's zero as an else arm 802 (2929 B);
 // re-measured on this body: the two ternaries 534 (2974 B), with 0xe00057c's else-zero 556 (2976 B), with the
 // 0xe000583 and 0xf000584 exits zeroed 347 (2982 B; redundant zero stores, match-only). Body unchanged.
+// M3 lane 11 r221 (fast screens with 0xf78e0, 0xf78b0, 0xf8070 and 0x24590 MATCH; control 569; body unchanged): the
+// 0x10000585 dot through `dot3f(&vehicle->forward, &vehicle->linear_velocity)` 569 (al 80; its k/j terms become
+// retail's, the i term turns); + the 0xb000587 dot through `dot3f(&vehicle->linear_velocity, &vehicle->up)` 569 (al 76,
+// mk 14; only its i term left); + else-zero arms in 0x4000580, 0x800061e and 0xe00057c 556 (2976 B, match-only); +
+// `result = 0.0f` ahead of the 0xe000583/0xf000584 breaks 566 (2984 B); + those two exits as positive if/else arms with
+// an else zero 555 at 2974 B (both then branch to retail's shared zero block; match-only).
 // @retail 0xf6d10
 bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *active)
 {
@@ -8346,6 +8352,12 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // named once for both arms 1048 (5075 B); the driver block's forward rotation through vector3f_scale and
 // vector3f_add_scaled as the up rotation is written 1040 (5109 B); the torque rows through the existing axis rotation
 // (function_2477b1, its header included) and vector3f_scale 1027. Body unchanged.
+// M3 lane 11 r221 (fast screens with 0x2056e0, 0xf1380, 0xf4250, 0xf42f0 and 0xf4360 MATCH, 0xf44a0 unchanged;
+// control 948; body unchanged): the reversal test as `^` 948 and as `(target < 0) == (0 >= acceleration)` 948 (same
+// code); 0xf1380's parameters as (b, a, velocity, ...) at its definition and both calls 947 (both call setups then
+// retail's EAX/ECX/EDX order, 0xf1380 still MATCH; -1); the loop bounded by the element count 948 (still unrolled); on
+// that parameter order, the reversal as a block-scoped `short` loop with a named bool and a ternary store 1019 (5107 B:
+// the loop stays rolled as retail's, the body grows).
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {
