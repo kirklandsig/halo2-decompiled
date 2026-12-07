@@ -2409,6 +2409,19 @@ struct s_item_flags_view_10b850
 // local also stored to the settle arm's copy 857 (4102 B: it then lives in EBX, not DL); the collision type named once
 // after the impact call for its five reads 859 (4107 B); both named 873 (4076 B). Body unchanged; still BLOCKED-BY
 // 0x16a040.
+// M3 lane GB r94 (31 compiled untried fast trials across 3 batches with 9 companions, all 8 matched peers MATCH;
+// control 813 at 4096/4096 B, +0x2, fr=0x154; body unchanged): tail-focused clean trials on the 813 base combining
+// bit-14 + TEST_FIELD_BIT(flag4) + existing rotate_vector_170d70 + cross3f_staged hit 801 (4109 B, ins=875) with
+// bit_vector_test(14) vs 831 (4121 B) with TEST_FIELD_BIT(14) (flag4-only 829, bit14-only 817; + early settled/coll
+// 830; + point_offset_along_vector nudges 831; + settle dot3f/vector3f_scale 806 at 4106 B); with function_x84d9e8
+// 811 (4123 B, 97 exact lines) / with bit_vector_test(14) 846 (836 + settle vscale), with rotate_direction 831 (813
+// with bvt14 + settle vscale); cross3f / item_cross_product 836/846/846. On the 801 base: + settle vscale / vscale
+// alone / all shared vector helpers / nudges+vscale all 802 (4100 B, ins=875); + bit_vector_test(gravity) 789 (4120 B,
+// ins=876, 112 exact lines locking tail calls/jumps L542..L837 and matching 46 new exact lines in the else spin tail
+// L733..L846; NOT kept: lengthens body past retail 4096 B and bvt14/bvt_grav gain over TEST_FIELD_BIT comes from
+// symbol-count phase alignment); + word_flags_set 882 (4072 B, fr=0x148; + vscale 872); + settle-first 922 (4162 B).
+// Typed s_collision_result_1697c0 (fr=0x144) on 801/T01/T02 bases 861/860/866 (4098/4096/4096 B; + early 860,
+// + vscale/allvec 888, + wflags+vscale 875, + settle-first 888). Body unchanged; still BLOCKED-BY 0x16a040.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {

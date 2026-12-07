@@ -708,6 +708,25 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // stepwise `arg_1->x/y/z` transform 794 (2826 B); `short` count index + `PIN lo+` 102 (+0x29). On shared short count/strip
 // index + shared counter/base + symmetric 2-stmt rows (`2S`, 104 on PIN main): `PIN lo+` 104, scale random `lo+` 104,
 // reversed `<` ternary 109 (all 2683 B, +0xe0), and symmetric 1+2 rows 301 (2663 B, +0x29). Body unchanged.
+// M3 lane GB r93 (56 compiled untried fast trials across 2 batches with 0x180b60, 0x180c60, 0x17cfa0, 0x439d0, 0xd47d0,
+// 0x131c20, 0x30bf0, 0x13d830 and 0x142570, all MATCH each run; control 91 at 2683/2683 B, +0xa, al=57, mk=44; body
+// unchanged): clean zero-ref helper/row forms on main: reversed helper params, 3-arg `(in, mat, out)` pt-first, and
+// `!(scale == 1.0f)` all tie 91 (same code); `decal_rotate_vector_17fd20`-style 3-accum `rx/ry/rz` (`up,left,fwd`) 196
+// (2683 B); mixed `x3_y2_z2` 311 (2651 B), `x2_y3_z3` 291 (2659 B), `x2ab_y3_z3` 295 (2659 B); `3SC + rbg` (long) 163
+// (same with `kpack`); `long + S + rbg` 279 (2667 B). On shared short count/strip index + shared counter/base + rbg
+// (`74base`, prologue/count loop/slots retail): `x3_y2_z2` 290 (286 with `3SC`, 2659 B) and `x3_y3_z3` (`up,left,fwd` y/z)
+// 286 (2663 B, 289 with `3SC`) hit 4/4 verbatim retail X-rows with zero refs or parens, while Y/Z collapse; `x2ab_y2_z2`
+// 114 (2683 B); `decal_17fd20` 291; `main` 3-stmt rows 289 (287 with `3SC`/`3SC+kpack`, 2662 B; 290 without `S` or with
+// unshared short + `S`); `x3_y2_z3` 300 (297 with `3SC`/`3SC+kpack`, 2659 B; same with `up+left+fwd` y2); `x3_y3_z3`
+// (`ufl`/`flu`) 295/295 on `3SC`, `flu` 297 without `3SC`. Match-only / diagnostic (remaining 13 of 24 `fwd/lft/up/pos`
+// ref perms, all 24 now exhausted; NOT kept without a byte match): on main at 2683/2683 B, `uplf` 60 (al=37, mk=24,
+// Copies 1-2 verbatim retail), `lpfu` 62, `pluf`/`ulpf` 66/66 (al=35, mk=22, Copies 3-4 verbatim retail and Copies 1-2
+// off only on `z * up.i` = 4 transform lines total), `fpul`/`upfl` 70/70, `lupf` 74, `pufl`/`fupl` 82/82, `uflp`/`lfup`
+// 83/83, `pful`/`ufpl` 84/84; on `3SC + rbg` (long, 2683/2683 B), `ulpf` 58 (al=34, mk=21), `uplf` 62 (al=30, mk=17:
+// Copies 1-2 verbatim retail, Copy 3 and Copy 4 each off by 2 insns, clean preheader and luminance), `pluf` 76 (same
+// with `kpack`, 74 with `S`), `flpu`/`lpuf` + `S` 66/72; on `3SC + 74base` (`p=1, sl=1, ph=1`), `uplf` 76 (`mk=22`),
+// `flpu` 78 (`mk=22`), `lpfu` 79, `lpuf`/`pluf`/`ulpf` 80 (2684-2685 B; `pluf` without `3SC` 86 at 2683 B). Body
+// unchanged.
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {

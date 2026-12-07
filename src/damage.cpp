@@ -6310,6 +6310,12 @@ struct s_damage_object_creation
 // entry 149 (811 B, +0xa, the count goes to memory; one-use local, positional, not kept); `if (info != NULL)` 167; the
 // second-mask local in the info arm ahead of the count 166; the same local ahead of the info lookup 149 (811 B, same
 // code as at entry). Body unchanged.
+// M3 lane 12 r241 (fast screen with 0xdb810, 0xdbb40, 0xd6800, 0xd8a40, 0xa6430 and 0xd5b60, MATCH each run; control
+// 167): one `long i` at function scope shared by the section loop, the node loop and the search 167 (same code); that
+// shared index with the NONE-start for/break search 223 (793 B, same code as the for/break alone, re-measured 223);
+// the section bound read as `info->unknowne0` at each test with the for/break search 233 (793 B); the for/break
+// search with the detached mask declared without a value and zeroed after the 0xba690 call 225 (791 B). Every
+// for/break form still gives the detached mask ESI and leaves the object index in its home. Body unchanged.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {
