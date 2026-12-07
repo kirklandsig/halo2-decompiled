@@ -1976,6 +1976,13 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // (`fr=0x30, m00=4`) / 562 (`fr=0x20`); brace-initialized `delta`/`offset` + `length_sq3f`/`kji`/`distance_sq3f` 562/562/781
 // (on `samples` + `length_sq3f` 533 `edi=1`); single `offset_ref` + `length_sq3f` 562; by-value `sub_pts_byval` +
 // `length_sq3f`/`distance_sq3f` 892/854 (`fr=0x28/0x34, m00=4`).
+// M3 lane 14 r210 (H2M_FAST with 0x22750, 0x22c30, 0x24550, 0x146020 and 0x23690, all MATCH; control 418). The held
+// 399 lead (scan 1's delta through vector3f_add_scaled(-1) from a `first` sample pointer, scan 2's distance as a
+// vector3d_from_points3d difference squared by particle_direction_squared_2b) rebuilds at 399 (2108/2122 B, frame
+// 0x28 vs 0x2c). Retail's scan 2 walks two induction pointers (one for the element, one for the next elements' y/z)
+// and keeps its pass counter in the frame; the lead keeps one pointer. On the lead: scan 2 through distance_sq3f
+// again 406; scan 2 read through `source->entries[i]` 402 (2124 B); the offset through vector3f_add_scaled(-1) 435
+// (2088 B); the difference through it 399 (same code); both 435. Body unchanged.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)
