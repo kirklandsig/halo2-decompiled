@@ -4,6 +4,7 @@
 // offset points along the direction (one direction), or always (a batch);
 // the vertex's fourth lane (its id) is kept.
 #include <xmmintrin.h>
+#include "child_shape_2dbfc0.h"
 
 class convex_2dbd40
 {
@@ -31,38 +32,26 @@ static inline void add_keeping_w_2dbd40(__m128 *vertex, __m128 const &offset)
 	vertex->m128_f32[3] = w;
 }
 
-class offset_2dbd40 : public convex_2dbd40
-{
-public:
-	char unknown4[0xc];
-	__m128 offset;
-	char unknown20[0x10];
-	convex_2dbd40 *child;
-
-	void support(__m128 const *direction, __m128 *out) const;
-	void support_batch(__m128 const *directions, int count, __m128 *out) const;
-};
-
 // @retail 0x2dbd40
-void offset_2dbd40::support(__m128 const *direction, __m128 *out) const
+void c_2dbfc0::get_support(__m128 const *direction, __m128 *out) const
 {
-	child->support(direction, out);
-	__m128 d = _mm_mul_ps(offset, *direction);
+	((convex_2dbd40 *)child)->support(direction, out);
+	__m128 d = _mm_mul_ps(field_10, *direction);
 	float dot;
 	_mm_store_ss(&dot, _mm_add_ss(_mm_shuffle_ps(d, d, 0xaa), _mm_add_ss(_mm_shuffle_ps(d, d, 0x55), d)));
 	if (dot > 0.0f)
 	{
-		add_keeping_w_2dbd40(out, offset);
+		add_keeping_w_2dbd40(out, field_10);
 	}
 }
 
 // @retail 0x2dbdb0
-void offset_2dbd40::support_batch(__m128 const *directions, int count, __m128 *out) const
+void c_2dbfc0::support_batch(__m128 const *directions, int count, __m128 *out) const
 {
-	child->support_batch(directions, count, out);
+	((convex_2dbd40 *)child)->support_batch(directions, count, out);
 	for (int i = count - 1; i >= 0; i--)
 	{
-		add_keeping_w_2dbd40(out, offset);
+		add_keeping_w_2dbd40(out, field_10);
 		out++;
 	}
 }
