@@ -8,7 +8,6 @@
 #include "globals.h"
 #include "main_globals.h"
 #include "cache_copy_globals.h"
-#include "async.h"
 #include "saved_game_storage.h"
 
 void function_2237d4(void);
@@ -63,7 +62,7 @@ extern bool g_4d8ba0;
 extern c_class_93590 *g_510560;
 
 /* the number of jobs the async queue still holds, as of this pass */
-#define g_4e28f0 (async_globals.tasks_added)
+long g_4e28f0;
 
 // @retail 0x12b450
 void function_12b450(void)

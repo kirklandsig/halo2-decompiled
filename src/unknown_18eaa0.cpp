@@ -1,7 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 #include "unknown_11c920.h"
 #include "unknown_058ee0.h"
-#include "main_globals.h"
 #include <xtl.h>
 
 struct s_18eaa0
@@ -12,7 +11,7 @@ struct s_18eaa0
 
 bool g_4e9bbc;
 dword g_4e9bc0;
-#define g_547f29 (main_globals.unknown29)
+bool g_547f29;
 extern bool g_51ea00;
 extern bool g_4ed39d;
 extern bool g_4ed39e;

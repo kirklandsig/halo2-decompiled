@@ -229,7 +229,7 @@ void function_13cb50(long string_handle, real seconds)
 
 /* the window bounds (unknown_1a1c3e.cpp, unknown_139296.cpp) */
 
-extern byte g_485ac2;
+bool g_485ac2;
 
 static __forceinline short real_to_short(real value)
 {
