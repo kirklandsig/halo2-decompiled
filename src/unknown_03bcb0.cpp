@@ -2386,6 +2386,36 @@ PRIVATE inline void *primitive_mask_get(s_primitive_data_4d0b0 *data, long index
 // of the override block 437 (1398 B); the compound flag ahead of the tag store 398 (1398 B). Retail decodes the part
 // index at the top, zero-extended from the low byte and kept in a frame slot; the unread byte at [esp+0x58] is still
 // the cause above. Body unchanged.
+// M3 lane 8 r291 (H2M_FAST with 0x4daa0, 0x3bea0, 0x4d720, 0x449e0, 0x4dc60, 0x4d640 and 0x4d9c0, all MATCH each run;
+// control 290 at 1418/1418 B). Forms: the early return tested as `mode == 16` ahead of the 0x4000 bit 436 (1398 B);
+// the part index as `(byte)packed & 0xff` 408 (1400 B); the top byte decoded first 396; the index decoded first 290
+// (same code); the part index as a `dword` 290 (same code); the definition looked up with a `(word)` cast on the tag
+// 407 (1401 B). Reading: retail zero-extends the part index from AL (`xor ecx,ecx; mov cl,al`, then `and ecx,0xff`)
+// after forming the definition pointer and gives the top byte its own byte cell. Body unchanged.
+// M3 lane 5 r305 (fast screen with the 14 matched peers above and 0x4cbf0, all as before each run; control 290 at
+// 1418 B, aligned 147, 74 rows with registers and offsets masked; 30 screens, body unchanged). Diagnostics on the
+// unread byte, all restored. The flag as a third, never-read bool parameter of 0x4d720 (0x4d720 still matches; a
+// steering form by earlier review) and nothing else 415 (1430 B, aligned 132); with the definition read first, the
+// short part index and a long copy of the index for the entry lookup and the three closing calls 409 (1404 B, aligned
+// 81, masked 21); with the geometry through the shared header helper visible_entry_geometry on that copy as well 352
+// at retail's 1418 B (aligned 79, masked 20): every frame cell is then retail's without a private copy of 0x449e0's
+// lookup. On that form: NONE written again after the first mask arm's 0x4dc60 call 323 (1402 B, aligned 53, masked
+// 11: the two mapping arms merge); that with the third arm's mapping through an element pointer 378 at 1418 B (aligned
+// 43, masked 8, the closest: what is left is the head's three registers, the entry's first word re-read, the texture
+// read order of the mapping arms and one prefetch); the second arm's texture read first as well 379; the 0x4000 test
+// through the table ahead of the entry pointer 352 (same rows); the tag stored first 362; the flag declared at the
+// top 372 (aligned 121); the top byte decoded ahead of the index 375 (first difference +0x26: tag EDX, table EBX and
+// part index ECX as retail, but the index copy is then scheduled after the top byte).
+// The head: retail keeps the entry's first word in ECX from the 0x4000 test to the instance test (an indexed read,
+// `test ch, 0x40`, the entry pointer by `lea`, then `shr ecx, 0xc; test cl, 1` in the else arm). With this body's
+// lookup and a bool for the instance bit set ahead of the early return the first 0x78 bytes are retail's (350,
+// aligned 59, the bit computed early); with the word in a dword local for both tests the entry rows are retail's but
+// the tag takes ECX and the word EDX (399 at 1422 B, aligned 76, masked 16; six declaration orders and spellings of
+// that local give the same code), and with a long part index 263 at 1421 B (aligned 128). The existing 0x449e0 called
+// here with its out-of-line marker off (0x44ac0 and 0x3fdf0 then expand it too) 418 (1431 B): its address-taken
+// instance parameter computes the bit early, so the shared header helper is the closer form.
+// HELD lead, not kept: the 378 form needs the unread parameter on 0x4d720 and the repeated NONE store, both steering
+// forms. Still BLOCKED-BY 0x449e0's per-site expansion and the unread byte at [esp+0x58], whose consumer is 0x4d720.
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)

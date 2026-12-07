@@ -1316,6 +1316,21 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // 221 (1272 B); `camera_follow_aim_23de50` wrapping the full reset arm stays out of line as plain `inline` (732 at 883 B
 // either way) and as `__forceinline` gives 47 (`function_1f087b`) / 221 (`cross3f_staged`). None places `fwd.k` between
 // `right.i` and `right.j` with `fwd.j` below `right.i`. Body unchanged.
+// M3 lane 7 r284 (fast screen with 0x1f0870 (198), 0x1c3770, 0x130f60 and 0x23dda0, the matched ones MATCH; control 45 at
+// 1262 B): a named `vector3f *up` for the second product's output and its normalize 45 (same code); that with the else
+// arm's forward pointer 47 (1264 B); the second product from the `direction` local (the first from the output's
+// forward) 224 (1268 B); the else arm's cosine computed ahead of its distance store 49; the up pointer with
+// cross3f_staged for the second product 217 (1270 B). Body unchanged.
+// M3 lane GD r33 (18 compiled untried fast trials with 0x1f0870 (198) and 0x1c3770/0x130f60/0x23dda0/0x23dd30/
+// 0x23cea0/0x23e400/0x23da00/0x23e340 all MATCH; control 45 at 1262/1261 B, +0x5f, al=26, mk=16; body unchanged): on the
+// clean `controls` + `real_to_long` + pointer-taking `camera_dir_angles_23de50` base (repro 43 at 1262 B, al=24, mk=14):
+// moving 0x23e340 after 0x23de50 (retail order) 45 on HEAD / 43 on c43 / 217 with cross3f_staged (same code each);
+// `c1a80`-style `(second, first, out)` cross helper k,j,i 217 / i,j,k 43; 0xb91d0-style flipped pair `object_cross_ab`
+// 57 (1262 B); `vsub` returning `vector3f *` chained into `function_30bf0` 43 / staged 217; `orbit_direction_23d790`
+// `s_observer_state const *` signature 43 / staged 217; local-free inline `seconds_to_ticks` 47 / staged 221; first cross
+// `cross3f_staged` + second `function_1f087b` 47; second cross staged j,k,i 43; `(real)(g_510c54->field_2_3 * 0.33f)` cast
+// after multiply 216 (1265 B) / staged 53 (1262 B, mk=13, moves forward.k below right.i while forward.j stays above);
+// ternary `local_player_state` 43 (+ retail-side k,j,i 217). Body unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {

@@ -5,6 +5,22 @@
 #include <xtl.h>
 #include "sampler_state.h"
 #include <string.h>
+
+#if GAME_BUILD
+#include <new.h>
+#include "shader_cache.h"
+
+// The startup entry at 0x4612b0 calls 0x3762f0 to construct the shader cache in place.
+typedef char assert_shader_cache_storage[sizeof(s_shader_cache) == sizeof(g_51f0f0) ? 1 : -1];
+
+struct c_shader_cache_initializer
+{
+    c_shader_cache_initializer() { ::new (g_51f0f0) s_shader_cache; }
+};
+
+static c_shader_cache_initializer g_shader_cache_initializer;
+#endif
+
 struct s_render_reset_state;
 struct s_shader_cache;
 extern bool g_4c8780;

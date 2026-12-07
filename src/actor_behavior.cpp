@@ -137,6 +137,39 @@ extern s_slot_handler_2 g_47e7f8;
 extern s_slot_handler_2 g_47eff8;
 extern s_slot_handler_2 g_47ef58;
 
+#if GAME_BUILD
+// verified at 0x46f848..0x46fa4f
+static s_slot_child g_46f848[26] =
+{
+	{0x80, 1, NONE, {0}, 0, 0, 0},
+	{0x4, 1, NONE, {0}, 0, 0, 0},
+	{0x2f, 1, NONE, {0}, 0, 0, 0},
+	{0x8, 1, NONE, {0}, 0, 0, 0},
+	{0x38, 1, NONE, {0}, 0, 0, 0},
+	{0x44, 1, NONE, {0}, 0, 0, 0},
+	{0x3c, 1, NONE, {0}, 0, 0, 0},
+	{0x3d, 1, NONE, {0}, 0, 0, 0},
+	{0x40, 1, NONE, {0}, 0, 0, 0},
+	{0x41, 1, NONE, {0}, 0, 0, 0},
+	{0x2d, 1, NONE, {0}, 0, 0, 0},
+	{0x5c, 1, NONE, {0}, 0, 0, 0},
+	{0x5a, 1, NONE, {0}, 0, 0, 0},
+	{0x5e, 1, NONE, {0}, 0, 0, 0},
+	{0x5b, 1, 5, {0}, 1.0f, 0, 0},
+	{0x2a, 1, NONE, {0}, 0, 0, 0},
+	{0x4d, 1, 0, {0}, 0.5f, 0, 0},
+	{0x4c, 1, NONE, {0}, 0, 0, 0},
+	{0x4e, 1, NONE, {0}, 0, 0, 0},
+	{0x5d, 1, NONE, {0}, 0, 0, 0},
+	{0x59, 1, 6, {0}, 2.5f, 0, 0},
+	{0xe, 1, NONE, {0}, 0, 0, 0},
+	{0x58, 1, NONE, {0}, 0, 0, 0},
+	{0x62, 1, NONE, {0}, 0, 0, 0},
+	{0x68, 1, NONE, {0}, 0, 0, 0},
+	{0x6a, 0, NONE, {0}, 0, 0, 0},
+};
+#endif
+
 s_slot_handler_1 g_47e548 =
 {
 	{
@@ -144,7 +177,11 @@ s_slot_handler_1 g_47e548 =
 		actor_behavior_priority_minimum, function_1bced0, 0, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
+#if GAME_BUILD
+	function_1a79e0, 26, g_46f848 // verified at 0x47e588..0x47e590
+#else
 	0, 0, 0
+#endif
 };
 
 s_slot_handler_2 g_47e0d0 =

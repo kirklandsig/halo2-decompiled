@@ -763,6 +763,31 @@ void function_2232a0(void)
 // with `views[view_count - 1]` 47 (`views[local_2]` 183, `view_count` after loop 40), `(&g_47f0f8[1])[view_count - 1]` 47,
 // `(&g_47f0f8[1] + (view_count - 1))` 47, `s_223240 *views = &g_47f0f8[1]` 50 (single symbol folds `+0x118 - 0x118 = 0` so
 // eager `add eax, base` stays). Kept at 22; still BLOCKED-BY 0x2b5d0.
+// M3 lane GD r32 (10 untried fast trials + 2 diagnostics on the split 22 base with 0x223240 and 0x2232a0 MATCH,
+// 0x223080 2 on reduced image; control 22 at 575/575 B, +0x202; body unchanged): pointer arithmetic `g_47f210 +
+// (view_count - 1)` 22, terminal pointer local 22, `for` view loop 22, passing `local_2, local_3` to terminal call 22,
+// `view_count` after `local_5` 22, nested-ternary layout 22, `local_2 + 1` in `0x2b5d0` call 22 (same code each);
+// shared `views = g_47f210` local 43 (`577 B`, `+0x148`); `__stdcall` / `__cdecl` on `0x2b5d0` decl+stub 36 / 40
+// (`+0x192`). Diagnostics (restored, cross-range `0x2b5d0` outside queue): enabling `0x2b5d0`'s parked body (stub
+// off) makes `0x2234e0` MATCH byte-for-byte (`0`, 575/575 B, with `0x223080`/`0x2232a0`/`0x13f10`/`0x25820`/`0x2b790`
+// MATCH and `0x2b5d0` 60, but alignment pads regress `0x223240` 19, `0x12b690` 23, `0x12b450` 120, `0x137ed0` 42);
+// adding `standard` on `0x2234e0` keeps `0x2234e0` MATCH and restores all 9 peers/callers to MATCH (`0x2b5d0` 60).
+// Confirms current body is exact and purely BLOCKED-BY 0x2b5d0.
+// M3 lane 12 r241 (reduced-image screens with 0x223240, 0x223080, 0x2232a0, 0x12b450, 0x12b690, 0x137ed0, 0x25820,
+// 0x2b790, 0x12190, 0x13f10 and 0x2c790; control 22 at 575/575 B, +0x202; body unchanged). The r32 diagnostic was taken
+// to a full check this round: 0x2b5d0's parked body switched on with its stub removed, and the standard-convention word
+// on this marker, give this function MATCH with all eleven neighbours MATCH on the reduced image (0x2b5d0 itself 60 at
+// 332/332 B). The full check of that tree counts one function more than main: this function and 0x24cf66 gained, the
+// layout flipper 0x185be0 lost (2, 3777/3777 B, +0x21c). Held as a patch because of that flipper; main's bodies, stub
+// and markers are restored. Three probes of what raises the callers' pads, each with 0x2b5d0 live and no marker word:
+// its view loop without the 0x25820 and 0x2b790 calls 125 (298 B) with every caller MATCH; without the direct 0x2b790
+// call only 114, no self-aligned frame in 0x2b5d0 but the callers still pad; without the 0x25820 call only 92,
+// self-aligned frame, callers still pad. So the alignment need reaches 0x2b5d0 through either callee and travels up
+// the whole chain of direct calls (0x12190, 0x12b690, 0x12b450, 0x223240, this function). The marker word on 0x223240
+// in place of this function's gives the same all-MATCH reduced image. Retail holds no absolute reference to 0x2234e0,
+// 0x2b5d0 or 0x223240 anywhere in its image, so the word has no address escape in retail behind it, and 0x2b5d0 cannot
+// carry it (retail passes its mode in ECX and its count in EAX). Still BLOCKED-BY 0x2b5d0; what is open is why
+// retail's link saw no alignment need along this chain, not this body.
 // @retail 0x2234e0
 void function_2234e0(void)
 {

@@ -829,6 +829,30 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // ahead of its compare, the compare and the scan both using it, 406; the owner read through a `const &` 317 (same code);
 // the +0x3c progress pointer read after the property clear, where retail reads it, 317 (same code); the data getter's
 // result declared `byte *const` 317 (same code). Body unchanged; still BLOCKED-BY 0x5b080's expansion at this site.
+// M3 lane GA r94 (19 compiled untried source trials + 1 flag diagnostic across 2 batches with 0x5b080, 0x5b040,
+// 0x5b060, 0x58d20, 0x706f0, 0x71e00, 0x71ff0 and 0x72140, all MATCH each run; control 317 at 1597/1589 B, +0x7, 53
+// calls; body unchanged): `goto local_done;` for opening checks (as sibling 0x706f0), `const` entry pointers,
+// reordered large stack locals (`14,15,16` and `16,15,14`), nested early excess check, split state-0 OR, nested
+// readiness `1934b0`, combined `balance_teams` `&&` chain, `memset` before `local_11`, named `long current_players`,
+// and flag diagnostic `/O2 /Gr` (without `/Ob1`) all tie 317 (53 calls); inlining `local_27` into the deadline test
+// and `kind2` arg 314 (1597 B, matches retail's `[edi+0x59c]` then `[ebp+0x974]` load order and `ecx`, -3 under bar
+// and match-only); `do { ... } while (false);` around the four early exits 545 (1668 B, 49 calls: loop weight
+// expands 4 more callees); `mode == 3` guard (as sibling 0x71480) 426 (1570 B, `+0x32`, 53 calls); `long *` +8
+// progress pointer 427 (1583 B); kind-4 `{ 4 }` struct copy 430 (1584 B); player scan base `dword *` 341; swapped
+// player-count `!=` 406; `short local_26` identity loop 338 (1600 B); positive `!field_360 && player_count == ...`
+// 424 (1581 B). Body unchanged at 317; still BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary.
+// M3 lane GB r93 (17 compiled untried fast trials on the 317 base with 0x5b080, 0x5b040, 0x5b060, 0x58d20, 0x706f0,
+// 0x71e00, 0x71ff0 and 0x72140, all MATCH each run; control 317 at 1597/1589 B, +0x7, 53 calls, al=276, mk=144; body
+// unchanged): un-scoping `local_27`, early `local_17` declaration, flipped `>` in state-0 and `0x193400` checks, nested
+// fallback `balance_teams` guard, typed structs for `local_8`/`local_9`/`local_11`, `!=` identity loop, named
+// `has_host_id` bool, `-start + time_now()`, and reading `arg_0+0xa6c` ahead of `memset` all tie 317 (same code, 53
+// calls); `if (!players_match) transition = false; else ...` with late `transition = true` 440 (`1601 B`, `fr=0x3e0`,
+// `mk=125`); `else if (local_12)` tail 482 (`1634 B`, 54 calls); `!=` on both loops 461 (`1562 B`, `fr=0x3e0`);
+// diagnostic 4-way `||` state check for session 1 / both (no volatile) 425/444 (53 calls: `0x5b080` stays expanded);
+// `static const` zero struct copy for `local_14` 441 (`1568 B`); diagnostic named start times ahead of `time_now()` 431
+// (`1601 B`, `+0x32`, `fr=0x3e4`, `mk=120`: restores retail's `arg_0=EBP`/`owner=EBX` entry, drops the identity-loop
+// alignment pad, and matches the entire `mov ebx, 1` tail verbatim, shifted by +2 insns while `0x5b080` stays expanded).
+// Body unchanged at 317; still BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {
