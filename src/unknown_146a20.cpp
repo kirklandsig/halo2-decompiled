@@ -708,6 +708,12 @@ bool g_47f05b;
 // from `block` 34; the pool address written `+ 0x30 + 0x15010` (the fixed allocator plus its 0x15010-byte buffer, as
 // 0x22c390 reports) 34 (same code); round 42's tested-global form on the integer block 35 (140 B); that form with the
 // block read after the three global stores as a fixed-allocator pointer and the pool built with `()` 35 (140 B).
+// M3 lane 8 r294 (fast with 0x146b80, 0x22c3e0, 0x146ac0, 0x146bf0, 0x1470f0 and 0x147110, all MATCH each run, 0x146e30
+// 120; control 34). New cause tried: the inline depth the constructor chain is expanded at (the base vtable store kept
+// only at this site). Forms: the fixed allocator built through two nested always-expanded creators (place, buffer, size
+// inside; place and size outside, the buffer at `place + sizeof`) 34; through three such levels 34; the two levels as
+// plain `inline` 34 (same code each: the store still drops); the pool's address read into a local right after `block`
+// 43 (140 B), with the two creators 43. Body unchanged.
 // M3 lane GA r99 (13 untried fast trials + 1 diagnostic with 0x146ac0, 0x146b80, 0x22c3e0 and 0x1470f0 all MATCH each
 // run, 0x146e30 120; control 34 at 141/146 B, +0x25; header, src/unknown_22c0a0.cpp, src/unknown_1470f0.cpp and body
 // restored): file-local empty-base-first MI startup subclass 35 (140 B); class-scoped `operator new` returning

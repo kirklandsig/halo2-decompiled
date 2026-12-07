@@ -2,6 +2,66 @@
 
 The newest entry comes first.
 
+## 2026-12-07: 11161 functions match
+
+```
+matched 11161 of 11326 game functions (2484769 of 2786206 bytes, 89.18%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @coldspear's #1941: - #1941 (coldspear): game build, retail's table `0x414fd0` is now emitted with its six slots in retail's order. The Havok class `owner_317280` moves to a new header with its six virtuals, the five slot bodies become its members with their code unchanged, the constructor `0x3171a0` builds it, and its three callers (`0x30c8e0`, `0x3101c0` and `0x30e720`) name it at their `new` sites. Full check 11161, 0 lost; Havok 1436/1436; the game still links with the stubs.
+
+## 2026-12-07: 11161 functions match
+
+```
+matched 11161 of 11326 game functions (2484769 of 2786206 bytes, 89.18%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- Machine 3's batch 553 (#1940): no new matches.
+
+## 2026-12-07: 11162 functions match
+
+```
+matched 11162 of 11326 game functions (2488546 of 2786206 bytes, 89.32%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- Machine 3's batch 552 (#1939): no new matches.
+
+## 2026-12-07: 11162 functions match
+
+```
+matched 11162 of 11326 game functions (2488546 of 2786206 bytes, 89.32%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- Machine 3's batch 551 (#1938): no new matches.
+
+## 2026-12-07: 11162 functions match
+
+```
+matched 11162 of 11326 game functions (2488546 of 2786206 bytes, 89.32%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @coldspear's #1936: - #1936 (coldspear): game build, `g_55c2d0` is computed at start-up as retail's initialiser at `0x378170` does (the cosine of its 45.0 literal, so the image holds 0 as retail's does; the check build keeps the static value, because the start-up code moves layout-sensitive functions there), and `g_4f938c` starts at zero as in retail's image (every use writes it before any read). Definitions only. Full check 11162, 0 lost; the game still links with the stubs.
+
+## 2026-12-07: 11162 functions match
+
+```
+matched 11162 of 11326 game functions (2488546 of 2786206 bytes, 89.32%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- Machine 3's batch 550 (#1935): no new matches.
+
 ## 2026-12-07: 11162 functions match
 
 ```

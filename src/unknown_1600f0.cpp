@@ -7,6 +7,7 @@
 #include "camera_storage.h"
 #include "globals.h"
 #include "engine_peer.h"
+#include "network_voice_state.h"
 #include <string.h>
 struct short_rectangle2d;
 void function_1fa50(short_rectangle2d const *bounds, word const *text, void const *clip, void const *position, long line_gap, real scale, long color, void const *shadow);
@@ -439,7 +440,6 @@ long function_162fd0(long index)
 
 /* the voice state (lane D's network code): whether it runs, and per player
    the masks of the players heard */
-extern bool g_4c99b8;
 extern bool g_476fcc;
 bool function_53750(long player_index);
 
@@ -2236,6 +2236,23 @@ PRIVATE inline long score_string_list_1608e0()
 // `0x15f120` 627); named `frac = (real)row_number / (real)total_rows` (with `PIN` or `pin_real`) 313 (`al=198, mk=18`,
 // snapping all 45 scroll-clamp and title-fade XMM instructions verbatim including `xorps xmm2` and hoisted `1.0f`
 // before `jbe`, while header/loop fades keep `xmm0`/`xmm1` swapped and `0x19eae0` stays in another file). Body stays at 679.
+// M3 lane GB r97 (30 compiled untried fast trials + 1 repro across 2 batches with all 7 peers 0x161420, 0x1600f0,
+// 0x1603f0, 0x161ef0, 0x15f120, 0x163350 and 0x1631f0 MATCH except the shared bounds helper breaking 0x1600f0;
+// control 679 at 2879/2879 B, +0x2, fr=0x798; body unchanged): on HEAD 679: typed `s_game_engine_player` fields
+// (dropping `char const &team`), `PIN(...)` without `fade`/`row_fade` locals, and `frac` + 4 `divss` all tie 679;
+// typed scores struct 707 (`2856 B`); shared `scoreboard_set_bounds` 710 (breaks `0x1600f0`); `frac` + no-`fade`
+// `PIN` (inline or 4-site `__forceinline` helper) 709 (`2856 B`; on 676 base 708). On strict clean 5-form retail
+// base (`row_position = origin` after `0x15f120`, typed `s_game_engine_player`): no-`fade` `PIN` 675 (`-4`, under keep
+// bar, `2879 B, +0x45, fr=0x79c`); `frac` + `fade` + inline `show_icon`/`seconds` 695 (`fr=0x7a0`); `frac` + no-`fade`
+// `PIN` (inline or 4-site helper) 705 (`after_y` 696 at `2879 B, +0x20`, `+ inline + sep colors` 706). On the held 169
+// match-pursuit lead (`al=357`, `align_diff` `al=235`): naming `frac = (real)row_number / (real)total_rows` and
+// passing `(alpha - frac * 0.5f) * 2.0f` directly to `PIN` without a `fade` local (inline or via 4-site `__forceinline`
+// `scoreboard_row_fade_frac` in either param order) snaps EVERY XMM register (`xmm0`/`xmm1`/`xmm2`) across all 4 fades
+// (title, header, team, player) verbatim (`287/285`, `2879/2879 B, 718/718, +0x9e, fr=0x79c`, `align_diff` `al=139`,
+// `mk=27`; `row_position = origin` after `origin.y` or `title_bg` `363`, `al=133`, `origin.x` CSE takes EBP from
+// `panel`; adding `panel->score` bool `333` at `+0xc5` keeps `panel` in EBP with `after_y`; `after_pin`/`before_call`
+// `626`; no-`fade` alone `784`; `start` + no-`fade` `312`; `row`-first helper with `fade` ties `169`; `total_f` local
+// `482`/`510`). Body stays at 679.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {

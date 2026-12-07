@@ -1317,6 +1317,13 @@ extern "C" void _ReadWriteBarrier(void);
 // state record at the definition (the table entry cast to the list type, no state local): with the barrier 6 (same
 // code), without it 44 (208 B); `const` on it with the barrier 6; the actor declared then assigned, no barrier, 44;
 // the third parameter unnamed, no barrier, 44. The parameter's type does not move its load. Body unchanged.
+// M3 lane 5 r306 (reduced-image screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6), all with the barrier: the state
+// declared at the top and assigned at the head of the NONE block 6 (same code); a second barrier at the head of the
+// NONE block 7; the busy field bound to a `long const &` after the barrier 6 (same code); the busy test on a second
+// actor lookup 53 (212 B); the flags arm's point read into a `point3f` local before the copy 41 (209 B). Diagnostic
+// (not a trial): the body alone in a file of its own built without whole-program code generation, no barrier, 44
+// (208 B), the same code as the whole-program build without the barrier, so retail's entry-block slot load is not a
+// sign of a separately compiled file. Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {

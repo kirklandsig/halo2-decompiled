@@ -5,6 +5,7 @@
 #define NETWORK_VOICE_H
 
 #include "unknown_11c920.h"
+#include "network_voice_state.h"
 #include <xtl.h>
 #include <xonline.h>
 #include <xhv.h>
@@ -35,31 +36,6 @@ public:
 	bool chat_data_ready[4];
 };
 
-/* the voice globals */
-struct s_voice_globals
-{
-	long unknown00;
-	long unknown04;
-	long unknown08;
-	long unknown0c;
-	long mode;
-	long session_kind;
-	long type;
-	long pool_mode;
-	long unknown20;
-	long unknown24[0x30];
-	s_loop_allocator *pool;
-	s_loop_allocator *pool2;
-	bool use_pool2;
-	byte unknownED;
-	word unknownEE;
-	word unknownF0[16];
-	word unknown110[16];
-	long port_states[4];
-	bool initialized;
-	byte unknown141[3];
-};
-
 /* the voice effect settings: four blocks of effect data, the effects changed
    since the last update and the ones changed before it */
 struct s_voice_effects
@@ -76,7 +52,6 @@ struct s_voice_effects
 extern s_voice_effects *g_510c90;
 
 extern c_voice_xhv g_476fc8;
-extern s_voice_globals g_4c9878;
 extern XHV_PROCESSING_MODE g_52731c[4];
 
 #endif

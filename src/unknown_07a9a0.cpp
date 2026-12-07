@@ -2311,6 +2311,37 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // `variant->type != 5`, nested `if (result)` tail, and `1u <<` masks all tie 829 (`2808 B`); `function_1934b0` at team2
 // only 875; `result &= (memcmp(...) != 0)` 828 (`2828 B`, -4 under bar, worsens `al 728 -> 755`); `identity` ptr 857;
 // group zero order 868. Still BLOCKED on the link-wide inline split.
+// M3 lane GD r38 (12 compiled untried fast trials with 0x73530, 0x63220, 0x631f0, 0x192e60, 0x193300, 0x1932c0,
+// 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470, 0x1934b0, 0x1934d0, 0x1933a0, 0x1933d0 and 0x91e30 all MATCH
+// throughout; control 832 at 2812/2828 B, +0x2, fr=0xd0; body unchanged): on the `1934b0`/`1934d0`/`1933d0` `add_mask`
+// base, positive single-exit `if (...) { if (type == 5) ... if (result) { ... } } else result = false;` keeps `session`
+// in `EAX` (`ret 4`, `0x73530` MATCH, unlike `nested if (result)`/`bool valid`) across flat/split-2/split-3 cap guards,
+// but leaves `0x63220` out-of-line: flat/split2/split3 + `0x63220` + scoped `machine_ids` + `long histogram[16]` 990
+// each (`2632 B, fr=0xa4, al=898, mk=520`); flat/split2 on HEAD player loop 856 (`word histogram`, `2792 B, fr=0xd0`) /
+// flat `long histogram` 911 (`2748 B, fr=0xb0, mk=374`). Plain `for (long i = 0; i < out->group_count; i++)` on both
+// histogram loops cuts aligned/masked diffs (`907` at `2752 B, fr=0xd4, al=868, mk=367`; with scoped `long histogram`
+// `878` at `2780 B, fr=0xb0`); chained `NONE` init, scoped `machine_ids` (`word histogram`), and `type != 3 && type != 4`
+// first in `add_mask` each hit `831` at exact `2828/2828 B` (`fr=0xd0`, `-1` under bar; scoped `long histogram` `883` at
+// `2780 B, fr=0xb0`). Still BLOCKED on the link's cross-TU inline choices (`0x192e60` inlined vs `0x193300`/`0x193400`/
+// `0x63220` called).
+// M3 lane GC r37 (24 compiled untried fast trials across 2 batches with 0x73530, 0x63220, 0x631f0, 0x192e60, 0x193300,
+// 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470, 0x1934b0, 0x1934d0, 0x1933a0, 0x1933d0 and 0x91e30 MATCH
+// unless noted, 0x91f00 34; control 832 at 2812/2828 B, +0x2, fr=0xd0; body unchanged): splitting the opening guard via
+// `bool has_summary = summary && summary->player_count <= capacity;` reproduces retail's exact 7-jump-table opening
+// split (`0x193300` inlined at 0.25 freq while `0x1932c0` stays an out-of-line call at 0.125 freq), on HEAD 876 (`2868 B,
+// jt=7`), on `829` 893 (`2876 B, jt=7`; positive single-exit 854 at `2848 B`), and on `0x63220` + scoped `long
+// histogram[16]` + matched `0x193xxx` + result-first `ratings_party_spread` 976 (`2648 B, fr=0xa4, jt=7`; positive
+// single-exit 1000 / `if (has_summary)` 1002; with `nested if (result)` 988 / early type-5 1036 / early excess 919 at
+// `fr=0xb4, +0x7, jt=9`), all moving `session` off `EAX` (`ret 8`, breaking `0x73530` to 8) because the inlined top
+// `0x192e60` takes `EDI`. Pure 2-branch or 3-branch `if/else if` setting `result = false;` + `nested if (result)` +
+// `0x63220` + scoped `long histogram[16]` + matched `0x193xxx` + result-first `ratings_party_spread` drops to 828 at
+// exact `fr=0xb4` (`2892 B, +0x7, calls=7, jt=8`, breaking `0x73530` to 8 via `ret 8`, NOT kept). Clean `ret 4` trials
+// (all 16 peers MATCH): two separate early-return `if`s on HEAD 832 (same code) / on `829` 829 (same, also split cap
+// `if`s 829, -3 under bar); single-exit `goto done` on `829` 850; `if (!balance)` on `829` 863 (+ `193440` 870, + all-3
+// `1934b0` 874, + `1933d0`/`1933a0`/result-first spread 883); result-first `ratings_party_spread` alone on `829` 863;
+// `for (i < summary->player_count)` 861 (`fr=0xd4, ret=8`, `0x73530` 8); `0x63220` + scoped `long histogram[16]` with
+// `{ result = false; return result; }` or split cap `if`s 1041 / positive nested 2-stage `if` 1065 (`fr=0xa4`). Still
+// BLOCKED on the link's cross-TU inline split (`0x192e60` top call vs `0x193300`/`0x63220` inlined).
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
