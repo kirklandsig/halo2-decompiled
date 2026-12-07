@@ -567,6 +567,29 @@ void function_19c6d0(s_record_pool *data, long key0)
 // `void *` pool parameter all tie 51 (still hoisting `[ebx+0x38]` into `edi`); `__forceinline` `iterator->index` loop
 // 145 (382 B), outer `if`/`do-while` walk 242 (476 B, breaks 0x19c190), inlined `record_pool_next_used` walk 193
 // (438 B). Body unchanged at 65.
+// M3 lane GB r98 (32 compiled untried fast trials across 2 batches + 1 diagnostic + 608s permuter run, 64 tries; all 8
+// peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580, 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH on every clean trial;
+// control 65 at 400/393 B, +0x91; body unchanged): standalone compiler/LTCG probes disproved the earlier register-pressure
+// hypothesis for matched 0x16b840 and isolated the exact C2 non-CSE rule: LICM never hoists from the conditional latch
+// block after `break`, and any direct constant-offset store `[base+const] = ...` anywhere in the function (even before
+// the loop or in an `else` branch, even under `/Oa`, and with free registers) disables Global CSE across `guard -> latch`
+// on `base`, emitting `cmp idx, [base+0x38]` at the guard and `mov ecx, [base+0x38]; inc idx; cmp idx, ecx; jl` at the
+// latch while still hoisting `[base+0x48]` (confirmed inside 0x19c7e0 via diagnostic `data->valid = 1` + direct scan:
+// `gcmp=1`, latch reload emitted, 130 at 393 B, breaks 0x19c190, not kept); variable-offset stores, `memset`, stores via
+// another pointer or `data->data`/`data->bitmap`, out-of-line calls under LTCG, and `it.data` copies all still hoist.
+// Full-binary scan confirms all 9 retail `record_pool_iterator_step` reload loops share `gcmp=1` (0/158 hoisted loops do),
+// including 4 zero-call/zero-store functions (0x6b800, 0x6b890, 0x123680, 0x1fb6f0). On 65 base: hoisted uninit `index`,
+// renamed locals, `&keys[0]`/`&flagged.elements[0]`, `(entry->flags & 1) == 1`, shared function-scope `i`, typed
+// `s_level_datum *` Loop 2 store, and Loop 1/Loop 2 `while` loops all tie 65; `long &slot` 66; anonymous
+// `c_array_sorter()` 75 (frame 0x19c); Loop 2 pointer walk 84 (403 B); Loop 1 `do-while` 139 (393 B); counts before
+// table or `if (s_table_c *table = ...)` 140 (393 B). On `s_flagged_keys::push(long)` 51 base (+0x11d): non-template
+// 2-field/3-field iterator structs, `const`-method pool view, `void *` iterator, `for (;;)` top-break, macro `while`
+// bit test, extracted `datum_at`, `!(high_water_index <= index)`, `do-while (datum != NULL)`, `const` pool local,
+// `(data, datum_index, index)` init order, non-const `s_record_pool &` param, and `for`-init outer walk all tie 51
+// (still hoisting `[ebx+0x38]`); `!(binary_search_4byte(...) < 0)` 50 (399 B, `js` vs retail `cmp -1`); template
+// 2-field/3-field iterators outline at 156/161; `result = NULL` before `if` 132; ternary flag store 138. A 608s
+// `--fast --anneal` permuter run (64 tries) found no valid body improvement (its 42-diff best relied on `volatile`,
+// `word datum_index`, and constant locals, rejected). Body unchanged at 65.
 struct s_flagged_keys
 {
 	long count;
