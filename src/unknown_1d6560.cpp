@@ -1111,6 +1111,17 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // regs + single `movzx`), `if (kind == 7)` + `byte`/`long` `switch` 96 [0] / 119 [194], `long` `if (type == 1)` 108
 // (240 B) [0], hoisted `bodies` 104 [194]; on 24-form: split `bodies` + `offset` + `rigid_body` byte/long 121/115
 // [194], `enum` type 89 (256 B) [0]; HEAD + `byte` bit2 + `if (type == 1)` 100 (260 B) [0]. Body unchanged.
+// M3 lane GA r93 (16 compiled fast trials with caller 0x1d5bf0 in brackets and 0x1d6560/0x1d6630/0x1d5ec0 all MATCH
+// throughout; control 96 [0] at 268/256 B, +0x1, al 53, mk 38; body unchanged): zero-one-use one-read forms using
+// `object_index` for both `type` and case 0 (`byte` bit2 view): `o,h,t,r` single-exit `result` long/byte 105 [9] (256 B)
+// / 117 [213] (236 B), `o,h,t,r` `switch` with explicit `default: return 1` long/byte 105 [9] / 117 [213], `o,r,t` no
+// `headers` local + `havok_object_get(object_index)` long/byte 136 [213] (216 B) / 133 [213] (220 B), `o,t,r` no
+// `headers` local + `havok_object_get(object_index)` long/byte 105 [9] (256 B) / 117 [213] (236 B), inline
+// a type-read helper `type_helper(object_index)` + `havok_object_get(object_index)` in `o,r,t`/`o,t,r` long 136 [213] / 105 [9],
+// split `model`/`bodies` ahead of `type` (`o,h,m,t,r` / `o,h,b,t,r` long) 105 [189] / 104 [189] (256 B), `const &`
+// `rigid_body` on `o,h,t,r` / `o,h,r,t` long 105 [9] / 133 [213]; on HEAD, case 0 through `havok_object_get(object_index)`
+// with `byte` bit2 view / plain shift 91 [146] / 91 [146] (256 B). Every one-read form using `object_index` twice CSEs
+// the header address and changes the caller's incoming registers. Body unchanged.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {

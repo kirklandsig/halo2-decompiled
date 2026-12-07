@@ -1534,6 +1534,21 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // all-4 direct objects + direct `g_51e9b8->data` 511 (`mk=44`); retail param order (`0x2c41b0` 624) + `mk=21` lead
 // with `v3d` vehicle dot 295 (`3746 B`, `+0x202`, `mk=31`), with `dx,dz,dy` 237 (`3731/3731 B`, `+0x202`, `mk=32`), +
 // all-4 direct + `motion` inside 556 (`+0x202`). Body unchanged.
+// M3 lane GA r93 (27 compiled untried fast trials across 3 batches with 0x2c0d00, 0x29a190, 0x2c3550, 0x29c860,
+// 0x2c3030, 0x2c2060 and 0x25d810 MATCH, 0x29cbb0 378 and 0x2c41b0 625 throughout; control 718 at 3731/3731 B, +0x4a,
+// al=164, mk=68; body unchanged): five untried non-dead `straight` forms on HEAD: inverted `if (!previous_direction)
+// straight = true; else ...` + outer `else` 865 (`+0x3c`), `aligned` before `straight` 722, inline alignment helper
+// 865 (`+0x3c`), ternary uninit + two `else`s 865 (`+0x3c`), and `bool straight = previous_direction == NULL;` + outer
+// `else straight = true;` 936 (`3752 B`, `+0x15`, emits `test/sete` ahead of `je`; 935 on lead). Clean HEAD forms:
+// nested `actor_get(vehicle_actor_index)` (no `vehicle_actor = NULL`) 863 (`3713 B`), `moving | (sphere_flags |
+// obstacle_flags)` 718, `direction`-first vehicle velocity dots only (keeping sphere `obj_vel`-first) 715 (`al=161,
+// mk=64`, -3 under keep bar), `blocking && blocking_obstacles` 718, `priority` left sides 718, Z-guard reassociation
+// 773 (`3724 B`), clean bundle with nested `vehicle_actor` 860 (`3713 B`), `basis_dot_xzy(direction, &delta)` 862
+// (`3713 B`). On single-file `else straight = true;` lead (rebuilt 514 at `3726 B, 921/921` insns; + nested
+// `vehicle_actor` 512, `al=99, mk=45`; `moving | (...)` 514; explicit sphere dot 514): `basis_dot_xzy(direction,
+// &delta)` 393 (`al=78, mk=25`; + `cz` local 393, + nested Z-guards 393), + nested `vehicle_actor` 391 (`al=76, mk=21`,
+// 900/921 masked-exact; with `object_index` left 391; with `dot3f(direction, &delta)` 392 `mk=23`; 2-stmt `dy`/`dj`
+// 514). Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

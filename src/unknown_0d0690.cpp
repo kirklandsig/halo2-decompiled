@@ -2142,6 +2142,22 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // `direction0` 288 (`2190 B`, matches lines 395-400 verbatim; direct `function_30bf0` call stays out of line 423 at
 // `2085 B`), `(k,j,i)` dot + `cj/ck/ci` rotation on `138` 155 (`2189 B`, cuts masked diffs 116 -> 96, matches cross_j/k
 // rows), 1-arg `(k*k + j*j) + i*i` first normalize 360 (puts `i*i` last, swaps `j`/`k`). Body unchanged.
+// M3 lane GA r93 (33 compiled untried fast trials across 3 batches with 0xd4080 215, 0x3dfe0 21, and all 7 matched
+// peers 0x3db00, 0xd1e10, 0x117c80, 0x13b390, 0x30bf0, 0x170d70 and 0x209520 MATCH throughout; control 501 at
+// 2189/2189 B, fr=0x28, +0x2b, al=305, mk=222; body unchanged): zero-one-use `scale0` accumulation (`real scale0 =
+// 1.0f - (0.1f * length + 0.6f); luminance = ...; scale0 = (lighting_function(...) * scale0) * 1.4f;` or `*=`) eliminates
+// both the one-use `attenuation` local and `primary` reuse on the retail-order lead, hitting 138 at exact 2189/2189 B
+// (fr=0x28, al=84, mk=37, lines 292-566 verbatim minus one mulss commute at 488-490; held as a patch, NOT kept: order)
+// and 369 with `limited_lightmap * limited_base` (566/566 insns, al=71, mk=34; no `input_normal` 351; `entry` ptr 374;
+// `primary` reuse 140/392). Also on retail-order + `scale0` accumulation: inside-loop `mask` + `flags` 160; in-place
+// `limited_base *= limited_lightmap` + 2 `vector3f_scale` + `vector3f_add_scaled` 533; `product` local + 2 scales +
+// `vector3f_add_scaled` 538 (reusing `primary` 393); 1 scale (`square`) + expr in-place 527 / `product` 378; `product`
+// local `product * square * 2.0f` (`base*lm` 320, `lm*base` 455, parenthesized 433, no `input_normal` 329, `entry` ptr
+// 253 at 2176 B / 566 insns, reusing `primary` 271); inline `(k*k+j*j)+i*i` / stepwise `k,j,i` / `i*i+(j*j+k*k)` first
+// normalize 408/336/338/476/402/330 (all move `i*i` last, swapping `j`/`k`); `entry` ptr on `138` 380. On HEAD order:
+// `scale0` accumulation 535 (2170 B), inside-loop `mask` + `flags` 501 (same code), `normalize3d` + `luminance` assign +
+// `scale0` accumulation 548 (2159 B), in-place blend + 2 `vector3f_scale` + `vector3f_add_scaled` 477 (2189 B, 5 trailing
+// int3s, al=536 worse than 305, not kept). Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
