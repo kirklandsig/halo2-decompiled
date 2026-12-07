@@ -10,6 +10,17 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
+- @NiceLikeTryce's #1943, @coldspear's #1945: - #1943 (NiceLikeTryce): game build, Havok table `0x4122f0`: the class `c_2dbfc0` takes retail's 17 virtuals in order, with its ten matched entries as members and their code unchanged; slot 9 is a faithful copy of `0x2df110`, so the table and its functions come into the game image.
+- #1945 (coldspear): game build, Havok tables `0x412d48` and `0x412d68`: the triangle-terms pair agent and its swapped twin move to `include/triangle_terms_2f0e70.h` on lane B's single-contact base, with the six entries `0x2f1080`, `0x2f1270`, `0x2f1560`, `0x2f17d0`, `0x2f1890` and `0x2f1a50` as their slots 1, 2 and 4, code unchanged; both tables are in the game image with eight slots.
+
+## 2026-12-07: 11161 functions match
+
+```
+matched 11161 of 11326 game functions (2484769 of 2786206 bytes, 89.18%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
 - Machine 3's batch 554 (#1942): no new matches.
 
 ## 2026-12-07: 11161 functions match
