@@ -2162,6 +2162,24 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // 561/561/567, A1 up+A2 out_vel 465, A1 facing+A3 out_vel 467, Arm 1 out_vel after vector3f_scale / on first two calls
 // 449 / 502 (both 3047 B, both restore out.k=xmm0 and Arm 1 tail-share via xmm2 forwarding), Arm 1 3-use speed inline scale
 // 562 / at top 557, Arm 1 inline facing scale 569, flying normal ptr 579, Arm 3 push normal ptr 475. Body unchanged.
+// M3 lane GD r36 (38 compiled untried fast trials across 3 batches with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0
+// and 0x2b400 all MATCH and 0x1f1460 232 / 0x1f2250 413 unchanged; control 198 at 3047/3047 B, +0xd; body unchanged):
+// on the zero-one-use-local double-magnitude3d + 3-object-limiting base (`c00`, 448 at 3048 B): Batch 1 tested
+// `vector2d_from_points2d` Arm 2 407 (3047 B), `vector3d_from_points3d` Arm 3 566, both 573, `planar_scale` on both
+// Arm 2 rotated and limited 407, damping `planar_scale` 569, Arm 2 `vector2d_from_points2d` + Arm 3 `vector3f_add` 411
+// / push `vector3f_add_scaled` 495, full history `vector3d_from_points3d`+`vector3f_add` 423 (3047 B), all-6 crosses
+// through `function_1f087b` / `cross3f` / `cross3f_staged` 574 / 560 / 564, nested `if (state->flags & 1)` 617 (on
+// HEAD 635), 1-bit `dword` flag bitfields via `TEST_FIELD_BIT` 462 (on HEAD 196 at 3050 B, -2 under keep bar), typed
+// settings/out/history struct views 448 (on HEAD 198, same code), Arm 1 scale before cross 462, separate gravity `if`s
+// 568, `magnitude3d(input)` 559, and Arm 1 in-place `scaled = *input` 635 (`ts=Y, ok=OK`). Batch 2-3 found that using
+// `vector3f_assign` on Arm 2 output alone on `c00` drops `c00` from 448 to 282 (3049 B, 626/626 insns, `ts=Y, ok=OK`,
+// matching Arm 1 tail-share and all of Arm 3 limiting/damping/gravity/output with zero one-use locals; Arm 3 alone 289
+// `ts=Y`; both 572; + Arm 2/3 diff helpers 332; `grounded` bool 435 `ts=Y, ok=OK` / on HEAD 584; HEAD + `c00` low-normal
+// / Arm 2 / Arm 3 limiting 496 / 450 / 505). On `282`: swapped history `vector3f_add` 282 (`real_point3d_set` 282 same
+// code), + `planar_scale` on both Arm 2 sites 273 (3048 B, 626/626, al=101, mk=82), + flying #4 / Arm 1 `function_1f087b`
+// 286 / 288 (3047 B), + inlined `d1`/`d2` 292 (3047 B), inline history `change` 476, Arm 2 `speed` local 512. None
+// beats HEAD's 198 because Arm 2 `vector3f_assign` tail-merges its `out.k` store and shifts lines 132-255 by 1. Body
+// unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {

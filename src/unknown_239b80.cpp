@@ -1456,6 +1456,19 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // declaration orders 111-116 (previous_angle first, current last, left_start/current swapped), none lower. Not
 // reproduced: the 104 of GA r50 on this base; what is left is retail's `mov edi, [esp+0x28]` reading the count's home
 // for `current`.
+// M3 lane GD r36 (17 compiled untried fast trials with 0x239b80, 0x239cb0, 0x239d50, 0x23a160 and 0x23a220 MATCH
+// unless noted, 0x23a6f0 42; control 111 at 784/784 B, +0x28, fr=0x14, al=26, mk=11; body unchanged): `inline` on
+// `function_239b80` or `function_239e50` 111 each (same code, peers MATCH); `switch (function_239b80(...))` with
+// explicit `case 0: case 1: break; case 2:` + single-exit `done_loop:` 111 (785 B, al=24, mk=9, E3=1); `for (i = 0,
+// current = count; i < count; ++i)` + single-exit `done_loop:` 110 (785 B, al=23, mk=8, E3=1, -1 under keep bar);
+// `if (count > 0)` splitting `current = count` 257 (753 B, 0x239d50 80); `short hull_count = 0` + single-exit
+// `done_loop:` with `size_t`/`long` `bytes = sizeof(short) * (short)(i - j)` before or after `hull_count = i - j`
+// 128 each (784 B, al=45, mk=31, CL=1 CS=1 E3=1, 0x239d50 MATCH: keeps `indices` above `current` without hoisting
+// `indices[i]` above `jle`, but moves the `memmove` block ahead of the outer loop increment); `short hull_count = 0`
+// with `long span = i - j; hull_count = (short)span; sizeof(short) * hull_count` 246 (multi-return 212; with `src`
+// local 246; `(size_t)hull_count * sizeof(short)` 246; `short diff` + `long copy_bytes` 246; all 0x239d50 80);
+// `(from, to)` equality helper at both departure and closure 263 (`static inline` or `__forceinline`; with `short
+// diff` + `long copy_bytes` 255; with `size_t bytes` 223). Body unchanged.
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {
