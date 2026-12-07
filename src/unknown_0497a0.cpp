@@ -1031,6 +1031,17 @@
 // frame to 0x5c (`649`, + clean extras 577 at 679/679 insns, + k1/k0 comp 624/631 at 2622 B, + persp `add_scaled`/`scale`
 // 667, diagnostic `real const &` 644). Inline `trig_sin`/`trig_cos` helpers 583 (2622 B); 4-arg `double` `wave_mix` 586
 // (2622 B). Left: `v4`/`w` slot swap (+0x4c/+0x64) and retail's x87 `fxch st(3)` late pops on `sin(x)`/`cos(7.8y)`/`cos(7.75y)`.
+// M3 lane GB r92 (18 compiled untried fast trials across 2 batches with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and
+// 0x43740 MATCH and 0x4a1e0 unchanged at 303; control 536 at 2622/2622 B, +0x2, fr 0x54; body unchanged): on HEAD,
+// perspective arm via `cross3f_staged` + `vector3f_add_scaled`/`point_offset_along_vector` + `vector3f_scale` 638/638
+// (2603 B, 673/679 insns; + `d`-first in-place + inline shifts + `default:` first 640/641), `d`-first in-place +
+// inline shifts + `default:` first + `cross3f_staged` persp order 534 (2622 B; same with retail `h` factor order or
+// `left_axis` declared before `up_axis`, and 536 with `point_offset_along_vector` waves + separate `c`, or with `s1`
+// before `c`). On `point2f wave` + separate `c` (`fr 0x60`, repro 612 at 2631 B, `sh0` +0x18): renaming/declaring
+// `left_axis` before `up_axis` stays 612 (`v4` still at +0x4c, `w` at +0x64), + retail persp/shifts/`d`-first 605
+// (2625 B, same with `s1` before `c` or `s0` before `s1`; `real wave[2]` 606 at 2624 B; + `vector3f_add_scaled` persp
+// 630 at 2602 B, `fr 0x64`), component-wise `v4` wave add + `vector3f_add_scaled` `c` + retail body 618 (exact 2622 B,
+// `fr 0x60`, `sh0` +0x14, `v4`/`w` still swapped).
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,
