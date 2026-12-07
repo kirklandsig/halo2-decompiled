@@ -2158,6 +2158,18 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // `scale0` accumulation 535 (2170 B), inside-loop `mask` + `flags` 501 (same code), `normalize3d` + `luminance` assign +
 // `scale0` accumulation 548 (2159 B), in-place blend + 2 `vector3f_scale` + `vector3f_add_scaled` 477 (2189 B, 5 trailing
 // int3s, al=536 worse than 305, not kept). Body unchanged.
+// M3 lane GC r29 (20 compiled untried fast trials across 2 batches with 0xd4080 215, 0x3dfe0 21, and all 7 matched
+// peers 0x3db00, 0xd1e10, 0x117c80, 0x13b390, 0x30bf0, 0x170d70 and 0x209520 MATCH unless noted; control 501 at
+// 2189/2189 B, +0x2b, fr=0x28, ins=566/566, al=343, mk=296; body unchanged). On HEAD 501: `((1 << (type + 1)) & flags)`
+// mask LHS 501 (same code); dropping one-use `scale1`/`scale2` 501 (same code; dropping `scale0` too 522, `mk=319`);
+// 3-use `color1` ptr 500 (`al=347, mk=299`, -1 under bar); 3-use `direction2` ptr 517; `cross3f`+`dot3f` rotation 529;
+// `vector3f_negate_ab` on all 3 negates 536 (`2202 B`; + `normalize3d` on both 483 at `2193 B, 570/566, mk=311`, length
+// and `mk` worse, NOT kept); `normal = *input_normal` aggregate copy 467 (`2197 B`, breaks `0xd4080` `215 -> 413`);
+// separate `luminance0` + inline `scale0` 521. On retail-order + `normal = *input_normal` + `scale0` accumulation
+// (`242` with `luminance = lighting_pin` / `264` inline pin, `2169/2168 B, fr=0x28, d4080=215`): mask LHS 264 (same
+// code); `cross3f`+`dot3f` rotation 319; `kji`-dot + inline-`cross_i` + `proj*axis`-first rotation 265 (on `242` + drop
+// `scale1`/`scale2` 236 at `2170 B`; drop `scale1`/`scale2` alone 239; + `color1` ptr 255); `normalize_inline(&normal)`
+// 318; direct `lighting_pin_color(..., &record->color1)` 638 (loses `0x3db00`, `0xd4080` `486`). Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
