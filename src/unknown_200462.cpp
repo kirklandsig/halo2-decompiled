@@ -722,6 +722,19 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // copy of the position 118 (866 B; both copy the position through memory); the default rectangle declared ahead of
 // the sequence index 14; the corner array declared ahead of the pulse query 14; the half extents halved in place
 // after both spans (`*= 0.5f`) 14 (the three the same code). Body unchanged.
+// M3 lane 7 r286 (reduced-image screen with 0x2008fc 0x200891, both MATCH; control 14; the bounds record through a
+// one-use pointer rebuilt 12). Reading on the 12 form: one allocator decision alone (the half height in XMM4) is a
+// byte match, so only the 162/162 tie is left, and its two ranks come from different costing passes. The half height
+// is costed in the first pass and the stepped x's draw piece in the second, each as nine units times the number of
+// float candidates referenced in the draw block in that pass. Both counts are 18 here: the first pass counts the 2.0
+// factor (a single-use constant whose load is hoisted to the loop's pre-header; it is counted but never ranked, and
+// gone by the second pass), the second counts the product's second piece behind the calls instead. One candidate
+// fewer in the first pass, or one more in the second, ranks the stepped x first (162 against 153 with the zero at 152,
+// or 171 against 162). Diagnostic, not retail's code: the 2.0 factor replaced by a second read of the rate 44 (848 B)
+// with the XMM3/XMM4 pair retail's. Forms on the 12 form, the first four on the `value20` line: the factor as the
+// double literal `2.0` 69 (841 B: an x87 multiply, the pair retail's); as the integer `2` 12; as `/ 0.5f` 12; the
+// product named and added to itself 12 (the three the same code: each becomes the same hoisted 2.0f); the pre-loop
+// half written `/ 2.0f` 12 (same code). Body unchanged.
 // @retail 0x200462
 void function_200462(long arg_0)
 {
