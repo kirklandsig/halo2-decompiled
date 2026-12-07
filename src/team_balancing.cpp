@@ -1394,6 +1394,11 @@ bool balance_teams_by_count(long player_count, long const *party_indices, long t
 // party_indices[i] + 1` 34; the incremented party in a named local used twice 34; `if (0 < player_count)` around the
 // copy loop 34; the capacity product written the other way round 34 (the same code each); the element stored ahead of
 // the maximum test 82 (170 B). Body unchanged.
+// M3 lane 13 r213 (fast screen with 0x91e30 and 0x91fc0 MATCH; control 34): the copy-and-maximum loop run backwards
+// 84 (206 B); the party read through an element pointer used three times 34 (same code); the copy as its own loop with
+// the maximum then taken over the copy 88 (169 B); next_party declared `register` 34 and the copy bound written
+// `player_count > i` 34 (same code each). Allocator reading unchanged (next_party pending at 42 with the fill's EAX use
+// when the count is coloured). Body unchanged.
 // @retail 0x91f00
 bool balance_teams_can_add(long player_count, long const *party_indices, long extra_count, long team_count,
 	long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum, bool use_parties,

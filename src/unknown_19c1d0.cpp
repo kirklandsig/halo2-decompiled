@@ -613,6 +613,29 @@ void function_19c6d0(s_record_pool *data, long key0)
 // escape/pointer/inheritance/mutable/register constructs all still hoist `[base+0x38]`, while full-binary scan of all
 // 11,326 retail game functions confirms 0 non-pool call-free/store-free loops emit `gcmp=1` + latch reload (either
 // `mov+inc+cmp` or direct `inc+cmp [mem]`). Body unchanged at 65.
+// M3 lane 14 r211 (fast screen with 0x19c6d0 and 0x19c190 MATCH; control 65): the flagged keys in a nested block of
+// their own 65; the sorter, iterator and datum declared in one block for the sort and the walk 65; the flagged count
+// and keys as a separate scalar and array (with the sorter member call) 149 (375 B: the key load then moves ahead of
+// the count as in retail, but the frame is 0x194 and the pool loses EBX); the collection loop as a file-local inline
+// helper filling the caller's arrays 277 (outlined, 0x19c190 then 6), as `__forceinline` 65 (same code); the walk through
+// the real iterator step with `inline` on 0x16bb70's and 0x16bc00's definitions (both still MATCH) 65 (same code: the
+// link's inlined copy keeps the bound in EDI like the header copy). Diagnostics: the walk's search call replaced by a
+// plain compare 79 (the bound still in EDI); the header walk calling 0x16bc00 with `inline` on its definition 65.
+// Body unchanged at 65.
+// M3 lane GB r100 (14 compiled untried fast trials with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580,
+// 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted, 0 caveats; control 65 at 400/393 B, +0x91, al=14,
+// mk=6; body unchanged): 2-caller `key_list_append` helpers shared with `0x19c6d0`: `long index = (*count)++;
+// elements[index] = value` hits 51 (+0x11d, al=5, mk=4) on `0x19c7e0` but breaks `0x19c6d0` to 43 (`lea ecx,
+// [ebp*4]; inc ebp` vs retail store-before-inc; also used for `keys` 132, `0x19c6d0` 43; `elements` first split 132,
+// `0x19c6d0` 43); `key_list_next_index` ties 65 (`0x19c6d0` 43); value-returning `elements[count] = value; return
+// count + 1` (and split `next`) keep `0x19c6d0` MATCH while scoring 97 (`393 B`) on `0x19c7e0`; direct
+// `elements[(*count)++] = value` keeps `0x19c6d0` MATCH while scoring 153 (`370 B`) on `0x19c7e0` (confirming
+// `0x19c6d0` and `keys` store before increment while `flagged` increments before store). Shared 2-caller
+// `level_pool_populate` (Loop 2), 3-caller `entry_c_key` (`0x19c580`/`0x19c5f0`/`0x19c7e0`), and raw Loop-2 indexing
+// all keep all 8 peers MATCH and tie 65. On `s_flagged_keys::push(long)` 51 base (+0x11d): two-pool iterator
+// `(it, data)` without `volatile` and `level_iterator_new` tie 51 (still hoisting `[ebx+0x38]` into `edi`);
+// early-return `iter_next_ws` 47 (`398 B`, folds `add edi, [ebx+0x44]`, still hoists `edi`); `s_flagged_keys`
+// `sort()`/`contains()` methods 140 (`393 B`). Body unchanged at 65.
 struct s_flagged_keys
 {
 	long count;
