@@ -1562,6 +1562,19 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // | obstacle)` / 2nd-marker `dot3f` swap 717 each; + `dx,dz,dy` 721), `switch (type)` + clean bundle 826 (+ skip-first
 // 867, + nested `vehicle_actor` 809), and `else straight = true` + nested physics + `dx,dz,dy` + `prev_dir` swap 669
 // (`3743 B, +0x91`). Body unchanged.
+// M3 lane GA r97 (22 compiled untried fast trials across 2 batches with 0x2c0d00, 0x29a190, 0x2c3550, 0x29c860,
+// 0x2c3030, 0x2c2060 and 0x25d810 all MATCH, 0x29cbb0 378 and 0x2c41b0 625 throughout; control 718 at 3731/3731 B,
+// +0x4a, al=397, mk=98; body unchanged): clean HEAD forms: `__forceinline` actor-setup helper 718 (same code),
+// inner-only `else straight = true` 726 (`3731 B`), `bool moving` 754, `long` priorities / `priority` / `m` / `s`
+// 830 / 844 / 861 / 840, direct `(char)object[0xaa]` (no `type` local) 856 (`3713 B`), `combined_flags` inside `else`
+// (alone or with `j,k,i` sphere dot) 863 (`3713 B`), `j,k,i` sphere dot + `moving | (sphere_flags | obstacle_flags)`
+// before `if (blocking)` 716 (`3731 B`, -2 under bar), true nested physics `if`s alone 865 (`3711 B`), shared `type == 0`
+// enemy/inflation block 900 (`3681 B`), `long i` outer loop 582 (`3731 B`, NOT kept: retail uses `short i` with
+// `test ax, ax` / `movsx eax, cx` / `cmp cx, word [esp+0x50]`, positional shift only, `mk 98 -> 114`). On single-file
+// `else straight = true` lead (`514` at `3726 B, +0x91`, flat or true nested physics): `j,k,i` sphere dot +
+// `moving | (sphere_flags | obstacle_flags)` (with/without sphere velocity swap or nested `vehicle_actor`) 514, +
+// `combined_flags` in `else` (with/without nested `vehicle_actor`) 546 (`3724 B`), + `vector3d_from_points3d` +
+// `basis_dot_xzy` 393 (`3731 B`). Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

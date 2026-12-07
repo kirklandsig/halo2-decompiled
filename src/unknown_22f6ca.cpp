@@ -648,6 +648,17 @@ void function_22fba9(c_class_1473c9 *screen)
 // (the comma order changes nothing there). The element as a byte sum on the index with no offset local,
 // `(byte *)pane->models + i * sizeof(...)` with the text element as `pane->texts + i` 23, the text element as that
 // byte sum 23 (both the same code: the product is reduced to the same hidden offset). Body unchanged.
+// M3 lane 13 r212 (fast screen with 0x22facd/0x22fa5b/0x22f9bf/0x22f6ca, all MATCH each run; control 23 at 416 B).
+// Allocator view of the two resets: at the text loop's entry the zero constant's piece holds three uses (the counter's
+// reset, the guard and the offset's reset) and is coloured with the counter's register, which gives the `mov`; at the
+// model loop's entry the guard and the reset sit in a two-use piece that is not worth a register (the model loop's
+// hidden offset is still a candidate there, so its reset costs nothing), which gives the `and`; retail has the two the
+// other way round. Forms: the text guard as `pane->text_count > i` 25; the text loop as `i = 0; if (pane->text_count >
+// 0) do { } while (++i < pane->text_count);` 23, the model loop so 23 (same code each); the text loop on its own `long
+// text_index = 0;` declared beside the flag 134 (421 B), the model loop on such a counter 145 (423 B), both 155
+// (430 B); the model's create-and-start step through a new file-local forceinline helper taking the screen, the
+// definition and the flag 23, that helper shared with 0x22facd's model loop 23, the text loop's body through a like
+// helper 23, both helpers 23 (same code each). Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

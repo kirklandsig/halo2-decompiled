@@ -3379,6 +3379,24 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // case 20 ret1 468 (act=ebx), drop local_5 401 (act=ebx), case 1 if + case 20 iter-first 399 (act=ebx), case 2 two exits
 // 399 (act=ebx); case 4 dot3f 611 (act=edi), case 18 held refs 635 (act=edi), and case 2/5/9/11/tail cleanups 596 (act=edi)
 // each independently tip state above actor. Body unchanged.
+// M3 lane GD r36 (102 compiled untried fast trials across 8 batches + 1 plain check confirming all 29 file peers,
+// 0x110ab0, layout flippers and fragiles MATCH; control 399 at 2416/2396 B, +0x51, al=191, mk=121): HELD 399 -> 270
+// (-129, exact 2396/2396 B, 623/623 insns, +0x171, al=88, mk=46, actor=EBX/datum=EBP/state=EDI). On the retail-shaped
+// base (drop case 13, case 2 aggregate copy after 41c/420, case 4 dot3f, case 5 `!e70e0 ? 0 : rate`, case 7/8 ternary,
+// case 18 held ref_a/ref_b, case 20 single-exit goto return 1 + `unknownb0 == NONE || unknownd1`), multi-use byte flag
+// locals (`tail_flags`, `updated_flags = field_3 | 8`, and case 7/8, 12, 14, 6, 18 byte flag locals) lower state's
+// allocator weight enough for actor to reclaim EBX with zero wrong-width word reads and zero tail field re-reads,
+// snapping the first 369 bytes verbatim plus cases 1, 2, 4, 7/8, 0, 5, 10, 12, 21 and 14. Other trials: retail base +
+// flags_4d4..flags4 614-628 (act=edi); + case 2 m2a / scalar 2D / case 20 direct pos 627-672 (act=edi); + tail 0x458
+// member copy overshoots datum to act=ebp (560-605, or 530/537 act=ebx at 2396/2408 B, al=98, mk=52 with agg + flags);
+// case 2 direct member 0x424 / direct vector3f_assign + flags5 424 / 374-390 (act=ebx, 2408-2416 B); agg + case 6/18/21
+// flag locals 545-553 (case 21 spills across 0x1c1080); case 6 alone 597 / case 18 alone 591 (act=edi); case 6+18 +
+// case 6 global |= 0x48 289 (2408 B, al=79, mk=40; + case 9/11 cmp swap 287; + case 20 direct pos 422; without case 5
+// swap 373); without case 6 global |= 0x48 276 (2400 B, 623/623, al=77, mk=41); dropping jump_flags + minor ordering
+// edits reaches kept 270 at exact 2396 B (with minor ordering 274 / + case 9/11 swap 272; dropping f78/c12/c14 417-426;
+// dropping updated_flags 616 act=edi; arg_2->flags3 in request cases 489 act=edi).
+// HELD by machine 3: the kept form adds a second `goto local_31` exit in case 20 and drops case 13's `return 1`,
+// beside match-only forms (aggregate copy, moved stores, restructured conditions); body unchanged (399).
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {
