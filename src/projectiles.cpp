@@ -2663,6 +2663,13 @@ real game_time_get_seconds(void);
 // plus a component phase) while the direction's three components are temporaries a few numbers apart, so no up load
 // lands between them. Left on the 106 lead: that product, the drift clamp's branch layout, the rotation's register homes
 // and the wander's fcos/pop order (retail's with the pair handed by pointer). Body unchanged.
+// M3 lane 1 r224 (H2M_FAST with 0xf8eb0; control 332 at 1463 B, +0x4, 0xf8eb0 982). Retail's caller pushes only the
+// index and sets the aim point with `lea ebx` (this body saves EBP/ESI/EDI only). Forms: the output written in each of
+// the three exits (two point setters on aim_point, the plain copy in an else) with the salt written at both uses 333
+// (retail's convention, first difference +0x51; 0xf8eb0 1025 at 4694 B); the three exits with the salt named at the top
+// of the wander arm 358 (1473 B); the drift clock's time local dropped 332 (same code); the lead adds through the
+// existing point_offset_along_vector 332 (same code here, but other functions of the reduced image move); the drift
+// axis's up pointer dropped (the global passed to cross3f) 332 (same code). Body unchanged.
 // @retail 0xf87f0
 void function_f87f0(long projectile_index, point3f *aim_point)
 {

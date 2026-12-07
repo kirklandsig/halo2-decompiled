@@ -1436,6 +1436,16 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // with `tk` moved right after `tij` 342 (`1464/1464 B`, `0x22850=177`, forwards `up.k` in `xmm1` into both products);
 // inline tail helper taking `(&view->forward, &original)` 320 (`1472 B`); `2.0 * atan2(...)` + `double half` 374 (`1498 B`).
 // Body unchanged.
+// M3 lane GA r97 (10 compiled untried fast trials checking 0x1726d0, 0x170fd0, 0x3ea30, 0x24590, 0x1c3770 all MATCH
+// unless noted and 0x22850=177 unless noted; control 199 at 1468/1464 B, +0x2a; body and header unchanged): `real fov`
+// 2-use local 375 (`1484 B`), `vertical_field_of_view` before `ratio` 199 (same code), direct in-body retail-order
+// cross 365 (`1478 B`, breaks 0x1726d0/0x170fd0), `__forceinline` retail-order and `a*b`-order cross helpers both
+// tie 199 (same code, still forwarding `up.k`), tail-only `fwd` ptr + `k,j,i` `inv*original.i` diff 290 (`1475 B`),
+// `vector3f scaled` + `vector3f_scale` + `vector3d_from_points3d` with `j,k,i` dot 326 (`1468 B`), `__forceinline`
+// `dot3f_jki(&view->forward, &original)` + `k,j,i` diff 302 (`1464/1464 B`, matches all 16 `dot`/`clamp`/`divss`
+// insns and `[eax]/[eax+4]/[eax+8]` verbatim while shifting 2nd rotation via `&original`); shared
+// `rotation_from_axis_sine_cosine` with `ai/aj/ak` locals 384 (`0x22850` 209), with `t` before `sine_axis` 331
+// (`0x22850` 148). Body and header unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {
