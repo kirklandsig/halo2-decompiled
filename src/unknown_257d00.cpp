@@ -3397,6 +3397,28 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // dropping updated_flags 616 act=edi; arg_2->flags3 in request cases 489 act=edi).
 // HELD by machine 3: the kept form adds a second `goto local_31` exit in case 20 and drops case 13's `return 1`,
 // beside match-only forms (aggregate copy, moved stores, restructured conditions); body unchanged (399).
+// M3 lane GD r38 (99 compiled untried fast trials across 8 batches with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130,
+// 0x259ec0 and 0x259d90 all MATCH throughout; control 399 at 2416/2396 B, +0x51, act=ebx; body unchanged):
+// `case 7: case 8:` falling through into `case 0:` (`if (!(flags & 4)) break; ... case 0: local_3 = local_2->field_0 == 0;`)
+// matches retail's `0x2597e0 -> 0x2597e5` jump-table fallthrough and drops one real `local_2` IR use before register
+// allocation, eliminating `case 18`'s `byte flags` local completely: with `case 20` direct `dx/dy/dz` `(dz*dz+dy*dy)+dx*dx`
+// in both loop and else (matching all of `case 20` verbatim), `case 21` held `ref`, and `case 6` `byte flags` only,
+// scores **175** (`2396/2396 B, +0x171, al=50, mk=22, act=ebx, dat=ebp`; without `c78` fallthrough collapses to `597`
+// `act=edi`); adding `cur_flags = local_2->field_3; local_2->field_3 = cur_flags | 8; if (!(cur_flags & 0x10))` and
+// `c6` merged `|= 0x69` reaches **124** (`2396/2396 B, 618/618 insns, +0x182, al=49, mk=25, act=ebx`; with `c6` global
+// `|= 0x48` + `case 18` `sel` **163** at `+0x171, al=52`; with zero extra `goto` in case 20 via `if (ac || d0) local_3 = false;
+// else if (b0 != NONE && !d1) local_3 = false;` **203** at `2396/2396 B, +0x171, al=59, mk=32`; with direct `return 1`
+// in case 20 **181** at `2396 B`, emits `mov ax, 1`; all held as patches: still unmatched and rely on held forms).
+// Dropping BOTH `case 6` and `case 18` `byte flags` locals: `case 21` `byte flags` alone flips `act=ebx` (`266` at
+// `2408 B, al=57, mk=26`), and tail `wait8 = local_2->field_8` + merged `pub_flags = local_2->field_3` flips `act=ebx`
+// with ZERO request-case flag locals (`436` at `2396/2396 B, 623/623 insns, al=55, mk=22`, matching cases 4/7-8/0/5/9-12/
+// 21/14/20 verbatim; `wait8` alone `410` `act=edi`). With ZERO extra flag locals (`c78` fallthrough + `case 20` `dx/dy/dz`
+// + `c21` held `ref` + clean tail `|= 8`), hits exact `2396/2396 B` and `623/623` insns matching `0x259cc2..0x259cf4`
+// (`0x46c`, `mov al, cl`) verbatim (`612, mk=53, act=edi`), with all 39 retail `state` and 50 `actor` accesses matching
+// 1-to-1; also tried on the clean base without flipping `act=ebx`: `timer0`/`timer8` locals, `short *` pointers,
+// `target_facing` 3-use ptr, inline 2D dot orders, `case 6` `slot_flags`/`radius`/`veh`, `case 18` `val`/`sel`, typed
+// `g_502400`/`g_5023fc`, early-break cases, nested `if`s, `case 20` `continue`/swapped `b0`, inverted `local_21`,
+// `case 5` `if/else`, `case 1`/`4` clears, prologue reorder/renames, direct returns (`488-643`, all `act=edi`). Body unchanged.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

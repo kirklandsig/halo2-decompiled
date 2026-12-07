@@ -757,6 +757,14 @@ void function_11bed0(s_location *location, point3f const *point);
 // the walk (148, 271 B, expanded): `__assume(sound != NULL)` 148; with `__assume(data != NULL)` after the pool load 148;
 // both inside the loop 148; as a guarded do-while with the sound assume 148 (still expanded); main's body with the pool
 // assume in the loop 77 (same code). An assume adds no level. Body unchanged; still BLOCKED-BY 0x11bed0's inline decision.
+// M3 lane 8 r294 (fast with 0x11bed0, 0x16bc00, 0x219cc0, 0x219d90, 0x21cf80, 0x21a1e0, 0x125920, 0x14a280, 0x1d48f0 and
+// 0x21dde0, all MATCH each run; control 77, round 88's walk 148 at 271 B). New cause tried: a sound getter in the shape
+// of this file's controller getter (a NONE test inside, implied by the loop's own test) as the levels retail's site is
+// short of. On round 88's walk: the getter with an if, the sound tested only for audible 146 (267 B); with `sound &&`
+// ahead of the audible test 143 (267 B); the getter as a conditional expression with that test 143; the getter with
+// the first datum through data_datum_index on the called scan 146; on this body the getter at both sound sites 98
+// (234 B). 0x11bed0 stays expanded in all five: tests implied only by a value range (the index's NONE test) are not the
+// levels the implied-dereference tests give. Body unchanged.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -3948,6 +3956,19 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // Forms: the seed as a conditional expression 552 (2499 B); the crossfade arm's state store ahead of its sound index
 // store 495 (same code); `(bool)` on the two post-walk alternate compares 628 (2496 B); the resume bit through the
 // existing `bit_vector_test(&flags, 4)` alone 728; `result = true;` ahead of the `created` declaration 496. Body unchanged.
+// M3 lane GD r38 (21 compiled untried fast trials across 2 batches with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070,
+// 0x21cf80, 0x21a050, 0x21a080, 0x21bd00, 0x21be20 and 0x21b940 all MATCH; control 495 at 2504/2518 B, fr 0x3c, +0x4;
+// body unchanged): on the 495 base (`byte_flags_set`/`word_flags_set` + `state == 0` + `bounds`), `s_track_phase`
+// one-byte record with scalar creation 656 (2502 B, al 249, mk 120, `track=EBP`; + `sound_class` after copy 653, al 235,
+// `track=EBP`; + inline `is_alternate` bool + `else replacement = NONE` + no `end_flags` 703 at mk 114; + 5-call
+// `byte_flags_set` impulse 637); `real distance` before `maximum` 495 and named `lower` 495 (same code each); four
+// explicit zero stores for `listener_gains` 594 (2518 B) and long-counted zero loop 712 (2518 B); no `goto done` via
+// creation `if (index == NONE) result = false;` 746 (+ guard-scoped `alternate` 644 at +0x1c, `EBX=1`); `else
+// replacement = NONE` 608; `fade_curve` before `fade_gain_bits` 499; `byte`/`word` `impulse_states` via existing
+// `byte_flags_set` (5-call 648, 4-call 607) and `word_flags_set` (5-call 605). Full retail-shaped stack on 495 (guard
+// `alternate` + no `goto` + gains clear + `s_track_phase` + `else replacement` + `is_alternate`): with 5-call
+// `flag_set_12a1b0` + `sound_class` after copy 734 / + `distance` first 737 (fr 0x38); with unmerged byte impulse 732
+// (no `end_flags` 737), 5-call `byte_flags_set` 714 (exact 2518 B, fr 0x3c, +0x1c), 5-call `word_flags_set` 756.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

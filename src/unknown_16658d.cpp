@@ -2,6 +2,7 @@
 /* UNKNOWN_16658D.CPP */
 
 #include "unknown_11c920.h"
+#include "first_person_storage.h"
 
 struct s_16658d_entry
 {
@@ -16,7 +17,11 @@ struct s_16658d_group
 	byte pad[0x20cc - 0x10 - 2 * 0x1010];
 };
 
-s_16658d_group *g_4e9bc8;
+typedef char assert_first_person_group_size[(sizeof(s_16658d_group) == 0x20cc) ? 1 : -1];
+
+void *g_4e9bc8;
+/* This lookup indexes the allocation as 0x20cc-byte groups. */
+#define g_4e9bc8 (static_cast<s_16658d_group *>(::g_4e9bc8))
 
 // @retail 0x16658d
 long function_16658d(long group_index, long key)

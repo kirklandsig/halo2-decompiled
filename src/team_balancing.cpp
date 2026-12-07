@@ -1386,6 +1386,14 @@ bool balance_teams_by_count(long player_count, long const *party_indices, long t
 // j; ++j)` 47 (EDX); guarded `dword` copy / fill 50 / 55 (EDX); negative-offset copy / fill 89 (`0x7e210` 836) / 56;
 // limit-based accept `!(imbalance - open_slots > maximum_imbalance) && 0 <= maximum_imbalance` 54 (197 B, EDX). Body
 // unchanged at 34.
+// M3 lane 11 r220 (fast screen with 0x91e30 and 0x91fc0 MATCH; control 34). Allocator reading: the player count is
+// coloured second (priority 63) with EAX, EDX, EDI, EBX and EBP free and EAX and EDI each one point worse, so it takes
+// EDX; a forced-ranking search shows that one pick moved to EAX gives 3 (left: the entry add's operand order and the
+// clamp's two registers). EAX's point stays with either loop removed (frame views only, not screened), so it comes
+// from the entry block, not the fill. Forms: the maximum as `next_party > party_indices[i] + 1 ? next_party :
+// party_indices[i] + 1` 34; the incremented party in a named local used twice 34; `if (0 < player_count)` around the
+// copy loop 34; the capacity product written the other way round 34 (the same code each); the element stored ahead of
+// the maximum test 82 (170 B). Body unchanged.
 // @retail 0x91f00
 bool balance_teams_can_add(long player_count, long const *party_indices, long extra_count, long team_count,
 	long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum, bool use_parties,

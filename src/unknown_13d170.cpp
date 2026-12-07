@@ -1539,6 +1539,23 @@ struct s_physical_block_iterator
 // difference +0x11). Left on 40: the walk's best.offset is re-read for the second overlap test where retail keeps it
 // in EDI with a `mov edx, edi` copy and sums into the page-count register, and builds the datum in ECX (copied to EBX
 // at the call). Body unchanged.
+// M3 lane GC r36 (35 untried compiled fast trials across 4 batches with 0x13d320 and the 6 file peers all MATCH;
+// control 201 on HEAD at 1214/1213 B, +0x1cc; body unchanged): on the match-only true dual-NONE `37` base (`1213/1213 B`,
+// `+0x2f9`, `size_to_pages` + `next` local + `default, case 1, case 0` + `bool older`), wrapping the inner ring loop in
+// `if (head != tail)` (with either `for` or `do...while`, with or without a `long handle = result;` insertion local) drops
+// to 33 (`1213/1213 B`, `+0x1ef`) and snaps the entire bit-scan loop (`scan_max=EDI, scan_bit=EBX`) alongside retail's
+// `ESI` entry, loop-top order, and `add ebx, edi` walk (lines 1-332 exact save the 2-insn inner loop pre/back-edge swaps,
+// confirming `scan_max` sits right at the priority threshold while `result` at 72 still loses `EDI` to `pages`'s 600
+// penalty); `dowhile` outer / both 394/395 (`1182/1184 B`, `esi=0, sc=1`); initialized `long handle = result;` in insertion,
+// `long &cand_pages`, `next_head` local, and `for (;;)` deletion walk all tie 37; `entry->previous = NONE` after `last`/
+// `first_block` stores 41. On the single-NONE `71` base (`1213 B`, `+0x2f9`): `dowhile` inner 67 (`sc=1`, + `handle` at
+// alloc 67, `for` + `handle` at alloc 71), `entry->previous = NONE` in both Stage-1 arms 67, both stages `!= NONE` first
+// 70, C89 inner `i` 71, Stage-2 `blocks`/`before` swap 75, `entry->pages`/`entry` fields split into Stage 2 110/140,
+// `head == next` 223 (`1179 B`), `limit_slot` ptr 349. On dual-stage-NONE `76` (`1216 B`): `limit` local, `memcpy(&best)`,
+// `size_to_pages` `bool extra`/`goto done`, `__forceinline insert_entry` by value, `entry` ref, and both stages `!= NONE`
+// first all 76 (`1213-1216 B`); gap arm `<` first 267; `__forceinline` evict+alloc+insert (with or without `pages` by
+// value) 349; early `return result` (with/without `result == NONE`) 352; ternary `block` ptr 359 (`sc=1, esi=0`); `else
+// if` limit clamp 420.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {
