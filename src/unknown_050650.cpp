@@ -2102,6 +2102,14 @@ struct s_actor_looking_structure_view
 // neither pass sorts the rotation's memory-by-memory products, so neither the spelling nor the module sets their
 // operand sides. A named direction pointer, per iteration 145 (928 B), or one pointer for the loop and the best
 // direction 145 (926 B). Body unchanged.
+// M3 lane 14 r212 (reduced-image screen with 0x296e60, 0x297660, 0x2980d0, 0x146320 and 0x24590; control 4). Rank
+// reading: in the last sort v.i (reached through its own induction pointer) ranks above the axis j and v.k ties it,
+// the tie falling to the first sort, where the axis pointer's members outrank the vector's. Forms: the up axis passed
+// as `(vector3f const *)g_4687b0` 4 (same code); the shared rotation's rows written cosine term, cross term,
+// projection term 82 (0x296e60 291, 0x146320 45); its rows with the scalar first (`cosine * v`, `sine * cross`) 4
+// (same code, callers MATCH); its cross terms ahead of the dot 160 (931 B); its projection as one expression with no
+// dot or versine local 129 (927 B; 0x146320 10). Diagnostic: the loop's path query given forward instead of the
+// direction 24 (the two product orders unchanged). Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

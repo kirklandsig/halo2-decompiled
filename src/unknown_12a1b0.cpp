@@ -4006,6 +4006,20 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // B, fr 0x3c, +0x1c, `EBX=1`, `track=EBP`, `track_definition=ESI`, mk 65), + 5-call `SET_BIT` + `(bool)` alt + `else
 // replacement = NONE` 738 (fr 0x38, mk 61; no `end_flags` 735 at mk 59; + `start_sound` + direct fade duration 754 at
 // fr 0x34), with nested `return result` 730 (2535 B, fr 0x38). Body unchanged at 495.
+// M3 lane GC r41 (26 compiled untried fast trials + 1 repro across 2 batches with 0x18a7b0, 0x21d630, 0x21aeb0,
+// 0x21b070, 0x21cf80, 0x21a050, 0x21a080, 0x21bd00, 0x21be20 and 0x21b940 all MATCH, 0 caveats; control 495 at
+// 2504/2518 B, +0x4, fr 0x3c, al 269, mk 156; body unchanged): on HEAD, `s_track_phase_enum` on `field_c_4` alone
+// gives 656 (2502 B, fr 0x3c, al 254, `track=EBP`, `track_definition=ESI`, `NONE=EBX`, identical to both fields 656;
+// `next_state` alone ties 495), `if (state == 0)` outer block, stop-first `if/else`, `!(state == 2 || (sound->flags &
+// 8))`, stop `fade_duration` `if/else` without `continue`, crossfade nested `if` without `continue`, and dropping `tail`
+// pointer all tie 495 (same code); `if (index == NONE)` first with `goto done` 505 (2504 B); chained `listener_gains`
+// zero assign 594 (2518 B); `dword` gains clear loop 712 (2518 B); hoisted `tracks` ptr 624 (2518 B, fr 0x40). On
+// `field_c_4`-only `s_track_phase_enum` + guard `alternate`: 686 (2486 B, +0x1c, fr 0x3c, al 242, `EBX=1`, `track=EBP`;
+// + `if (index == NONE)` first 701; + retail stack `bool proceed`/short clear/`(bool)` alt/`else replacement = NONE`/no
+// `end_flags` 759, returning `track_definition=EBP`; + 5-call `SET_BIT` 722, + `sound_class` after copy 732 at mk 134,
+// + `s_track_def_flags` bitfields 738 at fr 0x38; + 4-call `(byte)flags & 1` 728/723 at mk 139..140; + 5-call
+// `bit_vector_set` 751 at fr 0x4c; + `start_sound` local / `if (state == 0)` outer / stop `fade_duration` `if/else` tie
+// 722; + hoisted `tracks` 732 at fr 0x40). Body unchanged at 495.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

@@ -836,6 +836,20 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // the 10 splits into two scratch registers and the height takes SI); the copy flags as a literal 3 287 (1098 B); width
 // and height read once into short locals for the globals and the texture call 294 (same code); the status record
 // value-initialised by its type's empty initialiser 355 (1034 B: the memory-status helper is then called). Body unchanged.
+// M3 lane 6 r303 (fast screen with 0x155e50, 0x1565e0 and 0x1568d0, all MATCH each run; control 274 at 1101 B). In
+// this file: the size as 0x400000 raised to 0x1400000 under `if (large)` 273 (1098 B); no `large` local, the size raised
+// under `if (flags & 0x100)` and the movie flags selected on `flags & 0x100` 271 (1098 B: retail's 0x40 frame and the
+// mask's stack dword, but the size stays a branch where retail has or/shl); the retry counter at function scope 287;
+// the attempts arm as if/else without `continue` 274; the size raised under `if (flags & 0x100)` with `large` kept for
+// the movie 285. On the 271 form: the movie opened per arm 275 (1103 B); one `loading` bool for both queries 270; the
+// size read back from permanent_memory_size at the allocation 282; the size assigned in both arms of an if/else 288
+// (1106 B); the sound object read once into a local 280 (1088 B). On the 270 form: the skippable flag cleared by the
+// second query 281 (1109 B); the texture stored before unknown54 271; the positive last texture test 269 (1106 B);
+// interleaved surround stores 270; the movie opened per arm 276. On that 269 form (a lead, 5 points, under the keep
+// bar): the texture before unknown54 271, interleaved surround 269, the sound object local 271, the size as a ternary
+// on the mask 275 (1099 B), `void *block = NULL;` after the start time 287. The 269 form moved into a file of its own
+// with /arch:SSE (the allowed move, screened only) 267 (1105 B): the entry still pushes ESI first and lacks the two
+// zero stores to the memory-status record's 0x18 dword. Body unchanged.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {
