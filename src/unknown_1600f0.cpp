@@ -7,6 +7,7 @@
 #include "camera_storage.h"
 #include "globals.h"
 #include "engine_peer.h"
+#include "network_voice_state.h"
 #include <string.h>
 struct short_rectangle2d;
 void function_1fa50(short_rectangle2d const *bounds, word const *text, void const *clip, void const *position, long line_gap, real scale, long color, void const *shadow);
@@ -411,7 +412,8 @@ struct s_game_engine_player_iterator
 
 bool player_iterator_next(long *iterator);
 
-short g_4e9b38[8][16];
+/* 0x162f89 walks four 0x20-byte rows in the state cleared at 0x1574df. */
+#define g_4e9b38 (g_4e9af0.talking_frames)
 
 // @retail 0x162fd0
 long function_162fd0(long index)
@@ -438,7 +440,6 @@ long function_162fd0(long index)
 
 /* the voice state (lane D's network code): whether it runs, and per player
    the masks of the players heard */
-extern bool g_4c99b8;
 extern bool g_476fcc;
 bool function_53750(long player_index);
 

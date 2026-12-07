@@ -1,14 +1,8 @@
 // @flags /O2 /Gr
 /* UNKNOWN_11BE40.CPP: a lifecycle callback (entry 24, field_10_2) */
 
-#include "unknown_11c920.h"
+#include "particle_direction_cells.h"
 #include <string.h>
-
-struct s_state_11be20
-{
-	bool initialized;
-	byte unknown001[0xd0b];
-};
 
 s_state_11be20 g_4f93b8;
 
