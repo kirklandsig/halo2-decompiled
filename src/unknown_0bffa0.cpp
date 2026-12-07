@@ -1585,6 +1585,21 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // as main has them, 484 (2809 B); its three rows through the existing basis_dot_xzy with the axis first 615
 // (2770 B), with the point first 556 (2817 B); the left row alone through it 558 (2805 B); the point copied and
 // scaled through vector3f_scale 726 (2971 B, the scaled copy is kept in memory). Body unchanged.
+// M3 lane 7 r286 (reduced-image screen with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run;
+// control 290 at 2830 B; round 84's lead re-measured 288, with the cone bounds after the points 288). Readings: for
+// the cone's far edges retail adds the centre into each half extent's register (the near edge is subtracted in a copy
+// of the centre), this build adds the half extent into the centre's register whatever the source order, so retail
+// ranks the half extents below the centre; in the cone block the near x edge and the reciprocal are coloured ahead of
+// the scaled direction and both take XMM4, the direction's y and z then take XMM5 and XMM6 and the 1.0 XMM4 (retail:
+// y and z in XMM4 and XMM5, 1.0 in XMM6, the near x edge in XMM4 after them). Forms: a cross helper staging only j and
+// k (the i row stored directly, first) for the left cross 530 (2815 B), for the forward cross 530 (2815 B), for both
+// 483 (2810 B), and the left vector's i value still stays in a register from the cross through the normalize, where
+// retail reloads it; the cone's far edges accumulated into the half extents (`x1 += centre.x`) with the edges
+// computed x0, y0, x1, y1 483 (2810 B), x0, x1, y0, y1 483, on round 84's lead with the bounds after the points 481
+// (the add still lands in the centre's register; two fewer float locals turn the sphere arm's operand levels).
+// Diagnostic, removed: a normalize whose length has its address taken (tested through a one-caller pointer helper)
+// 580 (2796 B): the j and k scalings become retail's load, multiply, store rows and the forward cross's first two
+// products retail's, but 1.0 moves to XMM4 in the sphere arm and left.i is still not reloaded. Body unchanged.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {
