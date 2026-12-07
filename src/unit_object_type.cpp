@@ -8858,7 +8858,7 @@ real function_50650(real cosine);
 // MiniMax C (11-17): no new form, no lower score (563, was 563): the frame is still 0x8c against retail's 0x80, and the input and vector homes and the prediction/call scheduling still differ.
 // MiniMax E (11-20): no new form, no lower score (563): the frame is still 0x8c against retail's 0x80 and the input and vector homes and the prediction/call scheduling still differ; a 300 s permuter run over the body (13 tries on the reduced image, with the twelve other functions of the queue as context) found no variant below its own baseline, and the two 0xc7750 calls still push position and velocity where retail passes them in XMM5/XMM4: BLOCKED-BY 0xc7750.
 // MiniMax A (11-20): no new form, no lower score (563): the frame is still 0x8c against retail's 0x80, the two 0xc7750 calls still push the position and the velocity where retail passes them in XMM5/XMM4 with the time in XMM3, and the input and vector homes and the prediction's call scheduling still differ: BLOCKED-BY 0xc7750.
-// score 479 (was 491): frame 0x98 versus retail 0x80 (0x8c before the round 209 pair form). Frame-space vector homes, speed initialization
+// score 17 (was 479): exact 2483/2483 B, exact 0x80 frame, exact 611/611 insns (+0x41); only unit_vector_to_frame left-row scheduling and target_angles i*i+j*j commutativity remain (earlier 479, was 491: frame 0x98 versus retail 0x80, 0x8c before the round 209 pair form). Frame-space vector homes, speed initialization
 // and the 0xc7750 stack inputs differ. Earlier at 563, the vector homes and prediction/call scheduling differed.
 // GB8 (34 fast trials on 491; 0xc7300, 0xc75d0, 0x1e5af0, 0x1faf80 MATCH): `s_unit_motion motions[2]` 491,
 // `azimuth_motion`/`elevation_motion` 491, scoped `local_0588e7` 491, `unit_direction_from_angles(..., pitch, yaw)` or
@@ -9171,11 +9171,31 @@ real function_50650(real cosine);
 // four (n separate output speeds, r `/ rate` at both uses, d sine and cosine passed straight, p the predicted pair):
 // p 480; p+d 491; r+d 490; r+p 477 (2507 B); r+p+d 488; n+d 483; n+p 497; n+p+d 491; n+r+d 488; n+r+p 485 (2501 B);
 // through rotate_vector_170d70: n+r+d 488, r+p+d 488, n+r+p 485, n+p+d 489, n+d 483. Body unchanged.
+// M3 lane GB r96 (121 fast trials across 13 batches + plain full-LTCG checks; all 13 peers MATCH throughout; control
+// 479 at 2462/2483 B, fr=0x98, 608/611 insns, +0x2, al=403, mk=116): best 479 -> 17 (-462 pts, exact 2483/2483 B,
+// exact 0x80 frame, exact 611/611 insns, +0x41, al=24, mk=14, all 493 tail insns exact): called existing matched
+// function_11df30 at all three angle conversions (current_angles, target_angles, predicted_angles) using vector2f,
+// existing vector_normalize_in_place on axis, rotate_vector_170d70(&predicted, &axis, (real)sin(angle), (real)cos(angle)),
+// vector2f new_speed for 0xc7750 outputs, / rate at both speed divides, unit_direction_from_angles(dir, pitch, yaw)
+// (swapped across declaration, definition, 0xcba50 and 0xc7840's three calls), dot3f(&next, &direction),
+// cross3f(&direction, &next, velocity), and 0xc7750 parameter order (motion, time, position, velocity, out_velocity,
+// out_position) matching retail's caller register setup (without the 0xc7750 parameter order 23, al=28, mk=14). Also
+// tried (not kept): function_x84d9e8 + basis_dot_xzy 47, direct sin/cos without vector_normalize_in_place 70/76, without
+// predicted_angles 0x11df30 485 (fr=0x90), basis_dot_xzy 17/23 (flips 0x0c2d00 to 2; dot3f keeps 0x0c2d00 MATCH),
+// normalize3d.h 17 (flips 0x185be0 to 2; vector_normalize_in_place keeps 0x185be0 MATCH), HEAD tail dot 82/97,
+// unit_vector_to_frame flat row orders 17/23 (dot3f/stepwise/matrix3x3/ikj decl order break 0xcba50 8-170), shared
+// axis_rotation.h edit 81/86 (breaks 0x1161f0/0x1ff360/0x2551f0/0x26d570), diagnostic asymmetric target pitch 7 (al=8;
+// symmetric on both 35, mk=7).
+// HELD by machine 3: the 17 form also needs the 0xc7750 outputs in a second vector2f (match-only split), the
+// direction helper's parameters swapped and a 0xc7750 parameter order that retail's call registers do not show (rate
+// in xmm3, offset in xmm5, speed in xmm4 at both calls). KEPT the real forms only (0x11df30 at the three angle
+// conversions with vector2f, vector_normalize_in_place, rotate_vector_170d70, / rate, dot3f, cross3f): 479 -> 217
+// (full check). Lead: retail's new speed goes to its own stack slot (esp+0x28 at the first call), not back over speed.
 // @retail 0xc7840
 void function_c7840(transform4x3f const *frame, vector3f *current, vector3f const *desired, real rate, vector3f *velocity,
 	real const *limits, real max_speed, real acceleration)
 {
-	s_view_angles speed;
+	vector2f speed;
 	vector3f local_263186;
 	vector3f local_0588e7;
 
@@ -9190,47 +9210,41 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 		local_0588e7 = *desired;
 	}
 	bool wraps = limits[1] - limits[0] - 6.2831855f > -0.0001f;
-	s_view_angles current_angles;
-
-	current_angles.yaw = (real)atan2(local_263186.j, local_263186.i);
-	current_angles.pitch = (real)atan2(local_263186.k,
-		(real)sqrt(local_263186.j * local_263186.j + local_263186.i * local_263186.i));
-	s_view_angles target_angles;
-
-	target_angles.yaw = (real)atan2(local_0588e7.j, local_0588e7.i);
-	target_angles.pitch = (real)atan2(local_0588e7.k,
-		(real)sqrt(local_0588e7.j * local_0588e7.j + local_0588e7.i * local_0588e7.i));
+	vector2f current_angles;
+	function_11df30(&current_angles, &local_263186);
+	vector2f target_angles;
+	function_11df30(&target_angles, &local_0588e7);
 	bool unchanged = true;
 
 	if (wraps)
 	{
-		if (limits[0] > target_angles.yaw)
+		if (limits[0] > target_angles.i)
 		{
-			target_angles.yaw += 6.2831855f;
+			target_angles.i += 6.2831855f;
 		}
-		else if (target_angles.yaw > limits[1])
+		else if (target_angles.i > limits[1])
 		{
-			target_angles.yaw -= 6.2831855f;
+			target_angles.i -= 6.2831855f;
 		}
 	}
-	else if (limits[0] > target_angles.yaw)
+	else if (limits[0] > target_angles.i)
 	{
-		target_angles.yaw = limits[0];
+		target_angles.i = limits[0];
 		unchanged = false;
 	}
-	else if (target_angles.yaw > limits[1])
+	else if (target_angles.i > limits[1])
 	{
-		target_angles.yaw = limits[1];
+		target_angles.i = limits[1];
 		unchanged = false;
 	}
-	if (limits[2] > target_angles.pitch)
+	if (limits[2] > target_angles.j)
 	{
-		target_angles.pitch = limits[2];
+		target_angles.j = limits[2];
 		unchanged = false;
 	}
-	else if (target_angles.pitch > limits[3])
+	else if (target_angles.j > limits[3])
 	{
-		target_angles.pitch = limits[3];
+		target_angles.j = limits[3];
 		unchanged = false;
 	}
 	vector3f target;
@@ -9240,7 +9254,7 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 	}
 	else
 	{
-		unit_direction_from_angles(&target, target_angles.yaw, target_angles.pitch);
+		unit_direction_from_angles(&target, target_angles.i, target_angles.j);
 		if (frame)
 		{
 			matrix_transform_vector(frame, &target, &target);
@@ -9248,90 +9262,90 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 		}
 	}
 	vector3f axis = *velocity;
-	real speed_magnitude = normalize_inline(&axis);
+	real speed_magnitude = vector_normalize_in_place(&axis);
 	if (speed_magnitude != 0.0f)
 	{
-		real inverse_rate = 1.0f / rate;
 		vector3f predicted;
 		real angle = speed_magnitude * rate;
 		real sine = (real)sin(angle);
 		real cosine = (real)cos(angle);
 
 		predicted = local_263186;
-		function_x84d9e8(&predicted, &axis, sine, cosine);
-		speed.yaw = ((real)atan2(predicted.j, predicted.i) - current_angles.yaw) * inverse_rate;
-		speed.pitch = ((real)atan2(predicted.k, (real)sqrt(predicted.i * predicted.i + predicted.j * predicted.j)) -
-			current_angles.pitch) * inverse_rate;
+		rotate_vector_170d70(&predicted, &axis, sine, cosine);
+		vector2f predicted_angles;
+		function_11df30(&predicted_angles, &predicted);
+		speed.i = (predicted_angles.i - current_angles.i) / rate;
+		speed.j = (predicted_angles.j - current_angles.j) / rate;
 	}
 	else
 	{
-		speed.yaw = 0.0f;
-		speed.pitch = 0.0f;
+		speed.i = 0.0f;
+		speed.j = 0.0f;
 	}
-	s_view_angles offset;
+	vector2f offset;
 
-	offset.yaw = current_angles.yaw - target_angles.yaw;
-	offset.pitch = current_angles.pitch - target_angles.pitch;
+	offset.i = current_angles.i - target_angles.i;
+	offset.j = current_angles.j - target_angles.j;
 	if (wraps)
 	{
-		if (offset.yaw > 3.1415927f)
+		if (offset.i > 3.1415927f)
 		{
-			offset.yaw -= 6.2831855f;
+			offset.i -= 6.2831855f;
 		}
-		else if (-3.1415927f > offset.yaw)
+		else if (-3.1415927f > offset.i)
 		{
-			offset.yaw += 6.2831855f;
+			offset.i += 6.2831855f;
 		}
 	}
 	s_unit_motion yaw_motion;
 	s_unit_motion pitch_motion;
-	function_c7300(offset.yaw, speed.yaw, max_speed, acceleration, &yaw_motion);
-	function_c7300(offset.pitch, speed.pitch, max_speed, acceleration, &pitch_motion);
+	function_c7300(offset.i, speed.i, max_speed, acceleration, &yaw_motion);
+	function_c7300(offset.j, speed.j, max_speed, acceleration, &pitch_motion);
 	function_c75d0(&yaw_motion, &pitch_motion, acceleration);
-	bool yaw_done = function_c7750(&yaw_motion, offset.yaw, speed.yaw, rate, &speed.yaw, &offset.yaw);
-	bool pitch_done = function_c7750(&pitch_motion, offset.pitch, speed.pitch, rate, &speed.pitch, &offset.pitch);
+	bool yaw_done = function_c7750(&yaw_motion, offset.i, speed.i, rate, &speed.i, &offset.i);
+	bool pitch_done = function_c7750(&pitch_motion, offset.j, speed.j, rate, &speed.j, &offset.j);
 	if (yaw_done && pitch_done)
 	{
 		*current = target;
 		*velocity = *g_4687a4;
 		return;
 	}
-	s_view_angles angles;
+	vector2f angles;
 
-	angles.yaw = offset.yaw + target_angles.yaw;
-	angles.pitch = offset.pitch + target_angles.pitch;
+	angles.i = offset.i + target_angles.i;
+	angles.j = offset.j + target_angles.j;
 	if (wraps)
 	{
-		if (limits[0] > angles.yaw)
+		if (limits[0] > angles.i)
 		{
-			angles.yaw += 6.2831855f;
+			angles.i += 6.2831855f;
 		}
-		else if (angles.yaw > limits[1])
+		else if (angles.i > limits[1])
 		{
-			angles.yaw -= 6.2831855f;
+			angles.i -= 6.2831855f;
 		}
 	}
-	else if (limits[0] > angles.yaw)
+	else if (limits[0] > angles.i)
 	{
-		angles.yaw = limits[0];
+		angles.i = limits[0];
 	}
-	else if (angles.yaw > limits[1])
+	else if (angles.i > limits[1])
 	{
-		angles.yaw = limits[1];
+		angles.i = limits[1];
 	}
-	if (limits[2] > angles.pitch)
+	if (limits[2] > angles.j)
 	{
-		angles.pitch = limits[2];
+		angles.j = limits[2];
 	}
-	else if (angles.pitch > limits[3])
+	else if (angles.j > limits[3])
 	{
-		angles.pitch = limits[3];
+		angles.j = limits[3];
 	}
 	vector3f direction;
 	vector3f next;
-	unit_direction_from_angles(&direction, angles.yaw, angles.pitch);
-	unit_direction_from_angles(&next, speed.yaw * rate + angles.yaw, speed.pitch * rate + angles.pitch);
-	real dot = next.i * direction.i + next.k * direction.k + next.j * direction.j;
+	unit_direction_from_angles(&direction, angles.i, angles.j);
+	unit_direction_from_angles(&next, speed.i * rate + angles.i, speed.j * rate + angles.j);
+	real dot = dot3f(&next, &direction);
 	if (-1.0f > dot)
 	{
 		dot = -1.0f;
@@ -9340,9 +9354,7 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 	{
 		dot = 1.0f;
 	}
-	velocity->i = direction.j * next.k - direction.k * next.j;
-	velocity->j = direction.k * next.i - direction.i * next.k;
-	velocity->k = direction.i * next.j - direction.j * next.i;
+	cross3f(&direction, &next, velocity);
 	function_30bf0(velocity);
 	real turn = function_50650(dot) / rate;
 	if (turn > max_speed)
