@@ -717,6 +717,11 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // unchanged); the half extents `/ 2.0f` 14; the default rectangle set member by member 14; the corner array declared
 // ahead of the first x step 14; the half extents declared together and assigned after 14 (the four 14s the same code).
 // Body unchanged.
+// M3 lane 8 r292 (reduced-image screen with 0x2008fc 0x200891, both MATCH; control 14). Forms: the corners through a
+// file-local inline helper taking the centre as a `point2f` by value 118 (866 B); the corners from a named `point2f`
+// copy of the position 118 (866 B; both copy the position through memory); the default rectangle declared ahead of
+// the sequence index 14; the corner array declared ahead of the pulse query 14; the half extents halved in place
+// after both spans (`*= 0.5f`) 14 (the three the same code). Body unchanged.
 // @retail 0x200462
 void function_200462(long arg_0)
 {

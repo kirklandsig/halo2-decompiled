@@ -1042,6 +1042,16 @@
 // (2625 B, same with `s1` before `c` or `s0` before `s1`; `real wave[2]` 606 at 2624 B; + `vector3f_add_scaled` persp
 // 630 at 2602 B, `fr 0x64`), component-wise `v4` wave add + `vector3f_add_scaled` `c` + retail body 618 (exact 2622 B,
 // `fr 0x60`, `sh0` +0x14, `v4`/`w` still swapped).
+// M3 lane GB r95 (16 compiled untried fast trials with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740 all MATCH and
+// 0x4a1e0 unchanged at 303; control 536 at 2622/2622 B, +0x2, fr 0x54; body unchanged): calling `sin((double)...)`/
+// `cos((double)...)` in `s0` removes `sinf`/`cosf` `fst` rounding stores but widens `* 0.5f` to `fmul qword ptr`
+// (proving retail's `s0` sum/product is `float`-typed): HEAD `s0` order / retail `8.2x, sin x, 7.8y, 7.75y` order /
+// `* 0.5` double all 665 (2576 B, fr 0x58), named `real` locals 657 (2587 B), named `double` locals 645 (2596 B),
+// `point2f wave` 640 (2608 B, fr 0x5c, mk 222; + component-wise `v4` add + clean body 672 at 2572 B, fr 0x50; + `w`
+// reuse 681 at 2672 B), + clean body with separate `c` / `w` reuse 664 / 663 (2658/2657 B), + `vector3f_add_scaled`
+// split persp 675 (2570 B). Splitting `sx`/`r` ahead of `sy`/`s` in perspective arm on HEAD: `vector3f_scale` 612
+// (2622 B, fr 0x54), `cross3f_staged` + retail `k,i,j`/`i,k,j` order 660 (2686 B), + `double` `s0` + clean body 664
+// (2658 B), + `point2f wave` (with/without `p0`/`p10` before `f0c`) 668 / 667 (2674 B, fr 0x60, +0x6). Body unchanged.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,

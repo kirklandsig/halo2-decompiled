@@ -1429,6 +1429,14 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // value first 29; on the lead with `&session->data4f90` and the pair tested players first 36 (callers 69/94); on the
 // lead the 0x49c8 argument through the existing getter 128 (503 B, callers 69/94); the false result set in an else arm
 // of the state test 152 (491 B); the member's machine read as 0x6ec80 spells it 22 (same code). Body unchanged.
+// M3 lane 8 r292 (reduced-image screen with 0x6e500, 0x72700, 0x6e910, 0x5c5c0 and 0x5b080; control 22). Ledger on the
+// NULL-preset pair (the 36 form): the session 95 against the index 86; the pair block costs the session 16 (two
+// address uses among four candidates: the session, both stored pointers and the zero), the summary block 16 (the
+// variant's definition and the flag test among four); the index gains only in the latch (48, six candidates). Main
+// has the session 85 against 86. Forms on the pair, all with the session in ESI and the callers 69/94: the summary
+// fetched ahead of the pair with the variant after it 55; the summary and the variant both ahead of the pair 55; the
+// variant after the summary with the member copy as a plain `for` 108 (477 B); the variant named just ahead of the
+// player loop 46; the summary then the variant with the pair tested players first 46. Body unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {
