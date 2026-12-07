@@ -868,6 +868,34 @@ __forceinline bool function_184448(long arg_0)
 // limits still live in XMM0/XMM1 and stores the bounds ahead of the flip branch; the lead creates it in XMM0 after two
 // of the stores, which is the whole XMM0..XMM5 shift of the flip and transform rows. Body unchanged; still BLOCKED-BY
 // 0x48e70 (`inline` on it is a match-only lead).
+// M3 lane GD r39 (93 fast trials across 7 batches: 30 single-file + 63 with restored `inline` on 0x48e70; all 11 peers
+// 0x9cca0, 0x184060, 0x184250, 0x14a300, 0x48e70, 0x173fd0, 0x175180, 0x175430, 0x188dd0, 0x1895f0 and 0x23a220 MATCH
+// every run; control 965 at 4590/4590 B, +0x7, fr=0x11d4, al=803, mk=263; body unchanged). Clean single-file edits
+// directly on HEAD (no moved `local_33`, no 0x48e70 edit): `local_53 * field_c/field_0` passed directly into
+// `vector3f_add_scaled` on both forces 980 (4590 B, fr=0x11d4, second-half zero in xmm7), + inlined sample
+// `point_offset_along_vector` 997 (4563 B, fr=0x11cc), + scale-arm-first plain-float normalize 997 (4551 B). Single-file
+// structural bundles (with `do/while` carryover and moved `box2f`, not kept: shrink 37..52 B below retail's 4590 B):
+// `do/while` carryover 909 (4542 B, fr=0x11cc, +0x23), + scale-arm-first plain-float normalize 869 (4540 B, mk=119),
+// + `box2f` after `bsp3d_get_plane` 870 (stores move past `jns` join while 0.0f still takes xmm0), `box3f` + inlined
+// sample `point_offset_along_vector` 855 (4550 B, al=509), `std_ab` cross + `plane_distance_to_point` 867 / 875 / 877
+// (4538..4553 B, al=486, mk=94, second-half zero in xmm7), `cross3f` + `f1/f2` expr 925 (4537 B). With restored
+// diagnostic `inline` on 0x48e70 (held as patches): passing `local_53 * local_52->field_c` and
+// `local_53 * local_52->field_0` directly into `vector3f_add_scaled` (dropping `local_53 *= ...`) + inlining
+// `((real)local_44 + jitter.x) * local_38` into `point_offset_along_vector` (dropping `local_46`/`local_47`) +
+// scale-arm-first single-return plain-float `function_184442` + `bottom/right/top/left` zeroing locks all 8 second-half
+// XMM regs (`0.0f` in xmm7, `local_51.i` in xmm3 across Force 1 -> Force 2 and reloaded into xmm3 after Force 2 `pow`)
+// to 511/524 verbatim instructions in lines 470..994 (`h2=13`); `3scalar_pe_d` (`+=` on `arg_1->i/j/k`) matches all 34
+// plane-transform `i/j/k` instructions; standard `a->j*b->k - a->k*b->j` cross moves `local_17.i` into retail's xmm4;
+// `dot3f` for `u_plane.d`/`v_plane.d` + `plane_distance_to_point` in the bounds loop matches retail's `(k*z+j*y)+x*i`
+// order (`mk=52` across 994 insns at 869 / 4574 B, `al=273, h2=16`). Best match-only leads with restored `inline` on
+// 0x48e70: `std_ab` + inline origin + `plane_distance_to_point` bounds + `f1/f2` expr + `poav` samples 398 (4590/4590 B,
+// fr=0x11cc, +0x23, al=256, h1=230, h2=26, mk=91; with `point_offset_along_vector` origin + `f1/f2` `vector3f_add_scaled`
+// 494 at 4575 B, mk=78; `f1/f2` `vector3f_add_scaled` 550); `std_ab` + `dot3f` + `plane_distance_to_point` origin/bounds
+// + `f1/f2` expr 769 (4590/4590 B, fr=0x11cc, +0x2b, al=246, h1=233, h2=13, mk=62; with dot helper 770 at al=244, h2=15;
+// with swapped `local_15 != arg_3` 871 at h2=12). Remaining blockers on the leads: head ECX/EDX swap (`local_4`/`local_6`)
+// + unfolded `lea eax, [eax+edi*8]; movsx eax, word ptr [eax+6]` at 0x1844b1 (pointer renames and `s_184440 const &`
+// leave both unchanged: 869, mk=52), and first-half XMM 5-clique coloring (`0.0f` in xmm0 vs retail xmm2; `k,j,i` plane
+// locals, `box2f` at loop top and 6-stmt `local_3` all keep xmm0: 862..870). Body unchanged; still BLOCKED-BY 0x48e70.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {
