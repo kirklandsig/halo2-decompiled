@@ -741,6 +741,16 @@ void function_11bed0(s_location *location, point3f const *point);
 // the NONE arm as an early return 160 (0x21dde0 1); the leaf stored first and read back through the location for the
 // cluster 148 (same code, 0x11bed0 and 0x21dde0 MATCH). Expanded in every form, so neither the extra inlined level nor
 // the forwarded reads add cost here. Body unchanged; still BLOCKED-BY 0x11bed0's inline decision.
+// M3 lane GD r34 (11 untried source trials + 1 diagnostic across 0x11bed0, 0x16bc00, 0x219cc0, 0x219d90, 0x21cf80,
+// 0x125920, 0x21dde0 and 0x21a250=495, all matched peers MATCH each run; control 77 at 217/217 B, +0x1, al=79, mk=52):
+// on HEAD (77): `source` ptr local 77 (same code), raw `audible` mask 77 (same code), direct `LOOPING_SOUNDS` macro 77
+// (same code), local `s_location` copy 96 (234 B, expanded), `if (data->valid)` guard 82 (222 B), iterator-next
+// calling + inlined 93 (227 B). On round 88's walk (148, 271 B, expanded): `for` + `data_find_index` 148 (271 B, al=53),
+// `data_datum_get_inlined` 182 (297 B, expanded), `if (data->valid)` 163 (281 B, expanded), `if (data->actual_count > 0)`
+// 163 (281 B, expanded), `if (data->valid && data->actual_count > 0)` 98 (233 B, al=12, mk=10: 2 outer branch levels push
+// 0x11bed0 OUT of line and match every instruction from `call 0x16bc00` to `ret` verbatim, confirming the 2-level inline
+// threshold calibration). Diagnostic `#pragma optimize("s", on)` (reverted) 187 (107 B, 4 calls: also un-inlines the loop
+// advance). Body unchanged; still BLOCKED-BY 0x11bed0's inline decision.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -3009,7 +3019,7 @@ real function_30bf0(vector3f *vector);
 void function_192ce0(point3f const *direction, real *gains, bool linear);
 // MiniMax S (11-20): no new form, no lower score (597): retail reads the flags byte after the four pushes and masks it with the constant 1 there, where this build hoists the byte load to the entry; four explicit listener-gain stores instead of the memset score 767.
 // MiniMax B (11-20): no new form, no lower score (597): the entry still hoists the flags byte into BL where retail masks it with 1 after the pushes (reading `alternate` inside the definition guard reproduces retail's entry but measures 615) and the track loop still holds the index in ESI, the track definition in EBP and NONE in EBX where retail keeps the index in memory, the track in EBP and NONE in ESI; what still differs is that entry mask, the creation arm's compare order and the track loop's register roles.
-// score 506 (was 597): Frame 0x3c agrees (2504/2518 B). At +0x4 this build still reads the request byte
+// score 495 (was 506): Frame 0x3c agrees (2504/2518 B). At +0x4 this build still reads the request byte
 // into BL before saving EBP (retail saves EBP first, compares the requested state before admitting the
 // definition, and loads the request byte after that gate with 1 in EBX). In the track loop state is now
 // in EBX and NONE/old_end in ESI with the loop tail aligned, while track_definition still holds EBP
@@ -3911,6 +3921,20 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // pointer declared first 613 (2487 B); the sound class's store after the source copy 740 (2485 B); the impulse bits
 // tested from a `dword` copy of the flags 579 (same code). On r65's stack the seed as an if/else with no initialiser
 // 579 (the same code as the conditional expression). None is below 506.
+// M3 lane GD r34 (25 compiled untried fast trials across 2 batches + plain check across all 45 file functions, both
+// callers and layout flippers, all MATCH; control 506 at 2504/2518 B, fr=0x3c, al=306, mk=204): KEPT 506 -> 495 (-11,
+// plain confirmed at 2504/2518 B, fr=0x3c, 767/767 insns, al=281, mk=181): existing shared helpers `byte_flags_set` on
+// final `sound->flags` (500 alone, -6; matches both closing epilogues `mov [esi+0x50], al; mov al, [esp+0x11]; pop edi`)
+// and `word_flags_set(&playing->flags, 7, true)` on old-end fade (503 alone, -3; together 497, -9; restores retail's
+// `or byte ptr [edi+4], 0x80` after `fade_end_time = NONE`), retail `if (state == 0)` arm order on replacement fade
+// (504 alone, -2; + helpers 495), and `s_short_bounds *bounds` for `&pitch_bounds` (506 alone, al 303, mk 202; restores
+// retail's `lea eax, [esi+eax*4+8]; movsx [eax] / [eax+2]`, combined 495 at al=281, mk=181). Other untried trials:
+// `playing->flags |= 0x80` 506, typed `s_type_06b94f track_storage[3]` 506, inline `track_sound_get` in active arm 506,
+// plain `byte source_update_phase` 506, `word_flags_set` on `sound_class` 495 (same code), `impulse_states` before
+// `next_definition` 677, structured nested ifs replacing `continue` (active 631, stop 596 at 2518 B, both 636), on 495:
+// 4-call `flag_set_12a1b0` 613 (mk 172), 4-call `bit_vector_set` 686; on GB r65 `s_track_phase` + 4-call `flag_set_12a1b0`
+// base 707 (+ `byte_flags_set` 707, + no-continue active 722, + no-continue both + `byte_flags_set` 720 at mk=113, +
+// no `end_flags` + `byte_flags_set` 704 at mk=130).
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
@@ -4034,7 +4058,7 @@ bool function_21a250(long definition_index, dword sound_flags, long identifier, 
 									playing->fade_curve = 1;
 									playing->fade_start_time = (long)(duration * 1000.f);
 									playing->fade_end_time = NONE;
-									playing->looping = true;
+									word_flags_set(&playing->flags, 7, true);
 								}
 								looping_sound_fade_in(track->sound_index, 1, track_definition->fade_in_duration);
 							}
@@ -4115,18 +4139,21 @@ bool function_21a250(long definition_index, dword sound_flags, long identifier, 
 							{
 								s_looping_playback_definition *playback = (s_looping_playback_definition *)g_4e3b44[next_definition & 0xffff].bytes;
 								s_looping_sound_tables *tables = (s_looping_sound_tables *)g_51ebd4;
-								s_looping_pitch_modifier *modifier = &tables->pitch_modifiers[playback->playback_index];
-								real pitch = ((real)modifier->pitch_bounds.upper - (real)modifier->pitch_bounds.lower) * track->gain + (real)tables->classes[playback->sound_class].pitch + (real)modifier->pitch_bounds.lower;
+								s_short_bounds *bounds = &tables->pitch_modifiers[playback->playback_index].pitch_bounds;
+								real pitch = ((real)bounds->upper - (real)bounds->lower) * track->gain + (real)tables->classes[playback->sound_class].pitch + (real)bounds->lower;
 								short arg_58ecd0 = function_218f50(playback, NONE, pitch);
 								long replacement = looping_sound_find_sound(index, next_definition, arg_58ecd0, (short)i);
 								if (replacement == NONE)
 									replacement = function_21b940(index, next_definition, arg_58ecd0, (short)i, 2, seed);
 								if (replacement != NONE)
 								{
-									if (state != 0)
+									if (state == 0)
+									{
+										if (track_definition->flags & 1)
+											function_126df0(1, replacement, NONE, track_definition->fade_in_duration);
+									}
+									else
 										function_126df0(1, replacement, NONE, 0.5f);
-									else if (track_definition->flags & 1)
-										function_126df0(1, replacement, NONE, track_definition->fade_in_duration);
 									track->sound_index = replacement;
 									track->field_c_4 = track->next_state;
 								}
@@ -4191,18 +4218,9 @@ bool function_21a250(long definition_index, dword sound_flags, long identifier, 
 						function_21b070(index);
 					else
 					{
-						if (alternate)
-							sound->flags |= 1;
-						else
-							sound->flags &= ~1;
-						if (TEST_FIELD_BIT((flags >> 1) & 1))
-							sound->flags |= 2;
-						else
-							sound->flags &= ~2;
-						if (TEST_FIELD_BIT((flags >> 2) & 1))
-							sound->flags |= 4;
-						else
-							sound->flags &= ~4;
+						byte_flags_set(&sound->flags, 0, alternate);
+						byte_flags_set(&sound->flags, 1, TEST_FIELD_BIT((flags >> 1) & 1));
+						byte_flags_set(&sound->flags, 2, TEST_FIELD_BIT((flags >> 2) & 1));
 						sound->state = (byte)state;
 					}
 				}

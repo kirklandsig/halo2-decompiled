@@ -700,6 +700,14 @@ bool g_47f05b;
 // before pool 34 (same code), `s_arena_146a20` pool member cast 34 (same code). Diagnostics (reverted): file-local mid
 // base with zero-trip `m_count` loop 35 (140 B, folds before DSE, drops 0x453760) or `m_unknown08[0]` check 72 (113 B,
 // outlines ctor). Abstract vtable store 0x453760 still drops in all 14 forms. Body unchanged at 34.
+// M3 lane 13 r211 (fast screen with 0x146b80, 0x22c3e0 and 0x146ac0, all MATCH each run, 0x146e30 120; control 34; body
+// unchanged). Reading: lane 16 r233 found that dead stores pair only through the same pointer expression, so retail's
+// kept 0x453760 store means the abstract part was built through another expression than the final vtable store at
+// this site alone. Forms on that reading: the block carried as an integer (`dword`) with the placement and the buffer
+// cast back from it 34 (same code); the placement through a `c_havok_fixed_memory *` copy of the block with the buffer
+// from `block` 34; the pool address written `+ 0x30 + 0x15010` (the fixed allocator plus its 0x15010-byte buffer, as
+// 0x22c390 reports) 34 (same code); round 42's tested-global form on the integer block 35 (140 B); that form with the
+// block read after the three global stores as a fixed-allocator pointer and the pool built with `()` 35 (140 B).
 // @retail 0x146a20
 void function_146a20(void)
 {
