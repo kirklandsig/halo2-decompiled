@@ -2416,6 +2416,21 @@ PRIVATE inline void *primitive_mask_get(s_primitive_data_4d0b0 *data, long index
 // instance parameter computes the bit early, so the shared header helper is the closer form.
 // HELD lead, not kept: the 378 form needs the unread parameter on 0x4d720 and the repeated NONE store, both steering
 // forms. Still BLOCKED-BY 0x449e0's per-site expansion and the unread byte at [esp+0x58], whose consumer is 0x4d720.
+// M3 lane 16 r249 (fast screens with the 14 peers above, 0x4d830, 0x4d7c0 and 0x44940; control 290 at 1418 B, aligned
+// 180, masked 79; body unchanged). Lane 5's held 378 form rebuilt (aligned 49, masked 11 here). New cause for its
+// prefetch residual: the six pointer prefetches come out with the fourth loaded pointer moved up to second place, so
+// retail's emitted order (selection, mask, part, geometry, extra, stream) needs the statements in the order of the
+// 0x1caa0 call's arguments: selection, part, geometry, extra, mask, stream. On the held form that gives retail's
+// prefetch rows exactly (379, aligned 44); five other orders confirm the rule (378 to 379, aligned 48 to 52). On
+// this body the same order is 286 (aligned 176), with geometry and mask or extra swapped 287 and 288; with the part
+// index read at its one use as well 284, with the first mapping arm's texture read first 286: under the keep bar,
+// not kept. On the held form with that order, the mapping arms: the first arm through an element pointer, texture
+// first 379 (aligned 44, masked 10: the second arm's rows are then retail's but for the texture's register), bitmap
+// first 379, indexed with texture first 379; any of them with the second arm indexed 323 at 1402 B (the two arms
+// merge). What is left on the held form is one cause: retail keeps the entry's first word in ECX from the 0x4000
+// test to the instance test, which is the argument of the expanded 0x449e0, so the tag takes EDX, the table EBX,
+// the part index ECX, and the texture EDX one scratch step later. HELD lead, not kept (the unread parameter on
+// 0x4d720 and the repeated NONE store are steering forms). Still BLOCKED-BY 0x449e0's per-site expansion.
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)

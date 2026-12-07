@@ -1313,6 +1313,10 @@ extern "C" void _ReadWriteBarrier(void);
 // second const pointer for the point copy 44 (208 B); the flags test through the slot's data block with the point through
 // the state 44 (208 B). With the barrier: the busy field read into a `long` after the lookup, ahead of the barrier 49
 // (210 B); diagnostic, an implied `&& state != NULL` after the flags test 6 (same code, folded). Body unchanged.
+// M3 lane 8 r292 (reduced-image screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6). The slot parameter typed as the
+// state record at the definition (the table entry cast to the list type, no state local): with the barrier 6 (same
+// code), without it 44 (208 B); `const` on it with the barrier 6; the actor declared then assigned, no barrier, 44;
+// the third parameter unnamed, no barrier, 44. The parameter's type does not move its load. Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -1776,12 +1780,14 @@ s_slot_handler_0 g_47e9b8 =
 };
 static c_slot_mask_initializer initialize_mask_47e9b8(g_47e9b8.mask, g_46fb94);
 
+long g_46fb98 = 0x1ffe;
+
 // retail sets mask at start-up (0x377d30) from the constant at 0x46fb98
 s_slot_handler_2x g_47e9d0 =
 {
 	{
 		{
-			0x4c, 2, 0x1ffe, -2, 0,
+			0x4c, 2, 0, -2, 0,
 			function_1b9fc0, function_1ba4e0, joint_initiate, joint_leave, 1, {0},
 			0, 0, function_1bb530, 0, 0, 0, 1
 		},
@@ -1790,6 +1796,7 @@ s_slot_handler_2x g_47e9d0 =
 	(t_slot_proc)function_1ba090, (t_slot_release)function_1ba3f0, (t_slot_release)function_1ba5c0, slot_release_nothing, function_1ba8c0, (t_slot_proc4)function_1bb3a0,
 	1, 10, 1.5f, 0x5b
 };
+static c_slot_mask_initializer initialize_mask_47e9d0(g_47e9d0.base.head.mask, g_46fb98);
 
 /* slot type 0x4c's evaluate: fails when the element or its target is gone or ten seconds
    have passed; an actor in a vehicle finishes, unless the element has more than one member
@@ -2898,6 +2905,31 @@ void function_1f86a0(long actor_index);
 // as it is 176 (873 B); those tests with the object store and the `|= 0x29` through the slot-state view 135 (869 B);
 // those tests with every default store through the slot-state view 128 (872 B); all three 0x20 tests (both arms and
 // the join) through the slot-state view 174 (876 B). Body unchanged.
+// M3 lane 3 r366 (whole-file screens in the reduced image with 0x1b8c80, 0x1ba990, 0x1b9e70, 0x1b8d40 and 0x1ba5c0;
+// control 3, the 2 lead rebuilt at 2; every number below is on the lead). New allocator reading: the default arm's
+// object-index load takes EAX, with every later pick unchanged, as soon as the allocator treats the value as a
+// colouring candidate of that block instead of a scratch temporary (the candidate takes the first free register, and
+// the rotation still stands at EDX for the join's far radius). It is a candidate only when the read cannot be folded
+// into the store: (1) a second real use: the value stored through both views (`selection->object_index =
+// state->unknown1c = element->object_index;`, either order, or as two statements) gives retail's EAX load and
+// retail's order with one extra `mov [ebp], eax` (122, 864 B; three references in the arm's block); (2) a store
+// between the read and the object store: a local read first, then the near radius, then the object store 4 (EAX,
+// but the near store precedes the object store); the seat store between 6 (EAX, only the seat store early); near
+// and seat between 6; near, seat and far between 121; the flags `|=` between 139. Retail stores object, near, seat,
+// far, flags in that order with nothing ahead of the object store, so what is missing is a second reference to the
+// loaded value that reaches the allocator and leaves no instruction. Second uses that are removed before the
+// allocator (each 2, the load back on EDX): an empty `if` on the local, an empty inline taking it, a `(void)` use,
+// the same store written twice through one view (written twice without a local 131). A store back to the element
+// after the object store 125, last in the arm 122, from the selection 130 (each emits the store). Also 2 each, the
+// same code as the lead: the read ahead of the arm's own test (the load is sunk to the store); an out-parameter or
+// reference getter; a const or plain reference bound to the local or to the field; `register`, `const`, `dword` and
+// 64-bit locals; the radii as constant locals; a duplicate seat or near store ahead of the object store (removed as
+// dead); the five stores in a file-local inline taking the object index and the radii by value, the radii by const
+// reference (object index before or after them) or as a pair behind a pointer (the pair by value 191); the join's
+// object index read through `state->unknown1c` at both uses (at one use 31). Worse: the read ahead of the slot test
+// 146 (the load stays there); a function-scope local assigned in the arm and again ahead of the join 4 (5 on main:
+// the join's load moves above its flags test, the arm's load stays on EDX), that local live into the join 178 (on
+// main). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

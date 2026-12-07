@@ -1331,6 +1331,19 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // `cross3f_staged` + second `function_1f087b` 47; second cross staged j,k,i 43; `(real)(g_510c54->field_2_3 * 0.33f)` cast
 // after multiply 216 (1265 B) / staged 53 (1262 B, mk=13, moves forward.k below right.i while forward.j stays above);
 // ternary `local_player_state` 43 (+ retail-side k,j,i 217). Body unchanged.
+// M3 lane GD r36 (18 compiled untried fast trials with 0x1f0870 (198) and 0x1c3770/0x130f60/0x23dda0/0x23dd30/
+// 0x23cea0/0x23e400/0x23da00/0x23e340 all MATCH; control 45 at 1262/1261 B, +0x5f, al=26, mk=12; body unchanged): on
+// the clean `controls` + `real_to_long` + pointer-taking `camera_dir_angles_23de50` base (`43` at 1262 B): chaining
+// pointer-returning `cross3f_ret` into `cross3f_stg_ret`+`function_30bf0` 217 (1270 B, c1=OK) / into `function_1f087b`
+// 43 (1262 B); `0x142d10`-style split `-=` cross (`k -=`, `j`, `i -=`) for second cross 53 (1262 B, 355/355, c1=OK,
+// el=OK, al=33, mk=12: puts `forward.k` below `right.i` while `forward.j` stays above `right`) / for both crosses 217
+// (1267 B); by-value `vector3f` cross parameters 433 (1328 B); `c1a80`-style `(second, first, out)` for both crosses
+// 217 (1270 B); first cross `k,i,j` + `function_1f087b` / `cross3f_staged` 54 / 222; local `up` temp copied into
+// `command->up` with `cross3f_staged` / `cross3f` 254 / 253 (1292/1290 B); one-caller `max_real` on `command->timer`
+// only 34 (1261 B, +0x5f, byte-shift artifact from `comiss xmm0, xmm1` in timer clamp; al=30, mk=16, worse than 43;
+// + `cross3f_staged` 216); `controller_input` helper + ternary delay 337 / 361; `(real)(field_2_3 * 0.33f)` cast after
+// multiply at site 3 only or sites 1+2 only 216 (`function_1f087b`) / 53 (`cross3f_staged`, 1262 B, al=33, mk=12).
+// Body unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {

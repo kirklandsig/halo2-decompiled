@@ -1369,6 +1369,23 @@ bool balance_teams_by_count(long player_count, long const *party_indices, long t
 // the step as its own statement 82 (same code); the copy loop as `for (i = 0; ; i++) { if (i >= player_count)
 // break; ...` 34 (same code); the clamp as `0 >= excess ? 0 : excess` 43; the result as `!((excess < 0 ? 0 :
 // excess) > maximum_imbalance)` 34 (same code). The player count still arrives in EDX in each. Body unchanged.
+// M3 lane GC r32 (28 compiled untried fast trials across 2 batches with 0x91e30 and 0x91fc0 MATCH every run and
+// 0x7e210 832 unless noted; control 34 at 190/190 B, +0x14, al 29, mk 4; body unchanged): `#include <algorithm>`
+// `std::fill(parties + player_count, parties + total, next_party)` on main / r223 (`(extra_count, party_indices,
+// player_count)` + 1-expr clamp) 52 / 52 (190 B, outlined call, `player_count` in EAX, al 24 / 22), guarded on r223 54
+// (193 B, EDX); `std::max` on r223 copy / clamp / both 100 (`0x7e210` 836) / 62 / 118 (`0x7e210` 836); fill value
+// `player_count > 0 ? next_party : 0` on main / r223 61 / 61 (200 B, `player_count` EAX, al 20 / 18, mk 7),
+// `next_party > 0 ? next_party : 0` on r223 71 (195 B, EAX); `long const *end = party_indices + player_count; for (i =
+// 0; &party_indices[i] < end; i++)` on main / r223 28 / 25 (190/190 B, al 19 / 16, mk 12: `end` takes EDX so
+// `player_count` takes EAX with retail's plain `mov eax, [esp+0xc]; rep stosd`, matching prologue, fill, 7-push call
+// and clamp tail; NOT kept: non-retail pointer-compare copy loop `cmp ecx, edx; jb` vs retail's signed down-counter,
+// worsening mk 4 -> 12); `dst < parties + player_count` copy 65 (190 B), guarded `do-while` `++src != end` 50 (190 B,
+// EDX), ptrdiff copy bound 73 (196 B, ECX, `0x7e210` 836); `{ long next : 32; long imbalance; }` bitfield struct 54
+// (192 B, EDX); `extern "C"`, `<=` ternary max, `remaining > 0` while copy, `union` byte-buffer `parties`, `next_party`
+// before `total`, and `parties` first with bare `next_party` all 46 (192 B, EDX); `for (long j = player_count; total >
+// j; ++j)` 47 (EDX); guarded `dword` copy / fill 50 / 55 (EDX); negative-offset copy / fill 89 (`0x7e210` 836) / 56;
+// limit-based accept `!(imbalance - open_slots > maximum_imbalance) && 0 <= maximum_imbalance` 54 (197 B, EDX). Body
+// unchanged at 34.
 // @retail 0x91f00
 bool balance_teams_can_add(long player_count, long const *party_indices, long extra_count, long team_count,
 	long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum, bool use_parties,
