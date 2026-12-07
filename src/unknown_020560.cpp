@@ -2010,6 +2010,24 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // `740` at `2277 B, fr=0x28`). On the held `397` (`samples, fr=0x28, edi=1, w2=0`) lead: loop-local `sample` pointer in
 // scan 2 ties `397` (`al=82, mk=48, edi=1, w2=0`); swapped assigns + `nearest != i` `409` (`al=97, mk=63`). On HEAD: `bsp`
 // local + swapped assigns + `nearest != i` `428` (`2094 B, fr=0x1c, edi=1, w2=0`). Body unchanged at 418.
+// M3 lane GC r38 (37 compiled fast trials across 3 batches with 0x22750, 0x22c30, 0x24550, 0x146020 and caller 0x23690
+// MATCH unless noted; control 418 at 2094/2122 B, +0x2, fr=0x1c; body unchanged): on HEAD, nested `if (opposite != NONE)`
+// 444 (`2086 B, fr=0x1c`), `particle_direction_squared_2b(&offset)` 646 (`2039 B`); dual `delta_ref`+`offset_ref` with
+// `pds` 580 (`entries`) / 533 (`samples`, `fr=0x1c`); `add_scaled(-1.0f)` delta with `first` after `delta` + `pds` 549
+// (`entries, fr=0x20, mk=99`; same pre-decl `first` 549, `closest_first`+`opp_first` 550, +`continue` 550, `distance_sq3f`
+// 555) / 433 (`samples, fr=0x1c`) / 633 (`samples` pre-`count == 1`, `fr=0x1c`) / 604 (non-const `samples` pre-scan-2,
+// `0x23690` lost) / 635 & 530 (1-diff `add_scaled` offset + `pds(&offset)` on `entries`/`samples`). Rebuilt held `402`
+// (`fr=0x2c, p2s2=2, edi=0, 2124 B, al=88, mk=60`) and `397` (`fr=0x28, p2s2=1, edi=1, 2108 B, al=82, mk=48`, match-only
+// `-1.0f` cast); on `402`, `samples` before `count == 1` 620 (`fr=0x28, edi=0`), `samples` in scan 1 + `entries` in scan
+// 2 577 (`2099 B, fr=0x30, edi=1, p2s2=2, al=82, mk=60`, achieves both `edi=1` and dual scan-2 walkers + `ebx=[esp+0x18]`
+// but breaks `0x23690` via `ret 0x14` as `source` dies before scan 1), direct `second` ptr in scan 2 574 (`fr=0x2c`),
+// 1-diff `pds(&offset)` (with `add_scaled` or `v3dfp` offset) 635 (`fr=0x20`), `delta` directly from
+// `source->entries[nearest]` (before `first`, with `first` after scan 2, or via `vector3d_from_points3d`) 611 (`fr=0x1c`),
+// `first` ahead + `vector3d_from_points3d` delta 549 (`fr=0x20`), mixed `samples`/`entries` across `offset`/`diff`
+// 661 / 644 (`fr=0x20`), reusing `closest_distance` 403 (`mk=58`), `a_opposite`/`z_nearest` rename / `count == 1` `else` /
+// `add_scaled(-1.0f)` diff / shared `i`+`continue` / no `samples` 402 each, `opp_first`+`closest_first` 403, `dot3f(&offset,
+// &delta)` + `closest_first` + `nearest != i` 403 (`al=84, mk=58`), and `nearest` before `count == 1` 401 (`fr=0x2c,
+// edi=0`). Body unchanged at 418.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

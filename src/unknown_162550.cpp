@@ -3,6 +3,7 @@
 #include "globals.h"
 #include "unknown_0259a0.h"
 #include "unknown_13927e.h"
+#include "network_voice_state.h"
 
 // @flags /O2 /arch:SSE /Gr
 #include "view_context_storage.h"
@@ -31,9 +32,7 @@ color3f *g_46871c = (color3f *)&g_440a10.red;
 color3f *g_468724 = (color3f *)&g_440a30.red;
 color3f *g_46872c = (color3f *)&g_440a50.red;
 
-bool g_4c99b8;
 bool g_476fcc;
-long g_4c9888;
 extern long g_4ba04c;
 
 /* not decompiled yet (src/stubs/lane_h.cpp) */
