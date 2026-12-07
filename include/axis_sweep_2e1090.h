@@ -8,6 +8,7 @@
 #include <xmmintrin.h>
 #include <stddef.h>
 #include "growable_array_2d91d0.h"
+#include "sized_reference_a9ef0.h"
 
 void __cdecl function_1c24d0(void *block);
 
@@ -111,7 +112,7 @@ struct owners_2e50d0;
 struct pointers_2e1640;
 
 // The three-axis sweep installs these operations in retail order at 0x412600.
-class class_2e1090 : public referenced_2d88a0
+class class_2e1090 : public c_sized_reference_a9ef0
 {
 public:
 	REFERENCED_NEW_WITH_RELEASE(0x1c, void, function_1c24d0)
