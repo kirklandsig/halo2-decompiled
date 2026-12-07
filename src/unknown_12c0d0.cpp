@@ -1635,6 +1635,13 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // `waited = false`, and + `local_4` after `entry` all tie 65 (no `xor ebx, ebx`); + `if/else if` type 72 (`658 B`),
 // + inverted `if (!loaded)` 98, + ternary `priority` 113; barrier between `entry` and `physical` 62 (sinks `mov ebx,
 // [edx+0x38]` after `blocks->data` while `EBX` still holds `time` over `CON(0)`). Body unchanged at 188.
+// M3 lane 12 r243 (H2M_FAST with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0 and 0x12cb80,
+// all MATCH; control 188 at 651/658 B, aligned 80, masked 40): the shared texture named and assigned to the result at
+// the end of the unscaled block 177 (648 B; the assignment placed by score, NOT kept), with the fallback switch
+// setting the failure flag 167 (658 B, aligned 54, masked 23, bitmap EBP and result ESI as retail; NOT kept, same
+// reason); on that, the loop's wait clear first 167 and the level as `level = 0; if (!unscaled) level = ...` 165. On
+// main's body: the result declared after the scale block 196; the three flag bools declared in reverse order 193.
+// Body unchanged.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

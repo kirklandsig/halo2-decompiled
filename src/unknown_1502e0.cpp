@@ -1564,6 +1564,11 @@ bool function_151c10(long player_index, s_target_candidate *candidate)
 // Other spellings measured for that site: the hand as `primary ? 0 : 1` 5 (same code, still expanded there); the unit
 // index read through the player getter at both calls 46 (still expanded). Body unchanged; the form stays held as the
 // user's decision.
+// M3 lane 5 r307 (reduced-image screen with 0x151aa0 and 0x152bf0, both MATCH; control 5): the player getter and the
+// getter reload as a file-local macro (no inline return temporary) 5; the file's player getter taking its index as `long
+// const &` (file-wide) 5; on the getter-reload form, the unit looked up in place at the slot read and again at the weapon
+// read 5, the unit declared bare at the top of the tested block and assigned after the hand 5 (the four the same code);
+// the mode test negated with the e68c0 arm first 17. Body unchanged.
 // @retail 0x151b80
 bool function_151b80(long player_index, bool primary)
 {
