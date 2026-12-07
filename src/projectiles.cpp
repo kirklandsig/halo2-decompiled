@@ -3127,6 +3127,15 @@ vector3f const g_45326c[1] = { { 0.0f, 0.0f, -1.0f } };
 // the loop and assigned after it, 186 each. Reading: once the centre's members are named in the loop every scale
 // spelling ranks the inverse above the member, so retail's scale needs the centre's members unnamed before it while the
 // child's x and y are named. Body unchanged.
+// M3 lane 7 r285 (fast screen with 0x1ca690, MATCH each run; control 4): the add's inputs as (child, centre) with
+// main's per-member scale 4; main's add with the scale through vector3f_scale 4; the child position declared at the
+// loop's scope 4; the add's inputs as (child, centre) with the scale through vector3f_scale, without the store
+// orders, 2 (x and z rows retail's, the y add alone loads the child where retail loads the centre); the stuck count
+// typed short 201. On that 2 base: the centre declared bare and assigned from the global 2; the child position at
+// the loop's scope 2; the add through the existing vector3f_add_scaled with a 1.0f scale 2 (same code); the
+// reciprocal taken inline in the vector3f_scale call 2; the add written out per member as `child + centre` 188
+// (frame moves, first +0x37). Reading: the reassociation sort gives the three add pairs the same shape (adjacent
+// leaf ranks, the higher first), so the y row's operand order is settled after that sort. Body unchanged.
 // @retail 0xfc330
 void __stdcall function_fc330(long projectile_index, bool detach_contrail, real contrail_time)
 {

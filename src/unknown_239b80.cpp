@@ -2250,6 +2250,35 @@ bool function_23a220(point2f const *points, short count, point2f const *point, r
 // &plane->n)` / `dot2d_stepwise` / `dot2d_val` / `real delta[2]` / `clamp01` helper / ternary `fraction` all 42
 // (`888 B, al=28, mk=6`, identical code); `delta.i/j *= fraction` in-place 204 (`896 B`); `(plane->d - dot) / denom`
 // with `vector2f delta` + `dot2d` 204 (`887 B`).
+// M3 lane 6 r301 (fast screens with 0x239b80 and 0x239d50 MATCH and 0x239e50 unchanged every run; control 42 at
+// 888/887 B, aligned 28, register-masked 6). Re-measured first: dy at its two uses 271, with the y output first
+// 260/261, both differences at their uses 260 (with the y store first 271), dx at its two uses 185, dy named after
+// the if/else 194 (892 B), after the clamp 270. New this round: the y difference written out in the denominator only,
+// with dy still a named local for the y output. Declared dy, dx, then `plane->n.i * dx + (previous->y - current->y) *
+// plane->n.j` 34; dx, dy, then that denominator 33; dx, that denominator, then `real dy = previous->y -
+// current->y;` 22 at retail's 887 B (aligned 22, register-masked 0). The written-out difference is shared with the
+// named one as a compiler temporary that outranks the n.j load (0x8380 measured on the x mirror against 0x8008), so
+// `dy * n.j` copies the difference as retail does and the y loads come ahead of the x loads; this is the row every
+// earlier form missed. On the 22 form the y output still multiplies in place on the fraction (hidden by the register
+// names). With the denominator held in `fraction` itself (`real dx = ...; real fraction = plane->n.i * dx +
+// (previous->y - current->y) * plane->n.j; real dy = previous->y - current->y; if (fraction != 0.f) fraction = 0.f -
+// (...) / fraction; else fraction = 0.f;`) 25 at 887 B, register-masked 0, and the y output multiplies dy in place:
+// every instruction is retail's and only four XMM names differ (the zero XMM3 for XMM2, dy XMM1 for XMM0, dx XMM2
+// for XMM3, the denominator and fraction XMM0 for XMM1); `real fraction = denominator;` as a copy 25 (same code).
+// Colouring order on the 25 form: the denominator piece 112, the fraction 100, the shared difference 100 (delta block
+// only, five references), the loop distance 76, dx 66, the zero 58, dy (a copy of the shared difference) 54. A
+// forced-ranking search on it: the shared difference ranked above the denominator piece leaves 12, dx ranked below
+// the zero leaves 18, and the two decisions together are a byte match (a forced compile, not source). Reading: with
+// retail's instructions the same, its y difference is one candidate from the delta block to the y output, not a
+// temporary plus a named copy; then the delta block references four float candidates instead of five and dx drops
+// below the zero by itself. So what is missing is a named dy that outranks the n.j load in the denominator product.
+// Not reached: parentheses around `dy * plane->n.j` 42, with dx declared first 45 (a product is sorted whatever the
+// grouping); the 27 form with the product parenthesised 27; the staged sum `real fraction = plane->n.i * dx; real dy =
+// ...; fraction += dy * plane->n.j;` 27 (the 27 form's ranks with no dead store and no embedded assignment), with the
+// product parenthesised 27; dy bound to a const reference 42, with dx first 45 (ranks as a named local); dy through
+// an inline difference helper (rank diagnostic: a named local too). LEAD 22 and 25, not kept: both are match-only
+// (a value written out at one use beside its named local; one variable for two values) and neither is a match.
+// Body unchanged.
 // @retail 0x23a6f0
 short function_23a6f0(point2f *output, short count, point2f const *points,
 	plane2f const *plane, short capacity, dword *point_mask, bool *clipped, real epsilon)
