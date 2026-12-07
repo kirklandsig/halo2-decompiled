@@ -775,6 +775,30 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // Still BLOCKED-BY 0xb7430 (disabled; expands 0x1c4a80 and sets post-0xb87b0 reload order) and 0xdc370 expansion.
 // Machine 3 review (GB r85): kept (1) and (2), the parameter orders shown by retail's call setup: 281 in the full
 // check, 0 lost. (3), the `case 6` move, is case order (match-only) and is left as main had it: 281 -> 262 with it.
+// M3 lane GD r27 (13 compiled untried fast trials on the 281 base with 12 peers 0x1e5b50, 0x1fc4b0, 0x1eb6f0,
+// 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450 and 0x1fa810 all MATCH each run;
+// control 281 at 1192/1164 B, +0xbb; body unchanged): `*(vector3f *)(out + 0xc) = *g_4687a4;` before binding
+// `velocity` (as ref or ptr, recovering `test ebx, ebx; je`) 292/292 (1200 B); uniform `shape` local at all uses
+// with ternary 286 (1208 B, mk 85), with if/else 280 (1204 B, mk 81, under bar); uniform `INPUT_SHAPE` ternary
+// 319 (1224 B, mk 92); velocity store-before-bind + uniform `shape` ternary 289 (mk 83), + `TEST_FIELD_BIT` on
+// 0x20 294 (as ptr 294, with if/else 288 mk 79, with `INPUT_SHAPE` 317 mk 81); direct `*(long *)(state + 4)` at
+// every use 300 (with store-before-bind + shape + TFB 303); replacing `capsule_update_1e55d0` with
+// `shape_block_1e55d0` (uniform `shape` local) + store-before-bind + TFB 279 (1208 B, mk 70, matching 0x1e5707..
+// 0x1e5762 and the capsule calls verbatim, leaving the single `object_index` spill at [esp+0x18] before 0xb7740
+// plus expanded 0x1c4a80 shifting the tail). Still BLOCKED-BY 0xb7430.
+// M3 lane 7 r283 (fast screen with 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0,
+// 0x118700, 0x1f0450 and 0x1fa810, all MATCH each run; control 281 at 1192 B). Reading: retail reads the object index from
+// the state again (through the parameter's home) for the position move, the shape of 0xb7430 expanded with its own
+// index argument. Forms: that second read as a `moved_index` local for the move part 286 (1196 B); the shape match as one
+// conditional on the compound test with the body's shape read in each arm 313 (1220 B); the velocity bound as a pointer
+// with a plain pointer test 281 (same code: the null test still folds); the compound test read straight from the body
+// ahead of the `current` local 286 (1196 B); the input local declared ahead of the state local 281 (same code). Body
+// unchanged.
+// M3 lane 8 r291 (fast screen with 0x1e5b50, 0x1fc4b0, 0xb77d0, 0x1c4b00, 0x1ed340, 0x2901e0, 0x1c4a80 and 0xb7740;
+// control 281): the capsule arm written at its call site with the one-caller helper dropped re-measured 334 (1188 B; the
+// same four callees lost); the 0x20 flag test as `(bool)((flags >> 5) & 1)` 296 (1204 B); one shape local for the outer
+// test and both compares with the match flag set by an if/else on the compound type 299 (1224 B), with main's match
+// expression 288; the position through the existing point_offset_along_vector 281. Body unchanged.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

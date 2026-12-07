@@ -15,6 +15,7 @@
 #include <math.h>
 #include "unknown_11cc90.h"
 #include "bit_vector.h"
+#include "unknown_1e1f20.h"
 #include "object_tag_definitions.h"
 #include "reciprocal_normalize.h"
 
@@ -1637,485 +1638,35 @@ bool function_1112f0(long unit_index)
 bool function_c70b0(long unit_index);
 long function_cbd50(long unit_index, short weapon_index);
 
-// score 164 (was 164):
-// MiniMax C (11-16): no new form, no lower score (164): the entry lookup and the two slot reads still fold the index into the address where retail holds index times twelve in edx and the pool's data in ebp, the three flag bytes still sit at +0x0e/+0x0f where retail has them at +0x11/+0x12/+0x13, and the prologue still pushes three registers against retail's four.
-// MiniMax I (11-16): no new form, no lower score (164): the entry lookup and the two slot reads still fold the
-// index into the address where retail holds index times twelve in EDX and the pool's data in EBP (four pushes
-// against our three), and the three flag bytes still sit at +0x0e/+0x0f where retail has them at
-// +0x11/+0x12/+0x13; the if-form for the depletion queries scores 330, and the permuter (two tries on the full
-// image, since the reduced image cannot score this function) comes back to the same 164.
-// MiniMax E (11-15): no new form, no lower score (164): the two depletion queries still merge into one lookup where retail re-derives the second one, and retail's depleted flag still lives in bl with a third stack slot.
-// MiniMax B (11-12): no new form, no lower score (164); the permuter (57 tries, run with the 0xcbd50 context
-// because retail inlines that callee) finds nothing better than the baseline, and retail keeps the pool data
-// pointer in EBP, the unit index in ECX and the depleted flag in BL where ours keeps the data pointer in EDI
-// and pushes ESI and EDI.
-// MiniMax H (11-13): no new form, no lower score (164); retail holds index times twelve in EDX and adds it to the pool data in EBP, while this build folds the index into the address expression, and the two stack slots are a dword apart.
-// MiniMax R (11-15): no new form, no lower score (164): re-measured at retail's 1286 bytes; the entry
-// lookup and the two slot reads still keep the index folded into the address where retail holds index times
-// twelve in EDX and the pool's data in EBP, the prologue still pushes three registers where retail pushes
-// four, and the three flag bytes still sit at +0x0e/+0x0f and the overlay word at +0x10 where retail has the
-// flags at +0x11/+0x12/+0x13 and the overlay in the dead argument slot at +0x14, so the body stands.
-// MiniMax R (11-16): no new form, no lower score (164): the entry lookup still folds the index into the address where retail holds the index times twelve in EDX and the pool's data in EBP, and the prologue still pushes three registers against retail's four.
-// MiniMax I (11-14): no new form, no lower score (164): the entry lookup and the two slot reads keep the index
-// folded into the address where retail holds index times twelve in EDX and the pool's data in EBP (four pushes
-// against our three), and the three flag bytes sit at +0x0e/+0x0f and the overlay word at +0x10 where retail has
-// the flags at +0x11/+0x12/+0x13 and the overlay in the dead argument slot at +0x14.
-// MiniMax B (11-11): no new form, no lower score (164); the body is unchanged, and the forms listed above are exhausted.
-// MiniMax H (11-11): no new form, no lower score (164); retail keeps index*12 as a value and re-reads the unit and
-// the pool's data for the second depletion query, and writes the first depletion with setle; the permuter (600 s) found nothing.
-// retail keeps index*12 as a value, re-reads the unit (and the pool's data for the second query)
-// for both depletion queries, writes the first depletion with setle and returns the result byte unnormalised.
-// MiniMax S (11-09): no new form, no lower score (164); retail keeps index*12 as a value and re-reads
-// the unit through that offset for both depletion queries, and writes the first depletion with setle.
-// MiniMax H (11-06): the index masked in a local of its own gives 322, the unit pointer dropped in favour of
-// the macro at every use gives 344 and the volatile cast on the argument read dropped gives 271; the slot
-// argument taken from the unit local gives 164, the same code as retail's re-derived read.
-// MiniMax H (11-06): the pool pointer, the header array and index*12 as a byte offset in locals reproduce
-// retail's entry shape (headers in EBP, index*12 in EDX, the pool re-read for the second query) but the index
-// still lands in EAX and the pool in EDX, 377; the score stays 164.
-// MiniMax R (11-04): the case list with 0xb000061 (170), the split depletion queries (330) and a bool
-// result (194) all lose against 164; splitting only the first query (328) and the retail-shaped second
-// query that clears the flag on a positive value (330) lose too, though the latter reaches setle; no
-// new form, no lower score.
-// MiniMax R (10-31): no new form, no lower score.
-// MiniMax I (11-08): no new form, no lower score (164): retail keeps the pool pointer in EAX and its data
-// in EBP, re-reads the unit pointer for both depletion queries and writes the first depletion with setle;
-// ours keeps the unit in EAX and builds the result with a branch.
-// this round found no gain - retail keeps index*12 as a value (lea/shl) and re-reads
-// Earlier (164, was 164): this round found no gain - retail keeps index*12 as a value (lea/shl) and re-reads
-// the unit through that offset for both depletion queries, and it writes the first depletion with setle;
-// the byte-offset entry with re-derived queries gives 325 and the if-form depletion gives 330.
-// this round found no gain - retail keeps the pool pointer in EAX and the data in
-// EBP, materialises index*12 and rematerialises the unit pointer for the first query, while ours keeps
-// the unit in EAX, folds index*3 with a scale of 4 and builds the result with a branch instead of setle;
-// the byte-offset header, a pool local, re-read queries and retail-shaped flag joins all score the same or worse.
-// frame eight agrees; entry pool/state registers, signed-count joins and result
-// Round 141: retail returns the result byte unnormalised (a bool) and keeps the depletion in BL with the
-// interruptibility in memory; round 75's first-sets/second-clears depletion 330, with a bool result
-// 361 (1243 bytes, aligned 132 -> 102: retail's setle and second test, but depleted in memory and
-// interruptible in BL, no unit re-read), with interruptible/depleted/result declaration orders 362/363;
-// controlling read first 164; name before overlay 164.
-// normalization differ. Retail keeps the pool global in EAX and its data in EBP from entry, the state
-// in EDI, re-reads the unit pointer for both held-weapon queries (the second through a fresh data load)
-// and keeps the depletion's initial false in a stack byte (+0x12) beside the result (+0x11) and the
-// interruptibility (+0x13); 0x1103a0 shows the same pattern.
-// Tried: direct parameter plus word/native interruptibility 376/378, second depletion 337 (plain:
-// thirteen caller matches lost), native result 382, held helper inline 358; second predicate 194; native
-// interruptible 341; status names 347; size policy 602; overlay-first exits 415; conditional first 336,
-// with native interruptible 335; original-unit slot reads 194; early interruptibility 316; guarded second
-// count 338; byte result 164; unsigned identifiers 218; byte interruptible 164; signed-byte depletion 164;
-// state-first receiver 164; direct interruptibility 348; query result first 332; signed-byte result 322;
-// short result 355; entry held outputs 322; state-switch default 370; branch-local status defaults 253;
-// entry byte result 164; valid first count 328; guarded second clear 328; state identifier before
-// overlay 164; shared held query at both/first/second sites 164 each; signed-byte/native helper slot
-// 169/327; helper result selection 363, with byte/native slot 357/348; native first/second/both slots
-// 164 each; native first/second/both counts 164 each; combined native fields 164; existing
-// channel-state member 164; complete first/second/both depletion selections 314/357/357; rejection
-// predicates first/second/both 164 each; canonical true return 205, with selections 355; explicit name
-// default/definite result 354/354; native/unsigned-word/signed-word result 381/377/377; separate overlay
-// byte 183; natural overlay exits 302; definite result plus overlay exits 475; first/second/both query
-// scopes 164 each; state/channel/both identifier lexical homes 164 each, with first/both scopes 164/164;
-// on the success-byte graph short/long depletion 200/173, short/long interruptibility 304/172, paired
-// 309/201/304/174; complementary depletion bool/byte/short/long 335/335/346/345; complementary
-// interruptibility bool/byte/short/long 240/240/245/245; direct native control/state/unit receivers
-// 164/165/344, control+state 165, unit+control 344, unit+state 367, all 367, plus direct controlling
-// field 367. Round 75: the existing 0xcbd50 in place of a hand-written copy 164 (identical code; kept,
-// also in 0x1103a0); depletion as `if (first != NONE) depleted = ...; if (second != NONE && count > 0)
-// depleted = false;` 330 (frame four), with a byte depleted 330; without the parameter's volatile
-// re-read at the 0xc70b0 call 322; depletion through an inline helper writing a pointer 330.
-// Round 80: bool result 194 (head unchanged; the exits lose the normalisation but still lack retail's
-// ebp pop); second query as `if (second != NONE && count > 0) depleted = false;` 345 (all four registers
-// at entry, but frame four, depletion in memory, interruptibility in BL, unit kept live); with the
-// overlay read at its switch 331; with cached-unit slot arguments 345; with short slot locals 345.
-// Retail's unit reload at each query (`mov ecx, ebp; mov ecx, [ecx + edx + 8]`) occurs in only one
-// other retail function (0x100130, unmatched). Original body restored.
-// Round 162: pool/data receivers 378/345; shared word unit slot 368; pool/data plus word
-// slot 400/368; data plus dword slot 350; pool plus long slot 390; data with native result
-// 329. Original lookup observations, status graph and argument handling restored.
-// Round 402: native unsigned first/second/controlling handle domains, seven subsets,
-// all 164; all handles with both unsigned identifier domains 188. Original signed
-// domains and body restored; pool/state allocation, count joins and byte normalization remain.
-// Round 81: an object-headers local (the pool's data) for the unit and both depletion checks with a
-// bool result 334 (1273 bytes; headers EBP, state EDI and name ESI as in retail, aligned 86 -> 58, but
-// retail keeps the pool pointer in EAX for a fresh data load in the second query, which shifts the entry
-// one instruction), with a byte result 339, with the flag set through an inline pointer helper 334, with
-// a ternary depletion and both slot reads through the headers 340, with both slot reads through the unit
-// 329. Retail re-reads the unit in both queries and the data in the second: loads are not reused there.
-// Round 83: one depletion helper for 0x110ab0 and 0x1103a0, static inline (kept out of line) 419, forceinline
-// 334 (frame four); the depletion flag renamed to sort between the other two 164; interruptible declared
-// before depleted 165; result declared after the two flags 165.
-// Round 85: `unit_index = *unit_reference;` at entry (0x1130f0's form) with a plain 0xc70b0 argument
-// 271; an object-headers local with if-form depletion and bool/byte result 336/325, with a byte depletion
-// 336; the headers local with the `&&` depletion, bool result and byte depletion 334.
-// Round 210: Boolean success with depletion/interruptibility bool-short, bool-long, short-bool,
-// short-short, short-long, long-bool, long-short and long-long 315/187/209/314/208/189/315/188.
-// Native pairs reserve frame twelve and 1269 bytes; entry pool/state allocation and count joins
-// remain. Original byte success, canonical statuses, signed counts, queries and argument handling
-// restored.
-// Round 243: Complete success/depletion/interruptibility status enums, subsets
-// 1..7 381/173/386/172/403/174/384; all with entry success constant 384. Original byte
-// result, Boolean statuses, queries, parameter observation and complete body restored.
-// Round 45 (lane 14, fast): the three flags declared before the unit lookup 164, after the overlay/name reads
-// with the controlling field tested directly 164, between the name and controlling reads 164, before the
-// overlay/name reads 164, between the unit and control/state lookups 164 (all same code). Retail stores all three
-// flags' zeroes at entry and re-derives the unit inside both inlined 0xcbd50 queries.
-// Round 273: Complete complementary permission bool/byte/long/dword at the original
-// phase 281/281/277/277; entry bool/byte/short/dword 281/281/290/277. Original byte
-// result, status graph and argument observation restored. Two other reduced links
-// produced no comparison and are excluded; pool/state/count/return differences remain.
-// Round 297: existing generic header accessor at entry/paired slots/paired
-// counts, all seven subsets, 164 each; complete header graph with the existing
-// typed paired-slot accessor 164. Original body and includes restored; early
-// pool/state allocation, signed-count materialization and byte normalization remain.
-// Round 454: Nullable held-object lookups first/second/both, conditional and branch-produced
-// pointers 328/321/344/328/321/344; both with native success 320/320. Original queries, canonical
-// statuses, own-parameter observation, case sets and entire executable body restored; pool/state
-// allocation and count joins remain.
-// Round 305: plain two-slot traversal, long/short/word/byte index with original
-// conjunction or guarded second publication 472/451/424/462/424/462/423/462.
-// Original paired queries, signed-count domains, argument observation and body restored.
-// AC460: Canonical permission assigned by status tests in primary dispatch, byte/bool/short/long
-// 164/194/377/381; both dispatches 164/194/377/381. Original expression producers, byte result,
-// unconditional queries, signed observations, parameter handling and complete body restored.
-// Round 77 (m3 lane 12, fast; difflib-aligned counts in brackets, control 164 [132, registers masked 49]):
-// if-form depletion (`if (first != NONE) depleted = count <= 0; if (second != NONE && count > 0) depleted =
-// false;`) 330 [132]; with an object-headers local for the unit and both weapon lookups 325 [116]; with a bool
-// result too 336 (1259 bytes) [92, masked 30]; the first query's slot read through the headers 340 [101];
-// headers local for the two weapon lookups only, unit from the entry lookup, bool result 349 (1257 bytes)
-// [83, masked 25]. The last reproduces retail's frame, pushes, EBP headers, ESI name, EDI state, the flag slots
-// and the first query's re-derived unit (`mov eax, ebp; mov ecx, [ecx + eax + 8]`); left: retail loads the
-// controlling field into EBX before its compare and reads the name before the state pointer, keeps depleted in
-// BL (initial false reloaded from +2) with interruptible in memory where ours swaps them, and re-derives the
-// unit from a fresh pool data load in the second query (29 bytes). Original body restored.
-// Round 531: One shared held-object handle, controlled/entry scope, byte/bool result and guarded second
-// clear 164/164/194/194/328/328/336/336. Original queries and complete body restored; pool/state
-// ownership and count joins remain.
-// N331: Read-only native unit/control/state receiver subsets 1..7 and complete
-// read-only identifiers 164/164/164/164/164/164/164/164. Original receivers, byte
-// result and complete body restored; pool/SETLE/default homes and normalization remain.
-// Round 62 (m3 lane 10): result/depleted/interruptible names in all six sort orders 164 each, on the
-// if-form depletion 330 each; if-form with the second clear nested/`depleted &&`-guarded/as a ternary
-// 330/325/330; `if (first != NONE)` first with the `&&` second 328. Original body restored.
-// Round 82 (m3 lane 12, fast): if-form first depletion with `depleted = depleted && count <= 0` under
-// `if (second != NONE)` 349 (1301 B); interruptibility as `(flags & 0x10) != 0` 348 (1321 B); overlay and
-// name read at their switches 381 (1232 B); both held lookups first, then one `&&` depletion 352 (1319 B);
-// both held queries through `*unit_reference` 164 (same code). Original body restored.
-// Round 39 (m3 lane 18, fast): a headers local for the entry unit and the first slot read, the second
-// query on the global, 349 (1302 B); with both weapon-object lookups through it 349; plus the if-form
-// depletion 325 (frame four, the three flags at retail's +0x11..+0x13, unit not re-derived, data in EDI);
-// with the controlling field tested directly 325; with the overlay read at its switch 346 (1264 B).
-// Round 209 (m3 lane 3, fast; masked = difflib count over the listing with branch targets masked, baseline
-// 85): the pool's data as a headers local at entry used for both weapon-object counts, if-form depletion and
-// a bool result 349 [65] (round 77's form: the first query then re-derives the unit through the headers
-// copy as retail does); the headers local scoped to the controlled block 341 [72]; the depletion written
-// through a pointer to it 349 (identical code: the address is resolved before allocation, so it is not
-// what reloads the data in retail's second query); interruptible declared before depleted 351 [57]
-// (depleted then in BL and interruptible in memory, as in retail; left: no memory home for depleted's
-// initial false, retail's controlling field in EBX, the second query's fresh data load, result slot);
-// the controlling field tested directly 351 (same code); with a byte result 322 [65].
-// AC508: Joint false-default ownership in first conditional/valid-handle assignment and
-// second conditional/depleted-valid assignment, bool then byte status: 357/327/349/322 twice.
-// NOT kept: no exact default/SETLE producer match. Original complete body restored; pool/state
-// ownership, signed-count joins and byte normalization remain.
-// N352: Actual unit/control/state record-reference families 1..7 and complete
-// read-only bindings: 164 each. NOT kept: pool/state/SETLE/result homes and
-// byte normalization remain; original receivers, scalar argument read and body restored.
-// Y580: Actual unit-header element in mutable/readonly pointer/reference forms,
-// at entry/controlled scope: 347/347/347/347/344/344/344/344. NOT kept: all regress
-// and lengthen to 1300/1299 versus 1286; original lookup observations and body restored.
-// Native pool/displacement ownership, SETLE/default homes and byte normalization remain.
-// P345: Joint false-default chain, success/depletion/interruptibility-owned defaults,
-// byte then bool success: 164/165/165/164/194/193/195/194. NOT kept: no byte match;
-// original complete body restored; pool/displacement, SETLE/default homes and normalization remain.
-// P350: Shared negative depletion/base expressions, bool/byte/short/long, direct/branch producers:
-// 397/397/424/424/404/404/434/434. NOT kept: all regress and lengthen; original status graph and body restored.
-// N389: Paired held-presence bool/byte/short/long with conjunction/guarded count stores:
-// 164/330/164/330/164/330/164/330. NOT kept: pool/SETLE/default/result homes remain;
-// original predicates, queries and complete body restored.
-// Round 93 (m3 lane 9, fast with all six queue functions): 0x1103a0's if-form depletion with a plain 0xc70b0
-// argument (no parameter address) 324 (1287 B); if-form with byte depleted/interruptible 330 (1292 B); if-form
-// with the interruptibility test first in the controlling block 330 (1292 B), plus the plain argument 327
-// (1279 B); if-form, plain argument and bool result 367 (1238 B).
-// Round 69 (m3 lane 13, fast; aligned/masked difflib counts in brackets, control [132/49]): a headers local (the pool's
-// data) in the controlled block for both weapon-object reads with the if-form depletion 326 (1292 B) [100/61]: the flags
-// take retail's +0x11..+0x13 slots and entry stores and the first query re-derives the unit through the data, but
-// depleted stays in memory; the headers local at entry (unit read through it) 325 (1286 B, retail's length, EBP data
-// from entry) [120/64], with interruptible declared before depleted 324 (only the entry store order moves), with the
-// controlling field tested directly 325 (same code), with the first depletion as an expression 328 (1293 B) [118/60].
-// On these forms the overlay keeps EBX for the whole body and depleted has no register; retail spills the overlay and
-// splits depleted (memory home for the initial false, BL from the first query on) because EAX (pool) and EDX (index*12)
-// stay live for the second query's fresh data load, which none of these forms reproduce. On the headers-at-entry form:
-// the controlling read before the overlay and name reads 325; the second weapon object through the pool macro 325.
-// Round 163 (m3 lane 5, fast): a headers local in the controlling block for both weapon-object reads with if-form
-// depletion and a bool result 341 (1269 bytes, frame 4, all three flags in memory, overlay keeps EBX); if-form
-// depletion with a bool result and the macro reads, flags declared in the six orders result/depleted/interruptible
-// 361, r/i/d 362, i/d/r 363, d/i/r 362, d/r/i 361, i/r/d 363 (1241 to 1243 bytes, frame 4). Retail has the unit in
-// ECX up to the three flag stores and derives it again right after them (`mov ecx, ebp; mov ecx, [ecx + edx + 8]`),
-// so the re-derivation is not register pressure; the data pointer is copied from EBP there and re-read from the pool
-// for the second query. The seven scores above re-measure rounds 141 and 209. New, the queries through inline
-// functions with by-value parameters (0x113980's lead): the unit lookup as an inline function at both slot reads 164
-// (same code); the weapon count as an inline function of the weapon index 164 (same code); a slot wrapper
-// `(unit_index, slot offset)` doing its own unit lookup and the 0xcbd50 call 363 (1317 bytes), with the count
-// function 363; slot wrapper with if-form depletion and a bool result 342 (1268 bytes, frame 8), plus the count
-// function 342; count function alone with if-form and bool 361 (1243, frame 4); slot wrapper, count function,
-// if-form and byte result 316 (1291, frame 8). In the wrapper forms 0xcbd50 stays out of line, and that call
-// between the queries gives retail's second-query shape (the data re-read from the pool, the unit through the
-// kept index*12, overlay spilled at +0x14): retail's second query looks like one compiled after a memory kill
-// that the first query does not see.
-// M3 lane 13 r72 (fast; brackets: aligned count with registers and stack offsets masked, control 164 [33]). Retail's
-// second query reloads the pool's data through the pool pointer kept in EAX from entry and re-reads the unit, while
-// both weapon-object reads use the entry's data in EBP; the first query copies EBP. Re-measured with the if-form
-// depletion (earlier rounds' forms, scores agree): headers local at entry for the unit and both weapon objects, bool
-// result 336 (1259 B) [26], byte result 325 (1286 B) [37], with the `&&` depletion 334 (1273 B) [26]; headers for the
-// weapon objects only 349 (1257 B) [20]; the depletion written through a pointer local 349 (same code). New, each
-// judged by whether a second `[pool + 0x44]` load appears after the first query (none did): result/interruptible/
-// depleted declaration order on the entry-headers form 335; that form without the parameter's re-read 362 (1232 B)
-// [33]; on the weapon-headers form: the depletion flag made memory-resident (diagnostic, reverted) 334 [23]; both
-// handles in a two-element local array filled before the tests 330 (1278 B) [34]; both lookups ahead of both tests
-// 330 (same code); the handles returned through an out-parameter inline getter 364 (1239 B: 0xcbd50 then stays out
-// of line, and only then is the data reloaded, after the call); the second slot read as a byte-offset expression
-// 349, the first 349, both 349 (same code as the macro). So neither a store to the flag nor another spelling of the
-// lookup stops the sharing; only a real call between the queries did. NOT kept: body below unchanged.
-// M3 lane 1 r88 (fast with 0xcbd50, 0xc70b0 and 0x1103a0, which stays 453): a headers local (the pool's data) for the
-// two weapon-object reads only, combined with the result type and depletion form: in the controlled block with a bool
-// result and the `&&` depletion 326 (1280 B); at entry with the byte result and the if-form depletion 326 (1280 B); at
-// entry with the byte result and the `&&` depletion 351 (1309 B); re-measured in the controlled block with a bool result
-// and the if-form 341 (1269 B) and at entry with a bool result and the if-form 349 (1257 B). Re-measured: the plain
-// parameter at the 0xc70b0 call (no `unit_reference`, no volatile read) 322. New: that with a bool result 372 (1236 B);
-// the interruptibility test spelled `state->channels[0].unknown14 & 0x10` as 0x1103a0 does 164 (same code).
-// M3 lane 9 r105 (fast; "masked" = aligned count with registers and stack offsets ignored, control 164 masked 49): a
-// grid of depletion (`&&` / if-form: first sets with `<= 0`, second clears on `> 0`) x an object-headers local (none /
-// in the controlling block for the two weapon-object lookups / at entry for the unit and both lookups) x byte/bool
-// result x slot reads (macro / entry unit): 24 forms 164-361, none below 164 (the bool result 194/1262, if-form 330/1292,
-// if-form with bool 361/1243, entry headers 334/1273, 339 and 325/1286 cells re-measure listed forms); best masked the `&&` depletion with the
-// block headers local and a bool result 326 (masked 23). The headers taken at entry for the weapon lookups only (unit
-// by the macro) with the if-form and bool result 349 (masked 25; round 77's form, re-measured), other cells 323-351; on it the three flags in all six declaration orders
-// 341-351, interruptible declared before depleted 351 (1255 bytes, masked 18: depleted then takes BL with retail's
-// setle and interruptible goes to memory, as retail; left: retail loads the controlling field into EBX before the
-// flag stores, stores all three zeroes to memory and reloads depleted's false from +0x12 at both joins, and re-reads
-// the pool's data in the second query); with the controlling field tested directly 351 (same code); with a byte
-// result 322 (masked 40).
-// Round 153 (m3 lane 8, fast with 0xcbd50 and 0xc70b0): the controlling block as a forceinline helper writing the two
-// flags through `bool *` out-parameters 164 (same code: the pointers resolve before allocation, no memory kill between the
-// queries); the 0xc70b0 test negated with the switch in its then-arm and `result = true` in the else 325 (1295 B); a bool
-// result with byte depletion/interruptibility 194 (1262 B, as the bool result alone); the overlay field read at its switch
-// (no overlay local) 172 (1287 B); the controlling field tested directly 164 (same code). The helper and the direct test were
-// measured before only on other bases (the one-flag pointer helper 334, the direct test 351); both re-measured on this body.
-// Round 87 (m3 lane 11, fast): the two slot reads through slot_handler.h's object_get view 164 (same code, round 297's
-// accessor re-measured); result set from 0xc70b0's return with the switches under `if (!result)` 332 (re-measure). New: the
-// interruptibility test between the two queries 362 (1314 B); the second query as `if (second != NONE) depleted &= count
-// <= 0;` 343 (1299 B); the 0xc70b0 test negated, switches first, `else result = true` 325 (1295 B). On lane 9 r105's
-// entry-headers/if-form/bool-result/interruptible-first base (re-built: 351 at 1255 B): `controlling` read before the
-// overlay and name 351 (same code); the second clear as `depleted &=` under `if (second != NONE)` 350 (1256 B).
-// Round 172 (m3 lane 5, fast; aligned/masked counts in brackets, control [85/33]): a pool copy `objects` at entry for
-// the entry unit and both slot reads (0xcbd50 keeps its own lookup) 362 (1315 B) [75/40]; at entry for the entry unit
-// and both weapon-object reads 351 (1309 B) [67/42]; declared in the controlling block for both slot reads and both
-// weapon-object reads 349 (1303 B) [69/32], the slot reads only 355 (1311 B) [60/31], the weapon-object reads only
-// 331 (1292 B) [87/36]; at entry for everything 378 (round 162's pool receivers). See 0x152660's note for the
-// copy/global load-sharing observation.
-// Round 77 (m3 lane 15, fast with the five queue functions; brackets: aligned/masked difflib counts, control [132/49]):
-// the queries through the existing unit_get_current_weapon and `function_cbd50(unit_index,
-// unit_weapon_view_get(unit_index)->next_weapon_index)` 164 (same code); the depletion pair in a plain static helper
-// writing through `bool *` 396 (it stays out of line); the entry lookup as a pool local, a header byte pointer and an
-// index*12 byte offset 164 (same code); those existing helpers on the if-form depletion 330 (same code as the if-form);
-// re-measured: the 0xc70b0 argument without the volatile 271 (MiniMax H), the three flags as one local array 194
-// (scalar-replaced, round 209's record). A pool copy `objects` for the entry unit and both weapon-object lookups with
-// the if-form: the first query written out over the copy (the current-weapon helper's body) 328 (1293 B) [79/47]: EBP
-// data, the pool and index*12 kept, the second query's fresh `[pool + 0x44]` load and the +0x11..+0x13 flag homes as in
-// retail, but the first query reuses the entry's unit; the same with a byte-offset entry or a forceinline header-array
-// helper 328 (same code); with the first query back on 0xcbd50 326 (1280 B) [105/47] (lane 1 r88's cell): the first
-// query is then retail's exact code (the data copied from EBP, the unit re-derived), but the second query merges with
-// it, also with its slot read through unit_weapon_view_get (same code). Both queries through a non-inline `(unit_index,
-// hand)` helper in another file 330 (LTCG inlines and merges it). The header array as a named local inside 0xcbd50's
-// own lookup (contributor file, measured and restored) changes nothing. Retail's second query needs a lookup that none
-// of these spellings give. Body unchanged.
-// P496: Signed first/second count expression parts and serial slot workspace in seven subsets, then shared count storage:
-// 314/327/164/327/314/327/327/327. NOT kept: no exact native storage/producer recovery; pool/state, first signed-count materialization and result normalization remain.
-// Original complete executable body restored.
-// M3 lane 15 r86 (fast with 0x1103a0/0x112070/0x10ff40/0x111650/0xcbd50/0xc70b0, all unchanged). Base: a pool copy `objects`
-// for the entry unit and both weapon-object reads, the if-form depletion and a bool result 349 (1257 B; lane 9 r105's cell,
-// re-measured; with the byte result 326, round 77's). New on it: the second seat read from the entry `unit` 348 (1258 B); the
-// first seat read through the copy 329 (1276 B, register-masked 31 against this body's 70), with the byte result 336 (1299 B);
-// both seat reads through the copy 353 (1319 B); the first query through the existing unit_get_current_weapon 349 (different
-// code), plus the second as `function_cbd50(unit_index, unit_weapon_view_get(unit_index)->next_weapon_index)` 349; the second
-// seat read through the copy 348. Same code: the second query's index through `*unit_reference` (349); the first seat read
-// through the copy as a byte offset (329). Diagnostic (removed): both queries through a new `(unit_index, hand)` function in
-// another file 349. Finding: with the first seat read through the copy, 0xcbd50's own lookup for the first query sits inside
-// its NONE test, and the second query then reloads `[pool + 0x44]` and re-derives the unit from the pool kept since entry,
-// which is retail's second query; whenever the first query's lookup on the global is unconditional, the second merges with
-// it. Retail has both: the first query re-derived unconditionally and the second fresh. Body unchanged.
-// MiniMax S (11-14): no lower score (164): the depletion queries keep the && form - the if-form for both queries
-// gives 330 and the conditional-clear form 345 - and retail's depleted flag in bl with a third stack slot is not
-// reproduced by any of the four spellings tried here.
-// P533: Guard-owned first signed-count comparison bool/byte/short/long, then second:
-// 328/328/328/328/327/327/327/327. NOT kept: no exact SETLE/default recovery;
-// original complete body restored, pool/state/count joins and return normalization remain.
-// P577: Scalar memcpy at controlling/control displacement/state displacement/overlay/name
-// 334/320/164/164/164; first/second/both signed counts 314/327/327.
-// NOT kept: no native pool/index, SETLE/default-home or return equality; original
-// queries, argument handling, observations and complete executable body restored.
-// M3 lane 14 r103 (fast with 0x1103a0/0xcbd50/0x10ff40/0x111650; none kept): a header-array local for the entry unit and
-// both weapon-object reads 339 (1296 B: four pushes, EBP data and a materialised index*12 as in retail, but the first
-// query reuses the entry's unit); the depletion pair as a forceinline helper shared with 0x1103a0 (first seat sets,
-// second clears, `bool` local returned) 334 (1293 B: retail's setle / `jle; xor bl, bl` depletion code, but frame 4 with
-// the overlay in EBP; 0x1103a0 445 -> 434), with the header-array local too 334 (same code), with a bool result 364
-// (1240 B), with interruptible declared before depleted 335.
-// b8F (11-17) walk against retail, fast build on r836: no behaviour difference found, score stays 164. Retail's tree
-// for the state switch (0x110bb6-0x110e5a) and the overlay switch (0x110e67-0x110f9f) was emulated over every case
-// constant and its neighbours: the state switch picks interruptible (0x110c06) for 39 values and depleted (0x110e5c)
-// for 17, the overlay switch 3 (0x110f47) and 16 (0x110fa1), all equal to the lists here. Also equal: the entry
-// reads (control word +0x33e, overlay +0xa4, state +0x12a, name +0x7c, controlling +0x13c; 0x110ab3-0x110af0), the
-// three zero stores (0x110b00-0x110b05), the first query setting depleted from `count <= 0` (setle, 0x110b48) and
-// keeping the initial false when the slot is NONE (0x110b4d), the second query clearing it on `count > 0`
-// (0x110b8a-0x110b8c), the state flag 0x10 at +0x14 (0x110b8e), c70b0 on the unmasked stack argument
-// (0x110b9f-0x110ba3) with its true result skipping the state switch (0x110bac), and the overlay switch running
-// after either path. The raw +0x14 test now reads `state->channels[0].unknown14` as 0x1103a0 does (same code, 164).
-// New: a `byte` return type drops the final setne but loses the epilogue shape, 194 (1262 B). Retail's reloads (the
-// unit at 0x110b10 after the flag stores, the pool data at 0x110b51 before the second query) look like memory kills
-// by stores to memory-resident flags.
-// M3 lane 4 r268 (fast): the three flags volatile (diagnostic, removed) 363, depleted alone volatile 394: the queries
-// still reuse the entry's unit, so stores to memory-resident flags are not what makes retail re-derive the unit and
-// re-read the pool's data. A depletion helper shared with 0x1103a0 (first held weapon sets, a loaded second clears, an
-// empty hand keeps the value): writing through `bool *` 396 (1208 B; 0x1103a0 580, with its depleted as bool 597),
-// taking and returning the current value 426 (0x1103a0 573); the second clear as `depleted &= ...` 363 (1317 B); the
-// second query as a named `loaded` bool cleared into depleted 374. Body unchanged.
-// M3 lane 3 r325 (fast with 0x1103a0/0x10ff40/0x111650/0xcbd50; control 164, aligned 132; body unchanged): retail sets
-// the first query's depletion in BL (`setle bl`) and stores nothing between the two queries, yet the second query
-// re-reads the pool's data through the kept pool pointer (`mov eax, [eax + 0x44]`) and re-derives the unit, so the
-// re-reads are loads the optimizer never merged, not loads killed by a store. Diagnostic (not keepable, it changes the
-// contributor's 0xcbd50): the pool's data read through a by-value one-pointer accessor in 0xcbd50's unit lookup 366
-// (1319 B) with aligned 132 -> 88: the prologue's four pushes, the data in EBP and the flag bytes at +0x12/+0x13 become
-// retail's and each query re-derives the unit, but the slot read still uses the entry unit, the pool global itself is
-// loaded again and 0xcbd50 scores 8; the accessor at this function's slot reads too 384 (aligned 120). 0x1103a0's note
-// has the store diagnostics that reproduce both queries there.
-// Natural forms re-measured with aligned counts (al, body 132): the depletion as 0x1103a0 writes it (first query sets,
-// a loaded second clears) 330 (1292 B, al 132); a bool result 194 (1262 B, al 121); both 361 (1243 B, al 102); the
-// set/clear form with the pool's data in a headers local for the entry unit and both weapon lookups 325 at retail's 1286 B
-// (al 116), that with the bool result 336 (1259 B, al 92). Every one raises the positional count.
-// M3 lane 16 r208 (fast screen; control 164): the state name read at its switch (no `name` local) 362 (1250 B, first
-// +0x0); `state` declared ahead of `control` 164; the name switch and the overlay switch each with the depleted group
-// listed first 164 each; the second seat byte read through the entry `unit` (the first still through the lookup) 164
-// (the 164s the same code). Body unchanged.
-// M3 lane 3 r332 (fast with 0x1103a0 and 0xcbd50; control 164, aligned 132, masked 50): whether a re-read unit index
-// makes the two queries re-derive the unit (diagnostics through the parameter's re-read, reverted): index and slot
-// reads both 403 (1349 B), with 0x1103a0's set/clear depletion 417 (1359 B), the 0xcbd50 index only 341 (aligned 207),
-// the slot reads only 377 (1330 B); none re-derives the unit as retail does. The first seat byte read through the
-// entry unit (as 0x82b70 reads its first seat) 164 (same code), with the set/clear depletion 330 (1292 B). Body
-// unchanged; BLOCKED-BY 0xcbd50's lookup spelling (contributor), as before.
-// M3 lane 11 r191 (H2M_FAST with 0x1103a0 and 0xcbd50; control 164, aligned 132, masked 50): interruptible declared
-// before depleted with the controlling field tested in place (no local) 165 (1287 B); interruptible before depleted
-// with its test as `(unknown14 & 0x10) != 0` 288 (1322 B); both seat bytes read through the entry `unit` with the
-// second query clearing depleted (`if (second != NONE && count > 0) depleted = false;`) 345 (1299 B); `controlling`
-// read before `name` 164 (same code); the clearing second query with interruptible first and its direct test 349
-// (1305 B). Still BLOCKED-BY 0xcbd50's lookup spelling (contributor). Body unchanged.
-// M3 lane 15 r171 (fast with 0x1103a0 and 0x298370; control 164). Retail keeps the depletion flag in a stack byte and
-// reads it back when the first slot or weapon is NONE (`mov bl, [esp + 0x12]`), so its first query only sets the flag
-// and its second only clears it, as 0x1103a0 writes them; each half alone here: the first query as `if (first !=
-// NONE) depleted = ...` 328 (1294 B), the second as `if (second != NONE && count > 0) depleted = false` 345 (1299 B).
-// Also: the 0xc70b0 result assigned to `result` and the name switch under `if (!result)` 332 (1277 B); the controlling
-// field tested in place (no local) 164 (same code); the overlay read at its switch (no local) 172 (1287 B). Still
-// BLOCKED-BY 0xcbd50's lookup spelling (contributor).
-// M3 lane 16 r219 (fast screen with 0x1103a0/0x10ff40/0x111650/0xcbd50; control 164, aligned 132): `long first, second;`
-// declared at the top 164; both slot reads through one `byte *` to the unit looked up inside the controlling block 164;
-// `depleted` typed byte 164 (the three the same code); the state name read just ahead of the 0xc70b0 test 341 (1301 B);
-// the overlay read just ahead of its switch 172 (1287 B). Diagnostic, restored: the 0xc70b0 argument as the plain
-// parameter (no address read) 322. Still BLOCKED-BY 0xcbd50. Body unchanged.
-// M3 lane 1 r197 (fast screen with 0x1103a0/0xcbd50/0x10ff40/0x111650; control 164, aligned 132, masked 49). Cause found:
-// the matched 0xc9d00 has retail's exact two-query shape - its first weapon query reads the unit through a local copy of
-// the object pool (`s_record_pool *objects = g_4e0300;`) and its second through the global (UNIT_GET + 0xcbd50), and
-// retail keeps the pool pointer and reloads its data for the second; loads through a pool copy are not merged with loads
-// through the global. Here: a pool copy at entry for the unit and both weapon-object reads, the first query through its
-// own block-local pool copy (0xc9d00's and 0xd1540's written-out current-weapon query), the second as main's 0xcbd50 call,
-// set/clear depletion: 172 (1306 B, aligned 64; the whole query block is retail's), with a bool result 45 (1286 B,
-// aligned 43, masked 10), with the state name read before the overlay 40 (aligned 34, masked 2), held as a patch (the
-// first query is a helper's body written out plus a second pool copy, match-only). Same 40: the first query as a
-// file-local inline or `__forceinline` helper with its own pool copy, in 0xc9d00's spelling, the parameter pointer or the
-// block pool copy declared at entry, a named masked index, no control local, a byte-offset entry lookup, the controlling
-// field tested in place, the entry index read through the parameter pointer. Worse: the headers (data) local for the
-// unit 316, with the bool result 341, plus the name first 339; the entry unit through the macro 333, no unit local 333,
-// the weapon objects through the macro 348
-// (1258 B), the first query over the entry pool copy 326 (it merges with the entry). Left on the 40: one rotation -
-// retail keeps the pool in EAX from entry through the second query (unit and index in ECX, index*12 in EDX); the
-// allocator ranks the pool 42 against the unit's 192 and gives it EDX. A forced-ranking search (380 single decisions)
-// finds nothing under 22; the five entry picks as forced decisions leave 11 (both query results then in ECX).
-// M3 lane 8 r277 (H2M_FAST with 0x1103a0/0xcbd50/0x10ff40/0x111650; control 164; the held 40 lead re-measured at 40,
-// 1286 B, on this base). Forms on the lead: the first query through the existing slot helper `unit_weapon_in_slot`
-// over a block pool copy 347 (1258 B), and through the existing `unit_get_current_weapon` 347 (same code: the slot and
-// the weapon are then read from one unit pointer, where retail re-derives the unit for each); the first depletion as
-// `first != NONE && count <= 0` 317; the second query's seat byte through the entry pool copy 354 (1325 B); the first
-// weapon object through the macro 315. The helpers' header included alone 164 (same code). Body unchanged; the 40
-// stays held (its written-out first query and second pool copy are match-only) with the one rotation left.
-// M3 lane 8 r280 (fast screen with 0x1103a0/0xcbd50/0x10ff40/0x111650; control 164; the held 40 lead re-measured at
-// 40, aligned 34 / masked 2, 1286 B). The first query as a call of the shared current-weapon helper given its own pool
-// copy (so the query is an existing helper's call): with the helper's unit local 349 (1257 B); with the unit
-// re-derived for each read 45, but matched 0xe5bc0 goes to 126 (retail merges that helper's unit load with its own
-// lookup) and 0x13c250 to 1, so the helper cannot take it. Forms on the 40 lead: the weapon objects through the block
-// pool copy 341 (1269 B); the first query's unit named 347 (1258 B); the second query's index through the parameter
-// pointer and the controlling field read ahead of the name and overlay 40 each (same code); the second weapon's
-// clear guarded by `depleted` 318 (1291 B). Body unchanged; the 40 stays held with the one rotation left.
-// M3 lane 8 r282 (H2M_FAST with 0x1103a0/0xcbd50/0x10ff40/0x111650; control 164; old 40 lead re-measured 40).
-// The depletion pair as one inline helper shared with 0x1103a0 (current hand sets, next hand clears, its own pool
-// copy for the slot and weapon reads): `static inline` 466 (1143 B: kept out of line; 0x1103a0 589, 0x10ff40 211),
-// `__forceinline` 344 (1259 B; the second query then reuses the entry's unit), weapon reads through the macro 466.
-// New lead: both queries through one `__forceinline` `unit_weapon_in_hand(unit_index, hand)` (its own pool copy, the
-// hand indexing the +0x212 slot bytes): on the old lead 40 (same code), hand `short` 40, returned by a ternary 40,
-// with the unit read once into a local 347, without the pool copy 347; then no entry pool copy is needed: main's
-// body with the helper and the && depletion 359 (1316 B), with set/clear depletion 172, plus `bool result` 45
-// (1286 B, aligned 43), plus the name read before the overlay 40 (aligned 34; the old lead's one EAX/ECX/EDX
-// rotation left); helper + set/clear + name first, byte result 169; helper + && + bool + name first 327. Held as
-// a patch: a new one-caller helper (0x1103a0 through it goes 445 -> 494 and 0x10ff40 MATCH -> 145) and a declaration
-// order are match-only. Body unchanged.
-// M3 lane 14 r205 (fast screen with 0x1103a0, 0xcbd50 and 0x10ff40; control 164; the held 40 lead re-measured at 40).
-// On the lead the 40 rows are one scratch permutation from the entry through both queries (ours the index, the pool
-// and the index offset in EAX, EDX and ECX, retail in ECX, EAX and EDX). Colouring order: the name 203, the unit 192,
-// the offset 138, ..., the pool 42; coloured first, the pool would take EAX and leave the other two retail's
-// registers, but the unit's 192 comes from six entry-block references against the pool's 32 there. A forced-ranking
-// search's best single decision is again the unit's EAX -> ECX choice (22). Forms on the lead: the three flags declared
-// ahead of the unit lookup 345 (1309 B); the parameter-address line after the unit lookup 40; `state` ahead of
-// `control` 40; the hand routine's parameters as (hand, unit index) 40 (same code each); the interruptibility as one
-// direct `!= 0` assignment 334 (1272 B). Body unchanged; the lead stays held.
-// M3 lane 16 r241 (fast screen with 0x1103a0, 0xcbd50, 0x10ff40 and 0x111650; control 164; the held 40 lead
-// re-measured at 40). On the lead: the pool copy at entry used for the entry unit lookup 40; `bool result = false;`
-// ahead of the unit lookup 40; the slot header included for its existing inline object accessor 40; the entry unit
-// through that accessor 40 (same code each); control, state and the controlling field each through the pool lookup with
-// no unit local 333 (1278 B). A forced-ranking search over 30 decisions: the search's best is 22 (the unit to ECX, or
-// the offset ranked above the unit). Body unchanged; the lead stays held.
-// M3 lane 15 r202 (fast screen with 0x1103a0, 0x10ff40 and 0x111650; control 164). unknown_0a76b0.cpp already has
-// the pool-taking hand-weapon routine the held 40 lead needs (`unit_action_pool_hand_weapon_get(objects, unit_index,
-// hand)`, which matched 0xe8de0 and 0xe9190 call with a pool copy per call): with its unit and header types copied in
-// for the trial, both queries through it with a pool copy each, the set/clear depletion, `bool result` and the name
-// read first 40 (the held lead's code), so the lead needs that routine moved to a shared header rather than a new
-// helper; it stays match-only (two one-use pool copies, the declaration order) with the one EAX/ECX/EDX rotation left.
-// The same routine shape in main's declaration order 45 (1286 B), with main's `byte result` 172 (1306 B), passed
-// `g_4e0300` directly 361 (1243 B: the queries merge with the entry), one pool copy for both queries 349 (1257 B), a
-// copy for the first only 348 (1258 B); on the 40: the controlling field tested in place 40, no control local 40.
-// A forced-ranking search on the 45 (24 decisions): best 33 (the unit's EAX -> ECX pick); the allocator ranks the unit
-// 192 and the index offset 138 above the pool's 42, and retail's registers need the pool coloured first. Body
-// unchanged.
+// whether the unit's current animation state and overlay let it be interrupted now (the state name and the
+// overlay against fixed sets; the interruptibility and weapon-depletion flags when the unit is controlled). Each
+// hand query looks the unit up again through its own copy of the object pool, as retail does.
 // @retail 0x110ab0
 bool __stdcall function_110ab0(long unit_index)
 {
-	// Retail keeps this argument on the stack.
-	long const *unit_reference = &unit_index;
 	s_unit_animation_object *unit = UNIT_ANIMATION_OBJECT(unit_index);
 	s_unit_animation_control *control = UNIT_ANIMATION_CONTROL(unit);
 	s_animation_state *state = UNIT_ANIMATION_STATE(unit);
-	long overlay = control->channel_9c.unknown08;
 	long name = state->unknown7c;
+	long overlay = control->channel_9c.unknown08;
 	long controlling = unit->field_13c;
-	byte result = false;
+	bool result = false;
 	bool depleted = false;
 	bool interruptible = false;
 	if (controlling != NONE)
 	{
-		long first = function_cbd50(unit_index, *(char *)((byte *)UNIT_ANIMATION_OBJECT(unit_index) + 0x212));
-		depleted = first != NONE && *(short *)((byte *)UNIT_ANIMATION_OBJECT(first) + 0x17c) <= 0;
-		long second = function_cbd50(unit_index, *(char *)((byte *)UNIT_ANIMATION_OBJECT(unit_index) + 0x213));
-		depleted = depleted && (second == NONE || *(short *)((byte *)UNIT_ANIMATION_OBJECT(second) + 0x17c) <= 0);
+		s_record_pool *first_objects = g_4e0300;
+		long first = unit_action_pool_hand_weapon_get(first_objects, unit_index, 0);
+		if (first != NONE)
+			depleted = *(short *)((byte *)UNIT_ANIMATION_OBJECT(first) + 0x17c) <= 0;
+		s_record_pool *second_objects = g_4e0300;
+		long second = unit_action_pool_hand_weapon_get(second_objects, unit_index, 1);
+		if (second != NONE && *(short *)((byte *)UNIT_ANIMATION_OBJECT(second) + 0x17c) > 0)
+			depleted = false;
 		if (state->channels[0].unknown14 & 0x10)
 			interruptible = true;
 	}
-	if (function_c70b0(*(long const volatile *)unit_reference))
+	if (function_c70b0(unit_index))
 		result = true;
 	else
 	{
@@ -2213,474 +1764,31 @@ bool __stdcall function_110ab0(long unit_index)
 }
 
 
-// score 445 (was 445): earlier 445 (was 453): retail keeps the result byte in the first argument's dead slot and re-derives the unit in both seat
-// MiniMax C (11-16): no new form, no lower score (445): the frame is still eight bytes against retail's 0xc and the pool's global and data are still loaded into eax and edx where retail keeps them in ecx and esi; tried the interruptible and the depleted flags as longs (495 and 457) and the result as a long (550), and none of them reaches retail's frame.
-// MiniMax I (11-16): no new form, no lower score (445): our frame is still 8 bytes against retail's 0xc and the
-// pool's global and data are still loaded into EAX and EDX where retail keeps them in ECX and ESI, so every stack
-// home sits one dword below retail's; the frame cannot be widened without a local the body never reads.
-// MiniMax S (11-14): no new form, no lower score (445): retail's frame is 0xc against our 8, it keeps the pool pointer in ECX and the pool data in ESI where ours loads the global into EAX and the data into EDX, it forms the control pointer as base+offset where ours stores the bare offset, and it writes the true default at the entry where ours starts from the switch; declaring the two flags before the pointers gives 446 and dropping the switch's default arm gives 489, so neither spelling reaches retail's frame.
-// MiniMax G (11-12): no new form, no lower score (445): the frame is still 0x8 against retail's 0xc — retail keeps the result byte in
-// the first argument's dead slot, the two flag bytes at the frame bottom and the control and controlling words above them, and it writes
-// the true default at the entry; declaring the two flags before the pointers gives 446, and the entry default with the switch's default
-// arm dropped gives 489, so neither spelling reaches retail's frame.
-// MiniMax H (11-13): no new form, no lower score (445); retail's frame is 0xc with four pushes against our 8 with two, it keeps the globals pointer in ECX and the pool data in ESI where ours loads them into EAX and EDX, and it holds index times twelve in EDX where ours folds the index into the address.
-// MiniMax A (11-14): no new form, no lower score (445): retail keeps the pool pointer in ECX and the pool data
-// in ESI, writes the true default at the entry and re-derives the unit in both seat queries, while this build
-// loads the global into EAX and the data into EDX, so the frame's slots stay one dword off retail's.
-// MiniMax R (11-15): no new form, no lower score (445): re-measured at retail's 1793 bytes; the frame's
-// slots still sit at retail's offsets one dword off, retail still keeps its frame pointer and the early
-// pointer where ours does not, and our frame is still eight bytes against retail's 0xc, so the body stands.
-// MiniMax R (11-16): no new form, no lower score (445): the body is retail's 1793 bytes; retail keeps the object table and the mode index in EBP and ESI where ours uses EAX and EDX, and our two flag bytes sit at +0x1c where retail has them at +0x12 and +0x13.
-// m3 lane 5 r185 (fast with 0x10ff40/0x111650, controls 12/557): the definition without `__stdcall` 445 (same code: LTCG
-// keeps the stack convention from the body); the 0xc7070 result held in a named bool 445 (same code); depleted typed char
-// 445 (same code); the 0x600008d group as `interruptible || requested == 0xc000043 || requested == 0xd000042` 445 (other
-// code, same count); depleted typed short 469 (1809 B).
-// MiniMax E (11-11): no new form, no lower score (445); the frame's slots sit at retail's offsets one dword off
-// and retail keeps its frame pointer and the early pointer where ours does not.
-// MiniMax S (11-11): no new form, no lower score (445); retail's frame is 0xc against our 8, it keeps the pool pointer in ECX and the pool data in ESI where ours loads the global into EAX and the data into EDX, it forms the control pointer as base+offset where ours stores the bare offset, and it writes the true default at the entry where ours starts from the switch; the entry default is the known lead but it costs the matched caller 0x10ff40 its score.
-// MiniMax C (11-11): no new form, no lower score (445); `requested` still takes edi and the unit pointer is kept where retail keeps the pool data in esi and the index times twelve in edx.
-// queries (rounds 85, 149 and 93 below).
-// MiniMax R (11-04): no new form, no lower score.
-// MiniMax R (10-31): no new form, no lower score.
-// MiniMax H (11-06): the result initialised to true at the declaration gives 450, the same code as the
-// uninitialised one; a second 900 s permuter search (seed 7) found no better form either.
-// MiniMax H (11-06): the permuter's 300 s search found no better form (reduced 467, full 447, both the
-// baseline); the frame word and the requested-in-EDI lifetime still differ.
-// b4D walk (11-06, statement by statement against retail 0x1103a0-0x110aa0, with an emulation of retail's
-// state-switch compare tree over every case constant of both files): no logic difference. The state switch
-// (all 12 groups: interruptible, `requested == 0x600008c ? true : interruptible`, depleted, 0x600008c's
-// requested set, the 0x600008d/e + 0xc000043 + 0xd000042 group, allow, false, default true), the
-// 0xa000010 jump table, the depletion pair (first `<= 0` sets, second `> 0` clears, via the inlined
-// function_cbd50 slot test) and both 11-value requested sets of the overlay switch (overlay 0xb0 bit 4 /
-// depleted) all agree. Changes: `result = interruptible; if (requested == 0x600008c) result = true;`
-// (value set then overridden) is now the ternary, 453 (1793 B, was 450 at 1789 B); the raw +0x14/+0xb0
-// flag tests use the named `channels[0].unknown14` / `channel_9c.unknown14`, same code. Tried:
-// `bool result = true;` with the default arm dropped 483 (1785 B).
-// earlier 453 (was 450): this round found no gain - retail keeps the result byte in the first argument's dead
-// slot (round 85's `bool result = true;` with no default arm is the spelling that lands it there) and holds
-// index*12 in EDX so the unit is re-derived for the query; ours keeps the unit in a register.
-// Earlier: this round found no gain - retail keeps the pool pointer live in ECX and the data in
-// ESI, rematerialises the unit pointer for the query, reloads the data from the pool and writes the
-// depletion with setle into the flag slot, while ours keeps the unit in a register and initialises the
-// result byte differently; the retail-shaped query joins score 330 or worse.
-// Earlier: Frame eight versus twelve, requested/state ownership and result joins remain.
-// Earlier 453 (was 478): frame 8 versus 12 and requested/state registers still differ.
-// Predicate names 478; byte result 538; byte depleted/overlay 453; global optimization off 1195;
-// merged interruptible cases 473; byte depleted alone 458; byte overlay alone 477; merged cases with bytes 456.
-// Earlier 451 (was 451): frame 8 versus 12 and requested/state homes remain.
-// Byte-context word/native interruptible 456/453; named channel words 453;
-// size policy 827; common requested override 754 (unchanged fast preview 453).
-// Second depletion accumulation 468; bitwise depletion 482.
-// Earlier 452 (was 451): Frame 8 versus 12 and requested/state homes remain; default first 451, overlay depletion cases first 451, opposite predicate arms 470, first/second count scalars 451/451.
-// Earlier 430 (was 453): Frame 8 versus 12 and requested/state homes remain; requested success override 430 (plain); signed-byte result 506; initialized result/unit scope 451/451; early byte overlay 533; paired allow override 434; three override groups 454.
-// Frame 8 versus 12 and requested/state homes remain;
-// byte result 506; byte interruptibility 453; separate overlay result 508;
-// direct inner membership 486; held-index names 451 (fast control 451). Opening body retained.
-// Explicit true initialization / isolated two-request override / both 450/470/470;
-// overlay-time control alone/with true initialization/with override/with both 513/513/530/530; entry result with both 530.
-// Frame 8 versus 12, requested/state carriers and result joins remain.
-// frame 8 versus 12 and requested/state registers still differ.
-// frame 8 versus 12 and requested/state homes remain.
-// Frame 8 versus 12 and requested/state homes remain; default first 451, overlay depletion cases first 451, opposite predicate arms 470, first/second count scalars 451/451.
-// Frame 8 versus 12 and requested/state homes remain; requested success override 430 (plain); signed-byte result 506; initialized result/unit scope 451/451; early byte overlay 533; paired allow override 434; three override groups 454.
-// Byte return with byte result 482; byte return alone 450; byte return/result with Boolean overlay 482;
-// with controlling field at use 482; with separate final overlay byte 482. Original Boolean interface retained.
-// Native signed count/slot/both fields 450/450/450; read-only receivers alone/with count/with slots/with both
-// 450 each; typed read-only inputs plus native result 554. Original record and body restored.
-// Round 222: retained slot-owner 450; controlling field at both uses 450; Boolean depletion/overlay/both 482/466/482; both with retained owner/entry result 482/482; pointer-home names 450.
-// Round 224: First/second/both query scopes and branch-entry output declarations 450/450/450/450;
-// branch-owned status defaults alone/with first/second/both scopes 485/485/485/485. Frame eight versus
-// twelve and requested/state/result homes remain.
-// Round 226: Shared held-query conditional/rejection returns 450/450; native signed-byte slot 451;
-// byte slot with conditional/rejection returns 451/451; ordinary inline conditional/rejection
-// returns 450/450, with byte conditional result 451. Frame/request/state homes remain.
-// Round 241: Complete complementary permission bool/byte/short/long 572/572/616/609;
-// with complementary base interruptibility 593/593/632/619. Original body restored;
-// frame eight versus twelve and requested/state/result homes remain.
-// Round 220: Shared eleven-request overlay membership bool/byte/short/long through logical OR
-// 641/641/633/637; conditional-result counterparts 627/627/619/623. Original body restored.
-// Round 30: Complete depletion complement bool/byte/short/long 450/450/466/477; with late overlay
-// complement 458/458/445/477. The short pair recovers frame twelve but gains only five (dropped).
-// On that frame: true result here/at entry 445/445; entry byte/signed byte 548/548; live entry true
-// default bool/byte/short/long 511/563/559/548. All statuses, defaults and lifetimes restored.
-// Round 168: Complete unsigned key/controlling/held-handle domains in seven subsets
-// 451/450/450/451/451/450/451; all with unsigned unit 451. Original signed domains restored.
-// Round 34: Native mutable/readonly object-header bases, with repeated/retained unit-slot
-// lookup inputs 487/487/487/487; the same four with complete short depletion/overlay
-// complements 504/504/504/504. Original pool observations, statuses and body restored.
-// Native pool bases recover frame twelve at 487; the paired short graph reserves sixteen.
-// On the native pool graph, default success bool/entry-bool/byte/entry-byte
-// 474/474/514/514. Original result defaults and lifetimes restored.
-// Round 169: whole primary result groups 0x400076c/0x500000a/0x50000c3/0x600008c/
-// 0x600008d/0x60000cc/0x700005c moved first, and the false group after the first
-// interruptibility group: eight forms 450 each. Original dispatch order and body restored.
-// Round 389: Plain two-held-slot traversal with long/short/word/byte indices, slot-first
-// validity joins 470/494/494/523; shared validity-first joins 470/494/494/491 (fast control
-// 450). Original paired queries and complete body restored; frame eight and state homes remain.
-// Round 174: transposed overlay/request dispatch with bool/byte/short/long
-// permission 663/725/829/792; first/second/both overlay defaults before inner
-// dispatch 497/478/581; both with byte permission 545. Original graph restored;
-// frame eight versus twelve and requested/state/result homes remain.
-// Round 81: an object-headers local for the unit and both depletion checks 446, but the unit index then
-// travels in ECX (ret 8, retail ret 0xc) and both callers lose (0x10ff40 44 -> 157, 0x111650 666 -> 673);
-// with a bool depletion 480; with the slot reads through the unit 487; the headers local for the two
-// checks only, after/before the unit read, 480/480; with the unit index read once through its address
-// 474 (callers unchanged); that address read alone 450.
-// Round 83: depletion/interruptible declared before the unit lookup 450 (same code); that with `result = true`
-// at its declaration and no state-switch default 483; interruptible before depleted 463; the overlay flag
-// declared with the others 493; the 0xc7070 test inverted 473.
-// Round 85: retail's state default reads a true byte kept in the unit index's dead slot (`bool result =
-// true;` with no default arm): that with one read of the unit index through its address 474 (1793 bytes,
-// callers unchanged, frame still 8), plus an object-headers local 478; with a short depletion 506, short
-// depletion and overlay 510, both with the headers local 495; the depletion written through a forceinline
-// `byte *` helper 474 (same code).
-// Round 209: Base-permission observation before both read-only held queries, bool/byte/short/long
-// 451/451/471/473; with the early overlay observation 506/495/512/504. Short/long overlay forms
-// recover frame twelve but regress to 1833/1825 bytes. Overlay moves were exact-match-only.
-// Original observations, paired queries, results, dispatch and complete body restored.
-// Round 243: Reused long/word/dword header ordinal and long byte offset,
-// at entry 491/469/491/489 and within controlled admission 495/461/495/476.
-// Original pool observations and body restored; frame/state/request/result homes remain.
-// Round 115 (lane 7, fast): slot bytes read through the unit local 450 (same code); the first depletion as one
-// assignment 481; `bool result = true;` without the default arm re-measured 483 (the unit index then arrives in
-// EDI); `controlling` read before the control/state pointers 444 (1793 bytes, a gain of 6 only), with bool
-// depleted/byte interruptible/flags declared in reverse/bool overlay 470/472/461/453; state before control 450.
-// Retail 0x110ab0 re-reads g_4e0300->data for the second slot block the same way with no store in between.
-// Round 273: Reused two-request primary membership bool/byte/short/long before the
-// predicate call 497/497/474/472; inside dispatch 482/482/478/482. Original request
-// comparisons, case results and complete body restored; frame eight versus twelve remains.
-// AC460: Live true permission with complete conditional failure stores for base status,
-// depletion and conditional-request families, seven subsets, then all at entry:
-// 487/491/499/483/475/499/511/511. Entry unit EDI/ret 8 and both caller scores regress;
-// executable differences also rise. Original result graph, defaults and body restored.
-// Round 297: finite depleted/base/overlay status domains, masks 1..7,
-// 481/488/488/430/485/492/492; full finite result domain 695. Overlay-only
-// 430 confirmed plain at 1793 bytes, but code differences remain 424; decoded
-// trailing-table differences fall 22 to 6. Table/extent-only gain rejected; all
-// original statuses, body and types restored. Frame eight versus twelve remains.
-// Round 305: selected real header pointer/value, mutable/readonly at entry
-// 497/497/512/512 and in the held-query admission 476/476/491/491. Original live
-// pool observations, statuses and dispatch restored; frame and state/request homes remain.
-// Round 531: Existing object-header accessor at entry/paired slots/paired counts, seven subsets
-// 450/450/450/450/450/450/450; full accessor graph with read-only receivers 450. Original body and
-// includes restored; frame eight versus twelve and header/state/request homes remain.
-// N331: Nullable first/second/both held-object receivers, conditional/branch producers,
-// 441/441/471/441/441/471; paired Boolean depletion 457/457. NOT kept: raw 441
-// raises code differences 424 -> 431, adds null guards absent from retail, and only
-// improves trailing data. Frame remains eight versus twelve. Original body restored.
-// Round 62 (m3 lane 10): depleted/interruptible/overlay names in six sort orders 450 each; the
-// 0x600008d group as a nested requested switch 519; `requested != 0x400000c || allow` 468; the 0xc7070
-// test inverted with the switch first 473; first depletion as `first != NONE && count <= 0` 481.
-// Round 82 (m3 lane 12, fast): bool depleted 482 (1773 B); bool overlay interruptibility 466 (1785 B);
-// `result = requested == 0x600008c || interruptible;` 477 (1773 B); overlay test re-reading the controlling
-// field 450 (same code); first depletion as `first != NONE && count <= 0` 481 (1777 B). Original body restored.
-// Round 39 (m3 lane 18, fast): overlay flag computed inside the controlled block 519 (1749 B); case
-// 0x600008c as `result = interruptible;` then an inner switch with no default 451; the state name read
-// into a local at entry 530 (1865 B); the overlay read into a local at entry 464 (1793 B, but the unit
-// index then arrives in EDI); a headers local for the unit, first slot and both weapon lookups 476.
-// Round 209 (m3 lane 3, fast; masked = difflib count with branch targets masked, baseline 217): retail
-// also keeps the result in DL (`mov al, dl` at the exits) and re-reads `requested` from its stack slot at
-// every use, where ours holds `requested` in EDI and builds the result in AL. Tried: the pool's data as a
-// headers local for both weapon counts with the parameter kept on the stack as in 0x110ab0 (address local
-// plus the volatile read at the 0xc7070 call; a volatile diagnostic, not keepable) 454 (1793 B, masked 212;
-// the first query then re-derives the unit; callers unchanged); that with `bool result = true;` and no
-// state-switch default 480 (1801 B); that
-// with interruptible declared before depleted 456; the headers local with `controlling` read before the
-// control/state pointers 482 (unit index in ECX, ret 8; 0x10ff40 157, 0x111650 673); `result` declared
-// first 450 (same code). A local record holding the three flags (diagnostic on 0x110ab0) is scalar-replaced
-// with no memory home, so retail's flag homes are not an aggregate's.
-// Y561: Complete uninitialized result short/word/long/dword at original
-// declaration 574/574/554/554; before lookups 574/574/554/554. NOT kept:
-// all regress and grow away from retail; original Boolean result/body restored.
-// N352: Actual unit/control/state record-reference families 1..7 and complete
-// read-only bindings: 450 each. NOT kept: frame stays eight versus twelve,
-// with 424 code differences; original pointer receivers and full body restored.
-// P327: Complete base/depletion/overlay true-false result producers, masks 1/2/4/3/5/6/7,
-// then all with result at entry: 465/430/450/465/465/430/465/465. NOT kept: 430
-// still has 424 code differences; only table/extent improves. Original full body restored.
-// Y599: Terminal first/second/both overlay decisions return directly, original/Boolean
-// overlay, then both with Boolean depletion: 450/560/560/466/567/567/575/581. NOT kept:
-// no verified native frame/result-join gain; original full body restored.
-// Best code prefix stays 424 differences; all frames remain eight versus twelve.
-// DH372: First/second held-query presence bool/byte/short/long: 450 each.
-// NOT kept: ties, 424 code/22 tail differences and frame eight versus twelve.
-// Original body and queries restored; state/request/result homes remain.
-// P350: Allow parameter byte/signed-byte/short/word/long/dword, then unsigned request
-// with bool/byte allow: 441/441/441/441/441/441/451/444. NOT kept: 430/433 code
-// differences versus 424; apparent gain is table/extent only. Original Boolean contract restored.
-// N389: Actual base query owns the result or the true-default producer, bool/byte/short/long:
-// 450/495/574/554/490/477/540/514. NOT kept: missing frame word and state/request/result
-// homes remain; original query, permission graph and full body restored.
-// Round 93 (m3 lane 9, fast with all six queue functions): 0x110ab0's `&&` depletion 512 (1829 B), with a bool
-// depleted 490 (1817 B); the state name read into a local at entry for the first switch 530 (1865 B); the
-// overlay identifier read into a local at entry for the second switch 464 at 1793 B, but the unit index then
-// arrives in EDI (0x10ff40 218, 0x111650 686); name and overlay at entry plus the `&&` depletion 594 (1905 B).
-// Round 163 (m3 lane 6, fast with 0x10ff40/0x111650, controls 12/621): retail keeps depleted at +0x12 and
-// interruptible's home at +0x13 (reloaded into BL around the seat lookups, which use BX), the true result in the
-// unit index's slot, `requested` never in a register, state in EDI and g_4e0300 in ECX for the second lookup's
-// reload of ->data; ours holds `requested` in EDI and state in ESI. `requested` read through a const pointer to it
-// 453 (same code); `controlling` read first with `bool result = true;` and no default arm 483 (1785 B, unit index
-// in EDI, callers 217/655), that with `requested` through the pointer 483; depleted, interruptible and the overlay
-// flag as char 448 (1801 B), interruptible alone as char 448 (the whole gain; a type picked by score, five points),
-// the overlay flag alone as char 453; the overlay identifier read into a local before its flag 461 (1789 B);
-// interruptible assigned directly (`= (... & 0x10) != 0`) 445 plain (1793 B, callers unchanged; state moves to EDI as
-// retail, but the flag becomes `mov bl, [edi + 0x14]; shr; and` where retail has `test; je; mov bl, 1`, aligned 343 ->
-// 351: not kept); the overlay flag initialized directly 453; the second depletion test as nested ifs 453; the 0x600008c
-// and 0x400000c ternaries as if/else 453 each; the interruptible test ahead of the two lookups 453. All restored.
-// Round 149 (m3 lane 8, fast; callers 0x10ff40/0x111650 in the same run): retail stores the `true` default in the unit
-// index's dead slot at entry and reloads it at the joins (0x11053a/0x11053e); the 0x400076c group's true and the 0x700005c
-// group's non-0x400000c result jump there, the 0x600008d group and the inner 0x600008c switch store an immediate 1. Every
-// form with `bool result = true;` makes our first pass load the unit index into EDI, so it becomes a register argument
-// (0x10ff40 12 -> 217). Re-measured `bool result = true;` with no default arm 483 (1785 bytes); on it: state before
-// control 483, the result declared first 483 (same code); an object-headers local for both weapon lookups 489 (1809 bytes,
-// 0x10ff40 154), that also for the unit 472 (1793 bytes, 0x10ff40 154, 0x111650 596); the 0x400076c and 0x700005c arms as
-// `if (requested != 0x600008c) result = interruptible;` / `if (requested == 0x400000c) result = allow;` 519 (1749 bytes).
-// Round 168 (m3 lane 5, fast, callers 0x10ff40/0x111650 checked in each): kept `interruptible = (state->channels[0].
-// unknown14 & 0x10) != 0;` in place of the false-then-if flag (round 163's listed 445; it drops a flag set inside a
-// test): 445 at 1793 bytes, callers 12/566 unchanged, state then in EDI and the index in EBP as retail; left: ours
-// gives ESI to `requested` and keeps the unit pointer, where retail keeps the pool data in ESI and index*12 in EDX
-// and reloads the unit for the seat reads (the second from g_4e0300 again). The slot lookups through the existing
-// unit_get_current_weapon/unit_weapon_view_get (include/unknown_1e1f20.h) 453 (same code: LTCG merges the unit load
-// across views). Re-measured: `bool result = true;` with the 0x400076c/0x700005c if-arms and no default 519 (1749 B;
-// retail's default reloads that byte, `jne 0x11053e`), index in EDI, 0x10ff40 217; the direct overlay flag on 445
-// 445, alone 453; a headers local for the unit and both weapon lookups on 445 445 (1789 B; data ESI and the seat
-// reload as retail, but the index arrives in ECX: 0x10ff40 154, 0x111650 596). On 445: the headers local for the
-// entry unit only 445; for the unit and both seat reads 478 (callers 154/596); for the seat reads and the weapon
-// lookups 504 (154/596); the seat bytes read through the `unit` local 445 (round 115's listed form); the flag as a
-// `? true : false` ternary 445; the flag as `(bool)((state->channels[0].unknown14 >> 4) & 1)` 452.
-// Round 93 (m3 lane 10, fast with 0x10ff40/0x111650, unchanged unless given; al = difflib count of aligned lines, base
-// 351): the first slot byte through `unit` with the second re-derived (0x82b70's mixed form) 445 (same code); the
-// 0x600008d group as `(requested == 0xc000043 || requested == 0xd000042) ? true : interruptible` 505 (1749 B), as an
-// if/else 505 (same code); `control` declared at the overlay section 507 (1749 B; unit index in ECX, 0x10ff40 154,
-// 0x111650 596); the weapon counts through slot_handler.h's object_get 445 (same code). Lead, exact-only (it needs one
-// read of the unit index through its address, as 0x1130f0 does): `bool result = true;` with the 0x400076c/0x700005c
-// groups as `if (requested != 0x600008c) result = interruptible;` / `if (requested == 0x400000c) result = allow;` and no
-// default 471 (1805 B, al 214: frame 0xc and the true byte in the unit index's home as retail, callers unchanged); with
-// the 0x600008d group as that if/else 486 (1769 B, al 203); with a bool depleted 498 (1757 B, al 199); with the
-// interruptible flag as the if-form 539. Left there: every first-switch arm stores to the true byte's slot, where retail
-// keeps the result in DL and reloads the slot only on the default edge; `requested` takes EDI (retail: memory, ECX per
-// region) because retail re-derives the unit in both seat queries (index*12 kept in EDX, the pool data in ESI).
-// Round 77 (m3 lane 15, fast with 0x10ff40/0x111650): `result = true;` before the state switch with the default arm
-// dropped 506 (1833 B); `bool result = true;` declared just before the 0xc7070 test, no default arm, 474 (1781 B; the
-// unit index becomes a register argument in ESI: 0x10ff40 208, 0x111650 638); a pool copy for the entry lookup only 445
-// (same code, round 168's re-measured); the pool copy for the entry and both weapon-object lookups 482 (1805 B: frame
-// 0xc, the data in ESI and the first query re-derived through a copy of ESI as in retail, but the unit index arrives in
-// ECX: callers 154/596); for the two weapon-object lookups only 454 (1797 B, callers 154/596); `result = interruptible
-// || requested == 0x600008c` 468 (1789 B). Body unchanged.
-// P443: Shared controlling truth, complete first depletion producer, independent held outcomes,
-// state/control accessors at all uses, native-use primary/overlay keys and named base query:
-// 474/464/500/534/521/445/445/445. NOT kept: no native frame/result repair; original complete body and macros restored.
-// P445: Actual allow receiver, shared overlay-policy dispatch, existing field-test macro,
-// declared set-field view, overlay-channel receiver, single/two-request local producers and immutable controlling handle:
-// 445/644/445/445/445/445/445/445. NOT kept: no eligible native-shape gain or byte equality; original complete body restored.
-// P447: First/second signed slot arguments; first/second count decisions; overlay/allow admissions; primary and paired-overlay inner request case order:
-// 445/445/445/445/445/445/445/445. NOT kept: no eligible native-shape gain or byte equality; original complete body restored.
-// P461: Complementary controlling-absence outcome bool/char/signed-char/byte
-// 474 each, short/word 451/451, long/dword 467/467. NOT kept: frame stays eight
-// versus twelve and every score regresses; original handle, queries and full body restored.
-// P489: Standard linear search for primary-seven, paired-two and shared overlay-eleven request sets, seven
-// subsets, then binary search over the same complete sets: 493/471/683/520/723/674/739/770. NOT kept: No
-// native instruction/frame equality. Original sets, switch/defaults, signed counts, status domains, field
-// observations, query/provider tuples, Boolean interface and complete body restored. No decoded table-tail-
-// only gain retained.
-// P496: Serial held handle/slot/count workspaces in seven subsets, then all at entry:
-// 445/445/445/445/445/445/445/445. NOT kept: no exact native storage/producer recovery; frame eight versus twelve and pool/state/request/result homes remain.
-// Original complete executable body restored.
-// P507: Entry-read control/state displacements, short/long separately and paired, then complete
-// use-site address formation: 507/521/445/445/507/521/520/520. NOT kept: no native frame or
-// result-home recovery; original observations, pointers and complete body restored.
-// P532: Incoming-permission ownership for whole/primary/overlay/input-seeded outcomes,
-// positive then complementary: 577/516/445/492/642/551/599/663. NOT kept: no native
-// frame/default-byte/result-join equality; original complete body and Boolean interface restored.
-// P577: Actual scalar memcpy at controlling/control displacement/state displacement/both
-// displacements 445/446/446/485; first/second/both signed counts 445/445/445;
-// base-channel flag word 448. NOT kept: no native frame/default/result-home
-// equality; original queries, observations and complete executable body restored.
-// M3 lane 14 r103 (fast with 0x110ab0/0xcbd50/0x10ff40/0x111650; none kept): the depletion pair as a forceinline helper
-// shared with 0x110ab0 (first seat sets, second clears, `bool` local returned) 434 (1793 B; 0x110ab0 164 -> 334, so not
-// kept; the same as a one-caller helper is match-only), with the header-array local at entry too 434 (same code), with
-// the interruptible test as `if (... & 0x10) interruptible = true;` 463 (1805 B), with `bool result = true;` and no
-// state-switch default 491 (1837 B), with depleted typed bool 472 (1777 B); the helper in the && form for both
-// functions 484 (1817 B; 0x110ab0 164, same code).
-// GA22 (19 fast trials with 0x10ff40/0x111650/0x110ab0 + 6 matched peers, control 445 at 1793/1793 B, +0x2, fr=8, al=347, mk=394, body unchanged):
-// bool depleted + bool overlay_interruptible 475 (1777 B); + 0x600008d if/else 532 (1729 B; ternary 532; + if-interruptible 539);
-// second seat object_get 445 (same code). With bool depleted + bool overlay_interruptible + bool result = true + no state default +
-// `if (requested != 0x600008c) result = interruptible;` + `if (requested == 0x400000c) result = allow;` + 0x600008d if/else:
-// 497 (1761 B, +0x3, exact fr=0xc, al=195, mk=156, callers unchanged: 0x10ff40 12, 0x111650 557, 0x110ab0 164 -- no unit_ref/volatile needed).
-// On that fr=0xc base (all keeping fr=0xc, +0x3 and callers unchanged): original 0x600008d || 459 (exact 1793/1793 B, ins=473/475, al=209, mk=170);
-// `if (requested != 0xc000043 && requested != 0xd000042) result = interruptible;` 460 (1793/1793 B, ins=472/475);
-// ternary 0x400076c/0x700005c arms 475 (1785 B, al=201, mk=139); byte depleted 489; byte overlay_interruptible 498;
-// headers reload2 515; headers in if 522; decl reorder + inline overlay_interruptible 534.
-// Changing interruptible to `if (... & 0x10) interruptible = true;` drops back to fr=8 and regresses 0x10ff40 to 217 (567; unit_ref/volatile
-// diag forms keep callers unchanged at 563/524/550/550, fr=8). Still blocked by requested taking EDI instead of staying in [esp+0x24]
-// (pushing result from DL into [esp+0x20]) and the overlay switch staying at the end instead of joining mid-switch at 0x11053a.
-// M3 lane 4 r268 (fast): interruptible as `if (... & 0x10) interruptible = true;` 453; 0x110ab0's && depletion 484,
-// with that if-form 514; bool depleted with the if-form 477; interruptible declared before depleted 469; the shared
-// depletion helpers measured with 0x110ab0 (its note) 580/597/573. Body unchanged.
-// M3 lane 3 r325 (fast with 0x10ff40/0x111650/0x110ab0, controls 12/557/164; al = aligned count, base 351): why the
-// headers-local forms lose the stack convention: with the pool's data in a local for the entry unit and both weapon
-// lookups, the unit index's candidate ranks below it and takes ECX (its preference from the 0xc7070 call) because ECX is
-// free; retail holds the pool global's pointer value in ECX from the entry to the second seat query (`mov ecx, [ecx +
-// 0x44]` there), which leaves the index EBP and the stack. So the convention follows the second query's real re-read.
-// What gives that re-read (diagnostic, not keepable): one store through a heap pointer ahead of each query, on the
-// headers local, reproduces both retail queries exactly (the pool's data read again through the kept pool pointer, the
-// unit re-derived, BX for the slot, index*12 kept in EDX, the weapon lookups through the headers local): 514 at 1837 B
-// with the two extra stores; the store ahead of the second query only 499 (1825 B), without the headers local 496
-// (1833 B, callers unchanged). So retail's stores to the flag bytes count as stores through an unresolved pointer when
-// loads are merged; its first re-read is then forwarded from ESI (`mov eax, esi`), the second is after a join.
-// Not the cause (same code as the body unless given): the depletion written through a pointer local or a reference
-// local to it; through a forceinline helper holding both queries and writing through `byte *` (with and without the
-// headers passed in); the flag's address passed to an out-of-line call at the end, alone and with interruptible's; the
-// two flags as members of a local record, direct and through a pointer to it. The flag's address stored in a global
-// (truly escaped) 471, on the headers local 475 (1817 B): the second query then re-derives the unit, but through the
-// headers local, with no re-read of the pool's data. The two flags as a two-byte local array 472 (1801 B, al 335: the
-// first stays in memory, the unit is still shared). A static or inline (not forced) out-pointer helper is called, not
-// expanded: both queries 589 (1677 B), with the headers passed 560 (1701 B), the whole controlled block with both flags
-// 483 (1777 B). Re-measured: the entry-true result with if-arms and no default 470 (1805 B, al 219), with bool
-// depleted/overlay flags 459 (1793 B, al 212); the headers local alone 445 (1789 B, al 335, 0x10ff40 154), with the
-// entry-true form 504 (1761 B, al 331).
-// Second diagnostic (not keepable: it changes 0xcbd50, a contributor's function, and uses a made-up one-pointer record):
-// with nothing stored between the two queries in 0x110ab0 (its depletion is set in BL), the re-reads are not a kill but
-// reads the optimizer does not merge. The pool's data read through a by-value one-pointer accessor inside 0xcbd50's
-// unit lookup: 0x110ab0 366 at 1319 B but aligned 132 -> 88 (four pushes, the data in EBP, the flag homes at +0x12/
-// +0x13 as retail, each query re-deriving the unit), this function 504 (al 340), 0xcbd50 itself 8 (its registers
-// rotate). The same accessor at this function's two slot reads only 505 (1833 B: the slot read re-derives, the helper's
-// weapon read still shares the entry unit); in both places 500, 0x110ab0 384 (al 120). Retail's one re-derived unit per
-// query serves both the slot read and the helper's weapon read, and it keeps the pool global's pointer value in a
-// register across both, so the unmerged read is of the pool's data only and is shared by caller and helper.
-// The two flags as members of a local object with the two queries in a forceinline member function writing the
-// depletion 445 (same code; with the headers passed 445 at 1789 B as the headers local alone); the same member function
-// not forced is called, not expanded, 560 (1701 B).
-// M3 lane 16 r208 (fast screen with 0x10ff40 (12) and 0x111650 (557); control 445): `state` declared ahead of
-// `control` 445 and `bool result;` declared first 445 (same code each); both seat queries through a new forceinline
-// (unit index, hand) helper over 0xcbd50 445 (same code: the expanded helper's lookups still merge with the entry's);
-// `interruptible` without an initialiser, set false in an else arm of the controlling test 464 (1789 B; 0x10ff40 217);
-// the 0x400076c group as `requested == 0x600008c || interruptible` 475 (1773 B). Body unchanged.
-// M3 lane 8 r258 (fast screen with 0x10ff40 (12), 0x111650 (557), 0x110ab0 (164) and 0xcbd50 MATCH; control 445,
-// 337 rows when the two listings are aligned; counts below are positional / aligned rows). Reading of retail's two
-// seat queries: the caller's own lookups (entry unit, both weapon objects) share one read of the pool's data in ESI;
-// the first expanded 0xcbd50 lookup copies it (`mov eax, esi`) and re-derives the unit, the second re-reads the data
-// through the pool pointer kept in ECX and re-derives the unit again; the slot takes BX in the first query, so the
-// base flag is homed at +0x13 and reloaded into BL. Retail clears BL again for the overlay flag. Forms: the base flag
-// reused for the overlay phase (no separate overlay local) 455 / 390; that with the base flag set by an `if` 458 / 385
-// (1789 B); that with `bool result = true;` and no default arm in the state switch 487 / 259 (1781 B; the unit index
-// becomes a register argument, 0x10ff40 217, 0x111650 540); the reused flag with `bool result = true;` and no default
-// arm 498 / 220 (1833 B: frame 0xc and the true byte in the unit index's home as retail, callers unchanged, but
-// every result is stored to that byte where retail keeps DL); the if-form, entry-true result and a bool depleted
-// 503 / 257 (1765 B, 0x10ff40 217); the reused flag with a bool depleted 475 / 390 (1777 B). BLOCKED-BY 0xcbd50: our
-// build merges the second query's pool read with the entry's, retail's is a separate read through the kept pool
-// pointer, and that is what leaves `requested` in memory and the result in DL.
-// M3 lane 2 r174 (fast screens with 0x10ff40 (12), 0x111650 (557), 0x110ab0 (164) and 0xcbd50 MATCH; control 445, aligned
-// 337). Forms: both slot reads through the entry's unit pointer 445 (same code); `interruptible` set by retail's
-// `if (... & 0x10) interruptible = true;` at the top of the controlling block 453 (aligned 340); `bool result = true;`
-// at the declaration with the default arm kept 445 (same code); the slot reads through the unit pointer with that
-// interruptible form 453; that interruptible form with `result = true` 453. Still BLOCKED-BY 0xcbd50 (the two queries'
-// lookups merge with the entry's).
-// M3 lane 5 r271 (reduced-image screens with 0x10ff40 (12), 0x111650 (557), 0x110ab0 (164) and 0xcbd50 MATCH; control 445,
-// aligned 351). Retail re-derives the unit once per seat query and reads both the seat's slot and the weapon through it.
-// Forms: `depleted` alone declared ahead of the unit pointer 445 (same code); `interruptible` alone declared there 469
-// (1801 B); `controlling` read right after the unit pointer, ahead of control and state 464 (1797 B); the second query's
-// test nested (`if (second != NONE) { if (... > 0) ... }`) 445 (same code); the plain `interruptible` assignment at the top
-// of the controlling block 446. Still BLOCKED-BY 0xcbd50. Body unchanged.
-// M3 lane 16 r219 (fast screen with 0x110ab0/0x10ff40/0x111650/0xcbd50; control 445, aligned 336): the controlling field
-// tested in place at both tests (no local) 445; `byte overlay_interruptible` declared with the other flags at the top 500
-// (1765 B); `long first, second;` declared at the top 445; both slot reads through one `byte *` to the unit looked up
-// inside the controlling block 445; the overlay flag initialised directly, re-measured, 445; `result = interruptible;`
-// ahead of `if (!function_0c7070(unit_index))` with no else arm 519 (1737 B, aligned 259; 0x10ff40 12 -> 208). The 445s
-// are the same code. Retail returns the depletion and overlay bytes as `mov al, dl` with no `setne` (bool-typed in
-// retail); ours tests the byte flags. Still BLOCKED-BY 0xcbd50. Body unchanged.
-// M3 lane 1 r197 (fast screen with 0x110ab0/0xcbd50/0x10ff40/0x111650; control 445, masked aligned 213). Retail's head
-// is 0x110ab0's: the pool kept in ECX for the second query's data reload, the first query copying the data (ESI) and
-// re-reading the unit, the second through the global (0x110ab0's note has the cause: 0xc9d00's pool-copy query). That
-// structure here (an entry pool copy for the unit and both weapon objects, the first query through its own block pool
-// copy, the second as main's 0xcbd50 call): 494 (1817 B; LTCG then passes the unit index in ECX straight through to
-// 0xc7070, and 0x10ff40 rises 12 -> 154), the same with the first query as a file-local `__forceinline` helper 494, with
-// the interruptibility as `if (... & 0x10) interruptible = true;` 503 (1829 B), plus `bool result = true;` 503 (same
-// code). Keeping the argument on the stack: the 0xc7070 argument read through a parameter pointer 486 (1821 B, masked
-// aligned 197: the entry and both queries become retail's apart from the pool and parameter registers and the frame),
-// as a volatile read 473 (1813 B; diagnostic, reverted). 0x10ff40 back to 12 on both. Body unchanged.
-// A two-slot walk with per-hand or common positive-count updates scored 454/454. Tracking primary exhaustion
-// and secondary readiness separately scored 501. Collecting both handles before separate tests, a joint
-// predicate, or a ready-slot search scored 523/521/524. Stopping at the first usable weapon scored 461 at
-// 1793 bytes with the retail 0xc frame, but the unit arrives in EAX. Resolving overlay overrides before the
-// primary fallback with returns or a switch default scored 536/506. The opening frame is still 0x08.
-// M3 lane GD r9 (14 fast trials with 0x10ff40/0x111650/0x110ab0/0xcbd50 + 8 matched peers, all 9 matched peers MATCH
-// except the && depletion form; control 445 at 1793/1793 B, +0x2, fr=8): on the fr=0xc caller-preserving base (bool
-// depleted/overlay_interruptible, bool result = true, no state default, if-arms for 0x400076c/0x700005c), direct bool
-// `overlay_interruptible = controlling != NONE && (control->channel_9c.unknown14 & 0x10) != 0` 459 (1793/1793 B, +0x3,
-// fr=0xc, callers unchanged, drops the flag-set-in-test); nested `switch (requested)` for 0x600008d 497 (1761 B, +0x3,
-// fr=0xc; with direct bool overlay_interruptible 497; on main's 445 base 505); reversed `if (!function_0c7070)` 480 (on
-// main 471); merged interruptible cases 467 (on main 450); 0x600008c cases breaking without `result = true` 497; direct
-// returns in the overlay switch 577 (1685 B); both hand slots via `unit` 459 (1793 B); single-expression && depletion
-// 472 (fr=0x10, 0x10ff40 220); interruptible declared/computed first 504; combo (0x600008d switch + reversed 0xc7070 +
-// direct overlay bool) 496. Still BLOCKED-BY 0xcbd50 (contributor-owned). Body unchanged.
-// M3 lane 8 r280 (fast screen with 0x10ff40 and 0x111650, both unchanged; control 445, aligned 217 by a difflib count
-// over the listing). Retail holds `requested` in no register (each arm re-reads it from the stack) because ESI keeps
-// the pool's data from the entry through both weapon queries; only the pool-copy head (round 197's k4: entry pool
-// copy, the first query written out over its own pool copy, the 0xc7070 argument read through a parameter pointer;
-// match-only forms) gives that. k4 re-measured 486 (1821 B, aligned 200); on it: the result preset true with the
-// default arm dropped 488 (1825 B, aligned 172), the overlay flag as one direct bool 480 (aligned 197), both 484,
-// those plus `bool depleted` 483, the preset with the interruptibility set by an `if` and `bool depleted` 461 (1825
-// B, aligned 159; held as a patch). Left on the 461: the pool and the unit index trade ECX and EBP at entry, the
-// control and controlling homes are swapped, the result stays in its home across the state switch (retail: DL at
-// the join, the true default read from the first argument's slot), and the switch is 32 B longer. The shared
-// current-weapon helper given a pool copy (one or two lookups) does not help here: 445 either way, and it costs
-// 0xe5bc0 its match (126; retail merges that helper's unit load with the caller's lookup there). Body unchanged.
-// M3 lane 8 r282 (H2M_FAST with 0x110ab0/0xcbd50/0x10ff40/0x111650; control 445, aligned 337 by this round's row
-// count). The weapon-in-hand routine of 0x110ab0's new lead (`__forceinline`, its own pool copy) for both weapon
-// queries here: alone 494 (1817 B, aligned 305; 0x10ff40 MATCH -> 145); with round 280's parameter read through its
-// address for the 0xc7070 call 486 (1821 B; 0x10ff40 MATCH again); plus the result preset true, no default arm,
-// `bool depleted` and the interruptibility set by an `if` 461 (1825 B, aligned 202); the same with an entry pool
-// copy for the weapon reads 461 (same code); with the overlay flag as one direct `bool` expression 463. No form
-// with the routine comes back to retail's 1793 B, so the queries' spelling is not what is left here. Body unchanged.
-// M3 lane 14 r205 (fast screen with 0x10ff40 and 0x111650; control 445, 333 rows aligned with stack offsets masked):
-// the overlay flag's two tests nested 445 (same code); the 0x600008d group with `interruptible` first in its `||` 445
-// (aligned 332); the second weapon's clear tested as `!(count <= 0)` 445 (same code); the 0x700005c group's ternary
-// arms swapped on `!= 0x400000c` 456 (1797 B); the state switch's default arm ahead of the false group 445 (same code).
-// Body unchanged.
-// M3 lane 16 r241 (fast screen with 0x10ff40, 0x111650, 0x110ab0 and 0xcbd50; control 445). Round 280's 461 lead
-// re-measured 461 (1825 B). The result's web fails and is split; its last piece covers the overlay phase and still fails
-// (30 overlay blocks where it is live and unreferenced), so every arm stores the result to the unit index's dead slot
-// where retail keeps it in DL and reloads the slot only on the two true edges; `requested` then gets EDX (retail ECX)
-// because the overlay flag takes ECX first. On the lead: the 0x400076c group as `if (requested != 0x600008c) result =
-// interruptible;` 433 (1789 B; held as a patch, match-only); the 0x700005c group as `if (requested == 0x400000c)
-// result = allow;` 461 (same code); both 433 (same code); both with the overlay flag typed bool 435; on the 433 the
-// overlay flag replaced by `interruptible` reset and set again 435, `byte depleted` 439 (1801 B), both 433 (1797 B,
-// the result still in memory). Still BLOCKED-BY 0xcbd50. Body unchanged.
-// M3 lane 15 r202 (fast screen with 0x110ab0, 0x10ff40 and 0x111650; control 445): both queries through the
-// pool-taking hand routine of 0x110ab0's note (a pool copy per query) 494 (1817 B; 0x10ff40 MATCH -> 145: the unit
-// index is then passed in a register); with `bool result = true;`, no default arm, `bool depleted` and the
-// interruptibility set by an `if` 500 (1821 B); the routine form with the 0xc7070 argument read through a parameter
-// pointer (volatile) 473 (1813 B, 0x10ff40 MATCH), with the preset forms too 493 (1813 B), that read plain 461 (1825
-// B, round 280's lead shape). Body unchanged.
-// M3 lane GC r21 (14 compiled untried fast trials with 0xcbd50 and 0x10ff40 MATCH unless noted, 0x111650 557, 0x110ab0
-// 164; control 445 at 1793/1793 B, +0x2, fr=8, off=401, mk=195; body unchanged): on main's 445 base, 0x600008d ternary
-// 505 (1749 B, off=390, mk=183), 0x600008d if/else 505, 0x400076c if/else 458, 0x700005c if/else 445 (same code), all
-// three 508, `overlay_name` local 445, `state_name` local 445, empty `default: break;` with `bool result = true` 505
-// (1841 B, fr=0xc, off=294), no `unit` local 452 (1797 B; 0x10ff40 145). On the fr=0xc caller-preserving base (`bool
-// result = true`, `bool depleted`, no default, if-arms for 0x400076c/0x700005c): reusing `interruptible` for the
-// overlay phase 459 (1793 B, +0x3, off=287, mk=170, 0x10ff40 MATCH), + 0x600008d ternary 497 (1761 B, off=273, mk=159;
-// same without reuse), nested overlay `if` + 0x600008d `if` 460 (1793 B, off=288), `state_name` + `overlay_name` locals
-// 459 (same code). Still BLOCKED-BY 0xcbd50. Body unchanged.
+// whether a requested animation may replace the unit's current one (the state name and the overlay against fixed
+// sets of requests). Each hand query looks the unit up again through its own copy of the object pool, as retail
+// does, and both flags start from one cleared value.
 // @retail 0x1103a0
 bool __stdcall function_1103a0(long unit_index, long requested, bool allow)
 {
+	s_record_pool *first_objects = g_4e0300;
+	s_record_pool *second_objects = g_4e0300;
 	s_unit_animation_object *unit = UNIT_ANIMATION_OBJECT(unit_index);
 	s_unit_animation_control *control = UNIT_ANIMATION_CONTROL(unit);
 	s_animation_state *state = UNIT_ANIMATION_STATE(unit);
-	long controlling = unit->field_13c;
-	bool result;
-	byte depleted = false;
-	bool interruptible = false;
-	if (controlling != NONE)
+	bool result = true;
+	byte cleared = false;
+	bool depleted = cleared;
+	bool interruptible = cleared;
+	if (unit->field_13c != NONE)
 	{
-		long first = function_cbd50(unit_index, *(char *)((byte *)UNIT_ANIMATION_OBJECT(unit_index) + 0x212));
+		long first = unit_action_pool_hand_weapon_get(first_objects, unit_index, 0);
 		if (first != NONE)
 			depleted = *(short *)((byte *)UNIT_ANIMATION_OBJECT(first) + 0x17c) <= 0;
-		long second = function_cbd50(unit_index, *(char *)((byte *)UNIT_ANIMATION_OBJECT(unit_index) + 0x213));
+		long second = unit_action_pool_hand_weapon_get(second_objects, unit_index, 1);
 		if (second != NONE && *(short *)((byte *)UNIT_ANIMATION_OBJECT(second) + 0x17c) > 0)
 			depleted = false;
-		interruptible = (state->channels[0].unknown14 & 0x10) != 0;
+		if (state->channels[0].unknown14 & 0x10)
+			interruptible = true;
 	}
 	if (function_0c7070(unit_index))
 		result = interruptible;
@@ -2713,7 +1821,8 @@ bool __stdcall function_1103a0(long unit_index, long requested, bool allow)
 		case 0xe00002a:
 		case 0xe0000c3:
 		case 0x1000006c:
-			result = requested == 0x600008c ? true : interruptible;
+			if (requested != 0x600008c)
+				result = interruptible;
 			break;
 		case 0x500000a:
 		case 0x5000024:
@@ -2752,7 +1861,7 @@ bool __stdcall function_1103a0(long unit_index, long requested, bool allow)
 		case 0x600008e:
 		case 0xc000043:
 		case 0xd000042:
-			result = requested == 0xc000043 || requested == 0xd000042 || interruptible;
+			result = requested == 0xc000043 || requested == 0xd000042 ? true : interruptible;
 			break;
 		case 0x60000cc:
 		case 0x60000cd:
@@ -2771,7 +1880,8 @@ bool __stdcall function_1103a0(long unit_index, long requested, bool allow)
 		case 0x800061e:
 		case 0x900000e:
 		case 0xa00000f:
-			result = requested == 0x400000c ? allow : true;
+			if (requested == 0x400000c)
+				result = allow;
 			break;
 		case 0x800001c:
 		case 0xa00001d:
@@ -2781,13 +1891,10 @@ bool __stdcall function_1103a0(long unit_index, long requested, bool allow)
 		case 0xf00003a:
 			result = false;
 			break;
-		default:
-			result = true;
-			break;
 		}
 	}
-	byte overlay_interruptible = false;
-	if (controlling != NONE && (control->channel_9c.unknown14 & 0x10))
+	bool overlay_interruptible = false;
+	if (unit->field_13c != NONE && (control->channel_9c.unknown14 & 0x10))
 		overlay_interruptible = true;
 	switch (control->channel_9c.unknown08)
 	{
@@ -3401,6 +2508,28 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // dual-wield tail test drops masked diffs to 46 across all 849 instructions (826 at 3392 B, al=253, mk=46; without
 // `cross3f_staged` 858, mk=68), leaving 0 masked diffs across the entire second half (0x11268a..0x112db8) and only the
 // dead entry render-model store, the overlay loop's `channel_play` expansion and 7 first-projection scheduler lines.
+// M3 lane 7 r282 (fast screen with 0x10f890, 0x111590, 0x1130f0 and 0x113410, MATCH each run; control 739, aligned
+// 378, masked 208). Retail's +0x20 store of the render-model chain is never read: the later +0x20 references are the
+// overlay id and the weight spill, each after its own store, and no call receives that address. Forms: the overlay
+// ratio as `0.5f + x * 0.5f` 739 (same code, still factored); as `(real)(x * 0.5f) + 0.5f` 834 (3403 B, the two-step
+// form's code); the definition looked up right after the unit 745; the default angles as a braced initialiser 739; a
+// separate activity flag for the 0x114 block 739 (same code each). Body unchanged.
+// M3 lane GB r89 (18 compiled untried fast trials + 2 unread-parameter diagnostics with 0x10f890, 0x111590, 0x1130f0
+// and 0x113410 all MATCH each run; control 739 at 3404/3403 B, +0x2, fr=0xd8, al=630, mk=281; body unchanged): on main,
+// nested outer bit-11/graph ifs 739, `!(slot0 != NONE) || !(slot1 != NONE)` 739, `channel_dc` pointer local 739 (same
+// code each), `wa >= 0.0001f` first in both-screens 734 (-5, under keep bar, 3408 B, al=650, mk=306), explicit `else
+// NULL` screen lookups 836 (3392 B, fr=0xd4), `for` loop with two `continue`s / two-if clamp / outer `long i` 874 / 874
+// / 884 (fr=0xd4, 41 calls, 2 fpatan), `angles` aggregate + `cross3f_staged` 860 (3442 B, fr=0xe0), `function_111651`
+// on 9c/bc 761 (3403 B), scalar `project_112070` with `x * forward.i` 857 (3355 B, fr=0xd4). On the retail bundle
+// (clean / with held dual-wield tail): `z,y,x` `x * forward.i` with two `continue`s 828 (3403 B, al=359, mk=138) / 827
+// (3391 B, al=262, mk=54; same 827 with standard `for`, two-if clamp + nested outer ifs, or nested play + reversed
+// `fabs`; `x,y,z` `x * forward.i` 826, al=261, mk=60; pre-inc pointer loop + mask overlay 841). Diagnostics (reverted
+// immediately, `0x1c6f60`/`0x1c7100`/`0x1c7200` MATCH): adding an unread `void const *` parameter to
+// `c_animation_channel::sample` (`0x1c6f60`, like `0x2c3030`) and passing the definition's `+0x38` -> `+4` tag bytes
+// reproduces retail's exact entry chain and dead `[esp+0x20]` spill (shared later with overlay `id` and `weight`): on
+// main 724 (3440 B), and on the retail bundle **624** (3424 B, `fr=0xd4`, **first +0x2b4**, `al=230`, **`mk=36`**,
+// 0 masked diffs across instructions 0..255 and 388..848 — leaving only the overlay loop's `channel_play` expansion and
+// the first-projection scheduler). Body unchanged.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
@@ -4356,6 +3485,22 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // guards restores retail's re-tested `test byte ptr [ebp+0x6c], 1` inside all three inlined `channel_update` calls
 // without a cast: alone 634 (2591 B, mk=87), + ch9c inside 637 (off=138, mk=78), all 5 guards 637, + multi-if `local_30`
 // + nested clear `if` 591 (2585 B, fr=0x80, +0x28, off=127, mk=69). Still BLOCKED-BY 0xe6a20. Body unchanged.
+// M3 lane GC r23 (11 untried fast trials with 0x111590/0x113910/0x10eef0/0xe6a20/0xe6b00/0x10dc70/0x10eaf0 all MATCH
+// each run; control 557 at 2573/2577 B, +0x0, fr=0x7c, al=316, mk=106): reusing `local_6` via `if (!local_28) local_6 =
+// true;` 636 (2557 B, al=301, mk=101) or `local_6 |= !local_28;` 602 (2573 B, al=273, mk=119); explicit `else { if
+// (!((++g_55e70c ^ arg_0) & 0xf)) ... }` 557 (same code); `do { if (local_2->flags & 1) break; ... } while (0);` over
+// the 3 channel blocks (shared frozen exit, ch9c check inside) 1330 (3096 B, fr=0x80, +0x28: loop inlining bonus expands
+// deeper calls); `short local_17` (pelvis node index) 614 (2575 B); `short local_20` (bit count) 557 (same code);
+// `word channel_flags` at channel 0 614 (2576 B); nested `if (frame_count > 1)` in channel 0 557 (same code); named
+// `effective_action` in the clear check 626 (2557 B); `dword flags_9c` nested in channel_9c (active check outside) 598
+// (2571 B); tail calls stored into `bool a`/`bool b` before `local_10 | a | b` 562 (2575 B). Retail's `cmp [ebp], -1;
+// je 0x111c7a` jump-threads straight to `xor cl, cl` (channel-0 validity false), confirming `local_28` originally sat
+// ahead of `local_29`, though that order still moves `local_4` into ESI. Still BLOCKED-BY 0xe6a20 (contributor-owned).
+// Body unchanged.
+// M3 lane 11 r219 (fast screen with 0xe6a20, 0xe6b00, 0x113910 and 0x111590, all MATCH; control 557): local_29 as one
+// direct expression 555 (2575 B, under the keep bar); the decision's `local_6 || !local_28` written in the test 608
+// (2593 B), with the direct local_29 622 (2605 B); the direct local_29 with local_28 computed first 742 (2510 B); the
+// channel-0 test folded into local_30 612 (2576 B). Still BLOCKED-BY 0xe6a20. Body unchanged.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {

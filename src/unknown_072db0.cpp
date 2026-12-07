@@ -2656,6 +2656,33 @@ bool function_1900a5(long index);
 // (off=325, mk=244; confirms `last_read`/`last_write` still load straight into ESI without `0x75890`'s `mov esi, eax`
 // copy), + `dword type/count` + stepped `while` dup scan 685. Still blocked by `/arch:SSE` and `/Ob1` inlining of
 // 0x647d0 and 0x75890. Body unchanged.
+// M3 lane 11 r218 (fast screens with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x75890, 0x80940, 0x80bf0, 0x80aa0, 0x80d70,
+// 0x73ca0 and 0x741f0, all MATCH each run; control 633 at 2862/2862 B, +0x1a). Forms: the request's state step as
+// `player->state++` (1 -> 2, 4 -> 5) 643 (2862 B); the completion's incomplete arm as `player->state--` (2 -> 1, 5 -> 4)
+// 675 (2830 B); the retry test with the configured interval first, `valuec74 <= now - player->time`, 633 (only that
+// compare's operands swap, to `cmp eax, ecx; jg`, where retail and main compare the elapsed time first); the type-5
+// duplicate scan as an empty-body loop with the match in its condition 633 (same code); both polls' range tests as one
+// unsigned compare each, `(dword)state > 1` and `(dword)state <= 1`, 655 (2846 B). Still blocked by `/arch:SSE` and
+// the `/Ob1` inlining of 0x647d0 and 0x75890. Body unchanged.
+// M3 lane 1 r222 (H2M_FAST with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x75890, 0x80940, 0x80bf0, 0x80aa0, 0x80d70,
+// 0x73ca0, 0x741f0, 0x755d0, 0x73ae0 and 0x73040, all MATCH each run; control 633 at 2862 B, +0x1a). Forms: the
+// logged-out arm as an early return through the existing online_logon_connected() 762 (2864 B); the read-failure count
+// as one conditional assignment 633; the logged-out reset loops through a group pointer 633; the incomplete arm as a flat
+// else-if chain 633; the request's state step as an if/else 633 (the last four the same code). Body unchanged.
+// M3 lane GD r31 (20 untried clean-main fast trials across 2 batches with 15 matched peers/callees all MATCH each run;
+// control 633 at 2862/2862 B, +0x1a, ins=768/772, al=400, mk=574; body unchanged): `failed = true;` inside the
+// `received == 6` `else` arm (dropping the redundant `received != 6` test) 658 (2846 B, al=393, mk=544); two-use
+// `remaining_records`/`remaining_properties` locals (`80 - records_used`, `480 - properties_used`) 640 (2862 B, al=379);
+// `switch (online_task_poll(...))` matching peer 0x72f60 on read poll 633 (2878 B, 772/772 ins, al=396), on write poll
+// with duplicated cleanup 695 (2910 B) or shared post-switch cleanup (`case 0/1: return;`) 640 (2862 B, al=392: matches
+// retail's `cmp 0/jl`, `cmp 1/jle`, `cmp 2/jne` sequence), on both (duplicated 716; shared 654); `property->type == 0 ?
+// 0 : property->unknown08` 633 (2862 B, al=396, mk=570); clean combo (`failed` in else + remaining locals + shared read/
+// write switches + `type == 0`) 658 (2846 B, al=353, mk=522; with duplicated write cleanup 674, al=359, mk=535; + `task`
+// locals 674; + record-fill order 758, mk=515; + dup `goto next_player` 718, mk=497); `failed` + both shared switches
+// 636 (2862 B, al=382, mk=557); remaining + `failed` + `type == 0` 656 (al=369, mk=523); write switch + `type == 0` 640;
+// `if (state < 0) goto write_done; if (state <= 1) return;` alone 640 / in combo 658 (same code as shared switch);
+// direct `variant->type` in completion 633 (al=399); dup `goto next_player` alone 667. Still blocked by `/arch:SSE`
+// (`cmovne` at 0x74b25) and cross-TU `/Ob1` inlining of 0x647d0 and 0x75890. Body unchanged.
 // @retail 0x74aa0
 void function_074aa0(void)
 {

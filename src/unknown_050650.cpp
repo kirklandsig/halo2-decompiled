@@ -477,24 +477,6 @@ static inline real actor_looking_normalize3d(vector3f *vector)
 
 void rotate_vector_146320(vector3f *v, vector3f const *axis, real sine, real cosine); /* inline in src/unknown_146240.cpp */
 
-static inline void actor_looking_rotate_in_place(vector3f *vector, vector3f const *axis, real sine, real cosine)
-{
-	real projection = ((vector->j * axis->j + vector->i * axis->i) + vector->k * axis->k) * (1.f - cosine);
-	real cross_i = vector->j * axis->k - vector->k * axis->j;
-	real cross_j = vector->k * axis->i - vector->i * axis->k;
-	real cross_k = vector->i * axis->j - vector->j * axis->i;
-	vector->i = vector->i * cosine + projection * axis->i - cross_i * sine;
-	vector->j = vector->j * cosine + projection * axis->j - cross_j * sine;
-	vector->k = vector->k * cosine + projection * axis->k - cross_k * sine;
-}
-
-static __forceinline void actor_looking_rotate(vector3f *vector, vector3f const *axis, real angle);
-
-static inline void actor_looking_rotate(vector3f *vector, vector3f const *axis, real angle)
-{
-	actor_looking_rotate_in_place(vector, axis, (real)sin(angle), (real)cos(angle));
-}
-
 /* function_1697c0 fills 0x5c bytes; the shared result type covers the first
    0x4c (as unknown_1c20f0.cpp's collision buffer) */
 struct s_collision_result_buffer_1697c0
@@ -1455,7 +1437,11 @@ struct s_actor_looking_structure_view
 };
 
 /* Name inferred from the path traces and the idle-direction caller. */
-// score 13 (was 23): the rotation's dot and the score are written and grouped in the order retail adds them
+// score 4 (was 13): the rotation is the shared one 0x296e60 and 0x146320 inline, called at the site on a named
+// angle as 0x296e60 calls it, and the structure global is read at each of its two uses; left are two operand sides
+// in the rotation's cross terms: cross k's `v.i * axis.j` (retail loads axis j first) and cross i's `axis.j * v.k`
+// (retail loads v.k first). The operand ranking puts the rotation's v.i above axis j and axis j level with v.k.
+// Earlier first line: the rotation's dot and the score are written and grouped in the order retail adds them
 // (j and i products first, then k; i and k first, then j); left are three operand swaps inside a pair, each
 // rank-driven: the dot's first add (ours i + j), the j row's first add (ours projection term first) and the
 // score's first add (ours k + i). Earlier first line: only rank-driven operand orders remain: the rotation dot
@@ -2067,15 +2053,43 @@ struct s_actor_looking_structure_view
 // 211 (931 B); the axis passed to the helper by value 222 (924 B; all four move the frame from +0x2); forward's i and j
 // copied member by member ahead of the k clear 204 (927 B); the candidate copied from the actor's facing member by
 // member in i, j, k order 126 (925 B). Re-measured: the up axis named in a pointer ahead of the loop 143. Body unchanged.
+// M3 lane 2 r207 (reduced-image screen with 0x296e60, 0x146320, 0x2980d0 and 0x297660 MATCH each run; control 13). The
+// shared rotation in place of this file's in-place copy, grid of rotation x score x locals (rotation through the angle
+// wrapper / at the site on a named angle / at the site with named sine and cosine; score grouped `(i + k) + j`, flat
+// i, j, k, dot3f(&dir, &forward), dot3f(&forward, &dir), flat i, k, j; locals as main, no `best` pointer, no
+// `structure` local): wrapper 124/123/25, 25/41/143, 32/31/128, 32/31/128, 25/41/143; site 123/123/4, 35/25/141,
+// 32/28/127, 32/28/127, 35/25/141; named trig 128/124/9, 25/25/141, 35/31/128, 35/31/128, 25/25/141. Kept (first
+// held at review because the full check lost 0xc2d00, a layout-sensitive function, then landed by machine 3 once
+// that loss was accepted): the site call with the grouped score and no `structure` local, 4 (the private in-place
+// copy and its angle wrapper removed).
+// On the 4 form: the fraction default ahead of the copy, the angle ahead of the copy, the angle ahead of the fraction,
+// both ahead of the copy 4 each (same code); the fraction after the rotation 126 (927 B); the angle as
+// `0.785398185f * (real)i` 4, with an implicit conversion 4; `best_index` and `best_score` ahead of the array 4, the
+// best score ahead of the best index 6 (with the array first or last); the pathfinding pointer as a ternary 213; the
+// actor fetched ahead of the result 4; the loop counter declared ahead of the loop 4; `i++` 4; `sinf`/`cosf` 139
+// (927 B), one of them 80/80; the float overloads `sin(angle)`/`cos(angle)` 4 (same code); a named sine 14, a named
+// cosine 35, both cosine first 25; the existing `__forceinline` pathfinding getter of 0x299460's file 126 (927 B), at
+// both calls 236 (934 B); the current direction as a named pointer or reference through the loop body 145/145
+// (928 B). Diagnostics on the 4 form: 1-7 unused initialised longs at the top 14/4/4/4/4/4/4; redundant paren pairs
+// on the angle 84/147/149. The shared rotation's own spelling, tried on the 4 form and restored: each cross term's two
+// products written axis first, singly or together, 17 combinations 4 each (the products are sorted by rank); the dot
+// written flat in the other five orders 4 each (0x296e60 lost in three), grouped as a pair plus one in all six orders
+// 143-145 (927 B; 0x146320 or 0x296e60 lost).
+// M3 lane 16 r248 (reduced-image screen with 0x296e60, 0x146320, 0x297660 and 0x2980d0, MATCH each run; control 4). Rank
+// reading of the last sort: the rotation's leaves weigh v.i 0x18008, v.j, v.k and axis j 0x14008, axis i 0x12008 and
+// axis k 0x10008, so cross k's `v.i * axis.j` puts v.i first (retail axis j) and cross i's `v.k * axis.j` is a tie that
+// comes out axis j first (retail v.k). Forms: the trace record at function scope 4 (same code); the loop's trace into its
+// own loop-local record 142 (927 B); the direction loop bottom-tested 4 (same code); the shared rotation `__forceinline`
+// 4 (same code; 0x146320 and 0x296e60 MATCH); the angle and the rotation in their own block with the fraction after it
+// 126 (927 B), with the fraction first 4 (same code). Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
 	bool result = false;
 	s_actor_looking_view *actor = actor_looking_get(actor_index);
-	s_actor_looking_structure_view *structure = (s_actor_looking_structure_view *)g_4e0348;
 	s_pathfinding_data *pathfinding = NULL;
-	if (structure->pathfinding_count > 0)
-		pathfinding = structure->pathfinding;
+	if (((s_actor_looking_structure_view *)g_4e0348)->pathfinding_count > 0)
+		pathfinding = ((s_actor_looking_structure_view *)g_4e0348)->pathfinding;
 	if (actor->object_index == NONE && !actor->unknown229 && !actor->direction_locked)
 	{
 		function_26c180(actor_index);
@@ -2099,7 +2113,8 @@ PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 					{
 						directions[i] = actor->forward;
 						real fraction = 1.f;
-						actor_looking_rotate(&directions[i], g_4687b0, (real)i * 0.785398185f);
+						real angle = (real)i * 0.785398185f;
+						rotate_vector_146320(&directions[i], g_4687b0, (real)sin(angle), (real)cos(angle));
 						function_26c590(actor->location.unknown10, NULL, &trace, pathfinding,
 							&actor->location.point.point, NONE, &directions[i], 5.f, 0);
 						if (*(byte *)&trace.unknown00)

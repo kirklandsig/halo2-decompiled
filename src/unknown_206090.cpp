@@ -1292,6 +1292,34 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // `1459`, + GB6 `local_19.field_c`/`local_48` order **`1458`** (`6158/6238 B`, fr=0x590, imul=3, al=1804, **`mk=572`**);
 // keeping `contact_velocity` without `normal_copy` gives `fr=0x588` (`1481`, mk=586; double mag `1462`/`1490`;
 // `vector3f_add_scaled` `1565`). Frame now brackets retail's `0x58c` (`0x588`/`0x590`) with `imul=3` and no fake loops.
+// M3 lane 7 r282 (fast screen, no caveat, fast = full 1319; 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0 MATCH each
+// run). Padding reading: ours pads the wheel loop's head (a jmp over the pad) and the query-result constructor loop,
+// retail pads neither, but pads the contact loop's head and the joins after both skip calls. Forms: the in-place add
+// helper as a 3-pass component loop like the scale helper 1397 (6265 B; unrolled before layout, no join padding); the
+// query-result array and the impact list declared ahead of the three counters and the flag 1311 (frame 0x5cc; a
+// declaration order, match-only: lead); the impact list after the query-result array 1319 (same code); the field_74
+// subtraction through vector3d_from_points3d 1368 (6238 B); the result as one initialised bool 1334 (6262 B); the
+// contact count named once for the guard, call, loop and result 1382; the wheel count named once 1447 (6265 B).
+// Body unchanged.
+// M3 lane 6 r300 (fast screens with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, all MATCH; control 1319 at
+// 6249 B, 951 opcode-aligned differences). Block-layout reading of the friction limit: retail lays the out-of-range
+// result right after each compare (`jb` to the next test, then the 0.0 or 1.0 store and a jump to the join) and selects
+// the near-zero arm's result by a default store. Tried: both range arms as range-first if/else chains 1389 (6265 B: the
+// 0.0 arms merge into one shared block, unlike retail's per-arm copies), the same as range-first conditional
+// expressions 1389; with the near-zero arm as a default store and an `if` 1378 (6249 B, 940 opcode differences); the
+// first range arm alone as a chain 1328; the default-store arm alone 1368 (950). Body unchanged.
+// M3 lane GB r88 (26 untried fast trials across 3 batches with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0
+// all MATCH; control 1319 at 6249/6238 B, fr=0x5d0, +0x2; body unchanged): on HEAD (1319), computing `local_19.field_c`
+// ahead of `local_19.field_0` (retail `0x206350..0x2063a0`) hits 1314 (-5, under keep bar, `mk=1135`; + `local_48`
+// before `local_47` 1313, -6, `mk=1112`; + float-product `local_95` 1369; + direct return 1332; + swapped wheel `dot3f`
+// 1314; + `vector3d_from_points3d` for `local_60` 1314). Other untried trials on HEAD: found-first tail `if (local_85)`
+// 1393 (6243 B, drops row-52 pad and moves `0x227990`/`0x2294a0` 26-29 rows closer to retail; + direct return 1411; +
+// `0x226f80`-style final `for` + direct return 1386; + `local_48` order 1387; + early kinetic `sqrt` 1404 at 6238 B,
+// `al=1546`, `mk=1127`), early kinetic `sqrt` alone 1407 (6238 B, `al=1549`, `mk=1129`), `0x226f80`-style final `for`
+// alone 1393, direct return alone 1337, combined + early `sqrt` 1422 (+ float wave 1422, + `impact_data_set` 1446, +
+// `use_planar_velocity` ahead of three `field_82` ternaries 1698 at `fr=0x5c8`, `al=1399`, `mk=940`), wheel/slip/both
+// `vector3f_add_scaled` 1382/1372/1400, wheel `cross3f_staged` / `function_206092` 1433/1419, float-product `local_95`
+// alone 1374 (+ `basis_dot_xzy` 1334), `sign`-first `field_8c` 1319.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

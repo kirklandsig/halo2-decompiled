@@ -5016,6 +5016,39 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // acknowledgement as the explicit else of its no-sender test 295 (same code); the identity test as `!memcmp(...)` 295
 // (same code); the channel-7 accept as `result = true; return result;` 303 (1266 B); the state-8 accept so 339 (1266
 // B); the acknowledgement ending `goto done;` in place of its own return 304 (1271 B). Body unchanged at 295.
+// M3 lane GC r23 (16 untried compiled fast trials with 0x5e3f0, 0x58d90, 0x58d20, 0x62ca0 and 0x75870 MATCH each run;
+// control 295 at 1264/1264 B, +0x2a; r208 `96` base rebuilt 96 at 1264/1264 B, +0x94, al=18, mk=13; body unchanged):
+// on clean 295 main, `long owner = session->value10;` 360 (`1264 B`); `bool invalid = state <= 2 || state > 8;` 370
+// (`1245 B`); `owner` + `remote`/`memcpy`/`local` + `map+0xb8` + separate tie-break 367 (`1246 B`), plus both reason-2
+// `goto done;` 316 (`1232 B`). On the match-only `96` base: `return result != false;` after disconnect 51 (`1264 B`,
+// `setne al`, rotates `result` to `+9`); `return result ? true : result;` 110; `return result ? result : false;` 109;
+// zero-goto `bool valid = true` + `if (!result || (!same && !better))` or `if (!same && !better)` 219/219 (`1230 B`);
+// `if (!same && !better) goto disconnected; goto done;` 96 (same code); kept-arms + post-disconnect direct `return
+// result;` without `done:` 113; `if (!result && !acknowledge) return result;` ahead of `if (acknowledge)` 119; direct
+// `return result;` in state-8 arm 338 (`1248 B`, `al=11, mk=6`: folds state-8 to `mov al, 1`), plus channel-7 + kept
+// arms 343 (`1246 B`), plus post-disconnect `if (result) return result;` 347 (`1242 B`), plus `acknowledge` return 348
+// (`1239 B`). Body unchanged at 295.
+// M3 lane 6 r299 (fast screen with 0x5e3f0, 0x58d90, 0x58d20, 0x769a0, 0x62ca0 and 0x75870, all MATCH; control 295). On main:
+// the acknowledgement's sent flag set ahead of its two NONE stores 295; the two NONE stores swapped 295; the better
+// arm's reply time stored ahead of the selected member 295; the better arm tested ahead of the same arm 295 (the same
+// code each); the failed mask cleared ahead of the pending mask set 294 (the two read-modify-writes swap registers; no
+// row moves into line). Body unchanged at 295.
+// M3 lane GB r90 (26 untried compiled fast trials across 2 batches with 0x5e3f0, 0x58d90, 0x58d20, 0x769a0, 0x62ca0,
+// 0x75870 and 0x94520 all MATCH each run; control 295 at 1264/1264 B, +0x2a; body unchanged): on clean main, both
+// reason-2 arms `goto done;` + post-disconnect `if (result) return result;` 289 (`1264 B`, -6 under bar). On the
+// `proceed`/`acknowledge` flag base without `bool invalid` (`292` base): `if (!result) { if (acknowledge) { ... result
+// = true; } return result; } return result;`, `if (result) return result; if (acknowledge) ... return result;`, `else if
+// (acknowledge)`, `if (!result) { ... } else return result; return result;`, and post-disconnect `if (result) return
+// result;` + `else if (acknowledge)` all 298 (`1264 B`, `+0x26`, `result` rotates to `+9`); adding `return result;`
+// inside `if (acknowledge)` 302 (or 258 at `1246 B` with `if (!result)`, which redirects `same`/`better`/post-disconnect
+// `jne` to the state-8 epilogue while folding reason exits to `xor al, al` and ack to `mov al, 1`); kept `return result;`
+// / two `if`s / split `result = true` 302/323/371; state-8/ch7 `return result;` 367; `done:` before ack 302; `goto
+// acknowledge;` + `if (result) return result;` 375; `if (acknowledge)` before `if (result) return result;` 370. On exact
+// `bool invalid` `96` base (`96` at `1264 B`, `+0x94`, `mk=13`): `if (result) return result;` / `if (!result) { ...
+// return result; } return result;` 119/119; + ack `return result;` 122 (`1244 B`) / 366 (`1236 B`); outer `return
+// result == true;` 330 (`1267 B`); state-8/ch7 `goto done;` or kept `return true;` on the `333` form 333/333; kept +
+// post-disconnect `return true;` on original tail 56 (`1264 B`, `+0x26`, no `xor al, al`, state-8/ack unfolded, `result`
+// at `+9`); `bool accepted = true` kept carrier 123 (`1264 B`). Body unchanged at 295.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)

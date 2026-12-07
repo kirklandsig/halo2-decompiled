@@ -1405,6 +1405,27 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // (include/vector_products.h): `squares + (1-squares)*cosine` 199 (same code, `0x22850` 177), `(axis->i*axis->j)*t` 210
 // (`0x22850` 177), no shared `tk` 348 (`0x22850` 193), early `real t = 1.0f - cosine` before `forward.i` 186 (`0x22850`
 // 158, NOT kept: contradicts both retail bodies and worsens `ins=360/359`, `al=144`, `mk=93` via accidental block shift).
+// M3 lane 16 r245 (reduced-image screen with 0x1726d0 and 0x170fd0, MATCH each run; control 199): the dot's floor as a
+// conditional expression 303 (1466 B); the matrix declared ahead of the forward copy 199; the difference as the
+// original scaled through vector3f_scale less the forward in place 307 (1466 B, +0x1c); the half angle in a block of
+// its own around the two angles 199; the second axis in a block with only the cross and the builder (transforms
+// outside) 199 (the 199s the same code). Body unchanged.
+// M3 lane 13 r209 (reduced-image screen with 0x1726d0 and 0x170fd0, MATCH each run; control 199). Re-measured the up
+// transform's returned pointer passed to the cross 246 (1464 B: the forwarded register moves to the transform's last
+// add, XMM1, so the cross still reads one component from a register). Forms: the original `vector3f const` 199; the
+// closing dot written i, j, k 199 (both the same code); the two angles as named reals in place of the pair 287 (1465 B);
+// the half angle `real const` 199; a const pointer to the second axis for the builder 287 (1474 B). Body unchanged.
+// M3 lane GC r27 (16 compiled untried fast trials across 2 batches with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770
+// MATCH unless noted, and 0x22850=177; control 199 at 1468/1464 B, +0x2a, fr=0x50, ins=359/359, al=176, mk=139; body
+// unchanged). Full-function `vector3f *forward = &view->forward` 371 (`352/359`, puts `squares` ahead of `fstp [esp+8]`
+// and `sine_axis` at `+0xc/+0x10`); both `forward` and `up` pointers 375 (+ `k,j,i` diff 375, + retail `a*b` cross 374,
+// + `cross3f_staged` 375, all moving `view` from `esi` to `eax` and breaking 0x1726d0/0x170fd0); `sinf(angles.y)` before
+// `cross3f` 219 (+ full `forward` ptr 371); scoped `forward` ptr after 1st rotation + `k,j,i` diff 324 (`359/359`);
+// 2nd-rotation `function_2477b1` return ptr with `i,j,k` diff 288 (`359/359`); 2-site `inline` rotation helpers stay out
+// of line (`1414`/`1406`) and `__forceinline` 2-site helpers (own `m`, shared `m`, `sin`/`cos` args, + `a*b` cross) score
+// `364`/`369`/`365`/`372` (`352..354/359`, breaking 0x1726d0/0x170fd0 via `view` in `eax`). Diagnostic volatile `up.k`
+// reload 337 (breaks 0x1726d0/0x170fd0, but confirms blocking `up.k` forwarding snaps `cross3f` outputs to retail's
+// `xmm0/xmm1/xmm2`). Body unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

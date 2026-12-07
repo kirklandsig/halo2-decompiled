@@ -1111,6 +1111,40 @@ struct s_24e9c7_points
 // across is then formed early but stays in registers, no spill); either one with across declared at function scope
 // ahead of `result` 144 (746 B); the in-place form with across.x as `size * (0.0f - forward_j)` 139 (742 B: retail's
 // subtraction before the multiply, result still at -8). Body unchanged.
+// M3 lane 3 r363 (H2M_FAST with 0x24e59f and 0x22a664, both MATCH; control 125, aligned 119, masked 94). Reading:
+// retail's -0xc home is never written and -8 holds across j and then side y, as if two 4-byte values carried both the
+// across and the side pair; a store to the corner array between them does not keep the across products at their
+// definition (the forward loads move past those stores), and the side named as the across scalars scaled in place is
+// the same code (homes follow the value webs, not the variables). Forms: the four origin copies ahead of up and side,
+// the sums after, 128 (aligned 114, masked 111); the copies after up, ahead of side, 129 (aligned 111); the side as the
+// across scalars scaled in place, as `*=` and as `= (real)half_width * x`, 125 each (same code); across i as `size *
+// (0.0f - forward_j)` 138 (739 B); that with up and back as `0.0f - x` 147 (735 B). Body unchanged.
+// M3 lane GA r91 (22 compiled untried fast trials across 2 batches with 0x24e59f and 0x22a664 all MATCH; control 125 at
+// 743/743 B, +0x17; body unchanged): on `scale`-first + `across` perp before `size` via `planar_scale` + `point2f
+// points[4]` + `sprite` ptr (123 at 745 B, `1f=xmm5`, exact 11-insn block `0x24ead4..0x24eafd` register-for-register):
+// `vector2f_normalize.h` void `planar_scale` + scalar `side_x`/`side_y` 132 (745 B, `fr=0x44`, drops masked diffs to
+// `mk=76` vs main's 91, keeping `1f=xmm5` and `0x24ead4..0x24eafd` exact while `forward_i` still dies at `0x24eafd`);
+// 2D `point2f dim` scaled via `planar_scale(&dim, scale, &dim)` 133 (`al=132`), `perp_pt2d`/`neg_pt2d`/`offset_pt2d`
+// helpers (separate or in-place `side`) 144/144, `planar_scale` + negate `up` + `sprite` 126 (`1f=xmm5`), + scalar
+// `side` & split `width`/`half_width` 138 (`fr=0x44`), + `g_4e6950.field_0`/`field_c` before `points[3]` 129 (`al=127`),
+// main + `sprite` + `hidden`-first direct `g_4e6950.value1c` alpha 123 (743 B). On GB r69's zero-`forward_j`-local
+// `fr=0x48` base (rebuilt 140 at 747 B, `fr=0x48`, `res=-0x10`, `s8=5`, `fj=2`, `1f=xmm6`): `vector2f_normalize.h` void
+// `planar_scale`, vector-left corner sums, and `g_4e6950.user_values` all tie 140; separate `up` negate 141 (`al=136`,
+// `mk=86`, keeps `fr=0x48`/`s8=5`), `points[0]` after `up.y` with early `points[0].y += up.y` 137 (`fr=0x50`, `s8=5`),
+// while moving `scale` ahead of `across` (plain, direct `half_width`, `dim` `planar_scale`, `add_pt2d`, or `neg_pt2d`
+// 142-148), collapsing `width`/`half_width` 145 (`mk=84`), or `dim` `planar_scale` 142 all drop `across.y`'s spill
+// (`fr=0x44`, `res=-0xc`, `s8=3`) because `result` then reuses `dy`'s register instead of taking `xmm1`.
+// M3 lane 7 r284 (fast screen with 0x22a664 MATCH each run; control 125). Frame reading (the compiler's frame packing): the
+// packer takes the homed objects by size, then by reference count (equal counts in the order they reached it), and
+// gives each its slot top down; here first_bitmap (4 refs) takes -4, result (3 refs, its third at the return) -8,
+// kind and bitmap_index (2 each) -0xc/-0x10 and `back` an 8-byte home at -0x18; retail's -8 (across j, later side
+// y) and -0xc are two 4-byte homes ranked ahead of result, so two scalars must be spilled with 3 or more references.
+// Forms (score, then the homed scalars): back as scalars 133 (frame 0x44: back y at -8, result -0xc); with
+// `size * (0.0f - forward_j)` 146 (739 B, the same frame); with side scalars too 146 (739 B); back scalars with
+// forward_i read once into a named local for across j and up x 140 (742 B: the 8-byte side point is homed instead);
+// that with `(0.0f - forward_j)` 143 (738 B), with the scale read ahead of the size 143 (738 B); back and side scalars
+// with the named forward_i 144 (742 B, side y at -8, frame 0x44), with `(0.0f - forward_j)` 147 (738 B). No form here
+// homes a second 4-byte scalar. Body unchanged.
 // @retail 0x24e9c7
 real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement)
 {

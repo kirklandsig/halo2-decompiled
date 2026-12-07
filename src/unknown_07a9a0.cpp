@@ -2253,6 +2253,29 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // pointer read through its address 912; that with the opening exit as `{ result = false; return result; }` 906 (same
 // code); that with the machine ids in their own block 906 (same code, fr 0xb0). Still BLOCKED on the link's inline
 // choices (the opening 0x192e60 expanded, 0x193300 and 0x631f0 calls; retail the reverse).
+// M3 lane 16 r245 (reduced-image screen with 0x73530, MATCH each run; control 832 at 2812 B): the first histogram fill
+// as an indexed loop over the totals 895 (2748 B); `adding_group` declared at the party-mask block 868 (2792 B); the
+// first team-type test written 3, 4, 5 831 (a test's operands reordered by score, not kept), both team-type tests that
+// way 837; the two party-limit failures as one `||` test on this body 864 (2796 B). Still BLOCKED on the link's inline
+// choices. Body unchanged.
+// M3 lane 6 r300 (reduced-image screen with 0x73530 and 0x63220, MATCH unless noted; control 832 at 2812 B). Loop
+// rating probes: the player loop as `while` 859 (2792 B; 0x631f0 still a call); the type-5 scan as `while` 832 (same
+// code, so no site here sits at the threshold the preceding `for` would move); the output clear ahead of the three
+// getters 832 (2828 B, the session then goes on the stack, 0x73530 8); the player value through the existing 0x63220
+// 984 (2636 B: the top lookup becomes a call, 0x63220 stays one), with the player loop as `while` as well 984. Body
+// unchanged; still BLOCKED on the link's inline choices.
+// M3 lane GB r88 (20 untried fast trials across 2 batches with 0x73530, 0x63220, 0x631f0, 0x192e60, 0x193300,
+// 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193470 and 0x91e30 all MATCH unless noted; control 832 at 2812/2828 B,
+// fr=0xd0, +0x2; body unchanged): combining `function_1934b0(variant)` at `add_mask` with `if (function_1934d0(variant))
+// maximum = function_1933d0(variant) - 1;` hits 829 (-3, under keep bar, 2808 B, exact rows 24 -> 36: reproduces retail's
+// `0x7eace..0x7eb35` including `cmp edx, edx` and moves `else if (available > 0)` to the tail); adding `1934d0`/`1933d0`/
+// `1933a0` in `balance_teams_can_add` 833 (2804 B; + `balance_teams_by_count` 830; + all-3 `1934b0` 875; + `if (!balance)`
+// 866; + `193440` 874; + inline `switch` min 833; + scoped `long histogram` 910 at fr=0xb0; without `1934d0` 835); `829`
+// + `if (!balance)` 863, + result-first spread 863; all `0x193xxx` accessors 883 (2756 B; + result-first spread + `if
+// (!balance)` + `first` ternary + scoped `long histogram` 930 at 2708 B, fr=0xb0); on HEAD: `first` ternary 832, inline
+// `excess` in `&&` 832, inverted `193470` 865, `out->imbalance = 0` first 862, unscoped `long histogram` 906 (fr=0xb0),
+// result-first party helpers 874, `variant` after `capacity` 848 (breaks `0x73530`). Still BLOCKED on the link's inline
+// choices.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

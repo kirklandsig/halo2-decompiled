@@ -3011,6 +3011,28 @@ struct s_unit_event
 // local 553 (1884 B), and without the two notification pointers as well 551 (1900 B); the lead with only
 // unit_get_current_weapon restored 519 (1852 B, +0x5a, aligned 113, all peers MATCH). So the lead needs both the
 // one-use region-states pointer and the doubled weapon getter, and stays held.
+// M3 lane GA r90 (21 compiled untried fast trials across 2 batches with all 10 matched damage.cpp peers MATCH unless
+// noted; control 420 at 1868/1868 B, +0xc; body unchanged): on the `297` (`1868 B, +0x76, al=27, mk=4`) held lead,
+// single-`0xdb110`-call rewrites (removing the `survived` flag and any pre-`state` call in IR): `flags & 0x10001` with
+// `players_only = !(flags & 1)` 298 (`1868 B, al=25, mk=15`, emits `test eax, 0x10001; not al`), `(flags & 1) ||
+// (flags & 0x10000)` with `players_only` 426 (`1884 B`, 7/10 peers; negated form 426), 3-bool form 318 (`1884 B,
+// al=64, mk=28`), `goto call_db110` 313 (`1884 B, al=62, mk=22`; + uniform `*(word *)` on all 6 vehicle bits 304 at
+// `1868 B, al=33, mk=18`), and no-local `&&` form 427 (7/10 peers; clean HEAD 416 at `1884 B`, 10/10 peers: promotes
+// `1` to `ESI` from `0xda4df` through `push esi`/`or [eax+0x30], esi`); clean HEAD + `n1`/`n2` + `unit_weapon_in_slot`
+// + `function_e6900` + single-call `(flags & 1) || (flags & 0x10000)` 415 (`1884 B`, positional, not kept). Also on
+// `297`: direct `function_e68c0(0x1e, iterator.unit_index)` 643 (`1696 B`, 7/10 peers: stays an out-of-line `/Ob1`
+// call); byte-ptr datum arithmetic, `(flags & 1) == 1` + `1 == state`, shared inline `damage_notify_update` helper,
+// and uniform `*(short *)` on all 6 vehicle bits all tie 297 (`al=27, mk=4`, 0/6 SIB fixed); `TEST_FIELD_BIT` on bits
+// 0/16 296 (`1868 B, al=35, mk=12`); `goto do_destroy` in first arm 321 (`1884 B`); single `unit_weapon_view_get` in
+// `unit_weapon_in_slot` 519 (`1852 B, al=119, mk=48`); vehicle `s_damage_object_datum *` local 300 (`al=44, mk=10`). On
+// clean HEAD: `damage_notify_update` + `goto do_destroy` 466 (`al=296`), + duplicated destroy 463 (`al=215`).
+// M3 lane 12 r240 (5 fast trials with all 10 peers MATCH; control 420 at 1868/1868 B, +0xc): the permutation pointer
+// ranks 66 (entry +136 at n17, -308 over 83 blocks) ahead of the region index 58 (+34/+16/+16, -8) and takes EBP (EBX
+// carries a 1600 penalty for it); four of the entry block's 17 counted values are constants or stack parameters that
+// are only live there, and two fewer would flip the pair. Trials: 0xa8360's last argument as the long `0` 420 (same
+// code); both notifications through a named object pointer fetched again before each test 416 (the second lookup's
+// scratch rotation only; not kept); seat-eject flag as `byte` 420; 0xa8360's argument and the state update both
+// through `region_reference` 420 (same code); damage-source byte as `long` 521 (1852 B). Body unchanged.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -6250,6 +6272,24 @@ struct s_damage_object_creation
 // for/break search with a one-use `dword first_mask` for the section test 247 (777 B), with the zero declared after
 // 0xba690's call as well 250 (775 B). On the for/break search the hoisted first mask takes EDX, the bit EAX and the
 // count a frame cell, and the datum offset leaves its cell for EDI. Body unchanged.
+// M3 lane GA r90 (12 compiled untried fast trials with all 6 peers 0xdb810/0xdbb40/0xd6800/0xd8a40/0xa6430/0xd5b60
+// MATCH; control 167 at 795/808 B, +0x58, fr=0x13e0, al=42, mk=11; body unchanged): existing `havok_component_get` at
+// both sites 167 (same code), + two-use `piece` local 168 (`794 B, al=32, mk=9`, fixes late `g_51e9b8` load order);
+// inline object+tag getters, explicit `(word)(1 << i)` on the two stores only, `word mask_a/mask_b` locals in `if
+// (info)`, and outer-scope `creation` beside `states` all emit identical code (167); `if (info && info->unknowne0 >
+// 0)` 181 (`795 B`); unguarded `for (i = 0; i < node_count && first_node == NONE; i++)` 217 (`808/808 B, fr=0x13e0,
+// +0xb`, `datum_offset` takes `ESI` and `section_count` takes `EBX`; same 217 with late zero or `while` + `piece` +
+// `havok_component_get`); inline object+tag getters + `for/break` 223 (`793 B, fr=0x13dc`), `for/break` + outer
+// `creation` + late zero + `havok_component_get` 225 (`791 B, fr=0x13dc`).
+// M3 lane 12 r240 (5 fast trials with all 6 peers MATCH; control 167 at 795/808 B, +0x58): ranks read with
+// 0xdb810/0xdbb40/0xd5b60 in the image: the section loop's shared test bit 50 (+48 at n4, +8 at n2, -6), `info` 48
+// (entry +40 at n10, count block +8 at n4), the count -3. In a forced-ranking search `info` at 51 alone gives 107
+// (+0xc2, retail's EAX count / EDX bit / EDI mask), the bit at 47 alone also 107, and `info` at 49 or the other
+// 48-ranked temporary moved either way change nothing: the lever is three points between `info` and the bit. Trials:
+// second mask read through the parameter's own address 167 (same code); `dword second_mask = (word)section_mask_b;` at
+// entry 149 (811 B, +0xa, the count goes to memory; one-use local, positional, not kept); `if (info != NULL)` 167; the
+// second-mask local in the info arm ahead of the count 166; the same local ahead of the info lookup 149 (811 B, same
+// code as at entry). Body unchanged.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {

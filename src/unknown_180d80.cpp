@@ -671,6 +671,34 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // main's 3-stmt helper 280 (2663 B). With 4 separate transform calls on `3SC` + rbg: 3-accumulator 3-stmt (main order)
 // 210 (2667 B, mk=34; short 221, mk=32; + `S` 281/292 at 2663 B), symmetric 3-stmt 228, 2-stmt `up+left+forward` 116
 // (2683 B, same code as `forward+left+up`), and 1-stmt temp 315 (2637 B).
+// M3 lane GC r24 (56 compiled untried fast trials across 4 batches with 0x180b60, 0x180c60, 0x17cfa0, 0x439d0, 0xd47d0,
+// 0x131c20, 0x30bf0, 0x13d830 and 0x142570 all MATCH each run; control 91 at 2683/2683 B, +0xa; body unchanged):
+// `arg_0->rotation` member access 91, `.n[0..2]` subscripting 91, 3-arg returning `point3f *` 3-stmt 91, and C++ ref
+// params 91 (same code each); 3-arg returning `point3f *` 1-expr `rotation` 317 (2647 B) and 2-stmt 143 (2683 B, 4/4
+// y-rows); `vector3f_rotate_into_axes` + `vector3f_add` 344 (2718 B); grouped 1-expr rows 292 (2663 B); `vector3f_scale`
+// in transform 247 (2652 B); 3-axis loop 295 (2663 B); 2-use `pool` local for `g_509448` on main / short 597 / 449;
+// `real_bounds bounds[3]` on short 102; `3SC` + rbg + short prefix `++` 174; `3SC` + rbg + short + `2S` `rotation` 127,
+// + `S` 158 (same with 3-arg `2S` or 3-assign zero `local_3`, + `function_x82e52f` 300, + 1-expr `rotation` 280); `3SC`
+// + rbg + long + 3-arg `2S` 118. Major zero-paren lead (NOT kept: new field references without a byte match): local
+// axis/position references inside `function_180d83` shift the mod-4 load counts cleanly with no parenthesis hacks:
+// `fwd/lft/up` 78 (2683 B, 4/4 y-rows, 4/4 z-rows; on 3SC+rbg 75, on 76-base 81, at helper top 79, with `2S` 140, `1E`
+// 142, hoisted outside the 4 calls 381); `rot` 80 (2686 B), `rot+pos` 79 (2687 B), `lft` alone 75 (2686 B), `up` 89,
+// `fwd` 86, `up+lft` 84; all 4 refs (`fwd, lft, up, pos`) in 11 orders at exact 2683/2683 B with 4/4 y-rows and 4/4
+// z-rows: `flup` 75 (`73` rbg, `76` 3SC+rbg, `78` 76-base), `ulfp` 75, `pflu` 76, `lfpu` 76, `pulf` 74, `lufp`/`fulp`
+// 83, `plfu` 66, `flpu` 66 (Copies 1-2 100% verbatim retail, `64` rbg, `58` on 3SC+rbg at exact 2683/2683 B with only
+// 10 transform diffs left), `fplu` 62, and `lpuf` 60 (Copies 3-4 100% verbatim retail). Body unchanged.
+// M3 lane 8 r289 (fast screens with 0x180b60, 0x180c60, 0x17cfa0, 0x439d0, 0xd47d0, 0x131c20, 0x30bf0, 0x13d830 and 0x142570,
+// all MATCH each run; control 91). On the short count-loop index (102 re-measured, first +0x29: entry and count loop
+// retail's, the centre sums flip to the low field first): the centre test and sums through a `real const *` to the
+// first bound 102 (same code), the definition pointer declared after the zero vector and count sum 103, the count sum
+// declared just ahead of its loop 128, each centre sum spelled low + high 102 (same code: spelling does not order
+// them). The bounds pointer on the long index 93. Body unchanged.
+// M3 lane 14 r209 (H2M_FAST with 0x180b60, 0x180c60, 0x17cfa0, 0x439d0, 0xd47d0, 0x131c20, 0x30bf0, 0x13d830 and 0x142570,
+// all MATCH each run; control 91, aligned 61, masked 34). Rank reading: the centre sums' two field leaves rank high 0x18008
+// over low 0x14008 on this body and low 0x1c008 over high 0x18008 on the short count index (re-measured 102), so only the
+// low field's leaf moves. Forms: the three range tests written bound first (`0.5f >= hi - lo`) 91 (same code), with the
+// short index 102 (same code); the luminance as weight times channel in red, green, blue order 91 (same code); the vertex
+// record written and read back through one named element pointer (six uses) 499, with the short index 507. Body unchanged.
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {

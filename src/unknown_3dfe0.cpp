@@ -647,6 +647,18 @@ void function_3e4e0(dword *current, dword const *target, real step);
 // the hidden-object bit in a named bool inside the not-force arm 21 (same code); the two timestamps typed `long` in the
 // cache record with plain NONE tests 21 (same code, 0x3d2c0 still matches); the interpolation test inverted with the
 // copy arm first 21 (same code); the sampler's result tested `!= 0` without the byte cast 22. Body unchanged.
+// M3 lane 7 r282 (fast screen with 0xd1850, MATCH; control 21). No-code references to the force byte at the join, meant
+// to keep its register piece live through the force arm: `__assume(force || !(object[0xc1] & 1))` 21, the same on the
+// round 175 time-variable entry 208 (both dropped before allocation, same code); `__assume(object != NULL)` after the
+// lookup 21 (same code); a redundant `else force = false;` after the hidden return 226 (833 B). Probe, not equivalent:
+// the thresholds only when `!force` 229 (836 B). Body unchanged.
+// M3 lane 8 r291 (fast screen with 0xd1850, MATCH; control 21). On the round 175 time-variable entry (re-measured 208,
+// aligned: only the force arm's reload of the object is missing; the object's later register piece covers the force arm,
+// the force byte's ends at its test): `if (force) update = true;` then `if (!force && hidden) return;` 208 (same code);
+// the update-time test only while `!update` 211 (832 B); the sample flag as `if (sample time == NONE) sample = true;
+// else { thresholds }` 39 (828 B: the threshold chain's branches invert, the reload still missing), the same on the kept
+// order 221 (830 B); the hidden return on `!force` ahead of the clamp with `if (force) update = true;` after it 218; the
+// force flag folded into the update-time test with the hidden return on `!force` 212 (829 B). Body unchanged.
 // @retail 0x3dfe0
 void function_3dfe0(long cache_index, long object_index, real priority)
 {

@@ -808,6 +808,27 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // session the same way (no local_2) 482 (1617 B); the owner read through arg_0 at each use (no local_0) 463 (1610 B); both
 // sessions at each use 504 (1634 B); the 0x3c pointer read at each use (no local_11) 450 (1584 B). Body unchanged; still
 // BLOCKED-BY 0x5b080's expansion at this site.
+// M3 lane GD r27 (15 untried fast trials on the 317 base with 0x5b080, 0x5b040, 0x5b060, 0x58d20, 0x706f0, 0x71e00,
+// 0x71ff0 and 0x72140, all MATCH each run; control 317 at 1597/1589 B, +0x7, 463/463 insns, 53 calls, al=520, mk=120):
+// `function_058d70` at both, first, or second live-state sites 317/317/317 (still called out of line); `switch
+// (local_1->type)` (`case 11:`, with `default:`, with extra empty cases, and paired with `function_058d70`)
+// 317/317/317/317 (still expands `0x5b080`); `switch` with early `return` on the two session-state exits 461 (1571 B);
+// pre-increment on the scan and identity loops 317; named `dword count` for the player-count update 317; named `long
+// *progress_state` pointer for `local_11 + 8` 317; named count local or `while` for the identity loop 317/317 (3-byte
+// `lea ebx, [ebx]` alignment pad stays); calling `function_75870`/`function_75890` directly 491 (1532 B, `+0x2`,
+// un-inlined under `/Ob1`); inverted `local_21` test paired with `function_058d70` 317. Body unchanged; still
+// BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary.
+// M3 lane 8 r289 (fast screens with 0x5b080, 0x5b040, 0x5b060, 0x58d20, 0x706f0, 0x71e00, 0x71ff0 and 0x72140, all MATCH each
+// run; control 317). Aimed at the entry swap (ours arg_0 EBX and the owner EBP, retail the reverse): the +0x3c progress
+// pointer declared at the entry beside the two sessions 448 (1592 B); an early `return local_3;` when the first session
+// is not of type 11 465 (1603 B); the surface pointer `const` 317 (same code); the second session declared inside the
+// type test 360 (1601 B); `transition` declared ahead of the timeout flag 317 (same code). Body unchanged.
+// M3 lane 14 r209 (H2M_FAST with 0x5b080, 0x5b040, 0x5b060, 0x58d20, 0x706f0, 0x71e00, 0x71ff0 and 0x72140, all MATCH
+// each run; control 317): the variant index written as the session client file spells it (`session_state_is_live(local_2)
+// ? local_2->value49c8 : NONE`, the value getter's body by hand, diagnostic) 320; the member count read once into local_18
+// ahead of its compare, the compare and the scan both using it, 406; the owner read through a `const &` 317 (same code);
+// the +0x3c progress pointer read after the property clear, where retail reads it, 317 (same code); the data getter's
+// result declared `byte *const` 317 (same code). Body unchanged; still BLOCKED-BY 0x5b080's expansion at this site.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

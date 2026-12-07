@@ -1292,6 +1292,35 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // then trade their stores): with the first product from the `direction` local 215 (1261 B), with cross3f_staged
 // for the second product 221 (1272 B), with `right` declared ahead of previous_up 47 (same code), with both 215
 // (1261 B). Body unchanged.
+// M3 lane 3 r363 (H2M_FAST with 0x1f0870 (198) and 0x1c3770 (MATCH); control 45, 22 real rows). Reading: the second
+// product's six products are not re-sorted in this function's rank pass (the helper comes in from another file with
+// its own operand order), while a same-file helper sorts them with this function's ranks (right.i 0x2cc0, right.j
+// 0x2ea0, right.k 0x2ee0, forward.k on level 6), where no level falls between right.i and right.j. Forms: `vector3f
+// right;` declared first in the function 45 (same code: its number follows first use, not the declaration); that with
+// cross3f_staged for the second product 217 (1270 B), with cross3f 57 (1264 B), with the else arm's forward pointer
+// 43; both products through function_1f087b 49 (1264 B), with the else pointer 47 (1264 B). The second product
+// through other files' helpers: vector_basis_cross 255 (left a call, 1224 B), function_28e65d 217, initial_cross 57,
+// cross_product_170c00 57, matrix_cross 217; a rank trace shows initial_cross is not re-sorted here either.
+// function_1f087b's written operand order is inert (the second operand first in the subtrahends, in all six
+// products, in local_0 only, or in the minuends: 45 each, same code); its statements in j-i-k or j-k-i order 45
+// (same code), with k ahead of j (i-k-j, k-i-j) 217 (1270 B, cross3f_staged's code). Body unchanged.
+// M3 lane GA r91 (16 compiled untried fast trials + 1 repro across 2 batches with 0x1f03e0, 0x130f60, 0x23dda0,
+// 0x23dd30, 0x23cea0, 0x23e400 and 0x23da00 all MATCH throughout; control 45 at 1262/1261 B, +0x5f; body unchanged):
+// on the clean `controls` + `real_to_long` + pointer-taking `camera_dir_angles_23de50` base (repro 43 at 1262 B):
+// `cross3f_staged` via `((s_follow_output_23de50 *)output)->forward` 53 (1262 B: puts `fwd.j` above `right` and `fwd.k`
+// below `right.i`, swapping `right.i`/`right.k` into `xmm0`/`xmm2`); inline `game_is_mp`, the game-time pause read, and
+// `observer_check_advance` (wrapping the bottom player/gamepad block) all tie 43 with `function_1f087b` and 217 (1270 B)
+// with `cross3f_staged`; inline `max_real` for both timer/delay clamps 104 (`1261 B`, `function_1f087b`) / 209 (`1261 B`,
+// `cross3f_staged`, computes `observer->delay - dt` once); inline `observer_basis_23de50(previous_up, command)` 47 (1264 B,
+// `function_1f087b`) / 221 (1272 B, `cross3f_staged`); `__forceinline cross_basis_23de50` (both crosses without `30bf0`)
+// 221 (1272 B); `camera_follow_aim_23de50` wrapping the full reset arm stays out of line as plain `inline` (732 at 883 B
+// either way) and as `__forceinline` gives 47 (`function_1f087b`) / 221 (`cross3f_staged`). None places `fwd.k` between
+// `right.i` and `right.j` with `fwd.j` below `right.i`. Body unchanged.
+// M3 lane 7 r284 (fast screen with 0x1f0870 (198), 0x1c3770, 0x130f60 and 0x23dda0, the matched ones MATCH; control 45 at
+// 1262 B): a named `vector3f *up` for the second product's output and its normalize 45 (same code); that with the else
+// arm's forward pointer 47 (1264 B); the second product from the `direction` local (the first from the output's
+// forward) 224 (1268 B); the else arm's cosine computed ahead of its distance store 49; the up pointer with
+// cross3f_staged for the second product 217 (1270 B). Body unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {

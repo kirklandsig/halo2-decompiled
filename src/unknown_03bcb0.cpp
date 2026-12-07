@@ -2363,6 +2363,35 @@ PRIVATE inline void *primitive_mask_get(s_primitive_data_4d0b0 *data, long index
 // `mask_data` local on 290 301 (1418 B); `short i, j` in compound walk 411 (1397 B); `primitive_mask_get` ternary
 // group/size 477 (1349 B) and typed `s_primitive_mask_header_4d0b0` returning `s_1c8c0_stream *` 452 (1379 B). Still
 // BLOCKED-BY 0x449e0's per-site expansion and the unread byte at [esp+0x58].
+// M3 lane GD r27 (24 compiled untried fast trials across 3 batches with all 14 matched peers MATCH each run; control
+// 290 at 1418/1418 B, +0x4, al=431, mk=87; body unchanged): `function_1caa0`-order and retail-order 6 prefetches 290
+// each; typed 12-byte bitmap ref struct with `long const &` 290, with `long` 299; `texture` before `bitmap` in mode 3
+// 297 (with 1caa0 prefetches 297); Arm-1 `bitmap = NONE` 423 (1401 B, mk=74); shared-tail `else` geometry 408 (1398 B,
+// mk=84); `primitive_mask_get` `word const *count` keeping `void *` 452 (1379 B); `definition` first alone 397 (1418 B,
+// mk=78; + prefetches 398); `long entry_index = index` for `entry` and tail calls alone 435 (1402 B, mk=74; + prefetches
+// 435, + Arm-1 NONE 437 mk=56); `definition` first + `short part_index` + `entry_index` 414 (1402 B, mk=38; + prefetches
+// 414; + shared geometry + mode3 393; + Arm-1 NONE + typed refs 421 mk=37, without shared geometry 431 at 1386 B, mk=20);
+// `definition` first + `long index` everywhere 393, + `entry_index` at all 4 calls 436 (1398 B), + `entry_index` on
+// `entry` only 397. NOT kept (combination whose parts alone regress and mixed short/long index copy): `definition` first
+// + `long part_index` + `entry_index` on `entry` and the 3 tail calls 254 (1418/1418 B, 420/420 insns, +0x7, mk=74,
+// recovers `mov edi, [esp+0x50]` before 0x4d720; + 1caa0 prefetches 251). Still BLOCKED-BY 0x449e0 and [esp+0x58].
+// M3 lane 7 r283 (H2M_FAST with 0x4daa0, 0x3bea0, 0x4d720, 0x449e0, 0x4dc60, 0x4d640 and 0x4d9c0, all MATCH each run;
+// control 290 at 1418/1418 B, 77 rows with registers and offsets masked). Forms on this body: the compound flag read
+// right after the definition, ahead of the tag store, 398 (1398 B); the entry pointer formed ahead of the override
+// block 437 (1398 B); `extra`, `mask` and `stream` declared together ahead of the mode-5 block 414 (1430 B); the mode-5
+// test with `!compound` ahead of the entry's tag 290 (same code). Lane GA r56's part index read at its one use (no
+// local) re-measured 288 in the fast screen, the fast check and the plain check (this file's 32 functions and 14 peers
+// otherwise as before), under the keep bar, so not kept. On that 288 form: the definition read first 398; the tag
+// stored ahead of the packed decode 288; `!compound` ahead of the mode-3 type test 288; the entry pointer formed ahead
+// of the override block 437 (1398 B); the compound flag ahead of the tag store 398 (1398 B). Retail decodes the part
+// index at the top, zero-extended from the low byte and kept in a frame slot; the unread byte at [esp+0x58] is still
+// the cause above. Body unchanged.
+// M3 lane 8 r291 (H2M_FAST with 0x4daa0, 0x3bea0, 0x4d720, 0x449e0, 0x4dc60, 0x4d640 and 0x4d9c0, all MATCH each run;
+// control 290 at 1418/1418 B). Forms: the early return tested as `mode == 16` ahead of the 0x4000 bit 436 (1398 B);
+// the part index as `(byte)packed & 0xff` 408 (1400 B); the top byte decoded first 396; the index decoded first 290
+// (same code); the part index as a `dword` 290 (same code); the definition looked up with a `(word)` cast on the tag
+// 407 (1401 B). Reading: retail zero-extends the part index from AL (`xor ecx,ecx; mov cl,al`, then `and ecx,0xff`)
+// after forming the definition pointer and gives the top byte its own byte cell. Body unchanged.
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)

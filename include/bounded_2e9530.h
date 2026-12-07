@@ -3,6 +3,7 @@
 // Havok (third-party physics library): an object holding a value, an array of
 // 12-byte elements and two vectors that start at the largest float, and a
 // kind derived from it.
+#include "pair_agent_allocation.h"
 #include "reference_counted_2d88a0.h"
 #include <xmmintrin.h>
 
@@ -65,7 +66,7 @@ struct context_2e9210;
 class bounded_2e9530 : public counted_2e9530
 {
 public:
-	REFERENCED_NEW_2D88A0(0x1a)
+	PAIR_AGENT_ALLOCATION()
 
 	array_2e9530 elements;
 	__m128 minimum;

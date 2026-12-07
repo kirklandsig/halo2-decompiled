@@ -3340,6 +3340,31 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // case 6's fill helper dropped 486, case 18's held targets dropped 480, both 480, one inline helper for the four request
 // cases' flag set and type post 485, that helper with both drops 370 (2396 B, 618/618 instructions, still exchanged; it
 // keeps the lead's match-only forms; its last pass ranks the state 202 over the actor 171).
+// M3 lane 5 r302 (H2M_FAST with 0x110ab0 (164) and 0x258a00, 0x258cf0, 0x25a130 MATCH; control 399): case 20's flag
+// cleared by an if (`if (ac || d0) local_3 = false;`) 399, that with local_3 a bool initialised true 399, the bool alone
+// 399 (same code each); the clear with case 7/8's flag as `arg_1 == unknown018 ? unknown264 : true` 474 (2408 B); case
+// 20's else arm as `local_3 = unknownd1 != 0` 466 (2420 B). Body unchanged.
+// M3 lane 11 r219 (fast screen with 0x258a00, 0x258cf0, 0x25a130, 0x259ec0 and 0x110ab0, all MATCH; control 399): case
+// 6's flag byte as a named two-use local (`flags = local_8[0x22] | 0x29;` stored, then `flags | 0x48` stored) 631 (+0x9,
+// the actor and state registers exchanged; the two stores still merge into one `or 0x69`); the tail's facing copy
+// (`local_20`) member by member 463 (2420 B); the first facing publish through a `vector3f const *` local 399 (same
+// code); case 5's `local_3 = field_0 == 0` written in both arms of the unknown99 test (retail repeats the compare per
+// arm) 608 (+0x9, exchanged); that with the e70e0 ternary as an if/else and the compare in each of the three arms 667
+// (2440 B). Body unchanged.
+// M3 lane GC r26 (27 compiled untried fast trials across 3 batches with 0x258a00/0x258cf0/0x25a130/0x259ec0/0x259d90
+// MATCH and 0x110ab0 164 unchanged; control 399 at 2416/2396 B, +0x51, act=ebx; body unchanged): on the clean retail-
+// shaped base (518 at 2384 B, +0x9, act=edi, al=204, mk=63): storing unknown41c=3/unknown420=4 before unknown424.vector
+// matches case 2's turn-copy schedule verbatim (518, al=202, mk=61); adding case 6 fill helper + global |= 0x48, case
+// 18/21 held refs and typed g_502400/g_5023fc reaches 632 (2380 B, +0x9, al=164, mk=38), with case 20 distance_sq3f
+// 519 (mk=44/56) or direct dy/dx/dz + continue 519 (al=149, mk=40). Typing s_258cf0+2 as word flags_w flips actor=EBX,
+// state=EDI at 352 (2412 B, +0x51, al=79, mk=34, snapping cases 1/2/4/7-8/0/5/9/10/11/18/21/20 to retail; on main 529),
+// but emits wrong-width 16-bit word loads where retail reads byte ptr [edi+3] (not kept); 1-bit byte bitfields emit
+// identical 8-bit code (632, act=edi). Also tried on retail base: direct returns + if (!local_3) + case 12 return 1 619;
+// case 1 `if (d > 1.f)` 518; named s_actor_view fields 518; tail early `if (unknown007) return 0` 547 (on main + drop13
+// + case 12 return 1 482, act=ebx); tail `!(field_3 & 8)` first 556; case 20 `if (ac || d0)` clear 530; case 5 if/else
+// 577; case 12 if/else 531; nested unknown4d5 632; case 4 no-displacement 633 / swapped dot3f 519; *g_502400 before
+// field_3 |= 0x20 632; early-break request cases 632; case 21 arg_2->flags3 + case 1 local_2 632; keeping case 4 copy
+// 634 or case 2 vector3f_assign 584; main + 41c-first + case 1 > + distance_sq3f + minor 400 (act=ebx). Body unchanged.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

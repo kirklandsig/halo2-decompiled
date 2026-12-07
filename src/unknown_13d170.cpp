@@ -1474,6 +1474,36 @@ struct s_physical_block_iterator
 // default `d1`/`d2` diff locals 82, `block_time` local 305 (1194 B), `first != NONE` / `next_index != NONE` arms first 69 / 68,
 // single-use `long new_limit = pages; if (limit < / <= / > new_limit) new_limit = limit;` 71 (+0x9d, `cmovl`, `EBX`/`EDI`
 // still swapped). Still blocked by `pages`'s function-wide `plain_cost = +6` (600 penalty on `EDI`). Body unchanged.
+// M3 lane 5 r302 (H2M_FAST; control 201): the default arm's two ages clamped by `if (age < 0) age = 0;` statements,
+// both declared first, 277 (the frame changes, first difference +0x1), each declared and clamped in turn 274 (1213 B);
+// `better` declared with no initialiser 201 (same code); case 0 as `time != best.time ? time < best.time : pages <
+// best.pages` and as an if/else on `time != best.time` 284 each (1182 B). Body unchanged.
+// M3 lane GA r91 (37 untried compiled fast trials across 3 batches with 0x13d320 and the 6 file peers all MATCH; control
+// 201 on HEAD, clean-switch + `next`-local 37 base rebuilt 37 at 1213/1213 B, +0x2f9, al=96, mk=10; body unchanged): on
+// the 37 (+0x2f9) base, `if (!have_best) { best = *candidate; have_best = true; } else { ... if (better) ... }` 263
+// (1245 B, al=116, mk=18; without duplicate `have_best = true` 262 at 1244 B) uses `candidate->pages` in `EDI` inside
+// `!have_best` (`mov eax, edi`), lifting `candidate->pages`'s depth-2 priority above `result`'s 72 so `EDI` is claimed
+// before `result`/`scan_max` and all five regions snap simultaneously (entry `ESI`, loop-top `head`/`tail`, bit-scan
+// `EDI`/`EBX`, deletion walk `add ebx, edi` + `mov edx, edi`, and full insertion `result=EDI`/`NONE=EBX` + epilogue;
+// single-copy `goto take` / uninit `better` + `else better = true` / `if (!have_best || candidate_better_sw)` stay 37,
+// direct-return switch helper 454, member copy 360, `if (have_best) ... continue` 261, hoisted `head` step 273, `bool
+// take = !have_best` 208). Also on 37 (+0x2f9): ternary `before` ptr (`best.previous == NONE ? NULL : ...`, with or
+// without stage-2 reload) 105 / 97 and `at_head` two-stage 96 (all 1213 B, snap both `scan=EDI` and `result=EDI` while
+// moving walk's `pages` load to `add edx, edi`; keeping `if (best.previous == NONE)` 69, stage-2-only ternary `before`
+// 75, stage-2 `long *prev_next` 86, ternary `next` 89, single `if (best.previous == NONE)` with stage-2 reload 58);
+// `update_limit` inline, `goto failed`, direct-return/while-hwm bit-scan iterators, `allocated` temp, `__forceinline`
+// `insert_and_init_block`, `cand_pages` guard local, eviction `old_block` ptr, and header `s_data_datum_iterator` all
+// tie 37; duplicated `else if` limit clamp 415, `if/else` `pin_limit_index` 44, flipped `<` age branch 48, `offset !=
+// block->offset` 281, `if (busy) head = tail;` without `continue` 369; diagnostics: clamp-only recompute 427, entry-only
+// recompute 86 (snaps `result=EDI` while bit-scan stays `EBX`, showing `pages` still has positive cost across scan),
+// `if (... && limit > pages)` 343.
+// M3 lane 7 r284 (fast screen with 0x13d320 and the six file peers, all MATCH each run; control 201; the 37 form rebuilt
+// 37 at 1213 B, first difference +0xcc). Colouring order on the 37 form: the allocation result's piece is coloured
+// late (priority 72) with EDI scored 600 and EBX free, so it takes EBX; the page count's main piece is left
+// uncoloured. Forms on main: `better` with no initialiser and `else better = true;` after the policy switch, tested
+// alone 201 (same code); the head advanced ahead of the best copy 243 (1194 B); the ring scan as `long i = head;
+// while (i != tail)` 201 (same code); the candidates array and the best record declared after the scalars 201 (same
+// code); `tail` declared ahead of `offset` 201 (same code). Body unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

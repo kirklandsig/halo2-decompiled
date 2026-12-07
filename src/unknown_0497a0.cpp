@@ -998,6 +998,39 @@
 // 538; the 1.0 store after the second point 538; the default reciprocal as an if/else on the first shape with a divide in
 // each arm 602 (2623 B); the overall maximum with the second colour's maximum first 536 (same code). Re-measured: the first
 // cross staged into `w` with the second add reading `w` 533 (frame still 0x54), with both crosses staged 533. Body unchanged.
+// M3 lane GB r87 (27 compiled untried fast trials across 3 batches with 0x42c50, 0x42b20, 0x43720 and 0x43740 MATCH
+// and 0x4a1e0 unchanged at 303; control 536 at 2622/2622 B, +0x2, fr 0x54; body unchanged). Clean HEAD forms:
+// in-place `vector3f_scale(&d, scale, &d)` before `c` (or `color3f` copies) 534 (`2622 B`); combined with
+// `cross3f_staged` into `w`, `point_offset_along_vector`, retail perspective store order, inline camera shifts,
+// `default:` first and `const` shapes 530 (`-6`, exact `2622 B`, `680/679` insns, `fr 0x54`; `d`-first scalars `531`;
+// separate `c` `536`; `p0`/`p10` before `f0c` `532` or `538` on HEAD; `switch (source->type)` `537` at `679/679` insns;
+// `(real)` casts on each trig call `536`). Wave x87 probes (reverted): binding named `p = x * 8.2f`, `f1 = sin(x)`,
+// `f2 = cos(7.8y)`, `f3 = cos(7.75y)`, `s0`, and `s1` to `real const &` reproduces 21 consecutive retail wave
+// instructions verbatim (`fstp [esp+0x1c]`, `8.2x`/`sin x`/`cos 7.8y`/`cos 7.75y`, `fxch st(3); fsin; fmul st(1);
+// fmul st(2); fadd st(3); fmul 0.5f; fstp [esp+0x18]`, SSE `* 0.03f`, `fstp st(2)/st(1)/st(0)`) with zero dead store
+// (`580` with `w`, `577` with separate `c` at `2622 B`, `fr 0x58`, `mk 244`; `+ add_scaled` persp `671`/`670`; without
+// `rs0`/`rs1` `536` at `fr 0x54`; `rp` omitted `587`; passing args into `__forceinline`/`static inline` `real const &`
+// helpers folds back to `530`/`531`/`534`, with `real *` outputs `661`); two separate `real *` outputs + dead `w->k`
+// store `642..681` (`fr 0x58..0x5c`, `2578..2641 B`).
+// M3 lane 13 r209 (reduced-image screen with 0x42c50, 0x42b20, 0x43720 and 0x43740, all MATCH each run; control 536).
+// Frame reading: the special arm's first cross stays a 12-byte object in w's slot while the perspective arm's two
+// crosses are promoted to scalars; retail keeps that first cross's components apart (k +0x14, j +0x10, i in w's slot)
+// with the three products it shares with w at +0x18/+0x1c/+0x20. Forms: both scaled adds on v1 through
+// point_offset_along_vector (no casts) 536 (same code, the cross still an aggregate); diagnostic, restored at once: the
+// first cross and its add written by components 658 (2672 B, frame 0x50); both wave values ahead of the first cross 654
+// (2590 B); the input copies `vector3f const` 536; the perspective half `real const` 536. Body unchanged.
+// M3 lane GC r27 (20 untried fast trials across 2 batches with 0x42c50, 0x42b20, 0x43720 and 0x43740 MATCH and 0x4a1e0
+// unchanged at 303; control 536 at 2622/2622 B, +0x2, fr 0x54, al 591, mk 475; body unchanged). Finding: storing the two
+// wave values in an 8-byte `point2f wave` (or `real wave[2]`) without volatile, helpers, or dead writes forces MSVC to
+// spill both `wave.y` (`fstp [esp+0x2c]`) and `wave.x` (`fstp [esp+0x28]`) as rounded floats and scale both in SSE
+// (`* 0.03f`, `* 0.025f`), snapping exact frame 0x60, `-1.0f` in xmm1, `inv` +0x10, `shape0` +0x14, `v1`/`v2`/`v3`
+// +0x34/+0x40/+0x58, and first diff +0x18 (`634`, 2670/2672 B, mk 357/351). Writing one scaled wave add per component
+// with `point2f wave` + separate `c` collapses masked diffs from 475 to 203..206 at fr 0x60 (`612` at 2631/2622 B,
+// + clean extras `605` at 2625 B, 677/679 insns; without `point2f`: c-comp 644/645 at fr 0x58, both-comp 647 at fr 0x54,
+// + persp `add_scaled`/`scale` 649, diagnostic `real const &` 621 at mk 239). Reusing `w` with `point2f wave` shrinks the
+// frame to 0x5c (`649`, + clean extras 577 at 679/679 insns, + k1/k0 comp 624/631 at 2622 B, + persp `add_scaled`/`scale`
+// 667, diagnostic `real const &` 644). Inline `trig_sin`/`trig_cos` helpers 583 (2622 B); 4-arg `double` `wave_mix` 586
+// (2622 B). Left: `v4`/`w` slot swap (+0x4c/+0x64) and retail's x87 `fxch st(3)` late pops on `sin(x)`/`cos(7.8y)`/`cos(7.75y)`.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,

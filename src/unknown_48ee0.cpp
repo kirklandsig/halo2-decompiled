@@ -808,6 +808,40 @@ extern real g_4c9798[36];
 // `distance` declared before `aspect` and `border` 19 (1479 B, +0x21); 1-zero-store `mode` + `default: offset = 0.0f`
 // 328 (1481 B, `mode` at `[esp+0xc]`, swaps `state`/`tag`), plus `border` declared before `if (mode > 0)` 209 (1470 B,
 // frame 0x24). Still BLOCKED-BY 0x48e70. Body unchanged.
+// M3 lane GC r23 (12 untried clean-main fast trials + 12 restored `inline 0x48e70` diagnostics with 0x48e70, 0x1cf50
+// and 0x1ddd0 MATCH each run; control 144 at 1479/1479 B, +0xe9; body unchanged): on clean 144 main,
+// `point_offset_along_vector` on plane 2, `max_area` local and `y, z, x` `far_point` tie 144; `point_offset_along_vector`
+// on both planes 199 (`1468 B`); dropping `distance` local 333 (`1467 B`); `aspect_ratio` local 332 (`1468 B`); `fov`
+// local 264 (`1481 B`); `else mode = (g_485a40 > 0.0f && tag14 == 0) ? 1 : 0` and full nested ternary 325/325 (`1479 B`);
+// `plane_from_point_normal` helper 343 (`1458 B`); `vector3f_negate_ab` on row 1 332 (`1470 B`); `memcpy` for `g_485a0c`
+// 291 (`1401 B`). Restored diagnostics on the `inline 0x48e70` 16-lead (rebuilt 16 at 1479 B, +0x29): `&&` / full
+// ternary `mode` (+ `case 0` / `if (tag8e == 1)`) 328 each (`1481 B`); `else mode = (g <= 0 || tag14 != 0) ? 0 : 1` and
+// `else if (g <= 0 || tag14 != 0) mode = 0; else mode = 1` 150 each (exact `1479 B`, swaps `state`/`tag`); `mode = 2`
+// preset + `&&`-ternary 63 (`1479 B`); dropping `distance` 322 (`1482 B`); `distance == 0.0f` reversed ternary 20
+// (`1479 B`); `size = raw_size` + `if (raw_size < ...)` 235 (`1484 B`); 2-step `raw_size` clamp 229 (`1485 B`). Still
+// BLOCKED-BY 0x48e70. Body unchanged.
+// M3 lane 7 r283 (fast screen with 0x48e70, MATCH each run; control 144; every form below on lane 7 r272's lead, `inline`
+// on 0x48e70, rebuilt at 16 and 1479 B, both files restored after each run). Frame view of the lead: the 4-byte homes
+// pack by counted references (ties to the one that reached its count first), and the extent (3) is packed ahead of the
+// distance (2), so it joins the newer height-limit slot and the distance the width limit's; retail's layout needs the
+// distance packed first. Forms: the tangent term as `distance * tan * 2.0f` 16, `2.0f * distance * tan` 16, `tan *
+// distance + tan * distance` 16 (same code, counts unchanged each), `tan * (distance * 2.0f)` 263 (1481 B); the mode
+// chain as `else if (g_485a40 > 0.0f && *(short const *)(tag + 0x14) == 0) mode = 1; else mode = 0;` 328 (1481 B: the
+// mode then counts 5 and packs above the size as retail, but the state ranks 2 above the tag and takes EDI, the tag ECX);
+// on that chain the offset switch with a `default: break;` 328, switching on a `(long)` 328, the offset test as `== 1`
+// 328, as `- 1 == 0` 148 (1479 B: state and tag rank equal and the tag takes EDI as retail, but the flags word moves to
+// EDX and the far plane's XMM numbering changes). A forced-ranking search on the `&&` chain: the tag ranked 3 higher
+// leaves 5 rows, the distance and extent homes. Still BLOCKED-BY 0x48e70. Body unchanged.
+// M3 lane 8 r291 (fast screen with 0x48e70, 0x1cf50 and 0x1ddd0, all MATCH; control 144). Lane 7 r272's lead (its
+// `inline` on 0x48e70 a match-only diagnostic) rebuilt on today's body 82 (1470 B), with the far plane on the near point
+// 16 (1479 B). Frame reading of the 16 lead: homes pack by reference count (equal counts: whoever reached it first),
+// each into the newest compatible slot; mode counts 6 (four stores before the two zero stores merge) against the
+// size's 5, the extent 3 against the distance's 2, hence both swapped pairs. On it: `else if (g_485a40 > 0.0f &&
+// tag14 == 0) mode = 1; else mode = 0;` 328 (1481 B: the mode chain's code and the mode/size homes are then retail's,
+// one zero store, but the state ranks -2 against the tag's -4 and takes EDI); that with the field of view in a named
+// local 270 (1486 B: state and tag right, the field of view gets a home), with `!tag14` 328, with the tag term first
+// in the size sum 328. Left on the one-zero-store form: the tag ranked at least level with the state, and the
+// distance counted ahead of the extent. Body unchanged.
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {

@@ -676,6 +676,30 @@ bool g_47f05b;
 // peers MATCH): `s_havok_memory_arena_local` (`startup`/`pool` members) 35 (`140 B`), `do {} while (0)` in startup
 // ctor 35, `method6`/`method7` empty overrides on startup pool 35, `g_479888 ? new (block) ... : NULL` 35. The abstract
 // vtable store 0x453760 still drops in all 14 forms. Body unchanged.
+// M3 lane 14 r207 (fast screen with 0x146b80, 0x146e30, 0x22c3e0 and 0x146ac0; 0x146b80, 0x22c3e0 and 0x146ac0 MATCH
+// throughout; control 34). Creation wrappers measured under the LTCG link (earlier rounds tried them compile-only): the
+// fixed construction through a file-local always-expanded creator taking (place, buffer, size) 34, through a plain static
+// creator 34, through an external creator defined in src/unknown_22c0a0.cpp (inlined across files) 34, through a
+// always-expanded creator taking (place, size) with the buffer at `place + sizeof(c_havok_fixed_memory)` 34 (all the same
+// code: the abstract vtable store is still dropped); the construction bound to a `c_havok_fixed_memory &` and published
+// from its address 38 (137 B). Body unchanged.
+// M3 lane 3 r364 (fast screen with 0x146b80, 0x22c3e0, 0x146ac0, 0x146bf0, 0x22c0a0, 0x1470f0 and 0x147110, all MATCH
+// each run; control 34; header and body restored each time). Header: the fixed base's buffer parameter taken as
+// `void *const &` 36 (146 B by chance: the 1s become immediates, the abstract vtable store still dropped); its size
+// parameter as `long const &` 34 (same code). Body: `block` bound as a reference to g_479888 with both placements
+// through it 38 (144 B); `block` read after the three global stores 34; the pool built as
+// `c_havok_page_pool_allocator()` 34 (same code each). Body unchanged.
+// M3 lane GB r90 (12 untried file-only fast trials + 2 diagnostics with 0x146ac0, 0x146b80, 0x146bf0, 0x146da0,
+// 0x146de0, 0x146fd0, 0x22c3e0, 0x1470f0, 0x147110 and 0x22c0a0 all MATCH each run; control 34 at 141/146 B, +0x25;
+// body unchanged): file-local `c_havok_startup_146a20 : public c_havok_fixed_memory` (`byte storage[0x15010]`)
+// checking `m_unknown08[0] != 0` 28 (148 B, keeps `cmp`, drops 0x453760), `m_unknown04 == 0` 49 (158 B), `m_size !=
+// 0x15000` 35 (140 B, mk=1), `m_count != 0` 35 (140 B, mk=1), `m_buffer == NULL` 37 (147 B), `__declspec(align(16))`
+// `0x15000` storage member 35 (140 B, mk=1), private non-polymorphic storage second base 35 (140 B, mk=1), non-template
+// `inline` default-size ctor 35 (140 B, mk=1), and zero-trip `for (long i = 0; i < m_count; i++)` in ctor 35 (140 B,
+// mk=1); main body with `g_479888 ? new (...) : NULL` on pool 32 (144 B, changes null behavior), reassigned `byte *base`
+// before pool 34 (same code), `s_arena_146a20` pool member cast 34 (same code). Diagnostics (reverted): file-local mid
+// base with zero-trip `m_count` loop 35 (140 B, folds before DSE, drops 0x453760) or `m_unknown08[0]` check 72 (113 B,
+// outlines ctor). Abstract vtable store 0x453760 still drops in all 14 forms. Body unchanged at 34.
 // @retail 0x146a20
 void function_146a20(void)
 {
