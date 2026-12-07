@@ -2082,6 +2082,12 @@ struct s_actor_looking_structure_view
 // own loop-local record 142 (927 B); the direction loop bottom-tested 4 (same code); the shared rotation `__forceinline`
 // 4 (same code; 0x146320 and 0x296e60 MATCH); the angle and the rotation in their own block with the fraction after it
 // 126 (927 B), with the fraction first 4 (same code). Body unchanged.
+// M3 lane 8 r292 (reduced-image screen with 0x296e60, 0x146320, 0x297660 and 0x2980d0, MATCH each run; control 4).
+// Forms: the candidate array declared at the head of the location block, ahead of forward, 4 (same code); the
+// pathfinding pointer fetched inside the actor test after the three tests 231 (911 B); a per-iteration named pointer
+// to the up axis at the rotation 140 (927 B); the direction counter a `long` with the best index converted at its
+// store 219 (899 B); forward built through vector3f_assign from the actor's i and j with a zero k 205 (928 B). Body
+// unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
