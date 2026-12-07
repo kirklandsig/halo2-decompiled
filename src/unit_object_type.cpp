@@ -7967,6 +7967,24 @@ public:
 // store: positional only, not kept); the first-slot store after the slot's magazine loop 495; the slot loop's count
 // test as if/else 495; `rounds <= 0 continue` 495; `continue` forms in the first-slot loop 508 (1793 B) and the last
 // loop 495. No existing helper does the definition-match test. Body unchanged; BLOCKED-BY 0x106030.
+// M3 lane GC r39 (31 untried fast trials across 2 batches with all 15 peers 0xcd6a0, 0xcd0c0, 0xa3420, 0xe9000,
+// 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40 and 0x1060a0
+// MATCH each run; control 495 at 1815/1785 B, +0x2, fr 0x40, al 352; body unchanged). Tested existing matched weapon
+// flag queries never tried here before (`function_101640`, `function_101240`) and helper-free slot-site halvings:
+// `function_101240(held_index)` with `held_weapon` local matches retail's entire flag-before-state held-weapon check
+// verbatim (`509`, `1799 B`, al `352 -> 266`; in-place `UNIT_GET(held_index)` `545`); `function_101640(weapon_index)`
+// alone `510` (fresh `second_hand_only` raw or TEST_FIELD_BIT) / `495` (through `local_67e06b`); `function_101640` at
+// both sites `510` (combined `||` `1799 B`, al 314, mk 123; separate `510`); `function_101240` + `function_101640`
+// (held[0] or both) `509`/`510` (`1799 B`, al 266/265; with in-place state `525`, + `cbd50`/`if`-holder `515`, +
+// `function_1008f0` slot/both `512`/`590`); `function_101240` + `cbd50`/`if`-holder `545`/`545`; `function_101240` +
+// `function_101640(held[0])` + `if`-holder `487` (`1815 B`, al 240, mk 117; NOT kept: combination whose parts alone
+// regress). Helper-free `0x106030` call-site halving: plain `while` first pass (no count guard) + `function_101640`
+// keeps `0x101640` out of line (`495`/`496`, `1785 B`, + `1008f0`+`cbd50` `543`), while plain `while` + a count guard
+// around the slot magazine loop stops `0x106030` from expanding at the slot loop with zero new helpers while keeping
+// it expanded at the held loop (`magazine_count > 0` `486` at `1785 B`, al 259, mk 117, NOT kept: redundant guard
+// repeating the loop's own test; `*(long *)(def + 0x2c0) > 0` `516` at `1767 B`, + `101240` `503`, + `101640` `503`, +
+// `cbd50`/`if`-holder `513` al 244/243 mk 111, + `1008f0` slot/both `639`/`615`/`597`; `while` slot loop `511`).
+// Still BLOCKED-BY 0x106030 (frame cell in weapons.cpp) and the held-pair escape / symbol-order residuals.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
