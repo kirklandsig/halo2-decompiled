@@ -420,6 +420,35 @@ reduced image in a private scratch root. Its README covers the setup
 permuter's output: read the diff, and keep a form only if it reads like
 Bungie's code.
 
+### Measured dead ends
+
+@andrewnakas measured these over the open game functions from 2026-12-04 to
+2026-12-06 and wrote them up in
+[#9](https://github.com/kirklandsig/halo2-decompiled/issues/9#issuecomment-7468784798).
+They can save a long search:
+
+- **Value-identity rewrites do not change register colouring.**
+  `__assume(cond)`, `t = v + k; t - k`, taking a value's address, `__noop`,
+  and pass-through inline wrappers add no reference that the register
+  allocator counts. This held in plain and LTCG builds alike (tried inside
+  `0x8c5f0`, `0x91f00` and `0x151aa0`). Rewrites like these have broken
+  colouring walls for other compilers; they do not here.
+- **Edits inside the body are largely used up on the functions left.**
+  Permuter and beam searches over accepted source forms (several thousand of
+  them), template and note miners, control-flow restructuring, and frame
+  packing and flag models moved no remaining function to a match. What is
+  left is mostly register-colouring order, ties in the instruction scheduler
+  and the order of stack slots.
+- **Edits outside the function finish only a body that is already right.**
+  About half of the recent matches came from a change outside the function: a
+  callee's parameter order, `inline` or `/GL-`, a move to an `/Ob0` file, or
+  globals folded into their structure. Retail's call evidence points at the
+  right callee well (5 of 5 such matches, in the top 2 each time), but undoing
+  each of those edits costs only 2 to 11 aligned rows. Across 127 open
+  functions with no owner, 19 full builds of callee edits gained nothing, and
+  most of them lost existing matches. Measure the whole image before keeping
+  one, and a flag move still needs retail's evidence.
+
 ## What a match means
 
 A match compares the bytes, and for each address field only its kind: whether

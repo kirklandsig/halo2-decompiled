@@ -4459,6 +4459,10 @@ PRIVATE inline point3f *biped_rigid_body_position(s_havok_component *component, 
 // argument with no named bool 398 (1894 B); the push clamp as `0.7f < scale ? 0.7f : scale` 305, the third scan's
 // scale with the distance first 305, the default case without its `break` 305 (the same code each). Still
 // BLOCKED-BY 0xe16b0. Body unchanged.
+// M3 lane 15 r206 (fast screen with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430, all MATCH; control 305, aligned 286). The
+// bit 8 clear after the push as `flags_348 &= ~0x100` 305; `result = true` moved to the end of the activation path
+// 497 (1867 B); the case's two early breaks as nested ifs 305; case 1's if/else swapped 305; the default case first
+// 305 (the same code each but the second). Still BLOCKED-BY 0xe16b0. Body unchanged.
 // @retail 0xe0ef0
 bool __stdcall function_e0ef0(long arg_159e6d)
 {
@@ -5433,6 +5437,12 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // block +6, wall turn -5, planar turn +7), so no one block holds them. Forms: the turn sine as a ternary on a named
 // sine step 569 (2712 B); the turned copy declared ahead of the angle 464 (2720 B); the wall cosine ahead of the wall
 // sine 596 (2724 B); the planar cosine ahead of the planar sine 614 (2735 B); both orders 599 (2725 B). Body unchanged.
+// M3 lane 15 r206 (fast screen with 0x11dbb0, 0x107ed0, 0x27a100 and 0xe1c40, all MATCH; control 408 at 2722/2712 B).
+// Diagnostic only (unused initialised locals at the top, never kept): 4 give 566 (2715 B), 8 give 578, 16 give 581, 24
+// give 557, 32 give 408 (the same code), 48 give 581, and 64, 96 and 128 give 559 at retail's 2712 B (masked aligned rows
+// 287-288 against 331), so the body's schedule follows its symbol count in blocks of 32. Forms: the wall flag as
+// `(flags & 8) != 0` 408; `changed` named `result` 408; with `special` a bool from the direct compare as well 600
+// (2718 B), that alone 600; the 0xbf5d0/0.98 test as two nested ifs 408 (the same code each at 408). Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
@@ -8076,6 +8086,13 @@ void __stdcall function_b8600(long object_index, long unknown);
 // on physics_mode 4/5 474 (same code); inline 0xb7430 twin 618 (2023 B, stays a call); direct resting arg + `== 0` for
 // +0xb3 508 (2252 B); swapped crouch `||` 568 (2262 B); field-by-field velocity copy 583 (2240 B). Still BLOCKED-BY
 // 0xb7430. Body unchanged.
+// M3 lane 15 r206 (fast screen with 0xe0c70 63, 0xe0dc0, 0x1c4a80, 0x1e55d0 281, 0x1e67a0, 0x1427f0 and 0x1cd8a0;
+// control 474 at 2254 B, aligned 180). The position arm's component index named once and tested (the disabled
+// 0xb7430's own spelling) 474; the last velocity store through `current` 464 (2245 B, aligned 177, but retail fetches
+// the object again there: positional only, not kept); the sleeping call ahead of the position integration 470 (2236 B,
+// aligned 194); the idle test reading `requested` 474; the idle count as one ternary store 618; `biped->up` stored ahead
+// of the output's forward copy 605; the idle compare written the other way round 474; the pushed flag folded into the
+// resting expression 485 (2230 B); the havok component read in place 474. Still BLOCKED-BY 0xb7430. Body unchanged.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {
