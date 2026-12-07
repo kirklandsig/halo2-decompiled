@@ -823,6 +823,12 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // pointer declared at the entry beside the two sessions 448 (1592 B); an early `return local_3;` when the first session
 // is not of type 11 465 (1603 B); the surface pointer `const` 317 (same code); the second session declared inside the
 // type test 360 (1601 B); `transition` declared ahead of the timeout flag 317 (same code). Body unchanged.
+// M3 lane 14 r209 (H2M_FAST with 0x5b080, 0x5b040, 0x5b060, 0x58d20, 0x706f0, 0x71e00, 0x71ff0 and 0x72140, all MATCH
+// each run; control 317): the variant index written as the session client file spells it (`session_state_is_live(local_2)
+// ? local_2->value49c8 : NONE`, the value getter's body by hand, diagnostic) 320; the member count read once into local_18
+// ahead of its compare, the compare and the scan both using it, 406; the owner read through a `const &` 317 (same code);
+// the +0x3c progress pointer read after the property clear, where retail reads it, 317 (same code); the data getter's
+// result declared `byte *const` 317 (same code). Body unchanged; still BLOCKED-BY 0x5b080's expansion at this site.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

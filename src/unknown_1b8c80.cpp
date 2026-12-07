@@ -1307,6 +1307,12 @@ extern "C" void _ReadWriteBarrier(void);
 // the barrier 6 (the dead store goes first and the copy is propagated as before). Reading: retail's slot value is a
 // copy made in the entry block the way an outgoing register argument is, with a block boundary after the add; every
 // inlined spelling propagates the copy to the first use after the branch. Body unchanged.
+// M3 lane 16 r248 (reduced-image screen with 0x1ba3f0 and 0x1ba5c0, MATCH each run; control 6). The allocator lists the
+// slot as live over B2..B3 (its first reference is the flags test), so its load follows the busy test's branch; retail's
+// ECX copy is live from the entry block. Forms without the barrier: the state through an integer cast 44 (208 B); a
+// second const pointer for the point copy 44 (208 B); the flags test through the slot's data block with the point through
+// the state 44 (208 B). With the barrier: the busy field read into a `long` after the lookup, ahead of the barrier 49
+// (210 B); diagnostic, an implied `&& state != NULL` after the flags test 6 (same code, folded). Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -2866,6 +2872,19 @@ void function_1f86a0(long actor_index);
 // object index through a file-local inline getter 3; the default arm's 0x20 test through a file-local inline bool
 // predicate 3, that predicate at the waiting and default tests 3, at those and the post-join test 3 (the same code
 // each). Body unchanged.
+// M3 lane GD r31 (27 compiled untried fast trials across 2 batches with 8 peers 0x1b8c80, 0x1b8d40, 0x1ba990, 0x1b9e70,
+// 0x1ba5c0, 0x1b9640, 0x1b9890 and 0x1b99d0 all MATCH each run; control 3, match-only lead2 2 at 861/861 B, +0x1cb,
+// al=2, mk=0; slot-data-block form re-verified inapplicable at 2; body unchanged): on main, 0x1b8070 sibling `failed:`
+// with `return NONE` after release inside `if` 33 (+0xc, moves `push ebx` to top), with outer `joint_index` 33, with
+// early `return NONE` and no `result` local 235 (248 insns). On lead2: `s_502424_element` target field, nested unit
+// sub-struct for seat, `*(dword *)` on `state->unknown1c`/`element->object_index`, `else { if (flags & 0x20) goto
+// after_init; ... }`, `(flags & 0x20) == 0`, `flags |= 0x20/0x08/0x01`, inline `set_default_radii`, `((long *)slot)[7]`,
+// `seat & 0xffff` diagnostic, dropping top `unit` local, `register` on `state`/`selection`, local `unit_index` in
+// waiting arm, `(word)` seat cast, `actor->unknown018 & 0xffff`, `union` `s_slot_4c`/`s_seat_selection`, inverted
+// `actor->unknown26c != selection->object_index` (`if {} else` or `goto after_init`), split post-join `if`s, `(bool)`
+// bit-6 cast, and inline `unit_get_local` all emit identical `score 2` (`edx` at +0x1cb); `bool has_target` ahead of
+// slot test 156 (866 B); `*(long *)((byte *)selection)` and `*(long *)(void *)selection` 141 (same-base pointer still
+// skips flags reload). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

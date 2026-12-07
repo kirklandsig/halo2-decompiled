@@ -771,6 +771,12 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // range` 257; the range read at the loop top, ahead of the delta 257 (the same code each: the load stays above the
 // squares); one delta declared ahead of the 0x618 block and shared by both blocks 358; the distance through
 // length_sq3f 257 (same code). Body unchanged; still BLOCKED-BY 0x262a30 and 0x13e2d0 (another lane's).
+// M3 lane 8 r291 (fast screen with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30 and 0x13e2d0, all MATCH; control 257). Frame
+// reading: with the frame over 0x80 the slots sort by density; the result (3 references) lands at +0x2a, where retail
+// keeps it at the bottom beside the inlined owner lookup's NONE default and copy buffer. Forms: the sorted loop's index
+// read as a `long` 518 (3033 B); the reported owner through one conditional expression 613 (3033 B); the result declared
+// just ahead of the selection block 579; the sorted loop's break as two tests 257; the reported entry copied by
+// aggregate assignment 257 (same code each). Body unchanged.
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, s_261d20_entry *reported_entry, long *reported_owner, byte *scratch, bool *has_path)
