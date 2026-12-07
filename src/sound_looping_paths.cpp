@@ -1591,6 +1591,14 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // `push(long)` 527); `s_loop_path_existing()` ctor + `memset(used)` 459 (3304 B, al=70, mk=39, matches init/bit-scan
 // pad); ctors on all 3 stacks 749 (+ `existing.push()` 852; on HEAD 851); `template<typename T, long N>` stack with
 // `inline` `clear`/`push` outlines methods (`calls=12/5`, `fr=0x5e0`, 855 across all 6 pre/post-inc & memset forms).
+// M3 lane 15 r208 (reduced-image screens with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0 and 0x14b240, MATCH each
+// run; control 302). Allocator reading of the blend block: the square ranks 192 (cost 16 in a block of six referenced
+// values), the blend 136 and the fraction 128 (six blocks of two plus 72 in the blend block); retail's registers need
+// fraction, then blend, then square, which no count of candidates in that block gives, and a forced-ranking search
+// that drops the square to the bottom scores 315 (the blend first 315), so the fraction's register is not the ranking
+// alone. Forms: the used words declared bare and cleared `used[0] = used[1] = 0;` 305; `= { 0 }` 302 (same code); the
+// existing list declared ahead of the used words 302 (same code); the choice appended through
+// `&choices.elements[choices.count++]` 796 (3334 B); the target appended the same way 626 (+0x27). Body unchanged.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

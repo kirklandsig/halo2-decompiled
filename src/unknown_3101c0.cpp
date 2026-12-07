@@ -8,6 +8,7 @@
 // values.
 #include "unknown_30d1b0.cpp"
 #include "world_3101c0.h"
+#include "owner_317280.h"
 #include "world_pair_filter.h"
 #include "stream_holder_2d8e70.h"
 #include "tagged_objects_2e4ff0.h"
@@ -47,33 +48,6 @@ class class_30c770
 {
 public:
 	void function_30c770();
-};
-
-// a one-byte boolean with a constructor
-struct flag_3171a0
-{
-	char value;
-
-	flag_3171a0(bool value_) : value((char)value_) {}
-};
-
-// the object 0x3171a0 builds for the world
-class object_3171a0
-{
-public:
-	REFERENCED_NEW_2D88A0(0x2d)
-
-	char unknown0[0x24];
-	long field_24;
-	flag_3171a0 flag_28;
-	flag_3171a0 flag_29;
-	char unknown2a[2];
-	flag_3171a0 flag_2c;
-	char unknown2d[3];
-	flag_3171a0 flag_30;
-	char unknown31[0xb0 - 0x31];
-
-	object_3171a0(long value);
 };
 
 // a body's description as it is built (0x311340)
@@ -238,7 +212,7 @@ c_3101c0::c_3101c0(s_3111d0 const &description, long version) : c_a(1)
 	settings->values->field_1c = description.field_80;
 	settings->owner = settings_owner;
 	((class_30c770 *)this)->function_30c770();
-	field_2c = new object_3171a0((long)this);
+	field_2c = new owner_317280((long)this);
 	field_2c->field_24 = -1;
 	field_2c->flag_29.flag_3171a0::flag_3171a0(false);
 	field_2c->flag_30.flag_3171a0::flag_3171a0(true);
