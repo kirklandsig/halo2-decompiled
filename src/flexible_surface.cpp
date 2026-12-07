@@ -1420,6 +1420,33 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // (`fr=0x1c, 880 B`), `vk` alone after `dot3f` 227 (`801 B`), no-rate time-first / frac-first 157/205 (`fr=0x1c,
 // 880 B`); `vj` at top + `k,j,i`/`j,k,i` dot + `cross_j/k/i` + `axis*proj` both 118 (`fr=0x20, +0x35, 880/880 B`).
 // Body unchanged.
+// M3 lane 5 r306 (reduced-image screen with 0x118140, 0x117c80, 0x30bf0, 0x1462e0 and 0x1ecf50 MATCH each run; control
+// 114 at 884 B, frame 0x1c): the rate a `long` local 185 (881 B); the `long` rate with the time computed ahead of the
+// fraction 121 (884 B: retail's direct sign-extending rate load and the time's store and reload are then in place, but
+// the random-state pointer loads after the time and the random sample keeps the shared cell, frame 0x1c); the `long`
+// rate with the time and the oscillation ahead of the fraction 187 (880 B); the short rate widened `(long)rate` in the
+// time product 114 (same code); the short rate with the time and the oscillation ahead of the fraction 187 (880 B).
+// Diagnostic (a shared header, restored at once): the draw helper naming its random value in a `dword` local before the
+// conversion, on the 121 form 126 (887 B). Body unchanged.
+// M3 lane GC r37 (36 compiled untried fast trials across 2 batches with 0x118140, 0x117c80, 0x30bf0, 0x1462e0 and
+// 0x1ecf50 all MATCH throughout; control 114 at 884/880 B, +0x2, fr 0x1c; body unchanged). Combining lane 5 r306's
+// `long rate` + time-first lead with GA r95's `vj` rotation: `vj`-at-top helper reaches `125` (`880/880 B, +0x2a,
+// fr 0x20, al 54, mk 43`; identical `125` with retail dot/cross ops, `j,k,i` dot, or plain `inline`), recovering
+// `fr 0x20`, direct `movsx edx`, `fstp/fld [esp+8]`, memory-resident `axis.i`, `cross_j` spill, all 47 middle insns
+// and all 54 tail insns at `[esp+0x18]`; `vj`-after-`dot3f` helper reaches `120` (`881 B, +0x2a, fr 0x20, 209/209
+// insns, mk 40`; same `120` with retail ops or raw `_random` after time) and also emits the `axis.j*v.i` spill, but
+// both leave `mov esi, [0x4e7408]` late (`+0x2a`). Writing `vj`-at-top/`vj`-after inline on `g_55ecd4` without a helper
+// loses `fr 0x20` back to `0x1c` (`161`/`157` on `long rate`+time-first; `154`/`150` on HEAD), showing the pointer-param
+// indirection causes `0x20`. Shared header helpers with `long rate`+time-first: `function_x84d9e8` `125` (`888 B,
+// fr 0x1c`), `rotate_vector_170d70` `147` (`884 B, fr 0x1c`). Other `long rate`+time-first probes: inline `(long)` cast
+// `147`/`157` (`rotate_direction`/`vj`-after, `fr 0x1c`), `dword *seed` local `166`/`177` (`fr 0x1c`), `g_4e7408` or
+// `g_510c54` pointer local `126`/`155` (`esi` still late), raw `_random` before `long rate`+`vj`-after `183` (`880 B,
+// +0x35, fr 0x20, esi` early, `fst` no reload). `long rate` before `fraction` before `time`: `vj`-at-top `200` (`880 B,
+// +0x35, fr 0x20, al 53`; same with `(double)game_time * rate`, `185` on `rotate_direction`), `vj`-after `184` (`880 B,
+// +0x35, mk 38`). Rotation-internal probes: `vj` before `vk` `148` (`893 B`), `axis` by value `153` (`fr 0x1c`),
+// `vj`-after + retail ops on HEAD `113` (`881 B, +0x35, fr 0x20, 209/209 insns, mk 38` -- NOT kept: 1-caller helper and
+// -1 under keep bar), `vj`-top + retail ops on HEAD `118` (`880 B, al 52`), named `aj_vi` or `dk` before `vj` `148`/
+// `155` (`893 B, fr 0x20`), inline `cross_i` on `vj`-top `148`/`155` (`fr 0x1c`). Body unchanged at 114.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

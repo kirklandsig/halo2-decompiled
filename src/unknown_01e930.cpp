@@ -827,6 +827,15 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // `if (movie)` 238/235/266 (1098/1098/1088 B, mk 27/27/18, `0xa` stays `esi`), without `direct_sound` local 275
 // (1098 B, mk 26), clean `unknown03` `&&`/ternary 310/304 (fr 0x3c), non-volatile `union` pre-`memset` zeroing 294
 // (al 13, mk 6, DSE'd). Remaining: SSE flags, non-volatile origin of the two entry status+0x18 stores, and `0xa` in ebp.
+// M3 lane 3 r367 (fast screens; control 274 at 1101 B). The SSE-file lead above rebuilt (screened in a file of its own,
+// the move kept only with a match) reads 294 at 1087 B; left are the two entry zero stores and the 10 in ESI with the
+// reloaded height in DI (retail EBP and SI). Allocator reading (own words): the 10 is one value used in the texture-call
+// block and in the tail, ranked 71, the reloaded height only in the tail, 36, so the 10 takes ESI first;
+// a forced-ranking search moving only the 10 to EBP takes the lead's distance 44 -> 37, so retail ranks the height first. Forms on that
+// lead: a literal 10 at the texture call 294 (same code); a second format-pair call for the bitmap format 283 (1099 B:
+// the 10 splits into two scratch registers and the height takes SI); the copy flags as a literal 3 287 (1098 B); width
+// and height read once into short locals for the globals and the texture call 294 (same code); the status record
+// value-initialised by its type's empty initialiser 355 (1034 B: the memory-status helper is then called). Body unchanged.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

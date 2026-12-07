@@ -630,6 +630,23 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // (30/95 B, 0x1d3f0 77); `D3DDevice_CreatePalette` with `(hr | (palette == NULL)) != 0` is 78 at 51 B (0x1d3f0 77,
 // spurious status-code padding, call still out of line, NOT kept). `D3DDevice_CreatePalette2` stays an out-of-line call
 // in every non-loop form; still BLOCKED by the link-wide inlining threshold.
+// M3 lane GC r35 (10 compiled untried fast trials with 0x1d3f0 at 77 and all 8 matched peers 0x12280, 0x122c0, 0x158f0,
+// 0x159b0, 0x15a60, 0x15b70, 0x15c90 and 0x15cd0 MATCH throughout; control 99 at 30/95 B; body unchanged): static
+// `D3DDevice::CreatePalette` member-function pointer 84 at 45 B (0x1d3f0 98, indirect-call/status padding, NOT kept);
+// function template `create_palette_idx_t<D3DPalette>(index)` 106 at 23 B (77); two-phase `NULL` init with per-arm
+// `*out` stores 97 at 32 B (77); pointer-add `*(sizes + index)` with `D3DDevice_CreatePalette(sz, out)` early-return
+// 103 at 26 B (77); out-ref `{ palette, created }` factory, local `union { ptr; raw; }` slot, local `D3D__pDevice` +
+// `IDirect3DDevice8_CreatePalette` `hr == S_OK` 2-arm tail, single-inheritance holder struct, `const &` index + out-ref
+// helper, and `D3DPalette *` return with `bool &` output all stay 99 (30/95 B, 0x1d3f0 77). `D3DDevice_CreatePalette2`
+// stays out of line in every straight-line form; still BLOCKED by the link-wide inlining threshold.
+// M3 lane GC r37 (10 compiled untried fast trials with 0x1d3f0 at 77 and all 8 matched peers 0x12280, 0x122c0, 0x158f0,
+// 0x159b0, 0x15a60, 0x15b70, 0x15c90 and 0x15cd0 MATCH throughout; control 99 at 30/95 B; body unchanged): non-type
+// template array-ref creator 101 (28 B, 77); void pointer-output commit helper 103 (26 B, 77); `D3DDevice::CreatePalette`
+// (static_cast pointer-add) and `D3DDevice_CreatePalette` into `out` with `*out` 2-arm tail 97/97 (32 B, 77, spurious
+// `*out` reload, NOT kept); default-arg table helper, reference-member holder struct, `D3DPalette *&` finish helper,
+// derived static-policy creator struct, `union { long; dword; }` index subscript, and `D3DDevice_CreatePalette` `hr ==
+// S_OK && palette != NULL` 2-arm tail all stay 99 (30/95 B, 77). `D3DDevice_CreatePalette2` stays out of line in every
+// straight-line form; still BLOCKED by the link-wide inlining threshold.
 // @retail 0x15b10
 bool function_015b10(
 	long index,
