@@ -1664,6 +1664,14 @@ void function_1e3b60(long actor_index);
 // code); the two flags set in separate statements 404; the prior state held as a `short` 404; `sample` and `update` at
 // function scope beside the sampled flag, cleared per node 402 (1620 B, a declaration order, not kept). Here: the reset
 // block through the typed actor view 25 (same code). Body unchanged; still BLOCKED-BY 0x262ba0.
+// M3 lane 8 r292 (reduced-image screen with 0x262ba0, 0x263210, 0x264330, 0x265680, 0x2641c0, 0x264210, 0x264b50 and
+// 0x25c820, all but 0x262ba0 MATCH each run; 25 here in every form; 0x262ba0 control 404 at 1624 B). Retail's 0x262ba0
+// calls 0x25c820 once and expands 0x2641c0. In 0x262ba0: the release label's 0x25c820 call held out of line by the
+// inline-depth pragma 450 (1580 B; two calls remain, they do not merge); that with case 1's call going to it (one
+// call, as retail) 490 (1540 B); 0x2641c0's noinline declaration dropped with 0x264210's call held out of line by the
+// inline-depth pragma (0x264210 and 0x2641c0 stay MATCH) 509 (1696 B); that with the release pragma 446 (1636 B); that
+// with the single call 434 (1600 B: retail's inline set, the actor index still not coloured in the first pass, so it
+// stays a stack argument). All restored. Still BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {

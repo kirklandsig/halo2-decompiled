@@ -1479,6 +1479,11 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // indexed `(short)object_index` 8 (same code); the entity store only in the valid arm of one `&&` test with NONE in its
 // else 66 (the data reloads, the scaled index stays shared); the second store kept with the object read through
 // `entity->object_index` 42. Body unchanged.
+// M3 lane 8 r292 (reduced-image screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8). Forms on
+// retail's shape (no second store, plain index): the creation result stored to the entity and the index read back
+// from it 77 (160 B); the header flags read into a named byte ahead of their test 77 (160 B); the NONE test on the
+// stored field 77 (160 B). On this body: the header test on the entity's stored index 8 (same code); the object read
+// through the header macro's object member on the plain index 42. Body unchanged.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {
