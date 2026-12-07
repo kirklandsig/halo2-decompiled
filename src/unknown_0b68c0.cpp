@@ -53,6 +53,8 @@ void function_c3ab0(void);
 long __stdcall function_c3ad0(long, long);
 void __stdcall function_c3cc0(long);
 void __stdcall function_c3f90(real);
+/* folded with retail 0x24dc50 (ret 8; c_game_engine::v2(long, long) in src/unknown_072c70.cpp);
+   matches widget_null_callback in src/unknown_0d4830.cpp */
 static void __stdcall callback_null_0b68c0(long, long) {}
 #else
 struct s_callback_entry
@@ -75,7 +77,7 @@ void function_c3ab0(void);
 
 /* in retail, g_4674ac is the unknown14 column of g_467498 (0x467498 + 0x14, stride 0x38) */
 #if GAME_BUILD
-// verified at 0x4674ac..0x467550 (g_467498 + 0x14)
+// verified at 0x4674ac..0x467553 (g_467498 + 0x14; entry 2's trailing 0x14 bytes belong to the next global in retail)
 s_callback_entry g_4674ac[3] =
 {
 	{
