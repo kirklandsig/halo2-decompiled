@@ -2088,6 +2088,12 @@ struct s_actor_looking_structure_view
 // to the up axis at the rotation 140 (927 B); the direction counter a `long` with the best index converted at its
 // store 219 (899 B); forward built through vector3f_assign from the actor's i and j with a zero k 205 (928 B). Body
 // unchanged.
+// M3 lane 5 r306 (reduced-image screen with 0x2980d0, 0x297660, 0x296e60, 0x146320 and 0x24590, MATCH each run; control
+// 4): the score's products written forward-first 4; `real score;` declared at the loop body's top and assigned at the
+// score 4; the fraction declared bare and set in an if / else on the trace hit 99 (first +0x2); the trace and the
+// rotation given `directions + i` 4 (the 4s the same code); the fraction as one ternary on the trace hit, no default,
+// 99 (first +0x2). The last reassociation pass sorts only the score and the tail dot here (the cross terms' products
+// are not in it), so the two cross operand orders are settled outside that sort. Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
