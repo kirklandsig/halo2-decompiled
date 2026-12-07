@@ -65,13 +65,13 @@ Analysis, documentation and review do not need it.
 
 ## Status
 
-Decompilation is under way, and 11160 retail functions now match byte for
+Decompilation is under way, and 11162 retail functions now match byte for
 byte. The checker reports:
 
 ```
-matched 11160 of 11326 game functions (2486691 of 2786206 bytes, 89.25%)
+matched 11162 of 11326 game functions (2488546 of 2786206 bytes, 89.32%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
-matched 12629 of 17654 functions in scope (2781478 of 3904218 bytes, 71.24%)
+matched 12631 of 17654 functions in scope (2783333 of 3904218 bytes, 71.29%)
 ```
 
 Matched code so far includes:
@@ -96,11 +96,11 @@ lands.
 Matching every function is half of the finish line. The other half is a game
 that builds from this source alone, linked with the SDK's libraries for the
 console or with native replacements for a PC port. `tools/game_build.py`
-compiles every file and links the game. On 2026-12-07 all 1885 objects compile
+compiles every file and links the game. On 2026-12-07 all 1886 objects compile
 and the game links with the checker's stub files. Without the stubs, 17
 symbols are missing, all of them library code that is not decompiled; 102
-functions with source are not reachable yet (2357 on 2026-12-02), and 36 of
-2559 named globals do not hold retail's starting value yet.
+functions with source are not reachable yet (2357 on 2026-12-02), and 32 of
+2563 named globals do not hold retail's starting value yet.
 [docs/RECOMPILING.md](docs/RECOMPILING.md) has the details,
 [what is needed now](docs/RECOMPILING.md#what-is-needed-now) and the plan for
 a native port.
