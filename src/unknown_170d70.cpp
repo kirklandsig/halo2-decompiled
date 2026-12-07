@@ -1446,6 +1446,21 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // insns and `[eax]/[eax+4]/[eax+8]` verbatim while shifting 2nd rotation via `&original`); shared
 // `rotation_from_axis_sine_cosine` with `ai/aj/ak` locals 384 (`0x22850` 209), with `t` before `sine_axis` 331
 // (`0x22850` 148). Body and header unchanged.
+// M3 lane GA r100 (17 compiled untried fast trials across 2 batches checking 0x1726d0, 0x170fd0, 0x3ea30, 0x24590,
+// 0x1c3770 [and 0x16ebf0 in batch 1] all MATCH unless noted, and 0x22850=177 unless noted; control 199 at 1468/1464 B,
+// fr=0x50, +0x2a; body and header unchanged): shared `rotation_from_axis_sine_cosine` in `0x1546f0`/`0x17fd20`
+// no-locals form (`(1-c)*j*i`, `(1-c)*k*i`, `(1-c)*k*j`) 356 (`1481 B`; same 356 with `i*j`/`i*k`/`j*k`, with `k,j,i`
+// diff, or with retail-order `cross3f`; + `dot3f`/`vector3f_scale`/`distance3d` 318 at `1464/1464 B`); keeping `real t`
+// only (`t*j*i`, `t*k*i`, `t*k*j`) 331 (`1464/1464 B, fr=0x5c`, matches 2nd-rotation `squares.j/k` and `sine_axis.i/j`
+// slots and lowers `0x22850` `177 -> 159` at `987/987 B`, still forwarding `up.k`/`up.j`); `cross3f` returning
+// `vector3f *` chained into `rotation_from_axis_sine_cosine` 199 (`1468 B`, flips `cross3f` loads to retail's `[eax]`-
+// first operand order while still forwarding `up.k`); `rotation_from_axis_sine_cosine` returning `matrix3x3 *` chained
+// into `function_2477b1` 199 (same code); `i,j,k`-staged `cross3f` 205 (`1472 B`); temp-struct copy `cross3f` 401
+// (`1531 B, fr=0x5c`, breaks `0x16ebf0`; + no-locals rot 416). Body-only batch: 2-use `vfov` local 269 (`1477 B`),
+// `double half` 374 (`1498 B`), local rot with `(axis->j*t)*axis->i` + `tk = axis->k*t` 208 (`1469 B`), parenthesized
+// `((k+j)+i)`/`((i+k)+j)`/`((i+j)+k)` transform 222 (`1481 B`), `scaled = original` + `vector3f_scale` + inline `k,j,i`
+// diff 386 (`1491 B`, breaks `0x1726d0`/`0x170fd0`), ternary dot clamp + `k,j,i` diff 332 (`1468 B`). Body and header
+// unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {
