@@ -2209,6 +2209,20 @@ PRIVATE inline long score_string_list_1608e0()
 // after `title_fg.alpha = PIN(...)` restores `panel` to `EBP` (+0x9e, 627, mk 28) via `EBX` without `x`/`y` locals.
 // Remaining match blockers: `origin.x` CSE vs `panel` EBP priority, loop align, and matched `0x19eae0`'s `team == NONE`
 // branch in another file. Body unchanged.
+// M3 lane GA r96 (26 compiled fast trials carving the r95 held 169 lead, all 7 peers 0x161420, 0x1600f0, 0x1603f0,
+// 0x161ef0, 0x15f120, 0x163350 and 0x1631f0 MATCH throughout; control 679 at 2879/2879 B, +0x2, fr=0x798; body
+// unchanged): keeping only the five retail forms (non-volatile `height`, retail header `color_a=0.125f`/`color_b=1.0f`
+// order, per-row divisions by `(real)total_rows` with `* 0.5f` on the right, whole-copied short-point pair `origin` /
+// `row_position`, and doubled score-width test) while reverting the two-term sum reorders, `0.5f *` factor side, moved
+// statements, removed `entry`/`show_icon`/`seconds` locals, and `panel->team_count` re-read scores 692 with literal
+// `0.0f`/`1.0f` fades (`fr=0x79c`, reciprocal still hoisted) and 694 with `row_number = 0` (`fr=0x79c`, all 4 `divss`
+// emitted; `row_position.y += 0x18` 694, separate header colors 697, `long team_row` + separate colors 714 at 2859 B,
+// `bool show_icon` + `long team_row` 724 at 2851 B, `row_position = origin` before/after `0x15f120` 694/682, at header
+// 685, field copy 698, `x`/`y` + `origin` 699, without short pair 734). Individual real forms on HEAD 679: non-volatile
+// `height` 737, header color order 679, doubled score-width 692, per-row `row_number = 0` divisions 679, header color +
+// doubled width 692. Ablating the r95 169 form confirms the gain depended on the reverted mixed edits: dropping `0.5f *`
+// 169, dropping two-term sum reorders 171, dropping `panel->team_count` 208 (2880 B), restoring `entry`/`show_icon`/
+// `seconds` locals 429 (`fr=0x7a4`), restoring statement order 712 (`fr=0x7a8`). Body stays at 679.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {
