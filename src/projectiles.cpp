@@ -3143,6 +3143,14 @@ vector3f const g_45326c[1] = { { 0.0f, 0.0f, -1.0f } };
 // reciprocal taken inline in the vector3f_scale call 2; the add written out per member as `child + centre` 188
 // (frame moves, first +0x37). Reading: the reassociation sort gives the three add pairs the same shape (adjacent
 // leaf ranks, the higher first), so the y row's operand order is settled after that sort. Body unchanged.
+// M3 lane 5 r306 (reduced-image screen with 0x1ca690 MATCH; control 4). Rank reading of the last sort: the add's child
+// members, never named in this body's text, rank in a higher class (0x14200, 0x14140, 0x142a0 for x, y, z) than the
+// centre's, which the scale statements name (0x102c0, 0x10300, 0x10340), so every add row loads the child first; retail's
+// x and y rows need the child's x and y ranked as named members below the centre's, its z row the child's z unnamed.
+// Forms: the centre set member by member from the global origin 471 (2219 B, first +0x37); declared bare and assigned
+// the origin 4 (same code); the scale statements in z, y, x order 8 (the scale stores follow the statement order); the
+// child position declared beside the centre at the block's top 4 (same code); the member-by-member origin with the
+// add's inputs as (child, centre) and the scale through vector3f_scale 471 (2219 B). Body unchanged.
 // @retail 0xfc330
 void __stdcall function_fc330(long projectile_index, bool detach_contrail, real contrail_time)
 {
