@@ -12088,8 +12088,8 @@ va,size,owner,style,evidence,name,object,calls,source,status
 002ee010,96,third:havok,speed,a16 pad,,,002edd00,src/unknown_2ee010.cpp,matched
 002ee070,40,third:havok,unknown,a16,,,002ede70,src/unknown_2ede70.cpp,matched
 002ee0a0,237,third:havok,speed,a16 pad ebp,,,002edaf0,src/unknown_2ee0a0.cpp,matched
-002ee190,40,third:havok,speed,a16 pad,,,002ee1c0,src/unknown_2ede70.cpp,matched
-002ee1c0,5,third:havok,speed,a16 pad,,,002ede70,src/unknown_2ede70.cpp,matched
+002ee190,40,third:havok,speed,a16 pad,,,002ee1c0,src/unknown_2ee1d0.cpp,matched
+002ee1c0,5,third:havok,speed,a16 pad,,,002ede70,src/unknown_2ee1d0.cpp,matched
 002ee1d0,109,third:havok,speed,a16 pad,,,002edd00,src/unknown_2ee1d0.cpp,matched
 002ee240,109,third:havok,speed,a16 pad,,,002e5d50,src/unknown_2ee1d0.cpp,matched
 002ee2b0,33,third:havok,speed,a16 pad,,,003029d0,src/unknown_2ee2b0.cpp,matched
