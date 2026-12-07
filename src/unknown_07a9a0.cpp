@@ -2295,6 +2295,22 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // type-5 exit as `return false` 832 (same code); the adjusted rating started from `rating` 844 (2800 B); the two type
 // 3/4/5 blocks as one 878 (2780 B); the machine-id copy written last in the group loop's head 844. Still BLOCKED on the
 // link's inline choices. Body unchanged.
+// M3 lane GC r33 (18 compiled untried fast trials across 2 batches with 0x73530, 0x63220, 0x631f0, 0x192e60, 0x193300,
+// 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470, 0x1934b0, 0x1934d0, 0x1933a0, 0x1933d0 and 0x91e30 MATCH
+// unless noted, 0x91f00 34; control 832 at 2812/2828 B, fr=0xd0, +0x2; body unchanged): splitting the 5-way opening via
+// `bool valid = summary && summary->player_count <= capacity && variant;` expands both `0x193300` and `0x1932c0` (`jt=10`
+// on HEAD 1058 at 3020 B; with `{ result = false; return result; }` or split `0x1932c0` `if` on `829` 963 at 2928 B,
+// `jt=8`; on `nested if (result)` + `0x63220` + matched `0x193xxx` + scoped `long histogram[16]` 1030 at 2968 B, exact
+// `fr=0xb4, first=+0x8, al=537, mk=277, jt=10`, expanding both `0x193300` and `0x63220` together, or 1074 with `else if`
+// `0x1932c0` + early type-5 return), all moving `session` off `EAX` (`ret 8`, breaking `0x73530` to `8`). Other `0x63220`
+// + `0x193xxx` + scoped `long histogram[16]` trials: two opening early `{ result = false; return result; }` + `if (result)`
+// after type-5 1053 (`2568 B, fr=0xa4, 0x73530` MATCH); positive `if (summary && ...) ... else result = false;` + early
+// type-5/excess exits 1029 (`2592 B, fr=0xa4, 0x73530` MATCH); `nested if (result)` + early type-5/excess exits 979
+// (`2928 B, fr=0xb4, +0x7, mk=279, 0x73530` 8); `nested if (result)` on HEAD player loop + `829` 991 (`2956 B, fr=0xd4,
+// 0x73530` 8). On `829` (all 16 peers MATCH): `!function_1934b0` else-first, positive `if (out->rated_count)`, split
+// `variant->type != 5`, nested `if (result)` tail, and `1u <<` masks all tie 829 (`2808 B`); `function_1934b0` at team2
+// only 875; `result &= (memcmp(...) != 0)` 828 (`2828 B`, -4 under bar, worsens `al 728 -> 755`); `identity` ptr 857;
+// group zero order 868. Still BLOCKED on the link-wide inline split.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
