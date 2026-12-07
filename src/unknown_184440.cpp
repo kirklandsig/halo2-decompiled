@@ -896,6 +896,11 @@ __forceinline bool function_184448(long arg_0)
 // + unfolded `lea eax, [eax+edi*8]; movsx eax, word ptr [eax+6]` at 0x1844b1 (pointer renames and `s_184440 const &`
 // leave both unchanged: 869, mk=52), and first-half XMM 5-clique coloring (`0.0f` in xmm0 vs retail xmm2; `k,j,i` plane
 // locals, `box2f` at loop top and 6-stmt `local_3` all keep xmm0: 862..870). Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 6 r302 (fast screen with 0x9cca0, 0x184060, 0x184250, 0x14a300 and 0x48e70, all MATCH each run; control 965).
+// On main's body, head forms: the worklist's first entry stored ahead of the count's initialiser 965; the global record
+// view read ahead of the enable test 970; the material pool pointer declared in the outer block 962; the material
+// lookup as one test with the pool global read at both uses 978; the worklist count and cursor as `short` without
+// casts 969 (4595 B). Body unchanged; still BLOCKED-BY 0x48e70.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {

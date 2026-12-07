@@ -6392,6 +6392,12 @@ struct s_damage_object_creation
 // `states` at top 226, + two-use `mask_a` 217, + both `dword` masks 234); `t04` + `for/break` 232 (793 B, fr=0x13dc),
 // + `if (first_node != NONE)` guard 215 (810 B, +0xb, fr=0x13e0; `section_count > 0` + `piece` + guarded `for/break`
 // 222 at 825 B). Body unchanged.
+// M3 lane 2 r210 (reduced-image screen with 0xdb810, 0xdbb40, 0xd6800, 0xd8a40, 0xa6430 and 0xd5b60, MATCH each run;
+// control 167). Allocator ledger on main: the section loop's shared bit 50 (B5 +48, B7 +8, B6 -6), info 48 (B1 +40,
+// B2 +8), the hoisted first mask 2, the count -3. Forms: the count as `info ? info->unknowne0 : 0` with the loop
+// outside the info test 182 (795 B); the loop test `section_count > i` 167; the info lookup and the section loop in a
+// block of their own 167; the piece search as a for/break that sets `first_node = i` from its NONE start 223 (793 B);
+// `if (info != NULL)` with a `long const` count 167 (the 167s the same code). Body unchanged.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {

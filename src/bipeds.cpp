@@ -8193,6 +8193,22 @@ void __stdcall function_b8600(long object_index, long unknown);
 // `>= 4 && <= 5` 474; `current = BIPED_GET` before `if (g_4687a4)` + Havok `current` 474; `biped_tick_length()` at all
 // 6 rate sites 474; `(word)biped->flags_10a` cast 474; settle `unknown3aa` via `if/else` 574. Still BLOCKED-BY 0xb7430.
 // Body unchanged.
+// M3 lane GC r39 (17 compiled untried fast trials across 2 batches with all 14 matched peers 0xdd300, 0xdd7d0,
+// 0xddfb0, 0xe2e90, 0xe6f90, 0xe0dc0, 0xe4050, 0xe5930, 0x1427f0, 0x1c4b00, 0x1c3770, 0x1c4a80, 0x1cd8a0 and
+// 0x1e67a0 MATCH each run, 0xe0c70 63, 0x1e55d0 281; control 474 at 2254/2190 B, +0x3a, fr 0xd0, al 173, mk 83;
+// body unchanged). Clean unparented-arm trials ahead of 0x1c4a80 (testing whether bounds/branch shape stops 0x1c4a80
+// from expanding): 0xb7430 inverted bounds 474, De Morgan bounds 474 (al 185, mk 89), inverted De Morgan 474,
+// `in_bounds` local 474 (+ `s_biped_flags_10a_view::bit2` + NRVO `animation_id` 556), `component` local 474,
+// `vector3f_add_scaled` before `sleeping` + inverted bounds + `component` local 473 (2253 B), swapped Havok/unparented
+// arms 520 (2248 B) -- 0x1c4a80 still expands in every clean form. Clean setter/head combos: `word_flags_set` bit 4 +
+// bits 13/14 558 (al 172, mk 82; + `flags_10a_view` + NRVO 510, mk 77); existing `bit_vector_set` crouch + `flags_10a_view`
+// + NRVO + `word_flags_set` 13/14 490 (2262 B, al 164, mk 100: `bit_vector_set` stays a call); `flags_10a_view` + NRVO +
+// `long const mode` 555 (mk 77). Diagnostic combining r31's crouch-toggle/`flags_10a_view`/NRVO/`word_flags_set` 13/14
+// lead with `&position == NULL` (never kept: always-false arg and one-caller helper): 432 (2168 B, +0x5f, al 65, mk 24;
+// without `word_flags_set` 13/14 442 mk 25; + `long const mode` 425 al 62 mk 23; + `still = false/true` 530 at exact
+// 2190/2190 B al 63 mk 30; + `add_before_sleep` + inverted bounds + `component` local 426 at al 65, **mk 19**, matching
+// 500+ of 565 instructions verbatim including 356/357 consecutive instructions across R[47..403] and leaving only `still`
+// head/tail, `mov eax, edx` at R[193], and Havok/unparented velocity register swaps). Still BLOCKED-BY 0xb7430.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {

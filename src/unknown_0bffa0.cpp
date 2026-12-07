@@ -1600,6 +1600,10 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // Diagnostic, removed: a normalize whose length has its address taken (tested through a one-caller pointer helper)
 // 580 (2796 B): the j and k scalings become retail's load, multiply, store rows and the forward cross's first two
 // products retail's, but 1.0 moves to XMM4 in the sphere arm and left.i is still not reloaded. Body unchanged.
+// M3 lane 6 r302 (fast screen with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run; control 290).
+// The sphere arm's depth from the radius local 531 (2831 B); the sphere arm's scale stored ahead of its position 306;
+// the cone arm's the same 307; the three tail flags stored 84, 85, 8c 290 (same code); the orthogonal flag tested on
+// the kind as a short 599 (2778 B). Body unchanged.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {
