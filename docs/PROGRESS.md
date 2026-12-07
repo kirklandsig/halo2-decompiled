@@ -9,6 +9,16 @@ matched 11154 of 11326 game functions (2480670 of 2786206 bytes, 89.03%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
+0 new matches, none lost:
+- Machine 3's batch 536 (#1915): no new matches.
+
+## 2026-12-06: 11154 functions match
+
+```
+matched 11154 of 11326 game functions (2480670 of 2786206 bytes, 89.03%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
 2 new matches, none lost:
 - Machine 3's batch 535 (#1914): `0xffc60` and `0x227af0` match.
 

@@ -710,6 +710,20 @@ static __forceinline long real_to_long(real value);
 // without /Ob1 and called here for the resolver 466 (1889 B), and it is then expanded in 8 of its first 17 matched
 // callers (0x1adff0, 0x1af810, 0x1b13b0, 0x1b2770, 0x1b3c60, 0x1b85a0, 0x1bcfd0, 0x1bdad0 lose), unlike 0x142640 (see
 // 0x245540's note), so the flag move does not give retail's single expansion. Body unchanged; still BLOCKED-BY 0x210850.
+// M3 lane GB r90 (25 compiling fast trials across 2 batches with 0x1fc7e0 unchanged at 1148 and 0x1fdce0, 0x1fe410,
+// 0x2104b0, 0x210850 and 0x259d0 all MATCH each run; control 373 at 1861/1861 B, +0x2, fr 0x4c; body unchanged): on
+// main's 373 base, `local_21..24` declared at top, C89 top declarations of `local_4/5/6/21..24`, ticks-first timer
+// product, `tan` locals in both angle caps, `local_6` declared before `local_5`, and `0.0f *` LHS cross products all
+// tie 373 (same code); draws 1+2+3 via `slot_random_range` with inline `0.0f - limit` 391 (1861 B, +0x4, fr 0x48);
+// `real_bounds` timer draw (`+0x20/+0x24` only) 413 (1870 B, +0x4, fr 0x48); member-by-member `local_4` copy 470
+// (1896 B); two-step `local_25`/`local_26` `*=` scaling 441 (1871 B); inline linear-combination + `vector3f_scale` +
+// `vector3f_negate_ab` 410 (1865 B). On the match-only `r204/r297` composite (control 340 at 1861 B, +0x1ad, fr 0x48,
+// al 187, mk 20): `local_21..24` before `local_5` or at top, `local_6` before `local_5`, C89 `local_6/5/21..24`, `0.0f *`
+// LHS cross, `cross3f(&local_5, &g_440b2c.up, &local_6)`, `cross3f` with auto `{0,0,1}`, and `cross3f_staged` with
+// `&g_440b2c.up` all tie 340 (mk 20); scoped `{c, s}` blocks for `local_25`/`local_26` 348 (+0xa3); `vector3f_scale` +
+// `vector3f_add_scaled` + `vector3f_negate_ab` with `&g_440b2c.up` 354 (1880 B); inline linear-combination + scale +
+// negate (with or without `cross3f`) 248/252 (1863 B, +0xa3, worse al 267/269, mk 103/101: moves `local_25.k`/`26.k` to
+// SSE). Still BLOCKED-BY 0x210850 single-site expansion and 0x1697c0 point capture.
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {
