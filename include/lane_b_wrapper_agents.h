@@ -6,10 +6,22 @@
 // wrapped side replaced by its child at the same key and placement.
 #include "lane_b_multisphere_agents.h"
 #include "agent_table_2e5d50.h"
+#include "pair_query_2f4380.h"
+
+// The wrapper pairs share 0x2f4380. It tears down the reference before
+// releasing the sized block with tag 0x1a. Their constructors name this
+// base lane_a_agent_base.
+class c_wrapper_pair_base : public class_2f4380
+{
+public:
+	explicit c_wrapper_pair_base(void *manager) : class_2f4380(count_untouched), contact_manager(manager) {}
+	void *contact_manager;
+};
 
 // retail table 0x412988
-class lane_b_wrapper_agent : public lane_a_agent_base
+class lane_b_wrapper_agent : public c_wrapper_pair_base
 {
+	typedef c_wrapper_pair_base lane_a_agent_base;
 public:
 	lane_b_wrapper_agent(body_2ea940 const *a, body_2ea940 const *b, lane_a_dispatch *const *input, void *manager);
 	virtual void get_penetrations(body_2ea940 const *a, void const *b, void const *input, void *collector);

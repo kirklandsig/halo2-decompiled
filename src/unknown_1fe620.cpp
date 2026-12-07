@@ -724,6 +724,12 @@ static __forceinline long real_to_long(real value);
 // `vector3f_add_scaled` + `vector3f_negate_ab` with `&g_440b2c.up` 354 (1880 B); inline linear-combination + scale +
 // negate (with or without `cross3f`) 248/252 (1863 B, +0xa3, worse al 267/269, mk 103/101: moves `local_25.k`/`26.k` to
 // SSE). Still BLOCKED-BY 0x210850 single-site expansion and 0x1697c0 point capture.
+// M3 lane 13 r211 (fast screen with 0x1fdce0, 0x1fe410, 0x2104b0 and 0x210850, all MATCH each run; control 373; body
+// unchanged): the +0x714 copy moved up beside the flag stores, ahead of the timer draw, 392; the game-time store moved
+// there 391; the +0x7bc/+0x7c0 initial stores moved there 443 (1852 B); the sign step in a block of its own (the state
+// local's scope ends after the flip) 373; the timer count converted once as a named real for its three uses 373 (same
+// code; retail converts it once too). Retail reuses the third input's argument slot as the float scratch at +0x58
+// once the input is dead (that is the frame's missing 4 bytes); this build keeps the slot. BLOCKED-BY 0x210850 as above.
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {

@@ -2631,6 +2631,16 @@ PRIVATE __forceinline real vehicle_speed_fraction(real speed, byte const *defini
 // as `real fraction = 0.0f; if (period > 0.0f) fraction = ...;` 195; the speed-fraction helper taking (definition,
 // speed) 9 (same code); the six overlay finds as a loop over a static table of the six set constants 637 (1876 B:
 // the loop stays rolled, retail has six calls). Body unchanged.
+// M3 lane 7 r285 (fast screen with caller 0xf0f50 MATCH each run; control 9). Rank reading of arm 3's sum: each forward
+// member is a height-2 load (rank 0x102018e/0x1020196/0x102019e for i/j/k) and each velocity member a height-1 leaf
+// (0x103c0/0x10340/0x10300), so every product sorts forward first, and a product ranks forward + 2 x velocity, which
+// puts i (the latest-numbered velocity member) first. Retail's i product loads the velocity first, which no height-1 leaf
+// can do against a height-2 load: only operands of equal rank keep the written orientation. Forms: arm 3's velocity
+// through a `vector3f const &` (folds back to the leaves before the sort) 13; the forward vector copied into a local for
+// the three products 317 (2055 B, the copy is kept); both small loops on their own for-scoped counters 13; the graph
+// and animation-state tests as nested ifs 9 (same code); the function-channel iterator block without its own braces 36.
+// The three reloads after the kind loop come out in ascending candidate number (vehicle index 14, state 22, graph 54).
+// Body unchanged.
 // @retail 0xf0760
 void __stdcall function_f0760(long vehicle_index, vehicle_animation_value_callback callback, void *user)
 {

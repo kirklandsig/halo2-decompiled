@@ -4,7 +4,7 @@
 // 12-byte elements and two vectors that start at the largest float, and a
 // kind derived from it.
 #include "pair_agent_allocation.h"
-#include "reference_counted_2d88a0.h"
+#include "sized_reference_a9ef0.h"
 #include <xmmintrin.h>
 
 struct element_2e9530
@@ -49,13 +49,11 @@ struct key_order_2e9360
 // sorts the keys from low to high (both included)
 void __cdecl function_2e9360(unsigned long *keys, int low, int high, key_order_2e9360 order);
 
-class counted_2e9530
+// After releasing the child array, 0x2e9530 installs the sized reference table at 0x452c30.
+class counted_2e9530 : public c_sized_reference_a9ef0
 {
 public:
-	counted_2e9530(long value_) : value(value_) {}
-	virtual ~counted_2e9530() {}
-	unsigned short memory_size;
-	unsigned short reference_count;
+	counted_2e9530(long value_) : c_sized_reference_a9ef0(referenced_2d88a0::preserve_reference()), value(value_) {}
 	long value;
 };
 
