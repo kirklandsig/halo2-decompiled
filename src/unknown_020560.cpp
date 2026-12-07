@@ -2000,6 +2000,16 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // ahead of `first` + ternary `second` reaches `397` (`2108/2122 B, fr=0x28, edi=1, al=82, mk=48`, match-only due to
 // `-1.0f` cast and 2nd diff; with nested `second` 427 at `mk=39`), `__forceinline` scan-2 helper 456 (`fr=0x1c`),
 // `source->entries[opposite]` in tail 399 (`al=82, mk=50`). Body unchanged at 418.
+// M3 lane GC r35 (14 compiled untried fast trials with 0x22750, 0x22c30, 0x24550, 0x146020 and caller 0x23690 all MATCH
+// throughout; control 418 at 2094/2122 B, +0x2, fr=0x1c; body unchanged): on the `402` (`fr=0x2c, w2=1, 580/580 insns`)
+// lead, loop-local `sample` pointer in scan 2 or scan 1, named `dot` local, and `bsp` pointer local all tie `402`
+// (`al=88, mk=60, edi=0`); `nearest != i` `402` (`al=85, mk=60, edi=0`); swapped `nearest`/`closest_distance` assigns
+// `402` (`al=93, mk=62`; + `nearest != i` + nested `second` `402`, `al=90, mk=62`); swapped `distance_sq3f(position, ...)`
+// in scan 1 `408` (`al=221, mk=90`); `samples` used only for `second` `628` (`fr=0x1c, w2=1, edi=0`); `vector3f diff =
+// offset;` copy + `particle_direction_squared_2b` `751` (`2284 B, fr=0x28, w2=1, edi=0`; on clean `entries` without `-1.0f`
+// `740` at `2277 B, fr=0x28`). On the held `397` (`samples, fr=0x28, edi=1, w2=0`) lead: loop-local `sample` pointer in
+// scan 2 ties `397` (`al=82, mk=48, edi=1, w2=0`); swapped assigns + `nearest != i` `409` (`al=97, mk=63`). On HEAD: `bsp`
+// local + swapped assigns + `nearest != i` `428` (`2094 B, fr=0x1c, edi=1, w2=0`). Body unchanged at 418.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

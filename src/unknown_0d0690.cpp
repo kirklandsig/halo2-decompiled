@@ -2204,6 +2204,23 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // `test eax, ebx` but duplicates `test edx, edx; jle` (+9/+13 B, 470/457 on HEAD, 541/557 on retail-order, NOT kept);
 // stacking `normalize3d_jki` (`(j*j+k*k)+i*i`, matches lines 51-86 verbatim) + `(k,j,i)` rotation on guarded-mask
 // retail-order 551/532 (2189/2192 B). Body unchanged.
+// M3 lane GC r35 (24 compiled untried fast trials across 2 batches with 0xd4080 215, 0x3dfe0 21, and all 7 matched
+// peers 0x3db00, 0xd1e10, 0x117c80, 0x13b390, 0x30bf0, 0x170d70 and 0x209520 MATCH unless noted; control 501 at
+// 2189/2189 B, +0x2b, fr 0x28, ins 566/566; body unchanged). On HEAD 501: `1U << (type + 1)` 501 and
+// `lighting_normalize_ordered(&normal, (j*j + k*k) + i*i)` 501 (same code each); single-paren `(base * lm) * sq *
+// 2.0f` 524 (2190 B), `(lm * base) * sq * 2.0f` 460 (2202 B, 569/566, float-grouping parens and +13 B longer, NOT
+// kept); pre-loop `entries` ptr 534 (2197 B, fr 0x24, 0xd4080 395). On retail-order + `scale0` accumulation (`138`/
+// `369`): `((dword)1 << (type + 1))` mask-LHS 138 (`test ebx, eax` stays); inside-loop `dword mask = 1U << (type + 1)`
+// without `flags` local 147 (`test ebx, eax` stays); `normalize3d_jki` (`(j*j + k*k) + i*i`, matching lines 5-190
+// verbatim minus `test ebx, eax`) on `base*lm` 374 (`2190 B`), on `lm*base` 294 (`2194 B`), + grouped `color3f
+// product` `lm*base`/`base*lm` 459/399 (`2162/2167 B`), + grouped scalar `prod_r/g/b` `lm*base` 225 (`2193 B,
+// 566/566, al 87, mk 64`), + `lm*base` + `(k,j,i)` dot and `cj/ck/ci` rotation 227 (`2192 B, 566/566, al 82, mk 54`),
+// + inline `scale1`/`scale2` 570 (`2170 B, fr 0x2c, 0x3db00` lost, `0xd4080 486`); single-paren `(lm*base)*sq*2.0f`
+// 297 / `(base*lm)*sq*2.0f` 377; `product = (lm*base)*sq` 381 (`2176 B`); on `lm*base` (`369`, `2189 B, 566/566, al
+// 65, mk 34`), renaming blend/primary locals, returning `color3f *` from `lighting_pin_color`, and `(1 - sq) * c1`
+// all tie 369; `lighting_normalize_ordered` `(j*j+k*k)+i*i` 330 (`2190 B, mk 69`); `vector3f_negate_ab` on d1/d2 230
+// (`2192 B, mk 61`); `c1` ptr on `product` (`lm*base`) 456 (`2170 B`); pre-loop `entries` ptr 563 (`fr 0x24, 0xd4080
+// 395`). Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
