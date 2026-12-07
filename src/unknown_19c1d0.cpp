@@ -486,6 +486,17 @@ void function_19c6d0(s_record_pool *data, long key0)
 // &iterator.data->high_water_index also MATCH; with both reads through the pointer the load is hoisted again. Not kept:
 // the guard plus do-while is the helper's for loop inverted by hand, and the two spellings of the bound steer the
 // compiler. A match that keeps the helper's for-loop shape with one spelling of the bound would land.
+// M3 lane GA r94 (20 compiled untried fast trials across 2 batches with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0,
+// 0x19c580, 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH each run; control 65 at 400/393 B, +0x91; body unchanged):
+// on 65 base, bare `c_array_sorter`, top-declared `sorter`, split `keys[count]` + `count++`, `const` table/entry
+// pointers, comma-subscript `flagged.count = index + 1`, prefix `++i` in Loops 1-2, and Loop 1/Loop 2 `continue`
+// guards all tie 65 (same code); embedded `(flagged.count = index + 1) - 1` subscript 152 (371 B); Loop 2
+// `(word)datum_index` 41 (393 B, NOT kept: width cast emits `movzx` instead of retail's `and eax, 0xffff` and drops
+// the Loop 3 alignment pad). On the one-use key-local 51 base (+0x11d): reversed `high_water_index > index`, separate
+// `long i` loop var, `s_record_pool *&` ref param, named `mask`, Loop 3 `continue`, and `for (index++; ...)` all tie
+// 51 (still hoisting `[ebx+0x38]` into `edi`); `index - high_water_index < 0` 50 (399 B, strength-reduced);
+// `result == NONE` in `for` condition 164 (432 B); `index != high_water_index` 140 (393 B); `while (++index < ...)` 52.
+// Body unchanged at 65.
 struct s_flagged_keys
 {
 	long count;
