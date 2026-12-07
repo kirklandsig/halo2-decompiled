@@ -2276,6 +2276,20 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // `excess` in `&&` 832, inverted `193470` 865, `out->imbalance = 0` first 862, unscoped `long histogram` 906 (fr=0xb0),
 // result-first party helpers 874, `variant` after `capacity` 848 (breaks `0x73530`). Still BLOCKED on the link's inline
 // choices.
+// M3 lane GB r91 (19 untried fast trials + 1 repro across 2 batches with 0x73530, 0x63220, 0x631f0, 0x192e60, 0x193300,
+// 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470, 0x1934b0, 0x1934d0, 0x1933a0, 0x1933d0 and 0x91e30 MATCH
+// unless noted, 0x91f00 34; control 832 at 2812/2828 B, fr=0xd0, +0x2; body unchanged): `SUMMARY_MAX` with two `0x1931a0`
+// calls in player loop 965 (`2680 B, fr=0xd4`; both `0x1931a0` stay calls) and on `829` (`1934b0` + `1934d0`/`1933d0` at
+// `add_mask`) 904 (`2744 B, fr=0xd0`; + uniform `1934d0` 904); on `829`, uniform `1934d0` across all 4 sites, opening
+// `{ result = false; return result; }`, and `first` ternary (`cmove`) all tie 829 (`2808 B`, `-3` under bar); opening +
+// excess `{ result = false; return result; }` or excess `return false` 853 (`2796 B`); `193440` at all 3 team sites 868;
+// uniform `1934d0`/`1933d0`/`1933a0` 879; `adding_group` after `available` 856; group pre-read `rating` 871 (`fr=0xd4`).
+// Nested `if (result) { if (type == 5) ... if (result) ... }` single-exit with `0x63220` + matched `0x193xxx` accessors +
+// scoped `long histogram[16]` reaches 851 (`2908 B, fr=0xb4, +0x7, calls=7, jt=8`, inlining `0x63220`/loop `0x192e60`/
+// `0x631f0`/first `0x1931a0`, but also expanding top `0x192e60` and `0x193250` and breaking `0x73530` to 8 via `ret 8`;
+// + early excess return 870; with `word histogram` + `829` 962; with `long histogram` + `829` 911; with `!summary ||
+// !variant || cap > 193300` order 1004, `jt=9`; flat `t09` repro 946, early type-5 return 944, opening-only on `829` 980,
+// all `0x73530` 8). Still BLOCKED on the link's inline choices.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

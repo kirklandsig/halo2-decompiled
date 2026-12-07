@@ -1956,6 +1956,26 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // A forced-ranking search over 24 single allocator decisions: the search's best 409 (one scratch pick EAX -> ECX), and
 // the frame stays 16 B short in every decision, so the gap is retail's offset-vector home and pass-counter cell, not
 // a ranking. Body unchanged.
+// M3 lane GB r91 (36 compiled untried fast trials across 3 batches with 0x22750, 0x22c30, 0x24550, 0x146020 and
+// caller 0x23690 all MATCH each run; control 418 at 2094/2122 B, +0x2, fr=0x1c, al=276, mk=364; body unchanged):
+// on the `402` (`fr=0x2c, 580/580, edi=0, ox=5`) lead, `if (i == nearest) continue;`, `if (count == 1) ... else`,
+// and `while (i < count)` loops all tie `402` (`edi=0`); `if (count > 1)` 551 (`fr=0x2c, ox=4`); `source->entries[nearest]`
+// in both `delta` and `first` 618 (`fr=0x18, m00=5`) or with late `first` 544 (`2122 B, fr=0x20`); `dot3f(&offset, &offset)`
+// 635 (`fr=0x20`). Moving `first = &samples[nearest]` ahead on `samples` with `vector3f_add_scaled(-1.0f)` +
+// `particle_direction_squared_2b` (or `dist_sq_402`, zero one-caller helpers) hits a new record held lead of **`399`**
+// (held as a patch; match-only due to `-1.0f` scale cast and second diff; `2108/2122 B, fr=0x28, al=155, edi=1, ox=5`,
+// matching Scan 1 verbatim, `delta` `k,i,j` loads with only `delta.k` spilled, and all five dead `offset.i` stores
+// while keeping `nearest` in `EDI`; with `length_sq3f(&offset)` 531 `fr=0x1c, edi=1`; mixing `entries` and `samples`
+// across `offset`/`diff` 644/661 `fr=0x20, m00=5`). Without `-1.0f` on `samples` + early `first`: `particle_direction_squared_2b`
+// 435 (`fr=0x1c, al=188, mk=160, edi=1`), `distance_sq3f` 439, `sample_pos` + `pds`/`distance_sq3f` 433/434 (`fr=0x28,
+// edi=1`). On clean HEAD (`418`): `vector3f_assign` for `delta`/`offset`, `if (i == nearest) continue;`, and brace-initialized
+// `delta`/`offset` all tie `418` (`edi=1`); `dot3f(&offset, &offset)` and `dot3f(&offset, &delta)` + `length_sq3f(&offset)`
+// 646. On clean `entries` + early `first`: `dot3f(&offset, &offset)` (alone or with `sample_pos`), single `delta_ref` +
+// `length_sq3f`, and loop-local `sample` pointer + `length_sq3f` 635 (`fr=0x20`); `sample` pointer + `distance_sq3f` 554;
+// `sample_pos` + `continue` + `distance_sq3f` 582 (`fr=0x2c`); `vector3f_assign` + `distance_sq3f`/`length_sq3f` 781
+// (`fr=0x30, m00=4`) / 562 (`fr=0x20`); brace-initialized `delta`/`offset` + `length_sq3f`/`kji`/`distance_sq3f` 562/562/781
+// (on `samples` + `length_sq3f` 533 `edi=1`); single `offset_ref` + `length_sq3f` 562; by-value `sub_pts_byval` +
+// `length_sq3f`/`distance_sq3f` 892/854 (`fr=0x28/0x34, m00=4`).
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)
