@@ -2228,6 +2228,11 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // order (both scale factors, then both colour scalings, then a named attenuation ahead of the second luminance) 518, with
 // the lightmap copy first in the block as well 514. Retail's tail stores the first scale factor to the stack across the
 // second factor's call and scales colour 1 as factor * component (ours component * factor). Body unchanged.
+// M3 lane 11 r221 (fast screens with 0xd4080 215 and 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80, 0x13b390, 0x30bf0, 0x170d70
+// and 0x209520 MATCH; control 501; body unchanged). On the held retail-order 138 lead (re-measured 138, al 84): both
+// pinned colours declared at the top of the found block 138, green/blue blends written `color1 term + product` 138 (same
+// code each), `type++` ahead of the scan with `1 << type` 155 (`test` unchanged). On HEAD: `normalize3d` at both
+// normalizes 523 (al 278); `vector3f_negate_ab(&record->direction1, &record->direction2)` 588 (2163 B, 0x3db00 lost).
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)

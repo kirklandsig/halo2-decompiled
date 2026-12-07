@@ -489,6 +489,14 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // with no-break + shared `request_type` + `vector3f_add` + 16B jump copy 1560 at `7136 B, mk=325`), with per-case
 // `facing.k` 1552 at exact `7132/7132 B` (`al=1169, mk=293`; + 0x27/0x28 ternary 1556 at `7136 B`): still jump-threads
 // `else if (crossing)` into the target block at `1219` instead of re-testing `al` at `0x1f7448`. Body unchanged.
+// M3 lane 11 r221 (fast screens with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and 0x26d100 MATCH; control 1509; body
+// unchanged): the last request as one call with a ternary code 1596 (7116 B); the move veto's unit through `actor` 1598
+// (a re-measure); the action read spelled `unit + 0x36 + offset`, through a file-local inline returning the state
+// address, or with the address formed as an integer sum, 1509 each (same code, still folded); the first site as a state
+// pointer read at each of the six action tests (no `action` local) 1508 (-1, al 830): that site then reads `movsx eax;
+// add eax, ecx; mov ax, [eax + 0x36]` row for row as retail (a pointer with several uses is formed before the loads are
+// merged; retail's matched 0x1e3b60 and 0x1f4a20 fold the same read). With a one-use state pointer at the second site
+// as well 1521 (7120 B; that site still folds).
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
