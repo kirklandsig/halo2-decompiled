@@ -590,6 +590,15 @@ void function_19c6d0(s_record_pool *data, long key0)
 // 2-field/3-field iterators outline at 156/161; `result = NULL` before `if` 132; ternary flag store 138. A 608s
 // `--fast --anneal` permuter run (64 tries) found no valid body improvement (its 42-diff best relied on `volatile`,
 // `word datum_index`, and constant locals, rejected). Body unchanged at 65.
+// M3 lane 14 r211 (fast screen with 0x19c6d0 and 0x19c190 MATCH; control 65): the flagged keys in a nested block of
+// their own 65; the sorter, iterator and datum declared in one block for the sort and the walk 65; the flagged count
+// and keys as a separate scalar and array (with the sorter member call) 149 (375 B: the key load then moves ahead of
+// the count as in retail, but the frame is 0x194 and the pool loses EBX); the collection loop as a file-local inline
+// helper filling the caller's arrays 277 (outlined, 0x19c190 then 6), as `__forceinline` 65 (same code); the walk through
+// the real iterator step with `inline` on 0x16bb70's and 0x16bc00's definitions (both still MATCH) 65 (same code: the
+// link's inlined copy keeps the bound in EDI like the header copy). Diagnostics: the walk's search call replaced by a
+// plain compare 79 (the bound still in EDI); the header walk calling 0x16bc00 with `inline` on its definition 65.
+// Body unchanged at 65.
 struct s_flagged_keys
 {
 	long count;
