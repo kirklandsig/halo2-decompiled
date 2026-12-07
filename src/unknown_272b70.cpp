@@ -2065,6 +2065,11 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // the leave type in a short local 41 (diagnostic). Retail's slot arm stores seat, vehicle, flags with the flag byte
 // live past the first push, which no split of the flag statements gives. Body unchanged; still BLOCKED-BY contributor
 // 0xe68c0's parameter order.
+// M3 lane 6 r302 (fast screen with 0x274a10, 0x274da0 and 0x274470, all MATCH; control 32). On main's body: the append's
+// actor-index store after the distance and busy stores 253 (878 B); the count limit tested ahead of the unit test 36
+// (first +0x91); the chosen block's unit lookup ahead of its seat pointer 42; `success` initialised false 32 (same
+// code); the seat loop's two NONE tests as a `continue` ahead of the 0xc8200 test 32 (same code). Body unchanged; still
+// BLOCKED-BY contributor 0xe68c0's parameter order.
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {

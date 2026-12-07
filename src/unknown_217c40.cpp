@@ -504,6 +504,11 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // bare at the top of the snap block and assigned in place 25; the four plain sign products written magnitude first 25;
 // both magnitudes ahead of both offsets 25; the quadrant-centre table as a static const local of the snap block 25
 // (the four the same code); both quadrants with the y term first 33. Body unchanged.
+// M3 lane 14 r212 (reduced-image screen with 0x12b450, 0x12b690 and 0x218510, all MATCH each run; control 25): both
+// absolute offsets taken straight from the subtraction where the body names them, no offset locals, 405 (1996 B); each
+// offset declared just ahead of its absolute, after the magnitudes, 405 (1996 B); both magnitudes ahead of the
+// quadrants 47; the stick-layout preference read from its field at the snap test and the switch, no short local, 25
+// (same code); the inversion flag as one `a || b && call` expression 133 (2020 B). Body unchanged.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {

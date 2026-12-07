@@ -808,6 +808,16 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // through the entries parameter 479 (aligned 47). So what is missing is one counted reference to result that
 // leaves no code. HELD as a patch, not kept. Still BLOCKED-BY 0x262a30 and 0x13e2d0 (their expansion here needs
 // the keyword and the file flag).
+// M3 lane GD r42 (13 compiled untried clean-main fast trials with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0,
+// 0x260060, 0x2600e0, 0x260160 and 0x25f7b0, all 9 MATCH each run; control 257 at 3038/3077 B, +0x2a, fr=0x8a0,
+// ins=769, al=104, mk=61; body unchanged): reversed `<` comparisons for `unknown18`, negated `0x5e8` counter branch,
+// `0x56`+`0x54`+`0x55` `while`, and `0x53`+`0x54`+`0x55` `while` all tie 257 (same code each); swapped random/sorted
+// arms 256 (3036 B, al=125, mk=79, -1 under bar and worse aligned); positive `if/else break` in sorted loop 260
+// (3034 B); direct `sqrt` + `normalize3d(&delta)` without `length` local 261 (3038 B); 2-use `prop_ref` + ternary
+// `target_object` 590 (3038 B); scoped `sorted_indices`+`sorter` inside `else` 607 (3038 B); all 4 pre-main loops
+// as `while` (keeping `main` as `for`) 622 (2998 B, fr=0x8a4, al=68, mk=37: turns site-2 `0x2600a0` into a call);
+// `chosen` pointer at top of `if (selected != NONE)` 744 (3022 B); plain `for` history resets 751 (3080 B); reusing
+// `actor` in history resets without `actor_get` 874 (2972 B, fr=0x898). Still BLOCKED-BY 0x262a30 and 0x13e2d0.
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, s_261d20_entry *reported_entry, long *reported_owner, byte *scratch, bool *has_path)

@@ -2208,6 +2208,15 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // slope-band reloads), `direct` before `damping` + `input` after flags 563 (`3049 B, +0x3d, mk=64`), + inline
 // `rotated *= speed` + fn-scope `speed` 470 (`3047 B`; + `planar_scale` on Arm 2 `limited` 468; + inlined `d1` 470).
 // Body unchanged.
+// M3 lane 3 r368 (H2M_FAST with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0 and 0x2b400, all MATCH; control 198).
+// Frame reading from the allocator's packing view: objects pack by size, then by reference count, highest first, each
+// joining the newest cell it does not interfere with. In the direct arm the bounded copy counts 9 references against
+// the delta's 6, so it takes the lower cell (magnitude's); in the general arm the bounded copy counts 13 against 9 and
+// joins the flying forward's cell, the delta desired's. Retail's homes are the reverse in both arms, so there the delta
+// must count at least as many references as its bounded copy. Forms: the direct delta brace-initialised 198, the
+// direct bounded copy declared and then assigned 198, the same in the general arm 198, the general arm's scaling
+// written `step * limited.i` 198 (same code each); the direct step test on a named length 564 (3030 B); the input
+// pointer declared after the four flags 214. Body unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {

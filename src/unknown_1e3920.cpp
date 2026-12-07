@@ -1678,6 +1678,11 @@ void function_1e3b60(long actor_index);
 // the six-call arm first 40; the global store written ahead of the actor lookup 25; the swarm byte as a two-case
 // `switch` 25; the index for the 0x262ba0 call through a named copy 25; the active byte tested through a named bool
 // 25 (the four the same code). Body unchanged; still BLOCKED-BY 0x262ba0.
+// M3 lane 2 r210 (reduced-image screen with 0x262ba0, 404 there at 1624 B; control 25): the reset lookup's local declared
+// at the top and assigned in place 25; the reset block's three stores each through a fresh `actor_get` 69 (276 B); the
+// swarm tests written `!= 0` with the call on its own line 25; the 0x454 store as `*(word *) = 0xffff` 26 (270 B); the
+// active test `!= false` 25. 0x262ba0's convention comes from the expanded 0x2641c0, whose noinline declaration is in
+// a file another lane held this round. Body unchanged; still BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {
