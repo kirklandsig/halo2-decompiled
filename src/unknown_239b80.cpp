@@ -2237,6 +2237,19 @@ bool function_23a220(point2f const *points, short count, point2f const *point, r
 // of the join block in XMM2 (0x23a746) where this build makes it at the first compare in XMM1, so dy, dx, the denominator and
 // the fraction rotate by one register through 0x23a7b0-0x23a8b0. Tried on the 42 form: `!(previous_distance < 0.f)` 43,
 // `distance < 0.f - epsilon` 42, the numerator as the loop's `distance` 235 (retail recomputes it).
+// M3 lane GD r32 (26 compiled untried fast trials across 2 batches with 0x239b80, 0x239cb0, 0x239d50, 0x23a430,
+// 0x23a2b0 MATCH and 0x239e50 unchanged every run; control 42 at 888/887 B, +0x57, al=28, mk=6; body unchanged):
+// inline `(previous->y - current->y)` with `real x, y` locals (before stores, `x,y`/`y,x`, `y`-first denom),
+// inline `point2f_set` (`inline`/`__forceinline`), `point2f_lerp`, `plane2f_dist`, or temp `point2f` field copy,
+// alone or with inline `dx`: all 260 (`909 B, +0x7, al=122..127, mk=55..56`: MSVC 7.1 refuses to CSE the `+4`
+// subtraction across the clamp even with no aliasing store, whereas inline `(previous->x - current->x)` with `x,y`
+// locals IS CSE'd into `XMM0`, pushing `denominator`/`fraction` to retail's `XMM1`, score 44 at `888 B, al=36, mk=10`,
+// `0.f` in `XMM4`); `clip_fraction` helpers `(dx, dy)` or `(current, previous)` + inline both 294 (`917 B`); named
+// `dy, dx` + `point2f_set` 43 (`al=36, mk=10`); `vector2d_from_points2d` + a point-offset helper 45 (`888 B, al=31, mk=7`),
+// + `dot2d` 189 (`887 B, al=31, mk=8, z=xmm3`); `vector2f delta` (`j,i`) + `dot2d(&plane->n, &delta)` / `dot2d(&delta,
+// &plane->n)` / `dot2d_stepwise` / `dot2d_val` / `real delta[2]` / `clamp01` helper / ternary `fraction` all 42
+// (`888 B, al=28, mk=6`, identical code); `delta.i/j *= fraction` in-place 204 (`896 B`); `(plane->d - dot) / denom`
+// with `vector2f delta` + `dot2d` 204 (`887 B`).
 // @retail 0x23a6f0
 short function_23a6f0(point2f *output, short count, point2f const *points,
 	plane2f const *plane, short capacity, dword *point_mask, bool *clipped, real epsilon)
