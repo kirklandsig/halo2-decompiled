@@ -867,6 +867,12 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // in its else: 317 (same code). r226's folded test re-measured on this body: 466 at 1553 B, frame 0x3e0, the
 // getter called (aligned 222, masked 117; the result then lives in BL and the parameter leaves EBP, so this
 // body's other rows are tuned to the expanded shape). Still BLOCKED-BY 0x5b080's expansion at this site.
+// M3 lane 4 r319 (fast screen with 0x5b080, 0x5b040, 0x5b060, 0x58d20, 0x706f0, 0x71e00, 0x71ff0, 0x72140, 0x71480,
+// 0x6d380 and 0x6d4c0, all MATCH; control 317): the two missing-input exits as one `||` test 418 (1582 B; retail keeps
+// two tests); `transition` declared ahead of the other flag 317 (same code); the identity loop's bound read from the
+// session's player count (equal by the test before it) 405 at retail's 1589 B (a second read of an equal value: a
+// lead, kept only with a match); the body without its extra scope block 317 (same code); the three aggregates
+// declared in the other order 317 (same code). Still BLOCKED-BY 0x5b080's call-site level.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

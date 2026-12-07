@@ -757,6 +757,14 @@ void function_11bed0(s_location *location, point3f const *point);
 // the walk (148, 271 B, expanded): `__assume(sound != NULL)` 148; with `__assume(data != NULL)` after the pool load 148;
 // both inside the loop 148; as a guarded do-while with the sound assume 148 (still expanded); main's body with the pool
 // assume in the loop 77 (same code). An assume adds no level. Body unchanged; still BLOCKED-BY 0x11bed0's inline decision.
+// M3 lane 8 r294 (fast with 0x11bed0, 0x16bc00, 0x219cc0, 0x219d90, 0x21cf80, 0x21a1e0, 0x125920, 0x14a280, 0x1d48f0 and
+// 0x21dde0, all MATCH each run; control 77, round 88's walk 148 at 271 B). New cause tried: a sound getter in the shape
+// of this file's controller getter (a NONE test inside, implied by the loop's own test) as the levels retail's site is
+// short of. On round 88's walk: the getter with an if, the sound tested only for audible 146 (267 B); with `sound &&`
+// ahead of the audible test 143 (267 B); the getter as a conditional expression with that test 143; the getter with
+// the first datum through data_datum_index on the called scan 146; on this body the getter at both sound sites 98
+// (234 B). 0x11bed0 stays expanded in all five: tests implied only by a value range (the index's NONE test) are not the
+// levels the implied-dereference tests give. Body unchanged.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
