@@ -1477,6 +1477,15 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // inline `if/else if` clamp on all 4 rays 24 (`2887 B, 667/667, al=16, mk=14`, matching Rays 0/1 `angle*root` while
 // flipping Rays 2/3 to `angle*root`); `for (long i = 0; i < 4; ++i)` 544 (`2842 B, 657/667`); tail `world_to_basis`
 // helper (`fwd,up` / `up,fwd`) 465 / 453; tail `local_9` `k,j,i` `+=` 346 (`2864 B`). Body stays at 219.
+// M3 lane 12 r243 (H2M_FAST with 0x1e5450, 0x30bf0, 0x1697c0 and 0x1ecf50 MATCH and 0x1eb8a0 (567) listed; control 219
+// at 2888/2886 B, aligned 64). On today's body the file-scope float-maximum constant alone 219, and with OBJECT_DATUM_GET
+// as well 76 (2888 B, aligned 54: the first fallback cross becomes retail's, the tail unchanged; held as a patch, not
+// kept: each alone is listed above at 219/223, and the pair's gain comes from the new constant's extra symbol, a name
+// that only holds a constant). The 5 lead (held as a patch) rebuilt 5 at 2886 B; on it the side vector declared at
+// function scope 5, the three basis vectors declared side first (9, 8, 7) 5 (the same code each), the fallback arm's
+// side vector through one named pointer for its cross, length test, default copy and second cross 7, that length
+// test written `0.0f == length` 561 (2886 B), the object's position copy taken ahead of the basis arms 656 (2915 B).
+// The join reloads stay i, k, j against retail's k, j, i. Body unchanged.
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)
