@@ -421,16 +421,19 @@ s_slot_handler_2 g_47eab8 =
 	(t_slot_proc)function_1bc980, 0, function_1bca20
 };
 
+long g_46fba4 = 0xb80;
+
 // retail sets mask at start-up (0x377d60) from the constant at 0x46fba4
 s_slot_handler_2 g_47eb08 =
 {
 	{
-		0x51, 2, 0xb80, -2, 0,
+		0x51, 2, 0, -2, 0,
 		function_1bca60, function_1bced0, 0, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
 	(t_slot_proc)function_1bcab0, function_1bcc10, function_1bcc50
 };
+static c_slot_mask_initializer initialize_mask_47eb08(g_47eb08.head.mask, g_46fba4);
 
 s_ai_player *ai_player_get(long player_index);
 short ai_player_index_get(long player_index);

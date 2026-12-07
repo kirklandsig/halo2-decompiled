@@ -2466,6 +2466,15 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // are chosen); the close's argument through an inline accessor returning the handle by value 114 (same code); that accessor as
 // the write helper's argument too 7 (main's code: the handle is a scratch value again and loads after the flags push); the
 // accessor at all four by-value arguments 7 (same code). Body unchanged.
+// M3 lane 13 r212 (fast screen with 0x213800, 0x2138f0 and 0x213760, all MATCH each run; control 7 at 930 B). Scratch
+// order re-read: resize handle ECX, header address EDX, write handle EAX, close copy ECX, checksum EDX; the flags
+// temporary is a coloured value (priority 40, two references in the write block, every register free and no scores)
+// and takes EAX. Forms: the handle as a reference to the table's handle field 7 (same code); a pointer local holding
+// the completion flag's address for every call and wait 16 (the open call's flag clear moves; both differences stay);
+// the completion flag declared at function scope 7; the write flags as a const object at function scope 7; the stored
+// checksum through a forceinline accessor taking the header by const reference 7; the file's checksum through a const
+// reference to the record's field 7; the checksum test as `!(a != b)` 7, as `a == b ? true : false` 7 (same code
+// each). Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {

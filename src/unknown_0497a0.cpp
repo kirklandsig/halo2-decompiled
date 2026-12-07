@@ -1052,6 +1052,26 @@
 // split persp 675 (2570 B). Splitting `sx`/`r` ahead of `sy`/`s` in perspective arm on HEAD: `vector3f_scale` 612
 // (2622 B, fr 0x54), `cross3f_staged` + retail `k,i,j`/`i,k,j` order 660 (2686 B), + `double` `s0` + clean body 664
 // (2658 B), + `point2f wave` (with/without `p0`/`p10` before `f0c`) 668 / 667 (2674 B, fr 0x60, +0x6). Body unchanged.
+// M3 lane GC r33 (32 compiled untried fast trials across 3 batches with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740
+// all MATCH and 0x4a1e0 unchanged at 303; control 536 at 2622/2622 B, +0x2, fr 0x54; body unchanged). Structural x87 wave
+// breakthrough (zero dead stores, zero `real const &`, zero pragmas, zero one-caller helpers): holding the four mixed-
+// wave factors `{ x * 8.2f, (real)sin(x), (real)cos(7.8y), (real)cos(7.75y) }` in a 4-element aggregate (`real wf[4]` or
+// `struct s_wf`) reproduces all 21 consecutive retail wave instructions (`8.2x`, `sin x`, `cos 7.8y`, `cos 7.75y`,
+// `fxch st(3)`, `fsin`, `fmul st(1)`, `fmul st(2)`, `fadd st(3)`, `fmul 0.5f`, `fstp`, SSE `* 0.03f`, `fstp st(2)/st(1)/
+// st(0)`): on HEAD `542` (`2622 B, fr 0x54`; on `530` base `536`; with `wave_pt` `538`, `mk 154`); combined with
+// `point2f wave` + `point_offset_along_vector` + `cross3f_staged` + separate `c` + clean retail body (`const` shapes,
+// `default:` first, retail persp store order, inline camera shifts, `d`-first `vector3f_scale`) reaches `554` (`2624 B,
+// +0x6, fr 0x60, 679/679 insns, mk 121`, first 58 insns byte-exact with `inv` +0x10, `shape0` +0x14, `v1` +0x34, `v2`
+// +0x40, `v3` +0x58; `real wave[2]` `555` at `mk 119`; + `vector3f_add_scaled`/`vector3f_scale` persp `582` at `al 493,
+// mk 102`; reusing `w` `574` at `2622 B, fr 0x5c`; plain `cross3f` `629`; component-wise `v4`/`c`/both `640..671` at `mk
+// 121..153`; `real wf[6]` `621` at `fr 0x6c`). Left on the `554` form: 8-byte `wave` overlays `w` at `+0x28`, leaving
+// `v4` at `+0x4c` and `c` at `+0x64` (retail: `s0` `+0x18`, `s1` `+0x1c`, `w` `+0x4c`, `v4` `+0x64`). Match-only split-
+// `if (special)` diagnostics + `real wf[4]`: on HEAD `474` (`2626 B, fr 0x60, 679/679 insns`, snapping `s0` +0x18, `s1`
+// +0x1c, `c.i` +0x4c and `v1` +0x34 verbatim; + clean body `603`; + `add_scaled` persp `638` at `mk 119`; ternary `s1` +
+// `wf[4]` `514` at `2622 B, fr 0x58, mk 134`). Also tried (`fx3=0`): `__forceinline` and plain `inline` `real const *`
+// wave helpers `537`/`537` (+ `point2f` comp `618` at `2622 B, fr 0x60`), wave ctor struct `633`, `s`-first persp + `w`
+// ahead `634`; on GB r87's `530` base: `sinf(s1)` `531`, `sinf`/`cosf` both `531`, named doubles `574`, `p0/p10` + early
+// `f2c/f3c` `643` (separate `c` `644`), double `* 0.5` + named denoms `530`. Body unchanged at 536.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,
