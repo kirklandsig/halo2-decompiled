@@ -788,6 +788,22 @@ void function_2232a0(void)
 // 0x2b5d0 or 0x223240 anywhere in its image, so the word has no address escape in retail behind it, and 0x2b5d0 cannot
 // carry it (retail passes its mode in ECX and its count in EAX). Still BLOCKED-BY 0x2b5d0; what is open is why
 // retail's link saw no alignment need along this chain, not this body.
+// M3 lane 12 r242 (reduced-image screens with 0x2b5d0, 0x223240, 0x223080, 0x2232a0, 0x12b450, 0x12b690, 0x137ed0,
+// 0x25820, 0x2b790, 0x12190, 0x13f10 and 0x2c790; control 22 at 575/575 B, +0x202; body unchanged). 0x2b5d0 now has a
+// body that matches retail byte for byte: in the /arch:SSE file that holds 0x2b790 and 0x25820, a plain `for` over
+// `source + i` with the 0x2c790 arm in the `else`, and the parameter block cleared after the 98304.0 store. Live, with
+// its stub removed and the standard-convention word on this marker, this function and 0x2b5d0 both MATCH and all eleven
+// neighbours keep theirs. The full check of that tree gains 0x2b5d0, 0x2234e0 and 0xc2d00 and loses the layout flippers
+// 0x185be0 and 0x24cf66 (2 each), so it is held as a patch again, with the matching body; main's stub, marker and
+// game-build draft are kept. Last round's form with the draft in
+// its old file re-measured: this function MATCH, 0x2b5d0 60. Without the marker word, the matching 0x2b5d0 live: this
+// function and 0x2b5d0 MATCH, 0x223240 19, 0x12b450 120, 0x12b690 23, 0x137ed0 42 (0x223240, 0x12b450 and 0x12b690
+// move a register push up to their entry, 0x137ed0 gains a `push ecx`). The word higher up the chain instead: on
+// 0x12b450, 0x223240 still pads (19); on 0x12b690, 0x12b450 120, 0x137ed0 42 and 0x223240 19 still pad, with or without
+// the word on 0x217c40. So an entry whose address escapes stops the padding only for itself and the functions above
+// it, and the lowest point that clears the whole chain is this function (or 0x223240, as measured last round). What
+// stays open is the two flippers, not this body or 0x2b5d0's; and retail holds no absolute reference to this function,
+// so the marker word has no retail evidence of its own. Still BLOCKED-BY 0x2b5d0 on main.
 // @retail 0x2234e0
 void function_2234e0(void)
 {
