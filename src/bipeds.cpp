@@ -4486,6 +4486,13 @@ PRIVATE inline point3f *biped_rigid_body_position(s_havok_component *component, 
 // Still BLOCKED-BY contributor 0xe16b0 for the 0x4c frame and 5-insn dead flag byte store before the call.
 // HELD by machine 3: both kept forms (the one-use `inverse_farthest` local and the moved `farthest` declaration)
 // are match-only, kept only inside a byte match; body unchanged.
+// M3 lane GC r32 (4 fast trials + 1 plain check with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430 all MATCH; control 305 at
+// 1908/1908 B): existing `basis_dot_xzy` at all three dot products alone measures 305 -> 300 in both fast and plain
+// checks (1908/1908 B, al 219 -> 217, mk 100 -> 98; swapped argument orders all 300 with the same code). Held lead
+// (body restored): on current main, adding the first `basis_dot_xzy` call in src/bipeds.cpp flips matched layout
+// flippers 0x185be0 (DIFF score 2 at +0x21c) and 0x24cf66 (DIFF score 2 at +0x3bd), costing 2 matches (0x0c2d00 is
+// already unmatched on main at score 2). Still BLOCKED-BY contributor 0xe16b0 for the 0x4c frame and 5-insn dead flag
+// byte store before the call.
 // @retail 0xe0ef0
 bool __stdcall function_e0ef0(long arg_159e6d)
 {
