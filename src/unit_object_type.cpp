@@ -9191,6 +9191,22 @@ real function_50650(real cosine);
 // in xmm3, offset in xmm5, speed in xmm4 at both calls). KEPT the real forms only (0x11df30 at the three angle
 // conversions with vector2f, vector_normalize_in_place, rotate_vector_170d70, / rate, dot3f, cross3f): 479 -> 217
 // (full check). Lead: retail's new speed goes to its own stack slot (esp+0x28 at the first call), not back over speed.
+// M3 lane 15 r208 (reduced-image screens with 0xcba50, 0xc7750, 0xc7300, 0xc75d0, 0xc8290, 0xc60c0, 0x1e5af0, 0x1faf80
+// and 0x1faa20, MATCH unless named; control 217). The held lead rebuilt on today's tree: the new speeds in a second pair
+// and the direction helper's angles swapped 239 with the sine and cosine locals, 23 with sin and cos passed straight to
+// the rotation (frame 0x80), plus 0xc7750's (motion, time, position, velocity, ...) order 17. Without the direction
+// helper's swap 26: retail evaluates the `next` call's yaw argument first, the right-to-left order of a last-declared
+// yaw. Reading on the 17 form: the compiler canonicalises each to-frame row (row 1 or row 2 written in another term
+// order, the same code), ranking the terms by the preloaded components' order (forward and up rows first, third,
+// second; left row third, second, first), where retail keeps the left row as written at the first site and gives it
+// the other rows' order at the second. Forms on the 17 form: the helper without its preloaded components 613 (0xcba50
+// 209); the components preloaded i, k, j / k, j, i / j, i, k 28/29/29 (0xcba50 8 each); the rows stored forward, up,
+// left 27 (0xcba50 17) and left first 26 (0xcba50 16); the rows built in a local vector and copied 646 (0xcba50 140);
+// the three rows named and then stored 35 (0xcba50 MATCH: the second site's left row and the target-angle square
+// order become retail's, but the axis normalize, the predicted rotation and the predicted angles' square order flip);
+// those stored up row first 50; only the left row named 42; two rows named 35 each (forward and up: 0xcba50 32); only
+// the forward row named 42; three rows named with each other preload order 49 each; the frame-local vectors renamed
+// three ways, declared in the other order, the angle pairs declared together or at the top 17 each. Body unchanged.
 // @retail 0xc7840
 void function_c7840(transform4x3f const *frame, vector3f *current, vector3f const *desired, real rate, vector3f *velocity,
 	real const *limits, real max_speed, real acceleration)
