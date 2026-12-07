@@ -3894,6 +3894,23 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // `track_alternate` takes `sound_flags`'s home, while retail keeps the track pointer in EBP, NONE in ESI and `state` in
 // EBX through the loop; those loop register roles are the remaining gap, and each retail-shaped piece tried is
 // match-only on its own.
+// M3 lane 2 r209 (fast screen with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070, 0x21cf80, 0x21a050, 0x21a080, 0x21bd00,
+// 0x21be20 and 0x21b940, all MATCH; control 506 at 2504 B; body unchanged). Allocator ledger on lane GB r65's closest
+// stack (519, aligned 288, 97 with registers and stack offsets masked): the track definition pointer ranks 128 and
+// the track pointer 124 when only EBP is left, so the definition takes EBP and the track pointer is cut into pieces
+// (ESI plus a home). The definition's 128 includes 160 from its five references in the loop-top block (the scaled
+// index is built in place: copy, multiply, add) against 32 for the track pointer's single `lea`. A forced-ranking
+// search that puts the definition one step below the track pointer gives 620 at frame 0x40 with the track pointer in
+// EBP, but the definition's main piece then takes ESI and NONE moves to EBX, so at least two more decisions are open
+// (NONE in ESI, the definition in scratch pieces beside its home, the constant 1 in EBX through the start arm). The
+// seed written as a conditional expression is the natural form of that flip: 579 (2501 B, frame 0x40, aligned 240,
+// masked 87; r65 measured it 613). There the old-end index takes ESI and the track pointer EBP as retail has them,
+// and the definition's main piece (102, 26 references) takes EDI ahead of the impulse mask (56), where retail keeps
+// the mask in EDI and reloads the definition into EDX after each call; the seed also takes a new frame slot where
+// retail's shares the controller parameter's. On that stack: no `end_flags` local 573 (2504 B, masked 84); the track
+// pointer declared first 613 (2487 B); the sound class's store after the source copy 740 (2485 B); the impulse bits
+// tested from a `dword` copy of the flags 579 (same code). On r65's stack the seed as an if/else with no initialiser
+// 579 (the same code as the conditional expression). None is below 506.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
