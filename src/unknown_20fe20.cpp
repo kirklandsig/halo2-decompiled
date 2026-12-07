@@ -9,6 +9,7 @@
 #include "object_iterator.h"
 #include "unknown_1428b0.h"
 #include "unknown_20fe20.h"
+#include "particle_direction_cells.h"
 #include "unknown_20f1a3.h"
 #include "unknown_11cc90.h"
 #include "vector_angles.h"
@@ -941,17 +942,6 @@ void function_210f00(void)
 
 /* ---- the particle direction cells and the noise table (0x4f93bc) ---- */
 
-struct s_cell
-{
-	byte active;
-	byte unknown01[3];
-	real value4;
-	real value8;
-	real valuec;
-	real interpolation;
-	vector3f direction;
-};
-
 struct s_cell_source
 {
 	byte unknown00[0x50];
@@ -976,19 +966,7 @@ struct s_cell_globals
 	s_cell_source *sources;
 };
 
-/* the cells' noise table, the cells themselves and the tick that drives the
-   noise, held together */
-struct s_cell_field_globals
-{
-	vector3f noise[24][8];
-	short cell_count;
-	s_cell cells[32];
-	long tick;
-};
-
-typedef char check_cell_field_globals_size[sizeof(s_cell_field_globals) == 0xd08 ? 1 : -1];
-
-s_cell_field_globals g_4f93bc;
+#define g_4f93bc (g_4f93b8.cell_field)
 
 void function_211fd0(vector3f *out, real const *position, real scale, real time);
 
