@@ -2695,6 +2695,15 @@ bool function_1900a5(long index);
 // the failure flag set by `if (received != 6) failed = true;` 658 (2846 B); the completion identity chosen by if/else
 // 633 (same code); the users loop's variant counter as `long` 714. Still blocked by /arch:SSE (cmovne at 0x74b25) and
 // the /Ob1 inlining of 0x647d0 and 0x75890. Body unchanged.
+// M3 lane GC r34 (22 untried clean-main fast trials across 2 batches with 13 matched peers all MATCH each run; control
+// 633 at 2862/2862 B, +0x1a, al 376, mk 252; body unchanged): `bool connected`, `bool changed`, `else if` delay, nested
+// read-gate if, `dword j` fill, nested builder if, `long property_index`, completion group `values` pointer, completion
+// `variant_type != 5`, and `if (!failed)` all tie 633; `added < 4 && i < 16` 640; return-free `if (state < 0 || state > 1)`
+// write poll 640 (al 367, mk 248); `state == 4` first 640 (mk 220); request `variant->type != 5` else-first 641 (mk 213);
+// `if (property->type)` value 642; `if (records_used > 0)` around duplicate scan 646 (2878 B, mk 221; with `!failed` +
+// completion `!= 5` 646); completion state switch + `failed = true` 658 (2846 B); `bool duplicate` 667 (2894 B, mk 208);
+// default-300000 delay 668 (mk 234); `if (variant) ... else player->state = 1;` 674 (2894 B); copying local `&identity`
+// 741 (mk 230). Still blocked by /arch:SSE and the /Ob1 inlining of 0x647d0 and 0x75890.
 // @retail 0x74aa0
 void function_074aa0(void)
 {
