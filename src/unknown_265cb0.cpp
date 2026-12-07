@@ -2765,6 +2765,26 @@ real function_2683f0(long actor_index, long node_index, short type)
 // kept: the gain comes from the symbol count through stores that emit no code. Lead: on the one-row lead the same two
 // initialisers should stand in for the two to four extra locals its dot rows needed. Still BLOCKED-BY 0x1c8180's
 // file flags, and the head by this function's own symbol count. Body unchanged.
+// M3 lane 8 r294 (fast with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810, 0x1c8180, 0x1c8150 and the eleven other
+// callers of 0x1c8180/0x1c8150, all MATCH each run; control 82). Lane 15 r179's recipe re-measured on this body without
+// its dead store and arm change: the vehicle type read at each of its three compares through a named definition
+// pointer 354 alone; both searches through the existing 0x1c8180/0x1c8150 with `inline` on 0x1c8180's definition 643
+// (2691 B: the forward helper stays a call), with a __forceinline declaration of the forward helper here 363; all three
+// together 17 (2880 B; left: the head's +0x5c operand order and the sixteen dot rows), the same with the slot search
+// kept as this body writes it 17. Not kept: `inline` on 0x1c8180's one definition is match-only. Diagnostic on that
+// 17 form, reverted: `forward` and `direction` zero-initialised (dead stores) 1, only the head left. A dummy function
+// with 160 initialised locals placed just ahead of this one, static or external, leaves this body at 82, so the
+// symbol count the head follows is this function's own (with its inlined helpers), not the file's. Body unchanged.
+// M3 lane GC r34 (20 compiled untried fast trials across 2 batches with 13 matched peers all MATCH each run; control
+// 82 at 2880/2880 B, +0x5c, al 26, mk 10; body unchanged): all real existing inline header helpers combined
+// (`event_player_get` x2 + `prop_node_view` + `prop_node_get` x3 + `object_header_get` x3 + `real_to_long` x2 +
+// `actor_prop_view_get`) 82/82 (same code: does not reach the dot3f or +0x5c symbol-count threshold); `s_player_iterator`,
+// `s_player_datum` local, nested second greeting check, reversed `strongest` compare, `decrease` ternary, and ternary
+// `approach` max all tie 82 (same code); `greeting_slot` local 86; chained `unknown31e = unknown320 = 0` 88;
+// `vector3f_assign` for `relative` 100 (2884 B); flat `&&` first greeting 101; direct `retain = !(...)` 130 (2883 B,
+// mk 9); combined `very_close` if 264; component/`vector3f_assign` `velocity` copy 276 (2900 B); direct `player =
+// &g_4f55cc[p]` loop 372; nested positive vehicle early-out 430 (2840 B); combined `||` `close` 618 (fr 0x7c). Still
+// BLOCKED-BY 0x1c8180's file flags and the symbol count for +0x5c and the 16 dot3f rows.
 // @retail 0x266640
 void function_266640(long actor_index)
 {

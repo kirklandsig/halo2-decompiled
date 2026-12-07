@@ -2180,6 +2180,21 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // 286 / 288 (3047 B), + inlined `d1`/`d2` 292 (3047 B), inline history `change` 476, Arm 2 `speed` local 512. None
 // beats HEAD's 198 because Arm 2 `vector3f_assign` tail-merges its `out.k` store and shifts lines 132-255 by 1. Body
 // unchanged.
+// M3 lane GB r97 (21 compiled untried fast trials across 2 batches with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0
+// and 0x2b400 all MATCH and 0x1f1460 232 / 0x1f2250 413 unchanged; control 198 at 3047/3047 B, +0xd; body unchanged):
+// on HEAD 198: `vector3f_add` on history final output, `vector3f_scale(&limited, step, &limited)` in Arm 3, and
+// `real_point3d_set` in Arm 2 / Arm 3 / both all tie 198 (`3047 B, 626/626`); 2-site `__forceinline shape_slope_lerp`
+// helper 236 (`3035 B`, drops 2nd `state->settings` reload); `vector3f_add_scaled` on low-normal `projected`/`side`
+// 479 (`3049 B`); `vector3d_from_points3d` on Arm 3 `delta` 484 (`3052 B`); `vector3d_from_points3d` on history
+// `offset`/`relative` + `vector3f_add` 501 (`3056 B`); `planar_scale` on both Arm 2 sites 567 (`3054 B`). On the
+// zero-one-use-local double-`magnitude3d` + 3-object-limiting base (`vector3f_scale(&desired, magnitude, &scaled)`,
+// direct Arm 2 stores): base 565 (`3049 B`); `vector3f_assign` on Arm 3 ONLY + `planar_scale` on both Arm 2 sites +
+// swapped history `vector3f_add` restores Arm 1 tail-share (`ts=Y`) at 307 (`3035 B`; identical with `real_point3d_set`
+// or flying #4 `function_1f087b`; + history final `vector3f_add` 300 at exact `3047 B`; + `shape_slope_lerp` 303 at
+// `3023 B`; + low-normal `vector3f_add_scaled` 318 at `al=188, mk=148`; + Arm 3 `vector3f_scale` 342; rotated-only
+// `planar_scale` 413); inline `rotated *= state->speed` + `planar_scale` Arm 2 `limited` + `vector3f_scale` Arm 3
+// `limited` + flying #4 `function_1f087b` hits 292 (`3052 B, ts=Y, al=181, mk=123`; + Arm 3 `vector3f_assign` 575).
+// Body unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
