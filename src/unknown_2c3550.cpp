@@ -1334,6 +1334,20 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // spills 693 fr 0x1f90; `point2f_set` 680 fr 0x1f90; on HEAD 739/742), and on the retail-entry match-only lead hits 775
 // (2991 B, fr 0x1f80, al 271, mk 79; `584`-subset 746, fr 0x1f84, mk 87). Still BLOCKED-BY 0x2c0d60 (callers 0x29a190/
 // 0x29cbb0 owned by another lane) and 0x2c0d00. Body unchanged.
+// M3 lane 5 r305 (fast screen with 0x270930, 0x2c4030, 0x2c3900 and 0x2c0d00, MATCH each run; control 625, aligned 326,
+// masked 206). Reading of retail's three exits: the out-count exit reads the result byte from its home after the
+// `*complete` store, the loop end and the truncation share that read, and the failure exit returns a literal zero;
+// the byte is stored once (1, at entry). So the result is not a known constant at the out-count exit although no
+// second store exists, where this build folds that exit to `mov al, 1` and leaves the failure exit as a store and a
+// reload. Forms aimed at that: the step loop on `step < count && result` with the failure path as `result = false;
+// continue;` 781 (3015 B, frame 0x1f90); on `result && step < count` 714 (2988 B: the latch then tests the byte, which
+// retail's does not); each with the out-count exit as a `break` 781 / 717 (2986 B); the failure exit as `return
+// false;` with `result = true;` restated at the top of each step 750 or in the pass-through arm 750 (2970 B: the
+// restated store folds away and the byte with it); with `result = found;` after the searches 665 (2970 B), that with
+// the kept `result = false; break;` 656 (2986 B, first difference +0x1). The frame's slot order (densest first) also
+// differs: retail has the result byte below the flags and the truncation byte in a cell of its own between the
+// search pointer and the input pointer (ours: the flags, then the truncation and result bytes in one cell). Body
+// unchanged; still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

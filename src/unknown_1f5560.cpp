@@ -2189,6 +2189,12 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // `*(long *)((byte *)actor + 0x28c)` 226 each (1176 B, mk=100); `<= 1.3f` branch first in `fraction` 249 (1184 B);
 // shared `neg_radius` local 264 (1150 B, radius XMM7); `output_index` local before transforms 292 (1190 B). Still
 // BLOCKED-BY 0x210690/0x210770 call summaries. Body unchanged.
+// M3 lane 13 r211 (fast screen with 0x29a190, 0x1f9580, 0x210690, 0x210770 and 0x26ccb0, all MATCH each run; control
+// 198 at 1173 B; body unchanged): the sector test and the 0x26ccb0 call joined in one condition, the pathfinding data
+// passed straight in, 198; the trace record declared at function scope 198; the desired point declared beside the
+// centre and assigned per member 198; the side adjustment declared beside the centre 198; the centre declared right
+// after the radius 198 (the same code each: lifetimes and scopes do not move the radius off XMM4). Still BLOCKED-BY
+// the 0x210690/0x210770 call summaries.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)

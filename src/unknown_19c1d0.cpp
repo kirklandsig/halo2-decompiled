@@ -486,6 +486,25 @@ void function_19c6d0(s_record_pool *data, long key0)
 // &iterator.data->high_water_index also MATCH; with both reads through the pointer the load is hoisted again. Not kept:
 // the guard plus do-while is the helper's for loop inverted by hand, and the two spellings of the bound steer the
 // compiler. A match that keeps the helper's for-loop shape with one spelling of the bound would land.
+// M3 lane GB r92 (14 compiled untried fast trials + 1 diagnostic with 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580,
+// 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 all MATCH; control 65 at 400/393 B, +0x91; body unchanged): on 65 base,
+// `int` `s_entry_c::key` 65, `int` `s_flagged_keys::count` 65, `dword` `flagged.elements` 65, `flagged.count++` after
+// `index = flagged.count` 65, copying flagged value from `keys[count]` before `count++` 139 (384 B, +0x12). On the
+// one-use key-local 51 base (+0x11d): `for` with body `index++` 51, `else { index++; }` 51, early-return `for` with
+// body `index++` 51, `s_record_pool const &` parameter 51, single-arg `next_abs(iterator)` 51, non-forced inline
+// `bit_is_set` helper 51, `for (;;)` with loop-scoped `datum` 51, negated bitmap test with `continue` in `for` 51 or
+// `while` 51, diagnostic `#pragma inline_depth(1)` 51 (all still hoist `[ebx+0x38]` into `edi`).
+// M3 lane GA r94 (20 compiled untried fast trials across 2 batches with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0,
+// 0x19c580, 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH each run; control 65 at 400/393 B, +0x91; body unchanged):
+// on 65 base, bare `c_array_sorter`, top-declared `sorter`, split `keys[count]` + `count++`, `const` table/entry
+// pointers, comma-subscript `flagged.count = index + 1`, prefix `++i` in Loops 1-2, and Loop 1/Loop 2 `continue`
+// guards all tie 65 (same code); embedded `(flagged.count = index + 1) - 1` subscript 152 (371 B); Loop 2
+// `(word)datum_index` 41 (393 B, NOT kept: width cast emits `movzx` instead of retail's `and eax, 0xffff` and drops
+// the Loop 3 alignment pad). On the one-use key-local 51 base (+0x11d): reversed `high_water_index > index`, separate
+// `long i` loop var, `s_record_pool *&` ref param, named `mask`, Loop 3 `continue`, and `for (index++; ...)` all tie
+// 51 (still hoisting `[ebx+0x38]` into `edi`); `index - high_water_index < 0` 50 (399 B, strength-reduced);
+// `result == NONE` in `for` condition 164 (432 B); `index != high_water_index` 140 (393 B); `while (++index < ...)` 52.
+// Body unchanged at 65.
 struct s_flagged_keys
 {
 	long count;

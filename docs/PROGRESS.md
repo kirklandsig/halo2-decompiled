@@ -2,6 +2,56 @@
 
 The newest entry comes first.
 
+## 2026-12-07: 11158 functions match
+
+```
+matched 11158 of 11326 game functions (2485061 of 2786206 bytes, 89.19%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @NiceLikeTryce's #1923: - @NiceLikeTryce (#1923), comments only: the null callback notes that retail folds it with the two-argument `ret 8` at 0x24dc50 (the same body as the widget null callback), and the 0x4674ac range note says it is g_467498's column at +0x14 and ends at 0x467553. No code changes, 0 lost.
+
+## 2026-12-06: 11158 functions match
+
+```
+matched 11158 of 11326 game functions (2485061 of 2786206 bytes, 89.19%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- Machine 3's batch 540 (#1922): `0xcba50` and `0x24cf66` match.
+
+## 2026-12-06: 11157 functions match
+
+```
+matched 11157 of 11326 game functions (2483432 of 2786206 bytes, 89.13%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @NiceLikeTryce's #1921: - @NiceLikeTryce (#1921), game build: under GAME_BUILD only, the callback table at 0x4674ac takes retail's callback addresses, and the actor table at 0x47e548 ends with retail's child-slot handler, count 26 and a new 26-row table at 0x46f848 (every row checked against retail). The game links with stubs, the 17 unresolved symbols without stubs are unchanged, globals that differ from retail 78 -> 76, and the matching build is untouched.
+
+## 2026-12-06: 11157 functions match
+
+```
+matched 11157 of 11326 game functions (2483432 of 2786206 bytes, 89.13%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 539 (#1920): `0x226ce0` match.
+
+## 2026-12-06: 11156 functions match
+
+```
+matched 11156 of 11326 game functions (2482760 of 2786206 bytes, 89.11%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 538 (#1919): `0xc7750` match.
+
 ## 2026-12-06: 11155 functions match
 
 ```

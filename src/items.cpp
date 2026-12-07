@@ -1280,6 +1280,13 @@ struct s_item_collision_bsp
 // queries it 17 (same frame); the marker declared ahead of spin 10 (same code). The keepable subset (cross3f, plain
 // short, both vector3f_add sums, main's `distance` local) 22, with the parameter order 20. Permuter (600 s, 25 tries) on
 // the 10 lead: nothing lower.
+// M3 lane 4 r318 (fast screens with 0x10c850, 0x10cec0, 0x10d4e0, 0x10d5f0, 0x10d710, 0x1462e0, 0x24cf66, 0x185be0,
+// 0x1c4590, 0x41640, 0x1b2c0, 0xc2d00 and 0x54590; control 18). On main's body: the contact point through a helper local
+// to the file writing the y row first (y, x, z) 21 (the marker's x/y tie unchanged, only the stores move), with rows
+// y, z, x 23; the plane distance through a helper local to the file with the y term first 18 (same code): neither the
+// contact rows' order nor the distance's term order creates the marker's three candidates in another order. The angular
+// sum written into spin in place and spin handed to 0xb77d0 55 (first +0xb); the random-vector call through a wrapper
+// local to the file taking (seed, result) 139 (1410 B). Body unchanged.
 // @retail 0x10cf80
 void function_10cf80(vector3f const *impulse, long item_index, bool trigger_effect)
 {

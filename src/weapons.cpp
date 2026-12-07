@@ -4623,6 +4623,31 @@ struct s_weapon_projectile_creation
 // (held as patches, not kept unmatched): one-use `marker_name`/`marker_object`/`ignore_object`/`error` + unit setup order
 // 736 (5212 B, mk_st=58), + `mode == 4` predicate + `damage` + `node` 726 (1198/1198 insns, al=493, st=154, mk_st=47);
 // + `selected` bool + `long *parent_slot` 1022 (5212 B, 1198/1198 insns, al=350, mk_st=56; with `uordA` 1119, mk_st=45).
+// M3 lane 2 r209 (fast screen with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880,
+// 0xfd980, 0x146320, 0x1ecf50 and 0xa7d50, all MATCH each run; control 943 at 5182/5212 B, first +0x1, frame 0x1e9c,
+// aligned 564, 245 with stack offsets masked, 195 with XMM registers masked as well). Re-measured on this body:
+// `player_controlled = player_index != NONE;` 1129 (5170 B, frame 0x1e98 as retail, first +0x75, aligned 494 but
+// stack-masked 291: the frame is retail's and more rows differ); the parent walk on an object pointer
+// (`while (parent of active_unit != NONE)`, the index read from the pointer each turn) 1120 (5178 B, stack-masked
+// 247: retail's `add eax, 0x24c` / `cmp dword ptr [eax], -1` slot walk is not reached); the unit block's locals
+// declared tag, player, actor, active index, aim 943 (same code); the direct flag with the pointer walk 1128
+// (stack-masked 287); the direct flag with that declaration order 1129 (same code as the flag alone). Body unchanged.
+// M3 lane GD r34 (21 compiled untried fast trials across 2 batches with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930,
+// 0x293130, 0x1fddd0, 0x11d000, 0x138880, 0xfd980, 0x146320, 0x1ecf50 and 0xa7d50, all MATCH each run; control 943 at
+// 5182/5212 B, fr=0x1e9c, 1195/1198 insns, al=551, st=259, mk=111): existing shared `vector3f_add_scaled` on
+// `actor_speed` (dropping `desired` and `delta`) 943 (al 538, st 239, mk 109: matches Seg 21 `creation.linear_velocity`
+// and `speed` registers `xmm1/xmm2/xmm5/xmm6` verbatim, 0 score change so not kept); `long *parent_slot` (with or
+// without `parent` local) 909 (5182 B, al 565, mk 125: positional only because `unit` stays live after the loop);
+// `long gunner` before loop + `parent_slot` 941 (al 547, st 255), + `vector3f_add_scaled` 941 (al 534, st 235), +
+// retail unit setup order 1134 (al 538, st 245); `long gunner` + `unit` walk (no `parent_slot`) 941 (al 536, st 245),
+// + `vector3f_add_scaled` 1120 (al 528, st 230); `average` 3-use `reciprocal` in-place mul 943 (same code);
+// `normalize3d(&creation.up)` 1120; `bool selected` 1152 (mk 106); `basis_dot_xzy(&motion, &direction)` 1127
+// (fr=0x1ea0); standalone re-measures of GD r29's held leads on 943: dropping `desired` 943 (same code), dropping
+// `marker` pointer 932 (5194 B, al 561), + no `desired` 928, `spread` ternaries 845 (5200 B, al 545, st 251, mk 107),
+// dropping `marker` + `spread` ternaries 708 (5212 B, 1198/1198 insns, al 555, mk 105), + `reciprocal` + no `desired`
+// 836, + `parent_slot` 1126; match-pursuit stack (`GD r29` lead + `selected` + `parent_slot`) 851 (5213 B, al 524,
+// st 194, mk 56), + `uord` + `gunner` + `vector3f_add_scaled` 1103 (5212 B, al 487, st 187, mk 60: eliminates the
+// post-loop `actor_index` reload and lands `player_controlled` at retail `[esp+0x26]`). Body unchanged at 943.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {
