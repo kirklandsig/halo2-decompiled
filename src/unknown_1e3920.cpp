@@ -1659,6 +1659,11 @@ void function_1e3b60(long actor_index);
 // forced-ranking search there: the whole actor index needs a first-pass count of 65 (it has 17, the walk index's loop
 // piece 64); with that one decision 0x262ba0 takes the index in EAX (350 there), and on main's body of 0x262ba0 the
 // same decision changes nothing. Body unchanged; still BLOCKED-BY 0x262ba0.
+// M3 lane 16 r248 (reduced-image screen with 0x262ba0, 0x263210, 0x264330, 0x265680 and 0x264b50; 25 here in every form;
+// 0x262ba0 control 404 at 1624 B). In 0x262ba0: `update` declared at function scope and cleared per node 404 (same
+// code); the two flags set in separate statements 404; the prior state held as a `short` 404; `sample` and `update` at
+// function scope beside the sampled flag, cleared per node 402 (1620 B, a declaration order, not kept). Here: the reset
+// block through the typed actor view 25 (same code). Body unchanged; still BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {

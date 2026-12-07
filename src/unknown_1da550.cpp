@@ -389,7 +389,7 @@ void function_e3f00(long object_index);
 // second argument 16 (same code each); 0xd6660 called through undefined twins declared index-first 182 and with the
 // stack convention 185: in both the constructor's store still precedes the index load.
 // @retail 0x1da6d0
-bool function_1da6d0(long object_index, long other_object_index, real speed_a, real speed_b, real impulse)
+bool function_1da6d0(long object_index, long other_object_index, point3f const *position, real speed_a, real speed_b, real impulse)
 {
     s_havok_object *object = havok_object_get(object_index);
     s_havok_object *other = havok_object_get(other_object_index);

@@ -2180,6 +2180,15 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // before the adjustment ranks 168 over the direction's x at 153 and takes XMM2, so the two trade XMM2/XMM3). A
 // forced-ranking search on that 138 form (40 single decisions): best 122 (that centre pick moved to XMM3, distance 121
 // -> 92), no match, so three or more decisions are still needed. Body unchanged.
+// M3 lane GD r31 (14 untried clean-main fast trials with 0x29a190, 0x1f9580, 0x210690, 0x210770, 0x26ccb0 and 0x1e5450
+// all MATCH each run; control 198 at 1173/1173 B, +0x4f, ins=298/296, al=237, mk=102, radius XMM4; body unchanged):
+// direct `*(real *)(entry + 0x28)` at uses 282 (+0x4); inline `perp2d_1f99d0` for side and perpendicular 217 (1174 B,
+// 296/296 ins, al=221, mk=100); field-by-field `local_direction`/`local_origin` (retail order or sequential), cosine
+// y-first, `forward <= forward_minimum` `goto done`, unary `-` in place of `0.0f -`, and center dots x-first only all
+// 198 (same code each); cosine ternary inline in `function_50650` arg, `bool blocked` in sector check, and direct
+// `*(long *)((byte *)actor + 0x28c)` 226 each (1176 B, mk=100); `<= 1.3f` branch first in `fraction` 249 (1184 B);
+// shared `neg_radius` local 264 (1150 B, radius XMM7); `output_index` local before transforms 292 (1190 B). Still
+// BLOCKED-BY 0x210690/0x210770 call summaries. Body unchanged.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)
