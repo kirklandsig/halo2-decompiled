@@ -1313,6 +1313,10 @@ extern "C" void _ReadWriteBarrier(void);
 // second const pointer for the point copy 44 (208 B); the flags test through the slot's data block with the point through
 // the state 44 (208 B). With the barrier: the busy field read into a `long` after the lookup, ahead of the barrier 49
 // (210 B); diagnostic, an implied `&& state != NULL` after the flags test 6 (same code, folded). Body unchanged.
+// M3 lane 8 r292 (reduced-image screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6). The slot parameter typed as the
+// state record at the definition (the table entry cast to the list type, no state local): with the barrier 6 (same
+// code), without it 44 (208 B); `const` on it with the barrier 6; the actor declared then assigned, no barrier, 44;
+// the third parameter unnamed, no barrier, 44. The parameter's type does not move its load. Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
