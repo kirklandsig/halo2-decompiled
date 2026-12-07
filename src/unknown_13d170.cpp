@@ -1497,6 +1497,13 @@ struct s_physical_block_iterator
 // block->offset` 281, `if (busy) head = tail;` without `continue` 369; diagnostics: clamp-only recompute 427, entry-only
 // recompute 86 (snaps `result=EDI` while bit-scan stays `EBX`, showing `pages` still has positive cost across scan),
 // `if (... && limit > pages)` 343.
+// M3 lane 7 r284 (fast screen with 0x13d320 and the six file peers, all MATCH each run; control 201; the 37 form rebuilt
+// 37 at 1213 B, first difference +0xcc). Colouring order on the 37 form: the allocation result's piece is coloured
+// late (priority 72) with EDI scored 600 and EBX free, so it takes EBX; the page count's main piece is left
+// uncoloured. Forms on main: `better` with no initialiser and `else better = true;` after the policy switch, tested
+// alone 201 (same code); the head advanced ahead of the best copy 243 (1194 B); the ring scan as `long i = head;
+// while (i != tail)` 201 (same code); the candidates array and the best record declared after the scalars 201 (same
+// code); `tail` declared ahead of `offset` 201 (same code). Body unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {
