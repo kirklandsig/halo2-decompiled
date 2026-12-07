@@ -1344,6 +1344,16 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // + `cross3f_staged` 216); `controller_input` helper + ternary delay 337 / 361; `(real)(field_2_3 * 0.33f)` cast after
 // multiply at site 3 only or sites 1+2 only 216 (`function_1f087b`) / 53 (`cross3f_staged`, 1262 B, al=33, mk=12).
 // Body unchanged.
+// M3 lane GC r36 (19 compiled untried fast trials + 1 repro across 2 batches with 0x1f0870 (198) and
+// 0x1c3770/0x130f60/0x23dda0/0x23dd30/0x23cea0/0x23e400/0x23da00/0x23e340 all MATCH throughout; control 45 at
+// 1262/1261 B, +0x5f; body unchanged): on the clean `controls` + `camera_dir_angles_23de50` base (repro 43 at 1262 B):
+// `vector3f::n[0..2]` indexing in cross 2 / both crosses / cross 1 + `function_1f087b` 217 / 217 / 43; split `-=`
+// second-cross sweep isolates the `k -=` step as sole trigger of the `53` (`1262 B`, `fwd.k < right.i < fwd.j`,
+// `right.i`/`right.k` in `xmm0`/`xmm2`) state -- uniform `k-=,j-=,i-=`, `k-=,j-=,i` and `k-=,j,i` all 53 (also 53 with
+// `real_to_long`, `a*b-a*b` cross 1, or nested `orientation` substruct), while `j-=`, `j-=,i-=` and `i-=` all stay
+// 217 (`1270 B`); uniform 6-product temps (`minuend-first` / `subtrahend-first`) 217 / 217; untried cross-1 row orders
+// `i,k,j` / `j,i,k` / `j,k,i` + `cross3f_staged` 224 / 219 / 225; `orientation` substruct or `vector3f axes[2]` inside
+// `s_follow_output_23de50` + `cross3f_staged` 217 / 217. Body unchanged at 45.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {

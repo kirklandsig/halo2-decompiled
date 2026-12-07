@@ -1420,6 +1420,14 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // (`fr=0x1c, 880 B`), `vk` alone after `dot3f` 227 (`801 B`), no-rate time-first / frac-first 157/205 (`fr=0x1c,
 // 880 B`); `vj` at top + `k,j,i`/`j,k,i` dot + `cross_j/k/i` + `axis*proj` both 118 (`fr=0x20, +0x35, 880/880 B`).
 // Body unchanged.
+// M3 lane 5 r306 (reduced-image screen with 0x118140, 0x117c80, 0x30bf0, 0x1462e0 and 0x1ecf50 MATCH each run; control
+// 114 at 884 B, frame 0x1c): the rate a `long` local 185 (881 B); the `long` rate with the time computed ahead of the
+// fraction 121 (884 B: retail's direct sign-extending rate load and the time's store and reload are then in place, but
+// the random-state pointer loads after the time and the random sample keeps the shared cell, frame 0x1c); the `long`
+// rate with the time and the oscillation ahead of the fraction 187 (880 B); the short rate widened `(long)rate` in the
+// time product 114 (same code); the short rate with the time and the oscillation ahead of the fraction 187 (880 B).
+// Diagnostic (a shared header, restored at once): the draw helper naming its random value in a `dword` local before the
+// conversion, on the 121 form 126 (887 B). Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {
