@@ -1072,6 +1072,36 @@
 // wave helpers `537`/`537` (+ `point2f` comp `618` at `2622 B, fr 0x60`), wave ctor struct `633`, `s`-first persp + `w`
 // ahead `634`; on GB r87's `530` base: `sinf(s1)` `531`, `sinf`/`cosf` both `531`, named doubles `574`, `p0/p10` + early
 // `f2c/f3c` `643` (separate `c` `644`), double `* 0.5` + named denoms `530`. Body unchanged at 536.
+// M3 lane GC r35 (26 compiled untried fast trials across 2 batches with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740
+// all MATCH and 0x4a1e0 unchanged at 303; control 536 at 2622/2622 B, +0x2, fr 0x54; body unchanged). On `real wf[4]`
+// with single `if (special)` (no split-if): component-wise wave adds with inline `(s0 * 0.03f)` and `(s1 * 0.025f)`
+// prevent `s1` sinking and x87 folding, snapping `s1` to `[esp+0x1c]`, `s0` to `[esp+0x18]` and all 21 wave insns
+// verbatim (`653` at `2653 B, fr 0x50`; `c` rows only `608` at `fr 0x58` / named `k1` `652`; `s1` before `c` `539`;
+// `v1`-reading `s1` / both `612` / `620`; outer `s1`/`s0` `539`; `real wf[5]` `609`; `vector3f_add_scaled` + rename `539`;
+// `w`-first split `670`). Combining `wf[4]` with a `k,j,i`-storing cross helper matches retail's `k,j,i` cross and
+// shared-product `subss` order: single-`if` scale-first wave rows + `add_scaled` persp `628` (`2622 B, fr 0x58, al 472,
+// mk 119`, `c` shares all 12 B of `w`; `retail_staged` persp `620` at `fr 0x50`; `w` reuse `627`; `v4` rows only `644`;
+// scalar `ck/cj/ci` `697` / HEAD `664` at `fr 0x4c`), `point2f wave` + `add_scaled`/`retail_staged` `625`/`632` (`2622 B,
+// fr 0x5c`). On match-only split-`if` + `wf[4]` (`fr 0x60`): renaming `v3`/`v4` either way keeps `v4` at `+0x58` and `v3`
+// at `+0x64` (`474` HEAD, `603` retail / `w`-reuse, `638` at `+0x18, mk 119` with `add_scaled` persp; `point2f` `w`/`v4`
+// rename `554`); + `k,j,i` cross `624` (`fr 0x58`), + scalar `ck/cj/ci` `618` (`2622 B, fr 0x64`, proving retail's `0x60`
+// has `c.j`/`c.k` in two 4-byte cells while `c.i` alone shares `w.i`). Body unchanged at 536.
+// M3 lane GC r37 (23 compiled untried fast trials across 2 batches with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740
+// all MATCH and 0x4a1e0 unchanged at 303 except out-of-line by-value persp 322; control 536 at 2622/2622 B, +0x2,
+// fr 0x54; body unchanged). Keeping `cross3f_staged(&v2, &v4, &w)` for `w` stops `w.i` register promotion, keeps all
+// three components of `v4` in registers across entry, matches retail's 10-insn `v2`/`v4` preload schedule verbatim, and
+// packs `w` ahead of `v4`: on `real wf[4]` + scale-first wave rows + `add_scaled` persp + `d`-first `vector3f_scale`,
+// direct `c.k, c.j, c.i` (`650`, `2593 B, fr 0x58, mk 86`, lowest masked diff yet without split-if; `k,j,i` helper on
+// `c` only `622` at `2592 B, mk 87`; non-union `color3f c` identical `650`/`604`, ruling out union-vs-struct as the
+// cause of `c` coalescing wholesale with `w`), + `k,j,i` helper on `r`/`s` `604` (`2622/2622 B, fr 0x58, 680/679 insns,
+// al 461, mk 117`; same `604` with `s1` before `c` or `const v2/v3/v4`; `point_offset_along_vector` `v4` + comp `c`
+// `602` at `mk 108`; retail persp store order `669` at `fr 0x50`). Return-by-value `cross3f_val_kji(&v4, &v2)` for `c`
+// + `cross3f_staged` for `w`/`r`/`s` `620` (`2622 B, fr 0x64, mk 105`, copies return temp into `c`; + `poav` `v4` `632`);
+// `cross3f_staged` all 4 + scale-first rows `647` (`2586 B, fr 0x58, mk 108`); by-value persp cross `897` (`2810 B`,
+// outlines); 3-iter wave loops `650` (`fr 0x5c`); `vector3f_scale`+`vector3f_add` both waves `657` (`fr 0x60, +0x6,
+// s1=s0=+0x14`); 4 plain `real`/`double` locals or 4-arg inline helper with deferred `sin(wa)` lose `fxch st(3)` (`639`/
+// `626`/`639`, `fr 0x58`). On GB r87's `530` clean base: `const v2/v3/v4` `531`, `color3f` `d`-first `531`, `denom`
+// `if`/`else` `532`, field-wise `old20`/`old30` `587`, `switch (source->type)` + all-4 `cross3f_staged` + sep `c` `537`.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,

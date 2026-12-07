@@ -1575,6 +1575,21 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // `moving | (sphere_flags | obstacle_flags)` (with/without sphere velocity swap or nested `vehicle_actor`) 514, +
 // `combined_flags` in `else` (with/without nested `vehicle_actor`) 546 (`3724 B`), + `vector3d_from_points3d` +
 // `basis_dot_xzy` 393 (`3731 B`). Body unchanged.
+// M3 lane GB r97 (18 compiled untried fast trials across 2 batches with 0x2c0d00, 0x29a190, 0x2c3550, 0x29c860,
+// 0x2c3030, 0x2c2060 and 0x25d810 all MATCH, 0x29cbb0 378 and 0x2c41b0 625 throughout; control 718 at 3731/3731 B,
+// +0x4a, al=165, mk=73; body unchanged): on clean HEAD (no `else straight = true`): combined single-`if` Z-guard 718
+// (same code), `real local_a47c5e` before `point3f center` 718 (same code), uninit `straight` + `straight = true` at
+// top of `if` before `actor_get` + outer `else` 722 (`+0x3c`, MSVC still hoists `1` and drops `0x2c0e9a`), inner
+// `else { straight = true; aligned = true; }` (no outer `else`) 729 (`3731 B`); clean full bundle keeping `model`/
+// `physics` locals and `ai_object_get` (`object_radius` first + early `enabled` + `basis_dot_xzy` + direct `+0x248` +
+// nested `vehicle_actor` + `i,j,k` 1-expr sphere + `moving | (sphere_flags | obstacle_flags)`) 817 (`3731 B, al=128,
+// mk=52`), and with direct `unit_index` lookup + nested physics 851 (`3726 B, al=82, mk=30`). On match-pursuit
+// `else straight = true` single-file lead (`dir_unit` + nested physics + `basis_dot_xzy` + nested `vehicle_actor` +
+// `prev_dir` swap + `i,j,k` 1-expr sphere + `moving | (sphere_flags | obstacle_flags)`): 206 (`3726 B, 921/921,
+// al=73, mk=21, mk_st=18`; same code with `local_a47c5e` before `center`, combined Z-guard, or sphere `diff`-first);
+// `k,j,i` 1-expr sphere 210 (`mk=24`), inline combined radius 389 (`3710 B`); 3-line `dx/dz/dy` or `z/x/y` vehicle dot
+// + swapped `vehicle_actor` dot 332 / 328 (`mk=51/44`, same 332 with wrapped Z-guard, `else if` Z-guard, or `dword
+// moving`; `word moving` 337 at `3724 B`). Body stays at 718.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

@@ -5499,6 +5499,18 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // 629 (2748 B); `vector3f_scale(&axis, sine, &axis)` + `vector3f_add_scaled` 657 (fr=0x84); `heading->c * cosine` or
 // `j`-row reversed sum 408 (same code). Yaw `v`-first inline cross 568 (2719 B); `wall1` `cross3f_staged` 581 (2703 B);
 // `clamp` `cross3f_staged` 576 (2704 B); `forward` ptr for wall sine/cosine + 0.98 dot 590 (2682 B). Body unchanged.
+// M3 lane GA r100 (14 compiled untried fast trials across 2 batches with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100
+// and 0x1faf80 all MATCH; control 408 at 2722/2712 B, fr=0x78, +0x4e, ins=650/650, al=425, mk=146; body unchanged):
+// `switch (*(long *)(state + 0x70))` (`case 0x6000084: break; case 0x7000039: special = true; default:`) 405 (2726 B,
+// +0x4e, 650/650, al=420, mk=139, reproduces retail 0xe02a9..0xe02d4 with changed/special still at +0x12/+0x11; -3 under
+// keep bar; + uninitialized `changed` `if/else` 598 at 2727 B); 5-case `switch (biped->physics_mode)` on HEAD 518
+// (2748 B, +0x3d); all-4 `cross3f` (`wall1`+`clamp`) + `limit` override + `sizeof(rigid_transform_scaled)` `node_count`
+// 598 (2703 B, 650/650, aligns wall1 first load `[edi+0x154]`), + `dot_product2d` on `0.98f` only 590 (2712 B) / both
+// cosines 597 (2704 B, 650/650, delta -4 at `0x11dbb0`), + 5-case `switch (physics_mode)` 602 (2712 B); `cross3f` wall
+// triples summed `(up.k*k + up.j*j) + i*up.i` or `i*up.i + (up.k*k + up.j*j)` both 636 (2752 B, al=374, recovers
+// `xmm7=facing.j`/`xmm4=facing.k`/`xmm6=facing.i`), full combo + `heading` ptr 697 (2792 B); `heading` ptr across mode 6
+// 573 (2760 B); `biped_rotate(..., yaw)` taking angle directly 521 (2731 B); separate `scaled` local in `biped_rotate`
+// and pitch `sine * axis.c` LHS both 408 (same code). Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {

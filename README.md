@@ -65,13 +65,13 @@ Analysis, documentation and review do not need it.
 
 ## Status
 
-Decompilation is under way, and 11162 retail functions now match byte for
+Decompilation is under way, and 11161 retail functions now match byte for
 byte. The checker reports:
 
 ```
-matched 11162 of 11326 game functions (2488546 of 2786206 bytes, 89.32%)
+matched 11161 of 11326 game functions (2484769 of 2786206 bytes, 89.18%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
-matched 12631 of 17654 functions in scope (2783333 of 3904218 bytes, 71.29%)
+matched 12630 of 17654 functions in scope (2779556 of 3904218 bytes, 71.19%)
 ```
 
 Matched code so far includes:
@@ -91,19 +91,35 @@ Every function is checked automatically on every build, so a match stays a
 match. Refer to [docs/PROGRESS.md](docs/PROGRESS.md), which is updated as work
 lands.
 
+The whole-game build is tracked too. On 2026-12-07 every object compiles and
+the game links with the stub files; 102 functions with source are not
+reachable yet, and 12 of 2563 named globals are not at retail's starting value
+yet. The table is under [Recompiling](#recompiling).
+
 ## Recompiling
 
 Matching every function is half of the finish line. The other half is a game
 that builds from this source alone, linked with the SDK's libraries for the
 console or with native replacements for a PC port. `tools/game_build.py`
-compiles every file and links the game. On 2026-12-07 all 1886 objects compile
-and the game links with the checker's stub files. Without the stubs, 17
-symbols are missing, all of them library code that is not decompiled; 102
-functions with source are not reachable yet (2357 on 2026-12-02), and 32 of
-2563 named globals do not hold retail's starting value yet.
-[docs/RECOMPILING.md](docs/RECOMPILING.md) has the details,
-[what is needed now](docs/RECOMPILING.md#what-is-needed-now) and the plan for
-a native port.
+compiles every file and links the game. Its progress, measured on `main`:
+
+| Measured | Objects that compile | Links with the stub files | Symbols unresolved without the stubs | Functions with source not reachable yet | Named globals not at retail's starting value yet |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-02 | all 1883 | yes | 36 | 2357 | 186 of 1560 |
+| 2026-12-04 | all 1884 | yes | 25 | 994 | 147 of 2499 |
+| 2026-12-06 | all 1885 | yes | 17 | 104 | 85 of 2534 |
+| 2026-12-07 | all 1886 | yes | 17 | 102 | 12 of 2563 |
+
+The goal is 0 in the last three columns, apart from library code: the 17
+symbols still unresolved are all library code, which the console build takes
+from the SDK and the native port replaces. A global counts as not at retail's
+value when its starting bytes differ from retail's or it is zero where
+retail's is not; 132 more match except for a pointer that is not verified
+yet. Since 2026-12-07 the comparison stops at the end of each
+global's declared type and leaves out 13 references to other objects' fields;
+the earlier rows did neither. [docs/RECOMPILING.md](docs/RECOMPILING.md) has
+the details, [what is needed now](docs/RECOMPILING.md#what-is-needed-now) and
+the plan for a native port.
 
 ## The target
 
@@ -253,8 +269,11 @@ Thank you to everyone who has contributed to this project so far:
   and big score cuts in dozens of near misses; much of the tooling (the
   permuter's mutations, `masked.py`, the near-miss report, claim-aware
   `ready.py`, the ByteMatch report (then decomp.dev) and the hardening of the disc and XBE
-  readers); and analysis documents for the object core, weapons, surface
-  lighting, Havok, the Xbox Live logon and more.
+  readers); analysis documents for the object core, weapons, surface
+  lighting, Havok, the Xbox Live logon and more; and, for the whole-game
+  build, the UI lists' and widgets' classes brought to retail's, the object
+  and item type definitions at retail's full size, the behaviour slot
+  handlers' start-up masks, the Havok service registrations and more.
 - [@BirchWoodGod](https://github.com/BirchWoodGod): matched ranges all over
   the game, from units and bipeds to network voice, team balancing, map paths,
   animation channels and lights, analysis of the network channel and session
@@ -305,12 +324,28 @@ Thank you to everyone who has contributed to this project so far:
   projectiles, dead units' players, recent damage fading and attached light
   volumes; and retail names for the script enum tables, the Live error strings
   and the current map global.
+- [@NiceLikeTryce](https://github.com/NiceLikeTryce): much of the whole-game
+  build: the complete 911-entry script function table, which alone made 894
+  functions reachable; dozens of retail data, callback, handler and class
+  tables and start-up values; and link gaps closed. Also matches such as the
+  bitmap rendering pass (0x2548f0), retail behaviour restored in the
+  rendering, sound and session code, big score cuts in 0x508d0, and tests for
+  the tools.
+- [@ultragi-st](https://github.com/ultragi-st): matches across the game
+  (0xa9f70, 0x274e70, 0x2e540, 0x1eb00, 0x40890, 0x2902b0, 0xd9110, 0x127010,
+  0x8d9f0 and 0x289e0) and big score cuts in near misses such as 0x1fc7e0,
+  0x1ec690 and 0x2284c0.
+- [@kierzo89](https://github.com/kierzo89): repairs to the retail
+  differential tests, and recorded checks of the team-balancing code.
+- [slickwarren](https://github.com/slickwarren): notes on what still differs
+  in 0x1995a0.
 
 [@kirklandsig](https://github.com/kirklandsig) maintains the project: runs the
 build, reviews and merges every pull request, and keeps the
 [Active claims](https://github.com/kirklandsig/halo2-decompiled/issues/9)
 table. Much of the maintainer's own decompilation runs in automated lanes
-driven by **Claude** (Anthropic) and **Codex** (OpenAI): AI coding agents that
+driven by **Claude** (Anthropic), **Codex** (OpenAI) and **Gemini** (Google):
+AI coding agents that
 write and tune the source under the same checks and provenance rules as
 everyone else, with each batch reviewed before it lands. Many contributors use
 the same tools. The techniques in [docs/DECOMPILING.md](docs/DECOMPILING.md)
