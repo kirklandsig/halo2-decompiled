@@ -2,6 +2,36 @@
 
 The newest entry comes first.
 
+## 2026-12-06: 11157 functions match
+
+```
+matched 11157 of 11326 game functions (2483432 of 2786206 bytes, 89.13%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 539 (#1920): `0x226ce0` match.
+
+## 2026-12-06: 11156 functions match
+
+```
+matched 11156 of 11326 game functions (2482760 of 2786206 bytes, 89.11%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 538 (#1919): `0xc7750` match.
+
+## 2026-12-06: 11155 functions match
+
+```
+matched 11155 of 11326 game functions (2482533 of 2786206 bytes, 89.10%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @NiceLikeTryce's #1917: - @NiceLikeTryce (#1917), game build: under GAME_BUILD only, a static initializer constructs the cache file table at 0x557c90 with 0x2135c0, as retail's static initializer at 0x377f00 does. 0x2135c0 is now in the game image (unreachable functions 104 -> 103); the game links with stubs, the 17 unresolved symbols without stubs are unchanged, and the matching build is untouched (0 lost).
+
 ## 2026-12-06: 11155 functions match
 
 ```
