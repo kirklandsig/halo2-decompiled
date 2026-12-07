@@ -25,7 +25,7 @@ and the native port replaces them (see [Native port](#native-port)).
 
 ## Latest whole-game build (2026-12-07)
 
-`python tools/game_build.py` on `main` at `481c37421` (after #1942), with
+`python tools/game_build.py` on `main` at `e5382fc90` (after #1947), with
 the same counts as the earlier measurements:
 
 | Step | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 |
@@ -33,8 +33,8 @@ the same counts as the earlier measurements:
 | Compile | all 1883 objects compile | all 1884 objects compile | all 1885 objects compile | all 1886 objects compile |
 | Link with the stub files | links | links | links | links |
 | Symbols left unresolved without the stub files | 36 | 25 | 17 | 17 |
-| Game functions with source that the build cannot reach | 2357 | 994 | 104 | 79 |
-| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 5 of 2573 |
+| Game functions with source that the build cannot reach | 2357 | 994 | 104 | 59 |
+| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 4 of 2573 |
 | Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2573 |
 
 From 2026-12-07 the globals rows leave out 13 globals that are references to
@@ -57,15 +57,15 @@ below), and `g_444ae0` is defined for the game build (#1845). The console
 build takes the library code from the SDK's libraries, and the native port
 replaces it.
 
-### The 79 unreachable functions
+### The 59 unreachable functions
 
 A linked program keeps only the code its entry point can reach. These
 functions have source, but nothing in the build points at them yet:
 
 | Why | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 |
 | --- | --- | --- | --- | --- |
-| only retail's read-only tables (virtual tables and constant dispatch tables) hold their address | 1451 | 541 | 71 | 51 |
-| called only by other unreachable functions | 811 | 384 | 27 | 22 |
+| only retail's read-only tables (virtual tables and constant dispatch tables) hold their address | 1451 | 541 | 71 | 32 |
+| called only by other unreachable functions | 811 | 384 | 27 | 21 |
 | inlined into every caller we have | 55 | 46 | 5 | 5 |
 | referenced from initialised data | 10 | 7 | 0 | 0 |
 | no caller found yet | 30 | 16 | 1 | 1 |
@@ -73,10 +73,10 @@ functions have source, but nothing in the build points at them yet:
 ### The globals
 
 Of the 2573 named `g_` globals in the game image, 2430 hold retail's starting
-value, 131 match except for a pointer value that is not verified yet, 5
+value, 131 match except for a pointer value that is not verified yet, 4
 differ, and 7 are zero where retail's value is not. Earlier on 2026-12-07,
-after #1932, the counts were 2401, 130, 25 and 7, and after #1936 they were
-2419, 132, 5 and 7 of 2563. Codex lane P's rounds 731 and 732 (#1938 to
+after #1932, the counts were 2401, 130, 25 and 7, after #1936 they were
+2419, 132, 5 and 7 of 2563, and after #1943 and #1945 2430, 131, 5 and 7. Codex lane P's rounds 731 and 732 (#1938 to
 #1940) moved five separate globals into the objects retail keeps them in
 (2558), and its round 733 (#1942) added 15 named globals holding retail's
 values and verified one more pointer. Of the 20 that stopped differing after
@@ -95,14 +95,18 @@ values and verified one more pointer. Of the 20 that stopped differing after
   point. They now count as unverified instead of differing.
 - **2 now hold retail's values:** `g_55c2d0` and `g_4f938c` (#1936).
 
-The 5 that still differ are `g_55e5bc`, `g_55e5c8` and `g_55e5cc`, which
+The 4 that still differ are `g_55e5bc`, `g_55e5c8` and `g_55e5cc`, which
 retail fills at startup from two angle constants while link-time code
-generation folds ours into fixed values (#1936 lists what was tried);
-`g_44f6a4`, a script function definition with 6 bytes that differ; and
+generation folds ours into fixed values (#1936 lists what was tried); and
 `g_480bb8`, an object with one byte that our image sets where retail's is
-zero. The 7 that are zero where retail's are not are `g_415440` to
-`g_4154d8`, `g_445470` and `g_46fbf0`, all in `src/unknown_31c540.cpp` and
-`src/unknown_31c7d0.cpp`. On 2026-12-06 the counts were 2309, 140, 78 and 7
+zero. `g_44f6a4`, a script function definition, no longer counts as
+differing: retail's definition is 20 bytes (its fixed fields and three
+parameter types), and the 6 bytes after it that differed are the start of
+the next definition. The 7 that are zero where retail's are not are
+`g_415440` to `g_4154d8`, `g_445470` and `g_46fbf0`, all in
+`src/unknown_31c540.cpp` and `src/unknown_31c7d0.cpp`. They are the physics
+library's license data, which this project leaves out on purpose: it is
+third-party data, not game code, so it stays zero in our source. On 2026-12-06 the counts were 2309, 140, 78 and 7
 of 2534, and on 2026-12-04 2213, 139, 129 and 18 of 2499.
 
 13 more globals are left out of these counts since 2026-12-07: the game build
@@ -126,7 +130,8 @@ game build adds globals of its own, such as the static initializer in #1917.
   cache at startup the way retail does, which brought one more function into
   the image (102). Its round 617 marks thirteen more table entries for their
   classes and keeps the contact arrays on one storage type (#1942); with
-  #1941 below, the count fell from 102 to 79 on 2026-12-07.
+  #1941 below, the count fell from 102 to 79 on 2026-12-07, and #1943 and
+  #1945 below took it to 62 the same day and #1947 to 59.
 - **Shared objects.** Machine 3's Codex lane P moves globals that retail keeps
   as fields of one object into that object (HUD flags, preferences, render
   state, the window manager, controller input, network settings), so every
@@ -163,6 +168,16 @@ game build adds globals of its own, such as the static initializer in #1917.
     virtuals in order and its five slot bodies as members, with the code
     unchanged (#1941); the image carries the table with all six slots agreeing
     with retail, which brought eight functions into the image (102 to 94).
+    The triangle-terms pair agent at `0x412d48` and its swapped twin at
+    `0x412d68` now come from their classes, in their own header on the shared
+    single-contact base, with their six entries as members and the code
+    unchanged (#1945); slots 1, 2, 4 and 6 agree with retail, and slots 0,
+    3, 5 and 7 come from the shared base, which still differs from retail's
+    shared functions. The box-box manifold pair agent at `0x412c90` comes
+    from its class `manifold_pair_2ef2f0`, in its own header with retail's
+    eight slots in order and its three entries as members with the same
+    bytes (#1947), which brought those three functions into the image (62 to
+    59); slots 0, 3 and 7 are the same shared forwarders.
   - @NiceLikeTryce: the game state allocator built in place with retail's
     table at `0x453498` (#1837), the HaloScript external globals table with
     all 1,053 of retail's entries (#1838), `g_444ae0` for the game build
@@ -170,7 +185,10 @@ game build adds globals of its own, such as the static initializer in #1917.
     (#1912), the two tables in `0x81f80` written with their real virtual
     table pointers (#1907), and the cache file table at `0x557c90` built by a
     static initializer that calls `0x2135c0`, as retail's initializer at
-    `0x377f00` does (#1917), which brought `0x2135c0` into the image.
+    `0x377f00` does (#1917), which brought `0x2135c0` into the image. The
+    Havok table at `0x4122f0` comes from the class `c_2dbfc0`, with retail's
+    17 virtuals in order and its matched entries as members (#1943). With
+    #1945, that brought 17 functions into the image (79 to 62).
   - @Roasted-Codes: the listener interface's second slot, so slot 2 of the
     table at `0x45a78c` folds to retail's shared empty body (#1844).
   - @andrewnakas: `0x2902b0` builds in every configuration (#1814).
@@ -190,18 +208,20 @@ image has, not that all the code behind them matches retail.
 
 Roughly in order of how much of the game each item brings into the image:
 
-1. **Retail's remaining read-only tables.** 51 functions are reachable only
+1. **Retail's remaining read-only tables.** 32 functions are reachable only
    through a table that retail keeps in `.rdata` and our source does not build
-   yet, and most of the 22 functions called only by unreachable ones hang off
+   yet, and most of the 21 functions called only by unreachable ones hang off
    them. Building a table means giving its class the members retail's table
    lists, in retail's order, so the compiler emits the same table at the same
    size. Codex lane B works through the largest groups; a single table or
    class is a good claim. The open tables, with their entries, class files and
    owners, are listed in
    [#9](https://github.com/kirklandsig/halo2-decompiled/issues/9#issuecomment-7491882594);
-   @NiceLikeTryce has `0x4122f0` (#1943).
-2. **Starting values.** 5 globals differ from retail and 7 are zero where
-   retail's value is not (listed under [The globals](#the-globals)). Each
+   since that list, `0x4122f0` (#1943), `0x412d48` + `0x412d68` (#1945) and
+   `0x412c90` (#1947) are done, and @coldspear has `0x412248` + `0x4123d8`.
+2. **Starting values.** 4 globals differ from retail (listed under
+   [The globals](#the-globals)). The 7 that are zero where retail's value is
+   not are the physics library's license data, which stays out on purpose. Each
    needs its starting value from retail: numbers, a string, a pointer to
    another global or function, or a structure with its fields in retail's
    order. The 131 that match except for a pointer need that pointer checked

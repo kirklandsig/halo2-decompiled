@@ -873,6 +873,14 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // session's player count (equal by the test before it) 405 at retail's 1589 B (a second read of an equal value: a
 // lead, kept only with a match); the body without its extra scope block 317 (same code); the three aggregates
 // declared in the other order 317 (same code). Still BLOCKED-BY 0x5b080's call-site level.
+// M3 lane 6 r302 (fast screens with 0x5b080, 0x58d20, 0x706f0, 0x71e00, 0x71ff0 and 0x72140, all MATCH each run;
+// control 317 at 1597 B). Retail reads each start time ahead of its clock read; it calls the data getter right after
+// 0x192e60. Forms: the property value declared at the top of the arm (memset where it was) 317 (same code); the two
+// flags declared ahead of the value getter 320; the first elapsed time computed after the memset 326 (1601 B); the
+// not-ready flag assigned from the live test (`local_12 = live && flag;`) 436 (1572 B); the identity loop's bound and
+// its final compare read from the data block each time (no local_18) 317 (same code). Diagnostic re-measured: the
+// getter under a null test of the session 466 (1553 B, called as in retail, the parameter then leaves EBP). Still
+// BLOCKED-BY 0x5b080's expansion at this site and 0x75890's file boundary.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {
