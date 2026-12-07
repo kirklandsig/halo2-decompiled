@@ -1054,6 +1054,12 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // call reading the field again with the base named in the arm 27; the loop as a do-while under an if on the same test
 // 27; on the field-pointer form the base named ahead of the call 14 (same code); the arm as `if (!linked) continue;`
 // 27; the base as `g_4e6494 + (offset << shift)` 27 (the 27s the same code). Body unchanged.
+// M3 lane 8 r293 (fast screen with 0x12e210, 0x223e00 and 0x12de70, all MATCH each run; control 27, the each-use loop
+// with a tail block local re-measured 51). On that 51 form: the release argument under its own null select (`block ?
+// group : NULL`) 51; the release base named first, then the group named from a second read 51; the arm as a
+// conditional-expression statement 51; the page shift named in the arm 51 (the four the same code: none is a second
+// use that survives). On main: the release base named in the arm ahead of the call 27; the loop's local typed as the
+// fixup group with its linked byte tested by offset 27 (same code each). Body unchanged; still BLOCKED-BY 0x223e00.
 // @retail 0x12e290
 void __stdcall function_12e290(long block_index)
 {

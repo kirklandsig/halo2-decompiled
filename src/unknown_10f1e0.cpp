@@ -2561,6 +2561,15 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // HELD by machine 3: the bundle mixes real forms (function_0b6760 on three channels, cross3f, the for loop) with
 // match-only ones (scalar x/y/z, the two-step ratio, the aggregate angles copy, the `active = false` if, the nested
 // id test); body unchanged until a byte match or a real-forms-only measure.
+// M3 lane GB r96 (17 compiled untried fast trials across 2 batches with 0x10f890, 0x111590, 0x1130f0, 0x113410 and
+// 0xb6760 all MATCH each run; control 739 at 3404/3403 B, +0x2, fr=0xd8, al=457, mk=210; body unchanged): real-forms-only
+// measure (`function_0b6760` x3 + `cross3f` + `for`) 879 (`3358/3403 B`, `fr=0xd4`, `+0x23`, `41/41` calls, `2/2` fpatan,
+// `al=446`, `mk=221`; pairwise `0b6760+cross3f` 858, `0b6760+for` 879, `cross3f+for` 878; `0b6760` x4 879 `mk=230`). On
+// that real-forms base: `project_112070` returning `vector3f *` directly into `function_11df30` 879 (on HEAD 739), scalar
+// `project_112070` 840 (`3419 B`, `al=333`, `mk=159`), sibling two-step ratio + `PIN_126660` 873 (`al=431`, `mk=213`; with
+// scalar `project_112070` 834, `al=318`, `mk=151`; without `id` local 883, `fr=0xd0`), nested outer ifs 879, `for (i <= 2)`
+// 879, `(bool)((control->flags >> 1) & 1)` 879, typed `s_unit_definition` (`unit.flags`) 879 (on HEAD 739); on HEAD, direct
+// `state->graph_tag_index != NONE && state->channel_start(...)` at final `animation_10c` 781 (`3372 B`, `al=454`, `mk=202`).
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
@@ -3542,6 +3551,13 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // with `channel_9c` active check inside `if (function_111651)` 572 (`2575 B`, `al=149`, `mk=96`); single reused
 // `c_animation_channel *channel` across all three blocks with active check inside 572 (`2575 B`, `al=149`, `mk=96`).
 // Still BLOCKED-BY contributor `0xe6a20`'s bool parameters. Body unchanged.
+// M3 lane 11 r220 (fast screen with 0xe6a20, 0xe6b00, 0x113910 and 0x111590, all MATCH; control 557). Frame reading:
+// local_30 (3 references, all from the decision on) packs into local_6's byte, whose last reference is the read in the
+// decision, giving 0x7c; retail clears it with local_29 from one zero and sets it by an `if`, so it lives across
+// local_6's read and gets a byte of its own (+0x1b, frame 0x80). Forms: `!local_28 || local_6` 623 (2563 B); `local_28
+// ? local_6 : true` 618 (2560 B); `!(local_28 && !local_6)` 623 (2563 B); the clear test as `(local_5 == 0x7000101 ?
+// unknown7c : local_5) == 0x400000c` 626 (2557 B); local_30 started from `!local_28` and set by `if (local_6)` 574
+// (2577 B, frame 0x80; a flag set in a test, match-only). Still BLOCKED-BY 0xe6a20. Body unchanged.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {

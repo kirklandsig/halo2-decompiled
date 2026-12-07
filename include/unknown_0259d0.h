@@ -22,7 +22,15 @@ union vector3f
 };
 
 struct color3f { real red, green, blue; };
-struct color4f { real alpha, red, green, blue; };
+struct color4f
+{
+	real alpha;
+	union
+	{
+		struct { real red, green, blue; };
+		color3f rgb;
+	};
+};
 struct hsv3f { real hue, saturation, value; };
 
 struct point2f { real x, y; };

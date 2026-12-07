@@ -1557,6 +1557,19 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // 310 (1243 B, mk 92); inline `plane.d` `+=` + `k,j,i` 239 (mk 98); combo `next_shape` + `switch (data >> 29)` + inline
 // `plane.d`/`k,j,i` 240 (1243 B), + `batch_root_entity` 301 (1243 B, mk 99), + `__forceinline` shape-excl + preset pin
 // 306 (1243 B, al 153, mk 86: simultaneously hits `root_ecx`, `preset`, `setne`, `next_reg` and `dec eax`).
+// M3 lane GC r36 (20 compiled untried fast trials across 2 batches with 0x1829b0, 0x1821d0, 0x182800, 0x183670,
+// 0x182020 and 0x182b90 all MATCH throughout; control 238 at 1247/1243 B, +0x2, fr 0x40; body unchanged): origin
+// scalarization tests -- non-union `s_pt3` direct `z,y,x` 311 (`fr 0x40`, `[+0x28..+0x30]`), by-value `s_pt3` return
+// `z,y,x` 354 (`1283 B, fr 0x40`), single-inheritance `{ real x; } : { real y, z; }` 311 (`fr 0x40`), non-union/union
+// `z,y,x` `origin` + `y,x,z` `hit` + aggregate publish 346/346 (`fr 0x40`), by-value `point3f` plane side helper 382
+// (`fr 0x4c`), and 16-byte `{ x, y, z, w }` `origin` (unwritten `w`) 309 (`fr 0x44, +0x1e`, still contiguous
+// `[+0x44..+0x4c]`; + `hit` agg 347) -- all keep `origin` contiguous without splitting `y`/`z` to 4-byte cells.
+// Classifier tests: `inline`/`__forceinline` template `pin_tmpl` preset 343/334 (out of line, `rev` 334, `T const &`
+// bounds 361), preset `limited` before `value` (`limited != value` folds `mov ecx, eax`) 326 (`1243 B`), signed-vs-
+// dword preset 321, no-`value`-local preset 321, `dword value` preset 326, and `union { dword raw; long id; byte *ptr; }`
+// on `c_batch_contact_shape` preset/ternary 320 (`1243 B`)/238 all keep 1 data load and value-first `cmp eax, ecx`.
+// `s_bsp_key` struct unpack + `switch (k.kind)` 238 (`1243 B`, `surface` still sinks), + `if (type == 1) ... else if
+// (type == 2)` root check 300 (`1243 B`). Body unchanged at 238.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

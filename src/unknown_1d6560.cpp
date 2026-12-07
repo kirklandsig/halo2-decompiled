@@ -1147,6 +1147,21 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // mk=9); `word flags` in `s_physics_rigid_body` 28 [0] on `oarht` byte / 96 [0] on HEAD (same code); deferred
 // `rigid_body` `o,h`/`h,o` long 103 [172] / 111 [13]; HEAD without `__assume(0)` 109 [0] (280 B); HEAD `TEST_FIELD_BIT`
 // on `rigid_body->flags` 98 [0] (272 B); diagnostic `/Ob1` on `oarht` long 89 [0] (same code). Body unchanged.
+// M3 lane GC r36 (25 untried compiled fast trials across 2 batches with caller 0x1d5bf0 in brackets and
+// 0x1d6560/0x1d6630/0x1d5ec0 all MATCH; control 96 [0] at 268/256 B, +0x1; body unchanged): on the match-only `oarht`
+// one-read base (`28 [0]` byte / `89 [0]` long at `256 B`), `__thiscall` `s_rigid_body_block::operator[]` (`byte`/`long`),
+// `__thiscall` `owner->get_rigid_body` + `pool->headers()` (`long`), single-exit `if (kind == 7) { switch (type) { case 1:
+// result = 0xc; break; default: result = 1; break; } } else switch (type)` (`byte`/`long`), `default: __assume(0)` at top
+// of main switch (`byte`/`long`), explicit unreachable cases `2..6, 8..10` (`long`), case 11 `else if` (`byte`), and case 0
+// `(bit2 << 1) | 9` (`long`) all tie (`28 [0]` / `89 [0]`); signed `char type` `28 [0]` (`mov al` + `movsx eax, al`);
+// `case 0` first `0, 1, 7, 11` (`long`) `87 [0]`; case 0 `if/else` (`long`) `97 [0]`. On zero-one-use `o, h, r, t`
+// (`byte`/`long`): reverse datum union (`value & 0xffff` entry + `parts.index` case 0) blocks CSE at `36 [13]` / `98 [13]`
+// (`256 B`, flips caller as `(word)object_index`), whereas `((dword)object_index << 16) >> 16` and bitfield datum union
+// `bf.index` both CSE at `128 [213]` / `133 [213]` (`224/220 B`). On deferred `rigid_body` (`if (kind != 7)`, zero
+// one-use locals, `256 B, +0xe`, `headers=EDX` first): `byte` + `if (type == 1)` + `(word)` case 0 `98 [0]`, `byte`
+// single-exit `switch (type)` + `(word)` case 0 `93 [0]`, `long` + `if (type == 1)` + `(bit2 << 1) | 9` `93 [0]`; zero-one-
+// use `o, h, long type, r` + `if (kind != 7)` + direct returns + `(word)` case 0 `96 [0]` (`256 B`). On HEAD (`96 [0]`):
+// `(bit2 << 1) | 9` `96 [0]` (same code), two-read `if (kind != 7)` keeping `result` `103 [0]`.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {
