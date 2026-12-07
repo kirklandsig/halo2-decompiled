@@ -1134,6 +1134,17 @@ struct s_24e9c7_points
 // while moving `scale` ahead of `across` (plain, direct `half_width`, `dim` `planar_scale`, `add_pt2d`, or `neg_pt2d`
 // 142-148), collapsing `width`/`half_width` 145 (`mk=84`), or `dim` `planar_scale` 142 all drop `across.y`'s spill
 // (`fr=0x44`, `res=-0xc`, `s8=3`) because `result` then reuses `dy`'s register instead of taking `xmm1`.
+// M3 lane 7 r284 (fast screen with 0x22a664 MATCH each run; control 125). Frame reading (the compiler's frame packing): the
+// packer takes the homed objects by size, then by reference count (equal counts in the order they reached it), and
+// gives each its slot top down; here first_bitmap (4 refs) takes -4, result (3 refs, its third at the return) -8,
+// kind and bitmap_index (2 each) -0xc/-0x10 and `back` an 8-byte home at -0x18; retail's -8 (across j, later side
+// y) and -0xc are two 4-byte homes ranked ahead of result, so two scalars must be spilled with 3 or more references.
+// Forms (score, then the homed scalars): back as scalars 133 (frame 0x44: back y at -8, result -0xc); with
+// `size * (0.0f - forward_j)` 146 (739 B, the same frame); with side scalars too 146 (739 B); back scalars with
+// forward_i read once into a named local for across j and up x 140 (742 B: the 8-byte side point is homed instead);
+// that with `(0.0f - forward_j)` 143 (738 B), with the scale read ahead of the size 143 (738 B); back and side scalars
+// with the named forward_i 144 (742 B, side y at -8, frame 0x44), with `(0.0f - forward_j)` 147 (738 B). No form here
+// homes a second 4-byte scalar. Body unchanged.
 // @retail 0x24e9c7
 real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement)
 {
