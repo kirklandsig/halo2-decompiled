@@ -1559,6 +1559,11 @@ bool function_151c10(long player_index, s_target_candidate *candidate)
 // at the slot read and at the 0xa9030 call, 42 (143 B); the mode test read into a bool right after the hand 5 (same
 // code); the 0xe68c0 code named once beside the hand 30 (139 B); hand and code set together by an if/else on `primary`
 // 65 (155 B), with the plain-read lookup 67 (155 B). Body unchanged.
+// M3 lane 6 r300: lane 4 r306's held handle-overlay form also keeps this function a call at 0x14f820's first site
+// (retail's choice there; main's form expands), so it changes this function's inline cost as well as its registers.
+// Other spellings measured for that site: the hand as `primary ? 0 : 1` 5 (same code, still expanded there); the unit
+// index read through the player getter at both calls 46 (still expanded). Body unchanged; the form stays held as the
+// user's decision.
 // @retail 0x151b80
 bool function_151b80(long player_index, bool primary)
 {

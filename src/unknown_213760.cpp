@@ -8,6 +8,9 @@
 #include "unknown_122870.h"
 #include <string.h>
 #include "map_file_path.h"
+#if GAME_BUILD
+#include <new.h>
+#endif
 
 /* the open cache files (0x804 bytes each) and the current one */
 struct s_cache_file
@@ -168,6 +171,14 @@ typedef char assert_cache_initial_state_size[sizeof(s_cache_initial_state) == 0x
 s_cache_initial_state::s_cache_initial_state()
 {
 }
+
+#if GAME_BUILD
+// Retail's static initializer at 0x377f00 constructs g_557c90 via 0x2135c0.
+static struct s_cache_initial_state_init
+{
+	s_cache_initial_state_init() { new (&g_557c90) s_cache_initial_state(); }
+} g_cache_initial_state_init;
+#endif
 
 
 #include "camera_storage.h"

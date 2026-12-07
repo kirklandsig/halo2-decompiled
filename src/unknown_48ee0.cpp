@@ -832,6 +832,16 @@ extern real g_4c9798[36];
 // 328, as `- 1 == 0` 148 (1479 B: state and tag rank equal and the tag takes EDI as retail, but the flags word moves to
 // EDX and the far plane's XMM numbering changes). A forced-ranking search on the `&&` chain: the tag ranked 3 higher
 // leaves 5 rows, the distance and extent homes. Still BLOCKED-BY 0x48e70. Body unchanged.
+// M3 lane 8 r291 (fast screen with 0x48e70, 0x1cf50 and 0x1ddd0, all MATCH; control 144). Lane 7 r272's lead (its
+// `inline` on 0x48e70 a match-only diagnostic) rebuilt on today's body 82 (1470 B), with the far plane on the near point
+// 16 (1479 B). Frame reading of the 16 lead: homes pack by reference count (equal counts: whoever reached it first),
+// each into the newest compatible slot; mode counts 6 (four stores before the two zero stores merge) against the
+// size's 5, the extent 3 against the distance's 2, hence both swapped pairs. On it: `else if (g_485a40 > 0.0f &&
+// tag14 == 0) mode = 1; else mode = 0;` 328 (1481 B: the mode chain's code and the mode/size homes are then retail's,
+// one zero store, but the state ranks -2 against the tag's -4 and takes EDI); that with the field of view in a named
+// local 270 (1486 B: state and tag right, the field of view gets a home), with `!tag14` 328, with the tag term first
+// in the size sum 328. Left on the one-zero-store form: the tag ranked at least level with the state, and the
+// distance counted ahead of the extent. Body unchanged.
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {
