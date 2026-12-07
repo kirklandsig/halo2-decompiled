@@ -2,12 +2,7 @@
 // Havok (third-party physics library): a shape wrapper's bounding box: the
 // wrapped shape's box, swept by its body's velocity over a time step.
 #include <xmmintrin.h>
-
-struct aabb_2dbe10
-{
-	__m128 minimum;
-	__m128 maximum;
-};
+#include "child_shape_2dbfc0.h"
 
 class shape_2dbe10
 {
@@ -42,21 +37,11 @@ struct body_2dbe10
 	motion_2dbe10 *motion;
 };
 
-class swept_shape_2dbe10
-{
-public:
-	char pad_0[0x30];
-	shape_2dbe10 *shape;
-	body_2dbe10 *body;
-
-	void box_around(void *transform, float tolerance, aabb_2dbe10 *out);
-};
-
 // @retail 0x2dbe10
-void swept_shape_2dbe10::box_around(void *transform, float tolerance, aabb_2dbe10 *out)
+void c_2dbfc0::get_bounds(void *transform, float tolerance, aabb_2dbe10 *out)
 {
-	shape->box_around(transform, tolerance, out);
-	body_2dbe10 *owner = body;
+	((shape_2dbe10 *)child)->box_around(transform, tolerance, out);
+	body_2dbe10 *owner = (body_2dbe10 *)field_34;
 	__m128 sweep;
 	if (owner && owner->world)
 	{
