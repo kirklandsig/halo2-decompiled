@@ -3558,6 +3558,13 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // with `channel_9c` active check inside `if (function_111651)` 572 (`2575 B`, `al=149`, `mk=96`); single reused
 // `c_animation_channel *channel` across all three blocks with active check inside 572 (`2575 B`, `al=149`, `mk=96`).
 // Still BLOCKED-BY contributor `0xe6a20`'s bool parameters. Body unchanged.
+// M3 lane 11 r220 (fast screen with 0xe6a20, 0xe6b00, 0x113910 and 0x111590, all MATCH; control 557). Frame reading:
+// local_30 (3 references, all from the decision on) packs into local_6's byte, whose last reference is the read in the
+// decision, giving 0x7c; retail clears it with local_29 from one zero and sets it by an `if`, so it lives across
+// local_6's read and gets a byte of its own (+0x1b, frame 0x80). Forms: `!local_28 || local_6` 623 (2563 B); `local_28
+// ? local_6 : true` 618 (2560 B); `!(local_28 && !local_6)` 623 (2563 B); the clear test as `(local_5 == 0x7000101 ?
+// unknown7c : local_5) == 0x400000c` 626 (2557 B); local_30 started from `!local_28` and set by `if (local_6)` 574
+// (2577 B, frame 0x80; a flag set in a test, match-only). Still BLOCKED-BY 0xe6a20. Body unchanged.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {

@@ -533,6 +533,17 @@ void function_19c6d0(s_record_pool *data, long key0)
 // drops retail's `cmp eax, -1; je` while still hoisting `edi`, NOT kept), `binary_search_4byte(...) >= 0` 50 (399 B);
 // diagnostic `/O2 /Ob1 /Gr` 210 (317 B, breaks 5 peers). Every non-volatile `for`-loop form still hoists `[ebx+0x38]`
 // into `edi`. Body unchanged at 65.
+// M3 lane GA r100 (16 compiled untried fast trials with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580, 0x19c7c0,
+// 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted; control 65 at 400/393 B, +0x91; body unchanged): on 65 base,
+// `keys[count - 1]` 134 (393 B, +0x12); 4-byte `memcpy` into `flagged.elements[index]`, direct Loop-2 datum store,
+// `flagged` declared after `table`/`count`, and `s_record_pool * const data` all tie 65 (same code); 2-caller
+// `key_stack_push(&count, elements, value)` drops 0x19c7e0 to 51 (+0x11d) but breaks 0x19c6d0 (43, emitting `lea ecx,
+// [ebp*4]; inc ebp` where retail 0x19c6d0 stores before increment). On the one-use key-local 51 base (+0x11d):
+// `iterator->index++` ahead of scan, Loop-3 `pool` local, `__cdecl` and `__stdcall` `__forceinline` scan/iterator
+// helpers, reversed `(1 << (index & 0x1f)) & *(data->bitmap + (index >> 5))`, early `if (index < 0) return NONE`, and
+// `void *` pool parameter all tie 51 (still hoisting `[ebx+0x38]` into `edi`); `__forceinline` `iterator->index` loop
+// 145 (382 B), outer `if`/`do-while` walk 242 (476 B, breaks 0x19c190), inlined `record_pool_next_used` walk 193
+// (438 B). Body unchanged at 65.
 struct s_flagged_keys
 {
 	long count;

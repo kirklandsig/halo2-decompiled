@@ -4669,6 +4669,12 @@ struct s_weapon_projectile_creation
 // seven callers still match); 0x138880 through an inline accessor returning long 943 (same code); a predicate taking
 // this function's own `mode` local (diagnostic, a one-caller helper) gives retail's `movsx eax` load and `cmp eax, 4`
 // rows, 1096 (aligned 179). Body unchanged.
+// M3 lane 4 r319 (fast screen with the same twelve callees, all MATCH; control 943; with registers and offsets masked
+// 1128 of 1195 rows align, the same 32 calls as retail): the primary-weapon bool passed as the comparison itself 1129
+// (5185 B, retail's 0x1e98 frame, first difference +0x53: one byte home fewer, the slots then shift); the projectile
+// tag's byte pointer read in the test 943 and the unit tag's pointer read in the projection flag 943 (same code each);
+// the spread angle bounds passed directly 1012 (5198 B); the marker array declared first 943 (same code). Body
+// unchanged.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {
