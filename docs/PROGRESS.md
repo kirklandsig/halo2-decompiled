@@ -10,6 +10,16 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
+- Machine 3's batch 555 (#1950): no new matches.
+
+## 2026-12-07: 11161 functions match
+
+```
+matched 11161 of 11326 game functions (2484769 of 2786206 bytes, 89.18%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
 - @coldspear's #1947: - #1947 (coldspear): game build, retail's table `0x412c90` is now emitted with its eight slots in retail's order, bringing `0x2ef6e0`, `0x2ef4b0` and `0x2ef220` into the game image. The Havok class `manifold_pair_2ef2f0` moves to a new header, `include/manifold_pair_2ef2f0.h`, with the types its declaration needs; `0x2ef6e0` and `0x2ef4b0` become its members with their bodies unchanged, and `0x2ef220` becomes a member reading the class's own fields with the same bytes. Slots 0, 3 and 7 are the shared forwarders, as with #1945. Full check 11161, 0 lost; Havok 1436/1436; the game links with the stubs, and without them only the 17 library symbols stay unresolved.
 
 ## 2026-12-07: 11161 functions match
