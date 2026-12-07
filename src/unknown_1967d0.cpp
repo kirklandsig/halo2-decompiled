@@ -1605,6 +1605,12 @@ static inline long team_score_195ed0(long team)
 // team` 220 (1261 B, 6/7 calls); real `0x1587f0` in all 3 arms with both predicates or `__forceinline` clamp wrapper
 // 135 each (1225 B, 12/7 calls). Cross-TU `0x1587f0` stays expanded at arm 3 without an extra enclosing branch, and
 // `g_510ddb` stays hoisted ahead of `memcpy` under the split globals. Body unchanged.
+// M3 lane 7 r284 (fast screen with 0x196470, 0x1587f0, 0x161e60, 0x162030, 0x199310, 0x199460 and 0x23f3e0, all MATCH
+// each run; control 100 at 1211 B): the team rank loop bounded by a `team_count` local read after the ranking call 100;
+// the player rank loop bounded by a `player_count` local 100; `rank` declared ahead of the ranking record 100; the
+// address loop's observer and connected flag declared where they are set 100 (the four the same code); the record's
+// address index stored ahead of the configuration copy 150 (1210 B; the teams flag is still read ahead of the copy).
+// Body unchanged.
 // @retail 0x195ed0
 void function_195ed0(void)
 {

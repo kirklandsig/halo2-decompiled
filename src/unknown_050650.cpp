@@ -2075,6 +2075,13 @@ struct s_actor_looking_structure_view
 // products written axis first, singly or together, 17 combinations 4 each (the products are sorted by rank); the dot
 // written flat in the other five orders 4 each (0x296e60 lost in three), grouped as a pair plus one in all six orders
 // 143-145 (927 B; 0x146320 or 0x296e60 lost).
+// M3 lane 16 r248 (reduced-image screen with 0x296e60, 0x146320, 0x297660 and 0x2980d0, MATCH each run; control 4). Rank
+// reading of the last sort: the rotation's leaves weigh v.i 0x18008, v.j, v.k and axis j 0x14008, axis i 0x12008 and
+// axis k 0x10008, so cross k's `v.i * axis.j` puts v.i first (retail axis j) and cross i's `v.k * axis.j` is a tie that
+// comes out axis j first (retail v.k). Forms: the trace record at function scope 4 (same code); the loop's trace into its
+// own loop-local record 142 (927 B); the direction loop bottom-tested 4 (same code); the shared rotation `__forceinline`
+// 4 (same code; 0x146320 and 0x296e60 MATCH); the angle and the rotation in their own block with the fraction after it
+// 126 (927 B), with the fraction first 4 (same code). Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

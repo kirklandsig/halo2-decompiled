@@ -324,6 +324,17 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // retail keeps `may_advance` in a frame byte (five flag bytes and the +4 slot shift) where ours holds it in a register.
 // `inline` on 0x1e4220 is match-only and the flag change is not allowed, so BLOCKED-BY 0x1fe0e0, 0x1e4220 and 0x200110
 // stands.
+// M3 lane GD r31 (12 fast trials with 23 matched peers/callees all MATCH each run; control 1102 at 5112/5128 B, fr=0xac,
+// +0x2, al=456, mk=396; body unchanged): direct grenade args (`actor->unit_index`, `grenade_entry->grenade_type`) 1099
+// (5108 B, al=448, mk=395, under keep bar), + direct `actor->state` in transition 1099 (al=444, mk=391);
+// `point_offset_along_vector` on follow+lead 1102 (same code), + `time * velocity` first 1102; `vector3f_add` on
+// `aim_offset_step` + `aim_point` 1118 (5096 B, al=432, mk=371: keeps `&actor->aim_point` in ESI across State 2); full
+// State 2 `&actor->aim_point` helper bundle (`vector3f_add`, `vector3d_from_points3d` for distance_squared and aim,
+// `point_offset_along_vector` on min_range) 1143 (5072 B, al=443, mk=381); `unknown7c4` `bool thrown` with direct
+// `actor->state = 0; goto transition;` on decrement 1254 (5132 B, fr=0xb0, al=436, mk=380); split first gates 1102,
+// `prop_ref_get` at both sites 1102, natural `<` float compares 1102 (same code each); `threshold` ternary + direct
+// `actor->state` 1106 (al=451, mk=391); `state == 0 || state == 1 || state == 4` ramp order 1102 (al=464). Still
+// BLOCKED-BY 0x200110, 0x1fe0e0 and 0x1e4220.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {
