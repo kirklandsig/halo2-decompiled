@@ -2631,6 +2631,10 @@ struct s_actor_looking_turn_request
 // zero-goto 3-way aiming publish (two nestings) 536 (2036 B, fr=0xcc, mk=96); calling real `function_e70b0` (as
 // `s_unit_action_state` or `.value`) removes `xor edi, edi` but keeps `animation_state` on the stack instead of `DI`
 // (536 at 2004 B, mk=108; + zero-goto 3-way publish 496 at 2036 B, fr=0xcc, mk=95). Still BLOCKED-BY 0x1fdd90.
+// M3 lane 13 r213 (fast screen with 0x1fdd90, 0x297600, 0x2973f0, 0x2967b0 and 0x2982f0, MATCH each run; control 442):
+// the turn request's side as `current_side` 499 (2008 B); the animation timer's expiry as `--timer == 0` 443; the
+// reference-vector reset through a pointer to the field 448 (2012 B); the override timer's expiry as `--timer == 0`
+// 446; the marker direction copied member by member 530 (2012 B). Still BLOCKED-BY 0x1fdd90. Body unchanged.
 // @retail 0x298370
 void function_298370(long actor_index)
 {
