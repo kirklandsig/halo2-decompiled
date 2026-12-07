@@ -2530,6 +2530,12 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // main 724 (3440 B), and on the retail bundle **624** (3424 B, `fr=0xd4`, **first +0x2b4**, `al=230`, **`mk=36`**,
 // 0 masked diffs across instructions 0..255 and 388..848 — leaving only the overlay loop's `channel_play` expansion and
 // the first-projection scheduler). Body unchanged.
+// M3 lane 3 r365 (fast screen with 0x10f890, 0x111590, 0x1130f0 and 0x113410, MATCH each run; control 739 at 3404 B,
+// masked aligned 206). The overlay-flag clear moved ahead of the 0x104/0x108 plays 739 (same code); the overlay loop's
+// play through a file-local `__forceinline` wrapper (the call one inline level deeper) 739 (same code: the loop's
+// channel_play still expands), with the loop as a `for` 877 (3347 B; 0x1c6470 called five times against retail's
+// four); the per-overlay body (ratio, clamp, play test, sample) as a file-local `__forceinline` helper 739 (same code),
+// with the `for` loop 884 (3349 B). So the loop site's expansion is not an inline-level ordering effect. Body unchanged.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
@@ -3497,6 +3503,10 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // je 0x111c7a` jump-threads straight to `xor cl, cl` (channel-0 validity false), confirming `local_28` originally sat
 // ahead of `local_29`, though that order still moves `local_4` into ESI. Still BLOCKED-BY 0xe6a20 (contributor-owned).
 // Body unchanged.
+// M3 lane 11 r219 (fast screen with 0xe6a20, 0xe6b00, 0x113910 and 0x111590, all MATCH; control 557): local_29 as one
+// direct expression 555 (2575 B, under the keep bar); the decision's `local_6 || !local_28` written in the test 608
+// (2593 B), with the direct local_29 622 (2605 B); the direct local_29 with local_28 computed first 742 (2510 B); the
+// channel-0 test folded into local_30 612 (2576 B). Still BLOCKED-BY 0xe6a20. Body unchanged.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {

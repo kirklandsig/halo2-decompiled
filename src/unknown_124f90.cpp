@@ -4205,6 +4205,16 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // output pointer + pre-increment 487 (2331 B, fr 0xec, al 152, mk 133); direct `local_6->field_0` interpolation 506
 // (2318 B, fr 0xec); named `bool use_vehicle` 713 (2492 B). Still BLOCKED-BY `local_4` spill / 0x1420f0 / 0x1427f0 /
 // 0x16f3a0.
+// M3 lane GC r28 (14 untried compiled fast trials with 0x125b40, 0x220790, 0x18c060, 0x14ddc0, 0x14de70, 0x155760,
+// 0x11d6a0 and 0x11d950 MATCH each run; control 336 at 2297/2290 B, fr 0xe8, +0x12, al 217, mk 153; body unchanged):
+// `s_sound_listener` transform union, `local_1` scoped inside `if` (else indexing `SOUND_SYSTEM->listeners[local_0]`),
+// separate `dot` local in `function_1275d8`, `local_23->scale = 1.0f` after `forward`, `local_32` before `local_29`,
+// typed player/unit structs, and typed seat struct all 336 (same code; separate `dot` al 218 mk 155); direct `local_1`
+// without `local_23` 476 (`2300 B`, fr 0xe8); explicit `if/else` for `local_6` in `if`-arm only 556 (`2350 B`, fr 0xe8),
+// ahead of `local_13` 445 (`2321 B`, fr 0xe8); `(short)function_155760(local_0)` in shift 473 (`2306 B`, fr 0xec);
+// `(local_0 != NONE && g_4686c4 != NONE)` ternary in both arms 555 (`2339 B`, fr 0xe4, `test bx, bx` but `sete/dec/and`);
+// alias guard in `function_1275d8` 1018 (`1757 B`, out of line); `(w*w)*2` + `dot*2` + `w*2` + two-step `+=` 535 (`2347 B`,
+// fr 0xec). Still BLOCKED-BY `local_4` spill / 0x1420f0 / 0x1427f0 / 0x16f3a0.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {
