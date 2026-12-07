@@ -2721,6 +2721,18 @@ real magnitude3d(vector3f const *v);
 // `dot3f` diagnostic 358, `cross3f` returning `vector3f *` chained into `dot3f` 358, swapped `dot3f` args (side / both)
 // 358/358, `nearest` before `projected` alone 358, `normal` ptr 602 (`fr=0xb958`), clean orders bundle 356 (-2, under bar).
 // Body unchanged.
+// M3 lane GC r29 (22 compiled untried fast trials across 2 batches with 0x120790, 0x2469b0, 0x16a440, 0x17a380,
+// 0x1689b0, 0x1696d0 and 0x1697c0 all MATCH; control 358 at 2898/2882 B, +0x1, fr=0xb95c, ins=629/629, al=162, mk=149;
+// body unchanged). Existing shared helpers on HEAD 358: `vector3f_add` on all 3 ray miss fallbacks (either operand
+// order) 357 (`2908 B, +0x2e, fr=0xb964, ins=637/629, al=127, mk=86`: snaps exact `0xb964` frame and `side.i` `+0x124`
+// spill while keeping `dot3f(&prism->plane.n, &side)`, but `(vector3f *)&positive/&negative` cast adds 8 spill insns;
+// positive-only 534 at `fr=0xb964, 639/629`); `basis_dot_xzy(&prism->plane.n, &side)` 585 (`fr=0xb964, 633/629`);
+// `cross3f_staged` on `side` / both 604/604 (`fr=0xb958, 627/629`; + `basis_dot_xzy` side 586 at `fr=0xb964`);
+// `dot3f >= 0.0f` arm flip 629; `0.0f > dot3f` 358; `normalize3d` 626; `dot3f - plane.d` distance 361; `vector3f_add`
+// on sums 358 (same code); `middle` via `vector3f_add` + `vector3f_scale` 379 (+ sums 516 at `fr=0xb964, 624/629`);
+// `real_point3d_set` on ray misses / `middle` / misses+sums 632/605/618 (`fr=0xb958`); `along` via
+// `vector3d_from_points3d` + `dot3f` / `basis_dot_xzy` 625/623 (`fr=0xb968`). Diagnostics: `dot3f` taking `const &`
+// 358 (`fr=0xb95c`), pass-by-value 833 (`fr=0xb980`); 199 inline-dot lead + `basis_dot_xzy` perp 512. Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)
