@@ -47,7 +47,7 @@ struct hit_2df110_2dbfc0
 
 struct motion_2df110_2dbfc0
 {
-	char pad_0[0x10];
+	char pad_0[0x20];
 	__m128 rotation[3];
 };
 
@@ -55,15 +55,29 @@ struct body_2df110_2dbfc0
 {
 	long field_0;
 	long field_4;
-	char pad_8[0x34];
 	motion_2df110_2dbfc0 *motion;
 };
 
 class collector_2df110_2dbfc0
 {
 public:
-	long field_4;
 	virtual void add(body_2df110_2dbfc0 const *body, hit_2df110_2dbfc0 const *hit) {}
+
+	long field_4;
+};
+
+class shape_2df110_2dbfc0
+{
+public:
+	virtual void slot_0() {}
+	virtual void slot_1() {}
+	virtual void slot_2() {}
+	virtual void slot_3() {}
+	virtual void slot_4() {}
+	virtual void slot_5() {}
+	virtual void slot_6() {}
+	virtual void slot_7() {}
+	virtual found_2df110_2dbfc0 find_point(void const *query, __m128 *out) const { found_2df110_2dbfc0 found = { false }; return found; }
 };
 
 // the description it is built from
@@ -76,6 +90,8 @@ struct info_2dbf10
 	float second_distance;
 };
 
+// Second copy of shape_2de750 on c_reference_a9f20; can be folded into one
+// shared class later.
 class shape_2de750_2dbfc0 : public c_reference_a9f20
 {
 public:
@@ -123,7 +139,7 @@ public:
 	{
 		hit_2df110_2dbfc0 hit;
 		hit.field_14 = collector->field_4;
-		if (cast_ray_2df110(query, &hit.point).value)
+		if (((shape_2df110_2dbfc0 const *)this)->find_point(query, &hit.point).value)
 		{
 			__m128 const point = hit.point;
 			hit.field_10 = body->field_4;
@@ -142,9 +158,6 @@ public:
 	virtual long vertex_count();
 	virtual long slot_15() const { return -1; }
 	virtual void slot_16(long a, const s_2dbe90_input *input, long c);
-
-	// slot 16 of retail 0x4122f0 sits after slot 15; cast_ray_2df110 is not in 0x4122f0
-	found_2df110_2dbfc0 cast_ray_2df110(void const *query, __m128 *out) const { found_2df110_2dbfc0 found = { false }; return found; }
 
 	__m128 field_10;
 	float distance_squared;
