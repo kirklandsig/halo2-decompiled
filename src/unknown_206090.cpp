@@ -1332,6 +1332,28 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // contact ptr + in-place field_4c + use_planar_velocity before 3 ternaries + early ksqrt + scale_vector_by_double +
 // direct impact_data_set + typed found-first final loop + direct return): 1488 (fr=0x590, mk=563; without normal_copy
 // 1495 at fr=0x580, mk=545; + paired 0x2079f0(true) 1486 at fr=0x590, mk=526; + normalize_inline all 1488 at mk=571).
+// M3 lane GA r101 (100+ fast trials + plain full-LTCG confirmation with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0,
+// 0x2277b0, 0x185be0, 0x1c4590, 0x214ac0, 0x214b80 and 0x24cf66 all MATCH; control 1291 at 6238/6238 B, fr=0x5cc,
+// imul=0/3, al=1726, mk=1038): HELD 1291 -> 1242 (-49 pts, 6207/6238 B, first +0x62, exact fr=0x58c, imul=3/3,
+// al=803, mk=455; S00 al=2 mk=0, S02 al=8 mk=6, S03 al=13 mk=1, S06 74/74 mk=6, S14 29/29 al=0 mk=0): deleted all four
+// remaining file-local helpers (function_206093..206096) in favour of existing shared length_sq3f, normalize3d (with
+// existing g_45dbd8 at site 1 matching all 34 retail insns byte-for-byte), vector3f_add, vector3f_scale,
+// vector3f_add_scaled, cross3f_staged (wheel site too), basis_dot_xzy and impact_data_set; typed s_206090_point[16],
+// s_206090_contact pointer and s_havok_component_impacts_206090 (dropping local_7/9/10, local_30 and contact_velocity);
+// retail operand order on wheel/contact vector3f_add; stepwise local_13 (`l*l`, `*= sign`, `*= field_88`); contact_vel
+// pointer updated in place; speed_limit/min_mass/max_mass 2-use locals for PIN/MAX; local_58 -= in-place scaled
+// normal_component; use_planar_velocity ahead of three field_82 ternaries (recovering all three imuls without dead
+// loops); early kinetic sqrt ahead of normalize3d(&local_99); direct return. Also tried (not kept): local_56 via
+// vector3f_scale + split local_54 1249 (al=785, mk=437); speed_limit right before MIN(MAX) 1302; local_13 with (real)
+// casts 1051 (6223 B, S01 186/186, not kept: cast); local_48 moved early + local_58 rewrite 1015 (not kept: order/dead
+// store); normal_copy dropped 1424 (fr=0x57c); plain cross3f x4 1125 (fr=0x590, mk=563); scale_vector_by_double 1217
+// (fr=0x590); paired 0x2079f0(true) 1336..1422; S09 bool found flag 1238 (S09 23/23 exact, match-only); tail
+// if(local_85)/continue/nested/if(local_33>0)/two-ifs 1060..1439 (still puts search loop ahead of while); out-of-line
+// 0x30bf0/0x11d580 1708/1553; planar if/else 1317.
+// HELD by machine 3: the bundle mixes real forms (existing shared helpers in place of the four file-local ones,
+// the typed point record, arm swaps with negated conditions) with match-only ones (local_13 split into three
+// statements, the local_98 store moved into the condition, two-term sum and vector3f_add operand reorders, named
+// locals for the PIN and MAX arguments and the contact velocity); kept only inside a byte match.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

@@ -1644,6 +1644,17 @@ static inline long team_score_195ed0(long team)
 // `0x23f3e0` drops Arm 3's frequency enough to outline `call 0x1587f0` and emit `xor ebp, ebp; cmp word ptr
 // [esp+0x82], bp; jle` verbatim (`7/7 calls, bp=1`, all 80 team-rank-loop insns exact) without any loop guard. Body
 // unchanged at 100.
+// M3 lane GC r36 (12 compiled untried fast trials with 0x196470, 0x1587f0, 0x161e60, 0x162030, 0x199310, 0x199460 and
+// 0x23f3e0 all MATCH throughout; control 100 at 1211/1210 B, +0xc; body unchanged): adding all other retail callers of
+// `0x1587f0` (`0x64d70`, `0x159460`, `0x162060`, `0x19e1c0`) to the fast image leaves cross-TU `0x1587f0` expanded at
+// Arm 3 (`__forceinline`/plain + `short team` + mixed 3rd arm 240/240 at 1269 B, 8/7 calls; native 3-arm `0x1587f0`
+// 135 at 1225 B, 12/7 calls). Expanding Arms 1 and 2 via a ternary macro (`TEAM_SCORE_195ED0`) still expands `0x1587f0`
+// at Arm 3 (`short team` 234 at 1269 B, `long team` 191 at 1237 B, macro both score+active `short team` 178 at 1225 B,
+// all 8/7 calls, `bp=0`), whereas calling plain `static inline team_score_195ed0` at Arm 3 outlines Arm 3 without a
+// loop guard (`short team` 95 at 1210/1210 B, 7/7 calls, `bp=0`, under keep bar and private callee; `long team` 176 at
+// 1193 B, 7/7 calls). On `__forceinline` + `short team` + mixed 3rd arm `0x1587f0`: swapped inner `if (< 0) ... else if
+// (<= 0x7fff)` via local/direct 240/245, bitfield-5 `TEST_FIELD_BIT` 240, and plain `static` flag-5 helper 234 (9/7
+// calls), all `bp=0`. Body unchanged at 100.
 // @retail 0x195ed0
 void function_195ed0(void)
 {

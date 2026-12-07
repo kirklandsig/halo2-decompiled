@@ -3,9 +3,10 @@
 function_123d40 rather than inlining it. */
 
 #include "unknown_11c920.h"
+#include "first_person_storage.h"
 #include "unknown_123b30.h"
 
-void *g_165cc3_data;
+#define g_165cc3_data g_4e9bc8
 void *g_165cc3_aligned_data;
 
 // @retail 0x165cc3
