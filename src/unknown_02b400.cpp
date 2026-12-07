@@ -1430,6 +1430,19 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // is non-retail). `__forceinline` volume gather helper keeps `0x38390` out of line without a guard (`785`, `3450 B, +0x26,
 // c=3, ret 4, zt=0, mk=120`), still lacking `test ebp, ebp; jle`. HEAD-based clamp/bounds combos stay `842..881` (`c=2,
 // fr=0xd4`). Body unchanged at 822.
+// M3 lane GC r35 (14 compiled untried fast trials with 0x38390, 0x391f0 and 0x28580 all MATCH throughout; control 822 at
+// 3483/3483 B, +0x17, fr=0xd0, c=2, ret 8, 0x36b50 242; body unchanged). Binary scan of all 11,159 matched game functions
+// confirms 0 of 12 matched 4x-unrolled loops emit `test r, r; jle` before `cmp r, 4`. On HEAD: pre-radius typed volume
+// block `for` `856` (`c=2, zt=0`) and `while` `998` (`fr=0xcc, c=3, ret 8, zt=0`); `if (volume_count > 0) do ... while`
+// `1472` (`2863 B`, disables 4x unroll); `point3f const *cam` + direct `g_4e0348` `for` `882` (`c=2, zt=0`); both-arm
+// `/= particle->lifetime` (scalar or `vector3f accel`) `893`/`893` (`3531 B, c=2`). On the `if (volume_count > 0)` lead
+// (`c=3, ret 4, fr=0xd0, 0x36b50 249`, without one-caller helpers): both-arm `/= particle->lifetime`, Arm-1 `/=` vs Arm-2
+// `1/life`, `vector3f accel` mixed `/=`, mid-store `particle->lifetime = life` between `vx` and `vy/vz`, and direct
+// `particle->lifetime = ...; inv = 1/particle->lifetime` all collapse to identical tail-merged `828` (`3433 B, zt=1`,
+// proving MSVC hoists `fstp [ebp+0x18]` past register-only `vx * inv` whenever `vz -= gravity` sits outside `if/else`);
+// post-gravity lead + `real delta` local `814` (`3449 B, zt=1, mk=108`), + `vector3f scaled` + `vector3f_add` `797`
+// (`3465 B, zt=1, mk=123`), + pre-radius `volume_count` + grouped T1/T2 `713` (`3465 B, zt=0`, spills `volume_count` to
+// `[esp+8]` and reloads `g_4e0348` into `eax` at both preheaders). Body unchanged at 822.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
