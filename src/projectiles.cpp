@@ -2641,6 +2641,28 @@ real game_time_get_seconds(void);
 // (1480 B); the drift arm's sine and cosine taken ahead of the amount and the dot 355 (aligned 140); the wander arm's
 // two clocks from one named game time 332 (same code); the drift arm's distance test as `!(distance <= 0.0001f)` 332
 // (aligned 118). Body unchanged.
+// M3 lane 4 r318 (fast screens with 0xf8eb0 982 and 0xf86f0 MATCH; control 332). All leads below write the salt as
+// `(projectile_index >> 16)` at both uses and the aim point in each of three exits (retail's convention: index on the
+// stack, aim point in EBX), so 0xf8eb0 goes 982 -> 1025 (4694 B) and none is kept without a match. The three exits with
+// the shift at both uses 333; with the lead field read at each use 309 (frame 0x2c); with the wander direction through
+// direction_from_angles and point_offset_along_vector into the aim point 327; lane GA r82's helper lead rebuilt on it
+// (vector3d_from_points3d, normalize3d, cross3f with the up pointer, rotate_vector_170d70, point_offset_along_vector into
+// the aim point in both arms) 174 at 1463 B. On that: the drift amount pinned in one statement 274 (1470 B, the drift
+// clamp then branches as retail); pitch started at pi and the noise subtracted 274 (same code); pitch read through its
+// address 348; yaw and pitch gathered in a point2f handed by pointer to a direction helper local to the file 337 (frame
+// 0x30: pitch gets retail's own slot); the pair holding the two clock phases first, yaw computed into a scalar, pitch
+// written over the second phase and yaw stored last 337 (every wander slot retail's); with the lead time kept in the
+// speed variable and the game time named 338 (the whole wander arm retail's, the normaliser's sum of squares reordered);
+// the pair typed as a yaw/pitch record 338; the pair's angles handed by value to direction_from_angles 235 (1470 B,
+// first +0x20d); the pair by value to the file's helper 372; LEAD: that by-value form with the drift amount pinned in
+// place (two statements) 106 at retail's 1463 B and frame 0x30, first difference +0x20d. On the 106 lead: the up vector
+// copied by value 291 (frame 0x34); read through the global at the cross 109; the direction handed to cross3f through a
+// pointer local 225 (five of the six cross products then lead as retail; to.k * up.i still loads up.i first), declared
+// ahead of the up pointer 106 (same code as the lead); the pair by pointer with the in-place drift pin 223. Operand-rank
+// reading: retail needs to.k > up.i > to.j, but the up loads rank by the up pointer's symbol number (multiples of 0x2000
+// plus a component phase) while the direction's three components are temporaries a few numbers apart, so no up load
+// lands between them. Left on the 106 lead: that product, the drift clamp's branch layout, the rotation's register homes
+// and the wander's fcos/pop order (retail's with the pair handed by pointer). Body unchanged.
 // @retail 0xf87f0
 void function_f87f0(long projectile_index, point3f *aim_point)
 {
