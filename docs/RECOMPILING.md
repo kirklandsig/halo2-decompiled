@@ -23,20 +23,20 @@ Libraries are not decompiled: the C runtime, Direct3D, DirectSound, Xbox Live,
 Bink and the rest of the SDK. A console build links the SDK's own libraries,
 and the native port replaces them (see [Native port](#native-port)).
 
-## Latest whole-game build (2026-12-06)
+## Latest whole-game build (2026-12-07)
 
-`python tools/game_build.py` on `main` at `ea6fc01ec` (after batch 534 and
-contributor pull requests #1906, #1907 and #1909), with the same counts as the
+`python tools/game_build.py` on `main` at `f23c23385` (after batch 537 and
+contributor pull requests #1912 and #1917), with the same counts as the
 earlier measurements:
 
-| Step | 2026-12-02 | 2026-12-04 | 2026-12-06 |
-| --- | --- | --- | --- |
-| Compile | all 1883 objects compile | all 1884 objects compile | all 1885 objects compile |
-| Link with the stub files | links | links | links |
-| Symbols left unresolved without the stub files | 36 | 25 | 17 |
-| Game functions with source that the build cannot reach | 2357 | 994 | 104 |
-| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 |
-| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 |
+| Step | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 |
+| --- | --- | --- | --- | --- |
+| Compile | all 1883 objects compile | all 1884 objects compile | all 1885 objects compile | all 1885 objects compile |
+| Link with the stub files | links | links | links | links |
+| Symbols left unresolved without the stub files | 36 | 25 | 17 | 17 |
+| Game functions with source that the build cannot reach | 2357 | 994 | 104 | 103 |
+| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 78 of 2535 |
+| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2535 |
 
 ### The 17 unresolved symbols
 
@@ -54,26 +54,28 @@ below), and `g_444ae0` is defined for the game build (#1845). The console
 build takes the library code from the SDK's libraries, and the native port
 replaces it.
 
-### The 104 unreachable functions
+### The 103 unreachable functions
 
 A linked program keeps only the code its entry point can reach. These
 functions have source, but nothing in the build points at them yet:
 
-| Why | 2026-12-02 | 2026-12-04 | 2026-12-06 |
-| --- | --- | --- | --- |
-| only retail's read-only tables (virtual tables and constant dispatch tables) hold their address | 1451 | 541 | 71 |
-| called only by other unreachable functions | 811 | 384 | 27 |
-| inlined into every caller we have | 55 | 46 | 5 |
-| referenced from initialised data | 10 | 7 | 0 |
-| no caller found yet | 30 | 16 | 1 |
+| Why | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 |
+| --- | --- | --- | --- | --- |
+| only retail's read-only tables (virtual tables and constant dispatch tables) hold their address | 1451 | 541 | 71 | 71 |
+| called only by other unreachable functions | 811 | 384 | 27 | 26 |
+| inlined into every caller we have | 55 | 46 | 5 | 5 |
+| referenced from initialised data | 10 | 7 | 0 | 0 |
+| no caller found yet | 30 | 16 | 1 | 1 |
 
 ### The globals
 
-Of the 2534 named `g_` globals in the game image, 2309 hold retail's starting
+Of the 2535 named `g_` globals in the game image, 2310 hold retail's starting
 value, 140 match except for a pointer value that is not verified yet, 78
-differ, and 7 are zero where retail's value is not. On 2026-12-04 the counts
-were 2213, 139, 129 and 18 of 2499. The total falls as separate globals move
-into the object retail keeps them in (see Shared objects below).
+differ, and 7 are zero where retail's value is not. On 2026-12-06 the counts
+were 2309, 140, 78 and 7 of 2534, and on 2026-12-04 2213, 139, 129 and 18 of
+2499. The total falls as separate globals move into the object retail keeps
+them in (see Shared objects below), and rises by one when the game build adds
+an object of its own, such as the static initializer in #1917.
 
 ### What changed since 2026-12-04
 
@@ -83,7 +85,7 @@ into the object retail keeps them in (see Shared objects below).
   functions they call, into the image. Its latest round (the listener,
   collector and sweep-array tables) took the unreachable count from 141 to
   120 on 2026-12-06, and the contributor pull requests below took it to 104
-  the same day.
+  the same day and to 103 on 2026-12-07.
 - **Shared objects.** Machine 3's Codex lane P moves globals that retail keeps
   as fields of one object into that object (HUD flags, preferences, render
   state, the window manager, controller input, network settings), so every
@@ -106,8 +108,11 @@ into the object retail keeps them in (see Shared objects below).
   - @NiceLikeTryce: the game state allocator built in place with retail's
     table at `0x453498` (#1837), the HaloScript external globals table with
     all 1,053 of retail's entries (#1838), `g_444ae0` for the game build
-    (#1845), `g_4153f4` holding retail's text (#1906), and the two tables in
-    `0x81f80` written with their real virtual table pointers (#1907).
+    (#1845), `g_4153f4` holding retail's text (#1906) at retail's 16 bytes
+    (#1912), the two tables in `0x81f80` written with their real virtual
+    table pointers (#1907), and the cache file table at `0x557c90` built by a
+    static initializer that calls `0x2135c0`, as retail's initializer at
+    `0x377f00` does (#1917), which brought `0x2135c0` into the image.
   - @Roasted-Codes: the listener interface's second slot, so slot 2 of the
     table at `0x45a78c` folds to retail's shared empty body (#1844).
   - @andrewnakas: `0x2902b0` builds in every configuration (#1814).
@@ -129,7 +134,7 @@ Roughly in order of how much of the game each item brings into the image:
 
 1. **Retail's remaining read-only tables.** 71 functions are reachable only
    through a table that retail keeps in `.rdata` and our source does not build
-   yet, and most of the 27 functions called only by unreachable ones hang off
+   yet, and most of the 26 functions called only by unreachable ones hang off
    them. Building a table means giving its class the members retail's table
    lists, in retail's order, so the compiler emits the same table at the same
    size. Codex lane B works through the largest groups; a single table or
