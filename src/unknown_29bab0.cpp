@@ -1329,6 +1329,20 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // Still 3504 B (retail 3499) with the position at +0x8c. On that base, tied at 456: tail `dot3f(&local_7, &local_9)` +
 // early `field_50`; + mode-2 `k` as one ternary; `local_24 = MAX(local_24, local_23)`. Worse: `local_27 = MIN(local_20,
 // local_27)` 457.
+// M3 lane GB r94 (28 compiled untried fast trials across 3 batches with 15 companions, all 13 matched peers MATCH;
+// control 456 at 3504/3499 B, +0x100, fr=0x88, pos=+0x8c; body unchanged): on the 456 base, dot_product2d_stepwise
+// at 0.99 (< 0.99f) matches retail 0x29bdb6..0x29bdd0 byte-for-byte 660 (3499 B, +0x60; at all three 2D dots with
+// inline function_29bab3 659; on local_26 dot 662); j-first local_26 length-sq and 0.99 dot both tie 456 (same code);
+// DATUM + OBJECT_DATUM_GET macros 456 (same code); PIN_126660 macro 663 (3499 B, +0x60; + DATUM + stepwise 0.99 660;
+// + inline function_29bab3 459 at 3507 B, +0x100, restoring 0.99 verbatim); inline function_29bab3 alone 663 (3499 B).
+// Clean retail tail + DATUM + PIN_126660 + stepwise 0.99 673 (3480 B, +0x100; + cross3f_staged 665; + basis_dot_xzy
+// 667; basis_dot_xzy + cross3f_staged + j-first sq 676). Diagnostic if/else factoring probes: symmetric if/else only
+// factors a 1-op (*) first statement into the join (GC9 offset + basis_dot_xzy + cross3f_staged + j-first sq 484 at
+// 3499 B; + DATUM + PIN_126660 + stepwise 0.99 or stepwise 0.99 alone 422 at 3517 B; i-first offset 708); adding
+// + local_8.x/.y inside if/else stops factoring, spills center (fr=0x8c, pos=+0x84) and runs local_14-center in x87
+// (scalars cy/cx 763, init+pluseq 784, point2d_add_scaled + vector2d_from_points2d 747); direct local_26 in if/else
+// avoids spill (fr=0x88) without factoring 713 (3515 B); by-value point2f/vector2f ternary 847/807 (fr=0x94/0x90);
+// inline/__forceinline point2d_add_scaled with ternary 673/673 (3480 B). Body unchanged.
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
