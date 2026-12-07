@@ -1516,6 +1516,14 @@ void swarm_leader_detach(long actor_index);
 // its index `short` 297; the prop node fetched ahead of the 0x1e2150 callback 325 (1012 B); the last block reading the
 // actor through `actor_get` at each of its three uses 325 (1025 B); the prop walk's index bound by `long const &` for
 // its three uses 297; the prop scan as a `for` re-measured 405 (1078 B). Body unchanged (59).
+// M3 lane GD r44 (14 untried compiled fast trials + 2 rebuilt controls with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150,
+// 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 all MATCH each run; control 59 at 974/980 B, +0x40; 4-form 4 at
+// 980 B; handler-named H 297 at 996 B; body unchanged): on H, `prop_ref_get`, C89 top declarations, shared `ref_pool`
+// for prop lookup and release, `object_get` for the unit detach, early `byte counted = 0`, and `prop_iterator.datum_index`
+// first with `actor->unknown01c` all tie 297 (996 B, fr=0x24); `(word)` low-16 casts at entry 321 (1012 B, emits `movzx`),
+// at entry + memory walk 292 (998 B), at all lookups 292 (998 B). On the 4-form, byte-offset slot arg, shifted slot-type
+// read, cast slot-array arg, and loop-local `handlers` table pointer all tie 4 (980 B, same code). On main, `actor !=
+// other` + `TEST_FIELD_BIT` 53 (976 B, under bar). Body unchanged (59).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

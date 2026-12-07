@@ -1501,6 +1501,14 @@ void function_245400(s_source_245400 const *source, long index,
 // (794 B, fr=0x28); `scaled` edge copy before `matrix_transform_vector` 230 (804 B, al=133, mk=87); value copy of
 // first normal 248 (814 B, al=142, mk=99), of both normals 263 (827 B, fr=0x30); branched `function_244de0` call in
 // `if (arg_2)`/`else` 282 (844 B, fr=0x2c, 0x245aa0 DIFF). Still BLOCKED-BY 0x142640 (`/Ob1`).
+// M3 lane GD r44 (12 untried clean single-file fast trials with 0x245aa0, 0x245400, 0x244de0, 0x245270, 0x245850 and
+// 0x142640 all 6 MATCH each run; control 163 at 783/783 B, +0x2, fr=0x24, ins=210/210, al=182, mk=81; body unchanged):
+// inline `y, z, x` point transform with `(fwd + up) + left + pos` rows 161 (783 B, al=179, mk=77, -2 under bar); inline
+// `x, z, y` edge transform 163 (783 B, al=128, mk=69), inline `b`-first cross 163 (al=181), `word` vertex indices 163,
+// and C89 top-of-block declarations 163 (same code); decode-first `0x2c` order with `word` masked plane indices + shifted
+// sides 193 (802 B, +0x35, mk=57); dot grouped `k + (j + i)` or `(k + j) + i` 210 each (783 B); `word` plane indices on
+// main 211 (783 B); direct `||` NaN-preserving facing test 216 (783 B); `same_side` `if`/`else` returns 221 (768 B);
+// `edge_copy` before `vector3f_scale` 230 (804 B). Still BLOCKED-BY 0x142640 (`/Ob1`).
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,
