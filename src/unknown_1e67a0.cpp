@@ -1665,6 +1665,27 @@ struct s_physics_initial_state
 // `one_minus_cos` 111; caller forms: conditional-expr flags 111, `TEST_FIELD_BIT` bit 6 111, named side dots 150
 // (`1382 B`), `double rotation` 135 (with staged+raw+se+preset 150), swapped side-dot args on se 111, typed component
 // struct 111, nested vector sub-struct 111, `overshot` bool after `moved_away` on se 132 (`1382 B`).
+// M3 lane GC r30 (28 untried fast trials across 2 batches on the 75 body with 0x1e54d0, 0x1e6120 and 0x1e6360 MATCH
+// each run; control 75 at 1385/1382 B, +0x1f3, ins=364/364; body unchanged): `sinf/cosf` 116 (`1382 B`; + preset
+// `moved_away` 111, + `rotate_vector_170d70` 123, + `old_cross=cross3f_staged` 123); swapped side-dot product order
+// `dot(up,new)*dot(up,old)` 75 (same code; + preset 103 at `1383 B`); swapped cross call order 94 (`1382 B`, `367/364`);
+// `basis_dot_xzy` on `moved_away` 75 (flips `moved_away` add order, same score), on both side dots 98, on alignment 146
+// (`1364 B`); 2-use `state_forward` inside `if (c && turning)` 81, 4-use `state_forward` before `rotated` 133 (`1382 B`);
+// 2-use `state_up` in side dots only 209 (`1371 B`, `+0x2`), diagnostic in rotation only 111 (`1393 B`, `366/364`);
+// swapped alignment+`moved_away` `dot3f` args, nested `if (c)/if (turning)`, flipped `<`/>=` compares, early-return angle
+// guard, and early-return anim guard all 75; `turning && c` 77; nested `if` preset `moved_away` 103 (`1383 B`);
+// `vector3f_assign` for velocity 77 (flips `old_cross.k` `forward.i * goal.j` to retail order and flips `alignment`'s
+// `i` term; + `old_cross=cross3f_staged` 77); `scale_particle_vector_2b` velocity 200 (`1382 B`); inline `angle * rate`
+// arg 122 (`1383 B`), `angle *= rate` 202 (`1353 B`, shifts `state_up` phase modulo 8, flipping `[ebp+4]/[ebp+8]`
+// products to memory operands; + both early returns 202); direct `state->scale` 202 (`1395 B`).
+// M3 lane 12 r242 (fast screen with 0x1e5af0, 0x1eb640, 0x1e6360, 0x1e54d0 and 0x1e6120, MATCH each run; control 75 at
+// 1385 B, aligned 41 of 364 with stack offsets masked). Numbering state of the 75 body, diagnostic only: 1 to 8 unused
+// initialised locals at the top 133/133/134/136/131/133/142/75 (1382 B except 1397 B at seven), so the state is
+// periodic in 8 symbols and the kept body already sits at its best phase; one such local with an 8-term initialiser
+// 133, with 16 or 24 terms 75. Forms: one vector for the movement sample and the rotated copy (retail's shared slot
+// as one local) 217 (1369 B, first +0x2), with the preset flag 215; the old cross from the `forward` parameter 227
+// (1387 B, first +0x122), with the preset flag 252; the preset flag re-measured 103 (1383 B, aligned 39), with its
+// dot through the existing k-first dot helper 101 (aligned 37). Body unchanged.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,

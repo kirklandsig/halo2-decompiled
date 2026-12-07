@@ -5049,6 +5049,63 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // result == true;` 330 (`1267 B`); state-8/ch7 `goto done;` or kept `return true;` on the `333` form 333/333; kept +
 // post-disconnect `return true;` on original tail 56 (`1264 B`, `+0x26`, no `xor al, al`, state-8/ack unfolded, `result`
 // at `+9`); `bool accepted = true` kept carrier 123 (`1264 B`). Body unchanged at 295.
+// M3 lane 6 r301 (fast screen with 0x5e3f0, 0x58d90, 0x58d20, 0x769a0, 0x62ca0 and 0x75870, all MATCH each run; control
+// 295 at 1264/1264 B; rebuilt for reference: lane 1 r144's 44 form 44 (aligned 21), lane 1 r196's 32 form 32 (aligned
+// 10, 7 without the end padding), round 208's 96 form 96 (aligned 17), the 333 form 333 (aligned 20)). Every form below
+// is on the match-only flag base, none matches, body unchanged. New: the 333 form's wrapper (`if (!result) { if
+// (acknowledge) { ... } done: return result; }` with a different statement behind it) joined with the 32 form's shared
+// accept block (`accept: result = true; goto done;` at the end, reached by `goto accept;` from the state-8 arm and the
+// acknowledgement's end). The wrapper is what leaves retail's test after the disconnect: the test is the wrapper's own
+// copy on the received path, it stays only while the wrapper's two arms end in different statements, and its false edge
+// then falls into a copy of the shared `return result;` with the reload dropped (retail's bare epilogue, no `xor al,
+// al`). With `return true;` behind the wrapper 40 (aligned 19: the state-8 block is retail's store, reload and
+// epilogue; the true edge falls into a `mov al, 1` return and the false edge jumps); the channel-7 arm also `goto
+// accept;`, the kept arms `return true;` or `return result;` themselves, and the kept arms jumping to a label ahead of
+// an `if (result) return true;` with `goto accept;` behind the wrapper 40 each (the same code); without the state-8
+// `goto accept;` 333 (the 333 form's code); with `return result;` behind the wrapper 243 (the two returns are one and
+// the test folds away).
+// LEAD, match-only, 94 (1264 B, first difference +0x94, aligned 11, 6 without the end padding): `goto accept;` behind
+// the wrapper. Its listing is retail's instruction for instruction except the kept arm (ours `mov al, [same]; test al,
+// al; mov byte [result], 1`, retail `mov cl, [same]; test cl, cl; mov al, 1; mov [result], al`, and CL again for the
+// better flag: one instruction and one byte short, which is all the positional count sees from there on) and three
+// jump targets (the kept arms and the true edge reach the accept copy at the acknowledgement's end and store again;
+// retail's reach the bare epilogue behind the state-8 copy's reload). It is the 32 form without the folded `xor al,
+// al`. On it: the test written out after the disconnect as `if (result) goto accept;` 94 (the same code); that with
+// the kept arms `goto accept;` themselves 95 (1268 B, aligned 9: the accept copy is laid behind the test), with the
+// channel-7 arm too 95 (the same code).
+// Other exits on the `return true;` form: `if (result) return result;` after the disconnect 100 (1269 B, aligned 13:
+// the true edge is a bare epilogue of its own reusing the tested byte, the false edge jumps, the kept arms reach a
+// `mov al, 1` return laid last); the kept arms jumping to a label ahead of that test, or to a label on its return, 36
+// each (1265 B, aligned 14, the same code: the return has three entries and reloads the byte); the label ahead of the
+// test with `goto accept;` behind the wrapper 100. Without the wrapper (every true exit through the accept block):
+// `if (result) return result;` after the disconnect 100, the kept arms jumping to a label on its return 100 (the same
+// code: the test folds away), the kept arms `return result;` with that test, or with `if (!result) goto done; return
+// result;`, 104 (the same code, folded); on the wrapper form whose channel-7 arm is `goto accept;`, the kept arms
+// `return result;` with the test 104 and the kept arms jumping to a label on its return 100 (those same two codes:
+// nothing reaches the statement behind the wrapper, so the wrapper folds first).
+// Diagnosis on the 94 lead: the result byte is a register candidate there with a weighted cost of zero or less in
+// both passes, so it is never coloured; a forced-ranking search over its six rank moves (the top included) leaves the
+// code unchanged, and so do the first 40 of the 344 single rank moves of the other candidates. Reading: retail carries
+// the result in AL from the kept arm's store to the exit, and from the reload to both exits of the test after the
+// disconnect, so its `return result` is entered with the byte in AL and the other exits reload on their way in; ours
+// keeps the byte in memory there, which is a cost difference of the result's live range (a shape), not a tie.
+// M3 lane GA r99 (25 real fast trials across 2 batches with 0x5e3f0, 0x58d90, 0x58d20, 0x769a0, 0x62ca0, 0x75870 and
+// 0x94520, all MATCH each run; control 295 at 1264/1264 B, +0x2a, al=147, mk=132; body unchanged): on main's 295 base
+// (9 trials), `memcpy` for `*identity = *host_identity`, nested `if/else-if` chain from `state == 8`, received block
+// inside `if (sender != NONE && sender != current_member) ... else { *reason = 9; }`, and typed `recv_map` pointer all
+// tie 295 (same code); `acknowledge` split on `state == 7` 296 (+0x26, al=462); cached channel local in `acknowledge`
+// 293 (1264 B, al=130, mk=123, under bar); all exits `goto done;` + single `dword bit` + `map+0xb8` + `remote` first
+// 290 (1264 B, no `xor al, al`, al=181, mk=165, under bar; + `failed` before `pending` 295); both reason-2 arms `goto
+// done;` + single `dword bit` 286 (1264 B, NOT kept: mixed `goto done;` with other `return result;`s and worse
+// al=169, mk=138). On the match-only r301 `94` lead (16 trials; control 94 at 1264 B, +0x94, al=11, mk=7): `else { if
+// (acknowledge) goto accept; return result; }` 243; `return (bool)(result & 1);` 245; `if (acknowledge)` ahead of
+// `if (result) return result;` 247; `if (!proceed) goto accept; return result;` (or `if (proceed) return result;`, or
+// with ch7 `goto accept;`, or kept `goto ret_al;`) 100 (1264 B, al=21, mk=17: returns merge and drop post-disconnect
+// test; with `state == 8` `result = true; goto done;` 113); kept `return result;` (or `bool accepted = true; return
+// accepted;`) with `if (!proceed) goto accept; return result;` (or `if (proceed) return result;`) 98 (1264 B, +0x94,
+// al=15, mk=11: reproduces retail's exact post-disconnect `mov al, [esp+0xb]; test al, al; jne <bare_epilogue>` with
+// no `xor al, al` and no re-store, while kept arms still fold to a separate `mov al, 1` epilogue instead of carrying
+// `al = 1` across `same`/`better`). Body unchanged at 295.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)

@@ -1348,6 +1348,32 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // differs: retail has the result byte below the flags and the truncation byte in a cell of its own between the
 // search pointer and the input pointer (ours: the flags, then the truncation and result bytes in one cell). Body
 // unchanged; still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
+// M3 lane 12 r242 (fast screen with 0x270930, 0x2c4030, 0x2c3900, 0x2c0d00 and seven more neighbours MATCH and
+// 0x2c0d60 718 each run; control 625 at 2986/2986 B, aligned 334, 247 with stack offsets masked, 129 with registers
+// masked as well). Aim: retail's result byte, stored once and read from its home at the out-count and shared exits
+// while the failure exit returns a literal zero. That is the shape of a local whose address-taken mark outlived the
+// code that took the address (as recorded for the results of 0x26c590, 0x270d90 and 0x271630). Forms: the result's
+// address passed to 0x2c4030 through a new parameter the callee never reads (the link drops it) with the failure exit
+// as `return false;` 750 (2970 B, the same code as the plain `return false;`, 750: a dropped argument leaves no
+// mark), with the kept `result = false; break;` 624; an address-taking call under a constant-false test (a
+// diagnostic, never kept) with `return false;` 649 (2970 B, 774 instructions against 775), with the kept break 688
+// (first +0x1); an empty inline helper given the address or a reference (plain, static, forced-inline, unnamed
+// parameter): no effect each (same code as without it). On the entry-order lead rebuilt on today's file (actor and
+// first_output moved to retail's entry order, `last` after the two pointers, the ternary radius, the search's byte
+// passed as a bool, the node walk as a `for`; 666 at 2993 B without the mark): with the mark and `return false;`
+// 643 at 2986/2986 B, 775 instructions against 775, first +0x2c (aligned 275, 175, 86). Retail's head then follows
+// through the zero-trip test except that the count sits in BP from entry (retail reads it into AX at the loop
+// head), the two zero stores come from a zero in EBX (retail: from the actor's EAX) and the pool data has no
+// register (retail: EBP). With the walk's parent step after the y copy (retail's order) 599 (2970 B, 774
+// instructions; aligned 253, 154, 79), the best form here; the parent step last 653, no `for` 653; plus a local
+// output count in the copy-out loop 786 (3020 B); plus the pool data and the offset as locals 608 (first +0x1e);
+// plus the count marked the same way 716 (first +0x1: the frame changes); without the ternary 648, without the
+// bool argument 659; the mark with the entry order alone 702. On main's body the walk in retail's order 625 (same
+// count, aligned 315), with `last` after the pointers as well 625 (aligned 303). Nothing kept: every form below 625
+// needs the constant-false address taker and the declaration moves. Left on the 599 form: the count's entry
+// register, the cached zeros (EBX at entry, ESI in the step), the previous-direction select computed late, the two
+// inlined obstacle adds (0x2c0d00's body), the truncation byte in BL, the copy-out loop's count in AX. Still
+// BLOCKED-BY 0x2c0d60 and 0x2c0d00. Body unchanged.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

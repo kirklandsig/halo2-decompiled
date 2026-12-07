@@ -730,6 +730,18 @@ static __forceinline long real_to_long(real value);
 // local's scope ends after the flip) 373; the timer count converted once as a named real for its three uses 373 (same
 // code; retail converts it once too). Retail reuses the third input's argument slot as the float scratch at +0x58
 // once the input is dead (that is the frame's missing 4 bytes); this build keeps the slot. BLOCKED-BY 0x210850 as above.
+// M3 lane GA r99 (16 fast trials with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH each run; control
+// 373 at 1861/1861 B, +0x2, fr=0x4c, al=255, mk=114; body unchanged): on main's 373 base, ticks-first timer product,
+// multiplier-first sign step with `local_11 >> 31`, `local_16 + local_16` in cap 2, and `local_27 * local_26` product
+// order all tie 373 (same code); ternary prop flag 427 (1861 B, al=259, mk=121); scoped `max_angle = +0x3c * 2.0f` with
+// direct `+0x3c` 447 (1846 B, al=245, mk=105); storing `+0x71c` directly then reading `local_9` from it 431 (1855 B,
+// al=299, mk=117); all three range draws and sign draw via `&g_4e7408->unknown0` (no `local_10`, no `slot_random_range`)
+// 438 (1856 B, al=221, mk=83); timer-cap `<` tests + named `ratio` 427 (1863 B, al=250, mk=108); `out_offset` and
+// `out_pos` pointers at tail 376 (1854 B, al=246, mk=105). On the match-only r204/r297 composite (control 347 at 1855 B,
+// +0x1ad, fr=0x48, al=117, mk=16): scoped `max_angle` 347 (al=119, mk=18); inline `k, j, i` diff + named `kz` cross 347
+// (same code); `* 1.0f` cross terms 347 (same code); `j, i, k` cross + `local_27` LHS 215 (1861 B, +0x1c4, al=127,
+// mk=27); reading `+0x38` directly instead of hoisting `rate` 347 (1856 B, al=125, mk=21: confirms LTCG aliases `arg_1`
+// with `g_4e7408->unknown0` without hoisting `+0x38`). Still BLOCKED-BY 0x210850 and 0x1697c0.
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {

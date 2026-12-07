@@ -614,6 +614,22 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // cast ignoring `HRESULT` + 2-arm tail 99 (77); `CreatePalette2` passed straight into plain `static inline` finish
 // helper 99 (77). `D3DDevice_CreatePalette2` stays out of line in every non-loop form; still BLOCKED by the link-wide
 // inlining threshold.
+// M3 lane GA r96 (11 compiled untried fast trials with 0x1d3f0 at 77 and all 8 matched peers 0x12280, 0x122c0, 0x158f0,
+// 0x159b0, 0x15a60, 0x15b70, 0x15c90 and 0x15cd0 MATCH unless noted; control 99 at 30/95 B; body unchanged): a local class
+// static creator method, a size cast with a reference to the out slot, a union view of the slot, globally qualified
+// names inside a local struct method, a template creator, a pointer-to-array helper, a preset result with a flag-first
+// two-arm override, a struct view of g_43e8d8, and asymmetric arms all stay 99 (0x1d3f0 77); the creator call with a
+// status test and a two-arm tail is 87 at 42 B (spurious status padding, NOT kept); a shared four-caller finish helper
+// is 103 and breaks 0x158f0/0x159b0/0x15a60. The creator call stays out of line in every straight-line form; still
+// BLOCKED by the link-wide threshold.
+// M3 lane GC r33 (11 compiled untried fast trials with 0x1d3f0 at 77 and all 8 matched peers 0x12280, 0x122c0, 0x158f0,
+// 0x159b0, 0x15a60, 0x15b70, 0x15c90 and 0x15cd0 MATCH throughout; control 99 at 30/95 B; body unchanged): specialized
+// class template creator, nested-namespace inline creator, typedef 6-element array-ref creator, struct `operator
+// D3DPalette *()`, struct void `create(index)` method, plain `inline` dual-ref finish helper, struct-member out-slot
+// write, `const`-method holder, 3-level plain `inline` chain, and non-inline static table-reading leaf all stay 99
+// (30/95 B, 0x1d3f0 77); `D3DDevice_CreatePalette` with `(hr | (palette == NULL)) != 0` is 78 at 51 B (0x1d3f0 77,
+// spurious status-code padding, call still out of line, NOT kept). `D3DDevice_CreatePalette2` stays an out-of-line call
+// in every non-loop form; still BLOCKED by the link-wide inlining threshold.
 // @retail 0x15b10
 bool function_015b10(
 	long index,

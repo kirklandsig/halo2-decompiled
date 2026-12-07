@@ -509,27 +509,33 @@ short __stdcall function_1b44d0(long actor_index, s_slot *slot)
 	return result;
 }
 
+long g_46f6dc = 0x7fe;
+
 // retail sets mask at start-up (0x377b40) from the constant at 0x46f6dc
 s_slot_handler_2 g_47e210 =
 {
 	{
-		0x65, 2, 0x7fe, -2, 0,
+		0x65, 2, 0, -2, 0,
 		function_1b3670, function_1b3820, function_1b36e0, 0, NONE, {0},
 		0, actor_behavior_release_prop, 0, 0, 0, 0, 0
 	},
 	(t_slot_proc)function_1b3600, 0, function_1b3880
 };
+static c_slot_mask_initializer initialize_mask_47e210(g_47e210.head.mask, g_46f6dc);
+
+long g_46f6e0 = 0x7fe;
 
 // retail sets mask at start-up (0x377b50) from the constant at 0x46f6e0
 s_slot_handler_2 g_47e260 =
 {
 	{
-		0x64, 2, 0x7fe, -2, 0,
+		0x64, 2, 0, -2, 0,
 		function_1b39e0, function_1b3590, function_1b3a80, 0, NONE, {0},
 		0, actor_behavior_release_prop, 0, 0, 0, 0, 0
 	},
 	(t_slot_proc)function_1b3600, 0, actor_behavior_64_update48
 };
+static c_slot_mask_initializer initialize_mask_47e260(g_47e260.head.mask, g_46f6e0);
 
 s_slot_handler_2 g_47e2b0 =
 {
@@ -548,16 +554,19 @@ s_slot_child g_46f6e4[2] =
 	{5, 0, NONE, {0}, 0.0f, 0, 0},
 };
 
+long g_46f70c = 0x1c0f;
+
 // retail sets mask at start-up (0x377b60) from the constant at 0x46f70c
 s_slot_handler_1 g_47e300 =
 {
 	{
-		0x62, 1, 0x1c0f, -2, 0,
+		0x62, 1, 0, -2, 0,
 		function_1b4330, function_1b4310, function_1b4240, 0, NONE, {0},
 		0, actor_behavior_release_prop, 0, function_1b4480, 0, 0, 0
 	},
 	function_1b4390, 2, g_46f6e4
 };
+static c_slot_mask_initializer initialize_mask_47e300(g_47e300.head.mask, g_46f70c);
 
 /* the children of slot group 0x63 */
 s_slot_child g_46f710[3] =
@@ -571,12 +580,13 @@ s_slot_child g_46f710[3] =
 s_slot_handler_1 g_47e350 =
 {
 	{
-		0x63, 1, 0x1c0f, -2, 0,
+		0x63, 1, 0, -2, 0,
 		0, 0, function_1b4490, 0, NONE, {0},
 		0, actor_behavior_release_prop, 0, function_1b4480, 0, 0, 0
 	},
 	function_1b3e20, 3, g_46f710
 };
+static c_slot_mask_initializer initialize_mask_47e350(g_47e350.head.mask, g_46f70c);
 
 long g_46f74c = 0x7fc;
 
