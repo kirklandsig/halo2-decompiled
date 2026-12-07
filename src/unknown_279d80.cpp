@@ -2553,6 +2553,14 @@ void function_27dd10(void)
 // code); in function_288572 the group end as `arg_5 + 8 < arg_7 ? arg_5 + 8 : arg_7` 53 (0x281b60 53, 0x285750 53,
 // 0x288570/0x289580/0x28aaa0 9); the output cursor declared ahead of the in-place flag 2 (0x288570 3, 0x289580 78);
 // the in-place flag tested `arg_0 == 4 || arg_0 == 0` 2 (same code). Body unchanged.
+// M3 lane 5 r303 (H2M_FAST with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/0x2898b0;
+// control 2 / 2): the bit-flag cursor typed `byte *` (the settings' own field type, no const) in function_288572 and in
+// function_288571 2; the interpolation's frame switch through two new forceinline helpers (one saves the sampled frame
+// and selects the blend frame, the saved state by reference; one restores it) 2; the output cursor seeded with
+// `&g_504430` and replaced by the destination table under `if (local_0)` 2 (0x288570 3, 0x289580 78);
+// node_destination_get testing the mapped kind first, the identity kind at its end, 2; the destination-mask condition
+// as `!(arg_2 && !node_flags_test(...))` 2 (0x281b60 2 in all five; the 2s without a sibling change are the same
+// code everywhere). Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3165,6 +3173,13 @@ void function_2818e0(void)
 // scratch-output pointer set ahead of the three frame-state stores 14 (0x27dff0 14, 0x285750 12, 0x288570 12), the
 // active-output pointer restored ahead of the three frame-state restores 13 (0x27dff0 13, 0x285750 11, 0x288570 98).
 // Body unchanged.
+// M3 lane 5 r303 (H2M_FAST with 0x27dff0 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/0x2898b0;
+// control 2 / 2; the shared-walk forms listed above 0x27dff0 this round): the bit-flag cursor typed `byte *` in the walk
+// and its wrapper 2; the frame switch through two new forceinline save/select and restore helpers 2; the output cursor
+// seeded with `&g_504430` and replaced by the destination table under `if (local_0)` 2 (0x288570 3, 0x289580 78);
+// node_destination_get testing the mapped kind first, the identity kind at its end, 2; the destination-mask condition
+// as `!(arg_2 && !node_flags_test(...))` 2 (0x27dff0 2 in all five; the 2s without a sibling change are the same
+// code everywhere). Body unchanged.
 // @retail 0x281b60
 void function_281b60(void)
 {

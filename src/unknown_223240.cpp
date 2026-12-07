@@ -55,10 +55,11 @@ typedef char assert_render_view_size[(sizeof(s_223240) == 0x118) ? 1 : -1];
 
 #define INITIAL_RENDER_VIEW { 0, 0, 0, {0}, {0}, {0}, {0}, {0}, \
 	{ { 0.0f, 0.75f, 0.4f }, { 0.0f, 0.75f, 0.4f } }, NULL, 0, 0 }
-s_223240 g_47f0f8[6] =
+s_223240 g_47f0f8 = INITIAL_RENDER_VIEW;
+s_223240 g_47f210[5] =
 {
 	INITIAL_RENDER_VIEW, INITIAL_RENDER_VIEW, INITIAL_RENDER_VIEW,
-	INITIAL_RENDER_VIEW, INITIAL_RENDER_VIEW, INITIAL_RENDER_VIEW
+	INITIAL_RENDER_VIEW, INITIAL_RENDER_VIEW
 };
 #undef INITIAL_RENDER_VIEW
 
@@ -73,11 +74,11 @@ void function_13f10(long, long);
 // @retail 0x2232a0
 void function_2232a0(void)
 {
-	function_223080(1, NONE, NONE, (s_223080 *)&g_47f0f8[0], 0, 0, 0);
-	function_2c8a0((byte const *)&g_47f0f8[0]);
+	function_223080(1, NONE, NONE, (s_223080 *)&g_47f0f8, 0, 0, 0);
+	function_2c8a0((byte const *)&g_47f0f8);
 }
 
-// score 47 (was 47): The terminal record gets its base before the stores, and the dispatch stub carries the count in EDX.
+// score 22 (was 47): Terminal stores and lea now match byte-for-byte via split g_47f0f8 + g_47f210[5] with &g_47f210[view_count - 1]; only the 0x2b5d0 dispatch stub's EDX vs EAX count remains (BLOCKED-BY 0x2b5d0).
 // M3 lane 7 r208 (H2M_FAST with 0x223240 and 0x2232a0, MATCH throughout; control 47, aligned 20): the terminal record
 // indexed `local_0 + 1` (the loop counter, equal to the view count after the loop) 182 (584 B, first difference +0x0); that
 // with the stub call's count `local_0 + 1` and no view-count local 99 (575 B); the terminal record indexed `local_2 + 1`
@@ -741,6 +742,37 @@ void function_2232a0(void)
 // `/O2 /G7`, `/Ox`, `/O2 /Oa`, `/O2 /Ow` and `0x223080` without `/arch:SSE` 47 each (`/O1 /Oi` 416 at `332 B`, breaks
 // peers). Every trial still emits `add eax, base` before the six terminal stores rather than six folded stores followed
 // by `lea eax, [eax + base]`. Body unchanged; still BLOCKED-BY 0x2b5d0.
+// M3 lane 6 r299 (fast screen with 0x223080, 0x223240 and 0x2232a0; control 47, 0x223080 2 on the reduced image). Retail's
+// inlined terminal call folds the base into the stores at +4, +8 and +0xb0 to +0xbc and forms the pointer with `lea` only
+// ahead of the +0 store and the two address uses (+0xc, +0x80). Forms in 0x223080 (which must keep its match): the
+// constant arm's view call ahead of its two rectangle copies 69 (0x223080 14, 0x2232a0 19); the non-constant arm's four
+// locals declared inside that arm 47 (same code); the type store after the two sentinel stores at the source level 47
+// (0x223080 3); the arms swapped under `if (arg_0)` 47 (0x223080 117). Here: the source pointer declared ahead of the
+// view count 47 (same code). Body unchanged; still BLOCKED-BY 0x2b5d0.
+// M3 lane GD r30 (14 untried fast trials with 0x223240 and 0x2232a0 MATCH, 0x223080 2 on the reduced image; control 47 at
+// 575/575 B, +0x13a, al=16, mk=15; kept form plain-checked at 22 with 0x223080/0x223240/0x2232a0 all MATCH): retail .data
+// and .text show 0x47f0f8 (single s_223240, used only by 0x2232a0) and 0x47f210 (s_223240[5], used only by 0x2234e0) are
+// two separate objects, and 0x2234e0 indexes the terminal view as `&g_47f210[view_count - 1]` so the compiler folds
+// `g_47f210 - 0x118` (= 0x47f0f8) into all six `[eax + disp]` stores and emits `lea eax, [eax + 0x47f0f8]` before the +0
+// store. Kept: split `s_223240 g_47f0f8` + `s_223240 g_47f210[5]` with `&g_47f210[local_0]`, `&g_47f210[view_count - 1]`
+// and `g_47f210` 22 (plain-confirmed; 575/575 B, +0x202, al=5, mk=4, 152/174 exact prefix, 2 trailing int3 bytes matching
+// retail's missing 2-byte `mov eax, edx` for 0x2b5d0). Other trials: split + uninitialized `.bss` `g_47f210[5]` 22, byte
+// arithmetic `(byte *)g_47f210 + (view_count - 1) * sizeof` 22, `1 + local_2` 22 (same code each); split + `view_count`
+// declared after loop 18 (`+0x1dc`, worse al=10/mk=9 from spurious `xor cl, cl`, not kept); split + `&g_47f210[local_2]`
+// 183 (`583 B`), `&g_47f210[local_0]` 182 (`584 B`); single-object `{ single; views[5]; }` or `{ single; player[4]; extra; }`
+// with `views[view_count - 1]` 47 (`views[local_2]` 183, `view_count` after loop 40), `(&g_47f0f8[1])[view_count - 1]` 47,
+// `(&g_47f0f8[1] + (view_count - 1))` 47, `s_223240 *views = &g_47f0f8[1]` 50 (single symbol folds `+0x118 - 0x118 = 0` so
+// eager `add eax, base` stays). Kept at 22; still BLOCKED-BY 0x2b5d0.
+// M3 lane GD r32 (10 untried fast trials + 2 diagnostics on the split 22 base with 0x223240 and 0x2232a0 MATCH,
+// 0x223080 2 on reduced image; control 22 at 575/575 B, +0x202; body unchanged): pointer arithmetic `g_47f210 +
+// (view_count - 1)` 22, terminal pointer local 22, `for` view loop 22, passing `local_2, local_3` to terminal call 22,
+// `view_count` after `local_5` 22, nested-ternary layout 22, `local_2 + 1` in `0x2b5d0` call 22 (same code each);
+// shared `views = g_47f210` local 43 (`577 B`, `+0x148`); `__stdcall` / `__cdecl` on `0x2b5d0` decl+stub 36 / 40
+// (`+0x192`). Diagnostics (restored, cross-range `0x2b5d0` outside queue): enabling `0x2b5d0`'s parked body (stub
+// off) makes `0x2234e0` MATCH byte-for-byte (`0`, 575/575 B, with `0x223080`/`0x2232a0`/`0x13f10`/`0x25820`/`0x2b790`
+// MATCH and `0x2b5d0` 60, but alignment pads regress `0x223240` 19, `0x12b690` 23, `0x12b450` 120, `0x137ed0` 42);
+// adding `standard` on `0x2234e0` keeps `0x2234e0` MATCH and restores all 9 peers/callers to MATCH (`0x2b5d0` 60).
+// Confirms current body is exact and purely BLOCKED-BY 0x2b5d0.
 // @retail 0x2234e0
 void function_2234e0(void)
 {
@@ -789,12 +821,12 @@ void function_2234e0(void)
 			if (g_4686c4 != NONE)
 				local_5 = g_4e9c8c[local_1].field_0;
 		}
-		function_223080(0, local_0, local_1, (s_223080 *)&g_47f0f8[local_0 + 1],
+		function_223080(0, local_0, local_1, (s_223080 *)&g_47f210[local_0],
 			local_2, local_3, (s_223081 const *)local_5);
 		++local_0;
 	}
-	function_223080(1, NONE, NONE, (s_223080 *)&g_47f0f8[view_count], 0, 0, 0);
-	function_2b5d0(3, view_count, local_2, local_3, &g_47f0f8[1]);
+	function_223080(1, NONE, NONE, (s_223080 *)&g_47f210[view_count - 1], 0, 0, 0);
+	function_2b5d0(3, view_count, local_2, local_3, g_47f210);
 }
 
 // @retail 0x223240

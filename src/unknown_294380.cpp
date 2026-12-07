@@ -561,6 +561,16 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // zero vectors, nearest distance, speed 208; the 385 lead 385 (3720 B, aligned 6). Every add through the existing
 // vector3f_add_scaled (sum, direction, strength, sum), the file's own add helper gone, 408 at 3716 B (aligned 27/23),
 // on the 385 lead 411 (3721 B, aligned 11); the file's helper calling it 236 (3718 B). Body unchanged.
+// M3 lane 2 r208 (H2M_FAST listing 0x293b30, 0x293d30, 0x294050 and 0x295600, all MATCH each run; control 212). The steering
+// reset's two dots through a file-local k-first accumulate dot (`d = k * k; d += j * j; d += i * i;`, the flock sibling
+// 0x293d30's own dot) 485 at 3716 B (both reset sites unchanged: the sums are reordered either way, the extra symbol moves
+// other sites); the scaled add in sibling 0x294050's form (`a->i = s * v->i + a->i;`, j and k likewise) 212 (same code); the
+// reset helper taking the two wander vectors and the direction (the call sites pass both member addresses) 212 (same code);
+// the reset helper reading through named pointers to the two wander vectors 408 at 3716 B (the first site's previous dot
+// then folds `mulss xmm3, [ebx + 0x28]` as retail, the second site still loads the stored i into a register and multiplies
+// it after the k product, retail multiplies the direction's i register by memory first); on that: the second dot
+// vector-first 408, the pointers declared previous first 408, only the previous pointer 410, only the current pointer 408,
+// both dots vector-first 408, a named direction copy as well 216 (3717 B). Body unchanged.
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {

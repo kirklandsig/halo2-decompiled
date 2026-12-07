@@ -2258,6 +2258,38 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // first team-type test written 3, 4, 5 831 (a test's operands reordered by score, not kept), both team-type tests that
 // way 837; the two party-limit failures as one `||` test on this body 864 (2796 B). Still BLOCKED on the link's inline
 // choices. Body unchanged.
+// M3 lane 6 r300 (reduced-image screen with 0x73530 and 0x63220, MATCH unless noted; control 832 at 2812 B). Loop
+// rating probes: the player loop as `while` 859 (2792 B; 0x631f0 still a call); the type-5 scan as `while` 832 (same
+// code, so no site here sits at the threshold the preceding `for` would move); the output clear ahead of the three
+// getters 832 (2828 B, the session then goes on the stack, 0x73530 8); the player value through the existing 0x63220
+// 984 (2636 B: the top lookup becomes a call, 0x63220 stays one), with the player loop as `while` as well 984. Body
+// unchanged; still BLOCKED on the link's inline choices.
+// M3 lane GB r88 (20 untried fast trials across 2 batches with 0x73530, 0x63220, 0x631f0, 0x192e60, 0x193300,
+// 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193470 and 0x91e30 all MATCH unless noted; control 832 at 2812/2828 B,
+// fr=0xd0, +0x2; body unchanged): combining `function_1934b0(variant)` at `add_mask` with `if (function_1934d0(variant))
+// maximum = function_1933d0(variant) - 1;` hits 829 (-3, under keep bar, 2808 B, exact rows 24 -> 36: reproduces retail's
+// `0x7eace..0x7eb35` including `cmp edx, edx` and moves `else if (available > 0)` to the tail); adding `1934d0`/`1933d0`/
+// `1933a0` in `balance_teams_can_add` 833 (2804 B; + `balance_teams_by_count` 830; + all-3 `1934b0` 875; + `if (!balance)`
+// 866; + `193440` 874; + inline `switch` min 833; + scoped `long histogram` 910 at fr=0xb0; without `1934d0` 835); `829`
+// + `if (!balance)` 863, + result-first spread 863; all `0x193xxx` accessors 883 (2756 B; + result-first spread + `if
+// (!balance)` + `first` ternary + scoped `long histogram` 930 at 2708 B, fr=0xb0); on HEAD: `first` ternary 832, inline
+// `excess` in `&&` 832, inverted `193470` 865, `out->imbalance = 0` first 862, unscoped `long histogram` 906 (fr=0xb0),
+// result-first party helpers 874, `variant` after `capacity` 848 (breaks `0x73530`). Still BLOCKED on the link's inline
+// choices.
+// M3 lane GB r91 (19 untried fast trials + 1 repro across 2 batches with 0x73530, 0x63220, 0x631f0, 0x192e60, 0x193300,
+// 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470, 0x1934b0, 0x1934d0, 0x1933a0, 0x1933d0 and 0x91e30 MATCH
+// unless noted, 0x91f00 34; control 832 at 2812/2828 B, fr=0xd0, +0x2; body unchanged): `SUMMARY_MAX` with two `0x1931a0`
+// calls in player loop 965 (`2680 B, fr=0xd4`; both `0x1931a0` stay calls) and on `829` (`1934b0` + `1934d0`/`1933d0` at
+// `add_mask`) 904 (`2744 B, fr=0xd0`; + uniform `1934d0` 904); on `829`, uniform `1934d0` across all 4 sites, opening
+// `{ result = false; return result; }`, and `first` ternary (`cmove`) all tie 829 (`2808 B`, `-3` under bar); opening +
+// excess `{ result = false; return result; }` or excess `return false` 853 (`2796 B`); `193440` at all 3 team sites 868;
+// uniform `1934d0`/`1933d0`/`1933a0` 879; `adding_group` after `available` 856; group pre-read `rating` 871 (`fr=0xd4`).
+// Nested `if (result) { if (type == 5) ... if (result) ... }` single-exit with `0x63220` + matched `0x193xxx` accessors +
+// scoped `long histogram[16]` reaches 851 (`2908 B, fr=0xb4, +0x7, calls=7, jt=8`, inlining `0x63220`/loop `0x192e60`/
+// `0x631f0`/first `0x1931a0`, but also expanding top `0x192e60` and `0x193250` and breaking `0x73530` to 8 via `ret 8`;
+// + early excess return 870; with `word histogram` + `829` 962; with `long histogram` + `829` 911; with `!summary ||
+// !variant || cap > 193300` order 1004, `jt=9`; flat `t09` repro 946, early type-5 return 944, opening-only on `829` 980,
+// all `0x73530` 8). Still BLOCKED on the link's inline choices.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

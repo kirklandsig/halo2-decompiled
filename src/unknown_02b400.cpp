@@ -1359,6 +1359,45 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // records' vertex element at each use 885 (3544 B); its particle writes the same way 996 (3621 B, frame 0xd8); both
 // 957 (3599 B); the exclusion radius read from the state at each use 849 (3499 B); the wrapped position copied as one
 // point3f aggregate ahead of the transform 866 (3509 B). Still the expanded 0x38390 call. Body unchanged.
+// M3 lane 11 r219 (fast screen with 0x38390, 0x391f0 and 0x36b50; control 822): retail's scan block clears the inside
+// byte, jumps from the exclusion hit straight to the flag store, and otherwise runs a zero-trip-tested for loop over the
+// nearby list with the index in memory. That shape (`if (exclusion > 0.0f && exclusion * exclusion >
+// length_sq3f(&offset)) inside = true; else for (k ...) if (function_38390(...)) { inside = true; break; }`, the offset
+// through vector3d_from_points3d) 841 (3491 B, the call still expands); with 0x38390's plane test through
+// plane_distance_to_point 841 (same code); with the gather test as `z*z + y*y + x*x < combined * combined` 862; with the
+// plain `j < start + count` particle loop 845; with the gather as `while (i < volume_count) { ...; ++i; }` 991 (3305 B:
+// the call out of line, the state in EBX and `ret 4`, but no zero-trip test ahead of the unrolled gather and the cells
+// 4 bytes off). Body unchanged.
+// M3 lane GC r26 (25 compiled untried fast trials across 3 batches with 0x38390, 0x391f0 and 0x28580 MATCH throughout;
+// control 822 at 3483/3483 B, +0x17; body unchanged): clean guard-free `while (i < *(long *)((byte *)g_4e0348 + 0x8c))`
+// with direct `g_4e0348` volumes, `if (function_12de70(...))`, `fade`-before-`camera`, `for (j = start; ...)`, jitter
+// preloads, `random_real_28580`/`random_real_range_28580`, two-read max speed, `point_offset_along_vector`, `!wrapped`
+// alpha, `for/break` exclusion and raw `g_48568c` transforms reaches `al=168, mk=71` (`833`, `3420 B, fr=0xd0, ret 4,
+// c=3`; with `m0`/`m1` `836, al=193, mk=79`; with `point3f local` `803` at `3452 B, fr=0xdc`; with `while` count local
+// `815` at `3439 B, fr=0xdc`; with single-if lifetime `819` at `3404 B, fr=0xd0`; with `while` exclusion `933, ret 8`;
+// minimal `while` + two-read max on `822` `983, ret 8`; typed `s_vol_bsp` + `point3f const *cam` `for` `881, c=2`).
+// Lifetime tail-merge breakthrough on the `if (volume_count > 0)` lead (`c=3, ret 4, fr=0xd0`): writing
+// `particle->lifetime = life;` after `vz = vz * inv - gravity;` in Arm 2 stops MSVC from tail-merging `vx*inv` and
+// `vz*inv` while keeping `vy*inv` at the join (`828, mk 68 -> 64`; scalar `vx/vy/vz` + `g_509418 * v + vel` `811,
+// al=164, mk=55`, also restoring `divss [ebp+0x18]`; + 2-site transform helper `791, al=138, mk=38`; store after full
+// velocity update `777` at `3483 B, al=161, mk=62`; on clean `while` `806` at `3452 B, al=171, mk=73`, NOT kept: length
+// off 3483 B and parts regress; on `822` `874, c=2`; store after mul without gravity inside `817`, mid-store `824`,
+// `x,z,y` arms `820`, direct vel `818`, `/=` + gravity `820`, single-if `mass` `835`, `accel.k -= grav` inside `833`,
+// vel-in-arms mid-store `840` still tail-merge). Retail's `0x385a3 test ebp, ebp; jle` before `cmp ebp, 4` is unique in
+// retail outside `0x16dce0`'s explicit `else if (count > 1)`. Body unchanged.
+// M3 lane GC r29 (20 compiled untried fast trials across 2 batches with 0x38390, 0x391f0 and 0x28580 all MATCH;
+// control 822 at 3483/3483 B, +0x17, fr=0xd0, ins=864/856, al=869, mk=611, c=2, ret 8; body unchanged). Testing whether
+// full retail particle-loop complexity or alternative volume loops keep `0x38390` out of line or emit `test ebp, ebp;
+// jle` (`zt=1`) without a volume guard: on full retail particle body (`for j=start..`, two-arm post-gravity lifetime,
+// `random_real_range_28580`, `/(0.2f*0.2f)` alpha, two-read max speed, `for/break` exclusion): plain `for`, outer-`i`
+// `for`, unsigned `dword i` `for`, and a block-record `for` all 1012 (`3607 B, c=2, ret 8, zt=0`); pointer-range volume
+// `for` 907 (`3575 B, c=2, ret 8, zt=0`; on HEAD 883 at `3451 B`, with `end` local 883); `while` with `i++` at top
+// 1297 (`2989 B, c=3, ret 4, zt=0`, disables 4x unroll); clean `while` (with/without `real_bounds` helper) 884/884
+// (`3440 B, c=3, ret 4, zt=0`); guarded `if (volume_count > 0)` control 807 (`3453 B, c=3, ret 4, zt=1`). On HEAD 822:
+// `static inline` volume-gather helper 1630 (`2703 B, c=4`, stays out of line); `transform4x3f`,
+// `point_offset_along_vector`, and `real_bounds` spawn 822 each (same length); `max_real` radius helper 871; `!wrapped`
+// first 839 (`mk=576`); `if (function_12de70)` + plain `for (j = start; ...)` 849 (`c=2`; + `while` vol loop 964 at
+// `c=3, ret 8, zt=0`); two-arm post-gravity lifetime 874 (`c=2`). Body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

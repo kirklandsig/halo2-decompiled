@@ -1397,6 +1397,31 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // 549 (1736 B, 32 calls, `0x25d700` expands); `for`-walk + each-arm release + flattened `case 2` early `break` 539 (1504 B,
 // 36 calls, `0x25d740` still cools to a call). Still blocked by `0x2641c0` noinline, release-site `0x25c820` expansion, and
 // stacked `actor_index` (`ret 4`). Body unchanged.
+// M3 lane 1 r221 (fast screen with 0x1e34e0, 25 in every form, and 0x263210, 0x264210, 0x2641c0, 0x265680, 0x264330
+// and 0x25c820, all MATCH each run; control 404 at 1624 B; body unchanged). Base for the diagnostics: lane 13's
+// retail-shaped body (walk through 0x26be00/0x26be30, sampler written out, cases 0/4/2/1/3, the release site's
+// 0x25c820 call held out of line by the inline-depth pragma), re-measured 462 at 1644 B. On it: the walk cursor's
+// address stored to a file static (diagnostic) 494 (1672 B): every index use then loads from the cursor, the two
+// loop-top compares too (retail keeps EDI across the 0x263670 call, so retail's cursor is not captured), and the whole
+// actor index falls from 17 to -7 and is not coloured although EBX is then free; a noinline redeclaration of 0x26be00
+// in this file 462 (same code: the attribute has to sit on the definition); an out-of-line 0x26be30 call on the cursor
+// after the loop 462 (same code, the call is dropped as dead); the three flags written through an inline setter that
+// takes their address 442 (1636 B), and the two flag assignments as separate statements in retail's order 442 (the
+// same code: the gain is the store order alone; the colouring counts stay those of the 462 form, actor index 17, index
+// piece 64), on main's body 404 (same code, re-measure); that with the sampler's result tested as `if (sampled) {...}
+// else sample = false` 459 (1640 B); with the context record declared ahead of the motion record 442 (same count).
+// Measured rule for the counts: each use adds 2 x weight x n in its block (two uses in one block count twice) and a
+// block where the value is only live takes weight x n; pushes count in the first pass and are free once the value has
+// a memory home, which is why the index (160 whole) is entered again at 64. A forced-ranking search on the 462 form,
+// one decision, the whole actor index's first-pass count: 25 and 63 change nothing; 65 gives the register argument
+// (`mov ebx, eax` at entry, plain `ret`) and 350 (aligned distance 374 -> 276; left are the frame 0xa4, the flag store
+// order, the record homes, the sampler's failed path and case 1's 0x25c820 call not joined to the release block's);
+// 101 and 161 give 451, the top 428. So on that body the gap is 48 counts (17 against the index piece's 64). On
+// main's body the same decision does nothing at 31, 119 or 181 (the actor index still loads from its home into EBX
+// at entry) and at 635 it takes EBP (469), so retail's shape has to come first. No source form found that adds the
+// 48: the loop-top block (n 10) is the only one where a single new reference would do (+60) and its callee reads only
+// the node (lane 8 r229: a dropped parameter is no reference); no callee in the loop reads EBX on entry beyond the
+// three already known. Body unchanged; blockers as before.
 // M3 lane GC r24 (12 compiled untried fast trials + 2 diagnostics with 0x263210, 0x264330, 0x265680, 0x264b50, 0x264210,
 // 0x2641c0, 0x25c820 and 0x25d700 all MATCH each run, 0x1e34e0 25; control 404 at 1624/1616 B, +0x2; body unchanged):
 // case 2 `point3f const *state_pos = &function_25d690(node)->position` (reproduces retail's dead `add eax, 4` at
@@ -1411,6 +1436,27 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // 0x25d020 MATCH) scores 404 on main (same code) and 492 on walk+S+P (`0x1e34e0` still 25), ruling out unused callee
 // parameters as the cause of retail's EAX/EBX actor index. Still BLOCKED-BY `0x2641c0` noinline, release `0x25c820`
 // expansion and stacked `actor_index`.
+// M3 lane 3 r364 (fast screen with 0x263210, 0x264330, 0x265680, 0x2641c0 and 0x264b50, all MATCH each run, 0x1e34e0
+// 25; control 404 at 1624 B): the sampled-one flag renamed so the three flags' names sort in retail's slot order
+// (sample, update, then it) 404, renamed to sort first 404 (same code each); the query's result tested directly, its
+// flag cleared in an else arm, 460 (1652 B); the sampling arm's two flag sets as separate statements, sample first,
+// 404; the +0x350 counter step through a pointer local 404. Body unchanged; still BLOCKED-BY 0x2641c0's noinline
+// declaration (its file is in another lane's hands again this round).
+// M3 lane GB r90 (11 untried clean fast trials + 2 diagnostics with 0x263210, 0x264330, 0x265680, 0x264b50, 0x264210,
+// 0x2641c0, 0x25c820 and 0x25d700 all MATCH each run, 0x1e34e0 25; control 404 at 1624/1616 B, +0x2; body unchanged):
+// `context` declared before `motion` 404 (same code); numeric case order 0/1/2/3/4 with `release_tracking:` 404 (1624 B,
+// al=396, mk=301; + `context` before `motion` 404); plain `short maximum` + `short old_state` + two-call 3-epilogue
+// `reset_timer` tail 432 (1620 B); `delta` local in cases 0/4 420 (1628 B); `0x26be00`/`0x26be30` walk using
+// `iterator.index` directly (no `long index` local) + `context` first with plain `short maximum` 446 (1620 B, fr=0x9c)
+// or with `word volatile maximum` + retail cases 0/4/2/1/3 447 (1620 B, fr=0x9c, mk=145); dropping only case 3's or only
+// tail 1's `#pragma inline_depth(0)` 498/482 (1676/1684 B, 33 calls, `0x25d700` expands); fresh `actor_get(actor_index)`
+// inside loop 450 (1632 B) or at tail 421 (1632 B). Diagnostics (reverted): retail-shaped `walk+S+P` using
+// `iterator.index` directly (no `long index` local) still scalarizes the index loop piece ahead of `actor_index`
+// (`ret 4`, 463 with `short maximum` + `0x25d740`, 459 with `word volatile maximum`). Blockers unchanged.
+// M3 lane 16 r248 (reduced-image screen with 0x1e34e0 (25 throughout), 0x263210, 0x264330, 0x265680 and 0x264b50; control
+// 404 at 1624 B): `update` declared at function scope and cleared per node 404 (same code); the two flags set in separate
+// statements 404; the prior state held as a `short` 404; `sample` and `update` declared at function scope beside the
+// sampled flag and cleared per node 402 (1620 B; a declaration order, not kept). Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {

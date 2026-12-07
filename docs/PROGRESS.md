@@ -2,6 +2,126 @@
 
 The newest entry comes first.
 
+## 2026-12-06: 11157 functions match
+
+```
+matched 11157 of 11326 game functions (2483432 of 2786206 bytes, 89.13%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 539 (#1920): `0x226ce0` match.
+
+## 2026-12-06: 11156 functions match
+
+```
+matched 11156 of 11326 game functions (2482760 of 2786206 bytes, 89.11%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 538 (#1919): `0xc7750` match.
+
+## 2026-12-06: 11155 functions match
+
+```
+matched 11155 of 11326 game functions (2482533 of 2786206 bytes, 89.10%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @NiceLikeTryce's #1917: - @NiceLikeTryce (#1917), game build: under GAME_BUILD only, a static initializer constructs the cache file table at 0x557c90 with 0x2135c0, as retail's static initializer at 0x377f00 does. 0x2135c0 is now in the game image (unreachable functions 104 -> 103); the game links with stubs, the 17 unresolved symbols without stubs are unchanged, and the matching build is untouched (0 lost).
+
+## 2026-12-06: 11155 functions match
+
+```
+matched 11155 of 11326 game functions (2482533 of 2786206 bytes, 89.10%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 537 (#1916): `0x29ab90` match.
+
+## 2026-12-06: 11154 functions match
+
+```
+matched 11154 of 11326 game functions (2480670 of 2786206 bytes, 89.03%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- Machine 3's batch 536 (#1915): no new matches.
+
+## 2026-12-06: 11154 functions match
+
+```
+matched 11154 of 11326 game functions (2480670 of 2786206 bytes, 89.03%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- Machine 3's batch 535 (#1914): `0xffc60` and `0x227af0` match.
+
+## 2026-12-06: 11152 functions match
+
+```
+matched 11152 of 11326 game functions (2478231 of 2786206 bytes, 88.95%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @NiceLikeTryce's #1912: game build: `g_4153f4` now takes retail's 16 bytes (the next table starts at `0x415404`). The checker build scores the same, no new matches.
+
+## 2026-12-06: 11152 functions match
+
+```
+matched 11152 of 11326 game functions (2478231 of 2786206 bytes, 88.95%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- Machine 3's batch 534 (#1911): no new matches.
+
+## 2026-12-06: 11152 functions match
+
+```
+matched 11152 of 11326 game functions (2478231 of 2786206 bytes, 88.95%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @NiceLikeTryce's #1906, @NiceLikeTryce's #1907, @coldspear's #1909: game build: `0x4153f4` now holds its retail text (#1906); the standalone game build writes the real vtable pointers for the two tables in `0x81f80` by placement construction (#1907); the five Havok service records join the registration list at startup the way retail initialisers do (#1909). The checker build scores the same, no new matches.
+
+## 2026-12-06: 11152 functions match
+
+```
+matched 11152 of 11326 game functions (2478231 of 2786206 bytes, 88.95%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+3 new matches, none lost:
+- Machine 3's batch 533 (#1910): `0xc2d00`, `0x1103a0` and `0x110ab0` match.
+
+## 2026-12-06: 11149 functions match
+
+```
+matched 11149 of 11326 game functions (2474125 of 2786206 bytes, 88.80%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 532 (#1908): `0x158140` match.
+
+## 2026-12-06: 11150 functions match
+
+```
+matched 11150 of 11326 game functions (2476651 of 2786206 bytes, 88.89%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 531 (#1905): `0x24cf66` match.
+
 ## 2026-12-06: 11149 functions match
 
 ```

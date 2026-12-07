@@ -1494,6 +1494,26 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // fraction test as `results[key].fraction <= distance` 304 (1243 B); the hit copied after the fraction test 306 (1245 B);
 // the origin and the hit both copied after it 306 (1245 B); the found flag stored last in the publication 255 (1251 B);
 // the contact normal published as one aggregate 271 (1243 B). Body unchanged.
+// M3 lane GA r91 (14 untried fast trials + 1 diag with 0x1829b0, 0x1821d0, 0x182800, 0x183670, 0x182020 and 0x182b90
+// all MATCH throughout; control 238 at 1247/1243 B, +0x2, fr=0x40; body unchanged): union `point3f` or non-union `s_pt3`
+// `origin` assigned `z,y,x` (and union cross-arm `.n[2..0]` <-> `.x/.y/.z`) all 311 (`fr=0x40`, one 12-byte home);
+// `s_pt3` `origin` + `y,x,z` `hit` + aggregate publish 346 (`fr=0x40`), + kind-24 `shape` local 366 (`fr=0x40`, moves
+// `second` to `+0x20`); `__forceinline` `hk_pos_to_pt` + `plane_dist` 250 (`fr=0x40`); 16-byte `s_hkvec` `origin` 307
+// (`1245 B`, `fr=0x44`, `+0x1e`, still one contiguous home); sequential double `root->type` check / two inline helpers
+// 238 / 238, combined `root_entity = root->type == 1 ? root->entity : 0; if (root->type != 1 || !root_entity)` 346
+// (`mov ecx, [eax+0x18]; cmp ecx, 1` with duplicate `cmp`); `shape_has_mat` bool helper (`0x1c5400` style) 335 (`1245 B`,
+// `setne al; test al, al`), + preset `pin_1_16` 322 (`1248 B`, `mov ecx, 1`/`0x10` + `mov ecx, eax; cmp ecx, eax; je` +
+// `setne al; test al, al`); diag embedded-assign ternary clamp 238; `plane.d = matrix->scale * plane.d + dot3f(...)`
+// 237 (`1247 B`, under keep bar). Body unchanged.
+// M3 lane 7 r284 (fast screen with 0x1829b0, 0x1821d0, 0x182800, 0x183670, 0x182020 and 0x182b90, all MATCH each run;
+// control 238 at 1247 B, frame 0x40). Frame packing on main: valid (1 byte), then first with the material and
+// restitution sharing one slot, second with friction, index, other_index, distance, then the 12-byte origin and hit
+// and the 16-byte plane. Forms: the key's step written `(data - 1) * 8` 238; the distance sum radius first 238 (both
+// the same code); the hit copied ahead of the origin 237; `valid` declared after the two index locals 238;
+// other_index declared ahead of index 237; the hit ahead of the origin with other_index first 237; on that 237 form:
+// `valid` after the index locals 237, the distance computed ahead of the hit copy 305 (1245 B), the radius-first sum
+// 237, the key range test as `key < 0 || key > count - 1` 306 (1243 B), the entity's property read ahead of its
+// component read 239. Not kept (1 point, declaration order). Body unchanged.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

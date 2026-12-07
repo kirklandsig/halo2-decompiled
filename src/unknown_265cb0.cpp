@@ -2737,6 +2737,17 @@ real function_2683f0(long actor_index, long node_index, short type)
 // `d32`/`d64` dead initialised locals stay `82`, `d96` flips all 16 `dot3f` rows to retail's `k, j, i` (`66`), and `d112`
 // also flips `+0x5c` (`65`, first diff `+0x428`), confirming both the 16 `dot3f` rows and `+0x5c` on 82 are the same
 // symbol-count wrap.
+// M3 lane 7 r283 (H2M_FAST with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810, 0x1c8180 and 0x1c8150, all MATCH
+// each run; control 82, 10 rows with registers and offsets masked, all in the players loop's start and first search:
+// retail sets the pointer NULL, compares the short index in 16 bits, then sign-extends it again for the multiply).
+// Forms on this body: the player pointer as one conditional expression on the short index 97; the iterator's data
+// stored after its two NONE stores 84; the unit index read ahead of the player test 84; the two NONE stores chained
+// 84 (the same 10 masked rows); the threshold held in a `short` with no casts at its two compares 82. Body unchanged.
+// M3 lane 8 r291 (fast screen with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810, 0x1c8180 and 0x1c8150, all MATCH;
+// control 82): declaration places and local names at the top, none of which moves the symbol count the +0x5c operand
+// order and the dot rows follow: the node iterator declared first 82; the node index read from the iterator at each use
+// 82; the two node results declared separately 82; the entry pointer declared ahead of the iterator's first call 82; the
+// byte view of the actor declared ahead of the node results 82 (same code each). Body unchanged.
 // @retail 0x266640
 void function_266640(long actor_index)
 {

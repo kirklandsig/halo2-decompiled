@@ -10,6 +10,7 @@
 
 #include "unknown_11c920.h"
 #include "globals.h"
+#include "hud_messages.h"
 #include "data_array.h"
 #include "unknown_0259d0.h"
 #include "unknown_0259a0.h"
@@ -231,9 +232,8 @@ struct s_combat_blend_values
 	real field_3c;
 };
 
-/* doubles the rate of fire of actors that are enemies of team 1 in a
-   campaign game (cf. g_4f55e4 and g_4f55e6, damage.cpp) */
-bool g_4f55e9 = false;
+/* doubles the firing rate of enemies of team 1 in a campaign game */
+#define g_4f55e9 (g_4f55dc[13])
 
 struct s_type_67e06b;
 struct s_combat_delay;
@@ -290,7 +290,51 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // NOT kept: declaration move); vector3f_add on aim_offset/aim_point 1145 (1102 on core, mk 157; + direct cluster_index
 // 1114, mk 149); MIN(1,x)>0 alone 1122 (1103 with sw_if); PIN macro 1539; switch case 2 first 1547; if/else-if
 // special_mode 1121; direct cluster_index 1133; dot3f facing 1103; aim_point ptr 1209; aim_point_base ptr 1125;
-// aim_position block before aim/transition 1106/1095 (fr still 0xac); long next_state 1099.
+// aim_position block before aim/transition 1106/1095 (fr still 0xac); long next_state 1099. M3 lane GC r25 measured direct
+// actor->unit_index and grenade_entry->grenade_type in the grenade block (1102 -> 1099 alone, fixes 0x1fcba2..0x1fcbbf
+// edi/esi verbatim) and scale = 1.0f in the three fire arms without moving declarations (1102 -> 1098 alone, matches
+// 0x1fda9a..0x1fdb27 tail stores) -> 1090 plain (5140/5128 B, 1282/1284 insns, al 343, mk 181, all 46 matched
+// peers/callees MATCH). Clean single-file trials on 1101 (fast control 1102): unknown7c4-- direct actor->state = 0 1254
+// (fr 0xb0, al 354, mk 179; recovers 4 prologue byte inits and 0x1fcbfe -> 0x1fd3f2); goto-free if/else with reset flag
+// 1254 (same code); scoped aim_position + late aim 1102; State 2 vector3f_scale + vector3f_add + point_offset_along_vector
+// 1138 (al 337, mk 154; + goto-free 1204, al 333, mk 151); drop delta/lead 1102; point_offset_along_vector + vector3f_scale
+// + length_sq3f + MIN(1,x)>0 1142 (al 317, mk 145; + direct cluster_index 1153, al 308, mk 138); point_offset_along_vector
+// alone 1115; bottom State 2 helpers alone 1142; length_sq3f alone 1109; aim_offset_step first 1102; min_range + aim
+// helpers 1122; scale-in-arms + bottom helpers 1097 (+ MIN(1,x)>0 1097 at 5128 B; + direct grenade 1090/1091, NOT kept:
+// component subset); scale-in-arms + MIN(1,x)>0 1115; direct actor->state in transition on kept 1091. BLOCKED-BY 0x200110,
+// 0x1fe0e0, 0x1e4220, 0x113da0 (restored diagnostics): removing unnecessary `local_0 = &arg_2` in 0x200110 (0x200110 still
+// MATCH) clears LTCG escape taint on aim_position so aim_position/base/direction pack automatically at 0x2c and recover
+// retail's exact 0xa4 frame; paired with `inline` on 0x1e4220 (still MATCH, sole caller; alone 1361), /Ob1 on 0x1fdbf0's
+// file (all 11 peers MATCH, keeps 0x1fe0e0 called at 0x1fc8b9; with inline 0x1e4220 on main 1246), direct 7c4-- reset,
+// State 2 helpers, late tail decls, bool decl order, and (byte) on 0x113da0 (bool return on 0x113da0 regresses 0x113da0 to
+// 5), 0x1fc7e0 reaches 976 (5132/5128 B, 1279/1284 insns, al 174, mk 50, first diff +0x3c3, first 306 insns byte-identical;
+// NOT kept: outside-file body/flag/decl-move/cast); remaining gap on that lead is actor_index/entry splitting into esi/edi
+// across 0x1fd12b..0x1fd5c3 (inline may-fire/target/transition helpers 1296/1039/1280; drop transition braces 976).
+// Machine 3 review: the scale store moved into the three arms is match-only, and the direct-argument half was only
+// plain-measured together with it, so both are held and the body stays at 1101; the direct arguments alone (retail
+// re-reads both fields after the first call) can come back as their own full-check-measured change.
+// M3 lane 15 r205 (fast screen with 0x1fc7e0 and 19 peers/callees, all at their baseline counts; control 1102 at
+// 5112/5128 B, +0x2; body unchanged): `1.0f <= follow` and `1.0f <= blend.field_8` in the two State 2 tests 1102 (same
+// code); `unit` from a conditional expression 1264; `may_advance` declared after `evaluated` 1102 (same code); `ticks >
+// 2 ? ticks : 2` 1118 (5096 B); `rate < 0.0001f` 1102 (same code). Diagnostics, all restored: the 0x200110 cleanup alone
+// (dropping `local_0`, or both `local_0` and `local_1`; 0x200110 still MATCH) 1110 (5104 B, frame 0xa0); the r26 lead
+// re-measured at 976 (5132 B, first difference +0x3c3, 75 masked rows) and 1348 without /Ob1 on 0x1fdbf0's file, where
+// 0x1fe0e0 expands here again; on that flag-free lead, one, two or three extra tests enclosing the 0x1fe0e0 call (a
+// probe that changes behaviour) keep it a call at 992/994/1254, so this site is one halving too hot. Frame reading:
+// retail keeps `may_advance` in a frame byte (five flag bytes and the +4 slot shift) where ours holds it in a register.
+// `inline` on 0x1e4220 is match-only and the flag change is not allowed, so BLOCKED-BY 0x1fe0e0, 0x1e4220 and 0x200110
+// stands.
+// M3 lane GD r31 (12 fast trials with 23 matched peers/callees all MATCH each run; control 1102 at 5112/5128 B, fr=0xac,
+// +0x2, al=456, mk=396; body unchanged): direct grenade args (`actor->unit_index`, `grenade_entry->grenade_type`) 1099
+// (5108 B, al=448, mk=395, under keep bar), + direct `actor->state` in transition 1099 (al=444, mk=391);
+// `point_offset_along_vector` on follow+lead 1102 (same code), + `time * velocity` first 1102; `vector3f_add` on
+// `aim_offset_step` + `aim_point` 1118 (5096 B, al=432, mk=371: keeps `&actor->aim_point` in ESI across State 2); full
+// State 2 `&actor->aim_point` helper bundle (`vector3f_add`, `vector3d_from_points3d` for distance_squared and aim,
+// `point_offset_along_vector` on min_range) 1143 (5072 B, al=443, mk=381); `unknown7c4` `bool thrown` with direct
+// `actor->state = 0; goto transition;` on decrement 1254 (5132 B, fr=0xb0, al=436, mk=380); split first gates 1102,
+// `prop_ref_get` at both sites 1102, natural `<` float compares 1102 (same code each); `threshold` ternary + direct
+// `actor->state` 1106 (al=451, mk=391); `state == 0 || state == 1 || state == 4` ramp order 1102 (al=464). Still
+// BLOCKED-BY 0x200110, 0x1fe0e0 and 0x1e4220.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {

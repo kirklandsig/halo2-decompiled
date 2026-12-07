@@ -109,21 +109,6 @@ PRIVATE __forceinline real function_206094(vector3f *arg_0)
     return local_0;
 }
 
-PRIVATE __forceinline real function_206097(vector3f *arg_0)
-{
-    double local_2 = arg_0->i * arg_0->i;
-    local_2 += arg_0->k * arg_0->k;
-    local_2 += arg_0->j * arg_0->j;
-    real local_0 = (real)sqrt(local_2);
-    if (fabs(local_0) < 0.0001f)
-        return 0.0f;
-    real local_1 = 1.0f / local_0;
-    arg_0->i *= local_1;
-    arg_0->j *= local_1;
-    arg_0->k *= local_1;
-    return local_0;
-}
-
 PRIVATE __forceinline void function_206095(vector3f *arg_0, vector3f const *arg_1)
 {
     arg_0->i += arg_1->i;
@@ -537,7 +522,7 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // P449: Dominant-force/positive-force, moving-surface and friction-sign outcomes in bool/long:
 // eight 1364 fast (control 1367; full 1391). NOT kept: three-point context-relative gain; no exact frame/result repair.
 
-// score 1327 (was 1344): Frame 0x5d0 versus retail 0x58c. Component and velocity stack homes still differ (an earlier
+// score 1311 (was 1327): Frame 0x5cc versus retail 0x58c (exact 6238/6238 B). Component and velocity stack homes still differ (an earlier
 // Earlier header line, a second stacked score line merged here in m3 lane 13 r149: 1346 (was 1346; m3 lane 2 r139, m3 lane 8 r221 and m3 lane 1 r154 unchanged, their lines just above the marker): Frame 0x5d0 versus retail 0x58c. Component and velocity stack homes still differ (an earlier
 // Earlier header line, a stack merged here in m3 lane 2 r139: 1346 (was 1346; m3 lane 8 r221 and m3 lane 5 r234 unchanged, its line just above the marker): Frame 0x5d0 versus retail 0x58c. Component and velocity stack homes still differ (an earlier
 // header line, 1375 (was 1375), sits further up this file).
@@ -1301,6 +1286,41 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // subtraction through vector3d_from_points3d 1368 (6238 B); the result as one initialised bool 1334 (6262 B); the
 // contact count named once for the guard, call, loop and result 1382; the wheel count named once 1447 (6265 B).
 // Body unchanged.
+// M3 lane 6 r300 (fast screens with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, all MATCH; control 1319 at
+// 6249 B, 951 opcode-aligned differences). Block-layout reading of the friction limit: retail lays the out-of-range
+// result right after each compare (`jb` to the next test, then the 0.0 or 1.0 store and a jump to the join) and selects
+// the near-zero arm's result by a default store. Tried: both range arms as range-first if/else chains 1389 (6265 B: the
+// 0.0 arms merge into one shared block, unlike retail's per-arm copies), the same as range-first conditional
+// expressions 1389; with the near-zero arm as a default store and an `if` 1378 (6249 B, 940 opcode differences); the
+// first range arm alone as a chain 1328; the default-store arm alone 1368 (950). Body unchanged.
+// M3 lane GB r88 (26 untried fast trials across 3 batches with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0
+// all MATCH; control 1319 at 6249/6238 B, fr=0x5d0, +0x2; body unchanged): on HEAD (1319), computing `local_19.field_c`
+// ahead of `local_19.field_0` (retail `0x206350..0x2063a0`) hits 1314 (-5, under keep bar, `mk=1135`; + `local_48`
+// before `local_47` 1313, -6, `mk=1112`; + float-product `local_95` 1369; + direct return 1332; + swapped wheel `dot3f`
+// 1314; + `vector3d_from_points3d` for `local_60` 1314). Other untried trials on HEAD: found-first tail `if (local_85)`
+// 1393 (6243 B, drops row-52 pad and moves `0x227990`/`0x2294a0` 26-29 rows closer to retail; + direct return 1411; +
+// `0x226f80`-style final `for` + direct return 1386; + `local_48` order 1387; + early kinetic `sqrt` 1404 at 6238 B,
+// `al=1546`, `mk=1127`), early kinetic `sqrt` alone 1407 (6238 B, `al=1549`, `mk=1129`), `0x226f80`-style final `for`
+// alone 1393, direct return alone 1337, combined + early `sqrt` 1422 (+ float wave 1422, + `impact_data_set` 1446, +
+// `use_planar_velocity` ahead of three `field_82` ternaries 1698 at `fr=0x5c8`, `al=1399`, `mk=940`), wheel/slip/both
+// `vector3f_add_scaled` 1382/1372/1400, wheel `cross3f_staged` / `function_206092` 1433/1419, float-product `local_95`
+// alone 1374 (+ `basis_dot_xzy` 1334), `sign`-first `field_8c` 1319.
+// M3 lane GB r91 (24 untried fast trials across 3 batches + plain full-LTCG confirmation with 0x2056e0, 0x2078f0,
+// 0x2079f0, 0x207ab0, 0x2277b0, 0x185be0, 0x1c4590, 0x214ac0 and 0x214b80 all MATCH, 0x24cf66 2; control 1319 at
+// 6249/6238 B, fr=0x5d0, 1451/1455 insns, al=1809, mk=905): KEPT 1319 -> 1311 (-8 pts, exact 6238/6238 B, exact
+// 1455/1455 insns, fr=0x5cc, al=1542, mk=883, 0 lost): removed the 1-caller file-local duplicate `function_206097`
+// and called existing shared `normalize_inline(&local_48)` at site 6 (matching retail 0x2071ac..0x20721f `i*i+k*k+j*j`,
+// `fabs`, `1.0f/m`, `inv*i/inv*j/k*inv`). Also tried (not kept): `normalize_inline` + `local_19.field_c` first 1305
+// (NOT kept: order), + `local_48` first 1309 (NOT kept: order), + both 1303 (`al=1464, mk=845`, NOT kept: order), +
+// `((k+1)*0.5)/mass` 1358, + `basis_dot_xzy` 1439; on HEAD: `62/64/63` order 1319, early `speed_limit` 1335,
+// `scale_vector_by_double` 1360 (`6238 B`), direct `local_56` 1404; on `1313` (`ray_c` + `local_48`): `62/64/63` 1313,
+// early `speed_limit` 1345 (+ `62/64/63` 1345), retail `local_72` order 1314, `scale_vector_by_double` 1357 (`6238 B`),
+// `normal_copy` 1536 (`fr=0x5e0`), direct `local_56` 1403, `62/64/63` + early kinetic `sqrt` 1407 (`6238 B`); on the
+// retail-shape `fr=0x590`/`imul=3` bundle (`direct mag` + `straight scale` + `normalize_inline` + in-place `field_4c` +
+// `contact` ptr + `use_planar_velocity` before 3 `field_82` ternaries + `normal_copy` + `early ksqrt` + `scale_vector_by_double`
+// + `impact_data_set` + `basis_dot_xzy` + `magnitude3d` + found-first + direct return): 1535 (`6108 B, fr=0x590, imul=3`),
+// + early `speed_limit` 1542, + wheel `vector3f_add_scaled` 1538, + by-value plane-project helper 1527 (`6118 B`), + loop
+// scale 1482 (`6118 B`), without `impact_data_set` 1560.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
@@ -1496,7 +1516,7 @@ bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, 
                 if (*(real *)(local_40 + 0xc) > 0.0001f && local_46->k > *(real *)(local_1 + 0x18))
                 {
                     real local_70 = MAX(0.0f, local_0->field_b10[local_38].field_90 - *(real *)(local_40 + 0x18));
-                    if (function_206097(&local_48) == 0.0f)
+                    if (normalize_inline(&local_48) == 0.0f)
                         local_48 = *g_4687b0;
                     real local_71 = -(*(real *)(local_40 + 0xc) - local_0->field_b10[local_38].field_84 - 0.0001f);
                     point3f local_100;

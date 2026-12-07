@@ -1571,6 +1571,20 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // calls 479 (2814 B); the tail's matrix address in a named const pointer 479 (2814 B: any named tail pointer gives
 // the 479 code); the cone plane's normal copied ahead of the plane point 560 (2817 B); the cone depth stored right
 // after the plane offset 553 (2803 B); the cone arm's count store after the entry clear 296. Body unchanged.
+// M3 lane 3 r364 (fast screen with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run; control 290):
+// the cone arm's plane flag written `0.0f < offset` 290; the sphere radius read ahead of the arm test 294; the entry
+// pointer as `entries + i` 290; the cone plane point and the sphere reference axis each renamed (same-size stack
+// slots ordered by name) 290/290 (same code each). Body unchanged.
+// M3 lane 2 r209 (fast screen with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run; control 290
+// at 2830 B, aligned 273, 131 with stack offsets and XMM registers masked). Reading of the sphere arm's operand
+// orders: retail writes every product with the left vector's j or k member first and its i member last (the second
+// cross's `left.j * up.i`, `left.k * up.j`, `left.k * up.i`, `left.j * up.k` against `up.j * left.i`, `up.k * left.i`;
+// the normalize's `left.j * s`, `left.k * s` against `s * left.i`; the projection's `vi * left.i`), and the length
+// sum as i, k, j; this build writes the up member first in all six second-cross products, `s * left.k` in the
+// normalize and the sum as j, i, k. The projection helper's point as a vector local scaled member by member, the rows
+// as main has them, 484 (2809 B); its three rows through the existing basis_dot_xzy with the axis first 615
+// (2770 B), with the point first 556 (2817 B); the left row alone through it 558 (2805 B); the point copied and
+// scaled through vector3f_scale 726 (2971 B, the scaled copy is kept in memory). Body unchanged.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {

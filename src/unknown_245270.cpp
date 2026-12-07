@@ -1419,6 +1419,34 @@ void function_245400(s_source_245400 const *source, long index,
 // pointer local removed, its address written in the edge call, 163; `inline` on 0x244de0's definition (diagnostic,
 // 0x245540 is its only caller) 163; the first code's index read in the material read and again at the emit call 165;
 // the scale test written `!(scale == 1.f)` 163. Body unchanged; still BLOCKED-BY 0x142640.
+// M3 lane 3 r364 (fast screen with 0x245aa0, 0x245400, 0x244de0, 0x245270, 0x142640 and 0x16c2f0, plus 0x109a00 and
+// 0x2105b0 for the move below; all MATCH unless noted; control 163). Lane 3 r357's 55 form re-measured 55 (787 B), with
+// 0x16c2f0 107 under the `inline` on 0x142640's definition. The same form with 0x142640 moved unchanged into a file of
+// its own built /O2 without /Ob1, no `inline` (retail's evidence: 0x142640's copies, scale select and rows are expanded
+// here while 0x16c2f0, 0x109a00 and 0x2105b0 call it) 55 (787 B), and 0x142640, 0x16c2f0, 0x109a00 and 0x2105b0 all stay
+// MATCH: the /Ob1 blocker is lifted without the `inline` (held as a patch; a file move for flags is kept only with a
+// match here). On r357's order without 0x142640: main's scale and matrix_transform_vector pair with the triple product
+// 153 (784 B); the edge scaled into a copy, then matrix_transform_vector, 182 (819 B); a `__forceinline` re-declaration
+// of 0x142640 in this file 359 (631 B, still a call; 0x245aa0 3). On the moved-file 55 form: the transformed point
+// declared at the block top 55, the edge declared at the block top 55 (same code each), the plane table read first in
+// the block 199 (783 B), the two normals bound to const references for the triple product 213 (789 B), the cross through
+// cross3f into a local with the facing value through dot3f 110 (783 B), through cross3f_staged 110 (same code). Body
+// unchanged; left on the 55 form: the cross block (retail holds the first normal's k in a register for its two
+// products) and the rows' term order in both transforms.
+// M3 lane GB r90 (30 fast trials across 3 batches with 0x245aa0, 0x245400, 0x244de0, 0x245270, 0x245850, 0x142640,
+// 0x16c2f0, 0x109a00 and 0x2105b0, all 9 matched peers MATCH unless noted; control 163 at 783/783 B, +0x2, fr 0x24;
+// body unchanged): clean single-file forms: existing `function_2477b1` on main 266 (832 B), on edge-first/decode-first
+// triple-product heads 252/256; nested NaN-preserving `if/else` facing test on main 221, on `r271` 205 (`0x245aa0` DIFF);
+// edge-first triple product 211 (with `second_mat` read twice 196); `second_index` local ahead of `local_1` on main 165;
+// decode-first `second_mat` read twice + triple product without `0x142640` 153 (784 B, +0x35, fr 0x2c, al 101, mk 72;
+// match-only order/reads, not kept). On the file-local `0x142640` diagnostic (reverted): single-read `second_mat` head
+// (`+0x18`, 201) with `rot` pointer in edge/point/both 201/202/201, edge-first 197, both `k` locals 203, `plane3f` `.i/.j/.k`
+// 201, nested facing 203 (`0x245aa0` DIFF), and accumulated rows in both helpers 202 (al 53, mk 32, `0x245400` DIFF); on the
+// exact `second_mat`-twice decode-first `55` form (787 B, +0x35, fr 0x2c, al 68, mk 44, matching entry through `pop ebp; je`
+// and tail verbatim), `edge_first` 200 (3-real 201), 3-real `i/j/k` and `k/j/i` 55/55 (al 72, mk 46), `plane3f` `.i/.j/.k`
+// / direct edge sub / `local_14` at top all 55 (same code), `rot` pointer in edge or both 77 (790 B), 2-step edge rows 133
+// (783 B), and 3-step accumulated edge rows 56 (791 B, al 59, mk 29, 9/9 peers MATCH, matching vector x/z and point scale
+// verbatim). Still BLOCKED-BY 0x142640 (`/Ob1`) and operand-rank ties in cross (`a.k` in `xmm2`) and row terms (`forward.j`).
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,

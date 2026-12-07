@@ -1450,6 +1450,39 @@ void swarm_leader_detach(long actor_index);
 // (handler->stop)` (`297`), inline `actor_slot_stop` (`297`), `prop_walk` at top (`297`), `swarm_index` (`297`),
 // `view_pool`+re-read `prop_node_get` (`295`), 2-call `while` `prop_iterator` (`405`, `1078 B`), and inline
 // `actor_counts_release` (`456`, `797 B`, out of line). Body unchanged (59).
+// M3 lane 8 r289 (fast screens with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150 and 0x1e23c0, all MATCH; control 59). On main's
+// body: the counted bit cast to bool in the `&&` (the TEST_FIELD_BIT spelling) 54 (976 B: the `+0x54` address row is
+// fixed as well; left the slot loop's `lea`, the iterator compare and retail's byte store before the `je`), cast to
+// byte 54, `(byte)(flags >> 3) & 1` 54, written `!= 0` 59 (same code); a static inline helper doing the lookup and
+// returning the bool 58 (974 B), one returning the bit of the given definition 54. No direct form gives the byte store
+// into the dead index home; it only comes with a bool live from the function's top (the flag form). The count block
+// as a `__forceinline` helper taking the bit as a bool parameter: with `definition && bit` as the argument 58 (974 B),
+// under `if (definition)` with the cast bit 54, the bit in a named bool passed by const reference 54 or by pointer
+// 54 (the address is propagated away, no byte store). Body unchanged.
+// M3 lane GD r30 (16 untried fast trials with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990,
+// 0x26be00 and 0x26be30 MATCH every run; control 59 at 974/980 B, +0x40; 4-form rebuilt 4 at 980 B; handler-named H
+// rebuilt 297 at 996 B; body unchanged): on H, `bool counted = false` placed after `actor->current = NONE`, after
+// `function_258600`, or after the memory walk, 2-call `for` on the actor scan iterator (with `if` or `continue`), existing
+// `data_find_index` (`data_array.h`) for the prop scan iterator, `s_slot_handler const &handler`, `slot_index >= 4` ternary,
+// 1-call `for` on `prop_walk`, direct `prop_walk.next` init, `actor_index == *(long *)(prop + 0x1c)` (al 48), and
+// typed `s_ai_object *unit` all 297 (996 B, fr 0x24); inline `character_is_counted` on H 289 (990 B, drops byte store).
+// On the 4-form, inline `actor_slot_stop` helper with `t_slot_proc stop` 4 (980 B, same code), with `s_slot_handler *`
+// 297, and taking `s_slot *` 297. Body unchanged (59).
+// M3 lane GC r28 (20 untried compiled fast trials across 2 batches with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150,
+// 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 MATCH each run; control 59 at 974/980 B, +0x40; body unchanged):
+// on the handler-named form H, direct `data_next_absolute_index_inlined` loop with `prop_pool`/`abs_index` flips the
+// allocator back to retail's exact `fr=0x20` layout (`196`, `964 B`, `+0x19a`, `al=54, mk=54`: all 111 prefix insns
+// including slot loop `lea` after `test ecx, ecx`, and all 138 suffix insns from `0x1e1bdf` through `ret 8`, match
+// retail byte-for-byte; using `prop_iterator.data`/`.index` returns to `298` at `fr=0x24`, confirming the flip comes
+// from `prop_pool` reload inside the `while` loop); `&actor->memory[memory_index] < &actor->memory[4]` bound 265
+// (`980 B`, `+0x3`, `fr=0x20`, drops countdown `4`); `actor->current >= slot_index` 298; shared `actor_view` from
+// definition lookup through final `unknown009` 290 (`991 B`); inline `character_is_counted_local` with `result` local,
+// `s_prop_node_view *node` before `prop_walk`, `view_pool` inside `if`, `view_index` inside `if`, inline
+// `actor_prop_remove_local`, `other_index` inside `if`, `handler` before slot loop, outer `memory_index`,
+// `prop_iterator_new_local`, `data_datum_iterator_next_inlined` (`data_iterator.h`), typed `s_slot_object_view *unit`,
+// `do-while` `prop_iterator`, and direct `g_502418->data` array indexing all 297 (`996 B`, `fr=0x24`). On the 4-form,
+// `(long)slot_index` in type lookup and byte-arith slot arg off `actor->slots` both 4 (`980 B`, same code). Body
+// unchanged (59).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {
@@ -1681,7 +1714,6 @@ long __stdcall function_1e02f0(long entry_index, long squad_index, long unit_ind
 
 #include "unit_requests.h"
 
-bool g_4f55e8;
 void function_caf00(long unit_index);
 long function_1e4a10(long tag_index);
 void function_d5c90(long object_index, real *body_vitality, real *shield_vitality);
@@ -1689,7 +1721,6 @@ bool function_1df5d0(short first, short second);
 bool function_1e11b0(long actor_index, bool active);
 bool function_114b60(short entry_index, short fallback_index, long unit_index, long priority, void const *extra);
 
-bool g_4f55e0;
 real function_259a0(dword *seed);
 long function_1469f0(real seconds);
 void *character_grenade_settings_get(long character_index, short key);
