@@ -1094,6 +1094,13 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // alone 635 (4243 B); the four record option bits from a named copy of the record's flag word 659 (4248 B); the
 // single-precision dot helper's sum in the five other term orders 636 each, with the accessor 634 each (same code).
 // Body unchanged.
+// M3 lane 4 r319 (fast screen with 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x142eb0, all MATCH;
+// control 636; with registers and offsets masked 932 of 977 rows align, frame retail's). Block 2's two rate products
+// come out rate first where retail has the field (and its absolute value) first; block 1's agree. Forms: block 2's
+// limit field named once and used three times 637 (4240 B); the response-fraction maximum as a ternary assignment
+// 636 (same code); the gravity step's product spelled the other way 636 (same code); the attachment test without its
+// repeated index test 939 (4232 B: retail tests the index twice); the two top results declared the other way 638.
+// Body unchanged.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {

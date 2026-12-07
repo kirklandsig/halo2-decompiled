@@ -1564,14 +1564,6 @@ bool function_151c10(long player_index, s_target_candidate *candidate)
 // Other spellings measured for that site: the hand as `primary ? 0 : 1` 5 (same code, still expanded there); the unit
 // index read through the player getter at both calls 46 (still expanded). Body unchanged; the form stays held as the
 // user's decision.
-// M3 lane 7 r285 (fast screen with 0x152bf0 and 0x151aa0, both MATCH each run; control 5). Allocator view of the
-// plain-read form: the unit index ranks 58 (entry 32, lookup block 18, each call arm 6, -4 live unreferenced) over the
-// unit pointer and the slot (44 each), so it takes ESI; a forced-ranking search of 16 single decisions on that form
-// leaves 16 or more. Forms: the slot-and-weapon test through the existing pool hand-weapon inline (pool, unit index,
-// hand) with the lookup's index read through the getter 5 (same code), with the index read through the player 17; a
-// block-local unit index read through the getter for the lookup and both calls 46 (first +0x0), the same with the
-// pool hand-weapon inline 46; the hand ahead of the test and the pool hand-weapon test joined to the unit-index test
-// with `&&` 16. Body unchanged.
 // @retail 0x151b80
 bool function_151b80(long player_index, bool primary)
 {
@@ -1775,8 +1767,6 @@ struct s_player_rebind_option
     byte identifier[12];
     byte unknown1a[0xe4 - 0x1a];
 };
-struct s_16658d_group;
-extern s_16658d_group *g_4e9bc8;
 void __stdcall function_167e86(long user_index, long hand);
 
 void __stdcall player_set_local_user(long player_index, long user_index);

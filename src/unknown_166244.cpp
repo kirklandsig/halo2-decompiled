@@ -3,10 +3,9 @@
    of unknown_16658d.cpp). Decompiled by lane R for the effects. */
 
 #include "unknown_11c920.h"
+#include "first_person_storage.h"
 #include "unknown_0259d0.h"
 
-struct s_16658d_group;
-extern s_16658d_group *g_4e9bc8;
 
 long function_16658d(long group_index, long key);
 int __fastcall function_142a60(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
