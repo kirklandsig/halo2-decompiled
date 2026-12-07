@@ -2648,6 +2648,11 @@ PRIVATE __forceinline real vehicle_speed_fraction(real speed, byte const *defini
 // four places); the kind loop's stores through a pointer to the first kind slot 451 (2007 B); both vehicle lookups
 // through a file-local inline that takes the header pointer into a local and returns its vehicle 17 (the cross and
 // the speed flip; the lookups stay index-first); the kind loop's result named before its store 53. Body unchanged.
+// M3 lane 2 r210 (reduced-image screen with caller 0xf0f50 MATCH each run; control 9): `long i` declared ahead of
+// `state` with the channel after it 9; arm 3's speed grouped `k + (j + i)` 9; the vehicle pointer `*const` 9 (the 9s
+// the same code); the final loop's value as one pinned `x * 0.5f + 0.5f` expression 60 (2031 B); a local copy of the
+// vehicle index made after the state lookup and passed to the eight callbacks 13 (the three reloads keep index, state,
+// graph; the cross flips), so their order does not follow the index's candidate number. Body unchanged.
 // @retail 0xf0760
 void __stdcall function_f0760(long vehicle_index, vehicle_animation_value_callback callback, void *user)
 {

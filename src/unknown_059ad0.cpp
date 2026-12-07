@@ -5123,6 +5123,11 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // 311 (1235 B); inverted `state == 8` sender test on 94 338 (1247 B, al=14, mk=10). Diagnostic (not counted):
 // `#pragma auto_inline(off)` + `__forceinline` received helper 857 (772 B, helper stayed out of line, broke 0x94520).
 // Body unchanged at 295.
+// M3 lane 6 r302 (fast screens with 0x5e3f0, 0x58d90, 0x58d20, 0x769a0, 0x62ca0 and 0x75870, all MATCH each run; control
+// 295 at 1264 B). On main's body: the two bit counts taken received first 295 (the calls swap, retail counts the stored
+// map first); the identity comparison moved into the timed-out arm 384 (1231 B); the host index read from the session
+// at both uses (no host local) 295; the 0x58d90 and 0x58d20 tests joined by `&&` 295; the refused block's bit written
+// at both uses (no local) 295 (the same code each). Re-measured: every return through `done` 313 (1280 B). Body unchanged.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)
