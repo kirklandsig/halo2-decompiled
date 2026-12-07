@@ -498,6 +498,12 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // constant 2 (folds into the literal); the whole per-controller body as a new forced-inline helper taking the input
 // state and the index 2 (the four the same code); the next controller index computed at the top of the loop body 551
 // (2028 B). On main: the clamp helper taking `real const &` 26. Body unchanged.
+// M3 lane 5 r307 (reduced-image screen with 0x12b450/0x12b690, both MATCH each run; control 25). Link order: objects link
+// sorted by name, and the video library's stub object links 1824th of 1888, long after the first non-link-time object
+// that defines 1.0, so a literal in a stub cannot be created ahead of it. Forms on the kept body: both offsets declared
+// bare at the top of the snap block and assigned in place 25; the four plain sign products written magnitude first 25;
+// both magnitudes ahead of both offsets 25; the quadrant-centre table as a static const local of the snap block 25
+// (the four the same code); both quadrants with the y term first 33. Body unchanged.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {

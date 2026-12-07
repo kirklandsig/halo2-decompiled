@@ -1451,6 +1451,10 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // 99 in both: the constant exits are threaded before the ranking); the mask test through a file-local inline taking the
 // mask as `const long &` in place of the reference-bound copy 108 (477 B: no temporary is made, the read folds). Body
 // unchanged.
+// M3 lane 5 r307 (reduced-image screen with 0x6e500, 0x72700, 0x6e910, 0x5c5c0 and 0x5b080, all MATCH; control 22), on main's
+// body: the two buffers declared at the top of the state block, ahead of the opening test; the player loop skipping with
+// `continue` on the negated test; the member address copy as a six-byte `memcpy`; the copy countdown declared ahead of the
+// copy index; one index declared in the work block for both loops: 22 each (all the same code). Body unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {
