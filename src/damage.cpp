@@ -3066,6 +3066,20 @@ struct s_unit_event
 // accessor 500 (`7/10` peers, loses `ret 0x14`). Clean HEAD (`&region_index` kept): `do-while(0) !(flags&1)` + `notify`
 // longs + `unit_weapon_in_slot` + `function_e6900` 463 (`1868 B`); dropping `region` + `do-while(0) !(flags&1)` +
 // `unit_weapon_in_slot` + `function_e6900` 541 (`1868 B`). Body unchanged.
+// M3 lane GA r100 (15 compiled untried fast trials + 1 repro across 2 batches with all 11 matched damage.cpp peers
+// MATCH throughout; control 420 at 1868/1868 B, +0xc; body unchanged): rebuilt `33` near-match (`1868/1868 B, +0x76,
+// 554/554` insns, `mk=7`, 6 `[offset+data]` SIB orders + inverted `!(flags & 1)` branch and resulting `EAX`/`EDX`
+// scratch shift in `0xda4f3..0xda55e`). On that base, `flags & 1`-first 2-phase `bool check_all/check_players/kill`
+// triggers `mov esi, 1` + `or word [eax+0x352], si` + `cmp [eax+8], esi` without `goto` or `do-while(0)`: testing
+// `check_all` first hits `138` (`1884 B, 555/554`, moves `push 0; push 0; jmp` cold after `mode == 4`), testing
+// `check_players` first ties **`33`** (`1868/1868 B, 554/554`, `test al, 1; jne`); `check_all` ternary calls `270`
+// (`1884 B`), `long action`/`mode` 3-state/switch/ternary forms `312`/`325`/`313` (`1900 B`), `goto check_all` placed
+// after `call 0xdb110(1,0)` (two shapes) both `297` (`553/554`, loses `mov esi, 1`), `switch (flags & 0x10001)` `551`
+// (`1916 B`). SIB probes on `33`: `ptr + (idx & 0xffff)` and `(dword)(idx & 0xffff)` both tie `33` (0/6 SIB fixed);
+// `dword obj_slot` local `581` (`1900 B`). On clean HEAD (`&region_index` kept): 2-phase `check_all/check_players/kill`
+// + `function_e6900` `376` (`1868 B`, NOT kept: flags set inside a test and tested afterwards, match-only); `goto
+// check_all` + `function_e6900` `455` (`1868 B`); 4-use `s_game_options_view *options = g_4e6948` `462` (`1852 B`).
+// Body unchanged.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -6339,6 +6353,19 @@ struct s_damage_object_creation
 // at 792 B), `short i` section loop 187 (811 B, spills `section_count`), `(word)(1 << i)` tests 225 (779 B), reversed
 // `first_node == NONE && i < node_count` (`for` or `while`) 217 (808 B, +0xb), two-use `dword node_bit = 1 << i` 169
 // (799 B; + `for/break` + `piece` 234 at 783 B), initialized `ba690` vars + two-use `piece` 168 (794 B). Body unchanged.
+// M3 lane GA r100 (18 compiled untried fast trials across 2 batches with all 7 peers 0xdb810/0xdbb40/0xd6800/0xd8a40/
+// 0xa6430/0xd5b60/0xd5de0 MATCH throughout; control 167 at 795/808 B, +0x58, fr=0x13e0, al=81, mk=13; body unchanged):
+// `states` only at top, two-use `word *` section pointers, named `bit` in tests only, and `dword` masks inside `for`
+// all tie 167 (same code); `creation` only at top 161 (795 B, al=98/mk=29, worse schedule, -6 under bar); both `dword
+// mask_a`/`mask_b` in `if (info)` 113 (811/808 B, +0x5d, al=79/mk=13; + two-use `piece` 112 at 810 B, al=70/mk=11;
+// snaps 82 consecutive section-loop and mid insns incl. both alignment pads to retail's EAX count/EDI mask/EDX bit,
+// but hoists `movzx edi` ahead of `test eax, eax; jle`; NOT kept: one-use locals are match-only); `if (section_count
+// > 0)` before both `dword` masks 181; two-use `dword mask_a` after `function_d5b60` 99 (795 B, al=84/mk=12; NOT kept:
+// positional shift from spilled `mask_a`, keeps count in EDI); `do-while` section loop 163 (811 B, +0x37); named `bit`
+// in stores too 222 (779 B); `for/break` + `do-while(detached_nodes)` + late zero + `piece` 226 (790 B, fr=0x13dc; +
+// `states` at top 226, + two-use `mask_a` 217, + both `dword` masks 234); `t04` + `for/break` 232 (793 B, fr=0x13dc),
+// + `if (first_node != NONE)` guard 215 (810 B, +0xb, fr=0x13e0; `section_count > 0` + `piece` + guarded `for/break`
+// 222 at 825 B). Body unchanged.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {
