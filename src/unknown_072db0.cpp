@@ -2689,6 +2689,12 @@ bool function_1900a5(long index);
 // (same code); the request record's type stored after its count and properties 643; the users loop's variant index
 // as `long` 714; the request's `added++` after the state step 634. Still blocked by /arch:SSE and the /Ob1 inlining of
 // 0x647d0 and 0x75890.
+// M3 lane 8 r294 (fast with 0x749b0, 0x75790, 0x75890, 0x73ca0, 0x741f0, 0x192e60, 0x80940, 0x80bf0, 0x80aa0 and 0x80d70,
+// all MATCH each run; control 633). Forms in the read completion and the users loop: the property counter as a signed
+// `long` against the record's count 633 (same code); the property's value as `value = 0; if (type) value = ...` 642;
+// the failure flag set by `if (received != 6) failed = true;` 658 (2846 B); the completion identity chosen by if/else
+// 633 (same code); the users loop's variant counter as `long` 714. Still blocked by /arch:SSE (cmovne at 0x74b25) and
+// the /Ob1 inlining of 0x647d0 and 0x75890. Body unchanged.
 // @retail 0x74aa0
 void function_074aa0(void)
 {

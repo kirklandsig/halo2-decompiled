@@ -1343,6 +1343,13 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // (scalars cy/cx 763, init+pluseq 784, point2d_add_scaled + vector2d_from_points2d 747); direct local_26 in if/else
 // avoids spill (fr=0x88) without factoring 713 (3515 B); by-value point2f/vector2f ternary 847/807 (fr=0x94/0x90);
 // inline/__forceinline point2d_add_scaled with ternary 673/673 (3480 B). Body unchanged.
+// M3 lane 8 r294 (fast with 0x29b990 and 0x1f38c0, both MATCH; control 456). The frame packs the position (7 refs)
+// and the shared 12-byte home of the target point, the 0x1f9760 output and the tail's pre-call copy (8 refs) by
+// density, so the shared home takes the lower slot; retail needs the position ahead. Forms: the target point as a
+// planar point (two sums, no vector3f_add) 513 (3507 B, first +0x2); the tail's pre-call copy as a planar copy of
+// local_5 taken before the steering calls 752 (3443 B), both 786; the side point's y computed in each arm of an
+// if/else on the side flag into a named y 702 (3484 B), into the point's member with x after the join 718 (3502 B);
+// the radial test through the existing magnitude2d 473. Body unchanged.
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

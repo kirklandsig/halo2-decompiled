@@ -1464,6 +1464,12 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // `next` (retail keeps the two in adjacent slots, +0x14/+0x18) 404. Retail's case 2 has the 0x25d740 lookup expanded
 // as ours does; its extra call is the expanded 0x2641c0's 0x28fa60. Blockers as before (0x2641c0's noinline
 // declaration sits in this round's avoid list).
+// M3 lane 8 r294 (fast with 0x263210, 0x264330, 0x265680, 0x264b50, 0x264210, 0x2641c0, 0x25c820 and 0x25d700, all MATCH
+// each run, 0x1e34e0 25; control 404). Retail's loop head is the inlined 0x26be30 step on an iterator in memory (index
+// at +0x14, next at +0x18) with the old state kept as a word. Forms: the walk through 0x26be00/0x26be30 with a `long
+// index = iterator.index;` copy 443 (1616 B, retail's length; frame 0x9c, the actor index still a stack argument);
+// that with a plain `short maximum` 446 (1620 B); that with the old state as a `short` 443 (1616 B); the two release
+// gotos as a `release` flag tested after the switch 442 (1644 B), with the iterator walk 445 (1620 B). Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
