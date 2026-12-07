@@ -1371,6 +1371,22 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // basis_dot_xzy 1367 (6249 B). Pure real forms halve masked diffs (mk ~500 -> 273) and recover all 3 imuls without
 // match-only pieces, but remain short of retail's 6238 B with search ahead of while impact_release, so HEAD stays at
 // 1291.
+// M3 lane GC r41 (18 compiled untried fast trials across 2 batches with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and
+// 0x2277b0 all MATCH, 0 caveats; control 1291 at 6238/6238 B, +0x2, fr 0x5cc, imul=0/3, al 1313, mk 1020; body
+// unchanged): on HEAD (1291), replacing individual file-local helpers: `vector3f_scale` (deleting `function_206096`)
+// 1441 (6201 B, fr 0x5c8; + `vector3f_add` deleting `function_206095` 1441), `normalize3d` (deleting `function_206094`)
+// 1460 (6134 B, fr 0x5b4), `length_sq3f` in `function_206093` 1596 (5996 B, fr 0x590), deleting all 4 file-local
+// helpers (`function_206093..206096`) for shared `length_sq3f`/`normalize3d`/`vector3f_add`/`vector3f_scale` 1680
+// (5964 B, +0x4e, exact fr 0x58c; + `g_45dbd8` and `normalize3d(&local_48)` 1629 at 6012 B, +0x4e, fr 0x58c, al 1252;
+// + `s_206090_contact *contact` + `use_planar_velocity` ahead of 3 `field_82` ternaries 1544 at 6092 B, fr 0x588,
+// imul=1/3, al 1171, mk 899, + `if (local_33 > 0) { ... continue; } while (impact_release)` 1474 at 6112 B, al 1167,
+// mk 898); `vector3f_add_scaled` on wheel+slip 1407 (6249 B); `normalize3d(&local_48)` alone 1327 (6238 B);
+// `s_206090_contact *contact` alone 1438 (6201 B, fr 0x5c8); `use_planar_velocity` + 3 `field_82` ternaries alone 1704
+// (6534 B, fr 0x5c4, imul=1/3, al 1214; + `contact` ptr 1530 at 6358 B, imul=1/3, al 1175, mk 906). Final-loop layout
+// variants on HEAD (all keep search ahead of `while impact_release`, `wf=0`): `impacts.cpp`-style outer `for` +
+// `if (local_84[0xe])` found-first 1388 (6243 B, al 1280, mk 1000), `while (local_86 < local_33)` ties 1291, inline
+// search helper 1561 (6069 B, outlines), `if (local_33 > 0) { ... if (local_85) { ...; continue; } } while (...)` 1410
+// (6259 B; + `impacts.cpp` outer `for` 1408). Body unchanged at 1291.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
