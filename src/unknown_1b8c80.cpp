@@ -2866,6 +2866,19 @@ void function_1f86a0(long actor_index);
 // object index through a file-local inline getter 3; the default arm's 0x20 test through a file-local inline bool
 // predicate 3, that predicate at the waiting and default tests 3, at those and the post-join test 3 (the same code
 // each). Body unchanged.
+// M3 lane GD r31 (27 compiled untried fast trials across 2 batches with 8 peers 0x1b8c80, 0x1b8d40, 0x1ba990, 0x1b9e70,
+// 0x1ba5c0, 0x1b9640, 0x1b9890 and 0x1b99d0 all MATCH each run; control 3, match-only lead2 2 at 861/861 B, +0x1cb,
+// al=2, mk=0; slot-data-block form re-verified inapplicable at 2; body unchanged): on main, 0x1b8070 sibling `failed:`
+// with `return NONE` after release inside `if` 33 (+0xc, moves `push ebx` to top), with outer `joint_index` 33, with
+// early `return NONE` and no `result` local 235 (248 insns). On lead2: `s_502424_element` target field, nested unit
+// sub-struct for seat, `*(dword *)` on `state->unknown1c`/`element->object_index`, `else { if (flags & 0x20) goto
+// after_init; ... }`, `(flags & 0x20) == 0`, `flags |= 0x20/0x08/0x01`, inline `set_default_radii`, `((long *)slot)[7]`,
+// `seat & 0xffff` diagnostic, dropping top `unit` local, `register` on `state`/`selection`, local `unit_index` in
+// waiting arm, `(word)` seat cast, `actor->unknown018 & 0xffff`, `union` `s_slot_4c`/`s_seat_selection`, inverted
+// `actor->unknown26c != selection->object_index` (`if {} else` or `goto after_init`), split post-join `if`s, `(bool)`
+// bit-6 cast, and inline `unit_get_local` all emit identical `score 2` (`edx` at +0x1cb); `bool has_target` ahead of
+// slot test 156 (866 B); `*(long *)((byte *)selection)` and `*(long *)(void *)selection` 141 (same-base pointer still
+// skips flags reload). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {
