@@ -1678,6 +1678,14 @@ struct s_physics_initial_state
 // `i` term; + `old_cross=cross3f_staged` 77); `scale_particle_vector_2b` velocity 200 (`1382 B`); inline `angle * rate`
 // arg 122 (`1383 B`), `angle *= rate` 202 (`1353 B`, shifts `state_up` phase modulo 8, flipping `[ebp+4]/[ebp+8]`
 // products to memory operands; + both early returns 202); direct `state->scale` 202 (`1395 B`).
+// M3 lane 12 r242 (fast screen with 0x1e5af0, 0x1eb640, 0x1e6360, 0x1e54d0 and 0x1e6120, MATCH each run; control 75 at
+// 1385 B, aligned 41 of 364 with stack offsets masked). Numbering state of the 75 body, diagnostic only: 1 to 8 unused
+// initialised locals at the top 133/133/134/136/131/133/142/75 (1382 B except 1397 B at seven), so the state is
+// periodic in 8 symbols and the kept body already sits at its best phase; one such local with an 8-term initialiser
+// 133, with 16 or 24 terms 75. Forms: one vector for the movement sample and the rotated copy (retail's shared slot
+// as one local) 217 (1369 B, first +0x2), with the preset flag 215; the old cross from the `forward` parameter 227
+// (1387 B, first +0x122), with the preset flag 252; the preset flag re-measured 103 (1383 B, aligned 39), with its
+// dot through the existing k-first dot helper 101 (aligned 37). Body unchanged.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,
