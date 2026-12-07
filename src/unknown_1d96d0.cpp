@@ -437,6 +437,20 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // (object impulse first) 824; the strongest-link search's three locals declared index, impulse, adjusted 822 (same
 // code); `other_immovable` as `m_fixed ? true : kind == 6` 886 (3660 B); `force_entry_count` declared beside
 // `damage_entry_count` at the top 822 (same code). Body unchanged.
+// M3 lane 4 r319 (fast screen with 0x1da6d0, 0x1da9e0, 0x1da550 and 0x14741b, all MATCH; control 822). Allocator
+// reading: the force block's copy of the other object's index takes EBX at a negative priority only because EBX is
+// still free there; retail gives EBX to the search loop's contact pointer and EBP to its hoisted count-minus-3 bound
+// and reads the index from its stack home at each compare. Forms: the search compare against the outer contact's
+// field 946 (3707 B); the force entry's target read from the contact's field (a second read of the same value) 922
+// at retail's 3691 B and retail's 0xc5c frame (first difference +0x29; a lead, kept only with a match); the force
+// test on the contact's field 963; the index read from the contact at every use, no local, 946 (3675 B); the
+// damageable helper as one `return` expression 954 (922 with the stack below). On the 922 lead: the damage count
+// declared beside the force count 884 (+0x2b); with the mass total's zero ahead of the speed 877; the speed ahead of
+// the definition lookup 880 (the x87 loads and the definition chain then interleave as retail's do); definition,
+// speed, damageable 853 (the entry block is retail's but for store order and slots); both counts ahead of the
+// object lookup, then definition, speed, damageable 851 (the entry block matches but for slot offsets; first
+// register difference the mass loop's count in ESI against EDI); that with retail's immovable `if` and the early
+// damageable `true` 854 (3707 B, frame 0xc60). Body unchanged.
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {
