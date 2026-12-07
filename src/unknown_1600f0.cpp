@@ -2191,6 +2191,24 @@ PRIVATE inline long score_string_list_1608e0()
 // all MATCH each run; control 679). Local widths: `x` as `long` 703 (2856 B); `y` as `short` 707 (2856 B); `width` as
 // `long` 679 (same code); `screen_height` as `short` 682; `row_number` as `short` 684; the three column widths as `short`
 // 679 (same code); `total_rows` as `short` 698 (+0xc). Body unchanged.
+// M3 lane GC r27 (24 untried fast trials across 2 batches with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120,
+// 0x163350 and 0x1631f0 all MATCH; control 679 at 2879/2879 B, +0x2, fr 0x798, ins 710/718, al 590, mk 373; body
+// unchanged). Clean HEAD combinations on the 676 base (`row_position[0] = x` ahead of clamp + header color fix): plain
+// `height` 737 (2840 B, fr 0x798); inline `show_icon` + `seconds` 697 (2861 B, fr 0x79c, +0xc, mk 300; same with shared
+// `s_short_point2d`, and + plain `height` 746 at 2829 B, mk 292); inline `set_rect` helper for `title_bounds` 676 (mk 370).
+// Match-pursuit on GB r87's 0x79c lead (held as a patch; match-only): with `0.5f * ((real)row_number / (real)total_rows)`
+// across all 4 fades + early `team` and `++row_number` hits 295 (exact 2879/2879 B, 718/718, +0x9e, fr 0x79c, al 219,
+// mk 18: zero masked diffs in O[0:141], O[157:230], O[276:360], and all 317 loop+epilogue insns O[401:717] byte-exact;
+// same 295/mk 18 with `x` local only and no `y` local, with `memcpy(&row_position, &origin, 4)`, with `row_position.y +=
+// 0x18`, and with `(word)origin.x` cast; with `fade_start` in header fade 290 at mk 20; with `fade_count` local 625/624/622
+// and `origin[2]` array 675 at 2863 B; without `0.5f *` 580 at mk 76). Structural finding on `origin.x` reload: direct
+// `origin.x = ...; origin.y = ...;` (no `x`/`y` locals) DOES stop forwarding `edi` and emits a dword load of `[esp+0x10]`
+// for `origin.x + 0x10c` while keeping `di`/`bx` for `title_bounds.left`/`top` (387 at 718/718, +0x20, al 214, mk 49,
+// identical with field-by-field `title_bounds`, aggregate `{x, 0}` init, `memcpy`, or `row_position = origin` after
+// `title_bg`), but CSEs `[esp+0x10]` from `row_position = origin` into `EBP` over `panel`; placing `row_position = origin`
+// after `title_fg.alpha = PIN(...)` restores `panel` to `EBP` (+0x9e, 627, mk 28) via `EBX` without `x`/`y` locals.
+// Remaining match blockers: `origin.x` CSE vs `panel` EBP priority, loop align, and matched `0x19eae0`'s `team == NONE`
+// branch in another file. Body unchanged.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {

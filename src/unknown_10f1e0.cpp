@@ -2514,6 +2514,22 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // ratio as `0.5f + x * 0.5f` 739 (same code, still factored); as `(real)(x * 0.5f) + 0.5f` 834 (3403 B, the two-step
 // form's code); the definition looked up right after the unit 745; the default angles as a braced initialiser 739; a
 // separate activity flag for the 0x114 block 739 (same code each). Body unchanged.
+// M3 lane GB r89 (18 compiled untried fast trials + 2 unread-parameter diagnostics with 0x10f890, 0x111590, 0x1130f0
+// and 0x113410 all MATCH each run; control 739 at 3404/3403 B, +0x2, fr=0xd8, al=630, mk=281; body unchanged): on main,
+// nested outer bit-11/graph ifs 739, `!(slot0 != NONE) || !(slot1 != NONE)` 739, `channel_dc` pointer local 739 (same
+// code each), `wa >= 0.0001f` first in both-screens 734 (-5, under keep bar, 3408 B, al=650, mk=306), explicit `else
+// NULL` screen lookups 836 (3392 B, fr=0xd4), `for` loop with two `continue`s / two-if clamp / outer `long i` 874 / 874
+// / 884 (fr=0xd4, 41 calls, 2 fpatan), `angles` aggregate + `cross3f_staged` 860 (3442 B, fr=0xe0), `function_111651`
+// on 9c/bc 761 (3403 B), scalar `project_112070` with `x * forward.i` 857 (3355 B, fr=0xd4). On the retail bundle
+// (clean / with held dual-wield tail): `z,y,x` `x * forward.i` with two `continue`s 828 (3403 B, al=359, mk=138) / 827
+// (3391 B, al=262, mk=54; same 827 with standard `for`, two-if clamp + nested outer ifs, or nested play + reversed
+// `fabs`; `x,y,z` `x * forward.i` 826, al=261, mk=60; pre-inc pointer loop + mask overlay 841). Diagnostics (reverted
+// immediately, `0x1c6f60`/`0x1c7100`/`0x1c7200` MATCH): adding an unread `void const *` parameter to
+// `c_animation_channel::sample` (`0x1c6f60`, like `0x2c3030`) and passing the definition's `+0x38` -> `+4` tag bytes
+// reproduces retail's exact entry chain and dead `[esp+0x20]` spill (shared later with overlay `id` and `weight`): on
+// main 724 (3440 B), and on the retail bundle **624** (3424 B, `fr=0xd4`, **first +0x2b4**, `al=230`, **`mk=36`**,
+// 0 masked diffs across instructions 0..255 and 388..848 — leaving only the overlay loop's `channel_play` expansion and
+// the first-projection scheduler). Body unchanged.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
@@ -3481,6 +3497,10 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // je 0x111c7a` jump-threads straight to `xor cl, cl` (channel-0 validity false), confirming `local_28` originally sat
 // ahead of `local_29`, though that order still moves `local_4` into ESI. Still BLOCKED-BY 0xe6a20 (contributor-owned).
 // Body unchanged.
+// M3 lane 11 r219 (fast screen with 0xe6a20, 0xe6b00, 0x113910 and 0x111590, all MATCH; control 557): local_29 as one
+// direct expression 555 (2575 B, under the keep bar); the decision's `local_6 || !local_28` written in the test 608
+// (2593 B), with the direct local_29 622 (2605 B); the direct local_29 with local_28 computed first 742 (2510 B); the
+// channel-0 test folded into local_30 612 (2576 B). Still BLOCKED-BY 0xe6a20. Body unchanged.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {
