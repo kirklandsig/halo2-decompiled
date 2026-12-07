@@ -727,6 +727,30 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // with `kpack`, 74 with `S`), `flpu`/`lpuf` + `S` 66/72; on `3SC + 74base` (`p=1, sl=1, ph=1`), `uplf` 76 (`mk=22`),
 // `flpu` 78 (`mk=22`), `lpfu` 79, `lpuf`/`pluf`/`ulpf` 80 (2684-2685 B; `pluf` without `3SC` 86 at 2683 B). Body
 // unchanged.
+// M3 lane 8 r293 (fast screens with 0x180b60, 0x180c60, 0x17cfa0, 0x439d0, 0xd47d0, 0x131c20, 0x30bf0, 0x13d830 and
+// 0x142570, all MATCH each run; control 91). Rank reading of the centre sums: each sum orders its two field loads by
+// rank, high over low on the long count index and low over high on every 16-bit index form (short, word, a named
+// bound, a while loop, the index declared outside the for, the count sum declared ahead of the loop: one pair). The
+// first range difference named ahead of the tests (`real dx = hi - lo; if (dx <= 0.5f && ...`, the tests' code
+// unchanged) puts the high field first in all three sums on the short index; the second named instead leaves one sum
+// turned, the third two, the first two or all three one. Each named difference moves the transform rows one step, as
+// a paren pair does: the short index with dx has main's rows right with three diagnostic pairs in the distance terms
+// (98), with the shared counter/base two (91), with the index shared with the strip loop one (98), with both none: 91
+// at 2683 B, entry, count loop, centre sums and slot pair retail's, 24 row lines and the rotated call setups left. Row
+// forms on that last form with zero to three pairs: each row one sum, then the position, in two statements
+// 119/290/306/72; in one expression 314/100/111/279 (any written order: the sum is sorted by rank). So the
+// two-statement rows want one step fewer, which is the same form without the shared counter. best, 79 at 2683 B: the
+// short shared index, dx and the two-statement rows (the y and z rows exact in all four copies). On the kept form: the
+// luminance written red, green, blue 79; the colour/vector overlay as three scoped locals 164; the second or third
+// difference named in place of the first 81 / 83; with the shared counter/base 119 (121 / 123 with the second / third
+// difference). The x row term by term with the y and z rows each one sum, zero to three pairs: in two statements
+// 294/318/79/95, in one expression 98/286/318/95 (the 98 has the x and z rows exact and the y row's up and left
+// products turned). Row model read from the ranks: a row written as one sum gives its up and left elements one level
+// and forward the next, so retail's x row (left alone component first) is not one sorted sum, and no step makes it one;
+// the helper locals' declaration order does not move their ranks (they follow first assignment). The shared
+// counter/base still gives retail's slot pair but costs one row step that no accepted form here takes back.
+// HELD by machine 3: the 79 form relies on the one-use dx local and the merged loop index (match-only forms);
+// the row sums alone on main are 143, with a short count-loop index in its own for 154. Body unchanged (91).
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {
