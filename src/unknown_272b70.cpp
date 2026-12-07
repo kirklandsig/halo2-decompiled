@@ -2070,6 +2070,14 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // (first +0x91); the chosen block's unit lookup ahead of its seat pointer 42; `success` initialised false 32 (same
 // code); the seat loop's two NONE tests as a `continue` ahead of the 0xc8200 test 32 (same code). Body unchanged; still
 // BLOCKED-BY contributor 0xe68c0's parameter order.
+// M3 lane 13 r214 (fast screen with 0x274a10, 0x274da0, 0x274470, 0xe68c0, 0xe6900, 0x1a80e0, 0x1b8c80, 0x2116f0 and
+// 0xc8200, all MATCH each run; control 32 at 846 B, first +0x9f). On main's body, the append block: a whole local row
+// filled and assigned to the array element 202 (859 B, first +0x11); the busy query's level in a `short` local ahead of
+// its test 32 (same code); the walk as `for (;;)` with the NULL test and a `break` 32 (same code); the busy query and
+// its store ahead of the vector and the distance 254 (879 B, first +0x6); the three stores through `(candidates +
+// candidate_count)->` 32 (same code); the count stepped in the first store's subscript with `candidate_count - 1` in the
+// other two 198 (859 B). None lower: the first difference is still retail's iterator handle load ahead of the count's
+// sign extension. Body unchanged; still BLOCKED-BY contributor 0xe68c0's parameter order.
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {

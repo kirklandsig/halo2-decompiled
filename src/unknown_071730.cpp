@@ -881,6 +881,22 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // its final compare read from the data block each time (no local_18) 317 (same code). Diagnostic re-measured: the
 // getter under a null test of the session 466 (1553 B, called as in retail, the parameter then leaves EBP). Still
 // BLOCKED-BY 0x5b080's expansion at this site and 0x75890's file boundary.
+// M3 lane 13 r214 (fast screen with 0x5b080, 0x5b040, 0x5b060, 0x58d20, 0x706f0, 0x71e00, 0x71ff0, 0x72140, 0x71480,
+// 0x6d380 and 0x6d4c0, all MATCH each run; control 317 at 1597/1589 B, 53 calls, aligned 185, masked 99). The three
+// recorded leads had not been measured together on this body: S = each start time read into a named local ahead of
+// its clock read, G = r226's folded test at the data getter (`!local_3 ? ... : NULL`), M = both late live-state tests
+// through the macro spelling the other session files use. M 432 (1605 B, 51 calls); S and G 375 (1569 B, 54 calls); S
+// and M 439 (1609 B); G and M 437 (1564 B); all three 390 (1593 B, first +0x32, 52 calls as retail: the data getter
+// called and both live-state tests expanded, aligned 118, masked 58; entry registers, the state stores and the tail's
+// constant 1 in EBX are then retail's). Left on that form: the progress pointer in memory where retail keeps it in
+// EBX (ours gives EBX to the second session), the stored count read before the progress pointer in retail, the zero
+// register retail keeps from the property clear to the two missing-input tests, and the timeout block, which retail
+// lays out in place and ours moves behind the members-ready block. On it: the timeout test held in a named bool 406
+// (1572 B, aligned 106, masked 47); the stored count read into a named local ahead of the progress pointer 390 (same
+// code); both 406. On main's body: the named timeout bool 443 (1566 B); the named stored count 317 (same code).
+// LEAD, not kept: the folded test is always true where it stands, so the combined form cannot stay even with a
+// match until a real construct is found that cools the data getter's site alone. Body unchanged; still BLOCKED-BY
+// 0x5b080's expansion at this site.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {
