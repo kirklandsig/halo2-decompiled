@@ -1045,6 +1045,15 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // beside the cache block ahead of the guard 27 (same code); that with the time fix written on the field 67; the loop's
 // linked flag read into a named bool before its test 27 (same code); re-measured: the time fix on the field alone 45.
 // Body unchanged.
+// M3 lane 7 r285 (fast screen with 0x12e210 and 0x223e00, both MATCH each run; control 27, round 85's field-pointer form
+// re-measured 14 at 266 B). Reading of retail's arm: its `mov esi, edx` is a register copy present when the code was
+// scheduled (the pool data load into EDX waits for it, and the page shift and the blocks pointer loads are hoisted above
+// it), so the release call's group was a separate value copied from the test's block before the base was computed; ours
+// gives the block one value in ESI, and the field-pointer form a second load after the base. A forced-ranking search of
+// 24 single decisions on main: none below 27 (the block local in EDX alone 40). Forms: the test on the field and the
+// call reading the field again with the base named in the arm 27; the loop as a do-while under an if on the same test
+// 27; on the field-pointer form the base named ahead of the call 14 (same code); the arm as `if (!linked) continue;`
+// 27; the base as `g_4e6494 + (offset << shift)` 27 (the 27s the same code). Body unchanged.
 // @retail 0x12e290
 void __stdcall function_12e290(long block_index)
 {
