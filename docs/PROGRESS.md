@@ -10,6 +10,16 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
+- Machine 3's batch 541 (#1925): no new matches.
+
+## 2026-12-07: 11158 functions match
+
+```
+matched 11158 of 11326 game functions (2485061 of 2786206 bytes, 89.19%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
 - @NiceLikeTryce's #1923: - @NiceLikeTryce (#1923), comments only: the null callback notes that retail folds it with the two-argument `ret 8` at 0x24dc50 (the same body as the widget null callback), and the 0x4674ac range note says it is g_467498's column at +0x14 and ends at 0x467553. No code changes, 0 lost.
 
 ## 2026-12-06: 11158 functions match
