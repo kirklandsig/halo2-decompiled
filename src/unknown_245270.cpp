@@ -1474,6 +1474,24 @@ void function_245400(s_source_245400 const *source, long index,
 // and point rows. No spelling shares the load at retail's ranks. By this model (not screened) a named `k` at 0x103c0
 // leads both of its products only when second.i and second.j sit at level 0, and then second.j > first.i cannot hold,
 // so retail's shared value is not a low-numbered named local. Still BLOCKED-BY 0x142640 (`/Ob1`).
+// M3 lane GC r32 (40 compiled fast trials across 3 batches with 0x245aa0, 0x245400, 0x244de0, 0x245270 and 0x245850,
+// all MATCH unless noted; control 163 at 783/783 B, fr 0x24, +0x2, al 182, mk 81; body unchanged). Clean single-file
+// forms on HEAD (163): by-value `vector3f` cross 256 (827 B, fr 0x30), inline k-j-i triple-product helper 251 (739 B),
+// named `ak` in cross 201 (786 B), `matrix_reference` in `function_245400_transform` 163 (same code), `x,z,y` copies in
+// `function_245400_transform` 169 (`0x245400` 16), masked `long` indices with `(first_material & 0x8000) != 0` 225 (762 B),
+// direct `k,j,i` edge subtraction 209 (783 B), `__forceinline` cross+dot3f 235 (757 B), 3-step accumulated dot 214 (783 B).
+// On the `0x2c`-frame + file-local `0x142640` diagnostic (reverted; `55` repro at 787 B, `al 55, mk 32`, `48` repro with
+// `cross3f+dot3f` + 2 edge parens at 789 B, `al 47, mk 29`): triple product (k-j-i or i-j-k) with 1/2/3 edge parens
+// 117/138/55 (at 1 paren all 6 cross products take retail's sides and dot sums `k+j+i`, yet `a->k` still loads twice 3
+// insns apart and `cross.k` runs first), inline triple helper 55, by-value cross + `dot3f` 219 (840 B, fr 0x38), named
+// `ak` + swapped plane pointer decls 57 (786 B, `mk 28`; + 1 paren 134: `local_9` still beats 5-ref `local_8` for ESI),
+// `matrix_reference` in point transform 55 (same code), `__forceinline` cross+dot3f 48 (same code), 3-step accumulated
+// dot 110 (with helper edge 182), `x,z,y` copies in both transforms 55 (`al 48`, `0x245400` 16), `x,z,y` in `0x142640`
+// alone (`0x245400` MATCH) 47 (`al 37, mk 30`: matches edge i and k rows + point-load interleaving verbatim; bare `x,z,y`
+// decl with `x,y,z` assign 55; `yxz`/`yzx`/`zxy`/`zyx` 76/69/75/72; `x,z,y` scale order 53 on `55` / 46 on `48`), and
+// `x,z,y` in `0x142640` + `cross3f+dot3f` (or `k,j,i` dot) with 2/3/1 edge parens hits new diagnostic lead 40 (789 B,
+// `al 30, mk 27`) / 42 (787 B, `al 30, mk 24`) / 128 (`5/5` peers MATCH). Clean `vector3f_scale` + `matrix_transform_vector`
+// on `0x2c` order with 2 edge parens + `cross3f+dot3f` / triple product 155 / 157. Still BLOCKED-BY 0x142640 (`/Ob1`).
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,
