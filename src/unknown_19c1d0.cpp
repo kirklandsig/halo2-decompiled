@@ -613,6 +613,14 @@ void function_19c6d0(s_record_pool *data, long key0)
 // `(it, data)` without `volatile` and `level_iterator_new` tie 51 (still hoisting `[ebx+0x38]` into `edi`);
 // early-return `iter_next_ws` 47 (`398 B`, folds `add edi, [ebx+0x44]`, still hoists `edi`); `s_flagged_keys`
 // `sort()`/`contains()` methods 140 (`393 B`). Body unchanged at 65.
+// M3 lane GD r45 (12 compiled untried fast trials with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580, 0x19c7c0,
+// 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH each run, 0 caveats; control 65 at 400/393 B, +0x91; body unchanged): on 65
+// base, subscript-comma `flagged.elements[(flagged.count = index + 1, index)]` and Loop 2 `((s_level_datum *)data->data)`
+// array cast tie 65, block-local `long *dst = flagged.elements` 122 (393 B), Loop 1 `long *dst_key = &keys[count]` 141
+// (404 B); on `s_flagged_keys::push(long)` 51 base (+0x11d), iterator C++ ctor, `memset(&iterator, 0, sizeof)`, base-class
+// subobject projection, `long const &hwm` local ref, swapped iterator `datum_index`/`index` stores, early-return `do-while`,
+// and `s_record_pool *const data` iterator member all tie 51 (still hoisting `[ebx+0x38]` into `edi`), while by-value
+// `make_pool_iterator(data)` scores 67 (401 B, +0xd). Body unchanged at 65.
 struct s_flagged_keys
 {
 	long count;
