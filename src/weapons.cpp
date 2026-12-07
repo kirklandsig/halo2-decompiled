@@ -4648,6 +4648,27 @@ struct s_weapon_projectile_creation
 // 836, + `parent_slot` 1126; match-pursuit stack (`GD r29` lead + `selected` + `parent_slot`) 851 (5213 B, al 524,
 // st 194, mk 56), + `uord` + `gunner` + `vector3f_add_scaled` 1103 (5212 B, al 487, st 187, mk 60: eliminates the
 // post-loop `actor_index` reload and lands `player_controlled` at retail `[esp+0x26]`). Body unchanged at 943.
+// M3 lane 12 r242 (fast screen with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880,
+// 0xfd980, 0x146320, 0x1ecf50 and 0xa7d50, MATCH each run; control 943 at 5182 B, frame 0x1e9c, aligned 184 of 1195
+// with stack offsets masked). Frame reading from the packer's order (byte homes first, most referenced first; a later
+// object joins the newest home it does not overlap; homes are then laid out densest first, references x 1000 / size):
+// here synchronize 5, tracer 4, player_controlled 3, has_motion 3, create_projectile 3, network_projectile 3, then dual
+// (2) joins has_motion and the mark code (1) joins network_projectile; the dword home shared by the projectile counter,
+// actor_index and the two angle temporaries has 17 references (4250) and so sorts between the two 5000 bytes and the
+// two 4000 bytes, which costs the extra 4 bytes. Retail (bytes at 0x11 synchronize, 0x12 dual then tracer, 0x13
+// network_projectile, the dword at 0x14; create_projectile, player_controlled and has_motion at 0x25 to 0x27) needs
+// two counts: tracer at 3 references, so that it is the newest home dual can join, and that dword home at 16 (retail
+// has 15 visible accesses of 0x14 where this build has 16: retail keeps actor_index in EDX from its load through the
+// parent walk to the `!= NONE` test, this build reloads it once after the walk because ECX is reused for the tag
+// lookup). Forms: the tracer test as one `||` condition with a single store and the counter reset in its block gives
+// tracer 3 references and dual joins it, but with the dword home still at 17 the frame grows to 0x1ea0, 1128; the
+// parent walk on a slot pointer (`long *parent_slot`, re-measured) 909 (frame 0x1e9c, aligned 179, 131 against 124
+// with registers masked, the reload stays); both 1130 (0x1ea0, the dword home still 17); both with the tag and
+// project flag read ahead of actor_index 1131 (5179 B, 0x1e9c), the single store with that order 1129. The mode
+// predicate: 0x138880 with a `long mode` local, as its 2-to-5 sibling has, 943 (same code here, 0x138880 and its
+// seven callers still match); 0x138880 through an inline accessor returning long 943 (same code); a predicate taking
+// this function's own `mode` local (diagnostic, a one-caller helper) gives retail's `movsx eax` load and `cmp eax, 4`
+// rows, 1096 (aligned 179). Body unchanged.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {

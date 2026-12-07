@@ -907,6 +907,17 @@ long g_55e6c0;
 // statements, `count > 0 ? count : 0` then `levels < 4 ? levels : 4`, 141 (485 B); the zero arm as an if with the
 // upper clamp a ternary in the else 29 (484 B, the base's code); the upper bound tested first 153 (495 B). Body
 // unchanged.
+// M3 lane 13 r212 (fast screen with 0x1dc40/0x1db10/0x1d770/0x1ddd0/0x1d6f0, all MATCH unless noted; control 29; the
+// round-51 signed pitch/packed form with `long levels` stored after the packing re-measured 29 at 484 B). A
+// forced-ranking search on that form again: the clamp value given EDX, left out of the first colouring pass, or ranked
+// at the bottom is a byte match; ranked 31 it is not, and ranked 40 or 50 (above the data pointer) nothing changes, so
+// the clamp's place against the data pointer is no lever. Forms on that base: the clamp through a forceinline helper
+// taking the value's address, on a copy of the count, 166 (497 B, the in-place form's code); through a forceinline
+// helper writing its result through a pointer 29 (same code); the two header clears chained in reverse
+// (`sub_header[2] = sub_header[1] = 0`) 29 (same code); the count clamped in place in the parameter with the format
+// call fed a raw copy made first 56 (491 B, first +0x0: the written parameter moves the calling convention; 0x1db10 10,
+// 0x1dc40 9, 0x1d770 198); the +0x8c clear as the work arm's first statement 33; right after the offset, ahead of the
+// dimension stores, 32. Body unchanged.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {
