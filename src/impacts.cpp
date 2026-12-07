@@ -2397,6 +2397,34 @@ struct s_impact_component_iterator
 
 s_impact_component_iterator g_5021bc;
 
+/* steps g_5021bc's iterator to the next havok component and stores it; false past the last one (0x226ce0's walk:
+   the component's address in its own local, the result assigned last in each arm and stored once at the join) */
+static __forceinline bool impact_component_iterator_next(s_impact_component_iterator *iterator)
+{
+	s_record_pool *data = iterator->iterator.data;
+	long index = data_next_absolute_index_inlined(data, iterator->iterator.index + 1);
+	s_havok_component *component;
+
+	if (index != NONE)
+	{
+		s_havok_component *address = (s_havok_component *)(data->data + data->size * index);
+		iterator->iterator.index = index;
+		iterator->iterator.datum_index = (*(short *)address << 16) | index;
+		component = address;
+	}
+	else
+	{
+		iterator->iterator.index = data->maximum_count;
+		iterator->iterator.datum_index = NONE;
+		component = NULL;
+	}
+	iterator->component = component;
+	return component != NULL;
+}
+
+// MATCH (was 162): the walk stepped by the file-local component iterator above, 0x226f80's count ternary, 0x226a60's
+// impact pointer ahead of the store, and the outer datum index read into a local at the top of the constraint body (m3
+// lane 4 r318, last paragraph of this note). The history below is of the body before that, from its first line on:
 // score 162 (was 162): register roles. Retail keeps the component in EBP (copied to ESI for 0x1d1c10's argument) and
 // component_b in ESI; the allocator ranks the component (the iterator's datum) at 208 against 180 for component_b, so
 // the component takes ESI and component_b EBP; the outer loop's pool pointer is in ESI/EDI where retail has EDX. Two
@@ -2714,6 +2742,26 @@ s_impact_component_iterator g_5021bc;
 // in `if ((impact_index = find(...)) == NONE)` 9, 3 nested creation `if`s 9, `while` + `++count > 0x20` break 9,
 // single-return `try_get` helper 133 (672 B), `!(== NONE)` 9, `shape = NULL` local 236 (627 B, drops `impact_data_set`
 // out of line), `g_5021bc.component` in first find 128 (676 B), `short mat_b, mat_a` locals 9, `1.1f * distance` 9.
+// M3 lane 4 r318 (fast screen with 0x226a60, 0x226f80, 0x2264a0, 0x2276d0 and 0x22a560, MATCH each run; lane 4 r313's
+// 9 form re-measured 9): MATCH, 162 -> 0. Cause of the last register: retail's impact-data block holds ten allocator
+// candidates where the 9 form has nine. With ten, the second component's index (test block +48, lookup +40, data block
+// +80, NULL arm -8) ties the two material words at 160, the words (created later) are coloured first and the index
+// takes EDX. The tenth is the outer datum index: read into a local at the top of the constraint body, ahead of the
+// impact-index test (`long component_index = g_5021bc.iterator.datum_index;`), it is a candidate from that block to
+// the impact data; it gets no register and is loaded from the global where the data is set, which is retail's code.
+// The match needs all four parts: without the file-local iterator step 165 (the outer walk's pool in ESI/EDI; also 165
+// through data_iterator.h's shared step), without 0x226f80's count ternary 142, without 0x226a60's impact pointer 40;
+// the local alone on main's body 163. How the count was found (diagnostics, each restored): the data's first component
+// read from a plain scalar global, or from a field of another global record whose address the function never takes,
+// matches everything but that address. Such a read is a loop candidate (loaded at the loop's entry and again after
+// the calls and stores that may write memory), also when the function itself stores the field in the enclosing loop;
+// it is not one once the function hands the global's address to a call or to an inline (9 each: the iterator's steps
+// as member functions, as parameterless file-local wrappers, the entry call made by a function of the other file that
+// declares the global, the global typed as the datum iterator with no cast at the entry call, the step written on the
+// global itself with the entry call kept). Other forms: the datum index named once per outer pass ahead of the tests,
+// for the data and the 0x226a60 call, 169 (678 B, it takes a stack home); the second component looked up through an
+// inline that takes the pool global by reference 156 (the index in EDX, but the lookup block then counts four and the
+// component outranks the second component, 156 against 148); the data's contact view named once for both finds 9.
 // @retail 0x226ce0
 void function_226ce0(void)
 {
@@ -2727,21 +2775,20 @@ void function_226ce0(void)
 	}
 	do
 	{
-		s_havok_component *component = (s_havok_component *)data_iterator_next_inlined(&g_5021bc.iterator);
-
-		g_5021bc.component = component;
-		if (!component)
+		if (!impact_component_iterator_next(&g_5021bc))
 		{
 			break;
 		}
+		s_havok_component *component = g_5021bc.component;
 		if (havok_component_any_rigid_body_active(component) &&
-			(component->unknown20 == NONE || impact_array_get(component->unknown20)->count < 15))
+			(component->unknown20 == NONE ? 0 : impact_array_get(component->unknown20)->count) < 15)
 		{
 			long i;
 
 			for (i = 0; i < component->unknown88.size; i++)
 			{
 				s_havok_component_element48 *constraint = &component->unknown88.data[i];
+				long component_index = g_5021bc.iterator.datum_index;
 
 				if (constraint->impact_index == NONE)
 				{
@@ -2749,7 +2796,7 @@ void function_226ce0(void)
 					s_impact_data data;
 					long impact_index;
 
-					impact_data_set(&data, false, g_5021bc.iterator.datum_index, constraint->rigid_body_index_a,
+					impact_data_set(&data, false, component_index, constraint->rigid_body_index_a,
 						c_type_47f957(constraint->material_a), constraint->component_b,
 						constraint->rigid_body_index_b, c_type_47f957(constraint->material_b),
 						&constraint->position, &constraint->normal, NONE, NULL);
@@ -2767,8 +2814,10 @@ void function_226ce0(void)
 					}
 					if (impact_index != NONE)
 					{
+						s_impact *impact = impact_get(impact_index);
+
 						constraint->impact_index = impact_index;
-						impact_get(impact_index)->reference_count++;
+						impact->reference_count++;
 					}
 				}
 			}

@@ -1558,6 +1558,28 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // + `clamped` local `*value = *value + clamped` 384 (`3337 B, mk=19`); + `s_decibels(-64.0f)` new-target init 462
 // (`fr=0x4e4`); all `s_decibels(-64.0f)` 633 (`fr=0x4e4`); `loop_path_decibels` `-64.0f` + init `0xc2800000ul` 594 (+
 // `clamped` 593). Body unchanged.
+// M3 lane GC r29 (19 compiled untried fast trials across 2 batches with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0
+// and 0x14b240 all MATCH; control 302 at 3327/3327 B, +0x2a6, fr=0x4e0, ins=936/928, al=106, mk=88; body unchanged). On
+// HEAD 302: `loop_path_lerp` (`(portal, level, blend)` or `(blend, portal, level)`) 296 (`al=104, mk=78`, fixes early
+// `choice->portal` load without a one-use local; under keep bar / one-caller helper, NOT kept); `s_static_stack<T, N>`
+// `existing.push()` alone 467 (`3329 B, ins=928/928, mk=78`, splits `NONE` into `EBX` even with
+// `data_iterator_next_inlined`; all 3 stacks appended through `push()` 972); `-(cube*2); += sq*3` 714 (`freg=xmm1`); new
+// local `t = loop_path_pin(fraction, ...)` 617 (`pre-pin` in `XMM0`, `t` still `XMM2`); `loop_path_pin` macro and
+// in-place `0.0f > fraction` `if` pin 302 each (same code); `fraction < 0.0f` `if` pin and `sq`/`cube` helpers 305 each;
+// `smoothstep_inplace(&fraction)` 771; `range` before `fraction` 445; `s_decibels(0xc2800000ul)` at new-target init 517
+// (`3304 B`, hoists `0xc2800000`). On the match-only 218 iterator lead (re-measured 218, `al=57, mk=34`): `loop_path_lerp`
+// 221; reversed `+` in `approach` 218 (same code); `s_decibels(0xc2800000ul)` with early-return `loop_path_decibels` 579,
+// pool-free `loop_path_start` 529, or `approach_angle` 529 (all hoist `0xc2800000`). Body unchanged.
+// M3 lane GA r96 (22 compiled untried fast trials across 2 batches with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0
+// and 0x14b240 all MATCH throughout; control 302 at 3327/3327 B, +0x2a6, fr=0x4e0; body unchanged): on HEAD 302,
+// `blend -= cube_term`, `pool = g_4ed28c` local, pool-free `loop_path_start`, and plain `inline` decibel/linear/log
+// helpers all tie 302; cube-first smoothstep (`cube_term = f*f*f*2.0f`, `sq` + `cube_term`, `f3` before `f*f`, and
+// `loop_path_smoothstep` helper), separate scoped iterators, and `function_13cb40()` all 305 (fraction stays in XMM2,
+// `0x100` stays in EBX); `endpoint` local without `portal` 371; `existing.count = 0; memset(used, ...)` 475 (+ two-use
+// `slot` 472 at 3334 B); `loop_path_decibels(g_44a0b4)` init 533; `for (... && index == NONE)` 534; pointer target loop
+// 535; inline Scan 1 `type == 0 && source != NONE` 538 (3305 B); `gain + decibels` override 590; plain `inline`
+// `loop_path_start` 602 (3248 B, outlined); `for` Scan 1 637; Horner blend 670; direct `choices.count` loop 790. Body
+// unchanged.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

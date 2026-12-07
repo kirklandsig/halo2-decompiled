@@ -5282,11 +5282,24 @@ bool __stdcall function_c5460(long object_index, long ignore_index, point3f cons
 static void unit_direction_from_angles(vector3f *direction, real yaw, real pitch);
 vector2f *function_11df30(vector2f *angles, vector3f const *v);
 static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, vector3f const *v);
+static void unit_vector_to_frame(vector3f *out, transform4x3f const *frame, vector3f const *v);
+
+/* a vector's pitch */
+static __forceinline real unit_vector_pitch(vector3f const *v)
+{
+	return (real)atan2(v->k, sqrt(v->j * v->j + v->i * v->i));
+}
 
 /* clamps a direction to the unit's yaw and pitch limits for aiming (or,
    when asked, for looking, relative to its aim) in its own frame; whether
    it changed */
-// score 169 (was 169): The 0x50 frame agrees. The first cross preloads up.i, and the x87 forward scale is consumed in the last row.
+// MATCH (was 169), M3 lane 14 r210: the rows through this file's to-frame helper (now reading its vector into three
+// locals first) into `forward`, the yaw as `atan2(forward.j, forward.i)` and the pitch through a one-line inline
+// helper (lane 4 r316's held form; it now loses nothing: 0xc7840 479, 0xc60c0, 0x1faf80, 0x1e5af0, 0x1faa20, 0xc7750,
+// 0xc8290, 0xde190, 0x1fe120, 0x11f0d0 and 0x11df30 MATCH). Same round, against it: the helper call with 0x11df30 for
+// the angles 182 (770 B); the helper into a new local with the same angles 182 (770 B); the pitch written in place
+// without the inline helper 180 (770 B). Earlier notes follow.
+// Before (score 169, was 169): The 0x50 frame agrees. The first cross preloads up.i, and the x87 forward scale is consumed in the last row.
 // MiniMax E (11-20): no new form, no lower score (169): the first difference is still inside the shared cross-product
 // helper, whose header this lane may not edit, so the products land in the other SSE registers; retail loads up.k and
 // up.j before up.i where this build preloads all three.
@@ -5839,17 +5852,11 @@ bool __stdcall function_cba50(long unit_index, vector3f *direction, bool looking
 		}
 		transform4x3f matrix;
 		function_1420f0(&matrix, g_468788, &forward, &up);
-		real i = direction->i;
-		real j = direction->j;
-		real k = direction->k;
-		vector3f local;
-
-		local.i = matrix.forward.k * k + matrix.forward.j * j + matrix.forward.i * i;
-		local.j = matrix.left.k * k + matrix.left.j * j + matrix.left.i * i;
-		local.k = matrix.up.k * k + matrix.up.j * j + matrix.up.i * i;
+		unit_vector_to_frame(&forward, &matrix, direction);
 		vector2f angles; /* the yaw in i, the pitch in j */
 
-		function_11df30(&angles, &local);
+		angles.i = (real)atan2(forward.j, forward.i);
+		angles.j = unit_vector_pitch(&forward);
 
 		if (limits[0] > angles.i)
 		{
@@ -9150,6 +9157,20 @@ real function_50650(real cosine);
 // and overlays the predicted copy on the velocity copy's slot (ours stores the first scaled component back while the
 // early reciprocal holds a register), reads the predicted angles back as floats for the two speeds (ours finishes
 // them on the x87 stack), and passes 0xc7750 a speed slot apart from the input speed.
+// M3 lane 14 r210 (fast screens with 0xc7750, 0x1e5af0, 0x1faf80, 0x1faa20 and 0xc60c0, MATCH each run; control 479).
+// Frame reading: retail's 0x80 frame is nine cells in creation order: wraps; an 8-byte cell for the speed magnitude,
+// the cosine, the predicted-angle pair (both atan2 results stored there, yaw then pitch) and the offset pair; a 12-byte
+// cell for the frame-local current vector, the sine, the speed pair and the final angles; the target angles; the
+// current angles shared with 0xc7750's output speeds (retail passes it X+0x20/X+0x24, apart from the input speed); the
+// axis shared with the predicted copy and `next`; the desired-in-frame vector shared with the target and `direction`;
+// the two motion records. Forms: separate output speeds 496 (frame 0x94); `/ rate` at both uses 487 (0x94); both 508
+// (0x90, the current angles and output speeds then share a cell); sine and cosine passed straight to the axis turn 485
+// (0x90); those three with the predicted angles as a pair 487 (2513 B, frame 0x88: the predicted copy then shares the
+// axis cell and the target the desired cell as in retail, the speeds take retail's late divss; left are two 4-byte
+// spill cells in the axis turn); the same through rotate_vector_170d70 487 (same code). The rest of the grid of those
+// four (n separate output speeds, r `/ rate` at both uses, d sine and cosine passed straight, p the predicted pair):
+// p 480; p+d 491; r+d 490; r+p 477 (2507 B); r+p+d 488; n+d 483; n+p 497; n+p+d 491; n+r+d 488; n+r+p 485 (2501 B);
+// through rotate_vector_170d70: n+r+d 488, r+p+d 488, n+r+p 485, n+p+d 489, n+d 483. Body unchanged.
 // @retail 0xc7840
 void function_c7840(transform4x3f const *frame, vector3f *current, vector3f const *desired, real rate, vector3f *velocity,
 	real const *limits, real max_speed, real acceleration)
