@@ -590,6 +590,29 @@ void function_19c6d0(s_record_pool *data, long key0)
 // 2-field/3-field iterators outline at 156/161; `result = NULL` before `if` 132; ternary flag store 138. A 608s
 // `--fast --anneal` permuter run (64 tries) found no valid body improvement (its 42-diff best relied on `volatile`,
 // `word datum_index`, and constant locals, rejected). Body unchanged at 65.
+// M3 lane GA r105 (28 compiled untried fast trials across 2 batches + 55 standalone CL.Exe/LTCG probes; all 8 peers
+// 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580, 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted, 0 caveats;
+// control 65 at 400/393 B, +0x91; body unchanged): on 65 base (12 trials), inherited `s_flagged_keys` header,
+// `(signed char)entry->flags`, `int count`/`int i`, Loop 2 `if ((datum_index = record_pool_allocate(data)) != NONE)`,
+// comma subscript `flagged.elements[(flagged.count = index + 1, index)]`, `table` declared before `keys`/`flagged`,
+// and `flagged.count = flagged.count + 1` after `index` all tie 65; `c_array_sorter *ps = &sorter` 75 (400 B), Loop 2
+// `datum_get_absolute_inlined` 130 (422 B), `if (count > 0)` Loop 2 133 (393 B), `flagged.count = 0` alone before
+// `get_table_c()` 134 (393 B), Loop 1 `long *next_key` walk 155 (417 B). On `s_flagged_keys::push(long)` 51 base
+// (+0x11d, 16 trials): inherited `c_level_iter` with ctor/dtor/`next()`, `s_record_pool_iterator &` ref scan/step,
+// single-spelling `do-while` direct `return index`, `iterator->index` read before `iterator->data` (matching 0x16bb70),
+// `(unsigned long)index >> 5` with `1u <<`, `*(byte *)&datum->flag |= 1`, `bool step_out_datum(iterator, &datum)`,
+// `s_level_datum &d = *datum`, and `bool found = (binary_search_4byte(...) != NONE)` all tie 51 (still hoisting
+// `[ebx+0x38]` into `edi`); `(unsigned long)index < (unsigned long)high_water_index` without `index >= 0` 47 (393 B,
+// drops `test eax, eax; jl` for `jae`/`jb`, still hoists `edi`, NOT kept); `binary_search_4byte(...) + 1 != 0` 49
+// (398 B, `inc eax; je` vs `cmp eax, -1`, still hoists `edi`, NOT kept); iterator init before `sort_4byte` 53;
+// by-value iterator factory 67; `index / 32` & `index % 32` 71; Loop 3 `datum_get_absolute_inlined` 139; operator-based
+// `for (c_pool_iter_op it(data); it; ++it)` 242 (476 B, breaks 0x19c190). Standalone probes confirmed 8-live-value max
+// register pressure (and non-volatile 0x6b800/0x123680/0x12c530 models), cross-TU LTCG with `/d2inlT81` + `/O1`
+// out-of-line callers for 0x19c7e0/0x1fb6f0 in both link orders, 17 more CL flag sets (`/GX`, `/EHa`, `/GS`, `/GR`,
+// `/GT`, `/Op`, `/Ob0`, `/Oi-`, `/Og-`, `/Gd`, `/Gz`, `/Za`, `/Zp8`/`16`, `/arch:SSE2`, `/Zi`, `/vmg`), and 25+ alias/
+// escape/pointer/inheritance/mutable/register constructs all still hoist `[base+0x38]`, while full-binary scan of all
+// 11,326 retail game functions confirms 0 non-pool call-free/store-free loops emit `gcmp=1` + latch reload (either
+// `mov+inc+cmp` or direct `inc+cmp [mem]`). Body unchanged at 65.
 struct s_flagged_keys
 {
 	long count;
