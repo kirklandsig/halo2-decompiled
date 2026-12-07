@@ -874,6 +874,29 @@ extern real g_4c9798[36];
 // (1489 B); the far plane on the near point 335 (1469 B); every lead form together 224 (1463 B); the one-zero-store
 // chain 326. `inline` on 0x48e70 with the merge on the old body 205 (1490 B). Still BLOCKED-BY 0x48e70 (its `inline`
 // also moves 0x184440, 965 -> 1014).
+// M3 lane 12 r242 (fast screen with 0x48e70, 0x1cf50 and 0x1ddd0 MATCH each run, callers 0x31170 210, 0x32350 370 and
+// 0x184440 965 unchanged except as said; control 144; every form below sits on the earlier leads, `inline` on 0x48e70 a
+// match-only diagnostic in a file on this round's avoid list, restored after each run). Leads rebuilt on today's body:
+// the merged one 3 (1479 B, +0x11e), the unmerged one with the clamp in its own local 16 (1479 B), the unmerged one
+// with main's if/else clamp 219; 0x184440 reads 1014 with the `inline` each time. Frame view of the unmerged 16 lead,
+// in packing order: mode 6, the clamped size 5, the maximum 5, the width limit 4, the height limit 4, the extent 3,
+// the raw size 3 (joins the clamped size), the aspect 3, the distance 2, the border 2. The extent joins the newest
+// slot it fits, the height limit's, and the distance then takes the width limit's; retail has the pairs the other
+// way and the size slot below the mode's. Retail's final code has the same references as ours (extent store, add and
+// load; distance store and multiply; four for each limit), so its frame was laid out from counts that later merging
+// changed, as the mode's four stores show here. New forms on the unmerged lead: the clamp as a nested conditional
+// assigned in place 219 (the size then counts 7 and takes the lowest slot ahead of the mode, but the clamp loses
+// retail's shape, the maximum stored first and overwritten unless the size is greater: that shape needs the clamp in
+// its own local); the widened extent as its own local from a conditional expression 266 (1485 B: the extent then
+// counts 2, the distance reaches two first and takes the height limit's slot, the extent the width limit's, retail's
+// pairing; but the widened value gets a home and the field-of-view compare moves ahead of the extent store); that
+// local copied from the extent and then overwritten under the test 272 (1485 B); the one-zero-store `&&` chain
+// re-measured 328 (the clamped size and the mode both count 5, the clamped size reaches it first: retail's two low
+// slots, state and tag exchanged as recorded); the conditional-expression local with that chain 331 (1487 B). Frame
+// views only, not screened: both limits from one inline predicate, with or without the later test through it, and
+// from one bool local; each shares the test's result, drops the width limit to 2 references and changes the code.
+// So both slot pairs follow from two counts, the mode at five and the extent behind the distance, and no form here
+// reaches either with retail's code. Body unchanged. Still BLOCKED-BY 0x48e70.
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {
