@@ -6,6 +6,7 @@
 #include "pair_agents_2eab70.h"
 #include "point_triangle_308d90.h"
 #include "timer_mark_2ebc80.h"
+#include "triangle_terms_2f0e70.h"
 
 void __cdecl function_308910(__m128 const *corners, float *out);
 
@@ -113,7 +114,7 @@ __forceinline int __cdecl query_contact_2f1270(body_2f1270 const *a, body_2f1270
 }
 
 // @retail 0x2f1270
-void class_2f1270::function_2f1270(void const *a_, void const *b_, void const *input_, void *collector)
+void triangle_terms_2f0e70::get_closest_points(void const *a_, void const *b_, void const *input_, void *collector)
 {
 	timer_add_2ebc80("TtSphereTriangle");
 	body_2f1270 const *a = (body_2f1270 const *)a_;

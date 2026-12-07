@@ -1102,6 +1102,20 @@
 // s1=s0=+0x14`); 4 plain `real`/`double` locals or 4-arg inline helper with deferred `sin(wa)` lose `fxch st(3)` (`639`/
 // `626`/`639`, `fr 0x58`). On GB r87's `530` clean base: `const v2/v3/v4` `531`, `color3f` `d`-first `531`, `denom`
 // `if`/`else` `532`, field-wise `old20`/`old30` `587`, `switch (source->type)` + all-4 `cross3f_staged` + sep `c` `537`.
+// M3 lane GA r103 (30 compiled untried fast trials across 3 batches with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and
+// 0x43740 all MATCH and 0x4a1e0 unchanged at 303; control 536 at 2622/2622 B, +0x2, fr=0x54; body unchanged). New
+// match-only structural lead (`679/679` insns, `fr=0x58`, exact relative home order `inv`/`shape0`/`s0`/`s1`/`v1`/
+// `v2`/`w`/`v3`/`v4`): pairing direct `c.k, c.j, c.i` + scale-first component wave adds + `cross3f`/`cross3f_staged`
+// for `w` with `vector3f_add_scaled(&v2, &r, sx, &r)` / `vector3f_scale(&r, k, &result->v20)` (and `s`) in the
+// perspective arm reaches `472` (`2636 B, al=458, mk=203` on HEAD body with `wf[4]`, `481`/`482` with clean body +
+// plain/`staged` `r`/`s`, `s1`-before-`c` `482`) and `498` WITHOUT `wf[4]` (`2640 B, al=480, mk=231`; clean body
+// `506` at `2637 B, mk=229` -- NOT kept: writes `cross3f`/`vector3f_add_scaled` by hand and grows `2622 -> 2636..2640 B`).
+// Ablations on that `472`/`498` base: replacing `vector3f c` with three scalars `real ck, cj, ci` (either decl order,
+// `s1`-first, `retail`/`HEAD` persp, without `wf[4]`, or 3-out inline helper) sinks `c` past the waves (`659..694`,
+// `2552..2575 B, fr=0x4c`); `cross3f`/`cross3f_staged` for `c` `618..625` (`fr=0x58`); direct `w` `k,j,i` `599`
+// (`2622 B`); `vector3f_add_scaled`/`point_offset_along_vector` on both waves `637`/`667`/`671` (`fr=0x54`) or `v4`
+// wave only `676`; `HEAD`/`retail` persp `656`/`666` (`fr=0x50`). Pure `HEAD` + perspective `add_scaled`/`scale` alone
+// `674` (`2628 B`, + `wf[4]` `668`); clean `HEAD` + `cross3f_staged` `c`/`w` + `point_offset_along_vector` waves `536`.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,

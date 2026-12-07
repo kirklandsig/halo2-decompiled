@@ -1492,6 +1492,15 @@ void function_245400(s_source_245400 const *source, long index,
 // `x,z,y` in `0x142640` + `cross3f+dot3f` (or `k,j,i` dot) with 2/3/1 edge parens hits new diagnostic lead 40 (789 B,
 // `al 30, mk 27`) / 42 (787 B, `al 30, mk 24`) / 128 (`5/5` peers MATCH). Clean `vector3f_scale` + `matrix_transform_vector`
 // on `0x2c` order with 2 edge parens + `cross3f+dot3f` / triple product 155 / 157. Still BLOCKED-BY 0x142640 (`/Ob1`).
+// M3 lane GD r42 (12 untried clean single-file fast trials with 0x245aa0, 0x245400, 0x244de0, 0x245270 and 0x245850,
+// all 5 MATCH unless noted; control 163 at 783/783 B, +0x2, fr=0x24, ins=210/210, al=182, mk=81; body unchanged):
+// separate `origin` pointer, late `first_mat` pointer right before emit, direct inline point transform body, and
+// `real scale = arg_2->scale` local inside `if (arg_2)` all tie 163 (same code each); direct `j, i, k` cross into
+// `local_12` 163 (783 B, al=181, mk=87); positive `bool valid` ternary facing test and `same_side` computed ahead of
+// `cross3f` with ternary facing test both 209 (786 B, al=238, mk=107); `s_vertex_245400` pointers `v0`/`v1` 210
+// (794 B, fr=0x28); `scaled` edge copy before `matrix_transform_vector` 230 (804 B, al=133, mk=87); value copy of
+// first normal 248 (814 B, al=142, mk=99), of both normals 263 (827 B, fr=0x30); branched `function_244de0` call in
+// `if (arg_2)`/`else` 282 (844 B, fr=0x2c, 0x245aa0 DIFF). Still BLOCKED-BY 0x142640 (`/Ob1`).
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,

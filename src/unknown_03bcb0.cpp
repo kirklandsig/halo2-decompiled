@@ -2431,6 +2431,22 @@ PRIVATE inline void *primitive_mask_get(s_primitive_data_4d0b0 *data, long index
 // test to the instance test, which is the argument of the expanded 0x449e0, so the tag takes EDX, the table EBX,
 // the part index ECX, and the texture EDX one scratch step later. HELD lead, not kept (the unread parameter on
 // 0x4d720 and the repeated NONE store are steering forms). Still BLOCKED-BY 0x449e0's per-site expansion.
+// M3 lane GC r39 (32 compiled untried fast trials across 2 batches; all 14 matched peers MATCH every run; control 290 at
+// 1418/1418 B, +0x4, fr 0x30, al 188, mk 77; plain confirmed 265 across all 32 file functions + 14 peers + 5 flippers, 0 lost).
+// HELD lead 290 -> 265 (-25, exact 1418/1418 B, fr 0x30, al 154, mk 66): matched 0x44c90's entry_flags + structure geometry block
+// (`dword entry_flags = g_4ba138[index].unknown00; s_44940_entry *entry = &g_4ba138[index];` + `else { byte *structure = (byte *)g_4e0348; ... }`
+// keeping `TEST_FIELD_BIT`; same 265 with `(byte)` cast or 0x44c90 inner locals). Ablations: `entry_flags` alone without `structure` 290
+// (al 188, mk 77; matches `mov/lea`), `structure` alone without `entry_flags` (or `entry` before `entry_flags`) 395 at 1400 B (al 151, mk 64:
+// 4 B shorter `add/mov` crosses loop pad boundary). Other untried trials on HEAD: `entry_flags` for all reads 437 (1434 B, fr 0x34),
+// `entry_flags` + 1caa0 prefetches 286, + def first 286 (al 173, mk 67), + short byte part 405, + inline part + prefetches 284,
+// + typed bitmap index 286 (alone 290), + mode5 count local 290; mode3 `g_485a60` top 405, texture in arms 402 (+ entry_flags 423),
+// mapping ref bitmap/texture first 390/414. Follow-ups on 265: `entry_flags` in 0x44940 286 (al 136), else-first geometry 391,
+// 1caa0 prefetch order 261 (al 152, statement order, not kept), inline part 264 (+ prefetches 260, al 155, not kept), def first 385
+// (+ prefetches 385), value first 397, short part 436 (mk 59), `long entry_index` for entry/tail calls 447 (1388 B, mk 58; + def first 433, mk 47).
+// Still differs: head decode/store order, 0x449e0's per-site expansion, unread byte at [esp+0x58], and 0x4d720's mode reload.
+// HELD by machine 3 (r39 review): the 265 body is a copy, in this function, of the geometry lookup that 0x44c90 reaches
+// through the existing `visible_entry_geometry(entry, entry_flags)` in unknown_044720.cpp; a per-site copy of an inline
+// helper is not kept. Lead: read `entry_flags` first and call that helper, made reachable from this file. Body unchanged.
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)

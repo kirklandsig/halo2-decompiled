@@ -2,6 +2,8 @@
 // Havok (third-party physics library): two methods that forward to virtual
 // methods of the object held at offset 0x30.
 
+#include "child_shape_2dbfc0.h"
+
 struct target_2dbef0
 {
     virtual void v0() = 0;
@@ -18,23 +20,14 @@ struct target_2dbef0
     virtual long forwarded_b() = 0;
 };
 
-struct class_2dbef0
-{
-    char unknown0[0x30];
-    target_2dbef0 *field_30;
-
-    long function_2dbef0();
-    long function_2dbf00();
-};
-
 // @retail 0x2dbef0
-long class_2dbef0::function_2dbef0()
+long c_2dbfc0::get_descriptor()
 {
-    return field_30->forwarded_a();
+    return ((target_2dbef0 *)child)->forwarded_a();
 }
 
 // @retail 0x2dbf00
-long class_2dbef0::function_2dbf00()
+long c_2dbfc0::get_vertices()
 {
-    return field_30->forwarded_b();
+    return ((target_2dbef0 *)child)->forwarded_b();
 }
