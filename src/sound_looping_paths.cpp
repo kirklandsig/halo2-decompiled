@@ -1544,6 +1544,32 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // written `fraction * (fraction * fraction)` 305; a named square declared ahead of the fraction with the blend
 // `square * 3.0f - square * fraction * 2.0f` 305, declared at the loop body's top 305, with the cube `fraction * square`
 // 305; the square named at the blend with the cube `fraction * square` 305. Body unchanged.
+// M3 lane GC r27 (16 compiled untried fast trials across 2 batches with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0
+// and 0x14b240 all MATCH; control 302 at 3327/3327 B, +0x2a6, fr=0x4e0, al=94, mk=59; body unchanged). On HEAD 302:
+// direct `used[j >> 5] |= 1 << (j & 31)`, explicit OR-assign, and signed `long used[2]` 305 each (same `or [eax], edx`);
+// `sq = fraction * fraction; fraction *= sq; sq * 3.0f - fraction * 2.0f` 305 and `-(f^3 * 2.0f) + f^2 * 3.0f` 305 (same
+// blend code); `portal_path_fraction`-style uninitialised `fraction` + separate `blend` pin 691 (+0x27);
+// `word_flags_set(&sound->flags, 9, true)` alone 307; `approach_angle`-shaped inline wrapper (`real delta = target -
+// *value; approach_126660(value, delta, maximum);`) 305 (`mk=56`, snaps listener/cluster stores ahead of `subss [eax+8]`);
+// `s_decibels(-64.0f)` in `loop_path_decibels` with `s_decibels(0xc2800000ul)` at new-target init 601 (+0x2e). On the
+// match-only 218 iterator lead: `used` direct + `fraction *= sq` 218 (`al=48, mk=21`); `approach_angle`-shaped wrapper
+// 215 (exact `3327/3327 B`, `al=49, mk=18`, matching listener/cluster schedule without shifting `1.0f` to `xmm6`; two
+// remaining masked diffs at both inlined `0x188f90` starts come from `_ReadWriteBarrier()` in matched `0x188f90`);
+// + `clamped` local `*value = *value + clamped` 384 (`3337 B, mk=19`); + `s_decibels(-64.0f)` new-target init 462
+// (`fr=0x4e4`); all `s_decibels(-64.0f)` 633 (`fr=0x4e4`); `loop_path_decibels` `-64.0f` + init `0xc2800000ul` 594 (+
+// `clamped` 593). Body unchanged.
+// M3 lane GC r29 (19 compiled untried fast trials across 2 batches with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0
+// and 0x14b240 all MATCH; control 302 at 3327/3327 B, +0x2a6, fr=0x4e0, ins=936/928, al=106, mk=88; body unchanged). On
+// HEAD 302: `loop_path_lerp` (`(portal, level, blend)` or `(blend, portal, level)`) 296 (`al=104, mk=78`, fixes early
+// `choice->portal` load without a one-use local; under keep bar / one-caller helper, NOT kept); `s_static_stack<T, N>`
+// `existing.push()` alone 467 (`3329 B, ins=928/928, mk=78`, splits `NONE` into `EBX` even with
+// `data_iterator_next_inlined`; all 3 stacks appended through `push()` 972); `-(cube*2); += sq*3` 714 (`freg=xmm1`); new
+// local `t = loop_path_pin(fraction, ...)` 617 (`pre-pin` in `XMM0`, `t` still `XMM2`); `loop_path_pin` macro and
+// in-place `0.0f > fraction` `if` pin 302 each (same code); `fraction < 0.0f` `if` pin and `sq`/`cube` helpers 305 each;
+// `smoothstep_inplace(&fraction)` 771; `range` before `fraction` 445; `s_decibels(0xc2800000ul)` at new-target init 517
+// (`3304 B`, hoists `0xc2800000`). On the match-only 218 iterator lead (re-measured 218, `al=57, mk=34`): `loop_path_lerp`
+// 221; reversed `+` in `approach` 218 (same code); `s_decibels(0xc2800000ul)` with early-return `loop_path_decibels` 579,
+// pool-free `loop_path_start` 529, or `approach_angle` 529 (all hoist `0xc2800000`). Body unchanged.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

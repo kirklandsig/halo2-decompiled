@@ -304,8 +304,8 @@ real impact_distance_squared_to_nearest_player(point3f const *point, long type);
 bool impact_component_b_is_faster(long component_a, long component_b);
 bool impact_components_valid(long component_a, long component_b);
 bool impact_matches_data(s_impact *impact, s_impact_data const *data, bool check_position);
-void impact_orientation_get(s_impact const *impact, long impact_index, long rigid_body_index, vector3f *forward,
-	vector3f *left, real *half_width, real *half_length, bool unknown, point3f *position, vector3f *up);
+void impact_orientation_get(s_impact const *impact, long impact_index, long rigid_body_index, point3f *position,
+	vector3f *up, vector3f *forward, vector3f *left, real *half_width, real *half_length, bool unknown);
 
 PRIVATE inline s_impact *impact_get(long impact_index)
 {
@@ -823,259 +823,25 @@ struct s_227af0
 	real field_1c;
 };
 
-// score 4 (was 4): no logic difference found. The only differing instructions are the operand order of two
-// `movss`/`mulss` pairs in the inlined cross product of the second call (g_4687a8) and two in the third call
-// (forward x normal): retail's second call has the same order as its first, ours swaps one pair; retail's third call
-// has `a.i * b.j` first and `b.i * a.j` second, ours swaps both. The order follows the pointer variables' identity, not
-// the source order of the products. Tried: using `up` instead of `normal` in the cross products, every combination of
-// the three calls (6-8); a fresh alias for the second or third call's operand (6-16); swapping each product's operands
-// inside function_227814 (no change); `normal` as a non-const pointer or declared at the top (4).
-// Permuter, 35 minutes (11-05): nothing below 4.
-// M3 lane 2 r160 (variant-file screen; control 4). What decides each order: the second reassociation pass sorts a
-// product's operands by descending rank, stable on the first pass's order. A float read straight through a pointer
-// symbol (`b->i` of the helper parameter that receives the global axis) ranks by that symbol's number mod 8; the reads
-// at an offset (`a->j`, `b->j`) rank by a level that moves with the float values created earlier, not with the
-// symbols. Here the second call needs its axis parameter on the same level as the first call's (0; it is 1, one symbol
-// later) and the third call needs `forward->j` below `normal->i` (4 against 2). Forms: `up` for `normal` in all three
-// calls 6, with the constraint point read in place 11, the point read in place alone 15; one axis pointer local
-// assigned before each call 22, two axis pointer locals 264; the shared staged cross helper for the file's own copy
-// (function_227814, now removed) 4, the same code, kept; the length in a named local 10; the two zero stores exchanged or chained 6 / 6; `normal` declared ahead of the
-// zero stores 4 (same code); `up` in the third call only 8, in the first only 6, in the second only 8; the length test
-// negated 313. Diagnostic (alias locals of the position parameter, not keepable): the symbol numbering moved by one to
-// eight gives 4, 24, 24, 24, 24, 14, 14, 20, so no numbering alone gives both calls.
-// M3 lane 3 r320 (h2m fast; control 4): the threshold test as `!(length >= 0.001f)` 313 (1692 B); with the constant
-// on the left 4; `normal` as a const pointer 4; the else-if test as `(!impact->unknowne || !unknown)` 4; the two unused
-// normalize results cast to void 4 (all four the same code).
-// Roasted-Codes (claimed and returned 2026-11-28; control 4 at 1708 B, first difference +424): normal as a vector3f
-// value copied from up and passed by address to all three calls 486 (1783 B, frame 0x7c -> 0x8c); value copies of
-// the global axis just before the second call and of the forward vector just before the third, normal left a
-// pointer, 410 (1777 B, frame 0x88).
-// M3 lane 7 r240 (fast screen; control 4). Rank reading: the first operand's offset-0 reads rank at the `normal`
-// symbol's level (2) in all three calls and the axis loads at 0, 1 and 7 (forward); the second call needs its axis read
-// at or under the normal's offset read, the third needs `forward->j` (level 4) at or under `normal->i`. Diagnostic grids
-// (unused locals in the cross block ahead of `normal` 0..7 x after it 0, 1, 2, 6, 7; float paren pairs round the first
-// length test or in the last arm's centre sum, 1..7; one pair x both local counts): best 4, and every 4 cell leaves the
-// same two products wrong; file-local cross copies with a returned pointer, one or two unused locals, or the i component
-// stored without its local, 4 each. Forms: `normal` pointing at the impact's own normal 325 (1714 B), with `up` in the
-// third call 327; the cross block in its own braces 4.
-// M3 lane 13 r170 (fast; control 4). Rank reading (pass 2): the axis parameter's offset-0 read ranks at symbol level 0
-// in the first call, 1 in the second and 7 in the third (forward); the second call's `a.j` (node level 0) needs the axis
-// read at level 0, the third call's `forward->j` (node level 4) needs level 0. Forms: the header's direct-store cross
-// helper for the third call 24, for the first call 24, for the second 26 (the stores then interleave with the loads); the
-// last normalize through the header's inline copy 5; the matrix copy through the rotation member 4 (same code).
-// Diagnostics (not kept): an unused local inside the fallback block 4, ahead of the third call 4 (inline symbols do not
-// move with the function's locals); float parentheses round the length call in the test 10.
-// M3 lane 8 r251 (fast screen with 0x227810, MATCH each run; control 4). Rank trace: normal reads fold into `up`
-// (parameter level 2), the axis reads at offset 0 take levels 0, 1 and 7 for the three calls, and the axis j reads
-// take 6, 2 and 4; both wrong products come right only with the second axis read at 0 and the j reads at 6, 4 or 6,
-// and 2 with normal's own level at 3 or 4. Forms: all three crosses through the header's direct-store helper 54; one
-// axis pointer local declared at the function's top and reassigned for the second call 26, declared in the block
-// ahead of `normal` 26, after `normal` 22, with `normal` at the top as well 26; the axis local for the first call
-// only 16. Body unchanged.
-// M3 lane 8 r252 (fast screen with 0x227810; control 4): `normal` as a const reference to `*up` 4 (same code); the
-// second call's axis through a pointer local inside the fallback block 6; the third call's forward through a const
-// cast 4 (same code); the cross arm and the bounds arm exchanged with the condition negated 4 (same code: neither the
-// layout nor the ranks follow the arms' source order), with the fallback's axis local 6. Body unchanged.
-// M3 lane 2 r167 (fast screen with 0x227810 MATCH; control 4): the shape arm's matrix declared at function scope 4,
-// the bounds arm's locals (the bounds record, both 3x3 matrices, `i`) at function scope 4 (the same code each); the
-// shape arm's two zero stores chained 6; the chain nested as `if (shape == NONE) { cross / bounds } else { shape }`
-// 385; diagnostic, not keepable: the first length named plus the fallback axis in a pointer local 28.
-// M3 lane 15 r162 (fast screen with 0x227810 MATCH; control 4): the two zero stores after the whole cross block 71,
-// between the fallback and the third cross 58, right after the first cross 28; the shared-count test as
-// `reference_count < 2` 6 (the test block changes); the fallback axis through a block-local pointer 6 (lane 8 r252's
-// form, re-measured). Body unchanged.
-// M3 lane 14 r173 (h2m fast with 0x227810 MATCH each run; control 4). Per product: retail's first two crosses are the
-// same (ours swaps `normal->j * axis->i` in the second), and its third has `normal->i * forward->j` with normal
-// first. Forms: the cross written through a block macro (no helper parameters) at the first two sites 14, at all
-// three 20, at the second only 18, the third only 14, the first only 26, the second and third 8, the first and
-// third 16; the whole perpendicular block in a file-local inline helper taking (normal, forward, left) 686 (1427 B:
-// it stays out of line), as `__forceinline` 6 in six parameter orders (the first two crosses are then alike as in
-// retail, but both swap `normal->j * axis->k`, and the third is unchanged); a two-argument helper for the forward
-// axis with the third cross left in the body 6 (also with `normal` kept for the third cross, as plain inline, with
-// the parameters reversed, or returning its result for the third cross's argument); on that helper one axis pointer
-// local reassigned for the fallback 22, two axis locals 261, the first length named 6. Body unchanged.
-// M3 lane 1 r187 (h2m fast with 0x227810 MATCH each run; control 4): the shape arm's component named first as in the
-// bounds arm 4 (same code); one function-scope component for the shape and bounds arms 422 (1692 B); the second
-// cross's axis as `&g_4687a8[0]` 4 and the third cross's forward as `&forward[0]` 4 (the same code each); the
-// threshold compared as a double literal 343 (1714 B). Body unchanged.
-// M3 lane 6 r264 (h2m fast with 0x227810 MATCH each run; control 4). Levels per product from the operand-rank view (a
-// product loads its higher level first): the normal's i, j, k reads sit at 2, 0, 2 in all three crosses; the axis
-// reads i, j, k at 0, 6, 0 in the first cross, 1, 2, 0 in the second and 7, 4, 0 in the third. Retail's second cross
-// needs its axis i read at 0 (under the normal's j), and its third needs the normal's i read above forward's j while
-// forward's j stays at or above the normal's k, so the normal's i and k reads cannot share a level there (for example
-// 2, 0, 0 with forward's j at 1): three levels to move, not one. Forms: the `normal` declaration between the two zero
-// stores 4 (same code), ahead of them with the stores exchanged 6, between the exchanged stores 6, ahead of the stores
-// chained width-first 6, ahead of them chained length-first 4 (same code). Body unchanged.
-// Crossing and normalizing as one operation at all three sites, at the two forward sites, or at the two discarded
-// lengths scores 4 each. The shared point-difference helper scores 45. Returning after each fixed orientation
-// scores 4, or 45 with that helper. Publishing one selected basis and bounds scores 359, or 398 with the helper.
-// Returning the staged cross by value for both forward axes, all axes, or the left axis scores 410, 432, or 331.
-// Using the forward/up matrix constructor for the left axis, the two forward candidates or all three
-// crosses scores 289/353/394. Rotating the second contact through the shared axes scores 28; the
-// sibling's dot helper for the first contact scores 4, or 28 with the rotation. Both center moves
-// through the point setter 146; the rigid-body matrix accessor 4; the vector setter for delta 53;
-// the out-of-line second-contact rotation 286. Both 4s retain the two original product orders.
-// A two-axis retry loop scored 414, or 399 with a local tangent. Normalizing before
-// publishing forward scored 448, publishing it after the left cross 468, publishing only
-// the successful first tangent 368. In-place forward axes scored 374, in-place left 313,
-// two local basis axes 491, and a local normalized side 315. The incoming normal and point
-// through their setters scored 399/385/415 separately or together. Two constant-size
-// contact copies scored 4 with the same two reversed products.
-// Staged scalars published through the vector setter, or determinants supplied directly 4/4. A complete
-// perpendicular aggregate, or a vector filled in reverse component order 432/432. The direct cross into a
-// separate result 432. Staged positive products, or two cyclic product vectors 431/51. Capturing both
-// inputs, or staging only on output overlap 643/627. Separate scalar determinant accumulators, or the
-// basis normalizer products as vector differences or accumulations 20/432/431. Component publication from
-// the staged vector or from a direct cross into a temporary 8/32. The fallback and final cross each retain
-// one reversed product.
-// One shared or two per-basis projected points scored 14/14. Two rectangles, four scalar intervals
-// or empty rectangle initializers scored 36 each. Reusing rectangle spans scored 160, separate
-// projected points with empty rectangles 45, or with reused spans 169. Staging both reference axes
-// in one vector scored 430, also staging forward 473. A normal snapshot at each cross scored 550,
-// paired normal and reference snapshots 647. The fallback and final products still load in reverse order.
-// Walking contacts to an end pointer scored 257. Rejecting unrelated contacts first scored 4.
-// Separate scans per basis scored 2452. A shared projected-interval expansion, scaled additions
-// for both center translations, a footprint-area helper and an interval midpoint helper each scored 4.
-// The interval expansion on the contact cursor scored 257. Midpoints with scaled additions scored
-// 4, separate scans with scaled additions 2452. Both cross products keep the reversed operands.
-// M3 lane 8 r264 (fast with 0x227810 MATCH; control 4): a new pass-through inline around the normalize call (zero to
-// three pointer locals) at the first normalize, the second or both, 24 forms, 4 each (same code: inline expansions between
-// the crosses do not move their ranks); the fallback as the empty then-arm of `!(length < 0.001f)` 4 (same code); a
-// `side` pointer local for the third cross's output 12; a `direction` pointer local for the third cross's forward 10, the
-// same declared at the top, ahead of `normal`, after it or at its use 10 each, with an `axis` local for the second cross
-// (any of those places) 20. Body unchanged.
-// Carrying the destination returned by the normal, origin or both contact copies scored 12/14/24.
-// Sharing the zero extents through the saved shape test scored 427, or 428 through the selected
-// normal, including with the returned normal. Selecting by the rigid transform, tangent or contact
-// flag scored 341/378/418. Fixed-size copies for the rigid axes, rigid transform, selected axes
-// or both transforms each scored 4. A read-only copied normal for the crosses scored 8 with
-// either rigid-copy form. At 4 the fallback normal.j/axis.i and final normal.i/forward.j still reverse.
-// M3 lane 14 r187 (fast screens with 0x227810 MATCH each run; control 4): axis pointer locals for the first cross
-// (`g_4687b0`) and the fallback (`g_4687a8`), placed first x fallback, all at 1708 B: none x block top 263, none x
-// inside the fallback 6, none x after `normal` 262, block top x none 18, block top x block top 265, block top x inside
-// the fallback 28, block top x after `normal` 264, after `normal` x none 16, after `normal` x block top 265, after
-// `normal` x inside the fallback 26, after `normal` x after `normal` 264. Body unchanged.
-// M3 lane 16 r223 (fast screen with 0x227810 MATCH each run; control 4): the two copies at the top written member by
-// member 403 (1708 B, the copies become float loads and stores); the shape arm's four matrix copies member by member
-// 113 (1756 B); both 447 (1752 B); `normal` bound as a `vector3f const *const &` to `up` 245 (`up` then gets a stack
-// home); the cross and bounds arms nested under one `else` 4 (same code). Body unchanged.
-// M3 lane 16 r226 (fast screen with 0x227810 MATCH each run; control 4). Rank reading of the third cross: retail
-// needs the normal's i read at or above forward's j and forward's j above the normal's k, and forward's k at or below
-// the normal's i; the offset reads move together with the node count, so no shift of the nodes ahead of that cross
-// gives all three. Forms: the cross-arm test as `!(impact->reference_count > 1 || (impact->unknowne && unknown))` 4;
-// the count compared as `1 >= impact->reference_count` 4 (same code each); `up` in the first two crosses with `normal`
-// declared just ahead of the third 6; the shape arm's two zero stores ahead of its four copies 39; the two copies at
-// the top exchanged 8. Body unchanged.
-// Native component-array reads and the planar XY cross each scored 4, with both original products reversed.
-// Separate XY/ZX/YZ projections scored 493, two reusable planar vectors 407. Transposing the operands into
-// three coordinate pairs scored 324 with named pairs or a fixed gather loop. Positive-face table pairs scored
-// 626. The oriented-plane projector for staged scalar areas or a three-plane walk scored 645/617, compile-time
-// plane indices 442. Direct XY/YZ views scored 18, also gathering ZX 323. Capturing the normal or reference
-// projections while viewing the other operand's contiguous planes directly scored 371/370.
-// M3 lane 6 r284 (fast screen with 0x227810 MATCH each run; control 4): the two centre arms' x_center and y_center
-// declared once for the whole bounds arm 10 (two symbols fewer: the first cross's j products then reverse too); the
-// second-component flag read from the field at each use 389 (1694 B, the prologue changes); the loop counter declared
-// in its `for` 4, the two dot results declared at their initialisers 4, the centre locals declared at their
-// initialisers 4 (the same code each); re-measured: the constraint point read in place 15. Body unchanged.
-// The staged basis and matrix crosses for both reference axes, the closing tangent, or all three
-// scored 4 in all six forms. Constructing the empty bounds scored 50. Separating the rigid arm,
-// the contact scan arm, or both scored 4/26/26. A per-contact bounds operation scored 247 with
-// either initialization. Scanning from the bounds record scored 263/260. Common publication of
-// the projected footprint scored 10. A complete single-contact footprint scored 6, three separate
-// geometry arms 30. Publishing the stored normal and position together scored 4, or 6/30 with
-// the single-contact or three-arm split. Both reference crosses then agree but reverse their
-// first i product. The closing tangent still reverses normal.i and forward.j.
-// Capturing the normal, the reference, or both as scalar coordinates scored 325/328/331;
-// paired coordinate reads 324, publishing directly after either six-scalar capture 331/324.
-// Staging the subtracted or positive products scored 20/20, all six cyclically or in plane pairs
-// 10/10. The XY quarter-turn and planar dot on either input scored 344/372. All twelve shared
-// cross changes also raised the matched matrix builder's score.
-// Direct signed areas with two indices, fixed indices or four scalar coordinates scored 10/475/4.
-// Fixed planes with only the normal or reference kept as a vector, or selected by the output axis, scored 403/416/475.
-// Reporting a short preferred tangent, testing both reference axes, returning a candidate pointer, or carrying that
-// pointer to the closing cross scored 4/4/4/6. Normalizing each returned cross destination scored 4.
-// Retaining the returned tangent, replacing it in place, or normalizing the replacement directly scored 10/10/10.
-// Forced inlining of the four fixed-plane forms scored 475/403/416/475. Selecting named members at run time or
-// compile time, or selecting only the normal's or reference's members, scored 4/475/403/416.
-// Native arrays with two indices, cyclic selection on vectors or arrays, and ordinary indices with only the normal
-// or reference kept as a vector scored 10/18/18/4/10. The retained body still reverses the fallback and closing XY products.
-// M3 lane 4 r306 (fast screen with 0x227810 MATCH each run; control 4). Rank view read per product. An offset-0
-// read takes its pointer symbol's number mod 8: parameters count from the last one (`up` 1, `forward` 7) and global
-// pointers from 32 in order of first mention (the up axis 32, the fallback axis 33). A +4 or +8 read takes the
-// position of its address sum in the expression area, in 32-byte cells, mod 8: here normal+4 0, normal+8 2, the up
-// axis 6 and 0, the fallback axis 2 and 0, forward 4 and 0. Retail's eighteen products then ask, ties allowed:
-// both axes' +4 >= `up` >= forward+4 >= normal+8 >= both axes' own levels, and `up` >= both axes' +8 >= normal+4 >=
-// the axes' own levels and forward+8. With these symbol numbers that means normal+4, normal+8, both axes' +8 and
-// forward+4 all on level 1 and the fallback axis on the up axis's level, where this build has 0, 2, 0, 0, 4 and
-// 1 against 0. Diagnostics (statements that do nothing, removed): the fallback axis mentioned first 4, the miss
-// moving to the first cross; one to eight other globals mentioned between the two axes 4, 6, 6, 6, 6, 6, 2, 4: with
-// seven (the fallback axis then eight numbers above the up axis) the second cross is retail's and only the third
-// cross's `normal->i * forward->j` is left. Forms: the three crosses through a file-local copy of the staged cross 4
-// (same code); that copy with every product in a redundant pair 10, the first products 20, the second products 20,
-// whole rows 20, products and rows 8, the k row's products only 14, the k and j rows' 6; the up axis read as the
-// third pointer from the address of the fallback axis's global 4 (one symbol for both, the miss moves to the first
-// cross), both axes indexed that way 4; the fallback axis indexed back from the up axis's global 93. Body unchanged.
-// M3 lane 3 r353 (fast screen with 0x227810 MATCH each run; control 4). Rank view re-read: the pool global of the
-// component getter is numbered 34, after both axis globals, although the source mentions it first, so nothing ahead
-// of the cross arm moves the axes' numbers. Forms: the first component index in a function-scope local used by the
-// shape arm, the bounds arm and the matrix build 407 (the prologue changes); one function-scope component pointer
-// assigned in the shape and bounds arms 4, the shape arm's component in a block local 4 (the same code each);
-// `forward` through a second named pointer in the cross arm 20; the first cross's length in a local reassigned by
-// the fallback 10; the reference axis in one pointer local reassigned ahead of each cross 20. Body unchanged.
-// M3 lane 2 r193 (fast screen with 0x227810 MATCH each run; control 4): the perpendicular block as a file-local helper
-// taking both reference axes as parameters (normal, axis, fallback axis, forward, left), called with the two globals:
-// `__forceinline` 6 (the first two crosses alike, both with `normal->j * axis->k` reversed, the third unchanged), plain
-// `inline` 671 (1441 B, out of line); the forward-axis part alone in that helper (normal, axis, fallback axis, forward)
-// with the third cross in the body, `__forceinline` 4 and `inline` 4 (first +0x13c: the second cross is retail's, the
-// miss moves to the first cross's `normal->j * axis->i`; the third unchanged). Diagnostic parameter orders of that helper
-// (normal, fallback, axis, forward) 4 at +0x1a8, (forward, normal, axis, fallback) 4 at +0x13c, (axis, fallback, normal,
-// forward) 4 at +0x13c: the two axis symbols always sit one level apart, so one of the two crosses misses in every order.
-// Body unchanged.
-// M3 lane 7 r272 (fast screen with 0x227810 MATCH each run; control 4): a file-local cross taking const references
-// at all three sites 4 (the same four rows); the two reference axes in a local pointer array read per cross 264; a
-// file-local cross with the result parameter first 4 (the same rows); a file-local cross staged into one local vector
-// copied out whole 432 (1777 B); a pointer to the impact's normal at the top for the `up` copy with the crosses
-// through `up` 419 (1692 B). Body unchanged.
-// M3 lane 3 r355 (fast screen with 0x227810 MATCH each run; control 4): the else-if's flag test with the parameter
-// first, `!(unknown && impact->unknowne)` 7 (+0x101). Diagnostics, not keepable: the three axis pointers read as
-// members of one file-local record (forward, left, up at +0, +4, +8) 6: both axis crosses then come out alike, as in
-// retail, but both with `normal->j * axis->i` reversed, and the closing cross unchanged; that record with 1 to 7
-// unused locals at the top 6, 16, 16, 16, 16, 6, 6; the fallback axis through a file-local inline returning the
-// global 4 (same code); both axes through one file-local inline taking a selector 6 (the same rows as the record).
-// So one symbol for both axes couples the two crosses; the level of that symbol's reads is then the one count left
-// for them. Body unchanged.
-// M3 lane 16 r237 (fast screen with 0x227810 MATCH each run; control 4): `up` read once through its own address for
-// `normal` 239 (`up` then travels on the stack, `ret 0x24`, where retail passes it in EAX); `up`, `forward` or both
-// declared as const pointers 4 (same code); `normal` as a pointer to the impact's normal, also used for the top copy,
-// 325 (1714 B). Diagnostics, removed: 1 to 8 dead initialised locals between the two top copies 4, 14, 14, 14, 14, 4,
-// 4, 10, and the same at the top of the body 4, 14, 14, 14, 14, 4, 4, 10 (their place does not matter). Body unchanged.
-// M3 lane 14 r205 (fast screen with 0x227810 MATCH each run; control 4). The two register-passed pointers (`up` in
-// EAX, `position` in EDI) are declared in the order retail's only call sets them up (EAX first), so their symbol
-// numbers are fixed by evidence. Pairings of listed forms: the fallback axis through a block-local pointer with `up` in
-// the third cross 6 (the third cross's j product then reversed too), with `up` in the second cross 10, with the first
-// length named 28; the two zero stores chained with `up` in the third cross 10; the two zero stores exchanged with
-// `up` in the second cross 10. Body unchanged.
-// M3 lane 4 r315 (fast screen with 0x227810 MATCH each run; control 4): the cross arm's test held in a bool named at
-// the top of the body 424 (1724 B); the else-if's flag test as `(!unknown || !impact->unknowne)` 7 (+0x101); the first
-// length test held in a named bool 4 (same code); the fallback axis bound to a `vector3f const &` inside the fallback
-// block 6; the up axis bound so ahead of the first cross 16 (+0x137). Re-measured: `normal` declared at the arm's top 4.
-// Body unchanged.
-// M3 lane 6 r298 (fast screen with 0x227810 MATCH each run; control 4): in the bounds arm, the record declared after
-// both matrices and the index 4; the two projections declared ahead of `delta` 4; the index declared ahead of both
-// matrices 4 (the three the same code); the second-component flag declared ahead of the component 275 (first +0x3a);
-// the second matrix's projections in their own two named locals 14. Body unchanged.
+/* An impact's contact frame: its position, its normal (up) and two tangents, and the half extents of the contact
+   patch. position and up arrive in registers (EDI, EAX); their place among the stack parameters follows retail's
+   bytes. The one caller loads EAX ahead of EDI, so position is declared ahead of up. Here a product loads first the
+   operand that ranks higher, and an offset-0 read through a pointer parameter ranks by the parameter's distance from
+   the end of the list: retail's third cross product loads up->i ahead of forward->j and its first two load the
+   axis's j ahead of up->i, which holds only with up fifth or sixth from the end (directly ahead of forward, or
+   between forward and left). */
 // @retail 0x227af0
 void impact_orientation_get(
 	s_impact const *impact,
 	long impact_index,
 	long rigid_body_index,
+	point3f *position,
+	vector3f *up,
 	vector3f *forward,
 	vector3f *left,
 	real *half_width,
 	real *half_length,
-	bool unknown,
-	point3f *position,
-	vector3f *up)
+	bool unknown)
 {
 	*up = impact->normal;
 	*position = impact->position;
@@ -1095,14 +861,14 @@ void impact_orientation_get(
 	{
 		*half_width = 0.0f;
 		*half_length = 0.0f;
-		vector3f const *normal = up;
-		cross3f_staged(normal, g_4687b0, forward);
-		if (function_30bf0(forward) < 0.001f)
+		cross3f_staged(up, g_4687b0, forward);
+		real length = function_30bf0(forward);
+		if (length < 0.001f)
 		{
-			cross3f_staged(normal, g_4687a8, forward);
+			cross3f_staged(up, g_4687a8, forward);
 			function_30bf0(forward);
 		}
-		cross3f_staged(normal, forward, left);
+		cross3f_staged(up, forward, left);
 		function_30bf0(left);
 	}
 	else
@@ -2203,8 +1969,8 @@ void function_2294a0(
 		vector3f velocity;
 		hkRigidBody *rigid_body;
 
-		impact_orientation_get(impact, impact_index, rigid_body_index_a, &matrix.up, &matrix.left, &size.x, &size.y, false,
-			&matrix.position, &matrix.forward);
+		impact_orientation_get(impact, impact_index, rigid_body_index_a, &matrix.position, &matrix.forward, &matrix.up,
+			&matrix.left, &size.x, &size.y, false);
 		matrix.left.i *= -1.0f;
 		matrix.left.j *= -1.0f;
 		matrix.left.k *= -1.0f;
@@ -2631,6 +2397,34 @@ struct s_impact_component_iterator
 
 s_impact_component_iterator g_5021bc;
 
+/* steps g_5021bc's iterator to the next havok component and stores it; false past the last one (0x226ce0's walk:
+   the component's address in its own local, the result assigned last in each arm and stored once at the join) */
+static __forceinline bool impact_component_iterator_next(s_impact_component_iterator *iterator)
+{
+	s_record_pool *data = iterator->iterator.data;
+	long index = data_next_absolute_index_inlined(data, iterator->iterator.index + 1);
+	s_havok_component *component;
+
+	if (index != NONE)
+	{
+		s_havok_component *address = (s_havok_component *)(data->data + data->size * index);
+		iterator->iterator.index = index;
+		iterator->iterator.datum_index = (*(short *)address << 16) | index;
+		component = address;
+	}
+	else
+	{
+		iterator->iterator.index = data->maximum_count;
+		iterator->iterator.datum_index = NONE;
+		component = NULL;
+	}
+	iterator->component = component;
+	return component != NULL;
+}
+
+// MATCH (was 162): the walk stepped by the file-local component iterator above, 0x226f80's count ternary, 0x226a60's
+// impact pointer ahead of the store, and the outer datum index read into a local at the top of the constraint body (m3
+// lane 4 r318, last paragraph of this note). The history below is of the body before that, from its first line on:
 // score 162 (was 162): register roles. Retail keeps the component in EBP (copied to ESI for 0x1d1c10's argument) and
 // component_b in ESI; the allocator ranks the component (the iterator's datum) at 208 against 180 for component_b, so
 // the component takes ESI and component_b EBP; the outer loop's pool pointer is in ESI/EDI where retail has EDX. Two
@@ -2948,6 +2742,26 @@ s_impact_component_iterator g_5021bc;
 // in `if ((impact_index = find(...)) == NONE)` 9, 3 nested creation `if`s 9, `while` + `++count > 0x20` break 9,
 // single-return `try_get` helper 133 (672 B), `!(== NONE)` 9, `shape = NULL` local 236 (627 B, drops `impact_data_set`
 // out of line), `g_5021bc.component` in first find 128 (676 B), `short mat_b, mat_a` locals 9, `1.1f * distance` 9.
+// M3 lane 4 r318 (fast screen with 0x226a60, 0x226f80, 0x2264a0, 0x2276d0 and 0x22a560, MATCH each run; lane 4 r313's
+// 9 form re-measured 9): MATCH, 162 -> 0. Cause of the last register: retail's impact-data block holds ten allocator
+// candidates where the 9 form has nine. With ten, the second component's index (test block +48, lookup +40, data block
+// +80, NULL arm -8) ties the two material words at 160, the words (created later) are coloured first and the index
+// takes EDX. The tenth is the outer datum index: read into a local at the top of the constraint body, ahead of the
+// impact-index test (`long component_index = g_5021bc.iterator.datum_index;`), it is a candidate from that block to
+// the impact data; it gets no register and is loaded from the global where the data is set, which is retail's code.
+// The match needs all four parts: without the file-local iterator step 165 (the outer walk's pool in ESI/EDI; also 165
+// through data_iterator.h's shared step), without 0x226f80's count ternary 142, without 0x226a60's impact pointer 40;
+// the local alone on main's body 163. How the count was found (diagnostics, each restored): the data's first component
+// read from a plain scalar global, or from a field of another global record whose address the function never takes,
+// matches everything but that address. Such a read is a loop candidate (loaded at the loop's entry and again after
+// the calls and stores that may write memory), also when the function itself stores the field in the enclosing loop;
+// it is not one once the function hands the global's address to a call or to an inline (9 each: the iterator's steps
+// as member functions, as parameterless file-local wrappers, the entry call made by a function of the other file that
+// declares the global, the global typed as the datum iterator with no cast at the entry call, the step written on the
+// global itself with the entry call kept). Other forms: the datum index named once per outer pass ahead of the tests,
+// for the data and the 0x226a60 call, 169 (678 B, it takes a stack home); the second component looked up through an
+// inline that takes the pool global by reference 156 (the index in EDX, but the lookup block then counts four and the
+// component outranks the second component, 156 against 148); the data's contact view named once for both finds 9.
 // @retail 0x226ce0
 void function_226ce0(void)
 {
@@ -2961,21 +2775,20 @@ void function_226ce0(void)
 	}
 	do
 	{
-		s_havok_component *component = (s_havok_component *)data_iterator_next_inlined(&g_5021bc.iterator);
-
-		g_5021bc.component = component;
-		if (!component)
+		if (!impact_component_iterator_next(&g_5021bc))
 		{
 			break;
 		}
+		s_havok_component *component = g_5021bc.component;
 		if (havok_component_any_rigid_body_active(component) &&
-			(component->unknown20 == NONE || impact_array_get(component->unknown20)->count < 15))
+			(component->unknown20 == NONE ? 0 : impact_array_get(component->unknown20)->count) < 15)
 		{
 			long i;
 
 			for (i = 0; i < component->unknown88.size; i++)
 			{
 				s_havok_component_element48 *constraint = &component->unknown88.data[i];
+				long component_index = g_5021bc.iterator.datum_index;
 
 				if (constraint->impact_index == NONE)
 				{
@@ -2983,7 +2796,7 @@ void function_226ce0(void)
 					s_impact_data data;
 					long impact_index;
 
-					impact_data_set(&data, false, g_5021bc.iterator.datum_index, constraint->rigid_body_index_a,
+					impact_data_set(&data, false, component_index, constraint->rigid_body_index_a,
 						c_type_47f957(constraint->material_a), constraint->component_b,
 						constraint->rigid_body_index_b, c_type_47f957(constraint->material_b),
 						&constraint->position, &constraint->normal, NONE, NULL);
@@ -3001,8 +2814,10 @@ void function_226ce0(void)
 					}
 					if (impact_index != NONE)
 					{
+						s_impact *impact = impact_get(impact_index);
+
 						constraint->impact_index = impact_index;
-						impact_get(impact_index)->reference_count++;
+						impact->reference_count++;
 					}
 				}
 			}
