@@ -2796,6 +2796,19 @@ real function_2683f0(long actor_index, long node_index, short type)
 // `reference` expression 420 (`+0x0`); `retain` declared before `if (score > 0.0f)` 422 (`2890 B`); swapped
 // `team_is_enemy` + `4.0f` 426; combined single vehicle early-return 430 (`2840 B`); `for`-loop props walk 758
 // (`2929 B`). Still BLOCKED-BY 0x1c8180's file flags and the symbol count for +0x5c and the 16 dot3f rows.
+// M3 lane GB r103 (20 compiled untried fast trials + 2 diagnostics across 2 batches with all 13 matched peers MATCH
+// each run; control 82 at 2880/2880 B, +0x5c; body unchanged): `player_table_index >= 0`, dropping `entry`, nested
+// `if (view)` inside `state >= 1`, `real_bounds *settings` without `elapsed`, `basis_dot_xzy` x3, and new-to-file
+// header getters (`event_player_get` x2 + `actor_moving_get` x2 + `moving_object_get` x3 + `s_player_datum *`, with
+// or without `real_to_long` x2) all tie 82 (same code); swapped `||` in negative retain 94; 3-way positive arm 175
+// (`2891 B`); two-use `within_range` bool 223; direct `<= 0.0f`/`<= 3.5f` compares 265 (`2881 B`); `if` lookup for
+// `other` 299; hoisted `player = NULL` + single `long player_table_index` 364 (+ `vehicle_def` 367, + `long
+// player_slot` 368 at `2890 B`); `long player_slot` alone 369 (`2900 B`); `long first, second` 491; initialized
+// `close` + `if` `very_close` 587; `do ... while` search loops 778 (`2689 B`, drops `object_get_forward` out of line).
+// On GB r79's match-only single-file 17 lead: adding `event_player_get` + `actor_moving_get` + `moving_object_get` +
+// `s_player_datum *` stays 17 (`d40` 13, `d76` 0 MATCH, reverted: replacing already-inline `actor_get`/`object_get`
+// adds 0 symbols beyond `event_player_get`'s 76-local threshold). Still BLOCKED-BY 0x1c8180's file flags and symbol
+// count for +0x5c and the 16 dot3f rows.
 // @retail 0x266640
 void function_266640(long actor_index)
 {
