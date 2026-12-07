@@ -4246,6 +4246,22 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // result is spilled again); the same with the declaration ahead of the object index: 528 (same code). Declared
 // there without a value and set to NULL in each arm: -6 again. Still BLOCKED-BY the result's spill (a select
 // that keeps retail's conditional move while leaving no block of its own), 0x1420f0, 0x1427f0 and 0x16f3a0.
+// M3 lane GC r39 (16 compiled untried fast trials; all 9 matched peers 0x125b40/0x220790/0x11c120/0x178c80/0x16f3a0/
+// 0x14ddc0/0x14de70/0x11d6a0/0x11d950 MATCH every run; control 336 at 2297/2290 B, +0x12, fr 0xe8, 538/538 insns,
+// al 209, mk 105; body unchanged). Aimed at lane 16 r249's `local_6` select and `local_4` spill: reversed ternary
+// `g_4686c4 == NONE ? NULL : &g_4e9bd4[local_0].state` in both arms 555 (2339 B, fr 0xe4, `test bx, bx`, still
+// `sete/dec/and`, 0 cmov), in `if`-arm only 556 (fr 0xe8, spilled), in `else`-arm only 542 (2313 B, fr 0xe4, `test bx,
+// bx`, `if`-arm keeps `cmovne`, al 190, mk 106; forward ternary in `else`-arm only same 542); pointer-first
+// `local_6 = &g_4e9bd4[local_0].state; if (g_4686c4 == NONE) local_6 = NULL;` in both/if/else arms 546/555/542
+// (fr 0xe8, spilled, cmov 0/1/1; + two-step rotate 532, fr 0xec, al 148, mk 87). Clean lead (no new helpers):
+// `else`-arm explicit `if/else` (or reversed ternary) + two-step `+=` `function_1275d8` 563 (2330 B, exact fr 0xe8,
+// `test bx, bx`, `if`-arm `cmovne`, al 209 -> 115, mk 105 -> 69; both arms explicit `if/else` + two-step 575, al 217):
+// freeing `[esp+0x80]` from `local_4` lets two-step `function_1275d8` fit in retail's 0xe8 frame, snaps `local_7`/
+// `local_8` to retail's `+0x10`/`+0x1c`, and matches 240+ consecutive insns through the player arm and both rotations;
+// positional score rises only because `else`-arm `sete/dec/and` (+4 insns), the inline scale test (+4) and inactive
+// `or eax, -1` (+1) shift the 85-insn tail. Other untried trials: inner vehicle/fallback arm swap 336, `local_10` after
+// `local_11` 336, base-first lerp 336 (same code each); `cross3f` after `up` 341; `local_6` between `local_13` and
+// `local_14` 532 (2300 B, fr 0xe8). Still BLOCKED-BY `local_4` spill / 0x16f3a0 / 0x1420f0 / 0x1427f0.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

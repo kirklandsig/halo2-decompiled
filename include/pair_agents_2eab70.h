@@ -83,17 +83,6 @@ public:
 	void function_2ed3a0(void const *a, void const *b, void const *input, void *collector);
 };
 
-// holds the terms that solve for a point's weights in a triangle's plane
-class class_2f1560
-{
-public:
-	char unknown0[0x10];
-	float terms[4];
-
-	void function_2f1560(void const *a, void const *b, void const *input, void *collector);
-	void function_2f17d0(void const *a, void const *b, void const *input, void *collector);
-};
-
 class class_2f63d0
 {
 public:
@@ -228,17 +217,6 @@ public:
 
 
 
-// holds the terms that solve for a point's weights in a triangle's plane
-class class_2f1270
-{
-public:
-	char unknown0[0x10];
-	float terms[4];
-
-	void function_2f1270(void const *a, void const *b, void const *input, void *collector);
-	void function_2f1890(void const *a, void const *b, void const *input, void *collector);
-};
-
 class class_2f1ea0
 {
 public:
@@ -258,22 +236,6 @@ public:
 };
 
 
-
-class contact_owner_2f1080;
-
-// keeps a contact id its owner hands out, and the terms that solve for a
-// point's weights in a triangle's plane
-class class_2f1080
-{
-public:
-	char unknown0[8];
-	contact_owner_2f1080 *owner;
-	unsigned short id;
-	float terms[4];
-
-	void function_2f1080(void const *a, void const *b, void const *input, void *collector);
-	void function_2f1a50(void const *a, void const *b, void const *input, hit_collector_2f88a0 *collector);
-};
 
 class contact_owner_2f1b80;
 

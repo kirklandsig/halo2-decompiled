@@ -1354,6 +1354,23 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // the typed point record, arm swaps with negated conditions) with match-only ones (local_13 split into three
 // statements, the local_98 store moved into the condition, two-term sum and vector3f_add operand reorders, named
 // locals for the PIN and MAX arguments and the contact velocity); kept only inside a byte match.
+// M3 lane GB r100 (21 compiled untried fast trials across 3 batches with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and
+// 0x2277b0 all MATCH, 0 caveats; control 1291 at 6238/6238 B, fr=0x5cc, imul=0/3; body unchanged): pure real-forms-only
+// subset (deleting function_206093..206096 for existing length_sq3f, normalize3d + g_45dbd8, vector3f_add,
+// vector3f_scale, vector3f_add_scaled, cross3f_staged x4, basis_dot_xzy and impact_data_set; typed s_206090_point[16],
+// s_206090_contact * and s_havok_component_impacts_206090; use_planar_velocity ahead of 3 field_82 ternaries; early
+// kinetic sqrt; direct return; zero match-only forms) scores 1490 (6147 B, fr=0x57c, imul=3/3, al=535, mk=301); keeping
+// field_82 if/else 1631 (6006 B, fr=0x584, imul=0); vector3f_add_scaled projections 1564 (6073 B, fr=0x57c); final-loop
+// variants on it: continue + found-first / found-first 1488 (6149 B), for-cond + continue 1470 (6165 B), if(local_33>0)
+// + continue 1469 (6165 B, fr=0x578, all keep search loop ahead of while impact_release); local_58 normal_component via
+// vector3f_scale 1467 (6147 B, fr=0x57c, al=520, mk=274; both local_56/local_58 1497; + positive for-cond 1485; indexed
+// contact 1494 at 6339 B; vector3f_add_scaled local_60 1503); in-place scaled `normal_component = *local_46` on local_58
+// 1458 (6169 B, fr=0x590, al=531, mk=280; + if(local_33>0) continue 1466 at al=521, mk=275; both local_56/local_58 1397
+// at 6201 B, fr=0x59c, mk=273; plain cross3f x4 1470; late kinetic sqrt 1469; positive S11 arm first 1452 at 6174 B). On
+// HEAD 1291: S11 if(local_33>0) continue 1410 (6259 B), continue + found-first 1394 (6243 B), typed s_206090_point +
+// basis_dot_xzy 1367 (6249 B). Pure real forms halve masked diffs (mk ~500 -> 273) and recover all 3 imuls without
+// match-only pieces, but remain short of retail's 6238 B with search ahead of while impact_release, so HEAD stays at
+// 1291.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

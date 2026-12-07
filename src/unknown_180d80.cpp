@@ -761,6 +761,13 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // words): that count is a scratch pick, not a ranked value, so no single ranking decision moves it. On the 67 form the
 // rows in two statements with zero to three distance pairs 114/285/301/67; the x row term by term with the y and z rows
 // in two statements 306/67/83/282 (the 83 turns the x row's forward product only). All match-only; body unchanged (91).
+// M3 lane 14 r211 (fast screen with 0x180b60 and 0x180c60, both MATCH; control 91; the short count-loop index re-measured
+// 102). On the short index: the colour/vector overlay as three scoped locals (the colour inside the luminance test, the
+// packed vector brace-initialised in the vertex loop, the tint colour in a block of its own) 176, the same with the
+// vector's k stored at the loop top 176 (the preheader is retail's, the last two transform copies rotate); that with the
+// transform helper in 0x142570's own text 323 (2647 B); the definition record typed with named fields (flags, type, the
+// returned long, two colours, two ranges) 102 (same code); the vertex loop as a `while` 102 (same code). A forced-ranking
+// search on the short index finds no single decision below 102 (16 tried). Body unchanged (91).
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {
