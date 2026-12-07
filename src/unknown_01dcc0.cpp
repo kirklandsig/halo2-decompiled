@@ -892,6 +892,21 @@ long g_55e6c0;
 // height term first in the one-expression OR 29 (484 B, the lead's code); that lead with the select ahead of the header
 // word 41; the select-first form re-measured 38, with the select read from the stored flag 38, with the height term
 // first 38, with a `long *header` for the header word and the register call 46. Body unchanged.
+// M3 lane 1 r223 (fast screen with 0x1dc40/0x1db10/0x1d770, all MATCH unless noted; control 29 at 483 B; the round-51
+// signed pitch/packed form with the clamp in a `long levels` local stored after the packing re-measured 29 at 484 B).
+// Ledger on that form: the clamp value ranks 36 (its three definitions 4 each in two-candidate blocks, its one store
+// 24 in the join block of twelve referenced candidates) and is coloured ahead of the height's top piece (24: +12 at
+// the height store, +20 at the packing, -8 for the four clamp blocks it crosses without a reference), so it takes
+// EAX and the height EDX. A forced-ranking search repeats the earlier result, one decision from a byte match (the
+// clamp value in EDX, or its rank at the bottom; moving it by one or two places, 31 to 50, changes nothing), so a
+// form has to take 13 points off the clamp value or add 13 to the height piece without giving the whole height a
+// callee-saved register. Forms on that base: the packing written inside the select, no packed local, with the levels
+// store before it 173 (453 B; 0x1db10 10, 0x1dc40 10, 0x1d770 213: the format helper's register arguments change),
+// with the clamp stored at its own place 173, with the levels store after the select 160; the select as an `if
+// (linear)` around the packing with packed seeded 0 154 (491 B; 0x1db10 12, 0x1dc40 13, 0x1d770 276); the clamp in two
+// statements, `count > 0 ? count : 0` then `levels < 4 ? levels : 4`, 141 (485 B); the zero arm as an if with the
+// upper clamp a ternary in the else 29 (484 B, the base's code); the upper bound tested first 153 (495 B). Body
+// unchanged.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {

@@ -614,6 +614,14 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // cast ignoring `HRESULT` + 2-arm tail 99 (77); `CreatePalette2` passed straight into plain `static inline` finish
 // helper 99 (77). `D3DDevice_CreatePalette2` stays out of line in every non-loop form; still BLOCKED by the link-wide
 // inlining threshold.
+// M3 lane GA r96 (11 compiled untried fast trials with 0x1d3f0 at 77 and all 8 matched peers 0x12280, 0x122c0, 0x158f0,
+// 0x159b0, 0x15a60, 0x15b70, 0x15c90 and 0x15cd0 MATCH unless noted; control 99 at 30/95 B; body unchanged): a local class
+// static creator method, a size cast with a reference to the out slot, a union view of the slot, globally qualified
+// names inside a local struct method, a template creator, a pointer-to-array helper, a preset result with a flag-first
+// two-arm override, a struct view of g_43e8d8, and asymmetric arms all stay 99 (0x1d3f0 77); the creator call with a
+// status test and a two-arm tail is 87 at 42 B (spurious status padding, NOT kept); a shared four-caller finish helper
+// is 103 and breaks 0x158f0/0x159b0/0x15a60. The creator call stays out of line in every straight-line form; still
+// BLOCKED by the link-wide threshold.
 // @retail 0x15b10
 bool function_015b10(
 	long index,

@@ -2290,6 +2290,11 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // + early excess return 870; with `word histogram` + `829` 962; with `long histogram` + `829` 911; with `!summary ||
 // !variant || cap > 193300` order 1004, `jt=9`; flat `t09` repro 946, early type-5 return 944, opening-only on `829` 980,
 // all `0x73530` 8). Still BLOCKED on the link's inline choices.
+// M3 lane 14 r210 (H2M_FAST with 0x73530, 0x63220, 0x631f0, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250,
+// 0x193400, 0x193470 and 0x91e30, MATCH each run; control 832): the result flag declared first 832 (same code); the
+// type-5 exit as `return false` 832 (same code); the adjusted rating started from `rating` 844 (2800 B); the two type
+// 3/4/5 blocks as one 878 (2780 B); the machine-id copy written last in the group loop's head 844. Still BLOCKED on the
+// link's inline choices. Body unchanged.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

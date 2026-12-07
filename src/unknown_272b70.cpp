@@ -2046,6 +2046,17 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // 45 (847 B); `0x1e - (load ? 0 : 1)` and `0x1e - (long)!load` 19/19 (848 B: every line outside the leave call verbatim,
 // leaving `sete`/`mov ecx,0x1e; sub` vs `setne`/`add eax,0x1d; mov ecx,eax`; NOT kept: non-retail arithmetic + aggregate
 // without match). Still BLOCKED-BY contributor `0xe68c0`'s held `(unit_index, type)` parameter order.
+// M3 lane GB r93 (14 compiled untried fast trials with 0x274a10, 0x274da0, 0x274470, 0xe68c0, 0xe6900, 0x1a80e0,
+// 0x1b8c80, 0x2116f0 and 0xc8200, all MATCH each run; control 32 at 846/846 B, +0x9f; body unchanged): on main's
+// 32-base, `request` / `slot` / both declared inside `for (candidate_index)` 190/199/190 (`fr=0x68c`/`0x67c`/`0x68c`,
+// overlaying `iterator`), `candidate_count != 64` cap test 33 (`+0x9d`), `!=` candidate and seat loops 35, direct
+// `vector.i/j/k` component subtractions + `length_sq3f` 32 (same code), and `busy` ternary `!= NONE ? true : false` 32
+// (same code). With inline request + `0x274470` slot order (no aggregate): `request` or both `slot`/`request` declared in
+// `if (seat_count > 0)` after `iterator` 68/68 (`846 B`, `fr=0x6ac`, fixes `+0x9f` append, `unit_index`/`&request` stay
+// after the stores), `request` in `for (candidate_index)` 193 (`fr=0x68c`), `iterator` outer-early + `request` in
+// `if (load)` 193 (`fr=0x68c`, moves `unit_index` load before `0x1c`). On r209's 65-base (without touching `0xe68c0`):
+// `(load ? 0x1d : 0x1c) + 1` 64 (`mov bl` for `load`, still builds type in `ecx` after `push ecx`), `0x1d + ((load != 0)
+// ? 1 : 0)` 65, `0x1d + (load ? 1 : 0) * 1` 65. Still BLOCKED-BY contributor `0xe68c0`'s held parameter order.
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {
