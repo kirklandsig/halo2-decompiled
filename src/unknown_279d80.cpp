@@ -45,31 +45,41 @@ void function_2c4da0(void);
 void function_2c4de0(void);
 char __stdcall function_28d170(long a, long b, long c, long d);
 
+extern char const g_45a8c4[] = "_blend_screen_codec";
+extern char const g_45a89c[] = "reverse_word_keyframe_lightly_quantized";
+extern char const g_45a874[] = "reverse_byte_keyframe_lightly_quantized";
+extern char const g_45a854[] = "word_keyframe_lightly_quantized";
+extern char const g_45a834[] = "byte_keyframe_lightly_quantized";
+extern char const g_45a80c[] = "_8byte_quantized_rotation_only_codec";
+extern char const g_45a7e8[] = "_uncompressed_animated_data_codec";
+extern char const g_45a7c8[] = "_uncompressed_static_data_codec";
+extern char const g_45a7b0[] = "_no_compression_codec";
+
 s_animation_codec const g_47fb18[9] =
 {
-	{ "_no_compression_codec", 1, 0, { { NULL, NULL, NULL }, { NULL, NULL, NULL } }, function_28d170 },
-	{ "_uncompressed_static_data_codec", 0, 0,
+	{ g_45a7b0, 1, 0, { { NULL, NULL, NULL }, { NULL, NULL, NULL } }, function_28d170 },
+	{ g_45a7c8, 0, 0,
 		{ { animation_codec_static_rotation_sample, animation_codec_static_translation_sample, animation_codec_static_scale_sample }, { animation_codec_static_rotation_sample, animation_codec_static_translation_sample, animation_codec_static_scale_sample } },
 		function_28d170 },
-	{ "_uncompressed_animated_data_codec", 1, 0,
+	{ g_45a7e8, 1, 0,
 		{ { function_2c4d60, function_2c4da0, function_2c4de0 }, { function_2c4d60, function_2c4da0, function_2c4de0 } },
 		function_28d170 },
-	{ "_8byte_quantized_rotation_only_codec", 1, 0,
+	{ g_45a80c, 1, 0,
 		{ { animation_codec_quantized_rotation_sample, animation_codec_translation_sample, function_2c4de0 }, { animation_codec_quantized_rotation_interpolate, animation_codec_quantized_translation_interpolate, animation_codec_scale_interpolate } },
 		function_28d170 },
-	{ "byte_keyframe_lightly_quantized", 2, 1,
+	{ g_45a834, 2, 1,
 		{ { animation_codec_byte_keyframe_rotation_sample, animation_codec_byte_keyframe_translation_sample, animation_codec_byte_keyframe_scale_sample }, { animation_codec_byte_keyframe_rotation_interpolate, animation_codec_byte_keyframe_translation_interpolate, animation_codec_byte_keyframe_scale_interpolate } },
 		function_28d170 },
-	{ "word_keyframe_lightly_quantized", 2, 2,
+	{ g_45a854, 2, 2,
 		{ { animation_codec_word_keyframe_rotation_sample, animation_codec_word_keyframe_translation_sample, animation_codec_word_keyframe_scale_sample }, { animation_codec_word_keyframe_rotation_interpolate, animation_codec_word_keyframe_translation_interpolate, animation_codec_word_keyframe_scale_interpolate } },
 		function_28d170 },
-	{ "reverse_byte_keyframe_lightly_quantized", 2, 1,
+	{ g_45a874, 2, 1,
 		{ { animation_codec_byte_keyframe_rotation_sample, animation_codec_byte_keyframe_translation_sample, animation_codec_byte_keyframe_scale_sample }, { animation_codec_byte_keyframe_rotation_interpolate, animation_codec_byte_keyframe_translation_interpolate, animation_codec_byte_keyframe_scale_interpolate } },
 		function_28d170 },
-	{ "reverse_word_keyframe_lightly_quantized", 2, 2,
+	{ g_45a89c, 2, 2,
 		{ { animation_codec_word_keyframe_rotation_sample, animation_codec_word_keyframe_translation_sample, animation_codec_word_keyframe_scale_sample }, { animation_codec_word_keyframe_rotation_interpolate, animation_codec_word_keyframe_translation_interpolate, animation_codec_word_keyframe_scale_interpolate } },
 		function_28d170 },
-	{ "_blend_screen_codec", 1, 0,
+	{ g_45a8c4, 1, 0,
 		{ { animation_codec_blend_screen_rotation_sample, animation_codec_translation_sample, function_2c4de0 }, { animation_codec_blend_screen_rotation_interpolate, animation_codec_blend_screen_translation_interpolate, animation_codec_scale_interpolate } },
 		function_28d170 },
 };

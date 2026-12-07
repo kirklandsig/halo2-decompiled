@@ -1354,6 +1354,13 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // 217 (`1270 B`); uniform 6-product temps (`minuend-first` / `subtrahend-first`) 217 / 217; untried cross-1 row orders
 // `i,k,j` / `j,i,k` / `j,k,i` + `cross3f_staged` 224 / 219 / 225; `orientation` substruct or `vector3f axes[2]` inside
 // `s_follow_output_23de50` + `cross3f_staged` 217 / 217. Body unchanged at 45.
+// M3 lane 12 r243 (H2M_FAST with 0x1f0870 (198), 0x1c3770, 0x130f60, 0x23dda0, 0x23dd30, 0x23cea0, 0x23e400, 0x23da00
+// and 0x23e340, the matched ones MATCH; control 45 at 1262/1261 B, aligned 20): the 0x348 bit as a sign test of the
+// word read as `short` 300 (1264 B); the else arm's timer clamp spelled `observer->timer < 0.f ? 0.f : ...` 45; the
+// 3/15 delay as one conditional initialiser 45; the target repair's two tests nested 45; the distance stored after
+// the forward copy through a named length 45; `++observer->reset` 45 (the same code each); the gamepad's null test
+// dropped 77 (1261 B only because the test's two instructions go: retail keeps `test eax, eax` there). Body
+// unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {

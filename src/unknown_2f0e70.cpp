@@ -5,39 +5,7 @@
 #include <xmmintrin.h>
 #include "pair_agent_2ed170.h"
 #include "point_triangle_308d90.h"
-
-void __cdecl function_308910(__m128 const *corners, float *out);
-
-// a shape whose three corners start at its 16th byte
-struct triangle_2f0e70
-{
-	char field_0[0x10];
-	__m128 corners[3];
-};
-
-class triangle_terms_2f0e70 : public sized_2ed170
-{
-public:
-	unsigned short field_c;
-	float terms[4];
-
-	__forceinline triangle_terms_2f0e70(triangle_2f0e70 const **triangle, long arg_3) :
-		sized_2ed170(arg_3)
-	{
-		field_c = 0xffff;
-		function_308910((*triangle)->corners, terms);
-	}
-};
-
-// the same with the two shapes the other way round
-class swapped_triangle_terms_2f0e70 : public triangle_terms_2f0e70
-{
-public:
-	__forceinline swapped_triangle_terms_2f0e70(triangle_2f0e70 const **triangle, long arg_3) :
-		triangle_terms_2f0e70(triangle, arg_3)
-	{
-	}
-};
+#include "triangle_terms_2f0e70.h"
 
 // @retail 0x2f0e70
 triangle_terms_2f0e70 *__cdecl function_2f0e70(description_2ed170 const *description, triangle_2f0e70 const **other, dispatcher_2ed170 **dispatcher, long arg_3)

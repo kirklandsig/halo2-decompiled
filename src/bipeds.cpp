@@ -5511,6 +5511,18 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // `xmm7=facing.j`/`xmm4=facing.k`/`xmm6=facing.i`), full combo + `heading` ptr 697 (2792 B); `heading` ptr across mode 6
 // 573 (2760 B); `biped_rotate(..., yaw)` taking angle directly 521 (2731 B); separate `scaled` local in `biped_rotate`
 // and pitch `sine * axis.c` LHS both 408 (same code). Body unchanged.
+// M3 lane GD r41 (13 compiled untried fast trials across 2 batches with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100
+// and 0x1faf80 all MATCH; control 408 at 2722/2712 B, fr=0x78, +0x4e, 650/650 insns, al=425, mk=146; body unchanged):
+// function-scope `bool special = false; bool changed;` with `if (mode == 3) changed = false; else { changed = true; ... }`
+// 598 (2727 B, +0x50, 651/650, al=421, mk=143; same 598 with explicit `else return changed;`, `special` stays +0x11 and
+// `changed` stays +0x12); `bool changed = true; if (mode == 3) changed = false;` 605 (2700 B, 646/650, mk=185); nested
+// `if (mode != 3)` with empty `mode == 6` arm + `bool special = false` pre-check 405 (2726 B, +0x4e, 650/650, al=420,
+// mk=139, -3 under keep bar, `ch=+0x12/sp=+0x11/wl=+0x13`); `bool special = false` pre-check + `dot_product2d` on 0.98f
+// dot 460 (2728 B, 651/650, al=417, mk=136), + `wall1` 2x `cross3f` 584 (2712/2712 B, 648/650, al=407, mk=123); two-use
+// `mode_name` alone 565 (2713 B, al=427, mk=128), two-use `action_name` alone 565 (2713 B, al=427, mk=128), both +
+// `bool special = false` 571 (2721 B, 649/650, al=433, mk=125); mode-6 second weapon via `biped` instead of second
+// `BIPED_GET` 528 (2712/2712 B, 650/650, mk=152); mode-6 single-exit `changed = true`, explicit `axis->j * v->k` cross in
+// `biped_rotate`, and pitch `heading->c * cosine + sine * axis.c` (j reversed) all 408 (same code). Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
