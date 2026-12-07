@@ -1,9 +1,10 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): reading the processor time stamp
-// counter, and measuring how fast it counts.
+// counter, and measuring how fast it counts: the clock's slots 1 and 2.
+#include "havok_services_2da2a0.h"
 
 // @retail 0x2da0d0
-unsigned __int64 __cdecl function_2da0d0()
+unsigned __int64 empty_2da2a0::function_2da0d0()
 {
 	unsigned __int64 ticks;
 	__asm
@@ -23,29 +24,18 @@ extern "C" int __stdcall QueryPerformanceFrequency(__int64 *frequency);
 // the time stamp counter's ticks per second, measured once (0 until then)
 unsigned __int64 g_4801d8;
 
-// a clock read through its table
-class clock_2da0f0
-{
-public:
-	virtual void slot_0() {}
-	// the time stamp counter
-	virtual unsigned __int64 slot_1() { return 0; }
-
-	unsigned __int64 function_2da0f0();
-};
-
 // the clock's ticks per second, measured the first time: over ten tries of a short busy
 // loop, the fewest clock ticks per performance counter tick, times the
 // performance counter's frequency
 // @retail 0x2da0f0
-unsigned __int64 clock_2da0f0::function_2da0f0()
+unsigned __int64 empty_2da2a0::function_2da0f0()
 {
 	if (g_4801d8 == 0)
 	{
 		double ratio = 1000000.0;
 		for (int tries = 10; tries != 0; tries--)
 		{
-			unsigned __int64 const start_ticks = slot_1();
+			unsigned __int64 const start_ticks = function_2da0d0();
 			__int64 start_count;
 			QueryPerformanceCounter(&start_count);
 			// the work timed (kept by volatile)
@@ -54,7 +44,7 @@ unsigned __int64 clock_2da0f0::function_2da0f0()
 			{
 				busy = busy * busy + busy;
 			}
-			unsigned __int64 const end_ticks = slot_1();
+			unsigned __int64 const end_ticks = function_2da0d0();
 			__int64 end_count;
 			QueryPerformanceCounter(&end_count);
 			QueryPerformanceFrequency((__int64 *)&g_4801d8);
