@@ -25,7 +25,7 @@ and the native port replaces them (see [Native port](#native-port)).
 
 ## Latest whole-game build (2026-12-07)
 
-`python tools/game_build.py` on `main` at `4bca44205` (after #1936), with
+`python tools/game_build.py` on `main` at `481c37421` (after #1942), with
 the same counts as the earlier measurements:
 
 | Step | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 |
@@ -33,9 +33,9 @@ the same counts as the earlier measurements:
 | Compile | all 1883 objects compile | all 1884 objects compile | all 1885 objects compile | all 1886 objects compile |
 | Link with the stub files | links | links | links | links |
 | Symbols left unresolved without the stub files | 36 | 25 | 17 | 17 |
-| Game functions with source that the build cannot reach | 2357 | 994 | 104 | 102 |
-| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 5 of 2563 |
-| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2563 |
+| Game functions with source that the build cannot reach | 2357 | 994 | 104 | 79 |
+| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 5 of 2573 |
+| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2573 |
 
 From 2026-12-07 the globals rows leave out 13 globals that are references to
 another object's fields, and each global is compared only up to the end of its
@@ -57,26 +57,30 @@ below), and `g_444ae0` is defined for the game build (#1845). The console
 build takes the library code from the SDK's libraries, and the native port
 replaces it.
 
-### The 102 unreachable functions
+### The 79 unreachable functions
 
 A linked program keeps only the code its entry point can reach. These
 functions have source, but nothing in the build points at them yet:
 
 | Why | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 |
 | --- | --- | --- | --- | --- |
-| only retail's read-only tables (virtual tables and constant dispatch tables) hold their address | 1451 | 541 | 71 | 71 |
-| called only by other unreachable functions | 811 | 384 | 27 | 25 |
+| only retail's read-only tables (virtual tables and constant dispatch tables) hold their address | 1451 | 541 | 71 | 51 |
+| called only by other unreachable functions | 811 | 384 | 27 | 22 |
 | inlined into every caller we have | 55 | 46 | 5 | 5 |
 | referenced from initialised data | 10 | 7 | 0 | 0 |
 | no caller found yet | 30 | 16 | 1 | 1 |
 
 ### The globals
 
-Of the 2563 named `g_` globals in the game image, 2419 hold retail's starting
-value, 132 match except for a pointer value that is not verified yet, 5
+Of the 2573 named `g_` globals in the game image, 2430 hold retail's starting
+value, 131 match except for a pointer value that is not verified yet, 5
 differ, and 7 are zero where retail's value is not. Earlier on 2026-12-07,
-after #1932, the counts were 2401, 130, 25 and 7. Of the 20 that no longer
-differ:
+after #1932, the counts were 2401, 130, 25 and 7, and after #1936 they were
+2419, 132, 5 and 7 of 2563. Codex lane P's rounds 731 and 732 (#1938 to
+#1940) moved five separate globals into the objects retail keeps them in
+(2558), and its round 733 (#1942) added 15 named globals holding retail's
+values and verified one more pointer. Of the 20 that stopped differing after
+#1932:
 
 - **16 differed only after the end of their declared type.** The comparison
   used to run from each global up to the next global our source names, so it
@@ -120,16 +124,21 @@ game build adds globals of its own, such as the static initializer in #1917.
   120 on 2026-12-06, and the contributor pull requests below took it to 104
   the same day and to 103 on 2026-12-07. Its round 616 builds the shader
   cache at startup the way retail does, which brought one more function into
-  the image (102).
+  the image (102). Its round 617 marks thirteen more table entries for their
+  classes and keeps the contact arrays on one storage type (#1942); with
+  #1941 below, the count fell from 102 to 79 on 2026-12-07.
 - **Shared objects.** Machine 3's Codex lane P moves globals that retail keeps
   as fields of one object into that object (HUD flags, preferences, render
   state, the window manager, controller input, network settings), so every
   read and write lands where retail's does. Its round 730 moved six HUD
   flags, three preference fields and the map header's three fields into
   their objects (separate allocations 19 to 7). Round 731 moved the
-  per-player talking-frame counts into the local engine state at `0x4e9af0`;
-  its gamepad, voice and particle cell changes wait for now, because with
-  current `main` they move one matched function, `0x185be0`, off its match.
+  per-player talking-frame counts into the local engine state at `0x4e9af0`,
+  and its gamepad, voice and particle storage followed as one set (#1940).
+  That set moves one matched function, `0x185be0`, off its match by register
+  scheduling alone, and the maintainer accepted it as a coin flip of the
+  layout. Round 733 names nine codec strings and six map tables as globals
+  holding retail's values (#1942).
 - **Contributors:**
   - @coldspear: the network lifecycle object at `0x528000` as one global
     (#1841), the network page heap as a real page heap (#1857), the item type
@@ -149,7 +158,11 @@ game build adds globals of its own, such as the static initializer in #1917.
     handlers in `src/unknown_256260.cpp` and `src/unknown_257630.cpp` the same
     way (#1932): globals that differ from retail 74 to 29, then 25. `g_55c2d0`
     is computed at startup the way retail's initialiser at `0x378170` does, and
-    `g_4f938c` starts at zero as in retail (#1936).
+    `g_4f938c` starts at zero as in retail (#1936). The Havok table at
+    `0x414fd0` comes from its class `owner_317280`, which has retail's six
+    virtuals in order and its five slot bodies as members, with the code
+    unchanged (#1941); the image carries the table with all six slots agreeing
+    with retail, which brought eight functions into the image (102 to 94).
   - @NiceLikeTryce: the game state allocator built in place with retail's
     table at `0x453498` (#1837), the HaloScript external globals table with
     all 1,053 of retail's entries (#1838), `g_444ae0` for the game build
@@ -177,22 +190,25 @@ image has, not that all the code behind them matches retail.
 
 Roughly in order of how much of the game each item brings into the image:
 
-1. **Retail's remaining read-only tables.** 71 functions are reachable only
+1. **Retail's remaining read-only tables.** 51 functions are reachable only
    through a table that retail keeps in `.rdata` and our source does not build
-   yet, and most of the 25 functions called only by unreachable ones hang off
+   yet, and most of the 22 functions called only by unreachable ones hang off
    them. Building a table means giving its class the members retail's table
    lists, in retail's order, so the compiler emits the same table at the same
    size. Codex lane B works through the largest groups; a single table or
-   class is a good claim.
+   class is a good claim. The open tables, with their entries, class files and
+   owners, are listed in
+   [#9](https://github.com/kirklandsig/halo2-decompiled/issues/9#issuecomment-7491882594);
+   @NiceLikeTryce has `0x4122f0` (#1943).
 2. **Starting values.** 5 globals differ from retail and 7 are zero where
    retail's value is not (listed under [The globals](#the-globals)). Each
    needs its starting value from retail: numbers, a string, a pointer to
    another global or function, or a structure with its fields in retail's
-   order. The 132 that match except for a pointer need that pointer checked
-   against retail's target. Claimed now in #9: @coldspear has
-   the seven `+0x4c` fields of the behaviour slot handlers (all 45 handler
-   masks are done, #1929 and #1932), and @NiceLikeTryce has `g_4674ac`,
-   `g_47e548` and `g_44a2a0`.
+   order. The 131 that match except for a pointer need that pointer checked
+   against retail's target. Nothing here is claimed now: the 45 behaviour
+   slot handler masks are done (#1929, #1932), their seven `+0x4c` fields
+   turned out to be padding (#1936), and `g_4674ac`, `g_47e548` and
+   `g_44a2a0` hold retail's tables (#1924).
 3. **Shared objects.** Some globals that retail keeps as fields of one object
    are separate in our source, so the image allocates them on their own.
    Moving each into its object at retail's offset makes reads and writes land
