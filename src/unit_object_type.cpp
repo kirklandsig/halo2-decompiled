@@ -9207,6 +9207,23 @@ real function_50650(real cosine);
 // those stored up row first 50; only the left row named 42; two rows named 35 each (forward and up: 0xcba50 32); only
 // the forward row named 42; three rows named with each other preload order 49 each; the frame-local vectors renamed
 // three ways, declared in the other order, the angle pairs declared together or at the top 17 each. Body unchanged.
+// M3 lane GD r43 (24 compiled untried fast trials across 2 batches + full-image confirmation with 0xcba50, 0xc7750,
+// 0xc7300, 0xc75d0, 0x30bf0, 0xc60c0, 0x1faa20, 0x1faf80, 0x1e5af0 and 0xc8290 all MATCH unless noted; control 217 at
+// 2483/2483 B, fr 0x88, 611/611 insns, +0x2, al 63, mk 25). HELD 217 -> 186 (-31, full-image confirmed, 0 lost, ONLY
+// 0xc7840 changed across the whole image; 2483/2483 B, fr 0x84, 611/611 insns, al 26, mk 21): passed (real)sin(angle)
+// and (real)cos(angle) straight into rotate_vector_170d70, removing the two one-use sine/cosine locals and matching
+// retail's entire prediction rotation register schedule. Other clean trials on 217: late speed decl 217, tail
+// matrix_transform_vector 217, unit_vector_to_frame returning vector3f * + static inline 217, unit_vector_to_frame
+// (frame, v, out) 217 (all same code); unit_direction_from_angles taking vector2f const * 257 (0xcba50 11) or vector2f
+// by value 603 (0xcba50 85). On 186: MIN on turn 186, vector_scale_in_place on velocity 186 (same code); bitwise &
+// dropping pitch_done 532 (2484 B); unit_vector_to_frame alias guard 685 (5 peers lost). Match-pursuit trials on the
+// held 17 form (rebuilt at 17, al 15, mk 14): late speed decl 17, unit_vector_to_frame returning vector3f * + static
+// inline 17, (frame, v, out) 17, tail matrix_transform_vector 17 (all same code); vector2f const * direction helper 60
+// (0xcba50 11, al 11, mk 9); vector3f copy in unit_vector_to_frame 658 (5 peers lost); matrix3x3 const * to-frame or
+// local matrix3x3 const *m 103 each (0xcba50 2/34); axis pointers in to-frame 74 (0xcba50 34); alias guard 684; bitwise
+// & dropping pitch_done 503 (with 3 named rows 497).
+// HELD by machine 3: dropping the two one-use locals is a match-only form, kept only inside a byte match; the patch is
+// held and the body is unchanged.
 // @retail 0xc7840
 void function_c7840(transform4x3f const *frame, vector3f *current, vector3f const *desired, real rate, vector3f *velocity,
 	real const *limits, real max_speed, real acceleration)
