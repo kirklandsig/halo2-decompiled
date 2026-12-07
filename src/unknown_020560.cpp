@@ -1983,6 +1983,23 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // and keeps its pass counter in the frame; the lead keeps one pointer. On the lead: scan 2 through distance_sq3f
 // again 406; scan 2 read through `source->entries[i]` 402 (2124 B); the offset through vector3f_add_scaled(-1) 435
 // (2088 B); the difference through it 399 (same code); both 435. Body unchanged.
+// M3 lane GC r33 (24 compiled untried fast trials across 2 batches with 0x22750, 0x22c30, 0x24550, 0x146020 and caller
+// 0x23690 all MATCH throughout; control 418 at 2094/2122 B, +0x2, fr=0x1c; body unchanged): clean HEAD combos with
+// `particle_direction_squared_2b` on 2nd diff: + `closest_distance` first + `fraction > 0` / `< 1` nesting 412 (`2111 B,
+// fr=0x1c, edi=1`, `-6` under bar and worse `al=347, mk=337`; + nested `second` 417), + `first_pos` copy 413 (`2122 B,
+// fr=0x28, edi=1`, one-use copy), + `scaled_difference3f` + `closest_distance` first 432 (`fr=0x28`); on clean `entries`
+// + early `first`: BSP count re-read in scan 2 549 (`2112 B, fr=0x20, edi=0, w2=1`, CSE'd with scan 1 so `nearest` stays
+// off EDI), `entries_ref` 611 (`fr=0x1c`), `closest_distance` first + nested `second` 550 (`fr=0x20, mk=98`). On the
+// `402` (`fr=0x2c, w2=1, 580/580 insns`, repro `402, al=88, mk=60`) lead: `nearest` declared pre-`count == 1` 401
+// (`al=88, mk=60`), `__forceinline` scan-1 helper 402 (same code), `__forceinline` scan-2 or both helpers 586 / 587
+// (`fr=0x20`), `offset.n[0..2]` + `sample_pos` 584 (`fr=0x2c`), `offset.n[2..0]` self-distance 633 (`fr=0x20`),
+// `(nearest != NONE)` ternary `first` 636 (`fr=0x18`), `closest_distance` first + nested `second` 403 (`al=87, mk=58`),
+// inline `(diff.k^2 + diff.j^2) + diff.i^2` 402 (`al=108, mk=77`), `pos = *position` copy 616 (`w2=0`), `(dword)i <
+// (dword)count` 402 (`al=90, mk=62`), inline offset-first dot 568 (`fr=0x20`) -- `nearest` stays off EDI in every dual-
+// walker form. On the held `399` (`samples, fr=0x28, edi=1`) lead: `closest_distance` first + `opposite`/`other_distance`
+// ahead of `first` + ternary `second` reaches `397` (`2108/2122 B, fr=0x28, edi=1, al=82, mk=48`, match-only due to
+// `-1.0f` cast and 2nd diff; with nested `second` 427 at `mk=39`), `__forceinline` scan-2 helper 456 (`fr=0x1c`),
+// `source->entries[opposite]` in tail 399 (`al=82, mk=50`). Body unchanged at 418.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)
