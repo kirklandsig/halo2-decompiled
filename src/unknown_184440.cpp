@@ -821,6 +821,20 @@ __forceinline bool function_184448(long arg_0)
 // local 965; each world-bounds row setting the far limit first 965; the enable test written `== false` 965; the
 // material table pointer and the result row read as const 965; the effect definition index named once for its NONE
 // test and the definition lookup 965 (the same code each). Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane GD r31 (24 untried fast trials across 2 batches with 0x9cca0, 0x184060, 0x184250, 0x14a300, 0x48e70,
+// 0x173fd0, 0x175180, 0x175430, 0x188dd0, 0x1895f0 and 0x23a220 all MATCH each run; control 965 at 4590/4590 B,
+// fr=0x11d4, +0x7, ins=1000/994, al=917, mk=612; body unchanged): `point_offset_along_vector` on both sample steps
+// 964 (4591 B, al=900, mk=598, one point under keep bar), on origin projection only 1009 (4553 B), on both 1005
+// (4557 B); `plane_distance_to_point` at origin projection 965 (al=920, mk=610), + origin `point_offset_along_vector`
+// 1009; `function_x82e52f` in `function_184447` 965; plain-float `function_184442` early return 966 (4590 B, al=897,
+// mk=588) / scale arm first 990 (4563 B, al=886, mk=564); `vector3f_add_scaled` on both forces 986 (4563 B); shared
+// inline force helper 1053 (4661 B, fr=0x11e4); inline `bounds_include` helper for all five bounds 987 (4557 B,
+// 994/994 ins); direct surface indexing (`local_6->field_2c[local_15]`) 985 (4595 B, al=908, mk=585), direct plane
+// indexing 1000 (4605 B), both 1006 (4611 B, al=877); `function_184448` `if/else if` with NULL guard 986 (4573 B),
+// + direct surface index 976, + plain-float normalize + sound `lo + hi` 988, + sample `point_offset_along_vector`
+// 983, + else arm `local_6` before `local_5` 975, + both 974 (al=893, mk=593), + plain-float normalize 980 (al=873,
+// mk=570), + `d - dot` 995 (with else+poav 984), + `bool found` worklist scan 975 (al=892, mk=593). Body unchanged;
+// still BLOCKED-BY 0x48e70.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {
