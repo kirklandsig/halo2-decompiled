@@ -2732,6 +2732,16 @@ static __forceinline long player_round_ticks(real value)
 // argument `(lunge != 0) + 1` 687 (2741 B: retail's setne, one byte long); the bool flag with `(lunge != false) + 1`
 // 687 (the same code); the byte-typed flag with the kept `lunge + 1` 686 (the same code as the body). Body unchanged;
 // still BLOCKED-BY 0x151b80, 0xccd20 and 0xe68c0's file flags.
+// M3 lane 16 r249 (fast screens with 0x151b80 (5), 0x151aa0, 0xccd20, 0x151940, 0x151c10, 0x151c90, 0x14e970, 0x14d3a0,
+// 0x10f690, 0xcbd50 and 0x1520f0; control 686 at 2740/2740 B, aligned 627, masked 304; body unchanged). The two view
+// clears through the existing 0x1520f0 in place of the local helper, to see what it takes to expand it as retail
+// does: called as it stands 795 (2644 B, both sites stay calls; aligned 564, masked 324); with its player pointer
+// not volatile (a diagnostic, 0x1520f0 itself then differs) 795, the same code here; with `inline` on its
+// definition 795, the same code: neither its spelling nor the keyword expands it at these two sites. Then whether
+// expansions ahead cool the first 0x151b80 site (diagnostics): one more 0xccd20 statement ahead of the 0x80 test
+// 740 (2782 B), two 793 (2826 B); each is expanded and the 0x151b80 call after 0x151aa0 is still expanded, so
+// there is no shared budget and r362's reading stands (the site's own rating and its literal argument).
+// Still BLOCKED-BY 0x151b80, 0xccd20 and 0xe68c0's file flags.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {
