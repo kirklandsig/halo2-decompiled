@@ -10,6 +10,26 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
+- Machine 3's batch 551 (#1938): no new matches.
+
+## 2026-12-07: 11162 functions match
+
+```
+matched 11162 of 11326 game functions (2488546 of 2786206 bytes, 89.32%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @coldspear's #1936: - #1936 (coldspear): game build, `g_55c2d0` is computed at start-up as retail's initialiser at `0x378170` does (the cosine of its 45.0 literal, so the image holds 0 as retail's does; the check build keeps the static value, because the start-up code moves layout-sensitive functions there), and `g_4f938c` starts at zero as in retail's image (every use writes it before any read). Definitions only. Full check 11162, 0 lost; the game still links with the stubs.
+
+## 2026-12-07: 11162 functions match
+
+```
+matched 11162 of 11326 game functions (2488546 of 2786206 bytes, 89.32%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
 - Machine 3's batch 550 (#1935): no new matches.
 
 ## 2026-12-07: 11162 functions match

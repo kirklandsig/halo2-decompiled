@@ -897,6 +897,15 @@ extern real g_4c9798[36];
 // from one bool local; each shares the test's result, drops the width limit to 2 references and changes the code.
 // So both slot pairs follow from two counts, the mode at five and the extent behind the distance, and no form here
 // reaches either with retail's code. Body unchanged. Still BLOCKED-BY 0x48e70.
+// M3 lane 11 r220 (fast screen with 0x48e70, 0x1cf50 and 0x1ddd0, all MATCH; control 144; every form on the held lead,
+// `inline` on 0x48e70 a match-only diagnostic, both files restored after each run). The merged lead rebuilt 3 (1479 B,
+// +0x11e). Frame reading: homes pack by counted references, each into the newest slot it does not overlap; on the
+// unmerged form the extent (store, add, load: 3) packs ahead of the distance (store, multiply: 2) and joins the height
+// limit's slot, so retail's pairing needs the distance at three references by the tangent's multiply, or the extent at
+// two. Forms: the extent read from the state in each arm of an if/else, merged into the size, 340 (1487 B); the base
+// extent in its own local, copied into the size and widened there, 3 (same code); the base extent in its own local and
+// the size assigned from it in an if/else 266 (1485 B); `real const distance` 3 (same code); the tangent term named
+// and added to itself 3 (same code). Body unchanged. Still BLOCKED-BY 0x48e70.
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {

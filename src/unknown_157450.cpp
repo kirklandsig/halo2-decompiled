@@ -21,6 +21,7 @@ void function_1fa50(short_rectangle2d const *bounds, word const *text, void cons
 static __forceinline long real_to_long(real value);
 #include <string.h>
 #include "unknown_13fd90.h"
+#include "unknown_13927e.h"
 #include <math.h>
 
 extern s_record_pool *g_509434;
@@ -4510,8 +4511,8 @@ class c_1fa50
 {
 public:
 };
-PRIVATE color3f const score_text_color = { 0.4588235318660736f, 0.729411780834198f, 1.0f };
-PRIVATE color3f const alternate_score_text_color = { 0.8078431487083435f, 0.5607843399047852f, 0.8705882430076599f };
+#define score_text_color (g_468c80[0].rgb)
+#define alternate_score_text_color (g_468c80[1].rgb)
 
 // @retail 0x15e530
 void __stdcall function_15e530(c_1fa50 const *text, real alpha, point2f const *point)
