@@ -7935,7 +7935,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 002266a0,573,game,speed,a16 pad,,,0016ba40 00177260 002277b0 00227990 00229430 002294a0,src/impacts.cpp,matched
 002268e0,383,game,speed,a16 pad,,,001d1c10 002266a0 00226ce0 00226f80 00227280 00228770 0022a560,src/impacts.cpp,matched
 00226a60,633,game,speed,a16 pad,,,000dc3a0 001d08e0 001d1c10 001d5460 001d5500 001eb1b0 002055f0 00205680 002264a0 0022a560,src/impacts.cpp,matched
-00226ce0,672,game,speed,a16 pad,,,0006b380 001d1c10 001d5460 001d5500 00205680 002264a0 00226a60 002276d0 0022a560,src/impacts.cpp,todo
+00226ce0,672,game,speed,a16 pad,,,0006b380 001d1c10 001d5460 001d5500 00205680 002264a0 00226a60 002276d0 0022a560,src/impacts.cpp,matched
 00226f80,763,game,unknown,a16,,,002274f0 002277b0 00228770,src/impacts.cpp,matched
 00227280,208,game,speed,a16 pad,,,0013de30,src/impacts.cpp,matched
 00227350,64,game,unknown,a16,,,,src/impacts.cpp,matched
