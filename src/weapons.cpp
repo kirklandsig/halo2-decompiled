@@ -4623,6 +4623,15 @@ struct s_weapon_projectile_creation
 // (held as patches, not kept unmatched): one-use `marker_name`/`marker_object`/`ignore_object`/`error` + unit setup order
 // 736 (5212 B, mk_st=58), + `mode == 4` predicate + `damage` + `node` 726 (1198/1198 insns, al=493, st=154, mk_st=47);
 // + `selected` bool + `long *parent_slot` 1022 (5212 B, 1198/1198 insns, al=350, mk_st=56; with `uordA` 1119, mk_st=45).
+// M3 lane 2 r209 (fast screen with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880,
+// 0xfd980, 0x146320, 0x1ecf50 and 0xa7d50, all MATCH each run; control 943 at 5182/5212 B, first +0x1, frame 0x1e9c,
+// aligned 564, 245 with stack offsets masked, 195 with XMM registers masked as well). Re-measured on this body:
+// `player_controlled = player_index != NONE;` 1129 (5170 B, frame 0x1e98 as retail, first +0x75, aligned 494 but
+// stack-masked 291: the frame is retail's and more rows differ); the parent walk on an object pointer
+// (`while (parent of active_unit != NONE)`, the index read from the pointer each turn) 1120 (5178 B, stack-masked
+// 247: retail's `add eax, 0x24c` / `cmp dword ptr [eax], -1` slot walk is not reached); the unit block's locals
+// declared tag, player, actor, active index, aim 943 (same code); the direct flag with the pointer walk 1128
+// (stack-masked 287); the direct flag with that declaration order 1129 (same code as the flag alone). Body unchanged.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {

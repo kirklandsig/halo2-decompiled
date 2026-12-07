@@ -3033,6 +3033,26 @@ struct s_unit_event
 // code); both notifications through a named object pointer fetched again before each test 416 (the second lookup's
 // scratch rotation only; not kept); seat-eject flag as `byte` 420; 0xa8360's argument and the state update both
 // through `region_reference` 420 (same code); damage-source byte as `long` 521 (1852 B). Body unchanged.
+// M3 lane GB r91 (40 compiled untried fast trials + 1 repro across 4 batches with all 10 matched damage.cpp peers
+// MATCH each run; control 420 at 1868/1868 B, +0xc, al=211, mk=53; body unchanged): on clean HEAD (`&region_index`
+// kept), existing `unit_action_pool_hand_weapon_get(g_4e0300, object_index, 0)` ties 420, existing `function_e6900`
+// 442 (with `pool_hand` 442; + `notf1` goto 459; + `ternary_if` 523), moving `region_reference` after `mode != 4` ties
+// 420, and dropping the `region` local 558 (`1852 B, al=200`; same with moved `region_reference`), while dropping
+// `region` + `function_e6900` (alone or with `pool_hand` / `unit_weapon_in_slot` / `n1`/`n2`) flips `region_index`
+// into `EBP` and `permutation` into `EBX` cleanly (`560`, `1852 B`, `al=87..123`, matching the entire second half
+// verbatim but 1 row short from the dropped dead `add`). On the rebuilt `297` near-match (`1868/1868 B, +0x76, al=28,
+// mk=4`): replacing `survived` with inverted `if (!(flags & 1))` + `goto skip_destroy` (putting `state == 1` ahead of
+// any `0xdb110` call with no extra `1`) recovers retail's exact `mov esi, 1`, `mov edx, esi`, `or word ptr [eax+0x352],
+// si`, and `cmp [eax+8], esi` (stopping before `push 1`), hitting a new record held lead of **`33`** (held as a patch;
+// match-only; `1868/1868 B, +0x76`, exact `554/554` insns, `al=36, mk=12`, identical `33` with uniform `*(word *)` on
+// all 6 vehicle bits or `data + offset` arithmetic; `datum_get_inlined` 1134); `flags & 1`-first `players_only` +
+// `goto` also triggers `mov esi, 1` + `or word [eax+0x352], si` + `cmp [eax+8], esi` at `285` (`1884 B`, adding
+// `players_only` stack stores). Also on `297`: `pool_hand` 519 (with nested pre-ifs 519, without `n1`/`n2` 521),
+// nested pre-ifs 297, `bool destroy` ternary 336, `!(flags & 1)` with `survived` / uninit `survived` / `*(dword *)`
+// vehicle 297 (`al=35`), `!(flags & 1)` with `destroy` / ternary `if` 322, dup `!(flags & 1)` 524, `switch (state)` 71
+// (`554/554`, `esi1=0`), `datums` local at `0x60`/`0x300` 299, `flags & 1`-first `goto skip` / nested `goto` / late
+// `call_false` 297, `goto kill` / flat `goto` 321, `do_call`+`players_only` 313, and zero-local ternary `if` / negated
+// / inline predicate 335..336.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)

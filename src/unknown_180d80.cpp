@@ -699,6 +699,15 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // low field's leaf moves. Forms: the three range tests written bound first (`0.5f >= hi - lo`) 91 (same code), with the
 // short index 102 (same code); the luminance as weight times channel in red, green, blue order 91 (same code); the vertex
 // record written and read back through one named element pointer (six uses) 499, with the short index 507. Body unchanged.
+// M3 lane GA r94 (19 compiled untried fast trials with 0x180b60, 0x180c60, 0x17cfa0, 0x439d0, 0xd47d0, 0x131c20, 0x30bf0,
+// 0x13d830 and 0x142570, all MATCH each run; control 91 at 2683/2683 B, +0xa; body unchanged): on main, `lo + (hi - lo)*t`
+// in PIN, in the two scale random lerps, in both, and `t*(hi - lo) + lo` in PIN all tie 91 (same code); reversed `<` 4th
+// corner ternary 96 (2683 B); stepwise squared distance 281 (2667 B); 1+2 and symmetric 1+2 transform rows 291/291
+// (2663 B); inner strip test `local_16 < local_15 - 1` 369 and `<= local_15 - 2` 367 (2683 B); field-wise quad copies 375
+// (2699 B); `real_point3d_set` for vertex position 504 (2698 B); `short` do-while count loop 613 (2664 B, +0x29); direct
+// stepwise `arg_1->x/y/z` transform 794 (2826 B); `short` count index + `PIN lo+` 102 (+0x29). On shared short count/strip
+// index + shared counter/base + symmetric 2-stmt rows (`2S`, 104 on PIN main): `PIN lo+` 104, scale random `lo+` 104,
+// reversed `<` ternary 109 (all 2683 B, +0xe0), and symmetric 1+2 rows 301 (2663 B, +0x29). Body unchanged.
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {
