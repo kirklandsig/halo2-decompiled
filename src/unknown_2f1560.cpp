@@ -5,6 +5,7 @@
 #include "pair_agents_2eab70.h"
 #include "point_triangle_308d90.h"
 #include "timer_mark_2ebc80.h"
+#include "triangle_terms_2f0e70.h"
 
 void __cdecl function_308910(__m128 const *corners, float *out);
 
@@ -48,7 +49,7 @@ public:
 };
 
 // @retail 0x2f1560
-void class_2f1560::function_2f1560(void const *a_, void const *b_, void const *input, void *collector)
+void triangle_terms_2f0e70::get_penetrations(void const *a_, void const *b_, void const *input, void *collector)
 {
 	body_2f1560 const *a = (body_2f1560 const *)a_;
 	body_2f1560 const *b = (body_2f1560 const *)b_;

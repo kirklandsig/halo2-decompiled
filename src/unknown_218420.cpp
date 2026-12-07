@@ -48,9 +48,7 @@ void input_preferences_set_defaults(s_gamepad_preferences *preferences)
 	preferences->unknown1b = false;
 }
 
-/* whether the input system runs, the time of the last input and the time
-   gamepads changed while nothing was played */
-bool g_51ebd0;
+/* the time of the last input and the time gamepads changed while nothing was played */
 dword g_51ebc8;
 dword g_55e77c;
 

@@ -1308,6 +1308,19 @@ struct s_item_collision_bsp
 // combination of {angular sum through vector3f_add, linear sum through vector3f_add, the speed as sqrt(length_sq3f),
 // cross3f, `distance` local} on it: angular + cross3f + distance the match, linear + cross3f + distance 7, distance
 // alone 8, angular + linear + distance 8, the other 27 from 9 to 46.
+// M3 lane 1 r225 (fast screen with 0x10c850, 0x10cec0, 0x10d4e0, 0x10d5f0 and 0x10d710, all MATCH each run; control 18).
+// r224's held match re-measured on the merged base: still a byte match, and the plain check with it now loses 0x185be0
+// and 0x54590 (2 each; 0x24cf66 stays matched), so it stays held. HELD 18 -> 14 (plain check 14 with 0x185be0, 0x24cf66,
+// 0x1c4590, 0x54590, 0x41640, 0x1b2c0 and 0xc2d00 matched): the one-use `distance` written into the offset argument, the
+// spin axis through cross3f and a plain `short` instance index (the three together; the cross rows then take retail's
+// operand order). Each alone: the distance 16, cross3f 18, the plain index 18; distance + cross3f 22, distance + plain
+// index 16. On 14: the angular sum spin first in every row 14 (same count); the speed as sqrt(length_sq3f) 20; the plane
+// declared at function scope ahead of the marker or ahead of the spin 14 each; random_unit_vector as (seed, result) at
+// its definition, every declaration and every call 12 (callers' setup order only, under the bar; held as before).
+// Permuter on 14 (600 s, 21 tries): nothing lower.
+// HELD by machine 3: the gain comes from match-only forms (the one-use `distance` folded into the offset argument,
+// the reference to the field turned into a plain copy); cross3f alone stays at 18. Kept only inside a byte match;
+// body unchanged.
 // @retail 0x10cf80
 void function_10cf80(vector3f const *impulse, long item_index, bool trigger_effect)
 {
