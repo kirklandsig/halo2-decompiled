@@ -30,8 +30,6 @@ struct s_217c40
     byte field_4f;
 };
 
-extern byte g_51ea18[0x6f * 4];
-extern bool g_51ebcc[4];
 bool function_218510(long arg_0);
 
 PRIVATE real const g_4570a0[4] =
