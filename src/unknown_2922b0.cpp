@@ -1443,6 +1443,11 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // cross 1 and `local_9` declared first tie 5; `function_x84d9e8` 449, `rotate_vector_170d70` 12. Changing Cross 1's
 // store order to `k, j, i` (alone 552, + cross 2 595, all 4 606) or `j, k, i` (538) moves the first stored component
 // to the front of the join reloads (`k, i, j` / `j, i, k`) while breaking Cross 1's retail `i, j, k` store order.
+// M3 lane 14 r210 (H2M_FAST with 0x1e5450, 0x30bf0, 0x1697c0 and 0x1ecf50 MATCH, 0x1eb8a0 listed; control 219). The
+// held 5 lead (held as a patch) re-applied to today's file: 5 at 2886 B. On it: the side vector's fallback copy through
+// vector3f_assign 118 (2892 B); the fallback arm's first cross through cross3f 12 (2887 B, join reloads unchanged);
+// its first and second crosses through cross3f 14; its two basis-pointer assignments swapped 7 (the two join `lea`s
+// follow that order, the reloads do not); its basis pointers assigned at its top 610. Body unchanged.
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)

@@ -1549,6 +1549,19 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // &delta)` 393 (`al=78, mk=25`; + `cz` local 393, + nested Z-guards 393), + nested `vehicle_actor` 391 (`al=76, mk=21`,
 // 900/921 masked-exact; with `object_index` left 391; with `dot3f(direction, &delta)` 392 `mk=23`; 2-stmt `dy`/`dj`
 // 514). Body unchanged.
+// M3 lane GA r95 (20 compiled untried fast trials across 2 batches with 0x2c0d00, 0x29a190, 0x2c3550, 0x29c860,
+// 0x2c3030, 0x2c2060 and 0x25d810 all MATCH, 0x29cbb0 378 and 0x2c41b0 625 throughout; control 718 at 3731/3731 B,
+// +0x4a; body unchanged): untried `straight` forms for `0x2c0e9a`: uninit `straight` + `straight = true` after
+// `ai_object_get` + outer `else` 722 (`+0x3c`, MSVC still hoists `1` ahead of `je`), `bool straight = true` + separate
+// `if (actor_index == NONE) straight = true` 544 (`+0x91`, jump-threads into `0x2c0e9a`, match-only redundant store),
+// uninit or `false` `straight` + plain inner `else` + outer `else` 865 each (`+0x3c`), `if (actor_index == NONE)
+// straight = true; else { ... }` 608 (`+0x48`), both `straight`/`aligned` uninit + inner/outer `else` 922 (`3745 B`).
+// Clean HEAD structural trials: `switch (type)` 826 (`3764 B`), `ai_object_get` after `unit_index`/`ignore_index` skip
+// 852 (`+0xe`), swapped marker `dot3f` args 718, inline `(local_a47c5e + radius)^2` 860 (`3713 B`), `long m` in first
+// marker loop 733, `dot3f(previous_direction, direction)` 720 (+ clean 714 bundle / sphere `dot3f` + `moving | (sphere
+// | obstacle)` / 2nd-marker `dot3f` swap 717 each; + `dx,dz,dy` 721), `switch (type)` + clean bundle 826 (+ skip-first
+// 867, + nested `vehicle_actor` 809), and `else straight = true` + nested physics + `dx,dz,dy` + `prev_dir` swap 669
+// (`3743 B, +0x91`). Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

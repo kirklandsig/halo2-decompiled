@@ -30,12 +30,18 @@ void __stdcall function_116a80(void);
 void function_c3ab0(void);
 
 /* in retail, g_4674ac is the unknown14 column of g_467498 (0x467498 + 0x14, stride 0x38) */
+#if GAME_BUILD
+struct s_widget_type;
+extern s_widget_type g_467498[3];
+#define g_4674ac ((s_callback_entry *)((byte *)g_467498 + 0x14))
+#else
 s_callback_entry g_4674ac[3] =
 {
 	{ (void (*)(void))function_115d80, {0} },
 	{ (void (*)(void))function_116a80, {0} },
 	{ function_c3ab0, {0} }
 };
+#endif
 s_callback_node *g_4e0330;
 s_cluster_partition g_4e0310_partition;
 bool g_4de2f0;

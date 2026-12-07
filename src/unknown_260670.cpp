@@ -777,6 +777,22 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // read as a `long` 518 (3033 B); the reported owner through one conditional expression 613 (3033 B); the result declared
 // just ahead of the selection block 579; the sorted loop's break as two tests 257; the reported entry copied by
 // aggregate assignment 257 (same code each). Body unchanged.
+// M3 lane 6 r301 (fast screen with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0, 0x260060 and 0x2600e0, all MATCH
+// each run; control 257, aligned 142, register-and-stack-masked 73). The main loop's range load: retail evaluates the
+// three squares first and loads the range after them, the order of a test with the squared distance on its left and
+// the field read on its right. A diagnostic second use of `distance_squared` (a dummy store, removed) 496 puts the
+// load after the squares, so in main's form the one-use distance is folded into the test behind the range local's
+// load. Forms: `distance_squared` and `range` declared bare and assigned in two statements 257; the range assigned
+// inside the test 257 (same code each); the field read at both operands with no range local 525, with the distance
+// written in the test as well 525 (the load then moves ahead of the last delta row); the test turned round with the
+// field read at both operands, `dot3f(&delta, &delta) < r * r`, 527 with or without the distance local (the main
+// loop's block is then retail's row for row, but the 0x55 loop's `inv * j` product flips and the main loop's head pad
+// follows it); that with an element pointer in the 0x54 loop 527, in the 0x55 loop 248 (aligned 134, masked 71), in
+// both 248; the field reads with the 0x55 element pointer but the test not turned round 257; the turned test through
+// a const reference to the field 248 (no element pointer needed); the 248 form with the 0x680 clear written inside
+// the first-pass call's context argument 248 (same code: retail's `mov al, 1` ahead of that store stays). LEAD 248,
+// not kept: the gain needs the test's operands exchanged, an operand order, which is match-only, and the reference
+// form is match-only as well. Body unchanged; still BLOCKED-BY 0x262a30 and the sorted-loop 0x2600a0 site.
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, s_261d20_entry *reported_entry, long *reported_owner, byte *scratch, bool *has_path)

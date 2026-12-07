@@ -418,6 +418,20 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // mk 113; not kept). On GA r90's held 807 declaration-order lead + `position`: arg 2/arg 1/last/before-impulse
 // 799/799/797/798 (`fr=0xc5c, al=167, mk=51, 3692-3695 B`); + `contact_effective_impulse` helper 847; + `object_index_is_damageable`
 // 1025 (with `position` 1009). Kept at 822.
+// M3 lane GC r30 (20 untried fast trials across 2 batches with all 11 callees 0x20670/0xd66d0/0xe58e0/0x184060/
+// 0x1c58a0/0x1cfdf0/0x1d1c10/0x1da540/0x1da550/0x1da6d0/0x1da9e0 MATCH each run; control 822 at 3659/3691 B, +0x2,
+// fr=0xc58, ins=1071/1073; body unchanged): swapping `(speed_b, speed_a)` on `0x1da6d0` (sole caller here; `0x1da6d0`
+// stays MATCH) fixes both call sites' `xmm0`-before-`xmm1` setup order to `820` (`3659 B, al=197, mk=67`; same `820`
+// with `other_object_index` first, or `(object_index, position, speed_b, speed_a, other_object_index, impulse)`, or
+// `(object_index, speed_b, speed_a, position, other_object_index, impulse)`; `821` with `position` after speeds/other;
+// NOT kept: -2 under keep bar); signed-range `valid_index_u16` (`index >= 0 && index < 16`) as `if` `893` (with
+// `0x1da6d0` swap `893`), as single `return` `894`, direct without helper `1495` (`3148 B`, re-enables strength
+// reduction); `contact_effective_impulse` reading `contact->impulse` directly `881`; `other_immovable` `if`-only on
+// HEAD `978`; inline `collision_object_header_get`/`collision_object_tag_get` helpers `822` (`al=198, mk=67`). On the
+// match-only declaration-order lead (`fr=0xc5c`) + `0x1da6d0` speed swap: + inline hdr/tag helpers `780` (`3695 B,
+// +0x2e, al=133, mk=28`), + signed `valid_index_u16` `764` (`3711 B, mk=37`), keeping `contact_effective_impulse`
+// `827` (`mk=29`) and with counts before `object_damageable` `826` (`3707 B, +0x2e, al=132, mk=27`, 0 masked diffs
+// across the first 292 insns; `seq *=` `793`, `mk=29`; diagnostic 40/80 dead locals `826`, `mk=27`).
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {
