@@ -2570,6 +2570,13 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // scalar `project_112070` 834, `al=318`, `mk=151`; without `id` local 883, `fr=0xd0`), nested outer ifs 879, `for (i <= 2)`
 // 879, `(bool)((control->flags >> 1) & 1)` 879, typed `s_unit_definition` (`unit.flags`) 879 (on HEAD 739); on HEAD, direct
 // `state->graph_tag_index != NONE && state->channel_start(...)` at final `animation_10c` 781 (`3372 B`, `al=454`, `mk=202`).
+// M3 lane 3 r367 (fast screens with 0x10f890, 0x111590, 0x1130f0 and 0x113410, MATCH each run; control 739 at 3404 B,
+// aligned 457, masked 210). The channel sampler (0x1c6f60) given an unread first parameter, the render model, at every
+// call (NULL at the other callers, the state's own unused argument in its sampler): 751 (3440 B; the entry chain appears
+// but takes a cell of its own at +0x34, frame still 0xd8) and 0x16760c then drops out of its match (142); the render model
+// passed only before the overlay block, NULL in the tail, 751. `active` as one `&&` expression 818 (3403 B); the overlay
+// ratio through the existing PIN_126660 macro 739 (still factored); the projection helper reading its input through a
+// const reference in place of the copy 845 (3428 B: the frame becomes retail's 0xd4, aligned 437). Body unchanged.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
@@ -3551,6 +3558,13 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // with `channel_9c` active check inside `if (function_111651)` 572 (`2575 B`, `al=149`, `mk=96`); single reused
 // `c_animation_channel *channel` across all three blocks with active check inside 572 (`2575 B`, `al=149`, `mk=96`).
 // Still BLOCKED-BY contributor `0xe6a20`'s bool parameters. Body unchanged.
+// M3 lane 11 r220 (fast screen with 0xe6a20, 0xe6b00, 0x113910 and 0x111590, all MATCH; control 557). Frame reading:
+// local_30 (3 references, all from the decision on) packs into local_6's byte, whose last reference is the read in the
+// decision, giving 0x7c; retail clears it with local_29 from one zero and sets it by an `if`, so it lives across
+// local_6's read and gets a byte of its own (+0x1b, frame 0x80). Forms: `!local_28 || local_6` 623 (2563 B); `local_28
+// ? local_6 : true` 618 (2560 B); `!(local_28 && !local_6)` 623 (2563 B); the clear test as `(local_5 == 0x7000101 ?
+// unknown7c : local_5) == 0x400000c` 626 (2557 B); local_30 started from `!local_28` and set by `if (local_6)` 574
+// (2577 B, frame 0x80; a flag set in a test, match-only). Still BLOCKED-BY 0xe6a20. Body unchanged.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {

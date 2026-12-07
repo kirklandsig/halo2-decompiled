@@ -1469,6 +1469,17 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // local 246; `(size_t)hull_count * sizeof(short)` 246; `short diff` + `long copy_bytes` 246; all 0x239d50 80);
 // `(from, to)` equality helper at both departure and closure 263 (`static inline` or `__forceinline`; with `short
 // diff` + `long copy_bytes` 255; with `size_t bytes` 223). Body unchanged.
+// M3 lane 5 r306 (reduced-image screen with 0x239b80, 0x239cb0 and 0x239d50 MATCH each run; control 111 at 784 B, first
+// +0x28: the body after the head is retail's one instruction out of step, since ours keeps the count in EDX for the pass
+// head and copies it to `current`, where retail reads the count's home for `current` and compares it from memory).
+// Forms: the lowest x and y declared at function scope ahead of the classifier call 169 (first +0x3); the lowest scan
+// reading the point into named `real x` and `real y` locals 238; the pass block's `next` declared after the best angle
+// and delta 111 (same code); the pass block's four locals declared ahead of the index store 109 (only the store, the
+// increment and the hull count's spill swap places; a statement order, not kept); the lowest scan copying the point into
+// a `point2f` local 259 (799 B); the scan arm setting `current` first 111 (same code); the scan arm storing y before x
+// 110 (the two stores swap; a statement order, not kept); the NONE and closing-index exits joined in one test ahead of
+// the departure update 220 (first +0x4); both scan loops' counters stepped the other way (`i++`, `++j`) 111 (same code).
+// Body unchanged.
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {

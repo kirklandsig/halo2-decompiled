@@ -1506,6 +1506,11 @@ void swarm_leader_detach(long actor_index);
 // `&&` with `actor != other` 53 (976 B, the byte store still dropped). The matched creation side writes its bit through a
 // reference to its own dead parameter; here the actor index is still read after the store, so that form does not
 // apply. Body unchanged (59).
+// M3 lane 4 r319 (fast screen with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and
+// 0x26be30, all MATCH; control 59). On main's body: the iterator test as `if (other == actor) continue;` 59 (same
+// code); the definition's character index in a named local ahead of the lookup 59 (same code); one actor lookup ahead
+// of the definition, reused for the tail's flag 82 (968 B); the prop iterator's index set before its pool 59 (same
+// code); the counts loop index as `short` 58. Body unchanged (59).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {
