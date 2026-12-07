@@ -533,6 +533,40 @@ void function_19c6d0(s_record_pool *data, long key0)
 // drops retail's `cmp eax, -1; je` while still hoisting `edi`, NOT kept), `binary_search_4byte(...) >= 0` 50 (399 B);
 // diagnostic `/O2 /Ob1 /Gr` 210 (317 B, breaks 5 peers). Every non-volatile `for`-loop form still hoists `[ebx+0x38]`
 // into `edi`. Body unchanged at 65.
+// M3 lane GD r40 (29 compiled untried fast trials across 3 batches with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0,
+// 0x19c580, 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted, 0 caveats; control 65 at 400/393 B, +0x91;
+// body unchanged): on 65 base (11 trials), 2-use `key` before `if` re-reading `entry->key` in flagged arm, comma RHS
+// `(flagged.count = index + 1, entry->key)`, 2-use `long const &entry_key`, `level_datum_get(s_record_pool const *,
+// long)`, explicit `(size_t)`/`sizeof(keys[0])`/`(unsigned long)` sort args, `TEST_FIELD_BIT(entry->flags & 1)`, split
+// `cur_table = get_table_c()` local, and `PRIVATE` linkage all tie 65; `slot = &flagged.elements[flagged.count];
+// flagged.count = flagged.count + 1; *slot = entry->key` 66; `s_flagged_keys flagged = { 0 }` 144 (401 B); store before
+// `flagged.count++` 153 (370 B). On `s_flagged_keys::push(long)` 51 base (+0x11d, 18 trials): `c_bit_vector_view`
+// wrapper 50 (400 B, moves `[ebx+0x48]` before `jge` while still hoisting `edi`); derived `hwm()` const method,
+// pointer-to-member `data->*hwm_member`, `s_record_pool **pdata`, `iterator->index = index` in scan, `if (index >= 0 &&
+// index < hwm)` wrapping `for`, direct `data` walk without iterator struct, `PRIVATE` linkage, moving `0x19c190` and
+// `0x19c120` ahead of `0x19c7e0` (retail order), `index += 1` with `bool bit`, and `union`/`: 32` bitfield/sub-struct
+// pool views all tie 51 (still hoisting `[ebx+0x38]` into `edi`); `high_water_index - index > 0` 53 (401 B);
+// `__forceinline` `data_index_valid` in `for` condition 140 (380 B, emits `gcmp=1` by skipping loop inversion and
+// reloading `bitmap` each step, breaks `0x19c190`); `switch` bit test 142 (384 B); `__forceinline` template typed
+// iterator outlines at 161 (366 B); `bool found` in `for (... && !found)` 166 (429 B). Standalone CL.Exe/LTCG probes
+// confirmed real 17-function `unknown_16b570.cpp` cross-TU LTCG without `/Ob1`, 19 cross-TU flag pairs, 18 extra CL
+// flags (`/J`, `/GA`, `/GF-`, `/Gy-`, `/G3`/`/G4`, `/Zc:forScope`, `/Zp1`/`2`/`4`, `/QIfist`, `/Gs`, `/Oy-`, `/Ox`,
+// `/O1 /Ot`, `/Og /Oi /Ot|/Os`), and non-store pointer ops (`&data`, reassignment, calls, two ptr locals) all still
+// hoist `[pool+0x38]`, while C2 sets its per-base `has_const_offset_store` CSE-disable flag before redundant-store
+// elimination (a forbidden self-store vanishes to 0 bytes yet reproduces `0x1fb6f0` verbatim without `volatile`).
+// Full-binary scan across 11,162 matched game functions confirms 0 non-pool zero-call/zero-store loops have `gcmp=1` +
+// latch reload. Body unchanged at 65.
+// M3 lane GA r100 (16 compiled untried fast trials with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580, 0x19c7c0,
+// 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted; control 65 at 400/393 B, +0x91; body unchanged): on 65 base,
+// `keys[count - 1]` 134 (393 B, +0x12); 4-byte `memcpy` into `flagged.elements[index]`, direct Loop-2 datum store,
+// `flagged` declared after `table`/`count`, and `s_record_pool * const data` all tie 65 (same code); 2-caller
+// `key_stack_push(&count, elements, value)` drops 0x19c7e0 to 51 (+0x11d) but breaks 0x19c6d0 (43, emitting `lea ecx,
+// [ebp*4]; inc ebp` where retail 0x19c6d0 stores before increment). On the one-use key-local 51 base (+0x11d):
+// `iterator->index++` ahead of scan, Loop-3 `pool` local, `__cdecl` and `__stdcall` `__forceinline` scan/iterator
+// helpers, reversed `(1 << (index & 0x1f)) & *(data->bitmap + (index >> 5))`, early `if (index < 0) return NONE`, and
+// `void *` pool parameter all tie 51 (still hoisting `[ebx+0x38]` into `edi`); `__forceinline` `iterator->index` loop
+// 145 (382 B), outer `if`/`do-while` walk 242 (476 B, breaks 0x19c190), inlined `record_pool_next_used` walk 193
+// (438 B). Body unchanged at 65.
 // M3 lane GB r98 (32 compiled untried fast trials across 2 batches + 1 diagnostic + 608s permuter run, 64 tries; all 8
 // peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580, 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH on every clean trial;
 // control 65 at 400/393 B, +0x91; body unchanged): standalone compiler/LTCG probes disproved the earlier register-pressure
