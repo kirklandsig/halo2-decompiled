@@ -1111,6 +1111,31 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // regs + single `movzx`), `if (kind == 7)` + `byte`/`long` `switch` 96 [0] / 119 [194], `long` `if (type == 1)` 108
 // (240 B) [0], hoisted `bodies` 104 [194]; on 24-form: split `bodies` + `offset` + `rigid_body` byte/long 121/115
 // [194], `enum` type 89 (256 B) [0]; HEAD + `byte` bit2 + `if (type == 1)` 100 (260 B) [0]. Body unchanged.
+// M3 lane GA r93 (16 compiled fast trials with caller 0x1d5bf0 in brackets and 0x1d6560/0x1d6630/0x1d5ec0 all MATCH
+// throughout; control 96 [0] at 268/256 B, +0x1, al 53, mk 38; body unchanged): zero-one-use one-read forms using
+// `object_index` for both `type` and case 0 (`byte` bit2 view): `o,h,t,r` single-exit `result` long/byte 105 [9] (256 B)
+// / 117 [213] (236 B), `o,h,t,r` `switch` with explicit `default: return 1` long/byte 105 [9] / 117 [213], `o,r,t` no
+// `headers` local + `havok_object_get(object_index)` long/byte 136 [213] (216 B) / 133 [213] (220 B), `o,t,r` no
+// `headers` local + `havok_object_get(object_index)` long/byte 105 [9] (256 B) / 117 [213] (236 B), inline
+// a type-read helper `type_helper(object_index)` + `havok_object_get(object_index)` in `o,r,t`/`o,t,r` long 136 [213] / 105 [9],
+// split `model`/`bodies` ahead of `type` (`o,h,m,t,r` / `o,h,b,t,r` long) 105 [189] / 104 [189] (256 B), `const &`
+// `rigid_body` on `o,h,t,r` / `o,h,r,t` long 105 [9] / 133 [213]; on HEAD, case 0 through `havok_object_get(object_index)`
+// with `byte` bit2 view / plain shift 91 [146] / 91 [146] (256 B). Every one-read form using `object_index` twice CSEs
+// the header address and changes the caller's incoming registers. Body unchanged.
+// M3 lane GD r33 (26 compiled untried fast trials across 2 batches with caller 0x1d5bf0 in brackets and
+// 0x1d6560/0x1d6630/0x1d5ec0 all MATCH; control 96 [0] at 268/256 B, +0x1, al=52, mk=38; body unchanged): asymmetric
+// non-`(word)` case-0 masking on zero-one-use `o,h,r,t` (byte-offset case 0 on typed `headers` byte/long 128/133 [213],
+// byte-offset entry + typed case 0 128 [213], `0xffffu` case 0 128 [213], `(dword)object_index & 0xffff` case 0 128 [213],
+// `(dword)object_index % 65536` case 0 128 [213]) all still CSE with entry's mask (`224`/`220 B`), whereas raw `byte *`
+// `o,h,r,byte t` + `(word)object_index` keeps case 0 unshared at 36 [13] (256 B). On the one-read `oarht` lead:
+// `(dword)rigid_body_index` subscript byte/long 28/89 [0] (same code), `(& 4) != 0` case 0 48 [0], `if (kind != 7)` long
+// + word-bit2 97 [0]. On deferred `rigid_body` (`if (kind != 7)`, zero one-use locals): byte + direct returns + `(word)`
+// case 0 93 [0] (256 B, +0xe; raw `byte *` 93 [0]; `result = NONE` 93 [0]; word-bit2 93 [0]; `(& 4) != 0` 95 [0];
+// component case 0 + word-bit2 92 [0] at 97/97 insns, under keep bar), long + `if (type == 1)` + word-bit2 / `& 4`
+// 93 [0] / 109 [0], long + `switch (type)` + direct returns 114 [194]. Entry `o,h,t,r`/`h,o,t,r` + `if (kind != 7)` +
+// word-bit2 byte 93 [9] / 93 [11], `o,h,long t,r` + `if (type == 1)` + `(word)` 96 [0]. On two-read HEAD: `headers` +
+// deferred `rigid_body` + `if (kind != 7)` + direct returns 101 [0] (260 B), main-branch `headers` + word-bit2 96 [0],
+// `if (kind != 7)` + direct returns + bit2 103 [0]. Body unchanged.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {

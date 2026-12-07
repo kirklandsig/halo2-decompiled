@@ -1351,6 +1351,24 @@ bool balance_teams_by_count(long player_count, long const *party_indices, long t
 // (191 B); `next_party < 0 ? 0 : next_party` fill 71 (195 B, moves `player_count` to EAX with retail's `lea`, 7-push
 // rotation and `and eax, ecx` clamp tail, but keeps `next_party` in EBP). Flag diagnostics (reverted) on r223: no
 // `/arch:SSE` 46 (breaks 0x91e30); `/Op` 46 (same code); `/O2 /Os` and `/O1 /Oi` 112 each (146 B, break 0x91e30/0x91fc0).
+// M3 lane GC r28 (14 untried compiled fast trials with 0x91e30 and 0x91fc0 MATCH every run and 0x7e210 832 unless
+// noted; control 34 at 190/190 B, +0x14; body unchanged): on r223 (`(extra_count, party_indices, player_count)` +
+// one-expression clamp, 46 at 192 B), guarded `if (player_count < total)` with inner `fill_party = next_party`,
+// `__forceinline` `update_max_ptr(long *, long)`, `__forceinline` `fill_parties_ptr(..., long const *)`,
+// `long *next_slot = &next_party` in copy+fill, `dword` `team_count`/`maximum_team_size`, `player_count + extra_count`
+// fill bound, `src`/`dst` pointer copy + standard fill, `long const fill_val = next_party`, and `__forceinline`
+// `clamp_nonneg_diff(imbalance, open_slots)` all 46 (`192 B`, `player_count` in EDX); `long` `flag_parties`/`use_parties`
+// in `0x91f00` only (keeping `0x91e30` `bool`) 63 (`202 B`, `0x7e210` `835`, on main order 59 at `200 B`);
+// `existing = total - extra_count` for copy+fill 67 (`193 B`, EDX); `for (i = 0; i < extra_count; i++) parties[player_count + i] = next_party`
+// 61 (`190 B`, `+0x0`, `player_count` in EDI, `0x7e210` `835`); `party_indices[i] >= next_party - 1` 61 (`190 B`, EDX).
+// Body unchanged at 34.
+// M3 lane 6 r301 (fast screen with 0x91e30 and 0x91fc0 MATCH and 0x7e210 832 unless noted; control 34 at 190/190 B,
+// aligned 29, register-masked 4). Forms not in the notes above: the party list parameter itself walked in the copy
+// loop (`parties[i] = *party_indices++;`, the maximum read through `*party_indices`) 82 at 172 B (0x7e210 836: the
+// list then stays in ECX but the copy is rebuilt around it and the maximum takes a register with `cmovle`), with
+// the step as its own statement 82 (same code); the copy loop as `for (i = 0; ; i++) { if (i >= player_count)
+// break; ...` 34 (same code); the clamp as `0 >= excess ? 0 : excess` 43; the result as `!((excess < 0 ? 0 :
+// excess) > maximum_imbalance)` 34 (same code). The player count still arrives in EDX in each. Body unchanged.
 // @retail 0x91f00
 bool balance_teams_can_add(long player_count, long const *party_indices, long extra_count, long team_count,
 	long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum, bool use_parties,

@@ -1497,6 +1497,27 @@ struct s_physical_block_iterator
 // block->offset` 281, `if (busy) head = tail;` without `continue` 369; diagnostics: clamp-only recompute 427, entry-only
 // recompute 86 (snaps `result=EDI` while bit-scan stays `EBX`, showing `pages` still has positive cost across scan),
 // `if (... && limit > pages)` 343.
+// M3 lane 7 r284 (fast screen with 0x13d320 and the six file peers, all MATCH each run; control 201; the 37 form rebuilt
+// 37 at 1213 B, first difference +0xcc). Colouring order on the 37 form: the allocation result's piece is coloured
+// late (priority 72) with EDI scored 600 and EBX free, so it takes EBX; the page count's main piece is left
+// uncoloured. Forms on main: `better` with no initialiser and `else better = true;` after the policy switch, tested
+// alone 201 (same code); the head advanced ahead of the best copy 243 (1194 B); the ring scan as `long i = head;
+// while (i != tail)` 201 (same code); the candidates array and the best record declared after the scalars 201 (same
+// code); `tail` declared ahead of `offset` 201 (same code). Body unchanged.
+// M3 lane GB r92 (28 compiled untried fast trials across 2 batches with 0x13d320 and the 6 file peers all MATCH; control
+// 201 on HEAD; body unchanged): on the `next`-local two-stage base (71 at 1213/1213 B, +0x2f9), nested `busy` 375, nested
+// `oldest` 71, split `oldest` `||` 92, nested/deep-nested `case 0` `if` 71/71, nested oldest eviction 71, combined nested
+// liveness 71, nested walk `if` 71, combined nested liveness + walk 71, Stage-2 `!= NONE` first 74, walk `handle` local
+// 71, `new_block` local assigned to `result` 193 (1197 B), `for (;;)` outer loop 71, `better = !have_best` 207, `cand_pages`
+// local in `if` 232 (1194 B). On the no-`next` dual `entry->previous = NONE` base (67 at 1213/1213 B, +0xcc): single-`if`
+// direct `physical->blocks->data` insertion (as `0x13d830`) 79 (1224 B, +0x338: restores loop-top order and reloads
+// `physical->first` and `physical->blocks->data` without a second `if`, still keeping bit-scan and insertion `EBX`/`EDI`
+// swapped; without `after` local 70 at 1216 B; on clean HEAD 220 at 1238 B), `entry->previous = NONE` after `if
+// (physical->first == NONE)` 73, reusing `blocks.block` for `entry` 68, commuted outer `block->offset + block->pages` 67,
+// default `<` 69, `bool better = false; if (!have_best) better = true; else { switch ... }` 67, `case 0` `else if` 67,
+// `candidates[i]` direct indexing without `candidate` ptr 350, `s_physical_object * const physical` 67, outer loop without
+// `block` ptr 356 (1226 B), `candidate->pages = candidate->pages + segment_pages` 67. Still blocked by `pages`'s
+// function-wide `plain_cost = +6` (600 penalty on `EDI`).
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

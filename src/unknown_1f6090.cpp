@@ -415,6 +415,12 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // ternary 1593 (7120 B); the mode veto's unit index through the actor local in place of the two accessor reads 1598
 // (7104 B); the facing dot test through dot3f 1596 (7116 B); the zero-length fallback copying `facing` (the same value)
 // 1592 (7120 B); `last` as `index + 1 == count` 1510. Body unchanged.
+// M3 lane 11 r219 (fast screen with 0x1f38c0 and 0x26c590, MATCH each run; control 1509): the input direction through
+// normalize3d re-measured 1581 (7112 B; the head then matches up to the unit action read); the action read through a
+// named state pointer (`unit + *(short *)(unit + 0x346)`, retail adds the offset before the read) 1510 (still folded
+// into one address), with normalize3d 1581; on that, the last request through a code local (`request = 0x27; if (...)
+// request = 0x28;` then one call; retail's 0x28 block falls into the shared call) 1546 (the 0x27 load is hoisted ahead
+// of the tests); the code local alone 1515. Body unchanged.
 // M3 lane GC r26 (10 compiled untried fast trials with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and 0x26d100 MATCH
 // throughout; control 1509 at 7132/7132 B, +0x2, fr=0x1ac, 79/77 calls, al=395, mk=213; body unchanged): facing
 // `case 0: default:` 1739 (6980 B, lowers switch to `dec`/`je` chain) and `if`/`else if`/`else` chain 1733 (6988 B,
@@ -425,6 +431,21 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // kept: length +20 B off 7132 B and parts regress; + inline direct jump stores 1673 at 7224 B, 78 calls); parenthesized
 // unit-action offset add 1509 (same code); `byte *action_block` local at both `0x346` sites 1592 (7120 B). Body
 // unchanged.
+// M3 lane GD r33 (27 compiled untried fast trials across 2 batches with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and
+// 0x26d100 plus 0x137fe0 and all 4 rotate_direction callers MATCH throughout; control 1509 at 7132/7132 B, +0x2,
+// fr=0x1ac, 79/77 calls, al=703, mk=429; body unchanged): on GA r85's clean `play`+`valid` base (`1552`, 7132 B,
+// 77/77 calls, al=624, mk=349): `bool moved = false; if (function_1f8160(...)) { ... moved = true; }` drops to 1470
+// (7136 B, al=520, mk=322, NOT kept: +4 B off 7132 B and standalone on 1509 regresses to 1537; + case 5 scale/short
+// surface 1496 at 7140 B); boolean `||` lined-up condition (`(unknown5d0 && dot > 0.95) || (!unknown5d0 && e70b0 == 5)`)
+// with `if/else` or early `break` removes `sete` and moves the target-object block out of `0x1f731c` (1552 at 7132 B,
+// al=598, mk=319; with `moved = false` 1559 at 7144 B, + case 5 scale/short 1556 at al=511; standalone on 1509 1579);
+// separate `if (moved)`/`if (!moved)` 1559 (al=567, mk=318; on 1509 1591); `!moved` with `!crossing` first 1543 (al=538);
+// `if (moved)` outer 1552 (same code); split lined-up/surface `break` 1557 (78 calls); `function_e70b0` at both `0x346`
+// sites inlines cleanly (77/77 calls, still folds `[edx+eax+0x36]`, 1559 at al=608, mk=336; on 1509 1592); case 5
+// `request.point` before `type` + `vector3f_scale` + `short surface_index` 1555 (7132 B, al=582, mk=320; on 1509 1592);
+// `unknown622 = true` before 16B jump copy + `vector3f_add` 1572 (7108 B, mk=344; `622`-first on 1509 1604); named
+// `sine`/`cosine` for `rotate_direction` 1552; `override_axis` first + `unknown6d1` `if/else` 1568; negated `0x27`-first
+// `if/else` 1559 (al=615, mk=338; + `moved = false` + boolean `||` 1559). Body unchanged.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

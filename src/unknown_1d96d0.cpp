@@ -54,7 +54,7 @@ bool function_e58e0(long arg_0);
 bool havok_component_unknown10_recent(s_havok_component const *arg_0);
 bool function_1da550(long arg_0, long arg_1, s_collision_damage_entry *arg_2);
 void __stdcall object_get_damage_owner(long arg_0, s_damage_owner *arg_1);
-bool function_1da6d0(long arg_0, long arg_1, real arg_2, real arg_3, real arg_4);
+bool function_1da6d0(long arg_0, long arg_1, point3f const *arg_2, real arg_3, real arg_4, real arg_5);
 bool function_1da9e0(long arg_0, point3f const *arg_1, real arg_2, real arg_3,
  real arg_4, bool arg_5, long arg_6);
 struct s_type_1e6529;
@@ -357,7 +357,11 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // `collision_damage_recent_inlined`, `MAX`, typed object/model/contact views, and direct `other_immovable` assignment) stop
 // all three main-loop strength reductions (`imul=2`), recover both retail `jae` bounds, and fix the prologue zero register (`ebx`).
 // Remaining diffs: frame `0xc58` vs `0xc5c` and declaration-order / `local_21` spill (`[esp+0x13]` vs `bl`).
-// score 849 (was 885): M3 lane GD r26 (37 fast trials + plain check, all 11 callees MATCH). Kept: removed unnecessary
+// score 822 (was 849): Added retail point3f const *position parameter to 0x1da6d0 (sole caller here; 0x1da6d0 stays MATCH;
+// reproduces retail 0x1da487..0x1da48d best_object_contact_index transfer and uses force_entries[i].position); remaining diffs:
+// frame 0xc58 vs 0xc5c, other_immovable in bl vs [esp+0x13], effective_impulse in xmm4 vs xmm3 (1.0f in xmm3 vs xmm4),
+// addss operand order at Sites 2/4, and top declaration order.
+// Earlier 849 (was 885): M3 lane GD r26 (37 fast trials + plain check, all 11 callees MATCH). Kept: removed unnecessary
 // `havok_component_try_get` (writing the contact ternary directly and testing `other_component_index != NONE` before
 // `havok_component_get`, eliminating the spurious post-get NULL branch and matching 19 insns at 0x1d9f90..0x1d9fc6,
 // 885 -> 850) and removed unnecessary `above_threshold` (writing `>=` directly, fixing `object_speed` x87 sum order,
@@ -400,6 +404,34 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // the 0x1da6d0 result flag as a `?:` with `false` 850. Retail's extra frame cell shows as one store of
 // `best_object_contact_index` into a cell no later instruction reads, just before the first 0x1da6d0 call; ours has no
 // such store. Body unchanged.
+// M3 lane GD r32 (22 compiled fast trials across 2 batches + 1 plain confirmation, all 11 callees MATCH every run;
+// control 849 at 3643/3691 B, +0x2, fr=0xc58, ins=1069/1073, al=265, mk=106): Kept: added retail `point3f const *position`
+// parameter to `0x1da6d0` (sole caller here; `0x1da6d0` stays MATCH), passing `&component->unknown88.data[best_object_contact_index].position`
+// at Call 1 and `&force_entries[force_i].position` at Call 2 -> 849 -> 822 (-27, plain-confirmed; 3659/3691 B, fr=0xc58,
+// ins=1071/1073, al=246, mk=105; reproduces retail's `0x1da487..0x1da48d` dead load+store of `best_object_contact_index`).
+// Other slot trials for `position`: arg 1 (after `object_index`) 822 (3659 B), last 824 (3657 B); `long contact_index` 849.
+// Untried trials on 849: `__forceinline` on all 4 helpers 849, plain `inline` `havok_rigid_body_clamped_mass` 849, nested
+// `best_object_index` `if` 849, `!(max_fixed_impulse > effective_impulse)` 849, nested tail immune check 849, `< 1.0f`
+// mass ternary 849 (same code each); swapped `best_contact` decl order 852; `CONTACT_EFF_IMP` macro 904 (`fr=0xc54`);
+// `contact_mass_ratio` helper 906 (`fr=0xc54`); `if`/`else if` `other_immovable` 999; per-loop `inv_total_mass` 1066;
+// 1-caller `object_index_is_damageable` 738 (positional only: al 274, mk 114; with 2 callers 1028; + `position` 701, al 253,
+// mk 113; not kept). On GA r90's held 807 declaration-order lead + `position`: arg 2/arg 1/last/before-impulse
+// 799/799/797/798 (`fr=0xc5c, al=167, mk=51, 3692-3695 B`); + `contact_effective_impulse` helper 847; + `object_index_is_damageable`
+// 1025 (with `position` 1009). Kept at 822.
+// M3 lane GC r30 (20 untried fast trials across 2 batches with all 11 callees 0x20670/0xd66d0/0xe58e0/0x184060/
+// 0x1c58a0/0x1cfdf0/0x1d1c10/0x1da540/0x1da550/0x1da6d0/0x1da9e0 MATCH each run; control 822 at 3659/3691 B, +0x2,
+// fr=0xc58, ins=1071/1073; body unchanged): swapping `(speed_b, speed_a)` on `0x1da6d0` (sole caller here; `0x1da6d0`
+// stays MATCH) fixes both call sites' `xmm0`-before-`xmm1` setup order to `820` (`3659 B, al=197, mk=67`; same `820`
+// with `other_object_index` first, or `(object_index, position, speed_b, speed_a, other_object_index, impulse)`, or
+// `(object_index, speed_b, speed_a, position, other_object_index, impulse)`; `821` with `position` after speeds/other;
+// NOT kept: -2 under keep bar); signed-range `valid_index_u16` (`index >= 0 && index < 16`) as `if` `893` (with
+// `0x1da6d0` swap `893`), as single `return` `894`, direct without helper `1495` (`3148 B`, re-enables strength
+// reduction); `contact_effective_impulse` reading `contact->impulse` directly `881`; `other_immovable` `if`-only on
+// HEAD `978`; inline `collision_object_header_get`/`collision_object_tag_get` helpers `822` (`al=198, mk=67`). On the
+// match-only declaration-order lead (`fr=0xc5c`) + `0x1da6d0` speed swap: + inline hdr/tag helpers `780` (`3695 B,
+// +0x2e, al=133, mk=28`), + signed `valid_index_u16` `764` (`3711 B, mk=37`), keeping `contact_effective_impulse`
+// `827` (`mk=29`) and with counts before `object_damageable` `826` (`3707 B, +0x2e, al=132, mk=27`, 0 masked diffs
+// across the first 292 insns; `seq *=` `793`, `mk=29`; diagnostic 40/80 dead locals `826`, `mk=27`).
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {
@@ -543,7 +575,9 @@ void function_1d96d0(long havok_component_index)
    {
     point3f impact_position = component->unknown88.data[best_overall_contact_index].position;
     bool applied_other_force = best_object_index != NONE &&
-     function_1da6d0(component->object_index, best_object_index, max_fixed_impulse, max_object_impulse, object_speed);
+     function_1da6d0(component->object_index, best_object_index,
+      &component->unknown88.data[best_object_contact_index].position,
+      max_fixed_impulse, max_object_impulse, object_speed);
     function_1da9e0(component->object_index, &impact_position, max_object_impulse, max_fixed_impulse,
      object_speed, applied_other_force, best_object_index);
    }
@@ -554,5 +588,5 @@ void function_1d96d0(long havok_component_index)
    (s_type_1e6529 *)&damage_entries[damage_i], damage_entries[damage_i].surface_index);
  for (long force_i = 0; force_i < force_entry_count; ++force_i)
   function_1da6d0(force_entries[force_i].target_object_index, force_entries[force_i].source_object_index,
-   force_entries[force_i].speed_a, force_entries[force_i].speed_b, force_entries[force_i].impulse);
+   &force_entries[force_i].position, force_entries[force_i].speed_a, force_entries[force_i].speed_b, force_entries[force_i].impulse);
 }

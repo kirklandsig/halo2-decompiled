@@ -3344,6 +3344,13 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // cleared by an if (`if (ac || d0) local_3 = false;`) 399, that with local_3 a bool initialised true 399, the bool alone
 // 399 (same code each); the clear with case 7/8's flag as `arg_1 == unknown018 ? unknown264 : true` 474 (2408 B); case
 // 20's else arm as `local_3 = unknownd1 != 0` 466 (2420 B). Body unchanged.
+// M3 lane 11 r219 (fast screen with 0x258a00, 0x258cf0, 0x25a130, 0x259ec0 and 0x110ab0, all MATCH; control 399): case
+// 6's flag byte as a named two-use local (`flags = local_8[0x22] | 0x29;` stored, then `flags | 0x48` stored) 631 (+0x9,
+// the actor and state registers exchanged; the two stores still merge into one `or 0x69`); the tail's facing copy
+// (`local_20`) member by member 463 (2420 B); the first facing publish through a `vector3f const *` local 399 (same
+// code); case 5's `local_3 = field_0 == 0` written in both arms of the unknown99 test (retail repeats the compare per
+// arm) 608 (+0x9, exchanged); that with the e70e0 ternary as an if/else and the compare in each of the three arms 667
+// (2440 B). Body unchanged.
 // M3 lane GC r26 (27 compiled untried fast trials across 3 batches with 0x258a00/0x258cf0/0x25a130/0x259ec0/0x259d90
 // MATCH and 0x110ab0 164 unchanged; control 399 at 2416/2396 B, +0x51, act=ebx; body unchanged): on the clean retail-
 // shaped base (518 at 2384 B, +0x9, act=edi, al=204, mk=63): storing unknown41c=3/unknown420=4 before unknown424.vector
@@ -3358,6 +3365,20 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // 577; case 12 if/else 531; nested unknown4d5 632; case 4 no-displacement 633 / swapped dot3f 519; *g_502400 before
 // field_3 |= 0x20 632; early-break request cases 632; case 21 arg_2->flags3 + case 1 local_2 632; keeping case 4 copy
 // 634 or case 2 vector3f_assign 584; main + 41c-first + case 1 > + distance_sq3f + minor 400 (act=ebx). Body unchanged.
+// M3 lane GD r33 (33 compiled untried fast trials across 2 batches with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130, 0x259ec0
+// and 0x259d90 all MATCH; control 399 at 2416/2396 B, +0x51, act=ebx, al=191, mk=121; body unchanged): on the clean
+// retail-shaped base with matched 0x110ab0 (520 at 2384 B, +0x9, act=edi, al=209, mk=69): case 20 `else { local_30 = 1;
+// goto local_31; }` reaches exact 2396 B at 508 (620/623, al=202, mk=62, act=edi); keeping `else if (unknownb0 != NONE)
+// local_3 = unknownd1;` hits 623/623 at 2396 B (602, act=edi; unifying s_cs_state with s_258cf0 to drop the local_2 alias
+// 602 identical code; direct returns without local_30/goto 614 at 2384 B; case 20 k/j/i 602; + case 6 global |= 0x48 604;
+// case 2 component copy 615; tail memcpy+component copy 613; swapped case 4 dot3f 635; keeping case 4 facing copy 615).
+// Also on r00: dropping local_5 via goto 520, inline 2D dot 631, case 1/4 `if (...) local_3 = false` 520, case 20 iter-first
+// + direct dy/dx/dz 520 (+ case 6 global |= 0x48 485 at 2396 B), tail flag locals 631, passing local_2 520, nested
+// `!(field_3 & 0x20)` 520, direct k/j/i case 4 632, case 2 two exits 520, local_0->unknown018 args with matched 0x110ab0 605,
+// keeping case 4 copy 631. Standalone ablations on main (399): drop case 13 471 (act=ebx), case 7/8 ternary 474 (act=ebx),
+// case 20 ret1 468 (act=ebx), drop local_5 401 (act=ebx), case 1 if + case 20 iter-first 399 (act=ebx), case 2 two exits
+// 399 (act=ebx); case 4 dot3f 611 (act=edi), case 18 held refs 635 (act=edi), and case 2/5/9/11/tail cleanups 596 (act=edi)
+// each independently tip state above actor. Body unchanged.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

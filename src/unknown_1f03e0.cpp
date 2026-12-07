@@ -2122,6 +2122,12 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // limited copy 208, ahead of the scaled vector 211; the direct arm's limited copy ahead of its step 210 (3048 B); the
 // first arm scaling `&state->input` in place of the input pointer 485 (3055 B); the input pointer declared after the
 // four flags 214. Body unchanged.
+// M3 lane 11 r219 (fast screen with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0 and 0xa75d0, all MATCH; control 198): the held
+// 52 lead re-applied 52 (3048 B). On it: the input length as `(i*i + j*j) + k*k` 60; `k*k + (j*j + i*i)` 60; `k*k +
+// (i*i + j*j)` 60; a bare `k*k + j*j + i*i` 402 (3050 B); through dot3f 402 (3050 B; the x87 block keeps the lead's
+// j2, k2, i2 order whatever the source tree); the first arm's named speed after the cross call or after the scaled
+// vector's declaration 55 (the speed load moves after the products as retail, but the cross's operand sides flip); the
+// speed as a `real const &` at the arm's top 96 (3047 B). Body unchanged.
 // M3 lane GC r26 (65 compiled untried fast trials across 6 batches with 0x1f0450/0x24590/0x1f03e0/0x30bf0/0xa75d0/
 // 0x2b400 MATCH and 0x1f1460 232 / 0x1f2250 413 unchanged; control 198 at 3047/3047 B, +0xd; body unchanged): zero-one-
 // use-local double-magnitude3d + 3-object limiting with 2-use bool limited_step, 2-use reused d in low-normal,
@@ -2141,6 +2147,21 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // magnitude3d(&change) alone 509; main history helpers 497 (+ magnitude3d 506, al=134, mk=92); 2-use Arm 2/3 dt and
 // history game_time 488/315/530; Arm 3 vector3f_add 560/404, inline scale 567/407, add_scaled push 565/411. Body
 // unchanged.
+// M3 lane GD r33 (36 compiled untried fast trials across 2 batches with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0
+// and 0x2b400 all MATCH and 0x1f1460 232 / 0x1f2250 413 unchanged; control 198 at 3047/3047 B, +0xd; body unchanged):
+// on the zero-one-use-local double-magnitude3d + 3-object-limiting base (repro 448 at 3048 B, 626/626, al=108, mk=94):
+// Batch 1 tested clean multi-use local/helper variations targeting Arm 3 out.k uncommutation and Arm 1 tail-share: inlined
+// d1/d2 569 (+ flying #4 function_1f087b 569), inline Arm 3 limited scale 567 (+ inlined d1/d2 566, + scaled + fly4
+// function_1f087b 448 at 3047 B), keeping vector3f scaled 400 at 3047 B (+ inlined d1/d2 443 at 3047 B), keeping low-normal
+// normal ptr 467, keeping projected/side with inlined d1/d2 421 at 3047 B, Arm 2 facing ptr 479, dropping high-normal facing
+// ptr 559 (+ inline Arm 3 limited 556), Arm 2 2-use speed + planar_scale on limited 567, vector2f_normalize.h planar_scale
+// 448 (same code), Arm 3 swapped vector3f_add 560, Arm 2 <= swap 448, and Arm 1 7-use `vector3f *out_vel = (vector3f *)
+// (out + 0xc)` 458 (al=94, uncommutes Arm 3 out.k to xmm0, restores Arm 1 tail-share and matches all 4 speed bands verbatim
+// via out_vel store-forwarding of xmm2 across Arm 1's add_scaled). Batch 2 tested Arm 1/2/3/history pointer/scale splits:
+// Arm 1 up/facing/both ptrs 557/561/412, out_vel in Arm 2 / Arm 3 / history / A2+A3 / A3+hist / A2+A3+hist 479/475/475/
+// 561/561/567, A1 up+A2 out_vel 465, A1 facing+A3 out_vel 467, Arm 1 out_vel after vector3f_scale / on first two calls
+// 449 / 502 (both 3047 B, both restore out.k=xmm0 and Arm 1 tail-share via xmm2 forwarding), Arm 1 3-use speed inline scale
+// 562 / at top 557, Arm 1 inline facing scale 569, flying normal ptr 579, Arm 3 push normal ptr 475. Body unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {

@@ -1313,6 +1313,41 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // mk 214, +5 insns from reloads); `result` declared before step loop 659; `ignored` assigned before retry loop 707;
 // ternary `actor`/`maximum_height` init 768; `transform_obstacle_list` inline helper 1094 (2611 B, out of line) and
 // `__forceinline` 845 (2851 B, fr 0x1f84). Still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
+// M3 lane GA r93 (32 compiled untried fast trials across 4 batches; all 10 matched peers 0x270930/0x29a190/0x2c0d00/
+// 0x2c3550/0x2c35c0/0x2c3680/0x2c3900/0x2c3cc0/0x2c3d40/0x2c4030 MATCH and 0x2c0d60 718 unless noted; control 625 at
+// 2986/2986 B, fr 0x1f88, +0xa, al 391, mk 177; body unchanged). On HEAD (625 decl order): dropping `mask` local 625
+// (same code), flat `if (!avoid && ...) else if (avoid && ...)` retry 625 (same code), `word entry_flags` in retry loop
+// 625 (al 402), retry `if (step > 0)` before `ignored = search->result` 625 (al 398), dropping `goal_node` local 712 (fr
+// 0x1f84), outer-scoped `bool truncated` + local `output_count` 797 (fr 0x1f88, al 360); with `for` node walk + early
+// `parent` (`P3`): `prev = &out[i - 1]` 625 (al 366, mk 162), `short *type_out` + `word f` 625 (al 366, mk 162), `P2`
+// (`byte value04`) + `P3` 712 (al 355, mk 150; `while (step < count)` 712, `actors + offset` 715, preloaded state-point
+// radius/object 694 al 344 mk 138), `P2+P3+P4` (`goto done`) 718 (fr 0x1f8c, mk 140), + local `output_count` 815 (fr
+// 0x1f88, al 322, mk 126), `P3` + state-point `obstacle_list_add` 742, `P3` + `avoidance_length2d`+`planar_scale` (`P1`)
+// 685 (al 340, mk 157), full `P1..P6` on HEAD order 799 (fr 0x1f84, mk 119). With hack-free `0x2c0d00` (`real y =
+// center->y;` + plain `x`/`y`/`radius` stores, no `volatile`/`memcpy`; `0x2c0d00` MATCH, `0x2c0d60` 718): alone on HEAD
+// 747 (fr 0x1f84), + `P3` 744, `real x, y` + state-point add 741, `P2+P3+P4` + state-point add 686 (exact retail fr
+// 0x1f88, al 317, mk 125; `y, x` same 686; `point2f_set` inside `0x2c0d00` breaks `0x2c0d00` 30 and `0x2c0d60` 726:
+// 805/757/860). Key structural finding on the ignored-group loop (0x2c4a2d-0x2c4ac2): passing a scalar-copied `point2f
+// center; center.x = entry->center.x; center.y = entry->center.y;` into hack-free `obstacle_list_add` eliminates the
+// `edx` copy and matches all 36 ignored-group insns verbatim (`movzx edi`, `lea ecx, [ebp+0x14]`, `movss xmm0/1/2`, zero
+// spill): on `P2+P3+P4` + state-point add 666 (fr 0x1f88, al 306, mk 124; aggregate `point2f center = entry->center;`
+// spills 693 fr 0x1f90; `point2f_set` 680 fr 0x1f90; on HEAD 739/742), and on the retail-entry match-only lead hits 775
+// (2991 B, fr 0x1f80, al 271, mk 79; `584`-subset 746, fr 0x1f84, mk 87). Still BLOCKED-BY 0x2c0d60 (callers 0x29a190/
+// 0x29cbb0 owned by another lane) and 0x2c0d00. Body unchanged.
+// M3 lane 5 r305 (fast screen with 0x270930, 0x2c4030, 0x2c3900 and 0x2c0d00, MATCH each run; control 625, aligned 326,
+// masked 206). Reading of retail's three exits: the out-count exit reads the result byte from its home after the
+// `*complete` store, the loop end and the truncation share that read, and the failure exit returns a literal zero;
+// the byte is stored once (1, at entry). So the result is not a known constant at the out-count exit although no
+// second store exists, where this build folds that exit to `mov al, 1` and leaves the failure exit as a store and a
+// reload. Forms aimed at that: the step loop on `step < count && result` with the failure path as `result = false;
+// continue;` 781 (3015 B, frame 0x1f90); on `result && step < count` 714 (2988 B: the latch then tests the byte, which
+// retail's does not); each with the out-count exit as a `break` 781 / 717 (2986 B); the failure exit as `return
+// false;` with `result = true;` restated at the top of each step 750 or in the pass-through arm 750 (2970 B: the
+// restated store folds away and the byte with it); with `result = found;` after the searches 665 (2970 B), that with
+// the kept `result = false; break;` 656 (2986 B, first difference +0x1). The frame's slot order (densest first) also
+// differs: retail has the result byte below the flags and the truncation byte in a cell of its own between the
+// search pointer and the input pointer (ours: the flags, then the truncation and result bytes in one cell). Body
+// unchanged; still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,
