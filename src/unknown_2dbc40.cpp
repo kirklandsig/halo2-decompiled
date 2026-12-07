@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): an object that holds a reference to
 // another lets go of it when it is destroyed.
-#include "reference_holder_2dbc40.h"
+#include "child_shape_2dbfc0.h"
 
 bool __cdecl function_279740(long value);
 
@@ -12,9 +12,9 @@ public:
 };
 
 // @retail 0x2dbc40
-class_2dbc40::~class_2dbc40()
+c_2dbfc0::~c_2dbfc0()
 {
-	referenced_2d88a0 *object = field_30;
+	referenced_2d88a0 *object = (referenced_2d88a0 *)child;
 	object->reference_count--;
 	if (object->reference_count == 0)
 	{

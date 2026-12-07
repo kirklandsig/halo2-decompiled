@@ -2253,6 +2253,13 @@ PRIVATE inline long score_string_list_1608e0()
 // `panel`; adding `panel->score` bool `333` at `+0xc5` keeps `panel` in EBP with `after_y`; `after_pin`/`before_call`
 // `626`; no-`fade` alone `784`; `start` + no-`fade` `312`; `row`-first helper with `fade` ties `169`; `total_f` local
 // `482`/`510`). Body stays at 679.
+// M3 lane 12 r243 (H2M_FAST with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350, 0x1631f0, 0x19eae0,
+// 0x19e1c0 and 0x232d77, all MATCH each run; control 679 at 2879 B): retail expands 0x19eae0 in the team rows as `mov
+// ecx, 8; je; mov ecx, team` (the default set first), where this build copies the team first and sets 8 after a
+// second compare. Writing 0x19eae0's call as `function_19fd00(team == NONE ? 8 : team)` (its own body and callers
+// 0x19e1c0 and 0x232d77 still MATCH) gives retail's shape here: on this body 706 (2858 B), with the height not
+// volatile 739 (2840 B); on lane GA r95's rejected 169 rewrite 154 (2879 B, aligned 138; held as a patch), there
+// with the gap test on the display's team count 193 and the two sums in this body's operand order 156. Body unchanged.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {
