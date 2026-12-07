@@ -1461,6 +1461,12 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // `((k+j)+i)`/`((i+k)+j)`/`((i+j)+k)` transform 222 (`1481 B`), `scaled = original` + `vector3f_scale` + inline `k,j,i`
 // diff 386 (`1491 B`, breaks `0x1726d0`/`0x170fd0`), ternary dot clamp + `k,j,i` diff 332 (`1468 B`). Body and header
 // unchanged.
+// M3 lane 15 r208 (reduced-image screen with 0x1726d0 and 0x170fd0, MATCH each run; control 199, 0x22850 177): the
+// second axis declared at the top 199; the original copied just before the angles 200 (1469 B); the first rotation's
+// transforms up then forward 372 (1484 B, +0x4, also moves 0x1726d0/0x170fd0); the second rotation's transforms up
+// then forward 196 (both orders 372; not kept: the inlined transforms then run against retail's order and the three
+// points are positional); the reciprocal and the difference declared at the top 199; the floor written as a literal
+// without the limit local 330. Body unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

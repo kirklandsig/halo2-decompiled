@@ -10,6 +10,7 @@
 #include "pair_agents_2eab70.h"
 #include "point_triangle_308d90.h"
 #include "timer_mark_2ebc80.h"
+#include "triangle_terms_2f0e70.h"
 
 // a shape with a radius: a sphere, or a triangle whose corners follow
 struct rounded_2f1080
@@ -68,14 +69,6 @@ struct results_2f1080
 	contacts_2f1080 *contacts;
 };
 
-class contact_owner_2f1080
-{
-public:
-	virtual void slot_0() {}
-	virtual unsigned short add_contact(void const *a, void const *b, void const *input, contact_2f1080 *contact) { return 0; }
-	virtual void release_id(unsigned short id) {}
-};
-
 // a point placed by a transform
 struct placed_point_2f1080
 {
@@ -92,7 +85,7 @@ struct placed_point_2f1080
 };
 
 // @retail 0x2f1080
-void class_2f1080::function_2f1080(void const *a_, void const *b_, void const *input_, void *collector)
+void triangle_terms_2f0e70::process_contacts(void const *a_, void const *b_, void const *input_, hit_collector_2f88a0 *collector)
 {
 	timer_add_2ebc80("TtSphereTriangle");
 	body_2f1080 const *a = (body_2f1080 const *)a_;
@@ -139,7 +132,7 @@ void class_2f1080::function_2f1080(void const *a_, void const *b_, void const *i
 	{
 		if (id == 0xffff)
 		{
-			id = owner->add_contact(a, b, input, contact);
+			id = owner->add_contact(a, b, input, (kept_contact_2f0100 *)contact);
 		}
 		unsigned short held = id;
 		if (held != 0xffff)

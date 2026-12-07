@@ -5106,6 +5106,23 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // al=15, mk=11: reproduces retail's exact post-disconnect `mov al, [esp+0xb]; test al, al; jne <bare_epilogue>` with
 // no `xor al, al` and no re-store, while kept arms still fold to a separate `mov al, 1` epilogue instead of carrying
 // `al = 1` across `same`/`better`). Body unchanged at 295.
+// M3 lane GD r39 (24 real untried fast trials + 1 diagnostic across 2 batches with 0x5e3f0, 0x58d20, 0x58d90, 0x769a0,
+// 0x62ca0, 0x75870 and 0x94520, all MATCH unless noted; control 295 at 1264/1264 B, +0x2a; body unchanged): matching
+// 0x1f7c70's `result = true; if (!same && !better) goto disconnected; return result;` pattern on r208's 96 lead 100
+// (al=19, mk=15), on r301's 94 lead 98 (al=15, mk=11), on GA r99's 98 lead 98, nested `!same`/`!better` on 98 98,
+// separate `if (same) return result; if (better) return result;` on 98 122, and on main's body 307 (1273 B): kept arms
+// still fold to a separate `mov al, 1` epilogue instead of carrying `al = 1` across `same`/`better`. Wrapping disconnect
+// in `if (!same && !better)` ties 96 on 96 and 94 on 94 (same code) and scores 299 (1265 B) on main; pure zero-goto
+// structured received (`bool refused_flag = false;` with refused arm first + `if (!same && !better)` disconnect) ties
+// exact 96 (1264 B, +0x94, al=17, mk=13), proving `refused` at 0x5eb22 needs no `goto`; `do/while(false)` inside
+// received on 94 ties 94 (al=11, mk=7). `state == 8` / ch7 `{ result = true; goto done; }` into `done:` inside
+// `if (!result)` with outer `return true;` 56 (+0x26, al=36, mk=32, `result` rotates to +9; with 98 tail 119; with
+// `if (proceed) return result; return result;` 111). Third `bool accept` flag on 96 351 (+0x28, rotates `same`/`better`),
+// with received writing `result` 105, wrapped 100. 3-way / 2-way `long action` `switch` 406 / 375 (breaks 0x94520);
+// single-flag `proceed`-only 300 (1248 B) and `acknowledge`-only 204 (1247 B) with `bool invalid`; outer `do/while(false)`
+// 311 (1235 B); inverted `state == 8` sender test on 94 338 (1247 B, al=14, mk=10). Diagnostic (not counted):
+// `#pragma auto_inline(off)` + `__forceinline` received helper 857 (772 B, helper stayed out of line, broke 0x94520).
+// Body unchanged at 295.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)
