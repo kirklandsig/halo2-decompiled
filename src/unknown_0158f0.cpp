@@ -647,6 +647,15 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // derived static-policy creator struct, `union { long; dword; }` index subscript, and `D3DDevice_CreatePalette` `hr ==
 // S_OK && palette != NULL` 2-arm tail all stay 99 (30/95 B, 77). `D3DDevice_CreatePalette2` stays out of line in every
 // straight-line form; still BLOCKED by the link-wide inlining threshold.
+// M3 lane GA r103 (10 compiled untried fast trials with 0x1d3f0 at 77 and all 8 matched peers 0x12280, 0x122c0,
+// 0x158f0, 0x159b0, 0x15a60, 0x15b70, 0x15c90 and 0x15cd0 MATCH unless noted; control 99 at 30/95 B; body unchanged):
+// `__declspec(nothrow)` redeclaration of `D3DDevice_CreatePalette2`, ternary comma return, `__forceinline` all-in-one
+// creator/commit helper, `D3DDevice &` `CreatePalette` ignoring `HRESULT`, and function-local `static const` size table
+// all stay 99 (30/95 B, 77); RAII destructor slot-commit stays 99 (30/95 B, `0x1d3f0` 68 at 181 B); plain `inline`
+// template `(D3DPALETTESIZE, T **)` 117 (12 B, tail-called, 77); direct `SUCCEEDED(D3DDevice_CreatePalette(...))` 2-arm
+// tail 87 (42 B, 77, spurious status padding, NOT kept); `long const &index` across both TUs 97 (32 B, `0x1d3f0` 84,
+// NOT kept); combined `g_43e8a8`/`g_43e8d8` struct 99 (77, breaks 3 texture peers' global target verification).
+// `D3DDevice_CreatePalette2` stays out of line in every straight-line form; still BLOCKED by the link-wide threshold.
 // @retail 0x15b10
 bool function_015b10(
 	long index,
