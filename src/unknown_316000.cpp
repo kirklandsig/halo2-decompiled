@@ -3,6 +3,7 @@
 // unordered list (the last one takes its index), and out of an ordered list
 // (dropping the list's reference), telling the island in each case.
 #include "reference_counted_2d88a0.h"
+#include "owner_317280.h"
 
 bool __cdecl function_279740(long value);
 
@@ -52,33 +53,6 @@ public:
 	virtual void destroy(unsigned int flags) = 0;
 };
 
-struct array_316060
-{
-	entity_316000 **data;
-	int size;
-
-	int index_of(entity_316000 *entity) const
-	{
-		for (int i = 0; i < size; i++)
-		{
-			if (data[i] == entity)
-			{
-				return i;
-			}
-		}
-		return -1;
-	}
-
-	void remove_at_ordered(int index)
-	{
-		size--;
-		for (int i = index; i < size; i++)
-		{
-			data[i] = data[i + 1];
-		}
-	}
-};
-
 class island_316000
 {
 public:
@@ -94,10 +68,8 @@ public:
 	entity_316000 **entities;
 	int entity_count;
 	char unknown44[0x14];
-	array_316060 ordered;
 
 	void function_316000(entity_316000 *entity);
-	void function_316060(entity_316000 *entity);
 };
 
 // @retail 0x316000
@@ -113,12 +85,12 @@ void island_316000::function_316000(entity_316000 *entity)
 }
 
 // @retail 0x316060
-void island_316000::function_316060(entity_316000 *entity)
+void owner_317280::function_316060(entity_316000 *entity)
 {
 	ordered.remove_at_ordered(ordered.index_of(entity));
 	state_316060 state;
 	entity->slot_10(&state);
-	slot_3(entity, &state);
+	remove((long)entity, (const s_315f60 *)&state);
 	dirty = true;
 	entity->field_14 = 0;
 	entity->reference_count--;
