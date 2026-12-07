@@ -432,6 +432,11 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // +0x2e, al=133, mk=28`), + signed `valid_index_u16` `764` (`3711 B, mk=37`), keeping `contact_effective_impulse`
 // `827` (`mk=29`) and with counts before `object_damageable` `826` (`3707 B, +0x2e, al=132, mk=27`, 0 masked diffs
 // across the first 292 insns; `seq *=` `793`, `mk=29`; diagnostic 40/80 dead locals `826`, `mk=27`).
+// M3 lane 15 r207 (fast screen with all eleven callees, MATCH each run; control 822 at 3659/3691 B, +0x2): the recent
+// block's two sums in the other order (effective impulse first) 822 (same code); the tail's two sums in the other order
+// (object impulse first) 824; the strongest-link search's three locals declared index, impulse, adjusted 822 (same
+// code); `other_immovable` as `m_fixed ? true : kind == 6` 886 (3660 B); `force_entry_count` declared beside
+// `damage_entry_count` at the top 822 (same code). Body unchanged.
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {
