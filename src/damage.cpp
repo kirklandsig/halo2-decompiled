@@ -3096,6 +3096,14 @@ struct s_unit_event
 // destroy 503 (`1880 B`), shared `long kind` across section `if`/`else` 495 (`1904 B`), dropping the 3 one-use bool
 // locals (`seat_ejects`/`already_set`/`is_child`) + `while` child loop 539 (`1848 B`), and dropping `region` +
 // `function_cbd50` + `function_e6900` + `do-while(0)` 564 (`1852 B`, loses `ret 0x14` and all 4 callers). Body unchanged.
+// M3 lane 3 r368 (H2M_FAST with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60 and 0xd9e70, all MATCH unless noted; control 420).
+// Allocator ledger unchanged (the permutation pointer 66 ahead of the region index 58; the pointer avoids EBX, scored
+// 1600 there, and takes EBP). Forms: the permutation's flags read once into a `dword flags` local for every test 541
+// (1868 B: the pointer's references drop, but the tests stop reading memory as retail does); the three string handles
+// read where the permutation is formed 573 (1896 B); the region-state pointer formed with the entry pointers 467
+// (1880 B; 0xdaaa0 92, 0xdae60 69 and 0xdb760 4 lost); the mode read once into a bool for both tests 486 (1868 B); the
+// seat scan bounded by the count field at each test 420 (same code); the child walk reading the next index ahead of
+// the destroy call 449. Body unchanged.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)

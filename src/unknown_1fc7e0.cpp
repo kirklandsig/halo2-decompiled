@@ -386,6 +386,19 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // fr=0xb0`), combined clean bundle (typed seats + direct grenade + `vector3f_scale` lead + `MIN(x,1)>0`) 1099
 // (`5108 B`, -3 under keep bar, NOT kept; + `vector3f_add` `aim_point` 1116). Still BLOCKED-BY 0x1fe0e0, 0x1e4220
 // and 0x200110 on main.
+// M3 lane GB r103 (14 compiled untried single-file fast trials with all 16 matched callees MATCH throughout, 0x1fe620
+// 373; control 1102 at 5112/5128 B, +0x2, fr=0xac, al=715, mk=127; body unchanged): `switch (next_state)` as `if/else
+// if` 1060 (`5116 B, mk=146`, NOT kept: replaces retail's `dec eax` switch with `cmp` chains and aligns later rows
+// only by length); second `switch (entry->special_mode)` as `if/else if` 1098 (`5116 B, mk=131`, -4 under bar and
+// worse `mk`). Clean existing-helper trials: `dot3f(&facing, &actor->aim_direction)` 1102 (`mk=127`), `basis_dot_xzy`
+// 1102 (`mk=129`), `vector3f_add(&actor->aim_offset, &actor->aim_point_base, &actor->aim_point)` 1118 (`5096 B,
+// al=702, mk=115`), `point_offset_along_vector` on `min_range` alone 1114 (`5100 B, mk=123`), `vector3d_from_points3d`
+// on `aim` alone 1110 (`5104 B, mk=125`), direct grenade + `dot3f` + `aim` `vector3d_from_points3d` 1103 (`5104 B,
+// al=708, mk=124`), `(1.0f > x ? x : 1.0f) > 0.0f` alone on 1102 1103 (`5120 B, mk=121`), `point_offset_along_vector`
+// on follow+lead 1102, combined `goto reset` chain 1102, direct `actor->target_type > 0` before `old_type` 1102
+// (`mk=125`), late `fire`/`second_barrel`/`scale` decls without moving `scale = 1.0f` 1128 (`5092 B, fr=0xb0, al=679,
+// mk=116`), inline `prop_ref_get(actor->target.prop_reference)` 1106 (`5108 B, mk=126`). Still BLOCKED-BY 0x1fe0e0,
+// 0x1e4220 and 0x200110 on main.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {

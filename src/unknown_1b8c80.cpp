@@ -2957,6 +2957,13 @@ void function_1f86a0(long actor_index);
 // declared as a const pointer 3 (the same code each); the waiting arm's seat value in a local read through a const
 // reference 5 (the seat short then reuses the dying record register, AX, which leaves the rotation where it was, so
 // the default load takes ECX: one step back where retail needs one forward). Body unchanged.
+// M3 lane 6 r303 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3). Scratch reading
+// unchanged: the seat block's five rotating temporaries (EAX, ECX, EDX, EAX, ECX) are followed directly by the default
+// arm's object-index load (EDX). Forms: the selection's object index read once into a local for the 0x1b8c80 argument
+// and the 0x26c compare 177 (873 B: the compare no longer re-reads memory); bit 6 stored as `(flags & 0x40) == 0x40`
+// 212 (866 B, the head changes); the 0x1b8c80 result in a named local ahead of the element store 3 (same code); the seat
+// read through a named const pointer to the rider's object in its own block 3 (same code); the fallback's 0x26e940
+// result assigned straight to the joint index without the element-index local 162. Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

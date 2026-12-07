@@ -2588,6 +2588,21 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // overlay helper outlines on real-forms (1003, 3232 B) and on 484 (1074, 3165 B), and whole-body `static inline`
 // tail-jumps (4247, 5 B); on real-forms, `channel_start` x4 879 and loop-local `overlay_channel` 858 (3391 B, still
 // expanded). Body unchanged at 739.
+// M3 lane GC r41 (27 compiled untried fast trials + 1 repro across 2 batches with 0x10f890, 0x111590, 0x1130f0,
+// 0x113410 and 0xb6760 all MATCH, 0 caveats; control 739 at 3404/3403 B, +0x2, fr 0xd8, al 457, mk 387; body
+// unchanged): on HEAD, `id` copied inside `control->overlays[i].index != NONE` with `transform4x3f` gives 847 (3387 B,
+// +0x23, fr 0xd4, al 429, 42 calls, 0 fpatan; `channel_play` still expanded in loop) and with `for` 897 (3332 B, fr
+// 0xd0, 41 calls, 2 fpatan); `project_112070` `if (v == result)` alias guard 849 (fr 0xe0); `function_0b6760` x4 +
+// `cross3f`/`cross3f_staged` 852/875; direct `channel.set` at the 4 constant-flag sites ties 739 (+ final `10c`
+// `channel_start` 781); non-Yoda `wa/wb < 0.0001f` ties 739; `a, b` ahead of `weight`/`blend` 740; `control->flags & 2`
+// 832 (3403 B). On real-forms (`0xb6760` x3 + `cross3f` + `for`, control 879): `id` inside `if` / `continue` 852/852
+// (fr 0xd0), `project_112070` const-ref 837 (fr 0xcc) / alias guard 881 (fr 0xd8), `for (dword i)` ties 879, `short`
+// `while` 858 (fr 0xd8, 0 fpatan), `channel.set` x4 + `channel_start` 898 (fr 0xd4), nested `animation_114` `id` alone
+// 880 (al 419), aggregate `*(point2f *)&angles = *g_4687c4` alone 888. On `GD r35` 484 base (repro 484, al 200, mk
+// 142): final `10c` `channel_start` alone 532 (3367 B, 841/849 insns, al 191, mk 126; + 4-site `channel.set` 873 at
+// 3358 B, 840/849 insns, al 161, mk 132; 4-site `channel.set` alone 514), `id` inside `if` 857 (fr 0xd0), two-if clamp
+// + nested `!(fabs < 0.0001f)` and non-Yoda `wa/wb` tie 484, `a, b` ahead 494, nested `fabs >= 0.0001f` 817 (3403 B).
+// Body unchanged at 739.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)

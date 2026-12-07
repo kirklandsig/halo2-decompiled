@@ -467,6 +467,22 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // 835 (`3645 B`; with `0x1da6d0` swap 836); final damage loop element ptr 834 (`3646 B`). Note: retail's call setup to
 // `0x1da9e0` (`0x1da4ab..0x1da4b1`) loads `xmm0` ahead of `xmm1` (same swapped speed order as `0x1da6d0`), untouched
 // because `0x1da9e0` is outside this lane's ownership.
+// M3 lane GB r102 (28 untried fast trials across 3 batches with all 11 matched callees MATCH each run; control 822 at
+// 3659/3691 B, +0x2, fr=0xc58, ins=1071/1073, al=498, mk=67; body unchanged): `0x1da6d0` param order with `position`
+// before `object_index` and `(speed_b, speed_a)` swapped (`(pos, obj, oth, sb, sa, imp)`, `(oth, pos, obj, sb, sa, imp)`,
+// `(pos, oth, obj, sb, sa, imp)`) drops to `818` (`3659 B, al=485, mk=69`, `0x1da6d0` MATCH; `-4` under keep bar, NOT
+// kept); other `0x1da6d0` orders with `other_object_index` or `position` last `820..822` (`3657-3658 B`);
+// `other_component` declared before `other_object_index` `720` (`3659 B, al=500, mk=70`, positional/statement-order only,
+// NOT kept: retail loads `other_object_index` before `je 0x1d9a48`); direct `(dword)damage_entry_count < 16` + 2-return
+// `contact_has_damage_flag` `822` (`im=2`, same code, still reloads `eax` before `cmp`), + 2-return `rigid_body_is_immovable`
+// `953` (`im=0`, `cmp10=2` only because strength reduction drops the second read); split `damage_entries` ptr `823`;
+// template ref `valid_index_arr` `938` (stays a call); inline `real_max`, `rigid_bodies[0]` `operator[]`, force-block
+// decl order `(imp, idx, adj)`, `__forceinline contact_effective_impulse`, and named velocity ptrs all tie `822`;
+// `contact_effective_impulse` in-place `*=` `900`, `inv_mass` local first `908`, by `contact_index` `1523` (leaves a call,
+// `im=0`, `1f=xmm4`); `clamped_mass` `motion` local `846`; diagnostic separate bonus locals `823`, non-const bonus getter
+// `823`, diagnostic `max_impulses[2]` array `822` (none flips Site 2/4 `addss` order). On the match-only `fr=0xc5c` lead
+// + `0x1da6d0` `position`-first swap: `848` (`3707 B, +0x2e, al=348, mk=25`, `847` with `other_object_index` last; by
+// `contact_index` `1431`).
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {

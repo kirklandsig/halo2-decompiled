@@ -1385,6 +1385,19 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // `avoidance_normalize2d` 683 (al 313, mk 176); `for` node walk with early `parent` + `++inserted_count >= 64` 625 (al 299,
 // mk 167); reversed `i == *out_count - 1 && last` 628; combined `prev_dir_ptr`+`veh_first`+`preinc` 725 (al 283, mk 157),
 // `data_veh_first`+`settings`+`preinc` 629 (al 310, mk 166). Still BLOCKED-BY 0x2c0d60, 0x2c0d00, and the non-folded result byte.
+// M3 lane GD r44 (16 untried fast trials with 0x270930, 0x26ccb0, 0x29a190, 0x2c0d00, 0x2c1fb0, 0x2c3550, 0x2c35c0,
+// 0x2c3cc0, 0x2c3680, 0x2c3900, 0x2c3d40 and 0x2c4030 all MATCH and 0x2c0d60 718 every run; control 625 at 2986/2986 B,
+// +0xa, fr=0x1f88, ins=776, al=319, mk=172; body unchanged): `(byte *)state->flags` for cache and aggregate-initialized
+// transform `point3f` both 625 (same code); passthrough `previous_node` before `previous_point` 625 (al=317, mk=174);
+// `steps[step].type == NONE` at all three guards 689 (fr=0x1f8c); trace ternary `segment_start`/`sector` 690; ignored
+// loop with `obs_count` and `s_obstacle const *` (no `continue`) 698; direct post-group cache read 709; `while` copy-out
+// with `--inserted_count` 714 (2994 B); shared `node_index = search->value1e` ahead of `if (search->value28)` 714;
+// `world_start` fallback via `real_point3d_set` 714 (2986 B, ins=772, al=289, mk=166: raises `start`'s priority into ESI
+// and drops the `xor esi, esi` at `if (cache)` and the loop-2 alignment pad, but uses `movss` instead of integer moves);
+// state-point add `< 64` with `point2f` center copy and `++count` after `++flag0_count` 720; retry flag ternary 726
+// (al=275, mk=164); `src_radius` ternary 746; transform loops via `point2f` copy 748 (2945 B); step `start`/`start_node`
+// ternaries 750 (2993 B); hoisted `end_count = *out_count` at trace loop 761 (3025 B, fr=0x1f8c). Still BLOCKED-BY
+// 0x2c0d60, 0x2c0d00, and the non-folded result byte.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

@@ -1599,6 +1599,23 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // alone. Forms: the used words declared bare and cleared `used[0] = used[1] = 0;` 305; `= { 0 }` 302 (same code); the
 // existing list declared ahead of the used words 302 (same code); the choice appended through
 // `&choices.elements[choices.count++]` 796 (3334 B); the target appended the same way 626 (+0x27). Body unchanged.
+// M3 lane GA r104 (22 compiled untried fast trials across 2 batches with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840,
+// 0x2195f0 and 0x14b240 all MATCH throughout; control 302 at 3327/3327 B, +0x2a6, fr=0x4e0; body unchanged):
+// breakthrough on `0x18b60a` (`mov dword ptr [ecx+eax*8+0x10], 0xc2800000`): giving `loop_path_decibels` a separate
+// `s_decibels result;` with `else result = decibels;` (matching `sound_portal_paths.cpp`) paired with
+// `s_decibels(0xc2800000ul)` at new-target init emits the immediate `0xc2800000` store without hoisting `0xc2800000`
+// into EBP (clean HEAD `507` at `3327 B, al=89, mk=73`; + `data_datum_iterator_next_inlined` without match-only orders
+// `525` at `3305 B, al=71, mk=56`). On the held `218` iterator lead, this reaches **`al=35, mk=9`** (`321` positional
+// from 1-insn shift at `0x18b772`, exact `3327/3327 B, fr=0x4e0, +0x2a6`, matching `0x18b60a`, Site 2 and the entire
+// Site 4 + fade tail verbatim) with `real delta = target - *value; *value = *value + PIN_126660(delta, ...)` (plain
+// `approach_126660` `325, al=45, mk=24`; `approach_angle` body `321, mk=16`; `clamped` local `+=`/`=` `322, al=36,
+// mk=11`; no `delta` `388`; value-returning `approach` `389`, with `delta` `193`, with `clamped` **`147`** at exact
+// `928/928` insns and `3327/3327 B, +0x259, al=80, mk=58`; pool local + `c280` `529`; no target ptr + `c280` `845`;
+// early-return `loop_path_decibels` wrapped `640`; 1-arg pin + two-stmt blend keeping `g_44a0b4` `227` -- all NOT kept,
+// resting on held match-only orders / one-caller helper and still blocked by `_ReadWriteBarrier()` in matched
+// `0x188f90`). On HEAD `302`: `s_decibels result;` alone, compound `log10` `if`, 1-arg `loop_path_pin`, and two-stmt
+// `blend` all tie `302` (same code); `choices.count < 2` + `choices.count > 0` `307`; `if/else` or ternary `level` +
+// direct `choice->portal` `371`/`371`. Body unchanged at 302.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)
