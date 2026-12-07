@@ -1086,6 +1086,14 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // On the 629 form, block 2's call, the SSE dot's three call sites and the projection's own dot with their operands
 // swapped stay 629; block 4's hand-written dot through the double helper 635 (4245 B). Left: retail loads forward.i, j
 // and k together ahead of the projection's subtracts (0x1d2bbb-0x1d2bcd), where ours loads k at its use.
+// M3 lane 15 r207 (fast screen with 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40, 0x1cf9f0, 0x1d1260 and 0x142eb0, all MATCH;
+// control 636 at 4242/4259 B): an opcode-level alignment of the listing leaves 54 unmatched rows, the rest is register
+// choice and drift. The Havok component file's existing tick-step accessor (a same-bodied copy) at all six rate reads
+// 634 (4249 B; moving it into the shared header for 2 is under the bar); that plus the projection helper taking the
+// marker transform 630 (4252 B; an inlined helper's parameter list chosen by score, not kept); the transform helper
+// alone 635 (4243 B); the four record option bits from a named copy of the record's flag word 659 (4248 B); the
+// single-precision dot helper's sum in the five other term orders 636 each, with the accessor 634 each (same code).
+// Body unchanged.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {

@@ -3053,6 +3053,19 @@ struct s_unit_event
 // (`554/554`, `esi1=0`), `datums` local at `0x60`/`0x300` 299, `flags & 1`-first `goto skip` / nested `goto` / late
 // `call_false` 297, `goto kill` / flat `goto` 321, `do_call`+`players_only` 313, and zero-local ternary `if` / negated
 // / inline predicate 335..336.
+// M3 lane GA r97 (22 compiled untried fast trials + repro across 3 batches with all 10 matched damage.cpp peers MATCH
+// unless noted; control 420 at 1868/1868 B, +0xc; body unchanged): on the rebuilt `33` near-match (`1868/1868 B, +0x76,
+// 10/10` peers), `do { ... } while (0)` with inverted `!(flags & 1)` reproduces `33` without any `goto`, whereas every
+// `flags & 1`-first shape (`do-while(0)` plain/nested `else`, `dword destroy_flags`, `goto check_all` after `state == 1`,
+// and `__forceinline` survive predicate in either arm order) stays at `297` (`1868 B`, `call 0xdb110(0,0)` splits
+// `CON(1)` ahead of `state == 1` before post-regalloc tail-merging); `!(flags & 1)`-first ternaries (direct/negated)
+// 322 (`1884 B`), `bool`/`long destroy = 1` before calls 321 (`1884 B`), `destroy = !db110` 202 (`1868 B`, extra
+// `neg/sbb/inc`); on `33`: two-use `long notify1/2` 83 (`+0x5a`), byte-ptr `+ idx*12` 83, reversed `idx[ptr]` 33,
+// `__forceinline` datum helper 33 (none flips the 6 `[offset+data]` SIB orders), `DAMAGE_OBJECT` in `unit_weapon_in_slot`
+// 511 (`1852 B`), inline `barrel_index` 386 (`1852 B`), dropping `region_states` or replacing with `__forceinline`
+// accessor 500 (`7/10` peers, loses `ret 0x14`). Clean HEAD (`&region_index` kept): `do-while(0) !(flags&1)` + `notify`
+// longs + `unit_weapon_in_slot` + `function_e6900` 463 (`1868 B`); dropping `region` + `do-while(0) !(flags&1)` +
+// `unit_weapon_in_slot` + `function_e6900` 541 (`1868 B`). Body unchanged.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -6326,6 +6339,16 @@ struct s_damage_object_creation
 // the section bound read as `info->unknowne0` at each test with the for/break search 233 (793 B); the for/break
 // search with the detached mask declared without a value and zeroed after the 0xba690 call 225 (791 B). Every
 // for/break form still gives the detached mask ESI and leaves the object index in its home. Body unchanged.
+// M3 lane GA r97 (21 compiled untried fast trials across 2 batches with all 6 peers 0xdb810/0xdbb40/0xd6800/0xd8a40/
+// 0xa6430/0xd5b60 MATCH throughout; control 167 at 795/808 B, +0x58; body unchanged): `states`+`creation` at function
+// top 161 (795 B, degrades `creation` copy schedule; NOT kept, -6 under bar and worse schedule), `detached_nodes = 0`
+// at entry (alone or with `first_node = NONE`) 208 (799 B, +0x4a), `attached_nodes = 0` at entry / `1u << i` section
+// tests / `word_flags_set` section stores / `long info_addr` / inline `bit_test` / two-use `word first_mask` at entry /
+// nested model+node+detached+crate `if`s / `dword i` section loop / outer-`while` `first_node` all tie 167 (795 B,
+// `section_count` stays in EDI); two-use `dword first_mask` at entry 173 (811 B; + `for/break` + two-use `piece` 213
+// at 792 B), `short i` section loop 187 (811 B, spills `section_count`), `(word)(1 << i)` tests 225 (779 B), reversed
+// `first_node == NONE && i < node_count` (`for` or `while`) 217 (808 B, +0xb), two-use `dword node_bit = 1 << i` 169
+// (799 B; + `for/break` + `piece` 234 at 783 B), initialized `ba690` vars + two-use `piece` 168 (794 B). Body unchanged.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {
