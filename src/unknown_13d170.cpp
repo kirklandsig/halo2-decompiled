@@ -1531,6 +1531,14 @@ struct s_physical_block_iterator
 // local, `for (...; i = (i + 1) % 256)` with prefetch-only `next` (`+0xcc`), deletion-walk `b = blocks.block`, and
 // uninit `result` before `pages` all tie 37; `limit_index == type` 38, head `first` local 64, Stage-2 reusing `blocks`
 // 68, `head` updated before take 264. Still blocked by `pages`'s `plain_cost = +6` (600 penalty on `EDI`).
+// M3 lane 1 r224 (H2M_FAST with 0x13d320 and 0x13d830, MATCH each run; control 201 at 1214 B, first difference +0x1cc).
+// Lane 1 r124's 40 lead rebuilt 40 (1213 B, +0x356), and with its `at_head` bool taken ahead of the allocation 39 (1214
+// B, +0xcc), as before. New on them: the entry's page count stored after the offset (`entry->pages` first) 44 on the 40
+// lead and 43 on the 39 form; the walk's sum through a `long count = pages;` copy taken ahead of the walk 40 (same code)
+// and 39 on the 39 form; the overlap end `best.offset + pages` named once ahead of the walk 381 (1218 B, first
+// difference +0x11). Left on 40: the walk's best.offset is re-read for the second overlap test where retail keeps it
+// in EDI with a `mov edx, edi` copy and sums into the page-count register, and builds the datum in ECX (copied to EBX
+// at the call). Body unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {
