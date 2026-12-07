@@ -1321,6 +1321,13 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // + `impact_data_set` + `basis_dot_xzy` + `magnitude3d` + found-first + direct return): 1535 (`6108 B, fr=0x590, imul=3`),
 // + early `speed_limit` 1542, + wheel `vector3f_add_scaled` 1538, + by-value plane-project helper 1527 (`6118 B`), + loop
 // scale 1482 (`6118 B`), without `impact_data_set` 1560.
+// M3 lane 14 r210 (H2M_FAST with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, MATCH each run; control 1311).
+// Frame reading: every memory object first referenced in the contact loop interferes with every other one there, so
+// the five inlined magnitude-input copies take five 12-byte cells (60 of the 64 extra bytes; the direct read re-measured
+// 1614 at 5996 B, frame 0x590, register- and offset-masked aligned 836 against 903). Forms: the result flag declared at
+// the function's top 1329; the snapshot declared const 1311 (same code); the impact list's not-found test as
+// `local_75 == local_33` 1359; the impact row count read through local_81 1333 (6217 B); the capacity test without the
+// (dword) cast 1311 (same code). Body unchanged.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
