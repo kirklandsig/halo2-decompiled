@@ -1,0 +1,67 @@
+// @flags /O2 /Ob1 /arch:SSE /Gr
+/* UNKNOWN_0C7750.CPP: a three-phase motion stepped for a time.
+
+The file is built /Ob1. Retail keeps this body out of line at both of its
+sites (the `call 0xc7750` at 0xc7e73 and 0xc7e9c in 0xc7840), where the same
+227 bytes in an /Ob2 file are expanded at both. */
+
+#include "unit_motion.h"
+
+/* advances a position and velocity along the motion for a time; whether
+   time remains after its last phase */
+// @retail 0xc7750
+bool function_c7750(s_unit_motion const *motion, real position, real velocity, real time, real *out_velocity,
+	real *out_position)
+{
+	real integrated_position = position;
+	real integrated_velocity = velocity;
+	bool result = motion->done;
+
+	if (!result && time > 0.0f)
+	{
+		real after_accel = time;
+
+		if (motion->field_10_4 > 0.0f)
+		{
+			real step = time > motion->field_10_4 ? motion->field_10_4 : time;
+			real change = motion->acceleration * step;
+
+			integrated_position = (change * 0.5f + integrated_velocity) * step + integrated_position;
+			integrated_velocity = change + integrated_velocity;
+			after_accel = time - step;
+		}
+		if (after_accel > 0.0f)
+		{
+			real after_coast = after_accel;
+
+			if (motion->coast_time > 0.0f)
+			{
+				real step = after_accel > motion->coast_time ? motion->coast_time : after_accel;
+
+				integrated_position = step * integrated_velocity + integrated_position;
+				after_coast = after_accel - step;
+			}
+			if (after_coast > 0.0f)
+			{
+				real after_decel = after_coast;
+
+				if (motion->s_type_8c87de > 0.0f)
+				{
+					real step = after_coast > motion->s_type_8c87de ? motion->s_type_8c87de : after_coast;
+					real change = motion->deceleration * step;
+
+					integrated_position = (change * 0.5f + integrated_velocity) * step + integrated_position;
+					integrated_velocity = change + integrated_velocity;
+					after_decel = after_coast - step;
+				}
+				if (after_decel > 0.0f)
+				{
+					result = true;
+				}
+			}
+		}
+	}
+	*out_position = integrated_position;
+	*out_velocity = integrated_velocity;
+	return result;
+}

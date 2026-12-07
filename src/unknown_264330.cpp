@@ -1457,6 +1457,13 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // 404 at 1624 B): `update` declared at function scope and cleared per node 404 (same code); the two flags set in separate
 // statements 404; the prior state held as a `short` 404; `sample` and `update` declared at function scope beside the
 // sampled flag and cleared per node 402 (1620 B; a declaration order, not kept). Body unchanged.
+// M3 lane 13 r211 (fast screen with 0x263210, 0x264330, 0x265680 and 0x264b50, all MATCH each run, 0x1e34e0 25; control
+// 404 at 1624 B; body unchanged): a plain `short maximum` with the prior state held as a short 432 (1620 B); the motion
+// and context records declared at the top of the pass, ahead of the 0x263670 call, 404; the 0x25d610 test nested under
+// `if (sample && update)` 404; case 3's decrement as a short 404; the walk index declared at function scope beside
+// `next` (retail keeps the two in adjacent slots, +0x14/+0x18) 404. Retail's case 2 has the 0x25d740 lookup expanded
+// as ours does; its extra call is the expanded 0x2641c0's 0x28fa60. Blockers as before (0x2641c0's noinline
+// declaration sits in this round's avoid list).
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {

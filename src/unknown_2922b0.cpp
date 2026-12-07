@@ -61,7 +61,7 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // `static const real` for FLT_MAX 223, helper product as `root * angle` 219, any order of local_7/8/9 219, tail `cross3f`
 // 231, tail without `local_19` 391, tail locals 17/18 swapped or k,j,i forward dot 219. Left: the first fallback cross
 // (retail loads g.i early, a fifth register), rays 0/1 `angle * root` (ours root * angle), tail dots.
-// score 265 (was 362): function_2922b5 calls existing rotate_direction with direct sin/cos (recovering all 63 insns of
+// Earlier at 265 (was 362): function_2922b5 calls existing rotate_direction with direct sin/cos (recovering all 63 insns of
 // rotation 1 and 55/57 of rotation 2) and natural i, j, k dot sums in the tail vector3f_assign (recovering [esp+0x5c]
 // spill and final store order, 2889/2886 B). Left: the success flag's entry piece takes EBX (retail returns literal 1 on
 // the inactive path), the second cross folds the up axis's i, the per-point half-width reloads, rays 0/1 angle*root order
@@ -1428,6 +1428,26 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // up axis through a named pointer 11; forward read through the basis pointer in the tail's dot 97 (2898 B); the up
 // pointer reassigned ahead of forward's in the tail 449; the arg_6 arm assigning up's pointer ahead of forward's 521
 // (2908 B); the side vector's length test written `!length` 5 (same code).
+// M3 lane GB r91 (32 compiled untried fast trials + 1 repro across 3 batches with 0x1e5450/0x30bf0/0x1697c0/0x1ecf50
+// MATCH and 0x1eb8a0=567; control 219 at 2888/2886 B, +0x91, al=94, mk=52; body unchanged): on clean HEAD (219),
+// OBJECT_DATUM_GET (with object_dispatch.h), symmetric per-ray `root` local (original or direct `*arg_3` in b4),
+// existing `point_offset_along_vector` for the four corners, existing `rotate_vector_170d70`, and `OBJECT_DATUM_GET` +
+// per-ray `root` all tie 219 (`al=94..98`); `vector3f_scale` + `vector3f_add` for `up_part` matches the final 32 tail
+// insns verbatim (`al=66`, score 551 from an upstream shift; + `local_11` tail cross 239 at `al=69`); `b4` returning
+// root with turn out-param 585, tail `dot3f` 614, `function_x84d9e8` 586, `local_10` + `local_19` tail cross 588. On
+// the rebuilt `score 5` lead (held as a patch; 2886/2886 B, +0x297, 662/667 insns exact, `al=4, mk=4`): `local_11`
+// tail cross with `cross3f_staged` or `cross3f` both tie `5` (`2886/2886 B, +0x297, al=4, mk=4`), fixing `up.j * fwd.k`
+// while flipping the complementary `up.k * fwd.j` pair (`local_11` in both cross and 3rd dot 47); HEAD's `local_19`
+// tail cross 448 (192 without `c`, or with `cross3f`); fresh `fwd`/`up` or `up`/`fwd` pointers without `c` 192/198;
+// dropping `OBJECT_DATUM_GET` 148 (`local_10` or `local_11`); `cross3f` at cross 1 12 (`al=8`); `vector3f_assign` in
+// cross 1 and `local_9` declared first tie 5; `function_x84d9e8` 449, `rotate_vector_170d70` 12. Changing Cross 1's
+// store order to `k, j, i` (alone 552, + cross 2 595, all 4 606) or `j, k, i` (538) moves the first stored component
+// to the front of the join reloads (`k, i, j` / `j, i, k`) while breaking Cross 1's retail `i, j, k` store order.
+// M3 lane 14 r210 (H2M_FAST with 0x1e5450, 0x30bf0, 0x1697c0 and 0x1ecf50 MATCH, 0x1eb8a0 listed; control 219). The
+// held 5 lead (held as a patch) re-applied to today's file: 5 at 2886 B. On it: the side vector's fallback copy through
+// vector3f_assign 118 (2892 B); the fallback arm's first cross through cross3f 12 (2887 B, join reloads unchanged);
+// its first and second crosses through cross3f 14; its two basis-pointer assignments swapped 7 (the two join `lea`s
+// follow that order, the reloads do not); its basis pointers assigned at its top 610. Body unchanged.
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)

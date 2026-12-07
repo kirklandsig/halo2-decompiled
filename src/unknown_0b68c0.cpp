@@ -12,11 +12,57 @@
 #include "unknown_0b68c0.h"
 #include <string.h>
 
+#if GAME_BUILD
+struct s_callback_entry
+{
+	void (*callback)(void);
+	void *field_04;
+	void *field_08;
+	void *field_0c;
+	void *field_10;
+	long field_14;
+	long field_18;
+	long field_1c;
+	void *field_20;
+	dword next_key;
+	dword next_flags;
+	void *next_0c;
+	void *next_10;
+	void *next_14;
+};
+
+long __stdcall function_115da0(long, long);
+void __stdcall function_115ff0(long);
+void __stdcall function_1160c0(real);
+void __stdcall function_116010(long, long);
+void __stdcall function_116080(short, long);
+void __stdcall function_116a10(void);
+void __stdcall function_116a50(void);
+void __stdcall function_116a70(void);
+void __stdcall function_116a80(void);
+long __stdcall function_116980(long, long);
+void __stdcall function_1169f0(long);
+void __stdcall function_1168a0(real);
+void __stdcall function_116b00(long, long, long, long, long, long, void *);
+void __stdcall function_117060(void *);
+long __stdcall function_116ac0(long);
+void function_c3a40(void);
+void function_c3a80(void);
+void function_c3aa0(void);
+void function_c3ab0(void);
+long __stdcall function_c3ad0(long, long);
+void __stdcall function_c3cc0(long);
+void __stdcall function_c3f90(real);
+/* folded with retail 0x24dc50 (ret 8; c_game_engine::v2(long, long) in src/unknown_072c70.cpp);
+   matches widget_null_callback in src/unknown_0d4830.cpp */
+static void __stdcall callback_null_0b68c0(long, long) {}
+#else
 struct s_callback_entry
 {
 	void (*callback)(void);
 	byte unknown04[0x34];
 };
+#endif
 
 struct s_data_header_40
 {
@@ -30,12 +76,37 @@ void __stdcall function_116a80(void);
 void function_c3ab0(void);
 
 /* in retail, g_4674ac is the unknown14 column of g_467498 (0x467498 + 0x14, stride 0x38) */
+#if GAME_BUILD
+// verified at 0x4674ac..0x467553 (g_467498 + 0x14; entry 2's trailing 0x14 bytes belong to the next global in retail)
+s_callback_entry g_4674ac[3] =
+{
+	{
+		(void (*)(void))function_115d80,
+		(void *)function_115da0, (void *)function_115ff0, (void *)function_1160c0, (void *)function_116010,
+		0, 0, 0, (void *)function_116080,
+		0x636c7764, 0, (void *)function_116a10, (void *)function_116a50, (void *)function_116a70
+	},
+	{
+		(void (*)(void))function_116a80,
+		(void *)function_116980, (void *)function_1169f0, (void *)function_1168a0, (void *)callback_null_0b68c0,
+		(long)function_116b00, (long)function_117060, (long)function_116ac0, (void *)callback_null_0b68c0,
+		0x7464746c, 0, (void *)function_c3a40, (void *)function_c3a80, (void *)function_c3aa0
+	},
+	{
+		function_c3ab0,
+		(void *)function_c3ad0, (void *)function_c3cc0, (void *)function_c3f90, 0,
+		0, 0, 0, 0,
+		0, 0, 0, 0, 0
+	}
+};
+#else
 s_callback_entry g_4674ac[3] =
 {
 	{ (void (*)(void))function_115d80, {0} },
 	{ (void (*)(void))function_116a80, {0} },
 	{ function_c3ab0, {0} }
 };
+#endif
 s_callback_node *g_4e0330;
 s_cluster_partition g_4e0310_partition;
 bool g_4de2f0;
