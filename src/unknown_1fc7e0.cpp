@@ -354,6 +354,27 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // still has no register in the region, so the missing weight is not just two references in that block. Nothing here
 // is keepable on main (the lead needs `inline` on 0x1e4220, /Ob1 on 0x1fdbf0's file and the 0x200110 change); still
 // BLOCKED-BY 0x200110, 0x1fe0e0 and 0x1e4220.
+// M3 lane 12 r242 (fast screens with 0x1fe0e0, 0x1e4220, 0x200110, 0x1fdbf0, 0x1c8df0, 0x113da0 and nine more functions
+// of the two callee files, all MATCH each run; control 1102 at 5112/5128 B, +0x2; body unchanged). The two call-pattern
+// causes come without a flag line or an `inline` word when the callees' bodies are compiled in other files: 0x1e4220
+// in a file without /Ob1 (it then expands at the three constant sites and stays a call at the fourth, retail's
+// pattern) 1361 (5228 B); 0x1fe0e0 in an /Ob1 file (it stays a call) 1340 (5052 B); both 1246 (5136 B). With both,
+// the 0x200110 cleanup (no parameter-address local for the point; 0x200110 still MATCH) 1236 (5128/5128 B, frame
+// 0xa0); and the grenade countdown's decrement path as `actor->state = 0; goto transition;` 1013 (5152 B, frame 0xa4,
+// first +0x6f). Retail shows that path: its `dec` at 0x1fcbf7 jumps to 0x1fd3f2, past the may_advance store at
+// 0x1fd3ed that every other jump to the reset block goes through, and with it may_advance lives in the frame (retail's
+// fifth flag byte). On that: the two blend tests as `(1.0f > x ? x : 1.0f) > 0.0f` 983; the existing vector helpers
+// in the aim block (scale, add, offset along a vector, difference, squared length) 957 (5120 B); direct
+// `actor->unit_index` / `grenade_entry->grenade_type` arguments 948 (5120 B; 160 aligned differences with stack
+// offsets masked, 83 with registers masked too): the lead, held as a patch, since a body moved for its file's flags
+// is kept only with a byte match. On the lead: the cluster index read at both uses 972 (aligned 158/78: retail's
+// `cmp word ptr [eax + 0x2c], -1` then `movsx eax, word ptr [eax + 0x2c]`); the fire and second-barrel flags and
+// the scale declared at their first use 999 (5100 B; aligned 141/68), with the cluster reads 996 (139/63). Without
+// the moves nothing gains: cleanup + direct reset 1247 (5128 B, +0xb), with the helpers, tests and grenade arguments
+// 1246, with only 0x1e4220 moved 1366, with only 0x1fe0e0 moved 1314. Left on the lead: actor_index and entry held in
+// ESI/EDI from the join after the target block (r241's reading), the 0x113da0 result tested as a byte, the two x87
+// square sums inside the expanded 0x1c8df0, and operand order in the aim block's scaled sums. Still BLOCKED-BY
+// 0x1fe0e0, 0x1e4220 and 0x200110 on main.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {

@@ -4210,6 +4210,14 @@ real g_47ff30 = 2.5f;
 // with the three mass products held in force's components (forward i, left j, up k) until force is computed 679 (frame
 // 0xf8, one cell under retail's 0xfc); with the mass field read at each use and the final scaling through vector3f_scale
 // on the field as well 711 (frame 0xf4). Body unchanged.
+// M3 lane 1 r224 (H2M_FAST with 0x2056e0, 0x2053c0 and 0xef4f0, all MATCH each run; control 672 at 3244 B, frame 0x100).
+// The three masses as one vector3f (forward i, left j, up k), written in main's order or forward, left, up, 679 each
+// (frame still 0x100); with the mass read and its products moved ahead of the up vector, 677 each; the mass read and
+// the three scalar products alone moved ahead of the up vector 670 (3244 B; two under main, below the keep bar and an
+// order change, so not kept). On that 670 form: `boost` declared first in the function, `boost` and `maximum_speed`
+// first, `boost` beside the definition pointer, and the maximum speed written `boost * field`, 670 each (same code:
+// retail still loads the field and multiplies by boost); the masses held in the summed vector's components 677. Body
+// unchanged.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -6516,20 +6524,10 @@ real __stdcall function_f78b0(real value, real maximum)
 	return result;
 }
 
-/* the larger of two magnitudes */
-PRIVATE __forceinline real vehicle_larger(real a, real b)
-{
-	real magnitude_a = (real)fabs(a);
-	real magnitude_b = (real)fabs(b);
-
-	return magnitude_a > magnitude_b ? magnitude_a : magnitude_b;
-}
-
 /* one of the vehicle definition's limits: its forward and reverse speeds
    (0, 1, the larger 2), its left and right turn speeds (3, 4, 5) and its
    steering angles in degrees (6, 7, 8) */
-// @retail 0xf78e0
-real __stdcall function_f78e0(long vehicle_index, long limit)
+PRIVATE __forceinline real vehicle_definition_limit(long vehicle_index, long limit)
 {
 	s_vehicle *vehicle = VEHICLE_GET(vehicle_index);
 	byte *definition = VEHICLE_DEFINITION_GET(vehicle);
@@ -6569,6 +6567,13 @@ real __stdcall function_f78e0(long vehicle_index, long limit)
 		__assume(0);
 	}
 	return result;
+}
+
+/* one of the vehicle definition's limits, out of line */
+// @retail 0xf78e0
+real __stdcall function_f78e0(long vehicle_index, long limit)
+{
+	return vehicle_definition_limit(vehicle_index, limit);
 }
 
 bool __stdcall function_f8070(long bit, word const *flags);
@@ -6611,7 +6616,9 @@ bool __stdcall function_f8070(long bit, word const *flags);
 // allocation (this build zeroes xmm4 and takes the 1.0 into xmm5 before the frame is set up where retail zeroes xmm2 and
 // copies it with movaps), then the push order and the case-dispatch chain; the frame and the length agree, so it stands.
 // MiniMax D (11-19): no new form, no lower score (749): the frame and the length agree, but the entry's zero and result take different SSE registers (this build zeroes xmm4 and takes the 1.0 into xmm5 before the frame is set up where retail zeroes xmm2 and copies it with movaps), the push order and the case-dispatch chain differ, and retail keeps one copy of the definition pointer in a callee-saved register where this build re-derives it at each use.
-// score 759 (was 749): The 0x18 frame agrees, and the body is two bytes longer than retail. Entry definition
+// score 569 (was 751): Frame 0x18 and retail's four-push prologue with the definition in EBP agree; the body is
+// three bytes longer than retail. The zero and result SSE registers and the blend arm still differ (M3 lane 1 r224).
+// Earlier at 759 (was 749): The 0x18 frame agrees, and the body is two bytes longer than retail. Entry definition
 // and zero/result SSE allocation still differ. This build loads unity at individual sites (earlier score 765).
 // MiniMax S (11-10): no new form, no lower score (749); the definition pointer is re-derived from the tag table at each use while retail keeps one copy in a callee-saved register (used at seven of its sites) and re-derives it at nine others; the zero and the result take different SSE registers and the 1.0 is loaded once per site here.
 // MiniMax R (11-09): no new form, no lower score (749); the definition pointer kept in a local unifies the branches and regresses to 1027, and retail's four-push prologue and per-site 1.0 load are not reachable from the source.
@@ -7135,11 +7142,32 @@ bool __stdcall function_f8070(long bit, word const *flags);
 // 0xc0005a5 || 0.0f < vehicle->unknown25c; if (!forced) result = 0.0f;` 759 (2976 B; it also keeps the value on a
 // NaN, a behaviour change); the larger-magnitude helper as a plain `inline` 1198 (2531 B: it stays out of line under the
 // file's /Ob1). Body unchanged.
+// M3 lane 1 r224 (H2M_FAST with 0xf78e0, 0xf78b0, 0xf8070 and 0x24590, all MATCH each run; control 751 at 2974 B;
+// check.py --fast agrees). KEPT, 751 -> 569 (2977 B): 0xf78e0's switch moved into a file-local always-expanded helper,
+// vehicle_definition_limit(vehicle_index, limit), with 0xf78e0 calling it (0xf78e0 still matches), and the 15
+// written-out limit sites (the fabs reads of 0x204/0x208/0x22c/0x230, every larger-of pair and 0xe00057c's maximum)
+// calling the helper with retail's limit numbers in place of copies of its body (the larger-of helper they used is
+// gone, it had no other caller), plus one entry `definition` local for the 0x264, 0x1f0 and 0x20c reads. Retail's
+// prologue now agrees (four pushes, the definition in EBP), and the 15 sites re-derive the definition and stage each
+// limit through [esp + 0x2c] as retail's do. Measured: the helper alone (no entry local) 850 (3057 B); the
+// limits through a plain one-argument fabs helper with the entry local 766 (2900 B, same code as without it).
+// Diagnostic only, reverted at once: the entry index read through a volatile cast 766 (2900 B; it gives retail's
+// prologue without the helper), with 0x4000580 and 0x800061e as `result = test ? 1.0f : 0.0f;` 750, the same through
+// a volatile table entry 950 (2767 B). Leads on the kept form (redundant zero stores, so match-only): the two
+// ternaries 534 at 2974 B (result then takes retail's XMM1); with `result = 0.0f;` before the `break` of the
+// 0xe000583 and 0xf000584 early exits as well 347 (2982 B); those exits alone 526/524 (2978 B), as positive if/else
+// arms or ternaries 534 each (the zero folds into the initialiser); on the 347 form, the blend clamped in place as
+// `blend = PIN(blend, 0.0f, 1.0f);` 531 (2976 B), an explicit else-zero in 0xe00057c 566 (2984 B), a function-scope
+// bool for the 0xe000583 test 528 (2991 B); the blend clamped in place on the 534 form 544 as a PIN statement and 544
+// as an if/else-if pair. Left on the 347 form: the zero in XMM4 against retail's XMM2 (retail rezeroes XMM2 after the
+// blend arm, whose clamp makes its own zero in XMM1), the blend arm's register roles, the 0xb000597 else arm's
+// EBX/EBP roles, three x87 product sides, and 0xe000583's `setne cl; test cl, cl`.
 // @retail 0xf6d10
 bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *active)
 {
 	s_vehicle *vehicle = VEHICLE_GET(vehicle_index);
 	s_tag_instance *tags = g_4e3b44;
+	byte *definition = tags[vehicle->definition_index & 0xffff].bytes;
 	bool forced = false;
 	real result = 0.0f;
 
@@ -7176,20 +7204,20 @@ bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *
 		break;
 	case 0x900000e:
 		result = function_f78b0((real)fabs(vehicle->steering_angle),
-			(real)fabs(*(real *)(tags[vehicle->definition_index & 0xffff].bytes + 0x204) * 0.017453292f));
+			vehicle_definition_limit(vehicle_index, 6));
 		break;
 	case 0xa00000f:
 		result = function_f78b0((real)fabs(vehicle->steering_angle),
-			(real)fabs(*(real *)(tags[vehicle->definition_index & 0xffff].bytes + 0x208) * 0.017453292f));
+			vehicle_definition_limit(vehicle_index, 7));
 		break;
 	case 0xa00001a:
-		result = function_f78b0((real)fabs(vehicle->turn), (real)fabs(*(real *)(tags[vehicle->definition_index & 0xffff].bytes + 0x22c)));
+		result = function_f78b0((real)fabs(vehicle->turn), vehicle_definition_limit(vehicle_index, 3));
 		break;
 	case 0xa000598:
-		result = function_f78b0(vehicle->unknown378, VEHICLE_MAX_ANGULAR_VELOCITY(tags[vehicle->definition_index & 0xffff].bytes));
+		result = function_f78b0(vehicle->unknown378, VEHICLE_MAX_ANGULAR_VELOCITY(definition));
 		break;
 	case 0xb00001b:
-		result = function_f78b0((real)fabs(vehicle->turn), (real)fabs(*(real *)(tags[vehicle->definition_index & 0xffff].bytes + 0x230)));
+		result = function_f78b0((real)fabs(vehicle->turn), vehicle_definition_limit(vehicle_index, 4));
 		break;
 	case 0xb000587:
 		result = function_f78b0((real)fabs(vehicle->linear_velocity.k * vehicle->up.k +
@@ -7202,18 +7230,18 @@ bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *
 			break;
 		}
 		result = function_f78b0((real)fabs(vehicle->turn),
-			vehicle_larger(*(real *)(tags[vehicle->definition_index & 0xffff].bytes + 0x22c), *(real *)(tags[vehicle->definition_index & 0xffff].bytes + 0x230)));
-		result = (result + function_f78b0(vehicle->unknown378, VEHICLE_MAX_ANGULAR_VELOCITY(tags[vehicle->definition_index & 0xffff].bytes))) * 0.5f;
+			vehicle_definition_limit(vehicle_index, 5));
+		result = (result + function_f78b0(vehicle->unknown378, VEHICLE_MAX_ANGULAR_VELOCITY(definition))) * 0.5f;
 		break;
 	case 0xc000582:
 		result = function_f78b0(magnitude3d(&vehicle->linear_velocity),
-			vehicle_larger(*(real *)(tags[vehicle->definition_index & 0xffff].bytes + 0x1f4), *(real *)(tags[vehicle->definition_index & 0xffff].bytes + 0x1f8)));
+			vehicle_definition_limit(vehicle_index, 2));
 		break;
 	case 0xb000597:
 	case 0xc0005a5:
-		if (*(short *)(tags[vehicle->definition_index & 0xffff].bytes + 0x1f0) == 1 || *(short *)(tags[vehicle->definition_index & 0xffff].bytes + 0x1f0) == 0)
+		if (*(short *)(definition + 0x1f0) == 1 || *(short *)(definition + 0x1f0) == 0)
 		{
-			result = function_f78b0(vehicle->unknown378, VEHICLE_MAX_ANGULAR_VELOCITY(tags[vehicle->definition_index & 0xffff].bytes));
+			result = function_f78b0(vehicle->unknown378, VEHICLE_MAX_ANGULAR_VELOCITY(definition));
 		}
 		else
 		{
@@ -7240,7 +7268,7 @@ bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *
 		break;
 	case 0xd00057f:
 		result = function_f78b0((real)fabs(vehicle->steering_angle),
-			vehicle_larger(*(real *)(tags[vehicle->definition_index & 0xffff].bytes + 0x204) * 0.017453292f, *(real *)(tags[vehicle->definition_index & 0xffff].bytes + 0x208) * 0.017453292f));
+			vehicle_definition_limit(vehicle_index, 8));
 		break;
 	case 0xd000586:
 	{
@@ -7258,12 +7286,12 @@ bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *
 		break;
 	case 0xe00057a:
 		result = function_f78b0((real)fabs(vehicle->speed),
-			vehicle_larger(*(real *)(tags[vehicle->definition_index & 0xffff].bytes + 0x1f4), *(real *)(tags[vehicle->definition_index & 0xffff].bytes + 0x1f8)));
+			vehicle_definition_limit(vehicle_index, 2));
 		break;
 	case 0xe00057c:
 	{
 		real reverse = vehicle->speed > 0.0f ? 0.0f : vehicle->speed;
-		real maximum = (real)fabs(*(real *)(tags[vehicle->definition_index & 0xffff].bytes + 0x1f8));
+		real maximum = vehicle_definition_limit(vehicle_index, 1);
 
 		if ((real)fabs(maximum) > 0.001f)
 		{
@@ -7273,7 +7301,7 @@ bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *
 	}
 	case 0xe00057d:
 		result = function_f78b0((real)fabs(vehicle->turn),
-			vehicle_larger(*(real *)(tags[vehicle->definition_index & 0xffff].bytes + 0x22c), *(real *)(tags[vehicle->definition_index & 0xffff].bytes + 0x230)));
+			vehicle_definition_limit(vehicle_index, 5));
 		break;
 	case 0xe000583:
 		if (!(vehicle->object_flags & 0xc))
@@ -7281,7 +7309,7 @@ bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *
 			break;
 		}
 		result = function_f78b0(magnitude3d(&vehicle->linear_velocity),
-			vehicle_larger(*(real *)(tags[vehicle->definition_index & 0xffff].bytes + 0x1f4), *(real *)(tags[vehicle->definition_index & 0xffff].bytes + 0x1f8)));
+			vehicle_definition_limit(vehicle_index, 2));
 		break;
 	case 0xf000584:
 		if (!(vehicle->unknown34f > 0))
@@ -7289,12 +7317,12 @@ bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *
 			break;
 		}
 		result = function_f78b0(magnitude3d(&vehicle->linear_velocity),
-			vehicle_larger(*(real *)(tags[vehicle->definition_index & 0xffff].bytes + 0x1f4), *(real *)(tags[vehicle->definition_index & 0xffff].bytes + 0x1f8)));
+			vehicle_definition_limit(vehicle_index, 2));
 		break;
 	case 0x10000585:
 		result = function_f78b0((real)fabs(vehicle->forward.k * vehicle->linear_velocity.k +
 			vehicle->forward.j * vehicle->linear_velocity.j + vehicle->linear_velocity.i * vehicle->forward.i),
-			vehicle_larger(*(real *)(tags[vehicle->definition_index & 0xffff].bytes + 0x1f4), *(real *)(tags[vehicle->definition_index & 0xffff].bytes + 0x1f8)));
+			vehicle_definition_limit(vehicle_index, 2));
 		break;
 	case 0x10000594:
 	{
@@ -7309,21 +7337,21 @@ bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *
 	case 0x1300057e:
 	{
 		real driven = function_f78b0((real)fabs(vehicle->speed),
-			vehicle_larger(*(real *)(tags[vehicle->definition_index & 0xffff].bytes + 0x1f4), *(real *)(tags[vehicle->definition_index & 0xffff].bytes + 0x1f8)));
+			vehicle_definition_limit(vehicle_index, 2));
 		real turning = function_f78b0((real)fabs(vehicle->turn),
-			vehicle_larger(*(real *)(tags[vehicle->definition_index & 0xffff].bytes + 0x22c), *(real *)(tags[vehicle->definition_index & 0xffff].bytes + 0x230)));
+			vehicle_definition_limit(vehicle_index, 5));
 
 		result = driven > turning ? driven : turning;
 		break;
 	}
 	case 0x13000588:
-		result = function_f78b0(vehicle->unknown368, *(real *)(tags[vehicle->definition_index & 0xffff].bytes + 0x20c));
+		result = function_f78b0(vehicle->unknown368, *(real *)(definition + 0x20c));
 		break;
 	case 0x1300058a:
 		result = function_f78b0((real)fabs(vehicle->speed - vehicle->steering_angle), function_f78e0(vehicle_index, 2));
 		break;
 	case 0x14000589:
-		result = function_f78b0(vehicle->unknown36c, *(real *)(tags[vehicle->definition_index & 0xffff].bytes + 0x20c));
+		result = function_f78b0(vehicle->unknown36c, *(real *)(definition + 0x20c));
 		break;
 	case 0x1400058b:
 		result = function_f78b0((real)fabs(vehicle->steering_angle + vehicle->speed), function_f78e0(vehicle_index, 2));
@@ -7332,7 +7360,7 @@ bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *
 	case 0x1800058c:
 	case 0x1800058f:
 	case 0x1900058d:
-		result = function_f78b0(vehicle->unknown360, *(real *)(tags[vehicle->definition_index & 0xffff].bytes + 0x20c));
+		result = function_f78b0(vehicle->unknown360, *(real *)(definition + 0x20c));
 		break;
 	case 0x14000599:
 		result = function_f78b0(magnitude3d(&vehicle->linear_velocity), function_f78e0(vehicle_index, 0));
@@ -8294,6 +8322,14 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // the file 948 (same code); both angles widened to double locals first 948 (still duplicated); sinf/cosf on the field
 // itself with the float overloads for the bank 959; the angle read through a pointer and both results written through
 // pointers 959 (still duplicated). Body unchanged.
+// M3 lane 1 r224 (H2M_FAST; control 948 at 5094 B, frame 0xf8 in the reduced image, +0x2). Allocator reading: the
+// vehicle index is split; the piece that keeps a register takes EDI for the whole body, where retail keeps it in ESI
+// only up to the 0xf44a0 call and reads the stack argument at every later call. Forms: both loop counters declared in
+// their `for` statements (no function-scope `i`) 948 (same code); `boost` as one conditional expression 948 (same
+// code); the spin tail's else arm as a ternary (the form before lane 8 r154) 960; the strafe limit's absolute value
+// named once for both arms 1048 (5075 B); the driver block's forward rotation through vector3f_scale and
+// vector3f_add_scaled as the up rotation is written 1040 (5109 B); the torque rows through the existing axis rotation
+// (function_2477b1, its header included) and vector3f_scale 1027. Body unchanged.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {

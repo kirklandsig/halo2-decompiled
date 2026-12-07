@@ -81,16 +81,6 @@ struct s_206091
     vector3f field_1c;
 };
 
-PRIVATE __forceinline void function_206092(vector3f const *arg_0, vector3f const *arg_1, vector3f *arg_2)
-{
-    real first_i = arg_0->i;
-    real first_j = arg_0->j;
-    real first_k = arg_0->k;
-    arg_2->k = first_i * arg_1->j - first_j * arg_1->i;
-    arg_2->j = first_k * arg_1->i - first_i * arg_1->k;
-    arg_2->i = first_j * arg_1->k - first_k * arg_1->j;
-}
-
 PRIVATE __forceinline real function_206093(vector3f const *arg_0)
 {
     vector3f magnitude_input = *arg_0;
@@ -522,7 +512,7 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // P449: Dominant-force/positive-force, moving-surface and friction-sign outcomes in bool/long:
 // eight 1364 fast (control 1367; full 1391). NOT kept: three-point context-relative gain; no exact frame/result repair.
 
-// score 1311 (was 1327): Frame 0x5cc versus retail 0x58c (exact 6238/6238 B). Component and velocity stack homes still differ (an earlier
+// score 1291 (was 1311): Frame 0x5cc versus retail 0x58c (exact 6238/6238 B). Component and velocity stack homes still differ (earlier 1311, was 1327; an earlier
 // Earlier header line, a second stacked score line merged here in m3 lane 13 r149: 1346 (was 1346; m3 lane 2 r139, m3 lane 8 r221 and m3 lane 1 r154 unchanged, their lines just above the marker): Frame 0x5d0 versus retail 0x58c. Component and velocity stack homes still differ (an earlier
 // Earlier header line, a stack merged here in m3 lane 2 r139: 1346 (was 1346; m3 lane 8 r221 and m3 lane 5 r234 unchanged, its line just above the marker): Frame 0x5d0 versus retail 0x58c. Component and velocity stack homes still differ (an earlier
 // header line, 1375 (was 1375), sits further up this file).
@@ -1328,6 +1318,20 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // the function's top 1329; the snapshot declared const 1311 (same code); the impact list's not-found test as
 // `local_75 == local_33` 1359; the impact row count read through local_81 1333 (6217 B); the capacity test without the
 // (dword) cast 1311 (same code). Body unchanged.
+// M3 lane GB r96 (24 compiled untried fast trials across 3 batches + plain full-LTCG confirmation with 0x2056e0,
+// 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0 all MATCH; control 1311 at 6238/6238 B, fr=0x5cc, 1455/1455 insns, al=1348,
+// mk=898): KEPT 1311 -> 1291 (-20 pts, exact 6238/6238 B, fr=0x5cc, 1452/1455 insns, al=1313, mk=877): deleted file-local
+// duplicate function_206092 and called existing shared cross3f_staged (include/vector_products.h) at all three sites.
+// Also tried on 1311 (not kept): wheel cross via function_206092 1405 (mk=843), all 4 crosses via cross3f_staged 1417
+// (+ vector3f_add 1417), all 4 via plain cross3f 1305 (6249 B), vector3f_add alone 1358, scale_vector_by_double 1379,
+// normalize_inline at local_56/local_99/both 1361/1383/1418 (fr=0x5c0/0x5c0/0x5b4), in-place field_4c 1411 (mk=866),
+// typed final impact loop 1399 (+ found-first + direct return 1423), direct impact_data_set 1363, early kinetic sqrt +
+// scale_vector_by_double 1379. Stacked on 1291: + vector3f_add 1291 (mk=878), + impact_data_set 1356, +
+// scale_vector_by_double 1350, + early kinetic sqrt 1394 (mk=853), + normalize_inline(&local_56) 1366 (mk=872). Clean
+// retail imul=3 bundle without mat_a (direct mag + straight scale + vector3f_add + cross3f_staged x4 + wheel add_scaled +
+// contact ptr + in-place field_4c + use_planar_velocity before 3 ternaries + early ksqrt + scale_vector_by_double +
+// direct impact_data_set + typed found-first final loop + direct return): 1488 (fr=0x590, mk=563; without normal_copy
+// 1495 at fr=0x580, mk=545; + paired 0x2079f0(true) 1486 at fr=0x590, mk=526; + normalize_inline all 1488 at mk=571).
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
@@ -1400,7 +1404,7 @@ bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, 
             }
         }
         function_206095((vector3f *)(local_7 + 0x58), (vector3f *)(local_7 + 0x90));
-        function_206092(local_9, (vector3f *)(local_7 + 0x58), (vector3f *)(local_7 + 0x64));
+        cross3f_staged(local_9, (vector3f *)(local_7 + 0x58), (vector3f *)(local_7 + 0x64));
         function_206095(arg_1, (vector3f *)(local_7 + 0x58));
         function_206095(arg_2, (vector3f *)(local_7 + 0x64));
     }
@@ -1419,7 +1423,7 @@ bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, 
             vector3f local_42 = *g_4687a4;
             vector3d_from_points3d(&local_0->field_60, &local_0->field_b10[local_38].field_34, &local_0->field_b10[local_38].field_40);
             vector3f contact_velocity;
-            function_206092(&local_5, &local_0->field_b10[local_38].field_40, &contact_velocity);
+            cross3f_staged(&local_5, &local_0->field_b10[local_38].field_40, &contact_velocity);
             function_206095(&contact_velocity, &local_4);
             local_0->field_b10[local_38].field_4c = contact_velocity;
             local_32++;
@@ -1560,7 +1564,7 @@ bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, 
                 function_2079f0(&local_0->field_0, local_38, false);
             function_206095(&local_0->field_b10[local_38].field_58, &local_0->field_b10[local_38].field_94);
             function_206095(&local_0->field_b10[local_38].field_58, &local_42);
-            function_206092(&local_0->field_b10[local_38].field_40, &local_0->field_b10[local_38].field_58, &local_0->field_b10[local_38].field_64);
+            cross3f_staged(&local_0->field_b10[local_38].field_40, &local_0->field_b10[local_38].field_58, &local_0->field_b10[local_38].field_64);
             function_206095(arg_1, &local_0->field_b10[local_38].field_58);
             function_206095(arg_2, &local_0->field_b10[local_38].field_64);
             if (local_41 && local_0->field_b10[local_38].field_80)

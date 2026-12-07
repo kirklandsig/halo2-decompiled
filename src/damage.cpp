@@ -4299,6 +4299,16 @@ enum
 // mk=8`): inline aftermath report helper, inline owner helper, and inline `damage_effect_def_get` all tie 283 (same
 // code); inline kill helper stays out of line under `/Ob1` 549 (`1792 B`). Still blocked by the four register-ranking
 // decisions (`lea` head, count `EDI`/`lea`, event `AX`, kill `EBX`). Body unchanged.
+// M3 lane GC r34 (22 untried fast trials with all 11 matched peers MATCH each run; control 309 at 1885/1880 B, +0x21,
+// al 69, mk 21; body unchanged): on clean HEAD (14 trials), `if (i != object_count - 1)` 304 (1884 B, -5 under bar,
+// al 75, mk 29); `&g_4e3b44[...].bytes[0x10]`, `((s_damage_definition *)...)->unknown10`, `object_count` after
+// `reported`, datum-typed parent walk, 3-level/4-level nested event ifs, combined shield if, split body if, shift/bool
+// `damage_flags_word` kill tests, `(char)info->flags >= 0`, and `damage * function_dc230(...)` all tie 309 (same code
+// or 1-insn diff); `info` ahead of `object` 510 (1905 B); direct `objects[i]` dropping `current_index` 525 (1920 B).
+// On the `r140` 283 lead (1880/1880 B, +0x32, al 45, mk 11; 8 trials): subscript/member10 def, 4-level event if,
+// combined shield if, and shift/bool kill bits all tie 283; `i != object_count - 1` 466 (mk 21); direct `objects[i]`
+// 518 (1916 B). Still blocked by the five register-ranking decisions (`lea` head, count `EDI`/`lea`, `d5b60`/def
+// scratch, event `AX`, kill `EBX`).
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)

@@ -793,6 +793,21 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // the first-pass call's context argument 248 (same code: retail's `mov al, 1` ahead of that store stays). LEAD 248,
 // not kept: the gain needs the test's operands exchanged, an operand order, which is match-only, and the reference
 // form is match-only as well. Body unchanged; still BLOCKED-BY 0x262a30 and the sorted-loop 0x2600a0 site.
+// M3 lane 16 r249 (fast screens with the 15 peers above, 0x1e1c0, 0x13e270, 0x140b80, 0x13e210, 0x13e1a0, 0x13e320,
+// 0x226b0 and 0x1c79e0; control 257; body unchanged). Lane 5's held 37 form rebuilt: 37 at 3077/3077 B, 43 rows
+// different once aligned, 13 masked, 0x1e1c0 lost (179) as GA r86 found. New: with `inline` on 0x13e270's
+// definition as well, 0x1e1c0 matches again under the hash-table file's `/Ob1` and all 23 peers match (0x260670
+// still 37), so the flag's one known loss has a remedy; the flag and both `inline` keywords stay match-only. The
+// frame on that form: the frame packer orders the 4-byte cells by reference count, selected 7, the actor 6 and
+// result 6, where retail has result lowest, then selected, then the actor. The random failure as `return result;`
+// (one more reference) gives retail's frame at once (first difference +0x568, aligned 37) but its own epilogue
+// (239 at 3078 B, where retail has `je` to the shared return and `jmp` to the tail, the `selected = NONE` shape).
+// Other spellings: a copy of result as the lookup key 562 (aligned 51); `return result;` at the end of the path
+// block 37, the tail with its test un-nested and two returns 37 (same code, adjacent returns merge and count
+// once); the chosen position through a pointer after the reported-entry copy 685 (3057 B); the 0x5b flag read
+// through the entries parameter 479 (aligned 47). So what is missing is one counted reference to result that
+// leaves no code. HELD as a patch, not kept. Still BLOCKED-BY 0x262a30 and 0x13e2d0 (their expansion here needs
+// the keyword and the file flag).
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, s_261d20_entry *reported_entry, long *reported_owner, byte *scratch, bool *has_path)
