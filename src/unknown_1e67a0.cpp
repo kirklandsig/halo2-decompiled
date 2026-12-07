@@ -682,13 +682,6 @@ struct s_physics_initial_state
 };
 
 
-PRIVATE inline void initial_cross(const vector3f *a, const vector3f *b, vector3f *result)
-{
- result->i = a->j * b->k - a->k * b->j;
- result->j = a->k * b->i - a->i * b->k;
- result->k = a->i * b->j - a->j * b->i;
-}
-
 // MiniMax S (11-20): no new form, no lower score (114): the first difference is inside the inlined rotation helper, whose body lives in src/unknown_1eb8a0.cpp, a file this lane may not edit; the block copies, the side crosses and the snap exit's copy follow from it.
 // MiniMax B (11-18): no new form, no lower score (114): the first difference is still inside the shared inlined rotation helper, whose source is in another lane's file, so the block copies, the side crosses and the small-turn exit remain.
 // MiniMax B (11-19): no new form, no lower score (114): the first difference is still inside the shared rotation
@@ -701,7 +694,7 @@ PRIVATE inline void initial_cross(const vector3f *a, const vector3f *b, vector3f
 // vector's component with `movaps` and multiplies the axis from memory, ours loads the axis and multiplies by the vector's
 // register, and that swap moves the whole rotation block's register roles.
 // MiniMax I (11-20): no new form, no lower score (114): the first difference is still inside the shared rotation helper, whose source lives in another file, so the block copies and the side crosses are not this file's to change.
-// score 111 (was 114): frame 0x18 and sample home agree; rotation products, side-dot and exit scheduling remain.
+// score 75 (was 111): frame 0x18, sample home and both exits agree; rotation products, side crosses, moved_away and side-dot order remain.
 // M3 lane 8 r261 (control 111 with 0x1eb640 in the image): the alignment test as `!(alignment <= 0.5f)` 138; the up
 // vector through a named const pointer for the rotation call and both side dots 144; the rotated alignment named
 // before moved_away 151; the velocity rows reading the scale field at each use 194; the velocity copied from the
@@ -1656,6 +1649,22 @@ PRIVATE inline void initial_cross(const vector3f *a, const vector3f *b, vector3f
 // `vector_j/k` rot 171-181 (`1418-1422 B`); direct `s_biped_physics_output *state` param (dropping cast alias via typedef)
 // 145; typed physics-header struct 151 (`1382 B`); multi-use `vector3f *state_forward` 165 (`1382 B`); `memcpy` into
 // `rotated` 111 (identical); `rate * angle` + `(double)` trig casts 150 (`1397 B`). Body unchanged.
+// M3 lane GC r28 (39 fast trials across 4 batches with 0x1e5af0, 0x1e6360, 0x1e6120, 0x1e54d0 and 0x1eb640 MATCH each
+// run; control 111 at 1393/1382 B, +0x1f3, ins=366/364, al=68, mk=141). KEPT 111 -> 75 (-36; plain-confirmed at
+// 1385/1382 B, +0x1f3, ins=364/364, al=58, mk=132, both exits byte-exact; 0x118700 and all 5 peers MATCH, 0xdc5c0
+// unchanged at 158): 3-use `vector3f const *state_up = &state->up` declared at its first use (rotation and both side
+// dots) + single-exit `rotated = *facing_goal; state->flags |= 32;` + shared `cross3f` (removing private
+// `initial_cross`). Other trials: `state_up` alone 92 (`1385 B`, `364/364`); on `state_up`+single-exit: `initial_cross`
+// / `cross3f_staged`+`cross3f` / both `cross3f_staged` / swapped side-dot args / `vector3f const &state_up` all 75,
+// + preset `moved_away` 103 (`1383 B`), + `rotate_vector_170d70` 82 (without single-exit 99), `state_up` before
+// `rotated` or at anim block 131, after `rotated` 144, early at `state->up = *up` 203/202 (`1353 B`, flips all 12
+// `[ebp+4]/[ebp+8]` products to memory operands), + `state_forward` 135, `moved_away ||` first 109 (`1375 B`),
+// `flags |= 32` before `rotated` 96 (`1382 B`); diagnostic rotation helpers: `vector_i`-only (inline/`__forceinline`)
+// 152 (`1383 B`), `vector_j`-only 118, `axis_i`-only 160 (`1376 B`), separate `in`/`out` 150 (`1382 B`), `cross_j,k`
+// before `cross_i` 109 (`1382 B`, with staged+raw+single-exit 114, + preset 116), `out_j,k` staged 111, `vector_k`+
+// `one_minus_cos` 111; caller forms: conditional-expr flags 111, `TEST_FIELD_BIT` bit 6 111, named side dots 150
+// (`1382 B`), `double rotation` 135 (with staged+raw+se+preset 150), swapped side-dot args on se 111, typed component
+// struct 111, nested vector sub-struct 111, `overshot` bool after `moved_away` on se 132 (`1382 B`).
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,
@@ -1710,21 +1719,21 @@ void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animat
   {
    vector3f rotated = state->forward;
    real rotation = angle * g_510c54->rate;
-   function_x84d9e8(&rotated, &state->up, (real)sin(rotation), (real)cos(rotation));
+   vector3f const *state_up = &state->up;
+   function_x84d9e8(&rotated, state_up, (real)sin(rotation), (real)cos(rotation));
    if (c && turning)
    {
     real alignment = dot3f(facing_goal, &state->forward);
     if (alignment > 0.5f)
     {
      vector3f old_cross, new_cross;
-     initial_cross(facing_goal, &state->forward, &old_cross);
-     initial_cross(facing_goal, &rotated, &new_cross);
+     cross3f(facing_goal, &state->forward, &old_cross);
+     cross3f(facing_goal, &rotated, &new_cross);
      bool moved_away = alignment > 0.99f && alignment > dot3f(facing_goal, &rotated);
-     if (dot3f(&state->up, &old_cross) * dot3f(&state->up, &new_cross) <= 0.0f || moved_away)
+     if (dot3f(state_up, &old_cross) * dot3f(state_up, &new_cross) <= 0.0f || moved_away)
      {
-      state->forward = *facing_goal;
+      rotated = *facing_goal;
       state->flags |= 32;
-      return;
      }
     }
    }
