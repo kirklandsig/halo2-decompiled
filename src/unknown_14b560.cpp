@@ -2742,6 +2742,12 @@ static __forceinline long player_round_ticks(real value)
 // 740 (2782 B), two 793 (2826 B); each is expanded and the 0x151b80 call after 0x151aa0 is still expanded, so
 // there is no shared budget and r362's reading stands (the site's own rating and its literal argument).
 // Still BLOCKED-BY 0x151b80, 0xccd20 and 0xe68c0's file flags.
+// M3 lane 4 r319 (fast screen with 0x151b80, 0x151aa0, 0x151940, 0x151c10, 0x151c90, 0x14e970, 0x14d3a0 and 0x1520f0;
+// control 686): the vehicle test split into an outer button test and an inner named-index test around the
+// 0xccd20 call 686 (same code); the two top pointers initialised at their declarations 686 (same code); the seat
+// test reading the held unit pointer instead of a fresh lookup 691 (2730 B); the animation lookup through the held
+// unit pointer 697 (2719 B: retail looks the unit up again at both); the 0x80 test's `||` as a bool local set by
+// two calls 686 (same code: the second 0x151b80 site is still expanded). Same blockers.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

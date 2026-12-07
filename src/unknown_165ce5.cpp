@@ -1,5 +1,6 @@
 // @flags /O1 /Oi /arch:SSE /Gr
 #include "orientations_storage.h"
+#include "first_person_storage.h"
 #include "view_context_storage.h"
 #include "hud_messages.h"
 /* UNKNOWN_165CE5.CPP: the first person weapons of the four local
@@ -291,10 +292,7 @@ struct s_first_person_player
 
 /* the users (defined in unknown_16658d.cpp) and the orientation buffers, 0x1000
    bytes per weapon (unknown_165cc3.cpp allocates both) */
-struct s_16658d_group;
-extern s_16658d_group *g_4e9bc8;
 #define first_person_users ((s_first_person_user *)g_4e9bc8)
-extern void *g_165cc3_aligned_data;
 #define first_person_orientations ((byte *)g_165cc3_aligned_data)
 
 extern transform4x3f *g_4687d0;

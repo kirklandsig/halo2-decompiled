@@ -1463,6 +1463,20 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // `i,j,k` stores); Cross 1 `i,j,k` compute + `k,j,i` store 560, `i,k,j` store 458, `vector3f tmp` `i,j,k`/`k,j,i`
 // 692/712; Cross 2 `k,j,i` stores 153; Cross 3 `i,j,k` 449; `local_9`-only `k,j,i` corners 475; `local_9` after
 // `local_11` 449. Body unchanged at 219.
+// M3 lane GB r97 (19 compiled untried fast trials + 1 repro across 2 batches with 0x1e5450, 0x30bf0, 0x1697c0 and
+// 0x1ecf50 MATCH and 0x1eb8a0=567 throughout; control 219 at 2888/2886 B, +0x91, al=94, mk=52; body unchanged): on
+// HEAD 219: all 4 rays inline symmetrically with shared root + `function_2922b3` 439 (`2865 B`), per-branch root +
+// `OBJECT_DATUM_GET` 421 (`2865 B`), sibling `PIN` macro 608 (`2852 B`), root-only 4-caller helper 392 (`2872 B`),
+// 2-out-param void `function_2922b4` 588 (`2876 B, al=99, mk=46`), pointer-returning `cross3f_staged` nested in
+// `function_30bf0` 219 (same code), clean `OBJECT_DATUM_GET` + `s`/`c` in `function_2922b5` + `vector3f_scale`+
+// `vector3f_add` `up_part` 551 (`2886 B, al=66`), and `for (long i = 0; i < 4; ++i)` 655 (`2828 B, 656/667`). On the
+// held 5 lead (`2886/2886 B, +0x297, al=4, mk=4`): pointer-returning `cross3f_staged` nested in `function_30bf0`,
+// typed struct `forward`/`up` members without byte cast, `point_offset_along_vector` corners, and diagnostic `b->k*a->j`
+// in Cross 4 all tie 5 (same code, proving `0x78*0x80` is pure value-number order); `local_11` in Dot 3 with `local_10`
+// in Cross 4 15 (`2887 B`, flips Dot 3 `up.i` load); `local_10`+`local_11` in Cross 4 and Dots 1/3 472; symmetric
+// inline `if/else if` clamp on all 4 rays 24 (`2887 B, 667/667, al=16, mk=14`, matching Rays 0/1 `angle*root` while
+// flipping Rays 2/3 to `angle*root`); `for (long i = 0; i < 4; ++i)` 544 (`2842 B, 657/667`); tail `world_to_basis`
+// helper (`fwd,up` / `up,fwd`) 465 / 453; tail `local_9` `k,j,i` `+=` 346 (`2864 B`). Body stays at 219.
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)
