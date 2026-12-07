@@ -2456,6 +2456,14 @@ struct s_item_flags_view_10b850
 // symbol-count phase alignment); + word_flags_set 882 (4072 B, fr=0x148; + vscale 872); + settle-first 922 (4162 B).
 // Typed s_collision_result_1697c0 (fr=0x144) on 801/T01/T02 bases 861/860/866 (4098/4096/4096 B; + early 860,
 // + vscale/allvec 888, + wflags+vscale 875, + settle-first 888). Body unchanged; still BLOCKED-BY 0x16a040.
+// M3 lane 11 r220 (fast screen with 0x10b360 and 0x10d5f0, MATCH; control 813). With stack offsets and registers
+// masked 570 of 877 rows line up; from the first 0x168f40 call on, both listings keep the same instruction count
+// through the tail calls. Retail's spin rotation reads each component from the vector at every use, sums the dot
+// product k, j, i, and forms `k*ai - i*ak` and `aj*i - j*ai` before the first store. Forms through item_spin_vector:
+// every component read from the vector at each use in retail's order 883 (4158 B); the dot product written k, j, i
+// with the component locals 813 (same code); that with retail's cross spelling and no direct_* locals 821 (4098 B);
+// main's order without the direct_* locals 829 (4105 B); the projection read from the vector ahead of the component
+// locals 840 (4116 B). Body unchanged; still BLOCKED-BY 0x16a040.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {

@@ -2765,6 +2765,16 @@ real function_2683f0(long actor_index, long node_index, short type)
 // kept: the gain comes from the symbol count through stores that emit no code. Lead: on the one-row lead the same two
 // initialisers should stand in for the two to four extra locals its dot rows needed. Still BLOCKED-BY 0x1c8180's
 // file flags, and the head by this function's own symbol count. Body unchanged.
+// M3 lane 8 r294 (fast with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810, 0x1c8180, 0x1c8150 and the eleven other
+// callers of 0x1c8180/0x1c8150, all MATCH each run; control 82). Lane 15 r179's recipe re-measured on this body without
+// its dead store and arm change: the vehicle type read at each of its three compares through a named definition
+// pointer 354 alone; both searches through the existing 0x1c8180/0x1c8150 with `inline` on 0x1c8180's definition 643
+// (2691 B: the forward helper stays a call), with a __forceinline declaration of the forward helper here 363; all three
+// together 17 (2880 B; left: the head's +0x5c operand order and the sixteen dot rows), the same with the slot search
+// kept as this body writes it 17. Not kept: `inline` on 0x1c8180's one definition is match-only. Diagnostic on that
+// 17 form, reverted: `forward` and `direction` zero-initialised (dead stores) 1, only the head left. A dummy function
+// with 160 initialised locals placed just ahead of this one, static or external, leaves this body at 82, so the
+// symbol count the head follows is this function's own (with its inlined helpers), not the file's. Body unchanged.
 // M3 lane GC r34 (20 compiled untried fast trials across 2 batches with 13 matched peers all MATCH each run; control
 // 82 at 2880/2880 B, +0x5c, al 26, mk 10; body unchanged): all real existing inline header helpers combined
 // (`event_player_get` x2 + `prop_node_view` + `prop_node_get` x3 + `object_header_get` x3 + `real_to_long` x2 +
