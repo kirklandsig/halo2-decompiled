@@ -1672,6 +1672,12 @@ void function_1e3b60(long actor_index);
 // inline-depth pragma (0x264210 and 0x2641c0 stay MATCH) 509 (1696 B); that with the release pragma 446 (1636 B); that
 // with the single call 434 (1600 B: retail's inline set, the actor index still not coloured in the first pass, so it
 // stays a stack argument). All restored. Still BLOCKED-BY 0x262ba0.
+// M3 lane 7 r286 (reduced-image screen with 0x262ba0, control 404 there at 1624 B; 25 here; 0x262ba0's file is on
+// this round's avoid list, so only caller forms). The one difference is still the actor index pushed for 0x262ba0
+// where retail passes it in EAX; the other rows are the one-byte shift behind it. Forms: the swarm test negated with
+// the six-call arm first 40; the global store written ahead of the actor lookup 25; the swarm byte as a two-case
+// `switch` 25; the index for the 0x262ba0 call through a named copy 25; the active byte tested through a named bool
+// 25 (the four the same code). Body unchanged; still BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {

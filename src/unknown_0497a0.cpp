@@ -1072,6 +1072,20 @@
 // wave helpers `537`/`537` (+ `point2f` comp `618` at `2622 B, fr 0x60`), wave ctor struct `633`, `s`-first persp + `w`
 // ahead `634`; on GB r87's `530` base: `sinf(s1)` `531`, `sinf`/`cosf` both `531`, named doubles `574`, `p0/p10` + early
 // `f2c/f3c` `643` (separate `c` `644`), double `* 0.5` + named denoms `530`. Body unchanged at 536.
+// M3 lane GC r35 (26 compiled untried fast trials across 2 batches with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740
+// all MATCH and 0x4a1e0 unchanged at 303; control 536 at 2622/2622 B, +0x2, fr 0x54; body unchanged). On `real wf[4]`
+// with single `if (special)` (no split-if): component-wise wave adds with inline `(s0 * 0.03f)` and `(s1 * 0.025f)`
+// prevent `s1` sinking and x87 folding, snapping `s1` to `[esp+0x1c]`, `s0` to `[esp+0x18]` and all 21 wave insns
+// verbatim (`653` at `2653 B, fr 0x50`; `c` rows only `608` at `fr 0x58` / named `k1` `652`; `s1` before `c` `539`;
+// `v1`-reading `s1` / both `612` / `620`; outer `s1`/`s0` `539`; `real wf[5]` `609`; `vector3f_add_scaled` + rename `539`;
+// `w`-first split `670`). Combining `wf[4]` with a `k,j,i`-storing cross helper matches retail's `k,j,i` cross and
+// shared-product `subss` order: single-`if` scale-first wave rows + `add_scaled` persp `628` (`2622 B, fr 0x58, al 472,
+// mk 119`, `c` shares all 12 B of `w`; `retail_staged` persp `620` at `fr 0x50`; `w` reuse `627`; `v4` rows only `644`;
+// scalar `ck/cj/ci` `697` / HEAD `664` at `fr 0x4c`), `point2f wave` + `add_scaled`/`retail_staged` `625`/`632` (`2622 B,
+// fr 0x5c`). On match-only split-`if` + `wf[4]` (`fr 0x60`): renaming `v3`/`v4` either way keeps `v4` at `+0x58` and `v3`
+// at `+0x64` (`474` HEAD, `603` retail / `w`-reuse, `638` at `+0x18, mk 119` with `add_scaled` persp; `point2f` `w`/`v4`
+// rename `554`); + `k,j,i` cross `624` (`fr 0x58`), + scalar `ck/cj/ci` `618` (`2622 B, fr 0x64`, proving retail's `0x60`
+// has `c.j`/`c.k` in two 4-byte cells while `c.i` alone shares `w.i`). Body unchanged at 536.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,
