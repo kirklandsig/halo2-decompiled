@@ -1622,6 +1622,19 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // entry lookup 80 (breaks 4 peers); `level` `if` + `wait = false` first 122 (`658 B`); `D3DResource *fb` switch with
 // `NULL, NULL` / `!loaded`-first / early-return 218/218/213; inline `try_get_level` (vol/non-vol) 325 (`553 B`,
 // outlines and breaks `0x12c450`). Body unchanged at 188.
+// M3 lane GB r97 (23 compiled untried fast trials + 1 repro across 2 batches with all 9 peers 0x12c960, 0x12ccf0,
+// 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and 0x12d5a0 MATCH throughout; control 188 at 651/658 B,
+// +0x16; body unchanged): clean single-function HEAD trials: `long level = 0; if (!unscaled) level = ...` 186 (`-2`,
+// `649 B`, under keep bar and shorter than retail; + separate `if (!restricted)` wait clear 186, + `failed = true`
+// switch 193 at `667 B`, + `priority = 2; if (!restricted)` 197); separate `if (!restricted)` wait clear and C++
+// if-init `candidate` tie 188; swapped `failed`/`restricted` decl 189; empty-`if (restricted)` priority 193; positive
+// `if (bitmap->flags & 0x200)` with early returns 197 (`658 B`); nested `else { if (!unscaled) }` + `failed = true`
+// switch 198 (`669 B`); `if/else if` type fallback + `failed = true` 199 (`670 B`); nested ternary `priority` 214
+// (+ `failed = true` switch 224); `!unscaled &&` on scalable early return 215. Diagnostics on held 65 lead (restored):
+// non-volatile `resident` + double `block_indices[arg_1]` (still CSE'd to 1xAND), + `s_physical_block *`, + post-call
+// `waited = false`, and + `local_4` after `entry` all tie 65 (no `xor ebx, ebx`); + `if/else if` type 72 (`658 B`),
+// + inverted `if (!loaded)` 98, + ternary `priority` 113; barrier between `entry` and `physical` 62 (sinks `mov ebx,
+// [edx+0x38]` after `blocks->data` while `EBX` still holds `time` over `CON(0)`). Body unchanged at 188.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

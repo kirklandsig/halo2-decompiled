@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 #include "projection_storage.h"
+#include "first_person_storage.h"
 /* UNKNOWN_16E290.CPP: requests for the geometry blocks of the structure bsp
    and of render models (geometry_cache.h), and two small initializers */
 
@@ -1528,8 +1529,6 @@ void __stdcall function_1546f0(long user_index, transform4x3f *matrix);
 bool function_a74c0(vector3f const *forward, vector3f const *up);
 real function_1201a0(vector3f *vector, vector3f const *fallback);
 bool function_171d00(point3f const *start, point3f const *end, real *fraction, bool narrow);
-struct s_16658d_group;
-extern s_16658d_group *g_4e9bc8;
 
 struct s_camera_clip_reference_16ebf0
 {

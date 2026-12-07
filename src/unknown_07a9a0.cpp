@@ -2311,6 +2311,19 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // `variant->type != 5`, nested `if (result)` tail, and `1u <<` masks all tie 829 (`2808 B`); `function_1934b0` at team2
 // only 875; `result &= (memcmp(...) != 0)` 828 (`2828 B`, -4 under bar, worsens `al 728 -> 755`); `identity` ptr 857;
 // group zero order 868. Still BLOCKED on the link-wide inline split.
+// M3 lane GD r38 (12 compiled untried fast trials with 0x73530, 0x63220, 0x631f0, 0x192e60, 0x193300, 0x1932c0,
+// 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470, 0x1934b0, 0x1934d0, 0x1933a0, 0x1933d0 and 0x91e30 all MATCH
+// throughout; control 832 at 2812/2828 B, +0x2, fr=0xd0; body unchanged): on the `1934b0`/`1934d0`/`1933d0` `add_mask`
+// base, positive single-exit `if (...) { if (type == 5) ... if (result) { ... } } else result = false;` keeps `session`
+// in `EAX` (`ret 4`, `0x73530` MATCH, unlike `nested if (result)`/`bool valid`) across flat/split-2/split-3 cap guards,
+// but leaves `0x63220` out-of-line: flat/split2/split3 + `0x63220` + scoped `machine_ids` + `long histogram[16]` 990
+// each (`2632 B, fr=0xa4, al=898, mk=520`); flat/split2 on HEAD player loop 856 (`word histogram`, `2792 B, fr=0xd0`) /
+// flat `long histogram` 911 (`2748 B, fr=0xb0, mk=374`). Plain `for (long i = 0; i < out->group_count; i++)` on both
+// histogram loops cuts aligned/masked diffs (`907` at `2752 B, fr=0xd4, al=868, mk=367`; with scoped `long histogram`
+// `878` at `2780 B, fr=0xb0`); chained `NONE` init, scoped `machine_ids` (`word histogram`), and `type != 3 && type != 4`
+// first in `add_mask` each hit `831` at exact `2828/2828 B` (`fr=0xd0`, `-1` under bar; scoped `long histogram` `883` at
+// `2780 B, fr=0xb0`). Still BLOCKED on the link's cross-TU inline choices (`0x192e60` inlined vs `0x193300`/`0x193400`/
+// `0x63220` called).
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
