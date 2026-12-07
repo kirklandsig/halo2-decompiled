@@ -1395,6 +1395,21 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // `(oscillation * oscillation) * fraction * 0.15f` 189 (886 B); `cross3f_staged(&axis, &g_55ecd4, &cr)` with `+ cr*s`
 // 154 (880 B, fr=0x1c); inline retail-order `cj/ck/ci` Rodrigues with `axis*proj` first 156 (880 B, fr=0x1c, mk=27).
 // Body unchanged.
+// M3 lane GA r95 (26 compiled untried fast trials across 2 batches with 0x118140, 0x117c80, 0x30bf0, 0x1462e0 and
+// 0x1ecf50 all MATCH throughout; control 114 at 884/880 B, fr=0x1c, +0x2; body unchanged). New structural finding:
+// copying only `real vj = vector->j;` at the top of an inline Rodrigues rotation (`T05`) recovers retail's `fr=0x20`,
+// exact `880/880 B`, `+0x35` first diff, memory-resident `axis.i` (`[esp+0x1c]`) at all four uses, `cross_j` spill,
+// and all 54 tail instructions at `[esp+0x18]` (`118`, `208/209` insns: `v.j`/`v.k` swap `xmm4`/`xmm5` and `cross_k`
+// omits retail's 1-insn `axis.j*v.i` spill, shifting tail alignment by 4 B; same `118` with retail row order, `kji`/
+// `jki` dot, plain inline, both `random_unit_vector`+`vector3f_scale`, or `(1-c)*dot`; with `short rate`+time-first
+// `125` at `+0x2a, fr=0x20`; with time-first no rate `156` at `fr=0x1c`; with `versine` or `vk` before `vj` `148` at
+// `fr=0x20, 893 B`; with inline `cross_i` `149` at `fr=0x1c`; with `vj` after `dot3f` `112` at `+0x35, fr=0x20, 881 B,
+// 209/209` insns -- NOT kept: 1-caller helper and -2 under keep bar). Other Batch 1 trials: `0x23d030`-style staged
+// rotation `149` (`880 B`, retail-signed `119` at `887 B`), `0x1f03e0`-style `contact_cross` `135` (`880 B`), `vi` only
+// `164` (`864 B`), `vj, vi` `158` (`880 B`), 5-arg aliased `axis`-first `114`, `axis`-first `(cos, sin)` `164` (`863 B,
+// fr=0x18`), `vector3f_scale`+`vector3f_add_scaled`+scalar cross `182` (`910 B, fr=0x28`), `vector3f_scale(axis, proj)`+
+// `add_scaled` `151` (`880 B, fr=0x24`); head `double oscillation` on 114 / time-first `115`/`148`, `ticks` before
+// `fraction` `198`, `(real)(time * 0.005f)` `114`. Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {
