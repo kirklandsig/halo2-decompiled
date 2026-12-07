@@ -10,6 +10,26 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
+- @coldspear's #1953: - #1953 (coldspear): game build, retail's Havok tables `0x412c08` and `0x412c28` (the child-object lists kept for a pair of shapes and their swapped twin) now hold the marked deleting destructors in slot 0. The markers for `0x2ede70` and `0x2ee070` move onto `list_2eda30` in `src/unknown_2ede70.cpp`, and those for `0x2ee1c0` and `0x2ee190` move beside `swapped_list_2ee1d0` in `src/unknown_2ee1d0.cpp`. The two unused stand-in views are dropped. All four stay matched, as do the factories `0x2edd00` and `0x2ee1d0`. `0x2ede70` came from Roasted-Codes's finished row; only its class changes. Full check 11161, 0 lost; Havok 1436/1436.
+
+## 2026-12-07: 11161 functions match
+
+```
+matched 11161 of 11326 game functions (2484769 of 2786206 bytes, 89.18%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @coldspear's #1951: - #1951 (coldspear): game build, retail's Havok table `0x415360` now has all eight slots as retail has them. Slot 3's marker `0x319290` moves onto `lane_a_constraint::v3` in `src/lane_b_rigid_constraint.cpp`, which already had its body, and the unused free copy in `src/unknown_315b40.cpp` is dropped, as `class_30bf50::v3` already does for `0x315bd0`. `0x319290` stays matched under its new marker, and averycpawelek's `0x31b9e0` and `0x31bab0` in the same file are unchanged. Full check 11161, 0 lost; Havok 1436/1436.
+
+## 2026-12-07: 11161 functions match
+
+```
+matched 11161 of 11326 game functions (2484769 of 2786206 bytes, 89.18%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
 - @coldspear's #1949: - #1949 (coldspear): game build, retail's Havok tables `0x412248` (the clock) and `0x4123d8` (an array owner) are now emitted as retail has them, bringing `0x2da0d0`, `0x2da0f0` and `0x2dc190` into the game image. The clock class moves to a new header, `include/havok_services_2da2a0.h`, on retail's base, with `0x2da0d0` and `0x2da0f0` as its members and the same bytes; the array owner becomes one class in `include/array_owner_2dc150.h` with the array's constructor and destructor, and the two destructor markers name it. `src/unknown_2dc150.cpp` gains `/GX` (approved on #9), with retail's evidence in a note under its flags line: the factory and both destructors sit back to back as one object, and `0x2dc190` calls `0x2dc1c0`. Full check 11161, 0 lost; Havok 1436/1436; the game links with the stubs, and without them only the 17 library symbols stay unresolved.
 
 ## 2026-12-07: 11161 functions match
