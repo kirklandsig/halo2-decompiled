@@ -25,17 +25,17 @@ and the native port replaces them (see [Native port](#native-port)).
 
 ## Latest whole-game build (2026-12-07)
 
-`python tools/game_build.py` on `main` at `1e1337fb8` (after #1929), with
+`python tools/game_build.py` on `main` at `185a795df` (after #1932), with
 the same counts as the earlier measurements:
 
 | Step | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 |
 | --- | --- | --- | --- | --- |
-| Compile | all 1883 objects compile | all 1884 objects compile | all 1885 objects compile | all 1885 objects compile |
+| Compile | all 1883 objects compile | all 1884 objects compile | all 1885 objects compile | all 1886 objects compile |
 | Link with the stub files | links | links | links | links |
 | Symbols left unresolved without the stub files | 36 | 25 | 17 | 17 |
 | Game functions with source that the build cannot reach | 2357 | 994 | 104 | 102 |
-| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 29 of 2559 |
-| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2559 |
+| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 25 of 2563 |
+| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2563 |
 
 From 2026-12-07 the globals rows leave out 13 globals that are references to
 another object's fields (see The globals below); the earlier columns count
@@ -72,12 +72,13 @@ functions have source, but nothing in the build points at them yet:
 
 ### The globals
 
-Of the 2559 named `g_` globals in the game image, 2393 hold retail's starting
-value, 130 match except for a pointer value that is not verified yet, 29
-differ, and 7 are zero where retail's value is not. Earlier on 2026-12-07
-(after batch 545), counted the same way, they were 2309, 130, 74 and 7 of
-2520; the 39 slot handler constants that #1929 defines at their retail
-addresses account for the rise in the total. On 2026-12-06 the counts were
+Of the 2563 named `g_` globals in the game image, 2401 hold retail's starting
+value, 130 match except for a pointer value that is not verified yet, 25
+differ, and 7 are zero where retail's value is not. Earlier on 2026-12-07,
+counted the same way, they were 2393, 130, 29 and 7 of 2559 after #1929, and
+2309, 130, 74 and 7 of 2520 before it (after batch 545); the slot handler
+constants that #1929 (39) and #1932 (4) define at their retail addresses
+account for the rise in the total. On 2026-12-06 the counts were
 2309, 140, 78 and 7 of 2534, and on 2026-12-04 2213, 139, 129 and 18 of 2499.
 
 13 more globals are left out of these counts since 2026-12-07: the game build
@@ -124,8 +125,9 @@ game build adds globals of its own, such as the static initializer in #1917.
     functions they call (16 in all). The 41 behaviour slot handlers in
     `src/unknown_1a83b0.cpp` to `src/unknown_1bf990.cpp` now start with mask 0
     and copy it at startup from a constant at its retail address, as retail's
-    initialisers at `0x3779a0` to `0x377de0` do (#1929): globals that differ
-    from retail 74 to 29.
+    initialisers at `0x3779a0` to `0x377de0` do (#1929), and the last four
+    handlers in `src/unknown_256260.cpp` and `src/unknown_257630.cpp` the same
+    way (#1932): globals that differ from retail 74 to 29, then 25.
   - @NiceLikeTryce: the game state allocator built in place with retail's
     table at `0x453498` (#1837), the HaloScript external globals table with
     all 1,053 of retail's entries (#1838), `g_444ae0` for the game build
@@ -160,14 +162,14 @@ Roughly in order of how much of the game each item brings into the image:
    lists, in retail's order, so the compiler emits the same table at the same
    size. Codex lane B works through the largest groups; a single table or
    class is a good claim.
-2. **Starting values.** 29 globals differ from retail and 7 are zero where
+2. **Starting values.** 25 globals differ from retail and 7 are zero where
    retail's value is not. Each needs its starting value from retail: numbers,
    a string, a pointer to another global or function, or a structure with its
    fields in retail's order. The 130 that match except for a pointer need that
    pointer checked against retail's target. Claimed now in #9: @coldspear has
-   the last four slot handlers (`g_47f858`, `g_47f8a8`, `g_47f8f8` and
-   `g_47faa8`), and @NiceLikeTryce has `g_4674ac`, `g_47e548` and
-   `g_44a2a0`.
+   the seven `+0x4c` fields of the behaviour slot handlers (all 45 handler
+   masks are done, #1929 and #1932), and @NiceLikeTryce has `g_4674ac`,
+   `g_47e548` and `g_44a2a0`.
 3. **Shared objects.** Some globals that retail keeps as fields of one object
    are separate in our source, so the image allocates them on their own.
    Moving each into its object at retail's offset makes reads and writes land
