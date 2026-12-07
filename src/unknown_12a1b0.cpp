@@ -3961,6 +3961,19 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // `alternate` + no `goto` + gains clear + `s_track_phase` + `else replacement` + `is_alternate`): with 5-call
 // `flag_set_12a1b0` + `sound_class` after copy 734 / + `distance` first 737 (fr 0x38); with unmerged byte impulse 732
 // (no `end_flags` 737), 5-call `byte_flags_set` 714 (exact 2518 B, fr 0x3c, +0x1c), 5-call `word_flags_set` 756.
+// M3 lane GC r37 (25 compiled untried fast trials across 2 batches with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070,
+// 0x21cf80, 0x21a050, 0x21a080, 0x21bd00, 0x21be20 and 0x21b940 all MATCH throughout; control 495 at 2504/2518 B,
+// +0x4, fr 0x3c; body unchanged): on 495, `sound_class` after source copy 488 (2504 B, flips +0x54/+0x60 dead homes,
+// `track_definition` stays EBP; NOT kept: statement order and -7 under keep bar), `__forceinline` old-end fade helper
+// 495 (same code; plain `inline` outlines at 792, 2391 B, moves `track` to EBP), flipped inner-walk `if/else` 495 (same
+// code), no `end_flags` 590 (2518 B), 4-if byte impulse 625 (2488 B), `track_state_is_alternate` helper 628 (2496 B),
+// `previous` first in walk init 631 (2506 B), 5-if impulse + no `end_flags` 661 (2518 B, fr 0x38, `impulse_states` EDI).
+// On 495-upgraded retail-shaped stacks (`EBX=1`): 4-if byte stack with cached `end_flags` moves `track` to EBP at 748
+// (2491 B, fr 0x40; dual-init `s_track_phase`, `previous`-first, and stop-arm `current_sound` local tie 748; `sound_class`
+// after copy 746; keeping outer `else result = false` 745 at 2476 B; dropping `end_flags` returns `track_definition` to
+// EBP and `fr 0x3c` at 734, 2504 B, +0x1c); 5-if stack (`fr 0x38`, `impulse_states` EDI, `track_definition` EBP) 735
+// (dual-init, `previous`-first, `has_alt` bool, `s_track_block` helper, flipped walk `if`, and `current_sound` local all
+// tie 735; `track`-first 741; `sound_class` after copy 742).
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
