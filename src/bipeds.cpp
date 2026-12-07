@@ -5423,6 +5423,22 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // 287-288 against 331), so the body's schedule follows its symbol count in blocks of 32. Forms: the wall flag as
 // `(flags & 8) != 0` 408; `changed` named `result` 408; with `special` a bool from the direct compare as well 600
 // (2718 B), that alone 600; the 0xbf5d0/0.98 test as two nested ifs 408 (the same code each at 408). Body unchanged.
+// M3 lane GD r34 (22 compiled untried fast trials across 2 batches with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0,
+// 0x27a100 and 0x1faf80, all MATCH; control 408 at 2722/2712 B, fr=0x78, +0x4e, 650/650 insns, al=347, mk=245; body
+// unchanged): declaring `bool special = false;` inside `else if (biped->physics_mode != 5)` before `if (*(long *)(state
+// + 0x70) != 0x6000084)` hits 405 (2726 B, al=337, mk=229; -3 under keep bar) and reproduces retail's exact 11-insn
+// `0xe02a9..0xe02d4` sequence (`cmp 0x6000084; mov byte [esp+0x11], 0; je; cmp 0x7000039; jne; mov byte [esp+0x11], 1`),
+// leaving `changed` at +0x12 and `special` at +0x11 (renaming `changed -> result` and `special -> animation_special`
+// keeps +0x12/+0x11, 405; nested `if (mode != 3) { changed = true; if (mode != 6) ... }` same 405). Stacking on that
+// `special` form: `limit` override 504 (mk=223), `node_count` via `sizeof(orientation)` 566 (2716 B, al=305, mk=201),
+// both 542 (2704 B, mk=220), + flight `rate` override 600 (2716 B, mk=200), + `wall1`/`clamp` `cross3f` 590 (2716 B),
+// + triple `cross3f`/`dot3f` alone 651 (2764 B); on the full `GA r69` stack (`wall1`/`clamp`/`triple` `cross3f` + `limit`
+// + `node_count` + pre-check `special`): 634 (2759 B, al=307, mk=201), with `rotate_vector_170d70` 634 (mk=199), with
+// `function_x84d9e8` 634 (mk=201), with `vector2f_products.h` 618 (2742 B, al=283, mk=171), + `rotate_vector_170d70` 622
+// (mk=178). Other HEAD trials: `wall1` `cross3f` alone 588 (2712 B), `clamp` `cross3f` alone 576 (2704 B), both +
+// pre-check `special` 569 (2712 B, mk=239), `rotate_vector_170d70` 519 (2728 B), `biped_rotate` via `cross3f_staged` 408
+// (same code) or `vector3f_scale(v, cosine)` first 422, pitch `double sine/cosine` 481 (fr=0x7c), pitch via
+// `vector3f_scale` + `vector3f_add_scaled` 657 (fr=0x84).
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
