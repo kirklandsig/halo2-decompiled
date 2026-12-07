@@ -1514,6 +1514,17 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // `valid` after the index locals 237, the distance computed ahead of the hit copy 305 (1245 B), the radius-first sum
 // 237, the key range test as `key < 0 || key > count - 1` 306 (1243 B), the entity's property read ahead of its
 // component read 239. Not kept (1 point, declaration order). Body unchanged.
+// M3 lane GB r92 (14 compiled untried fast trials with 0x1829b0, 0x1821d0, 0x182800, 0x183670, 0x182020 and 0x182b90
+// all MATCH; control 238 at 1247/1243 B, +0x2, fr 0x40; body unchanged): `root_entity = root->type == 1 ? root->entity
+// : NULL; if (!root_entity) return;` (ternary or `if`) 238/238 (folds to `cmp [eax+0x18], 1`); preset `limited = 1; if
+// (limited <= value) { limited = 16; if (limited >= value) limited = value; }` 326 (1243 B), + `shape_has_material_flag`
+// 320 (1243 B); `0x168b40`-style in-place plane transform (`x,y,z` copies, split or single `plane.d`) 312/312 (1250 B);
+// kind-24 `shape` local + `(data >> 29) - 1` + `shape` to `0x1ee410` 321 (1243 B, moves `second` to +0x1c and shares
+// its slot with `shape`; + `0x168b40` plane 327; + `root_entity` + `<=`/`>=` clamp + mat helper 266 at 1243 B);
+// `origin.n[2..0]` + `dot3f(&plane.n, (vector3f const *)&origin)` 311, `origin.z` from `+0x58` + `tpos` +
+// `plane_distance_to_point` 309 (1245 B), `vector3f_assign((vector3f *)&origin, ...)` + `plane_distance_to_point` 251
+// (1260 B) all keep `origin` in one 12-byte home (`fr 0x40`); `z,y,x` `origin` (or 3-local `origin_z/y/x`) + `y,x,z`
+// `hit` + aggregate publish + kind-24 `shape` + `0x168b40` plane 357/359 (1268 B).
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {
