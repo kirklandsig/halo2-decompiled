@@ -1580,6 +1580,17 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // 535; inline Scan 1 `type == 0 && source != NONE` 538 (3305 B); `gain + decibels` override 590; plain `inline`
 // `loop_path_start` 602 (3248 B, outlined); `for` Scan 1 637; Horner blend 670; direct `choices.count` loop 790. Body
 // unchanged.
+// M3 lane GB r96 (24 compiled untried fast trials across 3 batches with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840,
+// 0x2195f0 and 0x14b240 all MATCH throughout; control 302 at 3327/3327 B, +0x2a6, fr=0x4e0, al=103, mk=68; body
+// unchanged): reusing `fraction` for `blend` via `loop_path_pin` 305, `function_10e8e0` 305, cube-first `sq` 302 (on
+// match-only 215 iterator lead, both tie 215); `if/else if` approach helper 453 (on 215 lead 461 at mk=24), direct
+// `+= PIN_126660(...)` 501, diagnostic one-caller value-returning approach 282 (NOT kept: one-caller helper, regresses
+// first_diff to +0x259 and al/mk to 127/72). Clean `data_datum_iterator_next_inlined` + `word_flags_set` bit 9 without
+// match-only orders: `s_loop_path_existing::push()` returning `long *` 468 (3327 B, al=65, mk=35, puts NONE in EBX and
+// matches `bit_vector_set` RMW; reused iterator 468, + `fraction` reuse 471, + `targets.push()` 447 at +0x27; void
+// `push(long)` 527); `s_loop_path_existing()` ctor + `memset(used)` 459 (3304 B, al=70, mk=39, matches init/bit-scan
+// pad); ctors on all 3 stacks 749 (+ `existing.push()` 852; on HEAD 851); `template<typename T, long N>` stack with
+// `inline` `clear`/`push` outlines methods (`calls=12/5`, `fr=0x5e0`, 855 across all 6 pre/post-inc & memset forms).
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)
