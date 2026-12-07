@@ -1136,6 +1136,17 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // word-bit2 byte 93 [9] / 93 [11], `o,h,long t,r` + `if (type == 1)` + `(word)` 96 [0]. On two-read HEAD: `headers` +
 // deferred `rigid_body` + `if (kind != 7)` + direct returns 101 [0] (260 B), main-branch `headers` + word-bit2 96 [0],
 // `if (kind != 7)` + direct returns + bit2 103 [0]. Body unchanged.
+// M3 lane GD r37 (25 compiled untried fast trials + 1 diag across 2 batches with caller 0x1d5bf0 in brackets and
+// 0x1d6560/0x1d6630/0x1d5ec0 all MATCH; control 96 [0] at 268/256 B, +0x1; body unchanged): reverse asymmetric mask
+// (`headers[(word)object_index].type` at entry + `havok_object_get(object_index)` in case 0, `o,h,r,t`/`h,o,r,t`
+// byte/long, `if`/`switch` kind-7) 94-98 [13] (emits `movzx` at entry instead of retail's `and 0xffff`); datum
+// union (`parts.index` entry + `value & 0xffff` case 0) 98 [13]; single-exit `result = 1` before `if (kind == 7)` on
+// `oarht` byte/long 95 [0] / 104 [194], on `hort` long 103 [155]; `switch (kind)` on `oarht` byte/long 95 [0] / 97 [0],
+// on `hort` long 94 [171]; no `rigid_body` local (`owner->model->rigid_bodies[rigid_body_index].flags` in cases 1/7,
+// `o,h`/`h,o` long) 93/98 [122-125]; `short type` on `oarht` 39 [0] (260 B, al=21, mk=10); `horat` long 86 [13] (256 B,
+// mk=9); `word flags` in `s_physics_rigid_body` 28 [0] on `oarht` byte / 96 [0] on HEAD (same code); deferred
+// `rigid_body` `o,h`/`h,o` long 103 [172] / 111 [13]; HEAD without `__assume(0)` 109 [0] (280 B); HEAD `TEST_FIELD_BIT`
+// on `rigid_body->flags` 98 [0] (272 B); diagnostic `/Ob1` on `oarht` long 89 [0] (same code). Body unchanged.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {

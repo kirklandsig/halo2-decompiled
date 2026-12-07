@@ -5482,6 +5482,16 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // pre-check `special` 569 (2712 B, mk=239), `rotate_vector_170d70` 519 (2728 B), `biped_rotate` via `cross3f_staged` 408
 // (same code) or `vector3f_scale(v, cosine)` first 422, pitch `double sine/cosine` 481 (fr=0x7c), pitch via
 // `vector3f_scale` + `vector3f_add_scaled` 657 (fr=0x84).
+// M3 lane GD r37 (16 compiled untried fast trials across 2 batches with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0,
+// 0x27a100 and 0x1faf80 all MATCH; control 408 at 2722/2712 B, fr=0x78, +0x4e; body unchanged): `bool special`
+// declared at function scope (before or after `changed`) or inside `if (mode != 3 && mode != 6)` (assigned false
+// before the 0x6000084 check) and lexical renames (`z_changed`/`m_special`/`a_wall`, inner or function scope) all tie
+// 405 (2726 B, al=204, mk=82) and keep `changed`/`special`/`wall` at +0x12/+0x11/+0x13 (function-scope
+// `special = false` init 429; `if (mode == 3) changed = false; else { changed = true; ... }` 598 at 2727 B, + `limit`
+// override and `node_count` via `sizeof` 582 at 2712/2712 B, still +0x12/+0x11/+0x13). Pitch: dropping `heading` ptr
+// 629 (2748 B); `vector3f_scale(&axis, sine, &axis)` + `vector3f_add_scaled` 657 (fr=0x84); `heading->c * cosine` or
+// `j`-row reversed sum 408 (same code). Yaw `v`-first inline cross 568 (2719 B); `wall1` `cross3f_staged` 581 (2703 B);
+// `clamp` `cross3f_staged` 576 (2704 B); `forward` ptr for wall sine/cosine + 0.98 dot 590 (2682 B). Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
