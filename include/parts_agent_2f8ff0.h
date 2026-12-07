@@ -3,6 +3,7 @@
 // Havok (third-party physics library): the object kept for a pair of shapes
 // whose first holds a number of parts (constructor 0x2f8ff0).
 #include "pair_agent_allocation.h"
+#include "sized_reference_a9ef0.h"
 #include "pair_agent_2ed170.h"
 #include "growable_array_2d91d0.h"
 #include "pair_agents_2eab70.h"
@@ -49,11 +50,11 @@ struct parts_2f8ff0
 
 #include "ray_part_queries.h"
 
-class c_ray_pair_storage : public referenced_2d88a0
+class c_ray_pair_storage : public c_sized_reference_a9ef0
 {
 public:
 	PAIR_AGENT_ALLOCATION()
-	explicit c_ray_pair_storage(long value) : referenced_2d88a0(preserve_reference()), field_8(value) {}
+	explicit c_ray_pair_storage(long value) : c_sized_reference_a9ef0(referenced_2d88a0::preserve_reference()), field_8(value) {}
 	long field_8;
 };
 
