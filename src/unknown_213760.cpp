@@ -2454,6 +2454,18 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // closes the valid handle as before. 7 at 930 B (+0x1e1): the write's flags zero is in EAX ahead of the handle load
 // (retail loads the handle first, zero in ECX) and the stored checksum loads in EDX (retail EAX). The 5 form needs a
 // reference bound to a whole local for the checksum (match-only, not adopted); a plain `long` copy of it is 7 too.
+// M3 lane 1 r223 (fast screens with 0x213800 and 0x2149c0, both MATCH each run; control 7 at 930 B: the write's flags zero in
+// EAX ahead of the handle load, the stored checksum in EDX). Allocator reading: after the resize's handle the scratch picks run
+// header address EDX, write handle EAX, close copy ECX, checksum EDX; they are made in evaluation order, and a load is hoisted
+// afterwards only as far as its register is free, which is why the handle load sits right after the flags push. Re-measured: the
+// write through an inline blocking helper taking the handle by value 114 at 917 B (the handle then ranks with the flags, 48
+// each, and colours first; left: the close copy and the checksum in ECX), with a by-value close helper as well 114 (left: the
+// close copy only; the tested value and the helper's parameter are one value there, and a forced decision that moves it to ECX
+// moves the test with it, 116). New, on the write-helper form: the invalidation as an aggregate assignment from an inline
+// returning the invalid handle by value 114 (same code; on main's body 7, same code: the constant is forwarded before registers
+// are chosen); the close's argument through an inline accessor returning the handle by value 114 (same code); that accessor as
+// the write helper's argument too 7 (main's code: the handle is a scratch value again and loads after the flags push); the
+// accessor at all four by-value arguments 7 (same code). Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {

@@ -1145,6 +1145,21 @@ struct s_24e9c7_points
 // that with `(0.0f - forward_j)` 143 (738 B), with the scale read ahead of the size 143 (738 B); back and side scalars
 // with the named forward_i 144 (742 B, side y at -8, frame 0x44), with `(0.0f - forward_j)` 147 (738 B). No form here
 // homes a second 4-byte scalar. Body unchanged.
+// M3 lane GB r92 (25 compiled untried fast trials + 1 flag diag across 2 batches with 0x24e59f and 0x22a664 all MATCH;
+// control 125 at 743/743 B, +0x17; body unchanged): on main, `sprite_count > 0` + `sprites[0].bounds` 126, early
+// `point2f points[4]` + inline scale/negate helpers + vector-left sums 177 (769 B, `fr=0x50`), chained 3-arg
+// `pt_add_vp`/`pt_add_pv` helpers 125/125, `0x24f0fc`-order direct alpha 125, real `point2f position` field in
+// `s_24e9c7_placement` 125, `0x24ecae`-style bounds init inside branches 178 (`fr=0x50`, `1.0f` in `xmm5`), early
+// `point2f points[4]` at block top or function top with all-scalar `up`/`side`/`back` (`+=` or `vec + pt`) 133 (`fr=0x44`,
+// `res=-0xc`) or with struct `up`/`side`/`back` 125. On the zero-`forward_j` `fr=0x48` base (rebuilt 142 at 747 B,
+// `res=-0x10`, `s8=5`, `fj=2`): early `points[4]` + chained `pt_add_vp` 142, `bh`/`bw` before `size` 142, `vector2f` +
+// `planar_scale` 142, all-scalar `up`/`side`/`back` (+ `side_y` first, or early `points[4]` with `+=`/`vec + pt`/struct
+// `back`, or explicit `0.0f -` all negations, or diagnostic `/O1 /Oi /Gr /arch:SSE`) 141 (`fr=0x48`, `res=-0x10`, `s8=5`),
+// scalar `up` + early `points[0].y` 139 (`fr=0x50`, `mk=89`), all-scalar + early `points[0].y` (late or early `points[4]`)
+// 144 (`fr=0x4c`, `mk=87`); zero-`forward_i`/`forward_j` `dy`/`dx` before `across` + split `width`/`half_width` (struct or
+// scalar vectors) 157 (`fr=0x44`, `s8=5`, `1.0f` in `xmm5`, spills `forward_j * result` to `-8`); retail 71-96 order 148
+// (`fr=0x44`). Every trial still emits 0 vector-left `addss xmm, [ebp-0x48..-0x2c]` memory sums (vs retail's 10) because
+// two-use register webs canonicalize after stack `points` elements under `/O1`.
 // @retail 0x24e9c7
 real function_24e9c7(s_24e9c7_marker const *marker, s_24e9c7_placement const *placement)
 {

@@ -28,7 +28,9 @@ unknown_0cd660.cpp, unknown_0d0690.cpp, unknown_0d0e00.cpp). */
 #include "unknown_1e1f20.h"
 #include "vector_products.h"
 #include "vector2f_normalize.h"
+#include "axis_rotation.h"
 #include "object_tag_definitions.h"
+#include "unit_motion.h"
 #include <math.h>
 #include <stddef.h>
 #include <string.h>
@@ -2248,324 +2250,6 @@ void function_ce920(long unit_index, long slot_index, long mode, bool flag)
 			}
 		}
 	}
-}
-
-/* a motion in three phases: an acceleration, a coast and a deceleration */
-struct s_unit_motion
-{
-	bool done;
-	byte unknown01[3];
-	real position;
-	real velocity;
-	real acceleration;
-	real field_10_4;
-	real coast_time;
-	real deceleration;
-	real s_type_8c87de;
-};
-
-/* advances a position and velocity along the motion for a time; whether
-   time remains after its last phase */
-// score 86 (was 104): Position and time arrive in XMM5 and XMM3. Velocity is still on the stack, and the output tail uses ret 8.
-// MiniMax B (11-19): no new form kept, no lower score (104): the accumulator spelling still measures 28 at retail's
-// 227 bytes, but this round traced the chain that lead needs - the two matched callers 0x1e5af0
-// (src/unknown_1e67a0.cpp) and 0x1faf80 (src/unknown_118e80.cpp) lose with it, and 0xc7840 has to be rewritten to
-// retail's XMM convention - and those files are not this lane's, so the lead is out of reach here:
-// BLOCKED-BY 0xc7840's call sites.
-// MiniMax E (11-16): no new form tried this round, no lower score (104): the body still keeps the position and velocity on the
-// stack (ret 0xc) and is 265 bytes against retail's 227; the accumulator spelling still measures 28 at retail's 227 bytes, but
-// this link then inlines the body into 0xc7840 and flips the matched 0x1e5af0 and 0x1faf80, and the only source form that keeps
-// the callee out of line is a test ahead of the calls in 0xc7840: BLOCKED-BY 0xc7840's call sites.
-// MiniMax R (11-16): no new form, no lower score (104): retail takes the position and the velocity in xmm5 and xmm4 and compares them there, while this build keeps them on the stack and compares them in xmm1 and xmm3 with a third value in xmm5; the body is 265 bytes against retail's 227, and the accumulator spelling that gives retail's 227 bytes at 28 is inlined into 0xc7840 by LTCG and loses the matched 0x1e5af0 and 0x1faf80. BLOCKED-BY 0xc7840's call sites.
-// MiniMax E (11-15): no new form, no lower score (104): the call boundaries agree with retail's (this body calls nothing), and what is left is the register convention - retail takes position and velocity in XMM5 and XMM4 and keeps the body out of line at 0xc7840's calls, where the accumulator spelling that gives retail's 227 bytes and 28 differences is inlined instead and loses the matched 0x1e5af0 and 0x1faf80. BLOCKED-BY 0xc7840's call sites.
-// MiniMax C (11-15): no new form, no lower score (104): retail moves the two incoming floats into xmm0 and xmm1 and
-// compares them there, while this build compares them in xmm1 and xmm3 and keeps a third value in xmm5, so the body is
-// 265 bytes against retail's 227; the accumulator spelling still measures 28 at retail's 227 bytes, but this link then
-// inlines the body into 0xc7840 and loses the matched 0x1e5af0 and 0x1faf80, so it cannot be kept, and 0xc7840's call
-// sites are not in this lane's queue: BLOCKED-BY 0xc7840.
-// MiniMax D (11-15): no new form, no lower score (104): the accumulator spelling still measures 28 at retail's 227
-// bytes, and the blocker is now known to be in this lane's own file - 0xc7840, further down this file - but the
-// change does not pay: LTCG inlines this body into 0xc7840, whose own calling convention then changes with it (its
-// score 558 -> 648), and the matched 0x1e5af0 and 0x1faf80 are lost with it. The only source form that keeps this
-// callee out of line is a test ahead of the calls in 0xc7840, which is not used here.
-// MiniMax A (11-14): no new form, no lower score (104): retail moves the two incoming floats into xmm0 and xmm1 and
-// compares them there, while this build compares them in xmm1 and xmm3 and keeps a third value in xmm5, and the body
-// is 265 bytes against retail's 227 (BLOCKED-BY 0xc7840's call sites).
-// MiniMax H (11-14): no new form, no lower score (104): the accumulator spelling still measures 28, but this build then inlines it into 0xc7840 and loses the matched 0x1e5af0 and 0x1faf80, so it cannot be kept.
-// MiniMax D (11-14): no new form, no lower score (104): this body still keeps the position and velocity on the stack where retail takes them in XMM5 and XMM4; the form that gives retail convention reaches 28 but breaks the matched 0x1e5af0 through 0xc7840.
-// MiniMax B (11-13): no new form, no lower score (104): retail moves the two incoming floats into xmm0 and xmm1 and compares them there, while this build compares them in xmm1 and xmm3 and keeps a third value in xmm5, and the body is 265 bytes against retail's 227.
-// MiniMax H (11-12): no new form, no lower score (104): the accumulator form that gives retail's 227 bytes and 28 differences still makes LTCG inline this body into 0xc7840, which is in this lane's list, so it is not kept.
-// MiniMax C (11-10): score 104 (was 104): no lower score this round. The accumulator form re-measured 28 with
-// 227 bytes, retail's length: every instruction then matches retail's except that the time argument arrives in
-// XMM2 and the phase step sits in XMM3, where retail has time in XMM3 and the step in XMM2. The three float
-// arguments are promoted to XMM5/XMM4/XMM2 here and to XMM5/XMM4/XMM3 in retail, so the callee's argument
-// registers follow the call site's context - and retail reaches the calls out of line, which this build does not.
-// The change was dropped: LTCG inlines the callee into 0xc7840 (563 -> 1104) and 0x1faf80 (matched) flips to 16.
-// MiniMax S (11-11): no new form, no lower score (104); retail's register convention still needs the body out of line, which only a pragma or a new noinline twin can do, so the body stands as found.
-// MiniMax G (11-12): no new form tried this round, no lower score (104): the out-of-line convention still needs the
-// body to stay out of line, which only a pragma or a twin copy could give, so the body stands as found.
-// MiniMax H (11-13): no new form, no lower score (104); retail moves the two incoming floats into xmm0 and xmm1 and compares them there, while this build compares them in xmm1 and xmm3 and keeps a third value in xmm5, and the body is 265 bytes against retail's 227.
-// MiniMax S (11-16): no new form, no lower score (104): this body still keeps position and velocity on the stack (ret 0xc) and is 265
-// bytes against retail's 227; retail takes them in XMM5/XMM4 with the time in XMM3, which the declaration in this file cannot spell, and
-// the register-convention body that reaches retail's length makes LTCG inline the callee into 0xc7840 and lose 0x1e5af0/0x1faf80:
-// BLOCKED-BY 0xc7840's call sites. The permuter (annealing, 427 s, 37 tries, the first run over this body) found no
-// variant below 104.
-// MiniMax C (11-17): no new form, no lower score (104, was 104): this body keeps position/velocity on the stack (ret 0xc) where retail takes them in XMM5/XMM4 with the time in XMM3 and returns with ret 4; the accumulator form (#515's body) gives retail's convention and the same 227 bytes at 28, but it then inlines into 0xc7840 and loses the matched 0x1e5af0 and 0x1faf80, so it cannot be kept.
-// MiniMax E (11-20): no new form, no lower score (104): this body still keeps position/velocity on the stack (ret 0xc) where retail takes them in XMM5/XMM4 with the time in XMM3 and returns with ret 4; the accumulator form that gives retail's convention inlines into 0xc7840 and loses the matched 0x1e5af0 and 0x1faf80, so the two bodies pull against each other: BLOCKED-BY 0xc7840.
-// Earlier score 86 (was 104): Position and time use retail's XMM5 and XMM3. Velocity still arrives on the
-// stack, the 8-byte return cleanup and the step clamps and final stores differ.
-// At 104, both position and velocity were on the stack (ret 0xc). Retail takes them in
-// MiniMax A (11-20): no new form, no lower score (104): this body still keeps the position and the velocity on the stack (ret 0xc) where retail takes them in XMM5/XMM4 with the time in XMM3, and the accumulator spelling that gives retail's convention and its 227 bytes reaches 28 but LTCG then inlines it into 0xc7840, so that caller's score and the matched 0x1e5af0 and 0x1faf80 all move with it: BLOCKED-BY 0xc7840's call sites.
-// Earlier score 104 (was 104): this body keeps position/velocity on the stack (ret 0xc); retail takes them in
-// XMM5/XMM4, time in XMM3 and returns with ret 4. #515's body (output accumulators initialised from the inputs,
-// and each step as `time > motion->field ? motion->field : time` reading the field again) gives retail's
-// convention and the same 227 bytes at 28; only time/step are swapped (time in XMM2, step in XMM3). But then
-// 0x1e5af0 (matched) flips to 42 through 0x1faa20 -> 0xc7840 -> this function (its ebx/edi choice moves) and
-// 0xc7840 goes 723 -> 989, so it is not kept. Same convention at 28 with a single step variable, a time copy,
-// the compare operands swapped; 67 with the three durations cached in locals; 69/70 with `if (time <= step)
-// step = time` or `step = time > step ? step : time` on a step loaded first. Separate output accumulators
-// alone 69; clamps, phase steps and completion test variants on the stack form 104-126. Retail's time in XMM3
-// probably follows 0xc7840's call site, so look there first.
-// Round 57 (m3 lane 9): the accumulator form with ternary steps 28 (227 bytes) is small enough that LTCG inlines it
-// into both 0xc7840 calls (2786 bytes, 995: the "723 -> 989" above); with the three steps through a forceinline
-// step helper 67 (221 bytes), still inlined. Retail keeps it out of line, so its body costs more than this form.
-// Round 197 (lane 3, fast): the accumulator form re-measured 28 (227 bytes) with every parameter order (same code); time copied
-// 28; named phase values or one step variable 70 (218 bytes); one-use named products and outputs 28 (still inlined at
-// 2871 bytes); in-place position and velocity 121 (277 bytes, stack again, not inlined); `if (time <= step)` steps 66 (221
-// bytes); defined after 0xc7840 28 (still inlined). Only a test ahead of the calls in 0xc7840 keeps it out of line (see its note).
-// Round 2 of #1049 (fast): statement-by-statement walk against retail finds no logic difference: same done test and
-// copies, same three phases (accelerate 0x10/0xc, coast 0x14, decelerate 0x1c/0x18), same clamp (`time <= step` -> time),
-// same final `time > 0`. The 38 extra bytes are only the stack arguments. The accumulator form (28, 227 bytes) differs from
-// retail in one thing: time arrives in XMM2 and step is XMM3 (retail time XMM3, step XMM2); variants that keep 28 and the
-// same swap: result declared after the accumulators, one function-scope step, a `remaining` copy of time, products written
-// out in each use, `!result &&` repeated at each phase test, `!motion->done` in the first test, an unused-product block.
-// Inlining into 0xc7840 does not change with any of these (2870 bytes, 1103); `bool result = false` with `!motion->done`
-// tested (not equivalent: a done motion would return false) is 233 bytes and stays out of line (0xc7840 2442, 645), so the
-// choice looks size-bound (227 inlined, 233 not) and retail's identical 227 bytes being kept out of line points at 0xc7840.
-// Round 144 (m3 lane 7): LTCG's inline cost follows the callee's final code (compile-only /d2inlT probes: every form with
-// the accumulator form's code costs 72; the default threshold sits at 74-75; this stack form needs 78), so retail's
-// identical 227 bytes cost the same and stay out of line only because retail reaches its calls on a colder path: an
-// `if (rate <= 0.0f) return;` before the calls raises the needed threshold to 82, while else-arm speed zeros, the `||`
-// speed test and normalize3d for the speed leave 72. With the accumulator form kept out of line (pragma, diagnostic only)
-// 28, but 0xc7840 563 -> 648 and 0x1e5af0/0x1faf80 lost: any XMM-convention body changes 0xc7840's own convention.
-// A `start_velocity` copy in the first phase (velocity updated before position) puts step in XMM2 as retail (24 out of
-// line, time XMM1 / velocity XMM3, still inlined); in both accelerating phases 58 (233 bytes, out of line, same losses);
-// on this stack form 103. BLOCKED-BY 0xc7840 (call-site frequency and its convention).
-// MiniMax G (11-11): no new form, no lower score kept: output accumulators with the ternary steps give 70
-// (218 bytes) in retail's XMM5/XMM4 convention, but LTCG then inlines the callee into 0xc7840 (563 -> 1095)
-// and 0x1faf80 (matched -> 16); the ternary clamp alone leaves the body on the stack (104), and in that
-// form the third phase keeps the change alone where retail adds the old velocity. The body was restored.
-// MiniMax R (11-11): no new form tried this round, no lower score (104): the body is 265 bytes against retail's 227 - 38 bytes of extra expansion - and the same body inlined into 0xc7840 is what holds that caller at 563.
-// MiniMax A (11-13): no new form tried this round, no lower score (104): retail moves the two incoming floats
-// into xmm0 and xmm1 and compares them there, while this build compares them in xmm1 and xmm3 and keeps a third
-// value in xmm5, and the body is 265 bytes against retail's 227; the accumulator form that gives retail's 227
-// bytes at 28 still makes LTCG inline this body into 0xc7840 and flips the matched 0x1faf80: BLOCKED-BY
-// 0xc7840's call sites.
-// MiniMax R (11-17): no new form, no lower score (104): this body still keeps the position and the velocity on the stack (ret 0xc) and is 265 bytes against retail's 227, where retail takes them in xmm5/xmm4 with the time in xmm3; the accumulator spelling that gives retail's convention and length reaches 28 but LTCG then inlines the callee into 0xc7840 and loses the matched 0x1e5af0 and 0x1faf80.
-// Integrated position and remaining time 86, plain confirmed, with position in XMM5, time in XMM3 and
-// the calls staying out of line. Integrated velocity and remaining time 89; separate phase limits with
-// position, velocity, or both accumulators 89/89/69; named displacements 89; inactive exit with
-// position or both accumulators 89/69. NOT kept: the 69 forms inline into the caller and lose its
-// matched caller 0x1faf80.
-// MiniMax G (11-20): no new form, no lower score (104): the body is still 265 bytes against retail's 227 with the
-// first difference at +0x5, so retail's register inputs and its four-byte return are not recovered yet; the forms
-// that recover them (separate output accumulators, in or out of line) make the matched caller 0x1e5af0 lose its
-// match, so the body stands.
-// First acceleration uses original inputs with entry-owned velocity or both accumulators 69/69.
-// First-phase and bypass-owned velocity or both 88/102. The same four with completion at the shared
-// join 69/69/106/120. NOT kept: the 69 forms recover XMM4 and ret 4 but inline into the caller
-// and lose 0x1faf80.
-// MiniMax H (11-20): no new form, no lower score (86): the body still keeps the position and the velocity on the stack
-// (ret 0xc) where retail takes them in xmm5/xmm4 with the time in xmm3, and the accumulator spelling that recovers
-// retail's 227 bytes (28) makes LTCG inline this body into 0xc7840 and lose the matched 0x1e5af0 and 0x1faf80:
-// BLOCKED-BY 0xc7840's call sites.
-// Conditional phase-limit selection for all seven phase subsets 86 each.
-// Separate elapsed values 86. With a velocity accumulator 70 at 218 bytes.
-// NOT kept: the accumulator takes XMM4 and returns with ret 4. It inlines
-// into 0xc7840 and loses 0x1e5af0 and 0x1faf80 in the preview. The current
-// velocity arrives on the stack and the two output paths remain split.
-// Single output block with exhausted-time exits 86, with a running velocity 69.
-// With a final completion assignment 108/69, phase-local durations 86/69,
-// direct time or original first-phase inputs on the running-velocity path 69/69.
-// NOT kept: every running-velocity form inlines into the caller and loses
-// both matched transitive callers. The stack velocity load and ret 8 remain.
-// Velocity still arrives on the stack. Internal linkage alone, with separate phase durations or with phase-
-// limit selections 86/86/86. Internal linkage with a running velocity alone, separate durations or limit
-// selections 69/69/70, and original launch velocity with shared or separate durations 69/69. NOT kept: the
-// XMM4 forms use XMM2 for time, inline both motion steps into the caller and lose two downstream matches in
-// the preview.
-// Save the phase input for displacement and update velocity first. Acceleration,
-// deceleration, both, and both with conditional durations, using the parameter/running
-// velocity: 88/70, 107/67, 95/64, 95/64.
-// NOT kept: the running-velocity forms inline into 0xc7840 and lose 0x1e5af0 and 0x1faf80.
-// M3 lane 3 r332 (fast with 0xc7840, 0x1e5af0 and 0x1faf80, the last two MATCH; control 86): retail's 0xc7840 makes
-// both calls on its main path with no test or early exit ahead of them, as ours does, so retail's call against our
-// expansion of the 227-byte accumulator form is the inliner's limit (as for 0x25d740 and 0x23690), not a call-site
-// shape. On this body: the clamps as `step = remaining_time > step ? step : remaining_time;` 86 (same code); the field
-// read again in that ternary 108 (266 B); `result = remaining_time > 0.0f;` 108 (271 B); compound `+=` updates 86
-// (same code); velocity stored before position 86 (same code). Body unchanged.
-// M3 lane 3 r333 (diagnostic, fast): moved to a file of its own built /Ob1 (retail calls it at both 0xc7840 sites where
-// our /Ob2 build expands it), the accumulator form with each step as `time > motion->field ? motion->field : time` is 28
-// at 227 B and stays a call; the 28 is one register swap (remaining time XMM2, each step XMM3; retail XMM3 and XMM2). The
-// allocator ranks the remaining time 99, the third phase's change 84 and the first step 54; a forced-ranking search
-// matches with any one of: time below 84, the change above 99, the first step above 99. On that out-of-line form: the
-// step as `time > step ? step : time` in place 70 (218 B); third phase velocity first 76 (236 B); `new_velocity +
-// change` 28; the change written out twice 28; `time = time - step` 28; third phase `if (time <= step)` 47; `field <
-// time ? field : time` 28; velocity parameter updated in place 107, position in place 101; a remaining-time copy
-// tested through the parameter 28, through the copy 28. A /Ob1 move is kept only with a byte match (flags rule).
-// M3 lane 14 r182 (fast with 0xc7840 491, 0x1e5af0, 0x1faf80, 0x1faa20, 0xc7300 and 0xc75d0; control 86). A per-caller
-// inline budget does not keep the accumulator form out of line: in place 28 but expanded into 0xc7840 (1060, 2840 B;
-// 0x1e5af0 42, 0x1faf80 227, 0x1faa20 298); with 0xc7840's prediction through normalize_inline and dot3f ahead of the
-// calls 28, still expanded (1047); with dot3f/cross3f after them as well, the same. In a file of its own built /Ob1
-// (re-measured) 28 out of line, but 0xc7840 668 and 0x1faa20 309, 0x1e5af0 42, 0x1faf80 228; with the prediction
-// helpers too, the same (0xc7840 680). Cause of the losses: with this body out of line in retail's XMM convention our
-// 0xc7840 takes `limits` in EBX (0x1faa20 then pushes four arguments), where retail's keeps it a stack argument (five
-// pushes; re-read from the stack at 0xc798c, 0xc7f03, 0xc7f58 and 0xc7f6a). BLOCKED-BY 0xc7840's register parameters.
-// Body unchanged.
-// M3 lane 16 r217 (fast screen with 0xc7840, 0x1e5af0, 0x1faf80, 0x1faa20 and 0xc60c0; control 86). The accumulator form in
-// an /Ob1 file of its own (diagnostic) re-measured 28, with 0xc7840 668 and 0xc60c0 382, 0x1e5af0 42, 0x1faf80 228 and
-// 0x1faa20 309 lost. The allocator's first pass over 0xc7840 in that link colours limits and velocity to EBX/EBP
-// (priorities 17 and 19), so both become register parameters; on main the second call's three stack-argument
-// temporaries (priority 20) take EBX/EBP first and both stay on the stack, as in retail, whose call passes XMM
-// arguments and has no such temporaries. With that form: 0xc7840's velocity copy restored 648 (same losses); its speeds
-// zeroed in an else arm 670 (same losses); limits read into four named locals 616 in either link (0x1e5af0 MATCH,
-// 0x1faf80 16, 0x1faa20 259, 0xc60c0 311: velocity then becomes a register parameter, ret 0x10), with the velocity
-// copy as well 606. Still BLOCKED-BY 0xc7840's register parameters and the inliner's limit. Body unchanged.
-// M3 lane 8 r268 (fast screen with 0xc7840 491, 0x1e5af0, 0x1faf80, 0x1faa20 and 0xc60c0 MATCH; control 86): the clamps
-// as `step > remaining_time`, `step >= remaining_time`, `remaining_time < step` and `step = remaining_time < step ?
-// remaining_time : step;` 86 each; the time parameter used in place (no copy) 89, with `step > remaining_time` 89.
-// Retail's 0xc7840 loads the velocity argument into XMM4 from a stack local and passes the speed outputs to slots
-// apart from the speed inputs; ours pushes the speed from EBP/EBX and passes the input's own address: still
-// BLOCKED-BY 0xc7840. Body unchanged.
-// M3 lane 3 r344 (h2m fast with 0xc7840, 0x1e5af0, 0x1faf80, 0x1faa20 and 0xc60c0; control 86). Retail's 0xc7840 passes
-// each new speed to a slot of its own (read later for the next direction; the input speeds' slots are reused by the
-// final angles) while the new position goes back to the input's slot. Forms: the accumulator form (each step as
-// `time > motion->field ? motion->field : time`) re-measured 28 at 227 B with every register-masked row equal, still
-// expanded into 0xc7840 (1060, 2840 B; 0x1e5af0 42, 0x1faf80 227, 0x1faa20 298 and 0xc60c0 369 lost); with 0xc7840's
-// new speeds in locals of their own the same; with the new offsets in their own locals too the same; with compound
-// `+=` updates the same; 0xc7840's separate speed outputs on this body 86 (0xc7840 498, re-measured). BLOCKED-BY the
-// link-time inliner's limit at 0xc7840's two sites (no test or early exit ahead of them in either build). Body unchanged.
-// M3 lane 7 r264 (h2m fast with 0xc7840, 0x1e5af0, 0x1faf80, 0x1faa20 and 0xc60c0; control 86). Retail's only caller is
-// 0xc7840 (both calls). The accumulator form re-measured 28 (227 B), expanded into 0xc7840 (1060, 2840 B) with 0x1e5af0 42,
-// 0x1faf80 227, 0x1faa20 298 and 0xc60c0 369 lost; that form with an exit per exhausted phase (outputs written and
-// returned at each exit) 88 (242 B), still expanded (2858 B), the same losses; with the done test nested around the time
-// test 28, expanded; with each step through the file's MIN macro 28, expanded; this stack form with each step through
-// MIN on the field 108 (266 B). The accumulator form reading the motion through a local copy of the record 94 (248 B):
-// kept out of line with no test ahead of the calls, but 0xc7840 then changes its own register parameters as in the
-// /Ob1 diagnostic (668, 2420 B; 0x1e5af0 42, 0x1faf80 228, 0x1faa20 309, 0xc60c0 382). Body unchanged.
-// M3 lane 7 r268 (h2m fast with 0xc7840, 0x1e5af0, 0x1faf80, 0x1faa20 and 0xc60c0; control 86). Retail copies the
-// velocity argument (XMM4) to its own accumulator at entry; ours takes it on the stack (ret 8 against ret 4). Forms: a
-// velocity accumulator local with the if-clamps kept 69 (218 B), expanded into 0xc7840 (1046, 2829 B; 0x1e5af0 42,
-// 0x1faf80 227, 0x1faa20 298 lost); that with the time parameter used in place 69 (same code, same losses); the position
-// parameter updated in place 100 (265 B); the velocity accumulator with the position updated in place 89 (250 B, a call,
-// 0xc7840 500); that with each clamp on the field as a ternary 98 (262 B). Every form at retail's size or under is
-// expanded at both sites: BLOCKED-BY the inliner's limit there. Body unchanged.
-// M3 lane 5 r292 (h2m fast with 0xc7840 491, 0x1e5af0, 0x1faf80, 0x1faa20 and 0xc60c0 MATCH; control 86). On this
-// stack form: each phase reducing the remaining time before its integration 84 (247 B), but then expanded into 0xc7840
-// (2823 B, 1038) with 0x1e5af0 42, 0x1faf80 227, 0x1faa20 298 and 0xc60c0 369 lost; one function-scope step 86 (same
-// code); the first and third phases through a new file-local inline (duration, acceleration, position, velocity, time)
-// 83 (260 B, a call; a new helper and a three-point gain, not kept), the same inline returning whether time remains,
-// tested in the conditions, 83 (same code); all three phases through it (coast with acceleration 0) 126 (282 B).
-// Still BLOCKED-BY the link-time inliner's limit at 0xc7840's two sites and 0xc7840's register parameters. Body unchanged.
-// M3 lane 11 r213 (fast screen with 0xc7840 491, 0x1e5af0, 0x1faf80, 0x1faa20, 0xc60c0, 0xc7300 and 0xc75d0; control
-// 86): the first phase's test as `0.0f < step` 86, both phase changes as `step * acceleration` 86, the coast step as
-// `velocity * step + position` 86, both velocity updates as `velocity + change` 86 (the same code each); the coast
-// phase tested on the field with the step read inside 89; `result = remaining_time > 0.0f;` re-measured 108. Both
-// builds call the same list from 0xc7840, so no expansion there spends retail's budget ahead of these calls. Still
-// BLOCKED-BY the link-time inliner at 0xc7840's two sites and 0xc7840's register parameters. Body unchanged.
-// M3 lane 12 r237 (H2M_FAST with 0xc7840 491, 0x1e5af0, 0x1faf80, 0x1faa20 and 0xc60c0; control 86). On the
-// accumulator form (velocity copied to its own local, each step as `time > motion->field ? motion->field : time`),
-// re-measured 28 at 227 B, still expanded into 0xc7840 (1060, 2840 B; 0x1e5af0 42, 0x1faf80 227, 0x1faa20 298, 0xc60c0
-// 369): one function-scope step for all three phases 28, the changes written out at each use 28, the time parameter
-// decremented in place (no copy) 28, the shared step with the changes written out 28 (the same code each). Left on
-// it: the time arrives in XMM2 and each step takes XMM3 (retail XMM3 and XMM2). Body unchanged.
-// M3 lane GC r22 (21 compiled untried fast trials across 2 batches with 0xc7840 491, 0x1e5af0, 0x1faf80, 0x1faa20,
-// 0xc60c0, 0xc7300 and 0xc75d0 MATCH unless noted; control 86 at 254/227 B, +0x8, al 23, mk 18; body unchanged):
-// HELD MATCH (0 differences, exact 227/227 B, held as a patch): on the accumulator form, splitting `remaining_time`
-// across all three phases (`after_accel = time; ... after_accel = time - step;`, `after_coast = after_accel; ...
-// after_coast = after_accel - step;`, `after_decel = after_coast; ... after_decel = after_coast - step;`) breaks the
-// single 99-priority live range below phase 3's change (84), putting time in XMM3 and step in XMM2 and matching
-// retail byte for byte (same MATCH with `real remaining_time = time;` in phase 1 or with parameters reordered to
-// `(motion, time, position, velocity, out_position, out_velocity)`), but it still expands into 0xc7840 (1054 at
-// 2836 B) and loses 0xc60c0 (369), 0x1e5af0 (42), 0x1faf80 (227) and 0x1faa20 (298) until 0xc7840's body and the
-// inlining boundary are resolved. Ablations on the accumulator form: splitting only phase 1 (`after_accel`) 28 (227 B,
-// expanded), only phase 2 (`after_coast`) 64 (236 B, out of line: 0xc7840 668, same 4 callers lost), only phase 1+2
-// 64 (236 B, out of line), only phase 2+3 64 (236 B, out of line), only phase 1+3 28 (227 B, expanded); parameter
-// orders `(motion, time, position, velocity, out_position, out_velocity)`, `(motion, position, velocity, time,
-// out_position, out_velocity)`, `(motion, time, position, velocity, out_velocity, out_position)` and
-// `(motion, out_position, out_velocity, time/position, ...)` all 86 on HEAD (6/6 MATCH, 0xc7840 491) and 28 on the
-// accumulator form (expanded); mixed phase-3 clamp 50 (222 B, expanded); `real half = 0.5f` local 86 on HEAD / 28 on
-// accumulator; all-3 split on HEAD 120 (275 B, 6/6 MATCH); early `if (motion->done)` return on HEAD 104 (258 B,
-// expanded into 0xc7840 1055).
-// M3 lane 14 r208 (fast screens with 0xc7840 491, 0x1e5af0, 0x1faf80, 0x1faa20 and 0xc60c0; control 86). The remaining
-// time split per phase on the accumulator form (GC r22's held form, rewritten) re-measured: a byte match by itself,
-// expanded into 0xc7840 (1054) with 0xc60c0 369, 0x1e5af0 42, 0x1faf80 227 and 0x1faa20 298 lost. New: that form with
-// the acceleration and deceleration phases through one file-local inline phase helper (duration, rate, time and the
-// position and velocity pointers, returning the time left) 70 (238 B) and kept OUT of line by the link, but 0xc7840
-// then takes limits in EBX (668) and the same four callers are lost; the helper's step clamped by `if (time <= step)`
-// 69 (238 B), the same losses; an integrate-only helper (rate, step and the two pointers) on the split form a byte
-// match by itself but expanded again (1054, same losses), on this body 86 (same code). So a helper that clamps the
-// step raises the inline cost enough, one that only integrates does not. BLOCKED-BY 0xc7840's register parameters.
-// Body unchanged.
-// @retail 0xc7750
-bool function_c7750(s_unit_motion const *motion, real position, real velocity, real time, real *out_velocity,
-	real *out_position)
-{
-	real integrated_position = position;
-	real remaining_time = time;
-	bool result = motion->done;
-
-	if (!result && remaining_time > 0.0f)
-	{
-		real step = motion->field_10_4;
-
-		if (step > 0.0f)
-		{
-			if (remaining_time <= step)
-			{
-				step = remaining_time;
-			}
-			real change = motion->acceleration * step;
-			integrated_position = (change * 0.5f + velocity) * step + integrated_position;
-			velocity = change + velocity;
-			remaining_time -= step;
-		}
-		if (remaining_time > 0.0f)
-		{
-			step = motion->coast_time;
-			if (step > 0.0f)
-			{
-				if (remaining_time <= step)
-				{
-					step = remaining_time;
-				}
-				integrated_position = step * velocity + integrated_position;
-				remaining_time -= step;
-			}
-			if (remaining_time > 0.0f)
-			{
-				step = motion->s_type_8c87de;
-				if (step > 0.0f)
-				{
-					if (remaining_time <= step)
-					{
-						step = remaining_time;
-					}
-					real change = motion->deceleration * step;
-					integrated_position = (change * 0.5f + velocity) * step + integrated_position;
-					velocity = change + velocity;
-					remaining_time -= step;
-				}
-				if (remaining_time > 0.0f)
-				{
-					result = true;
-				}
-			}
-		}
-	}
-	*out_position = integrated_position;
-	*out_velocity = velocity;
-	return result;
 }
 
 /* once: sets the unit's flag 21 and a random angle at +0x2d8 around its
@@ -5598,11 +5282,24 @@ bool __stdcall function_c5460(long object_index, long ignore_index, point3f cons
 static void unit_direction_from_angles(vector3f *direction, real yaw, real pitch);
 vector2f *function_11df30(vector2f *angles, vector3f const *v);
 static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, vector3f const *v);
+static void unit_vector_to_frame(vector3f *out, transform4x3f const *frame, vector3f const *v);
+
+/* a vector's pitch */
+static __forceinline real unit_vector_pitch(vector3f const *v)
+{
+	return (real)atan2(v->k, sqrt(v->j * v->j + v->i * v->i));
+}
 
 /* clamps a direction to the unit's yaw and pitch limits for aiming (or,
    when asked, for looking, relative to its aim) in its own frame; whether
    it changed */
-// score 169 (was 169): The 0x50 frame agrees. The first cross preloads up.i, and the x87 forward scale is consumed in the last row.
+// MATCH (was 169), M3 lane 14 r210: the rows through this file's to-frame helper (now reading its vector into three
+// locals first) into `forward`, the yaw as `atan2(forward.j, forward.i)` and the pitch through a one-line inline
+// helper (lane 4 r316's held form; it now loses nothing: 0xc7840 479, 0xc60c0, 0x1faf80, 0x1e5af0, 0x1faa20, 0xc7750,
+// 0xc8290, 0xde190, 0x1fe120, 0x11f0d0 and 0x11df30 MATCH). Same round, against it: the helper call with 0x11df30 for
+// the angles 182 (770 B); the helper into a new local with the same angles 182 (770 B); the pitch written in place
+// without the inline helper 180 (770 B). Earlier notes follow.
+// Before (score 169, was 169): The 0x50 frame agrees. The first cross preloads up.i, and the x87 forward scale is consumed in the last row.
 // MiniMax E (11-20): no new form, no lower score (169): the first difference is still inside the shared cross-product
 // helper, whose header this lane may not edit, so the products land in the other SSE registers; retail loads up.k and
 // up.j before up.i where this build preloads all three.
@@ -6155,17 +5852,11 @@ bool __stdcall function_cba50(long unit_index, vector3f *direction, bool looking
 		}
 		transform4x3f matrix;
 		function_1420f0(&matrix, g_468788, &forward, &up);
-		real i = direction->i;
-		real j = direction->j;
-		real k = direction->k;
-		vector3f local;
-
-		local.i = matrix.forward.k * k + matrix.forward.j * j + matrix.forward.i * i;
-		local.j = matrix.left.k * k + matrix.left.j * j + matrix.left.i * i;
-		local.k = matrix.up.k * k + matrix.up.j * j + matrix.up.i * i;
+		unit_vector_to_frame(&forward, &matrix, direction);
 		vector2f angles; /* the yaw in i, the pitch in j */
 
-		function_11df30(&angles, &local);
+		angles.i = (real)atan2(forward.j, forward.i);
+		angles.j = unit_vector_pitch(&forward);
 
 		if (limits[0] > angles.i)
 		{
@@ -9105,9 +8796,13 @@ static void unit_direction_from_angles(vector3f *direction, real yaw, real pitch
 /* a world vector in a frame's axes, and back */
 static void unit_vector_to_frame(vector3f *out, transform4x3f const *frame, vector3f const *v)
 {
-	out->i = frame->forward.i * v->i + frame->forward.k * v->k + frame->forward.j * v->j;
-	out->j = frame->left.j * v->j + frame->left.i * v->i + frame->left.k * v->k;
-	out->k = frame->up.i * v->i + frame->up.k * v->k + frame->up.j * v->j;
+	real i = v->i;
+	real j = v->j;
+	real k = v->k;
+
+	out->i = frame->forward.i * i + frame->forward.k * k + frame->forward.j * j;
+	out->j = frame->left.j * j + frame->left.i * i + frame->left.k * k;
+	out->k = frame->up.i * i + frame->up.k * k + frame->up.j * j;
 }
 
 static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, vector3f const *v)
@@ -9163,7 +8858,7 @@ real function_50650(real cosine);
 // MiniMax C (11-17): no new form, no lower score (563, was 563): the frame is still 0x8c against retail's 0x80, and the input and vector homes and the prediction/call scheduling still differ.
 // MiniMax E (11-20): no new form, no lower score (563): the frame is still 0x8c against retail's 0x80 and the input and vector homes and the prediction/call scheduling still differ; a 300 s permuter run over the body (13 tries on the reduced image, with the twelve other functions of the queue as context) found no variant below its own baseline, and the two 0xc7750 calls still push position and velocity where retail passes them in XMM5/XMM4: BLOCKED-BY 0xc7750.
 // MiniMax A (11-20): no new form, no lower score (563): the frame is still 0x8c against retail's 0x80, the two 0xc7750 calls still push the position and the velocity where retail passes them in XMM5/XMM4 with the time in XMM3, and the input and vector homes and the prediction's call scheduling still differ: BLOCKED-BY 0xc7750.
-// score 491 (was 560): frame 0x8c versus retail 0x80. Frame-space vector homes, speed initialization
+// score 479 (was 491): frame 0x98 versus retail 0x80 (0x8c before the round 209 pair form). Frame-space vector homes, speed initialization
 // and the 0xc7750 stack inputs differ. Earlier at 563, the vector homes and prediction/call scheduling differed.
 // GB8 (34 fast trials on 491; 0xc7300, 0xc75d0, 0x1e5af0, 0x1faf80 MATCH): `s_unit_motion motions[2]` 491,
 // `azimuth_motion`/`elevation_motion` 491, scoped `local_0588e7` 491, `unit_direction_from_angles(..., pitch, yaw)` or
@@ -9444,12 +9139,43 @@ real function_50650(real cosine);
 // frame-local vectors 491 (the same code each); the speeds declared without initialisers and zeroed in an else arm of
 // the speed test 544 (2452 B). Both 0xc7750 calls sit at top level in retail too, with the same calls ahead of them
 // (0x30bf0 three times, 0xc7300 twice, 0xc75d0). Body unchanged; BLOCKED-BY 0xc7750.
+// M3 lane 2 r209 (reduced-image screens with 0xc7750, 0x1e5af0, 0x1faf80, 0x1faa20, 0xc60c0, 0xc7300, 0xc75d0, 0xc8290
+// and 0xcba50; control 491). 0xc7750 now has a file of its own built /Ob1 and matches there, as retail calls it at
+// 0xc7e73 and 0xc7e9c. With it out of line main's body is 668 and loses 0x1e5af0 42, 0x1faf80 228, 0x1faa20 309 and
+// 0xc60c0 382 (`limits` becomes a register parameter). Kept, 491 -> 479 with all four callers MATCH and the full check
+// losing nothing: current, desired, speed, offset and the final angles as the existing yaw/pitch pair type, the speeds
+// zeroed in the else arm of the speed test (retail's stores at 0xc7dba), the velocity copy through normalize_inline,
+// the clamped target turned in place by matrix_transform_vector, the prediction through the existing axis turn on a
+// copy of the frame-local current, and the to-frame helper reading its vector's components into three locals (retail
+// preloads them). On that form (each with 0xc7750 and the callers MATCH): only the four pairs and the else-arm zeros
+// 629; the reciprocal's declaration after the predicted vector 487, with the predicted angles named as a pair too 477
+// (lane 16 r243's form), the named pair alone 480; the reciprocal written `* (1.0f / rate)` at each use 494, with the
+// named pair 472; `/ rate` at each use 487 (the compiler forms one late reciprocal), with the named pair 477; separate
+// new speeds from 0xc7750 496 (485 on lane 16's form); 0xc7750's parameters as (motion, time, position, velocity,
+// out_velocity, out_position), the order retail's float argument setup implies, 479 (no count moves), with the
+// separate new speeds 496. Left: the frame (0x98 against 0x80), where retail keeps the scaled axis in XMM6/XMM0/XMM1
+// and overlays the predicted copy on the velocity copy's slot (ours stores the first scaled component back while the
+// early reciprocal holds a register), reads the predicted angles back as floats for the two speeds (ours finishes
+// them on the x87 stack), and passes 0xc7750 a speed slot apart from the input speed.
+// M3 lane 14 r210 (fast screens with 0xc7750, 0x1e5af0, 0x1faf80, 0x1faa20 and 0xc60c0, MATCH each run; control 479).
+// Frame reading: retail's 0x80 frame is nine cells in creation order: wraps; an 8-byte cell for the speed magnitude,
+// the cosine, the predicted-angle pair (both atan2 results stored there, yaw then pitch) and the offset pair; a 12-byte
+// cell for the frame-local current vector, the sine, the speed pair and the final angles; the target angles; the
+// current angles shared with 0xc7750's output speeds (retail passes it X+0x20/X+0x24, apart from the input speed); the
+// axis shared with the predicted copy and `next`; the desired-in-frame vector shared with the target and `direction`;
+// the two motion records. Forms: separate output speeds 496 (frame 0x94); `/ rate` at both uses 487 (0x94); both 508
+// (0x90, the current angles and output speeds then share a cell); sine and cosine passed straight to the axis turn 485
+// (0x90); those three with the predicted angles as a pair 487 (2513 B, frame 0x88: the predicted copy then shares the
+// axis cell and the target the desired cell as in retail, the speeds take retail's late divss; left are two 4-byte
+// spill cells in the axis turn); the same through rotate_vector_170d70 487 (same code). The rest of the grid of those
+// four (n separate output speeds, r `/ rate` at both uses, d sine and cosine passed straight, p the predicted pair):
+// p 480; p+d 491; r+d 490; r+p 477 (2507 B); r+p+d 488; n+d 483; n+p 497; n+p+d 491; n+r+d 488; n+r+p 485 (2501 B);
+// through rotate_vector_170d70: n+r+d 488, r+p+d 488, n+r+p 485, n+p+d 489, n+d 483. Body unchanged.
 // @retail 0xc7840
 void function_c7840(transform4x3f const *frame, vector3f *current, vector3f const *desired, real rate, vector3f *velocity,
 	real const *limits, real max_speed, real acceleration)
 {
-	real yaw_speed = 0.0f;
-	real pitch_speed = 0.0f;
+	s_view_angles speed;
 	vector3f local_263186;
 	vector3f local_0588e7;
 
@@ -9464,43 +9190,47 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 		local_0588e7 = *desired;
 	}
 	bool wraps = limits[1] - limits[0] - 6.2831855f > -0.0001f;
-	real current_yaw = (real)atan2(local_263186.j, local_263186.i);
-	real current_pitch = (real)atan2(local_263186.k,
+	s_view_angles current_angles;
+
+	current_angles.yaw = (real)atan2(local_263186.j, local_263186.i);
+	current_angles.pitch = (real)atan2(local_263186.k,
 		(real)sqrt(local_263186.j * local_263186.j + local_263186.i * local_263186.i));
-	real desired_yaw = (real)atan2(local_0588e7.j, local_0588e7.i);
-	real desired_pitch = (real)atan2(local_0588e7.k,
+	s_view_angles target_angles;
+
+	target_angles.yaw = (real)atan2(local_0588e7.j, local_0588e7.i);
+	target_angles.pitch = (real)atan2(local_0588e7.k,
 		(real)sqrt(local_0588e7.j * local_0588e7.j + local_0588e7.i * local_0588e7.i));
 	bool unchanged = true;
 
 	if (wraps)
 	{
-		if (limits[0] > desired_yaw)
+		if (limits[0] > target_angles.yaw)
 		{
-			desired_yaw += 6.2831855f;
+			target_angles.yaw += 6.2831855f;
 		}
-		else if (desired_yaw > limits[1])
+		else if (target_angles.yaw > limits[1])
 		{
-			desired_yaw -= 6.2831855f;
+			target_angles.yaw -= 6.2831855f;
 		}
 	}
-	else if (limits[0] > desired_yaw)
+	else if (limits[0] > target_angles.yaw)
 	{
-		desired_yaw = limits[0];
+		target_angles.yaw = limits[0];
 		unchanged = false;
 	}
-	else if (desired_yaw > limits[1])
+	else if (target_angles.yaw > limits[1])
 	{
-		desired_yaw = limits[1];
+		target_angles.yaw = limits[1];
 		unchanged = false;
 	}
-	if (limits[2] > desired_pitch)
+	if (limits[2] > target_angles.pitch)
 	{
-		desired_pitch = limits[2];
+		target_angles.pitch = limits[2];
 		unchanged = false;
 	}
-	else if (desired_pitch > limits[3])
+	else if (target_angles.pitch > limits[3])
 	{
-		desired_pitch = limits[3];
+		target_angles.pitch = limits[3];
 		unchanged = false;
 	}
 	vector3f target;
@@ -9510,98 +9240,97 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 	}
 	else
 	{
-		unit_direction_from_angles(&target, desired_yaw, desired_pitch);
+		unit_direction_from_angles(&target, target_angles.yaw, target_angles.pitch);
 		if (frame)
 		{
-			vector3f world;
-
-			unit_vector_from_frame(&world, frame, &target);
-			target = world;
+			matrix_transform_vector(frame, &target, &target);
 			function_30bf0(&target);
 		}
 	}
-	real speed = (real)sqrt(velocity->i * velocity->i + velocity->k * velocity->k + velocity->j * velocity->j);
-	if (!(0.0001f > (real)fabs(speed)) && speed != 0.0f)
+	vector3f axis = *velocity;
+	real speed_magnitude = normalize_inline(&axis);
+	if (speed_magnitude != 0.0f)
 	{
 		real inverse_rate = 1.0f / rate;
-		real inverse = 1.0f / speed;
-		vector3f axis = *velocity;
 		vector3f predicted;
-		real angle = speed * rate;
+		real angle = speed_magnitude * rate;
 		real sine = (real)sin(angle);
 		real cosine = (real)cos(angle);
 
-		axis.i = inverse * axis.i;
-		axis.j = axis.j * inverse;
-		axis.k = axis.k * inverse;
-		real along = (axis.i * local_263186.i + axis.k * local_263186.k + axis.j * local_263186.j) * (1.0f - cosine);
-		predicted.i = local_263186.i * cosine + along * axis.i -
-			(local_263186.j * axis.k - local_263186.k * axis.j) * sine;
-		predicted.j = axis.j * along + local_263186.j * cosine - (local_263186.k * axis.i - axis.k * local_263186.i) * sine;
-		predicted.k = axis.k * along + local_263186.k * cosine - (axis.j * local_263186.i - axis.i * local_263186.j) * sine;
-		yaw_speed = ((real)atan2(predicted.j, predicted.i) - current_yaw) * inverse_rate;
-		pitch_speed = ((real)atan2(predicted.k, (real)sqrt(predicted.i * predicted.i + predicted.j * predicted.j)) -
-			current_pitch) * inverse_rate;
+		predicted = local_263186;
+		function_x84d9e8(&predicted, &axis, sine, cosine);
+		speed.yaw = ((real)atan2(predicted.j, predicted.i) - current_angles.yaw) * inverse_rate;
+		speed.pitch = ((real)atan2(predicted.k, (real)sqrt(predicted.i * predicted.i + predicted.j * predicted.j)) -
+			current_angles.pitch) * inverse_rate;
 	}
-	real yaw_offset = current_yaw - desired_yaw;
-	real pitch_offset = current_pitch - desired_pitch;
+	else
+	{
+		speed.yaw = 0.0f;
+		speed.pitch = 0.0f;
+	}
+	s_view_angles offset;
+
+	offset.yaw = current_angles.yaw - target_angles.yaw;
+	offset.pitch = current_angles.pitch - target_angles.pitch;
 	if (wraps)
 	{
-		if (yaw_offset > 3.1415927f)
+		if (offset.yaw > 3.1415927f)
 		{
-			yaw_offset -= 6.2831855f;
+			offset.yaw -= 6.2831855f;
 		}
-		else if (-3.1415927f > yaw_offset)
+		else if (-3.1415927f > offset.yaw)
 		{
-			yaw_offset += 6.2831855f;
+			offset.yaw += 6.2831855f;
 		}
 	}
 	s_unit_motion yaw_motion;
 	s_unit_motion pitch_motion;
-	function_c7300(yaw_offset, yaw_speed, max_speed, acceleration, &yaw_motion);
-	function_c7300(pitch_offset, pitch_speed, max_speed, acceleration, &pitch_motion);
+	function_c7300(offset.yaw, speed.yaw, max_speed, acceleration, &yaw_motion);
+	function_c7300(offset.pitch, speed.pitch, max_speed, acceleration, &pitch_motion);
 	function_c75d0(&yaw_motion, &pitch_motion, acceleration);
-	bool yaw_done = function_c7750(&yaw_motion, yaw_offset, yaw_speed, rate, &yaw_speed, &yaw_offset);
-	bool pitch_done = function_c7750(&pitch_motion, pitch_offset, pitch_speed, rate, &pitch_speed, &pitch_offset);
+	bool yaw_done = function_c7750(&yaw_motion, offset.yaw, speed.yaw, rate, &speed.yaw, &offset.yaw);
+	bool pitch_done = function_c7750(&pitch_motion, offset.pitch, speed.pitch, rate, &speed.pitch, &offset.pitch);
 	if (yaw_done && pitch_done)
 	{
 		*current = target;
 		*velocity = *g_4687a4;
 		return;
 	}
-	real yaw = yaw_offset + desired_yaw;
-	real pitch = pitch_offset + desired_pitch;
+	s_view_angles angles;
+
+	angles.yaw = offset.yaw + target_angles.yaw;
+	angles.pitch = offset.pitch + target_angles.pitch;
 	if (wraps)
 	{
-		if (limits[0] > yaw)
+		if (limits[0] > angles.yaw)
 		{
-			yaw += 6.2831855f;
+			angles.yaw += 6.2831855f;
 		}
-		else if (yaw > limits[1])
+		else if (angles.yaw > limits[1])
 		{
-			yaw -= 6.2831855f;
+			angles.yaw -= 6.2831855f;
 		}
 	}
-	else if (limits[0] > yaw)
+	else if (limits[0] > angles.yaw)
 	{
-		yaw = limits[0];
+		angles.yaw = limits[0];
 	}
-	else if (yaw > limits[1])
+	else if (angles.yaw > limits[1])
 	{
-		yaw = limits[1];
+		angles.yaw = limits[1];
 	}
-	if (limits[2] > pitch)
+	if (limits[2] > angles.pitch)
 	{
-		pitch = limits[2];
+		angles.pitch = limits[2];
 	}
-	else if (pitch > limits[3])
+	else if (angles.pitch > limits[3])
 	{
-		pitch = limits[3];
+		angles.pitch = limits[3];
 	}
 	vector3f direction;
 	vector3f next;
-	unit_direction_from_angles(&direction, yaw, pitch);
-	unit_direction_from_angles(&next, yaw_speed * rate + yaw, pitch_speed * rate + pitch);
+	unit_direction_from_angles(&direction, angles.yaw, angles.pitch);
+	unit_direction_from_angles(&next, speed.yaw * rate + angles.yaw, speed.pitch * rate + angles.pitch);
 	real dot = next.i * direction.i + next.k * direction.k + next.j * direction.j;
 	if (-1.0f > dot)
 	{
@@ -9858,6 +9587,27 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // stun amount assigned in the test's condition and used for the add 62 (same code); the stun amount as a named local
 // under a nested player test, its test and the add reading it 62 (same code: the add still loads the report scale
 // first); all three shake fields named 64 (aligned 27). Body unchanged.
+// M3 lane 2 r209 (fast screen with 0xc98a0, 0xc42e0, 0xca700, 0x15cbf0, 0xcaa60 and 0xbc190, all MATCH each run; control
+// 62). Correction to the readings above: retail's `mov eax, edx` needs no second pointer. Matched 0x256150 has the same
+// shape from one pointer parameter that is tested in a block and used again in the arm (`mov ecx, [home]`, the compare
+// through ECX, the branch, `mov edx, ecx`, the store through EDX), and it still matches with that one parameter named
+// at every access (checked this round and restored). There the pointer is uncoloured and cut into pieces; the arm's
+// piece takes the next scratch register and is set from the neighbouring piece by a copy in place of a reload. Retail
+// here reads the same way: the `jbe` goes past the reload at 0xca587, so one piece in EDX runs from the range test
+// into the stun block, the computation block has a piece of its own in EAX (the next scratch after EDX), and EAX is
+// then free for the unit index argument, whose load follows the last field read. Priorities with the shake fields read
+// at each use: the definition 21 against unit_index's 12, the computation block alone +60 (five reads at cost 2 times
+// the six items referenced there: the call's three register arguments, unit_index, the NONE constant and the
+// definition; unit_index's own reference there counts 0), so the definition takes EBX. A forced-ranking search on that
+// form found nothing below it over 14 decisions, and two narrower ones over the definition's and unit_index's
+// decisions did not finish. Forms: the fields read at each use 383 (1610 B); with the expression passed straight to
+// 0x1c9e10 383; with the fraction named 383 (1614 B); with the range test folded into the block's condition 383; with
+// the direction pointer named once for its four calls 377 (1606 B); that named pointer alone 82. Diagnostic: the fields
+// at each use with the damage type word named once at the top 377 (1598 B); the definition is then uncoloured as in
+// retail, but this build keeps one piece in ECX over the test and the computation (no copy), reuses the test's range
+// value after the branch where retail loads it again, and loads the unit index argument into EAX between the float
+// steps, so EAX is not free for a piece there. Lead: a form that leaves the definition uncoloured with the fields read
+// at each use and the argument load after the float steps. Body unchanged.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {

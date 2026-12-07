@@ -1385,6 +1385,32 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // `x,z,y` arms `820`, direct vel `818`, `/=` + gravity `820`, single-if `mass` `835`, `accel.k -= grav` inside `833`,
 // vel-in-arms mid-store `840` still tail-merge). Retail's `0x385a3 test ebp, ebp; jle` before `cmp ebp, 4` is unique in
 // retail outside `0x16dce0`'s explicit `else if (count > 1)`. Body unchanged.
+// M3 lane GC r29 (20 compiled untried fast trials across 2 batches with 0x38390, 0x391f0 and 0x28580 all MATCH;
+// control 822 at 3483/3483 B, +0x17, fr=0xd0, ins=864/856, al=869, mk=611, c=2, ret 8; body unchanged). Testing whether
+// full retail particle-loop complexity or alternative volume loops keep `0x38390` out of line or emit `test ebp, ebp;
+// jle` (`zt=1`) without a volume guard: on full retail particle body (`for j=start..`, two-arm post-gravity lifetime,
+// `random_real_range_28580`, `/(0.2f*0.2f)` alpha, two-read max speed, `for/break` exclusion): plain `for`, outer-`i`
+// `for`, unsigned `dword i` `for`, and a block-record `for` all 1012 (`3607 B, c=2, ret 8, zt=0`); pointer-range volume
+// `for` 907 (`3575 B, c=2, ret 8, zt=0`; on HEAD 883 at `3451 B`, with `end` local 883); `while` with `i++` at top
+// 1297 (`2989 B, c=3, ret 4, zt=0`, disables 4x unroll); clean `while` (with/without `real_bounds` helper) 884/884
+// (`3440 B, c=3, ret 4, zt=0`); guarded `if (volume_count > 0)` control 807 (`3453 B, c=3, ret 4, zt=1`). On HEAD 822:
+// `static inline` volume-gather helper 1630 (`2703 B, c=4`, stays out of line); `transform4x3f`,
+// `point_offset_along_vector`, and `real_bounds` spawn 822 each (same length); `max_real` radius helper 871; `!wrapped`
+// first 839 (`mk=576`); `if (function_12de70)` + plain `for (j = start; ...)` 849 (`c=2`; + `while` vol loop 964 at
+// `c=3, ret 8, zt=0`); two-arm post-gravity lifetime 874 (`c=2`). Body unchanged.
+// M3 lane GA r96 (19 compiled untried fast trials across 2 batches with 0x38390, 0x391f0 and 0x28580 MATCH unless noted;
+// control 822 at 3483/3483 B, +0x17, fr=0xd0, c=2, ret 8; body unchanged): on HEAD 822: `radius` from `extent` fields
+// 821 (3468 B, -1 under keep bar), `radius` if-chain 871, typed `s_38450_state` struct 822 (same code), sibling
+// `0x391f0`-style `bool result = true; bool geometry_ready = function_12de70(...); if (geometry_ready)` and bare
+// `if (function_12de70(...))` block 840 each (3496 B, `c=2`; + `long divisor` + `for j=start` + `for/break` 849 `c=2`),
+// `for (i = 0; i != volume_count; ++i)` 1281 (`fr=0xd4`), `camera` copy + direct `g_4e0348` volumes 853,
+// `vector3d_from_points3d` + direct `g_4e0348` volumes 861, `if (!inside && nearby_count > 0)` around `while` scan 859
+// (`c=2`), asymmetric `inv*vz`/`vz*inv` lifetime arms and `vector3f accel` per-arm `/=` (gravity outside) 854 each
+// (`c=2`). Clean `while` volume loop combos: + `bool geometry_ready` 973 (`fr=0xcc, c=3, ret 8, zt=0`), + `for j` +
+// `for/break` + two-read max speed 919 (`3349 B, fr=0xd0, c=3, ret 4, zt=0`), typed `s_38450_state` + `while` +
+// `for/break` + two-read max speed 975 (`3321 B, fr=0xd0, c=3, ret 4, zt=0`). Equivalent `0x38390` spellings: `planes +
+// i` and `while (i < volume->count)` keep `0x38390` MATCH and stay 822 (`c=2`); single-expression `distance` and
+// `radius_sq` local break `0x38390` while leaving `0x38450` 822 (`c=2`). Body unchanged at 822.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
