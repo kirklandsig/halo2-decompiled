@@ -847,12 +847,6 @@ inline s_input_device_view *input_device(long index)
 /* g_4cef68: the creation weights of the object types, 0x4c bytes per entry (turret and vehicle entity definitions) */
 #define g_4cef68 (g_network_configuration.creation_weights)
 
-/* 0x217bc0 clears all 0x1bc bytes, records the four controller connection
-   flags at 0x51ebcc and enables input at 0x51ebd0. */
-extern byte g_51ea18[0x1bc];
-#define g_51ebcc (g_51ea18 + 0x1b4)
-#define g_51ebd0 (g_51ea18[0x1b8])
-
 /* g_51ebd4: the sound permutation tables (219110: the sets, chances, entries
    and bit data) and the entries at +0x4c (03d380) */
 struct s_permutation_set

@@ -30,6 +30,8 @@ struct s_217c40
     byte field_4f;
 };
 
+extern byte g_51ea18[0x6f * 4];
+extern bool g_51ebcc[4];
 bool function_218510(long arg_0);
 
 PRIVATE real const g_4570a0[4] =
@@ -482,6 +484,16 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // code: both fold into the shared literals, the entry pair unchanged); on the kept body the quadrants built by `|=` under
 // two ifs each 387 (1988 B); the clamp helper as two early returns 25 (same code); the clamp tests as `<=` / `>=` 41; both
 // gates as `!(absolute >= limit)` 343 (2020 B). Body unchanged.
+// M3 lane 7 r285 (fast screen with 0x12b450/0x12b690, both MATCH each run; control 25, the at-each-use body
+// re-measured 2). The link map gives the entry pair's cause: the constants are laid out in creation order, and ours
+// takes the 1.0 from a graphics library object (pre-defined, so created first) while the 1/32767 scale is first created
+// by the link-time compile of 0x157450's file; retail takes the scale from the video library's own data (0x43ba70, a
+// library object our link replaces with stubs) and the 1.0 from the link-time constants (0x45dbc0, beside this
+// function's). So retail's scale was created first, and no source form in this file can move it. On the at-each-use
+// body: the clamp helper defined after this function (declared ahead) 2; that with the scale as a named `real const`
+// at the function's top 2 (both the same code). On main: both absolutes taken straight from the subtraction ahead of the
+// magnitudes (no offset locals) 531 (2000 B); both absolutes named right after the offsets 531 (2000 B); the snap
+// block (gate, arms, fallback, clamps) through one inline called for each stick 538 (1996 B). Body unchanged.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {

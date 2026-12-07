@@ -2663,6 +2663,13 @@ real game_time_get_seconds(void);
 // plus a component phase) while the direction's three components are temporaries a few numbers apart, so no up load
 // lands between them. Left on the 106 lead: that product, the drift clamp's branch layout, the rotation's register homes
 // and the wander's fcos/pop order (retail's with the pair handed by pointer). Body unchanged.
+// M3 lane 1 r224 (H2M_FAST with 0xf8eb0; control 332 at 1463 B, +0x4, 0xf8eb0 982). Retail's caller pushes only the
+// index and sets the aim point with `lea ebx` (this body saves EBP/ESI/EDI only). Forms: the output written in each of
+// the three exits (two point setters on aim_point, the plain copy in an else) with the salt written at both uses 333
+// (retail's convention, first difference +0x51; 0xf8eb0 1025 at 4694 B); the three exits with the salt named at the top
+// of the wander arm 358 (1473 B); the drift clock's time local dropped 332 (same code); the lead adds through the
+// existing point_offset_along_vector 332 (same code here, but other functions of the reduced image move); the drift
+// axis's up pointer dropped (the global passed to cross3f) 332 (same code). Body unchanged.
 // @retail 0xf87f0
 void function_f87f0(long projectile_index, point3f *aim_point)
 {
@@ -3127,6 +3134,15 @@ vector3f const g_45326c[1] = { { 0.0f, 0.0f, -1.0f } };
 // the loop and assigned after it, 186 each. Reading: once the centre's members are named in the loop every scale
 // spelling ranks the inverse above the member, so retail's scale needs the centre's members unnamed before it while the
 // child's x and y are named. Body unchanged.
+// M3 lane 7 r285 (fast screen with 0x1ca690, MATCH each run; control 4): the add's inputs as (child, centre) with
+// main's per-member scale 4; main's add with the scale through vector3f_scale 4; the child position declared at the
+// loop's scope 4; the add's inputs as (child, centre) with the scale through vector3f_scale, without the store
+// orders, 2 (x and z rows retail's, the y add alone loads the child where retail loads the centre); the stuck count
+// typed short 201. On that 2 base: the centre declared bare and assigned from the global 2; the child position at
+// the loop's scope 2; the add through the existing vector3f_add_scaled with a 1.0f scale 2 (same code); the
+// reciprocal taken inline in the vector3f_scale call 2; the add written out per member as `child + centre` 188
+// (frame moves, first +0x37). Reading: the reassociation sort gives the three add pairs the same shape (adjacent
+// leaf ranks, the higher first), so the y row's operand order is settled after that sort. Body unchanged.
 // @retail 0xfc330
 void __stdcall function_fc330(long projectile_index, bool detach_contrail, real contrail_time)
 {

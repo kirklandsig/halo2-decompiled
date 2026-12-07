@@ -2733,6 +2733,27 @@ real magnitude3d(vector3f const *v);
 // `real_point3d_set` on ray misses / `middle` / misses+sums 632/605/618 (`fr=0xb958`); `along` via
 // `vector3d_from_points3d` + `dot3f` / `basis_dot_xzy` 625/623 (`fr=0xb968`). Diagnostics: `dot3f` taking `const &`
 // 358 (`fr=0xb95c`), pass-by-value 833 (`fr=0xb980`); 199 inline-dot lead + `basis_dot_xzy` perp 512. Body unchanged.
+// M3 lane GA r96 (64 compiled untried fast trials across 5 batches with all 7 peers 0x120790, 0x2469b0, 0x16a440,
+// 0x17a380, 0x1689b0, 0x1696d0 and 0x1697c0 MATCH throughout; control 358 at 2898/2882 B, +0x1, fr=0xb95c): HELD
+// `vector3f_add` on the 3 ray-miss fallbacks + positive-first `middle = (positive + negative) * 0.5f` -> 143 (-215,
+// 2876/2882 B, +0x2e, exact `fr=0xb964`, exact 629/629 insns, `side.i` spill at `[esp+0x124]`, `edge.k` spill at
+// `[esp+0x138]`, all 261 trailing insns byte-exact including `negative` in `xmm0..xmm2`, `jmp` tail-merge and both
+// exits). Other untried trials: `point_offset_along_vector` / `point_along_vector_1696d0` recomputing `n*radius` 569
+// (`fr=0xb974`); with `(&ray, 1.0f)` 343 (`fr=0xb964, 635/629`, + positive-first `middle` 222 at `2864 B, 627/629`,
+// + interleaved tallies/early `nearest`/`inside`/`separation` 200, + `cross3f_staged` both 198, + explicit `1.0f/count`
+// exits 599; positive-only 534, negative-only 358); typed `point_add_vector_16a8e0` helper (match-only) 357 (+
+// positive-first `middle` 143, + orders 121); on HEAD 358: interleaved tallies / scoped `hit`/`face_hit` 358, named
+// `side_dot` 601, `basis_dot_xzy` diff / perp / both 596 / 598 / 599, single `ray` local 601; on `vector3f_add` +
+// positive-first `middle` 143: adding retail tally/init/separation order 121 (2876 B, 629/629; not kept: statement/decl
+// moves; + `inside` before `distance` 134, + `dot3f` swapped args / `edge` decl before `relative` 121, + `cross3f_staged`
+// side/perp/both 198, + `vector3f_add` sums 200, + `basis_dot_xzy` perp 573/574 at `630/629`, snaps `[esp+0xec]`
+// `relative.j` spill and `dot3f(plane.n, side)` schedule with 1 extra `movaps`, + `edge` before `relative` 536);
+// `middle` via `vector3f_add` + `vector3f_scale` 464 (447 with orders, 460 with `point_offset_along_vector` 1.0f).
+// HELD by machine 3: vector3f_add on the fallbacks is a real form, but the positive-first middle is a two-term sum
+// reorder (match-only), so the 143 bundle waits for a byte match; next: measure vector3f_add alone. Body unchanged.
+// M3 lane GA r97 (fast with 0x120790/0x2469b0/0x16a440/0x17a380/0x1689b0/0x1696d0/0x1697c0 MATCH; control 358 at
+// 2898/2882 B, +0x1): `vector3f_add` on the 3 fallbacks alone (no middle reorder) scores 357 (2908/2882 B, +0x2e,
+// -1 under keep bar and longer; same 357 with `&ray` first). Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

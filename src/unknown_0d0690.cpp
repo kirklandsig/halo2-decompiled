@@ -2170,6 +2170,40 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // code); `cross3f`+`dot3f` rotation 319; `kji`-dot + inline-`cross_i` + `proj*axis`-first rotation 265 (on `242` + drop
 // `scale1`/`scale2` 236 at `2170 B`; drop `scale1`/`scale2` alone 239; + `color1` ptr 255); `normalize_inline(&normal)`
 // 318; direct `lighting_pin_color(..., &record->color1)` 638 (loses `0x3db00`, `0xd4080` `486`). Body unchanged.
+// M3 lane GC r31 (44 compiled untried fast trials across 4 batches with 0xd4080 215, 0x3dfe0 21, and all 7 matched
+// peers 0x3db00, 0xd1e10, 0x117c80, 0x13b390, 0x30bf0, 0x170d70 and 0x209520 MATCH throughout; control 501 at
+// 2189/2189 B, +0x2b, fr=0x28, ins=566/566, al=318, mk=223; body unchanged). On HEAD 501: existing `pin_real` on
+// luminance 525 / both 524; `color3f product` local 410 (2197 B, al=331 worse than 318, NOT kept); `entry` pointer in
+// single-loop scan 523; `vector3f_scale`+`vector3f_add_scaled` blend 527; `rotate_direction` 740 (1974 B, stays a call);
+// union `query->normal` 525; interleaved `limited_base *=` 553 (2220 B); interleaved `color3f product` 479 (2206 B,
+// al=317, longer than retail, NOT kept). On retail-order + `scale0` accumulation: `pin_real(&luminance)` 140 (2189 B,
+// al=92, mk=39); `product` (`base*lm`) + `entry` ptr 253 (2176 B, 566/566, al=111, mk=58: `complement` takes `xmm0` and
+// green/blue take `color1 + product`, but `limited_lightmap.g/b` stay in regs); `lighting_mul_color` 447, + blend
+// helper 452; `product` + `lighting_add_bias` 320 (2189 B); `vector3f_scale`+`vector3f_add_scaled` 435; `product`
+// (`lm*base`) 455 (2175 B; + union `query->normal` 455, + `vector3f_negate_ab` on d1/d1+d2 469/468, + `entry` ptr 455,
+// + `qnorm`+`negab` 468, + length first 528, + `2.0f *` first 462, in-place `limited_base = lm * base` 457); interleaved
+// `limited_base *= lm` 513 (2217 B, mk=60: simultaneously spills `limited_lightmap.g/b` to `[esp+0x30]/[esp+0x34]`, puts
+// `complement` in `xmm0` and green/blue in `color1 + product`, with extra `movaps` from self-mutation); interleaved
+// `limited_lightmap *= base` 465; interleaved scalar `r, g, b` 377/300; `lighting_mix_p` helper 297/380; flat `lm*base`
+// + named `complement` 234 (566/566); interleaved `color3f product` 421/359 (2189 B, 566/566, al=80), parenthesized 156
+// (2189 B, +0x2b); interleaved `primary` reuse 513/467; diagnostic brace-init `normal` on `product` (560/559) and
+// interleaved `product` (535/549) confirms dropping one aggregate copy flips red to `product + color1_term` while green
+// and blue keep `color1_term + product`. Body unchanged.
+// M3 lane GD r37 (27 compiled untried fast trials across 2 batches with 0xd4080 215, 0x3dfe0 21, and all 7 matched
+// peers 0x3db00, 0xd1e10, 0x117c80, 0x13b390, 0x30bf0, 0x170d70 and 0x209520 MATCH throughout unless noted; control
+// 501 at 2189/2189 B, +0x2b, ins=566/566; body unchanged): by-value `color3f` return from `lighting_pin_color` on HEAD
+// 689 (2313 B) and on retail-order + `scale0` accumulation 647 (`base*lm` and `lm*base`, 2295 B) / 584 (`product`
+// `lm*base`, 2320 B) / 454 (`color1` only, 2176 B); grouped scalar `prod_r/g/b` on retail-order 369 (`lm*base`,
+// 2189/2189 B, 566/566, al=51, mk=28; flat 300 at 2194 B) / 150 (`base*lm`, 2189 B, 571/566); `color3f secondary` temp
+// for `color2` 588 (2215 B, loses `0x3db00` and regresses `0xd4080` to 487); swapping `normal` before `adjusted` on
+// `product` 464 (2175 B); componentwise `adjusted = lightmap + bias` 577 (2140 B); `vector3f_scale(&record->color1,
+// 1.0f - square, &c1_scaled)` + `vector3f_add_scaled(&c1_scaled, &product, 2.0f, &record->color2)` 474 (`lm*base`,
+// 2163 B) / 435 (`base*lm`, 2168 B) / 473 (in-place `limited_base`) / 532 (`c1_scaled` first) / 512 (direct mul);
+// `long flags` with mask-LHS 501 on HEAD / 138 on retail-order (same code, `test ebx, eax` stays); two-branch
+// `if`/`else if` scan 525 HEAD / 153 retail-order; outer `if (block->count > 0)` + `dword mask` flips scan to retail's
+// `test eax, ebx` but duplicates `test edx, edx; jle` (+9/+13 B, 470/457 on HEAD, 541/557 on retail-order, NOT kept);
+// stacking `normalize3d_jki` (`(j*j+k*k)+i*i`, matches lines 51-86 verbatim) + `(k,j,i)` rotation on guarded-mask
+// retail-order 551/532 (2189/2192 B). Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)

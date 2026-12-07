@@ -2082,6 +2082,12 @@ struct s_actor_looking_structure_view
 // own loop-local record 142 (927 B); the direction loop bottom-tested 4 (same code); the shared rotation `__forceinline`
 // 4 (same code; 0x146320 and 0x296e60 MATCH); the angle and the rotation in their own block with the fraction after it
 // 126 (927 B), with the fraction first 4 (same code). Body unchanged.
+// M3 lane 8 r292 (reduced-image screen with 0x296e60, 0x146320, 0x297660 and 0x2980d0, MATCH each run; control 4).
+// Forms: the candidate array declared at the head of the location block, ahead of forward, 4 (same code); the
+// pathfinding pointer fetched inside the actor test after the three tests 231 (911 B); a per-iteration named pointer
+// to the up axis at the rotation 140 (927 B); the direction counter a `long` with the best index converted at its
+// store 219 (899 B); forward built through vector3f_assign from the actor's i and j with a zero k 205 (928 B). Body
+// unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
@@ -2586,6 +2592,25 @@ struct s_actor_looking_turn_request
 // edi = the forward copy at 0x2989b1, and 0x11cc90 reads edi as its first vector, so the signed yaw and the turn side had
 // the wrong sign). Same score and size. Retail keeps the valid flag in BL and shares one test after the aiming arms
 // (0x29849c-0x2984b2); still BLOCKED-BY 0x1fdd90 (expanded here, called at retail 0x29850a).
+// M3 lane 6 r301 (fast screen with the nineteen callees plus all of 0x1fdd90's file and its callers; control 442 at
+// 2016 B, aligned 355, register-and-stack-masked 179). The blocker seen from 0x1fdd90's file: each of that file's
+// eleven functions (0x1fdbf0, 0x1fdd90, 0x1fe0e0, 0x1fee20, 0x1fed70, 0x1fe120, 0x1fe1e0, 0x1fdce0, 0x1fef40,
+// 0x1fddd0, 0x1fe410) is called in retail wherever the source calls it (thirteen retail call sites: seven in
+// 0x1fc7e0, two in 0x1fe620, one each in 0x1ff360, 0x104150, 0x1fddd0 and here; 0x104150's two source calls of
+// 0x1fddd0 share one site), so retail expands none of them anywhere, one-caller two-test bodies included. Diagnostics, both restored: that whole file built /Ob1 keeps all eleven MATCH,
+// makes this site a call (591 at 1952 B, aligned 321, masked 147: the same code as the earlier one-function
+// diagnostics) and gives 0x1fc7e0 retail's 44 distinct call targets where it has 43 now (its aligned count 566 ->
+// 512, masked 224 -> 209, 5052 B for 5128); 0x1fe620, 0x1ff360 and 0x104150 are unchanged. `#pragma
+// auto_inline(off)` on that file makes the same call here but breaks five of the file's own functions (0x1fdbf0,
+// 0x1fed70, 0x1fdce0, 0x1fddd0, 0x1fe410 stop expanding their own inline helpers), so the retail behaviour is the
+// /Ob1 one: inline-marked helpers still expand, plain functions never do. That is a build-flag ruling for the whole
+// file, not a form of this body. On this body (0x1fdd90 still expanded): the turn side as a switch written in the
+// body with a flag (`bool sided = true; switch (first) { case A: current_side = true; break; case B: current_side =
+// false; break; default: sided = false; }` then `if (sided)`) 425 at retail's 2020 B (aligned 344, masked 165: the
+// side block is retail's, as with lane 2 r199's held switch helper, with no helper); the same as an if/else-if chain
+// with the flag 431 (2020 B); `first == A ? true : false` with both values tested in the if 488. The flag forms are
+// match-only (a flag set in a default arm, a switch chosen for its layout) and are not kept. Still BLOCKED-BY
+// 0x1fdd90. Body unchanged.
 // @retail 0x298370
 void function_298370(long actor_index)
 {

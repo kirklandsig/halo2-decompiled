@@ -24,7 +24,10 @@ struct s_gamepad_preferences
 	bool unknown1b;
 };
 void input_preferences_set_defaults(s_gamepad_preferences *preferences);
+extern bool g_51ebd0;
 extern dword g_51ebc8;
+
+bool g_51ebcc[4];
 
 /* retail calls the defaults routine, which sits in a translation unit built
    without automatic inlining */

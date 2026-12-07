@@ -1594,6 +1594,34 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // `shared` form re-measured 148 (663 B, NOT kept). Re-measured on the main body: `failed = true` switch alone with the
 // original priority 191, with the chain 198, with the clean else 255; uninitialised-priority variants that leave
 // `restricted` unset are invalid.
+// M3 lane GC r30 (26 untried fast trials across 2 batches with all 9 peers 0x12ccb0/0x12c820/0x12c960/0x12ccf0/
+// 0x12cb10/0x12d5a0/0x12c990/0x12cb80/0x12c450 MATCH unless noted; control 188 at 651/658 B, +0x16; body unchanged):
+// on HEAD 188: single-exit `!(bitmap->flags & 0x200)` (`result = bitmap->texture; else`) 197 (661 B, +0xe; + `failed
+// = true` switch 207, + E1 207), full single-exit (both `0x200` and shared-return nested) 198 (with `priority = 2; if
+// (!restricted)` 191, + E1 214), shared-return single-exit alone or with named `use_shared` 198 each, `0x200` arm flip
+// 197 (658 B), `priority = 2; if (!restricted)` alone 193 (+ `failed = true` switch 191), `switch (g_4e6474)` 213,
+// nested `if (g_4e6470 > 0)` with `!restricted` wait clear 188 (same code), `volatile bool resident` on
+// `s_texture_cache_entry` 188 (all 9 peers MATCH), `!loaded` first with `NULL, NULL` loop outputs 190, `0x12c990`
+// nested `else` with non-volatile `resident` and direct `block_indices` 189 (650 B), `if (loaded) { result = loaded;
+// wait = false; }` 188 (with `failed = true` switch 198, + E1 232; diagnostic on GC r8 65 lead still 65, dead store
+// eliminated before zero-reg scoring), `request = false` passed into loop 309 (563 B, stops inlining `0x12c990`, breaks
+// `0x12c450` 12), `unscaled ? NULL : shared` before `if (!unscaled)` 209, shared 2-caller `texture_cache_bitmap_scale`
+// helper (`0x12ccf0` MATCH) 188, 4-bool `background` extraction 209, reused `level` loop counter or inline default
+// texture helper with `failed = true` switch 198 each.
+// M3 lane GA r98 (25 compiled untried fast trials across 2 batches with all 9 peers 0x12c960/0x12ccf0/0x12c990/
+// 0x12c450/0x12c820/0x12cb10/0x12ccb0/0x12cb80/0x12d5a0 MATCH unless noted; control 188 at 651/658 B, +0x16; body
+// unchanged): on HEAD 188: `0x12c990` physical-block touch helper 188 (same code, all 9 peers MATCH), direct
+// `block_indices[arg_1]` in `0x12c990` (alone or with touch helper) 189 (`650 B`, 1xAND, all 9 peers MATCH);
+// `(word)datum_index` in `texture_cache_entry_get` 190 (breaks 4 peers); `NULL, NULL` fallback outputs + `failed =
+// true` switch 198 (`669 B`); uninit `result` with `if (unscaled) result = NULL` 209; `(flags & 16) ? 1 : 2`
+// priority 214; `0x12de70`-style `!(flags & 16) + 1`, `scale` `if/else`, and 5-bool flags 217/214/238 (each breaks
+// `0x12c450`); inline `try_get_level` in fallback loop 328 (`544 B`, outlines and breaks `0x12c450`, confirming
+// `0x12ce00` calls `0x12c990` in the loop). On the held `65` lead (`656/658 B, 223/223, al=27, mk=18`, all 9 peers
+// MATCH): `0x12c990` direct `block_indices[arg_1]`, touch helper, both, `NULL, NULL` loop outputs, `do-while` loop,
+// and `case 1`/`case 0` order all tie 65 (still 1xAND and `mov ebx, [edx+0x38]` taking EBX over `CON(0)`); `(word)`
+// entry lookup 80 (breaks 4 peers); `level` `if` + `wait = false` first 122 (`658 B`); `D3DResource *fb` switch with
+// `NULL, NULL` / `!loaded`-first / early-return 218/218/213; inline `try_get_level` (vol/non-vol) 325 (`553 B`,
+// outlines and breaks `0x12c450`). Body unchanged at 188.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

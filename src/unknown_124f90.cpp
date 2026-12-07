@@ -4227,6 +4227,25 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // ECX), and with the zero test first as well 566 (2328 B). So behind the constant the state address also outranks the
 // result, and neither a nearer test nor a second use gives the result EBX. Still BLOCKED-BY the result's spill,
 // 0x1420f0, 0x1427f0 and 0x16f3a0.
+// M3 lane 16 r249 (fast screens with 0x125b40, 0x220790, 0x129aa0, 0x210770, 0x1427f0, 0x1420f0, 0x11c120, 0x16f3a0,
+// 0x178c80, 0x185be0 and 0x1c4590; control 336 at 2297/2290 B, 314 rows different once the listings are aligned, 112
+// with registers and stack offsets masked; body unchanged). The frame rows and the velocity rows here are the bodies
+// of the existing 0x1420f0 and 0x1427f0, which retail expands. `inline` on 0x1427f0's definition and a call for the
+// velocity rows: 384 at 2286 B (aligned 223, masked 108), but the matched caller 0x210770 then expands it too (48,
+// 222 against 218 B). That + `inline` 0x1420f0 called for the frame rows: 464 at 2283 B (aligned 314, masked 192;
+// its two-step cross moves the induction base, the cross3f call here is closer). On the first form, one to seven
+// unused initialised locals at the top (a diagnostic of the symbol numbers behind the `[esi]` multiply sides):
+// 446, 441, 451, 469, 469, 451, 450 (masked 83, 121, 99, 148, 148, 110, 81; lengths 2272 to 2303 B), no cell
+// fixes both rotations. New cause for the 0x155760 result's spill, read off the allocator's priority ledger: its
+// definition block gives +28 and its zero test +8, and the five blocks it crosses unreferenced take 6, 22, 4, 4
+// and 6, total -6, so it is never a register candidate and the NONE constant (26) takes EBX. Seven points are
+// missing. The state pointer as a ternary in both arms removes the assignment block (total +2, the result in EBX,
+// retail's `test bx, bx`) but compiles the select as sete/dec/and (555, r289). One state pointer declared NULL
+// ahead of the object test with the conditional assignment in each arm: 528 at 2287 B (the definition block
+// counts two more candidates, +6, but the NULL then holds EDI from that block, the counter moves to EBX and the
+// result is spilled again); the same with the declaration ahead of the object index: 528 (same code). Declared
+// there without a value and set to NULL in each arm: -6 again. Still BLOCKED-BY the result's spill (a select
+// that keeps retail's conditional move while leaving no block of its own), 0x1420f0, 0x1427f0 and 0x16f3a0.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

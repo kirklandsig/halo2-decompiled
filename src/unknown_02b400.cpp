@@ -1398,6 +1398,38 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // `point_offset_along_vector`, and `real_bounds` spawn 822 each (same length); `max_real` radius helper 871; `!wrapped`
 // first 839 (`mk=576`); `if (function_12de70)` + plain `for (j = start; ...)` 849 (`c=2`; + `while` vol loop 964 at
 // `c=3, ret 8, zt=0`); two-arm post-gravity lifetime 874 (`c=2`). Body unchanged.
+// M3 lane GA r96 (19 compiled untried fast trials across 2 batches with 0x38390, 0x391f0 and 0x28580 MATCH unless noted;
+// control 822 at 3483/3483 B, +0x17, fr=0xd0, c=2, ret 8; body unchanged): on HEAD 822: `radius` from `extent` fields
+// 821 (3468 B, -1 under keep bar), `radius` if-chain 871, typed `s_38450_state` struct 822 (same code), sibling
+// `0x391f0`-style `bool result = true; bool geometry_ready = function_12de70(...); if (geometry_ready)` and bare
+// `if (function_12de70(...))` block 840 each (3496 B, `c=2`; + `long divisor` + `for j=start` + `for/break` 849 `c=2`),
+// `for (i = 0; i != volume_count; ++i)` 1281 (`fr=0xd4`), `camera` copy + direct `g_4e0348` volumes 853,
+// `vector3d_from_points3d` + direct `g_4e0348` volumes 861, `if (!inside && nearby_count > 0)` around `while` scan 859
+// (`c=2`), asymmetric `inv*vz`/`vz*inv` lifetime arms and `vector3f accel` per-arm `/=` (gravity outside) 854 each
+// (`c=2`). Clean `while` volume loop combos: + `bool geometry_ready` 973 (`fr=0xcc, c=3, ret 8, zt=0`), + `for j` +
+// `for/break` + two-read max speed 919 (`3349 B, fr=0xd0, c=3, ret 4, zt=0`), typed `s_38450_state` + `while` +
+// `for/break` + two-read max speed 975 (`3321 B, fr=0xd0, c=3, ret 4, zt=0`). Equivalent `0x38390` spellings: `planes +
+// i` and `while (i < volume->count)` keep `0x38390` MATCH and stay 822 (`c=2`); single-expression `distance` and
+// `radius_sq` local break `0x38390` while leaving `0x38450` 822 (`c=2`). Body unchanged at 822.
+// M3 lane GC r33 (34 compiled untried fast trials across 4 batches with 0x38390, 0x391f0 and 0x28580 all MATCH;
+// control 822 at 3483/3483 B, +0x17, fr=0xd0, c=2, ret 8; body unchanged). On the `if (volume_count > 0)` match-pursuit
+// lead (`c=3, ret 4, fr=0xd0, zt=1`, held as a patch; match-only because of the repeated guard and one-caller helpers):
+// combining GC r26's post-gravity `particle->lifetime = life;` with raw `g_48568c[13]` scale guard + `m1->` rows, direct
+// `point3f local`, `*= scale` clamp (no `normalize3d.h`), and `real r` spawn velocities reaches `804` (`3453 B, +0xbe,
+// al=95, mk=44`, 0 masked diffs across the first 68 insns, `R[498..600]`, and the last 250 insns `R[605..855]`; with
+// `px/py/pz` copy `810`, `al=181, mk=70`; `vy` after join `824`; `vector3f accel` scale `810`; full velocity in arms
+// `802..808`; `structure` before `radius` `810`; raw T1+T2 `809`; `vector3f_scale`+`vector3f_add` `790`; mid-store `x,z,y`
+// `829`); moving `vz -= gravity` outside `if/else` with `particle->lifetime = life;` after `vz * inv`, after `vx/vy/vz`,
+// or with Arm-2 `/=` all tail-merge again (`797`, `3435 B, al=94..106, mk=48..49`), proving MSVC hoists the lifetime store
+// past register-only `mulss` unless a memory read (`*(real *)(definition + 0x9c)`) sits ahead of it. On clean guard-free
+// `while` (`c=3, ret 4, fr=0xd0, zt=0`, `0x36b50 242 -> 249`): with helper/one-use combos `753..799` (`3450..3468 B, +0x9,
+// al=223..300, mk=97..124`); spotless (no one-caller helpers, no one-use locals, consistent transforms): plain jitter
+// `873..909` (`mk=130..238`), `varied = particle->jitter_*; varied += ...;` + post-gravity store `792` (`raw12`, `3466 B,
+// al=281, mk=117`) / `802` (`m01`, `3451 B`), single-if lifetime `809` (`3434 B, al=270, mk=133`) -- NOT kept (length off
+// retail's 3483 B, early `push edi` regresses entry `+0x17 -> +0x9`, `0x36b50` rises `242 -> 249`, and post-gravity store
+// is non-retail). `__forceinline` volume gather helper keeps `0x38390` out of line without a guard (`785`, `3450 B, +0x26,
+// c=3, ret 4, zt=0, mk=120`), still lacking `test ebp, ebp; jle`. HEAD-based clamp/bounds combos stay `842..881` (`c=2,
+// fr=0xd4`). Body unchanged at 822.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
