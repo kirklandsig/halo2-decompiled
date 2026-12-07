@@ -711,6 +711,12 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // bitmap's pixel width and height read into `short` locals 14/12 (the five the same code as their base); the pixel
 // sizes converted into named reals 85/83 (846 B); the two sizes through a `short *` to the width 121/119 (853 B).
 // Body unchanged.
+// M3 lane 16 r248 (reduced-image screen with 0x2008fc 0x200891, both MATCH; control 14). Ledger on main: the half-height
+// copy and the stepped x's draw piece both rank 162 (reference cost 9 among 18 candidates) and the half height's stamp
+// (240 over 234) gives it XMM3. Forms: the corners written 0, 3, 1, 2 18 (the stores follow the source, the pair
+// unchanged); the half extents `/ 2.0f` 14; the default rectangle set member by member 14; the corner array declared
+// ahead of the first x step 14; the half extents declared together and assigned after 14 (the four 14s the same code).
+// Body unchanged.
 // @retail 0x200462
 void function_200462(long arg_0)
 {

@@ -3118,6 +3118,15 @@ vector3f const g_45326c[1] = { { 0.0f, 0.0f, -1.0f } };
 // typed vector3f (cast at 0xb9dd0's call) with the natural add order 4; one `vector3f *sum` to the centre for the add's
 // input and result 199 (frame moves, first +0x37); the centre typed vector3f throughout with the per-member scale 4.
 // Body unchanged.
+// M3 lane 15 r206 (fast screen with 0x1ca690 MATCH and 0xf8eb0 982; control 4, the recorded 2 form re-measured 2). The
+// centre sum through the existing real_point3d_set with x and y written child first and z centre first, the scale
+// through vector3f_scale, 186 (2190 B: the three add rows are then retail's exactly, but the scale copies the inverse,
+// `movaps xmm1, xmm0; mulss xmm1, [centre]`, where retail loads the member and multiplies by the inverse); the sum per
+// member through a reference bound to the centre 199; that add with main's per-member scale, with the scale through
+// real_point3d_set, with the reciprocal taken inline in the vector3f_scale call, or with the inverse declared ahead of
+// the loop and assigned after it, 186 each. Reading: once the centre's members are named in the loop every scale
+// spelling ranks the inverse above the member, so retail's scale needs the centre's members unnamed before it while the
+// child's x and y are named. Body unchanged.
 // @retail 0xfc330
 void __stdcall function_fc330(long projectile_index, bool detach_contrail, real contrail_time)
 {

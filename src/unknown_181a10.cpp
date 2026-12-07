@@ -1505,6 +1505,15 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // `setne al; test al, al`), + preset `pin_1_16` 322 (`1248 B`, `mov ecx, 1`/`0x10` + `mov ecx, eax; cmp ecx, eax; je` +
 // `setne al; test al, al`); diag embedded-assign ternary clamp 238; `plane.d = matrix->scale * plane.d + dot3f(...)`
 // 237 (`1247 B`, under keep bar). Body unchanged.
+// M3 lane 7 r284 (fast screen with 0x1829b0, 0x1821d0, 0x182800, 0x183670, 0x182020 and 0x182b90, all MATCH each run;
+// control 238 at 1247 B, frame 0x40). Frame packing on main: valid (1 byte), then first with the material and
+// restitution sharing one slot, second with friction, index, other_index, distance, then the 12-byte origin and hit
+// and the 16-byte plane. Forms: the key's step written `(data - 1) * 8` 238; the distance sum radius first 238 (both
+// the same code); the hit copied ahead of the origin 237; `valid` declared after the two index locals 238;
+// other_index declared ahead of index 237; the hit ahead of the origin with other_index first 237; on that 237 form:
+// `valid` after the index locals 237, the distance computed ahead of the hit copy 305 (1245 B), the radius-first sum
+// 237, the key range test as `key < 0 || key > count - 1` 306 (1243 B), the entity's property read ahead of its
+// component read 239. Not kept (1 point, declaration order). Body unchanged.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {
