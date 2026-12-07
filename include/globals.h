@@ -1384,7 +1384,7 @@ extern s_structure_bsp_globals *g_4e0344;
 
 /* g_4e9af0: the local players' engine state (0xc8 bytes, defined in
    unknown_157450.cpp): per local user a count of ticks, a quarter second
-   each (161b60), then the local players */
+   each (161b60), the local players and their per-player talking-frame counts */
 struct s_local_engine_player
 {
 	long index;
@@ -1404,8 +1404,11 @@ struct s_local_engine_state
 	byte timers[4];
 	byte unknown04[0x18 - 4];
 	s_local_engine_player players[4];
-	byte unknown48[0xc8 - 0x48];
+	short talking_frames[4][16];
 };
+
+typedef char assert_talking_frames_offset[(offsetof(s_local_engine_state, talking_frames) == 0x48) ? 1 : -1];
+typedef char assert_local_engine_state_size[(sizeof(s_local_engine_state) == 0xc8) ? 1 : -1];
 
 extern s_local_engine_state g_4e9af0;
 
