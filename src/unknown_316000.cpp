@@ -18,11 +18,6 @@ public:
 	virtual long slot_5() { return 0; }
 };
 
-struct state_316060
-{
-	long field_0[4];
-};
-
 class entity_316000 : public referenced_2d88a0
 {
 public:
@@ -35,7 +30,7 @@ public:
 	virtual void slot_7() {}
 	virtual void slot_8() {}
 	virtual void slot_9() {}
-	virtual void slot_10(state_316060 *state) {}
+	virtual void slot_10(s_315f60 *amount) {}
 
 	char unknown8[0xc];
 	long field_14;
@@ -59,7 +54,7 @@ public:
 	virtual void slot_0() {}
 	virtual void slot_1() {}
 	virtual void slot_2() {}
-	virtual void slot_3(entity_316000 *entity, state_316060 *state) {}
+	virtual void slot_3(entity_316000 *entity, s_315f60 *amount) {}
 	virtual void slot_4(long change) {}
 
 	char unknown4[0x24];
@@ -88,9 +83,9 @@ void island_316000::function_316000(entity_316000 *entity)
 void owner_317280::function_316060(entity_316000 *entity)
 {
 	ordered.remove_at_ordered(ordered.index_of(entity));
-	state_316060 state;
+	s_315f60 state;
 	entity->slot_10(&state);
-	remove((long)entity, (const s_315f60 *)&state);
+	remove(entity, &state);
 	dirty = true;
 	entity->field_14 = 0;
 	entity->reference_count--;

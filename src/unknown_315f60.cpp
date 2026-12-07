@@ -10,7 +10,7 @@ inline long maximum_315f60(long a, long b)
 }
 
 // @retail 0x315f60
-void owner_317280::add(long unused, const s_315f60 *amount)
+void owner_317280::add(entity_316000 *entity, const s_315f60 *amount)
 {
 	peak = maximum_315f60(peak, amount->field_0);
 	peak = maximum_315f60(peak, amount->field_4);
@@ -20,7 +20,7 @@ void owner_317280::add(long unused, const s_315f60 *amount)
 }
 
 // @retail 0x315fb0
-void owner_317280::remove(long unused, const s_315f60 *amount)
+void owner_317280::remove(entity_316000 *entity, const s_315f60 *amount)
 {
 	field_c -= amount->field_4;
 	field_10 -= amount->field_8;
