@@ -157,16 +157,19 @@ void __stdcall function_1b7c70(long actor_index, s_slot *slot)
 	}
 }
 
+long g_46fb80 = 0x1ff8;
+
 // retail sets mask at start-up (0x377cc0) from the constant at 0x46fb80
 s_slot_handler_2 g_47e848 =
 {
 	{
-		0x1e, 2, 0x1ff8, -2, 0,
+		0x1e, 2, 0, -2, 0,
 		function_1b7920, function_1b7b90, function_1b79d0, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
 	0, function_1b7c70, function_1b7cc0
 };
+static c_slot_mask_initializer initialize_mask_47e848(g_47e848.head.mask, g_46fb80);
 
 /* how the actor's character uses its weapon, by difficulty */
 struct s_weapon_difficulty_entry
