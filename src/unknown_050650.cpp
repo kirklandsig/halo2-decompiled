@@ -2617,6 +2617,20 @@ struct s_actor_looking_turn_request
 // with the flag 431 (2020 B); `first == A ? true : false` with both values tested in the if 488. The flag forms are
 // match-only (a flag set in a default arm, a switch chosen for its layout) and are not kept. Still BLOCKED-BY
 // 0x1fdd90. Body unchanged.
+// M3 lane GA r99 (22 fast trials across 2 batches with all 19-20 matched callees including 0x1fdd90 and 0xe70b0, all
+// MATCH each run; control 442 at 2016/2020 B, +0x2, fr=0xcc, al=317, mk=177; body unchanged): on main's 442 base (11
+// trials, 0x1fdd90 still expanded), renaming the `has_target_point` flag, dropping the `unit` local, and
+// `if/else` for `output_mode` all tie 442 (same code); `output` getter ahead of the three output copies 461; turn side
+// `if (first == A || first == B)` then `current_side` 487; zero-goto 3-way aiming publish 536 (2008 B); `goto
+// aiming_failed` 3-way aiming publish 559 (2052 B), + direct per-path looking stores (with or without `idle_cosines[2]`
+// and the renamed flag) 710 (2172 B, fr=0xc8); `if/else-if` direct looking stores without `looking_valid` 603
+// (2096 B, fr=0xc8, mk=150); real `s_unit_action_state` `function_e70b0(actor->unit_index)` 544 (2000 B, fr=0xc8,
+// inlines 0xe70b0 cleanly). Diagnostic with `/Ob1` on `src/unknown_1fdbf0.cpp` (11 trials, all restored): r275 +
+// `switch(first)` control 512 (2020 B, +0x44, fr=0xc8, al=201, mk=80, `xor edi, edi`); adding `goto aiming_failed` 3-way
+// publish 563/567 (2064/2068 B, +0x44, fr=0xc8, mk=112/106; `direction` at top same 567; `if (0x30bf0 > 0)` 585);
+// zero-goto 3-way aiming publish (two nestings) 536 (2036 B, fr=0xcc, mk=96); calling real `function_e70b0` (as
+// `s_unit_action_state` or `.value`) removes `xor edi, edi` but keeps `animation_state` on the stack instead of `DI`
+// (536 at 2004 B, mk=108; + zero-goto 3-way publish 496 at 2036 B, fr=0xcc, mk=95). Still BLOCKED-BY 0x1fdd90.
 // @retail 0x298370
 void function_298370(long actor_index)
 {
