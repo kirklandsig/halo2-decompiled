@@ -505,6 +505,15 @@ void function_19c6d0(s_record_pool *data, long key0)
 // 51 (still hoisting `[ebx+0x38]` into `edi`); `index - high_water_index < 0` 50 (399 B, strength-reduced);
 // `result == NONE` in `for` condition 164 (432 B); `index != high_water_index` 140 (393 B); `while (++index < ...)` 52.
 // Body unchanged at 65.
+// M3 lane GB r95 (14 compiled untried fast trials with 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580, 0x19c7c0, 0x19c7d0,
+// 0x19c9a0 and 0x19c120 all MATCH unless noted; control 65 at 400/393 B, +0x91; body unchanged): on 65 base,
+// `(bool)(entry->flags & 1)` and `long *pcount = &flagged.count` tie 65, `long *slot = &flagged.elements[flagged.count++]`
+// 66, hoisted `long *flagged_dst = flagged.elements` 122 (393 B). On the one-use key-local 51 base (+0x11d): `thiscall`
+// subclass `next_abs`, non-static `inline` scan/iterator, `__forceinline` `bit_test(bitmap, index)`, direct-return `for`
+// (no `result` local), `__forceinline` `get_hwm` getter, `while (true)` + `if (!datum) break;`, and single-spelling
+// `long const *hwm` parameter all tie 51 (still hoisting `[ebx+0x38]` into `edi`); `while` + post-loop bound check
+// and `while (index < high_water_index && !bit)` 138 each (393 B); template scan helper outlines at 170 (350 B, breaks
+// 0x19c190). Body unchanged at 65.
 // M3 lane GA r96 (20 compiled untried fast trials across 2 batches with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0,
 // 0x19c580, 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH throughout; control 65 at 400/393 B, +0x91; body unchanged):
 // on 65 base, `s_entry_c const &entry`, `flagged.count += 1`, `++flagged.count`, and `long &cnt = flagged.count` all tie

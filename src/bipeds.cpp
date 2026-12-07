@@ -4463,6 +4463,29 @@ PRIVATE inline point3f *biped_rigid_body_position(s_havok_component *component, 
 // bit 8 clear after the push as `flags_348 &= ~0x100` 305; `result = true` moved to the end of the activation path
 // 497 (1867 B); the case's two early breaks as nested ifs 305; case 1's if/else swapped 305; the default case first
 // 305 (the same code each but the second). Still BLOCKED-BY 0xe16b0. Body unchanged.
+// M3 lane GC r31 (23 fast trials with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430, all MATCH each run; 2 plain checks;
+// control 305 at 1908/1908 B, fr=0x44, al=219, mk=100). HELD 305 -> 295 plain-confirmed (1908/1908 B, fr=0x44, al=200,
+// mk=92; 0xdd360/0xe16b0/0xe18d0/0x1ed430 and layout flippers 0x0c2d00/0x54590/0x185be0/0x1c4590/0x1b2c0/0x41640/
+// 0x214ac0/0x214b80 all MATCH): named `real inverse_farthest = 1.0f / farthest;` inside scan 3 (alone 296, al=202,
+// mk=95; matches retail's hoisted `divss` after the count guard and all 24 scan-3 scale/change register assignments
+// modulo the 8-byte frame shift) plus `real farthest = 0.0f;` moved right after `vector3f_scale(&direction, push,
+// &direction)` (alone 304, al=217, mk=97; matches retail's `movaps xmm3, xmm4` after the three direction stores).
+// Held lead (not kept): adding `basis_dot_xzy` at all three dot products (alone 300, al=217, mk=98; with `inverse_farthest`
+// 291, al=200, mk=91; with both 290 fast and plain, 1908/1908 B, al=198, mk=88, matching retail's x+z+y dot order in
+// scans 2 and 3 op-for-op) flips whole-image layout flipper 0x0c2d00 to DIFF score 2 at +0x12e because `basis_dot_xzy`
+// is not yet called elsewhere in src/bipeds.cpp. Other trials on 305: existing `point_offset_along_vector` in the mass
+// loop 369 (1892 B, al=204, mk=98), + `inv_total` and `vector3f_scale` on center 382 (1877 B, al=194, mk=94), +
+// `real_point3d_set` hit 338 (1908 B, al=179, mk=96), + projection via `vector3f_scale` + component subtract +
+// `basis_dot_xzy` at all 3 dots 376 (1879 B, al=177, mk=79); existing `byte_flags_set` on high byte of `flags_348`
+// bit 9 305, bits 8 and 9 305, all three including clear 327 (1922 B); split `hit_body` nested if 305; projection via
+// `vector3f_scale` + component subtract alone 366 (1894 B); scan 3 `scale` via `if (distance < 0.0f) scale *= 0.65f`
+// 328 (1909 B), split factor mul 305, `(0.0f > distance ? 0.65f : 1.0f) * (distance * (1.0f / farthest))` 304,
+// `normalized_distance = distance * (1.0f / farthest)` 306, named `side_scale` 305, `inverse_farthest` before scan 3
+// 301 (al=210; hoists `divss` ahead of count check), `inverse_farthest` inside scan 3 with sequential `*= distance`
+// 296 (same code), `inverse_farthest` + `word_flags_set` at all three `flags_348` sets 313 (1901 B, al=193, mk=88).
+// Still BLOCKED-BY contributor 0xe16b0 for the 0x4c frame and 5-insn dead flag byte store before the call.
+// HELD by machine 3: both kept forms (the one-use `inverse_farthest` local and the moved `farthest` declaration)
+// are match-only, kept only inside a byte match; body unchanged.
 // @retail 0xe0ef0
 bool __stdcall function_e0ef0(long arg_159e6d)
 {
@@ -8109,6 +8132,26 @@ void __stdcall function_b8600(long object_index, long unknown);
 // aligned 194); the idle test reading `requested` 474; the idle count as one ternary store 618; `biped->up` stored ahead
 // of the output's forward copy 605; the idle compare written the other way round 474; the pushed flag folded into the
 // resting expression 485 (2230 B); the havok component read in place 474. Still BLOCKED-BY 0xb7430. Body unchanged.
+// M3 lane GC r31 (20 compiled untried fast trials across 2 batches with 0xe0dc0, 0x1427f0, 0x1c4a80, 0x1cd8a0 and
+// 0x1e67a0 all MATCH every run, 0xe0c70 63, 0x1e55d0 281; control 474 at 2254/2190 B, +0x3a, fr=0xd0, ins=579/565,
+// al=173, mk=83; body unchanged). Structural breakthrough on the crouch toggle and middle-block register roles: a
+// `__forceinline` `dword_flags_set(&biped->flags_134, 23, crouching)` (dword twin of `word_flags_set`) paired with
+// `(!crouched && crouching) || (crouched && !crouching && released)` matches all 25 instructions of the crouch toggle
+// verbatim (`0xe28f4..0xe293c`, including the unthreaded `test dl, dl`, both `[ebp+0x134]` reloads, and `arg_159e6d`
+// keeping `ESI`), matches the 23-insn prologue through `+0x5e`, and hits 579 (2241 B, al=170, mk=67); combined with
+// `s_biped_flags_10a_view` + NRVO `animation_id` + `word_flags_set` on bits 13/14 (held as a patch, match-only /
+// positional rise while blocked by `0xb7430`), it hits 553 (2241 B, +0x5f, al=117, mk=57 -- down 56 aligned and 26
+// masked rows, aligning all four stack homes `[esp+0x14/0x24/0x28/0x2c]` and matching 208 consecutive instructions
+// `0xe2807..0xe2b0c` verbatim; without `word_flags_set` 13/14: 545 at al=118, mk=58; with `still = false/true` head
+// stores: 596 at al=117, mk=63). Other untried trials on 474: `crouched != crouching && (crouching || released)` 549
+// (2235 B, al=172; `&& (!crouched || released)` 555; `crouching != crouched` 549; + `(control_flags & 1) != 0` 549;
+// + `dword_flags_set` 570 at +0x5e, mk=72; + `flags_10a_view` + NRVO `animation_id` 456 at 2231 B, al=169, mk=76, NOT
+// kept: combination whose parts regress and `cmp al, dl` is not retail's branch); split-arm crouch toggle 568 (+0x5e,
+// 2234 B; + `flags_10a_view` + NRVO 521 at +0x5f, al=145, mk=76); `||` toggle with conditional `|=`/`&=` or explicit
+// `flags_134 =` 553 each (2247 B, mk=80); the existing bit test on bit 23 of `flags_134` 579 (+0x5e, mk=76); mode 4/5 range
+// `>= 4 && <= 5` 474; `current = BIPED_GET` before `if (g_4687a4)` + Havok `current` 474; `biped_tick_length()` at all
+// 6 rate sites 474; `(word)biped->flags_10a` cast 474; settle `unknown3aa` via `if/else` 574. Still BLOCKED-BY 0xb7430.
+// Body unchanged.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {
