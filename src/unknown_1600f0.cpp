@@ -411,7 +411,8 @@ struct s_game_engine_player_iterator
 
 bool player_iterator_next(long *iterator);
 
-short g_4e9b38[8][16];
+/* 0x162f89 walks four 0x20-byte rows in the state cleared at 0x1574df. */
+#define g_4e9b38 (g_4e9af0.talking_frames)
 
 // @retail 0x162fd0
 long function_162fd0(long index)
@@ -2223,6 +2224,18 @@ PRIVATE inline long score_string_list_1608e0()
 // doubled width 692. Ablating the r95 169 form confirms the gain depended on the reverted mixed edits: dropping `0.5f *`
 // 169, dropping two-term sum reorders 171, dropping `panel->team_count` 208 (2880 B), restoring `entry`/`show_icon`/
 // `seconds` locals 429 (`fr=0x7a4`), restoring statement order 712 (`fr=0x7a8`). Body stays at 679.
+// M3 lane GA r98 (24 compiled untried fast trials across 2 batches with all 7 peers 0x161420, 0x1600f0, 0x1603f0,
+// 0x161ef0, 0x15f120, 0x163350 and 0x1631f0 MATCH throughout; control 679 at 2879/2879 B, +0x2, fr=0x798; body
+// unchanged): on HEAD 679: `row_count = player_count + team_count`, inline `pin_real` (ternary/`if`), and `fade_start`
+// + `pin_real` all tie 679; `short team` 693 (`2888 B`); `panel->score = ... != 0` bool form 709 (`2856 B`); clean
+// 5-form retail base + `pin_real` (ternary/`if`) 695 (`fr=0x79c`). On the held 169 match-pursuit lead: inline
+// `pin_real` (ternary/`if`/`lo > v`) and loop-only `fade_start` + `pin_real` all tie 169 (`al=235, mk=20`);
+// `row_count` 171; flipped `flag1128` / `0x188` `if/else` 172 / 177; `panel->score` bool 234 (fixes `g_4e6948` into
+// `EAX`, first diff `+0x9e -> +0xc5`); in-place `row_alpha` 441 (`2863 B`); `short team` 503 (`2895 B`); `color4f`
+// setter 641 (`2863 B`); `fade_start` + `pin_real` 312 (`al=218, mk=18`; pre-`rgb` 314, `row_position = origin` before
+// `0x15f120` 627); named `frac = (real)row_number / (real)total_rows` (with `PIN` or `pin_real`) 313 (`al=198, mk=18`,
+// snapping all 45 scroll-clamp and title-fade XMM instructions verbatim including `xorps xmm2` and hoisted `1.0f`
+// before `jbe`, while header/loop fades keep `xmm0`/`xmm1` swapped and `0x19eae0` stays in another file). Body stays at 679.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {
