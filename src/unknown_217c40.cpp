@@ -494,6 +494,12 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // at the function's top 2 (both the same code). On main: both absolutes taken straight from the subtraction ahead of the
 // magnitudes (no offset locals) 531 (2000 B); both absolutes named right after the offsets 531 (2000 B); the snap
 // block (gate, arms, fallback, clamps) through one inline called for each stick 538 (1996 B). Body unchanged.
+// M3 lane 8 r293 (fast screen with 0x12b450/0x12b690, both MATCH each run; control 25, the at-each-use body re-measured
+// 2: only the two entry loads). On the at-each-use body: the clamp helper taking its value by `real const &` 2; the
+// quadrant table defined after this function (declared ahead) 2; only the reciprocal's numerator as a file-scope named
+// constant 2 (folds into the literal); the whole per-controller body as a new forced-inline helper taking the input
+// state and the index 2 (the four the same code); the next controller index computed at the top of the loop body 551
+// (2028 B). On main: the clamp helper taking `real const &` 26. Body unchanged.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {

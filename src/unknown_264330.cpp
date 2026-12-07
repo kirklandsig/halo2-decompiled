@@ -1464,6 +1464,20 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // `next` (retail keeps the two in adjacent slots, +0x14/+0x18) 404. Retail's case 2 has the 0x25d740 lookup expanded
 // as ours does; its extra call is the expanded 0x2641c0's 0x28fa60. Blockers as before (0x2641c0's noinline
 // declaration sits in this round's avoid list).
+// M3 lane GA r99 (11 untried clean fast trials + 1 diagnostic with 0x263210, 0x264330, 0x265680, 0x264b50, 0x264210,
+// 0x2641c0, 0x25c820 and 0x25d700 all MATCH each run, 0x1e34e0 25; control 404 at 1624/1616 B, +0x2; body unchanged):
+// both `maximum` and `sampled_one` after `function_265680` 406 (1624 B); manual `iterator.next` + `function_26be30` walk
+// 443 (1616 B, fr=0x9c); `s_iterator` declared at function top + `0x26be00`/`0x26be30` 443 (1616 B, fr=0x9c); cases 0/4
+// `progress` LHS local (`progress += call`) 420 (1628 B) or named `rate` + binary add 432 (1632 B); single-exit tail
+// `goto done_tail;` (reproduces all three retail epilogues) 421 (1644 B), plus plain `word maximum` 432 (1620 B); nested
+// `if` + named `bottom_state` at `0x25d670` 404 (same code); `sample_context` rename + `default: break;` 404 (same code);
+// case 3 `actor_get(actor_index)` 426 (1628 B); clean retail-walk combo (plain `word maximum` + `short old_state` +
+// `sample_context` + `if (2641c0) ... else sample = false` + cases 0/4/2/1/3 + `progress` LHS + `goto done_tail`) 513
+// (1680 B, fr=0x9c). Diagnostic (reverted): retail-walk combo with inlined 2-return `0x2641c0` + release `0x25c820`
+// pragma scores 502 (1676 B, fr=0xa4, `ret 4`) while matching all 46 consecutive sampler instructions verbatim (including
+// `mov byte [esp+0x11], 1`, post-`0x264b50` `rep movsd`, and failed-path constant 0) and all three tail epilogues with
+// 16-bit `mov ax/cx/dx, word ptr [esp+0x1c]`; `actor_index` still loses EBX to `iterator.index` (`ret 4`). Blockers
+// unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {

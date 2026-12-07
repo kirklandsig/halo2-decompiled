@@ -461,6 +461,18 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // 1527; on `play`+`valid` + `vector3f_add` + `jump16` 1576 at 7108 B); `vector3f_add` (`vector_products.h`) 1535 at
 // exact 7132/7132 B and 1685/1685 insns (al=742, mk=268); 16-byte jump copy with `unknown622 = true` first 1559 at
 // exact 7132/7132 B. Body unchanged.
+// M3 lane GD r38 (12 compiled untried fast trials with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and 0x26d100 MATCH
+// throughout, plus 0x137fe0 MATCH in control; control 1509 at 7132/7132 B, +0x2, fr=0x1ac, 79/77 calls; body
+// unchanged): standalone on 1509: `case 1/6` `if (!moved) { if (crossing) ... else ... } else *movement_out = *g_4687a8`
+// 1508 (`7132 B`, `-1` under bar, `al=888, mk=356`), separate `if (!moved && !crossing)` 1509 (same code), `byte moved`
+// with nested `if (moved) { if (entry->type == 6 && !actor->unknown264) ... }` 1509 (same code), `long override_axis`
+// with `override_axis < 4` 1588 (`7108 B`, still keeps switch `cmp/ja` bounds check), `real radius = 0.2f` default 1636
+// (`7132 B`), typed `s_unit_action_block` at both `0x346` sites 1592 (`7120 B`, still folds `[edx+eax+0x36]`). On GB
+// r78's clean `1336` base: separate `if (!moved && !crossing)` 1336 (`7140 B`, same code), `!moved` with `crossing` first
+// 1365 (`7140 B`), `long override_axis` with `< 4` 1562 (exact `7132 B`, `al=734, mk=261`, merges case 0..3 store tails
+// while keeping `cmp/ja`), `action == 5` `request.point`/`direction` before `type` + `radius = 0.2f` 1637 (`7136 B`). On
+// GA r85's clean `play`+`valid` base: separate `if (!moved && !crossing)` 1552 (`7132 B`), `!moved` + `byte moved`
+// nested `entry->type == 6` 1543 (`7132 B`, `al=732, mk=267`). Body unchanged.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

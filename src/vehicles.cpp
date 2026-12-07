@@ -2641,6 +2641,13 @@ PRIVATE __forceinline real vehicle_speed_fraction(real speed, byte const *defini
 // and animation-state tests as nested ifs 9 (same code); the function-channel iterator block without its own braces 36.
 // The three reloads after the kind loop come out in ascending candidate number (vehicle index 14, state 22, graph 54).
 // Body unchanged.
+// M3 lane 5 r306 (fast screen with caller 0xf0f50 MATCH unless noted; control 9): the update block (the graph-index
+// test, the six finds and the kind loop on its own counter) in a file-local inline routine taking the vehicle and the
+// state 929 (1618 B: kept out of line, 0xf0f50 14); arm 3's speed through a `vector3f const *forward` formed in the arm
+// and summed from zero `+=` k, j, i 11 (the sum and its i product are then retail's, but overlay 1's cross flips in
+// four places); the kind loop's stores through a pointer to the first kind slot 451 (2007 B); both vehicle lookups
+// through a file-local inline that takes the header pointer into a local and returns its vehicle 17 (the cross and
+// the speed flip; the lookups stay index-first); the kind loop's result named before its store 53. Body unchanged.
 // @retail 0xf0760
 void __stdcall function_f0760(long vehicle_index, vehicle_animation_value_callback callback, void *user)
 {
