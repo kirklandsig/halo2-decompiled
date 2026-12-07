@@ -2854,6 +2854,19 @@ real function_30bf0(vector3f *vector);
 // 38 (+ `color2.* *= scale2` 46, + `color1` ptr 287, without `delta` 229); `real two = 2.0f;` 43 (snaps `color0 *
 // scale0` to retail verbatim); `dir1` ptr 52; `scale0` accum 232 (early 254, + `inv_sq` 54); `color2` ptr 131 (places
 // `v.j * a.j` last in dot). Body unchanged at 215.
+// M3 lane 2 r210 (reduced-image screen with 0xd37f0 501, 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80, 0x30bf0, 0x170d70 and
+// 0x209520 MATCH; control 215). GA r92's match-only chain held as a patch rebuilt: 31 at 1870 B (+0x3a7), every row left
+// inside the expanded rotation: retail sums the dot k, i, j (k and i products axis first, j velocity first), ours i, j,
+// k with the k product velocity first; the cross's `v.k * axis.i` and `cos * v.j` sides are ours. Rank reading on it:
+// the six loads rank by level, axis.i 5, v.i 4, v.j 4, axis.j 0, v.k 6, axis.k 6, and the products 5, 4, 2 (i, j, k),
+// so the k product needs a level above the i product's. Forms on the 31 chain: the three blend terms through a named
+// `inverse_square` 52 (1872 B); the normalize's squared length named 38 (1871 B); sine and cosine named ahead of the
+// turn 38 (1871 B); a `vector3f const *` for the axis 234; a pointer to the turned direction for its copy, negate and
+// turn 139 (1854 B); the angle's degrees named 209; the parameter-block call's result in a named bool 223; the turn
+// through the header's other rotation (the k component held in a local) 83; squared length and sine/cosine named
+// together 38, with `inverse_square` as well 41. Diagnostic (never in the tree): 1 to 8 dead initialised longs at the
+// top of the 31 chain 38 41 39 33 35 35 30 30, so no symbol count alone closes it. Product levels follow a + b + min(a,
+// b) of their two loads (mod 8). None below 31; main's body unchanged.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {
