@@ -446,6 +446,21 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // `unknown622 = true` before 16B jump copy + `vector3f_add` 1572 (7108 B, mk=344; `622`-first on 1509 1604); named
 // `sine`/`cosine` for `rotate_direction` 1552; `override_axis` first + `unknown6d1` `if/else` 1568; negated `0x27`-first
 // `if/else` 1559 (al=615, mk=338; + `moved = false` + boolean `||` 1559). Body unchanged.
+// M3 lane GD r36 (21 compiled untried fast trials across 2 batches with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and
+// 0x26d100 all MATCH throughout; control 1509 at 7132/7132 B, +0x2, fr=0x1ac, 79/77 calls; body unchanged): on GB
+// r78's clean 9-piece `1336` lead (repro 1336 at 7140 B, 77/77 calls, al=757, mk=267, target block at O[1128] inside
+// case 1/6): boolean `||` lined-up (`break` or `if/else`) moves the target-object block out of `0x1f731c` (`O[1224]`)
+// at 1558 (7148 B, al=848, mk=316; + `moved || jumped` 1558 at al=820; + `!function_210770` 1558 at al=843; + separate
+// `if (moved)`/`if (!moved)` 1554 at 7144 B, al=789, mk=302; + `bool moved = false` 1555 at 7156 B, al=694, mk=301,
+// same with `case 5` first; `bool moved = false` with ternary lined-up 1544 at 7152 B, al=737, mk=287); `play`+`valid`
+// with `moved || jumped` 1559 (7120 B, mk=285) or with boolean `||` + `moved = false` + `!function_210770` 1559
+// (7144 B, al=743). Batch 2 on `1336`: negated `0x27`-first `if/else` 1535 at exact 7132/7132 B and 1685/1685 insns
+// (al=763, mk=261; on `play`+`valid` 1559 at 7120 B; + `moved || jumped` 1552 at 7132 B); `short` / direct `surface_index`
+// 1370 (7140 B, 1698/1698) / 1455 (7144 B, al=755, mk=264, still hoists `surface_index * 20` before `0x1fa7f0`);
+// `if (!(dot > threshold)) moving = false;` 1526 (7140 B, moves target block out to O[1239]; + `neg_if_27` + `vector3f_add`
+// 1527; on `play`+`valid` + `vector3f_add` + `jump16` 1576 at 7108 B); `vector3f_add` (`vector_products.h`) 1535 at
+// exact 7132/7132 B and 1685/1685 insns (al=742, mk=268); 16-byte jump copy with `unknown622 = true` first 1559 at
+// exact 7132/7132 B. Body unchanged.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
