@@ -1287,6 +1287,27 @@ struct s_item_collision_bsp
 // contact rows' order nor the distance's term order creates the marker's three candidates in another order. The angular
 // sum written into spin in place and spin handed to 0xb77d0 55 (first +0xb); the random-vector call through a wrapper
 // local to the file taking (seed, result) 139 (1410 B). Body unchanged.
+// M3 lane 1 r224 (H2M_FAST with 0x10c850, 0x10cec0, 0x10d4e0, 0x10d5f0, 0x10d710, 0x1462e0, 0x146320, 0x1544e0,
+// 0x249170 and 0xfa820; control 18 at 1361 B, +0x24a). MATCH, held as a patch (fast and plain check): the support-plane
+// query (both arms, the in-place transform and d) moved into an inline helper local to the file that takes the item and
+// the plane by reference, plus random_unit_vector as (seed, result) at its definition, all declarations and all calls,
+// the spin axis through cross3f, the angular sum through vector3f_add(spin, item's angular velocity), and main's
+// hand-written linear sum and `distance` local. The plain check with it loses the layout flippers 0x185be0 and 0x24cf66
+// (2 each) and 0x54590 (2) besides the accepted 0xc2d00, so main's body stays. Why the helper works: the plane's and the
+// marker's members become numbered temporaries in another order (the marker's x below the plane's i, y and z last), so
+// the contact block keeps x and z in registers and re-reads y, and the i*x product leads with the plane's i, as retail.
+// Forms (score at 1361 B unless noted): the helper `static inline` 616 (1066 B, not inlined); `__forceinline` on the
+// r222 12 lead 37 (the contact block becomes retail's, the transform sums k, i, j); with main's sums 35; the plane by
+// reference 35; parameters (plane, item) 35; a `short const &` index in it 43; with the `distance` local 43; d's dot3f
+// operands swapped 35; its instance arm first 105 (1362 B); one helper for the plane, the distance and the contact 232
+// (1364 B); only the distance and contact in a helper 236 (1367 B); on the 35 form main's hand-written cross 8, plus the
+// (seed, result) order 6 (left: d's scale x d, the cross's last product and the angular sum's first row, each an operand
+// rank pair). On that 6: both sums through vector3f_add 36 (1360 B), the angular sum alone 9, d spelled scale first 6,
+// the instance as a pointer 6, a non-const item 6, an up pointer local 10, the seed as the global's field address 6, a
+// non-static helper 6, both seed draws through the existing random_next 6 (on main's body 18, the same count); every
+// combination of {angular sum through vector3f_add, linear sum through vector3f_add, the speed as sqrt(length_sq3f),
+// cross3f, `distance` local} on it: angular + cross3f + distance the match, linear + cross3f + distance 7, distance
+// alone 8, angular + linear + distance 8, the other 27 from 9 to 46.
 // @retail 0x10cf80
 void function_10cf80(vector3f const *impulse, long item_index, bool trigger_effect)
 {
