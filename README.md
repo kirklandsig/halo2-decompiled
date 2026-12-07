@@ -99,8 +99,8 @@ console or with native replacements for a PC port. `tools/game_build.py`
 compiles every file and links the game. On 2026-12-07 all 1885 objects compile
 and the game links with the checker's stub files. Without the stubs, 17
 symbols are missing, all of them library code that is not decompiled; 102
-functions with source are not reachable yet (2357 on 2026-12-02), and 83 of
-2533 named globals do not hold retail's starting value yet.
+functions with source are not reachable yet (2357 on 2026-12-02), and 36 of
+2559 named globals do not hold retail's starting value yet.
 [docs/RECOMPILING.md](docs/RECOMPILING.md) has the details,
 [what is needed now](docs/RECOMPILING.md#what-is-needed-now) and the plan for
 a native port.
