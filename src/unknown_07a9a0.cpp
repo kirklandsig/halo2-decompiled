@@ -2342,6 +2342,18 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // `for (i < summary->player_count)` 861 (`fr=0xd4, ret=8`, `0x73530` 8); `0x63220` + scoped `long histogram[16]` with
 // `{ result = false; return result; }` or split cap `if`s 1041 / positive nested 2-stage `if` 1065 (`fr=0xa4`). Still
 // BLOCKED on the link's cross-TU inline split (`0x192e60` top call vs `0x193300`/`0x63220` inlined).
+// M3 lane GB r100 (21 compiled untried fast trials across 2 batches with all 16 matched peers 0x73530, 0x63220,
+// 0x631f0, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470, 0x1934b0, 0x1934d0,
+// 0x1933a0, 0x1933d0 and 0x91e30 MATCH throughout, ret 4, 0 caveats; control 832 at 2812/2828 B, fr=0xd0, al=500,
+// mk=283; body unchanged): on the `829` (`1934b0` + `1934d0`/`1933d0` at `add_mask`, `2808 B, al=491, mk=274`) base,
+// chained `NONE` init, scoped `machine_ids[16]`, both together, and `1934b0` at team1 only all tie 829 (`2808 B`);
+// `1933d0` in `balance_teams_can_add` only 828 (`2808 B, mk=266`, -4 under bar; `1933a0` only 834); indexed `for` on
+// hist1 only 828 (`2808 B, mk=269`, -4 under bar; + `can_add` `1933d0` 832 at `2804 B, mk=260`; on HEAD 895 at `2748 B,
+// fr=0xd4`); `1933d0`/`1933a0` in `group_mask` 866 (`2792 B, mk=250`), party+`group_mask` 875 (`2776 B, al=437, mk=217`);
+// consistent full-function `1933d0` or `1933d0`+`1934d0` 870 (`2788 B, al=457, mk=216`) and `1933a0` 866 (`2792 B,
+// mk=218`); `193440` at `teams =` only 857 (`2796 B`), at `parties >/<` only 821 (`2808 B, al=509, mk=323`, NOT kept:
+// inconsistent partial swap worsening `al`/`mk`); inverted outer `add_mask` 844; ternary group average 834 (HEAD 834);
+// chained `NONE` + `adding_group` after `player_count` 856. Still BLOCKED on the link's cross-TU inline split.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

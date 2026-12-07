@@ -1374,6 +1374,17 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // register, the cached zeros (EBX at entry, ESI in the step), the previous-direction select computed late, the two
 // inlined obstacle adds (0x2c0d00's body), the truncation byte in BL, the copy-out loop's count in AX. Still
 // BLOCKED-BY 0x2c0d60 and 0x2c0d00. Body unchanged.
+// M3 lane GC r39 (16 compiled untried fast trials; all 12 matched peers 0x270930/0x26ccb0/0x29a190/0x2c0d00/0x2c1fb0/
+// 0x2c3550/0x2c35c0/0x2c3cc0/0x2c3680/0x2c3900/0x2c3d40/0x2c4030 MATCH and 0x2c0d60 718 every run; control 625 at
+// 2986/2986 B, +0xa, fr 0x1f88, al 328, mk 178; body unchanged): `previous_direction` pointer local from `if (actor)` 719
+// (fr 0x1f8c, al 308, mk 169; confirms retail passes the inline ternary and its early evaluation is 0x2c0d60's call setup),
+// ternary pointer local 625; reading actor +0x26c before `actor` 627, with `actors` data + `offset` 628; reversed ternary
+// `0.2f > radius ? 0.2f : radius` 729 (2961 B, al 313, mk 163, flips branch polarity); `dword flags` 625, blocking reset
+// before obstacles 625, distinct transform `point3f` names 625, `s_path_source` local 625 (same code each); `s_path_settings`
+// local 626; single retry `avoidance_search` via `bool can_retry` 750 (2947 B, fr 0x1f8c); explicit `delta.i`/`delta.j` with
+// `avoidance_normalize2d` 683 (al 313, mk 176); `for` node walk with early `parent` + `++inserted_count >= 64` 625 (al 299,
+// mk 167); reversed `i == *out_count - 1 && last` 628; combined `prev_dir_ptr`+`veh_first`+`preinc` 725 (al 283, mk 157),
+// `data_veh_first`+`settings`+`preinc` 629 (al 310, mk 166). Still BLOCKED-BY 0x2c0d60, 0x2c0d00, and the non-folded result byte.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

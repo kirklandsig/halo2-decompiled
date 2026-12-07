@@ -1324,6 +1324,11 @@ extern "C" void _ReadWriteBarrier(void);
 // (not a trial): the body alone in a file of its own built without whole-program code generation, no barrier, 44
 // (208 B), the same code as the whole-program build without the barrier, so retail's entry-block slot load is not a
 // sign of a separately compiled file. Body unchanged.
+// M3 lane 2 r210 (reduced-image screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6): a second barrier ahead of the
+// lookup (state, barrier, lookup, barrier) 6; the busy test as one flat chain with an empty first arm (`if (busy !=
+// NONE) {} else if (flags & 4) ...`) with the barrier 6; the actor bound to a `s_actor_view *const &` after the lookup
+// 17 (209 B: the 0x41c store moves ahead of the point setup); the state bound to a `s_slot_4c *const &` at the top 6; a
+// second named copy of the actor after the barrier for every store 6 (the 6s the same code). Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {

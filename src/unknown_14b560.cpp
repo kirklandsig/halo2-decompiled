@@ -2748,6 +2748,11 @@ static __forceinline long player_round_ticks(real value)
 // test reading the held unit pointer instead of a fresh lookup 691 (2730 B); the animation lookup through the held
 // unit pointer 697 (2719 B: retail looks the unit up again at both); the 0x80 test's `||` as a bool local set by
 // two calls 686 (same code: the second 0x151b80 site is still expanded). Same blockers.
+// M3 lane 13 r213 (fast screen with 0x151b80 (5), 0x151aa0, 0x14d3a0, 0x1520f0 and 0xccd20, MATCH each run; control 686):
+// the target latch's first weapon held in the existing `weapon` local 686; the latch's input target named once for its
+// test and its store 686; the latch's two weapons as a two-element array 686; the two hand-0 weapon locals as one
+// function-scope `weapon` 686 (the same code each); the seated-else clear as `rest = idle = 0;` 686 (retail's store
+// order, 0x17c then 0x17e, with no count change). Still BLOCKED-BY 0x151b80 and 0xccd20 (both expanded here). Body unchanged.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

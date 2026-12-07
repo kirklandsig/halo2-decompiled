@@ -765,6 +765,17 @@ void function_11bed0(s_location *location, point3f const *point);
 // the first datum through data_datum_index on the called scan 146; on this body the getter at both sound sites 98
 // (234 B). 0x11bed0 stays expanded in all five: tests implied only by a value range (the index's NONE test) are not the
 // levels the implied-dereference tests give. Body unchanged.
+// M3 lane GB r101 (15 untried compiled fast source trials + 1 diagnostic with 0x11bed0, 0x16bc00, 0x219cc0, 0x219d90,
+// 0x21cf80, 0x21a1e0, 0x125920, 0x14a280, 0x1d48f0, 0x21dde0 and 0x21cc60 all MATCH each run; control 77 at 217/217 B,
+// +0x1; body unchanged): on round 88's walk (148, 271 B, expanded), raw byte audible mask 148, `(audible - 1) == 0` 161,
+// `(audible ^ 1) == 0` 148, `!(audible != 1)` 148, bit-partition `(audible & 1) && !(audible & 0xe)` 162 (reversed 166),
+// hoisted `spatial` pointer before `if` 136 (265 B, mk 21), hoisted `data->data` base pointer 166, inline `thiscall`
+// member method 148, and existing `index_to_datum_index` at both/latch/entry 100/125/122 all still expand 0x11bed0;
+// guarded do-while + bit-partition 66 (218/217 B, al 15, mk 8: pushes 0x11bed0 out of line with verbatim tail, NOT kept:
+// hand-inverted loop and split bit tests). On HEAD 77: pool-stride `data->size * index` 86 (207 B) and guarded sound-ptr
+// do-while 83 (206 B) still expand 0x11bed0. Diagnostic (reverted): `#pragma inline_depth(1)` around 0x21a100 with
+// 0x11bed0 at depth 2 inside an inline member method 148 (271 B: front-end expands the member before LTCG checks depth
+// 1). Still BLOCKED-BY 0x11bed0's inline decision. Body unchanged.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -3982,6 +3993,19 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // EBP and `fr 0x3c` at 734, 2504 B, +0x1c); 5-if stack (`fr 0x38`, `impulse_states` EDI, `track_definition` EBP) 735
 // (dual-init, `previous`-first, `has_alt` bool, `s_track_block` helper, flipped walk `if`, and `current_sound` local all
 // tie 735; `track`-first 741; `sound_class` after copy 742).
+// M3 lane GB r100 (17 compiled untried fast trials across 2 batches with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070,
+// 0x21cf80, 0x21a050, 0x21a080, 0x21bd00, 0x21be20 and 0x21b940 all MATCH, 0 caveats; control 495 at 2504/2518 B,
+// +0x4, fr 0x3c, al 189, mk 77; body unchanged): on 495, `bool proceed` replacing `goto done`, `memcpy` source copy,
+// shared `s_looping_sound_system *` in combine, and `s_track_ref` struct fields all tie 495 (same code); `else return
+// result;` 498 (2518 B, al 198, mk 86); nested `if (index == NONE) { result = false; return result; }` 761 (2497 B);
+// full 2-arm `__forceinline` copy of `0x126df0` at old-end fade 593 (2518 B); bitfield `s_track_def_flags` + 5-call
+// `flag_set_12a1b0` 626 (2507 B, fr 0x38); ternary `SET_BIT` macro 5-call on `impulse_states = 0` 626 (fr 0x38) and
+// on closing `sound->flags` 501 (2504 B, confirming `byte_flags_set` at tail); `bool current_alternate` in end arm 631
+// (2518 B); `s_track_phase_enum` (`char operator=(char)`) 656 (2502 B, fr 0x3c, al 169, mk 76, `track=EBP`,
+// `track_definition=ESI`); on `s_track_phase_enum`: + guard `alternate` + `bool proceed` + short gains clear 716 (2486
+// B, fr 0x3c, +0x1c, `EBX=1`, `track=EBP`, `track_definition=ESI`, mk 65), + 5-call `SET_BIT` + `(bool)` alt + `else
+// replacement = NONE` 738 (fr 0x38, mk 61; no `end_flags` 735 at mk 59; + `start_sound` + direct fade duration 754 at
+// fr 0x34), with nested `return result` 730 (2535 B, fr 0x38). Body unchanged at 495.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
