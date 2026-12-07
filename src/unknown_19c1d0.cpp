@@ -590,6 +590,20 @@ void function_19c6d0(s_record_pool *data, long key0)
 // 2-field/3-field iterators outline at 156/161; `result = NULL` before `if` 132; ternary flag store 138. A 608s
 // `--fast --anneal` permuter run (64 tries) found no valid body improvement (its 42-diff best relied on `volatile`,
 // `word datum_index`, and constant locals, rejected). Body unchanged at 65.
+// M3 lane GB r100 (14 compiled untried fast trials with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580,
+// 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted, 0 caveats; control 65 at 400/393 B, +0x91, al=14,
+// mk=6; body unchanged): 2-caller `key_list_append` helpers shared with `0x19c6d0`: `long index = (*count)++;
+// elements[index] = value` hits 51 (+0x11d, al=5, mk=4) on `0x19c7e0` but breaks `0x19c6d0` to 43 (`lea ecx,
+// [ebp*4]; inc ebp` vs retail store-before-inc; also used for `keys` 132, `0x19c6d0` 43; `elements` first split 132,
+// `0x19c6d0` 43); `key_list_next_index` ties 65 (`0x19c6d0` 43); value-returning `elements[count] = value; return
+// count + 1` (and split `next`) keep `0x19c6d0` MATCH while scoring 97 (`393 B`) on `0x19c7e0`; direct
+// `elements[(*count)++] = value` keeps `0x19c6d0` MATCH while scoring 153 (`370 B`) on `0x19c7e0` (confirming
+// `0x19c6d0` and `keys` store before increment while `flagged` increments before store). Shared 2-caller
+// `level_pool_populate` (Loop 2), 3-caller `entry_c_key` (`0x19c580`/`0x19c5f0`/`0x19c7e0`), and raw Loop-2 indexing
+// all keep all 8 peers MATCH and tie 65. On `s_flagged_keys::push(long)` 51 base (+0x11d): two-pool iterator
+// `(it, data)` without `volatile` and `level_iterator_new` tie 51 (still hoisting `[ebx+0x38]` into `edi`);
+// early-return `iter_next_ws` 47 (`398 B`, folds `add edi, [ebx+0x44]`, still hoists `edi`); `s_flagged_keys`
+// `sort()`/`contains()` methods 140 (`393 B`). Body unchanged at 65.
 struct s_flagged_keys
 {
 	long count;

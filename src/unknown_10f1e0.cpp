@@ -2577,6 +2577,17 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // passed only before the overlay block, NULL in the tail, 751. `active` as one `&&` expression 818 (3403 B); the overlay
 // ratio through the existing PIN_126660 macro 739 (still factored); the projection helper reading its input through a
 // const reference in place of the copy 845 (3428 B: the frame becomes retail's 0xd4, aligned 437). Body unchanged.
+// M3 lane GB r100 (16 compiled untried fast trials across 2 batches with 0x10f890, 0x111590, 0x1130f0, 0x113410 and
+// 0xb6760 all MATCH, 0 caveats; control 739 at 3404/3403 B, +0x2, fr 0xd8, al 226, mk 120; body unchanged): named
+// admission bools `non_center`, `has_id` and `has_overlay` do not add an inliner halving to the overlay loop's
+// `channel_play` (still expanded: on HEAD 739/739, on real-forms `0xb6760 x3 + cross3f + for` 879/879/879, on GD r35
+// 484 base 484); `can_animate` bool on real-forms 854 (3403 B, still expanded); `matrix3x3` instead of `transform4x3f`
+// shrinks frame by 0x10 (on HEAD 751 at fr 0xc8, on real-forms 896 at fr 0xc4, confirming retail's 52-byte `matrix`);
+// `c_animation_channel channels[2]` 728 (3403 B, NOT kept: emits vector constructor iterator `??_H` instead of retail's
+// two direct `0x1c62f0` calls); nested `fabs(ratio - 0.5f) >= 0.0001f` on HEAD 809 (3406 B); plain `static inline`
+// overlay helper outlines on real-forms (1003, 3232 B) and on 484 (1074, 3165 B), and whole-body `static inline`
+// tail-jumps (4247, 5 B); on real-forms, `channel_start` x4 879 and loop-local `overlay_channel` 858 (3391 B, still
+// expanded). Body unchanged at 739.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
