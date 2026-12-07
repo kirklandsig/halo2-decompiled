@@ -1443,6 +1443,17 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // post-gravity lead + `real delta` local `814` (`3449 B, zt=1, mk=108`), + `vector3f scaled` + `vector3f_add` `797`
 // (`3465 B, zt=1, mk=123`), + pre-radius `volume_count` + grouped T1/T2 `713` (`3465 B, zt=0`, spills `volume_count` to
 // `[esp+8]` and reloads `g_4e0348` into `eax` at both preheaders). Body unchanged at 822.
+// M3 lane GC r38 (21 compiled untried fast trials across 2 batches with 0x38390, 0x391f0, 0x28580 and 0x12de70 all MATCH
+// throughout; control 822 at 3483/3483 B, +0x17, fr=0xd0, c=2, ret 8, 0x36b50 242; body unchanged): on HEAD (`c=2, ret 8`),
+// `PIN` macro `822` (same code), `vector3f_scale` (+ `vector3f_add_scaled` or direct velocity) `827`/`827` (`3483 B`),
+// `random_real_28580`/`random_real_range_28580` `887` (`+ for j=start + PIN 864`), direct `g_4e0348` in `for` header `894`
+// (`1064` on full retail body with or without `particle_direction_squared_2b`, still `c=2`). On `if (volume_count > 0)`
+// (`c=3, ret 4, zt=1, fr=0xd0, 0x36b50 249`): `x, z-grav, y` in both arms `771` (`3497 B`; re-read lifetime `803`; full
+// velocity `799`; Arm-2 `/=` `781`; `store-after-div` `781`; `vector3f_scale`+`/=` `773`; `vector3f_scale` both `788` at
+// `3483 B`; ternary `inv` `789`; ternary `mass` `789` at `3483 B`; diag `vx/vz` in arms with `vy` in join `744` at `3484 B`)
+// -- every one still tail-merges `vx*inv` and `vz*inv` into the join unless `particle->lifetime = life` follows `vz -=
+// gravity` (`832`). On clean guard-free `while` (`c=3, ret 4, zt=0, 0x36b50 249`): `x, z-grav, y` `838` (`3483 B`),
+// `vector3f_scale` both `776` (`3466 B, +0x9`, NOT kept: off length, `+0x9` entry and `0x36b50 249`). Body unchanged at 822.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

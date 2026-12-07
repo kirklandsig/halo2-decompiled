@@ -2937,6 +2937,15 @@ void function_1f86a0(long actor_index);
 // 146 (the load stays there); a function-scope local assigned in the arm and again ahead of the join 4 (5 on main:
 // the join's load moves above its flags test, the arm's load stays on EDX), that local live into the join 178 (on
 // main). Body unchanged.
+// M3 lane 1 r225 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3). Scratch reading on
+// main: the default arm's object-index load is the temporary right after the waiting arm's seat block (index EAX,
+// table ECX, data EDX, record EAX, seat short ECX), with nothing busy, so it takes EDX; no other allocation order of
+// the existing temporaries gives retail's registers, so retail has one more rotating step between the seat short and
+// that load, or a preferred EAX pick for it. Forms: a redundant `result = NONE;` at the top of the default arm 3; the
+// join's element pointer read through a const reference to it in the default arm 3, through a second pointer local 3,
+// declared as a const pointer 3 (the same code each); the waiting arm's seat value in a local read through a const
+// reference 5 (the seat short then reuses the dying record register, AX, which leaves the rotation where it was, so
+// the default load takes ECX: one step back where retail needs one forward). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

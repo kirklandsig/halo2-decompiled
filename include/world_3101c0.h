@@ -9,7 +9,7 @@ struct s_311120;
 void __cdecl function_311120(s_311120 *block);
 
 class c_311ba0;
-class object_3171a0;
+class owner_317280;
 class class_2e1090;
 typedef class_2e1090 class_2e4ff0;
 struct s_1c3a40;
@@ -111,7 +111,7 @@ public:
 	groups_310a70 active_groups;
 	groups_310a70 inactive_groups;
 	pairs_310a70 pending;
-	union { object_3171a0 *field_2c; c_havok_body_group *fixed_group; };
+	union { owner_317280 *field_2c; c_havok_body_group *fixed_group; };
 	long field_30;
 	long field_34;
 	hkEntity *fixed_body;

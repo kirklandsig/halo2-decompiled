@@ -4,18 +4,7 @@
 // when the owner makes one per member, else to the first group, made when
 // there is none.
 #include "growable_array_2d91d0.h"
-
-class object_3171a0
-{
-public:
-	REFERENCED_NEW_2D88A0(0x2d)
-
-	char unknown0[0x24];
-	long field_24;
-	char unknown28[0xb0 - 0x28];
-
-	object_3171a0(long value);
-};
+#include "owner_317280.h"
 
 struct member_316c90;
 
@@ -25,7 +14,7 @@ public:
 	void function_316c90(member_316c90 *member);
 };
 
-ELEMENTS_2D91D0(groups_30c8e0, object_3171a0 *);
+ELEMENTS_2D91D0(groups_30c8e0, owner_317280 *);
 
 class owner_30c8e0;
 
@@ -61,7 +50,7 @@ void owner_30c8e0::function_30c8e0(member_30c8e0 *member)
 	}
 	if (group_per_member)
 	{
-		object_3171a0 *group = new object_3171a0((long)this);
+		owner_317280 *group = new owner_317280((long)this);
 		group->field_24 = groups.size;
 		((class_316c50 *)group)->function_316c90((member_316c90 *)member);
 		groups.append(group);
@@ -69,7 +58,7 @@ void owner_30c8e0::function_30c8e0(member_30c8e0 *member)
 	}
 	if (groups.size == 0)
 	{
-		object_3171a0 *group = new object_3171a0((long)this);
+		owner_317280 *group = new owner_317280((long)this);
 		group->field_24 = groups.size;
 		groups.append(group);
 	}

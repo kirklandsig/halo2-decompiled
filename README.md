@@ -65,13 +65,13 @@ Analysis, documentation and review do not need it.
 
 ## Status
 
-Decompilation is under way, and 11162 retail functions now match byte for
+Decompilation is under way, and 11161 retail functions now match byte for
 byte. The checker reports:
 
 ```
-matched 11162 of 11326 game functions (2488546 of 2786206 bytes, 89.32%)
+matched 11161 of 11326 game functions (2484769 of 2786206 bytes, 89.18%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
-matched 12631 of 17654 functions in scope (2783333 of 3904218 bytes, 71.29%)
+matched 12630 of 17654 functions in scope (2779556 of 3904218 bytes, 71.19%)
 ```
 
 Matched code so far includes:
@@ -92,8 +92,8 @@ match. Refer to [docs/PROGRESS.md](docs/PROGRESS.md), which is updated as work
 lands.
 
 The whole-game build is tracked too. On 2026-12-07 every object compiles and
-the game links with the stub files; 102 functions with source are not
-reachable yet, and 12 of 2563 named globals are not at retail's starting value
+the game links with the stub files; 79 functions with source are not
+reachable yet, and 12 of 2573 named globals are not at retail's starting value
 yet. The table is under [Recompiling](#recompiling).
 
 ## Recompiling
@@ -108,13 +108,15 @@ compiles every file and links the game. Its progress, measured on `main`:
 | 2026-12-02 | all 1883 | yes | 36 | 2357 | 186 of 1560 |
 | 2026-12-04 | all 1884 | yes | 25 | 994 | 147 of 2499 |
 | 2026-12-06 | all 1885 | yes | 17 | 104 | 85 of 2534 |
-| 2026-12-07 | all 1886 | yes | 17 | 102 | 12 of 2563 |
+| 2026-12-07, after #1936 | all 1886 | yes | 17 | 102 | 12 of 2563 |
+| 2026-12-07, after #1941 | all 1886 | yes | 17 | 94 | 12 of 2558 |
+| 2026-12-07, after #1942 | all 1886 | yes | 17 | 79 | 12 of 2573 |
 
 The goal is 0 in the last three columns, apart from library code: the 17
 symbols still unresolved are all library code, which the console build takes
 from the SDK and the native port replaces. A global counts as not at retail's
 value when its starting bytes differ from retail's or it is zero where
-retail's is not; 132 more match except for a pointer that is not verified
+retail's is not; 131 more match except for a pointer that is not verified
 yet. Since 2026-12-07 the comparison stops at the end of each
 global's declared type and leaves out 13 references to other objects' fields;
 the earlier rows did neither. [docs/RECOMPILING.md](docs/RECOMPILING.md) has
