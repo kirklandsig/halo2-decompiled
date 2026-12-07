@@ -2057,6 +2057,14 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // `if (load)` 193 (`fr=0x68c`, moves `unit_index` load before `0x1c`). On r209's 65-base (without touching `0xe68c0`):
 // `(load ? 0x1d : 0x1c) + 1` 64 (`mov bl` for `load`, still builds type in `ecx` after `push ecx`), `0x1d + ((load != 0)
 // ? 1 : 0)` 65, `0x1d + (load ? 1 : 0) * 1` 65. Still BLOCKED-BY contributor `0xe68c0`'s held parameter order.
+// M3 lane 8 r293 (fast screen with 0x274a10, 0x274da0, 0x274470, 0xe68c0, 0xe6900, 0x1a80e0, 0x1b8c80, 0x2116f0 and
+// 0xc8200, all MATCH each run; control 32). Diagnostic: one to eight unused initialised locals ahead of the function's
+// locals 32 each (same code: the append's order is not a numbering state). The slot's two flag clears, then seat and
+// vehicle, then the two flag sets 51 (the clears and sets still merge into one and/or pair), with the two far limits
+// between seat and vehicle 51; the load request written out at the call with those two slot orders 73 / 73; that with
+// the leave type in a short local 41 (diagnostic). Retail's slot arm stores seat, vehicle, flags with the flag byte
+// live past the first push, which no split of the flag statements gives. Body unchanged; still BLOCKED-BY contributor
+// 0xe68c0's parameter order.
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {

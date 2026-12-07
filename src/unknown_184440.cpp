@@ -858,6 +858,16 @@ __forceinline bool function_184448(long arg_0)
 // reaches `al=382, mk=38` (`930, 4574 B, +0x23`, 508/524 exact addr-normalized verbatim instructions in the second half
 // `470..994`; held as a patch; `+=` plane transform matches all 45 transform instructions up to the 6-register `xmm0..xmm5`
 // shift from `xorps xmm0` vs retail `xorps xmm2`). Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 8 r293 (fast screen with 0x9cca0, 0x184060, 0x184250, 0x14a300 and 0x48e70, all MATCH each run, and 0x48ee0;
+// control 965, 0x48ee0 144). `inline` on 0x48e70's definition alone on main's body 1014 (4623 B), 0x48ee0 136. Lane GC
+// r30's 614 lead re-measured with it 614 (351 aligned rows). On that lead: the per-face bounds by one aggregate
+// initialiser 614 (same code); the four bounds statements first in the face pass 615, the aggregate there 615, the
+// bounds between the worklist read and the face pointer 614 (same code); the start face through an element pointer
+// 620; the plane fetched ahead of the bounds 616 (zero is then created at the top of the pass as retail's, but in XMM0
+// and with the four stores behind the flip arms' join). Retail creates zero in XMM2 at the top of the pass with both
+// limits still live in XMM0/XMM1 and stores the bounds ahead of the flip branch; the lead creates it in XMM0 after two
+// of the stores, which is the whole XMM0..XMM5 shift of the flip and transform rows. Body unchanged; still BLOCKED-BY
+// 0x48e70 (`inline` on it is a match-only lead).
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {
