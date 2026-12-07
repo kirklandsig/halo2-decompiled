@@ -1484,6 +1484,20 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // from it 77 (160 B); the header flags read into a named byte ahead of their test 77 (160 B); the NONE test on the
 // stored field 77 (160 B). On this body: the header test on the entity's stored index 8 (same code); the object read
 // through the header macro's object member on the plain index 42. Body unchanged.
+// M3 lane 7 r286 (reduced-image screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8; R = retail's
+// shape, no second store, plain index, 77 at 160 B; R with the link store and attach through the existing 0xbb780 77,
+// the same code). Reading: retail's two lookups stay apart when the first one's table pointer and index reach it
+// through a by-value copy, which the compiler only sees through after it has compared the lookups. Held lead, a byte
+// MATCH in the screen and in the listed fast and plain checks (0x24cf66, 0x185be0 and 0x1c4590 unchanged there):
+// an unnamed two-member local (table pointer, index) set from the table global and the index local and
+// copied by value into a second one, the flag test read through the copy, the link store and attach through 0xbb780
+// on the index local, no second store. Not kept: the copy exists only so that the compiler does not merge the two
+// lookups, the kind of form the review holds. What each half does: the table pointer alone through a copied
+// one-member local 42 (the data pointer reloads as retail's, the scaled index stays shared); the index alone 77
+// (160 B); both members set but read without the copy 42; the pair as the data-array header's three-member iterator
+// record 87 (191 B: the copy is emitted); the table-pointer form with the attach on the entity's stored index 42.
+// Other forms: the header record read by value into a local ahead of the flag test, on R 99 (200 B: the 12-byte copy
+// is emitted), with 0xbb780 99. Body unchanged.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {

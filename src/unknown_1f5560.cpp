@@ -2195,6 +2195,18 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // centre and assigned per member 198; the side adjustment declared beside the centre 198; the centre declared right
 // after the radius 198 (the same code each: lifetimes and scopes do not move the radius off XMM4). Still BLOCKED-BY
 // the 0x210690/0x210770 call summaries.
+// M3 lane GC r34 (20 untried clean-main fast trials across 2 batches with 0x29a190, 0x1f9580, 0x1f9e70, 0x210690,
+// 0x210770, 0x26ccb0, 0x1e5450, 0x2b400 and 0x1fa7f0 all MATCH throughout; control 198 at 1173/1173 B, +0x4f, al=243,
+// mk=78; src/unknown_20fe20.cpp left untouched; body unchanged): named `object` local before 0x1e5450, `s_actor_moving`
+// + `object` + named cluster/sector fields, `vector2f difference`, `perpendicular` assigned y first, swapped factor order
+// in `lateral`/`forward`, swapped constant/factor order in `forward_minimum`/`fraction`/`offset`/`desired`, `desired`
+// with `offset * side` first, `center.y += adjustment.j` first, `direction.x` for `side.j` in `lateral`/`desired`, and
+// `side.j` for `direction.x` in `forward` all tie 198 (same code each); 12-byte `point3f difference` 200 (1173 B); `side`
+// assigned y first 220 (1173 B, mk=73: switches type-0 `!left` to retail's y-first order), + left type-0 y first 269
+// (1162 B, mk=71); `if (type != 0)` first 221 (1150 B); `double clamped` local and `point2f const *diff_ptr` 226 each
+// (1176 B, mk=60); type-1 `point2f scaled` and `point2f_normalize.h`'s `planar_scale(&difference, 0.0f - radius, &center)`
+// 244 each (1181 B, al=230, mk=55); type-1 `v * s + p` inline helper 249 (1184 B, mk=61); `center = difference` +
+// in-place scale/add 272 (1197 B, mk=58). Still BLOCKED-BY 0x210690/0x210770 call summaries; body unchanged.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)

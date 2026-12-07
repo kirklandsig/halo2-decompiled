@@ -811,6 +811,22 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // `width`/`height` or `height` local before `memset` 296/296, `g_55ece8` width/height in size 296, forceinline bitmap
 // fill helper 282 (1099 B), 1-trip loop for format/copy_flags 309 (1072 B). Remaining: SSE build flags, the two entry
 // zero stores to status+0x18, and holding 0xa in ebp at frame 0x40.
+// M3 lane GC r34 (31 untried fast trials across 2 batches with 17 matched peers all MATCH each run; control 274 at
+// 1101/1098 B, +0x2; body and src/unknown_1564e0.cpp unchanged): in place on the 274 base (12 trials), single `goto
+// fail` cleanup 270 (1101 B, -4 under bar and keeps early returns), `short width`/`height` tail locals 273 (1100 B),
+// dropping `large` bool 274 (1098 B, fr 0x38), positive-nested cleanup 276 (1109 B, al 96, mk 80; + `width`/`height`
+// locals 275, + `direct_sound` + no-`large` 276 at 1098 B, + interleaved surround 276 at al 94, mk 78), `unknown03 =
+// !(flags & 0x200) && !function_2148b0(0)` 280, non-volatile `function_80e13()` 282, late `void *block = NULL` 284
+// (+ `goto fail` 284), `function_80e14` 291 (1081 B, al 81, mk 77). Screened in /arch:SSE src/unknown_1564e0.cpp
+// (19 trials, restored): reused `loading` bool + `{ long format; dword copy_flags; }` lead 294 (1087 B, fr 0x40,
+// al 13, mk 6; two-bool 294, al 14, mk 7), swapped `{ dword copy_flags; long format; }` 294 (al 14, mk 7), `g_55ece8`
+// height/width in size 294 (al 14, mk 7), tail `height` / `width`+`height` locals 294/295, `height` first / `format`
+// after `flags` / `size` before `format` 294/294/293, `{ short format; short pad; dword copy_flags; }` 273 (1098 B,
+// al 17, mk 11), `const` config table 297 (1109 B), no-pair `function_1358c0(g_55ece8.format)` 294 (1087 B, al 18,
+// mk 18: `height` takes `si` naturally without the pair), pair before `if (flags & 0x100)` / at `if (block)` / inside
+// `if (movie)` 238/235/266 (1098/1098/1088 B, mk 27/27/18, `0xa` stays `esi`), without `direct_sound` local 275
+// (1098 B, mk 26), clean `unknown03` `&&`/ternary 310/304 (fr 0x3c), non-volatile `union` pre-`memset` zeroing 294
+// (al 13, mk 6, DSE'd). Remaining: SSE flags, non-volatile origin of the two entry status+0x18 stores, and `0xa` in ebp.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

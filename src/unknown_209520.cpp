@@ -666,8 +666,9 @@ long function_20a290(long thread_index, short value_type, short type, long value
 	return value;
 }
 
-/* the thread being run (NONE between runs), and whether scripts run */
-long g_4f938c = NONE;
+/* the thread being run (NONE between runs), and whether scripts run; retail's image holds 0 here, and every
+   use writes it before any read */
+long g_4f938c;
 bool g_4f9388;
 
 void hs_thread_return_value(long thread_index, long value);

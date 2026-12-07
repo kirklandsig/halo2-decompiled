@@ -5089,6 +5089,23 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // the result in AL from the kept arm's store to the exit, and from the reload to both exits of the test after the
 // disconnect, so its `return result` is entered with the byte in AL and the other exits reload on their way in; ours
 // keeps the byte in memory there, which is a cost difference of the result's live range (a shape), not a tie.
+// M3 lane GA r99 (25 real fast trials across 2 batches with 0x5e3f0, 0x58d90, 0x58d20, 0x769a0, 0x62ca0, 0x75870 and
+// 0x94520, all MATCH each run; control 295 at 1264/1264 B, +0x2a, al=147, mk=132; body unchanged): on main's 295 base
+// (9 trials), `memcpy` for `*identity = *host_identity`, nested `if/else-if` chain from `state == 8`, received block
+// inside `if (sender != NONE && sender != current_member) ... else { *reason = 9; }`, and typed `recv_map` pointer all
+// tie 295 (same code); `acknowledge` split on `state == 7` 296 (+0x26, al=462); cached channel local in `acknowledge`
+// 293 (1264 B, al=130, mk=123, under bar); all exits `goto done;` + single `dword bit` + `map+0xb8` + `remote` first
+// 290 (1264 B, no `xor al, al`, al=181, mk=165, under bar; + `failed` before `pending` 295); both reason-2 arms `goto
+// done;` + single `dword bit` 286 (1264 B, NOT kept: mixed `goto done;` with other `return result;`s and worse
+// al=169, mk=138). On the match-only r301 `94` lead (16 trials; control 94 at 1264 B, +0x94, al=11, mk=7): `else { if
+// (acknowledge) goto accept; return result; }` 243; `return (bool)(result & 1);` 245; `if (acknowledge)` ahead of
+// `if (result) return result;` 247; `if (!proceed) goto accept; return result;` (or `if (proceed) return result;`, or
+// with ch7 `goto accept;`, or kept `goto ret_al;`) 100 (1264 B, al=21, mk=17: returns merge and drop post-disconnect
+// test; with `state == 8` `result = true; goto done;` 113); kept `return result;` (or `bool accepted = true; return
+// accepted;`) with `if (!proceed) goto accept; return result;` (or `if (proceed) return result;`) 98 (1264 B, +0x94,
+// al=15, mk=11: reproduces retail's exact post-disconnect `mov al, [esp+0xb]; test al, al; jne <bare_epilogue>` with
+// no `xor al, al` and no re-store, while kept arms still fold to a separate `mov al, 1` epilogue instead of carrying
+// `al = 1` across `same`/`better`). Body unchanged at 295.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)
