@@ -1816,6 +1816,26 @@ long function_10f5f0(long object_index);
 // function_10f5f0(...) == 0x400000c` 561 (same code); the boost floor as `boost <= 0.0f` 567; the 0x111650 result in a
 // local of its own, or'ed at the return 567 (2268 B); the names filled after the 0xe6830 call 564. Still BLOCKED-BY
 // 0x113e40 (its file is another lane's this round) and 0x10f5f0. Body unchanged.
+// M3 lane 8 r290 (H2M_FAST with 0xef4f0, 0xf06c0, 0x10f5f0, 0x113e40, 0xf1320, 0xefc30, 0xef870 and 0xefb60, all MATCH
+// each run; control 561 at 2264 B). The child walk as `while` 561 (same code). The light-mask `for` as `while` 634
+// (2204 B): that `for` ahead of the 0x113e40 site is the halving that keeps it expanded here, and with `while` it is a
+// call as in retail; adding `inline` on 0x10f5f0's definition (match-only) 576 (2252 B), retail's exact call split,
+// with 0x10f5f0's callers 0xe9830, 0xc49b0, 0x265680 and 0x155810 still MATCH. On that split, each step kept for the
+// next: the two-definition range-checked bit helper on the six tests retail stores, a plain bool helper on the rest,
+// the sum as a guarded do-while countdown and `changed` declared after the flags word 505 (2212 B); the plain tests
+// through TEST_FIELD_BIT 505 (same code); `fast` as `fabs(speed) >= ...` 502; `alternate` through the word bit view,
+// with bit 5 re-read through it after 0xba7f0, 465; the lit arms as the bit view and a byte test 462 (now retail's);
+// the 0x10a bits and the definition +0x1ec bit through their bit views 512 (2272 B, those tests now retail's
+// `shr; test 1`); the kill-volume c0 bit 6 through the word view 496; `names` initialised to zero and
+// `result |= changed` before the return 451 (2272 B), held as a patch, with `stopped` now in bl as in retail. At 462
+// the allocator ranked the definition pointer above `stopped` (9 against 15, in a later pass), so the definition took
+// ebx and `stopped` got no register; with `stopped` one rank higher alone it scores 515. Velocity scoping on the 451
+// form: one per block 451, three per-block copies 451, the falling block's at function scope 497 (2252 B); the frame
+// stays 0x1990 each time, since the falling block's velocity overlaps the earlier one, where retail's one 0x18 home at
+// +0x20 holds the six-real buffer, all three velocities and the names. Left at 451: the scratch rotation one step off
+// after 0xefc30, `changed |= f()` as a memory `or`, the case layout, the sum's accumulator, the kill-volume xmm
+// numbering, the 0x348 writes, `fast != lit` and the frame. None kept: the chain rests on the loop respelling, the
+// `inline` move and the two-definition helper. Body unchanged.
 // @retail 0xefde0
 bool __stdcall function_efde0(long vehicle_index)
 {
@@ -2605,6 +2625,12 @@ PRIVATE __forceinline real vehicle_speed_fraction(real speed, byte const *defini
 // own (the first lookups formed outside the velocity's scope) 9; `i` declared ahead of the overlay channel 9; the
 // vehicle index parameter renamed (name order) 9; the animation state local renamed so the three reloaded values sort
 // state, graph, index by name 9 (the 9s the same code). Body unchanged.
+// M3 lane 7 r284 (fast screen with caller 0xf0f50 MATCH each run; control 9): the eight callback calls through one
+// file-local inline sender that supplies the 0 and 1 constants (7 parameters per site) 13, the same sender
+// `__forceinline` 13 (only the cross flips; the SIB pair and the three reloads stay); the two engine-overlay arms
+// as `real fraction = 0.0f; if (period > 0.0f) fraction = ...;` 195; the speed-fraction helper taking (definition,
+// speed) 9 (same code); the six overlay finds as a loop over a static table of the six set constants 637 (1876 B:
+// the loop stays rolled, retail has six calls). Body unchanged.
 // @retail 0xf0760
 void __stdcall function_f0760(long vehicle_index, vehicle_animation_value_callback callback, void *user)
 {
@@ -4682,6 +4708,22 @@ PRIVATE inline real vehicle_angle_fraction(real angle)
 // forced-inline wrapper 1000, through a plain inline wrapper 1000, the limit, the two slow-bit scalings and the
 // transform in one forced-inline helper 1000, the slowdown's `&&` as two nested tests 1000, the throttle/steering
 // test inverted with the driven arm first 1000 (the same code each). Body unchanged.
+// M3 lane 8 r290 (H2M_FAST with 0xa75d0, 0x142640, 0x1427f0, 0xba690 and 0xf6670, all MATCH each run; control 1000 at
+// 4698 B). Retail expands both transform helpers here: 0x1427f0's inverse transform is the velocity head (k row dead,
+// the two speeds written into the acceleration vector's own home) and 0x142640 follows the limit. Both helpers moved
+// unchanged into a file without /Ob1 (match-only, diagnostic; their matched callers 0x129aa0, 0x2105b0, 0x210770,
+// 0x16c2f0 and 0x109a00 stay MATCH) 1233 (4794 B: 0x142640 now expands, 0xa75d0 still expanded); with that, a 0x1427f0
+// call into a velocity local 1272 (4819 B, frame 0x80); the call writing into the acceleration vector, speeds updated
+// in place, 1222 (4778 B, the lowest aligned count with slots masked), held as a patch; that plus one extra test around
+// the 0xa75d0 site (diagnostic) 1184 (4746 B, frame 0x70, retail's call set), where ebx still holds the datum offset
+// rather than retail's zero-vector pointer; `inline` dropped from 0xa75d0's definition on the 1222 form 1222 (0xa75d0
+// still expanded, so the inline budget is not what keeps it a call in retail). In main's layout: the existing 0x1427f0
+// called into the acceleration vector 1192 (4554 B); the airborne torque through vector3f_add_scaled on a zero-started
+// vector 1104 (4714 B); `facing` and `forward` in a block of their own ending after cosine and sine 1000 (same code).
+// Frame reading: every vector sits 0x10 higher than retail's (more scalar and point homes below them) and the
+// acceleration shares the angular velocity's home; retail: definition +0, dt +8, mass +0x24, datum offset +0x34, torque
+// +0x38, the other summed vector +0x44, acceleration +0x50, angular velocity +0x5c, linear velocity +0x68. Body
+// unchanged.
 // @retail 0xf3010
 void __stdcall function_f3010(long vehicle_index, s_vehicle_physics_state *state, real steering)
 {

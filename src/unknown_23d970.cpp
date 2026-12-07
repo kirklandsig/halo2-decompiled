@@ -1316,6 +1316,11 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // 221 (1272 B); `camera_follow_aim_23de50` wrapping the full reset arm stays out of line as plain `inline` (732 at 883 B
 // either way) and as `__forceinline` gives 47 (`function_1f087b`) / 221 (`cross3f_staged`). None places `fwd.k` between
 // `right.i` and `right.j` with `fwd.j` below `right.i`. Body unchanged.
+// M3 lane 7 r284 (fast screen with 0x1f0870 (198), 0x1c3770, 0x130f60 and 0x23dda0, the matched ones MATCH; control 45 at
+// 1262 B): a named `vector3f *up` for the second product's output and its normalize 45 (same code); that with the else
+// arm's forward pointer 47 (1264 B); the second product from the `direction` local (the first from the output's
+// forward) 224 (1268 B); the else arm's cosine computed ahead of its distance store 49; the up pointer with
+// cross3f_staged for the second product 217 (1270 B). Body unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {

@@ -2393,6 +2393,15 @@ struct s_item_flags_view_10b850
 // 14) & 1)`, 846 (4122 B); the flow material as a short 813; the zero velocity copied after the angular projection
 // 813; the 0xb9b90 call ahead of the two flag stores 813 (the same code each); the second nudge as `position = point;`
 // then three `+=` rows 888 (4144 B). Body unchanged; still BLOCKED-BY 0x16a040.
+// M3 lane 5 r304 (fast screen with 0x10b360, 0x109a00, 0x10d5f0 and 0x10ca80, all MATCH; control 813). Reading: retail
+// loads the collision's surface flags byte into DL right after the impact call and tests that register at the settle
+// test and again at the flow test (no call between), reading the field again only in the settle arm; ours tests the
+// field in memory both times. With stack offsets and registers masked, 307 of 877 instructions still differ (the spin
+// rows, the flow abs and the settle/bounce chain). Forms: the flags byte named after the impact call for those two tests
+// 813 (same code: the local folds back into the memory tests); named after the surface switch 813 (same code); that
+// local also stored to the settle arm's copy 857 (4102 B: it then lives in EBX, not DL); the collision type named once
+// after the impact call for its five reads 859 (4107 B); both named 873 (4076 B). Body unchanged; still BLOCKED-BY
+// 0x16a040.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {

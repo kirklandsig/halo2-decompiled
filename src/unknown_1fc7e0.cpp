@@ -313,6 +313,28 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // Machine 3 review: the scale store moved into the three arms is match-only, and the direct-argument half was only
 // plain-measured together with it, so both are held and the body stays at 1101; the direct arguments alone (retail
 // re-reads both fields after the first call) can come back as their own full-check-measured change.
+// M3 lane 15 r205 (fast screen with 0x1fc7e0 and 19 peers/callees, all at their baseline counts; control 1102 at
+// 5112/5128 B, +0x2; body unchanged): `1.0f <= follow` and `1.0f <= blend.field_8` in the two State 2 tests 1102 (same
+// code); `unit` from a conditional expression 1264; `may_advance` declared after `evaluated` 1102 (same code); `ticks >
+// 2 ? ticks : 2` 1118 (5096 B); `rate < 0.0001f` 1102 (same code). Diagnostics, all restored: the 0x200110 cleanup alone
+// (dropping `local_0`, or both `local_0` and `local_1`; 0x200110 still MATCH) 1110 (5104 B, frame 0xa0); the r26 lead
+// re-measured at 976 (5132 B, first difference +0x3c3, 75 masked rows) and 1348 without /Ob1 on 0x1fdbf0's file, where
+// 0x1fe0e0 expands here again; on that flag-free lead, one, two or three extra tests enclosing the 0x1fe0e0 call (a
+// probe that changes behaviour) keep it a call at 992/994/1254, so this site is one halving too hot. Frame reading:
+// retail keeps `may_advance` in a frame byte (five flag bytes and the +4 slot shift) where ours holds it in a register.
+// `inline` on 0x1e4220 is match-only and the flag change is not allowed, so BLOCKED-BY 0x1fe0e0, 0x1e4220 and 0x200110
+// stands.
+// M3 lane GD r31 (12 fast trials with 23 matched peers/callees all MATCH each run; control 1102 at 5112/5128 B, fr=0xac,
+// +0x2, al=456, mk=396; body unchanged): direct grenade args (`actor->unit_index`, `grenade_entry->grenade_type`) 1099
+// (5108 B, al=448, mk=395, under keep bar), + direct `actor->state` in transition 1099 (al=444, mk=391);
+// `point_offset_along_vector` on follow+lead 1102 (same code), + `time * velocity` first 1102; `vector3f_add` on
+// `aim_offset_step` + `aim_point` 1118 (5096 B, al=432, mk=371: keeps `&actor->aim_point` in ESI across State 2); full
+// State 2 `&actor->aim_point` helper bundle (`vector3f_add`, `vector3d_from_points3d` for distance_squared and aim,
+// `point_offset_along_vector` on min_range) 1143 (5072 B, al=443, mk=381); `unknown7c4` `bool thrown` with direct
+// `actor->state = 0; goto transition;` on decrement 1254 (5132 B, fr=0xb0, al=436, mk=380); split first gates 1102,
+// `prop_ref_get` at both sites 1102, natural `<` float compares 1102 (same code each); `threshold` ternary + direct
+// `actor->state` 1106 (al=451, mk=391); `state == 0 || state == 1 || state == 4` ramp order 1102 (al=464). Still
+// BLOCKED-BY 0x200110, 0x1fe0e0 and 0x1e4220.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {

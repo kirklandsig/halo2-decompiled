@@ -2169,6 +2169,26 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // r312's 129 was not reproduced, also with its local name), named at the sector read 152; with the left type-zero arm
 // y first 237 (1150 B); with the type-one arm y first 150 (1178 B), both arms y first 150. Body unchanged; still
 // BLOCKED-BY the 0x210690/0x210770 call summaries.
+// M3 lane 16 r247 (fast screen with 0x29a190, 0x1f9580, 0x210690, 0x210770 and 0x26ccb0, all MATCH each run; control
+// 198). On the held `inline` on 0x210690's definition (its eight matched callers still MATCH) with the trace radius
+// named ahead of the call: 129 at 1173 B (re-measured; the forwarding-function spelling 152 at 1175 B). Allocator
+// reading there: the forward minimum ranks 110, 104 of it from the thirteen-candidate join block, over the side's i at
+// 105, so it takes XMM6 and the side's i XMM7, retail's pair the other way round. Forms on that base: the forward
+// minimum written at both uses 229 (1166 B), declared ahead of the lateral sum 218 (1165 B), declared right after the
+// radius 288 (1188 B); the side adjustment as an in-place point-plus-scaled-side inline in each arm 256 (1179 B, the
+// scale first the same), with the left type-zero arm y first 138 (1173 B, re-measured; first +0x93: the centre's x
+// before the adjustment ranks 168 over the direction's x at 153 and takes XMM2, so the two trade XMM2/XMM3). A
+// forced-ranking search on that 138 form (40 single decisions): best 122 (that centre pick moved to XMM3, distance 121
+// -> 92), no match, so three or more decisions are still needed. Body unchanged.
+// M3 lane GD r31 (14 untried clean-main fast trials with 0x29a190, 0x1f9580, 0x210690, 0x210770, 0x26ccb0 and 0x1e5450
+// all MATCH each run; control 198 at 1173/1173 B, +0x4f, ins=298/296, al=237, mk=102, radius XMM4; body unchanged):
+// direct `*(real *)(entry + 0x28)` at uses 282 (+0x4); inline `perp2d_1f99d0` for side and perpendicular 217 (1174 B,
+// 296/296 ins, al=221, mk=100); field-by-field `local_direction`/`local_origin` (retail order or sequential), cosine
+// y-first, `forward <= forward_minimum` `goto done`, unary `-` in place of `0.0f -`, and center dots x-first only all
+// 198 (same code each); cosine ternary inline in `function_50650` arg, `bool blocked` in sector check, and direct
+// `*(long *)((byte *)actor + 0x28c)` 226 each (1176 B, mk=100); `<= 1.3f` branch first in `fraction` 249 (1184 B);
+// shared `neg_radius` local 264 (1150 B, radius XMM7); `output_index` local before transforms 292 (1190 B). Still
+// BLOCKED-BY 0x210690/0x210770 call summaries. Body unchanged.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)

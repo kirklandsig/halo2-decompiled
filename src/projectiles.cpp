@@ -1462,6 +1462,13 @@ extern vector3f *g_4687ac;
 // against 0x34: retail forms the x product in the negated radius's register and reloads it), the return-true block
 // (ours keeps the last one, retail the first) and 24 bytes. Still BLOCKED-BY 0x16a040's out-of-line declaration,
 // which 0x1c8df0's match needs at this link's inline threshold. Nothing kept.
+// M3 lane 4 r317 (H2M_FAST with 0x16a040, 0x1c8df0, 0x1697c0 and 0x30bf0, all MATCH; control 163 at 757 B, aligned 111).
+// Retail tests the radius as `comiss xmm0, [ebp + 0xc8]` straight from the definition in EBP, where ours spills the
+// definition into the collision parameter's home and the radius into a dead argument home. Forms: the up vector global
+// read at each use 163 (same code); the radius test as `radius >= 0.0001f` 174 (756 B); the definition looked up after
+// the first query 185 (749 B); the ignored object index read once into a named local for the three queries 183 (736 B,
+// aligned 101); that with the radius field in the test and a local after the normalise 195 (729 B, aligned 95). Still
+// BLOCKED-BY 0x16a040 (its out-of-line declaration is in a file another lane holds this round). Body unchanged.
 // @retail 0xfc030
 bool function_fc030(long projectile_index, point3f const *point, s_collision_result_1697c0 *collision)
 {
@@ -3089,6 +3096,15 @@ vector3f const g_45326c[1] = { { 0.0f, 0.0f, -1.0f } };
 // typed vector3f (cast at 0xb9dd0's call) with the natural add order 4; one `vector3f *sum` to the centre for the add's
 // input and result 199 (frame moves, first +0x37); the centre typed vector3f throughout with the per-member scale 4.
 // Body unchanged.
+// M3 lane 15 r206 (fast screen with 0x1ca690 MATCH and 0xf8eb0 982; control 4, the recorded 2 form re-measured 2). The
+// centre sum through the existing real_point3d_set with x and y written child first and z centre first, the scale
+// through vector3f_scale, 186 (2190 B: the three add rows are then retail's exactly, but the scale copies the inverse,
+// `movaps xmm1, xmm0; mulss xmm1, [centre]`, where retail loads the member and multiplies by the inverse); the sum per
+// member through a reference bound to the centre 199; that add with main's per-member scale, with the scale through
+// real_point3d_set, with the reciprocal taken inline in the vector3f_scale call, or with the inverse declared ahead of
+// the loop and assigned after it, 186 each. Reading: once the centre's members are named in the loop every scale
+// spelling ranks the inverse above the member, so retail's scale needs the centre's members unnamed before it while the
+// child's x and y are named. Body unchanged.
 // @retail 0xfc330
 void __stdcall function_fc330(long projectile_index, bool detach_contrail, real contrail_time)
 {

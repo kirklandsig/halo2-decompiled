@@ -676,6 +676,15 @@ static inline long bungienet_user_voice_setting(short kind)
 // the selector's test as `1 == kind` 4; the kind arm seeded `setting = 1;` with one availability `if` 12; the
 // availability test negated with the payload read in the else 4; `changed` seeded true and cleared when the settings
 // agree 22 (94 B); `long const controller_index` 4 (the 4s the same code). Body unchanged.
+// M3 lane 5 r303 (H2M_FAST with 0x8c5b0/0x8c660, both MATCH each run; control 4). Allocator ledger re-read: request
+// and kind 20 each, two references each in the entry block (n5), the request first on its tie stamp (8 against 6). The
+// index read first (re-measured 5) lets the request die at the kind's load, so the kind then prefers EAX, but the
+// request still takes EAX first and the kind reuses it after. Forms, all with the existing kind read unless noted: the
+// controller bound by reference 4 (same code); a plain kind copy passed to the selector through a `short const &`, no
+// volatile, 4 (the volatile read's code, as r250: a lead for dropping the cast once a match is found); `changed` set by
+// an if/else on the compare 25 (91 B); the selector seeded `setting = 1` with only the availability test nested under
+// the kind test 15; the old setting read, the new one stored, then the flag set from the saved value 28 (88 B). Body
+// unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

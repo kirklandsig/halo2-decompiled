@@ -2041,6 +2041,13 @@ PRIVATE __forceinline void biped_eye_point(point3f *point, long arg_159e6d, shor
 // a cast 158 (same code); the pill/sphere test negated with its arms swapped 163; the two material addresses formed as
 // byte-pointer sums before the cast 158 (same code); the facing copy through vector3f_assign 611 (2836 B);
 // `speed_scale` declared just ahead of the stun test 220 (+0x39). Still BLOCKED-BY 0xe59e0 (contributor). Body unchanged.
+// M3 lane 4 r317 (H2M_FAST with 0xdfa60, 0xe59e0, 0xe4770, 0x1e6120 and 0x118700, all MATCH each run; control 158 at 2828
+// B, +0x51, aligned 35 rows: the walking preload, case 1's rate setup and case 6's fallback store schedule, as recorded
+// above). Forms: case 1's recovery rate named in a local ahead of the 0x1e6120 call 158 (same code: a one-use local is
+// substituted back like an inline's argument); `airborne` computed right before the speed block 684 (2804 B, +0x7);
+// `position` declared first among the locals 158 (same code); case 4/5's refreshed animation state in its own local with
+// `state` left alone 158 (same code); the boost test as field_bit_test on control_flags bit 11 561 (the bit lands in a
+// byte home, retail tests `ch` in place). Still BLOCKED-BY 0xe59e0 (contributor). Body unchanged.
 // @retail 0xdc5c0
 void __stdcall function_dc5c0(long arg_159e6d, s_biped_physics_output *output)
 {
@@ -3521,6 +3528,14 @@ void __stdcall function_1c3770(long object_index, dword flags);
 // `(char)` cast and the short from `(short)index` 54 (237 B: the sign test narrows to `test al, al` and the size folds
 // against the long in EAX, but no char is left for `movsx ax, al`); the long read first and the char taken from it 48
 // (245 B); that long-index form with the true arm `(char)index` 48. Body unchanged.
+// M3 lane 4 r317 (H2M_FAST with 0x1d5120 and the layout flippers, 0x1d5120 MATCH each run; lane 4 r290's lead rebuilt at
+// 2, 245 B). Forms on the lead: one long assigned from the char inside the bound test, then from the short 52 (249 B);
+// an inline taking the long for the bound test alone 52; an inline returning the char widened, compared with the size,
+// 52; an inline taking a long used twice (sign and bound test), called under the char's sign test, 51 (249 B, aligned
+// 2): its parameter is a candidate made after the `jl` and the size folds against it exactly as in retail, but the
+// repeated `test edx, edx; jl` on the widened value stays; an inline taking the char itself with both tests 52 (the
+// char is a block-local temp and the size borrows EBP). Retail's widened long is a candidate made after the `jl` with
+// no second sign test. Body unchanged.
 // @retail 0xe0c70
 void function_e0c70(long arg_159e6d)
 {
@@ -4424,6 +4439,10 @@ PRIVATE inline point3f *biped_rigid_body_position(s_havok_component *component, 
 // argument with no named bool 398 (1894 B); the push clamp as `0.7f < scale ? 0.7f : scale` 305, the third scan's
 // scale with the distance first 305, the default case without its `break` 305 (the same code each). Still
 // BLOCKED-BY 0xe16b0. Body unchanged.
+// M3 lane 15 r206 (fast screen with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430, all MATCH; control 305, aligned 286). The
+// bit 8 clear after the push as `flags_348 &= ~0x100` 305; `result = true` moved to the end of the activation path
+// 497 (1867 B); the case's two early breaks as nested ifs 305; case 1's if/else swapped 305; the default case first
+// 305 (the same code each but the second). Still BLOCKED-BY 0xe16b0. Body unchanged.
 // @retail 0xe0ef0
 bool __stdcall function_e0ef0(long arg_159e6d)
 {
@@ -5398,6 +5417,12 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // block +6, wall turn -5, planar turn +7), so no one block holds them. Forms: the turn sine as a ternary on a named
 // sine step 569 (2712 B); the turned copy declared ahead of the angle 464 (2720 B); the wall cosine ahead of the wall
 // sine 596 (2724 B); the planar cosine ahead of the planar sine 614 (2735 B); both orders 599 (2725 B). Body unchanged.
+// M3 lane 15 r206 (fast screen with 0x11dbb0, 0x107ed0, 0x27a100 and 0xe1c40, all MATCH; control 408 at 2722/2712 B).
+// Diagnostic only (unused initialised locals at the top, never kept): 4 give 566 (2715 B), 8 give 578, 16 give 581, 24
+// give 557, 32 give 408 (the same code), 48 give 581, and 64, 96 and 128 give 559 at retail's 2712 B (masked aligned rows
+// 287-288 against 331), so the body's schedule follows its symbol count in blocks of 32. Forms: the wall flag as
+// `(flags & 8) != 0` 408; `changed` named `result` 408; with `special` a bool from the direct compare as well 600
+// (2718 B), that alone 600; the 0xbf5d0/0.98 test as two nested ifs 408 (the same code each at 408). Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
@@ -8041,6 +8066,13 @@ void __stdcall function_b8600(long object_index, long unknown);
 // on physics_mode 4/5 474 (same code); inline 0xb7430 twin 618 (2023 B, stays a call); direct resting arg + `== 0` for
 // +0xb3 508 (2252 B); swapped crouch `||` 568 (2262 B); field-by-field velocity copy 583 (2240 B). Still BLOCKED-BY
 // 0xb7430. Body unchanged.
+// M3 lane 15 r206 (fast screen with 0xe0c70 63, 0xe0dc0, 0x1c4a80, 0x1e55d0 281, 0x1e67a0, 0x1427f0 and 0x1cd8a0;
+// control 474 at 2254 B, aligned 180). The position arm's component index named once and tested (the disabled
+// 0xb7430's own spelling) 474; the last velocity store through `current` 464 (2245 B, aligned 177, but retail fetches
+// the object again there: positional only, not kept); the sleeping call ahead of the position integration 470 (2236 B,
+// aligned 194); the idle test reading `requested` 474; the idle count as one ternary store 618; `biped->up` stored ahead
+// of the output's forward copy 605; the idle compare written the other way round 474; the pushed flag folded into the
+// resting expression 485 (2230 B); the havok component read in place 474. Still BLOCKED-BY 0xb7430. Body unchanged.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {
