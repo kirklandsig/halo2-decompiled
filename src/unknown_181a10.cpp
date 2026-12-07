@@ -1539,6 +1539,24 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // inline key decode + `switch (kind) { default: ... case 1: ... }` 238 (1243 B, `surface` still sinks). Non-overlapping
 // `vector3f pub_normal` in `if (valid)` (fields/assign on HEAD 311/311, with `hit` setter+agg 344, with 3-real `z,y,x`
 // `origin` 345 at 1279 B) stays at fr 0x40 without expanding `origin_x` into a 12-byte home.
+// M3 lane GA r98 (28 compiled untried fast trials across 2 batches with 0x1829b0, 0x1821d0, 0x182800, 0x183670,
+// 0x182020 and 0x182b90 all MATCH throughout; control 238 at 1247/1243 B, +0x2, fr 0x40, al 149, mk 101; body
+// unchanged): retail-matched `mov ecx, [eax+0x18]; cmp ecx, 1; jne` with zero extra compare is reproduced by an
+// `if (root->type == 1) ... else if (root->type == 2)` (or `== 0`) root-entity check/helper 301 (1247 B, mk 99: 40
+// consecutive prologue+root+scan insns exact; positional shift solely from a 3-byte loop-align NOP ahead of the dead
+// 2nd walk; bare `if/else if` returns without entity local 238; 2-case `switch` still `dec ecx` 301, al 148, mk 100).
+// Scoped `next_shape` inside `if (first->next)` without `next` local (reloading `first->next->shape->data`) 237
+// (1246 B, register null test before kind-9 call; inline `batch_node_shape_is` 247). Shape-only exclusion helper after
+// `shape_kind() != 24`: `static inline` stays out of line 351/351/353 (1216/1212 B); `__forceinline` multi-return 311
+// (1250 B, mk 98, `setne`), single-expr 318 (1245 B), multi-return + preset pin 322 (1245 B, al 147, mk 87, `preset` +
+// `setne`; with local `s` 322 at al 272). Local `bounds[2] = { 1, 16 }` bound-first ternary, late-defined static bound
+// getters after `collect`, and late-defined static `data` getter all fold to HEAD 238. Brace-init `origin` (union or
+// struct) 312 (1248 B), `vector3d_from_havok` into `(vector3f *)&origin` 251 (1260 B; both+agg publish 334), and
+// late-defined static void `origin` setter after `collect` 251 (1260 B) all keep `origin` in one 12-byte home at fr
+// 0x40. Inline `transform_plane` helper (`fwd+left+up` or `up+left+fwd` + retail `plane.d` `+=` assoc + `k,j,i` stores)
+// 310 (1243 B, mk 92); inline `plane.d` `+=` + `k,j,i` 239 (mk 98); combo `next_shape` + `switch (data >> 29)` + inline
+// `plane.d`/`k,j,i` 240 (1243 B), + `batch_root_entity` 301 (1243 B, mk 99), + `__forceinline` shape-excl + preset pin
+// 306 (1243 B, al 153, mk 86: simultaneously hits `root_ecx`, `preset`, `setne`, `next_reg` and `dec eax`).
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {
