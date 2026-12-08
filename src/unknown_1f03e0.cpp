@@ -2217,6 +2217,37 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // direct bounded copy declared and then assigned 198, the same in the general arm 198, the general arm's scaling
 // written `step * limited.i` 198 (same code each); the direct step test on a named length 564 (3030 B); the input
 // pointer declared after the four flags 214. Body unchanged.
+// M3 lane GD r46 (25 compiled untried fast trials across 2 batches with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0
+// and 0x2b400 all MATCH and 0x1f1460 232 / 0x1f2250 413 unchanged, 0 caveats; control 198 at 3047/3047 B, +0xd,
+// 626/626, al 142, mk 95; body unchanged): on HEAD, direct bit-3 `flying` (no `function_1f1462`), `vector3f const &`
+// `input`, Arm 1 `cross3f`, and `__forceinline` 2D limiter all tie 198 (same code); `__forceinline` 3D limiter 208
+// (3047 B); Arm 2 3-object limiting alone (keeping `vector3f_assign`, with or without `direction = delta`) 302 (3047 B,
+// al 134, mk 97); Arm 3 3-object limiting alone 310 (3047 B); Arm 2 `state->speed * rotated` (no `speed` local) 393
+// (3047 B); Arm 2 direct stores alone 545 (3047 B), + 3-obj with/without `speed` 579 (3031 B, mk 73) / 542 (3047 B);
+// Arm 3 direct stores alone 562 (3037 B), + 3-obj both arms 547 (3047 B, al 128, mk 92); scaling `desired` in place 501
+// (3057 B), dropping `scaled` 499 (3057 B; + Arm 3 direct stores 414 at 3047 B); Arm 1 `function_1f087b` 505;
+// `__forceinline` flag-bit helper on 3 / 4 flags 505 / 509 (3057 B). On zero-one-use-local double-`magnitude3d` +
+// 3-object limiting: direct Arm 2 `state->speed * rotated` (no `planar_scale`, no `speed` local) 404 (3047 B, 627/626,
+// al 131, mk 59, flying #4 `contact_cross`) / 403 (628/626, flying #4 `function_1f087b`), + 4-flag helper 560 (3047 B,
+// al 121, mk 47); on `planar_scale` base, 4-flag / 3-flag helper 457 (mk 72) / 480 (3050 B, 626/626, al 116, mk 64).
+// Body unchanged at 198.
+// M3 lane GD r48 (36 compiled untried fast trials across 3 batches with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0
+// and 0x2b400 all MATCH and 0x1f1460 232 / 0x1f2250 413 unchanged throughout; control 198 at 3047/3047 B, +0xd,
+// 626/626; body unchanged): on clean HEAD (198): 2-object overwrite limiting (normalizing `direction` into `delta`,
+// no `else`) Arm 2 / Arm 3 / both 574 / 471 / 561; in-place 2-param `limit_2d_inpl(&delta, step)` / `limit_3d_inpl` /
+// both 402 / 424 / 583 (`+ direct` before `damping` `dd` 398 at `+0x31`, passes `+0xc` instead of retail `+0x14`);
+// Arm 3 `vector3f_add` 542 (`+ push add_scaled` 543, `+ dd` 538 at `+0x31`); dropping `rotated` local in Arm 2 450
+// (`3053 B`); 4-call `flag_bit` helper + `dd` 505 (`3057 B, +0x31`). On zero-one-use-local double-`magnitude3d` +
+// 3-object limiting (`c00`) with `dd` (`+0x31` entry): `planar_scale` 564 (`al 125, mk 73`; `dgd` 567; `+ d1` inlined
+// 564; `+ Arm 2 vector3f_assign` 545; `+ Arm 3 vector3f_add` 561; no `magnitude` reassign 553; in-place limiters 459);
+// `state->speed * rotated` 400 (`3047 B, mk 59`; `+ d1` inlined 400; fly4 `function_1f087b` 399); dropping `rotated`
+// with/without `speed` 566 / 573; 4-call `flag_bit` + `dd` with `state->speed * rotated` reaches `al=113, mk=43` (`555`
+// at `3047 B`, matching Arm 1's cross/speed/tail-share, input `magnitude3d`, flying #1/#3/#4, Arm 3, history and
+// high-normal verbatim with zero one-use locals; `+ input` after flags 557 at `+0x3d, mk 46`; `+ d1` inlined **553**
+// at **`3047 B, al=100, mk=38`**; 3-flag helper 402 at `mk 60`), while binding Arm 2 `state->speed` on `flag_bit + dd`
+// via `planar_scale` (`453`, 3-flag `476`, `+ input` after `455`, `+ d1` inlined `445`), `speed` before/after `rotated`
+// (`574` / `400`, 3-flag `378`), or no-`rotated` `speed` (`546`) still re-commutes Arm 3 `out.k` or drops Arm 2's
+// `movaps xmm1, xmm0`. Body unchanged at 198.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {

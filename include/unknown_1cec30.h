@@ -516,6 +516,12 @@ inline short havok_component_main_rigid_body_index_get(s_havok_component const *
 	return rigid_body_index;
 }
 
+/* the game's simulation tick length, shared by 0x1d2280 and 0x1d24a0 */
+inline real component_time_step(void)
+{
+	return g_510c54->rate;
+}
+
 #define HAVOK_PROPERTY_COMPONENT_INDEX 0x2001
 #define HAVOK_PROPERTY_2002 0x2002
 #define HAVOK_PROPERTY_2003 0x2003

@@ -1501,6 +1501,26 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // [esp+0x28]`, compaction `sub/movsx/shl edx, 1`, and Epilogue 3 `mov ax, word ptr [esp+0x10]`.
 // HELD by machine 3: each call computes the same difference either way, so the helper's argument order is picked by
 // score; reverted until it is part of a byte match. Body unchanged at 111.
+// M3 lane GD r43 (13 compiled untried fast trials with 0x239b80, 0x239cb0, 0x239d50, 0x23a160, 0x23a220, 0x23a2b0,
+// 0x23a430 and 0x23a6f0 all MATCH unless noted; control 111 at 784/784 B, +0x28, ins 247/247, al 25, mk 9; body
+// unchanged): 0x239b80 parameters as (points, count), PRIVATE 0x239b80, pre-increment hull_count/compaction loops,
+// indices[(short)hull_count++], and inline distance2d helper all 111 (same code); split current decl/assign 114;
+// drop span using sizeof(short) * (short)hull_count 116 (784 B, +0x40, al 32, mk 12); short hull_count with
+// (size_t)sizeof(short) * (short)(i - j) 134 (784 B, +0x40, 0x239d50 MATCH, shl edx,1 inlined before inc edi),
+// with sizeof(short) * (short)hull_count 212 (0x239d50 80); drop only post-loop return 186 (759 B), also break after
+// compaction loop 228 (763 B); if ((short)hull_count == count) swap 165 (784 B); plain static inline lowest_point
+// helper 358 (668 B). Body unchanged at 111.
+// M3 lane GA r108 (18 compiled untried fast trials with 0x239b80, 0x239cb0, 0x239d50, 0x23a160, 0x23a220, 0x23a2b0,
+// 0x23a430 and 0x23a6f0 all MATCH unless noted; control 111 at 784/784 B, +0x28, ins 247/247; body unchanged):
+// `switch (function_239b80(count, points))` without `goto` (`case 0: case 1: break; case 2:` with return 235 at 787 B,
+// with break 160 at 784 B, `case 2:` only 235 at 787 B, + `sizeof(short) * (short)(i - j)` 234 at 788 B matching `shl
+// edx, 1`, with `short hull_count` 277 at 752 B breaking `0x239d50`); function-scope `short current = count` before
+// classifier 157 (792 B, matches Epilogue 3); `long current = count` 245 (765 B, breaks `0x239d50`); top-tested
+// `while`/`for` `((short)hull_count < count)` with early returns and post-loop compaction 231/231 (784 B, matches
+// Epilogue 3; + `switch` 253); `point2f lowest` 253 (799 B); compaction `(long)(short)hull_count << 1` 116 (784 B,
+// +0x40) and `sizeof(short) * (short)(i - j)` 138 (784 B, matches `shl edx, 1` with `0x239d50` MATCH); `__stdcall`,
+// `point2f const *point = &points[i]`, `better` bool in lowest scan, `classification` local, and bare function-scope
+// `short current` all tie 111 (same code). Body unchanged.
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {

@@ -1324,6 +1324,17 @@ extern "C" void _ReadWriteBarrier(void);
 // (not a trial): the body alone in a file of its own built without whole-program code generation, no barrier, 44
 // (208 B), the same code as the whole-program build without the barrier, so retail's entry-block slot load is not a
 // sign of a separately compiled file. Body unchanged.
+// M3 lane 2 r210 (reduced-image screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6): a second barrier ahead of the
+// lookup (state, barrier, lookup, barrier) 6; the busy test as one flat chain with an empty first arm (`if (busy !=
+// NONE) {} else if (flags & 4) ...`) with the barrier 6; the actor bound to a `s_actor_view *const &` after the lookup
+// 17 (209 B: the 0x41c store moves ahead of the point setup); the state bound to a `s_slot_4c *const &` at the top 6; a
+// second named copy of the actor after the barrier for every store 6 (the 6s the same code). Body unchanged.
+// M3 lane 4 r320 (fast screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6): the state cast through a 64-bit integer
+// round trip, first with the barrier 6, after the actor without/with the barrier 44 (208 B)/6 (folded); `__assume(actor !=
+// NULL)` and the state picked as `actor ? state : NULL` after the lookup, with/without the barrier 6/44; no top barrier,
+// the state and then the barrier at the head of the NONE block 43 (208 B); the lookup written out with the barrier
+// between the masked index and the multiply 44 (208 B); the pool's data in a local, the barrier, then the index
+// arithmetic 10 (205 B, first +0x0). Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -2946,6 +2957,18 @@ void function_1f86a0(long actor_index);
 // declared as a const pointer 3 (the same code each); the waiting arm's seat value in a local read through a const
 // reference 5 (the seat short then reuses the dying record register, AX, which leaves the rotation where it was, so
 // the default load takes ECX: one step back where retail needs one forward). Body unchanged.
+// M3 lane 6 r303 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3). Scratch reading
+// unchanged: the seat block's five rotating temporaries (EAX, ECX, EDX, EAX, ECX) are followed directly by the default
+// arm's object-index load (EDX). Forms: the selection's object index read once into a local for the 0x1b8c80 argument
+// and the 0x26c compare 177 (873 B: the compare no longer re-reads memory); bit 6 stored as `(flags & 0x40) == 0x40`
+// 212 (866 B, the head changes); the 0x1b8c80 result in a named local ahead of the element store 3 (same code); the seat
+// read through a named const pointer to the rider's object in its own block 3 (same code); the fallback's 0x26e940
+// result assigned straight to the joint index without the element-index local 162. Body unchanged.
+// M3 lane 7 r287 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3). Forms: the waiting
+// arm's seat read through the object header getter's object pointer 3 (same code); the default arm's object index
+// read from the element looked up again by the joint index 120 (867 B, first +0x51); the 0x26c compare with its
+// operands swapped 5 (+0x196); the 0x1b8c80 argument read through the slot-state view 3 (same code); the rider's
+// object index in a function-scope local used at the top lookup and at the seat read 253 (first +0x2). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

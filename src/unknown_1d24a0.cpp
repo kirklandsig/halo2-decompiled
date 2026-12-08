@@ -101,10 +101,12 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
  arg_3->k = local_0.k - arg_2->k * local_1;
  return function_30bf0(arg_3);
 }
-// score 636 (was 642; w5i: the double dot helper summed i, j, k, block 1's call taking the direction first; earlier
-// 642 (was 705)): m3 lane 7 r270 kept the swap-remove as a remove_at member of the contact list (used here and by
-// 0x1d2070), the loop head reading the component's list field, and the in-place subtracts through the existing
-// vector3d_from_points3d (its entry at the end).
+// score 626 (was 636; M3 lane GD r42: all six tick-rate reads through shared component_time_step in
+// include/unknown_1cec30.h and both gravity reads through existing physics_gravity_get; earlier 636 (was 642; w5i:
+// the double dot helper summed i, j, k, block 1's call taking the direction first; earlier 642 (was 705))): m3 lane 7
+// r270 kept the swap-remove as a remove_at member of the contact list (used here and by 0x1d2070), the loop head
+// reading the component's list field, and the in-place subtracts through the existing vector3d_from_points3d (its
+// entry at the end).
 // Earlier first line: 705 (was 736): m3 lane 3 r342 kept the angular coefficients read from the record at each use and the three
 // hand-written velocity and position differences through the existing vector3d_from_points3d (its entry at the end).
 // Earlier first line: 736 (was 746): M3 lane GA r8 kept `function_142eb0(&local_24.matrix.rotation, &local_60.rotation, &local_61)`
@@ -1101,6 +1103,48 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // 636 (same code); the gravity step's product spelled the other way 636 (same code); the attachment test without its
 // repeated index test 939 (4232 B: retail tests the index twice); the two top results declared the other way 638.
 // Body unchanged.
+// M3 lane GD r42 (fast screens with 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40, 0x1cf9f0, 0x1d1260, 0x142eb0 and 0x1eb550,
+// all MATCH each run; control 636 at 4242/4259 B, 977/982 insns, aligned 138, masked 75; 26 compiled trials). KEPT
+// 636 -> 626 (4250/4259 B, 979/982 insns, aligned 124, masked 62): moved sibling 0x1d2280's existing component_time_step
+// into include/unknown_1cec30.h and read all six tick-rate uses through it together with both gravity reads through the
+// existing physics_gravity_get from include/unknown_1eb550.h (reproduces all 15 instructions of block 2's scale/subtract/
+// store block while keeping block 1's gravity product order). Other trials on 636: physics_gravity_get alone 636 (al 136,
+// mk 73); component_time_step alone 634 (4249 B, al 120, mk 63); stepwise (j*j + i*i) + k*k SSE dot alone 629 (4239 B,
+// al 134, mk 76: shorter and worse masked), + component_time_step 639 (al 116, mk 64), + block-4 function_1d24a1 in either
+// arg order 638 (4252 B, al 109, mk 61; + block-3 vector3f_add_scaled 641; + block-2 direct 3-component vel projection 627
+// at 4238 B, al 170, mk 76, shorter and worse aligned; + 2-caller axis-removal helper 656; + component_scalar_magnitude
+// 640; + aggregate motion pos copy 701; + drop local_75 857; + block-4 vector3f_negate_ab 650; + arg_0->k first 639);
+// component_time_step + block-4 function_1d24a1 (no stepwise dot) 635 (4255 B, al 113, mk 60), + physics_gravity_get 629
+// (4256 B, al 117, mk 59, same with plain inline; + (i+k)+j in all 3 double dots 634); all 4 abs as `< 0.0f ? 0.0f-x : x`
+// 728 (+ gravity/time-step 714); dropping one-use local_42 and local_55 on 626 631; existing real_to_long from
+// slot_handler.h 636; 3-use object_index + typed object header with mask 636, with long type shifts 699; all 4 response
+// maxima as `>=` 676. Left on 626: flag-pair order, object-type movzx, marker forward.i/j vs forward.k operand ranks,
+// block-2 `local_54`/zero XMM swap, and block-4 `(i+k)+j` dot vs `local_63` scale/store order.
+// M3 lane GB r103 (15 compiled untried fast trials on 626 with 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40, 0x1cf9f0,
+// 0x1d1260, 0x142eb0 and 0x1eb550 all MATCH throughout; control 626 at 4250/4259 B, 979/982 insns, +0x14, al=251,
+// mk=48; body unchanged): `function_1d24a7(transform4x3f const *)` + block-4 `function_1d24a1` hits 615 at retail's
+// exact `4259/4259 B` (`981/982 insns`, first diff `+0x198`, first 109 insns byte-identical, `mk=43`; same with
+// swapped `&local_29, &local_63`; NOT kept: inlined helper param list chosen by score, and `transform4x3f` alone is
+// 622 at `4253 B, mk=46` while block-4 `function_1d24a1` alone regresses to 629; + stepwise `(j+i)+k` SSE dot 632 at
+// `4253 B, mk=45`); `vector3f_add_scaled(&local_0, arg_2, -local_1, arg_3)` inside `function_1d24a7` 425 (`4260 B,
+// 982 insns, al=254, mk=46`; NOT kept: emits `xorps`/`subss`/`addss` instead of retail's `subss` and only aligns
+// rows 800..981 by length). Shared `vector3f_scale` + `vector3f_add` + `dot3f` (+ `real_to_long` + `object_header_get`),
+// `vector3d_from_points3d` + `function_1d24a2` inside `function_1d24a7`, typed `s_havok_object` + `object_header_get`,
+// bitfield union `s_1d24a1` (`TEST_FIELD_BIT`), and flipping all 6 `arg_1`/`component_time_step()` product spellings
+// all tie 626 (identical `4250 B` code). Direct `local_14->rigid_body_mass_get` + free `havok_component_rigid_body_matrix_get`
+// 621 (`4254 B, al=268, mk=49`, worsens block-2 sum); block-3 `vector3f_add_scaled` 631 (`4247 B, mk=52`); block-4
+// `function_1d24a1` + `vector3f_negate_ab` 639 (`4245 B, mk=54`); struct copy `point3f local_28 = *local_76` 695.
+// M3 lane GB r106 (17 compiled untried fast trials across 2 batches with 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40,
+// 0x1cf9f0, 0x1d1260, 0x142eb0 and 0x1eb550 all MATCH and 0 caveats on 0x1d24a0; control 626 at 4250/4259 B, +0x14,
+// ins 979/982, al 293, mk 70; body unchanged): `transform4x3f *marker_matrix = &local_24.matrix` (8-use after
+// `local_21` or 9-use from `s_object_marker`) 634 (`4249 B, al 290, mk 67`, flips `field_28`/`field_30`/`field_58 * arg_1`
+// to retail order while flipping gravity*rate; + block-4 `function_1d24a1` 632 at `4252 B, ins 980, al 283, mk 64`;
+// + 3-use `other_object` 634); 5-use `marker_forward` ptr 744 (`4195 B`). `dword object_type = local_26[3]` + single
+// mask local 631 (`4253 B`, still `mov cl`), 3-use `other_object` alone 631 (`4253 B`); `object_type_mask` helper,
+// nested pair structs in `s_1d24a1`, scalar-first multiply in `1d24a2`/`1d24a7`, `(scale, vector, out)` param order on
+// `1d24a2`, `MAX` ternary for `local_3`, `s_1d24a1::flag_bit` method, and `real_point3d_set` for `local_28` all tie
+// 626 (`4250 B`, identical code); inline `real_abs` at all 4 sites 627 (`4249 B`); shared 2-site `remove_axis` helper
+// 636; shared 2-site `damp_perp` helper 951 (`4104 B`, flips `field_28`/`field_30`/`field_58`).
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {
@@ -1166,12 +1210,12 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
       real local_35 = function_1d2280(true, local_18, havok_component_rigid_body_mass_get(local_15, local_14),
        local_32, arg_1 * local_12->field_20, local_33, local_12->field_24, local_12->field_1c,
        local_12->field_18, local_22, &local_34);
-      real local_36 = g_510c54->rate * local_12->field_20;
+      real local_36 = component_time_step() * local_12->field_20;
       vector3f local_37;
       function_1d24a2(&local_31, local_35, &local_37);
       if (!local_17 && local_36 > local_35)
       {
-       real local_38 = g_51e9c4->unknown0 * g_510c54->rate;
+       real local_38 = physics_gravity_get() * component_time_step();
        real local_39 = local_36 - local_35;
        local_37.k += MIN(local_38, local_39);
       }
@@ -1221,10 +1265,10 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
         real local_54 = magnitude3d(&local_52);
         if ((local_54 >= 0.0f ? local_54 : 0.0f-local_54) > 0.001f)
         {
-         if (local_54 > local_12->field_28 * g_510c54->rate)
+         if (local_54 > local_12->field_28 * component_time_step())
          {
           real local_55 = local_12->field_28 >= 0.0f ? local_12->field_28 : 0.0f-local_12->field_28;
-          function_1d24a2(&local_52, 1.0f-(local_54-local_55*g_510c54->rate)/local_54, &local_52);
+          function_1d24a2(&local_52, 1.0f-(local_54-local_55*component_time_step())/local_54, &local_52);
           vector3d_from_points3d((point3f const *)&local_52, (point3f const *)&local_50, &local_50);
          }
          else
@@ -1248,7 +1292,7 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
       if (!(local_3 > local_56)) local_3 = local_56;
       local_2 = true;
      }
-     if (local_17) local_25.k += g_510c54->rate * g_51e9c4->unknown0;
+     if (local_17) local_25.k += component_time_step() * physics_gravity_get();
      local_14->rigid_body_linear_velocity_change(local_15, &local_25);
      if (!TEST_FIELD_BIT(local_14->flag1))
      {
@@ -1276,7 +1320,7 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
        vector3f local_68;
        function_1d24a2(&local_63, local_65, &local_68);
        vector3d_from_points3d((point3f const *)&local_68, (point3f const *)&local_29, &local_68);
-       function_a75d0(&local_68, g_510c54->rate * local_12->field_58);
+       function_a75d0(&local_68, component_time_step() * local_12->field_58);
        function_1d24a2(&local_68, -1.0f, &local_68);
        function_1d24a3(&local_59, &local_68);
        if (!(local_3 > angular_fraction)) local_3 = angular_fraction;
