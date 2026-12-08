@@ -6,7 +6,7 @@
 // interface: the destructor and the five virtuals below, in this order) and
 // 0x414fc4 (the second interface, at +0x1c). Its constructor (0x3171a0) is
 // in unknown_3171a0.cpp.
-#include "holder_30dc80.h"
+#include "reference_counted_2d88a0.h"
 #include <stddef.h>
 
 class entity_316000;
@@ -157,12 +157,10 @@ public:
 	long field_18;
 };
 
-// The pair callbacks receive this secondary interface at offset 0x1c.
-class __declspec(novtable) second_base_317280 : public pair_handler_30dc80
+class second_base_317280
 {
 public:
-	virtual void slot_1(void const *pair);
-	virtual void slot_2(void const *pair);
+	virtual ~second_base_317280() {}
 };
 
 class owner_317280 : public first_base_317280, public second_base_317280
