@@ -92,7 +92,7 @@ match. Refer to [docs/PROGRESS.md](docs/PROGRESS.md), which is updated as work
 lands.
 
 The whole-game build is tracked too. On 2026-12-08 every object compiles and
-the game links with the stub files; 38 functions with source are not
+the game links with the stub files; 35 functions with source are not
 reachable yet, and 11 of 2756 named globals are not at retail's starting value
 yet (7 of them are the physics library's license data, left out on purpose). The table is under [Recompiling](#recompiling).
 
@@ -119,6 +119,7 @@ compiles every file and links the game. Its progress, measured on `main`:
 | 2026-12-08, after #1963 | all 1887 | yes | 17 | 46 | 11 of 2740 |
 | 2026-12-08, after #1966 | all 1887 | yes | 17 | 38 | 11 of 2740 |
 | 2026-12-08, after batch 562 (#1969) | all 1887 | yes | 17 | 38 | 11 of 2756 |
+| 2026-12-08, after batch 567 (#1974) | all 1887 | yes | 17 | 35 | 11 of 2756 |
 
 The goal is 0 in the last three columns, apart from library code: the 17
 symbols still unresolved are all library code, which the console build takes
