@@ -45,6 +45,8 @@ struct entries50_309990
 	}
 };
 
+// @retail 0x309900 destructor entries50_309990
+
 struct entries20_309990
 {
 	entry20_309990 *data;

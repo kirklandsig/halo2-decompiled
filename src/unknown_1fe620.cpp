@@ -742,6 +742,31 @@ static __forceinline long real_to_long(real value);
 // (same code); `* 1.0f` cross terms 347 (same code); `j, i, k` cross + `local_27` LHS 215 (1861 B, +0x1c4, al=127,
 // mk=27); reading `+0x38` directly instead of hoisting `rate` 347 (1856 B, al=125, mk=21: confirms LTCG aliases `arg_1`
 // with `g_4e7408->unknown0` without hoisting `+0x38`). Still BLOCKED-BY 0x210850 and 0x1697c0.
+// M3 lane GD r42 (12 untried clean-main fast trials with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all 5
+// MATCH each run; control 373 at 1861/1861 B, +0x2, fr=0x4c, ins=466, al=254, mk=110; body unchanged): nested `if`
+// on `0x70e`, ternary `local_18` cap, nested `if`s for both angular caps and timer block, and shared inner
+// `timer_value`/`timer_result` inside `if (local_12 > local_19)` all tie 373 (same code each); `cross3f` and
+// `cross3f_staged` against `&g_440b2c.up` both 378 (1861 B, al=250, mk=106); interleaved `local_25` before
+// `cos`/`sin(local_14)` 379 (1861 B); 2-use locals for `+0x30` and `+0x84` 407 (1856 B); draw 1 alone through
+// `&local_10->unknown0` 423 (1861 B); unscaled `local_25`/`local_26` + `vector3f_scale` 430 (1861 B); `if/else`
+// for `+0x7c0` 437 (1862 B); `vector3f_scale` + `vector3f_add_scaled` + `vector3f_negate_ab` with `&g_440b2c.up`
+// 487 (1911 B). Still BLOCKED-BY 0x210850 and 0x1697c0.
+// M3 lane GD r44 (26 untried fast trials across 2 batches with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all 5
+// MATCH each run; control 373 at 1861/1861 B, +0x2, fr=0x4c, al=254, mk=110; body unchanged): on main's 373 base, both
+// caps `(real)atan2` and `&g_440b2c.up` direct rows tie 373; late `rate` local 374; `local_5` k,j,i sub 378; `sin` before
+// `cos` 380; `vector3f_assign` 399; `neg_mag` local 431; `vector3f_add` + `> 0` sign + k,j,i sub 372 (1857 B, al=244,
+// mk=100); `function_x82e52f` on head draw only 459, on all 4 draws via global 474 or `local_10` 464, on draws 1-3 via
+// global 443. Key structural finding: `dword *seed = &g_4e7408->unknown0;` at the sign step with `function_x82e52f(seed,
+// ...)` on draws 1-3 (371 at 1839 B, +0x1ab, fr=0x48, al=199, mk=80; LHS form 371; via `local_10` with inline neg 372) or
+// `function_259d0(seed, ...)` on draws 1-2 with `0.0f - limit` and `function_x82e52f(seed, ...)` on draw 3 (372 at 1839 B,
+// +0x1ab, fr=0x48, al=153, mk=48; with `r3` local 372, al=148, mk=44; with `first_lower`/`second_lower` 377, fr=0x4c; with
+// draw 2 `slot_random_range` 440; with `r1/r2/r3` on all 3 draws 372, al=152, mk=48) recovers retail's 0x48 frame, ESI
+// third input, single seed store and all 105 opening insns without early bound locals; adding `> 0` sign + direct `+0x3c`
+// + `+0x38` rate local + `(real)local_17 * (real)(local_12 / local_19)` + `out_offset` scores 385 (1824 B, al=133, mk=34;
+// all-3 `x82e52f` 383; + j,i,k cross 362 at 1827 B, al=148, mk=42), and with the match-only two-arm resolver 348 (1853 B,
+// +0x1ad, al=127, mk=27; + j,i,k cross 322 at 1856 B, al=142, mk=35). Not kept: draw 3 still reads +0x14/+0x18 after the
+// seed store (not hoisted onto x87 as retail), expands `function_259d0` for draw 3, and moves length away from 1861 B
+// without the single-site 0x210850 expansion. Still BLOCKED-BY 0x210850 and 0x1697c0.
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {
