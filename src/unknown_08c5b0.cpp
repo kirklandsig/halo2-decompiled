@@ -710,6 +710,15 @@ static inline long bungienet_user_voice_setting(short kind)
 // code); the selector as an inverted else-if chain (`kind != 1`, then not available, then the payload) 40 (107 B); the
 // selector seeded with the payload setting and reset to 1 under `kind != 1 || !available` 10; the controller's voice
 // setting bound once as a `long &` for the read and the store 15 (90 B). Body unchanged.
+// M3 lane 4 r320 (fast screen with 0x8c5b0/0x8c660, both MATCH each run; control 4; ledger re-read: request and kind
+// 20 each from the entry block, tie stamps index 5, kind 6, request 8 at its parameter load), all with the existing kind
+// read: the selector with two `goto` exits to a shared default 29 (100 B); the selector as one `kind == 1 && available`
+// if/else 11, with the availability tested first 16; the old setting typed `dword` 4; the availability arm as a
+// conditional expression inside the kind test 4 (both 4s the same code). Body unchanged.
+// M3 lane 1 r226 (reduced-image screen with 0x8c5b0/0x8c660, both MATCH each run; control 4), all with the existing
+// kind read: the selector `__forceinline` 4; the availability helper as one returned `&&` expression 4; the selector as
+// `if (kind == 1 && available) return payload; return 1;` 11; the controller formed in place from the table with no
+// accessor 4 (the 4s the same code); the change test written `old_setting != setting` 5. Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

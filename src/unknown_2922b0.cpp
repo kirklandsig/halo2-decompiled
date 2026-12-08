@@ -1497,6 +1497,31 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // flips `0x70*0x84` and `0x80*0x78`) / 579 / 578 (out-of-line without `0x1f03e0`: 648/702/881). On `score 5` base
 // variant (`209`, `al=77, mk=49`): inlined `function_28e65d` (Cross 4 / Cross 1 / both) and `function_1f087b` (Cross 4)
 // tie 209; `function_1f087b` Cross 1 / both 580, Cross 4 + `local_11` 382; `j,k,i` Corner 3 640 (`2842 B`). Body stays 219.
+// M3 lane GB r105 (20 compiled untried fast trials across 1 batch with 0x1e5450, 0x30bf0, 0x1697c0 and 0x1ecf50 MATCH
+// and 0x1eb8a0=567 throughout, 0 caveats; control 219 at 2888/2886 B, +0x91; body unchanged): on the rebuilt `score 5`
+// lead (`2886/2886 B, +0x297, 667/667 insns, mk=0`, differing only in `0x292544` `local_9` join reloads `i,k,j` vs
+// `k,j,i` and Cross 4 `0x78*0x80` vs `0x80*0x78`): existing `cross3f` at Cross 4 ties `5` (byte-identical), `b`-first
+// `k` / all-`b`-first inline Cross 4 `454`/`454`, tail `dot3f` (`axis,l17` / `l17,axis`) `29`/`34`, `vector3f_scale`
+// `up_part` `86`, `matrix3x3` tail `689`, `local_10` in Dot 1 `97`, `local_11` after Cross 4 `15` (`2887 B`, same
+// `0x78*0x80`). Join-reload probes on `score 5`: Cross 1 `j,i,k` stores `545` (reloads `j,k,i`, completing the proof
+// that every Cross 1 store order `(s1,s2,s3)` maps strictly to join reload order `(s1,s3,s2)`), Cross 1 `i,j,k` /
+// `i,k,j` / `k,i,j` local orders all `540` (reloads `i,k,j`), Cross 2 `cross3f` `12` (`2887 B`, reloads `i,k,j`),
+// Cross 2 `k,i,j` stores `584`, Corner 1 `k,j,i` `569`, plain struct `local_9` `562` (all keep `i,k,j` reloads). Clean
+// HEAD trials: symmetric inline `sqrt`+`function_2922b3` across all 4 rays with `OBJECT_DATUM_GET`+`s`/`c` `421`
+// (`2865 B`), `OBJECT_DATUM_GET` + `vector3f_scale` `up_part` + tail `cross3f` `551` (`2886 B`). Body stays at 219.
+// M3 lane GC r44 (20 untried + 1 repro compiled fast trials across 2 batches with all 4 matched peers 0x1e5450,
+// 0x30bf0, 0x1697c0 and 0x1ecf50 MATCH and 0x1eb8a0=567 throughout, 0 caveats; control 219 at 2888/2886 B, +0x91;
+// body unchanged): on HEAD 219: `local_19` at top of tail `else` + `s`/`c` ties 219 (`al=88, mk=44`); pre-initialized
+// `local_10`/`local_11` before `if (arg_6)` 628 (`2876 B`); `OBJECT_DATUM_GET` + `s_2922b0_basis_vv` view 609 (`2871 B`);
+// `OBJECT_DATUM_GET` + symmetric inline `sqrt` with shared `real t` across all 4 rays + `s`/`c` 612 (`2854 B`). On
+// `score 5` match-pursuit template (with `local_19` in Dot 3 = 47 at `2886/2886 B, +0x297, 667/667`, already giving
+// Cross 4 `0x80*0x78` while flipping `0x78*0x7c`/`0x80*0x70`/`0x74*0x7c`): `cross3f_staged_ref` at Cross 1 and
+// `local_19` before `local_10` tie 47; whole-block `side` ptr 540 (`2886 B`), post-join `side` ptr or `const &` 561,
+// Cross 1+2 `side` ptr 564, zero-init `{0,0,0}` or dead `k,j,i` pre-stores on `local_9` 347 / 346 (dead stores vanish
+// and `0x292544` join reloads stay `i,k,j`), `.n[]` `local_9` corners+tail 610; tail `local_19` at top of `else` 22
+// (`2887 B, al=11`), mixed array/vector `forward`/`up` views `av`/`va` 23 / 23 (`2886/2886 B, +0x297`), `local_19 =
+// local_10 + 1` 41 (`2886/2886 B, al=6, mk=3`, matching all 32 final dot/store/epilogue insns verbatim), `fwd`/`up`
+// `const &` 225, `s_2922b0_basis_vv` ptr or ref 449 / 449. Body stays at 219.
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)

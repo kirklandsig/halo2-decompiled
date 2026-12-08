@@ -2809,6 +2809,16 @@ real function_2683f0(long actor_index, long node_index, short type)
 // `s_player_datum *` stays 17 (`d40` 13, `d76` 0 MATCH, reverted: replacing already-inline `actor_get`/`object_get`
 // adds 0 symbols beyond `event_player_get`'s 76-local threshold). Still BLOCKED-BY 0x1c8180's file flags and symbol
 // count for +0x5c and the 16 dot3f rows.
+// M3 lane GA r109 (17 valid compiled untried clean single-file fast trials across 2 batches with all 13 matched peers
+// MATCH throughout; control 82 at 2880/2880 B, +0x5c, al=44, st=26, mk=10; body unchanged): dropping `byte *data`,
+// `(long)` cast in loop-1 check after loop 1, positive nested vehicle guards around players loop, twice-inlined
+// `dot3f(&relative, &direction)`, and prefix `++i` without `(short)` cast in loop 2 all tie 82 (identical code);
+// nested shared-target `my_prop`/`other_prop` 84 (`al=46, mk=12`); symmetric `elapsed == first && player_index != NONE`
+// 101 (`mk=11`); De Morgan `retain = (<= && >=)` 130 (`2883 B, al=43, mk=9`); `if/else` `decrease` 202; outer
+// `if (!established) ... else` 228 (`2855 B`); `if (...) very_close = true` 264 (`&&` init 614); loop-1 `long ai_idx`
+// ternary 363 (`mk=8`) and hoisted `player = NULL` + `ai_player_get` body without `vehicle_def` 363 (`al=40, mk=3`);
+// outer `player->player_index != NONE` 456; direct `function_1df560` call 503 (`2800 B`); four explicit dword clears
+// replacing `memset` 687 (`+0xe`). Still BLOCKED-BY 0x1c8180's file flags and symbol count for +0x5c and the 16 dot3f rows.
 // @retail 0x266640
 void function_266640(long actor_index)
 {

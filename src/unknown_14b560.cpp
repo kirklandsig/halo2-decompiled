@@ -2753,6 +2753,29 @@ static __forceinline long player_round_ticks(real value)
 // test and its store 686; the latch's two weapons as a two-element array 686; the two hand-0 weapon locals as one
 // function-scope `weapon` 686 (the same code each); the seated-else clear as `rest = idle = 0;` 686 (retail's store
 // order, 0x17c then 0x17e, with no count change). Still BLOCKED-BY 0x151b80 and 0xccd20 (both expanded here). Body unchanged.
+// M3 lane GD r45 (11 compiled untried fast trials with 0x151b80 (5) and all 10 matched peers 0x151aa0, 0x151940,
+// 0x151c10, 0x151c90, 0x14e970, 0x14d3a0, 0xccd20, 0x10f690, 0xcbd50 and 0x1520f0 MATCH each run, 0 caveats on
+// 0x14f820; control 686 at 2740/2740 B, +0x2; body unchanged): `s_player_view_entry::clear_flags()` method, split
+// `actions & 0x80` `if (!cleared) cleared = function_151b80(...)` (still expands `0x151b80`), and early-return `!can_lock`
+// target latch all tie 686 (2740 B); `player_current_weapon` `long result = NONE; if (slot != NONE)` 689 (2729 B);
+// retail bitwise `|` + `shr` bit-test chains for `first_activity`/`second_activity` 721 (2759 B); on `victim`-in-`if`
+// (`683`, -3 under bar): + `clear_flags()` 683 (2740 B), + `player_current_weapon` if-result 692 (2730 B), + bitwise `|`
+// activity 723 (2760 B; + early-return latch 723); full clean retail local combo (`clear_flags` + `weapon` if-result +
+// `victim`-in-`if` + `local_85417d`/`moving` `if`-forms + `rest = 0` first + bitwise `|` activity + `else { idle = 0;
+// rest = 0; }`) 698 (2740 B; + 6 `s_player *record` blocks and `(lunge != false) + 1` 698 at 2731 B). Still BLOCKED-BY
+// 0x151b80, 0xccd20 and 0xe68c0's file flags. Body unchanged.
+// M3 lane GC r45 (14 untried compiled fast trials with 0x151b80 (5) and all 10 matched peers 0x151aa0, 0x151940,
+// 0x151c10, 0x151c90, 0x14e970, 0x14d3a0, 0xccd20, 0x10f690, 0xcbd50 and 0x1520f0 MATCH each run, 0 caveats on
+// 0x14f820; control 686 at 2740/2740 B, +0x2, fr=0x4c, al=608, mk=305; body unchanged): `(short)*(signed char *)(unit
+// + 0x240)`, `second + first`, and nested seat board check tie 686 (2740 B, same code); `victim` inside charge `if` +
+// `(short)` cast 683 (2740 B, -3 under bar; + `target_obj` ternary + `second + first` 684; + `rest = 0` first 691 at
+// 2732 B; + `melee_20 || (buttons & 0x40)` 695 at 2747 B, mk=290); 2-use `target_obj` ternary (`cmovne edi, esi`) 687
+// (2740 B); melee `goto do_melee` dropping `allowed` 689 (2735 B); `player_latch_flag` returning `s_player *` at all 6
+// flag sites (matches retail's `or byte [eax+edi+2]; add eax, edi`) 692 (2727 B, mk=296; + `victim` + `(short)` 689 at
+// 2728 B); two lunge bools 697 (2750 B); double `player_current_weapon` at `0x12c` 713 (2765 B); single-`& 1` bitwise
+// `|` activity chains with `*(byte *)input` and `(short)` cast 714 (2742 B, al=506 [-102], mk=263 [-42]: reproduces
+// retail's entire 25-insn activity bit block and prologue `push ebx` verbatim, shifted by the expanded 0x151b80).
+// Still BLOCKED-BY 0x151b80, 0xccd20, 0x1520f0 and 0xe68c0's file flags. Body unchanged.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {
