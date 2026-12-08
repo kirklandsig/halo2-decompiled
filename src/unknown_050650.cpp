@@ -2143,6 +2143,16 @@ struct s_actor_looking_structure_view
 // cross products unchanged); the loop bound as `sizeof(directions) / sizeof(directions[0])` 5; the best update as
 // `if (score <= best_score) continue;` 68 (928 B); the angle written out in both trig calls, no `angle` local, 144
 // (926 B); the selected test as `best_index >= 0` 15. Body unchanged.
+// M3 lane 15 r210 (reduced-image screen with 0x296e60, 0x146320, 0x297660 and 0x2980d0, MATCH each run; control 4).
+// Rank reading of the last sort, unchanged: the vector's i, j, k weigh 0x18008, 0x14008, 0x14008 and the axis's
+// 0x12008, 0x14008, 0x10008; with the first sort leaving the axis ahead on ties, retail's nine products need the
+// vector's k above the axis j and the vector's i level with or under it (here the i is the one above). Forms: the copy
+// and the rotation in one file-local inline helper (in, axis, sine, cosine, out) 478 (660 B: it stays a call), with
+// the out pointer first 478; that helper always expanded with the parameters (in, axis, sine, cosine, out) 141
+// (928 B), (out, in, axis, sine, cosine) 124 (928 B), (in, out, axis, sine, cosine) 124 (928 B), the first with the
+// angle ahead of the fraction 155 (931 B); a named pointer to the current direction for the trace call only 14, for
+// the rotation only 14, for the rotation and the trace 14 (the tail dot's products turn as well), for the score only
+// 146 (928 B). Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
