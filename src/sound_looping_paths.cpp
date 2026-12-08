@@ -1634,6 +1634,22 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // Site 1 `current + PIN_126660` `817` (`3495 B`); `s_static_stack`/`s_static_flags` templates with `__forceinline`
 // methods/ctors `891..917` (`fr=0x4e8/0x4ec`); clean `used` `memset` first + `data_datum_iterator_next_inlined` +
 // `word_flags_set` bit 9 `522` (`520` with `s_decibels result` + `0xc2800000ul`, `mk=35`). Body unchanged at 302.
+// M3 lane 15 r209 (reduced-image screens with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0 and 0x14b240, MATCH each
+// run; control 302). Symbol count (diagnostic): 1, 2 or 3 unused initialised locals at the top 302 (same code), 4, 5,
+// 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29 and 31 each 303, so no count moves the blend block or the register
+// roles. Reading of the blend block: retail forms the square in a new register and the cube in the fraction's own
+// (`movaps xmm2, xmm0; mulss xmm2, xmm0; mulss xmm0, xmm2`), ours the cube in the square's; the product's first operand
+// is the higher ranked leaf, and the fraction outranks a named square only when it is an inlined helper's result.
+// Retail's `fabs(-range)` is 0x12aff0's `fabs(a - b)` with a zero first argument, so the fraction is
+// `function_12aff0(0.0f, range, distance, true)` expanded here. Forms, with 0x12aff0's seven callers and 0x21e230 in
+// the screens (0x12aff0, 0x12a810, 0x12ac20, 0x12ad30, 0x192d70, 0x219f80, 0x21ece0, 0x220fd0, 0x21e230, MATCH unless
+// named): that call with 0x12aff0's declaration as it is (inline, kept out of line) 831 (3258 B, a call); with the
+// declaration line removed 814 (3270 B, still a call; 0x12ac20 55, 0x12a810 130, 0x21e230 6, 0x21ece0 99, and those
+// four differ the same way with 0x18ae80's body untouched); with the declaration plain `inline` 305 (3327 B, expanded;
+// 0x12ac20 113, 0x192d70 106, 0x21e230 117, 0x21ece0 289: it is expanded in them too); that with the square named and
+// used twice (`square * 3.0f - fraction * square * 2.0f`) 291 (+0x3d2: the blend block is retail's; the same four
+// callers lost). HELD lead 291: BLOCKED-BY 0x12aff0, whose out-of-line marker four matched callers need while retail
+// expands it at this one site (the loop). Body unchanged.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)
