@@ -4054,6 +4054,13 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // `fade_in` without/with `end_flags` 593/617 (`2518 B, fr 0x3c`; + retail guard/clear/phase/4-call stack 656 at `fr
 // 0x38`). Even removing 7+ references via `fade_in`+`alternate_end`+`end_sound` keeps `track_definition` in a
 // callee-saved register (`ESI`/`EDI`/`EBP`) rather than spilling to `EDX`/`[esp+0x54]`. Body unchanged at 495.
+// M3 lane 12 r245 (reduced-image screens with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070, 0x21cf80, 0x21a050, 0x21a080,
+// 0x21bd00, 0x21be20 and 0x21b940, all MATCH each run; control 495 at 2504/2518 B, +0x4). The flags parameter has two
+// uses (the alternate bit and the 0x10 restart test); retail leaves it in its stack home and gives EBX the constant 1
+// (the combine flag, the result flag, the restarted state and the state shift), ours gives EBX the flags. Forms: the
+// alternate bit as plain `flags & 1` 495, as `bool const` 495, through TEST_FIELD_BIT 495 (the 495s the same code); the
+// restart test with the state compared first 672 (2487 B, +0x3); the restart bit through TEST_FIELD_BIT on the
+// shifted flags 728 (2504 B). Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

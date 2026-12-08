@@ -2992,6 +2992,12 @@ void function_1f86a0(long actor_index);
 // through `state->unknown1c` with the default arm's store through `selection->object_index` 141 (+0x51). Two
 // forced-ranking search runs show the default arm's object-index load (EDX here, EAX in retail) as a scratch
 // temporary picked before the post-pass, so neither view moves it. Body unchanged.
+// M3 lane 12 r245 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3). Forms after the
+// sibling slot tests 0x1b9640 and 0x1b9890, which store the radii and flags through the slot-state view: all five
+// default stores through the slot-state view 175 (873 B, +0x51); the default arm's object store through the selection
+// alone 141 (+0x51); the waiting arm's 0x1b8c80 argument and 0x26c compare both through the slot-state view 3; the
+// slot's byte flag read as the slot-state view's first byte 3, as the slot's data-block byte 3 (the 3s the same code);
+// re-measured: the waiting arm's seat store through the slot-state view 129 (865 B). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {
