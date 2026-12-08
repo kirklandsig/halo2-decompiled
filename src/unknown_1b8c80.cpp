@@ -1335,6 +1335,11 @@ extern "C" void _ReadWriteBarrier(void);
 // the state and then the barrier at the head of the NONE block 43 (208 B); the lookup written out with the barrier
 // between the masked index and the multiply 44 (208 B); the pool's data in a local, the barrier, then the index
 // arithmetic 10 (205 B, first +0x0). Body unchanged.
+// M3 lane 1 r226 (reduced-image screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6): the barrier as the read-only
+// intrinsic 48 (210 B: this compiler emits it as a call), as the write-only intrinsic 6 (same code); the busy test as
+// an unsigned compare with 0xffffffff, with the barrier, 6 (same code); the state through a new file-local template
+// accessor on the slot, no barrier, 58 (216 B); the state by a pointer cast, no barrier 44 (208 B), declared after
+// the actor with the barrier 6 (same code); `__restrict` on the state does not build here. Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -2964,6 +2969,18 @@ void function_1f86a0(long actor_index);
 // 212 (866 B, the head changes); the 0x1b8c80 result in a named local ahead of the element store 3 (same code); the seat
 // read through a named const pointer to the rider's object in its own block 3 (same code); the fallback's 0x26e940
 // result assigned straight to the joint index without the element-index local 162. Body unchanged.
+// M3 lane 7 r287 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3). Forms: the waiting
+// arm's seat read through the object header getter's object pointer 3 (same code); the default arm's object index
+// read from the element looked up again by the joint index 120 (867 B, first +0x51); the 0x26c compare with its
+// operands swapped 5 (+0x196); the 0x1b8c80 argument read through the slot-state view 3 (same code); the rider's
+// object index in a function-scope local used at the top lookup and at the seat read 253 (first +0x2). Body unchanged.
+// M3 lane 11 r222 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3): the default arm
+// as `else { byte flags = selection->flags; if (!(flags & 0x20)) ... }` 3 (same code); with the `|= 0x29` written as
+// `selection->flags = flags | 0x29` 141 (first +0x51); the waiting arm's seat read through the head's `unit` local
+// fetched again 3 (same code); its 0x26c compare against `state->unknown1c` 3 (same code); the 0x1b8c80 argument
+// through `state->unknown1c` with the default arm's store through `selection->object_index` 141 (+0x51). Two
+// forced-ranking search runs show the default arm's object-index load (EDX here, EAX in retail) as a scratch
+// temporary picked before the post-pass, so neither view moves it. Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {
