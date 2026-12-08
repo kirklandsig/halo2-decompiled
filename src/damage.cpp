@@ -3117,6 +3117,33 @@ struct s_unit_event
 // `mov esi, 1`). On clean HEAD (`&region_index` kept): inline attachment-notify helper `416` (`1868 B, al=208, mk=45`,
 // -4 under bar), `damage_obj_type_mask` inline helper `512` (`1868 B`), dropping `region` local (keeping `&region_index`)
 // + `unit_weapon_in_slot` + `function_e6900` `560` (`1852 B, al=83, mk=49`). Body unchanged.
+// M3 lane GD r50 (66 compiled untried fast trials across 6 batches with all 11 matched damage.cpp peers plus 0xa7a30
+// and 0xcbd50 MATCH throughout except the 3 structural diagnostics noted; control 420 at 1868/1868 B, +0xc; body
+// unchanged): on the rebuilt `33` near-match (`1868/1868 B, +0x76, 554/554`), SIB root cause and probes: moving
+// `0x20000` ahead of `0x60`/`0x300` `229` (`sib=6`, `0x20000` keeps `[data+off+3]` while `0x60`/`0x300` stay
+// `[off+data+3]`), removing `barrel_index` in `0x60` `491` (keeps `[esi+ecx+3]`), whereas removing `unit_weapon_view_get`
+// in `0x60` `546` (`1820 B`, 4 callers lost) flips `0x60` type to retail's `[ecx+esi+3]` while `0x300` stays
+// `[esi+ecx+3]`, and removing `n2` `556` (`1820 B`) flips `n1` to retail's `[ecx+edx+8]` (proving all 6 SIB swaps come
+// from global CSE on the 3 call/store-free `g_4e0300->data` pairs); `__forceinline` `off`-then-`data` accessors flip all
+// 6 SIBs (`525` on 6 sites; `305` with 1-read `byte type`, matching `0x60`/`0x300` type byte-for-byte with `EDI=g_4e0300`
+// but adding `mov ecx, edx` at doubled unit and rotating `n1`/`n2`; `63` on `n1`/`n2` only; `288` type-only + `a7a30`;
+// single-unit `200`/`470`/`483`, mixed unit `389`, 3-read weapon helper `377`); existing LTCG-inlined `function_a7a30`
+// for `n1`/`n2` `83` (`1868 B`, `sib=6`), + `function_cbd50` `414`; entry-only `off`-then-`data` `33`/`53` (`slot` local
+// `628`, 4 callers lost), inline `byte *data` `200`, `offset+data` / `idx+ptr` `511`, pool-param helper `412`, entry
+// datum local `549`, masked-index `headers[idx]` `660` (4 callers lost). `flags & 1`-first destroy root cause and probes
+// on `33`: `bool destroyed` + dup `body_vitality`/`0xd6800` + single `accumulator |= 1`, `bool destroy`, nested `state==1`,
+// vehicle bitfield struct, and `word_flags_set` all hit `297` (`1868 B`, `al=11..28, mk=4`, matching all 295 tail insns
+// `0xda4df..0xda858` except `cmp [edx+8], 1` vs `esi` and `mov esi, 1`/`or word [eax+0x352], si`); extra `|= 1` in vehicle
+// on `T06` `20` (`al=9, mk=3`) and on `do-while(0) flags&1` `273` both give `mov esi, 1` in vehicle while `state==1` stays
+// immediate `1`, whereas removing calls in `BB_f1` `75` unites `mov esi, 1`, `or word [eax+0x352], si`, `cmp [eax+8], esi`
+// and `test al, 1; je` (proving even `call 0xdb110(0,0)` alone in `BB_f1` splits `CON(1)` ahead of `state==1`); plain
+// duplicated destroy or inline kill helper `519` (`1852 B`, `accumulator` takes `ESI`), `goto acc` `117`, `state==1` split
+// `334`, dup `body_vitality` only `339`, split `goto` `321`, `bvt 0..16` `296`, `destroyed = !db110` `336`, `||` `322`,
+// 2-phase `T06` arms `383`/`351`, ternary call `83`, two separate `if`s `323`, `players_only + goto` ternary/`if-else`
+// `297`/`300`, `goto check_all` after destroy `635` (4 callers lost). On clean HEAD (`&region_index` kept):
+// `function_a7a30`, entry `off`, pointer-plus `region_states`, vehicle bitfield struct, and `word_flags_set` all tie
+// `420` (same code; pointer-plus without `&region_index` `510`, 4 callers lost); `function_a7a30` + `function_e6900` `442`;
+// `unit_weapon_in_slot` alone or with `function_a7a30` `462` (`al=168, mk=31`), + `function_e6900` `465`. Body unchanged.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
