@@ -2926,6 +2926,22 @@ real function_30bf0(vector3f *vector);
 // direction2 negated in place through vector3f_negate_ab 211, both directions that way 231; direction2 negated per
 // component in the body 57 (1871 B). On main's body: the negate helper written with unary minus 215 (the same code);
 // direction2 negated in place through vector3f_negate_ab 370. None lower; body unchanged.
+// M3 lane GA r112 (31 compiled untried fast trials across 2 batches + 1 repro of lead31 with 0xd37f0=501 and all 8
+// matched peers 0x3db00/0x3dfe0/0xd1e10/0x117c80/0x13b390/0x30bf0/0x170d70/0x209520 MATCH unless noted; control 215 at
+// 1870/1870 B, +0x1c, 0 caveats; body unchanged): on HEAD (215): final lighting_pin_color via one reused `color3f *c`
+// pointer (`lighting_pin_color(c, &lower, &upper, c)`) 213 (1870 B, al 154 -> 137, mk 127 -> 99: fixes all 9 final-pin
+// store/compare interleaves without expanding the helper, under keep bar); `mobile` if/else, `color2` `< 0.0f` floor,
+// rgb luminance, and component-first luminance all tie 215 (1870 B); `mobile` before length 239 (+0x5); `color1` ptr
+// reused into final pin 320 (loses 0x3db00/0x3dfe0); 3-use `dir0` ptr 353 (1852 B); `if` color2 floors 372 (1875 B);
+// direction0 copy+lighting_negate 376 (1885 B); color1/2 in-place `*=` 388; `normalize_inline` 397; nested ternary
+// `mobile` 407; `tag_index == NONE` arm first 456 (1890 B). On zero-pad match-only `lead31` (re-measured 31 at 1870 B,
+// +0x3a7, al=16): projection-first rotation helper ties 31; `i,k,j` direction2 negate 35 (1870 B, +0x380, al=22); `flag7`
+// + `pinned_real` color2 38 (1871 B, al=22, 0xd37f0=504); named `scale1`/`scale2` 38 (1871 B, al=19); `flag7` +
+// `pinned_real` + `inv_sq` 43 (1871 B, al=19, mk=21, 0xd37f0=504); `pinned_real` final pins 45 (1870 B, +0x3a7);
+// same-pointer final pin without/with `pinned_real` color2 46/50 (1872/1871 B); `inv_sq` + `pinned_real` color2 52;
+// `cross_j/k`-first rotation helper 53 (1870 B, mk=30); `inv_sq` + `i,k,j` negate 56; `cross3f`+`dot3f` rotation helper
+// 78; `dir0` ptr 187; blend `color1` ptr 287; `max_real` const-ref floor without/with `pinned_real` color2 319/332;
+// lvalue `pinned_real` color2 351. Body unchanged at 215.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {
