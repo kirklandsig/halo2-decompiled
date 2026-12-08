@@ -1699,6 +1699,13 @@ void function_1e3b60(long actor_index);
 // through the byte pointer 404 (same code); `update` and `sample` declared in separate statements 402 (1620 B, a
 // declaration order, not kept). The actor index stays a stack argument in each. Body unchanged; still BLOCKED-BY
 // 0x262ba0.
+// M3 lane 2 r212 (reduced-image screen with 0x262ba0, 404 there at 1624 B in every run; control 25; 0x262ba0's file is
+// on this round's avoid list, so only caller forms): the reset block's 0x454 store ahead of its 0x450 store 27; the
+// swarm arm as `if (actor[7] && field) swarm_update(); else if (!actor[7])` 45 (272 B); 0x262ba0's argument read back
+// from the global just stored 25 (same code, where the same read for 0x204ca0 gave 85); the reset block through the
+// first actor pointer with no second lookup 98 (254 B: retail looks the actor up again); the argument through an
+// unsigned round trip 25 (same code); the swarm arm ending in its own NONE store and return, test written `!= 0`, 32.
+// The index is still pushed for 0x262ba0 where retail passes it in EAX. Body unchanged; still BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {
