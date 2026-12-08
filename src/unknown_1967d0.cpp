@@ -1664,6 +1664,12 @@ static inline long team_score_195ed0(long team)
 // follow from the check build declaring the results' pieces as separate globals (retail stores through the records
 // into the same object, so the flag cannot move); the matching form models the block as one object and is held for
 // that decision. Body unchanged.
+// M3 lane 3 r368 (H2M_FAST with 0x196470, 0x1587f0, 0x161e60, 0x162030, 0x199310, 0x199460 and 0x23f3e0, all MATCH;
+// control 100 at 1211/1210 B, +0xc). The team-rank loop's guard is where the two still part after the copies: retail
+// zeroes EBP and compares the count's word in memory against it, ours sign-extends the count and tests it. Forms: the
+// guard written `ranking.team_count > rank` 100 (same code); `short team` 227 (1259 B, first +0x7); the ranking flag
+// test without the `(bool)` 172 (1210 B); the score read into a local ahead of the entry pointer 225 (1148 B); the
+// player-rank loop through a named record pointer 100 (same code). Body unchanged.
 // @retail 0x195ed0
 void function_195ed0(void)
 {

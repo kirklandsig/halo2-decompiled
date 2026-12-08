@@ -2774,8 +2774,27 @@ real magnitude3d(vector3f const *v);
 // M3 lane 15 r208 (reduced-image screens with 0x120790, 0x2469b0, 0x16a440, 0x17a380, 0x1689b0, 0x1696d0 and 0x1697c0,
 // MATCH each run; control 358, frame 0xb95c). The edge count as `long count = prism->point_count; if (count > 8) count
 // = 8;` 619 (2901 B, frame 0xb958); the sums initialised `face_sum = edge_sum = *g_468788;` 626 (2911 B); the closest
-// point declared ahead of `inside` 358 (same code); the nearest distance declared at its initialiser in the prism loop
-// 358 (same code); the shapes declared after the result 358 (same code). Body unchanged.
+// the closest point declared ahead of `inside` 358 (same code); the nearest distance declared at its initialiser in the
+// prism loop 358 (same code); the shapes declared after the result 358 (same code). Body unchanged.
+// M3 lane GA r104 (24 compiled untried fast trials across 2 batches with 0x120790, 0x2469b0, 0x16a440, 0x17a380,
+// 0x1689b0, 0x1696d0 and 0x1697c0 all MATCH throughout; control 358 at 2898/2882 B, +0x1, fr=0xb95c, ins=629/629;
+// body unchanged): on HEAD 358: `if (...) { inside = false; continue; }` without `else` 358, `vertex_point` ptr local
+// 358, swapped `dot3f(&relative, &perpendicular)` 358, file's `point_along_vector_1696d0` on projected/candidate 358,
+// prism-scope `first`/`second`/`relative`/`edge` 358 (all five same code); `vector3f_add` on the 3 fallbacks +
+// `0.5f * (negative + positive)` 357 (`2908 B, fr=0xb964, 637/629`). On GD r38's held `114` match-pursuit lead (exact
+// `fr=0xb964`, `629/629`, matching all 319 trailing insns 317..635 verbatim): moving `bool inside = true;` ahead of
+// `real distance = ...` (keeping `nearest_squared_local` after `distance`) drops `114 -> 112` (`2875/2882 B, +0x2e,
+// al=90, mk=41`), snapping the remaining prism-prologue store order so all 101 opening insns 0..100 AND all 319
+// trailing insns 317..635 match retail verbatim (NOT kept: rests on held match-only `middle` reorder, statement/decl
+// moves, and local `normalize` copy; remaining vertex-loop diffs are the `ebx`/`ebp` cursor swap and `relative.i`
+// `[esp+0xe8]` vs retail `relative.j` `[esp+0xec]` spill cascading through `perpendicular`/`candidate`/`along`/
+// `length_sq3f(&edge)`). Other trials on `114`: `continue` without `else`, swapped `dot3f(&relative, &perpendicular)`,
+// `point_along_vector_1696d0`, `inside` before `nearest_squared_local`, unary `-`, `vector3f_add_scaled` both, and
+// prism-scope `first`/`second`/`relative`/`edge` all tie 114 (same code); `vertex_point` ptr 476 (`631/629`); `along`
+// `i,j,k` 474 (`630/629`); `along` via `vector3d_from_points3d(&first, &candidate, &delta)` + `dot3f(&edge, &delta)` /
+// `dot3f(&delta, &edge)` / `basis_dot_xzy(&delta, &edge)` 620/620/619 (`fr=0xb958`); `edge` computed before `relative`
+// 506; shared `normalize3d(&direction)` 576 (`632/629`); `count` before `projected` 143; inline retail-mul `side` diag
+// 123 (still spills `relative.i` at `[esp+0xe8]`). Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

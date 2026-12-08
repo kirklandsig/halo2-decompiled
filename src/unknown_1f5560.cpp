@@ -2218,6 +2218,15 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // without `else goto done` 248 (1155 B); `origin` read directly after the first `*local_0` use 249 (1184 B);
 // `center = *target` initialized ahead of the type arms with `+=` in all arms 278 (1198 B). Still BLOCKED-BY
 // 0x210690/0x210770 call summaries.
+// M3 lane GD r44 (14 untried clean-main fast trials with 0x29a190, 0x1f9580, 0x210690, 0x210770, 0x26ccb0, 0x1e5450,
+// 0x2b400 and 0x1fa7f0 all 8 MATCH each run; control 198 at 1173/1173 B, +0x4f, ins=296, al=205, mk=77; body unchanged):
+// `trace_radius` hoisted to top of `forward` block and zero-goto `bool valid` + joined sector check both tie 198 (same
+// code); `vector2f` `perpendicular`/`difference` with type-1 subtraction 204 (1184 B, al=188, mk=62); direct `direction`
+// subtraction and `vector2f direction` alone (`planar_normalize`) both 220 (1173 B); `desired` as `center - origin +
+// offset * side` 220 (1185 B), as `offset * side + (center - origin)` 228 (1173 B, +0x45, mk=47); `s_location_view const
+// *loc` + outer `trace`, `dot_product2d` on `lateral` only, on `forward` only, and inline `desired` normalize only all
+// 226 (1176 B, mk=59..61); paired-diff `lateral`/`forward` 249 (1184 B); inline `direction` normalize only 266 (1167 B);
+// `vector2f desired` alone (`planar_normalize`) 267 (1194 B). Still BLOCKED-BY 0x210690/0x210770 call summaries.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)
