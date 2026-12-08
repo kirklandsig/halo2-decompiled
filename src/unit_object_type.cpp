@@ -3172,6 +3172,26 @@ void function_c5740(long unit_index, bool start)
 // 0x1012c0, while unit/material still take EBX/EBP). Diagnostic (restored): 0xcbd50 with 0x1012c0 kept out of line 97
 // (350 B, 0xcf040 MATCH: identical to HEAD, proving 0xcbd50's 331 B shift was solely 0x1012c0 inlining). Still blocked
 // by unit_index vs definition_index entry register priority, 0x1012c0 reload, and 0xcf040's call line.
+// M3 lane 16 r252 (fast screen with 0x1012c0, 0xcf040, 0x188180, 0x189060 and 0xbaf80, all MATCH each run; control 97 at
+// 350/350 B). HELD lead, not applied: the unit looked up through one pool pointer local and the weapon and its root
+// through a second (0xd1540's idiom, listed at 98) together with the material parameter typed c_type_47f957 and passed
+// on whole: 88 at 350 B, 0xcf040 and the four callees still MATCH. It needs 0xcf040's call line (contributor) to build
+// the typed argument, so the body stays as it was and the diff is kept as this round's held patch. On that form the
+// pool header sits in EDI with its data re-read after the 0x1012c0 call (0x1012c0 itself unchanged), the weapon in
+// ESI, the material is read from its stack home and the three sound tags load straight into EBX, all as retail; the
+// one difference left is EBP, which the unit index takes (rank 20) where retail gives it to the definition index
+// (rank 11 here: 36 for its last two blocks less 25 over the eight blocks where it is live and unread). One more
+// value counted in the definition lookup's block would tie them, and the definition index, created later, wins a
+// tie. On the 88 form: one pool pointer for all three lookups 110 (97 on main's body); the unit index read through a
+// pointer to its own parameter at its three call uses, or at all four uses, 88 / 88 (the reads fold and the parameter
+// stays in the count); the two sounds through a file-local inline helper taking the unit index and the tag 88; the
+// definition's tag data through a file-local inline accessor 88; both 88; a separate tag local for the definition's
+// sound 88. Diagnostic, never kept: the unit index read through a pointer-to-volatile at its call uses 27 at 351 B
+// (aligned 19: retail's allocation throughout, the residue being where the volatile read lands in the 0x188180
+// argument setup). Retail loads the unit index into ECX at the top of that block and pushes it later, the shape of an
+// ordinary value that lost its register, so the unit index is a counted value in retail too and only its rank
+// against the definition index is missing. Still BLOCKED-BY 0xcf040 (its call line); 0x1012c0 is no longer needed.
+// Body unchanged (97).
 // @retail 0xceee0
 void __stdcall function_ceee0(long unit_index, long definition_index, short material_index, point3f const *point,
 	vector3f const *forward)
@@ -8008,6 +8028,30 @@ public:
 // `while` magazine + `while` slot 511, + negated `&& continue` slot 511 (both still expand `0x106030`); nested first-slot
 // match without `continue` 499 (`1785 B`); `if (has_rounds) ... else` weapon-empty loop 495 (same code); direct engine
 // null check in pickup tail 514 (`1824 B`). Still BLOCKED-BY 0x106030 and held-pair escape / symbol-count residuals.
+// M3 lane GA r114 (16 untried single-file fast trials with all 15 peers 0xcd6a0, 0xcd0c0, 0xa3420, 0xe9000, 0xcbd50,
+// 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40 and 0x1060a0 MATCH each
+// run, 0 caveats; control 495 at 1815/1785 B, +0x2, fr=0x40; body unchanged): helper-free slot-site inliner forms
+// (De Morgan `!(a != x && b != x)` 495, nested `if (a != x) { if (b != x) continue; }` alone 495, + `while` first
+// pass inside `if` 495, + `while` first pass without `if` 506 at 1799 B, + `do-while` first pass 498, `while` first
+// pass + `while` inner `m` loop 495) all keep `0x106030` expanded at both loops. On today's 495 body: `long rounds = 0;
+// if (count > m)` in slot loop, direct `unit->weapon_object_indices[i]` indexing, and `TEST_FIELD_BIT` on
+// `second_hand_only` tie 495 (same code); `do-while` first pass 498; direct `function_cbd50(unit_index,
+// (&UNIT_GET(unit_index)->current_weapon_index)[hand])` 491 (-4 under keep bar); `short i` first pass 544 (1831 B);
+// held-total `long rounds = 0; if (count > m)` 548 (1831 B, fr=0x44; + slot `rounds = 0` 548; + `held_def` ahead of
+// compare 547; + in-loop `UNIT_GET(held[hand])` 551 at fr=0x40). Still BLOCKED-BY 0x106030 and held-pair escape /
+// symbol-count residuals. Body unchanged.
+// M3 lane GA r119 (15 valid untried single-file fast trials with all 15 peers 0xcd6a0, 0xcd0c0, 0xa3420, 0xe9000,
+// 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40 and 0x1060a0 MATCH
+// each run, 0 caveats; control 495 at 1815/1785 B, +0x2, fr=0x40; body unchanged): typed local weapon-definition and
+// magazine structs eliminate the `loaded` stack spill and match retail's `dl`/`bl` first-pass flags at 509 (1799 B);
+// reloading `*(long *)(local_67e06b + 0x2c0)` in the first `for` condition 493 (-2 under keep bar, 1815 B); `short m`
+// in slot and held loops 517 (1809 B, fr=0x3c, +0x1e); `short hand` in the four hand loops 519 (1823 B); held-loop
+// `continue` shape 501 (1785 B); pickup-tail ternary engine check (in-loop or split `if (result)`) 501 each (1819 B);
+// AI-block `for` loop clearing `modes` 511 (1802 B); per-branch `UNIT_GET(*slot)` in slot loop 545 (1831 B); `empty`/
+// `loaded` declared inside `if (magazine_count > 0)`, multi-use `slot_weapon_index`, `rounds = 0` before
+// `function_106030(*slot)`, `if`-assigned `dual`, `memset` for `modes`/`dual`, and multi-use `held_index` in the
+// weapon-empty loop all tie 495 (1815 B, same code). Every single-file trial still expands `0x106030` at both loops.
+// Still BLOCKED-BY 0x106030 and held-pair escape / symbol-count residuals. Body unchanged.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
@@ -9758,6 +9802,10 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // (0xca56a-0xca574): retail sets `shake` (XMM0), `unit_index` (EAX) after the float math, then `&report->direction`
 // (EDI), pointing to callee parameter order `(direction, unit_index, shake)` (0x1c9e10 is another lane's file, not
 // edited). Body unchanged.
+// M3 lane 3 r370 (fast screen with 0xc98a0, 0xc42e0, 0xca700 and 0x15cbf0, all MATCH each run; control 62). Forms on
+// main's body: the shake's fraction named 64; the shake passed straight to 0x1c9e10 62 (same code); the range test
+// written `report->distance < range` 62 (same code); the range read ahead of the actor and flag guard 129; the report
+// flags word read once at the top for the hard flag and the 0x1147e0 test 454 (1650 B). Body unchanged.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {
@@ -10814,6 +10862,24 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // UNIT_GET rebind with +0x1b0 melee-params 556 (2262 B, fr=0x180); inner-loop fi and fj 565 (2271 B); collision switch
 // case 4 first 127 (same code); !flags ahead of boarding seat test 175 (2233 B). Still BLOCKED-BY 0xcbd50 (contributor)
 // for the entry lookup. Body unchanged.
+// M3 lane 16 r252 (fast screen with 0xcfc90, 0xcf040, 0x24f590, 0x185be0, 0xcbd50 and 0xea090 MATCH; control 127,
+// aligned 40, masked 34). Reading of the entry's order: retail reads the slot between the definition index's load and
+// its mask (`mov edx, [ebx]; movsx cx, [ebx+0x212]; and edx, 0xffff`), and a slot named in a short ahead of the
+// definition line gives that order on both entries: with 0xcbd50 517 (one row longer; aligned 42, masked 27: the slot
+// read is retail's, in DX because the shared index still holds ECX) and with unit_weapon_in_slot on the unit pointer
+// 331 (aligned 77 from 83). So retail's statement order is unit, slot, definition, weapon test. On that shared form:
+// the definition's tag index named as well 331 (aligned 73), named ahead of the slot 331 (same code), the weapon
+// ahead of the definition 366 / 520, the definition from the unit pointer 390; with 0xcbd50 and both names 517
+// (aligned 38). Pool pointer forms on the shared entry: one pool local for the entry and the weapon definition's
+// lookups 529 (2239 B), with the definition from the unit pointer 559 (2259 B), with unit_weapon_in_slot 355 (2229 B);
+// unit_get_current_weapon ahead of the definition's own lookup 519 (2204 B). Ranks on the shared form: the pool's
+// second-pass piece (entry, weapon and boarding lookups) 45 against the unit index's 50 (entry, weapon block and the
+// tail from 0xceee0 on: the tail gives the index +36 less 17, the boarding lookup gives the pool +14). Diagnostic (a
+// forced-ranking search, not source): with the pool piece raised above the index the pool takes EDI as retail, but
+// the index then takes EDX for the entry and the weapon block (retail reads its home at both), the definition index's
+// temp stays in EAX (retail EDX) and NONE is still made after the slot compare. So the pool's rank is not the whole
+// cause: on main the slot holds EDX and the shared index ECX through the entry, which leaves the index no entry
+// piece, and the shared form frees both. Still BLOCKED-BY 0xcbd50 (contributor) for the shared lookup. Body unchanged.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {

@@ -130,7 +130,7 @@ void function_20e50(long index);
 
 hash_table *g_51f400;
 extern __int64 g_485aa0;
-s_depth_parameters_13450 g_depth_parameters_storage;
+s_depth_parameters_13450 g_4850c4;
 real g_5234c8;
 dword g_4b81fc[0xa6];
 D3DPIXELSHADERDEF g_484f68;
@@ -2054,6 +2054,46 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // only all tie 402; `closest_distance`/`nearest` before `count == 1` + separate `second` 403; `vector3f_assign` lerp
 // 422 (`mk=72`); union-mixed `offset.n[]` self-distance 635 (`fr=0x20`) and `delta.n[]*offset.n[]` dot 550 (`fr=0x20`);
 // `397` with `entries` 2nd diff 661 (`fr=0x20`). Body unchanged at 418.
+// M3 lane 2 r211 (fast screen with 0x22750, 0x22c30, 0x24550, 0x146020 and 0x23690, all MATCH unless noted; control 418
+// at 2094/2122 B, frame 0x1c, 208 lines apart by a masked line alignment; body unchanged). Reading: retail's two
+// cursors per scan and its dead store of offset.i are one effect, a member at +0 reached through a helper's pointer
+// parameter is kept as a read or store through that pointer while the members at +4 and +8 fold onto the object, so
+// the cursor for the +0 member and the stored-only i member both appear where the sample pointer is a value the
+// compiler cannot fold; retail still loads the sample list once ahead of scan 2 and keeps it at +0x20. Forms
+// re-measured with the aligned count: no `samples` local at all 549 (2122 B, retail's length, frame 0x20, aligned
+// 193); scan 2 alone through source->entries 549 (same code); `first` formed ahead of scan 2 and used for the delta
+// 439 (2088 B, aligned 211), with either of the two before 554 (2112 B, frame 0x20, 192); `samples` loaded after the
+// delta 438 (aligned 208). New forms: scan 2 as a file-local inline function returning the opposite index, taking the
+// sample list 1372 (1319 B: it stays out of line; 0x23690 lost at 208), taking the source 1364 (1305 B, 0x23690 208),
+// either with `first` ahead 1378 / 1370, with scan 1 as a second one 1902 / 1893 / 1907 (779-793 B, 0x23690 228); the
+// same declared __forceinline (diagnostic): sample list 593 (2076 B, aligned 235), source 584 (2086 B, frame 0x20,
+// 207), both scans 584 (same code), with `first` ahead 460 (2070 B, 240) / 591 (2080 B, 206). None is a gain; the
+// nearest index keeps EDI only on main's form, as the earlier ranking readings say.
+// M3 lane GC r50 (21 compiled untried fast trials + 1 repro across 3 batches with 0x22750, 0x22c30, 0x24550, 0x146020
+// and caller 0x23690 all MATCH throughout; control 418 at 2094/2122 B, +0x2, fr=0x1c; body unchanged): on HEAD 418:
+// `if (count > 1) ... else` 591 (`2100 B`), early-return fallback+override / override-only 606 / 591, explicit k-j-i
+// dot product 575 (`fr=0x28, ox=0`) and with `particle_direction_squared_2b(&offset)` 646 (`fr=0x1c`), `copy_light_sample`
+// as plain `inline` 826 (`1869 B`, outlines), `first + (second - first) * fraction` 418 (same code), tail `first`/`second`
+// from `source->entries` 438 (`2094 B`), `samples` + `sample_pos` ptr + direct `offset.i/j/k` + 2nd-diff
+// `particle_direction_squared_2b` 433 (`2128 B, fr=0x28, edi=1, w2=1, ox=0`). On rebuilt `402` (`2124 B, fr=0x2c,
+// 580/580 insns, al=89, w2=2, ox=5`, where `count - 3` takes `EDI` in scan 1 and `nearest` spills across both scans):
+// `nearest` before `count == 1` used in single-sample copy 401 (`al=89`), `first_pos` ptr, empty `if (i == nearest)`,
+// split `count` decl, `samples` for `first`+`second`, and pointer-returning subtraction helper chained into `dot3f` all
+// tie 402 (`edi=0`); `nearest` before `if (!g_5093f4)` 559 (`al=84`), unified `if (opposite != NONE)` 554 (`2122 B`),
+// explicit k-j-i dot 561 (`2122 B, ox=0`), `delta` before `first` 549 (`fr=0x20, ox=0`), inline scan 1 549 (`fr=0x20`),
+// and plain `inline` `copy_light_sample` 798 (`1897 B`, outlines).
+// M3 lane GA r120 (24 compiled untried fast trials across 2 batches with all 5 matched peers/caller 0x22750, 0x22c30,
+// 0x24550, 0x146020 and 0x23690 MATCH throughout; control 418 at 2094/2122 B, +0x2, fr=0x1c, al=273, mk=253; body
+// unchanged): on HEAD 418: non-const `s_light_sample *samples`, swapped `dot3f(&offset, &delta)`, and `>` distance
+// compares all tie 418; inline `(offset.k^2 + offset.j^2) + offset.i^2` 646 (`2039 B`); inline 2-point k-j-i distance
+// 589 (`2076 B`); explicit retail-order dot `(offset.k*delta.k + offset.j*delta.j) + delta.i*offset.i` 440 (`2111 B`);
+// 2nd `vector3d_from_points3d` + `length_sq3f(&diff)` on `samples` 416 (`-2` under keep bar, `2094 B, fr=0x1c, al=182,
+// mk=245`; identical with `count == 1` `else`; + `first` from `source->entries` 435, + `k,i,j` `delta` 590, + `j,k,i`
+// `offset` 435 at `2122 B, fr=0x28`, + both 418). On pure `vector3d_from_points3d` + `length_sq3f(&diff)` with
+// `source->entries` in scan 2 (`fr=0x20`, zero `-1.0f` casts): early `first` 549 (`2112 B, al=191, mk=102`, identical
+// with non-const `samples`, `while` in scan 1/2, `continue`, and stack-slot renames); late `first` 544 (`2122 B,
+// al=198, mk=108`; + explicit retail dot 571); `k,i,j` `delta` 586; `j,k,i` `offset` 830 (`fr=0x2c, +0x9, 2351 B`; +
+// `k,i,j` `delta` 764 at `fr=0x2c, +0x9`). Body unchanged at 418.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

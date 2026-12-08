@@ -878,5 +878,5 @@ void function_80390(void)
  }
 }
 
-s_4cf790 g_4cf790_storage;
-s_4cf970 g_4cf970_storage;
+s_4cf790 g_004cf790;
+s_4cf970 g_004cf970;

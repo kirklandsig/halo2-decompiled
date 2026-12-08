@@ -1520,6 +1520,42 @@ void function_245400(s_source_245400 const *source, long index,
 // inline point-transform copy orders `y,z,x` 40 (`al=30, mk=27`), `x,z,y`/`z,x,y`/`z,y,x` 46 each (`al=30, mk=27`); `k,j,i`/
 // `j,i,k` edge sub 52/51; naming both `ak` and `bk` (5-vs-5 ref tie) 167 (`al=40, mk=35`); edge-first / early-table
 // variants 199..233. Still BLOCKED-BY 0x142640 (`/Ob1`) and operand-rank/CSE ties (`a.k` shared load and `j`/`y` rows).
+// M3 lane GC r46 (14 untried + 1 repro fast trials with 0x245aa0, 0x245400, 0x244de0, 0x245270 and 0x245850 all 5 MATCH
+// throughout; control with all 9 peers 163 at 783/783 B, +0x2, fr=0x24; body unchanged): on HEAD, retail `+0xa` ->
+// `materials` -> `second_mat` -> `+0x8` order 165; `materials` first with `first_material` before `second_material` 213;
+// `cross3f_staged` + stepwise `k,j,i` dot 214; edge-first grouped `(k+j)+i` or `k+(j+i)` dot 217 each (768 B); hoisted
+// plane table before material compare 219; structured inline facing predicate without inner `return` 224 (765 B);
+// branched scaled-vs-unscaled `matrix_transform_vector` 360 (908 B). On the `r271` `0x2c` + file-local `x,z,y`
+// `0x142640` diagnostic (`40` repro at 789/783 B, +0x35, al=38, mk=27): edge-first dot ties 40; structured predicate
+// without inner `return` 65 (`al=58, mk=50`); named `ak` (original or swapped plane pointers) 168 / 164 (`mk=22/29`);
+// inline 2-step `y` point transform hits 39 (789/783 B, al=31, mk=23); adding 2-step `j` vector transform hits 40
+// (791/783 B, al=25, mk=19, 185/210 insns exact, leaving only cross `a.k`/sides and `x * forward.j` operand side in both
+// transforms). Still BLOCKED-BY 0x142640 (`/Ob1`) and operand-rank/CSE ties.
+// M3 lane GB r112 (29 untried clean single-file fast trials across 3 batches with 0x245aa0, 0x245400, 0x244de0,
+// 0x245270 and 0x245850 all 5 MATCH unless noted; control with all 9 peers 163 at 783/783 B, +0x2, fr=0x24, al=180,
+// mk=88; body unchanged): on HEAD, flat `x,z,y` edge + `y,z,x` point transform 161 (`783 B, 210/210 insns, al=120,
+// mk=62`, -2 under bar), direct `k,j,i` cross into `local_12` 162 (-1 under bar), direct `*=` scale edge transform
+// 163 (`al=123, mk=69`), `j,k,i` / `k,i,j` dot and `1.f != arg_2->scale` all tie 163, 2-step direct edge transform
+// 179 (`al=149, mk=78`), + 2-step direct point transform 168 (`al=125, mk=70`), negated-inside-ternary facing test
+// 209 (`786 B`), aggregate brace-init `local_6` 209 (`783 B`); on `second_mat`-before-`local_1` decode-first /
+// edge-first single-file forms with inline 2-step `x,z,y`/`y,z,x` transforms, `cross3f+dot3f` 208/213, triple product
+// 207/207 (`fr=0x2c/0x24, al=117/77, mk=75/51`), `fwd`/`rot` pointers 206..214, `*=` scale 207/207, and `real const
+// *a`/`b` array-indexed cross / triple product / `axes` pointers 215..230 (`fr=0x20`, `0x245aa0` DIFF). Still
+// BLOCKED-BY 0x142640 (`/Ob1`) and operand-rank/CSE ties.
+// M3 lane 15 r210 (reduced-image screens; control 163; brackets = [aligned, registers and slots masked]). `inline` on
+// 0x142640's definition with lane 6 r301's body (the 46 lead) re-measured: 46 at 789 B [44, 29], but 0x16c2f0
+// (matched, its file expands inline functions) then expands 0x142640 too and drops to 107 (528 B), so the keyword
+// cannot be kept even with a match here. The same body through an always-expanded file-local copy of 0x142640's body
+// (0x142640 untouched; a match-only form): copies x, y, z 46 [44, 29]; x, z, y 38 [32, 22] (0x142640's own copies in
+// that order give the same 38 but break 0x142640, 16); y, z, x 62; x, z, y with two parenthesised edge differences 40
+// (787 B), with three 116 (783 B); the first plane's k named ahead of both cross rows (one load, as retail) 158 at 783 B
+// (the plane pointers swap ESI/EDI and the rotation rows reorder), named ahead of the cross block 158; the copy's j row
+// as `(up.j * z + forward.j * x) + left.j * y` 38 at 791 B [19, 14] (new best alignment; held as a patch), written
+// without the parentheses 38 [32, 22], with the product as `x * forward.j` 38 (same code), plus a file-local point
+// transform with its j row grouped either way 38 (same code). Left on the [19, 14] form: the first plane's k loaded
+// twice in the cross (retail once, then copied), one product scheduled a row late, one XMM1/XMM4 copy, and `forward.j
+// * x` with forward.j loaded where retail copies x and folds forward.j (both transforms; no source order moves it).
+// Body unchanged.
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,

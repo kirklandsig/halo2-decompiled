@@ -54,7 +54,7 @@ struct s_function_spline
 };
 
 /* the number of parameters of each function type, per range */
-byte const g_44178c[k_number_of_function_types] = { 0, 1, 2, 4, 6, 20, 32, 12, 4, 3, 12 };
+extern byte const g_44178c[k_number_of_function_types] = { 0, 1, 2, 4, 6, 20, 32, 12, 4, 3, 12 };
 
 real function_17c900(short function_type, real input);
 real function_17ca10(real x, short curve);
@@ -317,7 +317,7 @@ real function_13bb90(s_tag_data const *function, real input, real range)
 
 long function_016ae0(real value);
 
-real const g_47ff50 = 16384.0f;
+extern real const g_47ff50 = 16384.0f;
 
 /* interpolates two colours channel by channel in fixed point (MMX) */
 static __forceinline dword pixel32_interpolate(real t, dword second, dword first)
