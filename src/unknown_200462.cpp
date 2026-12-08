@@ -756,6 +756,10 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // pass names it 18 (the step product then takes retail's XMM3 but is scheduled ahead of the half height); the step
 // product named once and added at both x steps 55, with the named sprite pointer 53; the draw pass's pulse pointer
 // formed at the top of its loop body, as the first pass forms its own, 14 (same code). Body unchanged.
+// M3 lane 7 r288 (reduced-image screen with 0x2008fc 0x200891, both MATCH; control 14). Forms on the draw state stores
+// that follow the corners: all five moved ahead of the half extents (after the pulse query) 165 (859 B); `value18` stored
+// first 23; `value1c` ahead of `value20` 55 (850 B); `field_c` ahead of `field_0` 38; and the shared entry index typed
+// `short` 223 (858 B). Body unchanged.
 // @retail 0x200462
 void function_200462(long arg_0)
 {

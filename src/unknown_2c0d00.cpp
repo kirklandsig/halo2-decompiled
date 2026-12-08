@@ -1667,6 +1667,23 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // `||` 715 (`3731 B`, -3 under bar, worse mk 103); flipped `motion->flags & 2` `if/else`, `while` marker loops, `while`
 // outer loop, nested marker flag `if`s, nested vehicle guard `if`, and nested `type == 0` moving `if` all tie 718
 // (same code).
+// M3 lane GD r53 (24 untried compiled clean HEAD fast trials across 2 batches with 0x2c0d00, 0x29a190, 0x2c3550,
+// 0x29c860, 0x2c3030, 0x2c2060 and 0x25d810 all MATCH, 0x29cbb0 378 and 0x2c41b0 625 throughout; control 718 at
+// 3731/3731 B, +0x4a, fr=0x2cac, 923/921 insns, al=159, mk=95; body unchanged): six untried non-dead `straight` forms
+// (`bool straight = (previous_direction == NULL);` + outer `else` 936 at `3752 B, +0x15` drops `0x2c0d99` and emits
+// `0x2c0e9a`; uninit + `straight = true` before `actor_get` / between `actor_get` and `unit` + outer `else` and
+// `bool straight = false` + `straight = true` before `if (previous_direction)` + outer `else` all 722 at `3731 B,
+// +0x3c`; `bool straight = (flags & 8) == 0` + both `else`s and uninit + ternary `dot` + both `else`s both 865 at
+// `3731 B, +0x3c` - all five hoist `1` to `0x2c0d99` and drop `0x2c0e9a`). Clean body forms on 718: nested Z-guards +
+// nested sphere `<=` + `moving | (sphere_flags | obstacle_flags)` 718 (`al=155, mk=92`), + 1-expr `k*k*4+j*j+i*i` +
+// `dot3f(&difference, direction)` + `dot3f(direction, object+0x88)` (fixing all 10 sphere vel-dot insns) 715 (`3731 B,
+// al=153, mk=88`, -3 under keep bar; same 715 with two nested Z `if`s or `radius + local_a47c5e`; `(object+0x88)`-first
+// 717; + combined `&&` moving or direct `definition->model_tag_index` 862 at `3713 B`; + `if (!blocking)` first 752 at
+// `3724 B`; + `vector3d_from_points3d` 859 at `3713 B`; + full clean combo 730 at `+0x38`); `sphere->node == NONE`
+// first 786 (`3727 B`); `bool moving` 757 (`3732 B`); combined sphere-filter `||` 768 (`3722 B`); `switch (type)` 826
+// (`3764 B`); `model` local + `definition->model.tag_index` 720; direct `*(long *)(object + 0x248)` alone 857 (`3713 B,
+// al=135`, breaks the accidental row-660 re-sync); nested physics `if`s alone and nested outer `object_index` guard tie
+// 718 (same code).
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

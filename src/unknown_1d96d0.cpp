@@ -524,6 +524,19 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // `havok_rigid_body_clamped_mass` as `if/return` (`1.0f >` / `> 1.0f`) 900/913 (`3707/3659 B`); `other_immovable`
 // `false` + `if/else` 1081 (`3643 B`) and `true` + negated clear 1079 (`3691 B, fr=0xc64`); Site 2 `real bonus` local
 // 855 (`3659 B, fr=0xc54`). Body unchanged at 822.
+// M3 lane GA r117 (14 compiled untried fast trials with all 11 matched callees 0x20670, 0xd66d0, 0xe58e0, 0x184060,
+// 0x1c58a0, 0x1cfdf0, 0x1d1c10, 0x1da540, 0x1da550, 0x1da6d0 and 0x1da9e0 MATCH and 0 caveats each run; control 822
+// at 3659/3691 B, +0x2, fr=0xc58, ins=1071/1073, st=246, mk=105; body unchanged): `valid_index_u16(dword)`, all three
+// `rigid_bodies` sites via `operator[]`, `contact_effective_impulse(contact, component, total_mass)` with non-const
+// `component`, dropping `object_headers` local, three separate early-return `if`s, and nested `if (model_tag_index !=
+// NONE) if (material_count > 0)` all tie 822 (same code); `damage_entry` element pointer inside nested `if`, 3-site
+// `collision_object_get` helper, and cached Loop-0 `body_count` all 823 (`st=250, mk=109`); combined `if (other_immovable
+// && effective_impulse > max_fixed_impulse)` 808 (`3659 B, st=254, mk=111`, NOT kept: emits non-retail `comiss; jbe`
+// instead of retail's `movss; comiss; ja` and worsens `st`/`mk`); Loop-1 `best_contact_*` declared after
+// `havok_component_unknown10_recent` 827 (`st=249, mk=108`); `applied_other_force` declared before `impact_position`
+// 835 (`3645 B, ins=1067`); Loop-3 `best_*` declared after `collision_damage_recent_inlined` 851 (`ins=1072, st=489,
+// mk=123`); retail `other_immovable` `if` paired with `other_damageable` ternary 979 (`3659 B, ins=1070, st=497,
+// mk=120`). Body unchanged at 822.
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {
