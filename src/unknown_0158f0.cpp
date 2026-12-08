@@ -693,6 +693,15 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // status-code padding, NOT kept); a plain `inline` pair-returning factory on the returned pointer 65 (64 B, 0x1d3f0
 // 96, struct-copy padding, NOT kept). `D3DDevice_CreatePalette2` stays out of line in every straight-line form; still
 // BLOCKED by the link-wide inlining threshold.
+// M3 lane GC r53 (10 compiled untried fast trials with 0x1d3f0 at 77 and all 8 matched peers 0x12280, 0x122c0,
+// 0x158f0, 0x159b0, 0x15a60, 0x15b70, 0x15c90 and 0x15cd0 MATCH throughout; control 99 at 30/95 B; body unchanged):
+// passing the palette creator into a slot-holding struct's member method, an inline creator overloaded on the
+// output pointer type, the device's palette creation call with a named `bool` success-test local and 2-arm tail, an inline
+// helper taking a 6-element table reference and `bool &`, a copy-constructed handle wrapper, a conversion-to-`bool`
+// two-arm commit struct (0x1d3f0 68 at 181 B), a binding struct's `const` member method (0x1d3f0 68 at 181 B), and a
+// plain `inline` store-and-return-pointer helper (0x1d3f0 96) all stay 99 (`30/95 B`); a pointer-to-member-function
+// creator call 98 (`31 B`, 0x1d3f0 77); a traits-delegated class template creator 124 (`5 B`, tail-called, 0x1d3f0 77).
+// The palette creator stays out of line in every straight-line form; still BLOCKED by the link-wide threshold.
 // @retail 0x15b10
 bool function_015b10(
 	long index,
