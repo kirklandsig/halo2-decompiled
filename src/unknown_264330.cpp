@@ -1520,6 +1520,11 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // (1628 B, fr=0x9c, al=222, mk=102, matching retail's loop head); same walk + retail cases + case 1 `goto
 // release_state` + plain `word maximum` + `short old_state` 441 (1616 B, fr=0x9c). Every form keeps `ret 4`; blockers
 // (`0x2641c0` noinline, release-site `0x25c820` expansion, stacked `actor_index`) unchanged. Body unchanged.
+// M3 lane 12 r245 (reduced-image screen with 0x1e34e0, 25 in every form, and 0x263210, 0x264330, 0x265680, 0x264b50,
+// 0x264210 and 0x2641c0, MATCH each run; control 404 at 1624 B): every loop read of the actor's fields through a fresh
+// lookup 473 (1648 B); the target test named once per node for its three sites 434 (1616 B, +0x6); the entry flag
+// through a fresh lookup 433; 0x263670's argument through the byte pointer 404 (same code); `update` and `sample` in
+// separate declarations 402 (1620 B, not kept). The actor index stays a stack argument. Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
