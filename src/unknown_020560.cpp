@@ -130,7 +130,7 @@ void function_20e50(long index);
 
 hash_table *g_51f400;
 extern __int64 g_485aa0;
-s_depth_parameters_13450 g_depth_parameters_storage;
+s_depth_parameters_13450 g_4850c4;
 real g_5234c8;
 dword g_4b81fc[0xa6];
 D3DPIXELSHADERDEF g_484f68;
