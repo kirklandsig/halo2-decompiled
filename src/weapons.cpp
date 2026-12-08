@@ -4736,6 +4736,13 @@ struct s_weapon_projectile_creation
 // 1198/1198 instructions (a named local written out at each use, held as a lead); the `tracer` test as one `||`
 // condition 1111 (frame 0x1ea0); the up-vector copy and the indexed marker together 686 (5213 B, aligned 540, masked
 // 78), the best lead.
+// M3 lane 4 r321 (fast screen with the same twelve callees, all MATCH; control 845; with stack offsets masked 1018 of
+// 1198 rows align, with registers masked too 1128). The clip's ignore index named before the 0x16a7c0 call, as matched
+// 0xc8290 writes the same clip (retail calls 0xbaf40 before it pushes the clipped point) 732 (5197 B, 1198/1198
+// instructions; masked alignment unchanged, so the gain is positional; a one-use call result, held as a lead); the
+// unit tag and projection flag read first in the unit block 1108 (5197 B); the average scaled in place by a named
+// reciprocal 845 (same code); the damage event's three 1.0f stores as separate statements 845 (same code); the
+// actor-speed correction through the existing `vector3f_add_scaled` 840 (under the bar). Body unchanged.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {
