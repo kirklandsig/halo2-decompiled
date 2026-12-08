@@ -1612,6 +1612,89 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // turns too), + the object radius ahead of the offset 383, + the radius after the squared length 377 (same code), + the
 // object offset through `vector3d_from_points3d` 349 (al 177, mk 76). All match-only leads; the parameter-move
 // combination above stays the closer one.
+// M3 lane GB r105 (24 compiled untried fast trials across 2 batches with 0x2c0d00, 0x29a190, 0x2c3550, 0x29c860,
+// 0x2c3030, 0x2c2060 and 0x25d810 all MATCH, 0x29cbb0 378 and 0x2c41b0 625 throughout; control 718 at 3731/3731 B,
+// +0x4a, al=385, mk=68; body unchanged): clean HEAD trials (no dead `else straight = true;`): nested object/sphere
+// `d <= r*r` + 1-expr `k*k*4 + j*j + i*i` sphere distance + direction-first vehicle velocity dots + `(sphere_flags |
+// obstacle_flags) | moving` 714 (`3731/3731 B, al=387, mk=53`, -4 under keep bar; same 714 with `dot3f(&difference,
+// direction)`); nested `<=` + 1-expr `kji`/`ijk` sphere distance alone 717 each (`mk=57`, -1 under bar); `!skip &&
+// settings->unknown18 != object_index` 731 (`+0x38`); direct `*(long *)(object + 0x248)` + dir-first vel dots /
+// `basis_dot_xzy` / nested `<=` / nested `vehicle_actor` / nested physics 844..857 (`3713..3731 B, mk=54..192`); direct
+// marker indexing 899 (`3793 B`); non-dead `straight` forms (`bool straight = (actor_index == NONE);` + inner `else`
+// 784 at `3736 B, +0xe`; `actor = actor_index != NONE ? actor_get(...) : NULL; bool straight; if (actor) ... else
+// straight = true;` 744 at `3736 B, +0xb`). Using existing `OBJECT_DATUM_GET` macro for `unit_index` (and subsets/all
+// 4 `ai_object_get` sites, or + direct `g_4f55f0->data` actor) snaps the location-copy and `0xbb050` mod-3 scratch
+// cursor (`EAX,ECX,EDX`) to retail register-for-register while shifting HEAD's local-count phase to 3713 B (`863..864`,
+// `mk=181..192`). Diagnostic only (dead `else straight = true;`, never kept): single-file lead with inline `unit_index`
+// fetch + `basis_dot_xzy` + direct `+0x248` + nested `vehicle_actor`/physics 478 (`3731/3731 B, +0x91, al=339, mk=51`,
+// rows 0..274 verbatim minus swapped entry dot; + direct markers 722 at `3809 B`). Body unchanged.
+// M3 lane GB r108 (19 compiled untried fast trials across 2 batches with 0x2c0d00, 0x29a190, 0x2c3550, 0x29c860,
+// 0x2c3030, 0x2c2060 and 0x25d810 all MATCH, 0x29cbb0 378 and 0x2c41b0 625 throughout; control 718 at 3731/3731 B,
+// +0x4a, 921/921 insns, al=169, mk=69; body unchanged): non-dead `straight` forms (uninit `straight` + both elses 865,
+// uninit `straight`+`aligned` + both elses 922 at 3745 B, uninit `straight` set after `actor_get` + outer else 722,
+// `straight = false` + both elses 865, uninit `if (!previous_direction)` + outer else 865, `if (actor_index == NONE)`
+// first 724, uninit `aligned` + both elses 901) all hoist `1` and drop `0x2c0e9a`. On clean HEAD (no dead `else`):
+// early `bool enabled = true` before settings test 717 (`al=164, mk=64`); nested object `d <= r*r` with `object_radius`
+// after `distance_squared` alone 718 (`mk=63`), + early `enabled` + nested sphere `<=` 717 (`al=160, mk=50`), +
+// `settings->unknown18 != object_index` + `dot3f(previous_direction, direction)` 717 (`al=159, mk=49`), + direction-
+// first velocity dots + `moving | (sphere_flags | obstacle_flags)` 714 (`3731/3731 B, al=156, mk=45`, -4 under bar;
+// same 714 with nested physics `if`s; + `j,k,i` sphere dot 716; + `basis_dot_xzy` or direct `+0x248` 855/856 at 3713 B);
+// nested both rads + tail + `prev_dir` swap without early `enabled` 716 (`al=163, mk=53`); early `enabled` + full
+// vehicle rewrite 858 (`3713 B`). Body unchanged at 718.
+// M3 lane GB r110 (21 compiled untried fast trials across 2 batches with 0x2c0d00, 0x29a190, 0x2c3550, 0x29c860,
+// 0x2c3030, 0x2c2060 and 0x25d810 all MATCH, 0x29cbb0 378 and 0x2c41b0 625 throughout; control 718 at 3731/3731 B,
+// +0x4a, 923/921 insns, al=170, mk=66; body unchanged): non-dead `straight` forms (`bool straight;` + `if (dot <=
+// 0.95f) straight = false; else straight = true;` + inner/outer `else` 918 at `3745 B`; `bool straight = false;` +
+// `if (dot > 0.95f) straight = true;` + both `else`s 897 at `3745 B`; split `if (actor_index != NONE) actor = ...;
+// if (actor) ... else straight = true;` 878 at `3752 B` - emit `0x2c0e9a` only by also emitting an inner `else` store
+// and dropping `0x2c0d99`; uninit + inner `else` + `if (actor_index == NONE) straight = true;` 865 drops `0x2c0e9a`;
+// both `if (dot <= ...)` false clears 842). Clean HEAD forms: `point_offset_along_vector` + `definition->model.tag_index`
+// and both-`<` sphere Z-guards tie 718 (same code); nested Z-guards without `continue` 718 (`al=162, mk=58`); direction-
+// first Z-guards 732; `local_a47c5e += inflation` ahead of `if (blocking)` 860 (`3722 B`); `vector3d_from_points3d` +
+// 1-expr `(k*k + i*i) + j*j` vehicle dot 847 (with direct `+0x248` 781, `al=127, mk=57`); `(j+k)+i` sphere dot alone
+// 721 (`mk=63`), on clean 714 base 716 (`al=151, mk=43`, -2 under bar; + `basis_dot_xzy(direction, &delta)` 855 at
+// `3713 B`). Diagnostic only (`else straight = true;`, never kept): single-file lead repro 206 (`3726 B, al=73, mk=17`,
+// same 206 with nested Z-guards; + `v3d` 1-expr vehicle dot 415); `basis_dot_xzy(direction, &delta)` + `dot3f(&difference,
+// direction)` + `object+0x88`-first sphere vel dot reaches 204 (`3726 B, 921/921 insns, +0x91, al=71, mk=15`, fixing the
+// sphere vel dot operands; `(j+k)+i` sphere dot 206 `mk=17`, + `prev_dir` swap 208). Body unchanged at 718.
+// M3 lane GA r115 (14 untried compiled clean HEAD fast trials with 0x2c0d00, 0x29a190, 0x2c3550, 0x29c860, 0x2c3030,
+// 0x2c2060 and 0x25d810 all MATCH, 0x29cbb0 378 and 0x2c41b0 625 throughout; control 718 at 3731/3731 B, +0x4a,
+// 923/921 insns; body unchanged): two non-dead `straight` forms (`bool straight;` + `if (!previous_direction) straight
+// = true;` after settings + outer `else` 878 at `+0x3c`, drops `0x2c0d99`; uninit + inner `else` + `if (!actor)
+// straight = true;` 865 at `+0x3c`, drops `0x2c0e9a`); `type == 0` enemy-first inflation split 859 (`3713 B`), swapped
+// `other_actor_index == NONE` order 839 (`3731 B`), `type == 1` split `if/else if` team test 726 (`+0x41`), `while`
+// sphere loop 827 (`3717 B`, `+0x1`), reordered `(motion->flags & 2) && (flags & 0x40)` 721, swapped `type == 7` inner
+// `||` 715 (`3731 B`, -3 under bar, worse mk 103); flipped `motion->flags & 2` `if/else`, `while` marker loops, `while`
+// outer loop, nested marker flag `if`s, nested vehicle guard `if`, and nested `type == 0` moving `if` all tie 718
+// (same code).
+// M3 lane GD r53 (24 untried compiled clean HEAD fast trials across 2 batches with 0x2c0d00, 0x29a190, 0x2c3550,
+// 0x29c860, 0x2c3030, 0x2c2060 and 0x25d810 all MATCH, 0x29cbb0 378 and 0x2c41b0 625 throughout; control 718 at
+// 3731/3731 B, +0x4a, fr=0x2cac, 923/921 insns, al=159, mk=95; body unchanged): six untried non-dead `straight` forms
+// (`bool straight = (previous_direction == NULL);` + outer `else` 936 at `3752 B, +0x15` drops `0x2c0d99` and emits
+// `0x2c0e9a`; uninit + `straight = true` before `actor_get` / between `actor_get` and `unit` + outer `else` and
+// `bool straight = false` + `straight = true` before `if (previous_direction)` + outer `else` all 722 at `3731 B,
+// +0x3c`; `bool straight = (flags & 8) == 0` + both `else`s and uninit + ternary `dot` + both `else`s both 865 at
+// `3731 B, +0x3c` - all five hoist `1` to `0x2c0d99` and drop `0x2c0e9a`). Clean body forms on 718: nested Z-guards +
+// nested sphere `<=` + `moving | (sphere_flags | obstacle_flags)` 718 (`al=155, mk=92`), + 1-expr `k*k*4+j*j+i*i` +
+// `dot3f(&difference, direction)` + `dot3f(direction, object+0x88)` (fixing all 10 sphere vel-dot insns) 715 (`3731 B,
+// al=153, mk=88`, -3 under keep bar; same 715 with two nested Z `if`s or `radius + local_a47c5e`; `(object+0x88)`-first
+// 717; + combined `&&` moving or direct `definition->model_tag_index` 862 at `3713 B`; + `if (!blocking)` first 752 at
+// `3724 B`; + `vector3d_from_points3d` 859 at `3713 B`; + full clean combo 730 at `+0x38`); `sphere->node == NONE`
+// first 786 (`3727 B`); `bool moving` 757 (`3732 B`); combined sphere-filter `||` 768 (`3722 B`); `switch (type)` 826
+// (`3764 B`); `model` local + `definition->model.tag_index` 720; direct `*(long *)(object + 0x248)` alone 857 (`3713 B,
+// al=135`, breaks the accidental row-660 re-sync); nested physics `if`s alone and nested outer `object_index` guard tie
+// 718 (same code).
+// M3 lane GB r115 (14 compiled untried source trials with 0x2c0d00, 0x29a190, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060 and
+// 0x25d810 all MATCH, 0x29cbb0 378 and 0x2c41b0 625 throughout; control 718 at 3731/3731 B, +0x4a, fr=0x2cac, 923/921
+// insns; body unchanged): 8 untried non-dead `straight` forms (`byte straight` uninit/`= 0` + both elses 865/865; uninit
+// `bool` + inner else setting both `straight`/`aligned` + outer else `straight` 865; `false` + `if (!previous_direction)`
+// first + outer else 865; uninit `self_unit`/`actor`/`straight` set in `else` 932 at `3745 B`; uninit `actor`/`straight`
+// set in `else` + inner else 884; uninit + inner else or `straight = true` before `if (previous_direction)` + separate
+// `if (actor_index == NONE) straight = true;` 865/722) all hoist `1` to `0x2c0d99` and drop `0x2c0e9a`. Clean forms:
+// direct `physics->spheres[s]` 878 (`3744 B, fr=0x2cb0`); reusing `type` local at lines 1875/1936/2016 824 (`fr=0x2cb0`);
+// `word` `obstacle_flags`/`sphere_flags`/`moving` 863 (`3713 B`); `type == 0` `vector3d_from_points3d` + clean tail 722
+// (`mk=92`; + `word` flags + direct spheres 878); nested both radius gates + 1-expr sphere + direction-first vel dots +
+// combined `&&` sphere moving dot 714 (`3731/3731 B, mk=65`, -4 under bar). Body unchanged at 718.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

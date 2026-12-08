@@ -4855,11 +4855,11 @@ void function_159e20(void)
 bool function_100f00(long object_index);
 bool function_161cd0(long object_index);
 void __stdcall function_b8540(long object_index);
-PRIVATE real const g_4448f8[2] = { 30.0f, 30.0f };
-PRIVATE real const g_444900[2] = { 30.0f, 5.0f };
-PRIVATE real const g_444908[2] = { 90.0f, 15.0f };
-PRIVATE real const g_444910[2] = { 15.0f, 5.0f };
-PRIVATE real const g_444918[2] = { 90.0f, 10.0f };
+extern __declspec(align(8)) real const g_4448f8[2] = { 30.0f, 30.0f };
+extern real const g_444900[2] = { 30.0f, 5.0f };
+extern real const g_444908[2] = { 90.0f, 15.0f };
+extern real const g_444910[2] = { 15.0f, 5.0f };
+extern real const g_444918[2] = { 90.0f, 10.0f };
 
 struct s_object_flags_159ac0
 {

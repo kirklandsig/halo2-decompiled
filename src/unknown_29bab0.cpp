@@ -1389,6 +1389,77 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // `vector2d_from_points2d`, `715` on retail tail, `pos=+0x90`); on `456`: product-first `local_25` and top-declared
 // `local_8` tie `456` (same code), `0x29ab90` 4-stmt turn-weight `662`, `dot_product2d` at `0.99` `660`, at all 3 sites
 // with `vector2f perp` `659`, `if (!local_22)` `0.0f - local_23` + `vector2f local_25` `649`. Body unchanged at 456.
+// M3 lane GC r42 (18 compiled untried fast trials across 2 batches with 15 companions, all 13 matched peers MATCH and
+// 0x1eb8a0 567 / 0x2922b0 219 unchanged; control 456 at 3504/3499 B, +0x100, fr=0x88, pos=+0x8c; body unchanged): on
+// 456 base: arg_2-first vector3f_add and typed s_actor_29bab0 struct tie 456 (same code); 0.0f - local_23 ternary 466
+// (3504 B); sibling 0x29ab90 direct / local_2->field_68 479 (3503 B); vector3f_add_scaled previous blend 483 (3503 B);
+// single-expr turn-weight 648 (3500 B); single-expr field_50 * function_1f9e70 655 (3499 B); point3f local_14 +
+// point_offset_along_vector(&local_8, arg_2, 1.0f, &local_14) 662 (3499 B); in-place i*i+k*k+j*j *= normalize 668
+// (3499 B); vector3f_add_scaled diff (-1/field_68) 670 (3507 B); if/else 0.99 arm 685 (3511 B); vector2f_normalize.h
+// planar_scale in if/else 701 (3499 B); cross_product2d at both side tests 703 (3499 B, on clean retail tail 596 at
+// 3499 B); direct local_26 dropping point2f local_25 (ternary or if/else local_24) 710/710 (3485 B). Clean retail tail
+// + / field_68 + add_scaled prev + arg_2-first 679 (3477 B; on GC r9 157 diag 521 at 3520 B). Body unchanged at 456.
+// M3 lane 5 r308 (reduced-image screen with twelve companions, the eleven matched peers MATCH and 0x2922b0 219
+// throughout; control 456 at 3504/3499 B, +0x100; body unchanged). Rank reading of the last sort: the opening
+// normalize's copy members weigh i 0x4c80, reciprocal 0x4ca0, j 0x4ec0, k 0x4ee0, and a square ranks 3 x weight + 0x30
+// modulo 0x10000, so the squares sort k, j, i. Retail's i, k, j together with its scale rows (reciprocal first only in
+// the i row) is the state where j and k have wrapped past 0x10000 and i has not: i at ordinal 682 or lower, j at 683
+// or higher, the reciprocal between them. So retail's length and scale can read the same members (r242 read this as
+// impossible); its body numbers them some 53 to 70 symbols later. Diagnostic, not keepable: K unused initialised longs
+// at the top of the body. K = 16, 48, 56, 64, 80, 112: 451 (squares and stores i, k, j as retail, while the side
+// test's sum flips to its j product first). K = 8, 40, 72, 96, 128: 460. K = 1..5: 662, 662, 662, 662, 667; K = 9..13:
+// 666, 657, 657, 657, 658; K = 44, 52, 60, 68, 76: 657, 657, 667, 666, 657 (all 3499 B, first difference +0x60: the
+// definition pointer's home moves above the first zero copy's). K = 6, 7: 473; K = 14, 15: 464 (3503 B). The count has
+// period 8 and is worth 5 points at most on this body, so the side point's structure comes first. Side point forms
+// crossed with K = 0..8 and 16, scores in that order: the signed radius and the point's y member set in each arm
+// (second arm `0.0f - local_23`), x after the join 718, 718, 718, 718, 718, 719, 715, 715, 718, 709 (frame 0x90 in
+// all); a planar offset set in each arm (j then i, second arm through a negated radius local), then added to the
+// position 533, 541, 655, 655, 656, 537, 526, 526, 526, 526 (frame 0x88); a named y in each arm (second arm
+// `-local_23`), x in the point's initialiser 702, 702, 702, 702, 703, 676, 676, 678, 702, 693 (frame 0x88; K = 5..7
+// are 3499 B with the first difference at +0x123, but the y sinks to the join and the y difference runs in x87). No
+// cell is near the control. Retail loads both target coordinates into registers ahead of the join's x row, so named
+// target coordinates were tried: read after the arms, with a named y and `0.0f - local_23` 726 (3535 B, frame 0x90);
+// with `-local_23` 726; read ahead of the arms 726; with a named x and the difference assigned member by member 727
+// (3536 B); on main's ternary form 662 (3499 B, first difference +0x60).
+// M3 lane 13 r215 (reduced-image screens with 0x29b990, 0x1f38c0 and 0x110ab0 MATCH and 0x2922b0 219, 0x1eb8a0 567
+// each run; control 456 at 3504/3499 B, +0x100; body unchanged). Six new side point forms, each an if/else on the side
+// flag with the x product first and the complete y (`local_8.y + local_17.i * radius`) in each arm, and the position's
+// x added after the join. Into the point's members with `local_25.x += local_8.x` 738 (3532 B, frame 0x90). Into named
+// `cx`, `cy` with `-local_23` written in both rows of the else arm 698 (3508 B, frame 0x8c: the compiler emits the
+// negated product, not retail's negated radius). With the negated radius named in the else arm: 604, with the y row
+// first 604, with `0.0f - local_23` 604 (3527 B, frame 0x8c, position at +0x84, both differences on the x87 stack).
+// The same arms with the point kept as `{ local_8.x + cx, cy }` 689 (3504 B, frame 0x88, position at retail's +0x80,
+// first difference +0x60): the arms are then retail's (radius copy, y product, `+ local_8.y`, the x product factored
+// to the join) and one decision is left. The y is not a register candidate, because its difference from the target is
+// taken on the x87 stack from two memory operands; it takes the 4-byte home at +0x10, and the arrival radius local_19,
+// which retail and today's body keep at +0x10, moves into XMM7. Retail has the y in XMM0 and an SSE subtract. So the
+// per-arm forms need the y difference in SSE before the frame can follow. The recorded planar offset arms alone on
+// today's body: 585 (3506 B, first difference +0x4e), the negated radius again emitted as a negated product.
+// M3 lane GB r114 (20 compiled untried fast trials across 2 batches with 14 matched peers all MATCH and 0x2922b0 219
+// every run, 0 caveats; control 456 at 3504/3499 B, +0x100, fr 0x88, pos +0x8c, al 187, mk 113; body unchanged): on
+// r215's fr 0x88 / pos +0x80 per-arm cx,cy form ({ local_8.x + cx, cy }), taking &local_26 via magnitude2d(&local_26)
+// (690, 3504 B, +0x60), sqrt(dot_product2d(&local_26, &local_26)) (690), vector2d_from_points2d + magnitude2d (666,
+// 3508 B; + clean retail tail 546 at 3510 B, fr 0x88, pos +0x80, al 200, mk 125), member-assigned local_26 +
+// magnitude2d (604, 3527 B, fr 0x8c, pos +0x84), reversing square order j*j + i*i (689; + vector2d_from_points2d 666;
+// double j*j + i*i 708; + dot_product2d(&local_26, &perp_vec) 689; + clean retail tail 699 / 546 with v2d; magnitude2d
+// + retail tail 701) all still lower local_14.j - cy to x87 fsub [esp+0x10] before regalloc, kicking local_19 into
+// XMM7. On the 456 base: j*j + i*i ties 456 (same code); if/else signed_r (0.0f - local_23) + magnitude2d 473 (3504 B,
+// +0x100); drop local_28 + early field_50 + tail dot3f + clean turn-weight 654 (3499 B, +0x100, mk 100); clean
+// turn-weight alone 661 (3499 B); vector2d_from_points2d + magnitude2d 663 (3499 B); byte same flip alone 664 (3499 B);
+// byte same + turn-weight + drop local_28 677 (3488 B); 0.99 arm as if/else 685 (3511 B, +0x100).
+// M3 lane GA r119 (20 compiled untried fast trials + 1 repro across 2 batches with all 16 matched peers MATCH and
+// 0x2922b0 219 every run, 0 caveats; control 456 at 3504/3499 B, +0x100, fr 0x88, pos +0x8c; body unchanged): probing
+// SSE subss vs x87 fsub on per-arm signed_r/cy forms (repro 690 at 3499 B, fr 0x88, pos +0x80, fsub 1):
+// vector2d_from_points2d + plain sqrt 702 on 456 / 712 on retail tail (3472 B, +0x123, fr 0x88, pos +0x80, mk 40; same
+// 712 with (real)sqrt or -local_23), + dot_product2d(&local_26, &perp_vec) 691 (3499 B, mk 69); point2f local_25.y in
+// arms + vector2d_from_points2d + plain sqrt 738 (fr 0x90); (double) casts inside sqrt 668 (3504 B); j-first local_26
+// assignment 686 (3499 B); dy = local_14.j - (...) directly inside each arm 599 on retail tail / 721 on 456 (fr 0x90,
+// pos +0x94, fsub 1, same with local_8.y first); point2f local_25 y-then-x with 0.0f - local_23 743 (fr 0x8c, fsub 2);
+// ternary y with 0.0f - local_23 753 on 456 / 737 on retail tail (fr 0x8c, fsub 2). Keeping local_8.y at the join
+// eliminates fsub (fsub 0) but leaves local_8 at +0x8c: per-arm y-offset + join local_8.y 594 (3499 B, +0x4e, fr 0x88);
+// point2f_normalize.h planar_scale in if/else on 456 701 (3499 B, +0x4e); 0.0f - local_23 ternary + vector2d_from_points2d
+// + plain sqrt on 456 722 (3476 B). On 456 base: 0.0f - g_47ffd0 + uncast field_1c * 0.5 ties 456 (same code); + 0x29ab90
+// local_26 *= 0.5f turn-weight 461 (3507 B). Body unchanged at 456.
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

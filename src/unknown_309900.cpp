@@ -13,7 +13,7 @@ public:
 	void release();
 };
 
-// @retail 0x309900
+// The linked 80-byte array cleanup is the entries50_309990 destructor.
 void class_309900::release()
 {
 	if ((capacity & 0x80000000) == 0)

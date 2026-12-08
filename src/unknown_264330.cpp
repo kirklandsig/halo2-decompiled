@@ -1489,6 +1489,54 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // with `sampled_one = sample = update = true;` 405; case 1's state store ahead of the tracking lookup 404 (the store
 // moves); the counter reset first with the flags as before 405; case 2's distance test as `<= 1.0f` with `break` 421
 // (1628 B). Blockers as before. Body unchanged.
+// M3 lane GD r45 (12 compiled untried fast trials with 0x263210, 0x264330, 0x265680, 0x264b50, 0x264210, 0x2641c0,
+// 0x25c820 and 0x25d700 all MATCH each run, 0x1e34e0 25, 0 caveats; control 404 at 1624/1616 B, +0x2; body unchanged):
+// retail switch case order `0/4/2/1/3` alone on main's 404 base 412 (1628 B: the missing 0x2641c0 expansion ahead of
+// the switch keeps all five cases shifted by 15 lines); on `0/4/2/1/3`: `function_25d690(prop_ref_get(index))` and
+// case 3 `if (>= 0) break; goto release_tracking;` each 412 (1628 B); `short old_state` and separate `sample`/`update`
+// + `context` before `motion` each 416 (1632 B); tail `long target_ref` 420 (1624 B); case 2 `point3f const *state_pos`
+// 428 (1632 B); 3-epilogue tail 429 (1648 B); post-switch `function_25d740` 433 (1632 B); combined clean retail-case
+// edits 437 (1636 B); plain `short maximum` 440 (1628 B, same with combo). Still BLOCKED-BY 0x2641c0's noinline
+// declaration, release 0x25c820 expansion and stacked actor_index. Body unchanged.
+// M3 lane GC r45 (13 untried compiled fast trials with 0x263210, 0x264330, 0x265680, 0x264b50, 0x264210, 0x2641c0,
+// 0x25c820 and 0x25d700 all MATCH each run, 0x1e34e0 25, 0 caveats; control 404 at 1624/1616 B, +0x2, fr=0xa4; body
+// unchanged): case 2 inline `tracking_get` view, case 3 `short &elapsed` with `++elapsed`, and case 3 compound
+// `(timer -= dec) < 0` tie 404 (1624 B); `dword volatile maximum = 1` 407 (1624 B); case 0 `(char)p[0x27] <= 0` 416
+// (1624 B); case 2 explicit `else` without `break` 423 (1632 B, +0x6, fr=0xa0); `actor` reassigned from post-265680
+// `actor_get` 424 (1620 B); merged single tail `if` + `goto done_tail` 426 (1636 B); `long &tracked` across all 5 uses
+// 426 (1624 B); threshold-first sampling test 434 (1620 B); unsampled 2-use `short inc` local 434 (1616 B); `if/else
+// if` chain in retail `0/4/2/1/3` order 443 (1641 B, al=220, mk=127); case 1 `goto release_state` on main case order
+// 456 (1596 B, +0x6, fr=0xa0, still expands 0x25c820). Every form keeps `ret 4`; blockers (`0x2641c0` noinline,
+// release-site `0x25c820` expansion, stacked `actor_index`) unchanged. Body unchanged.
+// M3 lane GC r47 (14 untried compiled fast trials with 0x263210, 0x264330, 0x265680, 0x264b50, 0x264210, 0x2641c0,
+// 0x25c820 and 0x25d700 all MATCH each run, 0x1e34e0 25, 0 caveats; control 404 at 1624/1616 B, +0x2, fr=0xa4; body
+// unchanged): function-scope `update`/`sample` cleared by `update = sample = false` + `update && sample` 402 (1620 B,
+// -2 under bar; + `actor` declared after `maximum`/`sampled_one` 402; + `short old_state` and swapped `!=` 405; +
+// case 1 inverted break, case 3 `short remaining` and case 4 inverted arms 456 at 1656 B); case 0 `kind` before
+// `prop_get` and tail shared `tail_view` + `long &since` tie 404 (1624 B); sampling `actor[0x48]` second / first 406
+// / 429; case 1 inverted `!function_25da40` early break 407; case 2 `vector3d_from_points3d` 416; case 3 nested
+// `if (view)` + `short remaining` 428; case 4 inverted `if (p[0x27])` 455 (1652 B); clean `0x26be00`/`0x26be30` walk
+// + retail cases `0/4/2/1/3` + `short old_state` + function-scope `update`/`sample` and `update && sample` 421
+// (1628 B, fr=0x9c, al=222, mk=102, matching retail's loop head); same walk + retail cases + case 1 `goto
+// release_state` + plain `word maximum` + `short old_state` 441 (1616 B, fr=0x9c). Every form keeps `ret 4`; blockers
+// (`0x2641c0` noinline, release-site `0x25c820` expansion, stacked `actor_index`) unchanged. Body unchanged.
+// M3 lane 12 r245 (reduced-image screen with 0x1e34e0, 25 in every form, and 0x263210, 0x264330, 0x265680, 0x264b50,
+// 0x264210 and 0x2641c0, MATCH each run; control 404 at 1624 B): every loop read of the actor's fields through a fresh
+// lookup 473 (1648 B); the target test named once per node for its three sites 434 (1616 B, +0x6); the entry flag
+// through a fresh lookup 433; 0x263670's argument through the byte pointer 404 (same code); `update` and `sample` in
+// separate declarations 402 (1620 B, not kept). The actor index stays a stack argument. Body unchanged.
+// M3 lane GD r56 (12 untried compiled source trials + 1 pragma diagnostic with 0x263210, 0x264330, 0x265680, 0x264b50,
+// 0x264940, 0x265050, 0x265290, 0x265550, 0x264210, 0x2641c0, 0x25c820 and 0x25d700 all MATCH each run, 0x1e34e0 25,
+// 0 caveats; control 404 at 1624/1616 B, +0x2; body unchanged): on main's 404 base, inverted `!sampled_one` if/else,
+// case 3 inline decrement (no `decrement` local), case 3 pre-increment inside the rate test, and typed `s_prop_datum` /
+// `s_type_f95cd3` field accesses (no `byte *p`) all tie 404 (same code); `MAX` macro on `word volatile maximum` 406
+// (1624 B) and on plain `word maximum` 432 (1620 B); swapped `*(long *)(actor + 0x338) == index` at all 3 sites 406
+// (1624 B); case 0 `(char)p[0x27] <= 0` + case 1/4 `== 0` 416 (1624 B); `next` read from entry `actor` local 442
+// (1616 B); branchless ternary `+25` in `else` 448 (1632 B); `for`-loop `0x26be00`/`0x26be30` walk 443 (1616 B,
+// fr=0x9c, al=286, mk=232), + plain `word maximum` / `MAX` / `short old_state` / `if-else` sampler / 3-epilogue tail
+// 465 (1652 B, fr=0x9c, mk=220). Diagnostic (not counted): file-scope `#pragma inline_depth(1)` without mid-body
+// pragmas 613 (1784 B, 31 calls: expands all three `0x25d700` sites and `0x25c820`). `actor_index` stays stacked
+// (`ret 4`); blockers (`0x2641c0` noinline, release-site `0x25c820` expansion) unchanged. Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {

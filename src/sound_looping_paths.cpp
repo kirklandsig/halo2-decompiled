@@ -1616,6 +1616,91 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // `0x188f90`). On HEAD `302`: `s_decibels result;` alone, compound `log10` `if`, 1-arg `loop_path_pin`, and two-stmt
 // `blend` all tie `302` (same code); `choices.count < 2` + `choices.count > 0` `307`; `if/else` or ternary `level` +
 // direct `choice->portal` `371`/`371`. Body unchanged at 302.
+// M3 lane GC r42 (55 compiled untried fast trials across 5 batches with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840,
+// 0x2195f0 and 0x14b240 all MATCH throughout; control 302 at 3327/3327 B, +0x2a6, fr=0x4e0; body unchanged):
+// breakthrough on the blend block (`0x18b132..0x18b24c`), held as a patch: inlining `0x12aff0`'s exact body
+// (`if (!(0.0001f > fabs(a - b))) t = (c - a) / (b - a); else t = (a > c) == flag ? 0.0f : 1.0f; if (t < 0.0f) ...`)
+// via a `__forceinline` helper paired with two-use `real sq = fraction * fraction; sq * 3.0f - fraction * sq * 2.0f`
+// (with `if/else if` or `loop_path_pin` blend, with or without `cube = fraction * sq`) puts `fraction` in `XMM0`, `0.0f`
+// in `XMM1`, `sq` in `XMM2`, and emits retail's exact `mulss xmm0, xmm2; movaps xmm1, xmm2`, dropping `302 ->` **`288`**
+// (`3327/3327 B, fr=0x4e0, +0x3d2`, first 258 insns / 978 B byte-exact; NOT kept: new one-caller helper in this file;
+// writing the exact same statements inline with `distance`/`range`/`fraction`/`square` stays `302`/`305`, and helper
+// without `sq` stays `302`/`305`; on `GA r104`'s held iterator+`s_decibels` lead it reaches **`mk=10`**, 915/928 insns
+// byte-exact, leaving only 1 SIB order, 1 override add, 2 `0x188f90` barrier swaps, and 2 `approach` `addss` orders).
+// Other trials on HEAD `302`: `blend` before `fraction`, `sq*3; frac*=sq`, `if/else if` `fraction` + `sq`/`cube` tie
+// `302`/`305`; inline `blend` in `choice->gain` `335`; const-first nested cube / `frac = frac*sq*2` / cubic helper /
+// `cube` before `blend` / `pin_inplace` `305` each; `range` before `distance` `448`; `no choice ptr` `618`; in-place
+// `12aff0` `loop_path_pin` `620` (puts pre-pin `fraction` in `XMM0` then copies to `XMM2`); inline uninit `12aff0` `691`;
+// Site 1 `current + PIN_126660` `817` (`3495 B`); `s_static_stack`/`s_static_flags` templates with `__forceinline`
+// methods/ctors `891..917` (`fr=0x4e8/0x4ec`); clean `used` `memset` first + `data_datum_iterator_next_inlined` +
+// `word_flags_set` bit 9 `522` (`520` with `s_decibels result` + `0xc2800000ul`, `mk=35`). Body unchanged at 302.
+// M3 lane 15 r209 (reduced-image screens with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0 and 0x14b240, MATCH each
+// run; control 302). Symbol count (diagnostic): 1, 2 or 3 unused initialised locals at the top 302 (same code), 4, 5,
+// 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29 and 31 each 303, so no count moves the blend block or the register
+// roles. Reading of the blend block: retail forms the square in a new register and the cube in the fraction's own
+// (`movaps xmm2, xmm0; mulss xmm2, xmm0; mulss xmm0, xmm2`), ours the cube in the square's; the product's first operand
+// is the higher ranked leaf, and the fraction outranks a named square only when it is an inlined helper's result.
+// Retail's `fabs(-range)` is 0x12aff0's `fabs(a - b)` with a zero first argument, so the fraction is
+// `function_12aff0(0.0f, range, distance, true)` expanded here. Forms, with 0x12aff0's seven callers and 0x21e230 in
+// the screens (0x12aff0, 0x12a810, 0x12ac20, 0x12ad30, 0x192d70, 0x219f80, 0x21ece0, 0x220fd0, 0x21e230, MATCH unless
+// named): that call with 0x12aff0's declaration as it is (inline, kept out of line) 831 (3258 B, a call); with the
+// declaration line removed 814 (3270 B, still a call; 0x12ac20 55, 0x12a810 130, 0x21e230 6, 0x21ece0 99, and those
+// four differ the same way with 0x18ae80's body untouched); with the declaration plain `inline` 305 (3327 B, expanded;
+// 0x12ac20 113, 0x192d70 106, 0x21e230 117, 0x21ece0 289: it is expanded in them too); that with the square named and
+// used twice (`square * 3.0f - fraction * square * 2.0f`) 291 (+0x3d2: the blend block is retail's; the same four
+// callers lost). HELD lead 291: BLOCKED-BY 0x12aff0, whose out-of-line marker four matched callers need while retail
+// expands it at this one site (the loop). Body unchanged.
+// M3 lane GC r47 (25 untried compiled clean fast trials across 2 batches with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840,
+// 0x2195f0 and 0x14b240 all MATCH throughout; control 302 at 3327/3327 B, +0x2a6, fr=0x4e0, al=135, mk=59; body
+// unchanged): `real level = inside ? choice->inside : choice->outside; real portal = choice->portal;` drops `302 -> 296`
+// (`3327 B, al=133, mk=57`, -6 under keep bar and one-use `level`: fixes `choice->portal` load after `inside`/`outside`
+// and `choice->tag` verbatim); `word_flags_set(&...->flags, 9, ...)` at both sites 304 (`al=133, mk=57`, target-only
+// 307; combined with `level`/`portal` 298 at `al=131, mk=55`, fixing Site 2's bit-9 store order); `existing.count = 0;`
+// ahead of `memset(used, 0, sizeof(used))` 475 (`al=131, mk=56`: matches retail's interleaved `xor edx, edx; mov
+// [esp+0x2c], edx; mov [esp+0xec], 0; mov [esp+0x30], edx`; `memset` before `existing` 508, brace-0 after `existing`
+// 302); `PIN_126660` with `sq`, override `decibels + gain` / `.value +=`, fade unary `-gain`/`-sound->gain`, build
+// `sound` ptr for `range`, separate `existing.count++`, and target-loop `pool` local all tie 302; `PIN_126660` raw
+// and inline ternary clamp + `sq` 305; direct `choice->portal` (subtracted, `portal +`, or `blend *`) 371 each;
+// `if (inside)` split `portal` 592; override `gain + decibels` 590; new `pinned` local from `loop_path_pin` (with or
+// without `sq`) 617; combo `level`/`portal` + bit-9 target + `existing`-first `memset` + `gain + decibels` 600
+// (`mk=54`). Still BLOCKED-BY 0x12aff0 and 0x188f90. Body unchanged at 302.
+// M3 lane 5 r309 (reduced-image screens with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0 and 0x14b240, MATCH each
+// run; control 302, aligned 103 counting nine trailing pad rows, register-masked 68; body unchanged). HELD lead 293
+// (fast and plain, 3327 B, +0x2a6, aligned 69, masked 33; held as a patch): both pool scans through the existing
+// data_datum_iterator_next_inlined with the one iterator reused, the existing list appended in the form of the two
+// lists beside it (`existing.count++; existing.elements[existing.count - 1] = ...`), `word_flags_set(&sound->flags,
+// 9, true)`, and the four approaches through the existing approach_angle, moved from 0x126660's file into the shared
+// sound header (0x126660 still matches). No statement is reordered: with the count-first append the helper form
+// keeps retail's length, NONE holds EBX over the target loop (no 0x100 hoist, register compares, retail's used-bit
+// load / or / store), and only the positional score hides it. Its full check loses the layout flipper 0x24cf66 (and
+// 0x41640), so main's body is back. Parts measured on the way (aligned / masked in brackets): the fade scan alone
+// through the helper 302 (same code); both scans with a separate fade iterator and the count-first append 305 [76/44],
+// that with word_flags_set bit 9 299 [71/39], that with the post-increment append 530 (3305 B); both scans with the
+// iterator reused and the count-first append 302 [73/41], that with bit 9 302 [74/42]. On the separate-iterator 299
+// form: the first scan's clear through `word_flags_set(..., 9, false)` 299 (same code); `memset(used, 0,
+// sizeof(used))` in place 300; the existing count cleared ahead of that memset 377 [68/39] (retail's `xor edx, edx;
+// mov [used], edx; mov [count], 0; mov [used + 4], edx` exactly); the existing list declared ahead of the brace-zeroed
+// used words 299 (same code); the new target's floor as `s_decibels(0xc2800000ul)` 518 (3304 B), that with
+// loop_path_decibels in the portal file's result-local shape 313 [66/36]; the append as `long slot =
+// existing.count++; existing.elements[slot] = ...` 468 [63/33]; the four approaches through approach_angle 296
+// [72/36], at the target loop's two sites only 296, at the fade scan's two only 302; approach_angle on main's body
+// 305; approach_angle with the floor and the result-local shape 309 [56/27], without the floor 311, at the target
+// sites only 316, with the first scan's clear through word_flags_set 313, with the count ahead of the memset 407
+// [53/27]. On the reused-iterator form with bit 9: approach_angle with the floor and the result-local shape 294
+// [58/30], that with the first scan's clear through word_flags_set 294 (same code), approach_angle at the target
+// sites only 294 (same code), at the fade sites only 294 [64/36], no approach_angle 297 [67/39], approach_angle
+// without bit 9 310 [61/32], approach_angle with the result-local shape alone 293, approach_angle alone 293 [69/33]
+// = the held form. Composites with the match-only orders (separate fade iterator): slot append, count ahead of the
+// memset, floor and result-local shape 331 [52/27], with the level named ahead of the portal 325 [50/25]; count-first
+// append with those three 404 [58/33]; slot append with the floor only 315 [62/34]; slot append with the count ahead
+// of the memset 227 [60/33]; the two-statement slot (`slot = count; count = slot + 1;`) with all three 328 [49/24];
+// with approach_angle: count ahead of the memset 374 [63/30], slot and count ahead of the memset 218 [55/24], those
+// with the floor 330 [49/25], with the level too 321 [40/16]. On that last composite 31 real rows differ and they are
+// four causes: the blend block (0x12aff0's expansion, 21 rows), the `xor edx, edx` / `mov byte [ecx + 2], 3` order at
+// both inlined 0x188f90 starts, the decibel approach's sum in the target loop (retail loads `current` from its home
+// and adds the pinned delta to it, ours adds the home into the pinned delta) and the fade scan's first approach
+// (retail adds the gain into the pinned delta and copies it back, ours adds in place); the first of those sums is one
+// row short, so every row after it reads as different (321 positional for 31 real rows). Still BLOCKED-BY 0x12aff0.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

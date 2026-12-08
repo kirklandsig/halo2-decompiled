@@ -65,13 +65,13 @@ Analysis, documentation and review do not need it.
 
 ## Status
 
-Decompilation is under way, and 11161 retail functions now match byte for
+Decompilation is under way, and 11163 retail functions now match byte for
 byte. The checker reports:
 
 ```
-matched 11161 of 11326 game functions (2484769 of 2786206 bytes, 89.18%)
+matched 11163 of 11326 game functions (2487526 of 2786206 bytes, 89.28%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
-matched 12630 of 17654 functions in scope (2779556 of 3904218 bytes, 71.19%)
+matched 12632 of 17654 functions in scope (2782313 of 3904218 bytes, 71.26%)
 ```
 
 Matched code so far includes:
@@ -91,9 +91,9 @@ Every function is checked automatically on every build, so a match stays a
 match. Refer to [docs/PROGRESS.md](docs/PROGRESS.md), which is updated as work
 lands.
 
-The whole-game build is tracked too. On 2026-12-07 every object compiles and
-the game links with the stub files; 50 functions with source are not
-reachable yet, and 11 of 2573 named globals are not at retail's starting value
+The whole-game build is tracked too. On 2026-12-08 every object compiles and
+the game links with the stub files; 35 functions with source are not
+reachable yet, and 11 of 2756 named globals are not at retail's starting value
 yet (7 of them are the physics library's license data, left out on purpose). The table is under [Recompiling](#recompiling).
 
 ## Recompiling
@@ -115,12 +115,18 @@ compiles every file and links the game. Its progress, measured on `main`:
 | 2026-12-07, after #1947 | all 1886 | yes | 17 | 59 | 11 of 2573 |
 | 2026-12-07, after #1949 | all 1886 | yes | 17 | 55 | 11 of 2573 |
 | 2026-12-07, after #1951 and #1953 | all 1886 | yes | 17 | 50 | 11 of 2573 |
+| 2026-12-08, after #1956 | all 1887 | yes | 17 | 46 | 11 of 2704 |
+| 2026-12-08, after #1963 | all 1887 | yes | 17 | 46 | 11 of 2740 |
+| 2026-12-08, after #1966 | all 1887 | yes | 17 | 38 | 11 of 2740 |
+| 2026-12-08, after batch 562 (#1969) | all 1887 | yes | 17 | 38 | 11 of 2756 |
+| 2026-12-08, after batch 567 (#1974) | all 1887 | yes | 17 | 35 | 11 of 2756 |
+| 2026-12-08, after batch 568 (#1976) | all 1887 | yes | 17 | 35 | 11 of 2770 |
 
 The goal is 0 in the last three columns, apart from library code: the 17
 symbols still unresolved are all library code, which the console build takes
 from the SDK and the native port replaces. A global counts as not at retail's
 value when its starting bytes differ from retail's or it is zero where
-retail's is not; 131 more match except for a pointer that is not verified
+retail's is not; 100 more match except for a pointer that is not verified
 yet. Since 2026-12-07 the comparison stops at the end of each
 global's declared type and leaves out 13 references to other objects' fields;
 the earlier rows did neither. [docs/RECOMPILING.md](docs/RECOMPILING.md) has

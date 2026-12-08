@@ -1657,6 +1657,71 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // with `0` (`85`, `mk=13`) or `1` (`76`, `al=21, mk=13`) prove freeing `EBX` from `g_4e6464->time` immediately triggers
 // retail's exact `xor ebx, ebx` after `call 0x12c990` and matches every `cmp/mov/sub ..., ebx/bl` through the switch.
 // Body unchanged at 188.
+// M3 lane 7 r287 (fast screen with 0x12c960, 0x12ccf0, 0x12c990 and 0x12c820, all MATCH each run; control 188). Forms:
+// the scale as one expression 190; the three flag bools as `== 1` and shifted masks 210 (661 B, first +0x7); the
+// load call's result tested `!= NULL` with braces 188 (same code); the candidate arm clearing the wait flag only
+// when it is set 193 (665 B); the fallback switch on a `short` local 188 (same code). Body unchanged.
+// M3 lane GC r44 (19 untried + 1 repro compiled fast trials with all 9 matched peers 0x12c960, 0x12ccf0, 0x12c990,
+// 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and 0x12d5a0 MATCH unless noted; control 188 at 651/658 B, +0x16,
+// al=101, mk=56; body unchanged): on HEAD 188: `if (g_4e6470 == 1) wait = true; else wait = false;` and `0x12de70`-style
+// `bool done = resident` after `time` in `0x12c990` tie 188 (same code); `0x12de70`-style nested throttle 186 (`666 B,
+// al=87, mk=60`, under keep bar and +8 B longer, snaps `g_4e6470=ECX/g_4e6474=EAX/pri=ECX`); one-use `bool cached` 182
+// (`661 B, al=104`, under keep bar and one-use local); nested `if (wait) { if (!result) ... }` + `failed = true` switch
+// and `long i;` outside `for` + `failed = true` switch both 198 (`669 B`); `if (result)` outer early return 213;
+// `texture_cache_format_scalable` before `g_4e647b` 205 (`690 B`); `bool done = resident` before `time` 199 (breaks
+// `0x12c990` 11). On rebuilt `65` lead (`656/658 B, 223/223, al=27, mk=18`): `bool done` after `time`, `long type`
+// switch, loop-init `l_waited`/`l_failed`, `if/else` `wait`, `phys`+`blk` locals (breaks `0x12c990` 8), and diagnostic
+// `*(volatile long *)&...time` all tie 65 (still folding `[esi+eax*8+0x14], ebx` and blocking `xor ebx, ebx`);
+// `datum_get_inlined` blocks 323 (`557 B`, breaks 3 peers); diagnostic volatile `block_indices[arg_1]` 305 (outlines
+// `0x12c990`, breaks 2 peers); `time` before `entry` 87 (breaks `0x12c990` 22); `done` before `time` 98 (breaks
+// `0x12c990` 11). Body unchanged at 188.
+// M3 lane 2 r211 (fast screen with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and
+// 0x12d5a0, all MATCH on the control; control 188 at 651/658 B, 84 lines apart by a masked line alignment; body
+// unchanged). Retail's own 0x12c990 masks the block index once, loads the time ahead of the block address and stores
+// through the folded address; the copy inside this function's loop masks it twice (`mov ecx, eax; and ecx, 0xffff`,
+// later `and eax, 0xffff`), forms the block's address in a register and loads the time last, into the register the
+// result is cut out of. Tried as the cause: the loop written out in this function in place of the 0x12c990 call (the
+// entry through texture_cache_entry_get, the touch, a candidate set when resident and tested): with the touch indexed
+// by a `(word)` cast 324 (750 B, aligned 141), by the mask 306 (738 B, 142), through a block pointer local 324 (same
+// code as the cast), with the result assigned straight from the resident test 308 (740 B, 135) or 285 with the mask
+// (723 B, 128), with the index read from the field at each use 320 (749 B, 137). Every one of them makes the compiler
+// expand the first 0x12c990 call here as well (the function grows by 65-92 bytes) and loses 0x12c450 (12), so the
+// loop is the 0x12c990 call, as earlier rounds found, and the second mask comes from that expansion and not from a
+// second spelling. Left as before: the bitmap and the result take each other's register (ESI/EBP), and the zero
+// register after the load call.
+// M3 lane GC r50 (27 compiled untried fast trials + 1 repro across 2 batches with all 9 peers 0x12c960, 0x12ccf0,
+// 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and 0x12d5a0 MATCH unless noted; control 188 at 651/658 B,
+// +0x16; body unchanged): on HEAD 188: nested `if (g_4e6470 > 0)` with separate `if (restricted)` wait update,
+// `else if ((local_4 = arg_0->block_indices[arg_1]) != NONE)` in `0x12c990`, `(flags >> 3/4) & 1` on the current
+// priority chain, and named `scalable` bool all tie 188 (same code); `!loaded && !unscaled` first 190 (`654 B`);
+// `scale`/`result` before flags 190; separate `restricted` + `!restricted` priority + `failed = true` switch 191
+// (`663 B`); `restricted`/`failed` between `g_46883d`/`g_46883c` 193; `priority = (flags & 16) ? 1 : 2` default 205;
+// `if/else if` type fallback without `failed = true` 207 (`637 B`); nested `g_4e6470 > 0` with duplicated `else if`
+// 209; `bitmap->cache_format == 3 && g_4e6474 == 1` order 213; switch setting `g_4e647a = true` without return 219
+// (`626 B`); `if (bitmap->flags & 0x200)` wrapping body with `else result = bitmap->texture` 222; `long *block_indices`
+// in `0x12c990` `else` 226 (`642 B`); `else if ((local_4 = ...) != NONE)` with mixed array read in `0x12c990` 309
+// (`563 B`, outlines `0x12c990`, breaks `0x12c990` 36 and `0x12c450` 12). On rebuilt `65` lead (`656/658 B, 223/223`):
+// `else if ((local_4 = ...) != NONE)` in `0x12c990`, `bool &` out-params on `0x12c990`, `else local_0 = NULL` (breaks
+// `0x12c990` 140), `candidate = NULL` pre-init, C++ if-init `candidate`, and nested `else`/`if (wait)` all tie 65;
+// mixed read in `else if ((local_4 = ...) != NONE)` 305 (outlines `0x12c990`, breaks `0x12c990`/`0x12c450`); clean
+// non-duplicated `shared` after separate-`restricted` throttle with E1 122 (`658/658 B`); diagnostic `else if (!result)
+// result = NULL;` 88 (reuses `esi`, no `xor ebx, ebx`); diagnostic `failed = false;` inside candidate arm hits 38
+// (`659 B, mk=7`) and + `D3DResource *fb` switch 35 (`656 B, al=9, mk=7`: emits `xor ebx, ebx` after `call 0x12c990`
+// and matches all 33 switch/epilogue insns including `sub eax, ebx`, yet `g_4e6464->time` still clobbers `EBX` and
+// re-zeroes it inside the loop, proving `CON(0)` in `EBX` alone does not prevent `[esi+eax*8+0x14], ebx` folding).
+// Body unchanged at 188.
+// M3 lane GA r120 (23 valid compiled untried fast trials across 2 batches with all 9 matched peers 0x12c960, 0x12ccf0,
+// 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and 0x12d5a0 MATCH throughout, 0 caveats; control 188 at
+// 651/658 B, +0x16; body unchanged): on HEAD 188: reusing one `D3DTexture *` local for `loaded`/`candidate`, separate
+// loop-local out-bools passed to fallback `0x12c990`, split `0x12de70`-style `g_4e6470 > 0` throttle, stack-slot
+// renames (`a_restricted`/`z_result` and full 6-local order), `do-while` / `while` loops, and `case 1` before `case 0`
+// all tie 188 (`651 B`, same code); swapped `if (!loaded)` first 190 (`654 B`); `level` `if/else` + `priority = 2` +
+// `failed = true` switch 191 (`664 B`); shifted `(bitmap->flags >> 9/7) & 1` 196 (`662 B`); `failed = true` switch
+// combined with reused `loaded`, separate loop out-bools, per-case `failed = true`, `default` mid-switch, bool-cast
+// flags, or single-exit `goto done` all 198 (`669 B`); `priority = 2` before `level` + `failed = true` switch 200;
+// per-case `g_4e647a = true; return result;` 203 (`637 B`); outer `D3DTexture *shared = NULL` 203 (`660 B`, + `failed =
+// true` switch 230); `case 2` without `default` + `failed = true` 205; `priority = 2` at top with `restricted`/`failed`
+// 210 (`fr=0x14`). Body unchanged at 188.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

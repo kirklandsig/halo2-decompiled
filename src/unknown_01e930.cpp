@@ -850,6 +850,84 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // on the mask 275 (1099 B), `void *block = NULL;` after the start time 287. The 269 form moved into a file of its own
 // with /arch:SSE (the allowed move, screened only) 267 (1105 B): the entry still pushes ESI first and lacks the two
 // zero stores to the memory-status record's 0x18 dword. Body unchanged.
+// M3 lane GB r107 (51 untried fast source trials + 4 DSE diagnostics + 2 flag screens; 13 peers MATCH every run except
+// /Ob2 screen; control 274 at 1101/1098 B; body and flags unchanged): in place on 274 (13 trials), positive-nested
+// block/movie/texture cleanup + if-raised size + single loading bool + direct_sound local + texture before unknown54 +
+// interleaved surround 271 (1098 B, fr 0x40, +0x1a, al 142, mk 79; -3 under bar, + (real) cast 271, + per-arm open 277,
+// + late block 277, + read-back size 289, + unrotated while 282, + no direct_sound local 271/277), same with goto fail
+// 272 (1098 B, fr 0x40), ternary size + positive tail 280 (+ late block 289), clean function_80e14 + all retail shapes
+// 300 (1083 B, fr 0x3c, mk 42), base size + all-positive nesting 287. Screened on the /arch:SSE 1087 B fr 0x40 lead
+// (al 14, mk 8; restored): non-volatile entry +0x18 forms all DSE'd at 294 (sret 32-byte returns, 32-byte ctor+dtor,
+// direct/pointer/loop/bitfield-union/derived-ctor pre-memset status stores, brace-init + memset, nested status wrapper,
+// and diagnostics: inline/cross-TU empty calls, late-false address/flags branches 294/297); all-positive nesting 294,
+// 4-site goto fail 302, inline alloc/sound/protect/end-flag/movie-param/member-pair helpers 294, typed material 294,
+// bitmap ref 294, height-first / width*height*bpp 294, bh/bw locals after memset 295, height-before-width store 294,
+// inline/forceinline bitmap-size and mat+bitmap helpers 319/468/282, forceinline audio helper 307, tex helper 290,
+// split format/copy-flags structs 280, { long format; word copy_flags; word pad; } 283, { short format; short pad;
+// dword copy_flags; } 273 (1098 B), bitfield pair / 1-field bitfield locals / store-cf-return-fmt 294 (height takes si
+// once 0xa folds), pair at top/after-mem/after-alloc 287/289/235; same-TU /O2 /Ob1 /arch:SSE /Gr ties 294 (13 peers
+// MATCH), while dropping /Ob1 breaks 0x156560 and 0x1566c0. Remaining: /arch:SSE, non-volatile origin of the two entry
+// status+0x18 stores, and ranking height above 0xa at frame 0x40.
+// M3 lane 3 r369 (fast screens; control 274 at 1101 B; the SSE-file lead rebuilt in a file of its own, screened only,
+// 294 at 1087 B). Reading of retail's two entry stores: they are EBX stores to one dword that the status record's clear
+// then overwrites, the shape two separate short-lived stack values give when they share a cell with the record. Forms
+// on the lead with the retry helper written out by hand (that alone 314 at 1064 B: the device-busy test is then a
+// call): the start time zeroed at the function's top and assigned from the zeroing reader 314 (the top stores vanish);
+// the elapsed time zeroed at the top 314; a named second reading zeroed at the top 314 (the same code each); the
+// start zeroed at the top and assigned straight from the raw counter reader 280 (1064 B: its two zero stores stay and
+// move to the entry, at its own home); the start and a second reading both zeroed at the top and both assigned from
+// the raw reader 338 (1046 B, frame 0x38: the two low halves share one dword and the two high halves the next, at the
+// base of the status record, each as ebx, ebx, then the clear's eax; that is retail's pattern, but at +0 and +4 where
+// retail has a single dword at +0x18, so retail's two values read as 4-byte members 0x18 into something the size of
+// the record, not as 64-bit clock values). Body unchanged.
+// M3 lane GD r52 (101 compiled fast trials + 4 diagnostics/repros; plain-confirmed over 30 VAs with all 15 file peers,
+// 3 SSE Bink peers, 4 callers, 2 callees and flippers intact; control 274 at 1101/1098 B, fr 0x3c, al 162, mk 116;
+// held 274 -> 223 at exact 1098/1098 B, exact fr 0x40, +0x1a, al 78, mk 58): dropping invented `bool large` for direct
+// `(flags & 0x100) ? 0x1400000 : 0x400000` (alone 274, al 106, mk 95), reading `void *direct_sound` once across
+// `function_155e50` (alone 279, al 144, mk 104), opening the movie per arm of `if (flags & 0x100)` (alone 282, al 144,
+// mk 96), and writing the final `if (g_4e9188.texture)` positively with `else { function_1565e0(); }` (alone 276, al 96,
+// mk 80) each lower aligned and masked diffs alone and together align lines 124..204 lockstep with retail (-51; leave-
+// one-out ablations 261/278/276/280; full positive nesting ties 223; `== false`/if-else `unknown03` tie 223; `(real)`
+// cast ties 223; late `block` 231; interleaved surround + `texture` before `unknown54` 221, -2 order not kept; match-
+// only `loading` bool + `permanent_memory_size` read-back 223/225, not kept). Also tried in place: `function_80e13` 270,
+// `function_80e14` 294, do-while retry 318, `short` width/height 268. Screened in `/arch:SSE` `src/unknown_1564e0.cpp`
+// on the 1087 B fr 0x40 `{ long format; dword copy_flags; }` lead (repro 294, al 13, mk 7; 49 trials + 3 cross-TU LTCG
+// diagnostics, all restored): pre-`memset` non-volatile `+0x18` probes (`memset4`, `memcpy`, ternary pointers, placement
+// `new`, C++ ref, float union, tail `memset`, missing-return sibling, partial status copy, LTCG-inlined cross-TU false
+// branch) all DSE'd at 294; non-folding `0x1358c0(10)` diagnostic stays 294 (10 never promotes to `ebp` without pair),
+// while raising `height` priority across a call drops `0xa` to `ebp` at fr 0x40 (298); pair before `XPhysicalProtect`/
+// `direct_sound` 235/236 (1098 B), short+pad pair 285, phi pair 284/293, `bink_init_bitmap`/`material` helpers 282/294,
+// `thiscall`/`i64` union/const-ref/enum/dword-const pair 282..294, `switch` format/copy_flags 294, clean non-flag skip
+// 304 (fr 0x3c). Remaining: `/arch:SSE` float/timeout code, the two entry `status+0x18` zero stores, unrotated retry
+// loop (`function_80e14`), and ranking reloaded `height` above `0xa` at fr 0x40.
+// HELD by machine 3: retail reads direct_sound once into esi and lays out the texture arm first, so those two
+// forms are real, but alone they do not lower the score (leave-one-out above); the two open calls copy one retail
+// call site and dropping `large` is match-only, so the 223 form is held as a lead; body restored.
+// M3 lane GC r50 (21 compiled untried fast trials across 2 batches with all 16 non-caveat peers MATCH throughout;
+// control 274 at 1101/1098 B, +0x2; body and flags unchanged): in place (12 trials), `direct_sound` local + positive
+// final texture test 275 (1099 B; + `function_80e13` 264 at 1107 B, NOT kept: lengthens body away from 1098 B and
+// subset ablations give `function_80e13`+`direct_sound` 273, `function_80e13`+positive tail 284, and +`open_flags` 274;
+// + `open_flags` without `large` 273 at 1098 B, fr 0x40; + `dword` mask local 274; + `function_80e14` + interleaved
+// surround 305; + `if (large)` size 284; + interleaved surround + texture before `unknown54` 277; + direct ternary
+// open 276), typed material view struct 274 (same code). Screened in `/arch:SSE` `src/unknown_1564e0.cpp` on the 1087 B
+// fr 0x40 lead (9 trials, restored): `MEMORYSTATUS = { 0 }` + post-init `dwTotalVirtual = 0` (1x or 2x, inline or
+// forceinline) 298 (1087 B, keeps one `ebx` store after zeroing); post-`memset` double `dwTotalVirtual = 0` 355
+// (inline, outlines) / 273 (forceinline, 1098 B, collapses to one post-`memset` `ebx` store); non-volatile 32-byte
+// entry gate helper 294 (DSE'd); `height`/`width` loaded before material `memset`, `height` loaded across
+// `function_155e50`, and height-first size product 295/294/294/294 (`0xa` still takes `esi` over `height`).
+// M3 lane GC r53 (14 untried fast trials + 1 repro with all 16 matched peers MATCH throughout; control 274 at
+// 1101/1098 B, +0x2; body and flags unchanged): in place on 274 (5 trials), `direct_sound` local + positive nesting
+// of both texture tests 275 (`1099 B, al 154, mk 88`), + all-4 positive nesting 275 (`1099 B`), `direct_sound` +
+// positive tail + `function_80e14` 307 (`1079 B`, + texture before `unknown54` 305 at `1081 B`), `direct_sound` +
+// positive tail + flipped `!(flags & 0x200)` + `(real)` timeout cast 277 (`1099 B`). Screened in `/arch:SSE`
+// `src/unknown_1564e0.cpp` on the 1087 B `fr 0x40` lead (repro 294, `al 17, mk 9`; 9 untried trials, restored):
+// uninitialized top-declared `{ long format; dword copy_flags; }` pair (assigned after width/height) 294 (same code;
+// + `function_1358c0(fmt.format)` 294; declared pre-surround 294, proving symbol declaration order alone does not
+// move `0xa` to `ebp`), uninitialized top-declared `width`/`height` tail locals 295 (`1086 B`), file-local texture
+// setup helper returning `format` 348 (`1033 B`, outlines), pre-`memset` `dwTotalVirtual = 0` with intervening
+// `dwLength` / nested brace copy / top zeroed `bins` array all DSE'd at 294, and `MEMORYSTATUS = { 0 }` with
+// intervening `dwLength` between two `dwTotalVirtual = 0` stores 298 (`1087 B`, collapses to one post-init `ebx`
+// store). Remaining: `/arch:SSE`, non-volatile origin of the two entry `status+0x18` stores, and `0xa` in `ebp`.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

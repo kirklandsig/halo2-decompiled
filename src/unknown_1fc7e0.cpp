@@ -399,6 +399,54 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // (`mk=125`), late `fire`/`second_barrel`/`scale` decls without moving `scale = 1.0f` 1128 (`5092 B, fr=0xb0, al=679,
 // mk=116`), inline `prop_ref_get(actor->target.prop_reference)` 1106 (`5108 B, mk=126`). Still BLOCKED-BY 0x1fe0e0,
 // 0x1e4220 and 0x200110 on main.
+// M3 lane GA r109 (11 compiled untried clean single-file fast trials + 5 restored lead diagnostics with all 18 matched
+// callees MATCH throughout; control 1102 at 5112/5128 B, +0x2, fr=0xac, 1277/1284 insns, al=566, st=372, mk=194; body
+// unchanged): clean single-file forms on HEAD: `vector3f_add(&actor->aim_offset_step, &actor->aim_offset, ...)` +
+// `vector3f_add(&actor->aim_point_base, &actor->aim_offset, &actor->aim_point)` 1118 (`5096 B, al=536, mk=164`, +
+// `vector3f_scale` + `point_offset_along_vector` on follow/lead 1118, `al=534, mk=162`); zero-goto structured `if/else`
+// gates ending in `if (!may_advance) actor->state = 0;` 1254 (`5132 B, fr=0xb0, al=512, mk=187`); `do { ... } while
+// (0)` gates 1469 (`fr=0xb4`); dropping `factor` local (clamping `actor->blend` in place) 1095 (`5112 B, al=494,
+// mk=191`, NOT kept: -7 under bar and splits retail's single `[ebp+0x710]` store into two); `dot3f(&actor->aim_direction,
+// &facing)` 1102 (`mk=193`), removing `goto aim;` (`if (actor->state == 0) next_state = NONE; else next_state = 0;`)
+// 1102, and combined single `if` may-fire gates 1102 (same code each); ternary tail `flags810` stores 1125 (`5092 B`),
+// flat `&&` target selection 1119, single post-branch `evaluated = true` 1167 (`fr=0xb0`). Restored diagnostics on the
+// `0x1fdbf0` `/Ob1` + `inline 0x1e4220` + clean `0x200110` lead (all 4 files restored): rebuilt 942 at exact `5128/5128
+// B, 1284/1284 insns, fr=0xa4, +0x6f, al=267, st=226, mk=98`; zero-goto structured `if/else` gates hits 940 at exact
+// `5128/5128 B, 1284/1284 insns, fr=0xa4, +0x6f, al=265, st=224, mk=96` (0 masked diffs in first 306 insns; `ESI`/`EDI`
+// allocation across `0x1fd1a4..0x1fd5c3` still unchanged, ruling out `goto reset;` vs structured `if/else` branch
+// weights); removing `goto aim;` 942 and combined may-fire `if` 942 (same code); `do/while(0)` gates 1411 (`fr=0xa8`).
+// Still BLOCKED-BY 0x1fe0e0, 0x1e4220 and 0x200110 on main.
+// M3 lane 11 r222 (fast screen with 0x1c8df0, 0x200110, 0x1fe0e0, 0x1e4220 and 0x113da0, all MATCH each run; control
+// 1102 with these peers, aligned 566, masked 194). A cross-reference scan of retail finds one call each to 0x1fe0e0
+// (0x1fc8b9) and 0x1e4220 (0x1fc95d), both here, so no other caller explains the inlining. Forms: the cluster test
+// through the existing `bit_vector_test(g_4e6948->active_clusters, state->location.cluster_index)` 1125 (5096 B); both
+// blend tests as `!(1.0f > x) || x > 0.0f` (retail's `comiss` against 1.0 then the zero test) 1103 (5120 B); that
+// plus the grenade block's direct `actor->unit_index` / `grenade_entry->grenade_type` arguments 1100 (5116 B, under
+// the bar); the facing dot spelled i, j, k 1102 (emitted k, j, i: this build reverses the source sum and puts the aim
+// member first in each product); spelled i, k, j 1102 (emits retail's j, k, i order; only the i product's operand
+// order differs). Body unchanged; still BLOCKED-BY 0x1fe0e0, 0x1e4220 and 0x200110.
+// M3 lane 4 r321 (fast screen with 0x1c8df0, 0x200110, 0x1fe0e0, 0x1e4220 and 0x113da0, all MATCH each run; control
+// 1102; with stack offsets masked 1007 of 1284 rows align, with registers masked too 1150). The aim point through the
+// existing `vector3f_add(&aim_point_base, &aim_offset, &aim_point)` (base first, as retail adds through a result pointer)
+// 1118 (5096 B); special mode case 2 written like case 1 (`if (barrel_count <= 1) allowed = false;`) 1128 (5100 B);
+// the tail's three non-scale flag updates through the existing `bit_vector_set` 1097 (5116 B, under the bar); the shot
+// delay floor as an `if` on `ticks` 1121 (5096 B); the speed store tested on `!linear` 1103. Body unchanged; still
+// BLOCKED-BY 0x1fe0e0, 0x1e4220 and 0x200110.
+// M3 lane 5 r309 (H2M_FAST with 0x1c8df0, 0x200110, 0x1fe0e0, 0x1e4220, 0x113da0 and 0x1fdbf0, all MATCH each run;
+// control 1102 at 5112/5128 B, +0x2, aligned 566, register-masked 194; body unchanged). Frame reading: retail zeroes
+// four flag bytes in the entry block and keeps them as may_advance +0x13, not_facing +0x14, evaluated +0x15, changed
+// +0x16, in_range_check +0x17 (neither name nor count order); ours packs changed, in_range_check, not_facing and
+// evaluated at +0x10..+0x13 and may_advance alone at +0x1b. Forms: evaluated set once after the target arms (ahead of
+// the 0x1ffbd0 call) 1167 (5148 B, aligned 553), with the 0x200110 cleanup 1149 (5140 B); the cleanup alone and the
+// cleanup with the direct reset re-measured 1110 / 1247 (5128 B, aligned 495; the frame is then retail's 0xa4 and
+// may_advance a frame byte, as r242 found). Existing helpers: the tail's three non-scale flag updates through
+// bit_vector_set 1097 (aligned 574, masked 189, the r321 form); that with the grenade block's direct
+// `actor->unit_index` / `grenade_entry->grenade_type` arguments 1094 (5112 B, aligned 568, masked 188); that with the
+// fire bit through bit_vector_set too (`if (fire) scale = 1.0f;` kept) 1096 (aligned 563, masked 197); that with the
+// facing dot through dot3f, either argument order, 1091 (5116 B, aligned 577, masked 198: a positional gain from the
+// length while the aligned counts get worse, not kept); the direct arguments with dot3f alone 1095 (aligned 559,
+// masked 193); bit_vector_set with bit_vector_test for the cluster test 1120 (5100 B), with the direct arguments 1113.
+// Still BLOCKED-BY 0x1fe0e0, 0x1e4220 and 0x200110.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {

@@ -1670,6 +1670,83 @@ static inline long team_score_195ed0(long team)
 // guard written `ranking.team_count > rank` 100 (same code); `short team` 227 (1259 B, first +0x7); the ranking flag
 // test without the `(bool)` 172 (1210 B); the score read into a local ahead of the entry pointer 225 (1148 B); the
 // player-rank loop through a named record pointer 100 (same code). Body unchanged.
+// M3 lane 7 r287 (fast screen with 0x196470, 0x1587f0, 0x161e60, 0x162030, 0x199310, 0x199460 and 0x23f3e0, all
+// MATCH each run; control 100). Forms: both rank loops with `++rank` 100; the player-rank store through a named
+// record pointer 100; `rank` declared in each loop header 100 (the same code each); the score clamp stored without
+// the `(short)` cast 100 (same code); the rank loop reading the ranked team at each use instead of a local 216
+// (1257 B, first +0x7). Body unchanged.
+// M3 lane GB r108 (15 compiled untried fast trials + 1 repro with 0x196470, 0x1587f0, 0x161e60, 0x162030, 0x199310,
+// 0x199460 and 0x23f3e0 all MATCH throughout; control 100 at 1211/1210 B, +0xc, al=67, mk=46; body unchanged): on
+// HEAD `100` base: inner `<= 0x7fff` ternary (`< 0 ? 0 : (<= 0x7fff ? score : 0x7fff)`) 100 (`1211 B, al=62, mk=44`),
+// `if/else if (<= 0x7fff)/else` 128 (`1221 B, mk=44`). On `__forceinline` + `short team` + mixed 3rd arm `0x1587f0`
+// (repro 240 at `1269 B, 8/7 calls, bp=0`): inner `<= 0x7fff` ternary 240 (`al=83`), `if/else if (<= 0x7fff)/else`
+// 245 (`1275 B`), `s_statborg *statborg` local inside `team_score_195ed0` 240, Loop 1/4 named pointers 240, explicit
+// `game_engine_get() && TEST_FIELD_BIT(flags184.bit0)` in `team_is_active_195ed0` 194 (`1237 B, mk=40`), nested-`if`
+// helper bodies (alone, + Loop 1/4 locals, + `<= 0x7fff`, + nested Loop 5 `observer`/`channel` `if`s, + nested outer
+// `g_510ca0`/`!g_510cb1` `if`s) all 240 (`long team` 191 at `1237 B`), ternary-return Arms 1/2 + `0x1587f0` Arm 3 243
+// (`1274 B`), all-nested structure with native 3-arm `0x1587f0` 192 (`1241 B, 12/7 calls`); all keep `0x1587f0`
+// expanded (`bp=0`). Body unchanged at 100.
+// M3 lane GB r110 (14 compiled untried source trials + 1 `#pragma inline_depth(2)` diag with 0x196470, 0x1587f0,
+// 0x161e60, 0x162030, 0x199310, 0x199460 and 0x23f3e0 all MATCH throughout; control 100 at 1211/1210 B, +0xc,
+// al=67, mk=46; body unchanged): on HEAD `100` base: nested outer `if (g_510ca0) { if (!g_510cb1) ... }`,
+// `PIN(..., (short)0, (short)0x7fff)`, Loop 5 nested `if (observer)` / `if (channel != NONE)`, Loop 5 `byte
+// connected` with `1`/`0`, and Loop 3 `(char)(ranking.team_ranks[rank] / 2)` with `s_input_entry *const` all tie
+// 100 (same code); Loop 2 `short team` 331 (`1243 B`), Loop 2 `unsigned long index` 254 (`1211 B, +0x7`), `MIN(MAX(
+// team_score_195ed0(team), 0), 0x7fff)` 327 (`1337 B`), `bool running = function_x340af0()` local in
+// `team_score_195ed0` 199 (`1241 B`), Loop 4 `short` rank alone 175 (`1223 B`). On `__forceinline` + `short team` +
+// mixed 3rd arm `0x1587f0` (`240`, `8/7` calls, `bp=0`): Loop 5 init-at-decl + nested `if`s, `(short)` clamp bounds,
+// and diagnostic `#pragma inline_depth(2)` all tie 240 (`1269 B, 8/7 calls, bp=0`); `bool running` local 263
+// (`1285 B, 8/7 calls`), Loop 4 `short` rank alone 243 (`1271 B, 8/7 calls`). Body unchanged at 100.
+// M3 lane GA r115 (HELD, plain confirmed 100 -> 24 at exact 1210/1210 B, +0xa5, 341/341 insns, 7/7 calls,
+// `cmp word ptr [esp + 0x82], bp`; all 28 matched peers in this file, 0x1587f0, 0x161e60, 0x162030, 0x23f3e0, and
+// flippers 0x1c4590/0x24cf66/0x214ac0/0x214b80 MATCH; 24 fast trials across 2 batches): changing Loop 1 from
+// `for (long team = 0; team < 16; team++)` to `long team = 0; while (team < 16) { ... team++; }` (identical Loop 1
+// code, no repeated loop guard) lowers Loop 3's LTCG inline weight so that with `__forceinline` on the existing
+// `team_is_active_195ed0`/`team_score_195ed0`, `short team = ranking.teams[rank]`, and `function_1587f0(team)` on the
+// third clamp arm, MSVC outlines Arm 3 to retail's `call 0x1587f0` and emits retail's `xor ebp, ebp; cmp word ptr
+// [esp+0x82], bp; jle` verbatim, leaving only the 24 hoisted `g_510ddb` rows in the four unrolled Loop 2 passes.
+// Ablations (fast): Loop 1 `while` alone with `__forceinline`+`short team`+mixed 3rd arm 24 (kept; also 24 with
+// `while` Loops 4 & 5); Loop 1 `long team; for (...)` 240; Loop 4 `while` alone 240; plain `inline` + `short team`
+// + Loop 1 `while` mixed/PIN 320/322 (`9/7` calls); `__forceinline` + `short team` + 3-arm `PIN` + Loop 1 `while`
+// 220 (`6/7` calls); native 3-arm `PIN(function_1587f0)` + `short team` + Loop 1 `while` 228 (`10` calls); `long
+// team` + `__forceinline` + mixed + Loop 1 `while` 147 (`bp=1, 7/7` calls). Other untried trials: on HEAD, Loop 1
+// `while` 322 (`1051 B, 9` calls), Loop 4 / Loop 5 `while` 100/100, Loop 1 nested `g_510ddb` 333, Loop 5 swapped
+// `memcmp` 124 / swapped local stores 102, dropping `function_x340af0()` in `team_is_active_195ed0` 322, plain clamp
+// helper `long`/`short` 191/240; on `__forceinline` + `short team` + mixed 3rd arm (`240`): dropping `function_x340af0`
+// in active 211, direct `function_xaee93d()->statborg` 265, shift-right mask 216, early-return active 240, outer
+// `ranking` 240, Loop 1 nested `g_510ddb` 433.
+// HELD by machine 3: the loop rewritten as a `while` to move the inline weight, `__forceinline` on the
+// existing helpers and the third clamp arm calling 0x1587f0 directly are kept only inside a byte match; patch kept.
+// M3 lane GB r113 (16 compiled untried fast trials with 0x196470, 0x1587f0, 0x161e60, 0x162030, 0x199310, 0x199460 and
+// 0x23f3e0 all MATCH throughout; control 100 at 1211/1210 B, +0xc, al=67, mk=46; body unchanged): on clean HEAD `100`
+// base: Loop 1 `entry` + `== false`, Loop 3 reversed bound compares `0 > v`/`0x7fff < v`, Loop 5 2-use `owner` local,
+// Loop 5 `byte *data` local, and shared C89 `team`/`index` loop decls all tie `100` (same code); Loop 2 `short team`
+// `331` (`1243 B`), Loop 2 `team` scoped inside `!= NONE` `301` (`1211 B`), `team_score_195ed0` early return with
+// `statborg` local `163` (`1210 B`), `team_is_active_195ed0` direct single-return `&&` expression `151` (`1210 B`). On
+// `__forceinline` + `short team` + mixed 3rd arm `0x1587f0` (`240`): Loop 2 `while` (`t15`) also hits `24` (`1210/1210 B,
+// +0xa5, 341/341 insns, 7/7 calls, bp=1, al=16, mk=16`, same held class as GA r115's Loop 1 `while`), whereas Loop 5
+// `while` (`t16`) stays `240` (`8/7 calls, bp=0`), confirming the inline-weight trigger is accumulated strictly ahead of
+// Loop 3; non-`while` Loop 1 `entry`, Loop 5 `owner`, and Loop 2/5 C89 `index` all tie `240` (`Loop 2 short team` `411`).
+// Body unchanged at 100.
+// M3 lane GC r51 (28 compiled untried fast trials across 2 batches with 0x196470, 0x1587f0, 0x161e60, 0x162030,
+// 0x199310, 0x199460 and 0x23f3e0 all MATCH throughout; control 100 at 1211/1210 B, +0xc; body unchanged): on clean
+// HEAD `100` base: Loop 1 `++team`, Loop 2 `++index`, Loop 1/2 `continue` guards, and direct `g_4e9ae8` bit-5 read all
+// tie `100` (same code); Loop 1 `team != 16` `101`; Loop 2 `index != 16` `748` (`773 B`, stops 4x unrolling); Loop 1
+// `do-while` `322` (`1051 B, 9/7 calls`, same inline-weight drop as Loop 1 `while`); file-local Loop 1 inline helper
+// `535` (`1003 B, 9/7 calls`, outlines). On `__forceinline` + `short team` + mixed 3rd arm `0x1587f0` (`240`, `8/7
+// calls, bp=0`): Loop 1 `do-while` (braced or unbraced) and Loop 1 `for (long team = 0; team < 16; ) { ... team++; }`
+// all hit `24` (`1210/1210 B, +0xa5, 341/341 insns, 7/7 calls, bp=1, al=16, mk=16`, match-only class; dropping
+// `__forceinline` on `team_is_active_195ed0` or `team_score_195ed0` alone gives `190` at `9/7 calls, bp=1` or `312` at
+// `9/7 calls, bp=0`), Loop 2 `do-while` (`757`, rolls Loop 2) and a file-local Loop 1 inline helper (`376`, outlines
+// Loop 1) also trigger `7/7 calls, bp=1`, proving the inline-weight drop is specifically removing a `for`-header
+// increment clause (or the loop itself) ahead of Loop 3; keeping the `for`-header increment (`++team`/`++index`, `!=
+// 16` `241`/`696`/`697`, `continue` guards, `long team = 0; for (; ...)`, braced `for`, direct `g_4e9ae8`, Loop 2
+// counter ptr, file-local Loop 2 body inline helper `858`) stays `bp=0` (`240..858`). Body unchanged at 100.
+// M3 lane 3 r370 (fast screen with 0x196470, 0x1587f0, 0x161e60 and 0x162030, all MATCH each run; control 100): the
+// address-index store ahead of the configuration copy 150 (1210 B; the teams flag is still read ahead of the copy);
+// the rank loop's score stored ahead of its rank byte 109; the player loop's team entry written through the table
+// under one joined test 246 (1243 B); the player declared in its test 100 (same code); the score helper's team test
+// through the real 0x161e60 180 (1225 B). Body unchanged.
 // @retail 0x195ed0
 void function_195ed0(void)
 {

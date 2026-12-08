@@ -2482,6 +2482,19 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // resize's handle argument, the write's handle argument and the close's invalidation each through the file record
 // (`file->handle`) 7 / 7 / 7; the validation path as `&file->unknown04[0x20]` on main's body 7 (all the same code). Body
 // unchanged.
+// M3 lane 8 r295 (reduced-image screens with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH each run; control 7
+// at 930 B). The allocator colours `valid` (the 0x213800 result and the compare result, one web over the validation
+// blocks) into EAX at priority 228, so the stored checksum's scratch load cannot take EAX there. Forms on main: the
+// header read assigned to `valid` and tested (`valid = cache_file_header_read(index); if (valid) ...`) 83; the same with
+// the range test joined to it 83; the checksum as `valid = valid && stored == read` 78; as `if (valid && stored !=
+// read) valid = false;` 67; the header read assigned with the `&&` checksum 100 (918 B). Body unchanged.
+// M3 lane 7 r288 (reduced-image screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH each run; control 7 at
+// 930 B). A forced-ranking search over 30 single decisions found no match (best 7); the colouring gives the write's
+// flags temporary EAX at priority 40 with every scratch register free. Forms on main: the close tested as
+// `!(resized && bytes_written == 0x800)` with the count declared at the size block's top and no written flag 165; the
+// handle cleared between the close call and its wait 95; the write's handle as an aggregate read from `file->handle`
+// 7; the write header declared ahead of the count 7; the checksum compare with the header's value first 7 (the three
+// 7s the same code). Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {
