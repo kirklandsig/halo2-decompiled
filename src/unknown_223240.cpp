@@ -819,6 +819,10 @@ void function_2232a0(void)
 // probe (42/120/23/19). So the alignment need reaches 0x2b5d0 from 0x2b790's own frame (0x16c bytes, 16-aligned with
 // the return address; no double and no aligned SSE store in it), not from anything below it. Body unchanged; still
 // BLOCKED-BY 0x2b5d0.
+// M3 lane 12 r245 (reduced-image screen with 0x223240 and 0x2232a0, MATCH each run; control 22, +0x202): the player
+// scan through the existing next-local-player helper 313 (430 B); the loop's view argument as a pointer sum 22; the
+// g_510c50 byte read as a bool 22; the layout test written out by De Morgan 22 (the 22s the same code); the found arm's
+// repeated `local_5 = 0;` removed 103 (+0xa8: retail keeps it). Body unchanged; still BLOCKED-BY 0x2b5d0.
 // @retail 0x2234e0
 void function_2234e0(void)
 {

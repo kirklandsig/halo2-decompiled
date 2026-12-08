@@ -10,6 +10,10 @@
 #include "unknown_19d220.h"
 #include "physical_memory.h"
 
+extern wchar_t const g_453e04[];
+extern char const g_453e34[];
+extern char const g_453e60[];
+
 /* a game variant (0x614 bytes; the 16 of them are at 0x551ae8) */
 struct s_surface_description
 {
@@ -409,7 +413,8 @@ bool function_194610(long index)
 	return result;
 }
 
-char const *g_46dd5c = "multiplayer_hopper.dat";
+char const *g_46dd5c = g_453e60;
+char const *g_46dd60 = g_453e34;
 
 // @retail 0x193fa0
 void function_193fa0(s_type_acf665 *file)
@@ -953,6 +958,6 @@ struct s_46dd64
 
 s_46dd64 g_46dd64 =
 {
-	0, L"multiplayer_hopper.dat", 4,
+	0, g_453e04, 4,
 	{ { 0, game_variants_retry }, { 0, game_variants_received } }
 };

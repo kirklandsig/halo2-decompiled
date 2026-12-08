@@ -2486,6 +2486,47 @@ PRIVATE inline void *primitive_mask_get(s_primitive_data_4d0b0 *data, long index
 // `definition` first + `short part_index` 411 (1398 B); `entry->tag == NONE` first in mode 3 411; per-path `bitmap = NONE`
 // / both NONE 433/433 (1398 B); `long index` 433 (1398 B); `prefetch_base` pointer 435 (1399 B); `mode == 16` first in
 // guard 437 (1398 B). Still BLOCKED-BY 0x449e0's per-site expansion and the unread byte at [esp+0x58].
+// M3 lane 2 r211 (38 fast screens with the 14 matched peers above, 0x4cbf0, 0x44c90 and 0x45560, all as before in
+// every run; control 265 at 1418/1418 B, +0x4, 144 lines apart by a masked line alignment; body unchanged). Cause
+// tried: the earlier held form rebuilt on today's body, whose `entry_flags` read once and passed to the shared
+// geometry helper (r251) had not been combined with it.
+// HELD byte match, not kept (the fast screen, the fast check and a plain check of this function with those 17
+// others, every other one unchanged): the definition read ahead of the packed decode, `short part_index =
+// (short)(packed & 0xff)`, `long entry_index = index` for the entry lookup and the 0x4d9c0, 0x4d640 and 0x4d720
+// calls, a bool set false after the entry pointer is formed and true after the 0x15c90 call and passed as a third,
+// never-read parameter of 0x4d720, `bitmap = NONE` written again after the first mask arm's 0x4dc60 call, both
+// mapping arms through an element pointer with the texture read ahead of the bitmap, and the six pointer prefetches
+// in the order of the 0x1caa0 call's arguments. Two of those are forms the review reverts (the never-read
+// parameter, by the earlier review of this function, and the repeated NONE store, which writes the value the local
+// already holds), so the body stays and the diff is saved as this round's held patch for the coordinator's ruling.
+// Steps to it, each on the form before: those pieces without the repeated store and with main's two mapping arms
+// (indexed, bitmap first) 263 (+0x1da: the whole head is retail's; aligned 46); the repeated store 296 (1402 B, the
+// two mapping arms merge; aligned 21); the third arm through an element pointer 16 (1418 B, aligned 10); the
+// prefetch order 11 (aligned 6); then the arms' read order: second arm texture first with the third bitmap first
+// 182 (aligned 7), both through pointers bitmap first 11, second bitmap first with the third texture first 12, both
+// texture first MATCH (the second arm indexed or through a pointer alike).
+// One piece taken back out of the match, each alone: main's prefetch order 5; the definition after the decode 428
+// (1402 B); the long part index 416; no long index copy 391; the third arm indexed 296 (1402 B); the flag declared
+// after the early return 98; the flag set but passed nowhere 419 (1402 B: its stores fold away); no repeated store
+// 276 (1402 B, aligned 46: the bitmap takes a frame cell and the two mapping arms merge).
+// The flag's callee is not fixed by the bytes: as a fourth, never-read parameter of 0x4d640 in place of 0x4d720's
+// third the function matches as well (0x4d640 and 0x4d720 both still match), so the mode reload ahead of the
+// 0x4d720 call is not evidence for that callee.
+// Spellings of the second NONE that repeat nothing, on the match form without it (none matches): no initialiser on
+// bitmap and NONE assigned on each path that needs it (after the first arm's calls, in an else of its type test,
+// in a closing else) 214 with both arms texture first (1402 B, aligned 11: the first arm is retail's, with `mov
+// ebx, -1` after the call, but the two mapping arms merge into one tail), the same with the second arm through a
+// pointer; 182 with the third arm bitmap first (1418 B, aligned 7: the texture takes ECX); 12 with the second arm
+// bitmap first; 296 with the third arm indexed, either read order (1402 B, aligned 17); NONE assigned once after
+// the type test instead 292 (1402 B, aligned 32); texture without an initialiser as well, NONE written to both on
+// every path 214 / 12 / 182 / 11 for both texture first, second bitmap first, third bitmap first, both bitmap
+// first; the no-group side with NONE as a default ahead of its tag test 214; bitmap written ahead of texture on
+// the NONE paths 214; texture declared first 214; the type-2 case tested first 214 (the last four are the first
+// 214's code). Reading: when every path writes the bitmap the compiler merges the two mapping arms' equal tails;
+// only the initialiser kept with NONE stored again in the first arm leaves them apart with the texture in EDX, so
+// retail's source most likely had that second store. 0x449e0's per-site expansion is no longer a blocker (the
+// shared helper on the entry's first word read once gives retail's rows); what is left is the unread byte's
+// consumer and the second NONE store.
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)

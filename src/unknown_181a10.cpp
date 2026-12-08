@@ -1607,6 +1607,24 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // test before kind-9 call, -1 under bar; + one-expr `168b40` 311 `mk 90`; + `168b40` + kind-24 shape + `switch (data>>29)`
 // 326 `mk 87`; on match-only `short material` lead `fr 0x44`: 325 `+0x8, mk 87`, without `168b40`/shape 231 `1243 B, +0x1a`);
 // 3-way `switch (root->type)` 301 (`dec ecx`); `/Oa` diagnostic 238.
+// M3 lane 2 r211 (fast screen with 0x1829b0, 0x1821d0, 0x182800, 0x183670, 0x182020 and 0x182b90, all MATCH; control
+// 238 at 1247/1243 B, frame 0x40, 138 lines apart by a masked line alignment; body unchanged). Retail's cells read
+// off the listing at the final stack depth: +0x14 first node / origin y / material word, +0x18 origin z /
+// restitution, +0x1c and +0x20 the index pair, +0x24 second node / the kind-24 shape / friction, +0x28 distance,
+// +0x2c the hit, +0x38 a 12-byte object holding only origin x, +0x44 the plane. Retail reads the hit's members as
+// floats into three registers (y, x, z) with two of the stores delayed past the fraction test, publishes it with a
+// dword copy, and adds the radius from a register. Diagnostic forms (not source candidates): origin x in the record
+// with y and z as two real locals 310 (frame 0x48, aligned 134: the two reals take cells of their own, +0x1c and
+// +0x20, and do not join the node's or the material's); the same with the hit assigned member by member and
+// published as one aggregate 347 (aligned 176); three real locals 310 (frame 0x40, aligned 130), with the member-wise
+// hit and aggregate publish 348 (179); origin's members assigned z, y, x from a position pointer with the member-wise
+// hit and aggregate publish 348 (176); main's origin with the member-wise hit and aggregate publish 310 (1249 B,
+// 169). With a kind-24 `shape` local for the data read and the material lookup (retail keeps that shape in EBX and
+// spills it to +0x24): alone 327 (1249 B, aligned 172); with the z, y, x member origin 328 (163); with the member-wise
+// hit and aggregate publish 247 (1243 B, retail's length, aligned 173); with both 366 (1275 B); with the material
+// word at function scope 328 (frame 0x44, 158), with all four 365 (1275 B, frame 0x44, 183); with the aggregate
+// publish alone 359 (1261 B, 232); with three real locals 330 (162), with those and the member-wise hit 366 (1275 B).
+// No form brings the aligned count under main's 138, so none is a lead; no two-real split reproduces retail's frame.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {
