@@ -4449,6 +4449,18 @@ enum
 // kill `if` (preserving retail test order), nested `node_index`/`region_index` guards, nested side-effect `if`, and
 // nested zero-damage `if` all tie 229 (same code); `if (object_index != NONE) do ... while` parent walk 233 (`al 38`);
 // `object_definition` before `info` 244 (`al 43`). All leave `object_count` in `ESI` and kill-block `object` in `ESI`.
+// M3 lane GC r53 (18 compiled untried fast trials + 2 repro/control across 2 batches with all 11 matched peers MATCH
+// each run; control 309 at 1885/1880 B, +0x21; body unchanged): on rebuilt 229 lead (`1881/1880 B, 534/533 insns, +0x32,
+// al 36, mk 9`): `current->` vitality stores in the kill block 344 (`1883 B, al 80, mk 18`, moves kill-block object to
+// `EBX` across the calls while spilling `kill` to `[esp+0x14]`), `DAMAGE_OBJECT(current_index)` in the kill block 294
+// (`1910 B`), `long kill` 492 (`1880/1880 B, 533/533 insns`, recovers `lea eax, [esi - 1]` by breaking count/index
+// coalescing), `s_damage_owner const *owner` 452 (`1888 B`), `objects[i]` in `DAMAGE_OBJECT`/`function_d5b60` 507
+// (`1901 B`), `objects[i]` across all loop calls 285 (`1882 B, al 132, mk 26`), `accumulator.field_4_2->flags & 0x100`
+// in the `0xdb210` guard 258 (`1882 B, al 98, mk 25`), while `(data->flags & 4) != 0`, `(dword *)bytes + 4`, `long const`
+// count with `--i`, `object_count++` after parent advance, a `__forceinline` vitality-report helper, a 16-byte-header
+// tag struct, `objects[object_count++] = object_index` in the fast-path `if`, and `objects[i]` in the kill-block calls
+// all tie 229. On HEAD 309: `s_damage_owner const *owner` 414 (`1894 B`), `objects[i]` in `DAMAGE_OBJECT`/`function_d5b60`
+// 516 (`1904 B`), while `(dword *)bytes + 4` and fast-path `object_count++` tie 309.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)

@@ -10,6 +10,26 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
+- @Scarlet-Noble's #1983: the `c_game_engine_event` vtable `g_479854` brought to retail for the whole-game build: slots 2, 3, 4 and 7 now resolve to the same shared bodies as retail's (no new match, nothing lost).
+
+## 2026-12-08: 11163 functions match
+
+```
+matched 11163 of 11326 game functions (2487526 of 2786206 bytes, 89.28%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @Scarlet-Noble's #1957: a corrected status note on `0x185be0` (no code change, no new match).
+
+## 2026-12-08: 11163 functions match
+
+```
+matched 11163 of 11326 game functions (2487526 of 2786206 bytes, 89.28%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
 - Machine 3's batch 567 (#1974): no new matches.
 
 ## 2026-12-08: 11164 functions match
