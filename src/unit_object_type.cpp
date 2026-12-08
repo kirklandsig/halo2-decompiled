@@ -9790,6 +9790,10 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // (0xca56a-0xca574): retail sets `shake` (XMM0), `unit_index` (EAX) after the float math, then `&report->direction`
 // (EDI), pointing to callee parameter order `(direction, unit_index, shake)` (0x1c9e10 is another lane's file, not
 // edited). Body unchanged.
+// M3 lane 3 r370 (fast screen with 0xc98a0, 0xc42e0, 0xca700 and 0x15cbf0, all MATCH each run; control 62). Forms on
+// main's body: the shake's fraction named 64; the shake passed straight to 0x1c9e10 62 (same code); the range test
+// written `report->distance < range` 62 (same code); the range read ahead of the actor and flag guard 129; the report
+// flags word read once at the top for the hard flag and the 0x1147e0 test 454 (1650 B). Body unchanged.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {
