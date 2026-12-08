@@ -1509,6 +1509,28 @@ void function_245400(s_source_245400 const *source, long index,
 // sides 193 (802 B, +0x35, mk=57); dot grouped `k + (j + i)` or `(k + j) + i` 210 each (783 B); `word` plane indices on
 // main 211 (783 B); direct `||` NaN-preserving facing test 216 (783 B); `same_side` `if`/`else` returns 221 (768 B);
 // `edge_copy` before `vector3f_scale` 230 (804 B). Still BLOCKED-BY 0x142640 (`/Ob1`).
+// M3 lane GD r47 (26 untried fast trials + 1 repro across 3 batches with 0x245aa0, 0x245400, 0x244de0, 0x245270,
+// 0x245850, 0x142640, 0x16c2f0, 0x109a00 and 0x2105b0, all 9 MATCH each run; control 163 at 783/783 B, +0x2, fr=0x24,
+// al=182, mk=81; body unchanged): on HEAD, inline `j,k,i`/`i,k,j`/`k,i,j` cross 163 each (`al=181`), inline `y,x,z` point
+// transform and `second_index` local tie 163, vector-first scale 166, inline `z,y,x`/`z,x,y` point transform 169, XOR
+// facing test 208; clean single-file `r271` `0x2c` order with `cross3f+dot3f` (no parens, no `0x142640` edit) 158 (767 B,
+// +0x35, fr=0x2c, al=131, mk=60, -5 under bar and -16 B); edge-before-decode / early-plane-table `cross3f+dot3f` 224/206
+// (`j,i,k` cross 198, `x,z,y` point 206). On the `r271` `0x2c` + file-local `x,z,y` `0x142640` diagnostic (`40` repro at
+// 789/783 B, +0x35, al=30, mk=27, 183/210 insns exact): inline `j,i,k`/`j,k,i`/`i,k,j`/`k,i,j`/`k,j,i` cross 44/47/43/45/48;
+// inline point-transform copy orders `y,z,x` 40 (`al=30, mk=27`), `x,z,y`/`z,x,y`/`z,y,x` 46 each (`al=30, mk=27`); `k,j,i`/
+// `j,i,k` edge sub 52/51; naming both `ak` and `bk` (5-vs-5 ref tie) 167 (`al=40, mk=35`); edge-first / early-table
+// variants 199..233. Still BLOCKED-BY 0x142640 (`/Ob1`) and operand-rank/CSE ties (`a.k` shared load and `j`/`y` rows).
+// M3 lane GC r46 (14 untried + 1 repro fast trials with 0x245aa0, 0x245400, 0x244de0, 0x245270 and 0x245850 all 5 MATCH
+// throughout; control with all 9 peers 163 at 783/783 B, +0x2, fr=0x24; body unchanged): on HEAD, retail `+0xa` ->
+// `materials` -> `second_mat` -> `+0x8` order 165; `materials` first with `first_material` before `second_material` 213;
+// `cross3f_staged` + stepwise `k,j,i` dot 214; edge-first grouped `(k+j)+i` or `k+(j+i)` dot 217 each (768 B); hoisted
+// plane table before material compare 219; structured inline facing predicate without inner `return` 224 (765 B);
+// branched scaled-vs-unscaled `matrix_transform_vector` 360 (908 B). On the `r271` `0x2c` + file-local `x,z,y`
+// `0x142640` diagnostic (`40` repro at 789/783 B, +0x35, al=38, mk=27): edge-first dot ties 40; structured predicate
+// without inner `return` 65 (`al=58, mk=50`); named `ak` (original or swapped plane pointers) 168 / 164 (`mk=22/29`);
+// inline 2-step `y` point transform hits 39 (789/783 B, al=31, mk=23); adding 2-step `j` vector transform hits 40
+// (791/783 B, al=25, mk=19, 185/210 insns exact, leaving only cross `a.k`/sides and `x * forward.j` operand side in both
+// transforms). Still BLOCKED-BY 0x142640 (`/Ob1`) and operand-rank/CSE ties.
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,

@@ -664,6 +664,17 @@ void function_22fba9(c_class_1473c9 *screen)
 // its count read and the helper's argument through it, 23 (same code); the block-24 definition bound as a reference ahead
 // of its helper call 37 (415 B: that loop then keeps the screen in ESI and pushes the animation type through the same
 // EAX copy); the model definition bound as a reference ahead of its helper call 23 (same code). Body unchanged.
+// M3 lane 4 r320 (fast screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH each run; control 23 at 416 B): the screen bound
+// by a `*const &` inside the model's animation arm 23; the model's tests written `model != NULL` and `animating !=
+// false` 23; the animation type read into a `long` after the model test 23, right after the model call 23 (both sunk
+// into the arm); the text loop's animation type named inside its arm 23 (all five the same code). Body unchanged.
+// M3 lane 1 r226 (reduced-image screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH each run; control 23 at 416 B).
+// Allocator view on main: the model loop's counter (EBX) and model (EDI) are coloured in the first pass, while every
+// screen piece through the model loop stays uncoloured (weighted cost <= 0), so its push reads the EAX copy. Forms: the
+// model loop in a new file-local forceinline routine taking the screen, the pane and the flag, with its own counter, 23;
+// the text and model loops each in such a routine 23; the model routine taking the screen as the base widget (its call
+// and the animation type through that pointer) 23; the screen passed to the model helper through an explicit base cast
+// 23; the pane test written `pane != NULL` 23 (all the same code). Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

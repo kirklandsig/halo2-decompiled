@@ -1477,6 +1477,32 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // HELD by machine 3 (GA r104 review): the 691 bundle mixes real forms (existing helpers) with match-only ones (the
 // while loop, moved declarations, the early return turned into a block) and a partial struct over the structure block;
 // saved as a lead, body back at 822.
+// M3 lane GC r42 (21 compiled untried fast trials across 2 batches; control 822 at 3483/3483 B, +0x17, fr=0xd0, c=2,
+// ret 8; 4/4 matched peers 0x38390/0x391f0/0x28580/0x12de70 MATCH every run): on clean HEAD (c=2, ret 8): volume loop
+// `continue`, `transform4x3f const *m0, *m1`, and `real progress = remaining / ...` all tie `822` (same code; `m0/m1`
+// identical 3483 B); `extent.field_14` for `exclusion` `827` (3483 B); `short k` scan `836` (3491 B); single-expr
+// ternary `fade` `837` (3483 B, `+0x8`); inactive-first + `continue` `840` (3483 B); `if/else` `for/break` exclusion
+// (`>` kept) `840` (3491 B); `vector3d_from_points3d` + `length_sq3f` `<` volume & exclusion `859` (3499 B); clean
+// retail combo (`long divisor` + `<` vol + `for j=start` + `if/else for/break` exclusion) `865` (3491 B, `al=758,
+// mk=317`, still `c=2, ret 8`); stepped `volume` ptr in body `886` (3435 B); direct `records->particles[j]` in live
+// arm `1001` (3622 B); `short i` volume loop `1268` (3066 B, `fr=0xd4`). Diagnostic on `if (volume_count > 0)` lead
+// (`c=3, ret 4, fr=0xd0, 3449 B`): base `inv*` (`x,y,z`), both `/=` (`x,y,z`), and `particle->lifetime = life` after
+// multiplies (`x,y,z`) all emit identical tail-merged `814` (`al=377, mk=101`, 6 `divss`); Arm-1 `/=` vs Arm-2 `inv*`,
+// Arm-1 `inv*` vs Arm-2 `/=`, both `/=`, `inv` before store + `vz * inv`, and `particle->lifetime = life` after
+// multiplies (all `x,z,y`) all collapse to identical tail-merged `811` (`al=413, mk=106`, 6 `divss`), proving MSVC
+// tail-merges all three scales regardless of `/=` vs `inv*` or store placement. Body unchanged at 822.
+// M3 lane 5 r308 (reduced-image screen with 0x38390, 0x391f0, 0x28580 and 0x12de70, MATCH each run; control 822 at
+// 3483/3483 B, +0x17). Bottom-tested loops and one-caller helpers, none listed above: the volume loop as `if
+// (volume_count > 0) { long i = 0; do { ... } while (++i < volume_count); }` 1468 (2865 B, +0x2: retail's zero-trip
+// test appears, but the loop is no longer unrolled by four, which retail's is); that with the volume list read from
+// the global at each pass and no `structure` or `volumes` local 1472 (2863 B); the exclusion scan as `if (!inside &&
+// nearby_count > 0) { long k = 0; do { if (function_38390(...)) { inside = true; break; } } while (++k <
+// nearby_count); }` 838 (3500 B, the call still expands); both do-while loops 1419 (2879 B, +0x26), with the list read
+// from the global 1436 (2863 B); the exclusion scan in a file-local inline helper returning bool (a for loop with an
+// early `return true`) 841 (3483 B, same length, the call expands inside it); the volume collection in a file-local
+// inline helper returning the count 1633 (2703 B, +0x2); both helpers 1668 (2666 B). A do-while spelling costs the
+// four-way unrolling, so retail's zero-trip test over an unrolled loop is a top-tested loop under a guard, as the
+// volume-count leads above have it. Body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

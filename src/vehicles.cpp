@@ -2193,478 +2193,31 @@ PRIVATE __forceinline real vehicle_speed_fraction(real speed, byte const *defini
    sideways drift, speed, forward speed and two engine overlays, the
    graph's function animations and the three aiming overlays) to the
    callback with its value */
-// score 9 (was 9): the cross is now retail's; left: the two VEHICLE_GET lookups' SIB order (2), the three
-// reloads after the overlay-kind loop (3) and the forward-speed sum's first two products (4).
-// MiniMax R (11-06): no new form, no lower score (9); the flat sum keeps (i + j) + k here for every term order and
-// operand orientation and for the array-member spelling too, while a compile-only probe of the same expression
-// gives retail's (k + j) + i order when the three products have fresh component nodes.
-// Earlier at 13: Graph-loop scope fixes constructor/load scheduling; header SIB forms, join reload
-// order and cross/dot operand ranks remain.
-// Earlier at 40 (was 44): the overlay lookups now call 0x1cb9d0 directly (each gets its own result home: frame 0x9c as
-// retail) and the spin fractions are one ternary each (kept in xmm0 to the push). Left: retail inlines the state's
-// channel-play routine (0x1cb490) at every set, so its id is loaded before the graph test and NONE stays in EDX
-// (ours: EAX), which moves the iterator/channel init, the kind-loop value/counter homes and the cross block; and VC
-// folds `x * 0.5f + 0.5f` to `(x + 1) * 0.5` where retail multiplies first.
-// Round 182: the forwarding wrapper replaced by the direct call 383 (kept); the ternary spin fractions 371 (kept);
-// overlay fields typed as animation ids 383 (identical); up/forward pointer locals for the cross 370 (one-use);
-// `(real)(x * 0.5f) + 0.5f` 393; each overlay read into a local first 476; the function channel declared before the
-// iterator 371; the kind value at loop-body scope 371. Diagnostic: the channel-play routine called at each set and
-// forced inline in its header 327 (first block then exact), but 0x1101e0/0x16760c lose their out-of-line calls; this
-// file is /Ob1, so a plain call stays out of line (flags lead).
-// Earlier at 409: frame 0x88 versus 0x9c, returned-id temporaries and channel/count homes differ.
-// Existing speed helper forced inline 468; with cross helper 470; channel role names 468/470;
-// single final speed clamp 472, with cross 450, role names 472/450. Both directional limits
-// retained at entry: original/clamp 446/424; with cross 409 (kept)/412.
-// Round 426: separate returned-id values for each of the six overlays 408 each; all six 408; all with the loop id 434. Original body restored; frame remains 0x88.
-// Round 103 (kept, 371 -> 40 at retail's 2027 bytes): each set through the existing channel_play, with
-// channel_play and channel_start marked `inline` at their definitions (this /Ob1 file can then expand them as
-// retail does; their other callers, 0x1101e0 and 0x16760c included, keep their out-of-line calls) 313 alone;
-// the speed fraction's half product named (VC turns `x * 0.5f + 0.5f` into `(x + 1) * 0.5f`) 393 alone, with
-// its clamp once at the return, the reverse limit read first and the kind loop clamping its named value in
-// place 414 alone (2011 bytes) and 364 with channel_play; the function channel declared after the iterator
-// setup 365; the steering dot as `left.k * v.k + v.j * left.j + left.i * v.i` 40 (written i, j, k with the
-// velocity first 365; through dot3f either way 372). Left: the two VEHICLE_GET lookups' SIB order, the reloads
-// after the overlay lookup (retail state, graph, vehicle index; ours vehicle index first), two of the cross
-// product's six terms load the other operand first, and the iterator/channel setup before the function loop
-// (retail stores the graph index early and the iterator's NONE fields before the channel's). Tried at 40: the
-// forward-speed i term's operands swapped 40 (identical); dot3f for the forward speed 42; cross3f_staged on
-// the earlier 42 form 42 (identical); the iterator's 0x28 word before next_index 40 (its two stores then in
-// retail's order); the function channel declared before the iterator 44, right after it (before the setup)
-// 44; the iterator's NONE fields before its floats 40.
-// Coordinator review (lane 8 r103): the lane's 40 named each half product in a one-use local (`real half`),
-// kept only with a match; without them 356. Writing the half product into the result (and the loop's value)
-// first and adding 0.5f in a second statement keeps VC from refolding it, 44 with no new local (kept).
-// Round 44 (lane 11): the iterator initialized by a constructor of s_graph_iterator3c (mem-init list in member
-// order, the animation id's own constructor between index and the 0x28 word, floats typed real) 40 (kept, shared
-// with 0xf6670: the iterator's stores are then retail's 0x6c/0x8c/0x90/0x92/0x94/0x96 order); on it: the function
-// channel declared before the iterator 44 (twice, before and after the real-typed fields); linear_velocity
-// declared first 40, `i` declared first 40, the cross result declared at the block top 40 (all identical code).
-// Left: retail schedules the graph index load and the iterator's NONE stores before the channel's NONE stores.
-// Round 13 (lane 17), at 44 (left: the two VEHICLE_GET SIB orders 2, the three reloads after the overlay block 3,
-// the cross 8 and forward-speed dot 4 operand orders, the iterator/channel setup 27): the iterator given a
-// constructor in its header (mem-initializers in member order with the 0x28 field as a short, floats in the body;
-// 0xf6670 drops its copy of the init, stays 286; 0x1dceb0 still matches) 40: the iterator's NONE stores then come in
-// retail's member order and the cross's two up.i products load retail's operand, but every channel store still
-// precedes the graph-index load (retail loads it right after the channel's three zero words) and the iterator stores
-// follow it; on that: one forward pointer for the cross and the forward-speed dot 48, `state` declared at function
-// scope (assigned before the channel) 40, `left` declared at block scope 40, the forward speed passed straight to the
-// fraction (no `speed` local) 40. Diagnostics: `iterator.animation_id = c_type_709360()` after the index 149 (a
-// temporary copy); the function channel declared before the iterator 44; the sum's source order is ignored (VC
-// always forms (i + j) + k here, retail keeps k, j, i).
-// J222: Complete up/forward/both cross inputs 404/420/442; twice-read header address 525, with up/forward/both
-// inputs 533/532/554; next graph produced before constructors and after each iteration 142 (exact-only). All
-// original executable source restored; no calibrated loss.
-// M283: Frame 0x9c and extent agree; first +0x2d is header SIB ownership, with join reloads and constructor/graph scheduling still different.
-// Native header ordinal long with normal/early iterator/early channel/both constructors 114/518/552/530;
-// word ordinal with the same lifetimes 205/527/590/561. All eight bodies restored; original 40 retained.
-// Round 250: native value construction for channel/iterator/function-channel, seven subsets 40 each;
-// graph-only iterator/channel scope 13 plain, 2027 bytes; remaining SIB/reload/cross/dot ranks.
-// Round 253: First/second header access and failed-admission-return subsets 1/2/4/3/5/6/7:
-// 17/13/13/17/17/13/17; staged cross on graph-only workspace 13. All bodies restored;
-// frame/constructors agree, header SIB, join reload and cross/dot ranks remain.
-// P255: Existing object getter at both/first/second headers 17/13/17; paired dot helpers
-// 361, with both/first/second getters 365/361/365; reversed paired dots with both getters
-// 365. Original body restored; header SIB, join reloads and cross/dot ranks remain.
-// J239: actual table-base capture 521; separate refresh/publication ordinals 17; bounded short ordinal 384; base with separate ordinals 521; base with short ordinal 506; separate short ordinals 384; all three 506; sequential animation-ID output cursor 17; coordinated kind-getter inline declarations 13. Original body and declarations restored.
-// Round 92: raw byte-addressed first/second/both headers 13/13/13; refresh scope 13; const vehicle/graph/state
-// pointers 13; value-initialized cross output 13; three-statement forward sum 11, with reversed final i product 11;
-// k+j initializer plus i 15. NOT kept: the two-point staged gains are below the retention threshold. Original body
-// restored; header SIB, join reloads, shared cross loads and the final forward i load remain.
-// Round 43 (lane 17, fast): the overlay-kind loop with its own counter 17 (the cross's up.i products then load
-// forward: the product operands follow numbering); both small loops with for-scoped counters 17; the overlay
-// fields declared as animation-id arrays in s_vehicle 13 (identical); the overlay channel declared before `state`
-// 32; the forward speed as dot3f(velocity, forward) 15. Original body restored.
-// Round 92 (lane 9): the two definition-period arms' one-use `value` locals written in their calls 9 (kept: the
-// cross's six products then load retail's operands); `model` written into the graph lookup 13, `speed` written into
-// the call 13, any two of model/speed/the arm values 9 (the cross follows the count of named locals: dead pointer
-// locals, diagnostic, give retail's cross for three counts in eight). The forward speed as three statements (`speed =
-// k term; speed += j term; speed += i term`) 7, only its i term's operands left (not kept: a += split of a float sum);
-// all 48 one-expression term orders and operand orientations 9. On the 7 form: the overlay update block as an inline
-// or forceinline helper 7, the kind loop with its own counter 11, through a pointer cursor 451, as do/while 508,
-// through a named kind value 52, the graph index named for the test and the store 11, the i term named/written
-// `speed = speed + ...`/`... + speed`/`*=` staged 7 each. Diagnostics: the SIB order flips only when two whole
-// overlay arms go; a test block before, inside or after the kind loop never gives retail's reload order; extra
-// float/int statements in the arms or the kind loop break the length. channel_play as `&&`, two returns or a
-// ternary unmatches 0x1cb490 itself (16/20/20); channel_start without its graph-index local unmatches 0x1cb410 (7).
-// Round 68 (lane 13), at 9: the permuter (600 s, 66 tries) found nothing better; the callbacks given a local copy
-// of the vehicle index 13 (the cross products flip, the reloads stay); the forward-speed local renamed 9;
-// VEHICLE_GET as pointer arithmetic (base + index) 9; the second / first lookup through
-// VEHICLE_HEADER_GET(...)->vehicle 9/9 (all identical code). Retail reloads state, graph, then the vehicle index
-// after the kind loop (the reverse of the order the update block clobbers EDI, EBX, ESI); ours the index first.
-// Round 78 (lane 10, fast): dot3f(&vehicle->forward, &linear_velocity) for the forward speed 11 (the sum then
-// runs (j + k) + i and the i term still loads forward.i), dot3f(&linear_velocity, &vehicle->forward) 11 (same
-// code); a forward pointer for the speed terms 15 (one-use; the cross products flip too); the graph through
-// graph_tag_get(*(long *)(model + 4)) 9 (same code); both dots through dot3f 365 (2011 bytes).
-// Round 95 (lane 9), at 9: 9-16 unused locals at the top (9/12/16 at the end) never move the SIB pair, the
-// reloads or the forward-speed sum (only the cross, period 8); the forward speed grouped k+(j+i) 9, k+(i+j) 9,
-// i+(k+j) 11, (k+i)+j 11, (j+i)+k 9, j+(k+i) 11; a forward pointer for its three reads 15 (the sum then (j+k)+i,
-// the i term retail's at +1 local, 13), eight term orders on it 13 each; one forward pointer for the cross and the
-// speed 17; a named header pointer for the first lookup (0xef4f0's form) 13, for both 13 (SIB unchanged). Matched
-// 0xeeb80 gets retail's data-first SIB from the same two lookup lines.
-// Round 84 (lane 10, fast), at 9: the graph/state guard as an early return 9 (same code); the forward speed computed
-// once before the guard 508 (2043 bytes: VC computes it eagerly, no sinking into the arm); both lookups indexed by
-// `(word)vehicle_index` 178 (2011 bytes); vehicle_speed_fraction plain `inline` 581 (1803 bytes, out of line under
-// /Ob1); the update test written `vehicle->unknown400 != state->graph_tag_index` 10.
-// Round 173 (m3 lane 5, fast), at 9: by-value copies for the forward speed (the copies are materialised, not
-// scalar-replaced): the forward vector 317 (2055 bytes), the velocity 321 (2059), both 357 (2087), the forward copy with
-// i, j, k terms 317; one named absolute index for both lookups 13 (SIB unchanged, the cross flips); a velocity pointer for
-// the forward-speed terms 13 (one-use; only the cross flips); the arm-1 dot through
-// dot3f re-measured 376 (2007). Diagnostic: a vehicle-index copy declared after `state` for every callback 13 (the reload
-// order stays, so it does not follow symbol order; the cross flips).
-// Round 117 (m3 lane 12, fast), at 9: the model tag read through the typed object definition 9 (same code, kept);
-// the forward speed grouped `(k + j) + i` explicitly 11 (the sum then (j + k) + i, the i term unchanged); `(real)`
-// casts on its three products 9; the vehicle index parameter as `dword` 9; `speed` declared at the overlay block's top
-// and assigned in the arm 9 (all three the same code).
-// Round 192 (m3 lane 4, fast), at 9: the forward speed through the new vehicle_forward_speed helper (a forward pointer and a
-// speed local; 0xef870 uses it) 11 (the sum becomes (j + k) + i and its i product flips); the graph and animation-state
-// tests as nested ifs 9; `state` declared first at function scope 9; `graph` declared first at function scope 9; the file's
-// vehicle_cross for the left vector 9 (all four the same code). Diagnostics: 1/2/3 dead inline-helper locals at the top or
-// before the state lookup 13/13/17 (only the cross and forward-speed products move; the SIB pair and the three reloads
-// never do, so they are not a numbering phase).
-// Round 121 (m3 lane 9, fast), at 9: the update test split into nested ifs (graph index first, then both ids) 9 (same
-// code); a named `period` local for the definition's +0x20c read in each engine-overlay arm 133; the function channel's
-// byte read into a `long value` 92. No other untried natural form found for the header SIB pair or the three reloads.
-// Round 125 (m3 lane 9, fast), at 9: the forward speed as its k term then `+=` the j and i terms 9 (the sum then k first,
-// j/i swapped, the i term still forward-first; a += split either way); linear_velocity declared first 9; the four
-// top-level pointers `*const` 9; the final overlay loop testing NONE with `continue` 9; the forward speed written
-// straight into the fraction call (no `speed` local) 9 (all but the first the same code).
-// Round 129 (m3 lane 12, fast), at 9: the function channel's byte read at each use (no `value` local) 9; `i` declared
-// at function scope 9; the overlay channel and `i` at function scope 613 (2117 bytes: the channel is built before the
-// graph test); the final loop's value as `value = PIN(value + 0.5f, 0.0f, 1.0f);` after the half product 61 (2035
-// bytes); the overlay channel declared before `state` 28. Diagnostics: one more in-loop use of the vehicle index (a
-// NONE test in the final loop) leaves the three reloads in our order (53); one more in-loop graph use moves the
-// vehicle index to EBX at entry (117).
-// Round 110 (m3 lane 1, fast), at 9: the first lookup through the file-idiom pool copy (`s_record_pool *objects =
-// g_4e0300;`, as matched 0xe8720 has it) 13 (the SIB pair stays, the cross flips); the vehicle through the existing inline
-// getter `(s_vehicle *)havok_object_get(vehicle_index)` at the first lookup 9 (same code), the second 13, both 13; the
-// function channel declared with the overlay channel at the block top 552 (1943 B, its constructor moves). Matched
-// 0xeeb80 keeps its scaled index across calls too and is data-first like retail, so the CSE of the index is not the SIB
-// lever.
-// Round 100 (m3 lane 13, fast), at 9: both vehicle lookups through one pool copy (used twice, not propagated) 484 (2004
-// bytes: the copy stays in a register and the second lookup skips the global reload); the second lookup alone through
-// its own pool copy (the per-lookup idiom of 0xe8de0) 13 (only the cross flips; SIB, reloads and sum stay); the vehicle
-// pointer refreshed after the velocity call and tested through it 500 (1993 bytes); the kind loop bounded with `!=` 10;
-// the final overlay loop with its own for-scoped counter (the kind loop keeping the shared one) 13.
-// Round 128 (m3 lane 16, fast), at 9: the forward speed through one-use forward and velocity pointers, terms i, j, k
-// or k, j, i, 15 each (the sum then (j + k) + i and the cross flips; the source order is ignored); the vehicle index
-// parameter `long const` 9; every callback call as `(*callback)(...)` 9 (both the same code); the velocity call's
-// index read once through the parameter's address 13 (only the cross flips).
-// M3 lane 8 r188 (fast), at 9: the forward speed with the forward vector bound by `const &` 15 (the sum then (j + k) + i,
-// the cross flips); with the velocity bound by `const &` too 15; arms 4 and 5 through a shared inline period-fraction
-// helper 9 (same code); a trivial `valid()` accessor on the animation-id type for the seven overlay tests 9 (same code);
-// the six overlay stores through one pointer to the overlay array 17. The compile-only screen of this file does not
-// reproduce this function (its callees' conventions come from other files), so the forms were measured one at a time.
-// M3 lane 9 r143 (a reduced-link LTCG screen of this file, exact against the fast build): the eight callbacks given a local
-// copy of the vehicle index 12; the first lookup through a named `vehicle_index & 0xffff` local 12 (0x100130's lever for
-// the reverse order) and every callback passing 0 or the velocity call passing 0 (diagnostics) all keep the header lookup
-// offset-first; deleting the update block, either loop or any one overlay arm (diagnostics) never flips it either.
-// M3 lane 1 r128 (fast), at 9: the first lookup through a reference-bound header table (0xb9b90's data-first lever)
-// 486 (the table load moves above the pushes, the SIB pair stays offset-first); redundant parens in the forward-speed
-// sum around its k product once/twice/three times 9/9/9, around its i product 9, its j product 11, the k+j pair 11;
-// one to three pairs around overlay 1's quotient (a float operation ahead of the sum) 9/9/9 (no effect: the sum's
-// grouping and the i term do not follow these parens); the eight callbacks through a reference-bound vehicle index 17;
-// `state` bound by const reference 46.
-// M3 lane 16 r151 (fast), at 9: matched 0xeec90's shape (a forward pointer beside the lookups, overlay 1's cross through
-// it, the forward speed as dot3f(&linear_velocity, forward)) 17; the forward speed's i term forward-first 9 (same code);
-// overlay 1's dot as `left.k * v.k + left.j * v.j + left.i * v.i` 308; the engine-overlay tests as `0.0f < period` 9;
-// the speed-fraction helper's three tests as `0.0f < x` 9.
-// M3 lane 6 r210 (fast), at 9: the arm-3 forward speed through the header's basis_dot_xzy (forward, velocity) /
-// (velocity, forward) 11/11; the kind loop on its own for-scoped counter 13; `linear_velocity` declared first, ahead of
-// the lookups, 9; the model lookup folded into the graph's (no model local) 9; the forward speed grouped (i + j) + k,
-// (j + k) + i and (i + k) + j 9/9/9 (all four the same code: the sum is reordered whatever the source grouping).
-// M3 lane 4 r233 (h2m fast), at 9: overlay 1's left vector through cross3f_staged 9; overlay 1's dot through the header's
-// basis_dot_xzy(&left, &linear_velocity) 378 (2007 B); cross3f_staged there with the forward speed as dot3f(&linear_velocity,
-// &vehicle->forward) 11, as basis_dot_xzy(&vehicle->forward, &linear_velocity) 11; the final overlay loop bounded with `!=`
-// 9; `i` declared ahead of the overlay channel 9. Reading: retail's reloads after the update block come in the order of
-// the values' next uses (state for the channel test, then graph and the index as the callback's arguments are pushed).
-// M3 lane 7 r203 (h2m fast), at 9: the forward speed as `k + j` then `speed += i` 11 (sum (j + k) + i), with the i term
-// written forward-first 11; with one redundant paren pair around the k product 7 (the sum then (k + j) + i as retail's; left
-// the i term's operand order, the SIB pair and the reloads; not kept: a `+=` split plus a paren pair is steering without a
-// match), two or three pairs there 7/7; on that form any pair around the j product 11, and 0-3 pairs around the i term with
-// either operand order never flip it.
-// M3 lane 15 r121 (h2m fast), at 9: arm 3's speed fraction named 13; arm 2's speed fraction named 13; the graph and
-// animation-state tests as two nested ifs 9 (same code); the second lookup written as the header-table subscript 9 (same
-// code); the two small loops' counter `short` 384 (movsx per use).
-// M3 lane 11 r144 (h2m fast), at 9. Diagnostics (reverted at once): the header lookups' base/index order is a symbol
-// count regime, not a spelling: 120 or more extra named locals anywhere in the body (function scope, block scope or
-// inside dead forced-inline helpers; 119 do not, 120 to 384 do) turn both lookups data-first as retail (7 left: the three
-// reloads and the forward-speed sum); empty inline calls with none or one argument never count (240 of them), so only
-// named locals do. Cutting the body down to any three blocks, or to the last four, also gives data-first, and that
-// reduced body turns index-first again from 36 to 512 extra locals: the lookups are index-first inside a window about
-// 500 symbols wide and this body sits 120 under its upper edge. Never moving them: 1-7 dead inline-helper locals before
-// the graph test, the update test, overlay 0 or overlay 3 (13/13/17/13/13/9/9, the last 9 each); 1-8 extra common
-// subexpressions; any one or two of the nine blocks removed; matched 0xeeb80 given this function's opening (model and
-// graph lookups, the velocity call, the animation test joined to the graph test) stays data-first. Real forms: the model
-// and graph lookups after the velocity call 128; the animation-state test ahead of the graph test 484 (2004 B); the
-// velocity call ahead of the vehicle lookup 536 (2011 B: one lookup less); no explicit stack convention 9 (same code).
-// Lead: the inlined animation helpers expanded eight times here carrying more named locals (15 each would do).
-// M3 lane 11 r148 (h2m fast), at 9: the forward speed as dot3f(&linear_velocity, &vehicle->forward) 11 and as
-// dot3f(&vehicle->forward, &linear_velocity) 11 (sum (j + k) + i, the i term forward-first); written velocity-first
-// in i, j, k order 9 and in k, j, i order 9 (same code). Diagnostic: through a forced-inline or plain inline dot helper
-// with its terms written k, j, i (either operand order) or i, j, k 11 each: every inline dot gives (j + k) + i, the
-// direct sum (i + j) + k, neither retail's (k + j) + i.
-// M3 lane 5 r236 (H2M_FAST), at 9: the forward speed started at `0.0f` and accumulated `+=` k, j, i terms 7 (the zero
-// add folds; the sum is then retail's (k + j) + i and only the i product's operand order is left, with the SIB pair and
-// the three reloads), the same with the i term written forward-first 7, with every term velocity-first 7 (not kept: 2
-// points without a match, the known += split result); the three terms named (k_term, j_term, i_term, declared k, j, i or
-// i, j, k) and summed k + j + i or i + j + k 17 each.
-// M3 lane 7 r217 (H2M_FAST), at 9: overlay 1's dot with the other seven operand orientations of its k, j, i terms
-// (left-first L / velocity-first V) LLL 308, LLV 33, LVV 369 (2011 B), VLL 29, VLV 368 (2011 B), VVL 361 (2011 B),
-// VVV 376 (2007 B); the graph test's second lookup dropped (the first vehicle pointer's offset) 530 (2011 B).
-// M3 lane 7 r219 (H2M_FAST), at 9: the kind loop counting down from 2, 133; as a while loop 508 (1946 B); the overlay-1
-// value halved as `/ 2.0f` 9 (same code); the state looked up from a second VEHICLE_GET 465; the final loop's value declared
-// at the loop body's top and assigned in the test 9 (same code); re-measured: the forward speed velocity-first k, j, i 9 and
-// grouped (k + j) + i 11.
-// M3 lane 5 r241 (H2M_FAST), at 9: the kind loop ahead of the six overlay finds 443 (2010 B); the graph-index store after
-// the kind loop 465 (state is then reloaded first, as retail, but the index still before the graph); arm 3's forward
-// speed through a fresh VEHICLE_GET pointer 397 (2039 B); `long i` and the overlay channel declared ahead of `state` 28
-// (the state lookup moves ahead of the channel constructor); the graph test as `graph != NULL` 9 (same code).
-// M3 lane 4 r261 (fast screen, 9). The three reloads after the update block are split pieces numbered in candidate
-// order (a constant, the definition, the vehicle index, callback, user, graph, state) from the freed list 3, 2, 14,
-// 56, 55, 54, 22: index 14, state 22, graph 54; retail's state, graph, index needs the index numbered highest. Forms:
-// the final loop's clamp as an if/else-if pair 9 (same code); the kind loop's result named before the store 53; arm
-// 2's speed fraction named 13; the forward speed as its i term then `+=` the j and k terms 9; the state's graph index
-// named for the update test and the store 13; vehicle_speed_fraction reading the forward limit first 21, choosing one
-// limit by the speed's sign 331 (2007 B). All restored.
-// M3 lane 13 r159 (H2M_FAST), at 9. Reading (operand ranks): both dots' sums follow the velocity components' first-reference
-// order in overlay 1's dot (k, j, i there); arm 3's i term loads forward.i first because its field address outranks the
-// velocity local, and through a pointer local the offset-0 load ranks by that pointer's ordinal (high unless it is a
-// multiple of 8). Forms: overlay 1's dot written i, j, k 11 (arm 3's k and j terms become retail's, overlay 1's sum
-// flips) and j, k, i 21; arm 3 through `vector3f const &forward` 15, a `vector3f const *forward` 15 (also with `speed`
-// declared first, or as dot3f(&linear_velocity, forward) / dot3f(forward, &linear_velocity), with or without the i, j, k
-// overlay dot: 15 each); arm 2's fraction or overlay 1's value named 13 each; either named with the forward pointer 13
-// (arm 3's i term then retail's; left the k/j order and two of overlay 1's cross products); on those, the model local
-// folded into the graph lookup, both names, and the overlay dot in k,j,i / i,j,k / j,k,i / j,i,k orders 13-25.
-// M3 lane 8 r240 (fast screen), at 9. Reading (operand ranks): arm 3's three products sort by the velocity components'
-// ranks (k lowest, then j, then i, as overlay 1's dot first reads them), so the sum runs (i + j) + k; the forward
-// loads (pointer plus offset) outrank every velocity leaf, so the i term loads forward.i first. Forms: arm 3 through
-// basis_dot_xzy (forward, velocity) 11 and (velocity, forward) 11; `left` declared at the arm's top with the channel
-// and the counter 9 (same code); the state test on the first lookup's pointer 530 (2011 B); arm 3 velocity-first with
-// `(k + j) + i` grouped 11.
-// M3 lane 14 r160 (fast screen), at 9. Reading of the operand ranking: the velocity components are numbered by their first
-// reference in overlay 1's dot (left.k, vel.k, vel.j, left.j, left.i, vel.i) and arm 3's products rank by the forward
-// field address plus twice the velocity's number, so arm 3 runs (i + j) + k; retail's (k + j) + i needs vel.k numbered
-// above vel.j while overlay 1's own (i + j) + k needs its j product above its k product. Forms: overlay 1 through the
-// header's dot3f (left, velocity) / (velocity, left) 376 / 376 (2007 B); both dots through dot3f in the four argument
-// orders 365 each (2011 B).
-// M3 lane 8 r244 (fast screen), at 9. Reading of the product ranks: a product's rank is a + b + min(a, b) of its two
-// leaves' ranks, a sum adds its products in falling rank, and the velocity and `left` components are ranked by their
-// first reference in overlay 1's dot (left.k, vel.k, vel.j, left.j, left.i, vel.i here), so arm 3 can only run
-// (k + j) + i when vel.k is referenced after vel.i, which in turn flips overlay 1's own (i + j) + k unless left's
-// components were ranked ahead of the velocity's in k, j, i order. Forms: overlay 1's cross folded into the dot (no
-// `left`; velocity-first i, j, k, cross-first i, j, k, and k, j, i) 377 each (2007 B); overlay 1's cross through
-// cross3f_staged with all 16 dot spellings (i, j, k or k, j, i terms, each term left- or velocity-first) best 9 (the
-// kept spelling, same code), i, j, k left/velocity/left 11, the others 26-365; the same 16 on the plain cross the same
-// scores (staged and plain cross give the same code here).
-// M3 lane 3 r319 (h2m fast), at 9: the forward speed spelled forward-first i, j, k 9, k, i, j with the i term
-// velocity-first 9, j, k, i 9, and the velocity-first i term then k, j 9 (all the same code); the final loop's clamp as an
-// if / else-if pair 9 (same code).
-// M3 lane 5 r256 (h2m fast, at 9): the function-channel loop's graph looked up once into a named pointer before the loop
-// 141; overlay 4's period bound as `real const &` 13, both engine-overlay arms that way 13; the final loop's overlay
-// bound as a `c_type_709360 const &` for its test and play 83; its half product written `0.5f * value` 9 (same code);
-// re-measured: arm 3's terms velocity-first k, j, i 9, grouped (k + j) + i 11, `graph != NULL` 9, `state` as `*const` 9.
-// M3 lane 6 r256 (h2m fast with caller 0xf0f50 MATCH, control 9). Rank reading (last reassociation pass): overlay 1's
-// dot numbers its six leaves in spelling order (left.k 22, velocity.k 24, velocity.j 26, left.j 28, left.i 29,
-// velocity.i 30) and each product loads the higher first; arm 3's forward loads are address nodes far above every
-// velocity leaf, and its sum sorts by product rank, so (k + j) + i needs velocity.k numbered after velocity.j, while
-// overlay 1's own (i + j) + k with its three operand orders needs its j product ranked above its k product: no order
-// of one spelled expression gives both (the j unit would have to come before the k unit and still rank above it), so
-// one of the six leaves has to be first mentioned outside the dot. Forms: overlay 1's cross written out as three
-// assignments to `left` (rows i, j, k) 312, rows k, j, i 312, rows j, k, i 314, rows k, j, i with a forward pointer in
-// arm 3 312 (the cross then reads the products in another order); overlay 1's dot spelled j term first 21
-// (re-measured). All restored.
-// M3 lane 14 r168 (h2m fast), at 9: a forward pointer in arm 3 with the terms spelled j, k, i 15 and i, k, j 15 (the
-// spelling does not move the products); the speed written i, j, k with the velocity first in the i term 9 (same
-// code); re-measured `graph != NULL` 9. Readings: the forward speed's three forward reads are raw two-node address
-// sums (vehicle + 0x70/74/78), which outrank every local leaf, so the i term always loads forward.i first; retail's
-// velocity-first i term needs forward.i as a plain leaf (a load through a pointer at offset 0, lowest level) with
-// forward.k's level above forward.j's. The three reloads after the kind loop come out in ascending split-piece order
-// (vehicle index #14, state #22, graph #54, numbers popped from the allocator's free list in parent order); retail's
-// state, graph, vehicle index needs the vehicle index's piece numbered above both, which only a different count of
-// split candidates or freed temporaries ahead of the split gives. All restored.
-// M3 lane 15 r160 (H2M_FAST, control 9): the function-channel value's ternary written `value != 0xff ? ... : 1.0f` 15;
-// overlay 1's +0x1f4 limit named ahead of the cross 13; the definition and the model pointers const-qualified 9 / 9;
-// the velocity declared first, ahead of the vehicle lookup, 9 (the 9s the same code). All restored.
-// M3 lane 12 r204 (fast screen with caller 0xf0f50 MATCH, control 9). Rank reading of the header SIB pair: both lookups
-// add the shared scaled-index temporary (a cross-call common subexpression numbered about 1800, rank 0x1e040) and
-// the pool's data read (a read at offset 0 through a pointer numbered 4 mod 8, rank 0x18008), so the index sorts first;
-// the data read can never outrank that temporary, but a named offset (rank below 0x10400) sorts after it. Forms: the
-// second lookup through a pool-pointer local declared after the velocity call 13, the first through one declared
-// at the top 13 (the copy is propagated: same nodes, only the cross flips); the lookups' byte offset named once
-// (`long vehicle_offset = (vehicle_index & 0xffff) * sizeof header`) and both lookups written through it 11 (the SIB
-// pair is retail's, the cross flips), the offset for the first lookup only 13; LEAD 7, not kept (a lookup written out
-// by hand, match-only, and a 2-point gain): that named offset for both lookups with the model lookup folded into the
-// graph's (one named local fewer, so the cross is retail's again); left only the three reloads after the kind loop and
-// the forward-speed sum. A forced-ranking search (40 decisions) on main's body: nothing below 9. Split reading on the
-// lead: after the kind loop the allocator splits the vehicle index, the callback, the user, the definition, the graph
-// and the state in that (candidate number) order, handing out pieces from a free list (3, 2, 14, 57, 56, 55, 23 there),
-// so the vehicle index draws 2, the state 23 and the graph 55, and the reloads come out in ascending piece order (index,
-// state, graph); retail's state, graph, index needs the index to draw a number above both, which only a different free
-// list (the earlier float splits) can give. All restored.
-// M3 lane 8 r254 (h2m fast with caller 0xf0f50 MATCH, control 9). Rank reading (last reassociation pass): arm 3's three
-// products rank forward address (vehicle + 0x70/74/78, 8 apart) plus twice the velocity leaf, so its sum runs
-// (k + j) + i only with the velocity's k numbered at or after its j (and its j at or after its i while forward.i is
-// an address read); overlay 1's dot fixes all six leaves by its spelling, and of its 48 term and operand orders only
-// the kept one gives overlay 1's own loads and sum, with velocity.k numbered before velocity.j: so a velocity component
-// (or a `left` one) has to be numbered outside that dot. Forms: a `vector3f const *forward` declared with the graph and
-// used in arm 3 13 (arm 3's i term becomes velocity-first, its j term moves ahead of k, and two of overlay 1's cross
-// products flip), that pointer used by overlay 1's cross as well 17, declared right after the vehicle lookup 15; the
-// kind loop on its own `long kind` counter 13, the final loop on its own counter (the kind loop's declared in its
-// `for`) 13 (both: overlay 1's cross flips, the three reloads after the kind loop keep their order). All restored.
-// M3 lane 2 r169 (reduced-image screen with caller 0xf0f50 MATCH, control 9): the six overlay arms' test and play
-// through one file-local inline (`overlay.index != NONE && state->channel_play(channel, overlay, 0)`) taking the
-// overlay by value 458 (2045 B, a copy per arm), the same as `__forceinline` 458, taking it by const reference 17 (2027 B:
-// the cross and the forward-speed products flip, the SIB pair and the three reloads stay); the six overlays through
-// one `c_type_709360 *overlays` pointer at every find and arm 506 (2043 B); that pointer with the by-value inline 531
-// (2052 B). All restored.
-// M3 lane 6 r264 (h2m fast with caller 0xf0f50 MATCH each run, control 9). Rank reading with a forward pointer (the
-// 13 form): arm 3's i term is then retail's (the pointer's offset-0 read is a plain leaf under velocity.i) and the j
-// and k products rank by their velocity leaf alone (forward address plus twice the leaf's number), so (k + j) + i
-// needs velocity.k numbered after velocity.j; with overlay 1's own orders (velocity.i over left.i, left.j over
-// velocity.j, velocity.k over left.k, sum i, j, k) the six leaves would have to be first mentioned in the order
-// left.k, velocity.j, velocity.k, left.j, left.i, velocity.i, which no single spelled dot gives (left.k and
-// velocity.j ahead of it would). Forms: the forward pointer and a velocity pointer both declared in arm 3 15; a
-// function-scope velocity pointer for overlay 1's dot 310 (the pointer is kept in a register), with arm 3 through it
-// as well 312, with the function-scope forward pointer too 312; the overlay channel declared after the update block
-// 604 (2123 B). All restored.
-// coldspear (12-02) walk against retail, fast build on r1131: 9 (unchanged), no behaviour difference found.
-// Walked 0xf0760 against retail (frame 0x9c, 2027 bytes as retail): the model and graph lookups (graph
-// through model + 4), the 0xba1d0 velocity call, the graph and animation-offset tests, the update test on +0x400 with
-// both ids tested against NONE, the six overlay finds (0x1cb9d0 with 0x7000101 twice and the six set constants), the
-// kind loop (3 stores at +0x41c), the six arms' tests and callback arguments (steering angle, the cross dot with
-// +0x1f4, the speed fraction, the forward speed, the two +0x20c engine periods with 0 when not positive), the graph
-// function loop (byte at +0x398 + index, 0xff -> 1.0f, else value * 1/255) and the final loop (value * 0.5 + 0.5
-// pinned to 0..1, then the play test): constants, offsets, conditions, evaluation order and call arguments all agree.
-// What differs is exactly the three register-level groups already listed: the two header lookups' SIB order, the three
-// reloads after the kind loop (retail state, graph, vehicle index) and the forward-speed sum's first two products
-// (retail's first product is forward.k * v.k and its i product loads the velocity first; ours the reverse). Nothing in
-// this walk gives a new form; the coordinator's flag sweep covers the rest, and no @flags change was tried here.
-// coldspear (12-02, second pass) fast builds on r1131 with the 0xef870 family (one-use PRIVATE inline accessors,
-// staged helpers, dot helper), 0xf0f50 stays MATCH in all of them, 52 variants, none below 9, nothing kept. Scores:
-// cross3f_staged at overlay 1's cross 9; that with the speed as dot3f(&velocity, &forward) 11, as dot3f(&forward,
-// &velocity) 11. By-value field accessors (no change, 9): forward limit (+0x1f4) 9 / with staged cross 9; engine
-// period (+0x20c) in overlay 4's test 9; steering angle 9; vehicle->speed 9; unknown288[i] 9; the function channel's
-// byte 9; the definition getter 9; the graph lookup through an accessor 9; one, two or all three forward components
-// through by-value accessors in the speed sum 9 each, with staged cross 9. Pointer accessors: the vehicle lookup at
-// the first lookup 9, at the second lookup 13, at both 13; a header-pointer accessor at the first 9, the second 9;
-// state's graph index through an accessor 13, with staged cross 13, at the store 13; the animation state fetched
-// through the lookup accessor 465; a forward-pointer accessor (`vector3f const *`) as dot3f(&velocity, accessor) 11,
-// as a local with the speed in all eight term orientations 15 each, called three times in the sum in four
-// orientations 9 each; an up-pointer accessor in the cross 9, with staged cross 9; a forward-pointer accessor in the
-// cross 9; up and forward accessors in the cross with the dot form 11, with staged 11, forward accessor with the
-// second-lookup accessor 15, with the graph-index accessor 15. Value helpers: the final loop's value in one inline
-// 61 (2035 B); the function channel's fraction in one inline 9; the two engine fractions in one inline 9; overlay
-// 1's quotient in one inline 376 (2007 B). The accessors that return a value cost no symbol, and the ones that
-// return a pointer or take the state move the cross and the speed sum but never the SIB pair or the three reloads,
-// so they are not the lever here as they were for 0xef870.
-// coldspear (12-03) helper and type walk, fast build on r1202: 9 (unchanged), nothing kept. The `@retail 0xf0760`
-// marker had been joined to the end of the note line above, where the checker does not see it; it is on its own
-// line now.
-// Type forms, all 9 with the same code: a file-local definition view (forward limit +0x1f4, engine period +0x20c) for
-// the three reads, a model view (graph index +4) for the graph lookup, and both. The named-offset form (`long
-// vehicle_offset = (vehicle_index & 0xffff) * sizeof(s_vehicle_header)`, both lookups through `g_4e0300->data +
-// vehicle_offset`) gives retail's SIB order at 0xf078b and 0xf07e5 but flips the cross products (0xf0b8f..0xf0bc6): 11;
-// with the model lookup folded into the graph lookup 7 (left: the three reloads after the kind loop and the forward
-// speed's first products); with the typed views added to the 11 form 11. On the 7 form the forward-speed sum with the
-// j term velocity-first 7, all terms velocity-first 7, all forward-first 7, dot3f(&linear_velocity, &vehicle->forward)
-// 9. The 7 form hand-writes the lookup and names a computed offset, so it is match-only and was not applied.
-// M3 lane 13 r194 (fast screen with 0xf0f50, 0x1cb3b0, 0x1c6560, 0x1cb410, 0x1cb490 and 0x1c6470; control 9; body
-// unchanged). Tested whether the symbols this body is short of come from the helpers in the branches that the
-// constant flags remove from the eight channel expansions: `inline` on the definitions of 0x1cb3b0 and 0x1c6560 9
-// (same code, all five callees still MATCH), on 0x1cb3b0 alone 9, on 0x1c6560 alone 9 (same code each);
-// diagnostics, both `__forceinline` 490 (2029 B, 0x1cb410 326, 0x1cb490 21), 0x1cb3b0 alone `__forceinline` 518
-// (1993 B). Reading: a plain inline callee in a branch the constant flags remove is never expanded, and the
-// expanded forms grow the frame past retail's 0x9c, so retail did not expand them either. Retail's two tag lookups
-// in the opening are index first like ours; only the two vehicle-header lookups, whose scaled index is shared
-// across the velocity call, are data first. Left as before: the lookup pair (2), the three reloads after the kind
-// loop (3), the forward-speed sum (4).
-// M3 lane 4 r307 (reduced-image screen with caller 0xf0f50 MATCH each run; control 9). Lane 12 r204's 7 lead rebuilt
-// (the lookups' byte offset named once and both vehicle lookups through it, the model lookup folded into the graph's;
-// first difference +0x1dd, the three reloads after the kind loop, then the forward-speed sum) and measured on it: a
-// `vector3f const *forward` for arm 3's three reads 13 (the i term still loads forward.i first, overlay 1's cross
-// flips); the kind loop on its own for-scoped `kind` counter 11; `state` declared at function scope and assigned 7
-// (same code); `i` and the overlay channel declared ahead of `state` 26. Diagnostic: 1 to 48 dead copy-chain probes
-// at the top of that 7 form 11 11 15 11 11 7 7 11 11 7 7 7 7 (k = 1-6, 8, 10, 12, 16, 24, 32, 48), never below 7 and
-// always first at +0x1dd, so the reload order after the kind loop is not a symbol-count state there either. Body
-// unchanged.
-// M3 lane 15 r192 (fast screen with caller 0xf0f50 MATCH each run; control 9): `vector3f left;` declared at function
-// scope beside the velocity 9; overlay 1's dot grouped `k + (j + i)` 9; its quotient added as `1.0f + q` 9 (the three
-// 9s the same code); arm 3's forward speed through a `vector3f const &` bound to the velocity 13 (the cross flips,
-// SIB pair and reloads stay); overlay 1's dot spelled k, i, j 27. Body unchanged.
-// M3 lane 11 r210 (fast screen with caller 0xf0f50 MATCH each run; control 9). Rank reading: the forward members load as
-// height-2 nodes and the velocity members are height-1 locals, so each forward-speed product sorts forward first; retail's
-// i product has the velocity first. Forms: the shared counter declared at the function's top 9; declared first in the
-// animation block 9; arm 3's speed passed straight to the fraction 9 (the three 9s the same code); the channel declared
-// ahead of `state` 28; the channel declared at the function's top 615 (2118 B). Body unchanged.
-// M3 lane 7 r274 (fast screen with caller 0xf0f50 MATCH each run; control 9). Rank reading: each vehicle lookup's final
-// add sorts two level-1 temporaries, the scaled index (0x1e040) above the pool data (0x18008), so the index comes first;
-// matched 0xeeb80 keeps its data operand a level-2 load (0x10204b6) above its index temporary (0x13040), which gives
-// retail's data-first order. Here the data load is shared by both lookups across the 0xba1d0 call. The colouring pieces
-// after the kind loop are numbered vehicle index, state, graph, and the three reloads follow that order; retail's needs
-// the index's piece last. The forward-speed products sort forward first (forward loads level 2, velocity level 1) and
-// the sum orders i, j, k by the velocity components' weights (0x3c0, 0x340, 0x300). Forms: the animation state written
-// out (byte pointer plus the vehicle's offset) instead of the inline getter 9; one `vector3f const *` to the velocity
-// for overlay 1's dot and the forward speed 312; the written-out state with the forward speed as
-// dot3f(&vehicle->forward, &linear_velocity) 11; a pointer to the overlay array for the six stores 17; the written-out
-// state with the three-statement forward speed 7 (the same as that form alone, re-measured 7: only the i product's
-// operand order is left with the lookups and reloads; a `+=` split, kept only on a match). Diagnostic: a dead self-store
-// of the pool's data field at the top of 0xba1d0 (0xba1d0 0 -> 100) leaves this at 9, so the lookup order does not
-// come from 0xba1d0's write summary. Body unchanged.
-// M3 lane 8 r282 (H2M_FAST with 0xf0f50 and 0x1cc2d0 MATCH each run; control 9): the speed fraction written out
-// in place in both speed arms (no helper; named limits and a `fraction` local, the clamp at the call) 9 (same
-// code), in arm 3 only 17, in arm 2 only 13; the function-channel loop's graph through the existing
-// `state->graph_get()` 9 (same code; it is expanded); both together 9 (same code). Body unchanged.
-// M3 lane 15 r202 (fast screen with caller 0xf0f50 MATCH each run; control 9): the six overlay finds through the
-// header's set-first wrapper `overlay_find(set, 0x7000101, 0x7000101)` 225 (2011 B); `graph` declared `*const` alone 9
-// (same code); overlay 1's dot through basis_dot_xzy(&linear_velocity, &left) 378 (2007 B); the final loop's overlay
-// read into a by-value `c_type_709360 overlay` for its test and play 147; arm 2's input speed named (`real speed =
-// vehicle->speed;`, parallel to arm 3's) 13. A forced-ranking search over 40 reload-cut and flag decisions: none
-// below 9. Body unchanged.
-// M3 lane 16 r245 (fast screen with caller 0xf0f50 MATCH each run; control 9): overlay 1's dot named where it is
-// computed (`side_speed`, then divided in the call) 13; the velocity and everything after it in a nested block of its
-// own (the first lookups formed outside the velocity's scope) 9; `i` declared ahead of the overlay channel 9; the
-// vehicle index parameter renamed (name order) 9; the animation state local renamed so the three reloaded values sort
-// state, graph, index by name 9 (the 9s the same code). Body unchanged.
-// M3 lane 7 r284 (fast screen with caller 0xf0f50 MATCH each run; control 9): the eight callback calls through one
-// file-local inline sender that supplies the 0 and 1 constants (7 parameters per site) 13, the same sender
-// `__forceinline` 13 (only the cross flips; the SIB pair and the three reloads stay); the two engine-overlay arms
-// as `real fraction = 0.0f; if (period > 0.0f) fraction = ...;` 195; the speed-fraction helper taking (definition,
-// speed) 9 (same code); the six overlay finds as a loop over a static table of the six set constants 637 (1876 B:
-// the loop stays rolled, retail has six calls). Body unchanged.
-// M3 lane 7 r285 (fast screen with caller 0xf0f50 MATCH each run; control 9). Rank reading of arm 3's sum: each forward
-// member is a height-2 load (rank 0x102018e/0x1020196/0x102019e for i/j/k) and each velocity member a height-1 leaf
-// (0x103c0/0x10340/0x10300), so every product sorts forward first, and a product ranks forward + 2 x velocity, which
-// puts i (the latest-numbered velocity member) first. Retail's i product loads the velocity first, which no height-1 leaf
-// can do against a height-2 load: only operands of equal rank keep the written orientation. Forms: arm 3's velocity
-// through a `vector3f const &` (folds back to the leaves before the sort) 13; the forward vector copied into a local for
-// the three products 317 (2055 B, the copy is kept); both small loops on their own for-scoped counters 13; the graph
-// and animation-state tests as nested ifs 9 (same code); the function-channel iterator block without its own braces 36.
-// The three reloads after the kind loop come out in ascending candidate number (vehicle index 14, state 22, graph 54).
-// Body unchanged.
-// M3 lane 5 r306 (fast screen with caller 0xf0f50 MATCH unless noted; control 9): the update block (the graph-index
-// test, the six finds and the kind loop on its own counter) in a file-local inline routine taking the vehicle and the
-// state 929 (1618 B: kept out of line, 0xf0f50 14); arm 3's speed through a `vector3f const *forward` formed in the arm
-// and summed from zero `+=` k, j, i 11 (the sum and its i product are then retail's, but overlay 1's cross flips in
-// four places); the kind loop's stores through a pointer to the first kind slot 451 (2007 B); both vehicle lookups
-// through a file-local inline that takes the header pointer into a local and returns its vehicle 17 (the cross and
-// the speed flip; the lookups stay index-first); the kind loop's result named before its store 53. Body unchanged.
-// M3 lane 2 r210 (reduced-image screen with caller 0xf0f50 MATCH each run; control 9): `long i` declared ahead of
-// `state` with the channel after it 9; arm 3's speed grouped `k + (j + i)` 9; the vehicle pointer `*const` 9 (the 9s
-// the same code); the final loop's value as one pinned `x * 0.5f + 0.5f` expression 60 (2031 B); a local copy of the
-// vehicle index made after the state lookup and passed to the eight callbacks 13 (the three reloads keep index, state,
-// graph; the cross flips), so their order does not follow the index's candidate number. Body unchanged.
+// MATCH (M3 lane 5 r308). Each of these forms is needed; without any one of them the function is 2 to 6 away:
+// - the function channel's value is read as a `char` and compared with NONE (converted as a byte): with a `byte`
+//   compared with 0xff the compare and the conversion share one promotion, which leaves an unreferenced register
+//   candidate and changes the order of the three reloads after the overlay-kind loop (retail: state, graph,
+//   vehicle index);
+// - the forward vector through a pointer declared at the top of the animation block, with the speed built by `+=`,
+//   gives the forward-speed sum (k + j) + i with the i product loading the velocity first; with the pointer
+//   declared in the arm, or with the model tag in a local of its own, the i product or overlay 1's cross flips;
+// - the overlay tests through the animation id's valid() and the graph tests of channel_play and channel_start
+//   through the state's has_graph() give the two vehicle lookups retail's data-first operand order (the rank of
+//   the shared scaled index follows the number of inline expansions in the body).
+// The earlier notes (in git history) list every other form's score.
 // @retail 0xf0760
 void __stdcall function_f0760(long vehicle_index, vehicle_animation_value_callback callback, void *user)
 {
 	s_vehicle *vehicle = VEHICLE_GET(vehicle_index);
 	byte *definition = VEHICLE_DEFINITION_GET(vehicle);
-	byte *model = g_4e3b44[((s_object_definition const *)definition)->model.tag_index & 0xffff].bytes;
-	s_graph_tag *graph = (s_graph_tag *)g_4e3b44[*(long *)(model + 4) & 0xffff].bytes;
+	s_graph_tag *graph = (s_graph_tag *)g_4e3b44[*(long *)(g_4e3b44[
+		((s_object_definition const *)definition)->model.tag_index & 0xffff].bytes + 4) & 0xffff].bytes;
 	vector3f linear_velocity;
 
 	function_ba1d0(vehicle_index, &linear_velocity, NULL);
 	if (graph && VEHICLE_GET(vehicle_index)->animation_state_offset != NONE)
 	{
+		vector3f const *forward = &vehicle->forward;
 		s_animation_state *state = vehicle_animation_state_get(vehicle);
 		c_animation_channel channel;
 		long i;
@@ -2683,11 +2236,11 @@ void __stdcall function_f0760(long vehicle_index, vehicle_animation_value_callba
 				VEHICLE_OVERLAY41C(vehicle, i) = state->overlay_kind_get(i);
 			}
 		}
-		if (VEHICLE_OVERLAY(vehicle, 0).index != NONE && state->channel_play(&channel, VEHICLE_OVERLAY(vehicle, 0), 0))
+		if (VEHICLE_OVERLAY(vehicle, 0).valid() && state->channel_play(&channel, VEHICLE_OVERLAY(vehicle, 0), 0))
 		{
 			callback(vehicle_index, graph, &channel, vehicle->steering_angle, 0.0f, 1.0f, user);
 		}
-		if (VEHICLE_OVERLAY(vehicle, 1).index != NONE && state->channel_play(&channel, VEHICLE_OVERLAY(vehicle, 1), 0))
+		if (VEHICLE_OVERLAY(vehicle, 1).valid() && state->channel_play(&channel, VEHICLE_OVERLAY(vehicle, 1), 0))
 		{
 			vector3f left;
 
@@ -2697,24 +2250,26 @@ void __stdcall function_f0760(long vehicle_index, vehicle_animation_value_callba
 					*(real *)(definition + 0x1f4) + 1.0f) * 0.5f,
 				0.0f, 1.0f, user);
 		}
-		if (VEHICLE_OVERLAY(vehicle, 2).index != NONE && state->channel_play(&channel, VEHICLE_OVERLAY(vehicle, 2), 0))
+		if (VEHICLE_OVERLAY(vehicle, 2).valid() && state->channel_play(&channel, VEHICLE_OVERLAY(vehicle, 2), 0))
 		{
 			callback(vehicle_index, graph, &channel, vehicle_speed_fraction(vehicle->speed, definition), 0.0f, 1.0f,
 				user);
 		}
-		if (VEHICLE_OVERLAY(vehicle, 3).index != NONE && state->channel_play(&channel, VEHICLE_OVERLAY(vehicle, 3), 0))
+		if (VEHICLE_OVERLAY(vehicle, 3).valid() && state->channel_play(&channel, VEHICLE_OVERLAY(vehicle, 3), 0))
 		{
-			real speed = vehicle->forward.k * linear_velocity.k + vehicle->forward.j * linear_velocity.j +
-				linear_velocity.i * vehicle->forward.i;
+			real speed = forward->k * linear_velocity.k;
+
+			speed += forward->j * linear_velocity.j;
+			speed += linear_velocity.i * forward->i;
 
 			callback(vehicle_index, graph, &channel, vehicle_speed_fraction(speed, definition), 0.0f, 1.0f, user);
 		}
-		if (VEHICLE_OVERLAY(vehicle, 4).index != NONE && state->channel_play(&channel, VEHICLE_OVERLAY(vehicle, 4), 0))
+		if (VEHICLE_OVERLAY(vehicle, 4).valid() && state->channel_play(&channel, VEHICLE_OVERLAY(vehicle, 4), 0))
 		{
 			callback(vehicle_index, graph, &channel, *(real *)(definition + 0x20c) > 0.0f ?
 				vehicle->unknown360 / *(real *)(definition + 0x20c) : 0.0f, 0.0f, 1.0f, user);
 		}
-		if (VEHICLE_OVERLAY(vehicle, 5).index != NONE && state->channel_play(&channel, VEHICLE_OVERLAY(vehicle, 5), 0))
+		if (VEHICLE_OVERLAY(vehicle, 5).valid() && state->channel_play(&channel, VEHICLE_OVERLAY(vehicle, 5), 0))
 		{
 			callback(vehicle_index, graph, &channel, *(real *)(definition + 0x20c) > 0.0f ?
 				vehicle->unknown364 / *(real *)(definition + 0x20c) : 0.0f, 0.0f, 1.0f, user);
@@ -2728,16 +2283,16 @@ void __stdcall function_f0760(long vehicle_index, vehicle_animation_value_callba
 			{
 				if (state->channel_play(&function_channel, iterator.animation_id, 0))
 				{
-					byte value = ((byte *)vehicle->unknown398)[iterator.index];
+					char value = ((char *)vehicle->unknown398)[iterator.index];
 
-					callback(vehicle_index, graph, &function_channel, value == 0xff ? 1.0f : value * (1.0f / 255.0f), 0.0f,
-						1.0f, user);
+					callback(vehicle_index, graph, &function_channel,
+						value == NONE ? 1.0f : (byte)value * (1.0f / 255.0f), 0.0f, 1.0f, user);
 				}
 			}
 		}
 		for (i = 0; i < 3; i++)
 		{
-			if (VEHICLE_OVERLAY41C(vehicle, i).index != NONE)
+			if (VEHICLE_OVERLAY41C(vehicle, i).valid())
 			{
 				real value = vehicle->unknown288[i] * 0.5f;
 
@@ -4230,6 +3785,33 @@ real g_47ff30 = 2.5f;
 // first, `boost` beside the definition pointer, and the maximum speed written `boost * field`, 670 each (same code:
 // retail still loads the field and multiplies by boost); the masses held in the summed vector's components 677. Body
 // unchanged.
+// M3 lane 16 r251 (fast screens with 0x2056e0, 0x2053c0 and 0xef4f0, all MATCH each run; control 672 at 3244 B, aligned
+// 720, registers and offsets masked 479). Rank reading (second reassociation pass): the maximum-speed field and the
+// speed field rank 0x10008 (level 0) under boost's 0x100e0, and the state scale ranks 0x1c008 (level 6) above the masses
+// (0x103a0-0x103e0) and the acceleration scale (0x100c0) in the three force products. Retail's three orders (field then
+// boost, twice, and difference, mass, acceleration scale, state scale) are all one expression node (mod 4) away, counted
+// ahead of the maximum-speed product. One redundant float pair in the boost expression (around the call, around the
+// product or around the whole sum; diagnostic) gives all three orders at once: 716 at 3228 B each (r175's parenthesised
+// product and the earlier progress-local forms at 716 are this state). A pair around a plain load (the acceleration
+// scale, the tick length one to three deep) is no node: 672 (same code). 1-5 unused initialised locals at the top 672
+// (same code), 6 726, 7 717, the three orders unchanged in all seven: the symbol count is not the lever here. On that
+// state (a diagnostic base): the reciprocal after the first clamp with each fraction after its own clamp 731 (3212 B);
+// the end scaling as two vector3f_scale calls on the mass field 710 (3229 B, first difference +0x66), the mass field
+// at every use 724; fractions with each of those 725 / 703; the friction field by `real const *` 700 (3244 B, masked
+// 356); fractions, end scaling and friction 720 (3213 B, masked 316), with the field at every use 711 (masked 325);
+// those two with point2f planar copies of the facing and the velocity for the slip 701 (3251 B, frame 0x104, masked
+// 308) / 695 (3255 B, masked 317); the planar copies alone 733. On the 701 stack the head is retail's code up to the
+// first clamp but for five XMM numbers: 1.0, boost, maximum speed, zero and elevation sit in XMM6, 7, 3, 5, 4 against
+// retail's 7, 6, 5, 4, 3. Colouring order there (each value takes the lowest free register): the maximum speed
+// (priority 35, 11 refs) is coloured ahead of the elevation (24; its select is a separate value at 22) and 1.0 (31)
+// ahead of boost (22), where retail's numbers need the elevation ahead of the maximum speed and boost ahead of 1.0;
+// zero (259, 52 refs) comes after the fifth value of the force block (270), where retail's XMM4 needs it one place
+// earlier. The transform position as three zero stores (retail's stores, three more zero refs) overshoots: zero takes
+// XMM3, 704 (3255 B, masked 306); the elevation as an if/else and then `*= climb`, or a ternary and then `*= climb`,
+// same code as the stack. On main: boost written `1.0f + (peak - 1.0f) * progress` 672 (same code); the maximum speed
+// computed after the 0xba1d0 call 720 (3210 B); the three force lines in forward, up, left order 715;
+// `(acceleration_scale * state->unknown6c)` grouped in each force line 718 (3217 B, masked 386: one shared product);
+// r224's mass vector re-measured 679. Body unchanged.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -4762,6 +4344,17 @@ PRIVATE inline real vehicle_angle_fraction(real angle)
 // acceleration shares the angular velocity's home; retail: definition +0, dt +8, mass +0x24, datum offset +0x34, torque
 // +0x38, the other summed vector +0x44, acceleration +0x50, angular velocity +0x5c, linear velocity +0x68. Body
 // unchanged.
+// M3 lane 16 r251 (fast screens with 0xa75d0, 0x142640, 0xba690 and 0xf6670, all MATCH each run; control 1000 at
+// 4698 B, aligned 893, masked 474). The 0xa75d0 site without an extra test: the acceleration passed through a pointer
+// variable rather than as `&acceleration` makes it a call here, as in retail (ten calls: retail's nine plus 0x142640).
+// A one-use `vector3f *` local at the call, the same declared beside the vector, that pointer used for the 0x142640
+// call as well, a `vector3f *const` and a `vector3f &` local all give the same code, 1100 at 4618 B (aligned 747,
+// masked 474). An address the compiler still sees as the local's own keeps it expanded: `(vector3f *)&acceleration.i`
+// and the vector as a one-element array 1000 (same code as main). The result taken into an unused bool, or the limit
+// in a named local, 1071 (the same code as each other, still expanded). The vehicle-type test ahead of the site as a
+// one-case switch 1043 (still expanded: a switch ahead does not cool later code). So this site's level follows how the
+// vector argument is written, not only the tests around it. HELD: the reference form (a one-use reference, match-only),
+// since the function still needs 0x142640 and 0x1427f0 expanded here. Body unchanged.
 // @retail 0xf3010
 void __stdcall function_f3010(long vehicle_index, s_vehicle_physics_state *state, real steering)
 {
@@ -5860,6 +5453,29 @@ PRIVATE inline void vehicle_cross(vector3f const *a, vector3f const *b, vector3f
 // `cosine * up.i` named in each arm with the shared up rows as member statements, bool 124 (793 B, retail's 214
 // instructions; the compiler finds the two products equal and computes one at the join in x87). Left: retail's default
 // arm holds nothing of the up rotation but the cosine load, its copy and `cosine * up.i`. Body unchanged.
+// M3 lane 16 r251 (fast screens with 0xf4800 948, 0xf4250 and 0x30bf0 MATCH; control 118 at 797 B). Retail's call in
+// 0xf4800 pushes result, then state, then sets ECX = facing and EAX = index: the declared order evaluated right to left,
+// so the parameter order is not what turns the head's products. Four of the nine head products differ, each loading up
+// first in retail: the dot's up.i * forward.i and the left cross's up.i * forward.j, up.k * forward.j and
+// up.k * forward.i. Pass-2 levels here: forward i 3, j 2, k 4, up i 1, j 0, k 0 (the up loads take theirs from the three
+// subtraction statements); retail's orders need up.i 3, up.j 2 or less and up.k 3 or more. Lane 11 r124's 163 form rebuilt
+// (bool, setter fallback, trig ahead of the axis negation, member up rows) with the up rows in both arms and 0-3 redundant
+// parenthesis pairs on case 1's angle by 0-3 on the default arm's own up.k row: 163 at 792 B in all 15 builds, the arms
+// merge whole, so the per-arm `cosine * up.i` is not a node count difference between the arms. Two unused initialised
+// locals declared ahead of `up` (diagnostic, match-only) move the pointer's number and give both up.i products retail's
+// sides: 114, first difference +0x123 (with vehicle_cross or cross3f for the left cross 127). One inline helper with
+// pointer parameters over the whole head (diagnostic) 126 with either argument order, 132 with the cross left outside:
+// there up.j and up.k are first read as plain loads (levels 2 and 4) and both up.k cross products are retail's, but
+// forward's levels rise to 4 and 6 and the dot's j and k terms turn forward first; in every such form forward sits one
+// step above up. A helper over normalize, fallback and cross only 118, 118, 118, 120 (four argument forms, up.k
+// unchanged); `up` declared ahead of the projection with the dot read through it 128 (126 with three unused locals);
+// head helpers taking the matrix pointer 128, 133, 128, 128. Eighteen plain forms, the up pointer after the projection,
+// ahead of it or ahead of the two entry copies, by no forward pointer, one declared ahead of up or one after it, by
+// member subtraction or the header's point difference: 118, 118 (795 B), 118, 116, 118, 116; 128, 130, 130, 132, 128,
+// 130; 170, 170, 166, 166, 166, 166. The projection removed through `vector3f_assign(up, up->i - projection.i, ...)`
+// 120 (795 B), 112 with two or three unused locals ahead of `up` (diagnostic; forward.j * up.k and forward.i * up.k
+// still forward first). Left: up.k above forward.i and forward.j with the dot's j and k terms kept up first. Body
+// unchanged.
 // @retail 0xf44a0
 bool __stdcall function_f44a0(long vehicle_index, matrix3x3 *facing, s_vehicle_physics_state *state,
 	matrix3x3 *result)
