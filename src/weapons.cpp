@@ -4743,6 +4743,21 @@ struct s_weapon_projectile_creation
 // unit tag and projection flag read first in the unit block 1108 (5197 B); the average scaled in place by a named
 // reciprocal 845 (same code); the damage event's three 1.0f stores as separate statements 845 (same code); the
 // actor-speed correction through the existing `vector3f_add_scaled` 840 (under the bar). Body unchanged.
+// M3 lane GA r117 (14 compiled untried fast trials on the 845 base with all 12 matched peers 0x1055b0, 0x101fb0,
+// 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880, 0xfd980, 0x146320, 0x1ecf50 and 0xa7d50 MATCH each run;
+// control 845 at 5200/5212 B, +0x1, fr=0x1e9c, ins=1199/1198, st=251, mk=107; body unchanged): `average /= marker_count`
+// 989 (`5192 B, st=256, mk=109`, still emits `movaps` + `inv * avg`); `switch` rewritten as `if (pred != 1) ... if
+// (pred != 2)` 1078 (`5197 B, fr=0x1e9c, st=260, mk=110`); `case 2: network_projectile = false` 849 (`5200 B, st=253`,
+// folded away before packing); `bool selected` with `continue` (no body wrap) 1139 (`5197 B, st=253, mk=102`);
+// `byte *walk_unit` + `bool has_parent` 768 (`5192 B, fr=0x1e9c, ins=1198/1198, st=241, mk=110`, NOT kept: emits
+// non-retail `setne dl`, shorter than 5200/5212 B and worsens `mk`); `byte *walk_unit` + `long gunner` 843 (`5200 B,
+// st=247, mk=108`); `point3f const *aim_origin` `if/else` into single `0x1fddd0` 1121 (`5182 B, fr=0x1e9c`); split
+// tracer reset in both arms 845 (`5200 B, st=253, mk=107`); `0xd6660` damage store order on 845 845 (`5200 B, st=235,
+// mk=98`); `owner` store order `(unknown4, unknown0, unknown8)` on 845 845 (`5200 B, st=249`); `has_motion` via
+// `vector3f_add_scaled(..., 0.0f - along)` + `vector3f_add` 1101 (`5200 B, st=321, mk=142`); `average /=` + `0xd6660`
+// damage order + `vector3f_add_scaled` actor_speed 840 (`5200 B, st=217, mk=96`, -5 under bar); frame-tie probes on
+// `gunner` + `parent_slot` + `unit_tag` first + `||` tracer with `if (pred != 1)` 1123 and `case 2: net=false` 1010
+// (both `5213 B, fr=0x1e9c`, leaving the density-4000 tie unbroken). Body unchanged at 845.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {

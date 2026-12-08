@@ -3144,6 +3144,21 @@ struct s_unit_event
 // `function_a7a30`, entry `off`, pointer-plus `region_states`, vehicle bitfield struct, and `word_flags_set` all tie
 // `420` (same code; pointer-plus without `&region_index` `510`, 4 callers lost); `function_a7a30` + `function_e6900` `442`;
 // `unit_weapon_in_slot` alone or with `function_a7a30` `462` (`al=168, mk=31`), + `function_e6900` `465`. Body unchanged.
+// M3 lane GB r113 (19 compiled untried fast trials + 1 repro across 3 batches with all 11 matched damage.cpp peers
+// MATCH throughout unless noted; control 420 at 1868/1868 B, +0xc; body unchanged): on the rebuilt `33` near-match
+// (`1868/1868 B, +0x76, 554/554, al=28, mk=7`), a 3-use `s_record_pool *objects = g_4e0300;` across the `0x60`/`0x300`/
+// `0x20000` type checks (leaving `unit_weapon_view_get` on `g_4e0300`) clears all 4 `0x60`/`0x300` SIB swaps cleanly with
+// zero extra insns for a new held lead of `29` (`1868/1868 B, +0x76, 554/554, al=24, mk=7`, `0xda1ca..0xda4e2` and
+// `0xda560..0xda858` verbatim; held as a patch, match-only mixed pool local/global + `33` base); the same pool local on
+// `T06` gives `293` (`1868 B, al=7, mk=4`, `sib=2`); `notify_pool` on `n1`/`n2` or `n1` alone stays `29` (`n1`/`n2` still
+// CSE `g_4e0300->data`), uniform `objects` on `unit` too `511` (`1852 B`, CSEs `lea edi`); `idx`-first helper on 6 sites
+// `676` / all sites `755` (3 peers lost, `sib=0`), `(idx, pool)` param helper and `(dword)` integer add `511`/`511`
+// (`1852 B`). Destroy probes on `33`: single `0xdb110` call with `bool call_all` `293` (`1884 B, esi1=1, cmpS=1, je1=0`),
+// `__forceinline check_survive` ternary / `if` `335`/`320` (`esi1=0, je1=1`), `do_kill = true` + `goto` and `long
+// kill_flag = 1` both `297` (`al=25, mk=4, esi1=0, je1=1`), flattened `else if (... && ...)` on `T06` `297` (`al=11,
+// mk=4`). Clean HEAD (`&region_index` kept): `s_damage_object_datum` entry + `const` pointers, nested `unknown22`/`seat`
+// `if`s, and `region_reference` moved to `region_states` all tie `420` (same code); flipped `mode != 4` in `0x80` `560`
+// (`1908 B`). Body unchanged.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -6520,6 +6535,16 @@ struct s_damage_object_creation
 // `i != node_count` in the search loop alone or both node and search loops 223 (`793 B`), direct `~function_db810(...)`
 // 223 (`793 B`), `nodes_base` outside the node loop 223 (`793 B`), and `(detached_nodes >> i) & 1` 225 (`791 B`); all
 // keep `detached_nodes` promoted to ESI (`fr=0x13dc`).
+// M3 lane GB r113 (14 compiled untried fast trials with all 7 matched peers 0xdb810/0xdbb40/0xd6800/0xd8a40/0xa6430/
+// 0xd5b60/0xd5de0 MATCH throughout; control 167 at 795/808 B, +0x58, fr=0x13e0, al=41, mk=11; body unchanged): on clean
+// HEAD, entry `tag_index`, `object_slot`, `tag_slot`, `header` ptr, `object_data` ptr, `const` entry ptrs, `detached_nodes`
+// declared first in `if (section_mask_a)`, and `section_mask_a/b & 0xffff` all tie `167` (`795 B`, same code); a single
+// `dword mask_a = (word)section_mask_a;` in `if (info)` (`t07`) hits `112` (`811/808 B, +0x5d, fr=0x13e0, al=32, mk=12`,
+// matching `0xdbcf0..0xdbe4a` incl. both pads to retail's EAX count / EDI mask / EDX bit while hoisting `movzx edi` ahead
+// of `test eax, eax; jle`; NOT kept: one-use local, match-only). On `for/break` (`223, 793 B, fr=0x13dc`): nested
+// `detached_nodes`/`crate` `if`s, `detached_nodes` declared first, `(1 << i) & detached_nodes`, and entry `tag_index` all
+// tie `223` (`fr=0x13dc`); `else first_node = NONE` inside the search loop `216` (`797 B, fr=0x13e0`, keeps `detached_nodes`
+// in memory). Body unchanged at 167.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {
