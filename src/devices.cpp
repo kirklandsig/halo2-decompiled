@@ -533,15 +533,15 @@ PRIVATE inline real device_tick_length()
 }
 
 /* samples a device's two channels */
-PRIVATE __forceinline void device_channels_sample(s_device *device, dword const *node_mask,
-	long node_count, real_quaternion_transform *transforms)
+PRIVATE __forceinline void device_channels_sample(long device_index, s_device *device, void const *render_model,
+	dword const *node_mask, long node_count, real_quaternion_transform *transforms)
 {
 	if (device->animation_state_offset != NONE)
 	{
 		if (device_channel_valid(&device->channels[0]))
-			device->channels[0].sample(1.0f, node_mask, node_count, transforms);
+			device->channels[0].sample(render_model, 1.0f, node_mask, node_count, transforms, 0, device_index);
 		if (device_channel_valid(&device->channels[1]))
-			device->channels[1].sample(1.0f, node_mask, node_count, transforms);
+			device->channels[1].sample(render_model, 1.0f, node_mask, node_count, transforms, 0, device_index);
 	}
 }
 
@@ -558,8 +558,8 @@ void __stdcall function_107000(long device_index, dword const *node_mask, long n
 
 		if (model->render_model_tag_index != NONE)
 		{
-			void const *volatile render_model = g_4e3b44[model->render_model_tag_index & 0xffff].bytes;
-			device_channels_sample(device, node_mask, node_count, transforms);
+			void const *render_model = g_4e3b44[model->render_model_tag_index & 0xffff].bytes;
+			device_channels_sample(device_index, device, render_model, node_mask, node_count, transforms);
 		}
 	}
 }
