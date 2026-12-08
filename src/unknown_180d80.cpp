@@ -768,6 +768,28 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // transform helper in 0x142570's own text 323 (2647 B); the definition record typed with named fields (flags, type, the
 // returned long, two colours, two ranges) 102 (same code); the vertex loop as a `while` 102 (same code). A forced-ranking
 // search on the short index finds no single decision below 102 (16 tried). Body unchanged (91).
+// M3 lane GB r104 (55 compiled untried fast trials across 5 batches with 0x180b60, 0x180c60, 0x17cfa0, 0x439d0, 0xd47d0,
+// 0x131c20, 0x30bf0, 0x13d830 and 0x142570 all MATCH each run; control 91 at 2683/2683 B, +0xa; body unchanged):
+// unrolling the three centre sums via `for (long k = 0; k < 3; k++) local_3.n[k] = arg_0->field_8c[k].hi + lo` (or
+// `real field_8c[6]`, matching 0x17fd20) fixes all three centre sums to retail's high+low on the `short` count-loop index
+// without paren hacks or a one-use `dx` local (alone long/short 283/288 at 2667 B, 4/4 Y-rows; range+sum loop 697 at
+// 2742 B). Lead (held as a patch, NOT kept: individual parts regress on main): centre-sum loop + unshared `short` count
+// index + shared vertex counter/strip base (`S`) + symmetric 2-stmt rows scores 70 with rbg luminance / 72 with main
+// luminance at exact 2683/2683 B (`first=+0x18f`, al=59/61, mk=39, matching the entire first 400 bytes, prologue, centre
+// sums, count loop, `[esp+0x10]/[esp+0x14]` slots, and 4/4 Y/Z-rows verbatim; same 70 with `real field_8c[6]` or typed
+// `s_decal_180d80`; `short local_4` 96; `vector3f_add` 515; `for (long v = 0; v < 4; v++)` 301; `function_x82e52f` 296;
+// `3SC` kpack/ktop/brace 154 each). Row forms on that base: `x3_y3_z1` 77 (79 orig lum, 2683 B, al=51, mk=31, 4/4 X-rows
+// and 4/4 Z-rows verbatim = 108/120 transform insns exact; + `3SC` 154; `y3` ufl 81; on `long` count index 72 at al=42,
+// mk=34, + `3SC` 149); `x2ul_y2z2` 77 (2687 B, al=47, mk=27, 4/4 Y/Z and 2/3 X exact; + `3SC` 145; on `long` index 72 at
+// al=38, mk=30); `x3_y1_z1` 89 (88 + `3SC`, 4/4 X and Z); `x2ab_y2z2` 86 (96 + `3SC`); `sym_2p1` ul/fu 118/118;
+// `x2ul_y2fu_z2fu` 110; `x3_y2z2` 285 (283 + `3SC`, 4/4 X); `main3s` 285; `1E` 277 (275 + `3SC`); `x3_y2fu_z1` 284 (279
+// long); `x3_y2ab_z1` 316 (311 long); `x3_y2_z1` 285; `x2ul_y1_z1` 304. On `cloop` + `S` + shared `short`: `x3_y2z2` 70
+// (`first=+0x18f`, al=59, mk=39, 4/4 Y/Z; + `3SC` 156); `1E` 98 (95 + `3SC`); `2S` 288 (same `arr6`, + `3SC` 288); `3S`
+// 286 (286 + `3SC`); `x2ul_y2z2` 284; `x3_y1_z1` 309; scale loop 555; `short k` 673. Other untried trials:
+// `function_x82e52f` with `2S` (main/short/3SC/3SC+short/3SC+S+sh) 300/311/300/311/300, with `3S` (3SC/S+sh/3SC+S+sh)
+// 283/290/290, with `x3y2z2+3SC+S+sh` 201; `random_next` main / `2S+3SC+S+sh` 281/292; `bounds_lerp` helper main /
+// `2S+3SC+S+sh` 584/571. Compile-only check confirms `__stdcall` method on `s_physical_object` for `0x13d370` emits
+// identical IR to the free function; `0x180f0d` scratch rotation on `short` index remains open. Body unchanged (91).
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {

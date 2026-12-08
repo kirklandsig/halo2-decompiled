@@ -2233,6 +2233,23 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // pinned colours declared at the top of the found block 138, green/blue blends written `color1 term + product` 138 (same
 // code each), `type++` ahead of the scan with `1 << type` 155 (`test` unchanged). On HEAD: `normalize3d` at both
 // normalizes 523 (al 278); `vector3f_negate_ab(&record->direction1, &record->direction2)` 588 (2163 B, 0x3db00 lost).
+// M3 lane GB r105 (36 compiled untried fast trials across 2 batches with all 8 matched peers 0x3db00, 0x3dfe0,
+// 0xd1e10, 0x117c80, 0x13b390, 0x30bf0, 0x170d70 and 0x209520 MATCH throughout, 0xd4080 215 unless noted; control 501
+// at 2189/2189 B, +0x2b, fr=0x28, ins=566/566, al=395, mk=223; body unchanged): on HEAD 501: inside-loop `dword mask`
+// before `entry` ptr 525 (`2193 B`), `record->color2` in-place `base * lm` multiply 524, scoped `primary` 501 (same
+// code), `cross3f` + `(k+j)+i` inline rotation 525, scalar `prod_r/g/b` (`lm*base`/`base*lm`) 519/510, dropping
+// `input_normal` local 525, `color0` pin local 556 (`2217 B`). On held retail-order + `scale0` accumulation leads
+// (re-measured 138 `base*lm` `mk=37` and 369 `lm*base` `566/566, mk=34`, lines 296..565 verbatim minus 1 `mulss`
+// commute at 488-490): scan probes (`entry++` / countdown ptr `553`/`555` `fr=0x24, 0xd4080=395, test ebx, ecx`,
+// inside-loop `mask` before `entry` `381`, `long bit = 1; bit << (type + 1)` `147`, `!= 0` cmps `138`) all keep
+// `test ebx, eax`/`ecx`; blend probes (`record->color2` in-place `base*lm`/`lm*base` `379`/`302` with `lm*base`
+// spilling `limited_lightmap.g/b` to `[esp+0x30]/[esp+0x34]`, scoped `primary` `138` / + `color3f product` `lm*base`
+// `455`, `product` + 1 or 2 `vector3f_scale` `lm*base` `524`/`529`, 3-use `c1` ptr + `product` `base*lm` `285`,
+// `2.0f * (square * ...)` `138`, scalar `prod_r/g/b` `lm*base`/`base*lm` `300`/`377`, `c1`-first `300`, `length`-first
+// / `normal`-after-`length` `368`/`368`, in-place `limited_base = lm * base` `457`, in-place `limited_lightmap *= base`
+// `334`); rotation/normalize probes (`cross3f` + `(k+j)+i` on `138` `175`, projection-first inline helper on `369`
+// ties `369` identical to `rotate_vector_170d70`, `kji` inline helper `232` at `2191 B`, `lighting_normalize_jki` +
+// projection-first helper `304` on `369` / `231` on `prod_r/g/b` / `380` on `138`). Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
