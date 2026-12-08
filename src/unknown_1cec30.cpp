@@ -1702,11 +1702,6 @@ PRIVATE __forceinline real component_acceleration_scale(real target, real accele
 	return result;
 }
 
-PRIVATE __forceinline real component_time_step()
-{
-	return g_510c54->rate;
-}
-
 /* one tick of a component's speed toward a target position: the acceleration (scaled by a power of the distance
    and, when asked, divided by the mass) is applied until the stopping distance is reached, after which the speed
    follows sqrt(2 a d); returns the change in speed pinned to one tick's acceleration and stores |velocity / limit|

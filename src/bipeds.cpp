@@ -2054,6 +2054,14 @@ PRIVATE __forceinline void biped_eye_point(point3f *point, long arg_159e6d, shor
 // the stun test negated with its arms swapped 193; the shape-material condition as two nested ifs 158 (same code); the
 // fallback's +0x434 and distance stores as one chained assignment, either order, 158/158 (same code). Still
 // BLOCKED-BY 0xe59e0 (contributor). Body unchanged.
+// M3 lane GA r106 (11 compiled fast trials with 14 matched peers MATCH, 0 target caveats; control 158 at 2828/2828 B,
+// +0x51, fr=0xfc, al=184, mk=31): `flags_348_bits` at both bit 1 and bit 7 546 (2816 B, fr=0xf8), bit 7 only 158
+// (same code); existing `point_offset_along_vector` in case 6 fallback 158 (same code; after `+0x434`/distance/velocity
+// stores 154 at al=183, mk=29); negated outer `unknown34c != 1` if 193 (2828 B); named `hkVector4 const *vel` pointer
+// 623 (2828 B, adds dead `add eax, 0x40` absent in retail); case 6 header `type` byte local 158, eye `extent` local
+// 158, nested `if (!moved) { if (!biped->unknown3f9) ... }` 158, `(control_flags & 8) != 0` 158 (same code each);
+// `TEST_FIELD_BIT` for `biped.flags` bit 6 and `flags_134` bit 23 600 (2816 B). Still BLOCKED-BY 0xe59e0 (contributor)
+// and frame slot creation-order ties. Body unchanged.
 // @retail 0xdc5c0
 void __stdcall function_dc5c0(long arg_159e6d, s_biped_physics_output *output)
 {
@@ -4493,6 +4501,15 @@ PRIVATE inline point3f *biped_rigid_body_position(s_havok_component *component, 
 // flippers 0x185be0 (DIFF score 2 at +0x21c) and 0x24cf66 (DIFF score 2 at +0x3bd), costing 2 matches (0x0c2d00 is
 // already unmatched on main at score 2). Still BLOCKED-BY contributor 0xe16b0 for the 0x4c frame and 5-insn dead flag
 // byte store before the call.
+// M3 lane GA r106 (13 semantic fast trials with 16 matched peers MATCH; control 305 at 1908/1908 B, +0x2, fr=0x44,
+// al=381, mk=110): free `havok_component_rigid_body_linear_velocity_change` at both calls 334 (1904 B, 1 caveat);
+// uniform `s_biped_definition *` at `model` or case-0 top 460/462 (fr=0x48); word `(flags_c0 & 0x100) != 0` at all
+// three sites 393 (1911 B); existing `field_bit_test` at all 5 case-0 bit tests 305 (same code); two-use `flag27`
+// local 378 (1897 B, fr=0x48); `flags_348_bits` reads alone 418 (1893 B), reads+writes 420 (1891 B); `model` declared
+// at use 305 (same code); existing `MIN` macro for push 305 (same code); `hkVector4` at +0x70 via `real_point3d_set`
+// at all 4 rigid-body position sites 355 (1910 B, al=357, mk=92: emits retail `movss` + `add eax, 0x70`), hit+mass
+// only 355 (mk=91); named `period` in case 1 305 (same code). Still BLOCKED-BY 0xe16b0 (contributor) for the 0x4c frame
+// and pre-call flag byte. Body unchanged.
 // @retail 0xe0ef0
 bool __stdcall function_e0ef0(long arg_159e6d)
 {
@@ -5523,6 +5540,32 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // `bool special = false` 571 (2721 B, 649/650, al=433, mk=125); mode-6 second weapon via `biped` instead of second
 // `BIPED_GET` 528 (2712/2712 B, 650/650, mk=152); mode-6 single-exit `changed = true`, explicit `axis->j * v->k` cross in
 // `biped_rotate`, and pitch `heading->c * cosine + sine * axis.c` (j reversed) all 408 (same code). Body unchanged.
+// M3 lane GD r43 (14 compiled untried fast trials across 2 batches with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100
+// and 0x1faf80 all MATCH; control 408 at 2722/2712 B, fr 0x78, +0x4e, 650/650 insns, al 425, mk 146; body unchanged):
+// synchronized instruction-delta combinations targeting the +1 wall1 / -4 turn / +2 clamp / +1 node_count cancellations:
+// wall1 + clamp cross3f + turned_j + sizeof(orientation) node_count (a/b ahead of test) 511 (2729 B, 652 insns, al 333,
+// mk 139); + nested bool special = false 509 (2733 B, 652 insns, al 323, mk 132, bf5d0/11dbb0/mode6 delta 0); + limit
+// override 539 (2724 B, 650 insns, al 317, mk 157; same 539 with rotate_vector_170d70; + dot_product2d 590 at 649 insns);
+// + uninitialized bool changed if/else 525 (2725 B, 651 insns, al 319, mk 159; + dot_product2d 476 at 2727 B, 650 insns,
+// al 329, mk 153); wall1 cross3f + node_count alone 584 (2697 B, 645 insns, al 321, mk 118); + nested bool special 574
+// (2701 B, 645 insns, al 311, mk 111: wall_test and anim_a00000f delta 0); + turned_j 571 (2718 B, 649 insns, al 297,
+// mk 111; without special 566 at 2714 B, al 307, mk 118); + limit override 565 (2689 B, 642 insns); + turned_j + limit
+// override 576 (exact 2712/2712 B, 646 insns, al 319, mk 144); limit + turned_j + clamp cross3f + node_count 540 (2716 B,
+// 650 insns). Body unchanged at 408.
+// M3 lane GA r108 (22 compiled untried fast trials across 2 batches with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100
+// and 0x1faf80 all MATCH; control 408 at 2722/2712 B, fr 0x78, +0x4e, 650/650 insns, al 425, mk 245; body unchanged):
+// `bool special = false` pre-check + mode-6 single-exit `changed = true` (same with `switch (*(long *)(state + 0x70))`)
+// drops 408 -> 399 (2726 B, +0x52, 650/650 insns, al 414, mk 229, NOT kept: 2726 B moves +4 B away from retail 2712 B):
+// raises `changed`'s spill cost above `special` and matches all three byte homes (`changed +0x11`, `special +0x12`,
+// `wall +0x13`), all 11 `0xe02a9..0xe02d4` insns, and both epilogues verbatim; `changed = true` in each non-3 `if/else if`
+// arm + `bool special = false` also fixes `+0x11/+0x12` at 478 (2721 B, same with mode-6 `changed = true`). Stacking on
+// the 399 lead (`+0x11/+0x12` preserved throughout): `clamp cross3f` 557 (2712/2712 B, 650/650 insns), `wall1 cross3f`
+// 583 (2716 B), all-4 `cross3f` 564 (2712/2712 B), `limit` override 498 (2728 B, mk 223), `rigid_transform_scaled`
+// `orientation` + `sizeof(orientation)` `node_count` inside/pre-test 559/561 (2716 B, al 411/404, mk 212/201), `clamp` +
+// `limit` 531 (2712/2712 B), `0.98f` `dot_product2d` 455 (2728 B), all-4 `cross3f` + `limit` + pre-test `node_count` 581
+// (2712/2712 B). Other HEAD trials: `can_turn` + `special` 582 (2694 B, `+0x12/+0x11`), typed `orientation` + `node_count`
+// 566 (2712/2712 B, mk 228), `vector3f_assign` pitch 408 / clamp 518 (2727 B), local `vector3f c` wall triples 643
+// (2758 B), full-block `forward` ptr 462 (+ 4 `cross3f` 557 at 2713 B), `TEST_FIELD_BIT` bit 0 408. Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
@@ -8193,6 +8236,22 @@ void __stdcall function_b8600(long object_index, long unknown);
 // `>= 4 && <= 5` 474; `current = BIPED_GET` before `if (g_4687a4)` + Havok `current` 474; `biped_tick_length()` at all
 // 6 rate sites 474; `(word)biped->flags_10a` cast 474; settle `unknown3aa` via `if/else` 574. Still BLOCKED-BY 0xb7430.
 // Body unchanged.
+// M3 lane GC r39 (17 compiled untried fast trials across 2 batches with all 14 matched peers 0xdd300, 0xdd7d0,
+// 0xddfb0, 0xe2e90, 0xe6f90, 0xe0dc0, 0xe4050, 0xe5930, 0x1427f0, 0x1c4b00, 0x1c3770, 0x1c4a80, 0x1cd8a0 and
+// 0x1e67a0 MATCH each run, 0xe0c70 63, 0x1e55d0 281; control 474 at 2254/2190 B, +0x3a, fr 0xd0, al 173, mk 83;
+// body unchanged). Clean unparented-arm trials ahead of 0x1c4a80 (testing whether bounds/branch shape stops 0x1c4a80
+// from expanding): 0xb7430 inverted bounds 474, De Morgan bounds 474 (al 185, mk 89), inverted De Morgan 474,
+// `in_bounds` local 474 (+ `s_biped_flags_10a_view::bit2` + NRVO `animation_id` 556), `component` local 474,
+// `vector3f_add_scaled` before `sleeping` + inverted bounds + `component` local 473 (2253 B), swapped Havok/unparented
+// arms 520 (2248 B) -- 0x1c4a80 still expands in every clean form. Clean setter/head combos: `word_flags_set` bit 4 +
+// bits 13/14 558 (al 172, mk 82; + `flags_10a_view` + NRVO 510, mk 77); existing `bit_vector_set` crouch + `flags_10a_view`
+// + NRVO + `word_flags_set` 13/14 490 (2262 B, al 164, mk 100: `bit_vector_set` stays a call); `flags_10a_view` + NRVO +
+// `long const mode` 555 (mk 77). Diagnostic combining r31's crouch-toggle/`flags_10a_view`/NRVO/`word_flags_set` 13/14
+// lead with `&position == NULL` (never kept: always-false arg and one-caller helper): 432 (2168 B, +0x5f, al 65, mk 24;
+// without `word_flags_set` 13/14 442 mk 25; + `long const mode` 425 al 62 mk 23; + `still = false/true` 530 at exact
+// 2190/2190 B al 63 mk 30; + `add_before_sleep` + inverted bounds + `component` local 426 at al 65, **mk 19**, matching
+// 500+ of 565 instructions verbatim including 356/357 consecutive instructions across R[47..403] and leaving only `still`
+// head/tail, `mov eax, edx` at R[193], and Havok/unparented velocity register swaps). Still BLOCKED-BY 0xb7430.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {

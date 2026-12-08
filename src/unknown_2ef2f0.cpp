@@ -4,26 +4,7 @@
 // grows both shapes by their radii.
 #include "pair_agent_2ed170.h"
 #include "timer_mark_2ebc80.h"
-
-struct s_308180_entry
-{
-	unsigned short first;
-	unsigned short second;
-	unsigned short field_4;
-};
-
-// a manifold of up to eight contacts
-class class_308180
-{
-public:
-	char unknown0[0x20];
-	s_308180_entry entries[8];
-	long field_50;
-	int count;
-	bool changed;
-
-	class_308180();
-};
+#include "manifold_pair_2ef2f0.h"
 
 // a contact found between two sides, and the sides
 struct contact_307f90
@@ -84,28 +65,6 @@ struct box_2ef3b0
 	__m128 half_extents;
 };
 
-struct input_2ef2f0
-{
-	long field_0;
-	long field_4;
-	float tolerance;
-};
-
-class manifold_pair_2ef2f0 : public sized_2ed170
-{
-public:
-	long field_c;
-	class_308180 manifold;
-	long field_6c;
-
-	__forceinline manifold_pair_2ef2f0(long value) : sized_2ed170(value) {}
-
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void function_2ef3b0(description_2ed170 const *a, description_2ed170 const *b, input_2ef2f0 const *input, long arg_3);
-};
-
 void *__cdecl function_2ee390(long arg_0, long arg_1, long arg_2, long value);
 
 // the manifold object when both boxes are large against the tolerance, the
@@ -143,16 +102,10 @@ void manifold_pair_2ef2f0::function_2ef3b0(description_2ed170 const *a, descript
 	timer_add_2ebc80("Et");
 }
 
-class box_pair_2ef4b0
-{
-public:
-	void function_2ef4b0(description_2ed170 const *a, description_2ed170 const *b, input_2ef2f0 const *input, collector_2ef4b0 *collector);
-};
-
 // the two boxes grown by their radii, and the contact found between them
 // passed on
 // @retail 0x2ef4b0
-void box_pair_2ef4b0::function_2ef4b0(description_2ed170 const *a, description_2ed170 const *b, input_2ef2f0 const *input, collector_2ef4b0 *collector)
+void manifold_pair_2ef2f0::function_2ef4b0(description_2ed170 const *a, description_2ed170 const *b, input_2ef2f0 const *input, collector_2ef4b0 *collector)
 {
 	timer_add_2ebc80("TtBoxBox");
 	box_2ef3b0 const *first_box = (box_2ef3b0 const *)a->shape;
@@ -232,18 +185,12 @@ public:
 };
 
 
-class box_pair_2ef6e0
-{
-public:
-	void function_2ef6e0(description_2ed170 const *a, description_2ed170 const *b, input_2ef2f0 const *input, pair_collector_2ef6e0 *collector);
-};
-
 // the two boxes grown by their radii, and the pair passed on when they
 // overlap
 // the grown boxes and the query live in a block of their own, as in 0x2ef4b0
 // (without it the second radius is loaded after the first vector store)
 // @retail 0x2ef6e0
-void box_pair_2ef6e0::function_2ef6e0(description_2ed170 const *a, description_2ed170 const *b, input_2ef2f0 const *input, pair_collector_2ef6e0 *collector)
+void manifold_pair_2ef2f0::function_2ef6e0(description_2ed170 const *a, description_2ed170 const *b, input_2ef2f0 const *input, pair_collector_2ef6e0 *collector)
 {
 	timer_add_2ebc80("TtBoxBox");
 	box_2ef3b0 const *first_box = (box_2ef3b0 const *)a->shape;

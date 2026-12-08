@@ -726,6 +726,25 @@ bool g_47f05b;
 // cast 35, indirect `void **pbuf = &m_buffer` 35 (140 B each, `0x453760` dropped in all 13). Diagnostic (reverted):
 // `memcpy(m_buffer, m_buffer, 0)` in `novtable` size-only ctor keeps both vtable stores (`0x453760` and `0x4576a4`, 44
 // at 152 B, 6 B setup overhead). Body unchanged at 34.
+// M3 lane 13 r213 (fast screen with 0x146b80, 0x22c3e0, 0x146ac0 and 0x146e30; control 34; header and body restored):
+// the buffer as `&((byte *)block)[0x30]` 34; the count step as `+= 1` 34; the sizes from a named startup size with the
+// buffer at `block + sizeof` and the pool at `sizeof + size + 0x10` 34 (same code each); header: the fixed base's
+// three stores in reverse 34 (0x146b80 2, lost; 0x146e30 121); its count cleared first 32 (the count store moves
+// ahead of the buffer's, where retail stores it last; 0x146e30 121). The abstract vtable store still drops. Body
+// unchanged.
+// M3 lane GD r45 (12 compiled untried source trials + 4 file-scope inline_depth diagnostics across 2 batches with
+// 0x146ac0, 0x146b80, 0x146bf0, 0x146da0, 0x146de0, 0x146fd0, 0x22c3e0, 0x1470f0, 0x147110 and 0x22c0a0 all MATCH
+// unless noted, 0x146e30 120, 0 caveats on 0x146a20; control 34 at 141/146 B, +0x25; header and body restored):
+// file-only startup subclass `c_havok_startup_146a20` with typed `(c_havok_startup_146a20 *)g_479888 + 1` pool,
+// `static_cast<c_havok_abstract_allocator *>(this) + 0x30`, `long` storage array, runtime `long size` ctor param, or
+// `union` raw/aligned storage all score 35 (140 B, arm reload and join lea, 0x453760 dropped); `block ? new (block)
+// c_havok_startup_146a20() : NULL` with `sizeof` pool 34 (141 B); out-of-line `c_havok_abstract_allocator()` defined
+// in this file 35 (140 B, still inlined by LTCG). Header forms (restored): `buffer ? buffer : (this + 1)` with NULL
+// 35 (0x146b80 lost, 0x146e30 168), `if (m_size & 3) m_size &= ~3` 34 (0x146b80 lost, 0x146e30 168); on novtable
+// size-only ctor: zero-trip `m_size & 3` loop 35 (140 B), `(m_buffer - this) - 0x30` loop 58 (127 B, outlines ctor),
+// `s_align_chk` member ctor between base and derived vtables 70 (172 B). Diagnostics: file-scope `#pragma
+// inline_depth(1)` and `(2)` on main 34/34 and on storage subclass 35/35. The abstract vtable store 0x453760 still
+// drops in all 16 runs. Body unchanged at 34.
 // @retail 0x146a20
 void function_146a20(void)
 {

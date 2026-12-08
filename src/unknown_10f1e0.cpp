@@ -2577,6 +2577,44 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // passed only before the overlay block, NULL in the tail, 751. `active` as one `&&` expression 818 (3403 B); the overlay
 // ratio through the existing PIN_126660 macro 739 (still factored); the projection helper reading its input through a
 // const reference in place of the copy 845 (3428 B: the frame becomes retail's 0xd4, aligned 437). Body unchanged.
+// M3 lane GB r100 (16 compiled untried fast trials across 2 batches with 0x10f890, 0x111590, 0x1130f0, 0x113410 and
+// 0xb6760 all MATCH, 0 caveats; control 739 at 3404/3403 B, +0x2, fr 0xd8, al 226, mk 120; body unchanged): named
+// admission bools `non_center`, `has_id` and `has_overlay` do not add an inliner halving to the overlay loop's
+// `channel_play` (still expanded: on HEAD 739/739, on real-forms `0xb6760 x3 + cross3f + for` 879/879/879, on GD r35
+// 484 base 484); `can_animate` bool on real-forms 854 (3403 B, still expanded); `matrix3x3` instead of `transform4x3f`
+// shrinks frame by 0x10 (on HEAD 751 at fr 0xc8, on real-forms 896 at fr 0xc4, confirming retail's 52-byte `matrix`);
+// `c_animation_channel channels[2]` 728 (3403 B, NOT kept: emits vector constructor iterator `??_H` instead of retail's
+// two direct `0x1c62f0` calls); nested `fabs(ratio - 0.5f) >= 0.0001f` on HEAD 809 (3406 B); plain `static inline`
+// overlay helper outlines on real-forms (1003, 3232 B) and on 484 (1074, 3165 B), and whole-body `static inline`
+// tail-jumps (4247, 5 B); on real-forms, `channel_start` x4 879 and loop-local `overlay_channel` 858 (3391 B, still
+// expanded). Body unchanged at 739.
+// M3 lane GC r41 (27 compiled untried fast trials + 1 repro across 2 batches with 0x10f890, 0x111590, 0x1130f0,
+// 0x113410 and 0xb6760 all MATCH, 0 caveats; control 739 at 3404/3403 B, +0x2, fr 0xd8, al 457, mk 387; body
+// unchanged): on HEAD, `id` copied inside `control->overlays[i].index != NONE` with `transform4x3f` gives 847 (3387 B,
+// +0x23, fr 0xd4, al 429, 42 calls, 0 fpatan; `channel_play` still expanded in loop) and with `for` 897 (3332 B, fr
+// 0xd0, 41 calls, 2 fpatan); `project_112070` `if (v == result)` alias guard 849 (fr 0xe0); `function_0b6760` x4 +
+// `cross3f`/`cross3f_staged` 852/875; direct `channel.set` at the 4 constant-flag sites ties 739 (+ final `10c`
+// `channel_start` 781); non-Yoda `wa/wb < 0.0001f` ties 739; `a, b` ahead of `weight`/`blend` 740; `control->flags & 2`
+// 832 (3403 B). On real-forms (`0xb6760` x3 + `cross3f` + `for`, control 879): `id` inside `if` / `continue` 852/852
+// (fr 0xd0), `project_112070` const-ref 837 (fr 0xcc) / alias guard 881 (fr 0xd8), `for (dword i)` ties 879, `short`
+// `while` 858 (fr 0xd8, 0 fpatan), `channel.set` x4 + `channel_start` 898 (fr 0xd4), nested `animation_114` `id` alone
+// 880 (al 419), aggregate `*(point2f *)&angles = *g_4687c4` alone 888. On `GD r35` 484 base (repro 484, al 200, mk
+// 142): final `10c` `channel_start` alone 532 (3367 B, 841/849 insns, al 191, mk 126; + 4-site `channel.set` 873 at
+// 3358 B, 840/849 insns, al 161, mk 132; 4-site `channel.set` alone 514), `id` inside `if` 857 (fr 0xd0), two-if clamp
+// + nested `!(fabs < 0.0001f)` and non-Yoda `wa/wb` tie 484, `a, b` ahead 494, nested `fabs >= 0.0001f` 817 (3403 B).
+// Body unchanged at 739.
+// M3 lane GD r46 (21 compiled untried fast trials across 2 batches with 0x10f890, 0x111590, 0x1130f0, 0x113410 and
+// 0xb6760 all MATCH, 0 caveats; control 739 at 3404/3403 B, +0x2, fr 0xd8, al 378, mk 208; body unchanged): outer/inner
+// splits separating entry lookups (unit/state/graph/control/definition, unit-only, or with the definition->model->
+// render-model lookup) into a static or plain inline callee all stay out of line (4136 at 116 B, 4200 at 52 B, 4134
+// at 118 B; real-forms entry split 4136 at 116 B), while `__forceinline` ties 739; splitting the middle `!(bit 11)`
+// block (static/inline) or aiming `!(bit 10)` block also stays out of line (3310 at 927 B / 2891 at 1358 B). On HEAD:
+// inline `pin_real` clamp, `bounds_112070` with unary minus, separate two-branch inline bounds, `project_112070` taking
+// `matrix3x3 const *` (`&matrix.rotation`), inline seat-offset helper, nested `if (screen_a) { if (screen_b) ... }`,
+// and flat `if (wa < 0.0001f) ... else if (wb < 0.0001f)` all tie 739; merged-pointer inline bounds 887 (3340 B, fr
+// 0xdc); inline `overlay_ratio` helper 834 (3403 B, al 366, mk 203); ternary `screen_a`/`screen_b` 836 (3392 B, +0x23,
+// fr 0xd4). On real-forms (`0xb6760` x3 + `cross3f` + `for`): `pin_real` + two-step ratio 873 (3354 B, fr 0xd4, 41
+// calls, 2 fpatan); `overlay_ratio` + `matrix3x3` projection 880 (3356 B, fr 0xd4). Body unchanged at 739.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
@@ -3565,6 +3603,42 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // ? local_6 : true` 618 (2560 B); `!(local_28 && !local_6)` 623 (2563 B); the clear test as `(local_5 == 0x7000101 ?
 // unknown7c : local_5) == 0x400000c` 626 (2557 B); local_30 started from `!local_28` and set by `if (local_6)` 574
 // (2577 B, frame 0x80; a flag set in a test, match-only). Still BLOCKED-BY 0xe6a20. Body unchanged.
+// M3 lane GB r101 (29 untried compiled fast trials across 3 batches with 0x111590, 0x113910, 0x10eef0, 0xe6a20,
+// 0xe6b00, 0x10dc70, 0x10eaf0, 0x10ff40, 0x1cb5b0, 0x1cd070 and 0xb6760 all MATCH each run; control 557 at
+// 2573/2577 B, +0x0, fr 0x7c, al 85, mk 45; headers and body restored): post-inline `function_0b6760` inlines cleanly
+// at all 6 tail channel sites (557, c 47) and all 3 channel-0 sites (557, c 47) while staying out of line at the 3
+// 0x700005c sites (all 12: 627, c 50; + ch9c inside 624; + threaded clear 627; + local_28 first 686); `function_e70b0`
+// for the action-state read inlines cleanly to the same code (557, c 47). `bool local_30 = (local_29 && ...) ||
+// local_6 || !local_28; if (local_30)` recovers fr 0x80 and all 18 stack homes (+0x28, 2576/2577 B, 582, al 86, mk 50)
+// without a flag set in a test and without flipping the 0x10f430/periodic blocks (whereas `can_interrupt` flips them:
+// 608, + local_28 first 613; ternary `local_30` on 557: 558). Swapping `active_flags` ahead of `local_35`/`local_37`
+// with `channel_9c`'s active check moved inside `if (function_111651(local_34))` fixes `channel_bc`'s control spill
+// and load order (571, al 77, mk 38; ablations: swap alone 597, al 84, mk 44; ch9c inside alone 572, al 79, mk 40;
+// + threaded clear 629, al 75, mk 36; + `word flags_9c` 571). Adding `flag14 : 1` on `c_animation_channel` ties 557
+// (with swap+ch9c 571). Pure real-forms bundle (swap + ch9c inside + threaded clear + `s_animation_state::flag0 : 1`
+// on the 3 channel guards + `flag14 : 1`) reaches al 73, mk 34 (603 at 2578 B, + `word flags_9c` 603); on the fr 0x80
+// `local_30` form: alone + swap+ch9c 582 (al 78, mk 43), + threaded 604 (al 77, mk 42, same with `e70b0`+`0b6760`x9),
+// + direct `local_29` 593 (2577 B), + `flag0 : 1`+`flag14 : 1` 595 (2582 B, fr 0x80, +0x28, al 71, mk 36; + direct
+// `local_29` 611; + `local_28` first 688; without threaded 592; + `word flags_9c` 595). Still BLOCKED-BY contributor
+// 0xe6a20. Body unchanged.
+// M3 lane GA r107 (25 untried compiled fast trials across 2 batches with 0x111590, 0x113910, 0x10eef0, 0xe6a20,
+// 0xe6b00, 0x10dc70, 0x10eaf0, 0x10ff40, 0x1cb5b0, 0x1cd070, 0xb6760 and caller 0xdd360 all MATCH each run; control
+// 557 at 2573/2577 B, +0x0, fr 0x7c, al 316, mk 106; headers and body restored): `s_record_pool *objects = g_4e0300;`
+// at the entry lookup fixes retail's `[edi + edx + 8]` base/index order at both 0x111676 and 0x11174e (555, al 314,
+// mk 106, -2 under keep bar / one-use local; reused at 2/3/5 lookups 557/691/689; commuted `index + base` and `* 12`
+// byte stride 557/557). `bool local_30 = !function_111651(&local_2->channels[0]); if ((local_29 && ...) || local_6 ||
+// local_30)` recovers fr 0x80, +0x28, and retail's exact 0x1ce180 setup (`ecx=+0x70, edx=+0x78, ecx=+0x74`), but flips
+// the 0x10f430/periodic blocks (618, 2598 B; negated `if` 618; negated `if` with `local_28` 608, 2593 B). Other forms:
+// `local_30 = !local_28; local_30 = local_6 || local_30;` 557 (coalesces back to fr 0x7c); combined `local_30` with
+// inlined ch0 validity 651 (2541 B); shared `byte cleared = false` + bitwise `|` 619 (2579 B); existing
+// `c_animation_channel::flag0`/`flag1` bitfields 557 (with direct `local_29` + `active_flags` swap + `channel_9c`
+// inside 568, al 149, mk 88); `channel_is_active` inline helper + `channel_9c` inside 572 (al 148, mk 95); inline
+// `s_animation_state::resources_request_current()` 557; `(bool)((local_1->flags >> 7) & 1)` alone 557 (with
+// `active_flags` swap + `channel_9c` inside 571, al 145, mk 72; + `objects` x2 571; + `s_animation_state::flag0 : 1`
+// 635, al 141, mk 68); `long *weapons` indexed loop 612 (2565 B); `local_28` first with `override_mode` local,
+// `objects` x2, or `function_0b6760` on the 9 inlined sites all 691 (2581 B: `local_4` takes ESI via the `je 0x111c7a`
+// live-range merge); `objects` x2 + combined `local_30` 582 (2576 B, fr 0x80, +0x28, al 307). Still BLOCKED-BY
+// contributor 0xe6a20. Body unchanged.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {

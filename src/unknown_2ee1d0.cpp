@@ -63,6 +63,10 @@ typedef char assert_child_list_data_offset[(offsetof(swapped_list_2ee1d0, childr
 typedef char assert_child_list_count_offset[(offsetof(swapped_list_2ee1d0, children) +
 	offsetof(children_2edd00, size) == offsetof(class_2eda00, count)) ? 1 : -1];
 
+// its destructor and deleting destructor: the list's, as it adds nothing
+// @retail 0x2ee1c0 destructor swapped_list_2ee1d0
+// @retail 0x2ee190 deleting swapped_list_2ee1d0
+
 // @retail 0x2ee1d0
 sized_2edd00 *__cdecl function_2ee1d0(typed_2edd00 **other, description_2edd00 const *description, context_2edd00 const *context, long arg_3)
 {
