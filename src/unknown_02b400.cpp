@@ -1534,6 +1534,22 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // `k = force.k * inv` (both arms or Arm 2 only, with `vector3f_scale`+`vector3f_add` inside both arms) 822 (`al=184,
 // mk=111`), and `x,z,y` without duplicated velocity update 841..842 all still tail-merge `vx`/`vz`; duplicating the full
 // velocity update with `x,z-grav,y` in Arm 2 stops tail-merging (`825`, `3517 B`, `867/856`). Body unchanged at 822.
+// M3 lane GB r116 (16 compiled untried fast source trials + 1 inline-depth diag across 2 batches with 0x38390,
+// 0x391f0, 0x28580 and 0x12de70 MATCH throughout, 0x36b50 242 on ret-8 / 249 on ret-4, 0 caveats; control 822 at
+// 3483/3483 B, +0x17, fr=0xd0, c=2, ret 8; body unchanged): moving `function_38390` below `function_38450` in this file
+// ties `822` (`c=2`, same code, `0x38390` MATCH); `_mm_store_ss`/`_mm_rsqrt_ss` realigns the frame (`896`, `3517 B`;
+// + `if/else` inverse lifetime `915`), confirming inline asm `rsqrtss` for `particle_inverse_sqrt`; clean `if/else`
+// single-`inverse` lifetime (`random_real_range_28580(0.1f, 0.8f)` `fst`/`divss`/`fstp`) `873` (`3515 B`), asymmetric
+// per-arm `inv_a`/`inv_b` `848` each (`3499 B`, still tail-merges `vx`/`vz`); `for (j = start; j < start + count; ++j)`
+// alone `831` (`3483 B`), + single `if/else` exclusion `for/break` `845` (`3491 B, al=920, mk=595`); single `if/else`
+// exclusion `for/break` alone `841` (`3491 B, al=923`, same with `vector3d_from_points3d`+`length_sq3f` `841`, or
+// `else if (nearby_count > 0)` `841`); `for (k < nearby_count && !inside)` `840` (`3501 B`); clean bundle of all real
+// retail forms (`PIN` divisor, `for (j = start)`, `random_real_range_28580`/`random_real_28580`/`PIN`,
+// `point_offset_along_vector`, `/(0.2f*0.2f)`, single `if/else` exclusion) `897` (`3527 B, al=919, mk=577`, same with
+// `function_38390` moved below; + asymmetric lifetime `909` at `mk=557`), all keeping `0x38390` inlined (`c=2, ret 8`).
+// Adding `nearby_count > 0` to `if (!inside)` around `for/break` stops `0x38390` inlining without touching the volume
+// loop (`975` at `3321 B, fr=0xd0, ret 4, c=3, al=755, mk=547, 0x36b50 249`; match-only repeated guard). Diagnostic
+// `#pragma inline_depth(1)` around the function ties `822` (`c=2`). Body unchanged at 822.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

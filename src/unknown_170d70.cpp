@@ -1519,6 +1519,19 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // `sine_axis` 199 (same code). Body-only forms on 199: aggregate-init `angles` 199 and `!(limit < dot)` 199 (same
 // code); existing `vector3f_assign(&diff, ...)` 274 (`1464/1464 B, 359/359`); `limit >= dot` 303; accumulated
 // `dot +=` 303; by-value `original` `dot` helper + `kji` diff 379. Body and header unchanged at 199.
+// M3 lane GB r115 (17 compiled untried fast trials across 2 batches checking 5 matched peers 0x1726d0, 0x170fd0,
+// 0x3ea30, 0x24590 and 0x1c3770 all MATCH plus 0x22850, 0 caveats on 0x171d90; control 199 at 1468/1464 B, +0x2a,
+// fr=0x50, 359/359 insns; body and header unchanged): body-only forms: `tanf` on vertical_field_of_view only 306 (1475 B),
+// `tanf` on angle ratios only 305 (1475 B), negated `a*b +` cross helper 246 (1489 B), existing `dot3f` +
+// `vector3f_assign` diff 332 (1464 B), `j,k,i` cross helper + `vector3f_assign` diff 275 (1465 B), existing
+// `vector3f_scale` with the difference written in place 332 (1467 B), `j,k,i` cross helper + `(u,l,f)` transform order
+// 197 (1469 B, al=182, mk=153, -2 under keep bar), `(u,l,f)` transform order alone 199 (1468 B), `j,k,i` cross
+// helper + `k,j,i` diff 199 (1469 B). Shared `rotation_from_axis_sine_cosine` (vector_products.h) forms: `forward.k`/
+// `left.k` written first 260 (1464 B, 0x22850=177), `forward.j`/`forward.k`/`left.k` first 266 (1469 B, 0x22850=178),
+// dropping `tij` local 317 (1481 B, 0x22850=177), dropping `tki`/`tkj` locals 239 (1472 B, 0x22850=177), `t * (i * j)`
+// or `t * (j * i)` 210 each (1470 B, 0x22850=177), early `t = 1 - cosine` + `t * (i * j)` + `forward.k`/`left.k` first
+// 266 (1470 B, 0x22850=158), early `t = 1 - cosine` + `t * (i * j)` + `j,k,i` cross helper 194 (1475 B, -5 under keep
+// bar and +11 B over retail, 0x22850=157). Body and header unchanged at 199.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {
