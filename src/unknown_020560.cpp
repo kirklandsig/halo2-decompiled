@@ -2082,6 +2082,18 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // tie 402 (`edi=0`); `nearest` before `if (!g_5093f4)` 559 (`al=84`), unified `if (opposite != NONE)` 554 (`2122 B`),
 // explicit k-j-i dot 561 (`2122 B, ox=0`), `delta` before `first` 549 (`fr=0x20, ox=0`), inline scan 1 549 (`fr=0x20`),
 // and plain `inline` `copy_light_sample` 798 (`1897 B`, outlines).
+// M3 lane GA r120 (24 compiled untried fast trials across 2 batches with all 5 matched peers/caller 0x22750, 0x22c30,
+// 0x24550, 0x146020 and 0x23690 MATCH throughout; control 418 at 2094/2122 B, +0x2, fr=0x1c, al=273, mk=253; body
+// unchanged): on HEAD 418: non-const `s_light_sample *samples`, swapped `dot3f(&offset, &delta)`, and `>` distance
+// compares all tie 418; inline `(offset.k^2 + offset.j^2) + offset.i^2` 646 (`2039 B`); inline 2-point k-j-i distance
+// 589 (`2076 B`); explicit retail-order dot `(offset.k*delta.k + offset.j*delta.j) + delta.i*offset.i` 440 (`2111 B`);
+// 2nd `vector3d_from_points3d` + `length_sq3f(&diff)` on `samples` 416 (`-2` under keep bar, `2094 B, fr=0x1c, al=182,
+// mk=245`; identical with `count == 1` `else`; + `first` from `source->entries` 435, + `k,i,j` `delta` 590, + `j,k,i`
+// `offset` 435 at `2122 B, fr=0x28`, + both 418). On pure `vector3d_from_points3d` + `length_sq3f(&diff)` with
+// `source->entries` in scan 2 (`fr=0x20`, zero `-1.0f` casts): early `first` 549 (`2112 B, al=191, mk=102`, identical
+// with non-const `samples`, `while` in scan 1/2, `continue`, and stack-slot renames); late `first` 544 (`2122 B,
+// al=198, mk=108`; + explicit retail dot 571); `k,i,j` `delta` 586; `j,k,i` `offset` 830 (`fr=0x2c, +0x9, 2351 B`; +
+// `k,i,j` `delta` 764 at `fr=0x2c, +0x9`). Body unchanged at 418.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)
