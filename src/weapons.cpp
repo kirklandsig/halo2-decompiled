@@ -4758,6 +4758,26 @@ struct s_weapon_projectile_creation
 // damage order + `vector3f_add_scaled` actor_speed 840 (`5200 B, st=217, mk=96`, -5 under bar); frame-tie probes on
 // `gunner` + `parent_slot` + `unit_tag` first + `||` tracer with `if (pred != 1)` 1123 and `case 2: net=false` 1010
 // (both `5213 B, fr=0x1e9c`, leaving the density-4000 tie unbroken). Body unchanged at 845.
+// M3 lane GC r52 (24 compiled untried fast trials across 2 batches with all 12 matched peers 0x1055b0, 0x101fb0,
+// 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880, 0xfd980, 0x146320, 0x1ecf50 and 0xa7d50 MATCH each run;
+// control 845 at 5200/5212 B, +0x1, fr=0x1e9c, ins=1199/1198, ex=561, st=251, mk=107; body unchanged): on the `long
+// gunner` + `parent_slot` + `unit_tag` first + `||` tracer base (`1115`, `fr=0x1e9c`), explicit `network_projectile =
+// false` in `case 1`, `case 2`, and `else` breaks the density-4000 tie while keeping both two-arm `0x1fddd0` and
+// `u_weapon_mark_code` (`1134`, `5181 B, +0x53, fr=0x1e98, ex=472, st=262, mk=113`, emitting an extra `else` store;
+// `else` alone `1010` and `case 1` alone `979` stay `fr=0x1e9c`, and on `else`-only + match-pursuit stack `1122` at
+// `5212 B, ex=479, st=182, mk=72`), and `point3f const *aim_origin` `if/else` into a single `0x1fddd0` call snaps to
+// `fr=0x1e98` (`1100`, `5171 B, +0x75, ex=439`, losing the two push blocks); `byte *walk = unit` + `long gunner` `1100`
+// (`5212 B, fr=0x1ea0`, does not emit `add eax, 0x24c`), ternary over two `0x1fddd0` calls `1115`, `while` projectile
+// loop `1113` (`fr=0x1ea0`), post-inc `i++`/`i == 0` `1115`, function-scope `u_weapon_mark_code` `1115`, `else { if
+// (actor_index != NONE) }` `1115`, explicit `case 0` `981`, an inline actor-state check helper `1119` (`fr=0x1e9c`),
+// and an inline bit-8 `0x1fddd0` wrapper `935` (`fr=0x1ea0`) all leave the tie unbroken. On 845 HEAD: `byte *walk` +
+// `gunner` + `unit_tag` first `1100` (`fr=0x1ea0`); `vector3f average` `989`; single-expression `bool fire` marker
+// select `734` (`5197 B, ins=1198, ex=566, st=256, mk=105`, NOT kept: shorter, worse `ex`/`st`, and a flag set inside
+// a test and tested right after); pre-initialized `projectile_index`/`projectile_count` `797` (`5212 B, ins=1209,
+// ex=605, st=299, mk=152`, NOT kept: positional only); 4-use `dword *proj_flags` `857`; `vector3f_add_scaled` +
+// `0xd6660` damage order + `owner` store order `844` (`5194 B, ex=528, st=218, mk=100`, -1 under bar); ternary over
+// two `0x1fddd0` calls, `else { if (actor_index != NONE) }`, `bit_vector_test` on sync flags, and the inline
+// actor-state check helper all tie 845 (`5200 B`). Body unchanged at 845.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {
