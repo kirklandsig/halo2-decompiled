@@ -804,6 +804,11 @@ void function_2232a0(void)
 // it, and the lowest point that clears the whole chain is this function (or 0x223240, as measured last round). What
 // stays open is the two flippers, not this body or 0x2b5d0's; and retail holds no absolute reference to this function,
 // so the marker word has no retail evidence of its own. Still BLOCKED-BY 0x2b5d0 on main.
+// M3 lane 2 r210 (reduced-image screen with 0x223240 and 0x2232a0, MATCH each run; control 22, +0x202): the stub call's
+// source argument as `&g_47f210[0]` 22; `local_5` declared inside the view loop (no outer reset) 22; the `local_1 >= 4`
+// arms swapped behind `local_1 < 4` 111 (583 B); the player scan as `++local_1; while (local_1 < 4 && !exists) ++local_1;`
+// 306 (442 B); the two countdowns post-decremented 22 (the 22s the same code). The count still reaches the stub in EDX
+// where retail's 0x2b5d0 takes it in EAX. Body unchanged; still BLOCKED-BY 0x2b5d0.
 // @retail 0x2234e0
 void function_2234e0(void)
 {

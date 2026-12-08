@@ -1581,6 +1581,19 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // 342 (`fr 0x4c`, + `next_shape` + aggregate publish 358), local `plane_d` alone 240 (`dot3f` 239), `switch (data >> 29)`
 // `case 5: default:` 238 (`1243 B`, + `next_shape` + local `plane_d` 241, + `root->type == 1/2` 303); `/Op` diagnostic
 // 248 (`1252 B, fr 0x40`). Body unchanged.
+// M3 lane 3 r368 (H2M_FAST with 0x1829b0, 0x1821d0, 0x182800, 0x183670, 0x182020 and 0x182b90, all MATCH; control
+// 238). Frame reading from the allocator's packing view: here the material word shares a cell with the first node and
+// restitution, and origin is one 12-byte object with nine references, so the frame is 0x40. Retail's 0x44 frame has
+// one more 4-byte cell: origin y and z are separate 4-byte objects (y shares the first node's and the material's
+// cell), and only x keeps the 12-byte object, which then packs above the hit. LEAD (a declaration move, match-only):
+// the material word declared at function scope (first line, after the index pair, or before the origin copy, all the
+// same) 230 (1247 B, frame 0x44, first difference +0x1a): the frame size and the plane's cell become retail's, but the
+// material then keeps a cell of its own and origin stays whole. Forms: origin as a three-real array 308 (1245 B);
+// friction and restitution declared at function scope 238; the index pair declared first 275 (1244 B); the hit read
+// member by member and published as one aggregate 310 (1249 B); the material word at the top of the surface arm 238;
+// on the 230 lead: origin brace-initialised from the transform 308, origin assigned member by member 308 (origin stays
+// one 12-byte object with nine references), the hit brace-initialised 326 (1262 B), both brace-initialised 360
+// (1258 B). Body unchanged.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {
