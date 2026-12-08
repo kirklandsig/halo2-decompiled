@@ -915,6 +915,19 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // (inline, outlines) / 273 (forceinline, 1098 B, collapses to one post-`memset` `ebx` store); non-volatile 32-byte
 // entry gate helper 294 (DSE'd); `height`/`width` loaded before material `memset`, `height` loaded across
 // `function_155e50`, and height-first size product 295/294/294/294 (`0xa` still takes `esi` over `height`).
+// M3 lane GC r53 (14 untried fast trials + 1 repro with all 16 matched peers MATCH throughout; control 274 at
+// 1101/1098 B, +0x2; body and flags unchanged): in place on 274 (5 trials), `direct_sound` local + positive nesting
+// of both texture tests 275 (`1099 B, al 154, mk 88`), + all-4 positive nesting 275 (`1099 B`), `direct_sound` +
+// positive tail + `function_80e14` 307 (`1079 B`, + texture before `unknown54` 305 at `1081 B`), `direct_sound` +
+// positive tail + flipped `!(flags & 0x200)` + `(real)` timeout cast 277 (`1099 B`). Screened in `/arch:SSE`
+// `src/unknown_1564e0.cpp` on the 1087 B `fr 0x40` lead (repro 294, `al 17, mk 9`; 9 untried trials, restored):
+// uninitialized top-declared `{ long format; dword copy_flags; }` pair (assigned after width/height) 294 (same code;
+// + `function_1358c0(fmt.format)` 294; declared pre-surround 294, proving symbol declaration order alone does not
+// move `0xa` to `ebp`), uninitialized top-declared `width`/`height` tail locals 295 (`1086 B`), file-local texture
+// setup helper returning `format` 348 (`1033 B`, outlines), pre-`memset` `dwTotalVirtual = 0` with intervening
+// `dwLength` / nested brace copy / top zeroed `bins` array all DSE'd at 294, and `MEMORYSTATUS = { 0 }` with
+// intervening `dwLength` between two `dwTotalVirtual = 0` stores 298 (`1087 B`, collapses to one post-init `ebx`
+// store). Remaining: `/arch:SSE`, non-volatile origin of the two entry `status+0x18` stores, and `0xa` in `ebp`.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

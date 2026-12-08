@@ -1171,6 +1171,22 @@
 // before `c` wave / after `v1.x` / after `v1.y` 669/692/692 (`fr 0x54`/`0x4c`/`0x4c`, still sinks `c` past the waves).
 // On HEAD 536: `if/else` for `flags->w8e` 574 (`fr 0x54`), `if (w8e != 1)` + `add_scaled` persp 672, `color3f c`/`d` +
 // `d`-first `vector3f_scale` 534 (`2622 B, fr 0x54`, -2 under keep bar). Body unchanged at 536.
+// M3 lane GC r53 (17 compiled untried fast trials + 1 repro across 2 batches with 0x42c50, 0x42cf0, 0x42b20, 0x43720
+// and 0x43740 all MATCH and 0x4a1e0 unchanged at 303 except outlined helper 322; control 536 at 2622/2622 B, +0x2,
+// fr 0x54; body unchanged): on the `wf[4]` + `cross3f_staged` + perspective `vector3f_add_scaled`/`vector3f_scale` +
+// `d`-first `vector3f_scale` base (repro 635 at `2607 B, fr 0x58, al 592, mk 138, fx3=1`): a file-local staged cross
+// storing `i, k, j` for `c` drops `635 -> 422` (`exact 2622/2622 B, fr 0x58, ins 689/679, al 354, mk 141, fx3=1`,
+// aligning the entire 200-insn color tail; NOT kept: match-only `wf[4]`, one-caller helper, `fr 0x58`, +10 insns); on
+// that `422` form, inline `-1.0f/f14`, `-1.0f/f18` + `default:` first + inline camera shifts `566` (`2604 B, fr 0x58,
+// al 338, mk 113`; + inline `inv*0.5f` `624` at `2590 B, mk 110`; + `vector3f_add_scaled` waves `640` at `fr 0x54`);
+// two-staged (`k, j` locals, direct `result->i`) cross on `c` alone `636` (`2606 B`), on all four crosses `636`,
+// reusing `w` `648` (`mk 136`), `s1` ahead of it `636`; file-local whole-special helper outlines (`1080`, `2213 B`)
+// while `__forceinline` gives `667` (`2571 B, fr 0x58, mk 128`); `real waves[2]` (`waves[1]=s1; waves[0]=s0;`) `629`
+// (`2622 B, fr 0x5c`); by-value scale+add helpers for both waves `676` (`2657 B, fr 0x64`); diagnostic `c.i` in
+// `vector3f` + scalar `ck`/`cj` `705` (`2537 B, fr 0x4c`, `ck`/`cj` still sink past `s0`). On HEAD 536: `real
+// waves[2]` `634` (`2670 B, fr 0x60`), two-staged cross on `c` + `d`-first `vector3f_scale` `535` (`2622 B, fr 0x54`),
+// clean `default:` first + inline camera shifts + `d`-first `vector3f_scale` `535` (`2622 B, fr 0x54`, + inline-div
+// `cross3f_staged` persp `651` at `2595 B`). Body unchanged at 536.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,
