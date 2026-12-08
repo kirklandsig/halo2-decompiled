@@ -725,6 +725,19 @@ void function_19c6d0(s_record_pool *data, long key0)
 // hoisting `[ebx+0x38]` into `edi`); `index + 1 <= high_water_index` 53 (401 B); `s_record_pool *&data` iterator member
 // 157 (416 B, still hoisting `[edi+0x38]`); tail-recursive `next_abs_rec` outlines at 132 (393 B, breaks `0x19c190`).
 // Body unchanged at 65.
+// M3 lane GA r119 (17 untried compiled fast trials + 1 repro with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0,
+// 0x19c580, 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted, 0 caveats; control 65 at 400/393 B, +0x91;
+// body unchanged): on 65 HEAD base (10 trials), `word` and `dword` `s_entry_c::flags`, `keys[50]` declared after
+// `flagged.count = 0`, and Loop 2 `datum_index & 0xffffu` all tie 65 (400/393 B, same code); `for (long i = 0; table
+// && i < table->count; i++)` 134 (384 B); Loop 2 `datum_get_inlined` 181 (431 B, breaks 0x19c190); Loop 2 out-of-line
+// `record_pool_lookup` 37 (393 B, +0x91, NOT kept: emits a call where retail inlines `level_datum_get` and still
+// hoists `[ebx+0x38]` into `edi`); Loop 3 `data_find_index` 136 (449 B); Loop 3 `data_datum_iterator_next` 158 (368
+// B); Loop 3 `record_pool_next_used` 159 (360 B, breaks 0x19c190). On the one-caller value-taking push 51 base
+// (+0x11d repro, 7 trials): `__forceinline` class-template static stack still outlines its methods at 141 (402 B);
+// Loop 3 `long value = datum->value` 140 (393 B); iterator init between `record_pool_release_all` and Loop 2 69 (393
+// B); Loop 3 word-local `while` bitmap scan 138 (393 B); Loop 3 zero-word-skipping bitmap scan 140 (396 B); Loop 2
+// `datum_get_inlined` 181 (breaks 0x19c190); scoped Loop 3 block ties 51 (400 B). Every trial still hoists
+// `[ebx+0x38]` (`gcmp=0`). Body unchanged at 65.
 // M3 lane GD r54 (19 compiled untried fast trials with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580,
 // 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted, 0 caveats; control 65 at 400/393 B, +0x91; body
 // unchanged): on 65 base (10 trials), `flagged.count = (index = flagged.count) + 1`, raw `*(long *)entry`,
