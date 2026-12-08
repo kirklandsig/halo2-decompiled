@@ -3242,6 +3242,15 @@ void function_2818e0(void)
 // M3 lane 16 r250 (fast screen with 0x27dff0 and the matched 0x285750/0x288570/0x289580/0x28aaa0; control 2 / 2): the five
 // shared-walk forms listed above 0x27dff0 this round, measured here: 954 (1094 B), 2, 2, 2, 2. Body unchanged.
 // M3 lane 4 r320: the five shared-walk forms listed above 0x27dff0 this round, measured here: 14, 2, 2, 2, 2. Body unchanged.
+// M3 lane 3 r369 (fast screens with 0x27dff0 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/0x2898b0;
+// control 2 / 2; body unchanged). Reading: in the pass that orders the pair the count's piece and the first pass's
+// flags piece tie, and the matched sibling 0x285750 differs only by a fourth float candidate ahead of them (its 1.0f,
+// held across the whole function). Forms, the saved frame state hoisted out of the per-pass walk into the wrapper and
+// shared by the three passes (by reference): all three saves (index, next index, fraction) 42 (0x27dff0 44, 0x285750
+// 46, 0x288570 73); only the fraction 42 (44, 46, 0x288570 65); only the two indices 2 (same code here; 0x288570 71);
+// the output cursor shared the same way 352 at 1685 B (0x27dff0 365, 0x285750 370, 0x289580 78); all four 349 (365,
+// 370, 0x288570 73, 0x289580 78). Retail gives the saved fraction a home per pass (0x2c, 0x28, 0x2c), so the per-pass
+// locals are retail's and the pair stays count first.
 // @retail 0x281b60
 void function_281b60(void)
 {

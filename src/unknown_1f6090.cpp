@@ -528,6 +528,22 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // Syntheses with `normalize3d` + `rotate_direction` + block-first + `play`+`valid` + direct jumps (`77/77` calls):
 // with single `switch (override_axis)` + `vector3f_add` 1594 (`7092 B, mk=321`), with `vector3f_assign` + unified
 // request union 1571 (`7104 B, al=675, mk=265`). Every trial stays `fr=0x1ac`. Body unchanged.
+// M3 lane 3 r369 (fast screens with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and 0x26d100, all MATCH; control 1509 at
+// 7132 B; body unchanged). Reading of the idle arm's surface test: retail scales the raw index after each getter call
+// (`lea edx, [esi + esi*4]` twice, where ours forms index * 20 once ahead of the first call) and builds the first
+// surface pointer in EAX between the compare and the branch (`cmp word [eax + edx*4 + 0xa], 2; lea eax, [eax +
+// edx*4]; jne`), a value neither path reads before the second call returns in EAX. So retail has the first pointer
+// and the raw index both live at that second call. Forms: the else arm keeping the first pointer (only the data
+// fetched again) 1590 (7120 B); a file-local inline accessor at the test 1594 (7120 B); the else arm's pair under
+// names of its own 1592 (7120 B); the index held as a short 1513 (a re-measure); the test read through a table local
+// with the element's address taken beside it 1510; the kind read into a local ahead of the element's address 1510;
+// the else arm's end points through a file-local inline taking the first pointer and the index 1595 (7116 B: it is
+// left out of line, and the test block is then retail's row for row, `lea ecx, [esi + esi*4]; cmp word [edx + ecx*4 +
+// 0xa], 2; lea eax, [edx + ecx*4]`), the same as `__forceinline` 1586 (7140 B: the index is scaled once again and the
+// getter expands inside it); the second fetch through a same-body getter that takes the surface (the linker folds it
+// into 0x1fa7f0) 1514 (the pointer is formed in EAX, but ahead of the compare, and the index is still scaled once),
+// with the index as a second parameter or with both parameters assigned in its body 1514 (same code), with the short
+// index 1562, taking only the index 1509 (same code as main: an unread parameter is not passed).
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
