@@ -4085,6 +4085,18 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // combine-sources helper regresses to 822 (`2612 B`); nested `if (created)` inside init, a 2-caller max-distance
 // inline helper (496), an inline state-reference lookup helper, chained state assignments, `for`-loop combine
 // accumulation, and a 2-use `short sound_class` local all tie 495 (same code). Body unchanged at 495.
+// M3 lane GB r117 (15 compiled untried fast trials with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070, 0x21cf80, 0x21a050,
+// 0x21a080, 0x21bd00, 0x21be20 and 0x21b940 all MATCH, 0 caveats every run; control 495 at 2504/2518 B, +0x4, fr 0x3c,
+// al 250, mk 127; body unchanged): on 495, 4-call existing flag_set_12a1b0 from byte bit 0 with late impulse_alternate
+// 625 (2488 B) and with inline flag bit expressions 613 (2490 B, mk 123); + (bool) alt compares + no end_flags 630
+// (2491 B, mk 113); splitting track_definition after calls by re-indexing definition->tracks[i] moves track to EBP and
+// loop-top track_definition to EAX at 702 (2558 B, fr 0x3c); a 2-use inline state-reference pointer helper also moves
+// track to EBP (track_definition ESI) at 619 (2520 B, fr 0x40); an inline transition-walk helper 686 (fr 0x40); naming
+// current_sound in active / stop / both arms 670 / 617 / 664; 4-float struct zero copy for listener_gains 727 (2532 B);
+// outer-loop track_definition declaration and nested if (state == 0) start_sound local both tie 495 (same code). On the
+// 495 retail-shaped stack (1-byte field_c_4 wrapper + guard alternate + creation exit + late-alt 4-call + (bool) alt):
+// 735 (fr 0x3c, +0x1c, EBX=1), + post-call track_definition split 793 (fr 0x40, track=EBP, tdef=EAX, EBX=1), + struct
+// zero + current_sound locals 710 (fr 0x40, EBX=1). Body unchanged at 495.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

@@ -1460,6 +1460,17 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // point2f_normalize.h planar_scale in if/else on 456 701 (3499 B, +0x4e); 0.0f - local_23 ternary + vector2d_from_points2d
 // + plain sqrt on 456 722 (3476 B). On 456 base: 0.0f - g_47ffd0 + uncast field_1c * 0.5 ties 456 (same code); + 0x29ab90
 // local_26 *= 0.5f turn-weight 461 (3507 B). Body unchanged at 456.
+// M3 lane GB r117 (15 compiled untried fast trials + 1 diag with 17 matched peers all MATCH and 0x2922b0 219 every run,
+// 0 caveats; control 456 at 3504/3499 B, +0x100, fr 0x88, pos +0x8c; body unchanged): on the clean retail tail bundle,
+// existing point2f_set(&offset, ...) in if/else (with/without neg local) 735 / 722 (fr 0x88, pos +0x8c, fsub 0, mk 43 /
+// 46), single point2f_set after if (!local_22) signed_r = -signed_r 642 (3499 B, pos +0x8c), clean left/right perp
+// vectors + vector2f_normalize.h planar_scale 723 (al 99, mk 57) and j-first direct mul 656 (3499 B), local_14 3-field
+// aggregate init 569 (3499 B); on r215 per-arm cx/cy + retail tail, real dist_sq (direct or dot_product2d) before sqrt
+// still emits fsub 1 at 701 (fr 0x88, pos +0x80), while precomputing side_dot in SSE before sqrt eliminates fsub (fsub 0)
+// while keeping fr 0x88 and pos +0x80 at 624 (3510 B, mk 59). On 456 base: point2f_set(&offset) 714, left/right perp +
+// planar_scale 717, local_14 3-field init 666 (3499 B), early mode-2 i/j alone 674 (al 94, mk 46), dropping local_28
+// alone 467 (3504 B, mk 62), + early field_50 + tail dot3f 655 (3499 B). Diag repro of GC r9 offset arms with explicit
+// same != 0 scores 502 (3508 B, pos +0x8c). Body unchanged at 456.
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

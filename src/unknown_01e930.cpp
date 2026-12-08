@@ -928,6 +928,25 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // `dwLength` / nested brace copy / top zeroed `bins` array all DSE'd at 294, and `MEMORYSTATUS = { 0 }` with
 // intervening `dwLength` between two `dwTotalVirtual = 0` stores 298 (`1087 B`, collapses to one post-init `ebx`
 // store). Remaining: `/arch:SSE`, non-volatile origin of the two entry `status+0x18` stores, and `0xa` in `ebp`.
+// M3 lane GB r118 (22 compiled untried fast trials + 2 repros across 2 batches with all 16 non-caveat matched peers
+// MATCH throughout, 0 caveats on 0x156090; control 274 at 1101/1098 B, +0x2, fr 0x3c; body and flags unchanged): in
+// place on 274 (11 trials), `direct_sound` local + positive final texture test + `(real)` timeout cast 275 (`1099 B`;
+// + `short bits` local on `function_1358c0` 275 same code; + unrotated do-while 327 at `1045 B`, with `function_80e13`
+// 317 at `1053 B`; + `((flags & 0x100) | 0x40) << 16` + direct open 276 at `1098 B, fr 0x38`, + late `block` 284);
+// `direct_sound` + positive tail + `(real)` + `function_80e13` while 264 (`1107 B`, + ternary `unknown03` + `texture`
+// before `unknown54` 259 at `1109 B, al 76, mk 51`, NOT kept: lengthens body away from `1098 B`; + `((flags & 0x100)
+// | 0x40) << 16` 276 at `1098 B, fr 0x38`; + `dword large` 274 at `1104 B`; + `movie` local 276 at `1110 B`). Screened
+// in `/arch:SSE` `src/unknown_1564e0.cpp` on the `1087 B fr 0x40` `{ long format; dword copy_flags; }` lead (repro 294,
+// `al 12, mk 5`; 11 untried trials, restored): `short bits` local, `format` before `width`/`height`, `size` before
+// `flags`, `texture` before `unknown4c`, `height`-first tail locals (`1084 B`), reused `w`/`h` into `0x23e340`,
+// `copy_flags` before `height`, and tail `s_bink_globals *` pointer all keep `0xa` in `esi` (`294`/`296`); `{ long
+// format; long pad; }` with literal `copy_flags = 3` 289 (`1098 B, fr 0x40`, `0xa` still `esi`); two non-volatile
+// 32-byte structs with `__int64` at `+0x18` zeroed before `bink_update_memory_available` and assigned directly from
+// `time_stamp_counter_read()` reproduce retail's exact `mov [status+0x18], ebx; mov [status+0x14], eax; mov
+// [status+0x18], ebx; lea ecx, &status; mov [status+0x18], eax` interleaving (plus `+0x1c` high-dword writes, 330 at
+// `1046 B, fr 0x34`), whereas a 4-byte `dword` at `+0x18` assigned from a cast of `time_stamp_counter_read()` is DSE'd
+// (353 at `1032 B`). Remaining: `/arch:SSE`, non-volatile 4-byte origin of the two entry `status+0x18` stores, and
+// `0xa` in `ebp` at `fr 0x40`.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {
