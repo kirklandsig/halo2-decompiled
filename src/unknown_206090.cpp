@@ -1408,6 +1408,45 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // `steer_weight` 1395), `vscale` double cast 1373. Pure real forms now reach `1302` at exact `6238/6238 B` / `1455/1455`
 // insns (`mk 877 -> 455`, `imul=3/3`, `fr=0x590` just +4 B over retail's `0x58c`), leaving S11 `wf=0` and the +4 B temp
 // slot open. Body stays at 1291.
+// M3 lane 5 r308 (reduced-image screen with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, MATCH each run, no
+// caveat; control 1291 at 6238/6238 B, +0x2, frame 0x5cc). Frame reading: the packer gives each of the five
+// magnitude snapshot copies a 12-byte home of its own (60 of the 0x40 bytes over retail's 0x58c; every one is refused
+// by the other four as interfering although their reference ranges are disjoint). Wheel-loop forms not listed above:
+// the larger-magnitude pick (local_14) as an if / else 1291 (same code); the spring term (local_28) as its difference
+// followed by `local_28 *= ...` for the four factors 1291 (same code); the query world named in a pointer ahead of the
+// hit test 1342 (6238 B); the two threshold magnitudes (local_97, local_98) through fabs 1384 (6217 B); the pick with
+// both magnitudes written in its condition, no local_95 / local_96, 1292 (6238 B). Body unchanged.
+// M3 lane 13 r215 (reduced-image screen with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, MATCH each run;
+// control 1291 at 6238 B, frame 0x5cc; brackets = aligned rows exact / registers and stack offsets masked, control
+// [1313/876]). Reading of the wheel loop's head: retail loads the point row's +0x20 factor and the wheel's +0x88 factor
+// in the block of the steering clamp's first compare (0x206247, 0x20624c), long before their products, and later
+// copies the gain and multiplies it by the kept +0x20 factor; ours loads each factor at its product. Forms: the +0x20
+// factor read into a named local at the loop's top 1333 [1302/894] (the gain copy and the product are then retail's
+// `movaps xmm1, xmm0; mulss xmm1, xmm7`); the +0x20 and +0x88 factors both named there 1411 (6265 B) [1321/826]; the
+// +0x20 and +0x10 factors both named there 1472 (6265 B) [1373/904]; the +0x88 and +0x20 factors named after the
+// steering clamp instead 1386 (6249 B) [1323/821]; the sum of the two spring forces named once for the ray direction
+// and the compression test 1358 [1335/892]. Body unchanged.
+// M3 lane GB r114 (29 compiled untried fast trials across 3 batches with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and
+// 0x2277b0 all MATCH, 0 caveats; control 1291 at 6238/6238 B, +0x2, fr 0x5cc, imul 0/3, al 1313, mk 877; body
+// unchanged): pure real-forms rebuild (deleting function_206093..206096 for existing length_sq3f, normalize3d +
+// g_45dbd8, vector3f_add, vector3f_scale, vector3f_add_scaled, cross3f_staged x4, basis_dot_xzy, impact_data_set and
+// scale_vector_by_double; typed s_206090_point[16], s_206090_contact * and s_havok_component_impacts_206090; in-place
+// contact->field_4c; steer_weight 2-use local; use_planar_velocity ahead of 3 field_82 ternaries; early kinetic sqrt;
+// normal_component copy; direct return; zero match-only forms) scores 1303 (6220 B, fr 0x590, imul 3/3, al 836, mk
+// 480); with length_sq3f(&local_78) or basis_dot_xzy(&local_78, &local_78) + g_45dbd8 hits 1289 (-2, under keep bar)
+// at exact 6238/6238 B and 1455/1455 insns (fr 0x590, imul 3/3, al 799/785, mk 486/479; dropping steer_weight 1322/
+// 1325; + dropping scale_vector_by_double 1340 at 6216 B, al 734, mk 435, matching lines 0..99 verbatim aside from +4 B
+// frame). Without scale_vector_by_double on 1303: 1375 (6216 B, fr 0x590); without normal_component too 1459 (6178 B,
+// fr 0x57c); without steer_weight on 1303: 1349; without wheel vector3f_add_scaled on 1322: 1309; S11 tail variants on
+// 1303/1289 (reread+found+continue 1379, early local_33<=0 release 1666 at fr 0x598, nested if(local_33>0) 1407, outer
+// while 1303, typed list pointer 1445, found-first on 1289 1404) all keep the search loop ahead of while
+// impact_release; contact arm swaps (field_b3 continue 1378, + field_84<=0.0001f 1418, + local_66<=local_64 1418,
+// without scale_vector_by_double 1420) and local_56 copy+add_scaled 1398; on 1289, direct local_56 without initial
+// copy 1427 (6204 B, mk 462; via vector3f_add_scaled 1514 at fr 0x588; + direct local_58 with/without normal_component
+// 1495/1401 at fr 0x580; + no steer_weight 1428, mk 453; + havok_component_rigid_body_get at both sites 1427; +
+// local_51->m_motion->getMass() 1411, al 724, mk 450; diag early local_48 1427, mk 443). Stack map on 1289 shows all
+// large objects from +0x9c..+0x5a0 match retail shifted by +4 B (0x590 vs 0x58c) because local_49 spills to [esp+0x10]
+// instead of reusing ESI over local_40, leaving 18 vs 17 live scalar slots below +0xb4.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

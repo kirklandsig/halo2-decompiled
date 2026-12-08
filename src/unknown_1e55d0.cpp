@@ -864,6 +864,43 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // helper alone 275 (`1220 B, al 165, mk 67`), + store before vel + bit-5 shift 279 (`al 147, mk 55`), + early-return
 // capsule arms 314 (`1264 B`); direct ternary compound check + store before vel + bit-5 shift 287 (`1240 B, mk 58`);
 // preset capsule radius alone 262 (`1192 B`). Still BLOCKED-BY 0xb7430.
+// M3 lane GD r49 (12 compiled untried fast trials across 2 batches with all 12 peers 0x1e5b50, 0x1fc4b0, 0x1eb6f0,
+// 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450 and 0x1fa810 MATCH and 0 caveats on
+// 0x1e55d0; control 262 at 1192/1164 B, +0xbb; body unchanged): plain `static inline capsule_update_1e55d0` outlines
+// at 514 (`984 B`, with no-`current` `if/else` compound shape check 467 at `1032 B`); `0xa9f70`-style inner-scoped
+// `c_z_capsule_temp` before flag store 264 (`1192 B, +0x5b`); `0xa9f70`-style typed `c_z_capsule_temp const *` + inline
+// ternary radius in ctor arg, `length_sq3f(&velocity)`, `real_point3d_set` for `position`, 3-use `point3f const *origin`,
+// `0xb7430`-exact `if/else` move + `comp` local, 5-use `dword *out_flags = (dword *)out`, and `bool hit` local inside
+// `capsule_update_1e55d0` all tie 262 (`1192 B`, same code); no-`current` `if/else` compound check with `__forceinline`
+// `capsule_update_1e55d0` 297 (`1224 B`), with uniform `shape` local + preset `same = false` 261 (`1204 B`, -1 under bar
+// and longer). Still BLOCKED-BY 0xb7430. Body unchanged at 262.
+// M3 lane GB r111 (12 compiled untried fast trials with all 11 matched peers 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0x1c4a80,
+// 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x1f0450 and 0x1fa810 MATCH each run; control 262 at 1192/1164 B,
+// +0xbb, ins 346/341; body unchanged): `if (v5() != 0x17)` reversed compound check 317 (`1240 B`, `al=315, mk=300`);
+// direct ternary compound check without `shape` local 304 (`1228 B`, `al=103, mk=62`, moves non-compound/capsule arms
+// past `ret 8` as retail while leaving expanded `0x1c4a80` and `0xdc370`); positive `function_1c5210` arm order,
+// `radius < g_47f05c`, inline `velocity` squared length, and `velocity * rate` all tie 262 (`1192 B`); separate `== 4`
+// and `== 0x15` arms 277 (`1200 B`); `switch (INPUT_SHAPE(input)->v5())` 261 (`1192 B`, -1 under bar); `position`
+// initialized from `*(point3f const *)(input + 0xe8)` then `+=` 289 (`1212 B`); `g_510c54->rate` at each axis 266
+// (`1196 B`); `vector3f &velocity` bound inside the `0x20` block after the entry store 273 (`1200 B`, `mk=196`,
+// recovers `test ebx, ebx`); skipping the `current` reload 260 (`1192 B`, -2 under bar). Still BLOCKED-BY 0xb7430.
+// M3 lane GB r113 (19 compiled untried fast trials across 2 batches with all 12 matched peers 0x1e5b50, 0x1fc4b0,
+// 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450 and 0x1fa810 MATCH unless
+// noted and 0 caveats on 0x1e55d0; control 262 at 1192/1164 B, +0xbb, ins 346/341; body unchanged): on clean 262 HEAD,
+// typed `s_biped_physics_output`, natural `<= 32768.0f` bounds, and direct `real_to_long` without `ticks`/`rounded`
+// locals tie 262 (`1192 B`); typed `s_biped_physics_move` (alone or with typed output) 293 (`1196 B, +0xe`, loses
+// 0x118700); `rigid_body_contains_shape_1e55d0(body, shape)` with `shape` local 275 (`1220 B, al=114, mk=60`);
+// `shape_block_1e55d0` with early returns 256 (`1208 B, al=95, mk=51`, -6 under bar, one-caller helper), ternary +
+// inner-bound `velocity` + bit-5 `TEST_FIELD_BIT` 272 (`1228 B, al=88, mk=45`), plus second `*(long *)(state + 4)`
+// read 229 (`1228 B, al=72, mk=38`, NOT kept: one-caller helper + re-read + longer than retail 1164 B); dropping
+// `&velocity &&` 267 (`1196 B`); shared `object_header_get` 274 (`1200 B`); capsule `flags` local 272 (`1200 B`);
+// byte load `*(byte *)(object + 5) & 1` 253 (`1184 B`, NOT kept: non-retail 8-bit load instead of `shr 8; and 1`). On
+// the held `1164 B` lead (`shape_block_1e55d0` + store-before-bind + bit-5 `TEST_FIELD_BIT` + `physics_ref` +
+// `&position == NULL`, held as a patch): `rigid_body_contains_shape_1e55d0(body, shape)` + `cap_shape` local inside
+// `== 7` reproduces score 2 (`1164/1164 B, +0x29c, 341/341 insns, al=4, mk=0`, eliminating ternary/`bool same` and
+// matching 339/341 insns, leaving only the swapped `xmm3`/`xmm0` reload after `call 0xb87b0`; without `cap_shape` 49,
+// without `physics_ref` 34 at `+0x175`, with separate `px`/`py`/`pz` stored z,y,x 173); assignment-in-ternary variant
+// 86 (same with `0xb7430` `bool result` 86). Still BLOCKED-BY 0xb7430.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

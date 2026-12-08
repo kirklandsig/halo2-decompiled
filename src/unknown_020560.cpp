@@ -130,7 +130,7 @@ void function_20e50(long index);
 
 hash_table *g_51f400;
 extern __int64 g_485aa0;
-s_depth_parameters_13450 g_depth_parameters_storage;
+s_depth_parameters_13450 g_4850c4;
 real g_5234c8;
 dword g_4b81fc[0xa6];
 D3DPIXELSHADERDEF g_484f68;
@@ -2054,6 +2054,21 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // only all tie 402; `closest_distance`/`nearest` before `count == 1` + separate `second` 403; `vector3f_assign` lerp
 // 422 (`mk=72`); union-mixed `offset.n[]` self-distance 635 (`fr=0x20`) and `delta.n[]*offset.n[]` dot 550 (`fr=0x20`);
 // `397` with `entries` 2nd diff 661 (`fr=0x20`). Body unchanged at 418.
+// M3 lane 2 r211 (fast screen with 0x22750, 0x22c30, 0x24550, 0x146020 and 0x23690, all MATCH unless noted; control 418
+// at 2094/2122 B, frame 0x1c, 208 lines apart by a masked line alignment; body unchanged). Reading: retail's two
+// cursors per scan and its dead store of offset.i are one effect, a member at +0 reached through a helper's pointer
+// parameter is kept as a read or store through that pointer while the members at +4 and +8 fold onto the object, so
+// the cursor for the +0 member and the stored-only i member both appear where the sample pointer is a value the
+// compiler cannot fold; retail still loads the sample list once ahead of scan 2 and keeps it at +0x20. Forms
+// re-measured with the aligned count: no `samples` local at all 549 (2122 B, retail's length, frame 0x20, aligned
+// 193); scan 2 alone through source->entries 549 (same code); `first` formed ahead of scan 2 and used for the delta
+// 439 (2088 B, aligned 211), with either of the two before 554 (2112 B, frame 0x20, 192); `samples` loaded after the
+// delta 438 (aligned 208). New forms: scan 2 as a file-local inline function returning the opposite index, taking the
+// sample list 1372 (1319 B: it stays out of line; 0x23690 lost at 208), taking the source 1364 (1305 B, 0x23690 208),
+// either with `first` ahead 1378 / 1370, with scan 1 as a second one 1902 / 1893 / 1907 (779-793 B, 0x23690 228); the
+// same declared __forceinline (diagnostic): sample list 593 (2076 B, aligned 235), source 584 (2086 B, frame 0x20,
+// 207), both scans 584 (same code), with `first` ahead 460 (2070 B, 240) / 591 (2080 B, 206). None is a gain; the
+// nearest index keeps EDI only on main's form, as the earlier ranking readings say.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)
