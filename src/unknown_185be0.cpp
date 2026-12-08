@@ -138,8 +138,8 @@ static __forceinline void turn_hold_scale_185be0(real *turn, real *hold_time, re
     else *hold_time = 0.0f;
 }
 
-// 0x185be0 status (2026-12-08, full check, 2 differing instructions): after the pow() call retail emits
-// `xorps xmm6, xmm6` and then loads the degrees-to-radians constant into xmm4; ours loads the constant first. Nothing
+// 0x185be0 status (2026-12-08, full check, 2 differing instructions): after the pow() call retail loads
+// a float constant into xmm4 and then emits `xorps xmm6, xmm6`; ours emits the xorps first. Nothing
 // else differs, and the reduced image (--fast) scores 0, so only the full image shows it. What flips it, measured
 // by reverting parts of 1d46e9ca1 (the commit after which it stopped matching) on this base, each with a full check:
 //   - revert all of 1d46e9ca1: 0x185be0 matches, 11162 matched, 0 lost;
