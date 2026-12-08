@@ -1727,6 +1727,19 @@ struct s_physics_initial_state
 // muls to memory operands while summing rotation dot `(i+j)+k`; without preset 149 at `1384 B`, with `146320` 107,
 // with `rotate_vector_170d70` 149); 2-use turn `rotated_ptr` / `goal` alias + `cross3f_staged` + preset 162 / 164
 // (`1382 B`). Body unchanged at 75.
+// M3 lane GB r111 (20 compiled fast trials across 2 batches -- 15 untried + 5 ref-typed `state_forward` checks -- with
+// all 6 matched peers 0x1e5af0, 0x1e6360, 0x1e6120, 0x1e54d0, 0x1eb640 and 0x1cd6c0 MATCH and 0 caveats on 0x1e5bb0
+// each run; control 75 at 1385/1382 B, +0x1f3, ins 364/364, al 60, mk 46; body unchanged): `old_cross, new_cross`
+// declared before `rotated`/`state_up`, between `rotated` and `state_up`, or in the anim block, `vector3f *state_up`
+// (non-const), named `side_product` local, `0.0f >=` side-dot compare, and `rotated` declared in the anim block all
+// tie 75 (`1385 B`, identical code); `old_cross` before `state_up` + preset `moved_away` and `< alignment` preset
+// `moved_away` both 103 (`1383 B, ins 363, al 57, mk 43`); `real rotation` before `rotated` and `rotated` assigned
+// after `rotation` both 86 (`1384 B, ins 364, al 73, mk 55`); `vector3f &state_forward = state->forward` before
+// `rotated` + preset `moved_away` 163 (`1382/1382 B, ins 366`, recovers retail's `old_cross`-first side-dot block and
+// both `movss xmm2, [ebp]` loads while shifting `rotated` out of `[esp+0xc]`; ref-typed `state_forward` without preset
+// before `rotated` 133, after `rotated` 144, after `state_up` 90, inside `if (c && turning)` 81 / + preset 107 match
+// the earlier pointer-typed results); `fabs(angle) >= 0.0001f` 201 (`1387 B`); component-by-component `rotated` copy
+// 190 (`1388 B`); negated both crosses 125 (`1386 B`). Body unchanged at 75.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,

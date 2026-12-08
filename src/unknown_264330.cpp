@@ -1508,6 +1508,18 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // if` chain in retail `0/4/2/1/3` order 443 (1641 B, al=220, mk=127); case 1 `goto release_state` on main case order
 // 456 (1596 B, +0x6, fr=0xa0, still expands 0x25c820). Every form keeps `ret 4`; blockers (`0x2641c0` noinline,
 // release-site `0x25c820` expansion, stacked `actor_index`) unchanged. Body unchanged.
+// M3 lane GC r47 (14 untried compiled fast trials with 0x263210, 0x264330, 0x265680, 0x264b50, 0x264210, 0x2641c0,
+// 0x25c820 and 0x25d700 all MATCH each run, 0x1e34e0 25, 0 caveats; control 404 at 1624/1616 B, +0x2, fr=0xa4; body
+// unchanged): function-scope `update`/`sample` cleared by `update = sample = false` + `update && sample` 402 (1620 B,
+// -2 under bar; + `actor` declared after `maximum`/`sampled_one` 402; + `short old_state` and swapped `!=` 405; +
+// case 1 inverted break, case 3 `short remaining` and case 4 inverted arms 456 at 1656 B); case 0 `kind` before
+// `prop_get` and tail shared `tail_view` + `long &since` tie 404 (1624 B); sampling `actor[0x48]` second / first 406
+// / 429; case 1 inverted `!function_25da40` early break 407; case 2 `vector3d_from_points3d` 416; case 3 nested
+// `if (view)` + `short remaining` 428; case 4 inverted `if (p[0x27])` 455 (1652 B); clean `0x26be00`/`0x26be30` walk
+// + retail cases `0/4/2/1/3` + `short old_state` + function-scope `update`/`sample` and `update && sample` 421
+// (1628 B, fr=0x9c, al=222, mk=102, matching retail's loop head); same walk + retail cases + case 1 `goto
+// release_state` + plain `word maximum` + `short old_state` 441 (1616 B, fr=0x9c). Every form keeps `ret 4`; blockers
+// (`0x2641c0` noinline, release-site `0x25c820` expansion, stacked `actor_index`) unchanged. Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
