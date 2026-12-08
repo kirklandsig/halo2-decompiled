@@ -739,6 +739,18 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // factor ahead of the rate (`delay * 2.0f * rate`) 14; the default rectangle declared ahead of the bitmap index 14; the
 // bounds copy's source read as `real *` plus 2 14 (the three the same code); each loop declaring its own index 38; the
 // four corner edges named (left, right, top, bottom) after the first x step 39. Body unchanged.
+// M3 lane 14 r212 (reduced-image screen with 0x2008fc 0x200891, both MATCH; control 14). Forms: the pulse-rate line grouped
+// `delay * (rate * 2.0f)` 60 (852 B); with the factor first, `2.0f * delay * rate`, 14; both half extents as `span *
+// 0.5f * size` 14; the draw pass's body under `if (bitmap_index != NONE)` in place of the `continue` 14; only the first
+// x step through a `point2f *` to the position 14 (the four 14s the same code); the draw pass's bitmap index as `short`
+// 157 (847 B). Body unchanged.
+// M3 lane 12 r244 (reduced-image screen with 0x2008fc 0x200891, both MATCH; control 14). The draw pass's sprite pointer
+// named as the first pass names it (`byte *` to the first sprite, the bounds read at +8) 12 (the copy source becomes
+// retail's `lea esi, [eax + 8]`; a one-use pointer, not kept); allocator reading on it: the half-height copy and the
+// stepped x's piece both 162 (one block, 18 candidates, passes 1 and 2), the copy's later stamp (240 against 234) takes
+// XMM3. On that 12 form: value20 with the rate first 12; value1c with the table factor first 12; both half extents `real
+// const` 12; the pulse `real const` 12; the pulse pointer formed by array index 12 (the five the same code). Body
+// unchanged.
 // @retail 0x200462
 void function_200462(long arg_0)
 {

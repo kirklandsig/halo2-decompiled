@@ -847,6 +847,23 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // ternary/`case 6`/bit-5/all-`shape` 345/326/317/313/301); bit-5 shift alone 296 (with `case 6` 277); `case 6` + `MAX`
 // capsule radius 262 (`al=309, mk=293`, not kept: `raw` one-use local); bit-8 shift active / velocity-first multiply tie.
 // Still BLOCKED-BY 0xb7430.
+// M3 lane GD r43 (10 compiled untried fast trials with 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340,
+// 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450 and 0x1fa810 all MATCH; control 262 at 1192/1164 B, +0xbb, ins
+// 346/341, al 308, mk 290; body unchanged): component_time_step(), havok_object_get(), vector3f_add_scaled,
+// point_offset_along_vector, and 0xb7430 negated bounds + bit-8 TEST_FIELD_BIT all tie 262 (same code); if/else same
+// without shape local (INPUT_SHAPE directly) 294 (1220 B, al 113, mk 62), + bit-5 TEST_FIELD_BIT 305 (1232 B, al 94,
+// mk 52; same 305 with component_time_step + 0xb7430 bounds + bit-8 TEST_FIELD_BIT); bool-returning capsule helper 280
+// (1204 B, +0x5b), + if/else same 311 (1232 B, al 107, mk 65). Still BLOCKED-BY 0xb7430. Body unchanged at 262.
+// M3 lane GB r106 (10 compiled untried fast trials on the 262 case-6-first base with all 11 matched peers 0x1e5b50,
+// 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x1f0450 and 0x1fa810 MATCH and 0
+// caveats on 0x1e55d0; control 262 at 1192/1164 B, +0xbb; body unchanged): store before velocity binding alone 273
+// (`1200 B, test ebx, ebx`), + retail `if (v5() == 0x17)` compound branch 286 (`1228 B, al 152, mk 59`), + bit-5 shift
+// 279 (`1236 B, al 147, mk 55`), + preset capsule radius 279 (`al 139, mk 54`), + second read of `*(long *)(state + 4)`
+// for position move 237 (`1236 B, al 135, mk 49`, lines 1..180 exact minus 3 branch targets; NOT kept: length 1236 moves
+// away from retail 1164, field re-read into local after calls, store ahead of binding). Inline `body_contains_shape`
+// helper alone 275 (`1220 B, al 165, mk 67`), + store before vel + bit-5 shift 279 (`al 147, mk 55`), + early-return
+// capsule arms 314 (`1264 B`); direct ternary compound check + store before vel + bit-5 shift 287 (`1240 B, mk 58`);
+// preset capsule radius alone 262 (`1192 B`). Still BLOCKED-BY 0xb7430.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

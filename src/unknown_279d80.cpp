@@ -2592,6 +2592,18 @@ void function_27dd10(void)
 // scale blend taking the two scales 2 (0x285750 17); the real interpolation as `a + (b - a) * fraction` 2; the per-arm
 // apply taking the output by reference 2; the root offset scale given the walk's inheritance reference as a parameter
 // in place of reading the settings global 2 (the pair unchanged in each). Body unchanged.
+// M3 lane 16 r250 (fast screen with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0; control 2 / 2). Shared-walk
+// forms: function_288571's three passes as a plain `for` over the component around one function_288572 call (the kind-2
+// clamp after pass 0) 963 (1152 B; 0x281b60 954 at 1094 B: the pass loop is not unrolled); the pass counter chosen once at
+// function_288572's top as a `long *` beside the bit-flag cursor and stepped through it 2 (0x288570 120); the interpolation
+// flag declared ahead of the mask flag in function_288572 (calls passing them in that order) 2; the three pass counters as
+// separate `if (arg_4 == n)` tests 2; the bit-flag cursor set by function_288571 ahead of each pass, with no selection in
+// the walk, 2 (the 2s the same code everywhere, the four siblings matching). Body unchanged.
+// M3 lane 4 r320 (fast screen with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0; control 2 / 2). In
+// function_288572: the frame fraction restored ahead of the two frame indices 14 (0x281b60 14, 0x285750 12, 0x288570 22);
+// the frame fraction saved ahead of the two frame indices 2; the cursor step `arg_6++` as its own statement after the
+// flags read 2; the outer for as `arg_5 = 0; while (...)` 2 (the 2s the same code everywhere). In function_288571 the
+// three counter resets as one chained assignment 2 (0x281b60 2, 0x288570 120). Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3227,6 +3239,9 @@ void function_2818e0(void)
 // local record 59 here; the vector blend on the two vectors, the scale blend on the two scales, the real interpolation
 // as `a + (b - a) * fraction`, the per-arm apply taking the output by reference and the root offset scale given the
 // inheritance reference as a parameter 2 each (the pass-0 pair unchanged). Body unchanged.
+// M3 lane 16 r250 (fast screen with 0x27dff0 and the matched 0x285750/0x288570/0x289580/0x28aaa0; control 2 / 2): the five
+// shared-walk forms listed above 0x27dff0 this round, measured here: 954 (1094 B), 2, 2, 2, 2. Body unchanged.
+// M3 lane 4 r320: the five shared-walk forms listed above 0x27dff0 this round, measured here: 14, 2, 2, 2, 2. Body unchanged.
 // @retail 0x281b60
 void function_281b60(void)
 {

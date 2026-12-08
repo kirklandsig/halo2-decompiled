@@ -1361,6 +1361,48 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // the forward copy through a named length 45; `++observer->reset` 45 (the same code each); the gamepad's null test
 // dropped 77 (1261 B only because the test's two instructions go: retail keeps `test eax, eax` there). Body
 // unchanged.
+// M3 lane GC r40 (31 compiled untried fast trials + 1 repro across 2 batches with 0x1f0870 (198) and
+// 0x1c3770/0x130f60/0x23dda0/0x23dd30/0x23cea0/0x23e400/0x23da00/0x23e340 all MATCH throughout; control 45 at
+// 1262/1261 B, +0x5f, al=26, mk=12; body unchanged): on the clean `controls` + `real_to_long` + pointer-taking
+// `camera_dir_angles_23de50` base (repro 43 at 1262 B, al=24, mk=10): combining `k -=` split second cross (`k-=,j,i`,
+// `k-=,j-=,i`, `k-=,j,i-=`, `k-=,j-=,i-=`, `b`-first subtrahends, or returning `vector3f *`) with `(real)(field_2_3 *
+// 0.33f)` cast after multiply (all 3 sites, sites 1+2, site 1 only, or site 3 only) reaches 203 (1265/1261 B,
+// 356/355i, al=19, mk=7: best aligned/masked state yet -- exact retail `k,j,i` second-cross schedule, `up.k/j/i` in
+// `xmm3/4/0`, `previous_up.k`/`right.k` in `xmm0`, exact else arm, and 5 of 6 second-cross products in retail operand
+// order, leaving only `fwd.k * right.j` reloading `fwd.k` instead of in-place `right.j * fwd.k`, plus swapped
+// `right.i`/`right.j` in `xmm1`/`xmm2`; with Cross 1 staged 208 at al=21, mk=12; on HEAD without `c43` 203 at al=21,
+// mk=9; with `output` view 217 at 1270 B, al=35, mk=14; without `k -=` (`j-=`, `i-=`, `j-=,i-=`) 53 at 1262 B, al=33,
+// mk=12). Also on `c43` (`function_1f087b` / `cross3f_staged`): 4-use `point3f *out_pos = &command->position` 370 /
+// 376 (1243/1238 B; 370 on HEAD; 370 with `k -=`), 2-use `point3f *saved_pos = (point3f *)observer->unknown0c` 72 /
+// 227 (1261 B, +0x15), both 370 / 374; `local_player_state` without intermediate `player` local, `object_get_origin`
+// out-param helper, `controls`-first + `if/else` gamepad + `function_172520((s_observer_command *)command)`, and
+// `__forceinline` vector helpers all tie 43 / 217. Body unchanged at 45.
+// M3 lane GD r46 (12 compiled untried fast trials + 1 repro with 0x1f0870 (198) and 0x1c3770/0x130f60/0x23dda0/
+// 0x23dd30/0x23cea0/0x23e400/0x23da00/0x23e340 all MATCH throughout; control 45 at 1262/1261 B, +0x5f; body
+// unchanged): on the `GC r40` `k -=` + `(real)(field_2_3 * 0.33f)` state (repro 203 at 1265 B, 356/355i, al 19,
+// mk 7): swapped `(real)(0.33f * field_2_3)`, cast at site 2 only, cast at sites 2+3, and `b`-first `i` row all tie
+// 203 (al 19, mk 7); inline `direction` subtraction 210 (1267 B, al 23, mk 14); Cross 1 via `function_1f087b` 208
+// (1267 B, al 21, mk 12); Cross 1 from `&direction` 41 (1261 B, +0x200, positional only: al 50, mk 27, moves Cross 1
+// ahead of forward copy); both crosses from `&direction` 229 (1261 B, al 72, mk 45); storing `out->k, j, i` 210
+// (1261 B, al 44, mk 27); direct `out->k -=` without temp locals 224 (1275 B, al 47, mk 20). On `c43`: non-staged
+// direct `k, j, i` second cross (`out->k/j/i`) 218 (1270 B, al 49, mk 18), identical with `(real)(field_2_3 * 0.33f)`.
+// Body unchanged at 45.
+// M3 lane GD r48 (18 compiled untried real source trials + 7 diagnostic probes across 2 batches with 0x1f0870 (198)
+// and 0x1c3770/0x130f60/0x23dda0/0x23dd30/0x23cea0/0x23e400/0x23da00/0x23e340 all MATCH throughout; control 45 at
+// 1262/1261 B, +0x5f; body unchanged): on the `GC r40` `203` base (`c43` + `k -=` split second cross + `(real)
+// (field_2_3 * 0.33f)`, `al=19, mk=7`): Cross 1 `k -=` split 221 (`1272 B, mk=19`), Cross 1 row orders `j,k,i` /
+// `i,k,j` / `j,i,k` / `k,i,j` / `k,j,i` 212 / 217 / 209 (`al=25, mk=13`) / 214 / 215, flipped pair (`0xb91d0` style)
+// 212 (`mk=34`), split `k -=` + `i -=` (`b->j * a->k`) 203 (`al=19, mk=7`, same code), `__forceinline
+// seconds_to_ticks` 208 (`mk=12`), inlining `maximum` 203 (same code), `right` at camera-block top 203 (same code),
+// `previous_up` after `command->forward = direction` 258 (`fr=0x10`), inlining `local_player_state` 224 (`mk=15`),
+// `max_real` timer/delay clamp 205 (`1261 B, mk=25`), tail split into four new file-local
+// helpers (observer step, mode test, pause test, input read) 334 (`1261 B, fr=0x18`, + `seconds_to_ticks` + inline `max`
+// 220 at `1262 B, fr=0x18`), moving `0x23de50` to TU end or before `0x23da00` 203 each (same code: file-scope order
+// does not shift `right`'s symbol ID). Diagnostic proof (not kept, dead initialized locals `K`): on the `203` base,
+// `K = 72, 136, 137, 145` (and `K = 145` at TU end) all hit **0 (`MATCH`, exact 1261/1261 B and 355/355 insns)** once
+// `right.i < 0x4000 < right.j`, whereas `cross3f_staged` at `K = 145` stays `53` (`1262 B, mk=12`) and dropping
+// `(real)(...)` at `K = 145` stays `54` (`1261 B, mk=17`) -- proving `c43` + `k -=` + `(real)(field_2_3 * 0.33f)`
+// matches retail completely up to the ~68-symbol SROA boundary offset of `right.j`. Body unchanged at 45.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {

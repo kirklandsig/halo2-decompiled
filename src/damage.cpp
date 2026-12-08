@@ -3096,6 +3096,27 @@ struct s_unit_event
 // destroy 503 (`1880 B`), shared `long kind` across section `if`/`else` 495 (`1904 B`), dropping the 3 one-use bool
 // locals (`seat_ejects`/`already_set`/`is_child`) + `while` child loop 539 (`1848 B`), and dropping `region` +
 // `function_cbd50` + `function_e6900` + `do-while(0)` 564 (`1852 B`, loses `ret 0x14` and all 4 callers). Body unchanged.
+// M3 lane 3 r368 (H2M_FAST with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60 and 0xd9e70, all MATCH unless noted; control 420).
+// Allocator ledger unchanged (the permutation pointer 66 ahead of the region index 58; the pointer avoids EBX, scored
+// 1600 there, and takes EBP). Forms: the permutation's flags read once into a `dword flags` local for every test 541
+// (1868 B: the pointer's references drop, but the tests stop reading memory as retail does); the three string handles
+// read where the permutation is formed 573 (1896 B); the region-state pointer formed with the entry pointers 467
+// (1880 B; 0xdaaa0 92, 0xdae60 69 and 0xdb760 4 lost); the mode read once into a bool for both tests 486 (1868 B); the
+// seat scan bounded by the count field at each test 420 (same code); the child walk reading the next index ahead of
+// the destroy call 449. Body unchanged.
+// M3 lane GD r48 (16 compiled untried fast trials + 1 repro across 2 batches with all 11 matched damage.cpp peers
+// MATCH throughout; control 420 at 1868/1868 B, +0xc; body unchanged): on the rebuilt `33` near-match (`1868/1868 B,
+// +0x76, 554/554, al=31, mk=7`), SIB probes: headers-first inline pool helpers on all lookups `565` (`1916 B, al=173,
+// mk=81`) / on the 6 failing sites only `525` (`1900 B, al=112, mk=54`; all 6 remain `[offset+data]`), `region`+`permutation`
+// before `object` `548` (`1868 B, +0x4, al=63, mk=30`), `type_bit` local ahead of `barrel_index` in `0x60`/`0x300` `522`
+// (`1884 B`), `damage_obj_type_mask` inline helper `372` (`1884 B, al=46, mk=21`), inline attachment-notify helper `33`
+// (same code), dropping `n1`/`n2` locals `83` (`1868 B, +0x5a, al=55, mk=9`); `flags & 1`-first destroy probes on `33`:
+// 2-phase `||` forms (`kill || (check_all && ...) || (check_players && ...)` `321`, `check_all`-first `290` with
+// `mov esi, 1` and `test al, 1; jne`, `check_players`-first `291`), `state != 1` + `!destroy` guard `317`, single
+// `check_all` bool with direct `else if` `db110(1,0)` `322` (`1884 B`) / `||` form `297` (`1868 B, mk=11`, loses
+// `mov esi, 1`). On clean HEAD (`&region_index` kept): inline attachment-notify helper `416` (`1868 B, al=208, mk=45`,
+// -4 under bar), `damage_obj_type_mask` inline helper `512` (`1868 B`), dropping `region` local (keeping `&region_index`)
+// + `unit_weapon_in_slot` + `function_e6900` `560` (`1852 B, al=83, mk=49`). Body unchanged.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -6398,6 +6419,24 @@ struct s_damage_object_creation
 // outside the info test 182 (795 B); the loop test `section_count > i` 167; the info lookup and the section loop in a
 // block of their own 167; the piece search as a for/break that sets `first_node = i` from its NONE start 223 (793 B);
 // `if (info != NULL)` with a `long const` count 167 (the 167s the same code). Body unchanged.
+// M3 lane 16 r251 (fast screens with 0xdb810, 0xdbb40, 0xd6800, 0xd8a40, 0xa6430 and 0xd5b60, MATCH each run; control
+// 167 at 795 B). The three points between `info` and the section loop's shared bit, read from the priority ledger (each
+// reference adds its cost x the block's loop weight x the number of candidates referenced in that block; a block the
+// value only lives through subtracts weight x that number): `info` 48 = 4 x 10 in the entry block + 2 x 4 in the count
+// block; the bit 50 = 6 x 2 x 4 in the loop head + 2 x 2 x 2 at the second test - 2 x 3 across the first store. So
+// retail's order needs one more candidate referenced in the entry block (+4), or two more in the count block (+2 each:
+// r100's two `dword` masks in the info arm are exactly that, 113), or one fewer in the loop head; the integer
+// constants 0xffff, 0 and 1 count among the candidates there, the second mask's parameter does not. Retail's piece
+// search at 0xdbe50 sets NONE first (`or eax, -1`), scans with `i` and copies it on a hit (`mov eax, ecx`), two
+// instructions main's while and ternary do not have. That search written with a `continue`, as a do-while with a
+// break, or as a while with a break: 223 at 793 B each (the same code as the listed for/break); the compound
+// `i < node_count && first_node == NONE` for 217 (808 B, first difference +0xb, re-measured); the while scan followed
+// by `if (i < node_count) first_node = i;` 170 (810 B, +0xb), a break-only for followed by that test 170 (same code).
+// On the for/break form `info` and the bit are still 48 and 50; what changes is the detached mask: there it is one
+// coloured value (priority 79, cost 12, ESI from the node loop to the search) where main and retail keep it in its
+// frame cell with a register only inside the search (whole value cost -2, not coloured), and with ESI gone the havok
+// component takes ESI, the datum offset EDI (frame 0x13dc) and the object index is split. Left: the for/break search
+// with the detached mask kept in memory, and one more candidate referenced in the entry block. Body unchanged.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {

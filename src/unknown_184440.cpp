@@ -896,6 +896,18 @@ __forceinline bool function_184448(long arg_0)
 // + unfolded `lea eax, [eax+edi*8]; movsx eax, word ptr [eax+6]` at 0x1844b1 (pointer renames and `s_184440 const &`
 // leave both unchanged: 869, mk=52), and first-half XMM 5-clique coloring (`0.0f` in xmm0 vs retail xmm2; `k,j,i` plane
 // locals, `box2f` at loop top and 6-stmt `local_3` all keep xmm0: 862..870). Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 6 r302 (fast screen with 0x9cca0, 0x184060, 0x184250, 0x14a300 and 0x48e70, all MATCH each run; control 965).
+// On main's body, head forms: the worklist's first entry stored ahead of the count's initialiser 965; the global record
+// view read ahead of the enable test 970; the material pool pointer declared in the outer block 962; the material
+// lookup as one test with the pool global read at both uses 978; the worklist count and cursor as `short` without
+// casts 969 (4595 B). Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 13 r214 (fast screen with 0x9cca0, 0x184060, 0x184250, 0x14a300 and 0x48e70, all MATCH unless noted, and
+// 0x48ee0 144; control 965 at 4590 B, first +0x7). On main's body, head forms: the NONE arm written `local_5 = NULL;`
+// ahead of the default record 965 (same code); `local_5` initialised NULL at its declaration with a one-statement NONE
+// arm 966; the record test inverted (`arg_0 != NONE` arm first) 986 (0x9cca0 and 0x184060 lost in the screen); the
+// material's tag index read once into a named long for its NONE test and the lookup 965 (the head's scratch registers
+// rotate, same count); the start face through an element pointer ahead of its plane index 965 (same code); the bounds
+// reset as a do/while 985 (4570 B). None lower. Body unchanged; still BLOCKED-BY 0x48e70.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {

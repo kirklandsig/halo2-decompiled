@@ -2102,6 +2102,14 @@ struct s_actor_looking_structure_view
 // neither pass sorts the rotation's memory-by-memory products, so neither the spelling nor the module sets their
 // operand sides. A named direction pointer, per iteration 145 (928 B), or one pointer for the loop and the best
 // direction 145 (926 B). Body unchanged.
+// M3 lane 14 r212 (reduced-image screen with 0x296e60, 0x297660, 0x2980d0, 0x146320 and 0x24590; control 4). Rank
+// reading: in the last sort v.i (reached through its own induction pointer) ranks above the axis j and v.k ties it,
+// the tie falling to the first sort, where the axis pointer's members outrank the vector's. Forms: the up axis passed
+// as `(vector3f const *)g_4687b0` 4 (same code); the shared rotation's rows written cosine term, cross term,
+// projection term 82 (0x296e60 291, 0x146320 45); its rows with the scalar first (`cosine * v`, `sine * cross`) 4
+// (same code, callers MATCH); its cross terms ahead of the dot 160 (931 B); its projection as one expression with no
+// dot or versine local 129 (927 B; 0x146320 10). Diagnostic: the loop's path query given forward instead of the
+// direction 24 (the two product orders unchanged). Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
@@ -2639,6 +2647,23 @@ struct s_actor_looking_turn_request
 // zero-goto 3-way aiming publish (two nestings) 536 (2036 B, fr=0xcc, mk=96); calling real `function_e70b0` (as
 // `s_unit_action_state` or `.value`) removes `xor edi, edi` but keeps `animation_state` on the stack instead of `DI`
 // (536 at 2004 B, mk=108; + zero-goto 3-way publish 496 at 2036 B, fr=0xcc, mk=95). Still BLOCKED-BY 0x1fdd90.
+// M3 lane 13 r213 (fast screen with 0x1fdd90, 0x297600, 0x2973f0, 0x2967b0 and 0x2982f0, MATCH each run; control 442):
+// the turn request's side as `current_side` 499 (2008 B); the animation timer's expiry as `--timer == 0` 443; the
+// reference-vector reset through a pointer to the field 448 (2012 B); the override timer's expiry as `--timer == 0`
+// 446; the marker direction copied member by member 530 (2012 B). Still BLOCKED-BY 0x1fdd90. Body unchanged.
+// M3 lane GA r109 (12 untried clean single-file fast trials + 11 restored `/Ob1` diagnostics on 0x1fdd90's file across
+// 2 batches with all 18 matched peers MATCH throughout; control 442 at 2016/2020 B, +0x2, fr=0xcc, al=355, st=321,
+// mk=179; body unchanged): on clean HEAD (0x1fdd90 expanded), `idle_cosines[2]` 440 (-2 under keep bar, `al=354`),
+// combat `if (0x30bf0 > 0) valid = true` 442 (same code), `if (first == A || first == B)` with `if/else` `current_side`
+// 445 (`2024 B, al=353, mk=177`), `bit_vector_set` on `output_flags` 450 (`2012 B`), `if/else-if` aiming modes 533
+// (`2028 B`), nested aiming publish (negated or positive) 536 (`2008 B`), `function_e70b0().value` + `idle_cosines[2]`
+// 545 (`2000 B, fr=0xc8, al=313, mk=162`), `if/else` `looking_valid` store 579 (`2080 B, fr=0xc8`), per-path direct
+// looking stores 637 (`2132 B, fr=0xc8`), + nested publish 667 (`2136 B`), `if (animation_state != 6)` direct looking
+// 683 (`2160 B, fr=0xc8`). On restored `/Ob1` diagnostics (both files restored): r275 base re-measured 516 (`2016/2020 B,
+// +0x44, fr=0xc8, al=247, mk=90`, `xor edi, edi`); adding nested publish (negated or positive, alone or with
+// `function_e70b0().value` or combat `if`) spills `valid` to `[esp+0x13]` and grows frame to `0xcc` (532 at `2032 B,
+// mk=109`; + `bit_vector_set` 528; + `switch (first)` 536, `mk=102`); `if (animation_state != 6)` direct looking 541
+// (`2044 B, fr=0xc8, mk=114`; + flag order 540; + positive publish 564, `2060 B, fr=0xcc`). Still BLOCKED-BY 0x1fdd90.
 // @retail 0x298370
 void function_298370(long actor_index)
 {
