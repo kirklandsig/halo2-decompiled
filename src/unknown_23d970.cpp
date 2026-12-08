@@ -1387,6 +1387,22 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // (1261 B, al 44, mk 27); direct `out->k -=` without temp locals 224 (1275 B, al 47, mk 20). On `c43`: non-staged
 // direct `k, j, i` second cross (`out->k/j/i`) 218 (1270 B, al 49, mk 18), identical with `(real)(field_2_3 * 0.33f)`.
 // Body unchanged at 45.
+// M3 lane GD r48 (18 compiled untried real source trials + 7 diagnostic probes across 2 batches with 0x1f0870 (198)
+// and 0x1c3770/0x130f60/0x23dda0/0x23dd30/0x23cea0/0x23e400/0x23da00/0x23e340 all MATCH throughout; control 45 at
+// 1262/1261 B, +0x5f; body unchanged): on the `GC r40` `203` base (`c43` + `k -=` split second cross + `(real)
+// (field_2_3 * 0.33f)`, `al=19, mk=7`): Cross 1 `k -=` split 221 (`1272 B, mk=19`), Cross 1 row orders `j,k,i` /
+// `i,k,j` / `j,i,k` / `k,i,j` / `k,j,i` 212 / 217 / 209 (`al=25, mk=13`) / 214 / 215, flipped pair (`0xb91d0` style)
+// 212 (`mk=34`), split `k -=` + `i -=` (`b->j * a->k`) 203 (`al=19, mk=7`, same code), `__forceinline
+// seconds_to_ticks` 208 (`mk=12`), inlining `maximum` 203 (same code), `right` at camera-block top 203 (same code),
+// `previous_up` after `command->forward = direction` 258 (`fr=0x10`), inlining `local_player_state` 224 (`mk=15`),
+// `max_real` timer/delay clamp 205 (`1261 B, mk=25`), tail split into four new file-local
+// helpers (observer step, mode test, pause test, input read) 334 (`1261 B, fr=0x18`, + `seconds_to_ticks` + inline `max`
+// 220 at `1262 B, fr=0x18`), moving `0x23de50` to TU end or before `0x23da00` 203 each (same code: file-scope order
+// does not shift `right`'s symbol ID). Diagnostic proof (not kept, dead initialized locals `K`): on the `203` base,
+// `K = 72, 136, 137, 145` (and `K = 145` at TU end) all hit **0 (`MATCH`, exact 1261/1261 B and 355/355 insns)** once
+// `right.i < 0x4000 < right.j`, whereas `cross3f_staged` at `K = 145` stays `53` (`1262 B, mk=12`) and dropping
+// `(real)(...)` at `K = 145` stays `54` (`1261 B, mk=17`) -- proving `c43` + `k -=` + `(real)(field_2_3 * 0.33f)`
+// matches retail completely up to the ~68-symbol SROA boundary offset of `right.j`. Body unchanged at 45.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {

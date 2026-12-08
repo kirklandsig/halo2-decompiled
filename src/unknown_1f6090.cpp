@@ -513,6 +513,21 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // `transition = moved` scores 1550 (7120 B, `al=1127, mk=260`), + `actions` pointer 1557 (7120 B, `al=1109, mk=257`),
 // + shared `0x27`/`0x28` ternary 1541 at exact 7132/7132 B (`al=1089, mk=247`, still splicing the target block at
 // insn 1127). Body unchanged.
+// M3 lane GD r48 (15 compiled untried fast trials across 2 batches with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and
+// 0x26d100 all MATCH throughout; control 1509 at 7132/7132 B, +0x2, fr=0x1ac/0x1b0, 79/77 calls; body unchanged):
+// frame audit maps the +4 B gap (`0x1b0` vs `0x1ac`) to `cos`/`real_to_long` taking `[esp+0x90]` above `trace`
+// (`0x68..0x8b`) beside `second`/`sin`/`round_trip` (`0x8c`) where ours reuses `angle`'s `[esp+0x10]` for `cos`.
+// Standalone on 1509: direct inline pending-jump stores (`77/77` calls, matching `0x1f7524..0x1f7556` verbatim) 1461
+// (`7192 B, mk=335`, NOT kept: +60 B off 7132 B; same with `entry_point` before `collision` or nested `else { if
+// (crossing) }`); single `switch (override_axis)` with `default:` = `else` 1668 (`7048 B, al=561, mk=347`, merges all
+// 4 facing store tails and drops the extra `cmp/ja` without `__assume(0)`; + nested `fi`/`fj` 1765 at `6972 B`; +
+// direct jumps 1593 at `7120 B`, with `axis = override_axis` 1655 at `7064 B`); `vector3f_assign` in `switch (axis)`
+// 1717 (`7004 B`); unified `s_unit_request` union across all 4 `0xe6900` sites 1509 (same code); retail top-local decl
+// order 1592 (`7116 B`); 16-byte struct jump copy 1604 (`7108 B`); angle-taking `rotate_by_angle` wrapper 1832 (`6888 B,
+// 80 calls`, left out of line); direct jumps + `play`+`valid` + 16B jump struct + `vector3f_add` 1663 (`7208 B`).
+// Syntheses with `normalize3d` + `rotate_direction` + block-first + `play`+`valid` + direct jumps (`77/77` calls):
+// with single `switch (override_axis)` + `vector3f_add` 1594 (`7092 B, mk=321`), with `vector3f_assign` + unified
+// request union 1571 (`7104 B, al=675, mk=265`). Every trial stays `fr=0x1ac`. Body unchanged.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
