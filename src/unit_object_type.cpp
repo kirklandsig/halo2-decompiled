@@ -8008,6 +8008,18 @@ public:
 // `while` magazine + `while` slot 511, + negated `&& continue` slot 511 (both still expand `0x106030`); nested first-slot
 // match without `continue` 499 (`1785 B`); `if (has_rounds) ... else` weapon-empty loop 495 (same code); direct engine
 // null check in pickup tail 514 (`1824 B`). Still BLOCKED-BY 0x106030 and held-pair escape / symbol-count residuals.
+// M3 lane GA r114 (16 untried single-file fast trials with all 15 peers 0xcd6a0, 0xcd0c0, 0xa3420, 0xe9000, 0xcbd50,
+// 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40 and 0x1060a0 MATCH each
+// run, 0 caveats; control 495 at 1815/1785 B, +0x2, fr=0x40; body unchanged): helper-free slot-site inliner forms
+// (De Morgan `!(a != x && b != x)` 495, nested `if (a != x) { if (b != x) continue; }` alone 495, + `while` first
+// pass inside `if` 495, + `while` first pass without `if` 506 at 1799 B, + `do-while` first pass 498, `while` first
+// pass + `while` inner `m` loop 495) all keep `0x106030` expanded at both loops. On today's 495 body: `long rounds = 0;
+// if (count > m)` in slot loop, direct `unit->weapon_object_indices[i]` indexing, and `TEST_FIELD_BIT` on
+// `second_hand_only` tie 495 (same code); `do-while` first pass 498; direct `function_cbd50(unit_index,
+// (&UNIT_GET(unit_index)->current_weapon_index)[hand])` 491 (-4 under keep bar); `short i` first pass 544 (1831 B);
+// held-total `long rounds = 0; if (count > m)` 548 (1831 B, fr=0x44; + slot `rounds = 0` 548; + `held_def` ahead of
+// compare 547; + in-loop `UNIT_GET(held[hand])` 551 at fr=0x40). Still BLOCKED-BY 0x106030 and held-pair escape /
+// symbol-count residuals. Body unchanged.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {

@@ -2825,6 +2825,19 @@ real magnitude3d(vector3f const *v);
 // 588 (2887 B); both 588; the point count named and used for the cap and the modulo 620 (2905 B, frame changed);
 // that without `amount` 575. On main's body: without `amount` 358 (same code); the next index at its use 590.
 // Body unchanged.
+// M3 lane GA r114 (15 compiled untried fast trials with 0x120790, 0x2469b0, 0x16a440, 0x17a380, 0x1689b0,
+// 0x1696d0 and 0x1697c0 all MATCH, 0 caveats; control 358 at 2898/2882 B, +0x1, fr=0xb95c, ins=629/629; body
+// unchanged): on HEAD 358: unary `-distance`, `real neg_distance = 0.0f - distance`, `vector3f_add_scaled` on
+// both `projected`/`candidate`, and flipped `separation`/`nearest_squared_local`/`face_radius`/`edge_radius`
+// compares all tie 358 (same code); `real radius_squared = radius * radius` before prism loop 603 (`fr=0xb958`),
+// + `vector3f_add` fallbacks 661 (`fr=0xb95c`); De Morgan `fabs(distance) >= 0.01f || !inside` 579; `span` +
+// `basis_dot_xzy(&edge, &span)` 623 (`fr=0xb968`); explicit `inv = 1.0f / count` exits 545 (`fr=0xb964`). On
+// GA r104's held 112 lead (repro 112 at 2875 B, `fr=0xb964`, al=87, mk=41): `neg_distance` ties 112; `real
+// side_dot = dot3f(&prism->plane.n, &side)` 622 (`fr=0xb95c`: confirms the float load-grid effect by flipping
+// all three perpendicular cross products to retail's `movss xmm, [normal]; mulss xmm, edge`, while shifting
+// frame via +1 symbol); `radius_squared` 625 (`fr=0xb95c`), + `side_dot` 610 (`fr=0xb958`); `span` +
+// `basis_dot_xzy(&edge, &span)` 620 (`fr=0xb958`). Checked matched `normalize_inline` callers: `0x28f0e0`
+// relies on `v->k * inv` in `unknown_0259d0.h`, so shared `normalize_inline` stays unchanged. Body unchanged at 358.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

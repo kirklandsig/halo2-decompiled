@@ -1496,6 +1496,14 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // by the count alone on this form. Forms: the second angle's sine and cosine named ahead of the second builder call
 // 280 (1464 B, retail's length; re-measured); the first angle's named 205 (1468 B); both pairs named 280 (1464 B);
 // only the second sine named 219; only the second cosine named 222. Body unchanged.
+// M3 lane GA r114 (14 compiled untried fast trials with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770 all
+// MATCH unless noted and 0x22850 unchanged at 177 throughout, 0 caveats; control 199 at 1468/1464 B, +0x2a,
+// fr=0x50, ins=359/359; body unchanged): commuted `view->scale_* * tan(half)`, `2.0 * atan2(...)`, `0.5f * ...`,
+// `k,j,i` dot, `original`-first dot, and `inv * original.*` on `i,j,k` diff all tie 199 (same code); tail-only
+// `vector3f const &fwd = view->forward` and `vector3f const &fwd = *function_2477b1(...)` (keeping `i,j,k` diff)
+// 288 each (1475 B); `dot < limit` 303 (1466 B); `vector3f const *z_axis = g_4687b0` 332 (1464 B); tail `fi/fj/fk`
+// locals 348 (1474 B); explicit `(double)` `atan` args 369 (1493 B); field-wise `original` copy 376 and local
+// `fwd`/`up` rotation copies 488 (`fr=0x68`, both break `0x1726d0`/`0x170fd0`). Body unchanged at 199.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {
