@@ -2042,6 +2042,18 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // the fraction's call tested on `opposite != NONE` 417 (2095 B); scan 2's `i != nearest` and the dot in one
 // condition with the offset built first 665 (2024 B); the first sample's pointer formed ahead of the second's 439
 // (2088 B); the fallback direction by member stores 418 (same code). Body unchanged.
+// M3 lane GC r44 (18 compiled untried fast trials + 1 repro across 2 batches with 0x22750, 0x22c30, 0x24550, 0x146020
+// and caller 0x23690 all MATCH throughout; control 418 at 2094/2122 B, +0x2, fr=0x1c; body unchanged): on HEAD 418:
+// union-mixed `offset.n[2..0]` self-distance 646 (`2039 B, fr=0x1c`), direct `offset.n[0..2]` + `dot3f` + `length_sq3f`
+// 649 / + `distance_sq3f` 433 (`2122 B, fr=0x28`), `point3f` `delta`/`offset` with `real_point3d_set` 649,
+// `vector3f_assign` direction lerp 418 (same code), separate `second = NULL; if (opposite != NONE)` 422 (`2092 B,
+// mk=209`), `entries` `delta`/`first` with `samples` scan 2 418, `add_scaled(-1.0f)` `delta` + late `first` +
+// `length_sq3f(&offset)` 646; on clean `entries` + early `first`: union-mixed `offset.n[2..0]` self-distance 635
+// (`fr=0x20, p2=1, mk=97`), direct `offset.n[0..2]` + `dot3f` + `length_sq3f` 562 (`fr=0x20`). On rebuilt `402`
+// (`fr=0x2c, p2=1, edi=0, al=88, mk=60`): `pos` ptr in scan 2, separate `second = NULL`, and `samples` for `second`
+// only all tie 402; `closest_distance`/`nearest` before `count == 1` + separate `second` 403; `vector3f_assign` lerp
+// 422 (`mk=72`); union-mixed `offset.n[]` self-distance 635 (`fr=0x20`) and `delta.n[]*offset.n[]` dot 550 (`fr=0x20`);
+// `397` with `entries` 2nd diff 661 (`fr=0x20`). Body unchanged at 418.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)
