@@ -3161,6 +3161,17 @@ void function_c5740(long unit_index, bool start)
 // with the typed root, 94 (the same allocation, only the argument setup shifted; three points, not kept); that with the
 // slot read at each use 99; that with the material's sound tag read at each use through a named element 94. Still
 // BLOCKED-BY 0x1012c0 (its file is another lane's this round) and 0xcf040's call line (contributor). Body unchanged.
+// M3 lane GD r47 (18 untried clean fast trials + 1 diagnostic with 0x1012c0, 0xcf040, 0x188180, 0x189060 and 0xbaf80,
+// all 5 MATCH unless noted; control 97 at 350/350 B, +0x0, al=65, mk=32; body unchanged): dropping __stdcall (/Gr),
+// if/else with assigned weapon_index, bool handled single-exit, goto fallback, inline pool-arg lookup helper for all 3,
+// dword unit/definition params, c_type_47f957 material helper, objects local for unit only, unit_at_masked_index at entry
+// only, and inline 0x188690 lookup body all tie 97 (same code); __cdecl 102 (0xcf040 12); unit_action_pool_hand_weapon_get
+// and unit_weapon_in_slot both 123 (331 B, 0x1012c0 expanded, 0xcf040 11); (word) casts on all indices 122 (331 B, 0xcf040
+// MATCH), entry only 111, definition only 100; calling 0x188690 out of line 154 (296 B); 0xd1540's two-pool idiom
+// (objects + weapon_objects) 98 (350 B, al=45, mk=20: reproduces the post-0x1012c0 [edi+0x44] reload without touching
+// 0x1012c0, while unit/material still take EBX/EBP). Diagnostic (restored): 0xcbd50 with 0x1012c0 kept out of line 97
+// (350 B, 0xcf040 MATCH: identical to HEAD, proving 0xcbd50's 331 B shift was solely 0x1012c0 inlining). Still blocked
+// by unit_index vs definition_index entry register priority, 0x1012c0 reload, and 0xcf040's call line.
 // @retail 0xceee0
 void __stdcall function_ceee0(long unit_index, long definition_index, short material_index, point3f const *point,
 	vector3f const *forward)
