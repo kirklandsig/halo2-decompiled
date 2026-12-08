@@ -2416,6 +2416,22 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // the type-5 scan on a cursor with a down counter 892. So on the 0xb4 forms the session loses its register to the
 // output pointer's entry range whichever statement uses the output first. Still BLOCKED on the link's inline choice
 // for the top 0x192e60.
+// M3 lane GA r118 (11 compiled untried fast source trials + 1 flag diag with 0x73530, 0x63220, 0x631f0, 0x192e60,
+// 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470, 0x1934b0, 0x1934d0, 0x1933a0, 0x1933d0 and
+// 0x91e30 MATCH unless noted, 0x91f00 34, 0 caveats; control 832 at 2812/2828 B, +0x2, fr=0xd0, ret 4, c=9, jt=6,
+// st=751, mk=483; body unchanged): `do { ... break; } while (0);` single-exit on HEAD 1113 (`3036 B, fr=0xd4, ret 8,
+// c=5, jt=10, 0x73530` 8) and on `0x63220` + matched `0x193xxx` + scoped `long histogram[16]` + `if (!balance)` 975
+// (`2940 B, fr=0xb4, +0x8, ret 8, c=5, jt=10, st=512, mk=309, 0x73530` 8, same with or without excess `break`, expanding
+// `0x193300`, `0x1932c0`, `0x63220` and `0x193250` while top `0x192e60` still expands); 2-branch `if/else if` +
+// `nested if (result)` + `0x63220` + matched `0x193xxx` + result-first spread + scoped `long histogram[16]` +
+// `if (!balance)` 828 (`2864 B, fr=0xb4, +0x7, ret 8, c=7, jt=8, st=502, mk=264, 0x73530` 8; diag `/Ob1` identical 828,
+// confirming `/Ob1` on this file does not block LTCG expansion of `0x192e60`); `bool has_summary` + early `return false`
+// + `0x63220` + matched `0x193xxx` + scoped `long histogram[16]` 961 (`2664 B, fr=0xa4, ret 8, c=6, jt=7, 0x73530` 8).
+// Clean `ret 4` trials (all 16 peers MATCH): `0x63220` + matched `0x193xxx` + scoped `long histogram[16]` with opening
+// early `return false` (1-way or 2-way split cap) + nested type-5 `if (result)` 1092 each (`2528 B, fr=0xa8`); non-const
+// `summary` + `result` initialized after `memset` 832 (same code); `829` base + `result` after `memset` + nested type-5
+// `if (result)` 841 (`2796 B`); `829` + scoped `machine_ids` + `memset` word histogram 865 (`2792 B`); `829` + `0x63220`
+// 972 (`2648 B, fr=0xc4`, top `0x192e60` still expands on the 18-VA reduced image). Still BLOCKED on top `0x192e60`.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

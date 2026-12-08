@@ -5622,6 +5622,17 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // parameters as (goal, up, result) 588 (2712 B, 368 aligned rows); its rows written out through the parameters 586
 // (2712 B, 362); the cross3f one on the 399 lead 576 (2713 B, 346). Diagnostic: one paren pair round the first facing
 // product 597 (2729 B, 347). Body unchanged.
+// M3 lane GA r118 (16 compiled untried fast trials across 2 batches with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100
+// and 0x1faf80 all MATCH throughout; control 408 at 2722/2712 B, +0x4e, fr=0x78, 650/650 insns, al=334, mk=147; body
+// unchanged): keeping `byte orientation[0x20]` with `(long)((dword)(long)*(short *)((byte *)biped + 0x10c) /
+// sizeof(orientation)) > 0` matches `0xe096a..0xe0a96` (111 straight insns) and hits exact `2712/2712 B` on HEAD
+// (`566`, `648/650, al=309, mk=123`; with pre-test `a`/`b` `568`, `al=301, mk=115`) and `2716 B` on `399` (`559`,
+// `al=299, mk=116`; pre-test `a`/`b` `561`, `al=291, mk=108`, `ch=+0x11`), shifting mode 6 by -2 insns; on `399` +
+// an unsigned node-count local pre-`a`/`b`: `function_x84d9e8` ties `561` (`al=291, mk=108`), `limit = 0.99f` override `537`
+// (`2704 B, 645/650`), `overshoot` `cross3f(&facing, &turned, &cross)` + `dot3f(&cross, &biped->up)` `578` (`2731 B,
+// 653/650, al=285, mk=119`; `+ turned_j` `588` at `654/650`; on HEAD an unsigned node-count local `584` at `2727 B, al=295`).
+// `double` pitch `sin`/`cos` `481` HEAD / `475` `399` (`fr=0x7c, 652/650`); `heading->c * cosine` pitch, `0.98f`
+// `i`-first or `turned`-LHS dot, and `k,j,i` `up`-LHS wall `sine` all tie `408` (`399` on `399`). Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
