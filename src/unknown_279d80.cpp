@@ -2610,6 +2610,15 @@ void function_27dd10(void)
 // 2 (both the same code everywhere). In function_288572: the `g_5044c0 = &g_504410` store ahead of the three frame-state
 // saves 15 (0x281b60 15, 0x285750 13, 0x288570 15); the `g_5044c0 = &g_504430` store ahead of the three restores 13
 // (0x281b60 13, 0x285750 11, 0x288570 98). Body unchanged.
+// M3 lane 14 r213 (reduced-image screen with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/0x2898b0;
+// control 2 / 2). Allocator view: the three saved frame fractions (one a pass) are the only float candidates left
+// without a register; their numbers 7, 8 and 16 go to the first integer pieces and pass 0's count and flags pieces end
+// as 24 and 52. Forms aimed at one more float value in the interpolation path: component_interpolate reading the
+// blend fraction once into a `real` at its top for the rotation and translation arms 2 (0x288570 120); its rotation
+// arm's fraction in a named `real` 2 (same code everywhere); root_offset_scale's root offset in a named `real` 2
+// (0x281b60 62: the named value takes a register and the sums change sides, the pair stays); the walk's blend-frame
+// fraction read into a named `real` beside the three saves and stored from it 2 (same code everywhere);
+// component_interpolate's three translation rows in named reals, then stored, 2 (same code everywhere). Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {

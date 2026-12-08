@@ -2955,6 +2955,18 @@ real function_30bf0(vector3f *vector);
 // `cross_j/k`-first rotation helper 53 (1870 B, mk=30); `inv_sq` + `i,k,j` negate 56; `cross3f`+`dot3f` rotation helper
 // 78; `dir0` ptr 187; blend `color1` ptr 287; `max_real` const-ref floor without/with `pinned_real` color2 319/332;
 // lvalue `pinned_real` color2 351. Body unchanged at 215.
+// M3 lane GD r51 (20 untried compiled fast trials + 1 repro of GA r92's match-only lead31 across 2 batches with
+// 0xd37f0=501 and all 8 matched peers 0x3db00/0x3dfe0/0xd1e10/0x117c80/0x13b390/0x30bf0/0x170d70/0x209520 MATCH each
+// run, 0 caveats; control 215 at 1870/1870 B, +0x1c; body unchanged): on HEAD (215): by-value `pinned_real` on color2
+// 210 (1870 B, al=105, -5 under keep bar), + reused `color3f *c` for final pins 209 (1871 B, al=104, -6 under keep
+// bar); `s_directional_light lights[2]` union on record 219 (1870 B, +0x1b), + looped final pins 375 (1782 B); 2-weight
+// `color3f_blend_w` (`1-sq`, `sq`) 409 (1886 B); `color3f_lerp` (`sq`) 397 (1880 B). On zero-pad match-only `lead31`
+// (re-measured 31 at 1870 B, +0x3a7, al=16, mk=21): by-value `pinned_real` on color2 30 (1871 B, +0x140, al=13, mk=18:
+// locks all 185 tail instructions 309..493 verbatim including `mulss xmm0, xmm2` with zero pads; still leaves the
+// rotation mod-8 tie); `lights[2]` union 31 and const-ref `rotate_vector_170d70` 31 (same code each); `color3f_lerp`
+// 178 (1875 B); `color3f_blend_w` 296 (1879 B); caching individual or grouped vector/axis components inside
+// `rotate_vector_170d70` (`vj` 65, `aj` 80, `ak` 80, `vk` 83, `vi` 233, `ai` 246, `v3` 313, `vj+aj` 313, `ax3` 326) all
+// regress, confirming retail reads both vectors directly through pointers. Body unchanged at 215.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {
