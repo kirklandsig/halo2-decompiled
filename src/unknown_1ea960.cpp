@@ -3,7 +3,7 @@
 #include "unknown_1eb350.h"
 #include "havok_reference.h"
 #include "physics_part_tables.h"
-#include "shape_child_list.h"
+#include "physics_shape_list.h"
 #include "triangle_shape.h"
 #include "shape_contact_listener.h"
 #include "paired_shape.h"
@@ -79,10 +79,9 @@ c_1ea9b0::~c_1ea9b0()
 }
 
 struct c_shape_adapter_a : c_shape_library_base_a {};
-struct c_shape_adapter_b : c_shape_library_base_b {};
 
 // @retail 0x1eb3b0 deleting c_shape_adapter_a
-// @retail 0x1eb3e0 deleting c_shape_adapter_b
+// @retail 0x1eb3e0 deleting c_physics_shape_list
 
 struct c_shape_reference : c_a
 {
