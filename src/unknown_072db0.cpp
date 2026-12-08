@@ -2704,6 +2704,11 @@ bool function_1900a5(long index);
 // completion `!= 5` 646); completion state switch + `failed = true` 658 (2846 B); `bool duplicate` 667 (2894 B, mk 208);
 // default-300000 delay 668 (mk 234); `if (variant) ... else player->state = 1;` 674 (2894 B); copying local `&identity`
 // 741 (mk 230). Still blocked by /arch:SSE and the /Ob1 inlining of 0x647d0 and 0x75890.
+// M3 lane 13 r213 (fast screen with 0x749b0, 0x75790, 0x192e60, 0x75890, 0x73ca0 and 0x741f0, MATCH each run; control
+// 633): the users loop's variant test inverted (`if (!variant) ... else if`) 649; the users loop's player through an
+// element pointer used three times 635; the identity-change test and copy on the named owner and unknown10 fields 633
+// (same code); the completion's failure step as `state == 2 ? 1 : 4` 634; the write poll's pending test as `state == 0
+// || state == 1` 633. Still blocked by /arch:SSE and the /Ob1 inlining of 0x647d0 and 0x75890. Body unchanged.
 // @retail 0x74aa0
 void function_074aa0(void)
 {

@@ -1,22 +1,11 @@
-// @flags /O2 /GL-
+// @flags /O2 /GL- /GX
+// /GX as for 0x2dc190 and 0x2dc1c0: retail lays out this factory (49 bytes),
+// the deleting destructor 0x2dc190 (40) and the destructor 0x2dc1c0 (92) back
+// to back, as one object, and 0x2dc190 calls 0x2dc1c0 instead of inlining it,
+// the shape /GX gives here. The factory's code is the same either way.
 // Havok (third-party physics library): creates an object holding an empty
 // array that does not own its storage.
-#include "reference_counted_2d88a0.h"
-
-class array_owner_2dc150 : public referenced_2d88a0
-{
-public:
-	REFERENCED_NEW_2D88A0(0x13)
-
-	struct array
-	{
-		void *data;
-		long count;
-		unsigned long capacity_and_flags;
-
-		array() : data(0), count(0), capacity_and_flags(0x80000000) {}
-	} items;
-};
+#include "array_owner_2dc150.h"
 
 // @retail 0x2dc150
 array_owner_2dc150 *__cdecl function_2dc150()
