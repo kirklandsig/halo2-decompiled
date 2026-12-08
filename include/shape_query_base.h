@@ -26,6 +26,7 @@ public:
 	struct tag_storage {};
 	explicit c_shape_query_base(tag_storage) : field_8(0) {}
 	explicit c_shape_query_base(word references) : c_a(references) {}
+	c_shape_query_base(word references, long value) : c_a(references), field_8(value) {}
 	explicit c_shape_query_base(shape_info_2de750 const &info);
 
 	virtual void *v3();

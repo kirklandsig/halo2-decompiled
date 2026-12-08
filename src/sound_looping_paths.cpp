@@ -1650,6 +1650,20 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // used twice (`square * 3.0f - fraction * square * 2.0f`) 291 (+0x3d2: the blend block is retail's; the same four
 // callers lost). HELD lead 291: BLOCKED-BY 0x12aff0, whose out-of-line marker four matched callers need while retail
 // expands it at this one site (the loop). Body unchanged.
+// M3 lane GC r47 (25 untried compiled clean fast trials across 2 batches with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840,
+// 0x2195f0 and 0x14b240 all MATCH throughout; control 302 at 3327/3327 B, +0x2a6, fr=0x4e0, al=135, mk=59; body
+// unchanged): `real level = inside ? choice->inside : choice->outside; real portal = choice->portal;` drops `302 -> 296`
+// (`3327 B, al=133, mk=57`, -6 under keep bar and one-use `level`: fixes `choice->portal` load after `inside`/`outside`
+// and `choice->tag` verbatim); `word_flags_set(&...->flags, 9, ...)` at both sites 304 (`al=133, mk=57`, target-only
+// 307; combined with `level`/`portal` 298 at `al=131, mk=55`, fixing Site 2's bit-9 store order); `existing.count = 0;`
+// ahead of `memset(used, 0, sizeof(used))` 475 (`al=131, mk=56`: matches retail's interleaved `xor edx, edx; mov
+// [esp+0x2c], edx; mov [esp+0xec], 0; mov [esp+0x30], edx`; `memset` before `existing` 508, brace-0 after `existing`
+// 302); `PIN_126660` with `sq`, override `decibels + gain` / `.value +=`, fade unary `-gain`/`-sound->gain`, build
+// `sound` ptr for `range`, separate `existing.count++`, and target-loop `pool` local all tie 302; `PIN_126660` raw
+// and inline ternary clamp + `sq` 305; direct `choice->portal` (subtracted, `portal +`, or `blend *`) 371 each;
+// `if (inside)` split `portal` 592; override `gain + decibels` 590; new `pinned` local from `loop_path_pin` (with or
+// without `sq`) 617; combo `level`/`portal` + bit-9 target + `existing`-first `memset` + `gain + decibels` 600
+// (`mk=54`). Still BLOCKED-BY 0x12aff0 and 0x188f90. Body unchanged at 302.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

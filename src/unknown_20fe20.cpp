@@ -1923,7 +1923,7 @@ real function_20e190(long object_index)
 }
 
 
-long const g_4458f0[12] =
+extern long const g_4458f0[12] =
 {
     0, 0x0900077e, 0x05000768, 0x0e00002a, 0x0d00002b, 0x05000769,
     0x0500076a, 0x0500076b, 0x0400076c, 0x0400076d, 0x0700076e, 0x0800076f

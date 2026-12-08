@@ -1470,6 +1470,21 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // addresses pointer formed ahead of the two clears 22; the team argument as `(byte)i` 22; the mask built from the field
 // with the count local declared after the mask store 22 (the four the same code); the countdown tested `> 0` 113. Body
 // unchanged.
+// M3 lane 6 r304 (reduced-image screen with 0x6e500, 0x72700, 0x6e910, 0x5c5c0 and 0x5b080, all MATCH unless noted;
+// control 22). Forms on main's body: the copy loop counting down the member count itself (no countdown local) 111;
+// the countdown typed `dword` 22; the variant named just ahead of the player loop 52 (callers 69/94); the player
+// buffer typed as the setter's 0x3648-byte record, each player's output cast from it, 22; the countdown stepped at
+// the end of the copy body and tested bare 22 (the three 22s the same code). Body unchanged.
+// M3 lane 7 r288 (reduced-image screen with 0x6e500, 0x72700, 0x6e910, 0x5c5c0 and 0x5b080; control 22). Scratch reading on
+// main: the opening's two address tests are the first two rotating temporaries (EAX, ECX), so the summary lea lands on
+// EDX; retail's summary EAX and mask EDX fit an opening whose two addresses are allocator candidates. The preset pair
+// (both pointers NULL, set under the flag) is that opening: 46, the session 95 over the index 86 (the flag block +16 for
+// two session references with four candidates), ESI, both callers lost (69/94). A forced-ranking search on it: with the
+// session below the index it is 14 (first +0x8b), the copy loop still one rotation step off (retail's addresses lea EDX,
+// source EAX, copy ECX; ours ECX, EAX, EDX). Forms: the preset pair declared at the function's top 46; the preset pair
+// with the addresses pointer declared inside the count test 46 (callers 69/94); on main the addresses pointer inside the
+// count test (the call given the array address) 22 (same code); the copy loop counting the index up to the member count
+// in place of the countdown 42. Body unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {

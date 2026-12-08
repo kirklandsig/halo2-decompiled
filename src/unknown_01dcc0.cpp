@@ -935,6 +935,16 @@ long g_55e6c0;
 // +0x8c clear, 31 (483 B: the zero register moves to EDX and the clamp arms follow the packing); the width and height
 // parameters `dword` (0x1ddd0's types) at the definition and its declaration 32; the width and height stores after the
 // packing (0x1ddd0's order) 156 (493 B); the data pointer stored first in the work arm 32. Body unchanged.
+// M3 lane 14 r213 (reduced-image screen with 0x1dc40/0x1db10/0x1d770/0x1ddd0/0x1d6f0, all MATCH each run; control 29; the
+// round-51 signed pitch/packed lead with the late levels store re-measured 29 at 484 B). Allocator view re-read on the
+// lead: the whole count and the three-reference height are cut when the data pointer takes EBP; the clamp local (36) is
+// then coloured ahead of the height's top piece (24) and takes EAX, and the count's piece follows it; the height piece
+// carries no point against EAX until the clamp is placed, so coloured first it would take EAX. Forms on the lead: the
+// clamp as a copy and two sequential ifs 166 (497 B); as an if / else-if / else chain on a bare local 29 (the lead's
+// code); the height's row count (`height - 1`) named ahead of the clamp and shifted in the packing 42 (479 B: the `dec`
+// moves into the top block, the height still in EDX); the pitch named ahead of the clamp 159 (493 B); the clamp's first
+// test in a bool ahead of the kind store 29 (the lead's code); the whole clamp local ahead of the kind store 156 (493
+// B); the lower bound in the local and the upper bound as a ternary in the store 153 (495 B). Body unchanged.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {

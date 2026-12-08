@@ -1531,6 +1531,29 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // 112; the closure's two points written `points + current` and `points + indices[0]` 111 (same code). The candidate
 // update's four stores in the reverse order (next, delta, angle, distance) 115; the first acceptance test named as a
 // bool ahead of the `if` 111 (same code); the angle wrap as an empty-bodied `for` 111 (same code). Body unchanged.
+// M3 lane GA r114 (23 untried clean fast trials + 5 `standard` diagnostics across 2 batches with 0x239b80, 0x239cb0,
+// 0x239d50, 0x23a160, 0x23a220, 0x23a2b0, 0x23a430 and 0x23a6f0 all MATCH unless noted, 0 caveats; control 111 at
+// 784/784 B, +0x28, fr=0x14; body unchanged): `unsigned long`/`int hull_count`, `while (j < count)`, `bool done`
+// do-while, `sqrt(dy*dy+dx*dx)`, `dpx/dpy` locals for `atan2`, `while (-k_real_epsilon > delta)`, flipped `best_delta`
+// compares, `indices[(short)hull_count++]`, `short total = count` (before classifier for call+i, for `current`, or
+// inside for `i` only), `(long)i < (long)count`, De Morgan `while (!left_start || !eq)`, and `short limit = count` for
+// `hull_count < limit` and `j < limit` all tie 111 (same code, all 8 peers MATCH); `long count` param 111 (`0x239d50`
+// 11); late `current = count` assign 114; compaction `bool found` 159 (792 B); `memmove` after `for (j)` 212 (784 B);
+// `short hull_count` keeping `span` 212 (764 B, `0x239d50` 80); `if (count > 0) for (i != count)` 230; post-scan
+// `short first_index = indices[0]` 247 (794 B, `0x239d50` 80); `hull_count = 0` split into `if`/`else` 267 (761 B,
+// `0x239d50` 80). Diagnostics (reverted): `standard` marker on HEAD 187 (fr=0x10), on pure `short hull_count` +
+// `done_loop:` + `hull_count = i - j; memmove(..., sizeof(short) * hull_count)` 257 (766 B, fr=0x14, `0x239d50` MATCH;
+// same 257 with unified `(from, to)` equality, al=20: matches all 34 compaction/memmove insns verbatim without
+// hoisting `indices[i]` above `jle`, while `hull_count = 0` claims `ebp` over `indices`), on `long hull_count` +
+// unified equality 248 (with `done_loop:` 239, `0x239d50` 34). Body unchanged.
+// M3 lane GD r53 (16 untried compiled fast trials with 0x239b80, 0x239cb0, 0x239d50, 0x23a160, 0x23a220, 0x23a2b0,
+// 0x23a430 and 0x23a6f0 all MATCH unless noted, 0 caveats; control 111 at 784/784 B, +0x28; body unchanged):
+// `(short)hull_count != count`, `(long)(short)hull_count < (long)count`, folding `current != indices[0]` into `while`,
+// `if (current != NONE) { ... } else break;`, and direct returns on `NONE`/`indices[0]` all tie 111 (same code);
+// `hull_count < count` and `hull_count < (long)count` 119 (784 B); `(short)hull_count * 2` and `(size_t)(short)hull_count
+// * sizeof(short)` 116 (784 B); `short current = count` before `if` + `(short)hull_count` compaction 156 (791 B, E3=1),
+// all three locals before `if` 245 (792 B, E3=1); `unsigned short current` 244 (784 B, E3=1); `long j` candidate scan
+// 198 (`0x239d50` 34); compaction `long i` 148, `long j` 221 (`0x239d50` 80); early `if (!= 2) return 0;` 233 (787 B).
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {

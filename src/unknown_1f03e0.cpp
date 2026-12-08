@@ -2248,6 +2248,75 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // via `planar_scale` (`453`, 3-flag `476`, `+ input` after `455`, `+ d1` inlined `445`), `speed` before/after `rotated`
 // (`574` / `400`, 3-flag `378`), or no-`rotated` `speed` (`546`) still re-commutes Arm 3 `out.k` or drops Arm 2's
 // `movaps xmm1, xmm0`. Body unchanged at 198.
+// M3 lane 2 r211 (fast screen with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0 and 0x2b400, all MATCH, and 0x1f1460
+// 232 / 0x1f2250 413 / 0x23de50 45 unchanged in every run; control 198 at 3047/3047 B, 131 lines apart by a masked
+// line alignment; body unchanged). Reading of the first cross in the reassociation's last sort: a field read at +4 or
+// +8 ranks by the number of its address expression, and those numbers run on through every value-producing
+// expression from the function's top, two per expression; the up vector's k read needs a number one expression
+// earlier than main gives it. The one entry expression retail's listing lets go is the input pointer: retail's lea of
+// the input sits after the gravity store, the last instruction ahead of the first test, which is where the compiler
+// itself puts an address that every arm computes. Forms without the function-scope `input` pointer (the first arm
+// scaling `&state->input`, the history record assigned from `state->input`): with the input length through the
+// existing magnitude3d(&state->input) and the history difference read from the fields 478 (3047 B, aligned 190: the
+// entry block is retail's but for the damping bit's register, the lea lands after the gravity store, all six products
+// of the first cross and the whole x87 length block are retail's; left in the first arm are the speed load one row
+// early, the input.i product copying the speed and the last add-scaled's first product, and the flying arm's crosses
+// take the other operand sides); the history difference through vector3d_from_points3d 476 (aligned 211); a
+// block-scope pointer for the history difference 472 (aligned 188); main's explicit length through a block-scope
+// pointer 485 (3061 B, aligned 123); the length read from the fields 542 (aligned 147). On the first of those: the
+// history length through magnitude3d 485 (3052 B); the direct arm's output as three member stores 552 (3038 B), the
+// general arm's 561 (3036 B), both 407 (3047 B, aligned 187), both with the history length through magnitude3d 573
+// (3033 B, aligned 178), that with the block-scope history pointer 485 (3035 B) or the points helper 489 (3031 B).
+// A three-object limiting form rebuilt from lane 13 r174's description (direction copy, named length, planar_scale
+// and vector3f_scale into `limited`, the general delta built in place, member stores, the low-normal arm reading the
+// field): 565 (3038 B, aligned 87); with the shape_dot length and `direct` declared first 562 (aligned 79); with the
+// first arm's speed named and the input pointer declared last 555 (aligned 71; not the held patch's 52, whose text
+// this lane does not have). The rebuilt form without the input pointer 543 (3049 B, aligned 111); with `direct`
+// first 539 (first difference +0x65: the entry block and the first cross exact); with the history length through
+// magnitude3d 417 (3051 B); with the block-scope history pointer 553 or the points helper 552 (3047 B). None beats
+// 198, so nothing is kept. Lead: retail most likely has no `input` local at all (pointer reads where a helper takes
+// `&state->input`, field reads elsewhere, the address shared by the compiler); the held near-match forms were all
+// built around the local and are worth re-measuring without it. A one-change-at-a-time search over that rebuilt form
+// without the input pointer (39 more screens, ranked by the aligned count, then by length): main's explicit length
+// read through a block-scope pointer in the general arm, the history difference from the fields, main's low-normal
+// pointer, both limiting arms in the three-object form and member stores for both outputs 546 (3047 B, aligned 69:
+// the whole first arm is retail's, its speed load, its input.i product, the last add-scaled and the shared out.k
+// store included, with no declaration moved and no named speed; left are the damping bit's register, the direct
+// arm, the x87 load order, two products of one flying cross, the history block's two pointer reads and its
+// faddp/fsqrt slots, the low-normal rows and both speed bands' registers); that with `direct` declared first 542
+// (aligned 65), with the length as sqrt(shape_dot(*input, *input)) too 543 (aligned 64, the best found). Singles
+// from the 64 form: magnitude3d(&state->input) 544 (3050 B, aligned 81), magnitude3d through the block pointer 539
+// (3051 B, 74), the length from the fields 489 (147); the history difference through a block pointer 562 or the
+// points helper 558 (3036 B, 81/82); the history length through magnitude3d 555 (3039 B, 113); each of the four
+// flying crosses switched between contact_cross and function_1f087b 534 (3051 B, 71-73), the low-normal cross
+// switched 531 (3048 B, 75); the direct arm's length unnamed 297 (3055 B, 96), its speed unnamed 418 (166), the
+// general arm's length unnamed 536 (86); the low-normal arm reading the field 549 (71). Singles from the 69 form:
+// the general arm in main's two-object form 555 (125), main's direct arm 302 (3056 B, 103), three objects with
+// `scaled` kept 558 (3048 B, 95), the direct output through vector3f_assign 453 (94), the general output through it
+// 406 (97). Reading of the direct arm on these forms: retail's fallback copies delta into the normalised copy's own
+// cell (+0x14) and loads from there, which is main's two-object form with the two cells the other way round, so the
+// three-object form there is not retail's source even where its cells agree.
+// M3 lane GD r54 (49 compiled untried fast trials across 4 batches with 0x1f0450/0x24590/0x1f03e0/0x30bf0/0xa75d0/
+// 0x2b400 all MATCH and 0x1f1460=232, 0x1f2250=413 throughout; control 198 at 3047/3047 B, +0xd; body unchanged):
+// in-place 2-step/3-step Arm 2 delta (scale + planar_add_scaled / + scale + sub) and in-place Arm 3 delta
+// (vector3f_scale + -= current) on HEAD: 2-step Arm 2 506, 3-step Arm 2 501, in-place Arm 3 501, combined 494/493;
+// plus direct member stores 305 (626/626i, al 114, mk 74) / 431 (al 104, mk 84); plus dropping function-scope `input`
+// 311 / 441 (al 89, mk 67; Arm 3 only 397; Arm 2 only 550 at 3047 B; unnamed speed 392; vector3d_from_points3d Arm 2
+// sub 434); plus `direct` first 307 / 437 (+0x3d, al 85, mk 67, entry + Arm 1 exact; unnamed speed 398; Arm 2
+// vector3f_assign 549). On that 437 base: Arm 3 `vector3f_add` (either arg order) 265 (3052 B, 626/626i, +0x3d, al 85,
+// mk 67, restores Arm 1 tail-share); reversed member stores 437; history pointer 426; `magnitude3d` history 427 (3035 B;
+// + `vector3f_add` 437; + `function_1f087b` flying crosses 427); `limit` by-value helper 654 (3135 B), by-ref 437,
+// declared before `delta` or renamed 437; 3-object limiting in both arms 423 (3047 B, a2=+0x14, a3=+0x20). On HEAD:
+// Arm 3 `vector3f_add` 542 (3047 B); dropping `input` 485 (+ `direct` first 481); swapped history `desired` order 370.
+// Structural finding on the 265 base: 3-object limiting in Arm 3 alone (keeping retail's 2-object limiting in Arm 2!)
+// flips BOTH Arm 2 and Arm 3 stack homes to retail's exact +0x14 / +0x20 and ties 198 (3054 B, +0x3d, 626/626i, al 155,
+// mk 125; identical to 3-object in both arms 198; without `direct` first 202; Arm 2 3-object alone stays 265 at
+// +0xc/+0x2c; Arm 2 `vector3f_assign` 384 at +0x65; HEAD-style `noin` + Arm 3 3-object 470 at 3047 B, al 117, mk 66).
+// Applying Arm 3 3-object limiting alone onto HEAD (`input` kept) also lands +0x14/+0x20 across all 10 variants:
+// in-place Arm 3 + direct Arm 2 + Arm 3 `vector3f_add` 460 (3047 B, al 113, mk 71; + `direct` first 456 at +0x31, al
+// 109; Arm 3 `vector3f_assign` 543), + direct Arm 3 279 (3049 B, 626/626i, al 120, mk 82), HEAD Arm 3 + direct Arm 2
+// + `vector3f_add`/direct Arm 3 471/471 (3047 B; Arm 2 `vector3f_assign` 547), 3-step/2-step Arm 2 + in-place Arm 3
+// 523/568/525. Body unchanged at 198.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {

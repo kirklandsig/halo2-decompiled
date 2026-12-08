@@ -1408,6 +1408,25 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // member-by-member `world_start` fallback 715 (2986 B, al 299, mk 173, emits `movss` instead of integer moves); shared
 // `point3f transformed` across both transform loops and extra obstacle 744 (2961 B, fr 0x1f70: confirms retail has 3
 // distinct `point3f` slots). Still BLOCKED-BY 0x2c0d60, 0x2c0d00, and the non-folded result byte.
+// M3 lane 11 r222 (fast screen with the 12 matched peers MATCH and 0x2c0d60 718 each run; control 625, aligned 393,
+// masked 178 on this round's measure). The trace loop's normalize written out: the sum as `j*j + i*i` (retail squares
+// i first from both stored halves, where the shared helper keeps j on the x87 stack) with the products `inverse * j`
+// then `inverse * i` 669 (the sum matches; the products come out i-first); with the products in i, j order 665
+// (aligned 371, masked 173: every normalize row but the distance slot matches, and the loop then sits one row off
+// retail because ours keeps out_count in EBX across the trace block where retail re-reads the parameter and holds
+// pathfinding in EBX); with the root and the returned distance as two variables 695 (the colours swap); the i, j form
+// plus a local output count in the copy-out loop 786 (3012 B, the frame changes); the maximum-height test through the
+// pool expression written again 627 (folded back into `actor`). Body unchanged; still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
+// M3 lane 16 r252 (fast screen with the 12 matched peers MATCH and 0x2c0d60 718 each run; control 625 at 2986/2986 B,
+// +0xa, aligned 393, 182 with registers and stack offsets masked on this round's measure). Same code as the body (625
+// each): `goal_node` declared ahead of `goal`; a step-local cache pointer for the two cache reads inside the step loop;
+// the ignored-group loop with a positive test in place of the `continue`; the blocking test split into two nested
+// `if`s. `last` as a false-initialised bool set under `step == count - 1` 741 (three more instructions, aligned 380).
+// Side-by-side reading of the residue: retail keeps the state in EDX from entry and reloads it into EDX at the step
+// latch (ours: EDI both times), loads the count into AX at the loop head (ours: BP from entry), reloads the out-count
+// parameter at each use in the blocking part (ours holds it in EBX) and has no register holding NONE at the loop top;
+// the second transform loop's jump over padding is alignment only (retail's loop head falls on a 16-byte boundary).
+// Body unchanged; still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

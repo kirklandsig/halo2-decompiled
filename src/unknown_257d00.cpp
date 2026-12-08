@@ -3503,6 +3503,34 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // gain only: the aligned count rises from 162 to 179 and main's order is already retail's there (`cmp word [x+4],
 // 0x13; jne` with the 0x78 store on the fall-through side), so not kept; case 20's last test as `local_3 = false;
 // if (!unknownac) local_3 = !flag_d0;` 399 (same code); the tail's facing gate as two nested ifs 399 (same code).
+// M3 lane GC r48 (27 compiled untried fast trials across 2 batches with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130,
+// 0x259ec0 and 0x259d90 all MATCH throughout; control 399 at 2416/2396 B, +0x51, act=ebx; body unchanged): tested
+// whether sub-struct pointers/references to `local_2` fields lower state's allocator weight without spilling. On the
+// retail-shaped base (merged-0x69 case 6 = 525 at 2380 B, `act=edi`): case 4 `s_258cf0_plane const *` and `orig`/`fac`
+// pointers tie 525 (on HEAD: plane ptr + `dot3f` 611, `act=edi`); case 12 `byte &flags2`, tail `byte &flags3`, tail
+// `point2f const *jump_vel` + `fset`, tail `byte &jf` + `jump_vel`, and tail `s_258cf0_jump *` (with or without `fset`)
+// all fold back into `local_2` at 635 (`2376 B`, `act=edi`); plane ptr + `fset` / + `flags2` / + `p2f`+`fset` (with
+// `dot_product2d_stepwise` or inline `j,i` dot) 529/525/529, tail `short &t0`/`t8`+`byte &f3` 533 (all `act=edi`). On
+// the exact split-case-6 `2396/2396 B` base (388, `al=190, mk=51, act=edi`): `all8` (`t0/t8/f12/f14/ftop/fjump/fset/f78`)
+// 399 (`2396 B`, identical with direct `arg_2` or `arg_2->flags3` in request cases); adding case 4 `facing`/`origin`
+// value copies (`651`/`653`, +28 B, same with swapped or stepwise case 2 dot), tail `facing` value copy (`447`), or
+// tail jump timer `short jt` (`459`, + case 4 `facing` `564`) all stay `act=edi`. Body unchanged.
+// M3 lane GD r54 (30 compiled untried fast trials across 2 batches with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130,
+// 0x259ec0 and 0x259d90 all MATCH throughout, 0 caveats; control 399 at 2416/2396 B, +0x51, act=ebx; body unchanged):
+// on the exact 2396 B retail-shaped base without case 20 `goto` (`if (ac || d0) local_3 = false;` or `if (!ac && !d0)
+// { local_3 = true; break; } local_3 = false;`): `407` (`2396 B, 621/623, al=162, mk=54, act=edi`; with `hv+fset` `117`
+// at `2396 B, +0x5c, al=48, mk=26, act=ebx`, jumping to the shared epilogue instead of tail-duplicating `0x259c0a`;
+// on `hv+fset`, `vector2f local_6` ties `117`, `dot_product2d_stepwise` / inline 2D dot `344` at `617/623`). Wrapping
+// `local_2` flags in `s_byte_flags` inline methods / ptr helpers / `s_258cf0` methods, tail-only `local_2`, `arg_2` in
+// request cases, 2-caller `point_distance_squared3d`, outer `local_21`, `(s_cs_facing *)arg_2` in case 4/tail, and
+// nested case 5 `else` all tie `407` (`act=edi`); `length_sq3f` `616` (`al=186, mk=63`), `short local_30 = 1` `616`
+// (`2400 B`). On HEAD `399`: `s_byte_flags` flips `act=edi` (`631` at `2416 B`, splitting `or [mem], 0x20` into
+// load/or/store while snapping case 20's `length_sq3f` to `(dz^2+dy^2)+dx^2`); zero-`goto` case 2+20 ties `399`
+// (`al=157, mk=106`). Mirror actor-weight tests on the exact `goto` base: sub-object `actor` inline getters/setters
+// hit `483` (`2396 B, 618/618, al=125, mk=28, act=edi`, snapping case 4 verbatim; with `length_sq3f` `496`, `mk=33`;
+// with `break` `550`; without 1-caller helpers `618`); standalone `actor` getters `actor_pos` `346` (`mk=33`),
+// `actor_pos` + a named unit-index local `338` (`2396 B, 618/618, al=128, mk=32, act=edi`), larger `static inline` actor
+// helpers outline at `759..800` (`2212..2252 B`). Body unchanged at 399.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

@@ -2121,7 +2121,7 @@ static __forceinline long player_round_ticks(real value)
     __asm { fistp result }
     return result;
 }
-// score 686 (was 693; w5g: the three flag tests as shift-and-test, retail's `shr; test r8, 1`; earlier 693, 703 before GC r9): frame 0x4c versus retail 0x74 and selective call expansion remain (BLOCKED-BY 0xccd20, 0xe68c0's file flags and 0x151b80).
+// score 816 (was 686; m3 lane 6 r304: body unchanged, 0x151b80 now matches and is called at both sites as in retail, 2621 B; w5g: the three flag tests as shift-and-test, retail's `shr; test r8, 1`; earlier 693, 703 before GC r9): frame 0x4c versus retail 0x74 and selective call expansion remain (BLOCKED-BY 0xccd20 and 0xe68c0's file flags).
 // Earlier header line (703, was 703; 701 before round 218): 703 at 2742 bytes in round 218's baseline with the body unchanged (701 at 2740 before); frame 0x4c versus retail 0x74 and selective call expansion remain.
 // MiniMax E (11-20): no new form, no lower score (703): retail holds two separate request homes (the 0x1b request at esp+0x44 and the 0x16 request at esp+0x64) where this build shares one, so retail's frame is 0x74 against our 0x4c; giving the 0x16 request its own local reproduces retail's request setup but leaves the frame 8 bytes short and scores 806.
 // MiniMax H (11-20): no new form, no lower score (701): the frame is still 0x4c against retail's 0x74, and 0xccd20 and the first 0x151b80 call are still expanded here.
@@ -2776,6 +2776,38 @@ static __forceinline long player_round_ticks(real value)
 // `|` activity chains with `*(byte *)input` and `(short)` cast 714 (2742 B, al=506 [-102], mk=263 [-42]: reproduces
 // retail's entire 25-insn activity bit block and prologue `push ebx` verbatim, shifted by the expanded 0x151b80).
 // Still BLOCKED-BY 0x151b80, 0xccd20, 0x1520f0 and 0xe68c0's file flags. Body unchanged.
+// M3 lane GC r47 (12 untried compiled fast trials with 0x151b80 (5) and all 10 matched peers 0x151aa0, 0x151940,
+// 0x151c10, 0x151c90, 0x14e970, 0x14d3a0, 0xccd20, 0x10f690, 0xcbd50 and 0x1520f0 MATCH each run, 0 caveats on
+// 0x14f820; control 686 at 2740/2740 B, +0x2, fr=0x4c, al=608, mk=305; body unchanged): on `victim`-in-`if`: `short
+// cap = (short)first; if (idle > cap) idle = cap;` 686 (2736 B); `unit` declared ahead of `player` 690 (2740 B,
+// mk=269); `s_player::field_17c`/`field_17e` directly (dropping `short &` refs, matching retail's register `movsx
+// eax, ax` without `[esi+0x17c]` reload) 695 (2728 B; + `x,y,z` lunge 695; + `(buttons & 0x20) || (buttons & 0x40)`
+// without `melee_20` local 688 at 2740 B, al=587, mk=283, matching retail's `and edi, 0x20; jne; test dl, 0x40` entry;
+// + `function_cbd50` and direct candidate 703 at 2721 B, 714/714 insns, mk=223); single-`& 1` bitwise `|` activity
+// chains + `victim`-in-`if` 716 (2743 B, al=506, mk=267; + `function_cbd50` 713 at 2740 B, al=470, mk=241; + direct
+// candidate 722, + 6 `player_latch_flag` sites 702 at 2742 B, mk=253; + 2 block-scoped requests and `moving` `if`-form
+// 775 at 2810 B, fr=0x74, +0x18, al=466; + full clean retail bundle 750 at 2794 B, fr=0x74, +0x18, al=443, mk=237,
+// matching retail's prologue to +0x18, `mov esi, 0xfffd` and 25-insn activity block verbatim). Still BLOCKED-BY
+// 0x151b80, 0xccd20, 0x1520f0 and 0xe68c0's file flags. Body unchanged.
+// M3 lane 6 r304: 0x151b80 matches (its slot test written as 0x151aa0's) and now stays a call at both sites, as in
+// retail; with this body unchanged the function measures 816 at 2621 B (686 at 2740 B before: the expanded copy of
+// 0x151b80 at the first site filled the length). Still BLOCKED-BY 0xccd20, 0x1520f0 and 0xe68c0's file flags.
+// M3 lane GD r53 (52 untried compiled fast trials across 4 batches + plain-check confirmation over 55 VAs, all 53
+// matched peers/flippers MATCH, 0 caveats on 0x14f820; control 816 at 2621/2740 B, +0x2, fr=0x4c, al=563, mk=216):
+// held 3-part shape `816 -> 620` (-196, 2732/2740 B, fr=0x6c, `mov esi, 0xfffd` exact, al=510, mk=190):
+// two block-scoped `s_unit_request` locals (alone 705, 2732 B, fr=0x6c, al=557, mk=212), direct `(s_target_candidate
+// *)(input + 0x28)` (alone 772, 2631 B, al=539, mk=206), and flattened top-level `if ((actions & 2) && ...)` (alone
+// 816, al=557, mk=212; pairs: req+cand 672, req+flat 705, cand+flat 730 with `mov esi, 0xfffd`, al=510, mk=190).
+// Also tried on 816/620 (not kept): `(buttons & 0x20) || (buttons & 0x40)` 797 (on 620: 654), double 0x12c weapon
+// lookup 742 (on 620: 631), bitwise `|` activity chains 805 (al=427, mk=163; on 620: 696/693), existing `function_cbd50`
+// 828 (al=541, mk=194; on 620: 715), `player_current_weapon` preset NONE 828, direct `g_510c54->field_2_3` 817, direct
+// `field_17c`/`field_17e` 827, `victim` inside `>= 1.0f` 816, short-circuited `seat_index` 816 (on 620: 620, al=508);
+// clean multi-part combos with `flat_if2` 632..664 (core8+cbd50 632 at 2742 B, al=300, mk=99; + melee+bit+cbd on 620
+// 634 at 2740 B); full fr=0x74 leads with `moving`/`local_85417d` `if`-forms 641..645 (`+0x5a`, al=180, mk=72; + 6
+// `player_set_flag` sites 627 at 2688 B, `+0xbd` exact 36+80 insn opening, al=147, mk=67, match-only).
+// HELD by machine 3: the two block-scoped request locals (moved declarations), the candidate cast written at
+// each call in place of its local and the nested action-2 tests flattened into two top-level ifs are kept only
+// inside a byte match; the 620 form is held as a patch and the body and score line are as before.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {
