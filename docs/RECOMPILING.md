@@ -25,7 +25,7 @@ and the native port replaces them (see [Native port](#native-port)).
 
 ## Latest whole-game build (2026-12-08)
 
-`python tools/game_build.py` on `main` at `015684f86` (after batch 567, #1974), with
+`python tools/game_build.py` on `main` at `20c195f01` (after batch 568, #1976), with
 the same counts as the earlier measurements:
 
 | Step | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 |
@@ -34,8 +34,8 @@ the same counts as the earlier measurements:
 | Link with the stub files | links | links | links | links | links |
 | Symbols left unresolved without the stub files | 36 | 25 | 17 | 17 | 17 |
 | Game functions with source that the build cannot reach | 2357 | 994 | 104 | 50 | 35 |
-| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 4 of 2573 | 4 of 2756 |
-| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2573 | 7 of 2756 |
+| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 4 of 2573 | 4 of 2770 |
+| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2573 | 7 of 2770 |
 
 From 2026-12-07 the globals rows leave out 13 globals that are references to
 another object's fields, and each global is compared only up to the end of its
@@ -72,12 +72,18 @@ functions have source, but nothing in the build points at them yet:
 
 ### The globals
 
-Of the 2756 named `g_` globals in the game image, 2645 hold retail's starting
+Of the 2770 named `g_` globals in the game image, 2659 hold retail's starting
 value, 100 match except for a pointer value that is not verified yet, 4
 differ, and 7 are zero where retail's value is not (2026-12-08, after batch
-562, #1969, which brings Codex lane P's round 735: five storage objects at
-retail's base addresses, and nine strings and pointers named at retail's
-addresses; batch 567, #1974, left them as they were). After #1963, which names the script tables' address fields and
+568, #1976, which brings Codex lane P's round 736: fourteen constant tables,
+among them the gamepad button tables, the five elapsed-time limit pairs and
+two animation transition tables, now have external linkage, so the game map
+names them at retail's addresses with retail's contents, and the mesh draw
+uses the one shared vertex descriptor table instead of a private copy). After
+batch 562, #1969, which brings Codex lane P's round 735 (five storage objects
+at retail's base addresses, and nine strings and pointers named at retail's
+addresses), the counts were 2645, 100, 4 and 7 of 2756, and batch 567, #1974,
+left them as they were. After #1963, which names the script tables' address fields and
 usage strings at retail's addresses, the counts were 2625, 104, 4 and 7 of
 2740, and #1966 left them as they were. After #1956, whose 131 newly named token strings all hold
 retail's values, the counts were 2563, 130, 4 and 7 of 2704. On 2026-12-07,
