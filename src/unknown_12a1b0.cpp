@@ -798,6 +798,17 @@ void function_11bed0(s_location *location, point3f const *point);
 // (`if (data->valid && data->high_water_index > 0)` 98 at 233 B, al=12, mk=10, and guarded do-while + `sound->salt != 0
 // && audible == 1` 65 at 217/217 B, +0x12, al=14, mk=7; NOT kept: hand-inverted loop and extra salt check not in retail)
 // pushes 0x11bed0 out of line with verbatim retail tail. Still BLOCKED-BY 0x11bed0's inline decision. Body unchanged.
+// M3 lane GC r55 (12 compiled untried fast trials with all 11 peers 0x11bed0, 0x16bc00, 0x219cc0, 0x219d90, 0x21cf80,
+// 0x21a1e0, 0x125920, 0x14a280, 0x1d48f0, 0x21dde0 and 0x21cc60 MATCH each run and 0 caveats on 0x21a100; control 77 at
+// 217/217 B, +0x1, al=79, mk=52; body unchanged): on round 88's datum walk (148, 271 B, 0x11bed0 expanded), direct
+// `LOOPING_SOUNDS` macro with `sound` local kept 148 (271 B, identical), pool-stride `data->size * (index & 0xffff)` 142
+// (265 B), 1-case `switch (sound->source.audible)` 161 (281 B), 2-case `switch` with `continue` in a `for` loop 163
+// (282 B), a file-local inline spatial-position reference helper 136 (265 B, al=50, mk=24), `(byte)sound->source.audible
+// == 1` 148 (271 B), hoisted `high_water` and `bitmap` locals 175 (290 B), inline datum-index `if`/`else` statements
+// without `data_datum_index` 113 (249 B), and raw inner bitmap `for` scan in the latch 148 (271 B) all keep 0x11bed0
+// expanded (`c=2`); on HEAD 77, 1-case `switch` 81 (222 B), `if (audible != 1) {} else` 77 (217 B, identical), and `for`
+// indexing `((s_type_5ef569 *)data->data)[index]` directly 86 (207 B) all keep 0x11bed0 expanded. Still BLOCKED-BY
+// 0x11bed0's inline decision. Body unchanged.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {

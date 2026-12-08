@@ -956,6 +956,20 @@ extern real g_4c9798[36];
 // bare at the top beside the border 144 (same code); the width and height declared bare ahead of the calls 144 (same
 // code); the two limits and the maximum as const locals 144 (same code); the field-of-view local re-measured 264
 // (1481 B, as listed). Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane GC r55 (10 compiled untried clean single-file fast trials + 8 restored `inline 0x48e70` diagnostics with
+// 0x48e70, 0x1cf50 and 0x1ddd0 MATCH and 0 caveats on 0x48ee0 every run; control 144 at 1479/1479 B, +0xe9, fr=0x28;
+// body unchanged): on clean HEAD (0x31170 210, 0x32350 370, 0x184440 965), combining the dropped plane-2 intermediate
+// `plane->d` store (`138`, -6 under keep bar) with `vector3f_scale` on plane 2 or both planes, `512`-first De Morgan
+// limit ternaries, or flipped `g_4ba014` `if`/`else` all tie `138` (`1479 B, +0xe9, al=69, mk=60`); with `mode != 0`
+// `139`; with `dword max_width` `249` (`1489 B`); with plane-1 dot after scaling `194` (`1466 B`); with plane-2 dot
+// after scaling `355` (`1442 B, fr=0x24`, moving `0x31170`/`0x32350` to `211`/`379`); on HEAD `144`, a 2-site inline
+// plane-scaling helper and `switch ((long)...)` both tie `144` (identical code). On restored `inline 0x48e70`
+// diagnostics (both files restored, `0x184440` `1014`): `16`-lead rebuilt `16` (`1479 B, +0x29`), merged `3`-lead
+// rebuilt `3` (`1479 B, +0x11e`); on the `16`-lead, naming `added = extent + ...`, passing `(extent, fov, distance)`
+// by ref to a widen helper, and a 2-site inline limit helper all tie `16` (identical); passing `fov` by value with
+// `real &extent` `273` (`1486 B`, adds a `fov` home); upper-clamp-first `size` `315` (`1479 B, fr=0x24`) and reversed
+// nested ternary `284` (`1479 B, fr=0x24`, both move `0x31170`/`0x32350` to `211`/`379`). Still BLOCKED-BY 0x48e70.
+// Body unchanged.
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {
