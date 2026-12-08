@@ -1542,6 +1542,21 @@ void swarm_leader_detach(long actor_index);
 // before use), the slot handler read once into a pointer, the definition flag set in a bool first and
 // `actor != other`. HELD by machine 3: the walk is a per-site copy of the iterator and its null test cannot
 // fire; the body stays as it was.
+// M3 lane 16 r252 (fast screens with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and
+// 0x26be30, all MATCH each run; control 59 at 974/980 B, +0x40; the listed 4 form rebuilt 4 at 980 B; the handler-named
+// form 297 at 996 B, and 297 as well with 0x1e1a00 listed alone, with 0xf0fd0, with 0x1fb360 or with both, so no reduced
+// list reproduces that form's earlier match today). Ranking re-read block by block on the handler-named form. The
+// entry block counts nine values: the index, the actor, the pool, the scaled offset, the actor index, the constants 0
+// and 0xffff, and two with no reference of their own there, the `value` parameter and the constant 4 that the slot loop
+// reads. The slot loop's call block counts seven, and the actor is live and unread there at weight 2. The block after
+// the slot loop counts eight (-1, actor, actor index, 0, the walk's offset, its stepped pointer, 4, its countdown): the
+// walk's three start values are counted with the `current` store and the 0x258600 call, and the walk's own preheader
+// holds only its three invariants. The walk's test block counts two and its latch four. So two more values in the slot
+// loop's call block, one more in the walk's test or latch block, or the walk's start values counted in its preheader
+// would each put the walk pointer first. On the handler-named form, 297 each (996 B, the same code as that form): the
+// NULL-or-slot argument through a file-local inline accessor taking the actor and the index; one `short` index declared
+// at the top and used by both loops; the walk index unsigned; the walk's type read into a named short ahead of its
+// test; a source-level stepped entry pointer beside the index with the walk's test through it. Body unchanged (59).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {
