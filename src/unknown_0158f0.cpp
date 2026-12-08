@@ -665,6 +665,12 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // status padding, NOT kept); 1-bit `bool created : 1` bitfield flag 77 (52 B, 0x1d3f0 96, bitfield-mask padding, NOT
 // kept). `D3DDevice_CreatePalette2` stays out of line in every straight-line form; still BLOCKED by the link-wide
 // inlining threshold.
+// M3 lane 8 r295 (reduced-image screens with 0x1d3f0, 0x12280, 0x122c0, 0x158f0, 0x159b0, 0x15a60 and 0x15b70; control
+// 99 at 30/95 B, 0x1d3f0 77). Forms in the two allocation overrides, whose expanded bodies count in the SDK call's
+// inline cost: the free override's last call as an explicit `default:` arm 99 (0x122c0 MATCH); the alloc override's
+// `default:` arm first 99, its voice arm first 99 (0x12280 MATCH each); the alloc override as an if chain on a named
+// id 99 (0x12280 12), that with the free override's `default:` arm 99 (0x12280 12). The SDK call stays out of line in
+// each. Body unchanged; still BLOCKED by the link-wide inlining threshold.
 // @retail 0x15b10
 bool function_015b10(
 	long index,
