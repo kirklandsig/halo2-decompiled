@@ -4707,6 +4707,21 @@ struct s_weapon_projectile_creation
 // `958` (`mk=69`); `mode == 4 || mode == 5` `1131`; pre-init `owner = { NONE, NONE, NONE }` `1125`; `average` without
 // `pos` ptr `946`; nested `if (synchronize) if (...)` `943` (same code); `t04` bool decl order `1134`, `parent_slot`
 // before `gunner` `1134`, `long i` `1157`. Body unchanged at 943.
+// M3 lane GA r109 (20 compiled untried fast trials across 2 batches with all 12 matched peers MATCH throughout; control
+// 943 at 5182/5212 B, +0x1, fr=0x1e9c, 1195/1198 insns, al=564, st=251, mk=125; body unchanged): `real error =
+// WEAPON_REAL_AT(barrel, 0x1c)` ahead of ternary `low`/`high` fallbacks (`918` at `5212/5212 B`, `mk=118`; + dropping
+// `marker` ptr + `vector3f_add_scaled` `918`, `st=214, mk=107`, NOT kept: hoisted one-use memory read is match-only)
+// matches all 34 instructions of retail's `0x104dd1..0x104e58` spread block verbatim (including `movss xmm5, [ebx+0x1c]`
+// hoisted before the `0x5c` compare and `mulss xmm0, xmm5`). Clearing the upper mark-code bits (`code.flag6 = 0;
+// code.flag7 = 0;`, `code.modifier = 0;`, `code.raw &= 0x3f;`, `code.raw &= (byte)~0xc0;`, or plain bitfield struct)
+// collapses the bitfield insert to `and cl, 0x3f` (`1158` at `5175 B` alone; with `||` tracer `1180`, `fr=0x1e98, +0x53,
+// al=441`; + `gunner`/`parent_slot`/`unit_tag` first `1193`, `5150 B`; + match-pursuit stack `1135`/`1154`, `al=405/399,
+// mk=77/80`, losing retail's `xor/and 0x3f/xor/and 0xffffff3f` at `[esp+0x13]`). On the `gunner` + `parent_slot` +
+// `unit_tag` + `||` tracer base (keeping `code.raw & 0x3f` and two-arm `0x1fddd0`), renaming `network_projectile`/
+// `actor_index` (`1134`, `fr=0x1e9c`) and reordering the entry bools (`1135`, `fr=0x1e9c`) do not flip the density-4000
+// tie against `[esp+0x14]`. Other untried forms on HEAD: 1-expression ternary `spread` `855` (`5200 B, al=572, mk=125`,
+// NOT kept: worse `al`), `dot3f(&direction, &motion)` `904` (`al=565, mk=131`, NOT kept: worse `al`/`mk`, still
+// `(j+k)+i`), `switch (g_4e6948->mode)` `1131`, `for`-loop `gunner` + `unit_tag` first `1122` (`fr=0x1ea0`). Body unchanged.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {

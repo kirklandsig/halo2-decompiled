@@ -2720,6 +2720,15 @@ bool function_1900a5(long index);
 // + write switch, or with `if (variant) ... else player->state = 1` at 2878 B); remaining + alpha + `failed` 674
 // (2830 B); full clean combo 665 (2830 B). Still blocked by /arch:SSE and cross-TU /Ob1 inlining of 0x647d0 and 0x75890.
 // Body unchanged.
+// M3 lane GA r111 (14 compiled untried clean-main fast trials with all 13 matched peers 0x749b0, 0x75790, 0x192e60,
+// 0x1900a5, 0x75890, 0x80940, 0x80bf0, 0x80aa0, 0x80d70, 0x73ca0, 0x741f0, 0x647d0 and 0x755d0 MATCH every run, 0
+// caveats; control 633 at 2862/2862 B, +0x1a, fr 0xc0; body unchanged): single-expression nested `delay` ternary,
+// top-of-loop `if (added >= 4) break`, outer completion `switch (player->state)` filter, outer-scoped `long index`,
+// `continue`-based users loop (no `valid` bool), swapped `memcmp` operand orders in request and completion loops, and
+// nested write-gate `if` all tie 633 (2862 B); `dword` logged-out reset counters 634 (2862 B); `player->state == 4 ? 5 : 2`
+// 640 (2862 B); combined `||` `delay` ternary 665 (2862 B); default-2000 `||` `delay` 668 (2862 B); duplicated `if/else if`
+// write-poll cleanup 697 (2910 B); shared read-poll cleanup under `state < 0 || state > 1` 770 (2734 B). Still blocked
+// by /arch:SSE (`cmovne` at 0x74b25) and cross-TU /Ob1 inlining of 0x647d0 and 0x75890.
 // @retail 0x74aa0
 void function_074aa0(void)
 {
