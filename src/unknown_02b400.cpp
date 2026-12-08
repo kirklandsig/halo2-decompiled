@@ -1491,6 +1491,18 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // Arm-1 `inv*` vs Arm-2 `/=`, both `/=`, `inv` before store + `vz * inv`, and `particle->lifetime = life` after
 // multiplies (all `x,z,y`) all collapse to identical tail-merged `811` (`al=413, mk=106`, 6 `divss`), proving MSVC
 // tail-merges all three scales regardless of `/=` vs `inv*` or store placement. Body unchanged at 822.
+// M3 lane 5 r308 (reduced-image screen with 0x38390, 0x391f0, 0x28580 and 0x12de70, MATCH each run; control 822 at
+// 3483/3483 B, +0x17). Bottom-tested loops and one-caller helpers, none listed above: the volume loop as `if
+// (volume_count > 0) { long i = 0; do { ... } while (++i < volume_count); }` 1468 (2865 B, +0x2: retail's zero-trip
+// test appears, but the loop is no longer unrolled by four, which retail's is); that with the volume list read from
+// the global at each pass and no `structure` or `volumes` local 1472 (2863 B); the exclusion scan as `if (!inside &&
+// nearby_count > 0) { long k = 0; do { if (function_38390(...)) { inside = true; break; } } while (++k <
+// nearby_count); }` 838 (3500 B, the call still expands); both do-while loops 1419 (2879 B, +0x26), with the list read
+// from the global 1436 (2863 B); the exclusion scan in a file-local inline helper returning bool (a for loop with an
+// early `return true`) 841 (3483 B, same length, the call expands inside it); the volume collection in a file-local
+// inline helper returning the count 1633 (2703 B, +0x2); both helpers 1668 (2666 B). A do-while spelling costs the
+// four-way unrolling, so retail's zero-trip test over an unrolled loop is a top-tested loop under a guard, as the
+// volume-count leads above have it. Body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

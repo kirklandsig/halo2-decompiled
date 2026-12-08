@@ -377,7 +377,7 @@ inline bool s_animation_state::channel_start(c_animation_channel *channel, c_typ
 {
 	bool result = false;
 
-	if (graph_tag_index != NONE)
+	if (has_graph())
 	{
 		if (channel_flags & 0x10)
 		{
@@ -1166,7 +1166,7 @@ inline bool s_animation_state::channel_play(c_animation_channel *channel, c_type
 {
 	bool result = false;
 
-	if (graph_tag_index != NONE)
+	if (has_graph())
 	{
 		result = channel_start(channel, animation_id, NONE, NONE, NONE, NONE, channel_flags);
 	}
