@@ -106,10 +106,32 @@ extern long g_50242c;
 extern bool g_510c7c;
 extern bool g_51e990;
 
-static s_hs_external_global g_47137c[1053] =
+extern bool g_467474 = true; // verified at 0x467474
+extern bool g_468ca8 = true; // verified at 0x468ca8
+extern real g_467444 = 0.03f; // verified at 0x467444
+extern real g_46744c = 0.8f; // verified at 0x46744c
+extern real g_467450 = 2.0f; // verified at 0x467450
+extern real g_467454 = 0.5f; // verified at 0x467454
+extern real g_467458 = 0.05f; // verified at 0x467458
+extern real g_46745c = 0.95f; // verified at 0x46745c
+extern real g_467460 = 0.5f; // verified at 0x467460
+extern real g_467478 = 0.4f; // verified at 0x467478
+extern real g_46747c = 0.8f; // verified at 0x46747c
+extern real g_467480 = 0.8f; // verified at 0x467480
+extern real g_467488 = 30.0f; // verified at 0x467488
+extern real g_46748c = 15.0f; // verified at 0x46748c
+extern real g_467490 = 80.0f; // verified at 0x467490
+extern short g_46fc84[17] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2, 3, 4, 5, 6 }; // verified at 0x46fc84
+bool g_4e6385; // verified at 0x4e6385
+bool g_510c38; // verified at 0x510c38
+bool g_510c61; // verified at 0x510c61
+bool g_510c8c; // verified at 0x510c8c
+bool g_51ecb8; // verified at 0x51ecb8
+
+extern s_hs_external_global g_47137c[1053] =
 {
 	{ 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 },
-	{ 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 },
+	{ 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, &g_510c38 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 },
 	{ 5, {0, 0}, 0 }, { 6, {0, 0}, &g_47136c }, { 6, {0, 0}, 0 }, { 6, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 7, {0, 0}, 0 }, { 7, {0, 0}, 0 },
 	{ 7, {0, 0}, 0 }, { 7, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 7, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 8, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 7, {0, 0}, 0 },
 	{ 7, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 6, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 },
@@ -149,10 +171,10 @@ static s_hs_external_global g_47137c[1053] =
 	{ 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 },
 	{ 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 8, {0, 0}, 0 }, { 5, {0, 0}, &g_510c7c }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 },
 	{ 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 6, {0, 0}, &g_468834 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 },
-	{ 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 },
-	{ 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 6, {0, 0}, 0 },
-	{ 6, {0, 0}, 0 }, { 6, {0, 0}, 0 }, { 6, {0, 0}, 0 }, { 5, {0, 0}, &g_467464 }, { 6, {0, 0}, 0 }, { 6, {0, 0}, 0 }, { 6, {0, 0}, 0 }, { 5, {0, 0}, 0 },
-	{ 6, {0, 0}, 0 }, { 6, {0, 0}, 0 }, { 6, {0, 0}, 0 }, { 6, {0, 0}, &g_467484 }, { 6, {0, 0}, 0 }, { 6, {0, 0}, 0 }, { 6, {0, 0}, 0 }, { 6, {0, 0}, &g_467494 },
+	{ 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, &g_4e6385 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 },
+	{ 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, &g_510c8c }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 6, {0, 0}, &g_467444 },
+	{ 6, {0, 0}, &g_46744c }, { 6, {0, 0}, &g_467450 }, { 6, {0, 0}, &g_467454 }, { 5, {0, 0}, &g_467464 }, { 6, {0, 0}, &g_467458 }, { 6, {0, 0}, &g_46745c }, { 6, {0, 0}, &g_467460 }, { 5, {0, 0}, &g_467474 },
+	{ 6, {0, 0}, &g_467478 }, { 6, {0, 0}, &g_46747c }, { 6, {0, 0}, &g_467480 }, { 6, {0, 0}, &g_467484 }, { 6, {0, 0}, &g_467488 }, { 6, {0, 0}, &g_46748c }, { 6, {0, 0}, &g_467490 }, { 6, {0, 0}, &g_467494 },
 	{ 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 6, {0, 0}, 0 }, { 8, {0, 0}, 0 },
 	{ 8, {0, 0}, 0 }, { 6, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 6, {0, 0}, 0 },
 	{ 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 },
@@ -208,9 +230,9 @@ static s_hs_external_global g_47137c[1053] =
 	{ 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 },
 	{ 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 },
 	{ 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 19, {0, 0}, &g_50242c }, { 19, {0, 0}, &g_502428 }, { 5, {0, 0}, 0 },
-	{ 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 7, {0, 0}, 0 }, { 7, {0, 0}, 0 }, { 7, {0, 0}, 0 },
-	{ 7, {0, 0}, 0 }, { 7, {0, 0}, 0 }, { 7, {0, 0}, 0 }, { 7, {0, 0}, 0 }, { 7, {0, 0}, 0 }, { 7, {0, 0}, 0 }, { 7, {0, 0}, 0 }, { 7, {0, 0}, 0 },
-	{ 7, {0, 0}, 0 }, { 7, {0, 0}, 0 }, { 7, {0, 0}, 0 }, { 7, {0, 0}, 0 }, { 7, {0, 0}, 0 }, { 7, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 },
+	{ 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 7, {0, 0}, &g_46fc84[0] }, { 7, {0, 0}, &g_46fc84[1] }, { 7, {0, 0}, &g_46fc84[2] },
+	{ 7, {0, 0}, &g_46fc84[3] }, { 7, {0, 0}, &g_46fc84[4] }, { 7, {0, 0}, &g_46fc84[5] }, { 7, {0, 0}, &g_46fc84[6] }, { 7, {0, 0}, &g_46fc84[7] }, { 7, {0, 0}, &g_46fc84[8] }, { 7, {0, 0}, &g_46fc84[9] }, { 7, {0, 0}, &g_46fc84[10] },
+	{ 7, {0, 0}, &g_46fc84[11] }, { 7, {0, 0}, &g_46fc84[12] }, { 7, {0, 0}, &g_46fc84[13] }, { 7, {0, 0}, &g_46fc84[14] }, { 7, {0, 0}, &g_46fc84[15] }, { 7, {0, 0}, &g_46fc84[16] }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 },
 	{ 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 },
 	{ 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 },
 	{ 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 },
@@ -232,13 +254,13 @@ static s_hs_external_global g_47137c[1053] =
 	{ 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 },
 	{ 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 },
 	{ 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 8, {0, 0}, 0 },
-	{ 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 7, {0, 0}, 0 }, { 8, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 },
+	{ 5, {0, 0}, &g_510c61 }, { 5, {0, 0}, 0 }, { 7, {0, 0}, 0 }, { 8, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 },
 	{ 5, {0, 0}, 0 }, { 8, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 },
 	{ 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 8, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 },
-	{ 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 8, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 6, {0, 0}, 0 }, { 6, {0, 0}, 0 }, { 6, {0, 0}, 0 }, { 6, {0, 0}, 0 },
+	{ 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 8, {0, 0}, 0 }, { 5, {0, 0}, &g_51ecb8 }, { 6, {0, 0}, 0 }, { 6, {0, 0}, 0 }, { 6, {0, 0}, 0 }, { 6, {0, 0}, 0 },
 	{ 6, {0, 0}, 0 }, { 6, {0, 0}, 0 }, { 6, {0, 0}, 0 }, { 6, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 },
 	{ 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 6, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 8, {0, 0}, 0 }, { 8, {0, 0}, 0 }, { 5, {0, 0}, 0 },
-	{ 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 },
+	{ 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, &g_468ca8 },
 	{ 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }, { 5, {0, 0}, 0 }
 };
 
@@ -379,6 +401,22 @@ s_hs_external_global *g_473468[1053] =
 };
 char const *g_470010 = "";
 
+extern char const g_45ab2c[] = "<object>"; // verified at 0x45ab2c
+extern char const g_45ab38[] = "<expression>"; // verified at 0x45ab38
+extern char const g_45ab48[] = "<script name>"; // verified at 0x45ab48
+extern char const g_45ab58[] = "<boolean> [<short>]"; // verified at 0x45ab58
+extern char const g_45ab6c[] = "[<script>]"; // verified at 0x45ab6c
+extern char const g_45ab78[] = "<short> [<script>]"; // verified at 0x45ab78
+extern char const g_45ab8c[] = "<expression> <expression>"; // verified at 0x45ab8c
+extern char const g_45aba8[] = "<number> <number>"; // verified at 0x45aba8
+extern char const g_45abbc[] = "<number(s)>"; // verified at 0x45abbc
+extern char const g_45abc8[] = "<boolean(s)>"; // verified at 0x45abc8
+extern char const g_45abd8[] = "<variable name> <expression>"; // verified at 0x45abd8
+extern char const g_45abf8[] = "(<boolean1> <result1>) [(<boolean2> <result2>) [...]]"; // verified at 0x45abf8
+extern char const g_45ac30[] = "<boolean> <then> [<else>]"; // verified at 0x45ac30
+extern char const g_45ac4c[] = "<expression(s)>"; // verified at 0x45ac4c
+
+
 long function_bb760(short index);
 
 long function_2097c0(long script_index, byte type);
@@ -418,7 +456,7 @@ void __stdcall function_208c40(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-extern s_type_f4462a const g_44b1f8 = { _hs_type_void, 2, function_208c40, "<script name>", 0, { 0 } };
+extern s_type_f4462a const g_44b1f8 = { _hs_type_void, 2, function_208c40, g_45ab48, 0, { 0 } };
 
 // @retail 0x208750
 void __stdcall function_208750(short function_index, long thread_index, bool initialize)
@@ -438,7 +476,7 @@ void __stdcall function_208750(short function_index, long thread_index, bool ini
 	hs_thread_return_value(thread_index, 0);
 }
 
-extern s_type_f4462a const g_44b1d8 = { _hs_type_void, 2, function_208750, "[<script>]", 0, { 0 } };
+extern s_type_f4462a const g_44b1d8 = { _hs_type_void, 2, function_208750, g_45ab6c, 0, { 0 } };
 
 long *__stdcall function_209d50(long thread_index, short parameter_count, short const *parameter_types, bool initialize);
 
@@ -515,10 +553,10 @@ void __stdcall function_208570(short function_index, long thread_index, bool ini
 	}
 }
 
-extern s_type_f4462a const g_44b188 = { _hs_type_boolean, 2, function_208570, "<number> <number>", 0, { 0 } };
-extern s_type_f4462a const g_44b198 = { _hs_type_boolean, 2, function_208570, "<number> <number>", 0, { 0 } };
-extern s_type_f4462a const g_44b1a8 = { _hs_type_boolean, 2, function_208570, "<number> <number>", 0, { 0 } };
-extern s_type_f4462a const g_44b1b8 = { _hs_type_boolean, 2, function_208570, "<number> <number>", 0, { 0 } };
+extern s_type_f4462a const g_44b188 = { _hs_type_boolean, 2, function_208570, g_45aba8, 0, { 0 } };
+extern s_type_f4462a const g_44b198 = { _hs_type_boolean, 2, function_208570, g_45aba8, 0, { 0 } };
+extern s_type_f4462a const g_44b1a8 = { _hs_type_boolean, 2, function_208570, g_45aba8, 0, { 0 } };
+extern s_type_f4462a const g_44b1b8 = { _hs_type_boolean, 2, function_208570, g_45aba8, 0, { 0 } };
 
 // @retail 0x2084c0
 void __stdcall function_2084c0(short function_index, long thread_index, bool initialize)
@@ -540,8 +578,8 @@ void __stdcall function_2084c0(short function_index, long thread_index, bool ini
 	}
 }
 
-extern s_type_f4462a const g_44b168 = { _hs_type_boolean, 2, function_2084c0, "<expression> <expression>", 0, { 0 } };
-extern s_type_f4462a const g_44b178 = { _hs_type_boolean, 2, function_2084c0, "<expression> <expression>", 0, { 0 } };
+extern s_type_f4462a const g_44b168 = { _hs_type_boolean, 2, function_2084c0, g_45ab8c, 0, { 0 } };
+extern s_type_f4462a const g_44b178 = { _hs_type_boolean, 2, function_2084c0, g_45ab8c, 0, { 0 } };
 
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
@@ -726,7 +764,7 @@ void __stdcall function_207ef0(short function_index, long thread_index, bool ini
 		hs_thread_return_value(thread_index, *value);
 }
 
-extern s_type_f4462a const g_44b0b8 = { _hs_type_passthrough, 2, function_207ef0, "<boolean> <then> [<else>]", 0, { 0 } };
+extern s_type_f4462a const g_44b0b8 = { _hs_type_passthrough, 2, function_207ef0, g_45ac30, 0, { 0 } };
 
 // @retail 0x208310
 void __stdcall function_208310(short function_index, long thread_index, bool initialize)
@@ -775,12 +813,12 @@ void __stdcall function_208310(short function_index, long thread_index, bool ini
 	}
 }
 
-extern s_type_f4462a const g_44b108 = { _hs_type_real, 2, function_208310, "<number(s)>", 0, { 0 } };
-extern s_type_f4462a const g_44b118 = { _hs_type_real, 2, function_208310, "<number> <number>", 0, { 0 } };
-extern s_type_f4462a const g_44b128 = { _hs_type_real, 2, function_208310, "<number(s)>", 0, { 0 } };
-extern s_type_f4462a const g_44b138 = { _hs_type_real, 2, function_208310, "<number> <number>", 0, { 0 } };
-extern s_type_f4462a const g_44b148 = { _hs_type_real, 2, function_208310, "<number(s)>", 0, { 0 } };
-extern s_type_f4462a const g_44b158 = { _hs_type_real, 2, function_208310, "<number(s)>", 0, { 0 } };
+extern s_type_f4462a const g_44b108 = { _hs_type_real, 2, function_208310, g_45abbc, 0, { 0 } };
+extern s_type_f4462a const g_44b118 = { _hs_type_real, 2, function_208310, g_45aba8, 0, { 0 } };
+extern s_type_f4462a const g_44b128 = { _hs_type_real, 2, function_208310, g_45abbc, 0, { 0 } };
+extern s_type_f4462a const g_44b138 = { _hs_type_real, 2, function_208310, g_45aba8, 0, { 0 } };
+extern s_type_f4462a const g_44b148 = { _hs_type_real, 2, function_208310, g_45abbc, 0, { 0 } };
+extern s_type_f4462a const g_44b158 = { _hs_type_real, 2, function_208310, g_45abbc, 0, { 0 } };
 
 // @retail 0x2081e0
 void __stdcall function_2081e0(short function_index, long thread_index, bool initialize)
@@ -820,8 +858,8 @@ void __stdcall function_2081e0(short function_index, long thread_index, bool ini
 	}
 }
 
-extern s_type_f4462a const g_44b0e8 = { _hs_type_boolean, 2, function_2081e0, "<boolean(s)>", 0, { 0 } };
-extern s_type_f4462a const g_44b0f8 = { _hs_type_boolean, 2, function_2081e0, "<boolean(s)>", 0, { 0 } };
+extern s_type_f4462a const g_44b0e8 = { _hs_type_boolean, 2, function_2081e0, g_45abc8, 0, { 0 } };
+extern s_type_f4462a const g_44b0f8 = { _hs_type_boolean, 2, function_2081e0, g_45abc8, 0, { 0 } };
 
 // @retail 0x2087e0
 void __stdcall function_2087e0(short function_index, long thread_index, bool initialize)
@@ -891,7 +929,7 @@ void __stdcall function_2087e0(short function_index, long thread_index, bool ini
 	}
 }
 
-extern s_type_f4462a const g_44b1c8 = { _hs_type_void, 2, function_2087e0, "<short> [<script>]", 0, { 0 } };
+extern s_type_f4462a const g_44b1c8 = { _hs_type_void, 2, function_2087e0, g_45ab78, 0, { 0 } };
 
 PRIVATE inline long hs_delay_ticks(long delay)
 {
@@ -967,7 +1005,7 @@ void __stdcall function_2089b0(short function_index, long thread_index, bool ini
 	}
 }
 
-extern s_type_f4462a const g_44b1e8 = { _hs_type_void, 2, function_2089b0, "<boolean> [<short>]", 0, { 0 } };
+extern s_type_f4462a const g_44b1e8 = { _hs_type_void, 2, function_2089b0, g_45ab58, 0, { 0 } };
 
 // @retail 0x207cf0
 void __stdcall function_207cf0(short function_index, long thread_index, bool initialize)
@@ -1015,7 +1053,7 @@ void __stdcall function_207cf0(short function_index, long thread_index, bool ini
 		hs_thread_return_value(thread_index, *result);
 }
 
-extern s_type_f4462a const g_44b0a8 = { _hs_type_passthrough, 2, function_207cf0, "<expression(s)>", 0, { 0 } };
+extern s_type_f4462a const g_44b0a8 = { _hs_type_passthrough, 2, function_207cf0, g_45ac4c, 0, { 0 } };
 
 // @retail 0x207c20
 void __stdcall function_207c20(short function_index, long thread_index, bool initialize)
@@ -1039,7 +1077,7 @@ void __stdcall function_207c20(short function_index, long thread_index, bool ini
 		hs_thread_return_value(thread_index, *result);
 }
 
-extern s_type_f4462a const g_44b098 = { _hs_type_passthrough, 2, function_207c20, "<expression(s)>", 0, { 0 } };
+extern s_type_f4462a const g_44b098 = { _hs_type_passthrough, 2, function_207c20, g_45ac4c, 0, { 0 } };
 
 extern short const g_4456d4[6] = { -1, 3, 2, 4, 0x380, 0x40 };
 
@@ -1074,7 +1112,7 @@ void __stdcall function_208f10(short function_index, long thread_index, bool ini
 	}
 }
 
-extern s_type_f4462a const g_44b218 = { _hs_type_unit, 2, function_208f10, "<object>", 0, { 0 } };
+extern s_type_f4462a const g_44b218 = { _hs_type_unit, 2, function_208f10, g_45ab2c, 0, { 0 } };
 
 /* calls a script from an expression: evaluates its root into the frame, or
    returns the value computed */
@@ -1257,7 +1295,7 @@ void __stdcall function_208070(short function_index, long thread_index, bool ini
     }
 }
 
-extern s_type_f4462a const g_44b0d8 = { _hs_type_passthrough, 2, function_208070, "<variable name> <expression>", 0, { 0 } };
+extern s_type_f4462a const g_44b0d8 = { _hs_type_passthrough, 2, function_208070, g_45abd8, 0, { 0 } };
 
 extern long g_4686c0;
 long function_16b990(s_record_pool *data, long index);
@@ -1425,7 +1463,7 @@ void __stdcall function_208e10(short function_index, long thread_index, bool ini
     }
 }
 
-extern s_type_f4462a const g_44b208 = { _hs_type_void, 2, function_208e10, "<expression>", 0, { 0 } };
+extern s_type_f4462a const g_44b208 = { _hs_type_void, 2, function_208e10, g_45ab38, 0, { 0 } };
 
 
 extern s_record_pool *g_4f55d4;
@@ -1493,7 +1531,7 @@ void __stdcall function_2095e0(long object_index)
 void __stdcall function_2a2400(short function_index, long thread_index, bool initialize);
 void __stdcall function_2ab130(short function_index, long thread_index, bool initialize);
 void __stdcall function_2ab6c0(short function_index, long thread_index, bool initialize);
-extern s_type_f4462a const g_44b0c8 = { _hs_type_passthrough, 2, NULL, "(<boolean1> <result1>) [(<boolean2> <result2>) [...]]", 0 };
+extern s_type_f4462a const g_44b0c8 = { _hs_type_passthrough, 2, NULL, g_45abf8, 0 };
 extern s_type_f4462a const g_44b698 = { _hs_type_void, 0, function_2ab6c0, NULL, 2, { _hs_type_object, _hs_type_long_integer } };
 extern s_type_f4462a const g_44b870 = { _hs_type_void, 0, function_2a2400, NULL, 1, { _hs_type_object_definition } };
 extern s_type_f4462a const g_44b970 = { _hs_type_void, 0, function_2ab130, NULL, 0 };

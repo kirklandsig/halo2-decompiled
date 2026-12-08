@@ -25,7 +25,7 @@ and the native port replaces them (see [Native port](#native-port)).
 
 ## Latest whole-game build (2026-12-08)
 
-`python tools/game_build.py` on `main` at `41127a29d` (after #1956), with
+`python tools/game_build.py` on `main` at `b2c30acc4` (after #1963), with
 the same counts as the earlier measurements:
 
 | Step | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 |
@@ -34,8 +34,8 @@ the same counts as the earlier measurements:
 | Link with the stub files | links | links | links | links | links |
 | Symbols left unresolved without the stub files | 36 | 25 | 17 | 17 | 17 |
 | Game functions with source that the build cannot reach | 2357 | 994 | 104 | 50 | 46 |
-| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 4 of 2573 | 4 of 2704 |
-| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2573 | 7 of 2704 |
+| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 4 of 2573 | 4 of 2740 |
+| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2573 | 7 of 2740 |
 
 From 2026-12-07 the globals rows leave out 13 globals that are references to
 another object's fields, and each global is compared only up to the end of its
@@ -72,10 +72,12 @@ functions have source, but nothing in the build points at them yet:
 
 ### The globals
 
-Of the 2704 named `g_` globals in the game image, 2563 hold retail's starting
-value, 130 match except for a pointer value that is not verified yet, 4
-differ, and 7 are zero where retail's value is not (2026-12-08, after #1956,
-whose 131 newly named token strings all hold retail's values). On 2026-12-07,
+Of the 2740 named `g_` globals in the game image, 2625 hold retail's starting
+value, 104 match except for a pointer value that is not verified yet, 4
+differ, and 7 are zero where retail's value is not (2026-12-08, after #1963,
+which names the script tables' address fields and usage strings at retail's
+addresses). After #1956, whose 131 newly named token strings all hold
+retail's values, the counts were 2563, 130, 4 and 7 of 2704. On 2026-12-07,
 after #1932, the counts were 2401, 130, 25 and 7, after #1936 they were
 2419, 132, 5 and 7 of 2563, after #1943 and #1945 2430, 131, 5 and 7, and
 after #1947 to #1953 2431, 131, 4 and 7 of 2573. Codex lane P's rounds 731 and 732 (#1938 to
@@ -210,7 +212,12 @@ game build adds globals of its own, such as the static initializer in #1917.
     `0x377f00` does (#1917), which brought `0x2135c0` into the image. The
     Havok table at `0x4122f0` comes from the class `c_2dbfc0`, with retail's
     17 virtuals in order and its matched entries as members (#1943). With
-    #1945, that brought 17 functions into the image (79 to 62).
+    #1945, that brought 17 functions into the image (79 to 62). The script
+    tables in `src/unknown_209520.cpp` give `g_47137c` external linkage, fill
+    its 49 nonzero address fields with retail's targets, and name the 14
+    usage strings of the type entries `g_44b098` to `g_44b218` at retail's
+    addresses (#1963). The measurement after it compares 36 more globals than
+    the one after #1956 and verifies 26 more pointers.
   - @Roasted-Codes: the listener interface's second slot, so slot 2 of the
     table at `0x45a78c` folds to retail's shared empty body (#1844).
   - @andrewnakas: `0x2902b0` builds in every configuration (#1814).
