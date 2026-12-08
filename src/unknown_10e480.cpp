@@ -112,8 +112,6 @@ struct s_output_10ec00 : s_animation_data
 void function_10ec00(long object_index, s_animation_state *state, long unused, dword const *node_mask,
 	long node_count, real_quaternion_transform *transforms, byte *dest)
 {
-	long const &unused_reference = unused;
-	(void)&unused_reference;
 	s_vibration_object_view *object = ((s_vibration_object_header *)g_4e0300->data)[object_index & 0xffff].object;
 	s_vibration_sample_view *vibration = (s_vibration_sample_view *)((byte *)object + object->vibration_offset);
 	c_type_709360 animation_id = vibration->animation_id;
@@ -133,7 +131,7 @@ void function_10ec00(long object_index, s_animation_state *state, long unused, d
 				{
 					real weight = vibration->weights[i] * g_54764c;
 					channel.set_frame_position(frame);
-					channel.sample(weight, node_mask, node_count, transforms);
+					channel.sample((void const *)unused, weight, node_mask, node_count, transforms, 0, object_index);
 					sampled = true;
 				}
 			}
@@ -155,8 +153,6 @@ void c_animation_channel_data_get(c_animation_channel const *channel, s_animatio
 void function_10e530(long object_index, s_animation_state *state, long unused, dword const *node_mask,
 	long node_count, real_quaternion_transform *transforms, byte *dest)
 {
-	long const &unused_reference = unused;
-	(void)&unused_reference;
 	s_vibration_object_view *object = ((s_vibration_object_header *)g_4e0300->data)[object_index & 0xffff].object;
 	s_vibration_sample_view *vibration = (s_vibration_sample_view *)((byte *)object + object->vibration_offset);
 	if (vibration->frame > 0.0001f)
@@ -166,7 +162,7 @@ void function_10e530(long object_index, s_animation_state *state, long unused, d
 		if (animation_id.index != NONE && state->channel_play(&channel, animation_id, 0))
 		{
 			channel.set_frame_position(0.0f);
-			channel.sample(vibration->frame, node_mask, node_count, transforms);
+			channel.sample((void const *)unused, vibration->frame, node_mask, node_count, transforms, 0, object_index);
 			s_output_10ec00 data;
 			c_animation_channel_data_get(&channel, &data);
 			data.write_10ec00(dest);
@@ -186,7 +182,7 @@ void function_10e530(long object_index, s_animation_state *state, long unused, d
 				if (sample_frame < animation->frame_count && !(fabs(weight) < 0.0001f))
 				{
 					channel.set_frame_position((real)sample_frame);
-					channel.sample(weight, node_mask, node_count, transforms);
+					channel.sample((void const *)unused, weight, node_mask, node_count, transforms, 0, object_index);
 					sampled = true;
 				}
 			}
@@ -213,7 +209,7 @@ void function_10e530(long object_index, s_animation_state *state, long unused, d
 			real weight = vibration->countdown >= 3 ? (7 - vibration->countdown) * 0.25f : vibration->countdown * (1.0f / 3.0f);
 			c_animation_channel *playing = &channel;
 			playing->set_frame_position(17.0f);
-			playing->sample(weight, node_mask, node_count, transforms);
+			playing->sample((void const *)unused, weight, node_mask, node_count, transforms, 0, object_index);
 			s_output_10ec00 data;
 			c_animation_channel_data_get(playing, &data);
 			data.write_10ec00(dest);

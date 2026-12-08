@@ -2035,6 +2035,40 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // 433 (2122 B, repeat of the earlier reading); opposite/other_distance declared ahead of the samples pointer 593
 // (2095 B); delta declared ahead of the samples pointer 418 (same code); a `real const` far distance for both
 // initialisers 418 (same code); one function-scope distance for both scans 418 (same code). Body unchanged at 418.
+// M3 lane 7 r287 (fast screen with 0x22750, 0x22c30, 0x24550, 0x146020 and 0x23690, all MATCH; control 418 at 2094 B).
+// Retail's homes from its listing: opposite +0x10, nearest +0x14, pass counter +0x18, count +0x1c, samples +0x20,
+// the offset at +0x24 (only its x is stored, each pass, never read), the delta's k at +0x38, and the far distance and
+// later the fraction in the first parameter's slot. Forms: the fraction as a conditional expression 418 (same code);
+// the fraction's call tested on `opposite != NONE` 417 (2095 B); scan 2's `i != nearest` and the dot in one
+// condition with the offset built first 665 (2024 B); the first sample's pointer formed ahead of the second's 439
+// (2088 B); the fallback direction by member stores 418 (same code). Body unchanged.
+// M3 lane GC r44 (18 compiled untried fast trials + 1 repro across 2 batches with 0x22750, 0x22c30, 0x24550, 0x146020
+// and caller 0x23690 all MATCH throughout; control 418 at 2094/2122 B, +0x2, fr=0x1c; body unchanged): on HEAD 418:
+// union-mixed `offset.n[2..0]` self-distance 646 (`2039 B, fr=0x1c`), direct `offset.n[0..2]` + `dot3f` + `length_sq3f`
+// 649 / + `distance_sq3f` 433 (`2122 B, fr=0x28`), `point3f` `delta`/`offset` with `real_point3d_set` 649,
+// `vector3f_assign` direction lerp 418 (same code), separate `second = NULL; if (opposite != NONE)` 422 (`2092 B,
+// mk=209`), `entries` `delta`/`first` with `samples` scan 2 418, `add_scaled(-1.0f)` `delta` + late `first` +
+// `length_sq3f(&offset)` 646; on clean `entries` + early `first`: union-mixed `offset.n[2..0]` self-distance 635
+// (`fr=0x20, p2=1, mk=97`), direct `offset.n[0..2]` + `dot3f` + `length_sq3f` 562 (`fr=0x20`). On rebuilt `402`
+// (`fr=0x2c, p2=1, edi=0, al=88, mk=60`): `pos` ptr in scan 2, separate `second = NULL`, and `samples` for `second`
+// only all tie 402; `closest_distance`/`nearest` before `count == 1` + separate `second` 403; `vector3f_assign` lerp
+// 422 (`mk=72`); union-mixed `offset.n[]` self-distance 635 (`fr=0x20`) and `delta.n[]*offset.n[]` dot 550 (`fr=0x20`);
+// `397` with `entries` 2nd diff 661 (`fr=0x20`). Body unchanged at 418.
+// M3 lane 2 r211 (fast screen with 0x22750, 0x22c30, 0x24550, 0x146020 and 0x23690, all MATCH unless noted; control 418
+// at 2094/2122 B, frame 0x1c, 208 lines apart by a masked line alignment; body unchanged). Reading: retail's two
+// cursors per scan and its dead store of offset.i are one effect, a member at +0 reached through a helper's pointer
+// parameter is kept as a read or store through that pointer while the members at +4 and +8 fold onto the object, so
+// the cursor for the +0 member and the stored-only i member both appear where the sample pointer is a value the
+// compiler cannot fold; retail still loads the sample list once ahead of scan 2 and keeps it at +0x20. Forms
+// re-measured with the aligned count: no `samples` local at all 549 (2122 B, retail's length, frame 0x20, aligned
+// 193); scan 2 alone through source->entries 549 (same code); `first` formed ahead of scan 2 and used for the delta
+// 439 (2088 B, aligned 211), with either of the two before 554 (2112 B, frame 0x20, 192); `samples` loaded after the
+// delta 438 (aligned 208). New forms: scan 2 as a file-local inline function returning the opposite index, taking the
+// sample list 1372 (1319 B: it stays out of line; 0x23690 lost at 208), taking the source 1364 (1305 B, 0x23690 208),
+// either with `first` ahead 1378 / 1370, with scan 1 as a second one 1902 / 1893 / 1907 (779-793 B, 0x23690 228); the
+// same declared __forceinline (diagnostic): sample list 593 (2076 B, aligned 235), source 584 (2086 B, frame 0x20,
+// 207), both scans 584 (same code), with `first` ahead 460 (2070 B, 240) / 591 (2080 B, 206). None is a gain; the
+// nearest index keeps EDI only on main's form, as the earlier ranking readings say.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

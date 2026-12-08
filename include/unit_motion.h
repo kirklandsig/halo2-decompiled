@@ -18,5 +18,5 @@ struct s_unit_motion
 	real s_type_8c87de;
 };
 
-bool function_c7750(s_unit_motion const *motion, real position, real velocity, real time, real *out_velocity,
+bool function_c7750(s_unit_motion const *motion, real time, real position, real velocity, real *out_velocity,
 	real *out_position);

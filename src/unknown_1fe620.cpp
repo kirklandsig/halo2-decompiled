@@ -767,6 +767,35 @@ static __forceinline long real_to_long(real value);
 // +0x1ad, al=127, mk=27; + j,i,k cross 322 at 1856 B, al=142, mk=35). Not kept: draw 3 still reads +0x14/+0x18 after the
 // seed store (not hoisted onto x87 as retail), expands `function_259d0` for draw 3, and moves length away from 1861 B
 // without the single-site 0x210850 expansion. Still BLOCKED-BY 0x210850 and 0x1697c0.
+// M3 lane GD r47 (32 untried fast trials + 1 repro across 2 batches with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and
+// 0x259d0, all 5 MATCH each run; control 373 at 1861/1861 B, +0x2, fr=0x4c, al=255, mk=114; body unchanged): on main's
+// 373 base, `dot3f(&local_5, &local_5)` magnitude, `k,j,i` magnitude sum, and `1.5f` LHS products tie 373 (same code);
+// `(local_20 / local_12) * local_15` and `local_20 <= local_12` flip 378 each (`al=251/264`); `k,j,i` output stores 393
+// (`fr=0x40`); `k,j,i`/`i,k,j`/`j,k,i`/`k,i,j` cross 442/437/423/443; `local_26` before `local_25` 443; 2-site inline
+// blend / rotate-ptr / rotate-val helpers 434/433/579. On GD r44's `seed` lead (`fr=0x48`, `+0x1ab`): `x82e52f` on
+// draws 2+3 or 1+3 372 each (`1839 B`, `al=148, mk=49`); `slot_random_range` on draw 3 438; `k,j,i`/`i,k,j` cross 338
+// (`1848 B`, `al=150, mk=64`, not kept: hand-expanded draw 3, -13 B length, worse `mk`) / 361 (`1845 B`). On the
+// match-only `r204`/`r297` composite (`M01` repro 340 at `1861/1861 B`, `+0x1ad`, `al=120, mk=18`, where all six
+// `local_6 * cos` products rank `cos` above `local_6`): `j,k,i` sub, top-declared `local_21..24`, `sx/sy/sz` side copy,
+// and `cos * local_6` operand swap all tie 340 (`mk=18`); vector-first `normalize3d` 340 (`mk=20`); `point2f` trig pairs
+// 349 (`mk=18`); `j,k,i`/`k,i,j` cross 142 (`+0x1c4`, `mk=23`) / 348 (`mk=33`); interleaved `i,j` then `k` outputs 332
+// (`mk=43`); `k,j,i` outputs 344 (`fr=0x3c`, `mk=20`); 2-site blend / rotate-ptr / rotate-val helpers 346/345/487. Still
+// BLOCKED-BY 0x210850 (single-site expansion), 0x1697c0 (point capture), and `local_6` vs `local_5`/`cos` ranking.
+// M3 lane GC r46 (19 compiled untried fast trials + 1 repro across 2 batches with 0x1fdce0, 0x1fe410, 0x2104b0,
+// 0x210850 and 0x259d0, all 5 MATCH each run; control 373 at 1861/1861 B, +0x2, fr=0x4c; body unchanged): on main's 373
+// base (10 untried), inline `0.0f - first_limit` on draw 1 only ties 373 (same code); draw 2 alone via
+// `function_259d0(&local_10->unknown0, ...)` 377 (1861 B, mk=107); inline `0.0f - second_limit` on draw 2 only 389
+// (`fr=0x48`); `function_x82e52f` on draw 1 only 395 (`fr=0x48`, mk=105), on draw 2 only 417 (`mk=92`); `bool boosted`
+// for `0x70d || 0x70c` 409 (1852 B); `dword *seed` on draws 1-2 with global draw 3 432 (`fr=0x48`); direct actor output
+// vector pointers without `local_25`/`local_26` 451 (1840 B, `fr=0x40`); early `ticks` local 466; `bool special` for
+// `0x70e` 470. On the match-only `r204`/`r297` composite (`M00` repro 340 at 1861/1861 B, +0x1ad, `fr=0x48`, al=146,
+// mk=15; 9 untried): `magnitude3d(&local_5)`, `basis_dot_xzy(&local_5, &local_5)`, `dot3f(&local_5, &local_5)`,
+// `vector3f_negate_ab` sign flip, `vector3f_scale` timed step, and `vector3f_add` tail all tie 340 (`mk=15`); 2-site
+// rotate helper with direct `cos`/`sin` args 297 (1861 B, +0xa3, worse `al=204, mk=72`); `vector3f_negate_ab` on
+// `local_26` 345 (`mk=40`); `vector3f side = local_6;` after `local_21..24` 402 (1913 B, `al=138, mk=22`: flips all 6
+// SSE/x87 `side * cos` products and `local_25.i`/`.j` store order to retail's exact instructions except the struct copy,
+// confirming non-address-taken / post-trig rank is what separates `local_6` from `cos`). Still BLOCKED-BY 0x210850 and
+// 0x1697c0.
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {

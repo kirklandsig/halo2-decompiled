@@ -2599,6 +2599,17 @@ void function_27dd10(void)
 // flag declared ahead of the mask flag in function_288572 (calls passing them in that order) 2; the three pass counters as
 // separate `if (arg_4 == n)` tests 2; the bit-flag cursor set by function_288571 ahead of each pass, with no selection in
 // the walk, 2 (the 2s the same code everywhere, the four siblings matching). Body unchanged.
+// M3 lane 4 r320 (fast screen with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0; control 2 / 2). In
+// function_288572: the frame fraction restored ahead of the two frame indices 14 (0x281b60 14, 0x285750 12, 0x288570 22);
+// the frame fraction saved ahead of the two frame indices 2; the cursor step `arg_6++` as its own statement after the
+// flags read 2; the outer for as `arg_5 = 0; while (...)` 2 (the 2s the same code everywhere). In function_288571 the
+// three counter resets as one chained assignment 2 (0x281b60 2, 0x288570 120). Body unchanged.
+// M3 lane 1 r226 (reduced-image screen with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/0x2898b0;
+// control 2 / 2). In node_destination_get: the map-flag test through the existing node_flags_test (defined ahead of it)
+// 2 (0x281b60 2, 0x289580 78); one result bool returned at its end 2; the map table read through a named `short const *`
+// 2 (both the same code everywhere). In function_288572: the `g_5044c0 = &g_504410` store ahead of the three frame-state
+// saves 15 (0x281b60 15, 0x285750 13, 0x288570 15); the `g_5044c0 = &g_504430` store ahead of the three restores 13
+// (0x281b60 13, 0x285750 11, 0x288570 98). Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3236,6 +3247,16 @@ void function_2818e0(void)
 // inheritance reference as a parameter 2 each (the pass-0 pair unchanged). Body unchanged.
 // M3 lane 16 r250 (fast screen with 0x27dff0 and the matched 0x285750/0x288570/0x289580/0x28aaa0; control 2 / 2): the five
 // shared-walk forms listed above 0x27dff0 this round, measured here: 954 (1094 B), 2, 2, 2, 2. Body unchanged.
+// M3 lane 4 r320: the five shared-walk forms listed above 0x27dff0 this round, measured here: 14, 2, 2, 2, 2. Body unchanged.
+// M3 lane 3 r369 (fast screens with 0x27dff0 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/0x2898b0;
+// control 2 / 2; body unchanged). Reading: in the pass that orders the pair the count's piece and the first pass's
+// flags piece tie, and the matched sibling 0x285750 differs only by a fourth float candidate ahead of them (its 1.0f,
+// held across the whole function). Forms, the saved frame state hoisted out of the per-pass walk into the wrapper and
+// shared by the three passes (by reference): all three saves (index, next index, fraction) 42 (0x27dff0 44, 0x285750
+// 46, 0x288570 73); only the fraction 42 (44, 46, 0x288570 65); only the two indices 2 (same code here; 0x288570 71);
+// the output cursor shared the same way 352 at 1685 B (0x27dff0 365, 0x285750 370, 0x289580 78); all four 349 (365,
+// 370, 0x288570 73, 0x289580 78). Retail gives the saved fraction a home per pass (0x2c, 0x28, 0x2c), so the per-pass
+// locals are retail's and the pair stays count first.
 // @retail 0x281b60
 void function_281b60(void)
 {

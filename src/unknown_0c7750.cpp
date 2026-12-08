@@ -8,9 +8,11 @@ sites (the `call 0xc7750` at 0xc7e73 and 0xc7e9c in 0xc7840), where the same
 #include "unit_motion.h"
 
 /* advances a position and velocity along the motion for a time; whether
-   time remains after its last phase */
+   time remains after its last phase. The time is declared ahead of the
+   position and the velocity: retail's two calls load the velocity (xmm4),
+   the position (xmm5) and then the time (xmm3), last to first. */
 // @retail 0xc7750
-bool function_c7750(s_unit_motion const *motion, real position, real velocity, real time, real *out_velocity,
+bool function_c7750(s_unit_motion const *motion, real time, real position, real velocity, real *out_velocity,
 	real *out_position)
 {
 	real integrated_position = position;

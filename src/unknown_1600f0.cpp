@@ -2272,6 +2272,49 @@ PRIVATE inline long score_string_list_1608e0()
 // `panel->score` 660 at 2889 B). On scoped `0x79c` match-pursuit lead (`row_position = origin` after `title.initialize`,
 // `2879 B, +0xf`): `origin.y + 0x18` ties `+= 0x18` at 525 (`frac` no-`fade` 598, pre-`rgb` 594, `top`-first bounds
 // 596, header colors before `y` 605, `after_y` 696). Body unchanged at 679.
+// M3 lane GD r46 (72 valid compiled untried fast trials across 6 batches with all 7 peers 0x161420, 0x1600f0, 0x1603f0,
+// 0x161ef0, 0x15f120, 0x163350 and 0x1631f0 MATCH throughout; control 679 at 2879/2879 B, +0x2, fr=0x798; body
+// unchanged): on HEAD 679: `s_camera_storage const *camera = &g_camera_storage` and existing `game_engine_player_get()`
+// both tie 679; loop element pointers `team_out`/`player_out` 685; 4-site `__forceinline` `scoreboard_row_alpha` with
+// `row_number++` 709 (`2856 B`). On clean 5-form retail base (scoped colors `fr=0x79c`, direct `origin`, `after_y`,
+// `origin.y + 0x18`, `panel->score = ... != 0; if (panel->score)`): 692, + `frac` no-`fade` `PIN` 694, + inline
+// `show_icon`/`seconds` 714 (`fr=0x7a8`). Match-pursuit on direct-`origin` + `frac` no-`fade` `PIN` + `l,r,t,b`
+// `title_bounds` + `++row_number` before `header_bg`/`header_fg` + `origin.y + 0x18` (all match-only, held as patches):
+// `orig` `if/else` loses `EBP` to `origin` CSE at 363 (`2879/2879 B, 718/718, +0x20, fr=0x79c, al=110, mk=25`; identical
+// with `function_161ef0`, typed `g_4e6948` view, `s_score_panel_1608e0 &panel`, `listed_rows`, `memcpy`, `after_frac`,
+// `after_bg`, `screen_height` first, folded `width`, `long width`, `name/score/time`, `!= false`, `score_to_win == 1`,
+// `&row_position.x`, `header_agg`, `+= 0x18`, `scoreboard_row_alpha`, `engine` local, 3-caller width helpers, De Morgan
+// width tests, `if/else` `score_width`, and 2 shared colors; `panel->score` then `if (0x188)` 225, ternary `panel->time`
+// 228, `pre_rgb` 352, `swap_clamp` 558, `postinc_row` 605, `||` `panel->time` 662). Keeping `panel` in `EBP` naturally
+// resolves `origin.x`/`origin.y` reloads after `0x15f120` with zero `x`/`y` locals: `panel->alternate_score = false` (or
+// `panel->score = false`) ahead of `if (0x188)` hits 410 / 409 (`2879/2879 B, +0x9e, fr=0x79c, al=68, mk=10`, identical
+// with `function_161ef0` or 3-caller widths: 593/718 insns byte-exact, including all 218 insns `+0x106..+0x4ae` and all
+// 318 insns `+0x69d..+0xb3f`, leaving only `0x16097e..0x1609e5`, `ecx`/`edx` scratch phase at `+0x4b0..+0x5ed`, loop
+// align, and `0x19eae0`); `panel->score ? 0x32 : (panel->alternate_score ? 0x32 : 0)` in `name_width` alone keeps retail's
+// `if (0x188)` and `panel` in `EBP` to hit 89 (`2879/2879 B, 718/718, +0x9e, fr=0x79c, al=79, mk=17`, both widths 544,
+// `score_width` alone 530; `panel->score && !function_15eaf0()` 332 at `+0xc5`; `row_position = origin` after `rgb` 626).
+// Body unchanged at 679.
+// M3 lane GC r44 (31 valid compiled untried fast trials + 6 repros across 3 batches with all 7 matched peers 0x161420,
+// 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350 and 0x1631f0 MATCH throughout; control 679 at 2879/2879 B, +0x2,
+// fr=0x798; body unchanged): on HEAD 679: nested `panel->score ? 0x32 : (panel->alternate_score ? 0x32 : 0)` in
+// `name_width` 640 (match-only double test, same as `||` twice); `if/else if` `score_width` 679; inline panel width
+// helpers 692 (`mk=185`); `l,r,t,b` `title_bounds` 679; direct global `if/else if` scroll clamp 704 (`2856 B`, with
+// plain `height` 755 at `2824 B`). On direct-`origin` + `frac` no-`fade` `PIN` match-pursuit base (match-only, held as
+// patches): `if (panel->score || panel->alternate_score) ... else ...` for `name_width` or both ties `||` (`389`, `panel`
+// still loses `EBP` to `origin` CSE); `if (panel->score) ... else if (panel->alternate_score) ...` (`555`/`561`, `al=98,
+// mk=22`), `panel->score = false; panel->alternate_score = false; if (0x188)` (`671`/`673`, `al=89, mk=23`, exact 23-insn
+// widths block), and inline panel width helpers with nested `?:` (`366`/`553`) all keep `panel` in `EBP` like `B6_05`
+// (`126`) and `B2_08` (`420`), while `name_width -= 0x32` (`709`), bitwise `|` (`611`), direct `if/else if` scroll
+// (`703`), and `||` panel width helpers (`704`) do not; on `B6_05`: `byte *opt = (byte *)g_4e6948`, `player_count`-first
+// sums (`+0x7d`), `mul`-first `height`, and inline `15eaf0` tie `126`, inverted `0x188`/`flag1128` `134`/`129`, no-else
+// `panel->time` `695`, ternary `panel->time` `487`, `bounds.top + 0x14` ties; `l,r,t,b` header bounds drops `B2_08` from
+// `420` (`al=88`) to `110` (`2879/2879 B, 718/718, al=73`, matching the entire time-label and team-loop setup verbatim).
+// M3 lane 3 r369 (fast screens with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350 and 0x1631f0, all MATCH;
+// control 679 at 2879 B, first difference +0x2; body unchanged): the label text's first character cleared right ahead
+// of the first string-list lookup 679; y's subtraction with the margin ahead of the scroll offset 679; the first
+// string-list lookup ahead of the name rectangle's four stores 687; the panel's team count stored ahead of the team
+// loop 682; the panel's player count stored ahead of the player loop 731 (2832 B); the row position filled y first
+// 679; the display record declared first of all 679 (the four at 679 all 2879 B with the first difference still +0x2).
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {
