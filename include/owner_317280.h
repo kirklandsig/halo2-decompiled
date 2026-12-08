@@ -10,6 +10,8 @@
 #include <stddef.h>
 
 class entity_316000;
+struct s_30c110;
+void __cdecl function_30c110(s_30c110 *object);
 
 // a one-byte boolean with a constructor
 struct flag_3171a0
@@ -164,7 +166,7 @@ public:
 class owner_317280 : public first_base_317280, public second_base_317280
 {
 public:
-	REFERENCED_NEW_2D88A0(0x2d)
+	REFERENCED_NEW_WITH_RELEASE(0x2d, s_30c110, function_30c110)
 
 	owner_317280(long value);
 	virtual ~owner_317280();

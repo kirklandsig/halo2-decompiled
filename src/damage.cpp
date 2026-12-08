@@ -3159,6 +3159,19 @@ struct s_unit_event
 // mk=4`). Clean HEAD (`&region_index` kept): `s_damage_object_datum` entry + `const` pointers, nested `unknown22`/`seat`
 // `if`s, and `region_reference` moved to `region_states` all tie `420` (same code); flipped `mode != 4` in `0x80` `560`
 // (`1908 B`). Body unchanged.
+// M3 lane GD r55 (16 untried compiled fast trials + 1 repro across 2 batches with all 12 matched damage.cpp peers
+// 0xd6800/0xdaa50/0xda860/0xdb110/0xdae60/0xdaaa0/0xd8cb0/0xd9d60/0xd9e70/0xd9ff0/0xdb760/0xd5de0 MATCH throughout,
+// 0 caveats; control 420 at 1868/1868 B, +0xc; body unchanged): rebuilt the `29` held lead (`1868/1868 B, +0x76`,
+// leaving only `n1`/`n2` SIB swaps at `0xda184`/`0xda1aa` and the inverted `!(flags & 1)` destroy block + downstream
+// scratch rotation). On `29`: hoisting `objects = g_4e0300` to entry for `n1` or `n2` + `0x60`/`0x300`/`0x20000`
+// `570`/`570` (`1884 B, +0x2`), mixed byte-ptr vs `DAMAGE_OBJECT` on `n1`/`n2` `29`/`29`, mixed `s_damage_object_datum`
+// vs `s_damage_object_header` `29`, `n1` pointer + direct `n2` `34` (`1868 B`), `s_game_options_view *opts = g_4e6948`
+// `560` (`1884 B`); destroy probes: 2-phase `check_all`/`check_players` + `kill` bool `283` (`1900 B`, recovers
+// `mov esi, 1` + `or word [eax+0x352], si` + `cmp [eax+8], esi` with `neg/sbb/inc`), `skip_call` + ternary call `308`
+// (`1884 B`), 2-phase `do-while(0)` `308` (`1884 B`), `dword df` + duplicated kill `337` (`1900 B`), `dword df` +
+// `!(df & 1)` `kill` bool `318` (`1884 B`). On clean HEAD (`&region_index` kept): 3-use `objects` across `0x60`/`0x300`/
+// `0x20000` `462` (`1868 B`), + `function_e6900` `465`, + `n1`/`n2` `463`, `n1`/`n2` + `function_e6900` + 2-phase
+// `do-while(0)` `501` (`1884 B`). Body unchanged at 420.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -4418,6 +4431,14 @@ enum
 // ESI); `accumulator.field_4_2->flags & 1` in shield block, `accumulator` at loop top, `DAMAGE_OBJECT` for
 // `object_definition`, kill-block `s_damage_object &victim = *object`, and `accumulator.field_4_2->flags & 0x80` in
 // kill test all tie 229.
+// M3 lane GC r50 (12 compiled untried fast trials + 1 repro with all 11 matched peers MATCH each run; control 309 at
+// 1885/1880 B, +0x21; body unchanged): on HEAD 309: separate `objects[object_count] = index; object_count++;` and
+// nested side-effect `if` tie 309 (same code); `current` before owner stores with `kill` after `owner_object_index` or
+// after all 3 owner stores 399 / 396 (`1888 B`, both recover event `ax` with `al 68/70`). On rebuilt `229` lead
+// (`1881/1880 B, 534/533 insns, +0x32, al 36, mk 14`): separate `object_count++`, C++ if-init `local_9127e6`, nested
+// kill `if` (preserving retail test order), nested `node_index`/`region_index` guards, nested side-effect `if`, and
+// nested zero-damage `if` all tie 229 (same code); `if (object_index != NONE) do ... while` parent walk 233 (`al 38`);
+// `object_definition` before `info` 244 (`al 43`). All leave `object_count` in `ESI` and kill-block `object` in `ESI`.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)
@@ -6545,6 +6566,17 @@ struct s_damage_object_creation
 // `detached_nodes`/`crate` `if`s, `detached_nodes` declared first, `(1 << i) & detached_nodes`, and entry `tag_index` all
 // tie `223` (`fr=0x13dc`); `else first_node = NONE` inside the search loop `216` (`797 B, fr=0x13e0`, keeps `detached_nodes`
 // in memory). Body unchanged at 167.
+// M3 lane GD r55 (14 valid compiled untried fast trials across 2 batches with all 7 matched peers
+// 0xdb810/0xdbb40/0xd6800/0xd8a40/0xa6430/0xd5b60/0xd5de0 MATCH throughout; control 167 at 795/808 B, +0x58; body
+// unchanged): on clean HEAD, entry `0xffffu` on `tag_index` or `object_index`, byte-ptr tag or object lookups,
+// swapped `(word)section_mask_a/b & (1 << i)`, and inline `(dword)(word)section_mask_a/b` all tie `167` (`795 B`, same
+// code); reading `info->unknowne0` at each loop test (plain or `s_damage_info const *info`) `179`/`179` (`811/808 B,
+// +0x56`, keeps `info` in `EAX` and snaps `movzx edi` after `jle` plus `0xdbcf0..0xdbdd5` verbatim while reloading
+// `[eax+0xe0]` each iteration); nested `if (section_count > 0)` `181` (`795 B`). On `for/break`: a file-local
+// first-set-bit helper `227` (`789 B, +0x1`), two-use `long mask = detached_nodes` inside `while` `223` (`793 B, +0x1`,
+// copy-propagates; + two-use `piece` + `dword mask_a` `248` at `776 B`), `while (detached_nodes > 0)` `223` (`793 B`),
+// and explicit `if (node_count > 0)` wrapping the node loop and crate spawn `214` (`800 B, +0x1`). Body unchanged at
+// 167.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {

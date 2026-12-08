@@ -601,7 +601,7 @@ struct s_transition_set
 	long transition_set;
 };
 
-s_transition_set const g_46fbf8[4] =
+s_transition_set g_46fbf8[4] =
 {
 	{ 0xa000014, 0xa000521 },
 	{ 0x9000015, 0x9000522 },
@@ -1563,7 +1563,7 @@ s_animation const *function_1cba80(s_animation_state *state, long weapon_class, 
 }
 
 /* the next item and animation index to try when a set has none at an index */
-short const g_46fc18[11] = { 2, 0, 1, 1, 3, 0, 5, 1, 7, 0, 9 };
+short g_46fc18[11] = { 2, 0, 1, 1, 3, 0, 5, 1, 7, 0, 9 };
 short const g_4454a0[4] = { 1, 3, 0, 2 };
 
 // @retail 0x1cbb50

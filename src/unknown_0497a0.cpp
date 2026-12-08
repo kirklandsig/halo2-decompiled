@@ -1158,6 +1158,19 @@
 // `kji_store` + clean extras 553 at `2622 B, fr 0x60, +0x6`; on both waves 695 at `fr 0x60`). All 12-byte local forms of
 // `c` still coalesce 12-for-12 with `w` (`fr 0x58`), while by-value copy adds a full 12-byte slot (`fr 0x60`) rather
 // than spilling `c.j`/`c.k` to `+0x20`/`+0x24` with `c.i` alone in `w`. Body unchanged at 536.
+// M3 lane GC r51 (18 compiled untried fast trials + 1 repro across 2 batches with 0x42c50, 0x42cf0, 0x42b20, 0x43720
+// and 0x43740 all MATCH and 0x4a1e0 unchanged at 303 throughout; control 536 at 2622/2622 B, +0x2, fr 0x54; body
+// unchanged): on the `wf[4]` + `vector3f_add_scaled`/`vector3f_scale` persp + `d`-first `vector3f_scale` base (repro
+// 626 at `2622 B, fr 0x58, fx3=1`): `double wf[4]` 634 (`2630 B, fr 0x58, fx3=1`), `cross3f_staged(&v4,&v2,&c)` +
+// plain `cross3f(&v2,&v4,&w)` 627 (`fr 0x58`; + `vector3f_add_scaled` waves 666 at `fr 0x54`; + `w` before `c` wave
+// 624 at `fr 0x64`), `s1` before `cross3f_staged` 628 (`fr 0x58`), outer `c` before `v1` or between `v2`/`v3` 626/626
+// (`fr 0x58`), `point2f wave` 624 (`2622 B, fr 0x5c, mk 200`), staged `ck/cj/ci` locals into `c` + `vector3f_add_scaled`
+// 643 (`fr 0x54`), `v4` retail-mul-order + `point_offset_along_vector` `c` 638 (`fr 0x54`), `vector3f_negate_ab(&c,&w)`
+// 655 (`fr 0x4c`), interleaving `cross3f_staged(&v2,&v4,&w)` after `v1.y` before `v1.z` 620 (`2622 B, fr 0x64, mk 194`,
+// matches `subss` placement between `v1.y` and `v1.z` while preventing `c`/`w` reuse), and scalar `ck/cj/ci` with `w`
+// before `c` wave / after `v1.x` / after `v1.y` 669/692/692 (`fr 0x54`/`0x4c`/`0x4c`, still sinks `c` past the waves).
+// On HEAD 536: `if/else` for `flags->w8e` 574 (`fr 0x54`), `if (w8e != 1)` + `add_scaled` persp 672, `color3f c`/`d` +
+// `d`-first `vector3f_scale` 534 (`2622 B, fr 0x54`, -2 under keep bar). Body unchanged at 536.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,
