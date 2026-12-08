@@ -32,7 +32,7 @@ void c_helper_a::v0(long a, long b)
 }
 
 // @retail 0x73750
-void c_helper_a::v8(long a)
+void c_helper_update::v8(long a)
 {
 	source = (s_helper_source *)a;
 	ba = 0;
