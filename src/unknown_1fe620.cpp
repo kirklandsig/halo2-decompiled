@@ -767,6 +767,20 @@ static __forceinline long real_to_long(real value);
 // +0x1ad, al=127, mk=27; + j,i,k cross 322 at 1856 B, al=142, mk=35). Not kept: draw 3 still reads +0x14/+0x18 after the
 // seed store (not hoisted onto x87 as retail), expands `function_259d0` for draw 3, and moves length away from 1861 B
 // without the single-site 0x210850 expansion. Still BLOCKED-BY 0x210850 and 0x1697c0.
+// M3 lane GD r47 (32 untried fast trials + 1 repro across 2 batches with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and
+// 0x259d0, all 5 MATCH each run; control 373 at 1861/1861 B, +0x2, fr=0x4c, al=255, mk=114; body unchanged): on main's
+// 373 base, `dot3f(&local_5, &local_5)` magnitude, `k,j,i` magnitude sum, and `1.5f` LHS products tie 373 (same code);
+// `(local_20 / local_12) * local_15` and `local_20 <= local_12` flip 378 each (`al=251/264`); `k,j,i` output stores 393
+// (`fr=0x40`); `k,j,i`/`i,k,j`/`j,k,i`/`k,i,j` cross 442/437/423/443; `local_26` before `local_25` 443; 2-site inline
+// blend / rotate-ptr / rotate-val helpers 434/433/579. On GD r44's `seed` lead (`fr=0x48`, `+0x1ab`): `x82e52f` on
+// draws 2+3 or 1+3 372 each (`1839 B`, `al=148, mk=49`); `slot_random_range` on draw 3 438; `k,j,i`/`i,k,j` cross 338
+// (`1848 B`, `al=150, mk=64`, not kept: hand-expanded draw 3, -13 B length, worse `mk`) / 361 (`1845 B`). On the
+// match-only `r204`/`r297` composite (`M01` repro 340 at `1861/1861 B`, `+0x1ad`, `al=120, mk=18`, where all six
+// `local_6 * cos` products rank `cos` above `local_6`): `j,k,i` sub, top-declared `local_21..24`, `sx/sy/sz` side copy,
+// and `cos * local_6` operand swap all tie 340 (`mk=18`); vector-first `normalize3d` 340 (`mk=20`); `point2f` trig pairs
+// 349 (`mk=18`); `j,k,i`/`k,i,j` cross 142 (`+0x1c4`, `mk=23`) / 348 (`mk=33`); interleaved `i,j` then `k` outputs 332
+// (`mk=43`); `k,j,i` outputs 344 (`fr=0x3c`, `mk=20`); 2-site blend / rotate-ptr / rotate-val helpers 346/345/487. Still
+// BLOCKED-BY 0x210850 (single-site expansion), 0x1697c0 (point capture), and `local_6` vs `local_5`/`cos` ranking.
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {
