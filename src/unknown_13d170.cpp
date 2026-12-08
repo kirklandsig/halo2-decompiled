@@ -1598,6 +1598,22 @@ struct s_physical_block_iterator
 // `setl al` vs retail `jge/mov al, 1`, walk's `add ebx, edi` + `mov edx, edi`, and `after` arm out-of-line past `ret`.
 // HELD by machine 3 (12-08): the 184 needs case 0 rewritten as an `if`/`else if` and the second MAX with its
 // operands swapped (match-only forms); retail's case order with the direct reloads alone measures 217. Body unchanged.
+// M3 lane GB r110 (32 untried fast trials across 3 batches with 0x13d320 and 6 file peers all MATCH; control 201 at
+// 1214/1213 B, +0x1cc; body unchanged): on clean HEAD, case 0 ternary (`cond ? true : false`), De Morgan negation, and
+// uninitialised `better` if/else all 194 (1229 B, under keep bar), `limits[limit_index] <= pages` 203, walk reversed
+// compare 201, inline two-stage insert alone 212 (1225 B). On the match-only `size_to_pages` + `candidate_older` base:
+// two sequential `if (best.previous == NONE)` stages (inline or via two `__forceinline` link helpers) place the `after`
+// arm past `ret 0xc` as retail, scoring 60 (`1213 B`, `al=30, mk=18`, `if`+`for`), 58 (`al=28, mk=16`, `if`+`do-while`
+// with `(i+1)%256` at both uses; `scEDI=1`, exact deletion walk), and 64 (`+0xcc`, `al=34, mk=14`, plain `for`,
+// `scEDI=0`); dropping `size_to_pages` and replacing `candidate_older` with block-scoped `bool older` (zero helpers)
+// both score 94 (`1213 B`, `al=44, mk=25`, `scEDI=1`). On the `if`+`do-while` base: single `entry->previous = NONE`
+// with `after` pointer in head arm 65 (`1213 B`, `cmp eax, -1` kept at alloc, loses `or ebx, -1`), reading
+// `after->previous` in head arm 66 (`1218 B`, `al=25, mk=15`, emits retail's `lea ecx` + `cmp eax, -1` at +5 B),
+// `(dword)result != 0xffffffffu` 344, pre-init `entry->previous`/`next = NONE` 71, early `return result` inside
+// `if (result != NONE)` 388, `oldest != NONE` first 70; on the `66` direct-insert base (`+0x2f9`): walk end/start
+// locals 66/62 (`+0x1ef`), nested walk `if`s 66, reversed walk compare 70, `old_block` ptr / `const pages` /
+// a block getter helper 66, `result` before `pages` 399, `limit_index` before `result` 211. Remaining on the 58 base:
+// hoisted `or edi, -1` ahead of `cmp eax, -1`, `result=EBX`/`NONE=EDI` swap, and `mov [ecx+edx*8+0x10]` vs `lea ecx`.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

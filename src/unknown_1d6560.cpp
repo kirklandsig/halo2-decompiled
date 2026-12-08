@@ -1210,6 +1210,23 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // [0] (+0x7), `switch (kind)` direct 106 [0], `if (kind != 7)` + `if (type == 1)` direct 103 [0], `if (kind == 7)` +
 // `if (type == 1)` + main `headers` 100 [0]; deferred `rigid_body` long + `if (kind != 7)` single-exit `(word)` 94 [0],
 // ternary 93 [0], `if/else` case 0 95 [0] (256 B, +0xe). Body unchanged at 96.
+// M3 lane GB r110 (26 untried fast trials across 2 batches with caller 0x1d5bf0 in brackets and 0x1d6560/0x1d6630/
+// 0x1d5ec0 all MATCH; control 96 [0] at 268/256 B, +0x1; body unchanged): attempting to break case-0 CSE without
+// `(word)` via in-place `object_index &= 0xffff;` inside case 0 (`o,h,r,t` byte/long 128/133 [213], deferred
+// `rigid_body` byte/long 101 [60] / 137 [213]), block-scoped `long slot = object_index & 0xffff;` (128 [213]), or a
+// 4-byte value-struct datum getter (128 [213]) still CSEs both masks (`216-224 B`). Explicit 4-case kind-7 switch +
+// `__assume(0)` emits a jump table (`oarht` byte/long 139/142 [0] at `296/292 B`, deferred long 155 [172]); deferred
+// `dword type` switch 102 [172]; deferred long `if (type != 1) return 1; return 0xc;` 93 [0] (`+0xe`, `sbb`).
+// Identical code: `dword flags` in `s_physics_rigid_body` (`oarht` byte 24 [0], HEAD 96 [0]), inline `((index * 9) <<
+// 4)` on `oarht` byte 24 [0], HEAD single-exit `goto done` 96 [0]. Placing `body_offset = rigid_body_index * sizeof`
+// after `byte type` with deferred `owner->model->rigid_bodies + body_offset` keeps `[0]` and puts `headers=EDX` first
+// (`+0xa`), `mov esi, ecx`, and `object_index=ECX` in the entry block (`if (kind != 7)` `o,h,t`/`o,a,h,t` 96 [0] at
+// `260 B`, `al=36`; with `(word)object_index` case 0 85 [0] at `256 B`, `97/97` insns, match-only one-use local; `if
+// (kind == 7)` `o,h,t` 107 [0] at `264 B`, `al=21, mk=21`; `long` `if (type == 1)` 104 [194]), but puts `type` in
+// `BL`, `level` in `EBP`, and the `owner` chain past `cmp edi, 7`; moving `rigid_body` back into entry after
+// `body_offset` reverts to `object_index=EDX`/`headers=ESI`/`rigid_body=ECX` (`o,a,h,t` byte/long 26 [0] / 119 [194],
+// `o,h,t` byte/long 40 [0] / 117 [194]); `rigid_bodies` after `type` with deferred `rigid_body` byte/long 110/103
+// [194] (`+0xd`).
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {
