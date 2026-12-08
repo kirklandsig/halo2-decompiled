@@ -73,6 +73,8 @@ public:
 	virtual bool v23();
 	virtual void v27(long player_index);
 	virtual void v28(long a);
+	virtual void v29(long player_index);
+	virtual bool v4(long a);
 	virtual void v36(long local_index);
 	virtual void v37(long player_index);
 	virtual void v40();
@@ -87,9 +89,10 @@ public:
 	virtual bool v16(dword flags, long, long update);
 };
 
-// 2026-12-08: g_47d8f0's vtable differs from retail's in slots 7 and 34. Retail slot 7 is 0x1921f0, the same body as slot 5
-// (v27); ours is the base's empty one. Retail slot 34 is 0x2bc1a0 (returns whether the argument is 1); ours is the base's
-// `return false`.
+// 2026-12-08: the engine's slots 7 and 34 were the base's empty body and `return false`; retail's are 0x1921f0 (the same
+// body as slot 5, v27) and 0x2bc1a0 (whether the argument is 1). v29 and v4 now have those bodies, so the game image's
+// vtable folds to the same functions as retail's. Each alone keeps every match; both together flip 0x54590 (a layout
+// flipper, see src/network_voice.cpp) whatever their order or form, so it is the size they add, not how they are written.
 /* Retail stores this engine object at 0x47d8f0. */
 c_juggernaut_engine g_47d8f0;
 /* the engine pointer that start-up (0x378500) copies into g_55e4d0 */
@@ -211,6 +214,33 @@ void c_juggernaut_engine::v27(long player_index_)
 		juggernaut_globals_changed();
 		juggernaut_update_teams();
 	}
+}
+
+/* retail's slot 7 is the same body as slot 5 (v27), folded to 0x1921f0 */
+void c_juggernaut_engine::v29(long player_index_)
+{
+	short player_index = (short)player_index_;
+
+	if (g_4e6948->mode != 4)
+	{
+		g_510c9c->players &= ~(1 << player_index);
+		juggernaut_globals_changed();
+		juggernaut_update_teams();
+	}
+}
+
+/* retail's slot 34 is 0x2bc1a0: whether the argument is 1 */
+bool c_juggernaut_engine::v4(long a)
+{
+	bool result = false;
+
+	switch (a)
+	{
+	case 1:
+		result = true;
+		break;
+	}
+	return result;
 }
 
 // @retail 0x192240
