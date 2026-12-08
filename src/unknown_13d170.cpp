@@ -1576,6 +1576,11 @@ struct s_physical_block_iterator
 // the best's age first 217 (1228 B); the switch on `(dword)physical->state` 201 (same code); case 1's call compared
 // `!= false` 210 (1223 B); both ages clamped from one clock local 209 (1228 B); `default, case 1, case 0` with both ages
 // clamped 194 (1229 B, a repeat of the earlier reading, under the bar) and that with the seeded take test 194. Body unchanged.
+// M3 lane 7 r287 (fast screen with 0x13d320, 0x13d830 and the five other file peers, all MATCH; control 201). Forms:
+// the take test written `better || !have_best` 201 (same code); the flag as a `long` 210 (1223 B); case 0 storing
+// false again and then true under one `if` 201 (same code: its branches still thread past the take test); case 0 as
+// nested time tests (`<`, then `==` assigning the page test) 235 (1178 B); the flag left uninitialised and cleared
+// in an `else` of the `have_best` test 201 (same code). Body unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {
