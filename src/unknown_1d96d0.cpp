@@ -497,6 +497,23 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // MATCH) with `contact->normal` at Call 1 `807` (`3675 B, ins=1075, mk=114`, +pos/dir/speed swap `808`, not kept:
 // emits 3 spurious dead contact-address insns at Call 1 absent from retail), with `g_4687a4` `822` (same code);
 // by-value `point3f position` on `0x1da6d0` `1035` (`0x1da6d0` DIFF).
+// M3 lane GD r49 (23 compiled untried fast trials across 3 batches with all 11 matched callees MATCH each run; control
+// 822 at 3659/3691 B, +0x2, fr=0xc58, ins=1071/1073, al=246, mk=105; body unchanged): dropping `search_contact` in
+// Loop 2's inner search `769` (`3659 B`, `al=284`, `mk=119`, NOT kept: positional only, breaks `object_speed`'s x87 sum
+// order and swaps `edi`/`ebp` away from retail; on the `fr=0xc5c` lead `863` at `al=233`, `mk=75`); dropping
+// `entry_contact` in Loop 3 `817` (`3663 B`, `al=294`, `mk=119`); dropping both `818` (`3663 B`, `al=314`, `mk=118`);
+// dropping `/Ob1` (`// @flags /O2 /arch:SSE /Gr`) alone ties `822` (same code; on `fr=0xc5c` ties `855`), and calling
+// `havok_component_unknown10_recent` at Sites 3 & 4 without `/Ob1` keeps all 4 sites out of line (`982`, `3595 B`,
+// `ins=1057/1073`, since `0x1cfdf0` lives in `/Ob1` `src/unknown_1cec30.cpp`); precomputed `inv_total_mass` passed to
+// `contact_effective_impulse` `1045` (`3643 B`, `fr=0xc54`); `__forceinline contact_effective_impulse` by
+// `contact_index` `888` (`3679 B`, `ins=1078`); copied velocity local for `other_speed` `822` (`3675 B`, `al=268`,
+// `mk=126`), for both speeds `1076` (`3707 B`); dropping `impact_position` copy `855` (`3627 B`, `ins=1063`, confirming
+// retail copies `impact_position` ahead of `0x1da6d0`); `object_definition_is_damageable` 2-return `TEST_FIELD_BIT`
+// `823` (`al=250`, `mk=109`); `owner_team` stored first `825`; separate temps for Site 4 `addss` `823`; `real const &`
+// bonus getter `822`; `valid_index_u16(long const &)`, struct-layout `force_entries` store order, Loop 1
+// `havok_component_rigid_body_get`, `.bytes` tag lookups, direct `other_component->rigid_bodies.data[...].rigid_body`,
+// and 2-site `damage_entry_at` all tie `822` (same code). On the match-only `fr=0xc5c` lead: `valid_index_u16(long
+// const &)` + `TEST_FIELD_BIT` `855` (`3707 B`, `+0x2e`, `al=186`, `mk=68`).
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {
