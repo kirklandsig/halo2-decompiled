@@ -1329,6 +1329,12 @@ extern "C" void _ReadWriteBarrier(void);
 // NONE) {} else if (flags & 4) ...`) with the barrier 6; the actor bound to a `s_actor_view *const &` after the lookup
 // 17 (209 B: the 0x41c store moves ahead of the point setup); the state bound to a `s_slot_4c *const &` at the top 6; a
 // second named copy of the actor after the barrier for every store 6 (the 6s the same code). Body unchanged.
+// M3 lane 4 r320 (fast screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6): the state cast through a 64-bit integer
+// round trip, first with the barrier 6, after the actor without/with the barrier 44 (208 B)/6 (folded); `__assume(actor !=
+// NULL)` and the state picked as `actor ? state : NULL` after the lookup, with/without the barrier 6/44; no top barrier,
+// the state and then the barrier at the head of the NONE block 43 (208 B); the lookup written out with the barrier
+// between the masked index and the multiply 44 (208 B); the pool's data in a local, the barrier, then the index
+// arithmetic 10 (205 B, first +0x0). Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
