@@ -1717,6 +1717,17 @@ static inline long team_score_195ed0(long team)
 // `ranking` 240, Loop 1 nested `g_510ddb` 433.
 // HELD by machine 3: the loop rewritten as a `while` to move the inline weight, `__forceinline` on the
 // existing helpers and the third clamp arm calling 0x1587f0 directly are kept only inside a byte match; patch kept.
+// M3 lane GB r113 (16 compiled untried fast trials with 0x196470, 0x1587f0, 0x161e60, 0x162030, 0x199310, 0x199460 and
+// 0x23f3e0 all MATCH throughout; control 100 at 1211/1210 B, +0xc, al=67, mk=46; body unchanged): on clean HEAD `100`
+// base: Loop 1 `entry` + `== false`, Loop 3 reversed bound compares `0 > v`/`0x7fff < v`, Loop 5 2-use `owner` local,
+// Loop 5 `byte *data` local, and shared C89 `team`/`index` loop decls all tie `100` (same code); Loop 2 `short team`
+// `331` (`1243 B`), Loop 2 `team` scoped inside `!= NONE` `301` (`1211 B`), `team_score_195ed0` early return with
+// `statborg` local `163` (`1210 B`), `team_is_active_195ed0` direct single-return `&&` expression `151` (`1210 B`). On
+// `__forceinline` + `short team` + mixed 3rd arm `0x1587f0` (`240`): Loop 2 `while` (`t15`) also hits `24` (`1210/1210 B,
+// +0xa5, 341/341 insns, 7/7 calls, bp=1, al=16, mk=16`, same held class as GA r115's Loop 1 `while`), whereas Loop 5
+// `while` (`t16`) stays `240` (`8/7 calls, bp=0`), confirming the inline-weight trigger is accumulated strictly ahead of
+// Loop 3; non-`while` Loop 1 `entry`, Loop 5 `owner`, and Loop 2/5 C89 `index` all tie `240` (`Loop 2 short team` `411`).
+// Body unchanged at 100.
 // @retail 0x195ed0
 void function_195ed0(void)
 {

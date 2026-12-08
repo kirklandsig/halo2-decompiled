@@ -1629,6 +1629,17 @@ struct s_physical_block_iterator
 // arms recovers retail's exact `lea ecx, [ecx+edx*8]` at `0x13d7b3` and out-of-line `0x13d816` past `ret 0xc` at 37
 // (`for`, `+0x2f9`) / 33 (`do...while`, `+0x1ef`; same with `prev` local or direct head `after`; + split `oldest` 57
 // `scEDI=1`, + split `previous` 72 / both 61), leaving only `result=EBX`/`NONE=EDI` swapped under `pages`'s penalty.
+// M3 lane GB r113 (24 compiled untried fast trials + 1 repro across 2 batches with 0x13d320 and all 6 file peers MATCH
+// throughout; control 201 on HEAD at 1214/1213 B, +0x1cc; body unchanged): on clean HEAD, `default` `now` + `best_score`/
+// `cand_score`, outer `busy_proc` local, `case 0` `cand_time`/`best_time`, and `long &limit` ref all tie `201` (same
+// code). On the match-only two-stage `size_to_pages` + `default, case 1, case 0` + `bool older` base (`67` at `1213 B`,
+// `+0x2f9`, `63` `do...while` `scEDI=1`): `default` `best_score`/`cand_score`, `now`, `now`+scores (both `for` `67` and
+// `do...while` `63`), `case 0` `cand_time`/`best_time`, `default` `best_pages`/`cand_pages`, outer `busy_proc`, `phys_time`/
+// `blk_time`, `slot`+`busy_proc`, and combined lifts all fold before Pass 1 and tie `67`/`63`; `d1`/`d2`+scores `358`
+// (`1182 B`), shared `cand_pages` across guard/`case 0`/`default` `228` (`1198 B`). On the two-stage head `after`
+// variant (`51`, `1215 B`, `389/389` insns): `shift` local, commuted both walk tests, and shared `prev` local all tie
+// `51`; `better = !have_best` `208`, split `result = NONE` in both top-guard arms `397` (`1231 B, scEDI=1, resEDI=0`).
+// Body unchanged at 201.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {
