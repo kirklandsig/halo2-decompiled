@@ -785,6 +785,17 @@ bool g_47f05b;
 // 3-element loop plus `[3] = NONE` in `c_havok_abstract_allocator()` 33 (141 B, breaks 0x146b80 3, 0x22c3e0 6,
 // 0x146e30 121); direct `g_479888` without `block` local on main 38 (144 B, al=5, mk=5). The abstract vtable store
 // 0x453760 still drops in all 12 forms. Body unchanged at 34.
+// M3 lane GD r59 (13 untried compiled fast trials with 0x146ac0, 0x146b30, 0x146b80, 0x146bf0, 0x146da0, 0x146de0,
+// 0x146fd0, 0x1470f0, 0x147110, 0x22c0a0 and 0x22c3e0 all MATCH each run, 0x146e30 120, 0 caveats on 0x146a20;
+// control 34 at 141/146 B, +0x25; header and body restored): on the shared header's `novtable` 1-arg base constructor
+// with a file-local `0x15010`-byte storage subclass: `this ? (byte *)this + 0x30 : NULL`, raw byte-offset field
+// stores, three-level `novtable` hierarchy, `while (s & 3) --s;`, zero-trip `for` on `size & 3`, `switch (size & 3)`,
+// pointer-to-member stores, and a `void *` field-init helper all score 35 (140 B, `0x453760` dropped); raw byte-offset
+// stores in the 2-arg base constructor on main 34 (141 B). File-only forms: non-inheriting wrapper placing
+// `c_havok_fixed_memory` into a raw member array 37 (147 B); `static` class placement `operator new`/`delete` on the
+// storage subclass 35 (140 B); pool placed via `(byte *)g_479894 + sizeof` 44 (131 B); reference renaming `g_479894`
+// on the storage subclass 28 (139 B, not kept: shorter than retail, global-renaming reference, and `0x453760` still
+// dropped). The abstract vtable store `0x453760` drops in all 13 trials. Body unchanged at 34.
 // @retail 0x146a20
 void function_146a20(void)
 {
