@@ -2870,6 +2870,19 @@ real magnitude3d(vector3f const *v);
 // helper `447` (`2871 B, fr=0xb964`), a file-local prism-loop helper `1944` (`1566 B`, outlines), `points` pointer
 // before the vertex loop `584` (`fr=0xb958`), inline `candidate` rows `572` (`fr=0xb94c`), and swapped `side > 0.0f`
 // `120` (`mk=33`). Body unchanged at 358.
+// M3 lane GC r53 (14 compiled untried fast trials with 0x120790, 0x2469b0, 0x16a440, 0x17a380, 0x1689b0, 0x1696d0 and
+// 0x1697c0 all MATCH throughout; control 358 at 2898/2882 B, +0x1, fr=0xb95c; body unchanged): on the held
+// `vector3f_add` + positive-first `middle` + `face_sum`-first + `inside`-before-`distance` + local `vector3f_scale`-
+// based normalize lead (`139`, `2875 B, fr=0xb964, +0x2e, 629/629, al=108, mk=36`): `point2f const *next_pt =
+// &prism->points[next]` `496` (`2883 B, fr=0xb964, al=124, mk=46`), `distance3d(&positive, &middle)` `496` (`2883 B,
+// fr=0xb964, al=136, mk=52`), direct `bool use_normal = (fabs(distance) < 0.01f && inside)` `588` (`2876 B,
+// fr=0xb964`), 3-statement `along` accumulation `589` (`2888 B, fr=0xb964`), `long prism_count = shapes.counts[2]`
+// `578` (`2892 B, fr=0xb95c`), `vector3f_scale`+`vector3f_add` for `candidate` `611` (`2873 B, fr=0xb958`) and for
+// `projected` `622` (`2908 B, fr=0xb95c`), `real edge_sq = length_sq3f(&edge)` keeping `amount` `617` (`2905 B,
+// fr=0xb95c`), and a `__forceinline` prism-face closest helper returning `separation` `654` (`2935 B, fr=0xb968`,
+// snaps `relative.j` to `[esp+0xec]`). On HEAD `358`: `inside` before `distance` ties `358` (`2898 B, fr=0xb95c`),
+// 3-statement `along` `612` (`fr=0xb958`), direct `use_normal` `613` (`fr=0xb958`), and `vector3f_scale`+`vector3f_add`
+// for `projected` `652` (`fr=0xb968`). All keep the points cursor in `ebx`. Body unchanged at 358.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)
