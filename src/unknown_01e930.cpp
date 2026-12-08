@@ -903,6 +903,18 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // HELD by machine 3: retail reads direct_sound once into esi and lays out the texture arm first, so those two
 // forms are real, but alone they do not lower the score (leave-one-out above); the two open calls copy one retail
 // call site and dropping `large` is match-only, so the 223 form is held as a lead; body restored.
+// M3 lane GC r50 (21 compiled untried fast trials across 2 batches with all 16 non-caveat peers MATCH throughout;
+// control 274 at 1101/1098 B, +0x2; body and flags unchanged): in place (12 trials), `direct_sound` local + positive
+// final texture test 275 (1099 B; + `function_80e13` 264 at 1107 B, NOT kept: lengthens body away from 1098 B and
+// subset ablations give `function_80e13`+`direct_sound` 273, `function_80e13`+positive tail 284, and +`open_flags` 274;
+// + `open_flags` without `large` 273 at 1098 B, fr 0x40; + `dword` mask local 274; + `function_80e14` + interleaved
+// surround 305; + `if (large)` size 284; + interleaved surround + texture before `unknown54` 277; + direct ternary
+// open 276), typed material view struct 274 (same code). Screened in `/arch:SSE` `src/unknown_1564e0.cpp` on the 1087 B
+// fr 0x40 lead (9 trials, restored): `MEMORYSTATUS = { 0 }` + post-init `dwTotalVirtual = 0` (1x or 2x, inline or
+// forceinline) 298 (1087 B, keeps one `ebx` store after zeroing); post-`memset` double `dwTotalVirtual = 0` 355
+// (inline, outlines) / 273 (forceinline, 1098 B, collapses to one post-`memset` `ebx` store); non-volatile 32-byte
+// entry gate helper 294 (DSE'd); `height`/`width` loaded before material `memset`, `height` loaded across
+// `function_155e50`, and height-first size product 295/294/294/294 (`0xa` still takes `esi` over `height`).
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-#include "shader_storage.h"
+#include "shader_cache.h"
 #include "projection_storage.h"
 /* UNKNOWN_23D970.CPP: a view state and its default direction, player and
    object searches, and the vertex shader constant table / full screen quad
@@ -1431,6 +1431,25 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // the forward copy as well 221, for the four position copies 220 (the classes rotate), for all nine copies 54
 // (1264 B). No natural form found that supplies about 47 more symbols without changing the code; the 203 form
 // stays the lead, match-only.
+// M3 lane GD r54 (31 compiled untried fast trials + 1 repro across 2 batches with 0x1f0870 (198) and
+// 0x1c3770/0x130f60/0x23dda0/0x23dd30/0x23cea0/0x23e400/0x23da00/0x23e340 all MATCH throughout; control 45 at
+// 1262/1261 B, +0x5f; body unchanged): on the `GC r40`/`GD r48` `203` exact-schedule base (repro 203 at 1265/1261 B,
+// al 19, mk 7), tested real engine-layer and section-level `__forceinline` helpers to see whether natural expansions
+// push `right.j` across block 16 (512+) cleanly. Engine helpers alone: 2-layer `datum_get`/`object_header_get`/
+// `object_get`/`object_get_node_matrix`/`player_get` 203, `object_try_and_get` + `object_get_origin` 203,
+// `observer_get_previous_up` 203, `s_observer_state const *` `camera_dir_state` 203, `command_set_mode` 203,
+// `input_get_gamepad_state` + `input_gamepad_button_pressed` 208 (1267 B, al 21, mk 12), nested
+// `game_ticks_per_second` (`short` or `real`) + `game_seconds_to_ticks` 208/208, `camera_build_reset_basis` 208,
+// `point_copy`/`vector_copy`/`vector_sub` (`vops`, alone or + `command_set_mode`) 63/63 (1261 B, al 36, mk 21);
+// template `c_flags` outlined its `test` method (389/383/391/326 at +0x54, and 383 on `c43`). Clean non-template
+// combinations without `c_flags`: `datum` + `obj_try` + `dword object_is_biped`/`bool biped_dead_bit` + `input` +
+// `mp`/`pause` 208 (+ `s2t` 63 at 1262 B, 355/355i, al 32, mk 23; + `s2t` + `vops` / + `mode` 208/208). Section
+// helpers: `observer_validate_target` 203, `observer_update_reset` 203, `observer_update_timers` 203,
+// `observer_command_finish_arm` 203 (al 29, mk 17), `observer_should_advance` (`if (...) advance = true;`, keeping
+// frame 0x1c) 63 (1262 B, 355/355i); all 5 section helpers combined without/with `s2t` 63 / 208, all sections +
+// `basis` + `finish_arm` 86 (1262 B, 355/355i, al 42, mk 33), all sections + `vops` + `mode` 221 (1272 B, al 37,
+// mk 19). Real helper wrappers cycle only through the mod-8 pointer-load classes without crossing `right.j`'s 512
+// block boundary. Body unchanged at 45.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {
@@ -1638,11 +1657,7 @@ void function_1c590(s_shader_cache *state, long tag, long index);
 void function_1c6b0(void *state);
 void __stdcall function_1c710(void *state);
 void function_1ccb0(long format);
-PRIVATE byte const g_43f77a[20] =
-{
-	0x2a, 0x00, 0x03, 0x01, 0x02, 0x02, 0x00, 0x03, 0x03, 0x04,
-	0x02, 0x05, 0x01, 0x06, 0x03, 0x07, 0x03, 0x09, 0x11, 0xff
-};
+#define g_43f77a (g_43f408[42])
 extern dword g_4b8348;
 byte g_470a2c;
 byte g_470a39 = 1;
