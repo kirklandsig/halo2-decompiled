@@ -2665,6 +2665,21 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // on 677 676 (3403 B, fr=0xd0, al=99, mk=57). Match-only leads on 677 (NOT kept): two-step ratio alone 656
 // (3403/3403 B, fr=0xd4, al=282, mk=192), active = false if alone 669 (3403 B), both together 647 (3392 B,
 // al=273, mk=183). Still BLOCKED-BY overlay-loop channel_play inlining and /Ob1 0xcd660. Body unchanged at 677.
+// M3 lane GD r53 (14 untried compiled fast trials with 0x10f890, 0x111590, 0x1130f0, 0x113410, 0xb6760 and 0xcd660
+// all MATCH, 0 caveats; control 677 at 3405/3403 B, +0x24, fr=0xd4; body unchanged): single-expr `0.5f + x * 0.5f`,
+// `0.5f * x + 0.5f`, two-`if` clamp on `do/while` (alone and with `0.5f + x * 0.5f`), ternary PIN clamp, `while (i < 3)`
+// overlay loop, nested `screen_a`/`screen_b`, and flat `wa`/`wb` `else if` all tie 677 (same code); `ratio > 1.0f` first
+// 682 (3403 B); `v`-first in-place `project_112070` 696 (3418 B, fr=0xd0); tail ternary `flags` 687 (3375 B); overlay
+// pointer locals 688 (3406 B); `channels[2]` array 668 (3371 B, calls=42, vector_constructor_iterator vs retail's two
+// ctor calls: NOT kept: moves length away from retail); unparenthesized `-right_frame_count * ...` in `bounds_112070`
+// 602 (3375 B: NOT kept: emits integer `neg` instead of retail's `xorps/subss` and moves 28 B away from retail).
+// M3 lane 12 r245 (fast screen with 0x10f890, 0x111590, 0x1130f0, 0x113410, 0xb6760 and 0xcd660, MATCH each run;
+// control 677 at 3405 B, +0x24). Call map re-read: retail calls channel_play at the default overlay, the overlay loop,
+// the two aiming channels and the 0x114 id, and expands it at 0x104, 0x108 and both 0x10c/0x110 tails; ours differs
+// only at the overlay loop (expanded). Forms: the default overlay's 0x208 weight named once for its test and its
+// sample 749 (3417 B, +0x2); the two aiming ids read from the control at each use (no copies) 740 (3351 B); the
+// seat weight assigned inside its test 838 (3430 B); the overlay ratio read by index from the 0x288 array 677; the
+// 0x60 clear written as two masks or-ed 677 (the 677s the same code). Body unchanged.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)

@@ -3812,6 +3812,18 @@ real g_47ff30 = 2.5f;
 // computed after the 0xba1d0 call 720 (3210 B); the three force lines in forward, up, left order 715;
 // `(acceleration_scale * state->unknown6c)` grouped in each force line 718 (3217 B, masked 386: one shared product);
 // r224's mass vector re-measured 679. Body unchanged.
+// M3 lane GB r114 (12 compiled untried fast trials with 0x2056e0, 0x2053c0, 0xef4f0, 0xba1d0, 0xd1210, 0x11d790,
+// 0x141590, 0x141f60 and 0x142a60 all MATCH, 0 caveats; control 672 at 3244/3244 B, +0x2, fr 0x100, al 737, mk 560;
+// body unchanged): transform SSE 0.0f position stores with transform.scale = 1.0f after cross3f 683 (3244 B, fr 0x100,
+// mk 532); vector3f masses scaled by vector3f_scale(&masses, vehicle->unknown25c, &masses) with vector3f_scale on
+// force/torque at end drops frame to 0xf4 at exact 3244/3244 B (713, al 678, mk 538; + transform late scale/0.0f pos
+// 706 at 3244 B, fr 0xf4, mk 516; + vector2f dword copies + cross_product2d hits retail fr 0xfc and +0x66 at 751,
+// 3278 B, confirming retail's 0xfc is 0xf4 plus 8 B for planar_facing); + dot3f all 3 + transform late scale/0.0f pos
+// 717 (3257 B, fr 0xfc, +0x58, al 625, mk 512, 1.0f=XMM7, linear_velocity at retail +0x44; + PIN/max 721 at fr 0xfc;
+// + vector2f dword copies 765/765 at fr 0x104, al 615, mk 510); vector2f dword copies alone 757 (3280 B, fr 0x108);
+// limits pointer for definition+0x1f4 on main 719 (3227 B); VEHICLE_HEADER_GET 672 (same code); swapped boost arms 677
+// (3244 B). Remaining blockers: non-reread vehicle_friction hoists definition fields ahead of direction, and scalar/
+// vector spill order still places acceleration_scale at +0x20 vs retail +0x34.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -6816,6 +6828,21 @@ bool __stdcall function_f8070(long bit, word const *flags);
 // at the top of the case and cleared in the zero arm 776 (2991 B), set at the top of each kind arm 779 (2996 B), at
 // the top with main's tail kept 776; the flag word's address in a named pointer used by both tests 569 (same code);
 // the blend sum written `blend * driven + (1.0f - blend) * moving` 569 (same code). Body unchanged.
+// M3 lane GB r114 (22 compiled untried fast trials across 2 batches with 0xf78e0, 0xf78b0, 0xf8070, 0x24590, 0xf5d70,
+// 0xe6fe0, 0xd1210 and 0x11d580 all MATCH, 0 caveats; control 569 at 2977/2974 B, +0xf, 760/764 insns, al=72, mk=10;
+// body unchanged): on clean 569: dropping the one-use `tags` local, `0xe000583`/`0xf000584` positive `if` blocks or
+// ternaries, `0x800061e` ternary alone, `0xb000597` in-place `blend` clamp, `0xd000586` `cross3f`+`dot3f`, `0xb000713`
+// positive `if`, `0xb000597` `short kind` local, and `0xe000583` direct bool casts all tie 569 (same code); `0xb000597`
+// `if/else` velocity/speed + `dot3f` 570 (`al=73, mk=12`); `0xe00057c` ternary 571 (2979 B); `0xe00057c` local
+// `ratio = 0.0f; ... result = ratio;` hits 565 at exact retail 2974/2974 B (`al=72, mk=9`, recovering `0xf73b8` zero
+// and dropping the tail `jmp; fstp`, -4 under keep bar); `0xe000583` block-scoped `bool grounded = (flags & 0xc) != 0`
+// emits retail `setne cl; test cl, cl` (569 at 2982 B, `al=70, mk=8`; combined with `ratio` local 569 at 2977 B,
+// `al=68, mk=5`, match-only one-use local); `0xe000583` `bit_vector_test(2)||bit_vector_test(3)` 350 (2996 B, `al=83,
+// mk=15`, positional only); `0x4000580` ternary alone 547 (2974 B, `al=53, mk=9`, moves `result` to XMM1; match-only
+// redundant zero); both ternaries + `ratio` 544 (2974 B, `al=60, mk=15`), + positive `if/else` zero in `0xe000583`
+// (with `grounded`) and `0xf000584` 542 (2974 B, `al=53, mk=8` = 3 real masked blend diffs + 5 pad bytes; match-only).
+// On the 347 lead: + `ratio` 559 (2977 B, `al=55, mk=10`); + block `grounded` 528 (2991 B, `al=57, mk=13`); + both 569
+// (2986 B, `al=55, mk=10`). Remaining XMM2/XMM4 and blend `xorps` stay tied to contributor-owned 0xf8070.
 // @retail 0xf6d10
 bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *active)
 {
@@ -8011,6 +8038,24 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // whole ranks -8 and is split, but its first piece runs through the 0xf4250 call and still takes EDI (retail's piece
 // ends at the 0xf44a0 call) [1102/384]. Not kept: every form is above 948, the late speed is a moved declaration and
 // the flip matrix is reused under its own name. Body unchanged.
+// M3 lane GB r114 (30 compiled untried fast trials across 3 batches with 0xf4360, 0xf42f0, 0xf4250, 0xf1380, 0x2056e0,
+// 0x30bf0, 0xba1d0, 0xd1210, 0x141f60 and 0x142eb0 all MATCH and 0xf44a0 118 unchanged; control 948 at 5094/5094 B,
+// +0x2, fr=0xf8, 1182/1179 insns, al=957, mk=478; body unchanged): on clean 948: nested `MAX(abs(speed), MAX(abs(turn),
+// horizontal_speed))` recovers retail's 26-insn re-evaluation block (1115 at 5175 B, al=903, mk=443); `MIN(MAX(0.0f,
+// fastest - g_4678c8), g_4678c4)` 1025 (5094 B, al=944, mk=466); both 1151 (5187 B, al=892, mk=436); `if (normalize_inline
+// (&desired.up) == 0.0f)` 1122 (5012 B, al=932, mk=429); `length = normalize3d(&axis)` 959 (5094 B, al=943, mk=471);
+// 1-stmt function-scope `matrix3x3 relative` 1020 (5046 B, fr=0xf8), + `bool boosting` 1096 (5062 B, fr=0xfc); `cross3f`
+// x3 ties 948; `current.up` after `cross3f` 1033 (5094 B, al=928, mk=439); `strafe` `vector3f_add` 1039 (5077 B, al=940,
+// mk=452); clean bundle without `relative` 1063 (5123 B, al=899, mk=407), + func-scope `relative` + `bool boosting` 1095
+// (5099 B, fr=0xfc; `MAX(x,0)` 1095), + rolled `short` rev loop 1079 (5094 B, fr=0xfc, al=799, mk=347; + `vector3f_scale`
+// force 1119 at mk=342; + late `speed` 989 at 5094 B, al=769, mk=339). Clean `0xd8` frame lead (held as a patch, no
+// `flipped` reuse, no `0xf44a0` edit): block-scoped `matrix3x3 relative` (1-stmt) + `bool boosting` + `MAX`/`MIN` +
+// `normalize_inline(&desired.up)` + `normalize3d(&axis)` + rolled `short` rev loop hits exact `fr=0xd8` and `5094/5094 B`
+// at `+0x19` (`1084`, al=802, mk=337; 2-stmt `1083`, mk=339; + `strafe` `vector3f_add` `1090`, mk=315; + `torque`
+// `vector3f_scale` `1101`, mk=325; + `strafe` + `current.up` after `cross3f` `1083` at `5094 B, al=764, mk=288`, +
+// `0xf1380` retail `(b,a,vel)` param order `1083` at `5094 B, al=757, mk=288`; + `torque` `vector3f_scale` `1078` at
+// `5097 B, 1180/1179 insns, mk=274`; + late `speed` `1061` at `mk=267`; diag `flipped` reuse `1075`/`1084`/`953` at
+// `1179/1179` insns, `mk=272`). Positional score stays above 948 while `vehicle_index` takes EDI over retail ESI.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {

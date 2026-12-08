@@ -3266,6 +3266,12 @@ void function_2818e0(void)
 // the output cursor shared the same way 352 at 1685 B (0x27dff0 365, 0x285750 370, 0x289580 78); all four 349 (365,
 // 370, 0x288570 73, 0x289580 78). Retail gives the saved fraction a home per pass (0x2c, 0x28, 0x2c), so the per-pass
 // locals are retail's and the pair stays count first.
+// M3 lane 7 r288 (reduced-image screen with 0x27dff0 and the matched 0x285750; control 2 / 2). Allocator view: both
+// reloads belong to candidates named `local_2` (the wrapper's count, #25, priority 50, ECX; the pass-0 flags, #53,
+// priority 40, EBX). Forms in function_288571: the pass-0 walk given `g_sampling_settings.node_count` directly 397
+// (1681 B; 0x27dff0 412, 0x285750 433); the count declared ahead of the index and the cursor 2; the count declared bare
+// and assigned at the resets' place 2. In function_288572: the output pointer declared ahead of the in-place flag 2; the
+// flag cursor chosen ahead of the active-output store 2 (the four 2s the same code in all three). Body unchanged.
 // @retail 0x281b60
 void function_281b60(void)
 {
