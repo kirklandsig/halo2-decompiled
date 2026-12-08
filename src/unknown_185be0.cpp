@@ -148,6 +148,10 @@ static __forceinline void turn_hold_scale_185be0(real *turn, real *hold_time, re
 //     g_4f93bc in unknown_20fe20.cpp): 0x185be0 matches but 0x24cf66 stops matching, 11161 matched, the same total;
 //   - the voice part was not tested alone; reverting it with the particle part gives the particle result;
 //   - defining g_4f93b8 in unknown_20fe20.cpp instead of unknown_11be40.cpp: no change.
+//   - an unreferenced pad after g_4f93b8, 8 bytes and then the old form's 0xd08 bytes: no change, so it is not the
+//     address shift of what follows (and a referenced pad would only steer, so it was not kept);
+// 1d46e9ca1 stays (each global defined once, one shared header), so what would count is a form of the particle cells
+// that keeps that and matches both 0x185be0 and 0x24cf66, or a change in this function that matches with it in place.
 // So one layout change trades 0x185be0 for 0x24cf66. Nothing in this function's source was found to matter: 30 permuter
 // tries on the full image found nothing under 2.
 // @retail 0x185be0
