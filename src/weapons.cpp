@@ -4072,7 +4072,7 @@ struct s_weapon_projectile_creation
 	byte unknown4c[0xc4 - 0x4c];
 };
 
-// score 943 (was 1105): The first difference at +0x1 is the stack probe against retail's 0x1e98 (0x1ea4 at 1105,
+// score 845 (was 943): The first difference at +0x1 is the stack probe against retail's 0x1e98 (0x1ea4 at 1105,
 // earlier 1120). Entry lookup and indexing agree before the first spills. Retail’s 0x88-byte damage event sits above the
 // distinct clipping output and the creation request. The trials replace the raw damage buffer with the existing
 // event layout and test whether direct member publication changes the workspace allocation while preserving the
@@ -4707,6 +4707,42 @@ struct s_weapon_projectile_creation
 // `958` (`mk=69`); `mode == 4 || mode == 5` `1131`; pre-init `owner = { NONE, NONE, NONE }` `1125`; `average` without
 // `pos` ptr `946`; nested `if (synchronize) if (...)` `943` (same code); `t04` bool decl order `1134`, `parent_slot`
 // before `gunner` `1134`, `long i` `1157`. Body unchanged at 943.
+// M3 lane GA r109 (20 compiled untried fast trials across 2 batches with all 12 matched peers MATCH throughout; control
+// 943 at 5182/5212 B, +0x1, fr=0x1e9c, 1195/1198 insns, al=564, st=251, mk=125; body unchanged): `real error =
+// WEAPON_REAL_AT(barrel, 0x1c)` ahead of ternary `low`/`high` fallbacks (`918` at `5212/5212 B`, `mk=118`; + dropping
+// `marker` ptr + `vector3f_add_scaled` `918`, `st=214, mk=107`, NOT kept: hoisted one-use memory read is match-only)
+// matches all 34 instructions of retail's `0x104dd1..0x104e58` spread block verbatim (including `movss xmm5, [ebx+0x1c]`
+// hoisted before the `0x5c` compare and `mulss xmm0, xmm5`). Clearing the upper mark-code bits (`code.flag6 = 0;
+// code.flag7 = 0;`, `code.modifier = 0;`, `code.raw &= 0x3f;`, `code.raw &= (byte)~0xc0;`, or plain bitfield struct)
+// collapses the bitfield insert to `and cl, 0x3f` (`1158` at `5175 B` alone; with `||` tracer `1180`, `fr=0x1e98, +0x53,
+// al=441`; + `gunner`/`parent_slot`/`unit_tag` first `1193`, `5150 B`; + match-pursuit stack `1135`/`1154`, `al=405/399,
+// mk=77/80`, losing retail's `xor/and 0x3f/xor/and 0xffffff3f` at `[esp+0x13]`). On the `gunner` + `parent_slot` +
+// `unit_tag` + `||` tracer base (keeping `code.raw & 0x3f` and two-arm `0x1fddd0`), renaming `network_projectile`/
+// `actor_index` (`1134`, `fr=0x1e9c`) and reordering the entry bools (`1135`, `fr=0x1e9c`) do not flip the density-4000
+// tie against `[esp+0x14]`. Other untried forms on HEAD: 1-expression ternary `spread` `855` (`5200 B, al=572, mk=125`,
+// NOT kept: worse `al`), `dot3f(&direction, &motion)` `904` (`al=565, mk=131`, NOT kept: worse `al`/`mk`, still
+// `(j+k)+i`), `switch (g_4e6948->mode)` `1131`, `for`-loop `gunner` + `unit_tag` first `1122` (`fr=0x1ea0`). Body unchanged.
+// M3 lane 11 r222 (fast screen with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880,
+// 0xfd980, 0x146320, 0x1ecf50 and 0xa7d50, all MATCH each run; control 943, aligned 564, masked 126). Kept 943 -> 845
+// (fast and plain checks agree; 5200 B): the spread fallbacks as conditional expressions reading the definition field
+// at each use (`low = field 0x5c == 0 ? field 0x74 : field 0x5c`, the same for high with 0x60 and 0x78); retail's
+// non-zero arm reloads `movss xmm0, [ebp + 0x5c]` (0x104deb, and 0x104e05 for 0x60) instead of keeping the tested
+// value (aligned 561, masked 112). Other forms: the parent walk through a `long *parent_slot` 909 (aligned 573, worse:
+// our build folds the pointer back into the value walk, so the gain is positional); that plus the marker selection as
+// a `bool` 1154. On the kept body: the up-vector copy ahead of the two angle calls (retail copies it at 0x104934,
+// before both 0x259d0 calls) 823 (aligned 550, masked 84; a declaration moved past calls, held as a lead); the
+// slot-pointer walk 784 (positional); no `marker` pointer, `markers[marker_index]` indexed at each use (retail's
+// [esp+0x20] home holds `marker_index * 0x70` and every use indexes `[esp + eax + 0x308]`) 708 at retail's 5212 B,
+// 1198/1198 instructions (a named local written out at each use, held as a lead); the `tracer` test as one `||`
+// condition 1111 (frame 0x1ea0); the up-vector copy and the indexed marker together 686 (5213 B, aligned 540, masked
+// 78), the best lead.
+// M3 lane 4 r321 (fast screen with the same twelve callees, all MATCH; control 845; with stack offsets masked 1018 of
+// 1198 rows align, with registers masked too 1128). The clip's ignore index named before the 0x16a7c0 call, as matched
+// 0xc8290 writes the same clip (retail calls 0xbaf40 before it pushes the clipped point) 732 (5197 B, 1198/1198
+// instructions; masked alignment unchanged, so the gain is positional; a one-use call result, held as a lead); the
+// unit tag and projection flag read first in the unit block 1108 (5197 B); the average scaled in place by a named
+// reciprocal 845 (same code); the damage event's three 1.0f stores as separate statements 845 (same code); the
+// actor-speed correction through the existing `vector3f_add_scaled` 840 (under the bar). Body unchanged.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {
@@ -4933,10 +4969,10 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
                 if (tracer) WEAPON_SHORT_AT(barrel, 0xe) = 0;
                 if (spread == 0.0f)
                 {
-                    real low = WEAPON_REAL_AT(barrel_definition, 0x5c);
-                    real high = WEAPON_REAL_AT(barrel_definition, 0x60);
-                    if (low == 0.0f) low = WEAPON_REAL_AT(barrel_definition, 0x74);
-                    if (high == 0.0f) high = WEAPON_REAL_AT(barrel_definition, 0x78);
+                    real low = WEAPON_REAL_AT(barrel_definition, 0x5c) == 0.0f ?
+                        WEAPON_REAL_AT(barrel_definition, 0x74) : WEAPON_REAL_AT(barrel_definition, 0x5c);
+                    real high = WEAPON_REAL_AT(barrel_definition, 0x60) == 0.0f ?
+                        WEAPON_REAL_AT(barrel_definition, 0x78) : WEAPON_REAL_AT(barrel_definition, 0x60);
                     low = low * scale + WEAPON_REAL_AT(barrel_definition, 0x74) * (1.0f - scale);
                     high = high * scale + WEAPON_REAL_AT(barrel_definition, 0x78) * (1.0f - scale);
                     spread = low + (high - low) * WEAPON_REAL_AT(barrel, 0x1c);

@@ -710,6 +710,25 @@ static inline long bungienet_user_voice_setting(short kind)
 // code); the selector as an inverted else-if chain (`kind != 1`, then not available, then the payload) 40 (107 B); the
 // selector seeded with the payload setting and reset to 1 under `kind != 1 || !available` 10; the controller's voice
 // setting bound once as a `long &` for the read and the store 15 (90 B). Body unchanged.
+// M3 lane 4 r320 (fast screen with 0x8c5b0/0x8c660, both MATCH each run; control 4; ledger re-read: request and kind
+// 20 each from the entry block, tie stamps index 5, kind 6, request 8 at its parameter load), all with the existing kind
+// read: the selector with two `goto` exits to a shared default 29 (100 B); the selector as one `kind == 1 && available`
+// if/else 11, with the availability tested first 16; the old setting typed `dword` 4; the availability arm as a
+// conditional expression inside the kind test 4 (both 4s the same code). Body unchanged.
+// M3 lane 1 r226 (reduced-image screen with 0x8c5b0/0x8c660, both MATCH each run; control 4), all with the existing
+// kind read: the selector `__forceinline` 4; the availability helper as one returned `&&` expression 4; the selector as
+// `if (kind == 1 && available) return payload; return 1;` 11; the controller formed in place from the table with no
+// accessor 4 (the 4s the same code); the change test written `old_setting != setting` 5. Body unchanged.
+// M3 lane 14 r213 (reduced-image screen with 0x8c5b0/0x8c660, both MATCH each run; control 4; ledger re-read: request and
+// kind 20 each from two references in the entry block of five candidates, the request first on its stamp, 8 against 6).
+// Aimed at a kind reference in a later block or a request reference in a smaller one: the index read at the head of each
+// arm of the kind test (the selector written in place), existing kind read 4 (same code: the two reads are merged into
+// the entry block before registers are chosen), plain read 32 (95 B, folded); that with the else arm's read typed as an
+// unsigned dword or a pointer 4 / 4 (same code); the kind tested again inside a kind-taking availability helper (`kind
+// == 1 && available`) called under the selector's kind test, plain read with no volatile cast 4 (the existing read's
+// code: a second lead for dropping the cast, beside r303's const reference), existing read 4 (same code); the kind and
+// the index through two file-local accessors on the request 4 (same code); the selector called on the kind accessor's
+// result with the index read after it 23 (the selector-first code). Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

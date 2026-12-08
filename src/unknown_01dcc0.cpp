@@ -922,6 +922,29 @@ long g_55e6c0;
 // sub-header clears as one eight-byte `memset` 156 (493 B), on round 51's signed pitch/packed lead 155 (493 B); the
 // result left unset at the top and set true in the work arm and in the absent-data arm 98 (480 B), on round 51's lead
 // 94 (483 B); the kind parameter `dword` 29 (same code). Body unchanged.
+// M3 lane 4 r320 (fast screen with 0x1dc40/0x1db10/0x1d770/0x1ddd0, all MATCH each run; control 29). Ledger on round 51's
+// signed pitch/packed lead (29, 484 B): the clamp value ranks 36 and takes EAX, the height's top piece ranks 24 (two
+// references) and takes EDX. Forms: the height and count parameters `long const` 29 (same code); the lead's terms
+// written shift-then-subtract in one expression on the pitch local 29 (484 B); main's packing with the height term
+// as a signed `(height - 1) << 12` 96 (479 B); the lead's pitch as `(dword)width * 4 / 64` 29; on the lead the level
+// byte count as aligned width times 4 times height 29, with the height first 29 (the 29s the lead's code). Body
+// unchanged.
+// M3 lane 1 r226 (reduced-image screen with 0x1db10/0x1dc40/0x1d770/0x1ddd0, all MATCH each run; control 29; the
+// round-51 signed pitch/packed lead re-measured 29 at 484 B). Forms on that lead: the select written as 0x1ddd0 writes
+// it (`packed = entry->flag94 ? packed : 0;` then the store) 29 (same code); the packing ahead of the clamp, after the
+// +0x8c clear, 31 (483 B: the zero register moves to EDX and the clamp arms follow the packing); the width and height
+// parameters `dword` (0x1ddd0's types) at the definition and its declaration 32; the width and height stores after the
+// packing (0x1ddd0's order) 156 (493 B); the data pointer stored first in the work arm 32. Body unchanged.
+// M3 lane 14 r213 (reduced-image screen with 0x1dc40/0x1db10/0x1d770/0x1ddd0/0x1d6f0, all MATCH each run; control 29; the
+// round-51 signed pitch/packed lead with the late levels store re-measured 29 at 484 B). Allocator view re-read on the
+// lead: the whole count and the three-reference height are cut when the data pointer takes EBP; the clamp local (36) is
+// then coloured ahead of the height's top piece (24) and takes EAX, and the count's piece follows it; the height piece
+// carries no point against EAX until the clamp is placed, so coloured first it would take EAX. Forms on the lead: the
+// clamp as a copy and two sequential ifs 166 (497 B); as an if / else-if / else chain on a bare local 29 (the lead's
+// code); the height's row count (`height - 1`) named ahead of the clamp and shifted in the packing 42 (479 B: the `dec`
+// moves into the top block, the height still in EDX); the pitch named ahead of the clamp 159 (493 B); the clamp's first
+// test in a bool ahead of the kind store 29 (the lead's code); the whole clamp local ahead of the kind store 156 (493
+// B); the lower bound in the local and the upper bound as a ternary in the store 153 (495 B). Body unchanged.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {

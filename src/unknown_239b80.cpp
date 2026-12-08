@@ -1510,6 +1510,42 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // with sizeof(short) * (short)hull_count 212 (0x239d50 80); drop only post-loop return 186 (759 B), also break after
 // compaction loop 228 (763 B); if ((short)hull_count == count) swap 165 (784 B); plain static inline lowest_point
 // helper 358 (668 B). Body unchanged at 111.
+// M3 lane GA r108 (18 compiled untried fast trials with 0x239b80, 0x239cb0, 0x239d50, 0x23a160, 0x23a220, 0x23a2b0,
+// 0x23a430 and 0x23a6f0 all MATCH unless noted; control 111 at 784/784 B, +0x28, ins 247/247; body unchanged):
+// `switch (function_239b80(count, points))` without `goto` (`case 0: case 1: break; case 2:` with return 235 at 787 B,
+// with break 160 at 784 B, `case 2:` only 235 at 787 B, + `sizeof(short) * (short)(i - j)` 234 at 788 B matching `shl
+// edx, 1`, with `short hull_count` 277 at 752 B breaking `0x239d50`); function-scope `short current = count` before
+// classifier 157 (792 B, matches Epilogue 3); `long current = count` 245 (765 B, breaks `0x239d50`); top-tested
+// `while`/`for` `((short)hull_count < count)` with early returns and post-loop compaction 231/231 (784 B, matches
+// Epilogue 3; + `switch` 253); `point2f lowest` 253 (799 B); compaction `(long)(short)hull_count << 1` 116 (784 B,
+// +0x40) and `sizeof(short) * (short)(i - j)` 138 (784 B, matches `shl edx, 1` with `0x239d50` MATCH); `__stdcall`,
+// `point2f const *point = &points[i]`, `better` bool in lowest scan, `classification` local, and bare function-scope
+// `short current` all tie 111 (same code). Body unchanged.
+// M3 lane 15 r209 (reduced-image screens with 0x239b80, 0x239cb0, 0x239d50, 0x23a160, 0x23a220, 0x23a2b0, 0x23a430 and
+// 0x23a6f0, MATCH unless named; control 111, aligned 26, masked 11). Symbol count (diagnostic): 1, 2, 3 or 8 unused
+// initialised locals at the top 111 each (same code), so the count home's memory reads, the closure's register roles
+// and the compaction are not a count state. The hull count as a short with `hull_count = i - j` and its length
+// `sizeof(short) * hull_count` 212 (764 B; the count then arrives in EAX and 0x239d50 goes to 80: with the long hull
+// count the count stays a stack argument as in retail, so the caller's match rests on it). The first point's address
+// named ahead of the departure test 231 (+0xe); the departure as `left_start = left_start || points2d_differ(...)`
+// 112; the closure's two points written `points + current` and `points + indices[0]` 111 (same code). The candidate
+// update's four stores in the reverse order (next, delta, angle, distance) 115; the first acceptance test named as a
+// bool ahead of the `if` 111 (same code); the angle wrap as an empty-bodied `for` 111 (same code). Body unchanged.
+// M3 lane GA r114 (23 untried clean fast trials + 5 `standard` diagnostics across 2 batches with 0x239b80, 0x239cb0,
+// 0x239d50, 0x23a160, 0x23a220, 0x23a2b0, 0x23a430 and 0x23a6f0 all MATCH unless noted, 0 caveats; control 111 at
+// 784/784 B, +0x28, fr=0x14; body unchanged): `unsigned long`/`int hull_count`, `while (j < count)`, `bool done`
+// do-while, `sqrt(dy*dy+dx*dx)`, `dpx/dpy` locals for `atan2`, `while (-k_real_epsilon > delta)`, flipped `best_delta`
+// compares, `indices[(short)hull_count++]`, `short total = count` (before classifier for call+i, for `current`, or
+// inside for `i` only), `(long)i < (long)count`, De Morgan `while (!left_start || !eq)`, and `short limit = count` for
+// `hull_count < limit` and `j < limit` all tie 111 (same code, all 8 peers MATCH); `long count` param 111 (`0x239d50`
+// 11); late `current = count` assign 114; compaction `bool found` 159 (792 B); `memmove` after `for (j)` 212 (784 B);
+// `short hull_count` keeping `span` 212 (764 B, `0x239d50` 80); `if (count > 0) for (i != count)` 230; post-scan
+// `short first_index = indices[0]` 247 (794 B, `0x239d50` 80); `hull_count = 0` split into `if`/`else` 267 (761 B,
+// `0x239d50` 80). Diagnostics (reverted): `standard` marker on HEAD 187 (fr=0x10), on pure `short hull_count` +
+// `done_loop:` + `hull_count = i - j; memmove(..., sizeof(short) * hull_count)` 257 (766 B, fr=0x14, `0x239d50` MATCH;
+// same 257 with unified `(from, to)` equality, al=20: matches all 34 compaction/memmove insns verbatim without
+// hoisting `indices[i]` above `jle`, while `hull_count = 0` claims `ebp` over `indices`), on `long hull_count` +
+// unified equality 248 (with `done_loop:` 239, `0x239d50` 34). Body unchanged.
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {

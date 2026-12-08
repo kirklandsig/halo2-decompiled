@@ -2482,6 +2482,12 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // resize's handle argument, the write's handle argument and the close's invalidation each through the file record
 // (`file->handle`) 7 / 7 / 7; the validation path as `&file->unknown04[0x20]` on main's body 7 (all the same code). Body
 // unchanged.
+// M3 lane 8 r295 (reduced-image screens with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH each run; control 7
+// at 930 B). The allocator colours `valid` (the 0x213800 result and the compare result, one web over the validation
+// blocks) into EAX at priority 228, so the stored checksum's scratch load cannot take EAX there. Forms on main: the
+// header read assigned to `valid` and tested (`valid = cache_file_header_read(index); if (valid) ...`) 83; the same with
+// the range test joined to it 83; the checksum as `valid = valid && stored == read` 78; as `if (valid && stored !=
+// read) valid = false;` 67; the header read assigned with the `&&` checksum 100 (918 B). Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {

@@ -497,6 +497,53 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // add eax, ecx; mov ax, [eax + 0x36]` row for row as retail (a pointer with several uses is formed before the loads are
 // merged; retail's matched 0x1e3b60 and 0x1f4a20 fold the same read). With a one-use state pointer at the second site
 // as well 1521 (7120 B; that site still folds).
+// M3 lane GA r108 (19 compiled untried fast trials across 2 batches with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and
+// 0x26d100 all MATCH throughout; control 1509 at 7132/7132 B, +0x2, fr=0x1ac, 79/77 calls, al=1193, mk=358; body
+// unchanged): standalone on 1509: prologue block-first lookup 1580 (7120 B); normalize3d + rotate_direction 1581 (7112 B);
+// inner arrival_radius ternary 1593 (7120 B); case 1/6 `long moved` 1576 (7132 B, still threads `else if (crossing)`);
+// `crossing` clearing unknown5d0 before `*movement_out = *g_4687a4` 1513 (7132 B, prevents tail-merge with `!lined_up`
+// and cuts `mk 358 -> 319`, + inline lined-up ternary 1515 at 7140 B); separate `if (moved)`/`if (!moved)` 1591 (7120 B);
+// two-bool `bool transition = moved` in case 1/6 1591 (7120 B, copy-propagated and still threads `crossing`; + direct
+// inline jump stores `77/77` calls 1491 at 7192 B, NOT kept: +60 B off 7132 B); kind-1 `point_offset_along_vector` 1596
+// (7116 B); kind-1 `count > 6 ? 5 : count - 1` clamp 1596 (7116 B); `s_request_jump request = { 0 }` 1524 (7120 B);
+// weave `ticks` before `angle` 1509 (7132 B, same score). Combining `actions` pointer (`unit + *(short *)(unit + 0x346)`)
+// + `normalize3d` + `rotate_direction` + weave `ticks` first hits 1504 without block-first (7116 B) and 1488 with
+// block-first (7116 B, + crossing unknown5d0-first 1488 at 7120 B, `mk=321`; NOT kept: length moves 12-16 B off 7132 B
+// and parts regress individually). On GA r85's clean `play`+`valid` + direct inline jump stores (`77/77` calls) base:
+// `transition = moved` scores 1550 (7120 B, `al=1127, mk=260`), + `actions` pointer 1557 (7120 B, `al=1109, mk=257`),
+// + shared `0x27`/`0x28` ternary 1541 at exact 7132/7132 B (`al=1089, mk=247`, still splicing the target block at
+// insn 1127). Body unchanged.
+// M3 lane GD r48 (15 compiled untried fast trials across 2 batches with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and
+// 0x26d100 all MATCH throughout; control 1509 at 7132/7132 B, +0x2, fr=0x1ac/0x1b0, 79/77 calls; body unchanged):
+// frame audit maps the +4 B gap (`0x1b0` vs `0x1ac`) to `cos`/`real_to_long` taking `[esp+0x90]` above `trace`
+// (`0x68..0x8b`) beside `second`/`sin`/`round_trip` (`0x8c`) where ours reuses `angle`'s `[esp+0x10]` for `cos`.
+// Standalone on 1509: direct inline pending-jump stores (`77/77` calls, matching `0x1f7524..0x1f7556` verbatim) 1461
+// (`7192 B, mk=335`, NOT kept: +60 B off 7132 B; same with `entry_point` before `collision` or nested `else { if
+// (crossing) }`); single `switch (override_axis)` with `default:` = `else` 1668 (`7048 B, al=561, mk=347`, merges all
+// 4 facing store tails and drops the extra `cmp/ja` without `__assume(0)`; + nested `fi`/`fj` 1765 at `6972 B`; +
+// direct jumps 1593 at `7120 B`, with `axis = override_axis` 1655 at `7064 B`); `vector3f_assign` in `switch (axis)`
+// 1717 (`7004 B`); unified `s_unit_request` union across all 4 `0xe6900` sites 1509 (same code); retail top-local decl
+// order 1592 (`7116 B`); 16-byte struct jump copy 1604 (`7108 B`); angle-taking `rotate_by_angle` wrapper 1832 (`6888 B,
+// 80 calls`, left out of line); direct jumps + `play`+`valid` + 16B jump struct + `vector3f_add` 1663 (`7208 B`).
+// Syntheses with `normalize3d` + `rotate_direction` + block-first + `play`+`valid` + direct jumps (`77/77` calls):
+// with single `switch (override_axis)` + `vector3f_add` 1594 (`7092 B, mk=321`), with `vector3f_assign` + unified
+// request union 1571 (`7104 B, al=675, mk=265`). Every trial stays `fr=0x1ac`. Body unchanged.
+// M3 lane 3 r369 (fast screens with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and 0x26d100, all MATCH; control 1509 at
+// 7132 B; body unchanged). Reading of the idle arm's surface test: retail scales the raw index after each getter call
+// (`lea edx, [esi + esi*4]` twice, where ours forms index * 20 once ahead of the first call) and builds the first
+// surface pointer in EAX between the compare and the branch (`cmp word [eax + edx*4 + 0xa], 2; lea eax, [eax +
+// edx*4]; jne`), a value neither path reads before the second call returns in EAX. So retail has the first pointer
+// and the raw index both live at that second call. Forms: the else arm keeping the first pointer (only the data
+// fetched again) 1590 (7120 B); a file-local inline accessor at the test 1594 (7120 B); the else arm's pair under
+// names of its own 1592 (7120 B); the index held as a short 1513 (a re-measure); the test read through a table local
+// with the element's address taken beside it 1510; the kind read into a local ahead of the element's address 1510;
+// the else arm's end points through a file-local inline taking the first pointer and the index 1595 (7116 B: it is
+// left out of line, and the test block is then retail's row for row, `lea ecx, [esi + esi*4]; cmp word [edx + ecx*4 +
+// 0xa], 2; lea eax, [edx + ecx*4]`), the same as `__forceinline` 1586 (7140 B: the index is scaled once again and the
+// getter expands inside it); the second fetch through a same-body getter that takes the surface (the linker folds it
+// into 0x1fa7f0) 1514 (the pointer is formed in EAX, but ahead of the compare, and the index is still scaled once),
+// with the index as a second parameter or with both parameters assigned in its body 1514 (same code), with the short
+// index 1562, taking only the index 1509 (same code as main: an unread parameter is not passed).
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
