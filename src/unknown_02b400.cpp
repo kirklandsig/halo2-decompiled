@@ -1503,6 +1503,20 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // inline helper returning the count 1633 (2703 B, +0x2); both helpers 1668 (2666 B). A do-while spelling costs the
 // four-way unrolling, so retail's zero-trip test over an unrolled loop is a top-tested loop under a guard, as the
 // volume-count leads above have it. Body unchanged.
+// M3 lane 13 r215 (reduced-image screens with 0x38390, 0x391f0, 0x28580 and 0x12de70, MATCH each run; control 822 at
+// 3483/3483 B, +0x17; body unchanged). Two readings of retail's bytes. Its exclusion scan is one if/else: the
+// exclusion test's hit and the scan's hit share the store that sets the flag (0x38ef2; the scan's hit reaches it
+// through the reload at 0x38eeb), and the scan is a counted loop with the index in a frame cell around the 0x38390
+// call. Its volume loop reads the count through the structure global ahead of the radius select, tests it for zero
+// (`test ebp, ebp; jle`), and reads the global again for the volume list inside that test, so the list is not a local
+// read beside the count. Forms: the hit written as `if (...) inside = true;` with the scan as a for with a break under
+// `if (!inside)` 840 (3491 B, re-measure of the recorded form); the flag assigned from the compare with that for scan
+// 827 (3491 B); the volume list read from the global in the loop body with the count in a local 856 (3499 B, first
+// difference +0x9: the unrolled loop then steps retail's two cursors, `lea edx, [ecx + 8]; add ecx, 0x20`, but there
+// is still no zero test and the global is read once); the count read from the global in the loop test as well 856
+// (3499 B, the volume loop is the same code); the list form with the first scan form 864 (3507 B), with the second
+// 864, the global-count form with the first scan form 865. 0x38390 expands in every one and the state stays a stack
+// argument. Not kept: all are above 822.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

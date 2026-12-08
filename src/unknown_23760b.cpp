@@ -230,7 +230,7 @@ const char g_44a9bc[5][11] =
 
 /* the characters a gamertag may hold */
 const wchar_t g_459c80[] = L"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
-const wchar_t g_459ad0[] = L"0123456789";
+wchar_t const *const g_459ad0 = L"0123456789";
 
 /* hands the keyboard the string to edit */
 // @retail 0x2381de

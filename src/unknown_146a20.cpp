@@ -759,6 +759,20 @@ bool g_47f05b;
 // 1-arg ctor 35 (140 B, al=1, mk=1, 0x146e30 121). Diagnostic (restored): `novtable` 1-arg base ctor with unrolled
 // `m_unknown08[i] = m_unknown08[i - 1]` loop keeps both vtable stores (`0x453760` and `0x4576a4`, all 10 peers MATCH)
 // at 54 (162 B), leaving the cross-ctor read and duplicate stores in the code. Body unchanged at 34.
+// M3 lane GD r51 (12 untried compiled fast trials with 0x146ac0, 0x146b80, 0x146bf0, 0x146da0, 0x146de0, 0x146fd0,
+// 0x1470f0, 0x147110, 0x22c0a0 and 0x22c3e0 all MATCH unless noted, 0x146e30 120, 0 caveats on 0x146a20; control 34
+// at 141/146 B, +0x25, al=4; header and body restored): composition `s_havok_fixed_block` (holding `c_havok_fixed_memory`
+// + `byte storage[0x15000]`) placed via `block`, via `g_479888` directly, via `s_havok_arena_layout` and combined with
+// `s_havok_alloc_stats` member ctor each score 28 (139/146 B, al=4, mk=4, all 10 peers MATCH: positional drop only from
+// the one-use `fb` local merging both `g_479894` stores into `edx` while gaining retail's arm reload and join `lea`,
+// shorter than retail and `0x453760` still elided, so not kept). Header trials (restored): `s_havok_alloc_stats` member
+// ctor in `c_havok_abstract_allocator` 34; mixed member-initializer list + body in `c_havok_fixed_memory_base` 34;
+// `method6`/`method7` in base 34; `init_header()` + `novtable` base 34; explicit virtual dtors on both base and derived
+// 34 (all 10 peers MATCH each); `size > 0` guard in base 34 (breaks 0x146b80 59, 0x146bf0 279, 0x146e30 168); `memset`
+// in abstract ctor 37 (149 B, breaks 0x146b80 38, 0x22c3e0 206, 0x146e30 129); default base ctor + inline `reset()` in
+// derived 31 (141 B, al=6, breaks 0x146b80 3, 0x146e30 121). Retail full-binary scan confirms 0x146a20 is the sole
+// function (1 of 12,762) with a pure-store same-block double vtable (`0x453760` then `0x4576a4` with no intervening
+// load). Body unchanged at 34.
 // @retail 0x146a20
 void function_146a20(void)
 {

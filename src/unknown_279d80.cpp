@@ -2610,6 +2610,15 @@ void function_27dd10(void)
 // 2 (both the same code everywhere). In function_288572: the `g_5044c0 = &g_504410` store ahead of the three frame-state
 // saves 15 (0x281b60 15, 0x285750 13, 0x288570 15); the `g_5044c0 = &g_504430` store ahead of the three restores 13
 // (0x281b60 13, 0x285750 11, 0x288570 98). Body unchanged.
+// M3 lane 14 r213 (reduced-image screen with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/0x2898b0;
+// control 2 / 2). Allocator view: the three saved frame fractions (one a pass) are the only float candidates left
+// without a register; their numbers 7, 8 and 16 go to the first integer pieces and pass 0's count and flags pieces end
+// as 24 and 52. Forms aimed at one more float value in the interpolation path: component_interpolate reading the
+// blend fraction once into a `real` at its top for the rotation and translation arms 2 (0x288570 120); its rotation
+// arm's fraction in a named `real` 2 (same code everywhere); root_offset_scale's root offset in a named `real` 2
+// (0x281b60 62: the named value takes a register and the sums change sides, the pair stays); the walk's blend-frame
+// fraction read into a named `real` beside the three saves and stored from it 2 (same code everywhere);
+// component_interpolate's three translation rows in named reals, then stored, 2 (same code everywhere). Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3248,6 +3257,21 @@ void function_2818e0(void)
 // M3 lane 16 r250 (fast screen with 0x27dff0 and the matched 0x285750/0x288570/0x289580/0x28aaa0; control 2 / 2): the five
 // shared-walk forms listed above 0x27dff0 this round, measured here: 954 (1094 B), 2, 2, 2, 2. Body unchanged.
 // M3 lane 4 r320: the five shared-walk forms listed above 0x27dff0 this round, measured here: 14, 2, 2, 2, 2. Body unchanged.
+// M3 lane 3 r369 (fast screens with 0x27dff0 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/0x2898b0;
+// control 2 / 2; body unchanged). Reading: in the pass that orders the pair the count's piece and the first pass's
+// flags piece tie, and the matched sibling 0x285750 differs only by a fourth float candidate ahead of them (its 1.0f,
+// held across the whole function). Forms, the saved frame state hoisted out of the per-pass walk into the wrapper and
+// shared by the three passes (by reference): all three saves (index, next index, fraction) 42 (0x27dff0 44, 0x285750
+// 46, 0x288570 73); only the fraction 42 (44, 46, 0x288570 65); only the two indices 2 (same code here; 0x288570 71);
+// the output cursor shared the same way 352 at 1685 B (0x27dff0 365, 0x285750 370, 0x289580 78); all four 349 (365,
+// 370, 0x288570 73, 0x289580 78). Retail gives the saved fraction a home per pass (0x2c, 0x28, 0x2c), so the per-pass
+// locals are retail's and the pair stays count first.
+// M3 lane 7 r288 (reduced-image screen with 0x27dff0 and the matched 0x285750; control 2 / 2). Allocator view: both
+// reloads belong to candidates named `local_2` (the wrapper's count, #25, priority 50, ECX; the pass-0 flags, #53,
+// priority 40, EBX). Forms in function_288571: the pass-0 walk given `g_sampling_settings.node_count` directly 397
+// (1681 B; 0x27dff0 412, 0x285750 433); the count declared ahead of the index and the cursor 2; the count declared bare
+// and assigned at the resets' place 2. In function_288572: the output pointer declared ahead of the in-place flag 2; the
+// flag cursor chosen ahead of the active-output store 2 (the four 2s the same code in all three). Body unchanged.
 // @retail 0x281b60
 void function_281b60(void)
 {

@@ -677,17 +677,6 @@ screen_load_proc c_level_select_screen::get_load_proc()
 	return list.alternate ? function_2b136d : function_2b130a;
 }
 
-class c_campaign_options_screen : public c_class_1473c9
-{
-public:
-	c_campaign_options_screen(long a, long b, word user_flags);
-
-	virtual screen_load_proc get_load_proc();
-
-	long value610;
-	bool value614;
-};
-
 // @retail 0x2b14a3
 c_campaign_options_screen::c_campaign_options_screen(long a, long b, word user_flags) :
 	c_class_1473c9(0xd1, a, b, user_flags),
@@ -5703,7 +5692,7 @@ void __stdcall function_2c52e7(char const *map_name)
 
 
 // @retail 0x2c5224
-void c_level_select_screen::v18(void *parameters)
+void c_campaign_options_screen::v18(void *parameters)
 {
     volatile long definition_index = function_1480ff(screen_id);
     s_screen_layout layout = { 0, 1, { { 0, 0, 0, 0 } } };
@@ -5994,14 +5983,6 @@ void c_widget_45adf0::v3()
 }
 
 /* The screen waiting for a map to finish loading. */
-class c_load_progress_screen : public c_class_1473c9
-{
-public:
-    virtual void v3();
-    long state;
-    bool dialog_shown;
-};
-
 bool window_manager_channel_has_dialog(long channel);
 word function_1901fc();
 bool __stdcall function_2c55c4(long unused);
@@ -6015,7 +5996,7 @@ void __stdcall function_2c52e7(char const *map_name);
 extern real g_509334;
 
 // @retail 0x2c542b
-void c_load_progress_screen::v3()
+void c_campaign_options_screen::v3()
 {
     c_class_1a2c81::v3();
     if (!ANIMATION_FLAG(animation, 1))
@@ -6024,13 +6005,13 @@ void c_load_progress_screen::v3()
             window_manager_channel_has_dialog(1) ||
             window_manager_channel_has_dialog(3))
         {
-            if (!dialog_shown)
+            if (!value614)
             {
                 function_14800c(v20(), v21());
-                dialog_shown = true;
+                value614 = true;
             }
         }
-        else if (state == 0)
+        else if (value610 == 0)
         {
             byte *entry = (byte *)function_148d61();
             char *map_name = 0;
@@ -6051,11 +6032,11 @@ void c_load_progress_screen::v3()
                 }
                 break;
             case 3:
-                if (!dialog_shown)
+                if (!value614)
                 {
                     function_14800c(v20(), v21());
                     dialog_ok_show(1, 0x22, 4, function_1901fc(), function_2c55c4, 0);
-                    dialog_shown = true;
+                    value614 = true;
                 }
                 break;
             default:
