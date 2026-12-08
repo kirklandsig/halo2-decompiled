@@ -1710,6 +1710,18 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // and matches all 33 switch/epilogue insns including `sub eax, ebx`, yet `g_4e6464->time` still clobbers `EBX` and
 // re-zeroes it inside the loop, proving `CON(0)` in `EBX` alone does not prevent `[esi+eax*8+0x14], ebx` folding).
 // Body unchanged at 188.
+// M3 lane GA r120 (23 valid compiled untried fast trials across 2 batches with all 9 matched peers 0x12c960, 0x12ccf0,
+// 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and 0x12d5a0 MATCH throughout, 0 caveats; control 188 at
+// 651/658 B, +0x16; body unchanged): on HEAD 188: reusing one `D3DTexture *` local for `loaded`/`candidate`, separate
+// loop-local out-bools passed to fallback `0x12c990`, split `0x12de70`-style `g_4e6470 > 0` throttle, stack-slot
+// renames (`a_restricted`/`z_result` and full 6-local order), `do-while` / `while` loops, and `case 1` before `case 0`
+// all tie 188 (`651 B`, same code); swapped `if (!loaded)` first 190 (`654 B`); `level` `if/else` + `priority = 2` +
+// `failed = true` switch 191 (`664 B`); shifted `(bitmap->flags >> 9/7) & 1` 196 (`662 B`); `failed = true` switch
+// combined with reused `loaded`, separate loop out-bools, per-case `failed = true`, `default` mid-switch, bool-cast
+// flags, or single-exit `goto done` all 198 (`669 B`); `priority = 2` before `level` + `failed = true` switch 200;
+// per-case `g_4e647a = true; return result;` 203 (`637 B`); outer `D3DTexture *shared = NULL` 203 (`660 B`, + `failed =
+// true` switch 230); `case 2` without `default` + `failed = true` 205; `priority = 2` at top with `restricted`/`failed`
+// 210 (`fr=0x14`). Body unchanged at 188.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

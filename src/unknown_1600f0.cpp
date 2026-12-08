@@ -2351,6 +2351,23 @@ PRIVATE inline long score_string_list_1608e0()
 // `++row_number`, in `title`, between `header_frac`/`header_alpha`, or `field_270` in header 363/685); `if`
 // `score_width` on retail `if (0x188)` also restores `panel` in `EBP` at 144 (`time_label` `l,r,t,b`, all-4 155, negated
 // 157, `no_lrtb` 496, member `if` 601, both `if` 689, `score+time` `if` 694). Body unchanged at 679.
+// M3 lane GA r120 (48 compiled untried fast trials across 5 batches with all 7 matched peers 0x161420, 0x1600f0,
+// 0x1603f0, 0x161ef0, 0x15f120, 0x163350 and 0x1631f0 MATCH throughout; control 679 at 2879/2879 B, +0x2, fr=0x798;
+// body unchanged): on HEAD 679, `0x1603f0`-style uncast `name_width` + `function_161ef0` ties 679 (`2879 B`). On clean
+// pure-retail-backed forms (`long height`, direct `origin`/`row_position` short point pair, `row_number = 0` with `frac`
+// no-`fade` `PIN`, retail header color order, doubled `||` widths, `function_161ef0`, `if (panel->team_count)`):
+// inlining loop `show_icon`/`seconds` or using `bool show_icon` moves the frame to `0x7a8` (`2861 B`, 710..718 across
+// `0x1603f0`/all-uncast/`short` widths, uniform `l,t,r,b`/`l,r,t,b`/`t,l,b,r`, `row_position.y + 0x14` bottoms,
+// swapped `time_label` sum, aggregate `title_bounds`, and shared colors `710`/`714` at `0x7a0`); keeping `long
+// show_icon` restores exact `fr=0x79c` and `2879/2879 B` (`panel` in `EBP`, exact `origin` reloads) at 697 (`+0xc`,
+// identical across `0x1603f0`/all-uncast/`short` widths, uniform `l,r,t,b`/`t,l,b,r`, `title_bounds` agg,
+// `score_string_list_1608e0`, `row_position.y += 0x18`, `display.team_count`, shared colors, and swapped header color
+// decls; `team_count`-first sums 695; `row_position.y = origin.y + 0x18` before `header_frac` 694 at `+0x20`, `l,r,t,b`
+// `al=394`; diagnostic `volatile height` 707 at `2904 B`). Uniformly moving `++row_number` after `PIN` at all 4 fades
+// with early `team`/`row_player` cuts `mk` 135 -> 88..96 and scores 664 (`l,r,t,b`) / 662 (`l,t,r,b` + early `y + 0x18`,
+// `2879 B`, NOT kept: frame grows to `0x7a4`; `postinc`/`after_frac` 718 at `2858 B`; dropping `entry`/`seconds`/
+// `show_icon` restores `fr=0x79c` and `origin` at `[esp+0x10]` with `al=265`, 716..719 at `2855 B` because plain
+// `height` stays in `ESI` instead of spilling to `[esp+0x28]`). Body unchanged at 679.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {

@@ -2264,6 +2264,18 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // Diagnostic (match-only, restored): `inline` on 0x26ccb0's definition 198 (the same code), and with `inline` on
 // 0x210690's as well 236 (the same code as 0x210690's alone), so 0x26ccb0's summary plays no part: only the two
 // transforms' summaries decide the cosine's reloads. Body unchanged; still BLOCKED-BY 0x210690/0x210770.
+// M3 lane GD r57 (14 untried clean-main fast trials with 0x29a190, 0x1f9580, 0x1f9e70, 0x210690, 0x210770, 0x26ccb0,
+// 0x1e5450, 0x2b400 and 0x1fa7f0 all 9 MATCH each run; control 198 at 1173/1173 B, +0x4f, ins=298/296, al=207,
+// mk=80; body unchanged): `offset_pt = { offset * side.i, offset * side.j }` ahead of `desired` 196 (`1177 B,
+// 296/296 insns, al=204, mk=59`, -2 under keep bar); `__forceinline` `movement_normalize2d` with `length_sq` local,
+// named 2-D trace pointers for `local_origin`/`local_direction`, and `dy`/`dx` locals for `desired` all tie 198
+// (same code); named `side_scale = left ? 0.0f - radius : radius` for `planar_scale` 209 (`1158 B, 296/296 insns`);
+// direct `origin` at `vector2d_from_points2d` only (keeping `&origin`/`local_1` elsewhere) 226 (`1176 B, al=206,
+// mk=60`); early `if (type != 0 && type != 1) goto done;` 248 (`1155 B`); existing `function_1f9581` on `left` only
+// or `left`+`cosine`, separate center/origin dot locals on `lateral` only or `forward` only, and multi-step `offset`
+// all 249 (`1184 B, mk=61`); `angle` local with `if (left) result = 0.0f - angle; else result = angle;` 273 (`1200 B,
+// mk=68`); `result = 0.0f` declared after `movement_normalize2d(&direction)` 277 (`1190 B, +0x43`). Radius stays
+// XMM4 (`+0x4f`); still BLOCKED-BY 0x210690/0x210770 call summaries. Body unchanged.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)
