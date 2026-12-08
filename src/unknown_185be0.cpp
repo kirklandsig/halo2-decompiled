@@ -138,6 +138,9 @@ static __forceinline void turn_hold_scale_185be0(real *turn, real *hold_time, re
     else *hold_time = 0.0f;
 }
 
+// 0x185be0 status (fast check, 2026-12-07): 2 instructions differ of the whole body. After the pow() call retail
+// emits `xorps xmm6, xmm6` and then loads the degrees-to-radians constant into xmm4; ours loads the constant first.
+// Nothing else differs, so this is scheduling of the two hoisted values, not a different form.
 // @retail 0x185be0
 void __stdcall function_185be0(long arg_0, long arg_1, real arg_2, real arg_3, s_186ab4 *arg_4, s_186ab3 *arg_5)
 {
