@@ -1554,6 +1554,21 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // * sizeof(short)` 116 (784 B); `short current = count` before `if` + `(short)hull_count` compaction 156 (791 B, E3=1),
 // all three locals before `if` 245 (792 B, E3=1); `unsigned short current` 244 (784 B, E3=1); `long j` candidate scan
 // 198 (`0x239d50` 34); compaction `long i` 148, `long j` 221 (`0x239d50` 80); early `if (!= 2) return 0;` 233 (787 B).
+// M3 lane GB r115 (28 compiled untried fast trials across 2 batches checking all 8 matched peers 0x239b80, 0x239cb0,
+// 0x239d50, 0x23a160, 0x23a220, 0x23a2b0, 0x23a430 and 0x23a6f0 all MATCH unless noted, 0 caveats on 0x239e50; control
+// 111 at 784/784 B, +0x28, fr=0x14, 247/247 insns; body unchanged): lowest-scan stepped pointer 110 (784 B, -1 under
+// bar, swaps `add eax, 8`/`inc ecx`); `best_distance` after `hull_count++` 111 and `real const eps` 111 (same code);
+// forceinline lowest out-param helper 112 (784 B); reversed `(points, count)` forceinline lowest helper 211 (765 B,
+// `0x239d50` 80); `previous_angle` stored ahead of `current` 113; `polygon_difference_23a220` in candidate loop 231
+// (784 B); hoisted current-point pointer 259 (763 B, fr=0x10); stepped candidate pointer 171 (784 B); pre-increment
+// `++hull_count` 226 (784 B); `if (count > 0 && ...)` 208 (`0x239d50` 80); compaction `if (>= count)` early-return
+// 165 (784 B); `while (j < i && indices[j] != indices[i])` 212 (long or short `hull_count`, 784 B); `break`+`break`
+// single-exit 228/227 (763/764 B); `long hull_count`: `sizeof(short) * (i - j)` 145, `memcpy` 170 (800 B), `short *src`
+// 138, `memmove` before `hull_count = i - j` 226, `(short)hull_count << 1` 116 (784 B, +0x40), `(unsigned short)span *
+// 2` 134; `short hull_count = 0`: `sizeof(short) * (i - j)` (with or without `short span`) 121 (784 B, `0x239d50`
+// MATCH), `long span = i - j; hull_count = (short)span; sizeof(short) * (short)span` 116 (784 B, +0x40, `0x239d50`
+// MATCH), `memmove` before `hull_count = i - j` 132 (`0x239d50` MATCH), `(size_t)hull_count * sizeof(short)` or
+// `hull_count << 1` 212 each (764 B, `0x239d50` 80). Body unchanged at 111.
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {

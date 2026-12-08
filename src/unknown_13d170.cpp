@@ -1656,6 +1656,18 @@ struct s_physical_block_iterator
 // `35`, `<` limit `MIN` `32` (`+0xb4`), `long i = head` before `if (i != tail)` `37` (`+0xcc`), `if/else` page-count
 // helper `383` (`+0x22`). On clean HEAD: `default, case 1, case 0` keeping `MAX(0, ...)` + two-stage insertion `216`
 // (`1226 B`). Body unchanged at 201.
+// M3 lane 3 r370 (fast screen with 0x13d320 and 0x13d830, both MATCH each run; control 201). The held 31 lead
+// rebuilt (31 at +0x1ef); with main's plain `for` loop and its `next` local in place of the inverted loop 37 at
+// +0x2f9 (the loop-top test then keeps retail's `mov eax, edx` order, but the latch compares `next` before the copy);
+// with the step in the `for` header 37 at +0xcc. On the `next` form a forced-ranking search's best is the insertion
+// result in EDI (37 -> 8: the deletion walk's bit/maximum pair and the latch copy are left). The result takes EBX
+// because EDI is still unused when it is coloured; the outer walk's block index piece (rank 20: +108 referenced,
+// -88 over the candidate push, the empty-segment arm and the busy test) would take EDI first if it ranked above the
+// result (72). Forms, on the header-step form unless noted: the busy flag as a conditional expression 361 (1195 B,
+// rank 34); `next_tail` written out at its two uses 37 (same code, rank 20); the busy call ahead of the segment stores
+// 371 (1180 B, rank 24); the next block index read through `current` again 386 (1215 B; the result then takes EDI,
+// lead only); on the `next` form the limit test's operands swapped 370 (1235 B), the entry formed through a `blocks`
+// local 37 (same code). Body unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

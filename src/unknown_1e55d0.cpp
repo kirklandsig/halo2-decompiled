@@ -901,6 +901,11 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // matching 339/341 insns, leaving only the swapped `xmm3`/`xmm0` reload after `call 0xb87b0`; without `cap_shape` 49,
 // without `physics_ref` 34 at `+0x175`, with separate `px`/`py`/`pz` stored z,y,x 173); assignment-in-ternary variant
 // 86 (same with `0xb7430` `bool result` 86). Still BLOCKED-BY 0xb7430.
+// M3 lane 1 r227 (reduced-image screen with the 12 matched peers listed above, all MATCH each run; control 262 at
+// 1192 B): the bounds test as a negated `<` chain 262 (same code); the object pointer not fetched again after the
+// position store 247 (1180 B; NOT kept: retail loads the object table again there, as 0xb7430's own body does); the 0x20
+// flag tested as `(... >> 5) & 1` 267 (1196 B); the position local declared at the top of the 0x20 block 262 (same
+// code); the rate read at each axis (re-measured) 266 (1196 B). Still BLOCKED-BY 0xb7430. Body unchanged.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

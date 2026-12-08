@@ -827,6 +827,15 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // first 400 B), `rx/ry/rz` `1E` 287, `k` inside loop 553, `if (field_5000 > 0)` 527 (2683 B, al=65); `long` count +
 // `short local_4` + `x3_y3_z1` with `k` inside loop 500 (2695 B, al=42, mk=27), `if (field_5000 > 0)` 534 (2683 B,
 // al=41, mk=27). Body unchanged (91).
+// M3 lane 11 r223 (H2M_FAST with 0x180b60, 0x180c60, 0x17cfa0, 0x439d0, 0xd47d0, 0x131c20, 0x30bf0, 0x13d830 and
+// 0x142570, all MATCH each run; control 91 at 2683/2683 B, +0xa, aligned 61, masked 34). Frame reading on main: the count
+// sum shares the strip loops' running base (11 references, the densest cell, +0x0) and the vertex index shares the strip
+// size (7, +0x4); retail has the vertex index's cell at +0x0, as the shared counter/base forms above give. Forms: the
+// inner strip index as a long 443 (2661 B); the strip size as a long 333 (aligned 98); the outer strip index as a long
+// 409 (2692 B); the output's seeded flag read once into a bool for both tests 566 (2695 B); the fourth quad index as
+// the negated selection (`local_16 + 2 < local_15 ? local_13 + local_16 + 2 : local_13`) 96 (aligned 66); the vertex
+// output through one element pointer re-measured 499. Still BLOCKED-BY 0x17cfa0 (contributor) for the call setup.
+// Body unchanged (91).
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {
