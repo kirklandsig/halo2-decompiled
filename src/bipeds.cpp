@@ -5552,6 +5552,20 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // mk 111; without special 566 at 2714 B, al 307, mk 118); + limit override 565 (2689 B, 642 insns); + turned_j + limit
 // override 576 (exact 2712/2712 B, 646 insns, al 319, mk 144); limit + turned_j + clamp cross3f + node_count 540 (2716 B,
 // 650 insns). Body unchanged at 408.
+// M3 lane GA r108 (22 compiled untried fast trials across 2 batches with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100
+// and 0x1faf80 all MATCH; control 408 at 2722/2712 B, fr 0x78, +0x4e, 650/650 insns, al 425, mk 245; body unchanged):
+// `bool special = false` pre-check + mode-6 single-exit `changed = true` (same with `switch (*(long *)(state + 0x70))`)
+// drops 408 -> 399 (2726 B, +0x52, 650/650 insns, al 414, mk 229, NOT kept: 2726 B moves +4 B away from retail 2712 B):
+// raises `changed`'s spill cost above `special` and matches all three byte homes (`changed +0x11`, `special +0x12`,
+// `wall +0x13`), all 11 `0xe02a9..0xe02d4` insns, and both epilogues verbatim; `changed = true` in each non-3 `if/else if`
+// arm + `bool special = false` also fixes `+0x11/+0x12` at 478 (2721 B, same with mode-6 `changed = true`). Stacking on
+// the 399 lead (`+0x11/+0x12` preserved throughout): `clamp cross3f` 557 (2712/2712 B, 650/650 insns), `wall1 cross3f`
+// 583 (2716 B), all-4 `cross3f` 564 (2712/2712 B), `limit` override 498 (2728 B, mk 223), `rigid_transform_scaled`
+// `orientation` + `sizeof(orientation)` `node_count` inside/pre-test 559/561 (2716 B, al 411/404, mk 212/201), `clamp` +
+// `limit` 531 (2712/2712 B), `0.98f` `dot_product2d` 455 (2728 B), all-4 `cross3f` + `limit` + pre-test `node_count` 581
+// (2712/2712 B). Other HEAD trials: `can_turn` + `special` 582 (2694 B, `+0x12/+0x11`), typed `orientation` + `node_count`
+// 566 (2712/2712 B, mk 228), `vector3f_assign` pitch 408 / clamp 518 (2727 B), local `vector3f c` wall triples 643
+// (2758 B), full-block `forward` ptr 462 (+ 4 `cross3f` 557 at 2713 B), `TEST_FIELD_BIT` bit 0 408. Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
