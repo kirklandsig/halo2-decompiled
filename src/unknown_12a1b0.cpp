@@ -4031,6 +4031,13 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // + `s_track_def_flags` bitfields 738 at fr 0x38; + 4-call `(byte)flags & 1` 728/723 at mk 139..140; + 5-call
 // `bit_vector_set` 751 at fr 0x4c; + `start_sound` local / `if (state == 0)` outer / stop `fade_duration` `if/else` tie
 // 722; + hoisted `tracks` 732 at fr 0x40). Body unchanged at 495.
+// M3 lane 8 r295 (reduced-image screens with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070, 0x21cf80, 0x21a050, 0x21a080,
+// 0x21bd00, 0x21be20 and 0x21b940, all MATCH each run; control 495 at 2504/2518 B). Retail reads the flags parameter
+// from its stack home at each test and computes the alternate bit after the NONE test, with the constant 1 in EBX
+// (`mov ebx, 1; and al, bl`); ours holds the flags' entry piece in EBX. Forms: the alternate bit declared inside the
+// NONE guard 656 (2488 B), the same written `flags & 1` 656, the same with the closing flag store reading the
+// parameter 656; declared inside the availability block 494 (2504 B, one point, a moved declaration: not kept);
+// declared after the result flag 495 (same code). Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

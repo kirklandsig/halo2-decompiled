@@ -4262,6 +4262,21 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // `or eax, -1` (+1) shift the 85-insn tail. Other untried trials: inner vehicle/fallback arm swap 336, `local_10` after
 // `local_11` 336, base-first lerp 336 (same code each); `cross3f` after `up` 341; `local_6` between `local_13` and
 // `local_14` 532 (2300 B, fr 0xe8). Still BLOCKED-BY `local_4` spill / 0x16f3a0 / 0x1420f0 / 0x1427f0.
+// M3 lane 16 r251 (fast screens with 0x125b40, 0x220790, 0x129aa0, 0x210770, 0x1427f0, 0x1420f0, 0x11c120, 0x16f3a0,
+// 0x178c80, 0x14ddc0, 0x14de70, 0x155760, 0x11d6a0, 0x11d950, 0x185be0, 0x1c4590 and 0x16f3a0's callers 0x1396c7,
+// 0x153d10, 0x176210, 0x1132f0 and 0x23de50 (45 as on main); control 336 at 2297/2290 B, aligned 314, masked 112;
+// body unchanged). Aimed at the state-pointer select, which is the existing getter 0x16f3a0 written out in each arm.
+// The getter called in both arms with its out-of-line marker dropped at its definition: 485 at 2329 B (frame 0xec,
+// aligned 254, masked 95): it expands to retail's `xor edi, edi; cmp word; cmovne` with the index test folded away,
+// the 0x155760 result is still spilled and NONE still holds EBX, and of its five other callers only 0x176210
+// expands it too (371; 0x1396c7, 0x153d10 and 0x1132f0 stay calls and match). The getter in the first arm only 487
+// (2331 B), in the second arm only 427 (2314 B). With the marker kept 537 at 2290 B (two calls). Other bodies of the
+// getter (diagnostics on 0x16f3a0, restored): a ternary return and an early return each give 555 at 2339 B here
+// (r289's sete/dec/and select, `test bx, bx`) and break the getter itself (10) and its callers (0x1132f0 65,
+// 0x1396c7 1, 0x153d10 1, 0x176210 342); nested tests give the getter's own code and 485 here again. So the
+// getter's body on main is the source form, its expansion is the same select as this body's, and the result's
+// spill does not come from how the select is written. Still BLOCKED-BY the result's spill, 0x16f3a0 (expanded
+// here and called from 0x176210 in retail), 0x1420f0 and 0x1427f0.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {
