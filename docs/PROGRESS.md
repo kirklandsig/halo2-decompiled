@@ -2,6 +2,36 @@
 
 The newest entry comes first.
 
+## 2026-12-08: 11163 functions match
+
+```
+matched 11163 of 11326 game functions (2489279 of 2786206 bytes, 89.34%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- Machine 3's batch 560 (#1964): `0xf0760` and `0x24cf66` match.
+
+## 2026-12-08: 11161 functions match
+
+```
+matched 11161 of 11326 game functions (2485363 of 2786206 bytes, 89.20%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @NiceLikeTryce's #1963: - #1963 (NiceLikeTryce): game build, the script tables in `src/unknown_209520.cpp`. `g_47137c` now has external linkage, so all 1053 pointers in `g_473468` resolve. Its 49 nonzero address fields are filled with retail's targets, each a global named at its retail address. The 14 usage strings of the 25 type entries `g_44b098` to `g_44b218` are named at their retail addresses. No function body changed; 0 lost, and `tools/game_build.py --stubs` still has 0 compile failures and 0 unresolved symbols.
+
+## 2026-12-08: 11161 functions match
+
+```
+matched 11161 of 11326 game functions (2485363 of 2786206 bytes, 89.20%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 559 (#1962): `0xc7840` match.
+
 ## 2026-12-07: 11160 functions match
 
 ```

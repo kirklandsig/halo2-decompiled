@@ -715,6 +715,10 @@ static inline long bungienet_user_voice_setting(short kind)
 // read: the selector with two `goto` exits to a shared default 29 (100 B); the selector as one `kind == 1 && available`
 // if/else 11, with the availability tested first 16; the old setting typed `dword` 4; the availability arm as a
 // conditional expression inside the kind test 4 (both 4s the same code). Body unchanged.
+// M3 lane 1 r226 (reduced-image screen with 0x8c5b0/0x8c660, both MATCH each run; control 4), all with the existing
+// kind read: the selector `__forceinline` 4; the availability helper as one returned `&&` expression 4; the selector as
+// `if (kind == 1 && available) return payload; return 1;` 11; the controller formed in place from the table with no
+// accessor 4 (the 4s the same code); the change test written `old_setting != setting` 5. Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

@@ -5579,6 +5579,23 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // (2712/2712 B). Other HEAD trials: `can_turn` + `special` 582 (2694 B, `+0x12/+0x11`), typed `orientation` + `node_count`
 // 566 (2712/2712 B, mk 228), `vector3f_assign` pitch 408 / clamp 518 (2727 B), local `vector3f c` wall triples 643
 // (2758 B), full-block `forward` ptr 462 (+ 4 `cross3f` 557 at 2713 B), `TEST_FIELD_BIT` bit 0 408. Body unchanged.
+// M3 lane GB r108 (33 compiled untried fast trials + 1 repro across 3 batches with 0xdd360, 0xe1c40, 0x11dbb0,
+// 0x107ed0, 0x27a100 and 0x1faf80 all MATCH; control 408 at 2722/2712 B, fr=0x78, +0x4e, 650/650 insns, al=367,
+// mk=187; body unchanged): on the `399` lead (`bool special = false` pre-check + mode-6 single-exit `changed = true`,
+// repro 399 at 2726 B, +0x52, al=354, mk=177, `ch=+11` preserved throughout): `cross3f(&facing, &turned, &cross)` +
+// `dot3f(&cross, &biped->up)` or `dot3f(&biped->up, &cross)` in wall `overshoot` 592/592 (`2743 B, 655/650 insns`,
+// slashing `al` to 289 and `mk` to 159 by matching retail's `0xe0750..0xe07c9` schedule); + `clamp cross3f` alone 618
+// (`2745 B, al=265, mk=177`); + `clamp cross3f` + `sizeof(orientation)` `node_count` with pre-test `a`/`b` (`C1`)
+// 594 (`2722 B`, `ov_up` 598 at `2726 B`); `C1` + `wall1 cross3f` 601 (`2729 B, al=268, mk=176`); `C1` + `limit =
+// 0.99f` override (`f07`) 433 (`2724 B, 650/650 insns, al=325`: aligns every anchor from `0x30bf0` clamp through mode 6
+// at delta 0, but `limit` override swaps mode-6 `yaw`/`sin(yaw)` between `+0x14` and `+0x18`; + `wall1 cross3f` 606 at
+// `al=280`, + `turnj` 587, `cross3f_staged` 604, on HEAD 439 at `2720 B`, without mode-6 `changed` 438); `C1` + `limit`
+// default-first 487 (`2715 B`); `C1` + `turned_j` 559 (`2712/2712 B, 649/650 insns`); `C1` + wall1 `cross3f`+`dot3f`
+// `sine` 638 (`+ wall1 cross3f` 622, + `turned_j` 622, + `limit 0.99f` 630 at `al=275, mk=161`). Other `399` trials:
+// `turned_j` 623 (+ `node_count` 616 at `mk=164`, + `clamp` 508, + `limit 0.99f`/`def` 572/604, + `clamp`/`all4`+`limit`
+// 534/534 at `2720/2724 B, 650/650 insns`); `limit 0.99f` alone 498 (HEAD 507), + `node_count` 537 (`2704 B`), + `clamp`
+// 531 (`2712 B`); wall1 `sine` `(k+j)+i` 465 (+ `turned_j`+`node_count` 608), wall1 `cross3f`+`dot3f` `sine` 617. Body
+// unchanged at 408.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
@@ -8278,6 +8295,16 @@ void __stdcall function_b8600(long object_index, long unknown);
 // retail's exact `mov eax, edx; push eax` at R[193], dropping E15 426 -> 152 (2172 B, +0x5f, 357/357 consecutive insns
 // R[47..403] byte-exact); on E15 + `still = false/true` + De Morgan tail 531 (2190 B, al 79, mk 33), + separate
 // `0x1427f0` + `vel_obj` or inline `vel_set` 524 each (2190 B, al 76, mk 30). Still BLOCKED-BY 0xb7430.
+// M3 lane 11 r222 (fast screen with 0xdd300, 0xdd7d0, 0xddfb0, 0xe2e90, 0xe6f90, 0xe0dc0, 0xe4050, 0xe5930, 0x1427f0,
+// 0x1c4b00, 0x1c3770, 0x1c4a80, 0x1cd8a0 and 0x1e67a0 MATCH, 0xe0c70 63 and 0x1e55d0 262 each run; control 474, aligned
+// 180, masked 84). Retail cross-references: 0x1c4a80 has three callers (0xb755a, 0xe2c31, 0x1e58f3), one in the
+// disabled 0xb7430 body; 0xe0dc0 has nine, two here (0xe2850, 0xe287c), while this build expands all three source
+// sites. Forms: the 4/5 physics-mode test through a `long physics_mode` local read twice (retail `movzx eax, byte ptr
+// [esi]; cmp eax, 4; ... cmp eax, 5`) 477 (2257 B, aligned 177: retail's rows, positional rise); `still = false;`
+// before the 0xddfb0 call and `still = true;` in its arm 624 (2264 B); the idle test on the `requested` local 474
+// (same code); the animation id initialised in place from the lookup (retail tests the returned object in place,
+// `cmp word ptr [esp + 0x26], -1`) 599 (2245 B, aligned 203); the physics-mode local with the in-place animation id
+// 602 (2248 B). Body unchanged; still BLOCKED-BY 0xb7430.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {

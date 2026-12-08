@@ -675,6 +675,11 @@ void function_19c6d0(s_record_pool *data, long key0)
 // subobject projection, `long const &hwm` local ref, swapped iterator `datum_index`/`index` stores, early-return `do-while`,
 // and `s_record_pool *const data` iterator member all tie 51 (still hoisting `[ebx+0x38]` into `edi`), while by-value
 // `make_pool_iterator(data)` scores 67 (401 B, +0xd). Body unchanged at 65.
+// M3 lane 1 r226 (reduced-image screen with 0x19c6d0/0x19c190/0x19c5f0/0x19c580, all MATCH each run; control 65): the
+// walk's datum declared in the while condition (`while (s_level_datum *datum = ...)`) 65; the first loop's entry from
+// the local table (`get_entry_c(table, i)`, no second table lookup) 164 (353 B); the key test written `NONE !=
+// entry->key` 65; the flagged index `long const` 65; the search test written `NONE != binary_search_4byte(...)` 65 (the
+// 65s the same code). Body unchanged.
 // M3 lane GD r49 (11 compiled untried fast trials with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580, 0x19c7c0,
 // 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH each run, 0 caveats; control 65 at 400/393 B, +0x91; body unchanged): on 65
 // base, `long const *key_ptr = &entry->key` at all 3 reads ties 65, `bool is_flagged = (entry->flags & 1) != 0` before
