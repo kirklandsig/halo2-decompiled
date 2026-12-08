@@ -756,6 +756,21 @@ void function_19c6d0(s_record_pool *data, long key0)
 // the count store, `index` kept, 97 (393 B); the walk's search test negated with `continue` 65 (same code); loop 1's
 // two tests as `continue` guards 65 (same code); the flagged push ahead of the sorted-key store 107 (393 B). Body
 // unchanged.
+// M3 lane 6 r305 (fast screen with 0x19c6d0 and 0x19c190, both MATCH each run; control 65). A forced compile that
+// leaves the hoisted bound uncoloured on the one-use key-local form gives 56 and keeps the bound in a stack cell, not
+// in a second read of the pool field, so retail's latch read is a load the optimiser never merged with the guard's
+// (not a register that ran out). A survey of retail's 419 bitmap scans finds the ten re-reading ones beside hoisted
+// walks of the same pool in the same file (0x123970 against 0x123680, 0x6b4a0 and 0x6b950 against 0x6b800 and
+// 0x6b890, 0x12dba0 against 0x12ddd0, 0x1fb510 against 0x1fb6f0 and 0x1fb760), so the cause sits in the walking
+// function, not in the pool or the file. Forms, all on the key-local 51 form: `data->valid = true;` through the
+// function's own parameter ahead of the walk (diagnostic) 55 (401 B, the bound still merged); the same store through
+// `iterator.data` in the walk (diagnostic) 54 (401 B, still merged); the same store through the step's own pool
+// local, in the finished arm of a file-local copy of the header step (diagnostic) 32 (397 B: retail's guard compare
+// from memory and its latch re-read appear, the store itself is the 4 bytes over); an iterator with its two indices
+// as an array member and the bound read through the iterator 82 (368 B, the step outlined); the header iterator
+// passed through one pointer local 51 (same code). Reading: only a constant-offset store through the very pointer
+// local the scan reads its bound through stops the merge; the parameter and the iterator's field count as other
+// symbols. Body unchanged at 65.
 struct s_flagged_keys
 {
 	long count;
