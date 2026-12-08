@@ -1069,6 +1069,12 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // local declared ahead of the loop and assigned in it 27; the busy loop as `for (; busy; )` 27 (both the same code); the
 // guard's compare with the object time first 28; the tail's pointer written out at each of its two stores 46 (272 B); the
 // time fix as `*local_0 - 1` 57. Body unchanged; still BLOCKED-BY 0x223e00.
+// M3 lane 6 r304 (fast screen with 0x12e210, 0x223e00 and 0x12de70, all MATCH each run; control 27): the guard's
+// step-back as `(*local_0)--` 57; that with round 85's field-address read for the loop's release argument (the test
+// on the field) 62 (267 B); the loop's test and release argument both through the cache-block getter, as matched
+// 0x12e210 reads its block, 114 (291 B: the pool reloads after the calls), with the guard through the getter too 94
+// (273 B); the loop reading the field at each use with the `(*local_0)--` step-back 57. Body unchanged; still
+// BLOCKED-BY 0x223e00.
 // @retail 0x12e290
 void __stdcall function_12e290(long block_index)
 {

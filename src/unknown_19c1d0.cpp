@@ -680,6 +680,29 @@ void function_19c6d0(s_record_pool *data, long key0)
 // the local table (`get_entry_c(table, i)`, no second table lookup) 164 (353 B); the key test written `NONE !=
 // entry->key` 65; the flagged index `long const` 65; the search test written `NONE != binary_search_4byte(...)` 65 (the
 // 65s the same code). Body unchanged.
+// M3 lane GB r110 (16 compiled untried fast trials with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580,
+// 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH each run, 0 caveats; control 65 at 400/393 B, +0x91, al=17,
+// mk=9; body unchanged): on 65 base (11 trials), `flagged.elements[++flagged.count - 1]`, `flagged.count++;
+// flagged.elements[flagged.count - 1]`, `flagged.elements[(flagged.count += 1) - 1]`, and `flagged.count =
+// flagged.count + 1; flagged.elements[flagged.count - 1]` all score 152 (371 B, +0x12, promoting `flagged.count`);
+// 2-use `long key = entry->key` inside `if (entry->key != NONE)` 97 (393 B, +0x35, al=14; with `++flagged.count - 1`
+// 154 at 369 B); `unsigned long count` in `s_flagged_keys`, `s_entry_c const *entry`, `c_array_sorter sorter` at
+// function top or without inner block, and aggregate `s_record_pool_iterator iterator = { data, NONE, NONE };` all
+// tie 65 (same code). On `s_flagged_keys::push(long)` 51 base (+0x11d, al=6, mk=5; 5 trials): aggregate iterator
+// init, reversed iterator init with `while`-declared `datum`, non-const `s_record_pool` subclass method scan, and
+// top-level `sorter` all tie 51 (still hoisting `[ebx+0x38]` into `edi`); `iterator->index >= NONE` guard 52 (+0x117,
+// `inc` vs `lea`, still hoisting `edi`). Body unchanged at 65.
+// M3 lane GD r49 (11 compiled untried fast trials with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580, 0x19c7c0,
+// 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH each run, 0 caveats; control 65 at 400/393 B, +0x91; body unchanged): on 65
+// base, `long const *key_ptr = &entry->key` at all 3 reads ties 65, `bool is_flagged = (entry->flags & 1) != 0` before
+// `keys[count++]` 135 (400 B, +0x12), Loop 3 flag store via `level_datum_get(data, iterator.index)->flag = true` 57
+// (393 B, NOT kept: recomputes `[ebx+0x44]+index*8+2` instead of retail `mov byte ptr [edi+2], 1` and still hoists
+// `high_water_index`). On `s_flagged_keys::push(long)` 51 base (+0x11d): `level_datum_get(data, iterator.index)->flag`
+// 43 (393 B, same non-retail recompute), `s_record_pool`-derived `thiscall` `next_abs`/`iter_step`, clearing
+// `iterator->data = NULL` in `else`, 4-field `c_level_datum_iterator` (`begin` + `bool next`), loop-scoped `words =
+// data->bitmap`, and `long &idx = iterator->index` + `dword bit <<= (index & 0x1f)` all tie 51 (still hoisting
+// `[ebx+0x38]` into `edi`); `s_flagged_keys::find(long)` 140 (393 B); `while (index < hwm && !bit)` + post-loop `if
+// (index < hwm)` 138 (393 B, still hoisting `high_water_index`). Body unchanged at 65.
 struct s_flagged_keys
 {
 	long count;

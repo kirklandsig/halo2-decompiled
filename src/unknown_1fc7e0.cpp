@@ -416,6 +416,15 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // allocation across `0x1fd1a4..0x1fd5c3` still unchanged, ruling out `goto reset;` vs structured `if/else` branch
 // weights); removing `goto aim;` 942 and combined may-fire `if` 942 (same code); `do/while(0)` gates 1411 (`fr=0xa8`).
 // Still BLOCKED-BY 0x1fe0e0, 0x1e4220 and 0x200110 on main.
+// M3 lane 11 r222 (fast screen with 0x1c8df0, 0x200110, 0x1fe0e0, 0x1e4220 and 0x113da0, all MATCH each run; control
+// 1102 with these peers, aligned 566, masked 194). A cross-reference scan of retail finds one call each to 0x1fe0e0
+// (0x1fc8b9) and 0x1e4220 (0x1fc95d), both here, so no other caller explains the inlining. Forms: the cluster test
+// through the existing `bit_vector_test(g_4e6948->active_clusters, state->location.cluster_index)` 1125 (5096 B); both
+// blend tests as `!(1.0f > x) || x > 0.0f` (retail's `comiss` against 1.0 then the zero test) 1103 (5120 B); that
+// plus the grenade block's direct `actor->unit_index` / `grenade_entry->grenade_type` arguments 1100 (5116 B, under
+// the bar); the facing dot spelled i, j, k 1102 (emitted k, j, i: this build reverses the source sum and puts the aim
+// member first in each product); spelled i, k, j 1102 (emits retail's j, k, i order; only the i product's operand
+// order differs). Body unchanged; still BLOCKED-BY 0x1fe0e0, 0x1e4220 and 0x200110.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {

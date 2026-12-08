@@ -908,6 +908,18 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // `if (function_72140(arg_0)) ... else transition = false;` 422 (1582 B); declaring `local_2` inside the `else` of
 // `!local_1->function_058d20()` 435 (1597 B); re-measuring `local_10` after `memset` 326 (1601 B, +0x32). Still
 // BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary.
+// M3 lane GA r113 (16 untried compiled fast trials with all 11 matched peers 0x5b080, 0x5b040, 0x5b060, 0x58d20,
+// 0x706f0, 0x71e00, 0x71ff0, 0x72140, 0x71480, 0x6d380 and 0x6d4c0 MATCH every run, 0 caveats; control 317 at
+// 1597/1589 B, +0x7, fr 0x3e4, 53 calls; body unchanged): `long session_type = local_1->type`, `byte payload[24]`
+// in `s_session_property_value`, `if (local_1->type != 11) goto local_end;`, positive `else if (local_2->function_058d20())`
+// on 317, separate `if`/`else if` stores for state-0 progress update, and typed `s_surface_description` timeout field
+// all tie 317 (identical code, 53 calls); `entries + local_20 * 3` player scan 341 (1597 B, 53 calls); nested
+// `if (players_match) { transition = true; ... }` 400 (1597 B, 53 calls), with `else transition = false;` 418 (1589 B,
+// +0x2, fr 0x3e0, 53 calls); flat `goto not_ready;` readiness chain placed between `members_ready` failure and success
+// 422 (1581 B, 53 calls; same 422 with leading `transition = true;`), paired with `bool ok` early exits 402 (1589 B,
+// 52 calls; same 402 with `transition = true;`); early returns on both live-state exits on 317 432 (1589 B, 53 calls);
+// `static const` kind-4 struct copy 464 (1552 B, 53 calls); moving `function_71ff0` into `else` of `if (!transition)`
+// timeout 467 (1531 B, 53 calls). Still BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

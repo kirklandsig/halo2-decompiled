@@ -2309,6 +2309,12 @@ PRIVATE inline long score_string_list_1608e0()
 // sums (`+0x7d`), `mul`-first `height`, and inline `15eaf0` tie `126`, inverted `0x188`/`flag1128` `134`/`129`, no-else
 // `panel->time` `695`, ternary `panel->time` `487`, `bounds.top + 0x14` ties; `l,r,t,b` header bounds drops `B2_08` from
 // `420` (`al=88`) to `110` (`2879/2879 B, 718/718, al=73`, matching the entire time-label and team-loop setup verbatim).
+// M3 lane 3 r369 (fast screens with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350 and 0x1631f0, all MATCH;
+// control 679 at 2879 B, first difference +0x2; body unchanged): the label text's first character cleared right ahead
+// of the first string-list lookup 679; y's subtraction with the margin ahead of the scroll offset 679; the first
+// string-list lookup ahead of the name rectangle's four stores 687; the panel's team count stored ahead of the team
+// loop 682; the panel's player count stored ahead of the player loop 731 (2832 B); the row position filled y first
+// 679; the display record declared first of all 679 (the four at 679 all 2879 B with the first difference still +0x2).
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {

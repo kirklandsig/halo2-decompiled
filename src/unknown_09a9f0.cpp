@@ -1515,6 +1515,12 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // read 77 (both threaded early, the lookups shared); R with the field store and attach through the existing 0xbb780 on the
 // entity's stored index 77; R with the header flag read by pointer arithmetic on the table 77; on this body `if (value !=
 // 0)` 8 (same code). Body unchanged.
+// M3 lane 6 r304 (reduced-image screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8), on this body:
+// the body as a file-local forceinline taking the type and the arguments by value, `&d` given to the creation call
+// (no `value` local), 8 (same code); the NONE test on the entity's stored field 8 (same code); the second store moved
+// ahead of the header test 70 (the frame and the register homes change); the header test on `(word)object_index` and
+// the object read on the plain index, second store kept, 14; the creation result stored to the entity first and the
+// index read back from the field 8 (same code). Body unchanged.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {

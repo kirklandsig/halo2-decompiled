@@ -2121,7 +2121,7 @@ static __forceinline long player_round_ticks(real value)
     __asm { fistp result }
     return result;
 }
-// score 686 (was 693; w5g: the three flag tests as shift-and-test, retail's `shr; test r8, 1`; earlier 693, 703 before GC r9): frame 0x4c versus retail 0x74 and selective call expansion remain (BLOCKED-BY 0xccd20, 0xe68c0's file flags and 0x151b80).
+// score 816 (was 686; m3 lane 6 r304: body unchanged, 0x151b80 now matches and is called at both sites as in retail, 2621 B; w5g: the three flag tests as shift-and-test, retail's `shr; test r8, 1`; earlier 693, 703 before GC r9): frame 0x4c versus retail 0x74 and selective call expansion remain (BLOCKED-BY 0xccd20 and 0xe68c0's file flags).
 // Earlier header line (703, was 703; 701 before round 218): 703 at 2742 bytes in round 218's baseline with the body unchanged (701 at 2740 before); frame 0x4c versus retail 0x74 and selective call expansion remain.
 // MiniMax E (11-20): no new form, no lower score (703): retail holds two separate request homes (the 0x1b request at esp+0x44 and the 0x16 request at esp+0x64) where this build shares one, so retail's frame is 0x74 against our 0x4c; giving the 0x16 request its own local reproduces retail's request setup but leaves the frame 8 bytes short and scores 806.
 // MiniMax H (11-20): no new form, no lower score (701): the frame is still 0x4c against retail's 0x74, and 0xccd20 and the first 0x151b80 call are still expanded here.
@@ -2789,6 +2789,9 @@ static __forceinline long player_round_ticks(real value)
 // 775 at 2810 B, fr=0x74, +0x18, al=466; + full clean retail bundle 750 at 2794 B, fr=0x74, +0x18, al=443, mk=237,
 // matching retail's prologue to +0x18, `mov esi, 0xfffd` and 25-insn activity block verbatim). Still BLOCKED-BY
 // 0x151b80, 0xccd20, 0x1520f0 and 0xe68c0's file flags. Body unchanged.
+// M3 lane 6 r304: 0x151b80 matches (its slot test written as 0x151aa0's) and now stays a call at both sites, as in
+// retail; with this body unchanged the function measures 816 at 2621 B (686 at 2740 B before: the expanded copy of
+// 0x151b80 at the first site filled the length). Still BLOCKED-BY 0xccd20, 0x1520f0 and 0xe68c0's file flags.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

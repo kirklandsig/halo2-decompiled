@@ -2388,6 +2388,15 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // `rating` local `919` (`2728 B, mk=462`), inline excess on `829` `870`, `if/else if` add_mask minimum on `829` `868`,
 // `1934d0`+`1933d0` at `add_mask` only on HEAD `836`, chained `NONE` + `mask=0` `832`. Still BLOCKED on the link's
 // cross-TU inline split.
+// M3 lane 5 r308 (reduced-image screen with the sixteen peers 0x73530, 0x63220, 0x631f0, 0x192e60, 0x193300, 0x1932c0,
+// 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470, 0x1934b0, 0x1934d0, 0x1933a0, 0x1933d0 and 0x91e30, MATCH unless
+// noted; control 832 at 2812/2828 B, +0x2, the top 0x192e60 expanded where retail calls it): the variant assigned
+// inside the opening test as its first operand (`!(variant = function_192e60(variant_index)) || !summary || ...`)
+// 933 (2712 B; the lookup still expands, and 0x73530 loses a point); the group count in a named local used by both
+// group loops' bounds 843 (2800 B); `adding_group` declared at the mask clears instead of ahead of the player loop
+// 868 (2792 B); the type-5 scan as a guarded do-while (`if (summary->machine_count > 0) { i = 0; do { ... } while
+// (++i < summary->machine_count); }`) 846 (2816 B); the party loop as `while (remaining-- > 0)` 859 (2792 B). Body
+// unchanged.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
