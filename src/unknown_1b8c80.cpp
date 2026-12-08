@@ -1335,6 +1335,11 @@ extern "C" void _ReadWriteBarrier(void);
 // the state and then the barrier at the head of the NONE block 43 (208 B); the lookup written out with the barrier
 // between the masked index and the multiply 44 (208 B); the pool's data in a local, the barrier, then the index
 // arithmetic 10 (205 B, first +0x0). Body unchanged.
+// M3 lane 1 r226 (reduced-image screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6): the barrier as the read-only
+// intrinsic 48 (210 B: this compiler emits it as a call), as the write-only intrinsic 6 (same code); the busy test as
+// an unsigned compare with 0xffffffff, with the barrier, 6 (same code); the state through a new file-local template
+// accessor on the slot, no barrier, 58 (216 B); the state by a pointer cast, no barrier 44 (208 B), declared after
+// the actor with the barrier 6 (same code); `__restrict` on the state does not build here. Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
