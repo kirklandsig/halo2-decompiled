@@ -1573,6 +1573,12 @@ bool function_151c10(long player_index, s_target_candidate *candidate)
 // lookup declared at the function's top 5 (same code); the hand as `primary ^ 1` 41; the player pointer fetched again
 // as a statement ahead of the lookup, the lookup reading it, 26 (137 B); only the 0xe68c0 call's unit index through
 // the getter reload 54 (142 B); the hand preset 0 and set by `if (!primary)` 45 (141 B). Body unchanged.
+// M3 lane 12 r244 (reduced-image screen with 0x151aa0 and 0x152bf0, both MATCH each run; control 5): the slot and weapon
+// test through the existing header helper that reads a unit's hand slot and the weapon in it (taking the pool, the unit
+// index and the hand): the unit index read from the player 17 (the plain-read code), through the getter reload 5 (same
+// code as main), that with `!primary` at the helper and the 0xa9030 call (no hand local) 42 (143 B), with a `short` hand
+// 35 (139 B); the helper on the plain read with only the 0xa9030 call's index through the getter reload 57 (143 B). Body
+// unchanged.
 // @retail 0x151b80
 bool function_151b80(long player_index, bool primary)
 {

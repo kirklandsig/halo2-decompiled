@@ -1594,6 +1594,19 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // on the 230 lead: origin brace-initialised from the transform 308, origin assigned member by member 308 (origin stays
 // one 12-byte object with nine references), the hit brace-initialised 326 (1262 B), both brace-initialised 360
 // (1258 B). Body unchanged.
+// M3 lane GB r106 (21 compiled untried fast trials + 1 `/Oa` diagnostic across 2 batches with 0x1829b0, 0x1821d0,
+// 0x182800, 0x183670, 0x182020 and 0x182b90 all MATCH throughout; control 238 at 1247/1243 B, +0x2, fr 0x40; body
+// unchanged): parameter-ordered `pin_lhv(lo, hi, value)` preset/multi-return 326/320 (`1243 B`), direct preset vs
+// `(long)shape->data` 321 (`1243 B, mk 94`), `limited` before `long const &val` 320, signed `long data` / `void *data`
+// preset 321/321 (with shape local in exclusion 322, `mk 92`), and 3 shape methods `has_data`/`is_pointer`/`is_excluded`
+// 351 (`1216 B`) all keep `cmp value, limited` and 1 exclusion data load. Non-union `s_pt3` without `&origin` anywhere
+// (by-value setter `x,y,z` 251 `mk 93`, `z,y,x` 318, ctor `x,y,z` 251 `mk 93`, ctor `z,y,x` + hit + agg publish 333)
+// and `__m128 const *` reads + agg publish 334 all keep `origin` contiguous at `fr 0x40`. Exact matched `0x168b40`
+// in-place plane transform (`x,y,z` + `d` local) 312 (`1250 B, mk 88`, reproducing retail's `movaps` copy of old `j`;
+// one-expr `plane.d` 312 `mk 91`); `s_batch_contact_node::get_shape`/`get_parent` accessors 237 (`1246 B`, register null
+// test before kind-9 call, -1 under bar; + one-expr `168b40` 311 `mk 90`; + `168b40` + kind-24 shape + `switch (data>>29)`
+// 326 `mk 87`; on match-only `short material` lead `fr 0x44`: 325 `+0x8, mk 87`, without `168b40`/shape 231 `1243 B, +0x1a`);
+// 3-way `switch (root->type)` 301 (`dec ecx`); `/Oa` diagnostic 238.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {
