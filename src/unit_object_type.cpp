@@ -8040,6 +8040,18 @@ public:
 // held-total `long rounds = 0; if (count > m)` 548 (1831 B, fr=0x44; + slot `rounds = 0` 548; + `held_def` ahead of
 // compare 547; + in-loop `UNIT_GET(held[hand])` 551 at fr=0x40). Still BLOCKED-BY 0x106030 and held-pair escape /
 // symbol-count residuals. Body unchanged.
+// M3 lane GA r119 (15 valid untried single-file fast trials with all 15 peers 0xcd6a0, 0xcd0c0, 0xa3420, 0xe9000,
+// 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40 and 0x1060a0 MATCH
+// each run, 0 caveats; control 495 at 1815/1785 B, +0x2, fr=0x40; body unchanged): typed local weapon-definition and
+// magazine structs eliminate the `loaded` stack spill and match retail's `dl`/`bl` first-pass flags at 509 (1799 B);
+// reloading `*(long *)(local_67e06b + 0x2c0)` in the first `for` condition 493 (-2 under keep bar, 1815 B); `short m`
+// in slot and held loops 517 (1809 B, fr=0x3c, +0x1e); `short hand` in the four hand loops 519 (1823 B); held-loop
+// `continue` shape 501 (1785 B); pickup-tail ternary engine check (in-loop or split `if (result)`) 501 each (1819 B);
+// AI-block `for` loop clearing `modes` 511 (1802 B); per-branch `UNIT_GET(*slot)` in slot loop 545 (1831 B); `empty`/
+// `loaded` declared inside `if (magazine_count > 0)`, multi-use `slot_weapon_index`, `rounds = 0` before
+// `function_106030(*slot)`, `if`-assigned `dual`, `memset` for `modes`/`dual`, and multi-use `held_index` in the
+// weapon-empty loop all tie 495 (1815 B, same code). Every single-file trial still expands `0x106030` at both loops.
+// Still BLOCKED-BY 0x106030 and held-pair escape / symbol-count residuals. Body unchanged.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
@@ -9790,6 +9802,10 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // (0xca56a-0xca574): retail sets `shake` (XMM0), `unit_index` (EAX) after the float math, then `&report->direction`
 // (EDI), pointing to callee parameter order `(direction, unit_index, shake)` (0x1c9e10 is another lane's file, not
 // edited). Body unchanged.
+// M3 lane 3 r370 (fast screen with 0xc98a0, 0xc42e0, 0xca700 and 0x15cbf0, all MATCH each run; control 62). Forms on
+// main's body: the shake's fraction named 64; the shake passed straight to 0x1c9e10 62 (same code); the range test
+// written `report->distance < range` 62 (same code); the range read ahead of the actor and flag guard 129; the report
+// flags word read once at the top for the hard flag and the 0x1147e0 test 454 (1650 B). Body unchanged.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {

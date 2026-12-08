@@ -1258,6 +1258,14 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // `rigid_body` 98 [122]; with deferred `rigid_body` byte `kind != 7` / `kind == 7` / long `if (type == 1)` / long
 // `switch` 92 [0] / 93 [0] / 93 [0] / 106 [172] at 256 B, `+0xe`, all 7 retail registers exact, under keep bar and
 // match-only). Body unchanged at 96.
+// M3 lane 3 r370 (fast screen with the caller 0x1d5bf0, MATCH each run; control 96). The one-read form (object index,
+// absolute index, rigid body, header array, byte type, case 0 through the header array) rebuilt 28 (256 B, caller
+// matched). A forced-ranking search on it: no single decision comes close (best: the absolute index in EBX); the
+// allocator ranks the rigid body (94) above the object index (73) and the header array (53), where retail's roles
+// (object index ECX, header array EDX, rigid body ESI) need the rigid body ranked last. On that form: case 0's bit
+// without the `(dword)` cast 28 (same code, still `shr eax, 2`); the type as `long` 89; case 0 through
+// havok_object_get 28 (same code); case 0 as a `& 4` test 48; case 0 indexed by the object-index local 101. Body
+// unchanged.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {

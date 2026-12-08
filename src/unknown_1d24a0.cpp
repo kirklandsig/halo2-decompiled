@@ -1184,6 +1184,21 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // at once); 3-site `pin_long` 910 (`4248 B`); `function_1d24a7` in-place `local_0` copy 682 (`4292 B, +0x9`);
 // `fabs(arg_1) >= 0.0001f` 661 (`4251 B`); `local_1` ternary 984 (`4240 B`); `local_1` `if` 781 (`4256 B`);
 // `TEST_FIELD_BIT` bit 13 + block-4 `function_1d24a1` 629 / + member mass 621 (`4254 B`). Body unchanged at 626.
+// M3 lane GC r52 (24 compiled untried fast trials across 2 batches with all 8 matched peers 0xbadc0, 0x1d2280, 0x1d2070,
+// 0x1d1e40, 0x1cf9f0, 0x1d1260, 0x142eb0 and 0x1eb550 MATCH and 0 caveats each run; control 626 at 4250/4259 B, +0x14,
+// ins=979/982, al=124, mk=70; body unchanged): `bit_vector_test(&arg_0->unknown04, 13)` (alone or with `bit_vector_test`
+// on all 4 record flags and `bit_vector_set` in the tail) 951 (`4248 B, +0x1, ins=977, al=114, mk=61`: keeps retail's
+// `shr/test` and fixes all 35 insns of Block 2's velocity-limit block plus Block 2/3/4 `arg_1` multiplies, while taking
+// `&arg_0->unknown04` swaps entry `eax`/`ecx` and flips Block 1 `rate*field_20`; + block-4 `function_1d24a1` 945 at
+// `4254 B, al=107, mk=58`; reversed `&&` 782; entry bits 14/20 via `bit_vector_test` 988 at `4266 B`); `!((unknown04 &
+// 0x2000) != 0)` (or `== 0` + record `bit_vector_test`) 974 (`4250 B, al=117, mk=63`, `test ah, 0x20`), while `!(bool)(...)`
+// and value-taking inline flag-bit helpers tie 626. 3-use `long object_index = local_14->object_index` 631 (`4253 B`, with
+// `local_26` dropped or an inline `long` type getter called twice 626; with `long object_type` 693 at `4249 B`, `movzx`
+// still swaps `local_14` to `esi`). Record `bit_vector_test` alone, tail `bit_vector_set` alone, dropping the duplicate
+// `havok_component_rigid_body_mass_get` declaration, free `havok_component_rigid_body_matrix_get`, Block-4-only member
+// `rigid_body_mass_get`, splitting `function_30bf0(&local_43)` out of `function_1d24a7`, and plain `inline` on all 5
+// private helpers all tie 626 (`4250 B`, identical). Block-4 `component_time_step() * field_58` local right after
+// `local_67` 631 (`4253 B`, with block-4 `function_1d24a1` 624 at `4253 B, al=117, mk=67`, -2 under bar). Body unchanged.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {

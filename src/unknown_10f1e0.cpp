@@ -2680,6 +2680,22 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // sample 749 (3417 B, +0x2); the two aiming ids read from the control at each use (no copies) 740 (3351 B); the
 // seat weight assigned inside its test 838 (3430 B); the overlay ratio read by index from the 0x288 array 677; the
 // 0x60 clear written as two masks or-ed 677 (the 677s the same code). Body unchanged.
+// M3 lane GC r52 (16 untried compiled fast trials across 2 batches with 0x10f890, 0x111590, 0x1130f0, 0x113410,
+// 0xb6760 and 0xcd660 all MATCH and 0 caveats each run; control 677 at 3405/3403 B, +0x24, fr=0xd4, al=293, mk=143;
+// body unchanged): on 677, existing `state->has_graph()` + `c_type_709360::valid()` ties 677 (`al=291, mk=146`);
+// `fabs >= 0.0001f` 684 (`3407 B`); `for` + nested `fabs >= 0.0001f` 744 (`3352 B, fr=0xd0, 2 fpatan`); `for (++i)`
+// + ternary clamp 746 (`3350 B, 2 fpatan`); `point2f angles = *g_4687c4` 711 (`3361 B`); two-statement row sum in
+// `project_112070` (`k*z + j*y; += x*i;`) 730 (`3353 B, fr=0xd0, mk=124`); `point2f` angles + two-statement
+// `project_112070` + `cross3f` 626 (`3362/3403 B, fr=0xd0, al=123, mk=76`, NOT kept: moves frame and length away from
+// retail and each part regresses alone); `state->channel_start` at all 5 non-zero/tail sites 679 (`3403/3403 B`; +
+// `for` 753); a file-local inline base-channel helper stays out of line at 1282 (`2969 B`). Diagnostic (reverted):
+// `state->has_graph()` inside the `for` overlay loop keeps `channel_play` out of line (not CSE-dropped) at 768
+// (`3315 B`) and 623 (`3403 B`) on the match-pursuit bundle. On lane 15 r209's entry-order + `cross3f` + `for` +
+// two-step ratio + `point2f` angles + `if` active clear + nested `animation_114` bundle, two-statement
+// `project_112070` gives 637 (`3389 B, fr=0xd0, al=46, mk=20`), moving `bool active = false` ahead of `first`/`second`
+// fixes the early active clear (`al=44, mk=18`), and `x,y,z` scalar order reaches `al=37, mk=18` (single-expression
+// `x`-first third term 635 at `3403 B, al=73, mk=36`), leaving only the overlay-loop `channel_play` expansion, 12
+// first-projection schedule rows, and the `/Ob1` `0xcd660` call across all 849 instructions. Body unchanged at 677.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
