@@ -2879,6 +2879,26 @@ real function_30bf0(vector3f *vector);
 // together 38, with `inverse_square` as well 41. Diagnostic (never in the tree): 1 to 8 dead initialised longs at the
 // top of the 31 chain 38 41 39 33 35 35 30 30, so no symbol count alone closes it. Product levels follow a + b + min(a,
 // b) of their two loads (mod 8). None below 31; main's body unchanged.
+// M3 lane 13 r214 (reduced-image screen with 0xd37f0 501, 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80, 0x30bf0, 0x170d70,
+// 0x209520 and 0x13b390 MATCH; control 215). Lane GA r92's match-only chain rebuilt: 31 at 1870 B (first +0x3a7).
+// Diagnostic grids (never in the tree): K dead initialised longs at the top (0-7) x 0-3 redundant paren pairs on the
+// angle product. On the 31 chain: K0 31/211/234/40, K1 38/210/40/47, K2 41/215/231/229, K3 39/211/231/229, K4
+// 33/222/232/52, K5 35/212/37/42, K6 35/211/230/228, K7 30/211/233/231. On the chain with colour2's three pins through
+// lighting_pin: K0 40/234/214/44, K1 43/235/215/43, K2 34/235/223/36, K3 36/214/224/37, K4 41/234/214/42, K5
+// 22/233/215/32, K6 27/232/214/37, K7 31/200/213/40. No cell matches. Rank reading on the 22 cell (5 longs, no pairs;
+// one row left, `v.j * cos` for retail's `cos * v.j`): axis.i 5, v.i 3, axis.k 6, v.k 4, v.j 2, axis.j 0, with the
+// cosine and projection locals both under level 1; retail's sides need exactly that state with v.j at 0 (level with
+// axis.j, where the tie puts v.j first). On that cell: one redundant paren pair inside the negate helper's j statement
+// moves all four offset loads up one step together (232), and a pair inside its k statement gives the same code, so v.j
+// and v.k are numbered together and not at their own statements; a pair on the blue blend ahead of the copy moves v.j
+// and v.k one step and the two axis loads three (230); the j pair with 1 / 2 / 3 pairs on the blend 208 / 27 / 42; 2 / 3
+// pairs on the blend alone 213 / 199. No count of dead longs or paren pairs moves v.j apart from v.k. Forms on the 22
+// cell: direction2 negated in place through vector3f_negate_ab 227; negated per component in the body, written `0.0f -
+// x` or `-x`, 62 (1873 B, the same code); the negate helper written with unary minus 22 (the same code). Forms on the 31
+// chain: the negate helper written with unary minus 31, the helper taking a reference 31 (the same code each);
+// direction2 negated in place through vector3f_negate_ab 211, both directions that way 231; direction2 negated per
+// component in the body 57 (1871 B). On main's body: the negate helper written with unary minus 215 (the same code);
+// direction2 negated in place through vector3f_negate_ab 370. None lower; body unchanged.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {

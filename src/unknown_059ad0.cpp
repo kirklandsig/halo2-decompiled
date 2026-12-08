@@ -5128,6 +5128,13 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // map first); the identity comparison moved into the timed-out arm 384 (1231 B); the host index read from the session
 // at both uses (no host local) 295; the 0x58d90 and 0x58d20 tests joined by `&&` 295; the refused block's bit written
 // at both uses (no local) 295 (the same code each). Re-measured: every return through `done` 313 (1280 B). Body unchanged.
+// M3 lane 13 r214 (fast screen with 0x5e3f0, 0x58d90, 0x58d20, 0x769a0, 0x62ca0, 0x75870 and 0x94520, all MATCH each
+// run; control 295 at 1264 B, first +0x2a). On main's body, the end of the received block: the kept test written `if
+// (same | better)` 300 (the two flags are loaded and or-ed into one test); the test held in a named bool ahead of
+// `result = true;` 311 (first +0x26); the same and better arms each setting the result and leaving, with a third store
+// ahead of the disconnect, 314 (1266 B, first +0x8); the store inside the kept test's block and again behind it 318
+// (1270 B); `result = same || better; if (result) goto done; result = true;` 314 (1266 B, the arms form's code); the
+// test written `better || same` 295 (the two flag reads swap, nothing else moves). None lower. Body unchanged.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)
