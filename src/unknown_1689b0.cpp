@@ -2838,6 +2838,23 @@ real magnitude3d(vector3f const *v);
 // frame via +1 symbol); `radius_squared` 625 (`fr=0xb95c`), + `side_dot` 610 (`fr=0xb958`); `span` +
 // `basis_dot_xzy(&edge, &span)` 620 (`fr=0xb958`). Checked matched `normalize_inline` callers: `0x28f0e0`
 // relies on `v->k * inv` in `unknown_0259d0.h`, so shared `normalize_inline` stays unchanged. Body unchanged at 358.
+// M3 lane GC r49 (32 compiled untried fast trials across 2 batches with 0x120790, 0x2469b0, 0x16a440, 0x17a380,
+// 0x1689b0, 0x1696d0 and 0x1697c0 all MATCH throughout; control 358 at 2898/2882 B, +0x1, fr=0xb95c, ins=629/629;
+// body unchanged): pairing `+1` float (`side_dot` or `radius_squared`) with `-1` symbol removal on the held 112
+// (`fr=0xb964, al=87, mk=41`, exact repro 112; swapped `face_sum`/`edge_sum` order 120) and 119 leads: `side_dot` +
+// no `amount` 579 (`2880 B, fr=0xb964`; on 119 578 at `2882/2882 B`; + swapped `edge`/`relative` 539 at `fr=0xb964`),
+// `side_dot` + no outer `separation` 587 (`fr=0xb964`), `side_dot` + no `next` 605 (`fr=0xb964`), and `radius_squared`
+// + no `amount` 585 (`2880 B, fr=0xb964`) all preserve `fr=0xb964` and flip 5/6 `perpendicular` products to retail's
+// `movss xmm, [normal]; mulss xmm, edge`, while simultaneously flipping `plane_distance_to_point` and keeping
+// `relative.i` `[esp+0xe8]`; `side_dot`/`radius_squared` + single `ray` 597/601 (on 119 596; all four 620, `fr=0xb958`),
+// + no `difference` 625/628 (on 119 626, `fr=0xb95c`, `relative.j` `[esp+0xec]`), + no `prism` ptr 670 (`fr=0xb968`).
+// On exact 112: inline `projected` 565 (`fr=0xb95c, [esp+0xec]`), inline `relative` 636 (`fr=0xb968`), inline `edge`
+// 473 (`fr=0xb964`), inline `relative`+`edge` 628 (`fr=0xb968`), inline `side` cross 467 (`fr=0xb964`), inline `side`
+// dot 609 (`+ var` 641, `fr=0xb968`; + inline `perp` dot 620, `fr=0xb958`), `neg_distance` + no `amount` 474
+// (`fr=0xb964`), `edge_len_sq` + no `amount` 575 (`fr=0xb964`), single shared `hit` 611 (`+ side_dot` 600, `fr=0xb934`,
+// confirming retail keeps separate `hit` and `face_hit`). On HEAD 358: `side_dot` + single `ray` / no `amount` 595/608
+// (`fr=0xb958`), single shared `hit` 615 (`fr=0xb934`), `vector3f_add` + `radius_squared` + single `ray` 619
+// (`fr=0xb958`), `edge_len_sq` 600 (`fr=0xb958`), `prism_count` 575 (`fr=0xb958`). Body unchanged at 358.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

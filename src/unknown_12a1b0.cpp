@@ -4038,6 +4038,22 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // NONE guard 656 (2488 B), the same written `flags & 1` 656, the same with the closing flag store reading the
 // parameter 656; declared inside the availability block 494 (2504 B, one point, a moved declaration: not kept);
 // declared after the result flag 495 (same code). Body unchanged.
+// M3 lane GC r49 (24 compiled untried fast trials across 2 batches with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070,
+// 0x21cf80, 0x21a050, 0x21a080, 0x21bd00, 0x21be20 and 0x21b940 all MATCH throughout, 0 caveats; control 495 at
+// 2504/2518 B, +0x4, fr 0x3c; body unchanged): creation `if (index == NONE) result = false;` inside `else if` keeping
+// outer `if (index != NONE)` 746 (2501 B; + guard-scoped `alternate` 644 at +0x1c); `if (index == NONE && !((1 <<
+// state) & 3)) goto done; else if (index == NONE)` 505 (2504 B); `s_type_06b94f::is_alternate()` member method across
+// all 4 sites 626 (2510 B) and + `set_state(char)` 628 (2496 B). On the 495 base, multi-use `track_definition` locals
+// probing register allocation: `alternate_end_sound` 638 (`trk=EBP, tdef=ESI`, al 278, mk 144; + `s_track_phase` 638;
+// + split `field_c_4 = 0` + `(bool)` alt 681), `end_sound` 604 (`2525 B, trk=EBP, tdef=ESI`, al 235; + `alternate_end`
+// 662; + `s_track_phase` + 4-call `flag_set_12a1b0` 643), `active_flags` without `end_flags` 662 (`fr 0x40`, same with
+// `s_track_phase`; + `alternate_end` 613 at `fr 0x48`; keeping `end_flags` 629 at `fr 0x48`), loop-wide `fade_in`
+// without `end_flags` 645 (`2485 B, fr 0x38, trk=EBP, tdef=EDI`, al 221, mk 151; + 4-call `flag_set_12a1b0` + `(bool)`
+// alt 612 at `fr 0x34` / same with `s_track_phase`; keeping `end_flags` + 4-call 648 at `fr 0x3c, trk=EBP, tdef=EDI`;
+// + `alternate_end` + 4-call 654 `tdef=EDI`; + `alternate_end` + `end_sound` + 4-call 640 `tdef=ESI`), start-arm-only
+// `fade_in` without/with `end_flags` 593/617 (`2518 B, fr 0x3c`; + retail guard/clear/phase/4-call stack 656 at `fr
+// 0x38`). Even removing 7+ references via `fade_in`+`alternate_end`+`end_sound` keeps `track_definition` in a
+// callee-saved register (`ESI`/`EDI`/`EBP`) rather than spilling to `EDX`/`[esp+0x54]`. Body unchanged at 495.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
