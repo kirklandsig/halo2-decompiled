@@ -5164,6 +5164,21 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // 329 (`1264/1264 B, +0x2a, al=10, mk=4`: exact `+9/+0xa/+0xb` byte homes, zero `xor al, al`, `ack state == 7` exact,
 // all five jumps targeting `state == 8`, folding only `state == 8` to `mov al, 1`; `result == true` 334; outer `result =
 // true; goto done_ack;` returns to 94 `al=8, mk=2`). Body unchanged at 295.
+// M3 lane GD r56 (24 untried compiled fast trials across 2 batches with 0x5e3f0, 0x58d20, 0x58d90, 0x769a0, 0x62ca0,
+// 0x75870 and 0x94520, all 7 MATCH each run; control 295 at 1264/1264 B, +0x2a; body unchanged): on clean HEAD (6),
+// `remote` first + `map` after first update 294 (`1264 B`, `al=128, mk=119`, -1 under bar; + `old_version` before
+// `version` 294), nested `version >= old_version`, `old_version` before `version` + reversed tie-break compares, and
+// `msg_identity` ptr all tie 295, `switch (state)` 366 (`+0x1b`). On flag base (18): single-return `if (!result &&
+// acknowledge)`, outer `if (!result) { if (proceed) ...; if (!result && acknowledge) ...; }`, and outer nested
+// `if (!result)` all tie 96 (`al=17, mk=13`, dropping post-disconnect test); `94` + `bool ok = true; result = ok;`
+// returning `ok` in kept arm 98 (`al=15, mk=11`); split `if (same || better) { result = true; return result; }` 244
+// (`fr=0xe0`); two separate `return result;` labels 119 (`+0x26`); `329`-style with outer `if (result) return result;`,
+// `bool ret = result;`, or split ack-7 `goto done_true;` each 253 (`+0x26`), with `ok` return + outer `return true;`
+// 329 (`al=16, mk=12`); `accept:` placed inside `state == 8` with `if (!result)` or positive `if (result) goto accept;`
+// 329 (`1264/1264 B, +0x2a, al=16, mk=12`, all 5 jumps to `state == 8`, folding only `state == 8` to `mov al, 1`);
+// `accept: result = true; ret_done: return result;` inside `state == 8` (alone, + `ok`, + positive `if (result)`, +
+// comma assign) 349 (`1239 B`, merges `ret_done`/`ret_ack`; without `bool invalid` 367, with `ch7` `result = true;`
+// 340). Body unchanged at 295.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)

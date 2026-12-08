@@ -44,7 +44,7 @@ struct s_screen_offset
 	short y;
 };
 
-s_screen_offset const g_47ff40[3] = { { 41, -42 }, { 31, -31 }, { 31, -31 } };
+extern s_screen_offset const g_47ff40[3] = { { 41, -42 }, { 31, -31 }, { 31, -31 } };
 
 bool function_13939b();
 void function_13ac42(long index);

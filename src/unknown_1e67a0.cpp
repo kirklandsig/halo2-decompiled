@@ -1751,6 +1751,10 @@ struct s_physics_initial_state
 // (`1382 B`); `vector3f const &up_ref` 160 (`1374 B`); 3-use `fwd` 172 (`1382 B`); `named new_align` and `bool crossed`
 // both 188 (`1367 B`); `__forceinline apply_anim_turn` 192 (`1363 B`); `state_up` in side dots only 205 (`1349 B`).
 // Body unchanged at 75.
+// M3 lane 1 r227 (reduced-image screen with 0x1e5b50, MATCH each run; control 75): the up-vector pointer named at the
+// top of the body 376 (1362 B); a named const pointer to the current forward for the alignment dot and the old cross 81;
+// no up-vector pointer (`&state->up` at the call and both side dots) 111 (1393 B); the alignment test written
+// `0.5f < alignment` 75 (same code); the alignment dot with its two vectors swapped 75 (same code). Body unchanged.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,

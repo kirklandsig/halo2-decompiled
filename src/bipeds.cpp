@@ -2062,6 +2062,17 @@ PRIVATE __forceinline void biped_eye_point(point3f *point, long arg_159e6d, shor
 // 158, nested `if (!moved) { if (!biped->unknown3f9) ... }` 158, `(control_flags & 8) != 0` 158 (same code each);
 // `TEST_FIELD_BIT` for `biped.flags` bit 6 and `flags_134` bit 23 600 (2816 B). Still BLOCKED-BY 0xe59e0 (contributor)
 // and frame slot creation-order ties. Body unchanged.
+// M3 lane 11 r223 (H2M_FAST with 0xdfa60, 0xe59e0, 0xe4770, 0x1e6120, 0x118700, 0x1e67f0 and 0x1e6850, all MATCH each
+// run; control 158 at 2828/2828 B, +0x51, aligned 90, masked 32). Frame reading re-run: position, facing and the target
+// position tie at 10 references; a model of the cell sort over every order of those three and of material/boost on the
+// 120 lead never gives retail's tail (the flags_c0 bit 8 byte's cell is founded after both 3-reference cells), as r266
+// found. Forms: 0x1e67f0's unread component argument as the physics record (`&biped->physics_mode`, as case 3 passes it)
+// 158 (same code); case 6 with its own velocity vector for the root's velocity and the fallback reset 198 (aligned 131);
+// the component looked up again at each use 661 (P258's form re-measured); the grabbed biped's mode test through
+// BIPED_GET 158 (same code); on the 120 lead the first two 120 (same code) / 165, the per-use component 664.
+// Diagnostic: 100 or 160 unused initialised longs at the top 157 each: only the eye lookup's `[esi + ecx + 8]` comes out
+// as retail's (the cached index offset's temporary sorts above the shared pool data until its number passes 0x800), so
+// that row is a symbol-count effect. Still BLOCKED-BY 0xe59e0 (contributor) and the frame ties. Body unchanged.
 // @retail 0xdc5c0
 void __stdcall function_dc5c0(long arg_159e6d, s_biped_physics_output *output)
 {
@@ -8347,6 +8358,20 @@ void __stdcall function_b8600(long object_index, long unknown);
 // after `state` and `animation_flags` 473 (a declaration move, one point); the bit 11 set as `flags_348 |= 0x800` with
 // the bit 1 setter kept 474; the settle step as `unknown3aa > 0 ? -1 : 1` 474 (the same code each); the crouch byte
 // store to the names ahead of the 0xdd7d0 call 479. Body unchanged; still BLOCKED-BY 0xb7430.
+// M3 lane 11 r223 (fast screen with the fourteen matched peers of r222 MATCH, 0xe0c70 63 and 0x1e55d0 262 each run;
+// control 474 at 2254 B, aligned 180, masked 84). One result for both exits (`still = false;` ahead of the 0xddfb0
+// query, `still = true;` in its arm, the early-exit test negated around the rest of the body, `still = true;` at the
+// body's end and a single `return still;`) 491 (2272 B, aligned 173, masked 74): retail's head row for row (the 0
+// store, the call, the 1 store) and retail's two exits in retail's order (the body's `mov al, 1` exit, then the early
+// path's own epilogue reading the byte back), which the two-return forms above did not place; the 18 added bytes are
+// that second epilogue, which retail has too, on top of this body's 64 extra. The same with the head as main writes it
+// 474 (same code as main); with a separate result started from `still` 491 (same code as the one-variable form). On
+// the 491 form: the +0x10a bit through the file's s_biped_flags_10a_view 583 (2277 B, aligned 167, masked 71); the
+// animation id initialised from the lookup after the names[1] store 616 (2263 B, aligned 196, masked 72); both 562
+// (2268 B, masked 69); both with the physics mode read once into a `long const` for the 4/5 test 560 (2271 B, aligned
+// 187, masked 68). Each piece gives retail's rows and a higher positional count while the body is the wrong length,
+// so none is kept; the single-result form is a lead for when 0xb7430 can be called. Still BLOCKED-BY 0xb7430. Body
+// unchanged.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {

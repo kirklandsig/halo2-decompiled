@@ -2432,6 +2432,20 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // `summary` + `result` initialized after `memset` 832 (same code); `829` base + `result` after `memset` + nested type-5
 // `if (result)` 841 (`2796 B`); `829` + scoped `machine_ids` + `memset` word histogram 865 (`2792 B`); `829` + `0x63220`
 // 972 (`2648 B, fr=0xc4`, top `0x192e60` still expands on the 18-VA reduced image). Still BLOCKED on top `0x192e60`.
+// M3 lane GB r116 (14 compiled untried fast source trials + 1 inline-depth diag with 0x73530, 0x63220, 0x631f0,
+// 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470, 0x1934b0, 0x1934d0, 0x1933a0,
+// 0x1933d0 and 0x91e30 MATCH unless noted, 0x91f00 34, 0 caveats; control 832 at 2812/2828 B, +0x2, fr=0xd0, ret 4;
+// body unchanged): clean `ret 4` trials (all 16 matched peers MATCH): consistent all-5 matched `0x193xxx` accessors
+// (`193440`/`1933d0`/`1933a0`/`1934d0`/`1934b0`) 878 (`2756 B, c=10, mk 981 -> 806`), `if (out->rated_count > 0)`
+// first 832 (same code), indexed `for` on second histogram only 920 HEAD / 918 on `829` (`fr=0xd4`), `if (type == 4)`
+// add-mask minimum 869 HEAD / 925 on `829` + indexed first histogram, cached `max_imbalance` local 957 (`jt=5`),
+// `type >= 3 && type <= 5` range test 874, `summary->players[i].words[2]` in player loop 844, `829` + indexed first
+// histogram + group-loop accumulators 899 (`fr=0xd4`), and `0x63220` + scoped `long histogram[16]` with `memset` before
+// `capacity` 1102 (`2520 B, fr=0xa8`, `0x63220` stays a call). `ret 8` trials (breaking `0x73530` to `8`): all 3 loops
+// bounded by `summary->player_count`/`machine_count` 856 (`fr=0xd0`), and `0x63220` + scoped `long histogram[16]` with
+// 3-term `bool valid` and early `return false` or `{ result = false; return result; }` 870 each (`2844 B, fr=0xa4,
+// c=6, jt=10`, expanding `0x193300`/`0x1932c0`/`0x63220` while top `0x192e60` still expands). Diagnostic `#pragma
+// inline_depth(1)` around the function ties 832 (same code). Still BLOCKED on the link's cross-TU inline split.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

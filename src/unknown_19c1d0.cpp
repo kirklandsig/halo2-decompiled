@@ -751,6 +751,11 @@ void function_19c6d0(s_record_pool *data, long key0)
 // index` 53 (401 B), hoisting `bitmap` ahead of `index >= 0` 53 (400 B, +0x117), conditional-assign `datum->flag`
 // 138 (393 B, +0x0), and `s_data_datum_iterator` + free `__forceinline` step 137 (382 B, breaks `0x19c190` to 6).
 // Body unchanged at 65.
+// M3 lane 3 r370 (fast screen with 0x19c6d0 and 0x19c190, both MATCH each run; control 65): the flagged key stored
+// at `elements[count]` then `count++` 153 (370 B, the count goes to a register); the flagged element stored ahead of
+// the count store, `index` kept, 97 (393 B); the walk's search test negated with `continue` 65 (same code); loop 1's
+// two tests as `continue` guards 65 (same code); the flagged push ahead of the sorted-key store 107 (393 B). Body
+// unchanged.
 struct s_flagged_keys
 {
 	long count;
