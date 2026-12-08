@@ -537,6 +537,12 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // 835 (`3645 B, ins=1067`); Loop-3 `best_*` declared after `collision_damage_recent_inlined` 851 (`ins=1072, st=489,
 // mk=123`); retail `other_immovable` `if` paired with `other_damageable` ternary 979 (`3659 B, ins=1070, st=497,
 // mk=120`). Body unchanged at 822.
+// M3 lane 15 r210 (reduced-image screens with the same eleven callees MATCH each run; control 822 at 3659 B, aligned
+// 349, masked 119 by this lane's counter): one, two, three and five unused longs after the entry count 823 each (no
+// numbering phase within reach); the model tag index read again through the object's definition instead of the
+// `definition` local 972 (3675 B), with the damageable test also reading it in its call (no `definition` local) 972;
+// the damage test's two impulse terms swapped 826; the immunity bit tested ahead of the impulse terms 881. Body
+// unchanged.
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {

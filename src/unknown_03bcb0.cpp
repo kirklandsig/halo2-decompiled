@@ -2544,6 +2544,11 @@ PRIVATE inline void *primitive_mask_get(s_primitive_data_4d0b0 *data, long index
 // spills `bitmap`); direct `g_485a60` per path 315 (1450 B), deferred `mapping` pointer 277 (1402 B), Arm 3 or Arm 2
 // direct with per-path NONE 296/214 (1402 B), a file-local mapping-apply helper 378 (1514 B), and a two-caller inline
 // stream-lookup helper writing both/bitmap/`noinit` 500/500/501 (1504/1504/1490 B). Body unchanged at 265.
+// M3 lane 3 r370 (fast screen with 0x4daa0, 0x4d720 and 0x4d640, all MATCH each run; control 265, every row shifted
+// by the frame cell retail gives the unread flag byte in the packed argument's dead home). Forms: the definition
+// looked up ahead of the packed decode 385; the tag store ahead of the decode 265 (same code); the index decoded
+// first 265 (same code); the compound flag read ahead of the mode 18/19 test 307; the entry pointer formed first with
+// its flags read through it 395 (1400 B). Body unchanged.
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)

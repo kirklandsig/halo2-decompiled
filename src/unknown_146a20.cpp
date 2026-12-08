@@ -773,6 +773,18 @@ bool g_47f05b;
 // derived 31 (141 B, al=6, breaks 0x146b80 3, 0x146e30 121). Retail full-binary scan confirms 0x146a20 is the sole
 // function (1 of 12,762) with a pure-store same-block double vtable (`0x453760` then `0x4576a4` with no intervening
 // load). Body unchanged at 34.
+// M3 lane GD r56 (12 untried compiled fast trials with 0x146ac0, 0x146b30, 0x146b80, 0x146bf0, 0x146da0, 0x146de0,
+// 0x146fd0, 0x1470f0, 0x147110, 0x22c0a0 and 0x22c3e0 all MATCH unless noted, 0x146e30 120, 0 caveats on 0x146a20;
+// control 34 at 141/146 B, +0x25, al=4; header, src/unknown_22c0a0.cpp and body restored): out-of-line
+// `c_havok_fixed_memory(void *, long)`, `c_havok_fixed_memory_base(void *, long)`, or `c_havok_abstract_allocator()`
+// defined in src/unknown_22c0a0.cpp (LTCG-inlined across TUs) each score 34 (141 B, al=4, mk=4) on main and 35 (140 B,
+// al=1, mk=1) with a file-local storage subclass; non-`novtable` 1-arg size-only constructor overload on
+// `c_havok_fixed_memory_base`/`c_havok_fixed_memory` 35 (140 B, al=1, mk=1); file-local output-pointer placement helper
+// on the storage subclass 35 (140 B, al=1, mk=1); file-local storage-free subclass passing `(byte *)this +
+// sizeof(c_havok_fixed_memory)` 35 (140 B, al=1, mk=1); pointer-walk loop in `c_havok_abstract_allocator()` 34 (141 B);
+// 3-element loop plus `[3] = NONE` in `c_havok_abstract_allocator()` 33 (141 B, breaks 0x146b80 3, 0x22c3e0 6,
+// 0x146e30 121); direct `g_479888` without `block` local on main 38 (144 B, al=5, mk=5). The abstract vtable store
+// 0x453760 still drops in all 12 forms. Body unchanged at 34.
 // @retail 0x146a20
 void function_146a20(void)
 {

@@ -1447,6 +1447,26 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // local_51->m_motion->getMass() 1411, al 724, mk 450; diag early local_48 1427, mk 443). Stack map on 1289 shows all
 // large objects from +0x9c..+0x5a0 match retail shifted by +4 B (0x590 vs 0x58c) because local_49 spills to [esp+0x10]
 // instead of reusing ESI over local_40, leaving 18 vs 17 live scalar slots below +0xb4.
+// M3 lane GA r119 (25 compiled untried fast trials + 1 repro across 3 batches + plain full-LTCG check with 0x2056e0,
+// 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0 all MATCH every run, 0 caveats; control 1291 at 6238/6238 B, +0x2,
+// fr 0x5cc; body unchanged): HELD lead (held as a patch, costs layout flipper 0x24cf66 score 2 at +0x3bd in plain full
+// LTCG): 1266 (-25 pts, exact 6238/6238 B, exact 1455/1455 insns, fr 0x590, imul 3/3, al 1391, mk 451, all 5 peers
+// MATCH): pure real-forms rebuild (deleting function_206093..206096 for existing length_sq3f, normalize3d + g_45dbd8,
+// normalize_inline, vector3f_add, vector3f_scale, vector3f_add_scaled, cross3f_staged x4, basis_dot_xzy,
+// impact_data_set, scale_vector_by_double and point_offset_along_vector; typed physics/point/contact definitions and
+// impact-list views; in-place contact->field_4c; 2-use point->field_88 local matching retail 0x2061b4..0x20622f
+// verbatim; use_planar_velocity ahead of 3 field_82 ternaries; early kinetic sqrt; in-place normal copy; direct return)
+// with outer impact-list count directly in the for condition (as impacts.cpp) and local_80 kept in the inner count
+// loop (same 1266 with or without typed physics/point/contact definitions; without 2-use field_88 local 1340 at 6220 B,
+// mk 458; without scale_vector_by_double 1366 at 6216 B, mk 465). Also tried on the pure real-forms base (1345 at
+// 6220 B; all fr 0x590, wf 0): outer for-condition count reading local_3->unknown20 in both loops 1287 (6238 B,
+// 1455 insns, mk 475), + component_time_step() 1373 (6238 B), + rigid_body_keyframed 1397 (6207 B), without 2-use
+// field_88 local 1323 (6238 B, mk 463), without scale_vector_by_double 1365 (6216 B), direct local_56 without initial
+// copy 1427 (6204 B, mk 458), g_45dbd8 at all 5 zero compares 1308 (1287 with local_80 inner, 1374 + component_time_step,
+// 1336 + local_50 declared first, 1383 + found-first); on 1345 base: free havok_component_rigid_body_linear_velocity_change
+// + havok_object_get 1400, typed definitions 1345, havok_component_rigid_body_get + free velocity change 1381, inlined
+// local_52 inside PIN 1523, component_time_step() 1350 (6238 B, mk 455), typed impact view 1345, found-first for-loop
+// release 1415, 2-use ray length local 1374. Body restored to 1291 due to 0x24cf66 flipper.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
