@@ -93,7 +93,7 @@ lands.
 
 The whole-game build is tracked too. On 2026-12-08 every object compiles and
 the game links with the stub files; 35 functions with source are not
-reachable yet, and 11 of 2756 named globals are not at retail's starting value
+reachable yet, and 11 of 2770 named globals are not at retail's starting value
 yet (7 of them are the physics library's license data, left out on purpose). The table is under [Recompiling](#recompiling).
 
 ## Recompiling
