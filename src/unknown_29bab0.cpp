@@ -1421,6 +1421,20 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // target coordinates were tried: read after the arms, with a named y and `0.0f - local_23` 726 (3535 B, frame 0x90);
 // with `-local_23` 726; read ahead of the arms 726; with a named x and the difference assigned member by member 727
 // (3536 B); on main's ternary form 662 (3499 B, first difference +0x60).
+// M3 lane 13 r215 (reduced-image screens with 0x29b990, 0x1f38c0 and 0x110ab0 MATCH and 0x2922b0 219, 0x1eb8a0 567
+// each run; control 456 at 3504/3499 B, +0x100; body unchanged). Six new side point forms, each an if/else on the side
+// flag with the x product first and the complete y (`local_8.y + local_17.i * radius`) in each arm, and the position's
+// x added after the join. Into the point's members with `local_25.x += local_8.x` 738 (3532 B, frame 0x90). Into named
+// `cx`, `cy` with `-local_23` written in both rows of the else arm 698 (3508 B, frame 0x8c: the compiler emits the
+// negated product, not retail's negated radius). With the negated radius named in the else arm: 604, with the y row
+// first 604, with `0.0f - local_23` 604 (3527 B, frame 0x8c, position at +0x84, both differences on the x87 stack).
+// The same arms with the point kept as `{ local_8.x + cx, cy }` 689 (3504 B, frame 0x88, position at retail's +0x80,
+// first difference +0x60): the arms are then retail's (radius copy, y product, `+ local_8.y`, the x product factored
+// to the join) and one decision is left. The y is not a register candidate, because its difference from the target is
+// taken on the x87 stack from two memory operands; it takes the 4-byte home at +0x10, and the arrival radius local_19,
+// which retail and today's body keep at +0x10, moves into XMM7. Retail has the y in XMM0 and an SSE subtract. So the
+// per-arm forms need the y difference in SSE before the frame can follow. The recorded planar offset arms alone on
+// today's body: 585 (3506 B, first difference +0x4e), the negated radius again emitted as a negated product.
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
