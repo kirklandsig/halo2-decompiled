@@ -2808,6 +2808,23 @@ real magnitude3d(vector3f const *v);
 // the held `119` (`fr=0xb964, 629/629, mk=27`) match-pursuit lead: `real points[8][2]` `119` (same code); `i,j,k`
 // staged `cross3f` `196` (`2864 B`); `function_120790` return pointers `356` (`fr=0xb95c`); `span` + `i,k,j` `along`
 // `487`; `j,k,i` `relative` `634` (`fr=0xb968`); `else`-scoped `normal` `693`. Body unchanged at 358.
+// M3 lane 15 r209 (reduced-image screens with 0x120790, 0x2469b0, 0x16a440, 0x17a380, 0x1689b0, 0x1696d0 and 0x1697c0,
+// MATCH each run; control 358, frame 0xb95c). The held leads rebuilt on today's tree: GD r38's 114 (2875 B, frame
+// 0xb964, aligned 91, masked 26) and GA r104's 112 (aligned 89, masked 24). Symbol count on the 112 lead (diagnostic,
+// 1 to 32 unused initialised locals at the top): 388, 388, 476, 477, 475, 477, 477, 164, 607, 606, 473, 474, 473, 473,
+// 470 (2882 B), 119 (aligned 86, masked 22), 607, 606, 470, 467 (2882 B, first difference +0x19e), 470, 470, 470, 102
+// (2875 B, aligned 75, masked 14), 605, 344, 474, 471 (2882 B, +0x19e), 489, 488, 478, 162. So the frame follows the
+// count modulo 8 (9, 10, 17, 18, 25, 26 leave retail's frame; the multiples of 8 keep the lead's shape) and the vertex
+// loop's sides follow it modulo 32; 24 is the best cell and still has the points cursor in EBX for EBP and the
+// perpendicular's products with the edge copied first. Rank reading of the 112 lead (a traced compile): the six
+// products of the perpendicular cross take the edge member first because the plane normal's three loads sit on the
+// lowest slot of the load grid (weight 0x0008) under the edge members (0x18c0, 0x1980, 0x1a40); retail's
+// `movss xmm, [normal]; mulss xmm, edge` needs those loads on any of the seven other slots, that is one float
+// temporary more or fewer ahead of them, which no count of integer locals gives. Forms on the 112 lead: the offset
+// along the perpendicular passed without the `amount` local 474 (2883 B); the next vertex index written at its use
+// 588 (2887 B); both 588; the point count named and used for the cap and the modulo 620 (2905 B, frame changed);
+// that without `amount` 575. On main's body: without `amount` 358 (same code); the next index at its use 590.
+// Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

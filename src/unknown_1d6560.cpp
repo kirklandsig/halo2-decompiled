@@ -1194,6 +1194,22 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // `headers[component->object_index & 0xffff].object` + word-bit2 + `switch (type)`: `ohrt` byte/long 25 [13] /
 // 86 [13] (256 B, 97/97i, mk 20/17), `hort` byte/long 25 [13] / 86 [13] (256 B, 97/97i, mk 19/16), `hrot` byte
 // 94 [13], `roht` long 98 [13]. Body unchanged at 96.
+// M3 lane GB r108 (32 compiled untried fast trials across 2 batches with caller 0x1d5bf0 in brackets and
+// 0x1d6560/0x1d6630/0x1d5ec0 all MATCH throughout; control 96 [0] at 268/256 B, +0x1, al 52, mk 39; body unchanged):
+// on the match-only `oarht` base with word-bit2: splitting `rigid_body = owner->model->rigid_bodies;` ahead of
+// `object_index` or after `absolute_index` with `rigid_body += rigid_body_index;` after `headers` 88 [0] byte (256 B,
+// 97/97i, al 20, mk 13) / 97 [0] long (al 22, mk 14, folds `[ebp+0x3c]` into `add ecx, [ebp+0x3c]`); splitting
+// `off9 = rigid_body_index * 9; off = off9 << 4; rigid_body = ... + off;` drops `rigid_body` below `headers` into
+// `EDX` with `headers=ECX` (`oarht` long/byte 94/96 [0], 256 B, `object_index=ESI`, drops `push ebp`; after `headers`
+// `oah`/`oha` or `off90` 117-119 [194]; before `absolute_index` 91/97 [13]); `((rigid_body_index * 9) << 4)` inline
+// long 89 [0]; `ohmart` byte / `oahmrt` long 117/115 [194]; case 0 `if/else` on `oarht`/`ohart` byte 48/91 [0];
+// `ohart` `ho` + `switch (kind)` byte 93 [0]. Inline type helper reading `long o = c->object_index` blocks CSE against
+// `havok_object_get(component->object_index)` (after `rigid_body` long 98 [13], before byte 106 [9], with `headers`
+// byte 94 [13], 256 B), while passing `component->object_index` as the inline parameter CSEs both masks (136 [213],
+// 216 B). Clean zero-one-use forms keeping `[0]`: two-read `if (kind != 7)` with main `headers` 104 [0], `o,h,r` 106
+// [0] (+0x7), `switch (kind)` direct 106 [0], `if (kind != 7)` + `if (type == 1)` direct 103 [0], `if (kind == 7)` +
+// `if (type == 1)` + main `headers` 100 [0]; deferred `rigid_body` long + `if (kind != 7)` single-exit `(word)` 94 [0],
+// ternary 93 [0], `if/else` case 0 95 [0] (256 B, +0xe). Body unchanged at 96.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {
