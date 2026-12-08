@@ -725,6 +725,19 @@ void function_19c6d0(s_record_pool *data, long key0)
 // hoisting `[ebx+0x38]` into `edi`); `index + 1 <= high_water_index` 53 (401 B); `s_record_pool *&data` iterator member
 // 157 (416 B, still hoisting `[edi+0x38]`); tail-recursive `next_abs_rec` outlines at 132 (393 B, breaks `0x19c190`).
 // Body unchanged at 65.
+// M3 lane GD r54 (19 compiled untried fast trials with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580,
+// 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted, 0 caveats; control 65 at 400/393 B, +0x91; body
+// unchanged): on 65 base (10 trials), `flagged.count = (index = flagged.count) + 1`, raw `*(long *)entry`,
+// composition `s_key_buf` inside `s_flagged_keys`, `union { long elements[50]; byte raw[200]; }`, Loop 2
+// `s_level_datum &d` ref, explicit `&` comparator function pointers, ternary `(entry->flags & 1) ? true : false`,
+// `((dword)entry->flags >> 0) & 1`, and `__forceinline` `get_table_c`/`get_entry_c` all tie 65 (same code);
+// `flagged.elements[index = flagged.count] = (flagged.count = index + 1, entry->key)` 127 (393 B, +0x12). On
+// `s_flagged_keys::push(long)` 51 base (+0x11d, 9 valid trials): functor iterator `operator()()`, smart-pointer
+// `operator->()` pool wrapper, typed `s_level_datum *` next helper, and `datum->flag |= true` all tie 51 (still
+// hoisting `[ebx+0x38]` into `edi`); `high_water_index - index >= 1` 54 (402 B), countdown `rem = high_water_index -
+// index` 53 (401 B), hoisting `bitmap` ahead of `index >= 0` 53 (400 B, +0x117), conditional-assign `datum->flag`
+// 138 (393 B, +0x0), and `s_data_datum_iterator` + free `__forceinline` step 137 (382 B, breaks `0x19c190` to 6).
+// Body unchanged at 65.
 struct s_flagged_keys
 {
 	long count;
