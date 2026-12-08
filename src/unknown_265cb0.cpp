@@ -2819,6 +2819,19 @@ real function_2683f0(long actor_index, long node_index, short type)
 // ternary 363 (`mk=8`) and hoisted `player = NULL` + `ai_player_get` body without `vehicle_def` 363 (`al=40, mk=3`);
 // outer `player->player_index != NONE` 456; direct `function_1df560` call 503 (`2800 B`); four explicit dword clears
 // replacing `memset` 687 (`+0xe`). Still BLOCKED-BY 0x1c8180's file flags and symbol count for +0x5c and the 16 dot3f rows.
+// M3 lane GA r113 (17 compiled untried clean single-file fast trials with all 13 matched peers 0x26be00, 0x26be30,
+// 0x25d690, 0x25d740, 0x25d810, 0x1c8180, 0x1c8150, 0x266540, 0x2662f0, 0x267180, 0x2672e0, 0x267700 and 0x267770
+// MATCH every run, 0 caveats; control 82 at 2880/2880 B, +0x5c, fr 0x80; body unchanged): loop-1 post-inc `p++`,
+// loop-1 `(short)p` cast, nested `if (player) { long unit_index = ...; if (unit_index != NONE) ... }`, greeting
+// `+= 1` then read `elapsed`, nested `if (!established) { if (...) score = 0.0f; }`, and explicit `score = score + ...`
+// in established arm all tie 82 (identical 2880 B code); bottom-reset chained `unknown31e = *(short *)(data + 0x320) = 0`
+// 84 (2880 B); explicit `if/else` for `player` pointer 97 (2880 B); explicit `i+j+k` dot sums 221 (2880 B); direct
+// `distance <= 0.0f` alone 267 (2880 B); `bool established = false; if (...) established = true;` 342 (2880 B, `+0x35`);
+// one shared `goto` target for the two vehicle guards 400 (2862 B); `best_node = index` before `best_level = level`
+// 411 (2880 B); split `unknown26c`/`unknown018` vs `team_is_enemy` guards 414 (2892 B); nested `actor->unknown086 < 8`
+// greeting guard 510 (2880 B); single-expression `bool close = ... || ...` 618 (2880 B, `+0x0`, fr 0x7c); `while` search
+// loops 651 (2689 B, drops `object_get_forward` out of line). Still BLOCKED-BY 0x1c8180's file flags and symbol count
+// for +0x5c and the 16 dot3f rows.
 // @retail 0x266640
 void function_266640(long actor_index)
 {
