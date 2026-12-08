@@ -1340,6 +1340,17 @@ extern "C" void _ReadWriteBarrier(void);
 // an unsigned compare with 0xffffffff, with the barrier, 6 (same code); the state through a new file-local template
 // accessor on the slot, no barrier, 58 (216 B); the state by a pointer cast, no barrier 44 (208 B), declared after
 // the actor with the barrier 6 (same code); `__restrict` on the state does not build here. Body unchanged.
+// M3 lane 14 r213 (reduced-image screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6, no barrier 44), aimed at a second
+// definition of the parameter itself, which the local-cursor forms above never gave it: the slot parameter advanced to
+// the point in the flags arm (`slot = (s_slot *)&state->point;`, the copy through it), without/with the barrier 44 (208
+// B)/6 (same code); the same with no state local 44; the third parameter's home given the slot and the state cast from
+// it, first or after the lookup, no barrier, 44/44; the parameter rebased to its data block after the lookup with the
+// state 0xc below it, no barrier, 44 (the add folds away); the state NULL for a busy actor and the slot otherwise, then
+// tested, no barrier, 50 (212 B); the state as a reference local to the slot view, no barrier, 44; the flags and the
+// point through constant member pointers, no barrier, 44, the point alone with the barrier 6 (same code); both pointers
+// in a two-member const aggregate, no barrier, 44; the state assigned by a comma expression in the busy test's condition
+// 44. A redefined parameter is split from its entry value, which is still propagated to the flags test, so the load
+// stays behind the busy test. Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
