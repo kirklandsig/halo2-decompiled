@@ -1136,6 +1136,14 @@
 // retail's two-divide persp schedule (`637`/`643`/`650` at `2593..2603 B, fr=0x58, mk=231..252`; split `r`/`s` `647`;
 // `point_offset_along_vector` `v4` + inline `c` `648`/`667`; no `wf[4]` `647`). Left: `c` still coalesces 12-for-12 with
 // `w` (`fr=0x58`) instead of retail's `fr=0x60` (`c.i` at `+0x4c`, `c.j` at `+0x20`, `c.k` at `+0x24`). Body unchanged.
+// M3 lane 8 r295 (reduced-image screens with 0x4a1e0 (303 each run), 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740
+// (MATCH each run); control 536 at 2622 B, frame 0x54). Frame reading: ours packs inv, one shared 4-byte cell, three
+// 4-byte temporaries, shape0 and five vectors (v1, v2, w with the first cross, v4 with d, v3 with c); retail's 0x60 has
+// nine 4-byte cells below v1 (inv, shape0, the two wave values, c.j, c.k and the first cross's three first products,
+// subtracted again by the second cross, which keeps the three second products in XMM1-XMM3 across the waves). Forms:
+// both crosses through the staged helper 537; only the second through it 536 (same code); the staged first cross moved
+// after the two waves 654 (2590 B), with the staged second cross as well 655 (2589 B); the mixed wave ahead of the plain
+// sine 536 (same code). Body unchanged.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,
