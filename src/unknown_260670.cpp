@@ -818,6 +818,14 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // as `while` (keeping `main` as `for`) 622 (2998 B, fr=0x8a4, al=68, mk=37: turns site-2 `0x2600a0` into a call);
 // `chosen` pointer at top of `if (selected != NONE)` 744 (3022 B); plain `for` history resets 751 (3080 B); reusing
 // `actor` in history resets without `actor_get` 874 (2972 B, fr=0x898). Still BLOCKED-BY 0x262a30 and 0x13e2d0.
+// M3 lane 13 r214 (fast screen with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0, 0x260060, 0x2600e0, 0x11e000,
+// 0x260160, 0x2623a0, 0x261280, 0x2628f0 and 0x25f7b0, all MATCH each run; control 257 at 3038/3077 B, +0x2a, aligned
+// 143, masked 76). Forms on main's body: the scoring loop reading `positions[i]` at each use with no element pointer
+// 624 (3048 B, first +0x2); the count-0 arm fetching the actor again into the entry `actor` local 261; the tail's path
+// step with the scratch cast written at both uses (no `path` local) 261 (the same code as the one before: one local
+// fewer turns the 0x55 loop's j and k scale products round, so those two products follow the function's local count);
+// the 0x54 loop through an element pointer 257 (same code); the 0x55 loop through an element pointer 607. Body
+// unchanged; still BLOCKED-BY 0x262a30 and the sorted-loop 0x2600a0 site (both are expansion decisions).
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, s_261d20_entry *reported_entry, long *reported_owner, byte *scratch, bool *has_path)

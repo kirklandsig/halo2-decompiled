@@ -922,6 +922,13 @@ long g_55e6c0;
 // sub-header clears as one eight-byte `memset` 156 (493 B), on round 51's signed pitch/packed lead 155 (493 B); the
 // result left unset at the top and set true in the work arm and in the absent-data arm 98 (480 B), on round 51's lead
 // 94 (483 B); the kind parameter `dword` 29 (same code). Body unchanged.
+// M3 lane 4 r320 (fast screen with 0x1dc40/0x1db10/0x1d770/0x1ddd0, all MATCH each run; control 29). Ledger on round 51's
+// signed pitch/packed lead (29, 484 B): the clamp value ranks 36 and takes EAX, the height's top piece ranks 24 (two
+// references) and takes EDX. Forms: the height and count parameters `long const` 29 (same code); the lead's terms
+// written shift-then-subtract in one expression on the pitch local 29 (484 B); main's packing with the height term
+// as a signed `(height - 1) << 12` 96 (479 B); the lead's pitch as `(dword)width * 4 / 64` 29; on the lead the level
+// byte count as aligned width times 4 times height 29, with the height first 29 (the 29s the lead's code). Body
+// unchanged.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {
