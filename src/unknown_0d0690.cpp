@@ -2250,6 +2250,16 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // `334`); rotation/normalize probes (`cross3f` + `(k+j)+i` on `138` `175`, projection-first inline helper on `369`
 // ties `369` identical to `rotate_vector_170d70`, `kji` inline helper `232` at `2191 B`, `lighting_normalize_jki` +
 // projection-first helper `304` on `369` / `231` on `prod_r/g/b` / `380` on `138`). Body unchanged.
+// M3 lane GC r44 (16 untried + 2 repro compiled fast trials with 0xd4080 215 and all 8 matched peers 0x3db00, 0x3dfe0,
+// 0xd1e10, 0x117c80, 0x13b390, 0x30bf0, 0x170d70 and 0x209520 MATCH throughout; control 501 at 2189/2189 B, +0x2b,
+// fr=0x28, ins=566/566, al=318, mk=223; body unchanged). On HEAD 501: `base * lm * 2.0f * square` 535 (`2202 B`),
+// `lm * base * 2.0f * square` 518 (`2214 B`), `2.0f * base * lm * square` 535 (`2202 B`), two-step `record->color2 =
+// (base*lm)*2.0f` then lerp 525 (`2193 B`), `(lm*base)*2.0f` then lerp 456 (`2205 B`, `569/566`, +16 B longer than retail,
+// NOT kept), `color3f product = (base*lm)*2.0f` / `(lm*base)*2.0f` then lerp 536 / 484 (`2194 B`, `al=326`, NOT kept),
+// `while` scan 501 (same code). On held retail-order + `scale0` accumulation (`138` `al=83, mk=32` / `369` `al=64,
+// mk=33`): `base * lm * 2.0f * square` 297 (`2189 B, +0x2b`), `lm * base * 2.0f * square` 231 (`2193 B`), two-step
+// `record->color2 = (base*lm)*2.0f` / `(lm*base)*2.0f` 153 / 370 (`2189 B`), `color3f product = (base*lm)*2.0f` /
+// `(lm*base)*2.0f` 406 / 512, interleaved scalar `pr/pg/pb = (lm*base)*2.0f` / `(base*lm)*2.0f` 370 / 150 (`2189 B`).
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
