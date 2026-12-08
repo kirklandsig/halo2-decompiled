@@ -2298,6 +2298,21 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // 456 (`product`) / 352 (interleaved `product`), `lights[2]` union 369, ref-taking `lighting_pin_color` 369, by-value
 // `pinned_real` (color/all/prod lose `0x3db00`/`0x3dfe0` at 567..581; `d0`+`lum` only 372), `vector3f const *` param 2 351
 // (2189 B) / + `product` 455, `union u_color3f` 369 / + `product` 455 / + 3-iter blend loop 299 (2195 B). Body unchanged.
+// M3 lane GA r118 (19 compiled untried fast trials + 2 repros across 2 batches with 0xd4080 215 and all 8 matched peers
+// 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80, 0x13b390, 0x30bf0, 0x170d70 and 0x209520 MATCH unless noted, 0 caveats; control
+// 501 at 2189/2189 B, +0x2b, fr=0x28, ins=566/566; body unchanged). Clean HEAD (5 trials): `__forceinline` scan helper
+// a file-local parameter-search helper (with pre-loop `mask`) 570 (`2170 B`, `test eax, ebx` with shift hoisted above `jle`,
+// `0xd4080` 397); `long shift = type + 1` before scan 504 (`2189 B, +0x15`); `color3f product` (`lm*base`) + `scale(sq)`
+// + `scale(color1, 1-sq, &color2)` + `add_scaled(&color2, &product, 2)` 485 (`2195 B, fr=0x2c`, loses `0x3db00`/`0x3dfe0`);
+// `product` + `scale(sq)` + `scale(2)` + `add_scaled(&product, &color1, 1-sq, &color2)` 477 (`2189 B, 572/566, al=340,
+// mk=230`, NOT kept: extra insns and worse `al`/`mk`); existing `function_x84d9e8` 531 (`2191 B`). On held retail-order +
+// `scale0` accumulation (`138`/`369` repros; 14 trials): a file-local parameter-search helper (pre-loop `mask` 783/785 `test eax,
+// ebx`, inline mask 780 `test ebx, eax`, outlines `rotate_vector_170d70` at `1960 B`, `0xd4080` 397); guarded `do/while`
+// with `mask` 755/734 (`1987/1991 B, fr=0x24`, outlines rotation); a two-color lerp form 570 (loses `0x3db00`/`0x3dfe0`); product-first order
+// 533 (`2165 B`); a forced-inline file-local color-blend helper (`base*lm` + `inv` 165 at `2189 B, 566/566, al=95`; `lm*base`
+// without `inv` 352 at `2189 B, 566/566, al=70`); `function_x84d9e8` 391 (`573/566`); `k,j,i`-dot + inline `cross_i`
+// rotation (staged `ni/nj/nk` 370; direct stores `v->i/j/k` 297 on `138` / 231 on `369` at `2190 B, 566/566` / 224 with
+// the color-blend helper). Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
