@@ -8837,13 +8837,17 @@ static void unit_direction_from_angles(vector3f *direction, real yaw, real pitch
 /* a world vector in a frame's axes, and back */
 static void unit_vector_to_frame(vector3f *out, transform4x3f const *frame, vector3f const *v)
 {
-	real i = v->i;
-	real j = v->j;
-	real k = v->k;
+	vector3f c;
 
-	out->i = frame->forward.i * i + frame->forward.k * k + frame->forward.j * j;
-	out->j = frame->left.j * j + frame->left.i * i + frame->left.k * k;
-	out->k = frame->up.i * i + frame->up.k * k + frame->up.j * j;
+	c.i = v->i;
+	c.j = v->j;
+	c.k = v->k;
+	real x = frame->forward.i * c.i + frame->forward.k * c.k + frame->forward.j * c.j;
+	real y = frame->left.j * c.j + frame->left.i * c.i + frame->left.k * c.k;
+	real z = frame->up.i * c.i + frame->up.k * c.k + frame->up.j * c.j;
+	out->i = x;
+	out->j = y;
+	out->k = z;
 }
 
 static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, vector3f const *v)
@@ -8899,7 +8903,7 @@ real function_50650(real cosine);
 // MiniMax C (11-17): no new form, no lower score (563, was 563): the frame is still 0x8c against retail's 0x80, and the input and vector homes and the prediction/call scheduling still differ.
 // MiniMax E (11-20): no new form, no lower score (563): the frame is still 0x8c against retail's 0x80 and the input and vector homes and the prediction/call scheduling still differ; a 300 s permuter run over the body (13 tries on the reduced image, with the twelve other functions of the queue as context) found no variant below its own baseline, and the two 0xc7750 calls still push position and velocity where retail passes them in XMM5/XMM4: BLOCKED-BY 0xc7750.
 // MiniMax A (11-20): no new form, no lower score (563): the frame is still 0x8c against retail's 0x80, the two 0xc7750 calls still push the position and the velocity where retail passes them in XMM5/XMM4 with the time in XMM3, and the input and vector homes and the prediction's call scheduling still differ: BLOCKED-BY 0xc7750.
-// score 17 (was 479): exact 2483/2483 B, exact 0x80 frame, exact 611/611 insns (+0x41); only unit_vector_to_frame left-row scheduling and target_angles i*i+j*j commutativity remain (earlier 479, was 491: frame 0x98 versus retail 0x80, 0x8c before the round 209 pair form). Frame-space vector homes, speed initialization
+// score 0 (was 17): matches retail since m3 lane 15 r209 (the form is the last note above the marker; main's body measured 217 before that round). Earlier line: exact 2483/2483 B, exact 0x80 frame, exact 611/611 insns (+0x41); only unit_vector_to_frame left-row scheduling and target_angles i*i+j*j commutativity remain (earlier 479, was 491: frame 0x98 versus retail 0x80, 0x8c before the round 209 pair form). Frame-space vector homes, speed initialization
 // and the 0xc7750 stack inputs differ. Earlier at 563, the vector homes and prediction/call scheduling differed.
 // GB8 (34 fast trials on 491; 0xc7300, 0xc75d0, 0x1e5af0, 0x1faf80 MATCH): `s_unit_motion motions[2]` 491,
 // `azimuth_motion`/`elevation_motion` 491, scoped `local_0588e7` 491, `unit_direction_from_angles(..., pitch, yaw)` or
@@ -9284,6 +9288,35 @@ real function_50650(real cosine);
 // top vectors, real_bounds const *limits, frame->rotation + __forceinline, and v->n[0..2] scalars all tie 17; shared
 // unit_clamp_angles 48 (0xcba50 118); dot3f on field-copied c 75/74 (0xcba50 36); stepwise y 95 (0xcba50 6); early
 // unchanged 119; 3-row loops 279/283 (0xcba50 61); atan2 + unit_vector_pitch all 3 sites 393; if (!frame) 611 (2474 B).
+// M3 lane 15 r209: MATCH (reduced-image screens, the fast check and the plain check; 0xcba50, 0xc7750, 0xc7300,
+// 0xc75d0, 0xc8290, 0xc60c0, 0x1e5af0, 0x1faf80 and 0x1faa20 MATCH in every run named here unless a score is given).
+// Control 217. The four parts of the held lead measured alone and together on today's tree: sin and cos passed
+// straight to the rotation 186; 0xc7750's (motion, time, position, velocity, ...) order 213; the direction helper's
+// angles swapped 212; those two 208; the new speeds in a second pair 244 (with the 0xc7750 order 244, with the helper
+// swap 239, with both 239); sin/cos + the 0xc7750 order 182; sin/cos + the helper swap 181; those three 177; sin/cos +
+// the second pair 32; + the 0xc7750 order 26; sin/cos + the second pair + the helper swap 23; all four 17. With the
+// to-frame helper copying its vector member by member into a local and naming its three rows (GC r42's form) 7: the
+// first site's left row summed k, j, i where retail sums j, i, k.
+// Cause of the last 7 (a traced compile's rank view of the reassociation sort): a product's weight is the higher
+// leaf plus twice the lower, modulo 0x10000, and the copied vector's members at the first site weighed 0x1b40, 0x1b80
+// and 0x1bc0, so the left row's j and k products (frame element 0xc008) weighed 0xf738 and 0xf7b8, above the i product
+// (0x1b80). Retail's order needs the k member in the next block of 32 symbols (weight 0x2800 and up: its product then
+// wraps to a small weight) while i and j stay below it, which is the count with two or three more symbols ahead of
+// the first site: 2, 3, 34 or 35 unused initialised locals at the top of the body each gave a byte match (diagnostic,
+// not kept: 33 and 36 leave 7), 34 in the middle of the body matched too, 34 after the last statement, or 17 or 34
+// inside the helper, gave the other wrong order (i, k, j at the first site, 7).
+// Kept, with the match: the two next angles named (next_yaw, next_pitch: two symbols, and retail's yaw-first
+// evaluation of the `next` direction, so the direction helper keeps its (direction, yaw, pitch) order and the held
+// lead's parameter swap is not needed); sin and cos passed straight to the rotation; the stepped speeds in their own
+// pair (retail gives 0xc7750 a stack home for the new speed apart from the old one's); 0xc7750's parameters as
+// (motion, time, position, velocity, out_velocity, out_position), the order retail's two calls set their float
+// registers up in, last to first (velocity in xmm4, position in xmm5, then time in xmm3; 0xc7750 matches in either
+// order); and the to-frame helper's member copy and named rows (0xcba50 keeps its match).
+// Also measured on the matching form: without the 0xc7750 order 6 (only the two calls' register set-up order); the
+// helper's local copied as a whole (`vector3f c = *v;`) 658 (0xcba50 177, 0xc60c0 173, 0x1e5af0 41, 0x1faf80 210,
+// 0x1faa20 192); the helper with three scalar locals and no named rows 76; on the 7 form the yaw range named alone 7,
+// the angle between the two directions named alone 7, both named a byte match (two symbols again, not kept: the next
+// angles give the count and the evaluation order together); the next angles named with the helper swap kept: match.
 // @retail 0xc7840
 void function_c7840(transform4x3f const *frame, vector3f *current, vector3f const *desired, real rate, vector3f *velocity,
 	real const *limits, real max_speed, real acceleration)
@@ -9360,11 +9393,9 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 	{
 		vector3f predicted;
 		real angle = speed_magnitude * rate;
-		real sine = (real)sin(angle);
-		real cosine = (real)cos(angle);
 
 		predicted = local_263186;
-		rotate_vector_170d70(&predicted, &axis, sine, cosine);
+		rotate_vector_170d70(&predicted, &axis, (real)sin(angle), (real)cos(angle));
 		vector2f predicted_angles;
 		function_11df30(&predicted_angles, &predicted);
 		speed.i = (predicted_angles.i - current_angles.i) / rate;
@@ -9395,8 +9426,9 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 	function_c7300(offset.i, speed.i, max_speed, acceleration, &yaw_motion);
 	function_c7300(offset.j, speed.j, max_speed, acceleration, &pitch_motion);
 	function_c75d0(&yaw_motion, &pitch_motion, acceleration);
-	bool yaw_done = function_c7750(&yaw_motion, offset.i, speed.i, rate, &speed.i, &offset.i);
-	bool pitch_done = function_c7750(&pitch_motion, offset.j, speed.j, rate, &speed.j, &offset.j);
+	vector2f new_speed;
+	bool yaw_done = function_c7750(&yaw_motion, rate, offset.i, speed.i, &new_speed.i, &offset.i);
+	bool pitch_done = function_c7750(&pitch_motion, rate, offset.j, speed.j, &new_speed.j, &offset.j);
 	if (yaw_done && pitch_done)
 	{
 		*current = target;
@@ -9437,7 +9469,9 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 	vector3f direction;
 	vector3f next;
 	unit_direction_from_angles(&direction, angles.i, angles.j);
-	unit_direction_from_angles(&next, speed.i * rate + angles.i, speed.j * rate + angles.j);
+	real next_yaw = new_speed.i * rate + angles.i;
+	real next_pitch = new_speed.j * rate + angles.j;
+	unit_direction_from_angles(&next, next_yaw, next_pitch);
 	real dot = dot3f(&next, &direction);
 	if (-1.0f > dot)
 	{
