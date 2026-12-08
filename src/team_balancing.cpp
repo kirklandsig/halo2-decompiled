@@ -1394,6 +1394,29 @@ bool balance_teams_by_count(long player_count, long const *party_indices, long t
 // party_indices[i] + 1` 34; the incremented party in a named local used twice 34; `if (0 < player_count)` around the
 // copy loop 34; the capacity product written the other way round 34 (the same code each); the element stored ahead of
 // the maximum test 82 (170 B). Body unchanged.
+// M3 lane 13 r213 (fast screen with 0x91e30 and 0x91fc0 MATCH; control 34): the copy-and-maximum loop run backwards
+// 84 (206 B); the party read through an element pointer used three times 34 (same code); the copy as its own loop with
+// the maximum then taken over the copy 88 (169 B); next_party declared `register` 34 and the copy bound written
+// `player_count > i` 34 (same code each). Allocator reading unchanged (next_party pending at 42 with the fill's EAX use
+// when the count is coloured). Body unchanged.
+// M3 lane GB r104 (34 compiled untried fast trials across 2 batches with 0x91e30 and 0x91fc0 MATCH every run and
+// 0x7e210 832 unless noted; control 34 at 190/190 B, +0x14; body unchanged): on lane 16 r223's base
+// (`(extra_count, party_indices, player_count)` + one-expression clamp, 46 at 192 B, `0x7e210` updated in lockstep),
+// by-value stack parameter struct groupings testing entry candidate counts N=10..13: 2-field `{team_count,
+// maximum_team_size}` 48, `{flag_minimum, flag_maximum}` 46 (`0x7e210` 866), both 48 (866), 3-field first 48 (854),
+// 3-field `{flag_parties, flag_minimum, flag_maximum}` 53 (842), 3-field `{flag_minimum, flag_maximum, use_parties}` 53
+// (857), 4-field first 48 (849), 5-field first 55 (834) all keep `player_count` in EDX (with `total` moving to EBP on
+// the 53/55 forms), while grouping >= 4 non-entry parameters (4-field party 69 at 190 B, 888; 5-field last 69 at 190 B,
+// 900; two 3-field structs 71 at 190 B, 873) skips the EAX window directly by moving `next_party` into EAX (`cmovle`)
+// and `player_count` into EBX. Other untried forms on r223: 64-bit shift identity `(long)(((__int64)next_party << 32)
+// >> 32)`, `*(dword const *)&next_party`, `*(int const *)&next_party`, per-element `memcpy`, `if (player_count !=
+// total)`, `-(total - cap)`, commuted subscripts `i[party_indices]`, `while` copy with `>` ternary, `while` fill with
+// separate `j++`, inline `open_slots` helper, `next_party` before `total` + guarded copy, and `inline` linkage on
+// `balance_teams_can_add` all 46 (192 B, EDX; `inline` on main order 34); 1-arg `__forceinline` clamp helper 35 (190 B,
+// EDX); `unsigned long player_count` 47; `>=` ternary max 47; `total - player_count` commuted fill `i + player_count`
+// 55; `next_party - 1 < party_indices[i]` 61 (190 B); ternary return 66 (205 B); `if (extra_count > 0)` + `dst` fill 67
+// (191 B, EDI, 835); `p != &parties[total]` fill 69 (190 B, no rep stosd); guarded `do-while` fill 71 (195 B, no rep
+// stosd); `if (extra_count != 0)` fill 77 (200 B, 835). Body unchanged at 34.
 // @retail 0x91f00
 bool balance_teams_can_add(long player_count, long const *party_indices, long extra_count, long team_count,
 	long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum, bool use_parties,

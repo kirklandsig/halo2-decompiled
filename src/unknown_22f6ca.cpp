@@ -659,6 +659,15 @@ void function_22fba9(c_class_1473c9 *screen)
 // (430 B); the model's create-and-start step through a new file-local forceinline helper taking the screen, the
 // definition and the flag 23, that helper shared with 0x22facd's model loop 23, the text loop's body through a like
 // helper 23, both helpers 23 (same code each). Body unchanged.
+// M3 lane 16 r250 (fast screen with 0x22facd/0x22f6ca/0x22fa7d, all MATCH each run; control 23 at 416 B): the shared
+// counter `short` 112 (411 B); the block-18 inner counter `short` 86 (420 B); the block-18 element bound as a reference,
+// its count read and the helper's argument through it, 23 (same code); the block-24 definition bound as a reference ahead
+// of its helper call 37 (415 B: that loop then keeps the screen in ESI and pushes the animation type through the same
+// EAX copy); the model definition bound as a reference ahead of its helper call 23 (same code). Body unchanged.
+// M3 lane 4 r320 (fast screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH each run; control 23 at 416 B): the screen bound
+// by a `*const &` inside the model's animation arm 23; the model's tests written `model != NULL` and `animating !=
+// false` 23; the animation type read into a `long` after the model test 23, right after the model call 23 (both sunk
+// into the arm); the text loop's animation type named inside its arm 23 (all five the same code). Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {
