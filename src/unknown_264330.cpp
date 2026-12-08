@@ -1489,6 +1489,15 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // with `sampled_one = sample = update = true;` 405; case 1's state store ahead of the tracking lookup 404 (the store
 // moves); the counter reset first with the flags as before 405; case 2's distance test as `<= 1.0f` with `break` 421
 // (1628 B). Blockers as before. Body unchanged.
+// M3 lane GD r45 (12 compiled untried fast trials with 0x263210, 0x264330, 0x265680, 0x264b50, 0x264210, 0x2641c0,
+// 0x25c820 and 0x25d700 all MATCH each run, 0x1e34e0 25, 0 caveats; control 404 at 1624/1616 B, +0x2; body unchanged):
+// retail switch case order `0/4/2/1/3` alone on main's 404 base 412 (1628 B: the missing 0x2641c0 expansion ahead of
+// the switch keeps all five cases shifted by 15 lines); on `0/4/2/1/3`: `function_25d690(prop_ref_get(index))` and
+// case 3 `if (>= 0) break; goto release_tracking;` each 412 (1628 B); `short old_state` and separate `sample`/`update`
+// + `context` before `motion` each 416 (1632 B); tail `long target_ref` 420 (1624 B); case 2 `point3f const *state_pos`
+// 428 (1632 B); 3-epilogue tail 429 (1648 B); post-switch `function_25d740` 433 (1632 B); combined clean retail-case
+// edits 437 (1636 B); plain `short maximum` 440 (1628 B, same with combo). Still BLOCKED-BY 0x2641c0's noinline
+// declaration, release 0x25c820 expansion and stacked actor_index. Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
