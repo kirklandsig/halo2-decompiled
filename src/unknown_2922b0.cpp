@@ -1522,6 +1522,11 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // (`2887 B, al=11`), mixed array/vector `forward`/`up` views `av`/`va` 23 / 23 (`2886/2886 B, +0x297`), `local_19 =
 // local_10 + 1` 41 (`2886/2886 B, al=6, mk=3`, matching all 32 final dot/store/epilogue insns verbatim), `fwd`/`up`
 // `const &` 225, `s_2922b0_basis_vv` ptr or ref 449 / 449. Body stays at 219.
+// Lane 3 r369: byte MATCH (final full check 12630, 0 lost) from the 5 lead with `(double)` casts on the four
+// roots (5 -> 2) and the two basis pointer locals reused, exchanged, for the tail cross (2 -> MATCH). HELD by
+// machine 3: in that body rays 0 and 1 are function_2922b4's body written out by hand beside two calls of it
+// (a per-site copy of an existing helper), so the body stays as it was. A form that gives the same code
+// with all four rays through the helper would be kept.
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)

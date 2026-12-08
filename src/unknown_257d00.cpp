@@ -3496,6 +3496,13 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // al=87, mk=74`; `+ fset` or `all7+hv` `415`), while zero-spill groups without `hv` stay `act=edi` (`602..627`). On
 // clean HEAD `399`: `hv` `432`, `+ c4 dot3f` `477`, `+ c18/c21` refs `466` (all `act=ebx`), `+ c2 agg` `605` (`act=edi`).
 // Body unchanged at 399.
+// M3 lane 3 r369 (fast screens with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130, 0x259ec0 and 0x259d90, all MATCH; control
+// 399 at 2416 B; body unchanged): the three views declared as const pointers 399 (same code); case 12's selector
+// switch as an if chain 608 (first difference +0x9, the actor and state registers exchanged); case 5's two calls as
+// nested ifs 399 (same code); case 2's exit arms the other way round (`type != 19` first) 394 at 2416 B, a positional
+// gain only: the aligned count rises from 162 to 179 and main's order is already retail's there (`cmp word [x+4],
+// 0x13; jne` with the 0x78 store on the fall-through side), so not kept; case 20's last test as `local_3 = false;
+// if (!unknownac) local_3 = !flag_d0;` 399 (same code); the tail's facing gate as two nested ifs 399 (same code).
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {
