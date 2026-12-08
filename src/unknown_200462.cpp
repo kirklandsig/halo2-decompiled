@@ -751,6 +751,11 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // XMM3. On that 12 form: value20 with the rate first 12; value1c with the table factor first 12; both half extents `real
 // const` 12; the pulse `real const` 12; the pulse pointer formed by array index 12 (the five the same code). Body
 // unchanged.
+// M3 lane 6 r304 (reduced-image screen with 0x2008fc 0x200891, both MATCH; control 14): the half height computed after
+// the first x step 20 (the first pass's x moves to XMM4); that with the draw pass's sprite pointer named as the first
+// pass names it 18 (the step product then takes retail's XMM3 but is scheduled ahead of the half height); the step
+// product named once and added at both x steps 55, with the named sprite pointer 53; the draw pass's pulse pointer
+// formed at the top of its loop body, as the first pass forms its own, 14 (same code). Body unchanged.
 // @retail 0x200462
 void function_200462(long arg_0)
 {
