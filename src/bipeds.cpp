@@ -3577,6 +3577,13 @@ void __stdcall function_1c3770(long object_index, dword flags);
 // `long rigid_body` (inline, inline helper, or `char body` local) hits 46 (exact 245/245 B, +0x64, `al=9, mk=5`:
 // `or edx, -1` occupies `edx`, which leaves a folded `cmp ebp, [ecx+0x74]` after `jl` with local `push/pop ebp`); nested
 // `if/else` or early-return inline helper 52 each (249 B, `al=4, mk=4`, same as `r0`). Body unchanged.
+// M3 lane 8 r296 (reduced-image screen with 0x1d5120, 0x1c3770, 0xe0d70, 0xe0e00 and 0xe1a80, MATCH each run; control
+// 63). Only the keepable pieces on this body's select, no second lookup: 0x1d5120 as (..., rate, count, result) at its
+// definition, both declarations and the call, the rate through biped_tick_length(), the first clear as a
+// word_flags_set pair and bit_vector_set for +0x134, 78 (231 B). The count tested through the unsigned byte view
+// `*((byte *)biped + 0x3aa)` and the signed field passed at the call 82 (253 B: the two loads still merge into BL).
+// The havok index tested ahead of the count 63; the selected body tested `>= 0` 70 (239 B); the select as a NONE start
+// with an `if` 63 (the same code each 63). Body unchanged.
 // @retail 0xe0c70
 void function_e0c70(long arg_159e6d)
 {
@@ -4523,6 +4530,12 @@ PRIVATE inline point3f *biped_rigid_body_position(s_havok_component *component, 
 // at all 4 rigid-body position sites 355 (1910 B, al=357, mk=92: emits retail `movss` + `add eax, 0x70`), hit+mass
 // only 355 (mk=91); named `period` in case 1 305 (same code). Still BLOCKED-BY 0xe16b0 (contributor) for the 0x4c frame
 // and pre-call flag byte. Body unchanged.
+// M3 lane 8 r296 (reduced-image screen with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430, MATCH each run; control 305): the
+// 0xe16b0 call through a new `__forceinline` helper that also writes bit 9 of +0x348 through a `bool *` to a caller
+// local nothing reads 305 (same code: the expanded store into the address-taken local is dropped, so retail's dead byte
+// is not an expanded out-parameter); the first scan's update as `if (distance >= farthest)` 307; the direction length
+// test as `> 0.0f` 361 (1896 B); the push clamp and the strength product in one expression 305; `real distance`
+// initialised at its dot in both scans 305 (the same code each). Still BLOCKED-BY 0xe16b0. Body unchanged.
 // @retail 0xe0ef0
 bool __stdcall function_e0ef0(long arg_159e6d)
 {
@@ -8318,6 +8331,11 @@ void __stdcall function_b8600(long object_index, long unknown);
 // (same code); the animation id initialised in place from the lookup (retail tests the returned object in place,
 // `cmp word ptr [esp + 0x26], -1`) 599 (2245 B, aligned 203); the physics-mode local with the in-place animation id
 // 602 (2248 B). Body unchanged; still BLOCKED-BY 0xb7430.
+// M3 lane 8 r296 (reduced-image screen with 0xe0dc0, 0x1c4a80, 0x1e67a0, 0x1427f0 and 0x1cd8a0, MATCH each run, 0xe0c70
+// 63; control 474 at 2254 B): the 4/5 physics-mode test with the placed flag first 579 (2230 B); `definition` declared
+// after `state` and `animation_flags` 473 (a declaration move, one point); the bit 11 set as `flags_348 |= 0x800` with
+// the bit 1 setter kept 474; the settle step as `unknown3aa > 0 ? -1 : 1` 474 (the same code each); the crouch byte
+// store to the names ahead of the 0xdd7d0 call 479. Body unchanged; still BLOCKED-BY 0xb7430.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {

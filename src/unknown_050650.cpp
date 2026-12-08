@@ -2138,6 +2138,11 @@ struct s_actor_looking_structure_view
 // the fraction and the angle): scored there 137 (926 B), with the statements score 137 (926 B), with the dot3f score
 // 50 (924 B). No form read has the vector's i level with its j and its k one step above together with the axis's i at
 // 0 and a score kept in i, k, j order. Body unchanged.
+// M3 lane 8 r296 (reduced-image screen with 0x296e60, 0x146320, 0x297660, 0x2980d0 and 0x24590, MATCH each run; control
+// 4): the angle step as a file-scope `static real const` 8 (the rotation dot then starts with the k product, the two
+// cross products unchanged); the loop bound as `sizeof(directions) / sizeof(directions[0])` 5; the best update as
+// `if (score <= best_score) continue;` 68 (928 B); the angle written out in both trig calls, no `angle` local, 144
+// (926 B); the selected test as `best_index >= 0` 15. Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
