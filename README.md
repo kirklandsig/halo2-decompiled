@@ -121,6 +121,7 @@ compiles every file and links the game. Its progress, measured on `main`:
 | 2026-12-08, after batch 562 (#1969) | all 1887 | yes | 17 | 38 | 11 of 2756 |
 | 2026-12-08, after batch 567 (#1974) | all 1887 | yes | 17 | 35 | 11 of 2756 |
 | 2026-12-08, after batch 568 (#1976) | all 1887 | yes | 17 | 35 | 11 of 2770 |
+| 2026-12-08, after #1983 | all 1887 | yes | 17 | 35 | 11 of 2770 |
 
 The goal is 0 in the last three columns, apart from library code: the 17
 symbols still unresolved are all library code, which the console build takes
