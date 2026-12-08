@@ -918,6 +918,10 @@ long g_55e6c0;
 // call fed a raw copy made first 56 (491 B, first +0x0: the written parameter moves the calling convention; 0x1db10 10,
 // 0x1dc40 9, 0x1d770 198); the +0x8c clear as the work arm's first statement 33; right after the offset, ahead of the
 // dimension stores, 32. Body unchanged.
+// M3 lane 16 r250 (fast screen with 0x1dc40/0x1db10/0x1d770/0x1ddd0, all MATCH each run; control 29). Forms: the two
+// sub-header clears as one eight-byte `memset` 156 (493 B), on round 51's signed pitch/packed lead 155 (493 B); the
+// result left unset at the top and set true in the work arm and in the absent-data arm 98 (480 B), on round 51's lead
+// 94 (483 B); the kind parameter `dword` 29 (same code). Body unchanged.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {

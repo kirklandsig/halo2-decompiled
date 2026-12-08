@@ -1461,6 +1461,24 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // `((k+j)+i)`/`((i+k)+j)`/`((i+j)+k)` transform 222 (`1481 B`), `scaled = original` + `vector3f_scale` + inline `k,j,i`
 // diff 386 (`1491 B`, breaks `0x1726d0`/`0x170fd0`), ternary dot clamp + `k,j,i` diff 332 (`1468 B`). Body and header
 // unchanged.
+// M3 lane 15 r208 (reduced-image screen with 0x1726d0 and 0x170fd0, MATCH each run; control 199, 0x22850 177): the
+// second axis declared at the top 199; the original copied just before the angles 200 (1469 B); the first rotation's
+// transforms up then forward 372 (1484 B, +0x4, also moves 0x1726d0/0x170fd0); the second rotation's transforms up
+// then forward 196 (both orders 372; not kept: the inlined transforms then run against retail's order and the three
+// points are positional); the reciprocal and the difference declared at the top 199; the floor written as a literal
+// without the limit local 330. Body unchanged.
+// M3 lane GA r104 (14 compiled untried fast trials with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770 all MATCH
+// and 0x22850 unchanged at 177 throughout; control 199 at 1468/1464 B, fr=0x50, +0x2a, ins=359/359; body and header
+// unchanged): local `rotation_from_axis_sine_cosine` layout/factorization screens: `sine * axis->*` 199 (same code);
+// diagonals-first (`f.i, l.j, u.k` ahead of off-diagonals) 271 (`1451 B`); row-major (`forward`, `left`, `up`) 325
+// (`1465 B`); retail Rot-2 op order (`(t*j)*i`, `f.k` before `u.i`, `l.k` before `u.j`) 269 (`1465 B`); `squares`
+// `j,k,i` + early `tk` + Rot-2 op order 346 (`1474 B`); `ti = t * axis->i` factor 371 (`fr=0x5c`); `tj = t * axis->j`
+// factor 368 (`fr=0x5c`); `real squares[3], sine_axis[3]` arrays 333 (`1472 B`); `vector3f_scale` for both `sine_axis`
+// and `t_axis` 308 (`1464 B, fr=0x5c`), for `sine_axis` alone 352 (`1454 B`). Transform `k+j+i` single-expression copy
+// 199 (same code). Existing-helper tail forms: `vector3f_scale(&original, inv, &diff)` + `diff -= view->forward` 307
+// (`1466 B, +0x1c`); `vector3f_negate_ab(&view->forward, &diff)` + `vector3f_add_scaled(&diff, &original, inv, &diff)`
+// 318 (`1485 B`, recovers `[eax]/[eax+4]/[eax+8]` in diff while `&original` shifts `1.0f` to `xmm4`), + `dot3f` 358
+// (`1483 B`). Body unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

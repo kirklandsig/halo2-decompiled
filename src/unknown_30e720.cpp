@@ -7,6 +7,7 @@
 #include "growable_array_2d91d0.h"
 #include "stack_array_30d740.h"
 #include "joined_groups_3720a0.h"
+#include "owner_317280.h"
 
 // an array of 4-byte values whose storage comes from the allocator's stack
 // area (its constructor and destructor are in unknown_2e18e0.cpp)
@@ -33,17 +34,6 @@ struct longs_2e1ab0 : array_longs_2e1ab0
 
 	longs_2e1ab0(long capacity);
 	~longs_2e1ab0();
-};
-
-// an island as it is made (the constructor is in unknown_3171a0.cpp)
-class object_3171a0
-{
-public:
-	REFERENCED_NEW_2D88A0(0x2d)
-
-	char unknown0[0xb0];
-
-	object_3171a0(long value);
 };
 
 struct id_pairs_317d90;
@@ -392,7 +382,7 @@ void c_311100::function_30e720()
 				grouping.function_372390(&groups);
 				for (int g = 1; g < groups.size; g++)
 				{
-					island_30e720 *created = (island_30e720 *)new object_3171a0((long)this);
+					island_30e720 *created = (island_30e720 *)new owner_317280((long)this);
 					append_island_30e720(islands, created);
 					set_index_30e720(created, islands.size - 1);
 					created->field_30 = island->field_30;

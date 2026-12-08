@@ -1686,6 +1686,23 @@ struct s_physics_initial_state
 // as one local) 217 (1369 B, first +0x2), with the preset flag 215; the old cross from the `forward` parameter 227
 // (1387 B, first +0x122), with the preset flag 252; the preset flag re-measured 103 (1383 B, aligned 39), with its
 // dot through the existing k-first dot helper 101 (aligned 37). Body unchanged.
+// M3 lane GA r102 (16 compiled untried fast trials + 7-step phase diagnostic with 0x1e5af0, 0x1e6360, 0x1e6120,
+// 0x1e54d0 and 0x1eb640 all MATCH each run; control 75 at 1385/1382 B, +0x1f3, ins=364/364; body unchanged): on the
+// 75 body, `vector3f new_cross, old_cross`, `dot3f(&rotated, facing_goal)`, `scale` before `movement_rate_get`,
+// `state_up` before `rotation`, `sine`/`cosine` locals, `cross_j,k`-first rotation helper, `angle` before `movement`,
+// and `dot3f(&old_cross, state_up) * dot3f(&new_cross, state_up)` all produce identical 75; `vector_j`+`vector_k`
+// rotation helper 82 (`al=100, mk=58`). On the preset `moved_away` form (`103`, `1383 B`): `new_cross` first,
+// `cross_j,k`-first rotation, `state_up` before `rotation`, `sine`/`cosine` locals, and `dot3f(&rotated, facing_goal)`
+// all tie 103; `vector_j`+`vector_k` rotation 110; explicit `(i+j)+k` `moved_away` dot 199 (`1382 B`, `+0x2`);
+// diagnostic mod-8 phase sweep (1..7 dead locals at top) 163/163/164/165/165/163/143 (`1382 B` at phases 1..6,
+// flipping `old_cross.j` to `[ecx]*[eax+8]` at phases 5..7 while losing `[ebp]` memory operands). Body unchanged.
+// M3 lane GD r43 (11 compiled untried fast trials with 0x1e5af0, 0x1e6360, 0x1e6120, 0x1e54d0, 0x1eb640 and 0x1cd6c0
+// all MATCH; control 75 at 1385/1382 B, +0x1f3, ins 364/364, al 58, mk 45; body unchanged): havok_component_get +
+// TEST_FIELD_BIT, named old_side/new_side dots, and cross-TU rotate_direction all tie 75 (same code); named side dots
+// + preset moved_away 103 (1383 B, 363 insns, al 55, mk 42); preset moved_away + basis_dot_xzy side dots 124 (1383 B,
+// al 83, mk 40); inline moved_away (no local) 123 (1375 B, 360 insns); component_time_step() 129 (1371 B, 362 insns);
+// vector3f_scale velocity (with or without scale local) 133 each (1382 B); state_up after velocity scaling 131 (1382 B);
+// 3-use state_forward after rotated copy 144 (1382 B). Body unchanged at 75.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,

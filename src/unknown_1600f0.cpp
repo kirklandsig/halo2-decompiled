@@ -2253,6 +2253,25 @@ PRIVATE inline long score_string_list_1608e0()
 // `panel`; adding `panel->score` bool `333` at `+0xc5` keeps `panel` in EBP with `after_y`; `after_pin`/`before_call`
 // `626`; no-`fade` alone `784`; `start` + no-`fade` `312`; `row`-first helper with `fade` ties `169`; `total_f` local
 // `482`/`510`). Body stays at 679.
+// M3 lane 12 r243 (H2M_FAST with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350, 0x1631f0, 0x19eae0,
+// 0x19e1c0 and 0x232d77, all MATCH each run; control 679 at 2879 B): retail expands 0x19eae0 in the team rows as `mov
+// ecx, 8; je; mov ecx, team` (the default set first), where this build copies the team first and sets 8 after a
+// second compare. Writing 0x19eae0's call as `function_19fd00(team == NONE ? 8 : team)` (its own body and callers
+// 0x19e1c0 and 0x232d77 still MATCH) gives retail's shape here: on this body 706 (2858 B), with the height not
+// volatile 739 (2840 B); on lane GA r95's rejected 169 rewrite 154 (2879 B, aligned 138; held as a patch), there
+// with the gap test on the display's team count 193 and the two sums in this body's operand order 156. Body unchanged.
+// M3 lane GC r40 (32 compiled untried fast trials across 2 batches with all 7 peers 0x161420, 0x1600f0, 0x1603f0,
+// 0x161ef0, 0x15f120, 0x163350 and 0x1631f0 MATCH throughout; control 679 at 2879/2879 B, +0x2, fr=0x798; body
+// unchanged): on HEAD 679: `options = g_4e6948` local 679 (same code); split `if (val) panel->score = true; else ...;
+// if (panel->score)` 696 (2879 B, reloads `[ebp+1]` without jump-threading); `bool has_score = ... != 0` 708 (2856 B).
+// On clean 5-form retail base (`s_short_point2d` + `origin.y + 0x18`, `fr=0x7ac`): `after_y` + `origin.y + 0x18` 700,
+// + `has_score` 626 (2888 B, snaps `g_4e6948` into `EAX`), + split `panel->score` 721 (2904 B; with `options` 721,
+// with 2 colors 711 at `fr=0x7a4`), + `frac` no-`fade` `PIN` 696 (`+ bool_if` 695, `+ split` 707); `after_15f120` +
+// `origin.y + 0x18` 591 (2888 B, wrong frame `0x7ac`, NOT kept), + `frac` no-`fade` `PIN` 661/662 (exact `2879 B`,
+// wrong frame `0x7ac`, identical to `row_position.y += 0x18`; `top`-first bounds 660; `screen_height` first 662; split
+// `panel->score` 660 at 2889 B). On scoped `0x79c` match-pursuit lead (`row_position = origin` after `title.initialize`,
+// `2879 B, +0xf`): `origin.y + 0x18` ties `+= 0x18` at 525 (`frac` no-`fade` 598, pre-`rgb` 594, `top`-first bounds
+// 596, header colors before `y` 605, `after_y` 696). Body unchanged at 679.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {

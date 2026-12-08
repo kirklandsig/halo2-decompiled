@@ -1362,6 +1362,33 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // `vector2d_from_points2d` 833) confirm C2 folds `s*perp + local_8.x` before tail-sinking and spills; `y`-first after
 // `signed_r` (`if/else` 717 `al=199, mk=56`, ternary 695, `if (!local_22)` 701) never hoists `y` into the arms. Body
 // unchanged.
+// M3 lane GC r38 (23 compiled untried fast trials across 2 batches with 15 companions, all 13 matched peers MATCH and
+// 0x1eb8a0 567 / 0x2922b0 219 unchanged; control 456 at 3504/3499 B, +0x100, fr=0x88, pos=+0x8c; body unchanged): on the
+// clean retail tail base (`MIN(1.0f, ratio)` both, early `field_50`, early mode-2 `local_6.i/j`, `byte same`, drop
+// `local_28`, tail `dot3f(&local_7, &local_9)`): pre-`if` `vector2f perp = { 0.0f - local_17.j, local_17.i };` + ternary
+// cuts aligned diffs to `al=55, mk=32` (`673`, `3480 B`, `+0x100`, `fr=0x88`, 840/844 insns; + `basis_dot_xzy` + `cross3f`
+// + `0x29ab90` turn-weight `671` at `3503 B, +0x60`; keeping `normalize3d` `659`, `mk=50`; `p2_add_scaled_yx` ternary
+// `710`, `3499 B`); `point3f` + `point_offset_along_vector` ternary `670` (`al=74, mk=32`) / `if/else` `739` (`fr=0x94`,
+// `pos=+0x80`); scalar `dx, dy` + symmetric `if/else` `cy, cx` hits `fr=0x88, pos=+0x80` (`708`, `3518 B`, `mk=51`;
+// direct `dx, dy` in `if/else` `712`, `pos=+0x8c`; `if (!local_22)` `710`); `point2f` `+=` `y` then `x` `784` (`fr=0x8c`);
+// `pre_perp` + `if/else` `s` `749` (`fr=0x8c`); no-`neg` `point2f` `if/else` `yx`/`xy` `775`/`775` (`fr=0x8c`); no-`neg`
+// `vector2f offset` `if/else` `157` (`3499 B, +0x100, al=69`, with `neg` `431`, NOT kept: repeated arms); diag `cy`-in-arms
+// (`s` live) sinks `cy` into the join (`683`/`694`, `3499 B, pos=+0x80`), while `0.0f - local_23` keeps `cy` in both arms
+// at `+0x14f, 3499 B, fr=0x88, pos=+0x80, al=70` (`696`) yet still spills `cy` to `[esp+0x10]` via x87 `fsub`. On `456`
+// base: `PIN` macro `663` (`3499 B`), `0x29ab90` `dot_product2d_components` `475` (`+0x100`), `pre_perp` `659`, `0x29ab90`
+// turn-weight `662` (`3499 B`), retail base + `PIN` + `dot_product2d_components` `672`. Body unchanged at 456.
+// M3 lane GA r104 (19 compiled untried fast trials across 2 batches with 15 companions, all 13 matched peers MATCH and
+// 0x1eb8a0 567 / 0x2922b0 219 unchanged; control 456 at 3504/3499 B, +0x100, fr=0x88, pos=+0x8c; body unchanged):
+// cross-TU `magnitude3d(&local_9)` + `vector3f_scale` and `sqrt(length_sq3f(&local_9))` both still square `k,j,i` (`663`
+// each at `3499 B`, `+0x60`; on clean retail tail `670`, `3483 B`; diag on GC r9's `157` `521`, `3520 B`);
+// `vector2f_normalize.h` `planar_scale` ternary `715` (`3484 B`), in `if/else` on retail tail `702` (`3506 B, fr=0x88`,
+// splits `j` into arms and `i` into join without spilling); adding `+ local_8.x/.y` inside `if/else` spills even with
+// `vector2f` union (`i,j` `773`, `j,i` `773`, inline `v2f_add_scaled` `772`, all `fr=0x8c, pos=+0x84`) or scalar `cx,cy`
+// with `local_26` (`736`, `fr=0x8c, pos=+0x84`), while scalar `dx,dy` + `cx`-first keeps `fr=0x88, pos=+0x80` without
+// factoring `cx` (`745`, `3540 B`); `point2f local_14` (`arg_2` first) grows frame to `0x8c` (`696` with
+// `vector2d_from_points2d`, `715` on retail tail, `pos=+0x90`); on `456`: product-first `local_25` and top-declared
+// `local_8` tie `456` (same code), `0x29ab90` 4-stmt turn-weight `662`, `dot_product2d` at `0.99` `660`, at all 3 sites
+// with `vector2f perp` `659`, `if (!local_22)` `0.0f - local_23` + `vector2f local_25` `649`. Body unchanged at 456.
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

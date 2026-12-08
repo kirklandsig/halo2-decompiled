@@ -1354,6 +1354,29 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // 217 (`1270 B`); uniform 6-product temps (`minuend-first` / `subtrahend-first`) 217 / 217; untried cross-1 row orders
 // `i,k,j` / `j,i,k` / `j,k,i` + `cross3f_staged` 224 / 219 / 225; `orientation` substruct or `vector3f axes[2]` inside
 // `s_follow_output_23de50` + `cross3f_staged` 217 / 217. Body unchanged at 45.
+// M3 lane 12 r243 (H2M_FAST with 0x1f0870 (198), 0x1c3770, 0x130f60, 0x23dda0, 0x23dd30, 0x23cea0, 0x23e400, 0x23da00
+// and 0x23e340, the matched ones MATCH; control 45 at 1262/1261 B, aligned 20): the 0x348 bit as a sign test of the
+// word read as `short` 300 (1264 B); the else arm's timer clamp spelled `observer->timer < 0.f ? 0.f : ...` 45; the
+// 3/15 delay as one conditional initialiser 45; the target repair's two tests nested 45; the distance stored after
+// the forward copy through a named length 45; `++observer->reset` 45 (the same code each); the gamepad's null test
+// dropped 77 (1261 B only because the test's two instructions go: retail keeps `test eax, eax` there). Body
+// unchanged.
+// M3 lane GC r40 (31 compiled untried fast trials + 1 repro across 2 batches with 0x1f0870 (198) and
+// 0x1c3770/0x130f60/0x23dda0/0x23dd30/0x23cea0/0x23e400/0x23da00/0x23e340 all MATCH throughout; control 45 at
+// 1262/1261 B, +0x5f, al=26, mk=12; body unchanged): on the clean `controls` + `real_to_long` + pointer-taking
+// `camera_dir_angles_23de50` base (repro 43 at 1262 B, al=24, mk=10): combining `k -=` split second cross (`k-=,j,i`,
+// `k-=,j-=,i`, `k-=,j,i-=`, `k-=,j-=,i-=`, `b`-first subtrahends, or returning `vector3f *`) with `(real)(field_2_3 *
+// 0.33f)` cast after multiply (all 3 sites, sites 1+2, site 1 only, or site 3 only) reaches 203 (1265/1261 B,
+// 356/355i, al=19, mk=7: best aligned/masked state yet -- exact retail `k,j,i` second-cross schedule, `up.k/j/i` in
+// `xmm3/4/0`, `previous_up.k`/`right.k` in `xmm0`, exact else arm, and 5 of 6 second-cross products in retail operand
+// order, leaving only `fwd.k * right.j` reloading `fwd.k` instead of in-place `right.j * fwd.k`, plus swapped
+// `right.i`/`right.j` in `xmm1`/`xmm2`; with Cross 1 staged 208 at al=21, mk=12; on HEAD without `c43` 203 at al=21,
+// mk=9; with `output` view 217 at 1270 B, al=35, mk=14; without `k -=` (`j-=`, `i-=`, `j-=,i-=`) 53 at 1262 B, al=33,
+// mk=12). Also on `c43` (`function_1f087b` / `cross3f_staged`): 4-use `point3f *out_pos = &command->position` 370 /
+// 376 (1243/1238 B; 370 on HEAD; 370 with `k -=`), 2-use `point3f *saved_pos = (point3f *)observer->unknown0c` 72 /
+// 227 (1261 B, +0x15), both 370 / 374; `local_player_state` without intermediate `player` local, `object_get_origin`
+// out-param helper, `controls`-first + `if/else` gamepad + `function_172520((s_observer_command *)command)`, and
+// `__forceinline` vector helpers all tie 43 / 217. Body unchanged at 45.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {

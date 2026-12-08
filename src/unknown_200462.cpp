@@ -735,6 +735,15 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // double literal `2.0` 69 (841 B: an x87 multiply, the pair retail's); as the integer `2` 12; as `/ 0.5f` 12; the
 // product named and added to itself 12 (the three the same code: each becomes the same hoisted 2.0f); the pre-loop
 // half written `/ 2.0f` 12 (same code). Body unchanged.
+// M3 lane 5 r307 (reduced-image screen with 0x2008fc 0x200891, both MATCH; control 14). Forms: the pulse-rate line with the
+// factor ahead of the rate (`delay * 2.0f * rate`) 14; the default rectangle declared ahead of the bitmap index 14; the
+// bounds copy's source read as `real *` plus 2 14 (the three the same code); each loop declaring its own index 38; the
+// four corner edges named (left, right, top, bottom) after the first x step 39. Body unchanged.
+// M3 lane 14 r212 (reduced-image screen with 0x2008fc 0x200891, both MATCH; control 14). Forms: the pulse-rate line grouped
+// `delay * (rate * 2.0f)` 60 (852 B); with the factor first, `2.0f * delay * rate`, 14; both half extents as `span *
+// 0.5f * size` 14; the draw pass's body under `if (bitmap_index != NONE)` in place of the `continue` 14; only the first
+// x step through a `point2f *` to the position 14 (the four 14s the same code); the draw pass's bitmap index as `short`
+// 157 (847 B). Body unchanged.
 // @retail 0x200462
 void function_200462(long arg_0)
 {

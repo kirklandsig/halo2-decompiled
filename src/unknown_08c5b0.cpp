@@ -704,6 +704,12 @@ static inline long bungienet_user_voice_setting(short kind)
 // takes no ECX preference), with a plain kind read 32 (95 B, the compare folds); the whole body as a file-local
 // forceinline taking the request, with the existing kind read 4 (same code), with a plain kind read 32 (95 B). Body
 // unchanged.
+// M3 lane 16 r250 (fast screen with 0x8c5b0/0x8c660, both MATCH each run; control 4; allocator ledger re-read: request and
+// kind 20 each from the entry block, the tie to the later-created request, 8 against 6). All with the existing kind read:
+// the selector's kind parameter `dword` 4; the controller record indexed in place with no accessor 4 (both the same
+// code); the selector as an inverted else-if chain (`kind != 1`, then not available, then the payload) 40 (107 B); the
+// selector seeded with the payload setting and reset to 1 under `kind != 1 || !available` 10; the controller's voice
+// setting bound once as a `long &` for the read and the store 15 (90 B). Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

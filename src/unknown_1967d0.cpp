@@ -1655,6 +1655,21 @@ static inline long team_score_195ed0(long team)
 // 1193 B, 7/7 calls). On `__forceinline` + `short team` + mixed 3rd arm `0x1587f0`: swapped inner `if (< 0) ... else if
 // (<= 0x7fff)` via local/direct 240/245, bitfield-5 `TEST_FIELD_BIT` 240, and plain `static` flag-5 helper 234 (9/7
 // calls), all `bp=0`. Body unchanged at 100.
+// M3 lane 12 r243 (H2M_FAST with 0x196470, 0x1587f0, 0x161e60, 0x162030, 0x199310, 0x199460 and 0x23f3e0, all MATCH;
+// control 100 at 1211/1210 B, aligned 45, masked 25): the score copy testing the existing 0x161e60 instead of the
+// file's team test copy 180 (1225 B); the statistics block named once in the score copy 100 (same code); `short rank`
+// 222 (1255 B); the rank loop ending on `!=` 100 (aligned 47); the first team loop's entry through a named pointer as
+// in the player loop 100 (same code); the player loop's team read ahead of one joined `g_510ddb && team != NONE` test
+// 281; the ranking flag as an 0x20 mask test 172 (1210 B, aligned 51). The four flag reads hoisted above the configuration copy
+// follow from the check build declaring the results' pieces as separate globals (retail stores through the records
+// into the same object, so the flag cannot move); the matching form models the block as one object and is held for
+// that decision. Body unchanged.
+// M3 lane 3 r368 (H2M_FAST with 0x196470, 0x1587f0, 0x161e60, 0x162030, 0x199310, 0x199460 and 0x23f3e0, all MATCH;
+// control 100 at 1211/1210 B, +0xc). The team-rank loop's guard is where the two still part after the copies: retail
+// zeroes EBP and compares the count's word in memory against it, ours sign-extends the count and tests it. Forms: the
+// guard written `ranking.team_count > rank` 100 (same code); `short team` 227 (1259 B, first +0x7); the ranking flag
+// test without the `(bool)` 172 (1210 B); the score read into a local ahead of the entry pointer 225 (1148 B); the
+// player-rank loop through a named record pointer 100 (same code). Body unchanged.
 // @retail 0x195ed0
 void function_195ed0(void)
 {

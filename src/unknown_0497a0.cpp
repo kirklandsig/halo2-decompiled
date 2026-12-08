@@ -1102,6 +1102,40 @@
 // s1=s0=+0x14`); 4 plain `real`/`double` locals or 4-arg inline helper with deferred `sin(wa)` lose `fxch st(3)` (`639`/
 // `626`/`639`, `fr 0x58`). On GB r87's `530` clean base: `const v2/v3/v4` `531`, `color3f` `d`-first `531`, `denom`
 // `if`/`else` `532`, field-wise `old20`/`old30` `587`, `switch (source->type)` + all-4 `cross3f_staged` + sep `c` `537`.
+// M3 lane GA r103 (30 compiled untried fast trials across 3 batches with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and
+// 0x43740 all MATCH and 0x4a1e0 unchanged at 303; control 536 at 2622/2622 B, +0x2, fr=0x54; body unchanged). New
+// match-only structural lead (`679/679` insns, `fr=0x58`, exact relative home order `inv`/`shape0`/`s0`/`s1`/`v1`/
+// `v2`/`w`/`v3`/`v4`): pairing direct `c.k, c.j, c.i` + scale-first component wave adds + `cross3f`/`cross3f_staged`
+// for `w` with `vector3f_add_scaled(&v2, &r, sx, &r)` / `vector3f_scale(&r, k, &result->v20)` (and `s`) in the
+// perspective arm reaches `472` (`2636 B, al=458, mk=203` on HEAD body with `wf[4]`, `481`/`482` with clean body +
+// plain/`staged` `r`/`s`, `s1`-before-`c` `482`) and `498` WITHOUT `wf[4]` (`2640 B, al=480, mk=231`; clean body
+// `506` at `2637 B, mk=229` -- NOT kept: writes `cross3f`/`vector3f_add_scaled` by hand and grows `2622 -> 2636..2640 B`).
+// Ablations on that `472`/`498` base: replacing `vector3f c` with three scalars `real ck, cj, ci` (either decl order,
+// `s1`-first, `retail`/`HEAD` persp, without `wf[4]`, or 3-out inline helper) sinks `c` past the waves (`659..694`,
+// `2552..2575 B, fr=0x4c`); `cross3f`/`cross3f_staged` for `c` `618..625` (`fr=0x58`); direct `w` `k,j,i` `599`
+// (`2622 B`); `vector3f_add_scaled`/`point_offset_along_vector` on both waves `637`/`667`/`671` (`fr=0x54`) or `v4`
+// wave only `676`; `HEAD`/`retail` persp `656`/`666` (`fr=0x50`). Pure `HEAD` + perspective `add_scaled`/`scale` alone
+// `674` (`2628 B`, + `wf[4]` `668`); clean `HEAD` + `cross3f_staged` `c`/`w` + `point_offset_along_vector` waves `536`.
+// M3 lane GC r41 (42 compiled fast trials across 3 batches, 35+ untried, with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and
+// 0x43740 all MATCH and 0x4a1e0 unchanged at 303; control 536 at 2622/2622 B, +0x2, fr=0x54; body unchanged). On HEAD:
+// perspective `r`/`s` inline `add` + `vector3f_scale` `675` (`2629 B`), `vector3f_scale(&c, scale, &c)` before `d` `536`
+// (`d` before `c` `534`, re-measured), dropping `mc`/`md` `673` (`2690 B`), inline `special ? &g_4b9dac : &camera->v28`
+// arg `678` (`fr=0x58`), `cross3f_staged` persp + inline `-1.0f/f14`, `-1.0f/f18` + `k` local `638` (`2603 B`; + inline
+// `inv*0.5f` + `default:` first + inline camera shifts + `d`-first `vector3f_scale` `651` at `2595 B`), inline
+// `inv*0.5f` retail-order persp + clean extras `561` (`2622 B`), clean extras + `(f2c-f28)*0.025f*0.5f` `596` (`2607 B`).
+// `cross3f_staged(&v2, &v4, &w)` before the `c` wave add + `cross3f_staged(&v4, &v2, &c)` + clean extras keeps retail
+// `fr=0x60`, `+0x6` and `2622 B` (`580`, `mk=330`; + inline persp `651` at `2589 B`). On the `GA r103` `472` base
+// (repro `473` at `2637 B, fr=0x58, 679/679` insns; + clean extras `481` at `2632 B`): named `k0`/`k1` wave scales sink
+// `s1` (`634` at `2603 B, fr=0x54`, same with `d`-first `vector3f_scale`; `w` before `c` wave `647`; `w` after `c`/`s0`
+// `655` at `fr=0x4c`; scalar `ck/cj/ci` + `w` before `c` wave `730` at `fr=0x50`); with inline `(s0*0.03f)`/`(s1*0.025f)`
+// waves, reusing `w` via `cross3f_staged(&v4, &v2, &w)` hits `627` (`2622 B, fr=0x58`; + clean extras `638`; no `wf[4]`
+// `624`; `HEAD`/retail persp `646`/`651` at `fr=0x50`; `point_offset_along_vector`/`vector3f_add_scaled` `668`/`667` at
+// `fr=0x54`; `s1` first or vector-first rows `627`; direct `w.k,j,i` `597` at `2622 B, fr=0x58, 679/679, mk=229` -- moves
+// `w` ahead of `v2`, proving retail's first cross is not written directly to `w`); placing `w` before `c` wave grows to
+// `fr=0x64` (`622` direct `c`, `626` staged `c`); inlining `-1.0f/f14`, `-1.0f/f18` eliminates the `sy` spill and matches
+// retail's two-divide persp schedule (`637`/`643`/`650` at `2593..2603 B, fr=0x58, mk=231..252`; split `r`/`s` `647`;
+// `point_offset_along_vector` `v4` + inline `c` `648`/`667`; no `wf[4]` `647`). Left: `c` still coalesces 12-for-12 with
+// `w` (`fr=0x58`) instead of retail's `fr=0x60` (`c.i` at `+0x4c`, `c.j` at `+0x20`, `c.k` at `+0x24`). Body unchanged.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,

@@ -1570,6 +1570,30 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // on `c_batch_contact_shape` preset/ternary 320 (`1243 B`)/238 all keep 1 data load and value-first `cmp eax, ecx`.
 // `s_bsp_key` struct unpack + `switch (k.kind)` 238 (`1243 B`, `surface` still sinks), + `if (type == 1) ... else if
 // (type == 2)` root check 300 (`1243 B`). Body unchanged at 238.
+// M3 lane GA r102 (18 compiled untried fast trials + 1 `/Op` diagnostic with 0x1829b0, 0x1821d0, 0x182800, 0x183670,
+// 0x182020 and 0x182b90 all MATCH throughout; control 238 at 1247/1243 B, +0x2, fr 0x40; body unchanged): non-union
+// `s_pt3` aggregate copy 238 (same code, `fr 0x40`), non-union `s_pt3` by-value plane side helper 382 (`fr 0x4c`),
+// `hkTransform` + `hkVector4` + aggregate hit publish 349 (`fr 0x40`); runtime-stored non-const local `b[2]` bounds
+// ternary 238 / preset 320 (`1243 B`), out-pointer `get_bounds(&lo, &hi)` 238, and `0x182800`-style pointer-bound
+// `pin_ptr(v, &lo, &hi)` 238 all still constant-fold before compare canonicalization; separate plain `inline` exclusion
+// helpers 377 (`1212 B`) and nested exclusion shape local 318 (`1245 B`) still keep 1 data load; plane transform
+// `pj,pk,pi` `left*j`-first + local `plane_d` 240, separate `plane3f transformed` 351 (`fr 0x50`), `vector3f n = plane.n`
+// 342 (`fr 0x4c`, + `next_shape` + aggregate publish 358), local `plane_d` alone 240 (`dot3f` 239), `switch (data >> 29)`
+// `case 5: default:` 238 (`1243 B`, + `next_shape` + local `plane_d` 241, + `root->type == 1/2` 303); `/Op` diagnostic
+// 248 (`1252 B, fr 0x40`). Body unchanged.
+// M3 lane 3 r368 (H2M_FAST with 0x1829b0, 0x1821d0, 0x182800, 0x183670, 0x182020 and 0x182b90, all MATCH; control
+// 238). Frame reading from the allocator's packing view: here the material word shares a cell with the first node and
+// restitution, and origin is one 12-byte object with nine references, so the frame is 0x40. Retail's 0x44 frame has
+// one more 4-byte cell: origin y and z are separate 4-byte objects (y shares the first node's and the material's
+// cell), and only x keeps the 12-byte object, which then packs above the hit. LEAD (a declaration move, match-only):
+// the material word declared at function scope (first line, after the index pair, or before the origin copy, all the
+// same) 230 (1247 B, frame 0x44, first difference +0x1a): the frame size and the plane's cell become retail's, but the
+// material then keeps a cell of its own and origin stays whole. Forms: origin as a three-real array 308 (1245 B);
+// friction and restitution declared at function scope 238; the index pair declared first 275 (1244 B); the hit read
+// member by member and published as one aggregate 310 (1249 B); the material word at the top of the surface arm 238;
+// on the 230 lead: origin brace-initialised from the transform 308, origin assigned member by member 308 (origin stays
+// one 12-byte object with nine references), the hit brace-initialised 326 (1262 B), both brace-initialised 360
+// (1258 B). Body unchanged.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

@@ -473,6 +473,30 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // while keeping `cmp/ja`), `action == 5` `request.point`/`direction` before `type` + `radius = 0.2f` 1637 (`7136 B`). On
 // GA r85's clean `play`+`valid` base: separate `if (!moved && !crossing)` 1552 (`7132 B`), `!moved` + `byte moved`
 // nested `entry->type == 6` 1543 (`7132 B`, `al=732, mk=267`). Body unchanged.
+// M3 lane GD r41 (14 compiled untried fast trials across 2 batches with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and
+// 0x26d100 all MATCH throughout; control 1509 at 7132/7132 B, +0x2, fr=0x1ac, 79/77 calls, al=1193, mk=358; body
+// unchanged): standalone on 1509: `case 1/6` boolean `||` lined-up + `moved || jumped` 1583 (`7136 B`, un-splices
+// `0x1f731c` target block to `tgt=1221`, + `current->unknown5ac` 1594 at `7152 B`, + direct inline jump stores 1673
+// at `7224 B`, `77/77` calls; no-break `case 1/6` + `moved || jumped` + `current->unknown5ac` 1615 at `7168 B`),
+// negated `||` (`!((block->flags & 0x20) || (other && (*other & 2)))`) 0x27-first 1509 (same code), shared `long
+// request_type` combining `action == 6 || 7` with `entry->type == NONE && action == 5` 1509 (`7132 B`, `mk=377`),
+// `switch (axis)` with `case 0: default:` and per-case `k` 1684 (`7036 B`), facing `real fi, fj` before `switch
+// (override_axis)` 1729 (`7004 B`, merges all four store tails and matches retail's exact case 0..3 `xmm0`/`xmm1`
+// registers without `__assume(0)`, leaving only `cmp/ja` + two default reads; with `case 0: default:` 1768 at
+// `6968 B`). Clean zero-`__forceinline`/zero-`__assume(0)` retail-backed synthesis (`normalize3d`, `rotate_direction`,
+// block-first, `play`+`valid`, direct inline jump stores `77/77` calls, `case 1/6` boolean `||` + `moved || jumped` +
+// `current->unknown5ac`): with `fi`/`fj` 1566 (`7136 B, al=1172, mk=303`; + initialized `fi`/`fj` 1561 at `7116 B`;
+// with no-break + shared `request_type` + `vector3f_add` + 16B jump copy 1560 at `7136 B, mk=325`), with per-case
+// `facing.k` 1552 at exact `7132/7132 B` (`al=1169, mk=293`; + 0x27/0x28 ternary 1556 at `7136 B`): still jump-threads
+// `else if (crossing)` into the target block at `1219` instead of re-testing `al` at `0x1f7448`. Body unchanged.
+// M3 lane 11 r221 (fast screens with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and 0x26d100 MATCH; control 1509; body
+// unchanged): the last request as one call with a ternary code 1596 (7116 B); the move veto's unit through `actor` 1598
+// (a re-measure); the action read spelled `unit + 0x36 + offset`, through a file-local inline returning the state
+// address, or with the address formed as an integer sum, 1509 each (same code, still folded); the first site as a state
+// pointer read at each of the six action tests (no `action` local) 1508 (-1, al 830): that site then reads `movsx eax;
+// add eax, ecx; mov ax, [eax + 0x36]` row for row as retail (a pointer with several uses is formed before the loads are
+// merged; retail's matched 0x1e3b60 and 0x1f4a20 fold the same read). With a one-use state pointer at the second site
+// as well 1521 (7120 B; that site still folds).
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

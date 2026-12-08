@@ -45,31 +45,41 @@ void function_2c4da0(void);
 void function_2c4de0(void);
 char __stdcall function_28d170(long a, long b, long c, long d);
 
+extern char const g_45a8c4[] = "_blend_screen_codec";
+extern char const g_45a89c[] = "reverse_word_keyframe_lightly_quantized";
+extern char const g_45a874[] = "reverse_byte_keyframe_lightly_quantized";
+extern char const g_45a854[] = "word_keyframe_lightly_quantized";
+extern char const g_45a834[] = "byte_keyframe_lightly_quantized";
+extern char const g_45a80c[] = "_8byte_quantized_rotation_only_codec";
+extern char const g_45a7e8[] = "_uncompressed_animated_data_codec";
+extern char const g_45a7c8[] = "_uncompressed_static_data_codec";
+extern char const g_45a7b0[] = "_no_compression_codec";
+
 s_animation_codec const g_47fb18[9] =
 {
-	{ "_no_compression_codec", 1, 0, { { NULL, NULL, NULL }, { NULL, NULL, NULL } }, function_28d170 },
-	{ "_uncompressed_static_data_codec", 0, 0,
+	{ g_45a7b0, 1, 0, { { NULL, NULL, NULL }, { NULL, NULL, NULL } }, function_28d170 },
+	{ g_45a7c8, 0, 0,
 		{ { animation_codec_static_rotation_sample, animation_codec_static_translation_sample, animation_codec_static_scale_sample }, { animation_codec_static_rotation_sample, animation_codec_static_translation_sample, animation_codec_static_scale_sample } },
 		function_28d170 },
-	{ "_uncompressed_animated_data_codec", 1, 0,
+	{ g_45a7e8, 1, 0,
 		{ { function_2c4d60, function_2c4da0, function_2c4de0 }, { function_2c4d60, function_2c4da0, function_2c4de0 } },
 		function_28d170 },
-	{ "_8byte_quantized_rotation_only_codec", 1, 0,
+	{ g_45a80c, 1, 0,
 		{ { animation_codec_quantized_rotation_sample, animation_codec_translation_sample, function_2c4de0 }, { animation_codec_quantized_rotation_interpolate, animation_codec_quantized_translation_interpolate, animation_codec_scale_interpolate } },
 		function_28d170 },
-	{ "byte_keyframe_lightly_quantized", 2, 1,
+	{ g_45a834, 2, 1,
 		{ { animation_codec_byte_keyframe_rotation_sample, animation_codec_byte_keyframe_translation_sample, animation_codec_byte_keyframe_scale_sample }, { animation_codec_byte_keyframe_rotation_interpolate, animation_codec_byte_keyframe_translation_interpolate, animation_codec_byte_keyframe_scale_interpolate } },
 		function_28d170 },
-	{ "word_keyframe_lightly_quantized", 2, 2,
+	{ g_45a854, 2, 2,
 		{ { animation_codec_word_keyframe_rotation_sample, animation_codec_word_keyframe_translation_sample, animation_codec_word_keyframe_scale_sample }, { animation_codec_word_keyframe_rotation_interpolate, animation_codec_word_keyframe_translation_interpolate, animation_codec_word_keyframe_scale_interpolate } },
 		function_28d170 },
-	{ "reverse_byte_keyframe_lightly_quantized", 2, 1,
+	{ g_45a874, 2, 1,
 		{ { animation_codec_byte_keyframe_rotation_sample, animation_codec_byte_keyframe_translation_sample, animation_codec_byte_keyframe_scale_sample }, { animation_codec_byte_keyframe_rotation_interpolate, animation_codec_byte_keyframe_translation_interpolate, animation_codec_byte_keyframe_scale_interpolate } },
 		function_28d170 },
-	{ "reverse_word_keyframe_lightly_quantized", 2, 2,
+	{ g_45a89c, 2, 2,
 		{ { animation_codec_word_keyframe_rotation_sample, animation_codec_word_keyframe_translation_sample, animation_codec_word_keyframe_scale_sample }, { animation_codec_word_keyframe_rotation_interpolate, animation_codec_word_keyframe_translation_interpolate, animation_codec_word_keyframe_scale_interpolate } },
 		function_28d170 },
-	{ "_blend_screen_codec", 1, 0,
+	{ g_45a8c4, 1, 0,
 		{ { animation_codec_blend_screen_rotation_sample, animation_codec_translation_sample, function_2c4de0 }, { animation_codec_blend_screen_rotation_interpolate, animation_codec_blend_screen_translation_interpolate, animation_codec_scale_interpolate } },
 		function_28d170 },
 };
@@ -2582,6 +2592,13 @@ void function_27dd10(void)
 // scale blend taking the two scales 2 (0x285750 17); the real interpolation as `a + (b - a) * fraction` 2; the per-arm
 // apply taking the output by reference 2; the root offset scale given the walk's inheritance reference as a parameter
 // in place of reading the settings global 2 (the pair unchanged in each). Body unchanged.
+// M3 lane 16 r250 (fast screen with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0; control 2 / 2). Shared-walk
+// forms: function_288571's three passes as a plain `for` over the component around one function_288572 call (the kind-2
+// clamp after pass 0) 963 (1152 B; 0x281b60 954 at 1094 B: the pass loop is not unrolled); the pass counter chosen once at
+// function_288572's top as a `long *` beside the bit-flag cursor and stepped through it 2 (0x288570 120); the interpolation
+// flag declared ahead of the mask flag in function_288572 (calls passing them in that order) 2; the three pass counters as
+// separate `if (arg_4 == n)` tests 2; the bit-flag cursor set by function_288571 ahead of each pass, with no selection in
+// the walk, 2 (the 2s the same code everywhere, the four siblings matching). Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3217,6 +3234,8 @@ void function_2818e0(void)
 // local record 59 here; the vector blend on the two vectors, the scale blend on the two scales, the real interpolation
 // as `a + (b - a) * fraction`, the per-arm apply taking the output by reference and the root offset scale given the
 // inheritance reference as a parameter 2 each (the pass-0 pair unchanged). Body unchanged.
+// M3 lane 16 r250 (fast screen with 0x27dff0 and the matched 0x285750/0x288570/0x289580/0x28aaa0; control 2 / 2): the five
+// shared-walk forms listed above 0x27dff0 this round, measured here: 954 (1094 B), 2, 2, 2, 2. Body unchanged.
 // @retail 0x281b60
 void function_281b60(void)
 {

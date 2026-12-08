@@ -2094,6 +2094,22 @@ struct s_actor_looking_structure_view
 // rotation given `directions + i` 4 (the 4s the same code); the fraction as one ternary on the trace hit, no default,
 // 99 (first +0x2). The last reassociation pass sorts only the score and the tail dot here (the cross terms' products
 // are not in it), so the two cross operand orders are settled outside that sort. Body unchanged.
+// M3 lane 5 r307 (reduced-image screen with 0x2980d0, 0x297660, 0x296e60, 0x146320, 0x24590, all MATCH; control 4):
+// the shared rotation's two differing products spelled the other way round 4; its dot spelled axis first in each
+// product 4; the angle computed ahead of the copy into the direction 4 (the three the same code); the loop walking a
+// direction pointer for the copy, rotation, trace and score 176; the fraction defaulted after the trace call 130
+// (first +0x2). Diagnostic: the same rotation defined inline in this file too, with either spelling, 4 (same code):
+// neither pass sorts the rotation's memory-by-memory products, so neither the spelling nor the module sets their
+// operand sides. A named direction pointer, per iteration 145 (928 B), or one pointer for the loop and the best
+// direction 145 (926 B). Body unchanged.
+// M3 lane 14 r212 (reduced-image screen with 0x296e60, 0x297660, 0x2980d0, 0x146320 and 0x24590; control 4). Rank
+// reading: in the last sort v.i (reached through its own induction pointer) ranks above the axis j and v.k ties it,
+// the tie falling to the first sort, where the axis pointer's members outrank the vector's. Forms: the up axis passed
+// as `(vector3f const *)g_4687b0` 4 (same code); the shared rotation's rows written cosine term, cross term,
+// projection term 82 (0x296e60 291, 0x146320 45); its rows with the scalar first (`cosine * v`, `sine * cross`) 4
+// (same code, callers MATCH); its cross terms ahead of the dot 160 (931 B); its projection as one expression with no
+// dot or versine local 129 (927 B; 0x146320 10). Diagnostic: the loop's path query given forward instead of the
+// direction 24 (the two product orders unchanged). Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
@@ -2631,6 +2647,10 @@ struct s_actor_looking_turn_request
 // zero-goto 3-way aiming publish (two nestings) 536 (2036 B, fr=0xcc, mk=96); calling real `function_e70b0` (as
 // `s_unit_action_state` or `.value`) removes `xor edi, edi` but keeps `animation_state` on the stack instead of `DI`
 // (536 at 2004 B, mk=108; + zero-goto 3-way publish 496 at 2036 B, fr=0xcc, mk=95). Still BLOCKED-BY 0x1fdd90.
+// M3 lane 13 r213 (fast screen with 0x1fdd90, 0x297600, 0x2973f0, 0x2967b0 and 0x2982f0, MATCH each run; control 442):
+// the turn request's side as `current_side` 499 (2008 B); the animation timer's expiry as `--timer == 0` 443; the
+// reference-vector reset through a pointer to the field 448 (2012 B); the override timer's expiry as `--timer == 0`
+// 446; the marker direction copied member by member 530 (2012 B). Still BLOCKED-BY 0x1fdd90. Body unchanged.
 // @retail 0x298370
 void function_298370(long actor_index)
 {
