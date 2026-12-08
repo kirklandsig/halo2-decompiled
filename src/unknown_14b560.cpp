@@ -2830,6 +2830,20 @@ static __forceinline long player_round_ticks(real value)
 // bit tests, the victim read moved inside the 1.0 test, the lunge count written as a conditional and the idle reset
 // split in two); those are kept only inside a byte match, so the body keeps the three real forms at 743 and the 691
 // form is held as a patch.
+// M3 lane GB r117 (14 compiled untried fast trials + 1 inline-depth diagnostic on the 743 base with 0x151b80,
+// 0x151aa0, 0x151940, 0x151c10, 0x151c90, 0x14e970, 0x14d3a0, 0xccd20, 0x10f690, 0xcbd50 and 0x1520f0 all MATCH and
+// 0 caveats on 0x14f820; control 743 at 2655/2740 B, +0x2, fr=0x4c, 695/714 insns, 33/33 calls, al=484, mk=133; body
+// unchanged): on 743, bitwise `|` activity chains 756 (`2670 B, al=464, mk=107`), existing
+// `unit_action_pool_hand_weapon_get` 815 (`2626 B, mk=127`, identical to existing `function_cbd50` at all 8 sites 815),
+// existing `unit_get_current_weapon` + preset-NONE hand 1 806 (`2635 B`), `bool local_85417d`/`moving` `if`-forms 802
+// (`2634 B, fr=0x50`), `ready = function_10f690(unit_index, NULL) >= 1.0f` 739 (`2647 B`, -4 under keep bar and shorter
+// than retail: not kept), short-circuit `*(short *)(unit + 0x1fc)` 743 (`mk=132`), existing `vector3d_from_points3d` +
+// `length_sq3f` 743 (same code), typed `s_player` direct fields dropping the 5 reference locals 754 (`2644 B`),
+// `s_player *record` at all 6 flag sites 748 (`2645 B, mk=128`); clean bundles combining bitwise `|`, `if`-forms,
+// short-circuit seat, `s_player` fields and `vector3d_from_points3d`/`length_sq3f` 765 (`2659 B, fr=0x50, al=444,
+// mk=101`; + `unit_action_pool_hand_weapon_get` 802 at `mk=92`; + `unit_get_current_weapon` 793 at `mk=91`; +
+// `function_cbd50` + 6 `record` sites 809 at `al=432, mk=87`). Diag `#pragma inline_depth(1)` ties 743 (still expands
+// `0xccd20`). Still BLOCKED-BY `0xccd20` and `0xe68c0`'s file flags. Body unchanged at 743.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

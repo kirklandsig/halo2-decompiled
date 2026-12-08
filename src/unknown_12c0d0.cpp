@@ -1722,6 +1722,26 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // per-case `g_4e647a = true; return result;` 203 (`637 B`); outer `D3DTexture *shared = NULL` 203 (`660 B`, + `failed =
 // true` switch 230); `case 2` without `default` + `failed = true` 205; `priority = 2` at top with `restricted`/`failed`
 // 210 (`fr=0x14`). Body unchanged at 188.
+// M3 lane GB r118 (28 valid compiled untried fast trials + 2 repros across 2 batches with all 9 matched peers
+// 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and 0x12d5a0 MATCH unless noted,
+// 0 caveats; control 188 at 651/658 B, +0x16, fr=0x10; body unchanged): on HEAD 188: `flags` bitfield view,
+// `bitmap->flags` bitfield view, named `keep_shared` bool, `0x12de70`-style physical-object/block inline helpers,
+// `blocks` local, unsigned `& 0xffffu` touch mask, shared 3-site touch helper, typed `entries`/`blocks` pointers in
+// `0x12c990`, and `D3DResource *fb` switch with direct `g_4e647a = true; return result;` all tie 188 (`651 B`, same
+// code; early `return` in `0x12c990` `else if` ties 188 and breaks `0x12c990` 16); `level = 0; if (!unscaled)` +
+// `wait = false` first 186 (`649 B`, under keep bar); single-expression `scale` 190; `fb` + `priority = 2; if
+// (!restricted)` 193 (`645 B`); `shared` + `throttle` bools 220 (`668 B`). On rebuilt `65` lead (`656/658 B,
+// 223/223, al=27, mk=18`): `blocks` local, physical-block inline helpers, byte-stride `* sizeof(s_physical_block)`,
+// unsigned `& 0xffffu` touch mask, shared 3-site touch helper, and typed `entries`/`blocks` pointers all tie 65;
+// `fb` with direct return 213 (`652 B`); `fb` + `if (wait) wait = false` 231 (`678 B`). On rebuilt `35` diagnostic
+// (`failed = false;` + `fb` switch, `al=9, mk=7`): `blocks` local, `volatile` time store, unsigned `& 0xffffu` touch
+// mask, and unsigned block pointer all tie 35; `_ReadWriteBarrier()` before `blocks->data` 37 (`al=10, mk=10`,
+// still hoisting `time` into `EBX`); `_ReadWriteBarrier()` between forming the block pointer and storing
+// `g_4e6464->time` stops `time` from hoisting into `EBX` and snaps all four loop touch/resident instructions to
+// retail's exact `lea eax, [esi+eax*8]; mov esi, [edx+0x38]; mov [eax+0x14], esi; cmp [ecx+3], bl` (`al=5, mk=3`,
+// 218/223 insns byte-exact, 74 positional at `654 B`; breaks `0x12c990` 21), proving retail's unfolded `lea` and
+// `time` in `ESI` follow directly from `g_4e6464->time` loading after the block pointer is materialized. Body
+// unchanged at 188.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

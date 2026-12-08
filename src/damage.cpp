@@ -3172,6 +3172,16 @@ struct s_unit_event
 // `!(df & 1)` `kill` bool `318` (`1884 B`). On clean HEAD (`&region_index` kept): 3-use `objects` across `0x60`/`0x300`/
 // `0x20000` `462` (`1868 B`), + `function_e6900` `465`, + `n1`/`n2` `463`, `n1`/`n2` + `function_e6900` + 2-phase
 // `do-while(0)` `501` (`1884 B`). Body unchanged at 420.
+// M3 lane GD r58 (14 valid compiled untried fast trials with all 12 matched damage.cpp peers MATCH except the 3 caller-
+// convention regresses noted; control 420 at 1868/1868 B, +0xc; body unchanged): on the `29` held lead, single-
+// `function_db110`-call destroy forms (`instant` / `players_only` bools and `0x10001` mask `292` at `1868/1868 B`,
+// `esi1=0, cmpS=0, je1=0`; direct `!(flags & 1)` or positive `|| state == 1` `423` at `1884 B`, 4 callers lost,
+// `cmpS=1, esi1=0`; `goto` into one `function_db110` call `283` at `1884 B`, `je1=1, esi1=0` even with zero calls in
+// `BB_f1`; `if/else if/else goto after_destroy` `293` at `1868/1868 B, je1=1, esi1=0`, matching all 553 non-SIB insns
+// except `mov esi, 1`; `goto do_kill` `317` at `1884 B, je1=1, esi1=0`); `n2` local pool alone and distinct `n1`/`n2`
+// local pools both tie `29` (`n1`/`n2` still CSE `g_4e0300->data`). On clean HEAD (`&region_index` kept): `instant`
+// single-call `479` (`1868 B`), direct / positive single-call `508`/`508` (`1884 B`); clean `region_states` +
+// `unit_get_current_weapon` + `function_e6900` + direct single-call `523` (`1868 B`, 4 callers lost). Body unchanged at 420.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -4451,6 +4461,16 @@ enum
 // tag struct, `objects[object_count++] = object_index` in the fast-path `if`, and `objects[i]` in the kill-block calls
 // all tie 229. On HEAD 309: `s_damage_owner const *owner` 414 (`1894 B`), `objects[i]` in `DAMAGE_OBJECT`/`function_d5b60`
 // 516 (`1904 B`), while `(dword *)bytes + 4` and fast-path `object_count++` tie 309.
+// M3 lane GB r118 (14 compiled untried fast trials + 1 repro with all 11 matched peers MATCH each run; control 309 at
+// 1885/1880 B, +0x21; body unchanged): on HEAD `309` (5 trials), typed model/node structs and a non-forceinline
+// `static inline` owner setter tie `309` (same code); `if (object_count <= 0) return;` `311` (`1889 B`);
+// `s_damage_object_datum *` local in the side-effect block `371` (`1893 B`); `short kill` `453` (`1882 B`, recovers
+// `lea eax, [esi - 1]` and moves kill-block `object` off `esi` to `eax`). On rebuilt `229` lead (`1881/1880 B,
+// 534/533 insns, +0x32, al 32, mk 6`; 9 untried trials): `long last = object_count - 1`, `last` + `long parent_index
+// = objects[i + 1]`, typed model/node structs, a `__forceinline` kill helper, and a pre-kill `s_damage_object *`
+// copy of `object` all tie `229` (same code); `if (object_count <= 0) return;` `235` (`1885 B`); non-forceinline
+// `static inline` owner setter `236` (`1881 B`); side-effect `s_damage_object_datum *` local `305` (`1889 B`);
+// `short kill` `492` (`1880/1880 B`, recovers `lea eax, [esi - 1]` while losing event `ax`). Body unchanged at 309.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)
@@ -6589,6 +6609,22 @@ struct s_damage_object_creation
 // copy-propagates; + two-use `piece` + `dword mask_a` `248` at `776 B`), `while (detached_nodes > 0)` `223` (`793 B`),
 // and explicit `if (node_count > 0)` wrapping the node loop and crate spawn `214` (`800 B, +0x1`). Body unchanged at
 // 167.
+// M3 lane GD r58 (28 valid compiled untried fast trials across 3 batches with all 7 matched peers
+// 0xdb810/0xdbb40/0xd6800/0xd8a40/0xa6430/0xd5b60/0xd5de0 MATCH throughout; control 167 at 795/808 B, +0x58; body
+// unchanged): on clean HEAD, existing `word_flags_set`, outer `do/while (detached_nodes != 0)`, `OBJECT_DATUM_GET`,
+// two-use `word mask_a` at entry, and `word mask_a`/`mask_b` in `if (info)` all tie `167` (`795 B`, same code);
+// `dword` `section_count`/`i` and two-use `dword mask_a` at entry both `169` (`795`/`811 B`); `if (info && info->unknowne0
+// > 0)` `181` (`795 B`); right-shift `((word)mask >> i) & 1` `184`; `(word)` tag/object index masks `218`/`218`; narrowed
+// `(word)(1 << i)` `225` (`779 B`); hoisting `long detached_nodes = 0;` to entry after `info` hits `158` (`799/808 B,
+// +0x53, fr=0x13e0`, snapping `0xdbcf0..0xdbd8d` verbatim with `EAX` count / `EDI` mask / `EDX` bit; NOT kept: hoisted
+// local, retail stores `0` at `0xdbdc3`). On `for/break`: outer `do/while` (`!= 0` or `> 0`), fresh `long j` search
+// counter (alone or + `do/while`), and outer `creation` + `do/while` all tie `223` (`793 B, fr=0x13dc`); `node_count > 0`
+// wrapping node loop only `214` (`800 B`); `detached_nodes = 0` after `function_ba690` (local or uninit at entry) `225`
+// (`791 B, fr=0x13dc`), before `if (section_mask_a)` `229` (`784 B, fr=0x13dc`), after `if (info)` `228` (`777 B,
+// fr=0x13e0`), after `attached_nodes` `209` (`777 B, fr=0x13e0`), before `object` `209` (`797 B, fr=0x13e0`), and after
+// `info` `162` (`797/808 B, +0x53, fr=0x13e0`, same `162` with crate spawn outside `if (section_mask_a)`: keeps
+// `detached_nodes` in memory on `for/break` and snaps `0xdbcf0..0xdbd8d` verbatim; NOT kept: hoisted local); diagnostic
+// `dword mask_a` in `if (info)` + `for/break` + `do/while` `247` (`777 B, fr=0x13dc`). Body unchanged at 167.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {

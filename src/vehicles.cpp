@@ -8130,6 +8130,15 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // correction (a moved declaration, diagnostic) 1042, with the grouped climb 1040; the flip test and the 0xf44a0 call
 // through an always-expanded file-local helper with its own index parameter (diagnostic) 1063 (5064 B; the index
 // still takes EDI from the entry). Body unchanged.
+// M3 lane 2 r212 (reduced-image screen with 0xf1380 MATCH and 0xf44a0 118 each run; control 948 at 5094 B, +0x2;
+// operand orders and groupings only, no statement moved). The climb product grouped as `(PIN(...) * dive) * g_4678d8
+// * 1.6976527f` 946 (lane 15 r210's form re-measured; two rows, not kept at that size); the drift dot summed k, j, i
+// 948; the drift dot with the velocity as the first factor of each term 948; the brake rows as `brake * drift` 948
+// (the three the same count: the sum and the products are put in the compiler's own order, so ours still multiplies
+// the k pair first where retail starts with the i pair); the drift dot as `i + (j + k)` 959; the grouped climb with
+// the k, j, i dot 946. Retail computes the speed product after the 0xba1d0 call with the boost and the climb still in
+// XMM3 and XMM5 across it, and keeps the boost in XMM3 from the 0xd1210 result on, where ours holds it in XMM0. Body
+// unchanged.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {

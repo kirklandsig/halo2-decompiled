@@ -1467,6 +1467,25 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // + havok_object_get 1400, typed definitions 1345, havok_component_rigid_body_get + free velocity change 1381, inlined
 // local_52 inside PIN 1523, component_time_step() 1350 (6238 B, mk 455), typed impact view 1345, found-first for-loop
 // release 1415, 2-use ray length local 1374. Body restored to 1291 due to 0x24cf66 flipper.
+// M3 lane GB r117 (29 compiled fast trials across 2 batches + plain full-LTCG confirmation with 0x2056e0, 0x2078f0,
+// 0x2079f0, 0x207ab0, 0x2277b0, 0x1c4590, 0x214ac0 and 0x214b80 all MATCH, 0 caveats, 0 lost matches vs baseline where
+// 0x185be0 and 0x24cf66 are already DIFF(2); control 1291 at 6238/6238 B, +0x2, fr 0x5cc, imul 0/3): HELD 1291 -> 1266
+// (-25 pts, plain confirmed at exact 6238/6238 B, exact 1455/1455 insns, +0x2, fr 0x590, imul 3/3, al 751, mk 450):
+// pure real-forms rebuild (deleting file-local function_206093..206096 for existing length_sq3f, normalize3d + g_45dbd8,
+// normalize_inline, vector3f_add, vector3f_scale, vector3f_add_scaled, cross3f_staged x4, basis_dot_xzy, impact_data_set,
+// scale_vector_by_double and point_offset_along_vector; typed physics/point/contact definitions and impact-list view;
+// in-place contact->field_4c; 2-use point->field_88 local; use_planar_velocity ahead of 3 field_82 ternaries in retail
+// order; early kinetic sqrt; in-place normal copy matching retail [esp+0xd0..0xd8]; outer for-condition count with
+// local_80 in inner count loop; direct return). Other untried trials on 1266 base: length_sq3f(&local_78) 1266 (al 765,
+// mk 457), 0.0f tail compare 1279, natural 62/63/64 ternary order 1269, direct local_36[local_38] 1411, narrowing
+// local_40 after 0x1d1010 1352, dropping local_51 for havok_component_rigid_body_get 1290 (1456 insns), direct local_41
+// 1463 (fr 0x588, mk 448), non-copy vector3f_scale normal_component 1411 (fr 0x580, al 743), direct proj58 subtract 1408
+// (fr 0x580), contact_vel ptr 1428, S11 found-first 1383, direct local_36 + narrow local_40 1397, no local_51 + narrow
+// local_40 1320, direct local_36 + local_41 + no local_51 1436 (fr 0x588), direct local_3->unknown20 in both loops 1289,
+// wheel cross3f first 1318; shared-normal_component / local_81 variants 1540..1639 (direct local_36 / local_41 fr 0x588).
+// HELD by machine 3: the 1266 bundle depends on two match-only forms (the three field_82 ternaries placed after
+// use_planar_velocity in place of the if/else, and the kinetic sqrt moved ahead of the normal copy); with both put
+// back as on HEAD it scores 1512 (6098 B), so the bundle stays a held patch until it reaches a byte match.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
