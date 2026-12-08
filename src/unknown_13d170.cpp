@@ -1640,6 +1640,22 @@ struct s_physical_block_iterator
 // variant (`51`, `1215 B`, `389/389` insns): `shift` local, commuted both walk tests, and shared `prev` local all tie
 // `51`; `better = !have_best` `208`, split `result = NONE` in both top-guard arms `397` (`1231 B, scEDI=1, resEDI=0`).
 // Body unchanged at 201.
+// M3 lane GD r55 (23 valid compiled untried fast trials + 1 repro across 2 batches with 0x13d320 and all 6 file peers
+// 0x13d170/0x13d230/0x13d2b0/0x13d830/0x13d8b0/0x13d950 MATCH throughout, 0 caveats; control 201 on HEAD at
+// 1214/1213 B, +0x1cc; body unchanged): on the match-only two-stage base (a file-local page-count helper +
+// `if (head != tail) do...while` + `default, case 1, case 0` + inline `bool older` + dual `entry->previous = NONE`):
+// without `first_block` (`61` at `1213/1213 B, +0x1ef`): nested `case 0` `if`/`else if` (1-level or 2-level),
+// `MAX(..., 0u)`, `bool expired` local, inner `t`/`next_head` locals, nested eviction `if`, `long handle` assigned to
+// `result` immediately, and `(1u << shift)` mask all tie `61`; signed `d1`/`d2` ternary `79`, nested `busy_proc` `373`
+// (`1213 B, +0x11`), `long cp = candidate->pages + segment_pages` (guard-only / + case 0 / + default) `229`/`229`/`229`
+// (`1198 B`), `result = handle` inside `if (handle != NONE)` `177` (`1213 B, +0x1`), inline `pages` without page-count
+// helper + nested `case 0` `93` (`+0xcc`). Adding `first_block` in the head-nonempty arm (`31` at `1213/1213 B, +0x1ef`,
+// new record held as a patch; exact 358/389 insns, leaving only lines 165-166 `je`/`mov` and the `result=EBX`/`NONE=EDI`
+// swap + hoisted `or edi, -1`): dropping the Stage-1 `blocks` local (direct `physical->blocks->data` as `0x13d830`),
+// eviction `blocks` local, and `while (1)` + `break` all tie `31`; `entry->previous = NONE` after `last`/`first_block`
+// `35`, `<` limit `MIN` `32` (`+0xb4`), `long i = head` before `if (i != tail)` `37` (`+0xcc`), `if/else` page-count
+// helper `383` (`+0x22`). On clean HEAD: `default, case 1, case 0` keeping `MAX(0, ...)` + two-stage insertion `216`
+// (`1226 B`). Body unchanged at 201.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {
