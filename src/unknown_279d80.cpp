@@ -3242,6 +3242,8 @@ void function_2818e0(void)
 // M3 lane 16 r250 (fast screen with 0x27dff0 and the matched 0x285750/0x288570/0x289580/0x28aaa0; control 2 / 2): the five
 // shared-walk forms listed above 0x27dff0 this round, measured here: 954 (1094 B), 2, 2, 2, 2. Body unchanged.
 // M3 lane 4 r320: the five shared-walk forms listed above 0x27dff0 this round, measured here: 14, 2, 2, 2, 2. Body unchanged.
+// 2026-12-08 status (fast check): 0x281b60 and 0x27dff0 each differ in exactly one pair of instructions, the order of
+// two argument loads (`mov ecx, [esp+..]` and `mov ebx, [esp+..]`) before a call. Everything else matches.
 // @retail 0x281b60
 void function_281b60(void)
 {
