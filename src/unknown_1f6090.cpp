@@ -587,6 +587,32 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // `7100 B`). Standalone clean helpers on HEAD (`c=79`): `function_e70b0` at all 6 action tests + line 804 `1651`
 // (`7176 B, c=84`), `rotate_vector_170d70` `1596` (`7116 B, mk=416`), existing vector helpers `1596` (`7116 B, mk=413`),
 // existing `dot3f`/`dot_product2d` `1591` (`7120 B`). Body unchanged at 1509.
+// M3 lane GC r54 (26 compiled untried fast trials across 3 batches checking all 5 matched peers 0x1f38c0, 0x1c83c0,
+// 0x1e2f50, 0x26c590 and 0x26d100 all MATCH throughout, plus 0x137fe0 MATCH in control, 0 caveats; control 1509 at
+// 7132/7132 B, +0x2, fr=0x1ac, 79/77 calls, al=703, mk=439; body unchanged): **solved why `actor_path_jump_pending`
+// stayed out of line (`c=79`):** removing the pointer-arithmetic byte casts from the `point2f const *` body (using
+// cast-free typed jump fields instead of `(real *)((byte *)actor + 0x470/0x474)`) lets plain `static inline
+// actor_path_jump_pending` auto-inline at both cold sites (`c=77/77`, no `__forceinline`): alone on HEAD 1639 (7196 B,
+// al=718, mk=413; same 1639 with chained assigns; passing a 16-byte record by pointer stays out of line at 1682,
+// 7236 B, fr=0x1c0, c=79). Other standalone HEAD trials (`c=79`): typed unit-action pointer read at all 6 action tests
+// 1508 (7132 B, al=693, mk=411); existing `vector3f_scale` throttle 1509 (7132 B, al=702, mk=415); `switch (axis)` with
+// per-case `k` 1717 (7004 B); 4-value enum switch 1711 (7008 B); cast-free `static inline` jump + `vector3f_assign`
+// facing 1637 (7080 B, c=77). Combining cast-free plain `static inline actor_path_jump_pending` (`c=77/77`) with the
+// GC r48 `moved`-outside-switch base (`normalize3d`, `rotate_direction`, block-first, `play`+`valid`, inline `||`
+// lined-up, `current->unknown5ac != NONE`, `0x27`/`0x28` ternary, `!function_210770`, `vector3f_add`, `vector3f_scale`,
+// 6-site unit-action pointer): with `memcpy` 16-byte jump copy 1420 (7136 B, al=377, mk=185; identical to `__forceinline`
+// jump 1420; + named `sin`/`cos` 1419; + `fi`/`fj` facing 1510 at al=364; + in-place weave 1555 at 7148 B; keeping old
+// cast-heavy `static inline` jump 1614 at 7064 B, c=79); with typed 16-byte struct jump copy 1417 at exact 7132/7132 B
+// (al=371, mk=183; reusing `throttle` in case 6 or reordering case 5 `request.point` 1447 each at 7132 B); replacing
+// per-case `facing.k` with existing `vector3f_assign` hits **1407** at exact 7132/7132 B (`c=77/77`, al=365, mk=176,
+// held as a patch). Ablations on the 1417/1407 base: dropping per-case `k` 1683 (7248 B), dropping block-first 1533
+// (7140 B, al=424, mk=224), dropping `moved` outside switch 1558 (7120 B, al=586, mk=311), dropping `play`+`valid` 1579
+// (7104 B, al=470, mk=254), dropping ternary+`current->unknown5ac` 1424 (7120 B, al=391, mk=194); clean non-match-only
+// subset alone 1450 (7192 B, +60 B off retail, al=687, mk=406), with `vector3f_assign` 1620 (7076 B), + `moved` outside
+// switch 1609 (7084 B, al=435, mk=229). Not kept without a byte match because the sub-1509 exact-length gain still
+// depends on match-only forms (block-first, `play`+`valid`, `moved` outside switch); next lead: put the real typed jump
+// struct on `s_actor_view` and resolve the facing switch bounds check / `0x1b0` frame gap without `__assume(0)`. Body
+// unchanged at 1509.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

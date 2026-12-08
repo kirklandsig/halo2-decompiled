@@ -2446,6 +2446,21 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // 3-term `bool valid` and early `return false` or `{ result = false; return result; }` 870 each (`2844 B, fr=0xa4,
 // c=6, jt=10`, expanding `0x193300`/`0x1932c0`/`0x63220` while top `0x192e60` still expands). Diagnostic `#pragma
 // inline_depth(1)` around the function ties 832 (same code). Still BLOCKED on the link's cross-TU inline split.
+// M3 lane GC r54 (14 compiled untried fast trials across 2 batches with 0x73530, 0x63220, 0x631f0, 0x192e60,
+// 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470, 0x1934b0, 0x1934d0, 0x1933a0, 0x1933d0 and
+// 0x91e30 MATCH unless noted, 0x91f00 34, 0 caveats; control 832 at 2812/2828 B, +0x2, fr=0xd0, ret 4; body unchanged):
+// clean `ret 4` trials on HEAD (all 16 matched peers MATCH): splitting `if (!summary)` + `long player_count =
+// summary->player_count` for opening and `available` 920 (`2728 B, fr=0xd4`, same 920 with `{ result = false; return
+// result; }`; also using `player_count` for `out->player_count` 856 at `fr=0xd0, ret 8`, `0x73530` 8); scoped
+// `machine_ids[16]` + `long histogram[16] = {0}` keeping pointer loops 889 (`2764 B, fr=0xb0, mk=447`; on `829` 889
+// at `2752 B, fr=0xb0, mk=419`; + split `player_count` 937 at `2712 B, exact fr=0xb4, +0x8, ret 4`, moving `out` off
+// `EBX` while keeping `session` in `EAX`); excess early `return false` 864 (`2780 B, al=1094`); `if (!balance)` +
+// excess `{ result = false; return result; }` 886 (`2760 B, al=1028`); flipped `rating > out->maximum`/`rating <
+// out->minimum` polarity and group-loop `id` pointer both tie 832 (`2812 B`). On `0x63220` + matched `0x193xxx` +
+// scoped `long histogram[16]` + `if (!balance)` + `nested if (result)`: split `player_count` 836 (`2836 B, fr=0xb8,
+// jt=8, ret 8, 0x73530` 8); `memset` before `capacity` 921 (`2896 B, fr=0xb4, +0x7, c=7, jt=8, ret 8, 0x73530` 8);
+// opening `{ result = false; return result; }` + `if (result)` after type-5 (with or without split `player_count`)
+// 1116 each (`2504 B, fr=0xa8, c=7, jt=6, ret 4`, all 16 peers MATCH). Still BLOCKED on the link's cross-TU inline split.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

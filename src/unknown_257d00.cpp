@@ -3551,6 +3551,19 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // case 7/8 fallthrough + case 5 + `0x465` (+ case 20 / `0x456` / case 18 selector / `dx/dy/dz`) `466..468` (`2404 B`);
 // dropping case 13 (`471`, `2400 B`) or `case 13: break;` (`471`) with case 7/8, case 5, `0x465`, scalar `0x468`, clean
 // case 20 and case 18 selector `471..486` (`2384..2404 B`). Body unchanged at 399.
+// M3 lane GD r58 (20 valid compiled untried fast trials across 2 batches with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130,
+// 0x259ec0 and 0x259d90 all MATCH throughout, 0 caveats; control 399 at 2416/2396 B, +0x51, act=ebx; body unchanged):
+// on HEAD `399`: swapped `dot_product2d` args (`&local_0->unknown290` first), `byte` bitfield view on `field_2`/`field_3`,
+// and eliminating `local_5` in case 2 all tie `399` (same code); case 20 direct `dx/dy/dz` (`(dz*dz+dy*dy)+dx*dx`) `401`
+// (`2416 B, act=ebx`); `__forceinline` jump-publish helper taking `field_c.i/j` by value `430` (`2424 B, act=ebx`, plain
+// `inline` outlines `650` at `2360 B`); scalar case 2 `local_6.x/y` `503` (`2432 B`); `word` flags view at `+2` `531`
+// (`2448 B, act=ebx`, emits `mov cx, [edi+2]; test ch`); existing `byte_flags_set` `631` (`2416 B, act=edi`). On the
+// zero-`goto`, zero-`hv`, zero-`fset` clean retail-shaped base: `word` flags view at `+2` (`440`, `2404 B, +0x51`) and
+// `__forceinline` jump-publish helper (`411`, `2376 B, +0x51`, same `411` with `byte` bitfields) both flip `act=ebx`
+// without `fset` or request-case flag locals (plain `inline` outlines `681..711` at `2300..2328 B`); `byte` bitfields
+// alone and `byte_flags_set` stay `act=edi` (`651`/`651` at `2360 B`). On the held `87` lead with `hv` replaced by the
+// `__forceinline` jump-publish helper: without `fset` `375` (`act=edi`), with `fset` `326` (`2400 B, act=ebx`; scalar
+// `dir->x/y` `335` at `2416 B`). Body unchanged at 399.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {
