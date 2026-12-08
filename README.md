@@ -351,6 +351,8 @@ Thank you to everyone who has contributed to this project so far:
   differential tests, and recorded checks of the team-balancing code.
 - [slickwarren](https://github.com/slickwarren): notes on what still differs
   in 0x1995a0.
+- [Scarlet-Noble](https://github.com/Scarlet-Noble): notes on what still
+  differs in 0x185be0.
 
 [@kirklandsig](https://github.com/kirklandsig) maintains the project: runs the
 build, reviews and merges every pull request, and keeps the
