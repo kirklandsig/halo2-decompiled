@@ -2276,6 +2276,18 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // all 249 (`1184 B, mk=61`); `angle` local with `if (left) result = 0.0f - angle; else result = angle;` 273 (`1200 B,
 // mk=68`); `result = 0.0f` declared after `movement_normalize2d(&direction)` 277 (`1190 B, +0x43`). Radius stays
 // XMM4 (`+0x4f`); still BLOCKED-BY 0x210690/0x210770 call summaries. Body unchanged.
+// M3 lane GA r123 (12 untried clean-main + 4 restored `inline 0x210690` diagnostic fast trials with 0x29a190,
+// 0x1f9580, 0x1f9e70, 0x210690, 0x210770, 0x26ccb0, 0x1e5450, 0x2b400 and 0x1fa7f0 all 9 MATCH every run; control
+// 198 at 1173/1173 B, +0x4f; body unchanged): on pure main, `forward` origin dot y-first and declaring `radius`
+// between `vector2d_from_points2d` and `movement_normalize2d` both tie 198 (same code); `desired` as `center -
+// origin + side * offset` 220 (`1185 B, rad=xmm6`); `s_type_c3b527 const *loc` at transforms and deferring `&origin`
+// ref until `lateral` 226 each (`1176 B, mk=63`); `fraction = 1.0f; if (!(forward > ...))` 234 (`1173 B`), `if (<=)`
+// 240 (`1166 B`); 2-step type-1 mul then `+= target` 244 (`1181 B, mk=58`); type-0 direct `facing` without
+// `perpendicular` 287; `radius` after `movement_normalize2d` 288; type-0 `if (!left) s = 0.0f - radius` 299;
+// guarded side adjustment ahead of type arms 314. On restored `inline 0x210690` + `trace_radius` diagnostic: 2-step
+// type-1 mul/add with `nr` 131 (`1173 B, +0xd7, rad=xmm5, al=106, mk=60`), shared `shift` added to `target` after
+// type arms 259 (`1154 B`), file-local in-place point-plus-scaled-vector side + 2-step type-1 263 (`1184 B, mk=56`),
+// `125` without `perpendicular` 293. Still BLOCKED-BY 0x210690/0x210770 call summaries. Body unchanged.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)
