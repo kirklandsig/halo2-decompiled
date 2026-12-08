@@ -150,6 +150,9 @@ static __forceinline void turn_hold_scale_185be0(real *turn, real *hold_time, re
 //   - defining g_4f93b8 in unknown_20fe20.cpp instead of unknown_11be40.cpp: no change.
 //   - an unreferenced pad after g_4f93b8, 8 bytes and then the old form's 0xd08 bytes: no change, so it is not the
 //     address shift of what follows (and a referenced pad would only steer, so it was not kept);
+// 2026-12-08 on main after batch 570: 0x185be0 and 0x24cf66 are both near on main now, so the trade above no longer
+// holds; an unreferenced 0xd08-byte pad in unknown_20fe20.cpp, where the old separate g_4f93bc sat, leaves both near
+// too. Other data changes since have moved it again, so no fixed layout of the cells looks stable to aim for.
 // 1d46e9ca1 stays (each global defined once, one shared header), so what would count is a form of the particle cells
 // that keeps that and matches both 0x185be0 and 0x24cf66, or a change in this function that matches with it in place.
 // So one layout change trades 0x185be0 for 0x24cf66. Nothing in this function's source was found to matter: 30 permuter
