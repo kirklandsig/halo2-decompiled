@@ -2992,6 +2992,15 @@ real function_30bf0(vector3f *vector);
 // 178 (1875 B); `color3f_blend_w` 296 (1879 B); caching individual or grouped vector/axis components inside
 // `rotate_vector_170d70` (`vj` 65, `aj` 80, `ak` 80, `vk` 83, `vi` 233, `ai` 246, `v3` 313, `vj+aj` 313, `ax3` 326) all
 // regress, confirming retail reads both vectors directly through pointers. Body unchanged at 215.
+// M3 lane 5 r309 (H2M_FAST with 0xd37f0 501, 0x3db00, 0x3dfe0 21, 0xd1e10, 0x117c80, 0x30bf0, 0x170d70, 0x209520
+// and 0x13b390, 0x3db00 MATCH each run; control 215, aligned 111, masked 58). Reading: retail loads the length into
+// XMM5 right after the 0x117c80 call and squares it ahead of the first limited-colour pin, so the square is computed
+// before the fallback block's first branch; the limited pins then take XMM3/XMM1/XMM2. Forms: the square declared next
+// to the length at function scope 410 (1874 B); the square at the fallback block's top, ahead of the colour1 copy,
+// 114 (1870 B, aligned 64, masked 56: a moved declaration, match-only, weaker than r295's 85 behind the direction1
+// negate); that with the mobile flag stored false and set under the test 253 (first difference +0x140); the length
+// squared written at each blend use 407 (1884 B); the mobile flag as `(... || ...) ? true : false` 215 (same code).
+// Body unchanged.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {
