@@ -817,11 +817,7 @@ void __stdcall function_167e86(long user_index, long field_x11c898);
 /* in its own file (unknown_1682bf.cpp): retail calls it out of line */
 void function_1682bf(long unit_index, long user_index, long character_index);
 
-// @retail 0x1682af
-void function_1682af(long user_index)
-{
-	function_1682bf(NONE, user_index, NONE);
-}
+void function_1682af(long user_index);
 
 // @retail 0x165db0
 void function_165db0(void)

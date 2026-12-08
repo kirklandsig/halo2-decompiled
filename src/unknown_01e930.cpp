@@ -836,6 +836,38 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // the 10 splits into two scratch registers and the height takes SI); the copy flags as a literal 3 287 (1098 B); width
 // and height read once into short locals for the globals and the texture call 294 (same code); the status record
 // value-initialised by its type's empty initialiser 355 (1034 B: the memory-status helper is then called). Body unchanged.
+// M3 lane 6 r303 (fast screen with 0x155e50, 0x1565e0 and 0x1568d0, all MATCH each run; control 274 at 1101 B). In
+// this file: the size as 0x400000 raised to 0x1400000 under `if (large)` 273 (1098 B); no `large` local, the size raised
+// under `if (flags & 0x100)` and the movie flags selected on `flags & 0x100` 271 (1098 B: retail's 0x40 frame and the
+// mask's stack dword, but the size stays a branch where retail has or/shl); the retry counter at function scope 287;
+// the attempts arm as if/else without `continue` 274; the size raised under `if (flags & 0x100)` with `large` kept for
+// the movie 285. On the 271 form: the movie opened per arm 275 (1103 B); one `loading` bool for both queries 270; the
+// size read back from permanent_memory_size at the allocation 282; the size assigned in both arms of an if/else 288
+// (1106 B); the sound object read once into a local 280 (1088 B). On the 270 form: the skippable flag cleared by the
+// second query 281 (1109 B); the texture stored before unknown54 271; the positive last texture test 269 (1106 B);
+// interleaved surround stores 270; the movie opened per arm 276. On that 269 form (a lead, 5 points, under the keep
+// bar): the texture before unknown54 271, interleaved surround 269, the sound object local 271, the size as a ternary
+// on the mask 275 (1099 B), `void *block = NULL;` after the start time 287. The 269 form moved into a file of its own
+// with /arch:SSE (the allowed move, screened only) 267 (1105 B): the entry still pushes ESI first and lacks the two
+// zero stores to the memory-status record's 0x18 dword. Body unchanged.
+// M3 lane GB r107 (51 untried fast source trials + 4 DSE diagnostics + 2 flag screens; 13 peers MATCH every run except
+// /Ob2 screen; control 274 at 1101/1098 B; body and flags unchanged): in place on 274 (13 trials), positive-nested
+// block/movie/texture cleanup + if-raised size + single loading bool + direct_sound local + texture before unknown54 +
+// interleaved surround 271 (1098 B, fr 0x40, +0x1a, al 142, mk 79; -3 under bar, + (real) cast 271, + per-arm open 277,
+// + late block 277, + read-back size 289, + unrotated while 282, + no direct_sound local 271/277), same with goto fail
+// 272 (1098 B, fr 0x40), ternary size + positive tail 280 (+ late block 289), clean function_80e14 + all retail shapes
+// 300 (1083 B, fr 0x3c, mk 42), base size + all-positive nesting 287. Screened on the /arch:SSE 1087 B fr 0x40 lead
+// (al 14, mk 8; restored): non-volatile entry +0x18 forms all DSE'd at 294 (sret 32-byte returns, 32-byte ctor+dtor,
+// direct/pointer/loop/bitfield-union/derived-ctor pre-memset status stores, brace-init + memset, nested status wrapper,
+// and diagnostics: inline/cross-TU empty calls, late-false address/flags branches 294/297); all-positive nesting 294,
+// 4-site goto fail 302, inline alloc/sound/protect/end-flag/movie-param/member-pair helpers 294, typed material 294,
+// bitmap ref 294, height-first / width*height*bpp 294, bh/bw locals after memset 295, height-before-width store 294,
+// inline/forceinline bitmap-size and mat+bitmap helpers 319/468/282, forceinline audio helper 307, tex helper 290,
+// split format/copy-flags structs 280, { long format; word copy_flags; word pad; } 283, { short format; short pad;
+// dword copy_flags; } 273 (1098 B), bitfield pair / 1-field bitfield locals / store-cf-return-fmt 294 (height takes si
+// once 0xa folds), pair at top/after-mem/after-alloc 287/289/235; same-TU /O2 /Ob1 /arch:SSE /Gr ties 294 (13 peers
+// MATCH), while dropping /Ob1 breaks 0x156560 and 0x1566c0. Remaining: /arch:SSE, non-volatile origin of the two entry
+// status+0x18 stores, and ranking height above 0xa at frame 0x40.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

@@ -1642,6 +1642,39 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // reason); on that, the loop's wait clear first 167 and the level as `level = 0; if (!unscaled) level = ...` 165. On
 // main's body: the result declared after the scale block 196; the three flag bools declared in reverse order 193.
 // Body unchanged.
+// M3 lane GC r40 (32 compiled untried fast trials + 2 diagnostics across 3 batches with all 9 peers 0x12c960/0x12ccf0/
+// 0x12c990/0x12c450/0x12c820/0x12cb10/0x12ccb0/0x12cb80/0x12d5a0 MATCH unless noted; control 188 at 651/658 B, +0x16;
+// body unchanged): on HEAD 188: `if (D3DTexture *loaded = ...)`, `shared` local assigned ahead of `if` and used in
+// `else if`, nested `if (!restricted)` priority, nested `if (wait) { if (!result) ... }`, `0x12de70`-style shift flags,
+// pre-inc `++i`, `if (unscaled) {} else`, `waited` at top, `waited_ptr`/`failed_ptr`, and `(byte *)blocks->data + ...`
+// in `0x12c990` all tie 188; `result` declared first 189; `mode = g_4e6470` + `fmt_mode = g_4e6474` 187 (`653 B`,
+// + `failed = true` switch 197, + `level = 0` 187); `!(minimum_scale > bias)` 186 (`661 B`, under keep bar); default-init
+// `if/else if` fallback 207; uninit `D3DResource *fb` + `failed = true` 192; `short i` 174 (breaks `0x12cb10` 30);
+// `else local_0 = NULL` in `0x12c990` 188 (breaks `0x12c990` 144). On rebuilt `65` lead (`656/658 B, 223/223`):
+// `(byte *)blocks->data` (1x/2x), `physical_block_get`/`touch` helpers, `time_ptr`, `waited` at top, nested `else`,
+// `candidate = NULL` init, and `else local_0 = NULL` (breaks `0x12c990`) all tie 65 (still 1xAND `[esi+eax*8+0x14], ebx`);
+// uninit `D3DResource *fb` 218; `short i` 226 (breaks `0x12cb10`). Diagnostics (never kept) on `65` replacing `g_4e6464->time`
+// with `0` (`85`, `mk=13`) or `1` (`76`, `al=21, mk=13`) prove freeing `EBX` from `g_4e6464->time` immediately triggers
+// retail's exact `xor ebx, ebx` after `call 0x12c990` and matches every `cmp/mov/sub ..., ebx/bl` through the switch.
+// Body unchanged at 188.
+// M3 lane 7 r287 (fast screen with 0x12c960, 0x12ccf0, 0x12c990 and 0x12c820, all MATCH each run; control 188). Forms:
+// the scale as one expression 190; the three flag bools as `== 1` and shifted masks 210 (661 B, first +0x7); the
+// load call's result tested `!= NULL` with braces 188 (same code); the candidate arm clearing the wait flag only
+// when it is set 193 (665 B); the fallback switch on a `short` local 188 (same code). Body unchanged.
+// M3 lane GC r44 (19 untried + 1 repro compiled fast trials with all 9 matched peers 0x12c960, 0x12ccf0, 0x12c990,
+// 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and 0x12d5a0 MATCH unless noted; control 188 at 651/658 B, +0x16,
+// al=101, mk=56; body unchanged): on HEAD 188: `if (g_4e6470 == 1) wait = true; else wait = false;` and `0x12de70`-style
+// `bool done = resident` after `time` in `0x12c990` tie 188 (same code); `0x12de70`-style nested throttle 186 (`666 B,
+// al=87, mk=60`, under keep bar and +8 B longer, snaps `g_4e6470=ECX/g_4e6474=EAX/pri=ECX`); one-use `bool cached` 182
+// (`661 B, al=104`, under keep bar and one-use local); nested `if (wait) { if (!result) ... }` + `failed = true` switch
+// and `long i;` outside `for` + `failed = true` switch both 198 (`669 B`); `if (result)` outer early return 213;
+// `texture_cache_format_scalable` before `g_4e647b` 205 (`690 B`); `bool done = resident` before `time` 199 (breaks
+// `0x12c990` 11). On rebuilt `65` lead (`656/658 B, 223/223, al=27, mk=18`): `bool done` after `time`, `long type`
+// switch, loop-init `l_waited`/`l_failed`, `if/else` `wait`, `phys`+`blk` locals (breaks `0x12c990` 8), and diagnostic
+// `*(volatile long *)&...time` all tie 65 (still folding `[esi+eax*8+0x14], ebx` and blocking `xor ebx, ebx`);
+// `datum_get_inlined` blocks 323 (`557 B`, breaks 3 peers); diagnostic volatile `block_indices[arg_1]` 305 (outlines
+// `0x12c990`, breaks 2 peers); `time` before `entry` 87 (breaks `0x12c990` 22); `done` before `time` 98 (breaks
+// `0x12c990` 11). Body unchanged at 188.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

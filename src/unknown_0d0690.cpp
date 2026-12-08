@@ -2233,6 +2233,33 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // pinned colours declared at the top of the found block 138, green/blue blends written `color1 term + product` 138 (same
 // code each), `type++` ahead of the scan with `1 << type` 155 (`test` unchanged). On HEAD: `normalize3d` at both
 // normalizes 523 (al 278); `vector3f_negate_ab(&record->direction1, &record->direction2)` 588 (2163 B, 0x3db00 lost).
+// M3 lane GB r105 (36 compiled untried fast trials across 2 batches with all 8 matched peers 0x3db00, 0x3dfe0,
+// 0xd1e10, 0x117c80, 0x13b390, 0x30bf0, 0x170d70 and 0x209520 MATCH throughout, 0xd4080 215 unless noted; control 501
+// at 2189/2189 B, +0x2b, fr=0x28, ins=566/566, al=395, mk=223; body unchanged): on HEAD 501: inside-loop `dword mask`
+// before `entry` ptr 525 (`2193 B`), `record->color2` in-place `base * lm` multiply 524, scoped `primary` 501 (same
+// code), `cross3f` + `(k+j)+i` inline rotation 525, scalar `prod_r/g/b` (`lm*base`/`base*lm`) 519/510, dropping
+// `input_normal` local 525, `color0` pin local 556 (`2217 B`). On held retail-order + `scale0` accumulation leads
+// (re-measured 138 `base*lm` `mk=37` and 369 `lm*base` `566/566, mk=34`, lines 296..565 verbatim minus 1 `mulss`
+// commute at 488-490): scan probes (`entry++` / countdown ptr `553`/`555` `fr=0x24, 0xd4080=395, test ebx, ecx`,
+// inside-loop `mask` before `entry` `381`, `long bit = 1; bit << (type + 1)` `147`, `!= 0` cmps `138`) all keep
+// `test ebx, eax`/`ecx`; blend probes (`record->color2` in-place `base*lm`/`lm*base` `379`/`302` with `lm*base`
+// spilling `limited_lightmap.g/b` to `[esp+0x30]/[esp+0x34]`, scoped `primary` `138` / + `color3f product` `lm*base`
+// `455`, `product` + 1 or 2 `vector3f_scale` `lm*base` `524`/`529`, 3-use `c1` ptr + `product` `base*lm` `285`,
+// `2.0f * (square * ...)` `138`, scalar `prod_r/g/b` `lm*base`/`base*lm` `300`/`377`, `c1`-first `300`, `length`-first
+// / `normal`-after-`length` `368`/`368`, in-place `limited_base = lm * base` `457`, in-place `limited_lightmap *= base`
+// `334`); rotation/normalize probes (`cross3f` + `(k+j)+i` on `138` `175`, projection-first inline helper on `369`
+// ties `369` identical to `rotate_vector_170d70`, `kji` inline helper `232` at `2191 B`, `lighting_normalize_jki` +
+// projection-first helper `304` on `369` / `231` on `prod_r/g/b` / `380` on `138`). Body unchanged.
+// M3 lane GC r44 (16 untried + 2 repro compiled fast trials with 0xd4080 215 and all 8 matched peers 0x3db00, 0x3dfe0,
+// 0xd1e10, 0x117c80, 0x13b390, 0x30bf0, 0x170d70 and 0x209520 MATCH throughout; control 501 at 2189/2189 B, +0x2b,
+// fr=0x28, ins=566/566, al=318, mk=223; body unchanged). On HEAD 501: `base * lm * 2.0f * square` 535 (`2202 B`),
+// `lm * base * 2.0f * square` 518 (`2214 B`), `2.0f * base * lm * square` 535 (`2202 B`), two-step `record->color2 =
+// (base*lm)*2.0f` then lerp 525 (`2193 B`), `(lm*base)*2.0f` then lerp 456 (`2205 B`, `569/566`, +16 B longer than retail,
+// NOT kept), `color3f product = (base*lm)*2.0f` / `(lm*base)*2.0f` then lerp 536 / 484 (`2194 B`, `al=326`, NOT kept),
+// `while` scan 501 (same code). On held retail-order + `scale0` accumulation (`138` `al=83, mk=32` / `369` `al=64,
+// mk=33`): `base * lm * 2.0f * square` 297 (`2189 B, +0x2b`), `lm * base * 2.0f * square` 231 (`2193 B`), two-step
+// `record->color2 = (base*lm)*2.0f` / `(lm*base)*2.0f` 153 / 370 (`2189 B`), `color3f product = (base*lm)*2.0f` /
+// `(lm*base)*2.0f` 406 / 512, interleaved scalar `pr/pg/pb = (lm*base)*2.0f` / `(base*lm)*2.0f` 370 / 150 (`2189 B`).
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
@@ -2866,6 +2893,39 @@ real function_30bf0(vector3f *vector);
 // 38 (+ `color2.* *= scale2` 46, + `color1` ptr 287, without `delta` 229); `real two = 2.0f;` 43 (snaps `color0 *
 // scale0` to retail verbatim); `dir1` ptr 52; `scale0` accum 232 (early 254, + `inv_sq` 54); `color2` ptr 131 (places
 // `v.j * a.j` last in dot). Body unchanged at 215.
+// M3 lane 2 r210 (reduced-image screen with 0xd37f0 501, 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80, 0x30bf0, 0x170d70 and
+// 0x209520 MATCH; control 215). GA r92's match-only chain held as a patch rebuilt: 31 at 1870 B (+0x3a7), every row left
+// inside the expanded rotation: retail sums the dot k, i, j (k and i products axis first, j velocity first), ours i, j,
+// k with the k product velocity first; the cross's `v.k * axis.i` and `cos * v.j` sides are ours. Rank reading on it:
+// the six loads rank by level, axis.i 5, v.i 4, v.j 4, axis.j 0, v.k 6, axis.k 6, and the products 5, 4, 2 (i, j, k),
+// so the k product needs a level above the i product's. Forms on the 31 chain: the three blend terms through a named
+// `inverse_square` 52 (1872 B); the normalize's squared length named 38 (1871 B); sine and cosine named ahead of the
+// turn 38 (1871 B); a `vector3f const *` for the axis 234; a pointer to the turned direction for its copy, negate and
+// turn 139 (1854 B); the angle's degrees named 209; the parameter-block call's result in a named bool 223; the turn
+// through the header's other rotation (the k component held in a local) 83; squared length and sine/cosine named
+// together 38, with `inverse_square` as well 41. Diagnostic (never in the tree): 1 to 8 dead initialised longs at the
+// top of the 31 chain 38 41 39 33 35 35 30 30, so no symbol count alone closes it. Product levels follow a + b + min(a,
+// b) of their two loads (mod 8). None below 31; main's body unchanged.
+// M3 lane 13 r214 (reduced-image screen with 0xd37f0 501, 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80, 0x30bf0, 0x170d70,
+// 0x209520 and 0x13b390 MATCH; control 215). Lane GA r92's match-only chain rebuilt: 31 at 1870 B (first +0x3a7).
+// Diagnostic grids (never in the tree): K dead initialised longs at the top (0-7) x 0-3 redundant paren pairs on the
+// angle product. On the 31 chain: K0 31/211/234/40, K1 38/210/40/47, K2 41/215/231/229, K3 39/211/231/229, K4
+// 33/222/232/52, K5 35/212/37/42, K6 35/211/230/228, K7 30/211/233/231. On the chain with colour2's three pins through
+// lighting_pin: K0 40/234/214/44, K1 43/235/215/43, K2 34/235/223/36, K3 36/214/224/37, K4 41/234/214/42, K5
+// 22/233/215/32, K6 27/232/214/37, K7 31/200/213/40. No cell matches. Rank reading on the 22 cell (5 longs, no pairs;
+// one row left, `v.j * cos` for retail's `cos * v.j`): axis.i 5, v.i 3, axis.k 6, v.k 4, v.j 2, axis.j 0, with the
+// cosine and projection locals both under level 1; retail's sides need exactly that state with v.j at 0 (level with
+// axis.j, where the tie puts v.j first). On that cell: one redundant paren pair inside the negate helper's j statement
+// moves all four offset loads up one step together (232), and a pair inside its k statement gives the same code, so v.j
+// and v.k are numbered together and not at their own statements; a pair on the blue blend ahead of the copy moves v.j
+// and v.k one step and the two axis loads three (230); the j pair with 1 / 2 / 3 pairs on the blend 208 / 27 / 42; 2 / 3
+// pairs on the blend alone 213 / 199. No count of dead longs or paren pairs moves v.j apart from v.k. Forms on the 22
+// cell: direction2 negated in place through vector3f_negate_ab 227; negated per component in the body, written `0.0f -
+// x` or `-x`, 62 (1873 B, the same code); the negate helper written with unary minus 22 (the same code). Forms on the 31
+// chain: the negate helper written with unary minus 31, the helper taking a reference 31 (the same code each);
+// direction2 negated in place through vector3f_negate_ab 211, both directions that way 231; direction2 negated per
+// component in the body 57 (1871 B). On main's body: the negate helper written with unary minus 215 (the same code);
+// direction2 negated in place through vector3f_negate_ab 370. None lower; body unchanged.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {
