@@ -1120,6 +1120,31 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // slot_handler.h 636; 3-use object_index + typed object header with mask 636, with long type shifts 699; all 4 response
 // maxima as `>=` 676. Left on 626: flag-pair order, object-type movzx, marker forward.i/j vs forward.k operand ranks,
 // block-2 `local_54`/zero XMM swap, and block-4 `(i+k)+j` dot vs `local_63` scale/store order.
+// M3 lane GB r103 (15 compiled untried fast trials on 626 with 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40, 0x1cf9f0,
+// 0x1d1260, 0x142eb0 and 0x1eb550 all MATCH throughout; control 626 at 4250/4259 B, 979/982 insns, +0x14, al=251,
+// mk=48; body unchanged): `function_1d24a7(transform4x3f const *)` + block-4 `function_1d24a1` hits 615 at retail's
+// exact `4259/4259 B` (`981/982 insns`, first diff `+0x198`, first 109 insns byte-identical, `mk=43`; same with
+// swapped `&local_29, &local_63`; NOT kept: inlined helper param list chosen by score, and `transform4x3f` alone is
+// 622 at `4253 B, mk=46` while block-4 `function_1d24a1` alone regresses to 629; + stepwise `(j+i)+k` SSE dot 632 at
+// `4253 B, mk=45`); `vector3f_add_scaled(&local_0, arg_2, -local_1, arg_3)` inside `function_1d24a7` 425 (`4260 B,
+// 982 insns, al=254, mk=46`; NOT kept: emits `xorps`/`subss`/`addss` instead of retail's `subss` and only aligns
+// rows 800..981 by length). Shared `vector3f_scale` + `vector3f_add` + `dot3f` (+ `real_to_long` + `object_header_get`),
+// `vector3d_from_points3d` + `function_1d24a2` inside `function_1d24a7`, typed `s_havok_object` + `object_header_get`,
+// bitfield union `s_1d24a1` (`TEST_FIELD_BIT`), and flipping all 6 `arg_1`/`component_time_step()` product spellings
+// all tie 626 (identical `4250 B` code). Direct `local_14->rigid_body_mass_get` + free `havok_component_rigid_body_matrix_get`
+// 621 (`4254 B, al=268, mk=49`, worsens block-2 sum); block-3 `vector3f_add_scaled` 631 (`4247 B, mk=52`); block-4
+// `function_1d24a1` + `vector3f_negate_ab` 639 (`4245 B, mk=54`); struct copy `point3f local_28 = *local_76` 695.
+// M3 lane GB r106 (17 compiled untried fast trials across 2 batches with 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40,
+// 0x1cf9f0, 0x1d1260, 0x142eb0 and 0x1eb550 all MATCH and 0 caveats on 0x1d24a0; control 626 at 4250/4259 B, +0x14,
+// ins 979/982, al 293, mk 70; body unchanged): `transform4x3f *marker_matrix = &local_24.matrix` (8-use after
+// `local_21` or 9-use from `s_object_marker`) 634 (`4249 B, al 290, mk 67`, flips `field_28`/`field_30`/`field_58 * arg_1`
+// to retail order while flipping gravity*rate; + block-4 `function_1d24a1` 632 at `4252 B, ins 980, al 283, mk 64`;
+// + 3-use `other_object` 634); 5-use `marker_forward` ptr 744 (`4195 B`). `dword object_type = local_26[3]` + single
+// mask local 631 (`4253 B`, still `mov cl`), 3-use `other_object` alone 631 (`4253 B`); `object_type_mask` helper,
+// nested pair structs in `s_1d24a1`, scalar-first multiply in `1d24a2`/`1d24a7`, `(scale, vector, out)` param order on
+// `1d24a2`, `MAX` ternary for `local_3`, `s_1d24a1::flag_bit` method, and `real_point3d_set` for `local_28` all tie
+// 626 (`4250 B`, identical code); inline `real_abs` at all 4 sites 627 (`4249 B`); shared 2-site `remove_axis` helper
+// 636; shared 2-site `damp_perp` helper 951 (`4104 B`, flips `field_28`/`field_30`/`field_58`).
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {

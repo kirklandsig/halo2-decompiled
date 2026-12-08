@@ -1167,6 +1167,49 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // body formed in two steps on the one local (`rigid_body = owner->model->rigid_bodies; rigid_body += index;`) 28 [0]
 // (same code), with a long type 89 [0]; the type declared `byte const` 28 [0]; the object index as `dword` 28 [0]; the
 // absolute index as a `word` local from `(word)object_index` 98 [13]. Body unchanged.
+// M3 lane GC r40 (36 compiled untried fast trials across 2 batches with caller 0x1d5bf0 in brackets and
+// 0x1d6560/0x1d6630/0x1d5ec0 all MATCH throughout; control 96 [0] at 268/256 B, +0x1; body unchanged): `r`-after-`t`
+// orders with `if (type == 1)` / `if (type != 1)` and `component->object_index` case 0: `oahtr` byte/long 100 [0] /
+// 102 [0] (256 B), `ohtr` `if (type != 1)` byte/long 95 [0] / 96 [0] (256 B, al=42/45, mk=33/36), `hotr` and `hoatr`
+// byte/long 95 [2] / 96 [2] (`(word)object_index` 100 [160] / 103 [160]); `ohtr` long + `switch (type)` with explicit
+// `default: return 1` 124 [194] (+0xd, 276 B) and `switch (kind)` long/byte 115 [194] / 94 [9] (emits `headers=EDX` +
+// `object_index=ECX` + `mov esi, ecx`, while `rigid_body` steals `EAX` and pushes `type` into `EDI`, dropping `kind`
+// to stack). Hoisting `rigid_bodies` (`hbotr` sw/if1 long 123 [154] / 100 [155], byte+`(word)` 124 [154]; `obhtr`
+// 124 [152]) or `model` (`ohmtr` sw/if1 long 120 [194] / 95 [194]; `homtr` sw long / if1 byte 123 [194] / 98 [194])
+// ahead of `type` with `rigid_body` formed after `type` and non-CSE case 0 loses the caller in every order. Zero-one-
+// use `ohrt` with `headers[(word)(object_index & 0xffff)]` or `headers[(long)(word)object_index]` blocks CSE identically
+// to `(word)object_index` at 36 [13] byte / 98 [13] long (256 B). Deferred `rigid_body` (`if (kind != 7)`) with word-
+// bit2 (`shr al, 2` exact): `o,h,byte t` + `switch` + `havok_object_get`/`headers` component case 0 (direct returns or
+// `result`) 92 [0] (256 B, 97/97 insns, +0xe, al=57, mk=55: all 7 retail regs + `mov esi, ecx` + exact case 0, under
+// 8-point keep bar), `(word)` case 0 93 [0], `long t` + `if (t == 1)` 93 [0] (`(word)` 94 [0], `oah` + `(word)` 94 [0]).
+// Entry `if (kind != 7)` + `if (type == 1)` (`ohrt`/`hort`/`oarht` long) 94 [13] / 94 [13] / 97 [0] (256 B); HEAD
+// `bit2` + `kind != 6` + `level > 1` 100 [0]. Body unchanged at 96.
+// M3 lane GD r46 (16 compiled untried fast trials with caller 0x1d5bf0 in brackets and 0x1d6560/0x1d6630/0x1d5ec0
+// all MATCH throughout, 0 caveats; control 96 [0] at 268/256 B, +0x1; body unchanged): deferred `rigid_body` with
+// `headers[component->object_index & 0xffff].object` + word-bit2: `o,h,byte t` + `if (kind == 7)` `switch` 93 [0]
+// (256 B, +0xe, al 40, mk 36, under keep bar), `long` `switch`/`if (type == 1)` 103 [172] / 108 [0] (240 B);
+// `h,o,byte t` + `if (kind == 7)` / `if (kind != 7)` 99 [13] / 96 [13]; `o,h,byte t` + `if (kind != 7)` + inline
+// `rigid_body` in cases 1/7 97 [122]; hoisting `model` (`o,h`/`h,o` byte) or `bodies` (`if == 7`/`!= 7` byte) before
+// the kind check with deferred `rigid_body` 113/112/119/110 [194]. Entry `r`-before-`t` with
+// `headers[component->object_index & 0xffff].object` + word-bit2 + `switch (type)`: `ohrt` byte/long 25 [13] /
+// 86 [13] (256 B, 97/97i, mk 20/17), `hort` byte/long 25 [13] / 86 [13] (256 B, 97/97i, mk 19/16), `hrot` byte
+// 94 [13], `roht` long 98 [13]. Body unchanged at 96.
+// M3 lane GB r108 (32 compiled untried fast trials across 2 batches with caller 0x1d5bf0 in brackets and
+// 0x1d6560/0x1d6630/0x1d5ec0 all MATCH throughout; control 96 [0] at 268/256 B, +0x1, al 52, mk 39; body unchanged):
+// on the match-only `oarht` base with word-bit2: splitting `rigid_body = owner->model->rigid_bodies;` ahead of
+// `object_index` or after `absolute_index` with `rigid_body += rigid_body_index;` after `headers` 88 [0] byte (256 B,
+// 97/97i, al 20, mk 13) / 97 [0] long (al 22, mk 14, folds `[ebp+0x3c]` into `add ecx, [ebp+0x3c]`); splitting
+// `off9 = rigid_body_index * 9; off = off9 << 4; rigid_body = ... + off;` drops `rigid_body` below `headers` into
+// `EDX` with `headers=ECX` (`oarht` long/byte 94/96 [0], 256 B, `object_index=ESI`, drops `push ebp`; after `headers`
+// `oah`/`oha` or `off90` 117-119 [194]; before `absolute_index` 91/97 [13]); `((rigid_body_index * 9) << 4)` inline
+// long 89 [0]; `ohmart` byte / `oahmrt` long 117/115 [194]; case 0 `if/else` on `oarht`/`ohart` byte 48/91 [0];
+// `ohart` `ho` + `switch (kind)` byte 93 [0]. Inline type helper reading `long o = c->object_index` blocks CSE against
+// `havok_object_get(component->object_index)` (after `rigid_body` long 98 [13], before byte 106 [9], with `headers`
+// byte 94 [13], 256 B), while passing `component->object_index` as the inline parameter CSEs both masks (136 [213],
+// 216 B). Clean zero-one-use forms keeping `[0]`: two-read `if (kind != 7)` with main `headers` 104 [0], `o,h,r` 106
+// [0] (+0x7), `switch (kind)` direct 106 [0], `if (kind != 7)` + `if (type == 1)` direct 103 [0], `if (kind == 7)` +
+// `if (type == 1)` + main `headers` 100 [0]; deferred `rigid_body` long + `if (kind != 7)` single-exit `(word)` 94 [0],
+// ternary 93 [0], `if/else` case 0 95 [0] (256 B, +0xe). Body unchanged at 96.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {

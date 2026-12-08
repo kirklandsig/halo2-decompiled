@@ -2354,6 +2354,40 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // mk=218`); `193440` at `teams =` only 857 (`2796 B`), at `parties >/<` only 821 (`2808 B, al=509, mk=323`, NOT kept:
 // inconsistent partial swap worsening `al`/`mk`); inverted outer `add_mask` 844; ternary group average 834 (HEAD 834);
 // chained `NONE` + `adding_group` after `player_count` 856. Still BLOCKED on the link's cross-TU inline split.
+// M3 lane GB r103 (17 compiled untried fast trials across 2 batches with all 16 matched peers 0x73530, 0x63220,
+// 0x631f0, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470, 0x1934b0, 0x1934d0,
+// 0x1933a0, 0x1933d0 and 0x91e30 MATCH unless noted, 0x91f00 34; control 832 at 2812/2828 B, fr=0xd0, ret 4,
+// al=500, mk=283; body unchanged): setting `result = false;` at the opening then `if (!result) return result;`
+// (rejoining before the exit so the player loop stays hot) on HEAD 1011 (`2980 B, fr=0xd4, ret 8, calls=6, jt=8,
+// mk=228`, `0x73530` 8; same for `result = summary && ...; if (!result) return result;`), on `829` 1017 (`2984 B,
+// mk=216, 0x73530` 8), on `0x63220` only 1006 (`2948 B, fr=0xd4, mk=234`), on `0x63220` + scoped `long histogram`
+// 972 (`2916 B, fr=0xb4, +0x7, mk=219`), and on `0x63220` + matched `0x193xxx` + scoped `long histogram` 969
+// (`2916 B, exact fr=0xb4, +0x7, calls=6, jt=8, al=631, mk=205`, same across `result = summary && ...`, 2-stage
+// `else if`, 5-way `else if`, and 3-way `if/else`, all expanding `0x63220` completely along with top `0x192e60` and
+// `0x193250`, breaking `0x73530` to 8 via `ret 8`); placing the type-5 scan in `else if (variant->type == 5)` before
+// `if (!result) return result;` on `0x63220` + matched `0x193xxx` + scoped `long histogram` hits 945 (`2900 B, exact
+// fr=0xb4, +0x7, calls=7, jt=8, al=587, mk=207`, reproducing retail's exact `0x63220` first-inlined / second-called
+// `0x1931a0` split, without `0x193xxx` 947, still `ret 8` / `0x73530` 8). Clean `ret 4` trials (all 16 peers MATCH):
+// 5 separate opening `if (...) { result = false; return result; }` on HEAD 873 (`2784 B, fr=0xd0, mk=240`), on
+// `0x63220` + `0x193xxx` + scoped `long histogram` 1107 (`2512 B, fr=0xa8`, same for 5 separate `return false`),
+// 2-way or 3-way early `return false` splits on `0x63220` 1072 (`2544 B, fr=0xa8`). Still BLOCKED on the link's
+// cross-TU inline split (`0x192e60` top expansion vs `0x193300`/`0x63220`).
+// M3 lane GB r105 (25 compiled untried fast trials across 3 batches with all 16 matched peers 0x73530, 0x63220,
+// 0x631f0, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470, 0x1934b0, 0x1934d0,
+// 0x1933a0, 0x1933d0 and 0x91e30 MATCH throughout, ret 4, 0x91f00 34; control 832 at 2812/2828 B, +0x2, fr=0xd0,
+// c=9, jt=6, al=1373, mk=482; body unchanged): untried opening splits (`2-vs-3`, `2-vs-3 { result = false; return
+// result; }`, `1-vs-4`, `1+1+3`, positive `if (...) ; else { result = false; return result; }`, and 2-stage positive
+// `else { result = false; return result; }`) all tie 832 on HEAD (`2812 B, c=9, jt=6`) and 972 on `829` + `0x63220` +
+// scoped `long histogram[16]` (`2648 B, fr=0xa4, c=8, jt=6`; 1-stage/2-stage positive wrap with early type-5 return
+// `972`/`987`). Retail exit topology (opening `{ result = false; return result; }` + type-5 `if (result)` + excess
+// `{ result = false; return result; }`): 901 on HEAD (`2744 B, al=1175, mk=463`), 887 on `829` (`2764 B, al=1030,
+// mk=465`; without excess early return `870`), 1000 on `0x63220` + scoped `long histogram[16]` (`2620 B, fr=0xa4,
+// al=935`); excess early `{ result = false; return result; }` alone on HEAD `864` (`2780 B, al=1094`). Clean `ret 4`
+// body variants: group-loop local `total`/`rated`/`sum` accumulators 830 on HEAD (`2828/2828 B, mk=472`, -2 under bar;
+// `838` on `829`), `adding_group` before `out->player_count` `843`, `if`-form min/max `865` HEAD / `878` `829`, no
+// `rating` local `919` (`2728 B, mk=462`), inline excess on `829` `870`, `if/else if` add_mask minimum on `829` `868`,
+// `1934d0`+`1933d0` at `add_mask` only on HEAD `836`, chained `NONE` + `mask=0` `832`. Still BLOCKED on the link's
+// cross-TU inline split.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

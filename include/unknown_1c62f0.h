@@ -39,7 +39,10 @@ public:
 	void set_frame_last();
 	void set_frame_position(real frame);
 	void update_events();
-	void sample(real weight, dword const *node_mask, long node_count, real_quaternion_transform *transforms);
+	/* render_model, unused6 and unused7 are not read; the state's sampler forwards its own three unread
+	   arguments here, and the object callbacks look the render model up for this call alone */
+	void sample(void const *render_model, real weight, dword const *node_mask, long node_count,
+		real_quaternion_transform *transforms, long unused6, long unused7);
 	void set_frame_ratio(real ratio);
 	void update(s_animation_state *state, animation_event_callback callback, long user);
 	void set_frame_ratio_and_advance(real ratio, s_animation_state *state, animation_event_callback callback, long user);

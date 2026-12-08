@@ -906,6 +906,36 @@ extern real g_4c9798[36];
 // extent in its own local, copied into the size and widened there, 3 (same code); the base extent in its own local and
 // the size assigned from it in an if/else 266 (1485 B); `real const distance` 3 (same code); the tangent term named
 // and added to itself 3 (same code). Body unchanged. Still BLOCKED-BY 0x48e70.
+// M3 lane GB r102 (43 compiled untried fast trials across 3 batches: 20 on clean HEAD + 23 restored `inline 0x48e70`
+// diagnostics with 0x48e70/0x1cf50/0x1ddd0 MATCH and 0x31170 210, 0x32350 370 throughout; control 144 at 1479/1479 B,
+// +0xe9; body unchanged): on clean HEAD (0x184440 965), removing plane 2's redundant intermediate `plane->d = dot3f(...)`
+// store (`plane->d = 0.0f - dot3f(&normal, (vector3f const *)&far_point) * scale;` after scaling `plane->i/j/k`, or via
+// `far_d` / both `near_d` & `far_d` locals) drops to `138` (`-6`, exact `1479 B, +0xe9`, under keep bar, NOT kept; same
+// `138` with two-statement `border` (`mk=30`), `0.75f * (real)width` border, `raw_size` clamp, `shadow_test_bit`,
+// `max_area` local, or reversed `dot3f`; `140` with `y,z,x` `far_point` or `* (0.0f - scale)`; `153` before scale; `193`
+// / `201` with plane 1 single-stmt `d`; `326` with `!(g_485a40 > 0.0f) || tag14 != 0`); `round_up_64` helper `144`;
+// `vector4f` rows `156`; `compute_mode` helpers `214`/`322`; 8-real `g_485a0c` struct copy `291`. On restored `inline
+// 0x48e70` 16-lead (rebuilt `16` at `1479 B, +0x29, mk=0`, `0x184440` `1014`): `else if (!(g_485a40 > 0.0f) || tag14 != 0)
+// mode = 0; else mode = 1;` + `real cone` reaches `mk=1` (`270`, `1486 B, +0x29, al=126`, matching the entire `mode` block
+// verbatim with `state=ECX, tag=EDI, flags=EAX`, `size` at `+0x00` and `mode` at `+0x04`; `g <= 0.0f || tag14 != 0` +
+// `cone` `102`, `1482 B, mk=4`; `mode = 1` preset + `!(g > 0) || tag14 != 0` + `cone` `273`, `mk=2`); without `cone`,
+// `!(g > 0) || tag14 != 0` (bare, `shadow_test_bit`, `extent` ternary, `tag_type`, merged, `cone` ref, `s_view_flags`,
+// `tag+0x10` first) all give `328` (`1481 B`, `state`/`tag` swapped; `aspect_sq` `329`, no `near_distance` `275`, `mode`
+// helper `150`); `if`+ternary clamp, `tan_half`, `round_up_64`, `dist_copy`, `both_d_locals`, and `shadow_test_bit` all
+// tie `16`; `2z` + `cone` `273` (`mk=1`). Still BLOCKED-BY 0x48e70.
+// M3 lane GA r109 (12 valid compiled untried clean single-file fast trials + 10 restored `inline 0x48e70` diagnostics
+// across 2 batches with 0x48e70, 0x1cf50 and 0x1ddd0 MATCH and 0x31170 210, 0x32350 370 throughout; control 144 at
+// 1479/1479 B, +0xe9, al=93, st=78, mk=60; body unchanged): on clean HEAD (0x184440 965), split overflow `&= ~63`,
+// 2-step round-up-64, `(state+8) * (extent * extent)` in `sqrt`, and unary `-` rows + `0.5f + border` all tie 144
+// (identical code); `min_real(max_real(raw_size, 128.0f), maximum)` 148 (`1479 B`); `for`-loop zeroing `g_51f3c8[1]`
+// 150 (`1472 B`); `if (tag+0x8e == 1)` 170 (`1479 B, +0x4`); no `(bool)` casts on bit tests 331 (`1450 B`); late
+// `border = 0.0f` 332 (`1463 B`); hoisted `direction` ref at top 334 (`1467 B, +0x2`, + plane-2 no intermediate `d` 334);
+// 2-caller `shadow_build_plane` 354 (`1443 B`). On restored `inline 0x48e70` 16-lead (rebuilt 16 at `1479/1479 B, +0x29,
+// al=16`, `0x184440 1014`, both files restored): `sq_real(extent)` ties 16; `distance` before `aspect` 18 (`1479 B`);
+// `min_real(max_real(...))` 102 (`1481 B`, breaks PIN branch), `max_real(min_real(...))` 318 (`+0x2`); 2-caller
+// `shadow_build_plane` 158 (`1461 B`); `size = 128.0f; if (!(raw_size < 128.0f)) ...` 247 (`1487 B`); `tan * (distance +
+// distance)` 263 (`1481 B`, leaves `distance`/`extent` swapped); 1-zero-store `mode` + `distance` first 328 (`1481 B`),
+// + hoisted `direction` ref 340 (`1488 B`). Still BLOCKED-BY 0x48e70.
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {

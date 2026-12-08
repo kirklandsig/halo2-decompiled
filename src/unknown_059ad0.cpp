@@ -5128,6 +5128,27 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // map first); the identity comparison moved into the timed-out arm 384 (1231 B); the host index read from the session
 // at both uses (no host local) 295; the 0x58d90 and 0x58d20 tests joined by `&&` 295; the refused block's bit written
 // at both uses (no local) 295 (the same code each). Re-measured: every return through `done` 313 (1280 B). Body unchanged.
+// M3 lane 13 r214 (fast screen with 0x5e3f0, 0x58d90, 0x58d20, 0x769a0, 0x62ca0, 0x75870 and 0x94520, all MATCH each
+// run; control 295 at 1264 B, first +0x2a). On main's body, the end of the received block: the kept test written `if
+// (same | better)` 300 (the two flags are loaded and or-ed into one test); the test held in a named bool ahead of
+// `result = true;` 311 (first +0x26); the same and better arms each setting the result and leaving, with a third store
+// ahead of the disconnect, 314 (1266 B, first +0x8); the store inside the kept test's block and again behind it 318
+// (1270 B); `result = same || better; if (result) goto done; result = true;` 314 (1266 B, the arms form's code); the
+// test written `better || same` 295 (the two flag reads swap, nothing else moves). None lower. Body unchanged.
+// M3 lane GC r45 (20 untried compiled fast trials + 2 ref rebuilds with 0x5e3f0, 0x58d90, 0x58d20, 0x769a0, 0x62ca0,
+// 0x75870 and 0x94520, all 7 MATCH each run; control 295 at 1264/1264 B, +0x2a; body unchanged): on clean HEAD (8 trials),
+// nested `if (state && state != 10)` and explicit `state == 8` `else` tie 295 (same code); `remote`/`local`/`map` order
+// + `map+0xb8` 298 (`al=116, mk=109`); zero-goto `bool refused` received 299 (`1265 B`); reason-1 + high reason-2 `goto
+// done;` 301 (`1269 B`), nested reason-1 `goto done;` 301 (`1267 B`), reason-1 + reason-9 `goto done;` 303 (`1269 B`),
+// acknowledge `ms` ptr + inner `id` 306 (`1264 B`). On rebuilt `96` (`r208`) and `Y0` (`r301`, `94`, `al=8, mk=2`) leads
+// (12 trials): `Y0` with kept arms jumping directly to `done:` (`if (same || better) goto done;`, `if (!same && !better)
+// goto disconnected; goto done;`, two `if`s, + ch7 `goto accept;`, + state-8 `result = true; goto done;`) all tie 94
+// (`al=8, mk=2`: `result` still stores immediate 1 and jumps to end `mov al, [esp+0xb]` rather than carrying `AL = 1`
+// across `same`/`better`); `Y0` + kept `goto done;` + post-disconnect `if (result) goto done; return result;` 32 (`368/368`
+// insns, `al=9, mk=3`, still `xor al, al` on false edge); `Y0` wrapper with `goto done;` behind it or positive `if (result)
+// goto done;` before `acknowledge`, and `96` with kept `goto done;` / `if (!same && !better) goto disconnected; goto done;`
+// / wrapped `if (!result)` all 96 (`al=10, mk=4`); `state == 8`/ch7/kept `goto done;` with outer `return true;` 48 (`+0x26`,
+// rotates `result` to `+9`). Body unchanged at 295.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)

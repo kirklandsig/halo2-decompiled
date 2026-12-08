@@ -467,6 +467,36 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // 835 (`3645 B`; with `0x1da6d0` swap 836); final damage loop element ptr 834 (`3646 B`). Note: retail's call setup to
 // `0x1da9e0` (`0x1da4ab..0x1da4b1`) loads `xmm0` ahead of `xmm1` (same swapped speed order as `0x1da6d0`), untouched
 // because `0x1da9e0` is outside this lane's ownership.
+// M3 lane GB r102 (28 untried fast trials across 3 batches with all 11 matched callees MATCH each run; control 822 at
+// 3659/3691 B, +0x2, fr=0xc58, ins=1071/1073, al=498, mk=67; body unchanged): `0x1da6d0` param order with `position`
+// before `object_index` and `(speed_b, speed_a)` swapped (`(pos, obj, oth, sb, sa, imp)`, `(oth, pos, obj, sb, sa, imp)`,
+// `(pos, oth, obj, sb, sa, imp)`) drops to `818` (`3659 B, al=485, mk=69`, `0x1da6d0` MATCH; `-4` under keep bar, NOT
+// kept); other `0x1da6d0` orders with `other_object_index` or `position` last `820..822` (`3657-3658 B`);
+// `other_component` declared before `other_object_index` `720` (`3659 B, al=500, mk=70`, positional/statement-order only,
+// NOT kept: retail loads `other_object_index` before `je 0x1d9a48`); direct `(dword)damage_entry_count < 16` + 2-return
+// `contact_has_damage_flag` `822` (`im=2`, same code, still reloads `eax` before `cmp`), + 2-return `rigid_body_is_immovable`
+// `953` (`im=0`, `cmp10=2` only because strength reduction drops the second read); split `damage_entries` ptr `823`;
+// template ref `valid_index_arr` `938` (stays a call); inline `real_max`, `rigid_bodies[0]` `operator[]`, force-block
+// decl order `(imp, idx, adj)`, `__forceinline contact_effective_impulse`, and named velocity ptrs all tie `822`;
+// `contact_effective_impulse` in-place `*=` `900`, `inv_mass` local first `908`, by `contact_index` `1523` (leaves a call,
+// `im=0`, `1f=xmm4`); `clamped_mass` `motion` local `846`; diagnostic separate bonus locals `823`, non-const bonus getter
+// `823`, diagnostic `max_impulses[2]` array `822` (none flips Site 2/4 `addss` order). On the match-only `fr=0xc5c` lead
+// + `0x1da6d0` `position`-first swap: `848` (`3707 B, +0x2e, al=348, mk=25`, `847` with `other_object_index` last; by
+// `contact_index` `1431`).
+// M3 lane GB r106 (19 untried fast trials across 2 batches with all 11 matched callees MATCH except by-value position
+// on 0x1da6d0; control 822 at 3659/3691 B, +0x2, fr=0xc58, ins=1071/1073, al=566, mk=105; body unchanged): separate
+// `adjusted_effective_impulse` local in the impulse block `872` (`3675 B, +0x29, fr=0xc5c`), + retail `other_immovable`
+// `if` and early `other_damageable` `898` (`3707 B, fr=0xc60, al=409, mk=80`, `sete [esp+0x13]` and snaps the 236-insn
+// inner search loop; + `other_component` `if` `956` at `fr=0xc6c`); `other_component` `if` alone `866`; 7-use
+// `force_entry` pointer `891`; `slot_handler.h` `real_to_long` in `collision_damage_recent_inlined` `823`; `inline` /
+// `__forceinline` `component_total_mass` `2809`/`2378` (`1947`/`2379 B`, stays out of line under `/Ob1`); cached
+// Loop 2/3 contact counts `833`; `component->object_index` as `source_object_index` `1051` (`3691 B, fr=0xc54`);
+// 2-param `valid_index_u16(index, 16)` `823`; 2-site `object_view_definition` / `body0_speed` helpers tie `822`,
+// `object_view_get` `823`; inline `j*j+k*k+i*i` for `other_speed` `817` (`al=561, mk=103`, -5 under keep bar and
+// hand-written `magnitude3d`, not kept); adding unused `vector3f const *direction` to `0x1da6d0` (`0x1da6d0` stays
+// MATCH) with `contact->normal` at Call 1 `807` (`3675 B, ins=1075, mk=114`, +pos/dir/speed swap `808`, not kept:
+// emits 3 spurious dead contact-address insns at Call 1 absent from retail), with `g_4687a4` `822` (same code);
+// by-value `point3f position` on `0x1da6d0` `1035` (`0x1da6d0` DIFF).
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {

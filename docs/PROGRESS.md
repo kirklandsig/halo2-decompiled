@@ -2,6 +2,66 @@
 
 The newest entry comes first.
 
+## 2026-12-08: 11161 functions match
+
+```
+matched 11161 of 11326 game functions (2485363 of 2786206 bytes, 89.20%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @NiceLikeTryce's #1963: - #1963 (NiceLikeTryce): game build, the script tables in `src/unknown_209520.cpp`. `g_47137c` now has external linkage, so all 1053 pointers in `g_473468` resolve. Its 49 nonzero address fields are filled with retail's targets, each a global named at its retail address. The 14 usage strings of the 25 type entries `g_44b098` to `g_44b218` are named at their retail addresses. No function body changed; 0 lost, and `tools/game_build.py --stubs` still has 0 compile failures and 0 unresolved symbols.
+
+## 2026-12-08: 11161 functions match
+
+```
+matched 11161 of 11326 game functions (2485363 of 2786206 bytes, 89.20%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 559 (#1962): `0xc7840` match.
+
+## 2026-12-07: 11160 functions match
+
+```
+matched 11160 of 11326 game functions (2482880 of 2786206 bytes, 89.11%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- Machine 3's batch 557 (#1956): no new matches.
+
+## 2026-12-07: 11161 functions match
+
+```
+matched 11161 of 11326 game functions (2484769 of 2786206 bytes, 89.18%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- Machine 3's batch 556 (#1955): no new matches.
+
+## 2026-12-07: 11161 functions match
+
+```
+matched 11161 of 11326 game functions (2484769 of 2786206 bytes, 89.18%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @coldspear's #1953: - #1953 (coldspear): game build, retail's Havok tables `0x412c08` and `0x412c28` (the child-object lists kept for a pair of shapes and their swapped twin) now hold the marked deleting destructors in slot 0. The markers for `0x2ede70` and `0x2ee070` move onto `list_2eda30` in `src/unknown_2ede70.cpp`, and those for `0x2ee1c0` and `0x2ee190` move beside `swapped_list_2ee1d0` in `src/unknown_2ee1d0.cpp`. The two unused stand-in views are dropped. All four stay matched, as do the factories `0x2edd00` and `0x2ee1d0`. `0x2ede70` came from Roasted-Codes's finished row; only its class changes. Full check 11161, 0 lost; Havok 1436/1436.
+
+## 2026-12-07: 11161 functions match
+
+```
+matched 11161 of 11326 game functions (2484769 of 2786206 bytes, 89.18%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @coldspear's #1951: - #1951 (coldspear): game build, retail's Havok table `0x415360` now has all eight slots as retail has them. Slot 3's marker `0x319290` moves onto `lane_a_constraint::v3` in `src/lane_b_rigid_constraint.cpp`, which already had its body, and the unused free copy in `src/unknown_315b40.cpp` is dropped, as `class_30bf50::v3` already does for `0x315bd0`. `0x319290` stays matched under its new marker, and averycpawelek's `0x31b9e0` and `0x31bab0` in the same file are unchanged. Full check 11161, 0 lost; Havok 1436/1436.
+
 ## 2026-12-07: 11161 functions match
 
 ```

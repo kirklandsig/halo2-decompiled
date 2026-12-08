@@ -732,6 +732,33 @@ bool g_47f05b;
 // three stores in reverse 34 (0x146b80 2, lost; 0x146e30 121); its count cleared first 32 (the count store moves
 // ahead of the buffer's, where retail stores it last; 0x146e30 121). The abstract vtable store still drops. Body
 // unchanged.
+// M3 lane GD r45 (12 compiled untried source trials + 4 file-scope inline_depth diagnostics across 2 batches with
+// 0x146ac0, 0x146b80, 0x146bf0, 0x146da0, 0x146de0, 0x146fd0, 0x22c3e0, 0x1470f0, 0x147110 and 0x22c0a0 all MATCH
+// unless noted, 0x146e30 120, 0 caveats on 0x146a20; control 34 at 141/146 B, +0x25; header and body restored):
+// file-only startup subclass `c_havok_startup_146a20` with typed `(c_havok_startup_146a20 *)g_479888 + 1` pool,
+// `static_cast<c_havok_abstract_allocator *>(this) + 0x30`, `long` storage array, runtime `long size` ctor param, or
+// `union` raw/aligned storage all score 35 (140 B, arm reload and join lea, 0x453760 dropped); `block ? new (block)
+// c_havok_startup_146a20() : NULL` with `sizeof` pool 34 (141 B); out-of-line `c_havok_abstract_allocator()` defined
+// in this file 35 (140 B, still inlined by LTCG). Header forms (restored): `buffer ? buffer : (this + 1)` with NULL
+// 35 (0x146b80 lost, 0x146e30 168), `if (m_size & 3) m_size &= ~3` 34 (0x146b80 lost, 0x146e30 168); on novtable
+// size-only ctor: zero-trip `m_size & 3` loop 35 (140 B), `(m_buffer - this) - 0x30` loop 58 (127 B, outlines ctor),
+// `s_align_chk` member ctor between base and derived vtables 70 (172 B). Diagnostics: file-scope `#pragma
+// inline_depth(1)` and `(2)` on main 34/34 and on storage subclass 35/35. The abstract vtable store 0x453760 still
+// drops in all 16 runs. Body unchanged at 34.
+// M3 lane GC r45 (12 untried compiled source trials + 1 diagnostic with 0x146ac0, 0x146b80, 0x146bf0, 0x146da0,
+// 0x146de0, 0x146fd0, 0x22c3e0, 0x1470f0, 0x147110 and 0x22c0a0 all MATCH unless noted, 0x146e30 120, 0 caveats on
+// 0x146a20; control 34 at 141/146 B, +0x25; header, src/unknown_22c0a0.cpp and body restored): file-only two-level
+// startup subclass, class `operator new(size_t, void **)` on `&g_479888`, and custom `operator new` without `<new.h>`
+// on startup subclass all score 35 (140 B, al=1, mk=1: retail arm reload and join lea, 0x453760 dropped); startup
+// subclass taking `void *base` placed with `block` 34 (141 B, same code), taking `void *const &` bound to `g_479888`
+// placed with `block` 38 (144 B); startup subclass with immediate-publish locals and `g_4798b4 + 1` 35 (139 B);
+// by-value description struct helper 55 (160 B). Header trials (restored): `novtable` fixed base 1-arg ctor with
+// `if (this)` guard or calling out-of-line `initialize_fixed` in src/unknown_22c0a0.cpp each 35 (140 B, al=1, mk=1);
+// non-template class with template 1-arg ctor 59 (124 B, outlines); polymorphic `s_havok_refcount_header` (virtual
+// dtor) 34 (breaks 0x146ac0, 0x146de0, 0x147110 and 0x22c0a0); non-polymorphic `s_fixed_memory_state` second base with
+// 1-arg ctor 35 (140 B, al=1, mk=1, 0x146e30 121). Diagnostic (restored): `novtable` 1-arg base ctor with unrolled
+// `m_unknown08[i] = m_unknown08[i - 1]` loop keeps both vtable stores (`0x453760` and `0x4576a4`, all 10 peers MATCH)
+// at 54 (162 B), leaving the cross-ctor read and duplicate stores in the code. Body unchanged at 34.
 // @retail 0x146a20
 void function_146a20(void)
 {

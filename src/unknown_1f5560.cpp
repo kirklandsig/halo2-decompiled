@@ -2218,6 +2218,27 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // without `else goto done` 248 (1155 B); `origin` read directly after the first `*local_0` use 249 (1184 B);
 // `center = *target` initialized ahead of the type arms with `+=` in all arms 278 (1198 B). Still BLOCKED-BY
 // 0x210690/0x210770 call summaries.
+// M3 lane GD r44 (14 untried clean-main fast trials with 0x29a190, 0x1f9580, 0x210690, 0x210770, 0x26ccb0, 0x1e5450,
+// 0x2b400 and 0x1fa7f0 all 8 MATCH each run; control 198 at 1173/1173 B, +0x4f, ins=296, al=205, mk=77; body unchanged):
+// `trace_radius` hoisted to top of `forward` block and zero-goto `bool valid` + joined sector check both tie 198 (same
+// code); `vector2f` `perpendicular`/`difference` with type-1 subtraction 204 (1184 B, al=188, mk=62); direct `direction`
+// subtraction and `vector2f direction` alone (`planar_normalize`) both 220 (1173 B); `desired` as `center - origin +
+// offset * side` 220 (1185 B), as `offset * side + (center - origin)` 228 (1173 B, +0x45, mk=47); `s_location_view const
+// *loc` + outer `trace`, `dot_product2d` on `lateral` only, on `forward` only, and inline `desired` normalize only all
+// 226 (1176 B, mk=59..61); paired-diff `lateral`/`forward` 249 (1184 B); inline `direction` normalize only 266 (1167 B);
+// `vector2f desired` alone (`planar_normalize`) 267 (1194 B). Still BLOCKED-BY 0x210690/0x210770 call summaries.
+// M3 lane GC r43 (16 untried clean-main fast trials with 0x29a190, 0x1f9580, 0x1f9e70, 0x210690, 0x210770, 0x26ccb0,
+// 0x1e5450, 0x2b400 and 0x1fa7f0 all 9 MATCH throughout; control 198 at 1173/1173 B, +0x4f, ins=296, al=205, mk=78;
+// body unchanged): `dot_product2d` on cosine alone, `factor = fraction * 1.5f - 1.0f` local, and `point2f_normalize.h`
+// `planar_normalize` on `direction` and `desired` all tie 198 (same code each); in-place `center += offset * side` with
+// SSE `desired = center - origin` 196 (1177 B, -2 under keep bar, mk=59, extra 1.0f reload); `bool blocked` wrapping the
+// cosine block (keeping `type`'s `goto done`) 226 (1176 B, mk=60); `if (type == 0 || type == 1)` enclosing geometry with
+// trace `goto done` 248 (1155 B); `cosine <= 1.0f ? cosine : 1.0`, `side_dot` local, and named `span` in `fraction` else
+// arm 249 each (1184 B, mk=61..66); `type == 0` single ternary `planar_scale` 265 (1149 B, +0x45); `fabs(length) >=
+// 0.0001f` in `movement_normalize2d` 265 (1180 B); trace `return result;` alone 267 (1173 B, +0x45); type-1 in-place
+// `difference *= 0.0f - radius` 269 (1195 B, folds negation after multiply); per-arm `offset` local in type 0/1 272
+// (1194 B, +0x45, al=199); `angle` local negated before `result = angle` 273 (1200 B); `if/else` around `function_50650`
+// 299 (1235 B). Still BLOCKED-BY 0x210690/0x210770 call summaries.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)
