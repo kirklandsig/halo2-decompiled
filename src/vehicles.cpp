@@ -4230,6 +4230,33 @@ real g_47ff30 = 2.5f;
 // first, `boost` beside the definition pointer, and the maximum speed written `boost * field`, 670 each (same code:
 // retail still loads the field and multiplies by boost); the masses held in the summed vector's components 677. Body
 // unchanged.
+// M3 lane 16 r251 (fast screens with 0x2056e0, 0x2053c0 and 0xef4f0, all MATCH each run; control 672 at 3244 B, aligned
+// 720, registers and offsets masked 479). Rank reading (second reassociation pass): the maximum-speed field and the
+// speed field rank 0x10008 (level 0) under boost's 0x100e0, and the state scale ranks 0x1c008 (level 6) above the masses
+// (0x103a0-0x103e0) and the acceleration scale (0x100c0) in the three force products. Retail's three orders (field then
+// boost, twice, and difference, mass, acceleration scale, state scale) are all one expression node (mod 4) away, counted
+// ahead of the maximum-speed product. One redundant float pair in the boost expression (around the call, around the
+// product or around the whole sum; diagnostic) gives all three orders at once: 716 at 3228 B each (r175's parenthesised
+// product and the earlier progress-local forms at 716 are this state). A pair around a plain load (the acceleration
+// scale, the tick length one to three deep) is no node: 672 (same code). 1-5 unused initialised locals at the top 672
+// (same code), 6 726, 7 717, the three orders unchanged in all seven: the symbol count is not the lever here. On that
+// state (a diagnostic base): the reciprocal after the first clamp with each fraction after its own clamp 731 (3212 B);
+// the end scaling as two vector3f_scale calls on the mass field 710 (3229 B, first difference +0x66), the mass field
+// at every use 724; fractions with each of those 725 / 703; the friction field by `real const *` 700 (3244 B, masked
+// 356); fractions, end scaling and friction 720 (3213 B, masked 316), with the field at every use 711 (masked 325);
+// those two with point2f planar copies of the facing and the velocity for the slip 701 (3251 B, frame 0x104, masked
+// 308) / 695 (3255 B, masked 317); the planar copies alone 733. On the 701 stack the head is retail's code up to the
+// first clamp but for five XMM numbers: 1.0, boost, maximum speed, zero and elevation sit in XMM6, 7, 3, 5, 4 against
+// retail's 7, 6, 5, 4, 3. Colouring order there (each value takes the lowest free register): the maximum speed
+// (priority 35, 11 refs) is coloured ahead of the elevation (24; its select is a separate value at 22) and 1.0 (31)
+// ahead of boost (22), where retail's numbers need the elevation ahead of the maximum speed and boost ahead of 1.0;
+// zero (259, 52 refs) comes after the fifth value of the force block (270), where retail's XMM4 needs it one place
+// earlier. The transform position as three zero stores (retail's stores, three more zero refs) overshoots: zero takes
+// XMM3, 704 (3255 B, masked 306); the elevation as an if/else and then `*= climb`, or a ternary and then `*= climb`,
+// same code as the stack. On main: boost written `1.0f + (peak - 1.0f) * progress` 672 (same code); the maximum speed
+// computed after the 0xba1d0 call 720 (3210 B); the three force lines in forward, up, left order 715;
+// `(acceleration_scale * state->unknown6c)` grouped in each force line 718 (3217 B, masked 386: one shared product);
+// r224's mass vector re-measured 679. Body unchanged.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -4762,6 +4789,17 @@ PRIVATE inline real vehicle_angle_fraction(real angle)
 // acceleration shares the angular velocity's home; retail: definition +0, dt +8, mass +0x24, datum offset +0x34, torque
 // +0x38, the other summed vector +0x44, acceleration +0x50, angular velocity +0x5c, linear velocity +0x68. Body
 // unchanged.
+// M3 lane 16 r251 (fast screens with 0xa75d0, 0x142640, 0xba690 and 0xf6670, all MATCH each run; control 1000 at
+// 4698 B, aligned 893, masked 474). The 0xa75d0 site without an extra test: the acceleration passed through a pointer
+// variable rather than as `&acceleration` makes it a call here, as in retail (ten calls: retail's nine plus 0x142640).
+// A one-use `vector3f *` local at the call, the same declared beside the vector, that pointer used for the 0x142640
+// call as well, a `vector3f *const` and a `vector3f &` local all give the same code, 1100 at 4618 B (aligned 747,
+// masked 474). An address the compiler still sees as the local's own keeps it expanded: `(vector3f *)&acceleration.i`
+// and the vector as a one-element array 1000 (same code as main). The result taken into an unused bool, or the limit
+// in a named local, 1071 (the same code as each other, still expanded). The vehicle-type test ahead of the site as a
+// one-case switch 1043 (still expanded: a switch ahead does not cool later code). So this site's level follows how the
+// vector argument is written, not only the tests around it. HELD: the reference form (a one-use reference, match-only),
+// since the function still needs 0x142640 and 0x1427f0 expanded here. Body unchanged.
 // @retail 0xf3010
 void __stdcall function_f3010(long vehicle_index, s_vehicle_physics_state *state, real steering)
 {
@@ -5860,6 +5898,29 @@ PRIVATE inline void vehicle_cross(vector3f const *a, vector3f const *b, vector3f
 // `cosine * up.i` named in each arm with the shared up rows as member statements, bool 124 (793 B, retail's 214
 // instructions; the compiler finds the two products equal and computes one at the join in x87). Left: retail's default
 // arm holds nothing of the up rotation but the cosine load, its copy and `cosine * up.i`. Body unchanged.
+// M3 lane 16 r251 (fast screens with 0xf4800 948, 0xf4250 and 0x30bf0 MATCH; control 118 at 797 B). Retail's call in
+// 0xf4800 pushes result, then state, then sets ECX = facing and EAX = index: the declared order evaluated right to left,
+// so the parameter order is not what turns the head's products. Four of the nine head products differ, each loading up
+// first in retail: the dot's up.i * forward.i and the left cross's up.i * forward.j, up.k * forward.j and
+// up.k * forward.i. Pass-2 levels here: forward i 3, j 2, k 4, up i 1, j 0, k 0 (the up loads take theirs from the three
+// subtraction statements); retail's orders need up.i 3, up.j 2 or less and up.k 3 or more. Lane 11 r124's 163 form rebuilt
+// (bool, setter fallback, trig ahead of the axis negation, member up rows) with the up rows in both arms and 0-3 redundant
+// parenthesis pairs on case 1's angle by 0-3 on the default arm's own up.k row: 163 at 792 B in all 15 builds, the arms
+// merge whole, so the per-arm `cosine * up.i` is not a node count difference between the arms. Two unused initialised
+// locals declared ahead of `up` (diagnostic, match-only) move the pointer's number and give both up.i products retail's
+// sides: 114, first difference +0x123 (with vehicle_cross or cross3f for the left cross 127). One inline helper with
+// pointer parameters over the whole head (diagnostic) 126 with either argument order, 132 with the cross left outside:
+// there up.j and up.k are first read as plain loads (levels 2 and 4) and both up.k cross products are retail's, but
+// forward's levels rise to 4 and 6 and the dot's j and k terms turn forward first; in every such form forward sits one
+// step above up. A helper over normalize, fallback and cross only 118, 118, 118, 120 (four argument forms, up.k
+// unchanged); `up` declared ahead of the projection with the dot read through it 128 (126 with three unused locals);
+// head helpers taking the matrix pointer 128, 133, 128, 128. Eighteen plain forms, the up pointer after the projection,
+// ahead of it or ahead of the two entry copies, by no forward pointer, one declared ahead of up or one after it, by
+// member subtraction or the header's point difference: 118, 118 (795 B), 118, 116, 118, 116; 128, 130, 130, 132, 128,
+// 130; 170, 170, 166, 166, 166, 166. The projection removed through `vector3f_assign(up, up->i - projection.i, ...)`
+// 120 (795 B), 112 with two or three unused locals ahead of `up` (diagnostic; forward.j * up.k and forward.i * up.k
+// still forward first). Left: up.k above forward.i and forward.j with the dot's j and k terms kept up first. Body
+// unchanged.
 // @retail 0xf44a0
 bool __stdcall function_f44a0(long vehicle_index, matrix3x3 *facing, s_vehicle_physics_state *state,
 	matrix3x3 *result)
