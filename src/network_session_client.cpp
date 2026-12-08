@@ -1464,6 +1464,12 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // players-address block +16, the flag block +6) and takes ESI (callers 69/94); its mirror (machines address
 // unconditional, players preset) 137; the players address taken at the function's top 51 (session ESI). Body
 // unchanged.
+// M3 lane 12 r244 (reduced-image screen with 0x6e500 and 0x72700, MATCH each run, and 0x6e910, 0x5c5c0, 0x5b080; control
+// 22). Colouring on main re-read: the player index 86 (ESI) over the session 85 (EBX), as retail; only the opening's block
+// and the scratch rotation differ. Forms: the opening's three tests written as `== 0` / `== NULL` compares 22; the
+// addresses pointer formed ahead of the two clears 22; the team argument as `(byte)i` 22; the mask built from the field
+// with the count local declared after the mask store 22 (the four the same code); the countdown tested `> 0` 113. Body
+// unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {
