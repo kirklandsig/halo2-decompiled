@@ -572,6 +572,21 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // HELD by machine 3: no byte match, and most of these are match-only forms (moved declarations, restructured
 // conditions, an aggregate copy) or copies of a 2-caller helper at both sites; the patch is kept for a later round.
 // Next lead: keep the existing jump helper and find why it is not inlined. Body unchanged.
+// M3 lane GB r116 (16 compiled untried fast source trials + 1 inline-depth diag across 2 batches with 0x1f38c0,
+// 0x1c83c0, 0x1e2f50, 0x26c590 and 0x26d100 MATCH throughout; control 1509 at 7132/7132 B, +0x2, fr=0x1ac, 79/77
+// calls, al=1223, mk=434; body unchanged): tested why `actor_path_jump_pending` stays out of line (`c=79`): plain
+// `static inline` with `point2f const *` (3 args, `point2f` copy), `vector3f const *`, chained assigns, and non-static
+// `inline` each score 1604 (`7116 B, c=79, mk=416`); dropping `real *jump` on the 4-arg signature ties 1509 (`7132 B,
+// c=79`); 2-distance `point2f const *` 1588 (`7132 B, c=79`); by-value `point2f` 1493 (`7132 B, c=79`, NOT kept: still
+// out of line and raises `al 1223 -> 1262, mk 434 -> 446`); diagnostic `#pragma inline_depth(255)` ties 1509 (`c=79`).
+// MSVC declines auto-inlining two cold sites in this 7132 B function without `__forceinline`. Making the existing
+// `point2f const *` `actor_path_jump_pending` `__forceinline` restores `77/77` calls and retail's integer `point2f`
+// stores at `1638` (`7196 B, mk=416`; + existing `vector3f_scale`/`vector3d_from_points3d`/`point_offset_along_vector`/
+// `vector3f_add` `1461` at `7192 B, mk=407`, NOT kept: +60 B off 7132 B and both parts regress alone; + `dot3f`/
+// `dot_product2d` `1486`, both `1490` at `7192 B`; + single `switch (override_axis)` + `rotate_vector_170d70` `1613` at
+// `7100 B`). Standalone clean helpers on HEAD (`c=79`): `function_e70b0` at all 6 action tests + line 804 `1651`
+// (`7176 B, c=84`), `rotate_vector_170d70` `1596` (`7116 B, mk=416`), existing vector helpers `1596` (`7116 B, mk=413`),
+// existing `dot3f`/`dot_product2d` `1591` (`7120 B`). Body unchanged at 1509.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
