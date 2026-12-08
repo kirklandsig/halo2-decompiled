@@ -7,7 +7,7 @@
 
 // @flags /O2 /arch:SSE /Gr
 #include "function_context_storage.h"
-#include "shader_storage.h"
+#include "shader_cache.h"
 #include "unknown_0259d0.h"
 
 struct s_render_entry_156b60
@@ -40,7 +40,7 @@ struct s_cache_record;
 struct s_sort_record;
 
 extern dword g_4b8348;
-byte const g_43f78f[] = {43, 0, 11, 255};
+#define g_43f78f (g_43f408[43])
 
 real function_13b390(void const *function, real input, real range);
 dword function_13bc00(s_tag_data const *function, real input);
