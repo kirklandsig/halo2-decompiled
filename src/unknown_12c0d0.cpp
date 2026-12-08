@@ -1657,6 +1657,10 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // with `0` (`85`, `mk=13`) or `1` (`76`, `al=21, mk=13`) prove freeing `EBX` from `g_4e6464->time` immediately triggers
 // retail's exact `xor ebx, ebx` after `call 0x12c990` and matches every `cmp/mov/sub ..., ebx/bl` through the switch.
 // Body unchanged at 188.
+// M3 lane 7 r287 (fast screen with 0x12c960, 0x12ccf0, 0x12c990 and 0x12c820, all MATCH each run; control 188). Forms:
+// the scale as one expression 190; the three flag bools as `== 1` and shifted masks 210 (661 B, first +0x7); the
+// load call's result tested `!= NULL` with braces 188 (same code); the candidate arm clearing the wait flag only
+// when it is set 193 (665 B); the fallback switch on a `short` local 188 (same code). Body unchanged.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

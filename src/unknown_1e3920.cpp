@@ -1683,6 +1683,12 @@ void function_1e3b60(long actor_index);
 // swarm tests written `!= 0` with the call on its own line 25; the 0x454 store as `*(word *) = 0xffff` 26 (270 B); the
 // active test `!= false` 25. 0x262ba0's convention comes from the expanded 0x2641c0, whose noinline declaration is in
 // a file another lane held this round. Body unchanged; still BLOCKED-BY 0x262ba0.
+// M3 lane 8 r295 (reduced-image screen with 0x262ba0, control 404 there at 1624 B; 0x262ba0's file is on this round's
+// avoid list, so only caller forms). The one difference is still the actor index pushed for 0x262ba0 where retail
+// passes it in EAX (the rest of the body, the reset block and the swarm arm included, is retail's). Forms: the global
+// store moved inside the `actor[6]` arm 28 (+0x23); the same with a NONE store ahead of the lookup 28; the actor
+// pointer as `byte const *const` 25 (same code); as `byte *const` 25; the reset block's clear through
+// `&current[0x41c]` 25 (same code each). Body unchanged; still BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {

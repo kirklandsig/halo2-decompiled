@@ -7985,6 +7985,18 @@ public:
 // repeating the loop's own test; `*(long *)(def + 0x2c0) > 0` `516` at `1767 B`, + `101240` `503`, + `101640` `503`, +
 // `cbd50`/`if`-holder `513` al 244/243 mk 111, + `1008f0` slot/both `639`/`615`/`597`; `while` slot loop `511`).
 // Still BLOCKED-BY 0x106030 (frame cell in weapons.cpp) and the held-pair escape / symbol-order residuals.
+// M3 lane GA r106 (15 untried fast trials across 2 batches with all 15 peers 0xcd6a0, 0xcd0c0, 0xa3420, 0xe9000,
+// 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40 and 0x1060a0
+// MATCH each run, 0 caveats; control 495 at 1815/1785 B, +0x2, fr=0x40; body unchanged): existing
+// `unit_action_pool_hand_weapon_get(g_4e0300, unit_index, hand)` 491 (`1815 B`, matches retail `or eax,-1; cmp; je`,
+// under bar); `unit_weapon_in_slot` on one `unit_weapon_view_get` 491, on two lookups (`0x1509e0` idiom) 545 (`1831 B`),
+// + `function_101240` + `function_101640` 511 (`1799 B`). Helper-free `0x106030` slot-site halving: `while` magazine
+// pass inside `if (magazine_count > 0)` + `bool same_def` in slot loop keeps `0x106030` a call with zero new helpers
+// (`512` at `1767 B`, mk `124 -> 108`, one-use bool; without `if` guard `515`; each part alone `495` still expands
+// `0x106030`; + `101240`/`101640`/`uap`+`1008f0` `507`, + `101240`/`101640`/`uwi` `512`, both leave `0x101640` a call);
+// `while` magazine + `while` slot 511, + negated `&& continue` slot 511 (both still expand `0x106030`); nested first-slot
+// match without `continue` 499 (`1785 B`); `if (has_rounds) ... else` weapon-empty loop 495 (same code); direct engine
+// null check in pickup tail 514 (`1824 B`). Still BLOCKED-BY 0x106030 and held-pair escape / symbol-count residuals.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
@@ -9242,6 +9254,25 @@ real function_50650(real cosine);
 // & dropping pitch_done 503 (with 3 named rows 497).
 // HELD by machine 3: dropping the two one-use locals is a match-only form, kept only inside a byte match; the patch is
 // held and the body is unchanged.
+// M3 lane GC r42 (39 compiled untried fast trials across 5 batches with 0xcba50, 0xc7750, 0xc7300, 0xc75d0, 0x30bf0,
+// 0xc60c0, 0x1faa20, 0x1faf80, 0x1e5af0, 0xc8290 and 0x11df30, all MATCH unless noted; control 217 at 2483/2483 B,
+// +0x2; body unchanged): on HEAD 217: C89 top-of-function local declarations, real_bounds const *limits,
+// frame->rotation + __forceinline to-frame, and real c[3] assigned to-frame all tie 217; real c[3] brace-init and
+// field-copied vector3f c + named rows x/y/z both drop 217 -> 211 (-6, under keep bar, all 11 peers MATCH; vector3f c
+// without named rows 212); shared unit_clamp_angles across 0xc7840 and 0xcba50 223 (0xcba50 118); atan2 +
+// unit_vector_pitch at all 3 sites 455 (2496 B). Match-pursuit breakthrough on the held 17 lead (rebuilt at 17, 11/11
+// peers MATCH): field-copied vector3f c (c.i = v->i; c.j = v->j; c.k = v->k;) + named rows real x, y, z in
+// unit_vector_to_frame drops 17 -> 7 (2483/2483 B, exact 0x80 frame, +0x41, 604/611 insns byte-exact, all 11 peers
+// including 0xcba50 MATCH), fixing both Site 2 left row and target_angles sqrt without flipping axis/predicted/
+// predicted_angles (leaving only the 7 insns of Site 1 left row; same 7 with j/i/k row order, brace-init vector3f c,
+// interleaved row stores, vector3f_assign input, frame->rotation inline, y-x-z order, or (frame, v, out); vector3f_assign
+// out/both and x-z-y order 7 with 0xcba50 32; NOT kept: rests on held match-only 17 base and named row locals); real
+// c[3] assigned without named rows drops 17 -> 11 (11/11 peers MATCH, fixes Site 2 left row; returning vector3f * 11;
+// + named rows 16, 0xcba50 11; k/j/i assign 25, 0xcba50 8); real c[3] brace-init and vector3f c without named rows 35
+// each (11/11 peers MATCH); c.i/k/j or c.j/i/k + named rows 21 (0xcba50 8); vector3f r output copy 60; C89 all/scalars,
+// top vectors, real_bounds const *limits, frame->rotation + __forceinline, and v->n[0..2] scalars all tie 17; shared
+// unit_clamp_angles 48 (0xcba50 118); dot3f on field-copied c 75/74 (0xcba50 36); stepwise y 95 (0xcba50 6); early
+// unchanged 119; 3-row loops 279/283 (0xcba50 61); atan2 + unit_vector_pitch all 3 sites 393; if (!frame) 611 (2474 B).
 // @retail 0xc7840
 void function_c7840(transform4x3f const *frame, vector3f *current, vector3f const *desired, real rate, vector3f *velocity,
 	real const *limits, real max_speed, real acceleration)
@@ -9671,6 +9702,17 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // value after the branch where retail loads it again, and loads the unit index argument into EAX between the float
 // steps, so EAX is not free for a piece there. Lead: a form that leaves the definition uncoloured with the fields read
 // at each use and the argument load after the float steps. Body unchanged.
+// M3 lane GA r106 (13 fast trials with 21 matched peers MATCH, 0 target caveats; control 62 at 1602/1602 B, +0xc6,
+// fr=0xb8, al=141, mk=23): 0xc98a0 reordered `(unit_index, type, value, direction)` 56 (al=136, mk=21, 0xc98a0/0xc42e0
+// MATCH, under bar); typed `s_damage_effect_tag` struct with `real_bounds ai_stun_bounds` keeping range/minimum 62
+// (same code), all shake fields read from struct 383 (1610 B), range only 116 (1602 B, mk=15), range + `real_bounds
+// const *` 116 (mk=15); `real_bounds` value copy in shake 208 (1618 B, fr=0xb4; + 0xc98a0/stun 202); commuted
+// `(hi - minimum) * fraction + minimum` 64 (al=138, mk=21); `distance < *(real *)(definition + 0x58)` without locals
+// 383; minimum-first sum with range only 116 (mk=15); 0xc98a0 + `real_bounds` stun_times 180 (1622 B, fr=0xbc);
+// `TEST_FIELD_BIT` on report->flags bits 75 (1606 B); nested stun local 62 (same code). Reading of 0x1c9e10 setup
+// (0xca56a-0xca574): retail sets `shake` (XMM0), `unit_index` (EAX) after the float math, then `&report->direction`
+// (EDI), pointing to callee parameter order `(direction, unit_index, shake)` (0x1c9e10 is another lane's file, not
+// edited). Body unchanged.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {
@@ -10718,6 +10760,15 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // lookup joins the first); the hit scale clamp as an if / else-if chain 127 (same code); the seat group byte typed
 // unsigned 127 (same code); the definition's lookup declared ahead of the unit pointer 127 (same code). Still BLOCKED-BY
 // 0xcbd50 (contributor) for the entry. Body unchanged.
+// M3 lane GA r106 (13 fast trials with 14 matched peers MATCH, 0 caveats; control 127 at 2229/2229 B, +0xf, fr=0x17c,
+// al=139, mk=29): self-damage tail via existing unit_get_player_index 127 (same code; on one-lookup 333 form 548 at
+// 2201 B); 333 form with unit_at_masked_index on later weapon/boarding lookups 390 (2217 B); existing
+// unit_action_pool_hand_weapon_get(g_4e0300, unit_index, 0) with 1-lookup or 2-lookup definition 127/127 (same code);
+// unit_weapon_in_slot(unit_weapon_view_get(unit_index), ...) with 2-lookup definition 333 (2219 B); existing
+// vector_scale_in_place for across/up 127 (same code; with +0x1b0 melee-params pointer 123 at al=135); pre-0xcafc0
+// UNIT_GET rebind with +0x1b0 melee-params 556 (2262 B, fr=0x180); inner-loop fi and fj 565 (2271 B); collision switch
+// case 4 first 127 (same code); !flags ahead of boarding seat test 175 (2233 B). Still BLOCKED-BY 0xcbd50 (contributor)
+// for the entry lookup. Body unchanged.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {

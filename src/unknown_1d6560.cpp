@@ -1184,6 +1184,16 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // 8-point keep bar), `(word)` case 0 93 [0], `long t` + `if (t == 1)` 93 [0] (`(word)` 94 [0], `oah` + `(word)` 94 [0]).
 // Entry `if (kind != 7)` + `if (type == 1)` (`ohrt`/`hort`/`oarht` long) 94 [13] / 94 [13] / 97 [0] (256 B); HEAD
 // `bit2` + `kind != 6` + `level > 1` 100 [0]. Body unchanged at 96.
+// M3 lane GD r46 (16 compiled untried fast trials with caller 0x1d5bf0 in brackets and 0x1d6560/0x1d6630/0x1d5ec0
+// all MATCH throughout, 0 caveats; control 96 [0] at 268/256 B, +0x1; body unchanged): deferred `rigid_body` with
+// `headers[component->object_index & 0xffff].object` + word-bit2: `o,h,byte t` + `if (kind == 7)` `switch` 93 [0]
+// (256 B, +0xe, al 40, mk 36, under keep bar), `long` `switch`/`if (type == 1)` 103 [172] / 108 [0] (240 B);
+// `h,o,byte t` + `if (kind == 7)` / `if (kind != 7)` 99 [13] / 96 [13]; `o,h,byte t` + `if (kind != 7)` + inline
+// `rigid_body` in cases 1/7 97 [122]; hoisting `model` (`o,h`/`h,o` byte) or `bodies` (`if == 7`/`!= 7` byte) before
+// the kind check with deferred `rigid_body` 113/112/119/110 [194]. Entry `r`-before-`t` with
+// `headers[component->object_index & 0xffff].object` + word-bit2 + `switch (type)`: `ohrt` byte/long 25 [13] /
+// 86 [13] (256 B, 97/97i, mk 20/17), `hort` byte/long 25 [13] / 86 [13] (256 B, 97/97i, mk 19/16), `hrot` byte
+// 94 [13], `roht` long 98 [13]. Body unchanged at 96.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {
