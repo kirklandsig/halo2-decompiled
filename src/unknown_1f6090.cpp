@@ -497,6 +497,22 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // add eax, ecx; mov ax, [eax + 0x36]` row for row as retail (a pointer with several uses is formed before the loads are
 // merged; retail's matched 0x1e3b60 and 0x1f4a20 fold the same read). With a one-use state pointer at the second site
 // as well 1521 (7120 B; that site still folds).
+// M3 lane GA r108 (19 compiled untried fast trials across 2 batches with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and
+// 0x26d100 all MATCH throughout; control 1509 at 7132/7132 B, +0x2, fr=0x1ac, 79/77 calls, al=1193, mk=358; body
+// unchanged): standalone on 1509: prologue block-first lookup 1580 (7120 B); normalize3d + rotate_direction 1581 (7112 B);
+// inner arrival_radius ternary 1593 (7120 B); case 1/6 `long moved` 1576 (7132 B, still threads `else if (crossing)`);
+// `crossing` clearing unknown5d0 before `*movement_out = *g_4687a4` 1513 (7132 B, prevents tail-merge with `!lined_up`
+// and cuts `mk 358 -> 319`, + inline lined-up ternary 1515 at 7140 B); separate `if (moved)`/`if (!moved)` 1591 (7120 B);
+// two-bool `bool transition = moved` in case 1/6 1591 (7120 B, copy-propagated and still threads `crossing`; + direct
+// inline jump stores `77/77` calls 1491 at 7192 B, NOT kept: +60 B off 7132 B); kind-1 `point_offset_along_vector` 1596
+// (7116 B); kind-1 `count > 6 ? 5 : count - 1` clamp 1596 (7116 B); `s_request_jump request = { 0 }` 1524 (7120 B);
+// weave `ticks` before `angle` 1509 (7132 B, same score). Combining `actions` pointer (`unit + *(short *)(unit + 0x346)`)
+// + `normalize3d` + `rotate_direction` + weave `ticks` first hits 1504 without block-first (7116 B) and 1488 with
+// block-first (7116 B, + crossing unknown5d0-first 1488 at 7120 B, `mk=321`; NOT kept: length moves 12-16 B off 7132 B
+// and parts regress individually). On GA r85's clean `play`+`valid` + direct inline jump stores (`77/77` calls) base:
+// `transition = moved` scores 1550 (7120 B, `al=1127, mk=260`), + `actions` pointer 1557 (7120 B, `al=1109, mk=257`),
+// + shared `0x27`/`0x28` ternary 1541 at exact 7132/7132 B (`al=1089, mk=247`, still splicing the target block at
+// insn 1127). Body unchanged.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

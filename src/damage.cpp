@@ -6406,6 +6406,24 @@ struct s_damage_object_creation
 // outside the info test 182 (795 B); the loop test `section_count > i` 167; the info lookup and the section loop in a
 // block of their own 167; the piece search as a for/break that sets `first_node = i` from its NONE start 223 (793 B);
 // `if (info != NULL)` with a `long const` count 167 (the 167s the same code). Body unchanged.
+// M3 lane 16 r251 (fast screens with 0xdb810, 0xdbb40, 0xd6800, 0xd8a40, 0xa6430 and 0xd5b60, MATCH each run; control
+// 167 at 795 B). The three points between `info` and the section loop's shared bit, read from the priority ledger (each
+// reference adds its cost x the block's loop weight x the number of candidates referenced in that block; a block the
+// value only lives through subtracts weight x that number): `info` 48 = 4 x 10 in the entry block + 2 x 4 in the count
+// block; the bit 50 = 6 x 2 x 4 in the loop head + 2 x 2 x 2 at the second test - 2 x 3 across the first store. So
+// retail's order needs one more candidate referenced in the entry block (+4), or two more in the count block (+2 each:
+// r100's two `dword` masks in the info arm are exactly that, 113), or one fewer in the loop head; the integer
+// constants 0xffff, 0 and 1 count among the candidates there, the second mask's parameter does not. Retail's piece
+// search at 0xdbe50 sets NONE first (`or eax, -1`), scans with `i` and copies it on a hit (`mov eax, ecx`), two
+// instructions main's while and ternary do not have. That search written with a `continue`, as a do-while with a
+// break, or as a while with a break: 223 at 793 B each (the same code as the listed for/break); the compound
+// `i < node_count && first_node == NONE` for 217 (808 B, first difference +0xb, re-measured); the while scan followed
+// by `if (i < node_count) first_node = i;` 170 (810 B, +0xb), a break-only for followed by that test 170 (same code).
+// On the for/break form `info` and the bit are still 48 and 50; what changes is the detached mask: there it is one
+// coloured value (priority 79, cost 12, ESI from the node loop to the search) where main and retail keep it in its
+// frame cell with a register only inside the search (whole value cost -2, not coloured), and with ESI gone the havok
+// component takes ESI, the datum offset EDI (frame 0x13dc) and the object index is split. Left: the for/break search
+// with the detached mask kept in memory, and one more candidate referenced in the entry block. Body unchanged.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {

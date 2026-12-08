@@ -2709,6 +2709,17 @@ bool function_1900a5(long index);
 // element pointer used three times 635; the identity-change test and copy on the named owner and unknown10 fields 633
 // (same code); the completion's failure step as `state == 2 ? 1 : 4` 634; the write poll's pending test as `state == 0
 // || state == 1` 633. Still blocked by /arch:SSE and the /Ob1 inlining of 0x647d0 and 0x75890. Body unchanged.
+// M3 lane GD r45 (12 compiled untried clean-main fast trials with all 13 matched peers 0x749b0, 0x75790, 0x192e60,
+// 0x1900a5, 0x75890, 0x80940, 0x80bf0, 0x80aa0, 0x80d70, 0x73ca0, 0x741f0, 0x647d0 and 0x755d0 MATCH each run, 0
+// caveats; control 633 at 2862/2862 B, +0x1a; body unchanged): alphabetical out-params (`a_records`, `b_properties`,
+// `c_buffers`) on `function_80940` alone or on both `function_80940` and `function_80bf0` tie 633 (2862 B);
+// `properties` pointer ahead of `memcpy`/`record->type` 637 (2878 B); fallthrough write-poll `switch` (`case 0/1: break;
+// case 2: ...; default: cleanup;`, no early return) 640 (2862 B, same with typed `&values->owner`/`values->unknown10`
+// or completion `values` pointer); single-return `if/else` `query_time_now()` 656 (2846 B); `failed = true` inside both
+// `state == 2` and `state == 5` arms (dropping `failed = failed || received != 6`) 658 (2846 B, same with alpha out-params
+// + write switch, or with `if (variant) ... else player->state = 1` at 2878 B); remaining + alpha + `failed` 674
+// (2830 B); full clean combo 665 (2830 B). Still blocked by /arch:SSE and cross-TU /Ob1 inlining of 0x647d0 and 0x75890.
+// Body unchanged.
 // @retail 0x74aa0
 void function_074aa0(void)
 {

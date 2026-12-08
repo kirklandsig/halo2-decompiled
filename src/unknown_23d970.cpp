@@ -1377,6 +1377,16 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // 227 (1261 B, +0x15), both 370 / 374; `local_player_state` without intermediate `player` local, `object_get_origin`
 // out-param helper, `controls`-first + `if/else` gamepad + `function_172520((s_observer_command *)command)`, and
 // `__forceinline` vector helpers all tie 43 / 217. Body unchanged at 45.
+// M3 lane GD r46 (12 compiled untried fast trials + 1 repro with 0x1f0870 (198) and 0x1c3770/0x130f60/0x23dda0/
+// 0x23dd30/0x23cea0/0x23e400/0x23da00/0x23e340 all MATCH throughout; control 45 at 1262/1261 B, +0x5f; body
+// unchanged): on the `GC r40` `k -=` + `(real)(field_2_3 * 0.33f)` state (repro 203 at 1265 B, 356/355i, al 19,
+// mk 7): swapped `(real)(0.33f * field_2_3)`, cast at site 2 only, cast at sites 2+3, and `b`-first `i` row all tie
+// 203 (al 19, mk 7); inline `direction` subtraction 210 (1267 B, al 23, mk 14); Cross 1 via `function_1f087b` 208
+// (1267 B, al 21, mk 12); Cross 1 from `&direction` 41 (1261 B, +0x200, positional only: al 50, mk 27, moves Cross 1
+// ahead of forward copy); both crosses from `&direction` 229 (1261 B, al 72, mk 45); storing `out->k, j, i` 210
+// (1261 B, al 44, mk 27); direct `out->k -=` without temp locals 224 (1275 B, al 47, mk 20). On `c43`: non-staged
+// direct `k, j, i` second cross (`out->k/j/i`) 218 (1270 B, al 49, mk 18), identical with `(real)(field_2_3 * 0.33f)`.
+// Body unchanged at 45.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {

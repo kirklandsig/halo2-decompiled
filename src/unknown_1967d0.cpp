@@ -1670,6 +1670,11 @@ static inline long team_score_195ed0(long team)
 // guard written `ranking.team_count > rank` 100 (same code); `short team` 227 (1259 B, first +0x7); the ranking flag
 // test without the `(bool)` 172 (1210 B); the score read into a local ahead of the entry pointer 225 (1148 B); the
 // player-rank loop through a named record pointer 100 (same code). Body unchanged.
+// M3 lane 7 r287 (fast screen with 0x196470, 0x1587f0, 0x161e60, 0x162030, 0x199310, 0x199460 and 0x23f3e0, all
+// MATCH each run; control 100). Forms: both rank loops with `++rank` 100; the player-rank store through a named
+// record pointer 100; `rank` declared in each loop header 100 (the same code each); the score clamp stored without
+// the `(short)` cast 100 (same code); the rank loop reading the ranked team at each use instead of a local 216
+// (1257 B, first +0x7). Body unchanged.
 // @retail 0x195ed0
 void function_195ed0(void)
 {
