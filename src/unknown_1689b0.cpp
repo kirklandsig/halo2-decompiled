@@ -2855,6 +2855,21 @@ real magnitude3d(vector3f const *v);
 // confirming retail keeps separate `hit` and `face_hit`). On HEAD 358: `side_dot` + single `ray` / no `amount` 595/608
 // (`fr=0xb958`), single shared `hit` 615 (`fr=0xb934`), `vector3f_add` + `radius_squared` + single `ray` 619
 // (`fr=0xb958`), `edge_len_sq` 600 (`fr=0xb958`), `prism_count` 575 (`fr=0xb958`). Body unchanged at 358.
+// M3 lane GC r51 (16 compiled untried fast trials + 1 repro across 2 batches with 0x120790, 0x2469b0, 0x16a440,
+// 0x17a380, 0x1689b0, 0x1696d0 and 0x1697c0 all MATCH except the outlined prism helper; control 358 at 2898/2882 B,
+// +0x1, fr=0xb95c; body unchanged): on the held `vector3f_add` + positive-first `middle` + retail tally/init + local
+// `vector3f_scale`-based normalize base (repro `117` at `2875 B, fr=0xb964, +0x2e, 629/629, al=91, mk=47`): a
+// vertex-loop `vector3f const *normal = &prism->plane.n` pointer `520` (`2902 B, fr=0xb964, rel=0xec`: preserves
+// `fr=0xb964` and retail's `plane_distance_to_point` order while snapping `relative.j` to `[esp+0xec]` and flipping
+// all six `perpendicular` products to `[normal]`-first, adding a reload in `dot3f`; same `520` without `amount`,
+// `521` at `mk=119` with swapped `side > 0.0f`, `655` at `fr=0xb968` without inner `separation`; scoped to `side`/
+// `perpendicular` only `584` at `fr=0xb964, rel=0xe8`, inside `else` only `606` at `fr=0xb95c`, prism-scope `normal`
+// or `plane` after `projected` `646`/`646` at `fr=0xb968`); `point3f const *clamped` without a copy `681` (`2800 B,
+// fr=0xb958`, shifts the points cursor from `ebx` to retail's `ebp`); a 3-caller file-local ray-cast-or-endpoint
+// helper `335` (`2882/2882 B, fr=0xb964, +0x3e`; on HEAD `455` at `2915 B, fr=0xb964`), a file-local midpoint-distance
+// helper `447` (`2871 B, fr=0xb964`), a file-local prism-loop helper `1944` (`1566 B`, outlines), `points` pointer
+// before the vertex loop `584` (`fr=0xb958`), inline `candidate` rows `572` (`fr=0xb94c`), and swapped `side > 0.0f`
+// `120` (`mk=33`). Body unchanged at 358.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)
