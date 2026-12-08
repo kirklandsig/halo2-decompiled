@@ -1129,7 +1129,8 @@ bool function_151c10(long player_index, s_target_candidate *candidate)
 	return result;
 }
 
-// score 5 (was 5): the lookup reads the unit index again through the player getter, which gives every register of
+// score 0 (was 5): matches retail since m3 lane 6 r304 (the form is the last note above the marker). Earlier line: the
+// lookup reads the unit index again through the player getter, which gives every register of
 // retail's; left is the first player address, `mov edx, [edx + 0x44] ... add edx, eax` where retail has
 // `add eax, [edx + 0x44]; mov edx, eax` (the getter's sum is a shared temp). Earlier first lines: 5 (was 17); 17 (was 17).
 // MiniMax C (11-06): no new form, no lower score; the unit index still lands in ESI where retail keeps it in EDI and the object table pointer lands in EDI where retail keeps ESI.
@@ -1573,6 +1574,19 @@ bool function_151c10(long player_index, s_target_candidate *candidate)
 // lookup declared at the function's top 5 (same code); the hand as `primary ^ 1` 41; the player pointer fetched again
 // as a statement ahead of the lookup, the lookup reading it, 26 (137 B); only the 0xe68c0 call's unit index through
 // the getter reload 54 (142 B); the hand preset 0 and set by `if (!primary)` 45 (141 B). Body unchanged.
+// M3 lane 12 r244 (reduced-image screen with 0x151aa0 and 0x152bf0, both MATCH each run; control 5): the slot and weapon
+// test through the existing header helper that reads a unit's hand slot and the weapon in it (taking the pool, the unit
+// index and the hand): the unit index read from the player 17 (the plain-read code), through the getter reload 5 (same
+// code as main), that with `!primary` at the helper and the 0xa9030 call (no hand local) 42 (143 B), with a `short` hand
+// 35 (139 B); the helper on the plain read with only the 0xa9030 call's index through the getter reload 57 (143 B). Body
+// unchanged.
+// M3 lane 6 r304 (reduced-image screen with 0x151aa0 and 0x152bf0, both MATCH each run; control 5): MATCH with the
+// slot and weapon test written as matched 0x151aa0 writes it, `unit_weapon_in_slot(unit_weapon_view_get(player->
+// unit_index), ((s_player_pickup_unit *)tail_object_get(g_4e0300, player->unit_index))->held_slots[hand]) != NONE`,
+// every unit-index read through the player (no getter reload, no unit or slot local); MATCH in the fast and plain
+// checks. Both reads through unit_weapon_view_get (the slot as `(&view->current_weapon_index)[hand]`) also MATCH;
+// the 0x151aa0 form with the slot's unit index through the getter reload 59 (154 B). With either match 0x14f820 calls
+// this function at both of its sites, as retail does.
 // @retail 0x151b80
 bool function_151b80(long player_index, bool primary)
 {
@@ -1581,9 +1595,7 @@ bool function_151b80(long player_index, bool primary)
 	if (player->unit_index != NONE)
 	{
 		long hand = !primary;
-		s_player_pickup_unit *unit = (s_player_pickup_unit *)tail_object_get(g_4e0300, tail_player_get(player_index)->unit_index);
-		short slot = unit->held_slots[hand];
-		if (slot != NONE && unit->weapons[slot] != NONE)
+		if (unit_weapon_in_slot(unit_weapon_view_get(player->unit_index), ((s_player_pickup_unit *)tail_object_get(g_4e0300, player->unit_index))->held_slots[hand]) != NONE)
 		{
 			if (g_4e6948->mode == 4)
 			{

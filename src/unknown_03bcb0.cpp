@@ -2014,7 +2014,12 @@ PRIVATE inline void *primitive_mask_get(s_primitive_data_4d0b0 *data, long index
 }
 
 
-// score 290 (was 352): compound 0x100000 test as `(bool)((... >> 20) & 1)` (retail's `shr edx, 0x14; test dl, 1`) and
+// score 265 (was 290): the geometry lookup is the existing two-argument visible_entry_geometry (moved from
+// unknown_044720.cpp to unknown_044e90.h, beside its one-argument sibling) on the entry's first word read once by
+// index, `entry_flags`, which the 0x4000 test uses too (0x44c90's own spelling; retail reads the word once by index,
+// tests `ch, 0x40`, forms the entry pointer by `lea` and tests the instance bit on the same register); exact
+// 1418/1418 B (aligned 180 -> 178, masked 79 -> 66). Before (290, was 352): compound 0x100000 test as
+// `(bool)((... >> 20) & 1)` (retail's `shr edx, 0x14; test dl, 1`) and
 // direct shader argument inside `function_1caa0(...)` (dropping the one-use `shader` local, matching lines +0x4ad..+0x575);
 // exact 1418/1418 B (al 292 -> 257, mk 86 -> 73). Before (352, was 370): mode-3 mask arms use a shared two-site inline helper `primitive_mask_get` on typed primitive
 // records mirroring matched 0x4dc60, uniform direct mapping reads, and `long const &bitmap_tag` (0x3d600's walk);
@@ -2447,6 +2452,81 @@ PRIVATE inline void *primitive_mask_get(s_primitive_data_4d0b0 *data, long index
 // HELD by machine 3 (r39 review): the 265 body is a copy, in this function, of the geometry lookup that 0x44c90 reaches
 // through the existing `visible_entry_geometry(entry, entry_flags)` in unknown_044720.cpp; a per-site copy of an inline
 // helper is not kept. Lead: read `entry_flags` first and call that helper, made reachable from this file. Body unchanged.
+// M3 lane 16 r251 (fast screens with the 14 peers above, 0x4cbf0 and the users of the helper and of 0x449e0: 0x44c90,
+// 0x45560, 0x41040, 0x44e90, 0x458d0, 0x45a80, 0x40e30, 0x44ac0, 0x3fdf0, 0x402b0 and 0x2cbf0; control 290 at 1418 B,
+// aligned 180, masked 79). Kept: r39's lead. The two-argument visible_entry_geometry moved to the shared header with
+// its body unchanged (290, same code; 0x44c90 and 0x45560 still match) and called here with `dword entry_flags =
+// g_4ba138[index].unknown00;` read ahead of the entry pointer and used by the 0x4000 test as well: 265 in the fast
+// screen, the fast check and the plain check (91 functions listed: this file's 32, the 43 of the three other files
+// that include the header, the peers and the three layout flippers; 87 match, 0x4cbf0 305, 0x4b5d0 74 and 0x185be0 2
+// as before). Other spellings: the helper's second argument as `entry->unknown00` 395 (1400 B); `entry_flags` used by
+// the helper only 305; the 0x44940 argument from `entry_flags` too 286; the word read as `entry->unknown00` after the
+// entry pointer 395 (1400 B). 0x449e0 itself, diagnostics, all restored: called here with its out-of-line marker
+// dropped 438 at 1398 B (it expands with the instance bit computed early, for its address-taken parameter, and
+// 0x44ac0 and 0x3fdf0 expand it too, 282 and 488); with the marker kept 565 at 1270 B (a call); with the marker
+// dropped and the `false` of 0x44ac0 and 0x3fdf0 passed through a local, those two are calls again and match (so do
+// 0x402b0, 0x2cbf0 and 0x449e0) while it still expands here (438): the per-site expansion needs no marker, only
+// non-literal arguments at the two sites retail keeps as calls (one-use locals there: a lead, not kept). 0x449e0
+// declared (index, load, instance) with the instance read directly: itself, 0x44ac0, 0x3fdf0 and 0x402b0 match and
+// its expansion here is the helper form's code exactly (265), but 0x2cbf0 is 75 (retail evaluates the load test
+// ahead of the instance bit there), so the declared order stays (index, instance, load). Still differs: the head's
+// decode and store order, the long copy of the index kept in the frame, the geometry kept in a frame cell, and the
+// unread byte at [esp+0x58] (cleared after the entry pointer is formed, set after the 0x15c90 call).
+// Still BLOCKED-BY 0x449e0's per-site expansion: its parameter's address is what computes the bit early.
+// M3 lane GA r111 (25 compiled untried fast trials across 2 batches on the 265 base with all 14 matched peers 0x4daa0,
+// 0x3bea0, 0x4d720, 0x449e0, 0x4dc60, 0x4d640, 0x4d9c0, 0x1caa0, 0x1c0d0, 0x4d830, 0x4d7c0, 0x44940, 0x15c90 and
+// 0x12ccf0 MATCH every run, 0 caveats; control 265 at 1418/1418 B, +0x4, fr 0x30; body unchanged): `entry` formed after
+// the mode-16 guard, single-exit `!((entry_flags & 0x4000) && mode == 16)`, typed 12-byte bitmap-ref struct with `long
+// const &`, compound outer `i, j` without `continue`, nested `mode == 18 || mode == 19` override, typed `s_1c8c0_stream *`
+// locals, `long entry_flags`, and arm-2 direct texture-first all tie 265 (same code except arm-2 texture-first swapping
+// eax/ecx on texture); bitfield-unpacked `packed` struct 272 (1418 B); uniform direct texture-first 375 (1418 B);
+// `entry_flags` in tail `strip`/`filtered` 377 (fr 0x34); two-use `byte definition_flags = definition[0x16]` 380;
+// `long value` 396 (1399 B); `TEST_FIELD_BIT((entry_flags >> 14) & 1)` 397; `byte part_index` 398 (1398 B); `entry_flags`
+// in mode 3 402 (1418 B); uniform `s_primitive_mapping_4d0b0 const *` bitmap-first 407 / texture-first 421 (1398 B);
+// `definition` first + `short part_index` 411 (1398 B); `entry->tag == NONE` first in mode 3 411; per-path `bitmap = NONE`
+// / both NONE 433/433 (1398 B); `long index` 433 (1398 B); `prefetch_base` pointer 435 (1399 B); `mode == 16` first in
+// guard 437 (1398 B). Still BLOCKED-BY 0x449e0's per-site expansion and the unread byte at [esp+0x58].
+// M3 lane 2 r211 (38 fast screens with the 14 matched peers above, 0x4cbf0, 0x44c90 and 0x45560, all as before in
+// every run; control 265 at 1418/1418 B, +0x4, 144 lines apart by a masked line alignment; body unchanged). Cause
+// tried: the earlier held form rebuilt on today's body, whose `entry_flags` read once and passed to the shared
+// geometry helper (r251) had not been combined with it.
+// HELD byte match, not kept (the fast screen, the fast check and a plain check of this function with those 17
+// others, every other one unchanged): the definition read ahead of the packed decode, `short part_index =
+// (short)(packed & 0xff)`, `long entry_index = index` for the entry lookup and the 0x4d9c0, 0x4d640 and 0x4d720
+// calls, a bool set false after the entry pointer is formed and true after the 0x15c90 call and passed as a third,
+// never-read parameter of 0x4d720, `bitmap = NONE` written again after the first mask arm's 0x4dc60 call, both
+// mapping arms through an element pointer with the texture read ahead of the bitmap, and the six pointer prefetches
+// in the order of the 0x1caa0 call's arguments. Two of those are forms the review reverts (the never-read
+// parameter, by the earlier review of this function, and the repeated NONE store, which writes the value the local
+// already holds), so the body stays and the diff is saved as this round's held patch for the coordinator's ruling.
+// Steps to it, each on the form before: those pieces without the repeated store and with main's two mapping arms
+// (indexed, bitmap first) 263 (+0x1da: the whole head is retail's; aligned 46); the repeated store 296 (1402 B, the
+// two mapping arms merge; aligned 21); the third arm through an element pointer 16 (1418 B, aligned 10); the
+// prefetch order 11 (aligned 6); then the arms' read order: second arm texture first with the third bitmap first
+// 182 (aligned 7), both through pointers bitmap first 11, second bitmap first with the third texture first 12, both
+// texture first MATCH (the second arm indexed or through a pointer alike).
+// One piece taken back out of the match, each alone: main's prefetch order 5; the definition after the decode 428
+// (1402 B); the long part index 416; no long index copy 391; the third arm indexed 296 (1402 B); the flag declared
+// after the early return 98; the flag set but passed nowhere 419 (1402 B: its stores fold away); no repeated store
+// 276 (1402 B, aligned 46: the bitmap takes a frame cell and the two mapping arms merge).
+// The flag's callee is not fixed by the bytes: as a fourth, never-read parameter of 0x4d640 in place of 0x4d720's
+// third the function matches as well (0x4d640 and 0x4d720 both still match), so the mode reload ahead of the
+// 0x4d720 call is not evidence for that callee.
+// Spellings of the second NONE that repeat nothing, on the match form without it (none matches): no initialiser on
+// bitmap and NONE assigned on each path that needs it (after the first arm's calls, in an else of its type test,
+// in a closing else) 214 with both arms texture first (1402 B, aligned 11: the first arm is retail's, with `mov
+// ebx, -1` after the call, but the two mapping arms merge into one tail), the same with the second arm through a
+// pointer; 182 with the third arm bitmap first (1418 B, aligned 7: the texture takes ECX); 12 with the second arm
+// bitmap first; 296 with the third arm indexed, either read order (1402 B, aligned 17); NONE assigned once after
+// the type test instead 292 (1402 B, aligned 32); texture without an initialiser as well, NONE written to both on
+// every path 214 / 12 / 182 / 11 for both texture first, second bitmap first, third bitmap first, both bitmap
+// first; the no-group side with NONE as a default ahead of its tag test 214; bitmap written ahead of texture on
+// the NONE paths 214; texture declared first 214; the type-2 case tested first 214 (the last four are the first
+// 214's code). Reading: when every path writes the bitmap the compiler merges the two mapping arms' equal tails;
+// only the initialiser kept with NONE stored again in the first arm leaves them apart with the texture in EDX, so
+// retail's source most likely had that second store. 0x449e0's per-site expansion is no longer a blocker (the
+// shared helper on the entry's first word read once gives retail's rows); what is left is the unread byte's
+// consumer and the second NONE store.
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)
@@ -2462,18 +2542,10 @@ void __stdcall function_4d0b0(long tag, long first, long second, long mode,
         second = 0;
     }
     bool compound = (definition[0x16] & 1) != 0;
+    dword entry_flags = g_4ba138[index].unknown00;
     s_44940_entry *entry = &g_4ba138[index];
-    if ((entry->unknown00 & 0x4000) && mode == 16) return;
-    byte *geometry;
-    if (entry->tag != NONE)
-        geometry = *(byte **)(*(byte **)(g_4e3b44[entry->tag & 0xffff].bytes + 0x28) + ((entry->flags >> 9) & 0x1ff) * 0x5c + 0x34);
-    else if (!TEST_FIELD_BIT((entry->unknown00 >> 12) & 1))
-        geometry = *(byte **)(*(byte **)((byte *)g_4e0348 + 0xa0) + ((entry->flags >> 9) & 0x1ff) * 0xb0 + 0x50);
-    else
-    {
-        short cluster = *(short *)(*(byte **)((byte *)g_4e0348 + 0x144) + ((entry->flags >> 18) & 0x7ff) * 0x58 + 0x34);
-        geometry = *(byte **)(*(byte **)((byte *)g_4e0348 + 0x13c) + cluster * 0xc8 + 0x50);
-    }
+    if ((entry_flags & 0x4000) && mode == 16) return;
+    byte *geometry = visible_entry_geometry(entry, entry_flags);
     byte *part = *(byte **)(geometry + 4) + part_index * 0x48;
     function_1c0d0(tag, mode);
     function_4d830((s_render_transform_record *)entry);

@@ -2110,6 +2110,34 @@ struct s_actor_looking_structure_view
 // (same code, callers MATCH); its cross terms ahead of the dot 160 (931 B); its projection as one expression with no
 // dot or versine local 129 (927 B; 0x146320 10). Diagnostic: the loop's path query given forward instead of the
 // direction 24 (the two product orders unchanged). Body unchanged.
+// M3 lane 5 r308 (reduced-image screen with 0x2980d0, 0x297660, 0x296e60, 0x146320 and 0x24590, MATCH each run; control
+// 4). Rank reading of the last sort with the six leaves labelled through the score rows and the three row sums (levels
+// in steps of 0x2000): the vector's i, j, k weigh 4, 2, 2 and the axis's 1, 2, 0. The vector's three and the axis's j
+// and k are loads through address temporaries, which weigh 0x4000 x (the temporary's number mod 4) + 8: they move two
+// levels at a time and not with the count of locals (one or two unused initialised longs or floats, a named sine or
+// cosine: the first sort's ranks move, the last sort's do not). The axis's i is a load through the up-axis global's own
+// number (level 1). Retail's nine products, its dot order j, i, k (a flat sum is sorted, ties staying k, j, i as the
+// first sort left them) and its three row sums leave one assignment on these weights: vector 4, 4, 6 and axis 0, 4, 2.
+// The vector's k then outranks its i, so retail's score order i, k, j cannot come from a sorted sum either.
+// Levels read for each form (vector / axis; not scored unless a score follows): a copy of the rotation in this file
+// 4,2,2 / 1,2,0 (the same); its dot grouped (j + i) + k or (i + j) + k 2,0,4 / 1,2,6, i + (j + k), (j + k) + i or
+// (k + j) + i 2,0,4 / 1,4,2, (i + k) + j 2,0,4 / 1,6,2; the fraction after the angle, the angle ahead of the copy, the
+// best score ahead of the best index, the selected test as dot3f(&forward, best), `best_score < score`, the score's
+// products forward first, the trace given `directions + i`, no `best` pointer: all 4,2,2 / 1,2,0. The score flat
+// i, k, j 4,4,4 / 1,0,6; through dot3f 4,4,6 / 1,4,2; as three statements (`score = i product; score += k product;
+// score += j product;`) 2,0,0 / 1,4,2, scored 53 (924 B: the sum stays i, k, j, seven products flip). A direction
+// pointer (`vector3f *direction = &directions[i];`) for the trace and the score raises the vector's k one step over
+// its j: grouped score 6,4,6 / 1,6,4, scored 146 (928 B); flat score 4,4,6 / 1,4,2, scored 127 (928 B: all nine
+// products retail's, the dot i first since the axis's i weighs 1, the score k first); statements score 4,2,4 /
+// 1,0,6, scored 144 (927 B). That pointer for the copy only, or for the copy and the rotation, lifts all five
+// temporaries one step: grouped 6,4,4 / 1,4,2, scored 123 (928 B); flat 6,6,6; statements 4,2,2 / 1,6,4. The selected
+// test's dot written out in place of dot3f also lifts all five one step, scored 123 (928 B, the tail changes). The
+// copy member by member k, j, i 6,4,4 / 1,6,4. `sinf`/`cosf` 0,6,6 / 1,6,4. The up axis in a pointer local: its load
+// then weighs the local's number, 5 declared ahead of the loop, 6 ahead of the copy, 7 ahead of the fraction, 0
+// between the fraction and the angle, 1 at the rotation, and the vector's three rise one step (6,4,4 / 0,2,0 between
+// the fraction and the angle): scored there 137 (926 B), with the statements score 137 (926 B), with the dot3f score
+// 50 (924 B). No form read has the vector's i level with its j and its k one step above together with the axis's i at
+// 0 and a score kept in i, k, j order. Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
@@ -2651,6 +2679,19 @@ struct s_actor_looking_turn_request
 // the turn request's side as `current_side` 499 (2008 B); the animation timer's expiry as `--timer == 0` 443; the
 // reference-vector reset through a pointer to the field 448 (2012 B); the override timer's expiry as `--timer == 0`
 // 446; the marker direction copied member by member 530 (2012 B). Still BLOCKED-BY 0x1fdd90. Body unchanged.
+// M3 lane GA r109 (12 untried clean single-file fast trials + 11 restored `/Ob1` diagnostics on 0x1fdd90's file across
+// 2 batches with all 18 matched peers MATCH throughout; control 442 at 2016/2020 B, +0x2, fr=0xcc, al=355, st=321,
+// mk=179; body unchanged): on clean HEAD (0x1fdd90 expanded), `idle_cosines[2]` 440 (-2 under keep bar, `al=354`),
+// combat `if (0x30bf0 > 0) valid = true` 442 (same code), `if (first == A || first == B)` with `if/else` `current_side`
+// 445 (`2024 B, al=353, mk=177`), `bit_vector_set` on `output_flags` 450 (`2012 B`), `if/else-if` aiming modes 533
+// (`2028 B`), nested aiming publish (negated or positive) 536 (`2008 B`), `function_e70b0().value` + `idle_cosines[2]`
+// 545 (`2000 B, fr=0xc8, al=313, mk=162`), `if/else` `looking_valid` store 579 (`2080 B, fr=0xc8`), per-path direct
+// looking stores 637 (`2132 B, fr=0xc8`), + nested publish 667 (`2136 B`), `if (animation_state != 6)` direct looking
+// 683 (`2160 B, fr=0xc8`). On restored `/Ob1` diagnostics (both files restored): r275 base re-measured 516 (`2016/2020 B,
+// +0x44, fr=0xc8, al=247, mk=90`, `xor edi, edi`); adding nested publish (negated or positive, alone or with
+// `function_e70b0().value` or combat `if`) spills `valid` to `[esp+0x13]` and grows frame to `0xcc` (532 at `2032 B,
+// mk=109`; + `bit_vector_set` 528; + `switch (first)` 536, `mk=102`); `if (animation_state != 6)` direct looking 541
+// (`2044 B, fr=0xc8, mk=114`; + flag order 540; + positive publish 564, `2060 B, fr=0xcc`). Still BLOCKED-BY 0x1fdd90.
 // @retail 0x298370
 void function_298370(long actor_index)
 {
