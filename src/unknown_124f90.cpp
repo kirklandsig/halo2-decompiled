@@ -4277,6 +4277,35 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // getter's body on main is the source form, its expansion is the same select as this body's, and the result's
 // spill does not come from how the select is written. Still BLOCKED-BY the result's spill, 0x16f3a0 (expanded
 // here and called from 0x176210 in retail), 0x1420f0 and 0x1427f0.
+// M3 lane GA r111 (14 compiled untried fast trials with all 9 matched peers 0x125b40, 0x220790, 0x11c120, 0x178c80,
+// 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH every run, 0 caveats; control 336 at 2297/2290 B, +0x12,
+// fr 0xe8; body unchanged): commuted scale multiply `local_27 * local_10.*`, `velocity.j` (`j+k+i`) add order,
+// `local_19` declared after lerp, commuted lerp multiply, single-exit outer `if (g_4e6948 && g_4e6948->flag1120)`,
+// `local_20`/`local_21` declared at top of vehicle block, `dword` environment loop counter, and reference-parameter
+// `function_1275d8` all tie 336 (identical code); `*(word *)(local_13 + 0x1fc) != 0xffff` 338 (2299 B);
+// `memset(&local_23->position, 0, ...)` 419 (2284 B); `(word)local_11.cluster_index == 0xffff` 428 (2313 B);
+// `if/else` reverb lookup in environment loop 436 (2321 B); direct `SOUND_SYSTEM->environments[local_30]` without
+// `local_31` 477 (2300 B); `dword` outer listener loop counter 527 (2296 B, +0xb). Still BLOCKED-BY `local_4` spill,
+// 0x16f3a0, 0x1420f0 and 0x1427f0.
+// M3 lane GA r113 (33 compiled untried fast trials across 2 batches with all 9 matched peers 0x125b40, 0x220790,
+// 0x11c120, 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH every run, 0 caveats; control 336 at
+// 2297/2290 B, +0x12, fr 0xe8, 538/538 insns, al 368, mk 153; body unchanged): `s_sound_listener &local_1`, `while`
+// outer loop, `local_1 *= 2.0f` in `function_1275d8`, all-`i+j+k` velocity rows, and `memcpy` occlusion in env loop
+// all tie 336 (identical code); `cluster_index` before `leaf_index` in active arm 337, seat before parent in vehicle
+// guard 337, flipped env ternary 346, `local_32` tail fields before vectors 362, env `fade` before occlusion 367,
+// `1.0f != local_23->scale` 410 (2293 B), `local_1->velocity_scale` scale check 422 (2312 B), `local_23->position =
+// *g_468788` 426 (2274 B), late per-arm `local_1` 470 (fr 0xec), three `/=` scale divides 485, unrolled env loop 497
+// (fr 0xec), `local_1/local_2/local_0` order in `function_1275d8` 519 (fr 0xec), hoisted `local_1->active = true` 535
+// (fr 0xec), `point3f local_26` lerp copy 569 (fr 0xf4), `quaternionf` by value 942 (1833 B, out of line). Mechanism
+// finding: replacing exactly one of the three `local_11 = local_6->field_c` struct copies with field-wise `leaf_index`
+// + `cluster_index` stores (vehicle `cluster_index == NONE` guard 569 at 2334 B, cluster-first 569, first fallback
+// 600, or second fallback 558) puts `local_11.cluster_index` in `si`, drops `NONE` off `EBX`, puts `local_4` in `EBX`
+// (`test bx, bx`), keeps both `cmovne`s, and shrinks the frame to `0xe4` without touching `location_zones.h` (doing
+// two or all three gives 483/432 and returns `NONE` to `EBX`, + two-step `+=` 513/473); combining vehicle field-wise
+// `local_11` with two-step `+=` `function_1275d8` hits exact `fr 0xe8` with `test bx, bx` and both `cmovne`s at 575
+// (2351 B, al 304, mk 104; three-step 575 mk 120; + scalar velocity 554; + `real_point3d_set` 554 mk 104; + both
+// 547), yet loop-head `or esi, -1` still collapses to `or eax, -1` in the inactive arm. Still BLOCKED-BY `local_4` /
+// loop-head `NONE` live-range split, 0x16f3a0, 0x1420f0 and 0x1427f0.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

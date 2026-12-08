@@ -1670,6 +1670,33 @@ static inline long team_score_195ed0(long team)
 // guard written `ranking.team_count > rank` 100 (same code); `short team` 227 (1259 B, first +0x7); the ranking flag
 // test without the `(bool)` 172 (1210 B); the score read into a local ahead of the entry pointer 225 (1148 B); the
 // player-rank loop through a named record pointer 100 (same code). Body unchanged.
+// M3 lane 7 r287 (fast screen with 0x196470, 0x1587f0, 0x161e60, 0x162030, 0x199310, 0x199460 and 0x23f3e0, all
+// MATCH each run; control 100). Forms: both rank loops with `++rank` 100; the player-rank store through a named
+// record pointer 100; `rank` declared in each loop header 100 (the same code each); the score clamp stored without
+// the `(short)` cast 100 (same code); the rank loop reading the ranked team at each use instead of a local 216
+// (1257 B, first +0x7). Body unchanged.
+// M3 lane GB r108 (15 compiled untried fast trials + 1 repro with 0x196470, 0x1587f0, 0x161e60, 0x162030, 0x199310,
+// 0x199460 and 0x23f3e0 all MATCH throughout; control 100 at 1211/1210 B, +0xc, al=67, mk=46; body unchanged): on
+// HEAD `100` base: inner `<= 0x7fff` ternary (`< 0 ? 0 : (<= 0x7fff ? score : 0x7fff)`) 100 (`1211 B, al=62, mk=44`),
+// `if/else if (<= 0x7fff)/else` 128 (`1221 B, mk=44`). On `__forceinline` + `short team` + mixed 3rd arm `0x1587f0`
+// (repro 240 at `1269 B, 8/7 calls, bp=0`): inner `<= 0x7fff` ternary 240 (`al=83`), `if/else if (<= 0x7fff)/else`
+// 245 (`1275 B`), `s_statborg *statborg` local inside `team_score_195ed0` 240, Loop 1/4 named pointers 240, explicit
+// `game_engine_get() && TEST_FIELD_BIT(flags184.bit0)` in `team_is_active_195ed0` 194 (`1237 B, mk=40`), nested-`if`
+// helper bodies (alone, + Loop 1/4 locals, + `<= 0x7fff`, + nested Loop 5 `observer`/`channel` `if`s, + nested outer
+// `g_510ca0`/`!g_510cb1` `if`s) all 240 (`long team` 191 at `1237 B`), ternary-return Arms 1/2 + `0x1587f0` Arm 3 243
+// (`1274 B`), all-nested structure with native 3-arm `0x1587f0` 192 (`1241 B, 12/7 calls`); all keep `0x1587f0`
+// expanded (`bp=0`). Body unchanged at 100.
+// M3 lane GB r110 (14 compiled untried source trials + 1 `#pragma inline_depth(2)` diag with 0x196470, 0x1587f0,
+// 0x161e60, 0x162030, 0x199310, 0x199460 and 0x23f3e0 all MATCH throughout; control 100 at 1211/1210 B, +0xc,
+// al=67, mk=46; body unchanged): on HEAD `100` base: nested outer `if (g_510ca0) { if (!g_510cb1) ... }`,
+// `PIN(..., (short)0, (short)0x7fff)`, Loop 5 nested `if (observer)` / `if (channel != NONE)`, Loop 5 `byte
+// connected` with `1`/`0`, and Loop 3 `(char)(ranking.team_ranks[rank] / 2)` with `s_input_entry *const` all tie
+// 100 (same code); Loop 2 `short team` 331 (`1243 B`), Loop 2 `unsigned long index` 254 (`1211 B, +0x7`), `MIN(MAX(
+// team_score_195ed0(team), 0), 0x7fff)` 327 (`1337 B`), `bool running = function_x340af0()` local in
+// `team_score_195ed0` 199 (`1241 B`), Loop 4 `short` rank alone 175 (`1223 B`). On `__forceinline` + `short team` +
+// mixed 3rd arm `0x1587f0` (`240`, `8/7` calls, `bp=0`): Loop 5 init-at-decl + nested `if`s, `(short)` clamp bounds,
+// and diagnostic `#pragma inline_depth(2)` all tie 240 (`1269 B, 8/7 calls, bp=0`); `bool running` local 263
+// (`1285 B, 8/7 calls`), Loop 4 `short` rank alone 243 (`1271 B, 8/7 calls`). Body unchanged at 100.
 // @retail 0x195ed0
 void function_195ed0(void)
 {

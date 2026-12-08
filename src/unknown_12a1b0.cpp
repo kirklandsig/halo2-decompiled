@@ -776,6 +776,17 @@ void function_11bed0(s_location *location, point3f const *point);
 // do-while 83 (206 B) still expand 0x11bed0. Diagnostic (reverted): `#pragma inline_depth(1)` around 0x21a100 with
 // 0x11bed0 at depth 2 inside an inline member method 148 (271 B: front-end expands the member before LTCG checks depth
 // 1). Still BLOCKED-BY 0x11bed0's inline decision. Body unchanged.
+// M3 lane GA r107 (14 untried compiled fast source trials + 1 diagnostic with 0x11bed0, 0x16bc00, 0x219cc0, 0x219d90,
+// 0x21cf80, 0x21a1e0, 0x125920, 0x14a280, 0x1d48f0, 0x21dde0 and 0x21cc60 all MATCH except dword audible; control 77
+// at 217/217 B, +0x1; body and header restored): on round 88's datum walk (148, 271 B, 0x11bed0 expanded), unsigned
+// `byte audible : 4` in header 148 (on HEAD 77), `dword` bitfield 148 (breaks 0x21cc60 MATCH -> 169), C++ datum
+// iterator class `begin/valid/datum/next` 148 and single-`next()` class 173 (295 B), `s_type_99c531::update_location`
+// inline method 160 (281 B, al 48), `spatial` ptr inside `if` 136 (265 B, al 50, mk 24), `(word)index` and `word slot`
+// local 139/139 (265 B), moving 0x21a100 after 0x21cc60 148, `do { if (audible != 1) break; ... } while (false)` 148,
+// `for` + `data_find_index` + `continue` 148, and no-break inner `while` bitmap scan 168 (286 B) all keep 0x11bed0
+// expanded; on HEAD 77, hoisted `spatial` ptr 80 (217 B, al 76). Diagnostic (reverted): file-scope `#pragma
+// inline_depth(0)` around 0x21a100 with `__forceinline` walk helpers 178 (115 B, 4 calls: pragma overrides
+// `__forceinline` too). Still BLOCKED-BY 0x11bed0's inline decision. Body unchanged.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -4020,6 +4031,13 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // + `s_track_def_flags` bitfields 738 at fr 0x38; + 4-call `(byte)flags & 1` 728/723 at mk 139..140; + 5-call
 // `bit_vector_set` 751 at fr 0x4c; + `start_sound` local / `if (state == 0)` outer / stop `fade_duration` `if/else` tie
 // 722; + hoisted `tracks` 732 at fr 0x40). Body unchanged at 495.
+// M3 lane 8 r295 (reduced-image screens with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070, 0x21cf80, 0x21a050, 0x21a080,
+// 0x21bd00, 0x21be20 and 0x21b940, all MATCH each run; control 495 at 2504/2518 B). Retail reads the flags parameter
+// from its stack home at each test and computes the alternate bit after the NONE test, with the constant 1 in EBX
+// (`mov ebx, 1; and al, bl`); ours holds the flags' entry piece in EBX. Forms: the alternate bit declared inside the
+// NONE guard 656 (2488 B), the same written `flags & 1` 656, the same with the closing flag store reading the
+// parameter 656; declared inside the availability block 494 (2504 B, one point, a moved declaration: not kept);
+// declared after the result flag 495 (same code). Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

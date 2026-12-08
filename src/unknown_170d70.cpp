@@ -1479,6 +1479,23 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // (`1466 B, +0x1c`); `vector3f_negate_ab(&view->forward, &diff)` + `vector3f_add_scaled(&diff, &original, inv, &diff)`
 // 318 (`1485 B`, recovers `[eax]/[eax+4]/[eax+8]` in diff while `&original` shifts `1.0f` to `xmm4`), + `dot3f` 358
 // (`1483 B`). Body unchanged.
+// M3 lane GA r108 (12 compiled untried fast trials with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770 all MATCH
+// and 0x22850 unchanged at 177 throughout; control 199 at 1468/1464 B, fr 0x50, +0x2a, ins 359/359; body unchanged):
+// unstaged `k,j,i` / `k,i,j` / `j,k,i` direct cross helpers 199/199/197 (1469 B, 359/359 insns; all three eliminate
+// `up.k` `xmm0` forwarding cleanly with 0 peer diffs, yet `axis.j/k/i` still color to `xmm0/xmm1/xmm2` by allocator
+// weight, showing `up.k` forwarding is not what decides the second rotation's register order); reference-taking cross
+// 199, `half_fov` local 199, `memcpy` `original` 199, and anonymous `forward`/`up` sub-struct in `s_view_setup` 199
+// (all four same code); `tanf` only (keeping `atan`/`atan2`) 319 (1464 B, 358/359 insns); inline `real_max` dot clamp
+// 275 (1465 B); 2nd-rotation `fwd` return ptr + `k,j,i` `original.c * inv` diff 290 (1475 B, same 290 with
+// `particle_cross_product3d`-order cross); staged-local `function_2477b1` copy 369 (1534 B). Body unchanged.
+// M3 lane 15 r209 (reduced-image screens with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, MATCH each run, and
+// 0x22850 at 177; control 199 at 1468 B, aligned 176). Symbol count on today's body (diagnostic, 1 to 32 unused
+// initialised locals at the top): 206, 282, 274 (1464 B), 319, 313, 310 (1464 B), 221, 200, 228, 281, 280, 323, 317,
+// 313, 210, 213, 234, 280, 277, 332, 330, 275, 275, 199, 206, 280, 274 (1464 B), 319, 330, 275, 275, 199: the body
+// already sits on its best count (24 and 32 give the same code back), so the transforms' sum orders are not reachable
+// by the count alone on this form. Forms: the second angle's sine and cosine named ahead of the second builder call
+// 280 (1464 B, retail's length; re-measured); the first angle's named 205 (1468 B); both pairs named 280 (1464 B);
+// only the second sine named 219; only the second cosine named 222. Body unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

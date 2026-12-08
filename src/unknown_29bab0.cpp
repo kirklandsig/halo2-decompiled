@@ -1389,6 +1389,38 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // `vector2d_from_points2d`, `715` on retail tail, `pos=+0x90`); on `456`: product-first `local_25` and top-declared
 // `local_8` tie `456` (same code), `0x29ab90` 4-stmt turn-weight `662`, `dot_product2d` at `0.99` `660`, at all 3 sites
 // with `vector2f perp` `659`, `if (!local_22)` `0.0f - local_23` + `vector2f local_25` `649`. Body unchanged at 456.
+// M3 lane GC r42 (18 compiled untried fast trials across 2 batches with 15 companions, all 13 matched peers MATCH and
+// 0x1eb8a0 567 / 0x2922b0 219 unchanged; control 456 at 3504/3499 B, +0x100, fr=0x88, pos=+0x8c; body unchanged): on
+// 456 base: arg_2-first vector3f_add and typed s_actor_29bab0 struct tie 456 (same code); 0.0f - local_23 ternary 466
+// (3504 B); sibling 0x29ab90 direct / local_2->field_68 479 (3503 B); vector3f_add_scaled previous blend 483 (3503 B);
+// single-expr turn-weight 648 (3500 B); single-expr field_50 * function_1f9e70 655 (3499 B); point3f local_14 +
+// point_offset_along_vector(&local_8, arg_2, 1.0f, &local_14) 662 (3499 B); in-place i*i+k*k+j*j *= normalize 668
+// (3499 B); vector3f_add_scaled diff (-1/field_68) 670 (3507 B); if/else 0.99 arm 685 (3511 B); vector2f_normalize.h
+// planar_scale in if/else 701 (3499 B); cross_product2d at both side tests 703 (3499 B, on clean retail tail 596 at
+// 3499 B); direct local_26 dropping point2f local_25 (ternary or if/else local_24) 710/710 (3485 B). Clean retail tail
+// + / field_68 + add_scaled prev + arg_2-first 679 (3477 B; on GC r9 157 diag 521 at 3520 B). Body unchanged at 456.
+// M3 lane 5 r308 (reduced-image screen with twelve companions, the eleven matched peers MATCH and 0x2922b0 219
+// throughout; control 456 at 3504/3499 B, +0x100; body unchanged). Rank reading of the last sort: the opening
+// normalize's copy members weigh i 0x4c80, reciprocal 0x4ca0, j 0x4ec0, k 0x4ee0, and a square ranks 3 x weight + 0x30
+// modulo 0x10000, so the squares sort k, j, i. Retail's i, k, j together with its scale rows (reciprocal first only in
+// the i row) is the state where j and k have wrapped past 0x10000 and i has not: i at ordinal 682 or lower, j at 683
+// or higher, the reciprocal between them. So retail's length and scale can read the same members (r242 read this as
+// impossible); its body numbers them some 53 to 70 symbols later. Diagnostic, not keepable: K unused initialised longs
+// at the top of the body. K = 16, 48, 56, 64, 80, 112: 451 (squares and stores i, k, j as retail, while the side
+// test's sum flips to its j product first). K = 8, 40, 72, 96, 128: 460. K = 1..5: 662, 662, 662, 662, 667; K = 9..13:
+// 666, 657, 657, 657, 658; K = 44, 52, 60, 68, 76: 657, 657, 667, 666, 657 (all 3499 B, first difference +0x60: the
+// definition pointer's home moves above the first zero copy's). K = 6, 7: 473; K = 14, 15: 464 (3503 B). The count has
+// period 8 and is worth 5 points at most on this body, so the side point's structure comes first. Side point forms
+// crossed with K = 0..8 and 16, scores in that order: the signed radius and the point's y member set in each arm
+// (second arm `0.0f - local_23`), x after the join 718, 718, 718, 718, 718, 719, 715, 715, 718, 709 (frame 0x90 in
+// all); a planar offset set in each arm (j then i, second arm through a negated radius local), then added to the
+// position 533, 541, 655, 655, 656, 537, 526, 526, 526, 526 (frame 0x88); a named y in each arm (second arm
+// `-local_23`), x in the point's initialiser 702, 702, 702, 702, 703, 676, 676, 678, 702, 693 (frame 0x88; K = 5..7
+// are 3499 B with the first difference at +0x123, but the y sinks to the join and the y difference runs in x87). No
+// cell is near the control. Retail loads both target coordinates into registers ahead of the join's x row, so named
+// target coordinates were tried: read after the arms, with a named y and `0.0f - local_23` 726 (3535 B, frame 0x90);
+// with `-local_23` 726; read ahead of the arms 726; with a named x and the difference assigned member by member 727
+// (3536 B); on main's ternary form 662 (3499 B, first difference +0x60).
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
