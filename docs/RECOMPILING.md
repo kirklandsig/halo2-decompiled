@@ -25,7 +25,7 @@ and the native port replaces them (see [Native port](#native-port)).
 
 ## Latest whole-game build (2026-12-08)
 
-`python tools/game_build.py` on `main` at `92c7fa788` (after #1966), with
+`python tools/game_build.py` on `main` at `e4798d0c2` (after batch 562, #1969), with
 the same counts as the earlier measurements:
 
 | Step | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 |
@@ -34,8 +34,8 @@ the same counts as the earlier measurements:
 | Link with the stub files | links | links | links | links | links |
 | Symbols left unresolved without the stub files | 36 | 25 | 17 | 17 | 17 |
 | Game functions with source that the build cannot reach | 2357 | 994 | 104 | 50 | 38 |
-| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 4 of 2573 | 4 of 2740 |
-| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2573 | 7 of 2740 |
+| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 4 of 2573 | 4 of 2756 |
+| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2573 | 7 of 2756 |
 
 From 2026-12-07 the globals rows leave out 13 globals that are references to
 another object's fields, and each global is compared only up to the end of its
@@ -72,11 +72,14 @@ functions have source, but nothing in the build points at them yet:
 
 ### The globals
 
-Of the 2740 named `g_` globals in the game image, 2625 hold retail's starting
-value, 104 match except for a pointer value that is not verified yet, 4
-differ, and 7 are zero where retail's value is not (2026-12-08, after #1963,
-which names the script tables' address fields and usage strings at retail's
-addresses; #1966 left these counts as they were). After #1956, whose 131 newly named token strings all hold
+Of the 2756 named `g_` globals in the game image, 2645 hold retail's starting
+value, 100 match except for a pointer value that is not verified yet, 4
+differ, and 7 are zero where retail's value is not (2026-12-08, after batch
+562, #1969, which brings Codex lane P's round 735: five storage objects at
+retail's base addresses, and nine strings and pointers named at retail's
+addresses). After #1963, which names the script tables' address fields and
+usage strings at retail's addresses, the counts were 2625, 104, 4 and 7 of
+2740, and #1966 left them as they were. After #1956, whose 131 newly named token strings all hold
 retail's values, the counts were 2563, 130, 4 and 7 of 2704. On 2026-12-07,
 after #1932, the counts were 2401, 130, 25 and 7, after #1936 they were
 2419, 132, 5 and 7 of 2563, after #1943 and #1945 2430, 131, 5 and 7, and
@@ -155,7 +158,14 @@ game build adds globals of its own, such as the static initializer in #1917.
   holding retail's values (#1942). Round 734 points the text parser's token
   table at its 131 token names as named strings at retail's addresses
   (#1956), which added 131 globals to the comparison, all holding retail's
-  values, and lets the table's own pointers verify.
+  values, and lets the table's own pointers verify. Round 735 defines the
+  network transport block (`0x4cf790`), the player cache (`0x4cf970`), the
+  depth parameters (`0x4850c4`), both visibility pools (`0x547f88`,
+  `0x54aa68`) and the box corner tables (`0x413610`, `0x413690`) at
+  retail's base addresses, and names the hopper and saved-game file names
+  and the pointers to them at retail's addresses (batch 562, #1969): the
+  comparison covers 16 more globals and 4 more pointers verify, so 20 more
+  globals hold retail's values.
 - **Contributors:**
   - @coldspear: the network lifecycle object at `0x528000` as one global
     (#1841), the network page heap as a real page heap (#1857), the item type

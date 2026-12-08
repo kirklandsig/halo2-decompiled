@@ -4306,6 +4306,13 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // (2351 B, al 304, mk 104; three-step 575 mk 120; + scalar velocity 554; + `real_point3d_set` 554 mk 104; + both
 // 547), yet loop-head `or esi, -1` still collapses to `or eax, -1` in the inactive arm. Still BLOCKED-BY `local_4` /
 // loop-head `NONE` live-range split, 0x16f3a0, 0x1420f0 and 0x1427f0.
+// M3 lane 4 r321 (fast with 0x125b40, 0x220790, 0x11c120, 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and
+// 0x11d950, all MATCH each run; control 336 at 2297/2290 B). The three velocity rows through the existing basis dot
+// helper (its header included) 485; the position zeroed by one chained assignment 338; the object's parent index read
+// inline at its two uses 536 (already listed above); the environment tail behind an early `if (!arg_0) return;` 336
+// (same code); the object index as `unsigned long` 336 (same code); the state-pointer select moved into each inner arm
+// (vehicle and fallback) 583 (2374 B). Body unchanged; still BLOCKED-BY the `local_4` spill / loop-head NONE split,
+// 0x16f3a0, 0x1420f0 and 0x1427f0.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

@@ -920,6 +920,18 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // 52 calls; same 402 with `transition = true;`); early returns on both live-state exits on 317 432 (1589 B, 53 calls);
 // `static const` kind-4 struct copy 464 (1552 B, 53 calls); moving `function_71ff0` into `else` of `if (!transition)`
 // timeout 467 (1531 B, 53 calls). Still BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary.
+// M3 lane GB r112 (16 untried compiled fast trials with all 11 matched peers 0x5b080, 0x5b040, 0x5b060, 0x58d20,
+// 0x706f0, 0x71e00, 0x71ff0, 0x72140, 0x71480, 0x6d380 and 0x6d4c0 MATCH every run, 0 caveats; control 317 at
+// 1597/1589 B, +0x7, fr=0x3e4, 53 calls, al=170, mk=96; body unchanged): `bool a_ready` with positive `local_2`
+// `else if`, nested early max-players check with swapped `==`, state-0 `1000 *` + `<`, positive empty `if`/`else`
+// host-id guard, nested negated `||` `balance_teams` without `local_25`, two scoped `local_24` locals, `local_22` at
+// top of `else`, mode-12 `local_3 = true` before the mode-12 session call, and dropping `__stdcall` on `function_71730` (with
+// caller decl updated) all tie 317 (identical code, 53 calls); flipped `>=` in `balance_teams` 319; mode-6 `local_3 =
+// true` before the mode-12 session call 333 (`1599 B`); `get_data_4a00` moved after `local_10` / `local_11` 424 / 416 (`1580/1582 B`,
+// still 53 calls), moved after `if (!local_8)` before `if (!local_9)` 469 (`1554 B, fr=0x3e0, 54 calls`: turns `0x5b080`
+// into an out-of-line call and moves `local_2->state` into `EAX`, but after `if (!local_8)` vs retail `0x717fa`);
+// player-scan `!=` only 461 (`1562 B, fr=0x3e0`); early `if (local_1->type != 11) return false;` 465 (`1603 B`). Still
+// BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

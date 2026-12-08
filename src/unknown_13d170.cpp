@@ -1614,6 +1614,21 @@ struct s_physical_block_iterator
 // locals 66/62 (`+0x1ef`), nested walk `if`s 66, reversed walk compare 70, `old_block` ptr / `const pages` /
 // a block getter helper 66, `result` before `pages` 399, `limit_index` before `result` 211. Remaining on the 58 base:
 // hoisted `or edi, -1` ahead of `cmp eax, -1`, `result=EBX`/`NONE=EDI` swap, and `mov [ecx+edx*8+0x10]` vs `lea ecx`.
+// M3 lane GA r115 (31 untried compiled fast trials + 1 repro across 3 batches with 0x13d320 and the 6 file peers all
+// MATCH throughout; control 201 on HEAD at 1214/1213 B, +0x1cc; body unchanged): on clean HEAD, `limit_index` as
+// `if/else if` 208 (`+0x49`), `for` deletion walk 273 (`1263 B`), `if (head != tail) do...while` inner loop 204
+// (`+0xcc`, `scEDI=1`), direct `physical->blocks->data` insertion (with or without byte-ptr head `after`) 207 (`1220 B`),
+// split `if (oldest == NONE) ... else if (time < oldest_time)` 226 (`+0x48`, `scEDI=1`, tail-merged with zero extra
+// insns while shifting frame slots), and swapped default multiply `candidate->pages * best_age < best.pages * age`
+// 201 (same code). On the match-only two-stage `size_to_pages` + `default, case 1, case 0` + `bool older` base (repro
+// 61 at `1213 B`, `+0x1ef`): byte-ptr head `after` / all-insertion byte-ptr 61/61, swapped default multiply 63,
+// `limit_index` `if/else if` 68, split `oldest` 88 (`+0x48`), member-wise `best` copy 360 (`1195 B`); zero-helper
+// (`f09`) byte-ptr / split `oldest` 97/123. Keeping `s_physical_block *blocks` in Stage 1 with direct `blocks->data`
+// in Stage 2 gives 71 (`for`) / 67 (`do...while`; + `head after` ptr 71, + split `oldest` 92 `scEDI=1`, + split
+// `busy` `previous`/advance 340..342 `1232 B`), and putting `entry->previous = NONE` in both `physical->first == NONE`
+// arms recovers retail's exact `lea ecx, [ecx+edx*8]` at `0x13d7b3` and out-of-line `0x13d816` past `ret 0xc` at 37
+// (`for`, `+0x2f9`) / 33 (`do...while`, `+0x1ef`; same with `prev` local or direct head `after`; + split `oldest` 57
+// `scEDI=1`, + split `previous` 72 / both 61), leaving only `result=EBX`/`NONE=EDI` swapped under `pages`'s penalty.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

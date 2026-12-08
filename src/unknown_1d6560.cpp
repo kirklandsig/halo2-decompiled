@@ -1227,6 +1227,13 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // `body_offset` reverts to `object_index=EDX`/`headers=ESI`/`rigid_body=ECX` (`o,a,h,t` byte/long 26 [0] / 119 [194],
 // `o,h,t` byte/long 40 [0] / 117 [194]); `rigid_bodies` after `type` with deferred `rigid_body` byte/long 110/103
 // [194] (`+0xd`).
+// M3 lane 4 r321 (H2M_FAST with the caller 0x1d5bf0 in brackets and 0x1d6560/0x1d6630/0x1d5ec0, all MATCH each run;
+// control 96 [0]). Reading: retail loads the header data into EDX while the component (EAX) and the body index (ECX)
+// are still live, so the owner chain becomes its own short candidate in EBP. One-read forms with a `byte type` used
+// by both switches and direct returns: the kind-7 path as `return type == 1 ? 0xc : 1;` 137 [213] (216 B), with an
+// object-index local for the type and case 0 137 [213], with the rigid body declared first 141 [213] (212 B), with
+// main's kind-7 switch 117 [213] (236 B); main's body with cases 11 and 1 as conditional-expression returns 97 [0].
+// Body unchanged.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {

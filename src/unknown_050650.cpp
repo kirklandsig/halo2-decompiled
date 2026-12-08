@@ -2697,6 +2697,17 @@ struct s_actor_looking_turn_request
 // `function_e70b0().value` or combat `if`) spills `valid` to `[esp+0x13]` and grows frame to `0xcc` (532 at `2032 B,
 // mk=109`; + `bit_vector_set` 528; + `switch (first)` 536, `mk=102`); `if (animation_state != 6)` direct looking 541
 // (`2044 B, fr=0xc8, mk=114`; + flag order 540; + positive publish 564, `2060 B, fr=0xcc`). Still BLOCKED-BY 0x1fdd90.
+// M3 lane GB r112 (20 untried clean single-file fast trials across 2 batches with all 19 matched callees MATCH every
+// run; control 442 at 2016/2020 B, +0x2, fr=0xcc, al=314, mk=171; body unchanged): `case 1` nested `if`, `case 2-4`
+// `aiming_cosine` before `allow_turn`, nested `fabs`/`normalize2d`/`actor->aiming` in turn block, aiming check nested
+// under `if (valid)`, and post-decrement timers all tie 442 (identical code); `unrestricted_looking` swap 443;
+// `real_bounds` idle cosines 440 (-2 under bar), both cosine pairs 435 (`fr=0xc4`, moves frame away); `short
+// looking_valid` 424 (`2020 B, al=305, mk=163`, NOT kept: non-retail `movzx ax, al; test ax, ax` width); `short valid`
+// 521 (`2020 B`); `char current_side = NONE` sentinel (`if/else-if` / `switch`) 431 / 425 (`2020 B, al=304/300,
+// mk=162/157`, NOT kept: match-only sentinel/switch); `first != 0x10000546` / `bool` `if (first == A)` 487 / 486;
+// `case 0` `valid = 0x2967b0` 548 (`1996 B, fr=0xc8, al=284, mk=161`); marker `if (0x30bf0 > 0) valid = true` 545
+// (`1996 B, fr=0xc8, al=280, mk=157`, recovers retail entry forward copies); `if (call) looking_valid = true` in case
+// 0-1 / all three looking calls 560 / 569 (`2052/2064 B, fr=0xc8`). Still BLOCKED-BY 0x1fdd90.
 // @retail 0x298370
 void function_298370(long actor_index)
 {

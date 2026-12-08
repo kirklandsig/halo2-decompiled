@@ -13,13 +13,15 @@
 #include <xtl.h>
 #include <string.h>
 
+extern char const g_456968[];
+
 char *function_11c9c0(char *buffer, long size, const char *format, ...);
 long function_12d400(long type, long size, long user_data, long update, long release);
 void function_12d520(long address);
 void function_125d60(void);
 
 /* the name of a slot's cache file */
-char const *g_470050 = "n:\\savegame%d.bin";
+char const *g_470050 = g_456968;
 
 bool g_5020d8;
 s_game_state_cache g_game_state_cache;
