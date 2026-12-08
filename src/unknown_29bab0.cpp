@@ -1435,6 +1435,18 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // which retail and today's body keep at +0x10, moves into XMM7. Retail has the y in XMM0 and an SSE subtract. So the
 // per-arm forms need the y difference in SSE before the frame can follow. The recorded planar offset arms alone on
 // today's body: 585 (3506 B, first difference +0x4e), the negated radius again emitted as a negated product.
+// M3 lane GB r114 (20 compiled untried fast trials across 2 batches with 14 matched peers all MATCH and 0x2922b0 219
+// every run, 0 caveats; control 456 at 3504/3499 B, +0x100, fr 0x88, pos +0x8c, al 187, mk 113; body unchanged): on
+// r215's fr 0x88 / pos +0x80 per-arm cx,cy form ({ local_8.x + cx, cy }), taking &local_26 via magnitude2d(&local_26)
+// (690, 3504 B, +0x60), sqrt(dot_product2d(&local_26, &local_26)) (690), vector2d_from_points2d + magnitude2d (666,
+// 3508 B; + clean retail tail 546 at 3510 B, fr 0x88, pos +0x80, al 200, mk 125), member-assigned local_26 +
+// magnitude2d (604, 3527 B, fr 0x8c, pos +0x84), reversing square order j*j + i*i (689; + vector2d_from_points2d 666;
+// double j*j + i*i 708; + dot_product2d(&local_26, &perp_vec) 689; + clean retail tail 699 / 546 with v2d; magnitude2d
+// + retail tail 701) all still lower local_14.j - cy to x87 fsub [esp+0x10] before regalloc, kicking local_19 into
+// XMM7. On the 456 base: j*j + i*i ties 456 (same code); if/else signed_r (0.0f - local_23) + magnitude2d 473 (3504 B,
+// +0x100); drop local_28 + early field_50 + tail dot3f + clean turn-weight 654 (3499 B, +0x100, mk 100); clean
+// turn-weight alone 661 (3499 B); vector2d_from_points2d + magnitude2d 663 (3499 B); byte same flip alone 664 (3499 B);
+// byte same + turn-weight + drop local_28 677 (3488 B); 0.99 arm as if/else 685 (3511 B, +0x100).
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
