@@ -99,6 +99,8 @@ struct s_animation_state
 	void orientations_blend(s_blend_orientation const *targets, short count, dword const *mask,
 		s_blend_orientation *orientations);
 	bool channel_play(c_animation_channel *channel, c_type_709360 animation_id, dword channel_flags);
+	/* whether the state has an animation graph (channel_play and channel_start test it through this) */
+	bool has_graph() const { return graph_tag_index != NONE; }
 	bool channel_play_named(c_animation_channel *channel, long name, dword channel_flags);
 	bool blend_counters_update();
 	void sample(long unused1, real weight, dword const *node_mask, real_quaternion_transform *transforms, long unused5,
