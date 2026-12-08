@@ -10,7 +10,7 @@ c_contact_query_bounds_volume::c_contact_query_bounds_volume(c_contact_query_bou
 {
 	lower = info->lower;
 	upper = info->upper;
-	collidable.info.filter = info->filter;
+	list.field_0 = info->filter;
 }
 
 unsigned int c_contact_query_bounds_volume::v1(char *buffer, unsigned int size)

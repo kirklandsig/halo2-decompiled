@@ -26,23 +26,6 @@ struct bounds_312800
 	}
 };
 
-// a growable array of pointers, freed when destroyed
-struct pointers_312800
-{
-	void **data;
-	long size;
-	long capacity_and_flags;
-
-	pointers_312800() : data(0), size(0), capacity_and_flags(0x80000000) {}
-	~pointers_312800()
-	{
-		if ((capacity_and_flags & 0x80000000) == 0)
-		{
-			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(void *), 0x12);
-		}
-	}
-};
-
 // what these objects reach through their world: the broad phase (its slot 5
 // brings an object's overlaps up to date with new bounds), the tolerance
 // the bounds are grown by, what is told of overlaps that begin or end, and
@@ -98,7 +81,7 @@ struct tolerance_312590
 	float value;
 };
 
-class overlapped_312800;
+typedef class_30b700 overlapped_312800;
 ELEMENTS_2D91D0(objects_30e4b0, overlapped_312800 *);
 
 struct world_312590
@@ -142,35 +125,6 @@ struct collidable_315a10 : collidable_head_315a10, handle_315a10
 // orders each pair by the second words of the two objects, then the pairs
 void __cdecl function_372b50(pair_30d870 *pairs, long count);
 
-class overlapped_312800 : public class_30b340
-{
-public:
-	overlapped_312800(referenced_2d88a0 *shape, long value)
-		: class_30b340(shape, value)
-	{
-		list.owner = this;
-	}
-
-	pointers_312800 field_3c;
-	listeners_315950 field_48;
-
-	virtual ~overlapped_312800();
-	virtual void *v3();
-	REFERENCED_NEW_2D88A0(0x2c)
-#if GAME_BUILD
-	virtual long kind() = 0;
-	virtual void get_bounds(__m128 *out) const = 0;
-	virtual void add_body(void *body, bool check) = 0;
-	virtual void remove_body(void *body) = 0;
-	virtual void slot_9();
-	// The world asks through a bounds record containing the two vectors.
-	void get_bounds(bounds_312800 *out) { get_bounds(&out->minimum); }
-#endif
-
-	// brings the pairs of overlapping objects up to date with new bounds
-	void function_315a10(bounds_312800 const *bounds);
-};
-
 // the shape the object holds: its slot 5 gives what the object keeps at 0x54,
 // its slot 6 its bounds under a transform, grown by a tolerance
 class shape_312800 : public referenced_2d88a0
@@ -184,11 +138,10 @@ public:
 	virtual void get_bounds(transform_312630 const &transform, float tolerance, bounds_312800 *bounds) const {}
 };
 
-class placed_shape_312800 : public overlapped_312800
+class placed_shape_312800 : public class_30b700
 {
 public:
 	placed_shape_312800(description_315ba0 const *description);
-	virtual ~placed_shape_312800();
 	virtual void *v3();
 #if GAME_BUILD
 	// 0x4144fc. Only the placed bounds operation is concrete here.
@@ -213,7 +166,7 @@ public:
 };
 
 typedef char assert_placed_word_array[offsetof(placed_shape_312800, field_3c) == 0x3c ? 1 : -1];
-typedef char assert_placed_listeners[offsetof(placed_shape_312800, field_48) == 0x48 ? 1 : -1];
+typedef char assert_placed_listeners[offsetof(placed_shape_312800, listeners) == 0x48 ? 1 : -1];
 typedef char assert_placed_base_size[sizeof(placed_shape_312800) == 0xc0 ? 1 : -1];
 
 // a description with bounds, zero when built (0x312310)

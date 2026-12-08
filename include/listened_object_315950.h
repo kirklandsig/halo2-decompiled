@@ -31,14 +31,22 @@ public:
 	}
 
 WORDS_315950(words_315950, long);
+WORDS_315950(pointers_312800, void *);
 WORDS_315950(listeners_315950, listener_315950 *);
 
-class class_315950 : public class_30b3a0
+struct bounds_312800;
+
+class class_315950 : public class_30b340
 {
 public:
-	__forceinline class_315950() { collidable.owner = this; }
+	__forceinline class_315950() { list.owner = this; }
+	__forceinline class_315950(referenced_2d88a0 *shape, long value)
+		: class_30b340(shape, value)
+	{
+		list.owner = this;
+	}
 
-	words_315950 words;
+	pointers_312800 field_3c;
 	listeners_315950 listeners;
 
 	virtual ~class_315950();
@@ -51,9 +59,24 @@ public:
 	virtual void add_body(void *body, bool check) = 0;
 	virtual void remove_body(void *body) = 0;
 	virtual void slot_9();
+	void get_bounds(bounds_312800 *out) { get_bounds((__m128 *)out); }
 #endif
 
 	REFERENCED_NEW_2D88A0(0x2c)
+};
+
+// The transform/overlapped layer has no extra base-owned resources (0x30b700).
+class class_30b700 : public class_315950
+{
+public:
+	__forceinline class_30b700() {}
+	__forceinline class_30b700(referenced_2d88a0 *shape, long value)
+		: class_315950(shape, value)
+	{
+	}
+
+	// brings the pairs of overlapping objects up to date with new bounds
+	void function_315a10(bounds_312800 const *bounds);
 };
 
 #endif

@@ -74,7 +74,7 @@ struct material_30beb0
 	material_30beb0() : field_4(0.5f), field_8(0.4f) {}
 };
 
-class class_30bf50 : public class_30b3a0
+class class_30bf50 : public class_30b340
 {
 public:
 	REFERENCED_NEW_2D88A0(0x28)
@@ -100,9 +100,9 @@ public:
 
 // @retail 0x30beb0
 class_30bf50::class_30bf50(s_311340 const *description)
-	: class_30b3a0(description)
+	: class_30b340(description)
 {
-	collidable.owner = this;
+	list.owner = this;
 	material.kind = description->field_18;
 	field_44 = 0;
 	field_40 = 0;

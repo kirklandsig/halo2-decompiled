@@ -8,12 +8,6 @@
 
 struct c_contact_query_transform_info;
 
-// The transform has no extra base-owned resources. Its unwind entry at
-// 0x460090 destroys this layer before the listener and its two arrays.
-class class_30b700 : public class_315950
-{
-};
-
 class c_contact_query_transform_volume : public class_30b700
 {
 public:

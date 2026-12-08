@@ -3,4 +3,4 @@
 // holding a reference and an array of 8-byte elements (0x30b3a0).
 #include "reference_holder_30b3a0.h"
 
-// @retail 0x30b590 deleting class_30b3a0
+// @retail 0x30b590 deleting class_30b340

@@ -41,9 +41,9 @@ public:
 };
 
 // @retail 0x30b3a0
-class_30b3a0::~class_30b3a0()
+class_30b340::~class_30b340()
 {
-	referenced_2d88a0 *object = collidable.body.shape;
+	referenced_2d88a0 *object = body.shape;
 	if (object)
 	{
 		object->reference_count--;
@@ -66,30 +66,10 @@ class_30b3a0::~class_30b3a0()
 // the deleting destructor of the object that tells its listeners it is going
 // @retail 0x30b450 deleting class_315950
 
-// Both constructors install the five-slot table at 0x413790. Each view
-// owns the shape at 0xc and the same array of eight-byte elements at 0x30.
-typedef char assert_holder_size[(sizeof(class_30b340) == sizeof(class_30b3a0)) ? 1 : -1];
-typedef char assert_holder_shape[(offsetof(class_30b340, body) == offsetof(class_30b3a0, collidable)) ? 1 : -1];
-typedef char assert_holder_elements[(offsetof(class_30b340, list) + offsetof(list_30b340, elements) ==
-	offsetof(class_30b3a0, collidable) + offsetof(collidable_30b3a0, elements)) ? 1 : -1];
-
 struct s_class_descriptor_315b40;
 s_class_descriptor_315b40 *__cdecl function_315b40();
-
-void *class_30b3a0::v3()
-{
-	return function_315b40();
-}
 
 void *class_30b340::v3()
 {
 	return function_315b40();
-}
-
-class_30b340::~class_30b340()
-{
-	if (body.shape)
-	{
-		havok_reference_remove((c_havok_reference_counted *)body.shape);
-	}
 }

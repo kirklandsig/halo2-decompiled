@@ -13,13 +13,13 @@ __declspec(align(16)) static const unsigned long absolute_mask_455940[4] = {
 };
 
 // @retail 0x312590
-class_30b3a0::class_30b3a0(description_312430 const *description)
-	: field_8(0), collidable((referenced_2d88a0 *)description->field_4, (signed char)description->field_8)
+class_30b340::class_30b340(description_312430 const *description)
+	: field_8(0), body((referenced_2d88a0 *)description->field_4), handle((signed char)description->field_8, 0)
 {
-	collidable.owner = this;
-	if (collidable.body.shape)
+	list.owner = this;
+	if (body.shape)
 	{
-		collidable.body.shape->reference_count++;
+		body.shape->reference_count++;
 	}
 	((class_312430 *)this)->function_3124c0(description);
 }

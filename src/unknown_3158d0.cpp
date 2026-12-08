@@ -29,7 +29,7 @@ inline void __cdecl dispatch_315a10(dispatcher_3728c0 *dispatcher, pairs_30d870 
 }
 
 // @retail 0x315a10
-void overlapped_312800::function_315a10(bounds_312800 const *bounds)
+void class_30b700::function_315a10(bounds_312800 const *bounds)
 {
 	if (field_8)
 	{
