@@ -682,6 +682,17 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // 2-element `{ NULL, palette }` array select 76 (53 B, 0x1d3f0 96, array-select padding, NOT kept). The
 // palette-creation wrapper stays out of line in every straight-line form; still
 // BLOCKED by the link-wide inlining threshold.
+// M3 lane GC r51 (11 compiled untried fast trials with 0x1d3f0 at 77 and all 8 matched peers 0x12280, 0x122c0,
+// 0x158f0, 0x159b0, 0x15a60, 0x15b70, 0x15c90 and 0x15cd0 MATCH throughout; control 99 at 30/95 B; body unchanged):
+// a local slot proxy with `operator=` returning `bool`, a local pointer-to-array dereference on `g_43e8d8`, a plain
+// `inline` commit helper taking a `const` pointer reference and `bool &`, two sequential `if/else` assignments for
+// `result` and `created`, a size-entry struct with a `const` getter method, a derived class writing through a base
+// out-pointer field, and an anonymous-namespace plain `inline` all-in-one helper all stay 99 (30/95 B, 0x1d3f0 77);
+// a non-type function-pointer template creator (`__forceinline` or plain `inline`) 106/106 (23 B, 77, outlines);
+// `D3DDevice &` `CreatePalette` with `SUCCEEDED(hr) && palette != NULL` two-arm tail 83 (46 B, 77, spurious
+// status-code padding, NOT kept); a plain `inline` pair-returning factory on the returned pointer 65 (64 B, 0x1d3f0
+// 96, struct-copy padding, NOT kept). `D3DDevice_CreatePalette2` stays out of line in every straight-line form; still
+// BLOCKED by the link-wide inlining threshold.
 // @retail 0x15b10
 bool function_015b10(
 	long index,

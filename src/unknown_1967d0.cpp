@@ -1728,6 +1728,20 @@ static inline long team_score_195ed0(long team)
 // `while` (`t16`) stays `240` (`8/7 calls, bp=0`), confirming the inline-weight trigger is accumulated strictly ahead of
 // Loop 3; non-`while` Loop 1 `entry`, Loop 5 `owner`, and Loop 2/5 C89 `index` all tie `240` (`Loop 2 short team` `411`).
 // Body unchanged at 100.
+// M3 lane GC r51 (28 compiled untried fast trials across 2 batches with 0x196470, 0x1587f0, 0x161e60, 0x162030,
+// 0x199310, 0x199460 and 0x23f3e0 all MATCH throughout; control 100 at 1211/1210 B, +0xc; body unchanged): on clean
+// HEAD `100` base: Loop 1 `++team`, Loop 2 `++index`, Loop 1/2 `continue` guards, and direct `g_4e9ae8` bit-5 read all
+// tie `100` (same code); Loop 1 `team != 16` `101`; Loop 2 `index != 16` `748` (`773 B`, stops 4x unrolling); Loop 1
+// `do-while` `322` (`1051 B, 9/7 calls`, same inline-weight drop as Loop 1 `while`); file-local Loop 1 inline helper
+// `535` (`1003 B, 9/7 calls`, outlines). On `__forceinline` + `short team` + mixed 3rd arm `0x1587f0` (`240`, `8/7
+// calls, bp=0`): Loop 1 `do-while` (braced or unbraced) and Loop 1 `for (long team = 0; team < 16; ) { ... team++; }`
+// all hit `24` (`1210/1210 B, +0xa5, 341/341 insns, 7/7 calls, bp=1, al=16, mk=16`, match-only class; dropping
+// `__forceinline` on `team_is_active_195ed0` or `team_score_195ed0` alone gives `190` at `9/7 calls, bp=1` or `312` at
+// `9/7 calls, bp=0`), Loop 2 `do-while` (`757`, rolls Loop 2) and a file-local Loop 1 inline helper (`376`, outlines
+// Loop 1) also trigger `7/7 calls, bp=1`, proving the inline-weight drop is specifically removing a `for`-header
+// increment clause (or the loop itself) ahead of Loop 3; keeping the `for`-header increment (`++team`/`++index`, `!=
+// 16` `241`/`696`/`697`, `continue` guards, `long team = 0; for (; ...)`, braced `for`, direct `g_4e9ae8`, Loop 2
+// counter ptr, file-local Loop 2 body inline helper `858`) stays `bp=0` (`240..858`). Body unchanged at 100.
 // @retail 0x195ed0
 void function_195ed0(void)
 {
