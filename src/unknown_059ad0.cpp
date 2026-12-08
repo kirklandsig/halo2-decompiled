@@ -5179,6 +5179,23 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // `accept: result = true; ret_done: return result;` inside `state == 8` (alone, + `ok`, + positive `if (result)`, +
 // comma assign) 349 (`1239 B`, merges `ret_done`/`ret_ack`; without `bool invalid` 367, with `ch7` `result = true;`
 // 340). Body unchanged at 295.
+// M3 lane GD r59 (20 distinct untried compiled fast trials across 3 batches with 0x5e3f0, 0x58d20, 0x58d90, 0x769a0,
+// 0x62ca0, 0x75870 and 0x94520 all MATCH unless noted; control 295 at 1264/1264 B, +0x2a; body unchanged): on clean
+// HEAD (5), inline `1 << sender` in both non-refused and refused blocks (no `bit` local) ties 295 (`1264 B`);
+// `acknowledge` ending with `goto done;` 304 (`1271 B`, `+0x26`); single-exit `done:` with structured `received` 311
+// (`1276 B`); shared `identity_equal ? 4 : 6` timeout block 323 (`1229 B`); file-local `__forceinline` received
+// helper 853 (`776 B`, stays out of line inside `#pragma inline_depth(0)` and breaks 0x94520). On flag base (15):
+// file-local `__forceinline` received helper (returning bool, wrapped, taking `bool *`, or paired with ack helper)
+// 883..1036 (`593..747 B`, stays out of line inside `#pragma inline_depth(0)`, breaks 0x94520); on the `1264 B`
+// wrapper base: `bool ok = result; return ok;` behind wrapper 361 (collapses post-disconnect test); `return_result:`
+// inside `state == 8` 352 (collapses post-disconnect test, rotates `result` to `+9`; + split kept/post-disconnect
+// jumps on ternary timeout 412); separate `done_true: return result;` (no `accept:` re-store) and `else return
+// result;` + outer `if (result) return result; return false;` both 358 (`1264 B`, routes all 3 jumps to `state == 8`
+// while folding false edge to `xor al, al` and rotating `result` to `+9`); `acknowledge` ending in separate `return
+// result;` behind `accept:` 378 (`1236 B`, keeps `result` at `+0xb` and routes all 3 jumps to `state == 8`, folding
+// false edge to `xor al, al`); `bool kept = same || better;` 352 (`1264 B`, splits `same`/`better`); `state == 8`/
+// `ch7` `goto done;` 346 (`1264 B`); `byte result = 0` with `result != 0` 432 (`1325 B`; 362 on ternary timeout);
+// ternary `result ? true : false` behind wrapper 387. Body unchanged at 295.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)
