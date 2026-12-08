@@ -1408,6 +1408,24 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // `steer_weight` 1395), `vscale` double cast 1373. Pure real forms now reach `1302` at exact `6238/6238 B` / `1455/1455`
 // insns (`mk 877 -> 455`, `imul=3/3`, `fr=0x590` just +4 B over retail's `0x58c`), leaving S11 `wf=0` and the +4 B temp
 // slot open. Body stays at 1291.
+// M3 lane 5 r308 (reduced-image screen with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, MATCH each run, no
+// caveat; control 1291 at 6238/6238 B, +0x2, frame 0x5cc). Frame reading: the packer gives each of the five
+// magnitude snapshot copies a 12-byte home of its own (60 of the 0x40 bytes over retail's 0x58c; every one is refused
+// by the other four as interfering although their reference ranges are disjoint). Wheel-loop forms not listed above:
+// the larger-magnitude pick (local_14) as an if / else 1291 (same code); the spring term (local_28) as its difference
+// followed by `local_28 *= ...` for the four factors 1291 (same code); the query world named in a pointer ahead of the
+// hit test 1342 (6238 B); the two threshold magnitudes (local_97, local_98) through fabs 1384 (6217 B); the pick with
+// both magnitudes written in its condition, no local_95 / local_96, 1292 (6238 B). Body unchanged.
+// M3 lane 13 r215 (reduced-image screen with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, MATCH each run;
+// control 1291 at 6238 B, frame 0x5cc; brackets = aligned rows exact / registers and stack offsets masked, control
+// [1313/876]). Reading of the wheel loop's head: retail loads the point row's +0x20 factor and the wheel's +0x88 factor
+// in the block of the steering clamp's first compare (0x206247, 0x20624c), long before their products, and later
+// copies the gain and multiplies it by the kept +0x20 factor; ours loads each factor at its product. Forms: the +0x20
+// factor read into a named local at the loop's top 1333 [1302/894] (the gain copy and the product are then retail's
+// `movaps xmm1, xmm0; mulss xmm1, xmm7`); the +0x20 and +0x88 factors both named there 1411 (6265 B) [1321/826]; the
+// +0x20 and +0x10 factors both named there 1472 (6265 B) [1373/904]; the +0x88 and +0x20 factors named after the
+// steering clamp instead 1386 (6249 B) [1323/821]; the sum of the two spring forces named once for the ray direction
+// and the compression test 1358 [1335/892]. Body unchanged.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

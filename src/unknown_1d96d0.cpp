@@ -483,6 +483,60 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // `823`, diagnostic `max_impulses[2]` array `822` (none flips Site 2/4 `addss` order). On the match-only `fr=0xc5c` lead
 // + `0x1da6d0` `position`-first swap: `848` (`3707 B, +0x2e, al=348, mk=25`, `847` with `other_object_index` last; by
 // `contact_index` `1431`).
+// M3 lane GB r106 (19 untried fast trials across 2 batches with all 11 matched callees MATCH except by-value position
+// on 0x1da6d0; control 822 at 3659/3691 B, +0x2, fr=0xc58, ins=1071/1073, al=566, mk=105; body unchanged): separate
+// `adjusted_effective_impulse` local in the impulse block `872` (`3675 B, +0x29, fr=0xc5c`), + retail `other_immovable`
+// `if` and early `other_damageable` `898` (`3707 B, fr=0xc60, al=409, mk=80`, `sete [esp+0x13]` and snaps the 236-insn
+// inner search loop; + `other_component` `if` `956` at `fr=0xc6c`); `other_component` `if` alone `866`; 7-use
+// `force_entry` pointer `891`; `slot_handler.h` `real_to_long` in `collision_damage_recent_inlined` `823`; `inline` /
+// `__forceinline` `component_total_mass` `2809`/`2378` (`1947`/`2379 B`, stays out of line under `/Ob1`); cached
+// Loop 2/3 contact counts `833`; `component->object_index` as `source_object_index` `1051` (`3691 B, fr=0xc54`);
+// 2-param `valid_index_u16(index, 16)` `823`; 2-site `object_view_definition` / `body0_speed` helpers tie `822`,
+// `object_view_get` `823`; inline `j*j+k*k+i*i` for `other_speed` `817` (`al=561, mk=103`, -5 under keep bar and
+// hand-written `magnitude3d`, not kept); adding unused `vector3f const *direction` to `0x1da6d0` (`0x1da6d0` stays
+// MATCH) with `contact->normal` at Call 1 `807` (`3675 B, ins=1075, mk=114`, +pos/dir/speed swap `808`, not kept:
+// emits 3 spurious dead contact-address insns at Call 1 absent from retail), with `g_4687a4` `822` (same code);
+// by-value `point3f position` on `0x1da6d0` `1035` (`0x1da6d0` DIFF).
+// M3 lane GD r49 (23 compiled untried fast trials across 3 batches with all 11 matched callees MATCH each run; control
+// 822 at 3659/3691 B, +0x2, fr=0xc58, ins=1071/1073, al=246, mk=105; body unchanged): dropping `search_contact` in
+// Loop 2's inner search `769` (`3659 B`, `al=284`, `mk=119`, NOT kept: positional only, breaks `object_speed`'s x87 sum
+// order and swaps `edi`/`ebp` away from retail; on the `fr=0xc5c` lead `863` at `al=233`, `mk=75`); dropping
+// `entry_contact` in Loop 3 `817` (`3663 B`, `al=294`, `mk=119`); dropping both `818` (`3663 B`, `al=314`, `mk=118`);
+// dropping `/Ob1` (`// @flags /O2 /arch:SSE /Gr`) alone ties `822` (same code; on `fr=0xc5c` ties `855`), and calling
+// `havok_component_unknown10_recent` at Sites 3 & 4 without `/Ob1` keeps all 4 sites out of line (`982`, `3595 B`,
+// `ins=1057/1073`, since `0x1cfdf0` lives in `/Ob1` `src/unknown_1cec30.cpp`); precomputed `inv_total_mass` passed to
+// `contact_effective_impulse` `1045` (`3643 B`, `fr=0xc54`); `__forceinline contact_effective_impulse` by
+// `contact_index` `888` (`3679 B`, `ins=1078`); copied velocity local for `other_speed` `822` (`3675 B`, `al=268`,
+// `mk=126`), for both speeds `1076` (`3707 B`); dropping `impact_position` copy `855` (`3627 B`, `ins=1063`, confirming
+// retail copies `impact_position` ahead of `0x1da6d0`); `object_definition_is_damageable` 2-return `TEST_FIELD_BIT`
+// `823` (`al=250`, `mk=109`); `owner_team` stored first `825`; separate temps for Site 4 `addss` `823`; `real const &`
+// bonus getter `822`; `valid_index_u16(long const &)`, struct-layout `force_entries` store order, Loop 1
+// `havok_component_rigid_body_get`, `.bytes` tag lookups, direct `other_component->rigid_bodies.data[...].rigid_body`,
+// and 2-site `damage_entry_at` all tie `822` (same code). On the match-only `fr=0xc5c` lead: `valid_index_u16(long
+// const &)` + `TEST_FIELD_BIT` `855` (`3707 B`, `+0x2e`, `al=186`, `mk=68`).
+// M3 lane GB r111 (14 compiled untried fast trials with all 11 matched callees 0x20670, 0xd66d0, 0xe58e0, 0x184060,
+// 0x1c58a0, 0x1cfdf0, 0x1d1c10, 0x1da540, 0x1da550, 0x1da6d0 and 0x1da9e0 MATCH and 0 caveats each run; control 822
+// at 3659/3691 B, +0x2, fr=0xc58, ins=1071/1073, al=243, mk=94; body unchanged): `if (effective_impulse > max_fixed_impulse)`,
+// `>=`, and reversed ternary all 814 (`3659 B, al=264, mk=100`; NOT kept: emits `comiss reg, [esp+0x24]; jbe` instead
+// of retail's `movss xmm0, [esp+0x24]; comiss xmm0, xmm3; ja` and worsens `al`/`mk`); `contact_effective_impulse` with
+// `/ total_mass * impulse`, `(1.0f / total_mass) * ...`, or `impulse * ...`, Loop 0 `rigid_bodies[body_index]`, and
+// nested `<` `best_object_index` all tie 822 (same code); Loop 3 reversed outer `&&` 822 (`al=248, mk=98`);
+// `havok_rigid_body_clamped_mass` as `if/return` (`1.0f >` / `> 1.0f`) 900/913 (`3707/3659 B`); `other_immovable`
+// `false` + `if/else` 1081 (`3643 B`) and `true` + negated clear 1079 (`3691 B, fr=0xc64`); Site 2 `real bonus` local
+// 855 (`3659 B, fr=0xc54`). Body unchanged at 822.
+// M3 lane GA r117 (14 compiled untried fast trials with all 11 matched callees 0x20670, 0xd66d0, 0xe58e0, 0x184060,
+// 0x1c58a0, 0x1cfdf0, 0x1d1c10, 0x1da540, 0x1da550, 0x1da6d0 and 0x1da9e0 MATCH and 0 caveats each run; control 822
+// at 3659/3691 B, +0x2, fr=0xc58, ins=1071/1073, st=246, mk=105; body unchanged): `valid_index_u16(dword)`, all three
+// `rigid_bodies` sites via `operator[]`, `contact_effective_impulse(contact, component, total_mass)` with non-const
+// `component`, dropping `object_headers` local, three separate early-return `if`s, and nested `if (model_tag_index !=
+// NONE) if (material_count > 0)` all tie 822 (same code); `damage_entry` element pointer inside nested `if`, 3-site
+// `collision_object_get` helper, and cached Loop-0 `body_count` all 823 (`st=250, mk=109`); combined `if (other_immovable
+// && effective_impulse > max_fixed_impulse)` 808 (`3659 B, st=254, mk=111`, NOT kept: emits non-retail `comiss; jbe`
+// instead of retail's `movss; comiss; ja` and worsens `st`/`mk`); Loop-1 `best_contact_*` declared after
+// `havok_component_unknown10_recent` 827 (`st=249, mk=108`); `applied_other_force` declared before `impact_position`
+// 835 (`3645 B, ins=1067`); Loop-3 `best_*` declared after `collision_damage_recent_inlined` 851 (`ins=1072, st=489,
+// mk=123`); retail `other_immovable` `if` paired with `other_damageable` ternary 979 (`3659 B, ins=1070, st=497,
+// mk=120`). Body unchanged at 822.
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {

@@ -1524,6 +1524,39 @@ void swarm_leader_detach(long actor_index);
 // at entry + memory walk 292 (998 B), at all lookups 292 (998 B). On the 4-form, byte-offset slot arg, shifted slot-type
 // read, cast slot-array arg, and loop-local `handlers` table pointer all tie 4 (980 B, same code). On main, `actor !=
 // other` + `TEST_FIELD_BIT` 53 (976 B, under bar). Body unchanged (59).
+// M3 lane GC r43 (14 untried compiled fast trials with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250,
+// 0x1e4990, 0x26be00 and 0x26be30 all MATCH every run, 0 caveats; control 59 at 974/980 B, +0x40; body unchanged). On
+// main: exact `0x1e2150`/`0x1e23c0` `s_slot *slot = &actor->slots[slot_index]` with `&actor->slots[slot_index]` call
+// arg 59 (same code). On the 4-form: that same `slot` + `&actor->slots[slot_index]` spelling, `s_slot_handler const
+// &handler` + `stop`, inline `handler_get`, and `short type` + `(long)slot_index * 0x40` byte-offset arg all tie 4
+// (980 B, +0x40, al 6, mk 2); `s_slot &slot` flips to 297 (996 B, fr 0x24). On handler-named H: extra named locals in
+// the memory-walk `if` body (`mem_pool`/`mem_idx`/`mem_data`), `owner_field` before `if` in `prop_iterator`,
+// `other_index` before `if (actor != other)`, and `prop_pool` into `prop_iterator.data` all tie 297 (996 B, fr 0x24);
+// `view_pool` + fresh `prop_node_get` inside view-release `if` 295 (996 B); guarded `for` (`if (actor->current >= 0)
+// for (...)`) flips to retail's exact fr 0x20 layout (`272`, 980/980 B, +0x23, al 11, mk 11, every insn from `0x1e1a32`
+// through `ret 8` verbatim); `data_next_absolute_index_inlined` + `if (!prop) break` 189 (964 B, +0x19a, fr 0x20, mk
+// 40); `actor_get` on the `+0x1c` swarm check alone flips to fr 0x20 (`173`, 996 B, +0x9, al 41, mk 12, confirming 1
+// fewer `actor` use flips `walk_ptr` first, though retail reads `[ebp+0x1c]`). Body unchanged (59).
+// Gemini GC r46: byte MATCH (final full check 12630) with the second prop walk written out by hand (the record
+// index loop through data_next_absolute_index_inlined, the record address computed and tested against null
+// before use), the slot handler read once into a pointer, the definition flag set in a bool first and
+// `actor != other`. HELD by machine 3: the walk is a per-site copy of the iterator and its null test cannot
+// fire; the body stays as it was.
+// M3 lane 16 r252 (fast screens with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and
+// 0x26be30, all MATCH each run; control 59 at 974/980 B, +0x40; the listed 4 form rebuilt 4 at 980 B; the handler-named
+// form 297 at 996 B, and 297 as well with 0x1e1a00 listed alone, with 0xf0fd0, with 0x1fb360 or with both, so no reduced
+// list reproduces that form's earlier match today). Ranking re-read block by block on the handler-named form. The
+// entry block counts nine values: the index, the actor, the pool, the scaled offset, the actor index, the constants 0
+// and 0xffff, and two with no reference of their own there, the `value` parameter and the constant 4 that the slot loop
+// reads. The slot loop's call block counts seven, and the actor is live and unread there at weight 2. The block after
+// the slot loop counts eight (-1, actor, actor index, 0, the walk's offset, its stepped pointer, 4, its countdown): the
+// walk's three start values are counted with the `current` store and the 0x258600 call, and the walk's own preheader
+// holds only its three invariants. The walk's test block counts two and its latch four. So two more values in the slot
+// loop's call block, one more in the walk's test or latch block, or the walk's start values counted in its preheader
+// would each put the walk pointer first. On the handler-named form, 297 each (996 B, the same code as that form): the
+// NULL-or-slot argument through a file-local inline accessor taking the actor and the index; one `short` index declared
+// at the top and used by both loops; the walk index unsigned; the walk's type read into a named short ahead of its
+// test; a source-level stepped entry pointer beside the index with the walk's test through it. Body unchanged (59).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

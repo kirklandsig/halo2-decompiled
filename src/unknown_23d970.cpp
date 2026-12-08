@@ -1387,6 +1387,50 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // (1261 B, al 44, mk 27); direct `out->k -=` without temp locals 224 (1275 B, al 47, mk 20). On `c43`: non-staged
 // direct `k, j, i` second cross (`out->k/j/i`) 218 (1270 B, al 49, mk 18), identical with `(real)(field_2_3 * 0.33f)`.
 // Body unchanged at 45.
+// M3 lane GD r48 (18 compiled untried real source trials + 7 diagnostic probes across 2 batches with 0x1f0870 (198)
+// and 0x1c3770/0x130f60/0x23dda0/0x23dd30/0x23cea0/0x23e400/0x23da00/0x23e340 all MATCH throughout; control 45 at
+// 1262/1261 B, +0x5f; body unchanged): on the `GC r40` `203` base (`c43` + `k -=` split second cross + `(real)
+// (field_2_3 * 0.33f)`, `al=19, mk=7`): Cross 1 `k -=` split 221 (`1272 B, mk=19`), Cross 1 row orders `j,k,i` /
+// `i,k,j` / `j,i,k` / `k,i,j` / `k,j,i` 212 / 217 / 209 (`al=25, mk=13`) / 214 / 215, flipped pair (`0xb91d0` style)
+// 212 (`mk=34`), split `k -=` + `i -=` (`b->j * a->k`) 203 (`al=19, mk=7`, same code), `__forceinline
+// seconds_to_ticks` 208 (`mk=12`), inlining `maximum` 203 (same code), `right` at camera-block top 203 (same code),
+// `previous_up` after `command->forward = direction` 258 (`fr=0x10`), inlining `local_player_state` 224 (`mk=15`),
+// `max_real` timer/delay clamp 205 (`1261 B, mk=25`), tail split into four new file-local
+// helpers (observer step, mode test, pause test, input read) 334 (`1261 B, fr=0x18`, + `seconds_to_ticks` + inline `max`
+// 220 at `1262 B, fr=0x18`), moving `0x23de50` to TU end or before `0x23da00` 203 each (same code: file-scope order
+// does not shift `right`'s symbol ID). Diagnostic proof (not kept, dead initialized locals `K`): on the `203` base,
+// `K = 72, 136, 137, 145` (and `K = 145` at TU end) all hit **0 (`MATCH`, exact 1261/1261 B and 355/355 insns)** once
+// `right.i < 0x4000 < right.j`, whereas `cross3f_staged` at `K = 145` stays `53` (`1262 B, mk=12`) and dropping
+// `(real)(...)` at `K = 145` stays `54` (`1261 B, mk=17`) -- proving `c43` + `k -=` + `(real)(field_2_3 * 0.33f)`
+// matches retail completely up to the ~68-symbol SROA boundary offset of `right.j`. Body unchanged at 45.
+// M3 lane 2 r211 (reduced-image screens with 0x1f0870 (198), 0x1c3770, 0x130f60, 0x23dda0, 0x23dd30, 0x23cea0, 0x23e400,
+// 0x23da00 and 0x23e340, the matched ones MATCH; control 45 at 1262 B; body unchanged). Rebuilt r40's form (typed
+// input, real_to_long, the pointer-taking angle helper, the `k -=` split second product, the cast after the 0.33
+// multiply): 203 at 1265 B; with 72 or 136 unused initialised locals it matches in the reduced image and in the plain
+// check as well (diagnostic, restored), so the full image has the same state. What that state is, read from the
+// operand ranks: symbol numbers are handed out in blocks of 32, in time order, to separate series (the function's
+// locals followed by the locals of the helpers expanded into it and then the pieces of split vectors; the
+// expression temporaries and labels; later temporaries). On the 203 form right.i is 326 (the locals' second block,
+// block 10), right.j and right.k are numbered when the vector is split (346 and 348, same block), and the second
+// product's forward.k load ranks as number 512. Retail's sides need right.i below 512 and right.j above it: the
+// pieces have to open a new block, and that block has to be the 17th or later. Here 14 blocks are in use when the
+// pieces are numbered (2 by locals, 12 by temporaries: about 284 temporaries when the helpers start to expand, 378
+// when the pieces are numbered), and the locals' block has room for five more. So the state needs both: the locals
+// overflowing between right.i and right.j (6 to 8 more; a multiple of 8 also keeps the pointer-load classes) and two
+// more blocks used, in any of these splits: 8 more locals with 39 to 70 more temporaries, 40 with 7 to 38, or 72
+// with none. Measured yields (diagnostics): an unused local 1 local; `observer->reset = 0;` 1 temporary; an unused
+// `if (observer->reset > n) observer->reset--;` 7 temporaries (8 unused locals with six of them at the tail give
+// retail's operand sides too); an inline copy helper 1 local and about half a temporary per expansion; the
+// game-mode test as an inline at both sites about 7 temporaries; the pause test or the gamepad pick as an inline
+// nothing measurable. Forms on the 203 form: the game-mode test as an inline helper at both sites 203; the pause
+// test as an inline helper 203; the gamepad pick as an inline helper 203; all three 203; the field of view, offset
+// and velocity stores of both arms as one inline helper 203, with the mode helper 203 (the same code each, 1265 B);
+// the 0.33-second tick bound as an inline helper with a seconds parameter 208, without a parameter 208 (1267 B:
+// three more locals rotate the pointer-load classes); an inline aggregate-copy helper for the two offset copies
+// 203, for the offset and velocity copies 203 (same code; right.k then opens block 14 and right.j does not), with
+// the forward copy as well 221, for the four position copies 220 (the classes rotate), for all nine copies 54
+// (1264 B). No natural form found that supplies about 47 more symbols without changing the code; the 203 form
+// stays the lead, match-only.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {

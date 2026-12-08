@@ -1144,6 +1144,20 @@
 // both crosses through the staged helper 537; only the second through it 536 (same code); the staged first cross moved
 // after the two waves 654 (2590 B), with the staged second cross as well 655 (2589 B); the mixed wave ahead of the plain
 // sine 536 (same code). Body unchanged.
+// M3 lane GC r49 (20 compiled untried fast trials across 2 batches with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740
+// all MATCH and 0x4a1e0 unchanged at 303 throughout, 0 caveats; control 536 at 2622/2622 B, +0x2, fr 0x54; body
+// unchanged): on HEAD, `vector3f_negate_ab(&c, &w)` 715 (`2558 B, fr 0x48`), split `r`-then-`s` `cross3f_staged` +
+// inline-div `vector3f_add_scaled`/`vector3f_scale` 683 (`2605 B`), `s_cross_c` ctor struct 672 (`2660 B, fr 0x58`),
+// function-scope `wave_c` 536 (same code), by-value `add_scaled_val(&v1, c, ...)` 638 (`2641 B, fr 0x60, +0x18`). On
+// the `GA r103` `wf[4]` + perspective `add_scaled`/`scale` match-pursuit base: `real c[3]` 630 (`2622 B, fr 0x58`),
+// `color3f const` agg init 630 (`2622 B, fr 0x58`), `s_cross_c` ctor 636 (`2622 B, fr 0x58, al 327`), return-by-value
+// `vector3f const c` 570 (`2628 B, fr 0x64, 679/679`), function-scope `wave_c` before/after `w` 629/629 (`2622 B, fr
+// 0x58`), inline-div persp 638 and split `r`-then-`s` 639 (`fr 0x58, mk 182`), `cross3f_kji_store` for `c` 642 (`2606 B,
+// fr 0x58, al 320, mk 188`; + plain `cross3f(&v2, &v4, &w)` + clean extras 638 at `al 307, mk 183`; + `poav` waves 642;
+// all-4 `kji_store` 642), and by-value `add_scaled_val` for `c` 537 (`exact 2622/2622 B, fr 0x60, +0x6, fx3=1`; +
+// `kji_store` + clean extras 553 at `2622 B, fr 0x60, +0x6`; on both waves 695 at `fr 0x60`). All 12-byte local forms of
+// `c` still coalesce 12-for-12 with `w` (`fr 0x58`), while by-value copy adds a full 12-byte slot (`fr 0x60`) rather
+// than spilling `c.j`/`c.k` to `+0x20`/`+0x24` with `c.i` alone in `w`. Body unchanged at 536.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,

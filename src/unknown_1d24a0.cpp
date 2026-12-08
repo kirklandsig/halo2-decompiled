@@ -1134,6 +1134,56 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // all tie 626 (identical `4250 B` code). Direct `local_14->rigid_body_mass_get` + free `havok_component_rigid_body_matrix_get`
 // 621 (`4254 B, al=268, mk=49`, worsens block-2 sum); block-3 `vector3f_add_scaled` 631 (`4247 B, mk=52`); block-4
 // `function_1d24a1` + `vector3f_negate_ab` 639 (`4245 B, mk=54`); struct copy `point3f local_28 = *local_76` 695.
+// M3 lane GB r106 (17 compiled untried fast trials across 2 batches with 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40,
+// 0x1cf9f0, 0x1d1260, 0x142eb0 and 0x1eb550 all MATCH and 0 caveats on 0x1d24a0; control 626 at 4250/4259 B, +0x14,
+// ins 979/982, al 293, mk 70; body unchanged): `transform4x3f *marker_matrix = &local_24.matrix` (8-use after
+// `local_21` or 9-use from `s_object_marker`) 634 (`4249 B, al 290, mk 67`, flips `field_28`/`field_30`/`field_58 * arg_1`
+// to retail order while flipping gravity*rate; + block-4 `function_1d24a1` 632 at `4252 B, ins 980, al 283, mk 64`;
+// + 3-use `other_object` 634); 5-use `marker_forward` ptr 744 (`4195 B`). `dword object_type = local_26[3]` + single
+// mask local 631 (`4253 B`, still `mov cl`), 3-use `other_object` alone 631 (`4253 B`); `object_type_mask` helper,
+// nested pair structs in `s_1d24a1`, scalar-first multiply in `1d24a2`/`1d24a7`, `(scale, vector, out)` param order on
+// `1d24a2`, `MAX` ternary for `local_3`, `s_1d24a1::flag_bit` method, and `real_point3d_set` for `local_28` all tie
+// 626 (`4250 B`, identical code); inline `real_abs` at all 4 sites 627 (`4249 B`); shared 2-site `remove_axis` helper
+// 636; shared 2-site `damp_perp` helper 951 (`4104 B`, flips `field_28`/`field_30`/`field_58`).
+// M3 lane GD r49 (16 compiled untried fast trials across 2 batches with all 8 peers 0xbadc0, 0x1d2280, 0x1d2070,
+// 0x1d1e40, 0x1cf9f0, 0x1d1260, 0x142eb0 and 0x1eb550 MATCH and 0 caveats; control 626 at 4250/4259 B, +0x14,
+// ins 979/982, al 124, mk 70; body unchanged): 2-use `long object_type` for both mask tests (either 1-local or
+// keeping `local_26`) recovers retail's `movzx ecx, [edx+ecx*4+3]` at 693 (`4249 B, al 328, mk 94`; + block-4
+// `function_1d24a1` 692 at `4255 B, mk 91`; + `local_14->rigid_body_mass_get` 685 at `4253 B`; + both 676 at exact
+// `4259/4259 B, +0xf2, ins 980`); `local_14->rigid_body_mass_get` alone (keeping `local_14->rigid_body_matrix_get`)
+// 621 (`4254 B, ins 980, al 141, mk 72`, -5 under keep bar; + block-4 `function_1d24a1` 625 at `4260 B, ins 981,
+// mk 69`); inlining `function_1d24a7` directly in block 2 via `vector3d_from_points3d`/`function_1d24a6`/`function_1d24a2`
+// 636 (`4250 B, al 121, mk 79`; + `long object_type` 701); block-4 `vector3f_add_scaled(&local_59, &local_68, -1.0f,
+// &local_59)` 641 (`4230 B, mk 82`); 4-site inline `clamp` helpers 910 (`4248 B`); 2-use `marker_pos = &local_24.matrix.position`
+// 655 (`4238 B, +0x9`); 2-use `ang_axis = &local_63` in block 4 631 (`4253 B, al 124, mk 70`); `&local_24.matrix.rotation.forward`
+// and 3-site inline `tag_bytes` helper both tie 626 (`4250 B`, identical code). Body unchanged at 626.
+// M3 lane GB r111 (14 compiled untried fast trials with all 8 matched peers 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40,
+// 0x1cf9f0, 0x1d1260, 0x142eb0 and 0x1eb550 MATCH and 0 caveats each run; control 626 at 4250/4259 B, +0x14,
+// ins 979/982, al 123, mk 65; body unchanged): dropping one-use `local_11`, block-4 `(double)` on `local_29`, block-4
+// reversed dot operands, `response_fraction` inside Block 2, and direct `s_havok_object_header` lookup for `local_4`
+// all tie 626 (`4250 B`, identical code); `0x1d1d00`-style `long type` + `long local_27` 631 (`4253 B`, folds `movzx`
+// back to `mov cl`); dropping `local_11` + `local_14->rigid_body_mass_get` 621 (`4254 B, ins 980, al 137, mk 67`, -5
+// under keep bar); dropping `local_11` + block-4 `function_1d24a1` 629 (`4256 B, ins 980, al 116, mk 62`, matches all
+// 30 insns of block-4 `local_63` scale/subtract except hoisted `g_510c54`), + `rigid_body_mass_get` 625 (`4260 B, ins
+// 981`); direct `rigid_bodies[...].rigid_body` at all 3 sites 633 (`+` drop `local_11` 638); 2-use `byte type` 700
+// (`4248 B`); 2-use `word type` 696 (`4250 B, al 299, mk 85`, CSEs single `shl edx, cl` with `movzx cx` and flips
+// `field_28 * arg_1` to retail order while swapping `esi`/`edi`); `0x1d2070`-style `s_havok_array08 *array` 946
+// (`4240 B`). Body unchanged at 626.
+// M3 lane GA r117 (22 compiled untried fast trials across 2 batches with all 8 matched peers 0xbadc0, 0x1d2280,
+// 0x1d2070, 0x1d1e40, 0x1cf9f0, 0x1d1260, 0x142eb0 and 0x1eb550 MATCH and 0 caveats each run; control 626 at
+// 4250/4259 B, +0x14, ins=979/982, al=124, mk=70; body unchanged): `0x1d1d00`-style typed tag/shape chain, all 4
+// record flags as `(flags & (1 << N)) != 0`, unary `-x` abs, `0.0f <= x` + `0.001f <` abs, `function_1d24a7` writing
+// straight into `arg_3` (no `local_0`), `void function_1d24a2` + `const` `local_10`/`local_12`, `!(0.0001f > fabs)`,
+// `TEST_FIELD_BIT` bit 13, and all 5 `TEST_FIELD_BIT` flags all tie 626 (`4250 B`, identical code); `0x1d1d00` chain +
+// block-4 `function_1d24a1` 629 (`4256 B, al=117, mk=67`), + member `rigid_body_mass_get` 625 (`4260 B, ins=981/982`),
+// + `0xa80f0`-style `long type` + `long mask` + `(1u << type)` 676 (`4259/4259 B, +0xf2, ins=980/982`); `0xa80f0`-style
+// type mask alone (signed or unsigned second shift) 695 (`4252 B, al=328, mk=94`, `movzx` still swaps `local_14` to
+// `esi`); `arg_0->unknown04` bit 13 as `(unknown04 & (1 << 13)) == 0` with the 4 masked record flags 974 (`4250 B,
+// ins=978/982, al=117, mk=63`: shortens bit-13 test to `test ah, 0x20` while flipping all five `arg_1`/`rate`
+// multiplies `arg_1*field_20`, `field_28*arg_1`, `field_28*rate`, `field_30*arg_1` and `field_58*arg_1` to retail order
+// at once); 3-site `pin_long` 910 (`4248 B`); `function_1d24a7` in-place `local_0` copy 682 (`4292 B, +0x9`);
+// `fabs(arg_1) >= 0.0001f` 661 (`4251 B`); `local_1` ternary 984 (`4240 B`); `local_1` `if` 781 (`4256 B`);
+// `TEST_FIELD_BIT` bit 13 + block-4 `function_1d24a1` 629 / + member mass 621 (`4254 B`). Body unchanged at 626.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {

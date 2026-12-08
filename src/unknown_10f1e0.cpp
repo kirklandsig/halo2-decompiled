@@ -116,7 +116,9 @@ struct s_unit_animation_definition
 
 struct s_unit_animation_model
 {
-	byte unknown00[0x14];
+	byte unknown00[4];
+	long render_model_tag_index;
+	byte unknown08[0x14 - 8];
 	long graph_tag_index;
 };
 
@@ -1968,6 +1970,9 @@ bool unit_animation_control_channel_playing(long object_index);
 void function_b9fc0(long object_index, vector3f *forward, vector3f *up);
 vector2f *function_11df30(vector2f *angles, vector3f const *v);
 
+bool function_cd660(long unit_index);
+PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0);
+
 PRIVATE __forceinline void bounds_112070(s_aiming_screen const *screen, real *bounds)
 {
 	bounds[0] = 0.0f - screen->right_frame_count * screen->right_yaw_per_frame;
@@ -2008,7 +2013,7 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // retail's 0xd4, the first angle expansion still differs and retail's prologue still holds the lookup chain
 // ours does not have, so the body stands.
 // MiniMax R (11-16): no new form, no lower score (776): the body is 15 bytes longer than retail's 3403 and the frame is 0xd4 against retail's 0xcc, so every slot sits eight bytes off; retail's first angle is expanded out of line where ours computes it in place.
-// score 739 (was 755): frame 0xd8 versus 0xd4 and first angle expansion remain; retail calls channel_play
+// score 646 (was 739): frame 0xd8 versus 0xd4 and first angle expansion remain; retail calls channel_play
 // MiniMax D (11-11): no new form, no lower score (776); the frame is still 0xcc against retail's 0xd4, and
 // retail's prologue still holds the lookup chain ours does not have: the unit's definition index, then the
 // definition's model tag at +0x38, then that tag's bytes, then +4 and one more tag, all stored into a frame
@@ -2615,6 +2620,59 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // 0xdc); inline `overlay_ratio` helper 834 (3403 B, al 366, mk 203); ternary `screen_a`/`screen_b` 836 (3392 B, +0x23,
 // fr 0xd4). On real-forms (`0xb6760` x3 + `cross3f` + `for`): `pin_real` + two-step ratio 873 (3354 B, fr 0xd4, 41
 // calls, 2 fpatan); `overlay_ratio` + `matrix3x3` projection 880 (3356 B, fr 0xd4). Body unchanged at 739.
+// M3 lane 15 r209 (H2M_FAST with 0x1c6f60, 0x1cd590, 0x107000, 0xbd970, 0xbdb60, 0x10ec00, 0x10e530, 0x166d75,
+// 0x10f890, 0x111590, 0x1130f0, 0x113410, 0xb6760 and 0xcd660, MATCH each run; control 739, aligned 457, masked 210).
+// KEPT 739 -> 677 (3405 B; 646 with the definition moved, see below), three parts. (1) The channel sampler takes the
+// render model and two more arguments it does not read; the state's sampler forwards its own three unread
+// arguments to it, the object callbacks pass the render model they look up, and the vibration samplers pass the
+// render model their caller gives them. That is retail's dead entry chain here (now exact through +0x4c but for the
+// homes), and it let 0x107000, 0x1cd590, 0x10ec00 and 0x10e530 drop the dead locals that stood in for it and still
+// match. The entry order unit, definition, state, graph, control gives retail's load order (720); main's order
+// with the chain 751, definition after control 724, the chain ahead of the state 851, graph before definition 750;
+// the parameter first or last, one parameter or three: the same code. (2) The tail's slot test is the existing
+// dual-wield predicate, called (665 alone; retail expands it, its file here is built /Ob1, and the call lays the
+// single-slot arm first as retail does). (3) The control's three channels are tested through the file's channel
+// test (retail's `cmp word ptr [eax + 6]` on 0x9c and 0xbc; with the predicate 646, without it 697; the local
+// channel's test through it as well 649, 0xb6760 in its place the same code).
+// Other real forms on the 720 body: `for` loop 692; existing cross3f 792; cross3f + `for` 680 (3403 B); channel test
+// + `for` 677; channel test + cross3f 769; all three 669; all three with the projection input through a const
+// reference 706, read in place 706, as three reals 662. With the predicate call: + `for` 724; + cross3f 735;
+// + cross3f + `for` 711; + channel test + `for` 708; + channel test + cross3f 712; all four 701.
+// Frame reading (one traced compile): the render model's home has one counted reference and joins the cell of the
+// overlay loop's id, the blend and the 0x114 weight, as in retail; our frame is 4 bytes longer because the second
+// projection's 12-byte input copy joins the unit's cell (8 bytes in retail), and retail's shared cell sorts below
+// the definition's, which needs the 0x114 id stored there too (two more references).
+// Lead, match-only parts not kept: on the 720 body the GD r35 bundle (0xb6760 x3, cross3f, three-real projection,
+// `for`, two-step ratio, aggregate angles, `active = false` if, nested 0x114 id) is 605 (3422 B, first +0x2b4,
+// aligned 142, masked 84) and with the held `== false` tail test 617 (3417 B, aligned 39, masked 16): everything is
+// then retail's but the overlay loop's channel_play (expanded here, called in retail: 14 B), the `active` clear one
+// row early, the first projection's product order (retail multiplies the k and j terms first) and one x87 load pair
+// inside the expanded 0x11df30. Ablations on 605: no channel helper 662; main's projection copy 645; do-while 635;
+// one-step ratio 639; member angles copy 627; hand-written cross 599 (3403 B); `&=` activity 635; main's 0x114
+// test 615. BLOCKED-BY the inliner's site limit at the overlay loop (calibration, r212 and r332 above).
+// HELD by machine 3 (12-08): the definition declared ahead of the state is a moved declaration (match-only), so
+// the body keeps main's entry order; the chain, the predicate call and the channel test there measure 677.
+// The render model's lookup is one expression, as 0x10f1e0's graph lookup spells it: with the model's tag bytes
+// named in a pointer that is read once the code is the same (646), so the pointer is not kept.
+// M3 lane GA r114 (26 compiled untried fast trials across 2 batches on the 677 base with 0x10f890, 0x111590,
+// 0x1130f0, 0x113410, 0xb6760 and 0xcd660 all MATCH, 0 caveats; control 677 at 3405/3403 B, +0x24, fr=0xd4,
+// 43 calls, 0 fpatan, al=295, mk=200; body unchanged): on 677, scalar project_112070 xyz/zyx 728/729 (fr=0xd0),
+// in-place project_112070 696 (fr=0xd0), dot3f in-place/copy 703/677, basis_dot_xzy 714, for loop 746 (fr=0xd0,
+// 42 calls, 2 fpatan; same 746 with two-if clamp or nested play), cross3f 750 (fr=0xdc), cross3f_staged 742,
+// PIN ratio 677, nested animation_114 id 684, aggregate angles 711, function_111651 all 4 sites 677, swapped
+// function_cd660 arms 674, typed s_unit_definition 677, for+2-step+scalar zyx 682, for+cross3f+2-step+scalar xyz
+// 672 (al=210, mk=85), for+cross3f+in-place 757, for+cross3f+2-step (copy) 723, PIN+for+2-step 736, full bundle
+// on 677 676 (3403 B, fr=0xd0, al=99, mk=57). Match-only leads on 677 (NOT kept): two-step ratio alone 656
+// (3403/3403 B, fr=0xd4, al=282, mk=192), active = false if alone 669 (3403 B), both together 647 (3392 B,
+// al=273, mk=183). Still BLOCKED-BY overlay-loop channel_play inlining and /Ob1 0xcd660. Body unchanged at 677.
+// M3 lane GD r53 (14 untried compiled fast trials with 0x10f890, 0x111590, 0x1130f0, 0x113410, 0xb6760 and 0xcd660
+// all MATCH, 0 caveats; control 677 at 3405/3403 B, +0x24, fr=0xd4; body unchanged): single-expr `0.5f + x * 0.5f`,
+// `0.5f * x + 0.5f`, two-`if` clamp on `do/while` (alone and with `0.5f + x * 0.5f`), ternary PIN clamp, `while (i < 3)`
+// overlay loop, nested `screen_a`/`screen_b`, and flat `wa`/`wb` `else if` all tie 677 (same code); `ratio > 1.0f` first
+// 682 (3403 B); `v`-first in-place `project_112070` 696 (3418 B, fr=0xd0); tail ternary `flags` 687 (3375 B); overlay
+// pointer locals 688 (3406 B); `channels[2]` array 668 (3371 B, calls=42, vector_constructor_iterator vs retail's two
+// ctor calls: NOT kept: moves length away from retail); unparenthesized `-right_frame_count * ...` in `bounds_112070`
+// 602 (3375 B: NOT kept: emits integer `neg` instead of retail's `xorps/subss` and moves 28 B away from retail).
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
@@ -2624,23 +2682,25 @@ void __stdcall function_112070(long unit_index, dword const *node_mask, long nod
 	s_graph_tag *graph = GRAPH_GET(state->graph_tag_index);
 	s_unit_animation_control *control = UNIT_ANIMATION_CONTROL(unit);
 	s_unit_animation_definition *definition = (s_unit_animation_definition *)TAG_BYTES(unit->definition_index);
+	void const *render_model =
+		TAG_BYTES(((s_unit_animation_model *)TAG_BYTES(definition->model_tag_index))->render_model_tag_index);
 	c_animation_channel channel;
-	if (control->channel_9c.graph_tag_index != NONE && control->channel_9c.animation_id.index != NONE)
-		control->channel_9c.sample(1.0f, node_mask, node_count, transforms);
-	if (control->channel_bc.graph_tag_index != NONE && control->channel_bc.animation_id.index != NONE)
-		control->channel_bc.sample(1.0f, node_mask, node_count, transforms);
-	if (control->channel_dc.graph_tag_index != NONE && control->channel_dc.animation_id.index != NONE)
+	if (function_111651(&control->channel_9c))
+		control->channel_9c.sample(render_model, 1.0f, node_mask, node_count, transforms, 0, unit_index);
+	if (function_111651(&control->channel_bc))
+		control->channel_bc.sample(render_model, 1.0f, node_mask, node_count, transforms, 0, unit_index);
+	if (function_111651(&control->channel_dc))
 	{
 		s_unit_seat_definition *seat = function_c8fc0(unit_index);
 		if (unit_animation_control_channel_playing(unit_index) && seat && *(real *)((byte *)seat + 0x1c) > 0.0f)
-			control->channel_dc.sample(*(real *)((byte *)seat + 0x1c), node_mask, node_count, transforms);
+			control->channel_dc.sample(render_model, *(real *)((byte *)seat + 0x1c), node_mask, node_count, transforms, 0, unit_index);
 		else
-			control->channel_dc.sample(1.0f, node_mask, node_count, transforms);
+			control->channel_dc.sample(render_model, 1.0f, node_mask, node_count, transforms, 0, unit_index);
 	}
 	if (control->animation_104.index != NONE && state->channel_play(&channel, control->animation_104, 0x400))
-		channel.sample(1.0f, node_mask, node_count, transforms);
+		channel.sample(render_model, 1.0f, node_mask, node_count, transforms, 0, unit_index);
 	if (control->animation_108.index != NONE && state->channel_play(&channel, control->animation_108, 0x800))
-		channel.sample(1.0f, node_mask, node_count, transforms);
+		channel.sample(render_model, 1.0f, node_mask, node_count, transforms, 0, unit_index);
 	control->flags &= ~0x60;
 	if (!(bool)((definition->flags >> 11) & 1) && state->graph_tag_index != NONE)
 	{
@@ -2649,7 +2709,7 @@ void __stdcall function_112070(long unit_index, dword const *node_mask, long nod
 		{
 			c_type_709360 id = state->overlay_default_get();
 			if (id.index != NONE && state->channel_play(&channel, id, 0))
-				channel.sample(*(real *)((byte *)unit + 0x208), node_mask, node_count, transforms);
+				channel.sample(render_model, *(real *)((byte *)unit + 0x208), node_mask, node_count, transforms, 0, unit_index);
 		}
 		if (state->unknown7c != 0xe0000c2)
 		{
@@ -2769,8 +2829,7 @@ void __stdcall function_112070(long unit_index, dword const *node_mask, long nod
 			}
 		}
 	}
-	unit = UNIT_ANIMATION_OBJECT(unit_index);
-	if (*(char *)((byte *)unit + 0x212) == NONE || *(char *)((byte *)unit + 0x213) == NONE)
+	if (!function_cd660(unit_index))
 	{
 		if (control->animation_10c.index != NONE)
 		{
@@ -2778,19 +2837,17 @@ void __stdcall function_112070(long unit_index, dword const *node_mask, long nod
 			if (control->slots[0].unknown1 && function_1d9370((s_1d9240 *)&control->slots[0]) < 0.0001f)
 				flags = 0x400;
 			if (state->channel_play(&channel, control->animation_10c, flags))
-				channel.sample(1.0f, node_mask, node_count, transforms);
+				channel.sample(render_model, 1.0f, node_mask, node_count, transforms, 0, unit_index);
 		}
 	}
 	else
 	{
 		if (control->animation_10c.index != NONE && state->channel_play(&channel, control->animation_10c, 0x400))
-			channel.sample(1.0f, node_mask, node_count, transforms);
+			channel.sample(render_model, 1.0f, node_mask, node_count, transforms, 0, unit_index);
 		if (control->animation_110.index != NONE && state->channel_play(&channel, control->animation_110, 0x800))
-			channel.sample(1.0f, node_mask, node_count, transforms);
+			channel.sample(render_model, 1.0f, node_mask, node_count, transforms, 0, unit_index);
 	}
 }
-
-bool function_cd660(long unit_index);
 
 // @retail 0x1130f0
 void __stdcall function_1130f0(long unit_index, long node_count, transform4x3f *nodes)
@@ -3639,6 +3696,20 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // `objects` x2, or `function_0b6760` on the 9 inlined sites all 691 (2581 B: `local_4` takes ESI via the `je 0x111c7a`
 // live-range merge); `objects` x2 + combined `local_30` 582 (2576 B, fr 0x80, +0x28, al 307). Still BLOCKED-BY
 // contributor 0xe6a20. Body unchanged.
+// M3 lane GC r48 (18 untried compiled fast trials across 2 batches with 0x111590, 0x113910, 0x10eef0, 0xe6a20, 0xe6b00,
+// 0x10dc70, 0x10eaf0, 0x10ff40, 0x1cb5b0, 0x1cd070, 0xb6760 and caller 0xdd360 MATCH unless noted; control 557 at
+// 2573/2577 B, +0x0, fr=0x7c, al=316, mk=106; body unchanged): `local_29` initialized from first compare + second `if`
+// 558 (`al=314`); `local_30 = local_6; if (!local_28) local_30 = true;` 624 (`2564 B, fr=0x7c, al=259`, with init
+// `local_29` 625); `local_28` first + init `local_29` 754 (`0xdd360` DIFF); `s_animation_names req_names =
+// local_2->stored_names` copy 629 (`2596 B, fr=0x80, +0x28`); explicit `+0x70`/`+0x78`/`+0x74` locals before
+// `resources_request`, commuted `(arg_0 ^ ++g_55e70c)`, `local_1->flags &= ~0x80`, and 3-caller `__forceinline`
+// `channel_is_playing` helper all tie 557 (same code); `active_flags` ahead of `local_13`/`local_14` in channel 0 557
+// (`al=362`); re-fetching `UNIT_ANIMATION_CONTROL(local_0)` in `channel_bc` only (`696`), `channel_9c`+`channel_bc`
+// (`694`), or dropping top-level `local_1` completely (`622`, `fr=0x78`) all break caller `0xdd360`; shared 2-caller
+// `__forceinline` overlay helper for `channel_9c`+`channel_bc` with outer `!(local_2->flags & 1)` guard hits 571
+// (`2573 B, al=145, mk=72`, all 12 peers `MATCH`; with inner guard 584 at `mk=80`, + direct `||` `local_29` 568, +
+// `fr=0x80` combined `local_30` 582 at `2576 B, +0x28, al=136, mk=88`, plain `inline` stays out of line at 1010). Still
+// BLOCKED-BY contributor 0xe6a20. Body unchanged.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {

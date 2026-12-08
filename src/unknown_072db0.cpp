@@ -2720,6 +2720,28 @@ bool function_1900a5(long index);
 // + write switch, or with `if (variant) ... else player->state = 1` at 2878 B); remaining + alpha + `failed` 674
 // (2830 B); full clean combo 665 (2830 B). Still blocked by /arch:SSE and cross-TU /Ob1 inlining of 0x647d0 and 0x75890.
 // Body unchanged.
+// M3 lane GA r111 (14 compiled untried clean-main fast trials with all 13 matched peers 0x749b0, 0x75790, 0x192e60,
+// 0x1900a5, 0x75890, 0x80940, 0x80bf0, 0x80aa0, 0x80d70, 0x73ca0, 0x741f0, 0x647d0 and 0x755d0 MATCH every run, 0
+// caveats; control 633 at 2862/2862 B, +0x1a, fr 0xc0; body unchanged): single-expression nested `delay` ternary,
+// top-of-loop `if (added >= 4) break`, outer completion `switch (player->state)` filter, outer-scoped `long index`,
+// `continue`-based users loop (no `valid` bool), swapped `memcmp` operand orders in request and completion loops, and
+// nested write-gate `if` all tie 633 (2862 B); `dword` logged-out reset counters 634 (2862 B); `player->state == 4 ? 5 : 2`
+// 640 (2862 B); combined `||` `delay` ternary 665 (2862 B); default-2000 `||` `delay` 668 (2862 B); duplicated `if/else if`
+// write-poll cleanup 697 (2910 B); shared read-poll cleanup under `state < 0 || state > 1` 770 (2734 B). Still blocked
+// by /arch:SSE (`cmovne` at 0x74b25) and cross-TU /Ob1 inlining of 0x647d0 and 0x75890.
+// M3 lane GA r113 (17 compiled untried clean-main fast trials across 2 batches with all 13 matched peers 0x749b0,
+// 0x75790, 0x192e60, 0x1900a5, 0x75890, 0x80940, 0x80bf0, 0x80aa0, 0x80d70, 0x73ca0, 0x741f0, 0x647d0 and 0x755d0
+// MATCH every run, 0 caveats; control 633 at 2862/2862 B, +0x1a, fr 0xc0, al 400; body unchanged): ternary
+// `logon_status` local, early return on logged-out path, struct assign `values->owner` with `memcpy(values->unknown10,
+// ...)`, `if`-scoped users `variant` decl, chained `records_used = properties_used = 0`, nested `if` guards for `80940`
+// and `online_stats_read`, and `received++` ahead of `function_75790` all tie 633 (2862 B); `records_used++` after
+// `record->type` with `record->properties` ahead of `record->count` 634 (2862 B, al 395); nested `if (state < 0 ||
+// state > 1) { if (state == 2) ... }` on read poll 639 (2862 B, al 394) and on both polls 635 (2862 B, al 386);
+// flipped `read_failures <= 3 ? 2000 : 300000` 636 (2862 B); cached `property_count` completion bound 641 (2862 B);
+// direct `g_509450.read_records[records_used]` without `record` local 644 (2862 B, al 373); split `variant->type != 5`
+// users check 658 (2862 B); cached `record_count` completion bound 658 (2846 B); inverted `if (received != 6) { ...
+// failed = true; } else player->state = 3;` 659 (2846 B, al 392). Still blocked by /arch:SSE (`cmovne` at 0x74b25) and
+// cross-TU /Ob1 inlining of 0x647d0 and 0x75890.
 // @retail 0x74aa0
 void function_074aa0(void)
 {
