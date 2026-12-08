@@ -93,7 +93,7 @@ lands.
 
 The whole-game build is tracked too. On 2026-12-08 every object compiles and
 the game links with the stub files; 35 functions with source are not
-reachable yet, and 11 of 2756 named globals are not at retail's starting value
+reachable yet, and 11 of 2770 named globals are not at retail's starting value
 yet (7 of them are the physics library's license data, left out on purpose). The table is under [Recompiling](#recompiling).
 
 ## Recompiling
@@ -121,6 +121,7 @@ compiles every file and links the game. Its progress, measured on `main`:
 | 2026-12-08, after batch 562 (#1969) | all 1887 | yes | 17 | 38 | 11 of 2756 |
 | 2026-12-08, after batch 567 (#1974) | all 1887 | yes | 17 | 35 | 11 of 2756 |
 | 2026-12-08, after batch 568 (#1976) | all 1887 | yes | 17 | 35 | 11 of 2770 |
+| 2026-12-08, after #1983 | all 1887 | yes | 17 | 35 | 11 of 2770 |
 
 The goal is 0 in the last three columns, apart from library code: the 17
 symbols still unresolved are all library code, which the console build takes
@@ -351,6 +352,8 @@ Thank you to everyone who has contributed to this project so far:
   differential tests, and recorded checks of the team-balancing code.
 - [slickwarren](https://github.com/slickwarren): notes on what still differs
   in 0x1995a0.
+- [Scarlet-Noble](https://github.com/Scarlet-Noble): notes on what still
+  differs in 0x185be0.
 
 [@kirklandsig](https://github.com/kirklandsig) maintains the project: runs the
 build, reviews and merges every pull request, and keeps the
