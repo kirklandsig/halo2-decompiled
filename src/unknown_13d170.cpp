@@ -1581,6 +1581,23 @@ struct s_physical_block_iterator
 // false again and then true under one `if` 201 (same code: its branches still thread past the take test); case 0 as
 // nested time tests (`<`, then `==` assigning the page test) 235 (1178 B); the flag left uninitialised and cleared
 // in an `else` of the `have_best` test 201 (same code). Body unchanged.
+// M3 lane GB r108 (HELD, plain confirmed 184 from 201 at 1213/1213 B, +0x1cc, al 131->86, mk 87->43, 7 file peers
+// MATCH; 44 fast trials across 7 batches): kept clean switch (`default, case 1, case 0` + dual unsigned
+// `MAX(physical->time - ..., 0)` + `case 0` `if (time < best.time) better = true; else if (time == best.time) better
+// = pages < best.pages;`, 197 at 1194 B, al 91, mk 59 alone) paired with sibling-style direct `physical->blocks->data`
+// insertion (`next_block` local + `before` re-fetched after `if/else`, 214 at 1228 B, al 116, mk 75 alone; combined
+// 184 at 1213 B, al 86, mk 43, matching retail's in-place cases and 0x13d7e1..0x13d7f0 reload). Untried variants on
+// that clean switch: `entry->next = next_block` without `before` 187 (1213 B, al 97, mk 58), `entry->previous = NONE`
+// after head test 186/200 (1200/1197 B, al 71/82) or in both head arms 186/188 (1213 B, al 83/82), keeping `before`
+// ahead 196 (1200 B), keeping `blocks` local before `before` 189 (1213 B), no `after` local 186 (1213 B), two-stage
+// insert 189 (1213 B, al 80, mk 28), `case 0` `better = time < best.time; if (equal) ...` + direct insert 185 (1213 B,
+// al 90, mk 45), `case 0` `!=` ternary 258 (1182 B), `case 0` `else if` on `case 0, 1, default` 209 (1193 B), `best`
+// before `pages` / `best_age` first / `now` local / unsigned `(dword)` `MAX` / `s_physical_block_view` cast on `default`
+// 197..217, signed `(long)` `MAX` 399 (frame 0x1058); on match-only `bool older` (`115`/`106` at 1213 B, al 45, mk 15):
+// `older` + `blocks`-dropped direct insert 110 (1213 B), `older` + two-stage insert 106 (1213 B). Remaining: case 0's
+// `setl al` vs retail `jge/mov al, 1`, walk's `add ebx, edi` + `mov edx, edi`, and `after` arm out-of-line past `ret`.
+// HELD by machine 3 (12-08): the 184 needs case 0 rewritten as an `if`/`else if` and the second MAX with its
+// operands swapped (match-only forms); retail's case order with the direct reloads alone measures 217. Body unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

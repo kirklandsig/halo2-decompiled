@@ -3475,6 +3475,27 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // countdown helper (`636`), prologue reorder (`643`), `horiz`/`vert` with split case 6 (`396`), and zero-spill locals
 // `t0`/`t8`/`f2`/`wait8`/`f78`/`f_top`/`f_jump`/`f_set`/`f14` (`367..615`, `2396 B`, `mk` down to `29`) all stay `act=edi`.
 // Body unchanged.
+// M3 lane GD r48 (48 compiled untried fast trials + 1 repro across 3 batches with 0x110ab0, 0x258a00, 0x258cf0,
+// 0x25a130, 0x259ec0 and 0x259d90 all MATCH throughout; control 399 at 2416/2396 B, +0x51, act=ebx; body unchanged):
+// combining multi-use tail `horiz`/`vert` (`hv`) with `byte f_set = local_2->field_3 | 8; local_2->field_3 = f_set;
+// if (!(f_set & 0x10))` on the full retail-shaped base (exact case 6 + `long` case 18 + `dot3f(&displacement,
+// &local_2->field_c)` + `case 7/8->0` fallthrough + `case 5 !e70e0` + `case 20` `goto` and `b0 == NONE || d1` +
+// `dx/dy/dz`) hits **87** (`2400/2396 B, +0x5c, 622/623 insns, al=35, mk=13, act=ebx`, held as a patch): zero stack
+// spill and zero request-case flag locals, matching 570/588 insns verbatim (105 straight prologue/tail insns and 362
+// straight insns across cases 2..20 including case 4 and case 20 loop `nop`, leaving only 2 lines in case 2's 2D dot
+// and the tail jump block's `hv`/`fset`/scratch rotation; not kept: relies on match-only helpers/swaps/goto). Ablations
+// on that base: `hv` alone `620`, `hv+f2` `620` (`+ c2 dot swap` `620`, `+ 0x464 first` `620`, `+ length_sq3f` `390`,
+// `nogoto` `616`), `hv+t0+t8` `375`, `hv+4z` `375`, `hv+ftop+fjump` `375`, `hv+6` (no `fset`) `375` all stay `act=edi`,
+// proving the 3 `local_2` refs dropped inside the tail jump block (`hv`+`fset`) are the flip trigger; `hv+all7` `326`
+// (`al=57, mk=30, act=ebx`; `nogoto` `344` at `2396 B`; `k,j,i` case 4 `329`), `hv+f6` `177` (`+0x5c, 623/623, al=48,
+// mk=25, act=ebx`). Without `hv`: `all8` (`t0/t8/f2/f14/ftop/fjump/fset/f78`) `376`, `all7` (no `fset`) `346` (`618/618`),
+// `wait8+all7` `409`, `tflags+fset` `484` stay `act=edi`, while `tflags+all6` `541` (`623/623`), `tflags+wait8+all6`
+// `558`, `all8+f6` `395`, `all8+f18` `420` and `all8+f6+f18` `287` (`al=52, mk=26`) flip `act=ebx`. On the `else if
+// (b0 != NONE) local_3 = d1` + `dot3f(&local_2->field_c, &displacement)` base (repro `602` `act=edi`), `hv` paired with
+// any of `f2`/`f14`/`t0`/`t8`/`ftop`/`fjump`/`f78`/`c5_arg2`/`length_sq3f` flips `act=ebx` at `414` (`2396 B, +0x51,
+// al=87, mk=74`; `+ fset` or `all7+hv` `415`), while zero-spill groups without `hv` stay `act=edi` (`602..627`). On
+// clean HEAD `399`: `hv` `432`, `+ c4 dot3f` `477`, `+ c18/c21` refs `466` (all `act=ebx`), `+ c2 agg` `605` (`act=edi`).
+// Body unchanged at 399.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

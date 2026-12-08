@@ -1214,12 +1214,9 @@ bool s_animation_state::blend_counters_update()
 void s_animation_state::sample(long unused1, real weight, dword const *node_mask, real_quaternion_transform *transforms,
 	long unused5, long unused6, long node_count)
 {
-	long const *local_0 = &unused1;
-	long const *local_1 = &unused5;
-	long const *local_2 = &unused6;
 	if (g_46fbf5 && channel_valid(&channels[2]))
 	{
-		channels[2].sample(weight, node_mask, node_count, transforms);
+		channels[2].sample((void const *)unused1, weight, node_mask, node_count, transforms, unused5, unused6);
 		if (node_count > 0 && (!node_mask || (node_mask[0] & 1)))
 		{
 			translation_apply((real_orientation_1ce110 *)transforms, weight);
@@ -1227,18 +1224,18 @@ void s_animation_state::sample(long unused1, real weight, dword const *node_mask
 	}
 	else if (g_46fbf4 && channel_valid(&channels[1]) && unknown80 >= 0.9999f)
 	{
-		channels[1].sample(weight, node_mask, node_count, transforms);
+		channels[1].sample((void const *)unused1, weight, node_mask, node_count, transforms, unused5, unused6);
 	}
 	else if (g_46fbf4 && channel_valid(&channels[1]) && !(0.0001f >= unknown80 || unknown80 >= 0.9999f))
 	{
 		real fraction = blend_fraction_get();
 
-		channels[0].sample(weight, node_mask, node_count, transforms);
-		channels[1].sample(fraction * weight, node_mask, node_count, transforms);
+		channels[0].sample((void const *)unused1, weight, node_mask, node_count, transforms, unused5, unused6);
+		channels[1].sample((void const *)unused1, fraction * weight, node_mask, node_count, transforms, unused5, unused6);
 	}
 	else
 	{
-		channels[0].sample(weight, node_mask, node_count, transforms);
+		channels[0].sample((void const *)unused1, weight, node_mask, node_count, transforms, unused5, unused6);
 	}
 }
 

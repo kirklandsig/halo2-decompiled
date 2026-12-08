@@ -2473,6 +2473,19 @@ PRIVATE inline void *primitive_mask_get(s_primitive_data_4d0b0 *data, long index
 // decode and store order, the long copy of the index kept in the frame, the geometry kept in a frame cell, and the
 // unread byte at [esp+0x58] (cleared after the entry pointer is formed, set after the 0x15c90 call).
 // Still BLOCKED-BY 0x449e0's per-site expansion: its parameter's address is what computes the bit early.
+// M3 lane GA r111 (25 compiled untried fast trials across 2 batches on the 265 base with all 14 matched peers 0x4daa0,
+// 0x3bea0, 0x4d720, 0x449e0, 0x4dc60, 0x4d640, 0x4d9c0, 0x1caa0, 0x1c0d0, 0x4d830, 0x4d7c0, 0x44940, 0x15c90 and
+// 0x12ccf0 MATCH every run, 0 caveats; control 265 at 1418/1418 B, +0x4, fr 0x30; body unchanged): `entry` formed after
+// the mode-16 guard, single-exit `!((entry_flags & 0x4000) && mode == 16)`, typed 12-byte bitmap-ref struct with `long
+// const &`, compound outer `i, j` without `continue`, nested `mode == 18 || mode == 19` override, typed `s_1c8c0_stream *`
+// locals, `long entry_flags`, and arm-2 direct texture-first all tie 265 (same code except arm-2 texture-first swapping
+// eax/ecx on texture); bitfield-unpacked `packed` struct 272 (1418 B); uniform direct texture-first 375 (1418 B);
+// `entry_flags` in tail `strip`/`filtered` 377 (fr 0x34); two-use `byte definition_flags = definition[0x16]` 380;
+// `long value` 396 (1399 B); `TEST_FIELD_BIT((entry_flags >> 14) & 1)` 397; `byte part_index` 398 (1398 B); `entry_flags`
+// in mode 3 402 (1418 B); uniform `s_primitive_mapping_4d0b0 const *` bitmap-first 407 / texture-first 421 (1398 B);
+// `definition` first + `short part_index` 411 (1398 B); `entry->tag == NONE` first in mode 3 411; per-path `bitmap = NONE`
+// / both NONE 433/433 (1398 B); `long index` 433 (1398 B); `prefetch_base` pointer 435 (1399 B); `mode == 16` first in
+// guard 437 (1398 B). Still BLOCKED-BY 0x449e0's per-site expansion and the unread byte at [esp+0x58].
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)

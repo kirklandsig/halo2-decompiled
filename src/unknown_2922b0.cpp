@@ -1509,6 +1509,19 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // Cross 2 `k,i,j` stores `584`, Corner 1 `k,j,i` `569`, plain struct `local_9` `562` (all keep `i,k,j` reloads). Clean
 // HEAD trials: symmetric inline `sqrt`+`function_2922b3` across all 4 rays with `OBJECT_DATUM_GET`+`s`/`c` `421`
 // (`2865 B`), `OBJECT_DATUM_GET` + `vector3f_scale` `up_part` + tail `cross3f` `551` (`2886 B`). Body stays at 219.
+// M3 lane GC r44 (20 untried + 1 repro compiled fast trials across 2 batches with all 4 matched peers 0x1e5450,
+// 0x30bf0, 0x1697c0 and 0x1ecf50 MATCH and 0x1eb8a0=567 throughout, 0 caveats; control 219 at 2888/2886 B, +0x91;
+// body unchanged): on HEAD 219: `local_19` at top of tail `else` + `s`/`c` ties 219 (`al=88, mk=44`); pre-initialized
+// `local_10`/`local_11` before `if (arg_6)` 628 (`2876 B`); `OBJECT_DATUM_GET` + `s_2922b0_basis_vv` view 609 (`2871 B`);
+// `OBJECT_DATUM_GET` + symmetric inline `sqrt` with shared `real t` across all 4 rays + `s`/`c` 612 (`2854 B`). On
+// `score 5` match-pursuit template (with `local_19` in Dot 3 = 47 at `2886/2886 B, +0x297, 667/667`, already giving
+// Cross 4 `0x80*0x78` while flipping `0x78*0x7c`/`0x80*0x70`/`0x74*0x7c`): `cross3f_staged_ref` at Cross 1 and
+// `local_19` before `local_10` tie 47; whole-block `side` ptr 540 (`2886 B`), post-join `side` ptr or `const &` 561,
+// Cross 1+2 `side` ptr 564, zero-init `{0,0,0}` or dead `k,j,i` pre-stores on `local_9` 347 / 346 (dead stores vanish
+// and `0x292544` join reloads stay `i,k,j`), `.n[]` `local_9` corners+tail 610; tail `local_19` at top of `else` 22
+// (`2887 B, al=11`), mixed array/vector `forward`/`up` views `av`/`va` 23 / 23 (`2886/2886 B, +0x297`), `local_19 =
+// local_10 + 1` 41 (`2886/2886 B, al=6, mk=3`, matching all 32 final dot/store/epilogue insns verbatim), `fwd`/`up`
+// `const &` 225, `s_2922b0_basis_vv` ptr or ref 449 / 449. Body stays at 219.
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)
