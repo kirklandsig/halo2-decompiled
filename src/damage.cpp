@@ -4418,6 +4418,14 @@ enum
 // ESI); `accumulator.field_4_2->flags & 1` in shield block, `accumulator` at loop top, `DAMAGE_OBJECT` for
 // `object_definition`, kill-block `s_damage_object &victim = *object`, and `accumulator.field_4_2->flags & 0x80` in
 // kill test all tie 229.
+// M3 lane GC r50 (12 compiled untried fast trials + 1 repro with all 11 matched peers MATCH each run; control 309 at
+// 1885/1880 B, +0x21; body unchanged): on HEAD 309: separate `objects[object_count] = index; object_count++;` and
+// nested side-effect `if` tie 309 (same code); `current` before owner stores with `kill` after `owner_object_index` or
+// after all 3 owner stores 399 / 396 (`1888 B`, both recover event `ax` with `al 68/70`). On rebuilt `229` lead
+// (`1881/1880 B, 534/533 insns, +0x32, al 36, mk 14`): separate `object_count++`, C++ if-init `local_9127e6`, nested
+// kill `if` (preserving retail test order), nested `node_index`/`region_index` guards, nested side-effect `if`, and
+// nested zero-damage `if` all tie 229 (same code); `if (object_index != NONE) do ... while` parent walk 233 (`al 38`);
+// `object_definition` before `info` 244 (`al 43`). All leave `object_count` in `ESI` and kill-block `object` in `ESI`.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)

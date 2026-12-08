@@ -2296,6 +2296,27 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // 406 (97). Reading of the direct arm on these forms: retail's fallback copies delta into the normalised copy's own
 // cell (+0x14) and loads from there, which is main's two-object form with the two cells the other way round, so the
 // three-object form there is not retail's source even where its cells agree.
+// M3 lane GD r54 (49 compiled untried fast trials across 4 batches with 0x1f0450/0x24590/0x1f03e0/0x30bf0/0xa75d0/
+// 0x2b400 all MATCH and 0x1f1460=232, 0x1f2250=413 throughout; control 198 at 3047/3047 B, +0xd; body unchanged):
+// in-place 2-step/3-step Arm 2 delta (scale + planar_add_scaled / + scale + sub) and in-place Arm 3 delta
+// (vector3f_scale + -= current) on HEAD: 2-step Arm 2 506, 3-step Arm 2 501, in-place Arm 3 501, combined 494/493;
+// plus direct member stores 305 (626/626i, al 114, mk 74) / 431 (al 104, mk 84); plus dropping function-scope `input`
+// 311 / 441 (al 89, mk 67; Arm 3 only 397; Arm 2 only 550 at 3047 B; unnamed speed 392; vector3d_from_points3d Arm 2
+// sub 434); plus `direct` first 307 / 437 (+0x3d, al 85, mk 67, entry + Arm 1 exact; unnamed speed 398; Arm 2
+// vector3f_assign 549). On that 437 base: Arm 3 `vector3f_add` (either arg order) 265 (3052 B, 626/626i, +0x3d, al 85,
+// mk 67, restores Arm 1 tail-share); reversed member stores 437; history pointer 426; `magnitude3d` history 427 (3035 B;
+// + `vector3f_add` 437; + `function_1f087b` flying crosses 427); `limit` by-value helper 654 (3135 B), by-ref 437,
+// declared before `delta` or renamed 437; 3-object limiting in both arms 423 (3047 B, a2=+0x14, a3=+0x20). On HEAD:
+// Arm 3 `vector3f_add` 542 (3047 B); dropping `input` 485 (+ `direct` first 481); swapped history `desired` order 370.
+// Structural finding on the 265 base: 3-object limiting in Arm 3 alone (keeping retail's 2-object limiting in Arm 2!)
+// flips BOTH Arm 2 and Arm 3 stack homes to retail's exact +0x14 / +0x20 and ties 198 (3054 B, +0x3d, 626/626i, al 155,
+// mk 125; identical to 3-object in both arms 198; without `direct` first 202; Arm 2 3-object alone stays 265 at
+// +0xc/+0x2c; Arm 2 `vector3f_assign` 384 at +0x65; HEAD-style `noin` + Arm 3 3-object 470 at 3047 B, al 117, mk 66).
+// Applying Arm 3 3-object limiting alone onto HEAD (`input` kept) also lands +0x14/+0x20 across all 10 variants:
+// in-place Arm 3 + direct Arm 2 + Arm 3 `vector3f_add` 460 (3047 B, al 113, mk 71; + `direct` first 456 at +0x31, al
+// 109; Arm 3 `vector3f_assign` 543), + direct Arm 3 279 (3049 B, 626/626i, al 120, mk 82), HEAD Arm 3 + direct Arm 2
+// + `vector3f_add`/direct Arm 3 471/471 (3047 B; Arm 2 `vector3f_assign` 547), 3-step/2-step Arm 2 + in-place Arm 3
+// 523/568/525. Body unchanged at 198.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
