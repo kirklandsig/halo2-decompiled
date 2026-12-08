@@ -1427,6 +1427,21 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // parameter at each use in the blocking part (ours holds it in EBX) and has no register holding NONE at the loop top;
 // the second transform loop's jump over padding is alignment only (retail's loop head falls on a 16-byte boundary).
 // Body unchanged; still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
+// M3 lane 11 r223 (fast screen with the 12 matched peers MATCH and 0x2c0d60 718 each run; control 625 at 2986 B,
+// aligned 393, masked 193). One cause followed: at the head retail loads the actor pool's base into EBP, reads the
+// vehicle field as `[offset + base + 0x26c]` into ECX and only then adds the base to form the actor pointer; ours folds
+// the base into the add and compares the field in memory, which leaves EBP free for `count` and rotates the state,
+// object-index and flag registers. Forms, none of which gives retail's two uses of the base (each folds back to this
+// body's block): the field read into a local ahead of the pointer, through the pool expression 627, with the pool base
+// and the offset named 628, through actor_get with the pointer taken from its result 626; the test first and the
+// pointer assigned after it 628; the read through a file-local inline getter of the field 627, that call ahead of the
+// pointer 628, a bool getter 627, its result named ahead of the pointer 627; the two sums written with their operands
+// the other way round (offset first in the test 627, offset first in the pointer 627, the field offset added to the
+// base first 627, to the offset first 627, that read ahead of the pointer 627); the pointer and the test under two
+// sibling tests of the actor index with the test's own lookup 627, reading through the pointer 625 (same code), the
+// test's statement first 628; the pointer as an address-taken local (a reference declared and unused 625, read through
+// it in the step loop 625, stored through it with the test's own lookup 627). Body unchanged; still BLOCKED-BY
+// 0x2c0d60 and 0x2c0d00.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,
