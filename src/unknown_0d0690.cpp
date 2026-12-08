@@ -2260,6 +2260,19 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // mk=33`): `base * lm * 2.0f * square` 297 (`2189 B, +0x2b`), `lm * base * 2.0f * square` 231 (`2193 B`), two-step
 // `record->color2 = (base*lm)*2.0f` / `(lm*base)*2.0f` 153 / 370 (`2189 B`), `color3f product = (base*lm)*2.0f` /
 // `(lm*base)*2.0f` 406 / 512, interleaved scalar `pr/pg/pb = (lm*base)*2.0f` / `(base*lm)*2.0f` 370 / 150 (`2189 B`).
+// M3 lane GC r46 (27 untried + 3 repro compiled fast trials across 2 batches with 0xd4080 215 and all 8 matched peers
+// 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80, 0x13b390, 0x30bf0, 0x170d70 and 0x209520 MATCH throughout unless noted; control
+// 501 at 2189/2189 B, +0x2b, fr=0x28; body unchanged). On HEAD 501: `length` before `normal` 527 (`2193 B`), +
+// `normalize3d` both 525 (`2189 B`), signed `long flags` in struct + mask LHS 501 (same code), inline `lighting_flags_match`
+// 529 (`2194 B`), `entry < end` ptr scan 508 (`fr=0x24, 0xd4080=393`), `2.0f*(sq*(lm*base)) + (1-sq)*c1` 515, existing
+// `pin_real` on `direction0.k` alone 520, `scale1+scale2` before scales + `luminance = lighting_pin` (no `attenuation`)
+// 540 (`2207 B, mk=187`). On retail-order + `scale0` accum (`369` repro at `2189 B, mk=33`, `length`-before-`adjusted`
+// `510` at `mk=38..39`): `prod_g/b/r` scalar order 369 (`mk=45`, `c1`-first 369), `prod_r/g/b` + late `complement` 371
+// (`lm*base`) / 191 (`base*lm`), `primary` reuse + `color3f product` (`lm*base`) 464, `product = (base*lm)*sq` 374
+// (`2175 B`), `color2 = (lm*base)*sq` then lerp 370, inline `lighting_flags_match` 221 (`2190 B, mk=56`, `test ebx, eax`
+// stays), `pin_real` on `direction0.k` 371; on `length`-before-`adjusted` (`510`): signed `long flags` 510, `bit = type
+// + 1` in loop 510, `lighting_flags_match` 509, `primary` reuse + `product` 531, `product = (base*lm)*sq` 481 (`2173 B`),
+// `color2 = (lm*base)*sq` 514, `prod_rgb + comp` 511, `prod_gbr` 508, `struct prod + comp` 539, `pin_real` dir0 505.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)

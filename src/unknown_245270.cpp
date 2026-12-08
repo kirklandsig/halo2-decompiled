@@ -1520,6 +1520,17 @@ void function_245400(s_source_245400 const *source, long index,
 // inline point-transform copy orders `y,z,x` 40 (`al=30, mk=27`), `x,z,y`/`z,x,y`/`z,y,x` 46 each (`al=30, mk=27`); `k,j,i`/
 // `j,i,k` edge sub 52/51; naming both `ak` and `bk` (5-vs-5 ref tie) 167 (`al=40, mk=35`); edge-first / early-table
 // variants 199..233. Still BLOCKED-BY 0x142640 (`/Ob1`) and operand-rank/CSE ties (`a.k` shared load and `j`/`y` rows).
+// M3 lane GC r46 (14 untried + 1 repro fast trials with 0x245aa0, 0x245400, 0x244de0, 0x245270 and 0x245850 all 5 MATCH
+// throughout; control with all 9 peers 163 at 783/783 B, +0x2, fr=0x24; body unchanged): on HEAD, retail `+0xa` ->
+// `materials` -> `second_mat` -> `+0x8` order 165; `materials` first with `first_material` before `second_material` 213;
+// `cross3f_staged` + stepwise `k,j,i` dot 214; edge-first grouped `(k+j)+i` or `k+(j+i)` dot 217 each (768 B); hoisted
+// plane table before material compare 219; structured inline facing predicate without inner `return` 224 (765 B);
+// branched scaled-vs-unscaled `matrix_transform_vector` 360 (908 B). On the `r271` `0x2c` + file-local `x,z,y`
+// `0x142640` diagnostic (`40` repro at 789/783 B, +0x35, al=38, mk=27): edge-first dot ties 40; structured predicate
+// without inner `return` 65 (`al=58, mk=50`); named `ak` (original or swapped plane pointers) 168 / 164 (`mk=22/29`);
+// inline 2-step `y` point transform hits 39 (789/783 B, al=31, mk=23); adding 2-step `j` vector transform hits 40
+// (791/783 B, al=25, mk=19, 185/210 insns exact, leaving only cross `a.k`/sides and `x * forward.j` operand side in both
+// transforms). Still BLOCKED-BY 0x142640 (`/Ob1`) and operand-rank/CSE ties.
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,
