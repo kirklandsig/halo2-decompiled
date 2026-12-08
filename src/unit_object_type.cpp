@@ -9242,6 +9242,25 @@ real function_50650(real cosine);
 // & dropping pitch_done 503 (with 3 named rows 497).
 // HELD by machine 3: dropping the two one-use locals is a match-only form, kept only inside a byte match; the patch is
 // held and the body is unchanged.
+// M3 lane GC r42 (39 compiled untried fast trials across 5 batches with 0xcba50, 0xc7750, 0xc7300, 0xc75d0, 0x30bf0,
+// 0xc60c0, 0x1faa20, 0x1faf80, 0x1e5af0, 0xc8290 and 0x11df30, all MATCH unless noted; control 217 at 2483/2483 B,
+// +0x2; body unchanged): on HEAD 217: C89 top-of-function local declarations, real_bounds const *limits,
+// frame->rotation + __forceinline to-frame, and real c[3] assigned to-frame all tie 217; real c[3] brace-init and
+// field-copied vector3f c + named rows x/y/z both drop 217 -> 211 (-6, under keep bar, all 11 peers MATCH; vector3f c
+// without named rows 212); shared unit_clamp_angles across 0xc7840 and 0xcba50 223 (0xcba50 118); atan2 +
+// unit_vector_pitch at all 3 sites 455 (2496 B). Match-pursuit breakthrough on the held 17 lead (rebuilt at 17, 11/11
+// peers MATCH): field-copied vector3f c (c.i = v->i; c.j = v->j; c.k = v->k;) + named rows real x, y, z in
+// unit_vector_to_frame drops 17 -> 7 (2483/2483 B, exact 0x80 frame, +0x41, 604/611 insns byte-exact, all 11 peers
+// including 0xcba50 MATCH), fixing both Site 2 left row and target_angles sqrt without flipping axis/predicted/
+// predicted_angles (leaving only the 7 insns of Site 1 left row; same 7 with j/i/k row order, brace-init vector3f c,
+// interleaved row stores, vector3f_assign input, frame->rotation inline, y-x-z order, or (frame, v, out); vector3f_assign
+// out/both and x-z-y order 7 with 0xcba50 32; NOT kept: rests on held match-only 17 base and named row locals); real
+// c[3] assigned without named rows drops 17 -> 11 (11/11 peers MATCH, fixes Site 2 left row; returning vector3f * 11;
+// + named rows 16, 0xcba50 11; k/j/i assign 25, 0xcba50 8); real c[3] brace-init and vector3f c without named rows 35
+// each (11/11 peers MATCH); c.i/k/j or c.j/i/k + named rows 21 (0xcba50 8); vector3f r output copy 60; C89 all/scalars,
+// top vectors, real_bounds const *limits, frame->rotation + __forceinline, and v->n[0..2] scalars all tie 17; shared
+// unit_clamp_angles 48 (0xcba50 118); dot3f on field-copied c 75/74 (0xcba50 36); stepwise y 95 (0xcba50 6); early
+// unchanged 119; 3-row loops 279/283 (0xcba50 61); atan2 + unit_vector_pitch all 3 sites 393; if (!frame) 611 (2474 B).
 // @retail 0xc7840
 void function_c7840(transform4x3f const *frame, vector3f *current, vector3f const *desired, real rate, vector3f *velocity,
 	real const *limits, real max_speed, real acceleration)
