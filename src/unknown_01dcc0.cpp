@@ -929,6 +929,12 @@ long g_55e6c0;
 // as a signed `(height - 1) << 12` 96 (479 B); the lead's pitch as `(dword)width * 4 / 64` 29; on the lead the level
 // byte count as aligned width times 4 times height 29, with the height first 29 (the 29s the lead's code). Body
 // unchanged.
+// M3 lane 1 r226 (reduced-image screen with 0x1db10/0x1dc40/0x1d770/0x1ddd0, all MATCH each run; control 29; the
+// round-51 signed pitch/packed lead re-measured 29 at 484 B). Forms on that lead: the select written as 0x1ddd0 writes
+// it (`packed = entry->flag94 ? packed : 0;` then the store) 29 (same code); the packing ahead of the clamp, after the
+// +0x8c clear, 31 (483 B: the zero register moves to EDX and the clamp arms follow the packing); the width and height
+// parameters `dword` (0x1ddd0's types) at the definition and its declaration 32; the width and height stores after the
+// packing (0x1ddd0's order) 156 (493 B); the data pointer stored first in the work arm 32. Body unchanged.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {
