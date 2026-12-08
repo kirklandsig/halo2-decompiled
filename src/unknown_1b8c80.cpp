@@ -1340,6 +1340,17 @@ extern "C" void _ReadWriteBarrier(void);
 // an unsigned compare with 0xffffffff, with the barrier, 6 (same code); the state through a new file-local template
 // accessor on the slot, no barrier, 58 (216 B); the state by a pointer cast, no barrier 44 (208 B), declared after
 // the actor with the barrier 6 (same code); `__restrict` on the state does not build here. Body unchanged.
+// M3 lane 14 r213 (reduced-image screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6, no barrier 44), aimed at a second
+// definition of the parameter itself, which the local-cursor forms above never gave it: the slot parameter advanced to
+// the point in the flags arm (`slot = (s_slot *)&state->point;`, the copy through it), without/with the barrier 44 (208
+// B)/6 (same code); the same with no state local 44; the third parameter's home given the slot and the state cast from
+// it, first or after the lookup, no barrier, 44/44; the parameter rebased to its data block after the lookup with the
+// state 0xc below it, no barrier, 44 (the add folds away); the state NULL for a busy actor and the slot otherwise, then
+// tested, no barrier, 50 (212 B); the state as a reference local to the slot view, no barrier, 44; the flags and the
+// point through constant member pointers, no barrier, 44, the point alone with the barrier 6 (same code); both pointers
+// in a two-member const aggregate, no barrier, 44; the state assigned by a comma expression in the busy test's condition
+// 44. A redefined parameter is split from its entry value, which is still propagated to the flags test, so the load
+// stays behind the busy test. Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -2981,6 +2992,12 @@ void function_1f86a0(long actor_index);
 // through `state->unknown1c` with the default arm's store through `selection->object_index` 141 (+0x51). Two
 // forced-ranking search runs show the default arm's object-index load (EDX here, EAX in retail) as a scratch
 // temporary picked before the post-pass, so neither view moves it. Body unchanged.
+// M3 lane 12 r245 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3). Forms after the
+// sibling slot tests 0x1b9640 and 0x1b9890, which store the radii and flags through the slot-state view: all five
+// default stores through the slot-state view 175 (873 B, +0x51); the default arm's object store through the selection
+// alone 141 (+0x51); the waiting arm's 0x1b8c80 argument and 0x26c compare both through the slot-state view 3; the
+// slot's byte flag read as the slot-state view's first byte 3, as the slot's data-block byte 3 (the 3s the same code);
+// re-measured: the waiting arm's seat store through the slot-state view 129 (865 B). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

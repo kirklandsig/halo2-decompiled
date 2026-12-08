@@ -425,6 +425,13 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // the bar); the facing dot spelled i, j, k 1102 (emitted k, j, i: this build reverses the source sum and puts the aim
 // member first in each product); spelled i, k, j 1102 (emits retail's j, k, i order; only the i product's operand
 // order differs). Body unchanged; still BLOCKED-BY 0x1fe0e0, 0x1e4220 and 0x200110.
+// M3 lane 4 r321 (fast screen with 0x1c8df0, 0x200110, 0x1fe0e0, 0x1e4220 and 0x113da0, all MATCH each run; control
+// 1102; with stack offsets masked 1007 of 1284 rows align, with registers masked too 1150). The aim point through the
+// existing `vector3f_add(&aim_point_base, &aim_offset, &aim_point)` (base first, as retail adds through a result pointer)
+// 1118 (5096 B); special mode case 2 written like case 1 (`if (barrel_count <= 1) allowed = false;`) 1128 (5100 B);
+// the tail's three non-scale flag updates through the existing `bit_vector_set` 1097 (5116 B, under the bar); the shot
+// delay floor as an `if` on `ticks` 1121 (5096 B); the speed store tested on `!linear` 1103. Body unchanged; still
+// BLOCKED-BY 0x1fe0e0, 0x1e4220 and 0x200110.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {

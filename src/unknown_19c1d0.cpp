@@ -703,6 +703,41 @@ void function_19c6d0(s_record_pool *data, long key0)
 // data->bitmap`, and `long &idx = iterator->index` + `dword bit <<= (index & 0x1f)` all tie 51 (still hoisting
 // `[ebx+0x38]` into `edi`); `s_flagged_keys::find(long)` 140 (393 B); `while (index < hwm && !bit)` + post-loop `if
 // (index < hwm)` 138 (393 B, still hoisting `high_water_index`). Body unchanged at 65.
+// M3 lane GA r116 (26 untried compiled fast trials + 1 repro across 2 batches with all 8 peers 0x19c6d0, 0x19c190,
+// 0x19c5f0, 0x19c580, 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted, 0 caveats; control 65 at 400/393 B,
+// +0x91; body unchanged): on 65 HEAD base (9 trials), `long const key` in `s_entry_c`, `const` `get_table_c`/`get_entry_c`,
+// `struct` wrapper around `keys[50]`, `union { long count; dword ucount; }` in `s_flagged_keys`, `flagged` declared and
+// zeroed before `keys`/`count`, macro Loop-2 datum address, `memcpy` Loop-2 store, `s_flagged_keys::operator[]`, and
+// `do-while(0)` push macro all tie 65 (same code). On `s_flagged_keys::push(long)` 51 base (+0x11d repro, 17 trials):
+// Loop-3 `memset(&datum->flag, 1, 1)`, Loop-2 `memcpy`, swapped `(index, data)` scan param order, `data[0].high_water_index`,
+// raw `((long *)data)[14]` diag, `!(index < 0)`, single-spelling `s_record_pool *const *` via `&data` or `&iterator.data`,
+// `hwm` functor, `void *`/`byte *` datum walks, and `s_record_pool &pool = *data` all tie 51 (gcmp=0, still hoisting
+// `[ebx+0x38]` into `edi`); `index > NONE` 51 (+0x11a, gcmp=0); `memset(&iterator, -1, sizeof)` 66 (401 B, gcmp=0);
+// by-value `struct { long index; bool ok; }` scan return outlines at 162 (420 B, gcmp=0); in-loop `k < 0 || k >= hwm`
+// 131 (393 B, breaks `0x19c190`, gcmp=0); in-out `long *io_index` scan 31 (395 B, drops retail's `cmp eax, -1; je` while
+// still hoisting `edi`, gcmp=0). Body unchanged at 65.
+// M3 lane GD r51 (12 compiled untried fast trials with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580, 0x19c7c0,
+// 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted, 0 caveats; control 65 at 400/393 B, +0x91; body unchanged): on 65
+// base, `__stdcall`, `unsigned long index`, comma test `(keys[count++] = entry->key, (entry->flags & 1) != 0)`, and
+// single-field `s_flagged_key_elem` struct elements all tie 65 (same code), while `short index` scores 73 (+0x35). On
+// `s_flagged_keys::push(long)` 51 base (+0x11d): `pool_hwm_ref` returning `long const &`, empty-step `for` with body
+// `++index`, `__stdcall`, and iterator `long const *limit` member (single spelling `*iterator->limit`) all tie 51 (still
+// hoisting `[ebx+0x38]` into `edi`); `index + 1 <= high_water_index` 53 (401 B); `s_record_pool *&data` iterator member
+// 157 (416 B, still hoisting `[edi+0x38]`); tail-recursive `next_abs_rec` outlines at 132 (393 B, breaks `0x19c190`).
+// Body unchanged at 65.
+// M3 lane GD r54 (19 compiled untried fast trials with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580,
+// 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted, 0 caveats; control 65 at 400/393 B, +0x91; body
+// unchanged): on 65 base (10 trials), `flagged.count = (index = flagged.count) + 1`, raw `*(long *)entry`,
+// composition `s_key_buf` inside `s_flagged_keys`, `union { long elements[50]; byte raw[200]; }`, Loop 2
+// `s_level_datum &d` ref, explicit `&` comparator function pointers, ternary `(entry->flags & 1) ? true : false`,
+// `((dword)entry->flags >> 0) & 1`, and `__forceinline` `get_table_c`/`get_entry_c` all tie 65 (same code);
+// `flagged.elements[index = flagged.count] = (flagged.count = index + 1, entry->key)` 127 (393 B, +0x12). On
+// `s_flagged_keys::push(long)` 51 base (+0x11d, 9 valid trials): functor iterator `operator()()`, smart-pointer
+// `operator->()` pool wrapper, typed `s_level_datum *` next helper, and `datum->flag |= true` all tie 51 (still
+// hoisting `[ebx+0x38]` into `edi`); `high_water_index - index >= 1` 54 (402 B), countdown `rem = high_water_index -
+// index` 53 (401 B), hoisting `bitmap` ahead of `index >= 0` 53 (400 B, +0x117), conditional-assign `datum->flag`
+// 138 (393 B, +0x0), and `s_data_datum_iterator` + free `__forceinline` step 137 (382 B, breaks `0x19c190` to 6).
+// Body unchanged at 65.
 struct s_flagged_keys
 {
 	long count;

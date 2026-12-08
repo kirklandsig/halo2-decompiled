@@ -1227,6 +1227,22 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // `body_offset` reverts to `object_index=EDX`/`headers=ESI`/`rigid_body=ECX` (`o,a,h,t` byte/long 26 [0] / 119 [194],
 // `o,h,t` byte/long 40 [0] / 117 [194]); `rigid_bodies` after `type` with deferred `rigid_body` byte/long 110/103
 // [194] (`+0xd`).
+// M3 lane 4 r321 (H2M_FAST with the caller 0x1d5bf0 in brackets and 0x1d6560/0x1d6630/0x1d5ec0, all MATCH each run;
+// control 96 [0]). Reading: retail loads the header data into EDX while the component (EAX) and the body index (ECX)
+// are still live, so the owner chain becomes its own short candidate in EBP. One-read forms with a `byte type` used
+// by both switches and direct returns: the kind-7 path as `return type == 1 ? 0xc : 1;` 137 [213] (216 B), with an
+// object-index local for the type and case 0 137 [213], with the rigid body declared first 141 [213] (212 B), with
+// main's kind-7 switch 117 [213] (236 B); main's body with cases 11 and 1 as conditional-expression returns 97 [0].
+// Body unchanged.
+// M3 lane GD r53 (14 untried compiled fast trials with caller 0x1d5bf0 in brackets and 0x1d6560/0x1d6630/0x1d5ec0
+// all MATCH unless noted, 0 caveats; control 96 [0] at 268/256 B, +0x1; body unchanged): on 2-read HEAD: word-bit2
+// alone 96 [0], `headers[component->object_index & 0xffff].object` + word-bit2 96 [0], single-exit `if/else` 96 [0],
+// direct returns 98 [0] (272 B), `switch (kind)` 104 [0], deferred `rigid_body` + direct returns + word-bit2 105 [13].
+// Zero-one-use 1-read forms: a file-local type lookup on `(word)object_index` 93 [208] (256 B); no `object_index`/`headers`
+// locals with `(word)component->object_index` case 0 byte/long 93 [208] / 59 [177] (256/260 B); entry byte-pointer
+// `rigid_body` arithmetic 107 [9]; deferred `rigid_body` `enum` type 95 [0] (256 B), `switch (kind)` long 114 [194],
+// `rigid_bodies + rigid_body_index` 91 [0] (256 B, +0xe), ascending cases `0, 1, 7, 11` 87 [0] (256 B, +0xe: NOT kept:
+// relies on steering `(word)` cast, wrong case order vs retail's `11, 1, 0, 7`, and shrink-wrapped `push/pop ebp`).
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {

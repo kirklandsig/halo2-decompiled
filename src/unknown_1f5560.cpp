@@ -2255,6 +2255,15 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // `nr` 235 (mk=33); on `138` (`point_along2d` side), `nr` 239 (mk=19) / without left y-first 233 (mk=27), `center` copy
 // + `nr` 245, and `d = difference` + `nr` without left y-first 248 (mk=14: all type-0, type-1 multiply, fraction,
 // desired, and 84 tail insns match retail's shape except the 4 struct-copy moves). Still BLOCKED-BY 0x210690/0x210770.
+// M3 lane 16 r252 (fast screen with 0x29a190, 0x1f9580, 0x210690, 0x210770, 0x26ccb0, 0x1e5450, 0x2b400, 0x1fa7f0 and
+// 0x1f9e70, all MATCH each run unless noted; control 198 at 1173 B, aligned 213, masked 80). Forms: the exits through
+// a `do { } while (0)` with `break` (the whole geometry, or the forward block alone) 277 each (1162 B); the centre as
+// a two-element real array 198, the side as one 198 (the same code each); the type-zero arms swapped with the side
+// test negated 197 (1173 B, aligned 217: one point, arm order, not kept); the side adjustment's arms swapped with its
+// test negated 249 (1152 B), both swaps 249; the entry lookup ahead of the actor pointer 273 (0x29a190 then differs).
+// Diagnostic (match-only, restored): `inline` on 0x26ccb0's definition 198 (the same code), and with `inline` on
+// 0x210690's as well 236 (the same code as 0x210690's alone), so 0x26ccb0's summary plays no part: only the two
+// transforms' summaries decide the cosine's reloads. Body unchanged; still BLOCKED-BY 0x210690/0x210770.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)
