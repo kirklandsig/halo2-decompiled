@@ -3104,6 +3104,19 @@ struct s_unit_event
 // (1880 B; 0xdaaa0 92, 0xdae60 69 and 0xdb760 4 lost); the mode read once into a bool for both tests 486 (1868 B); the
 // seat scan bounded by the count field at each test 420 (same code); the child walk reading the next index ahead of
 // the destroy call 449. Body unchanged.
+// M3 lane GD r48 (16 compiled untried fast trials + 1 repro across 2 batches with all 11 matched damage.cpp peers
+// MATCH throughout; control 420 at 1868/1868 B, +0xc; body unchanged): on the rebuilt `33` near-match (`1868/1868 B,
+// +0x76, 554/554, al=31, mk=7`), SIB probes: headers-first inline pool helpers on all lookups `565` (`1916 B, al=173,
+// mk=81`) / on the 6 failing sites only `525` (`1900 B, al=112, mk=54`; all 6 remain `[offset+data]`), `region`+`permutation`
+// before `object` `548` (`1868 B, +0x4, al=63, mk=30`), `type_bit` local ahead of `barrel_index` in `0x60`/`0x300` `522`
+// (`1884 B`), `damage_obj_type_mask` inline helper `372` (`1884 B, al=46, mk=21`), inline attachment-notify helper `33`
+// (same code), dropping `n1`/`n2` locals `83` (`1868 B, +0x5a, al=55, mk=9`); `flags & 1`-first destroy probes on `33`:
+// 2-phase `||` forms (`kill || (check_all && ...) || (check_players && ...)` `321`, `check_all`-first `290` with
+// `mov esi, 1` and `test al, 1; jne`, `check_players`-first `291`), `state != 1` + `!destroy` guard `317`, single
+// `check_all` bool with direct `else if` `db110(1,0)` `322` (`1884 B`) / `||` form `297` (`1868 B, mk=11`, loses
+// `mov esi, 1`). On clean HEAD (`&region_index` kept): inline attachment-notify helper `416` (`1868 B, al=208, mk=45`,
+// -4 under bar), `damage_obj_type_mask` inline helper `512` (`1868 B`), dropping `region` local (keeping `&region_index`)
+// + `unit_weapon_in_slot` + `function_e6900` `560` (`1852 B, al=83, mk=49`). Body unchanged.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)

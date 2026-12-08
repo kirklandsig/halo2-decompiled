@@ -1703,6 +1703,16 @@ struct s_physics_initial_state
 // al 83, mk 40); inline moved_away (no local) 123 (1375 B, 360 insns); component_time_step() 129 (1371 B, 362 insns);
 // vector3f_scale velocity (with or without scale local) 133 each (1382 B); state_up after velocity scaling 131 (1382 B);
 // 3-use state_forward after rotated copy 144 (1382 B). Body unchanged at 75.
+// M3 lane GB r106 (16 compiled untried fast trials across 2 batches with 0x1e5af0, 0x1e6360, 0x1e6120, 0x1e54d0,
+// 0x1eb640 and 0x1cd6c0 all MATCH and 0 caveats on 0x1e5bb0; control 75 at 1385/1382 B, +0x1f3, ins 364/364; body
+// unchanged): on the 75 base, `vector3f_assign` velocity + preset `moved_away` 105 (`1383 B, ins 363, al 84, mk 40`,
+// flips `old_cross.k` to retail order; same 105 with `old_cross=cross3f_staged`), + swapped `alignment` dot 77 (`mk 43`);
+// `if (alignment > 0.99f) moved_away = ...` 108 (`1387 B, ins 365`), nested `rotated_alignment` preset 103 (`1383 B,
+// mk 42`); 2-use `state_forward` + preset `moved_away` 107 / + `vector3f_assign` velocity 81; a bit-setting inline
+// helper / ternary flags 353/354 (`+0x3c`/`+0x3a`); typed `animation->channels[0]` 75 (same code); typed physics header
+// 133 (`1382 B, ins 365`, flips `old_cross.j`); `vector3f_assign` `rotated` init 236 (+ preset 240, scalarizes
+// `rotated` at `1358/1356 B`); explicit early return on `state_up` base 92 (+ preset `moved_away` 102, `1383 B`);
+// inline overshoot bool helper 107 (`1383 B`).
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,

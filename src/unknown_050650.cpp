@@ -2651,6 +2651,19 @@ struct s_actor_looking_turn_request
 // the turn request's side as `current_side` 499 (2008 B); the animation timer's expiry as `--timer == 0` 443; the
 // reference-vector reset through a pointer to the field 448 (2012 B); the override timer's expiry as `--timer == 0`
 // 446; the marker direction copied member by member 530 (2012 B). Still BLOCKED-BY 0x1fdd90. Body unchanged.
+// M3 lane GA r109 (12 untried clean single-file fast trials + 11 restored `/Ob1` diagnostics on 0x1fdd90's file across
+// 2 batches with all 18 matched peers MATCH throughout; control 442 at 2016/2020 B, +0x2, fr=0xcc, al=355, st=321,
+// mk=179; body unchanged): on clean HEAD (0x1fdd90 expanded), `idle_cosines[2]` 440 (-2 under keep bar, `al=354`),
+// combat `if (0x30bf0 > 0) valid = true` 442 (same code), `if (first == A || first == B)` with `if/else` `current_side`
+// 445 (`2024 B, al=353, mk=177`), `bit_vector_set` on `output_flags` 450 (`2012 B`), `if/else-if` aiming modes 533
+// (`2028 B`), nested aiming publish (negated or positive) 536 (`2008 B`), `function_e70b0().value` + `idle_cosines[2]`
+// 545 (`2000 B, fr=0xc8, al=313, mk=162`), `if/else` `looking_valid` store 579 (`2080 B, fr=0xc8`), per-path direct
+// looking stores 637 (`2132 B, fr=0xc8`), + nested publish 667 (`2136 B`), `if (animation_state != 6)` direct looking
+// 683 (`2160 B, fr=0xc8`). On restored `/Ob1` diagnostics (both files restored): r275 base re-measured 516 (`2016/2020 B,
+// +0x44, fr=0xc8, al=247, mk=90`, `xor edi, edi`); adding nested publish (negated or positive, alone or with
+// `function_e70b0().value` or combat `if`) spills `valid` to `[esp+0x13]` and grows frame to `0xcc` (532 at `2032 B,
+// mk=109`; + `bit_vector_set` 528; + `switch (first)` 536, `mk=102`); `if (animation_state != 6)` direct looking 541
+// (`2044 B, fr=0xc8, mk=114`; + flag order 540; + positive publish 564, `2060 B, fr=0xcc`). Still BLOCKED-BY 0x1fdd90.
 // @retail 0x298370
 void function_298370(long actor_index)
 {

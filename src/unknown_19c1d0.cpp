@@ -636,6 +636,30 @@ void function_19c6d0(s_record_pool *data, long key0)
 // `(it, data)` without `volatile` and `level_iterator_new` tie 51 (still hoisting `[ebx+0x38]` into `edi`);
 // early-return `iter_next_ws` 47 (`398 B`, folds `add edi, [ebx+0x44]`, still hoists `edi`); `s_flagged_keys`
 // `sort()`/`contains()` methods 140 (`393 B`). Body unchanged at 65.
+// M3 lane GA r110 (32 compiled untried fast trials across 2 batches + 1 restored cross-TU diagnostic + standalone
+// CL.Exe/LTCG probes across 7 suites; all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580, 0x19c7c0, 0x19c7d0,
+// 0x19c9a0 and 0x19c120 MATCH unless noted, 0 caveats; control 65 at 400/393 B, +0x91; body unchanged): on 65 base
+// (13 trials), chained `count = flagged.count = 0` and `flagged.count = count = 0`, `long *slot = flagged.elements +
+// index` after inc, `long *pcount = &flagged.count` with `index`, Loop 2 `*(keys + i)`, Loop 1 and Loop 2 `i += 1`,
+// `byte flag` with `datum->flag = 1`, 4-field signature iterator (`signature = data->signature`), `&table->data[index]`
+// in `get_entry_c`, and `qsort((void *)keys, (size_t)count, 4, ...)` all tie 65 (same code); iterator initialized
+// before `record_pool_release_all` 78 (393 B, +0x12); template `c_static_stack_t<long, 50>` with `clear`/`count`/
+// `get_elements`/`push` outlines its methods at 141 (402 B). On `s_flagged_keys::push(long)` 51 base (+0x11d, 19
+// trials + 1 diag): non-template `s_flagged_keys` `clear`/`get_count`/`get_elements`/`push`, 4-field signature
+// iterator, split guard `it->data->high_water_index` + `do-while` scan body, reference-member iterator
+// (`s_record_pool &data`), inherited pool header base/derived split, `__based(data)` pointer to `+0x38`, `goto found`
+// scan, `do { if (index >= hwm) return NONE; ... } while (1)`, `while` with `else { index++; }`, `byte flag = 1`,
+// reversed `index * data->size`, and single-call `for` in Loop 3 all tie 51 (400/393 B, +0x11d, still hoisting
+// `[ebx+0x38]` into `edi`); iterator init before `record_pool_release_all` 69 (393 B); `for (... && result == NONE)`
+// with hoisted `bitmap` 138 (395 B); `for (... && index >= 0)` 130 (393 B, breaks `0x19c190`); `while (index >= 0 &&
+// index < hwm)` 131 (393 B, breaks `0x19c190`); ternary `index < (data ? hwm : 0)` 131 (393 B, breaks `0x19c190`);
+// nested `if (word)` 136 (393 B); ternary `(index >= 0 ? index < hwm : false)` 140 (380 B, breaks `0x19c190`, skips
+// loop inversion). Restored diagnostic removing `/Ob1` from `src/unknown_16b570.cpp` and calling real
+// `record_pool_iterator_step(&iterator)` in the reduced image keeps `0x16bb70`/`0x16bc00` and all 8 peers MATCH and
+// ties 51 (gcmp=0). Standalone probes confirmed out-of-line `thiscall` `c_iter::next` reloads via `this` stores (lost
+// on scalar promotion), and compound `&&` loops only rematerialize `[base+0x38]` under 7-reg saturation when `bitmap`
+// is unhoisted; full-binary scan across all 11,326 retail game functions over all `jCC` and direct/indirect latch forms
+// confirms 0 non-pool call-free/store-free `gcmp=1` latch-reload loops vs the 9 pool bitmap loops. Body unchanged at 65.
 // M3 lane 7 r287 (fast screen with 0x19c6d0 and 0x19c190, both MATCH each run; control 65). Retail's walk re-reads the
 // bound at the latch like the nine matched pool loops that do (eight of them through an older volatile read, which
 // this round's rules no longer allow), so the forms here only aim at the first loop and the call setups: the flag
