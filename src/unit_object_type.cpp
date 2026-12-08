@@ -7967,6 +7967,24 @@ public:
 // store: positional only, not kept); the first-slot store after the slot's magazine loop 495; the slot loop's count
 // test as if/else 495; `rounds <= 0 continue` 495; `continue` forms in the first-slot loop 508 (1793 B) and the last
 // loop 495. No existing helper does the definition-match test. Body unchanged; BLOCKED-BY 0x106030.
+// M3 lane GC r39 (31 untried fast trials across 2 batches with all 15 peers 0xcd6a0, 0xcd0c0, 0xa3420, 0xe9000,
+// 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40 and 0x1060a0
+// MATCH each run; control 495 at 1815/1785 B, +0x2, fr 0x40, al 352; body unchanged). Tested existing matched weapon
+// flag queries never tried here before (`function_101640`, `function_101240`) and helper-free slot-site halvings:
+// `function_101240(held_index)` with `held_weapon` local matches retail's entire flag-before-state held-weapon check
+// verbatim (`509`, `1799 B`, al `352 -> 266`; in-place `UNIT_GET(held_index)` `545`); `function_101640(weapon_index)`
+// alone `510` (fresh `second_hand_only` raw or TEST_FIELD_BIT) / `495` (through `local_67e06b`); `function_101640` at
+// both sites `510` (combined `||` `1799 B`, al 314, mk 123; separate `510`); `function_101240` + `function_101640`
+// (held[0] or both) `509`/`510` (`1799 B`, al 266/265; with in-place state `525`, + `cbd50`/`if`-holder `515`, +
+// `function_1008f0` slot/both `512`/`590`); `function_101240` + `cbd50`/`if`-holder `545`/`545`; `function_101240` +
+// `function_101640(held[0])` + `if`-holder `487` (`1815 B`, al 240, mk 117; NOT kept: combination whose parts alone
+// regress). Helper-free `0x106030` call-site halving: plain `while` first pass (no count guard) + `function_101640`
+// keeps `0x101640` out of line (`495`/`496`, `1785 B`, + `1008f0`+`cbd50` `543`), while plain `while` + a count guard
+// around the slot magazine loop stops `0x106030` from expanding at the slot loop with zero new helpers while keeping
+// it expanded at the held loop (`magazine_count > 0` `486` at `1785 B`, al 259, mk 117, NOT kept: redundant guard
+// repeating the loop's own test; `*(long *)(def + 0x2c0) > 0` `516` at `1767 B`, + `101240` `503`, + `101640` `503`, +
+// `cbd50`/`if`-holder `513` al 244/243 mk 111, + `1008f0` slot/both `639`/`615`/`597`; `while` slot loop `511`).
+// Still BLOCKED-BY 0x106030 (frame cell in weapons.cpp) and the held-pair escape / symbol-order residuals.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
@@ -9191,6 +9209,39 @@ real function_50650(real cosine);
 // in xmm3, offset in xmm5, speed in xmm4 at both calls). KEPT the real forms only (0x11df30 at the three angle
 // conversions with vector2f, vector_normalize_in_place, rotate_vector_170d70, / rate, dot3f, cross3f): 479 -> 217
 // (full check). Lead: retail's new speed goes to its own stack slot (esp+0x28 at the first call), not back over speed.
+// M3 lane 15 r208 (reduced-image screens with 0xcba50, 0xc7750, 0xc7300, 0xc75d0, 0xc8290, 0xc60c0, 0x1e5af0, 0x1faf80
+// and 0x1faa20, MATCH unless named; control 217). The held lead rebuilt on today's tree: the new speeds in a second pair
+// and the direction helper's angles swapped 239 with the sine and cosine locals, 23 with sin and cos passed straight to
+// the rotation (frame 0x80), plus 0xc7750's (motion, time, position, velocity, ...) order 17. Without the direction
+// helper's swap 26: retail evaluates the `next` call's yaw argument first, the right-to-left order of a last-declared
+// yaw. Reading on the 17 form: the compiler canonicalises each to-frame row (row 1 or row 2 written in another term
+// order, the same code), ranking the terms by the preloaded components' order (forward and up rows first, third,
+// second; left row third, second, first), where retail keeps the left row as written at the first site and gives it
+// the other rows' order at the second. Forms on the 17 form: the helper without its preloaded components 613 (0xcba50
+// 209); the components preloaded i, k, j / k, j, i / j, i, k 28/29/29 (0xcba50 8 each); the rows stored forward, up,
+// left 27 (0xcba50 17) and left first 26 (0xcba50 16); the rows built in a local vector and copied 646 (0xcba50 140);
+// the three rows named and then stored 35 (0xcba50 MATCH: the second site's left row and the target-angle square
+// order become retail's, but the axis normalize, the predicted rotation and the predicted angles' square order flip);
+// those stored up row first 50; only the left row named 42; two rows named 35 each (forward and up: 0xcba50 32); only
+// the forward row named 42; three rows named with each other preload order 49 each; the frame-local vectors renamed
+// three ways, declared in the other order, the angle pairs declared together or at the top 17 each. Body unchanged.
+// M3 lane GD r43 (24 compiled untried fast trials across 2 batches + full-image confirmation with 0xcba50, 0xc7750,
+// 0xc7300, 0xc75d0, 0x30bf0, 0xc60c0, 0x1faa20, 0x1faf80, 0x1e5af0 and 0xc8290 all MATCH unless noted; control 217 at
+// 2483/2483 B, fr 0x88, 611/611 insns, +0x2, al 63, mk 25). HELD 217 -> 186 (-31, full-image confirmed, 0 lost, ONLY
+// 0xc7840 changed across the whole image; 2483/2483 B, fr 0x84, 611/611 insns, al 26, mk 21): passed (real)sin(angle)
+// and (real)cos(angle) straight into rotate_vector_170d70, removing the two one-use sine/cosine locals and matching
+// retail's entire prediction rotation register schedule. Other clean trials on 217: late speed decl 217, tail
+// matrix_transform_vector 217, unit_vector_to_frame returning vector3f * + static inline 217, unit_vector_to_frame
+// (frame, v, out) 217 (all same code); unit_direction_from_angles taking vector2f const * 257 (0xcba50 11) or vector2f
+// by value 603 (0xcba50 85). On 186: MIN on turn 186, vector_scale_in_place on velocity 186 (same code); bitwise &
+// dropping pitch_done 532 (2484 B); unit_vector_to_frame alias guard 685 (5 peers lost). Match-pursuit trials on the
+// held 17 form (rebuilt at 17, al 15, mk 14): late speed decl 17, unit_vector_to_frame returning vector3f * + static
+// inline 17, (frame, v, out) 17, tail matrix_transform_vector 17 (all same code); vector2f const * direction helper 60
+// (0xcba50 11, al 11, mk 9); vector3f copy in unit_vector_to_frame 658 (5 peers lost); matrix3x3 const * to-frame or
+// local matrix3x3 const *m 103 each (0xcba50 2/34); axis pointers in to-frame 74 (0xcba50 34); alias guard 684; bitwise
+// & dropping pitch_done 503 (with 3 named rows 497).
+// HELD by machine 3: dropping the two one-use locals is a match-only form, kept only inside a byte match; the patch is
+// held and the body is unchanged.
 // @retail 0xc7840
 void function_c7840(transform4x3f const *frame, vector3f *current, vector3f const *desired, real rate, vector3f *velocity,
 	real const *limits, real max_speed, real acceleration)

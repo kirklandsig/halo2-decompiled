@@ -1477,6 +1477,26 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // inline `if/else if` clamp on all 4 rays 24 (`2887 B, 667/667, al=16, mk=14`, matching Rays 0/1 `angle*root` while
 // flipping Rays 2/3 to `angle*root`); `for (long i = 0; i < 4; ++i)` 544 (`2842 B, 657/667`); tail `world_to_basis`
 // helper (`fwd,up` / `up,fwd`) 465 / 453; tail `local_9` `k,j,i` `+=` 346 (`2864 B`). Body stays at 219.
+// M3 lane 12 r243 (H2M_FAST with 0x1e5450, 0x30bf0, 0x1697c0 and 0x1ecf50 MATCH and 0x1eb8a0 (567) listed; control 219
+// at 2888/2886 B, aligned 64). On today's body the file-scope float-maximum constant alone 219, and with OBJECT_DATUM_GET
+// as well 76 (2888 B, aligned 54: the first fallback cross becomes retail's, the tail unchanged; held as a patch, not
+// kept: each alone is listed above at 219/223, and the pair's gain comes from the new constant's extra symbol, a name
+// that only holds a constant). The 5 lead (held as a patch) rebuilt 5 at 2886 B; on it the side vector declared at
+// function scope 5, the three basis vectors declared side first (9, 8, 7) 5 (the same code each), the fallback arm's
+// side vector through one named pointer for its cross, length test, default copy and second cross 7, that length
+// test written `0.0f == length` 561 (2886 B), the object's position copy taken ahead of the basis arms 656 (2915 B).
+// The join reloads stay i, k, j against retail's k, j, i. Body unchanged.
+// M3 lane GC r40 (33 compiled untried fast trials across 2 batches with 0x1e5450, 0x30bf0, 0x1697c0, 0x1ecf50 and
+// batch-2 0x1f03e0/0x28e600 all MATCH throughout; control 219 at 2888/2886 B, +0x91, al=94, mk=52; body unchanged):
+// on HEAD 219: symmetric `+=`/`-=` on rays 0/1 (with or without `OBJECT_DATUM_GET`), `if/else` `local_19` with
+// `OBJECT_DATUM_GET`, `real &` out-param on `function_2922b4` (with or without `OBJECT_DATUM_GET`), and inlined
+// cross-TU `function_28e65d` at Cross 4 / Cross 1 / all 4 all tie 219 (`al=94, mk=52`, same code); inline `PIN`
+// min-distance clamp with `OBJECT_DATUM_GET` 217 (`2887 B, mk=50`, under keep bar); default-init `if` `local_19` +
+// `OBJECT_DATUM_GET` 516 (`2886 B`); `real half_width = local_2->field_14` 658 (`2870 B, fr=0x10c`); `inv_range` +
+// `OBJECT_DATUM_GET` 613 (`2866 B`); inlined cross-TU `function_1f087b` at Cross 4 / Cross 1 / all 4 220 (`2887 B`,
+// flips `0x70*0x84` and `0x80*0x78`) / 579 / 578 (out-of-line without `0x1f03e0`: 648/702/881). On `score 5` base
+// variant (`209`, `al=77, mk=49`): inlined `function_28e65d` (Cross 4 / Cross 1 / both) and `function_1f087b` (Cross 4)
+// tie 209; `function_1f087b` Cross 1 / both 580, Cross 4 + `local_11` 382; `j,k,i` Corner 3 640 (`2842 B`). Body stays 219.
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)

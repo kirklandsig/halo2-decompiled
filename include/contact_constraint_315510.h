@@ -18,8 +18,16 @@ struct name { \
 		} \
 	} \
 }
+#if GAME_BUILD
+// States 1 and 2 of the unwind table at 0x460a60 release these arrays.
+#include "contact_array_storage.h"
+typedef c_contact_id_storage contact_ids_315510;
+typedef c_contact_point_storage contact_points_315510;
+typedef char assert_contact_point_stride[sizeof(lane_b_contact_point) == 0x20 ? 1 : -1];
+#else
 CONTACT_ARRAY_315510(contact_ids_315510, unsigned char);
 CONTACT_ARRAY_315510(contact_points_315510, lane_b_contact_point);
+#endif
 CONTACT_ARRAY_315510(contact_properties_315510, lane_b_contact_property);
 #undef CONTACT_ARRAY_315510
 

@@ -1443,6 +1443,40 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // post-gravity lead + `real delta` local `814` (`3449 B, zt=1, mk=108`), + `vector3f scaled` + `vector3f_add` `797`
 // (`3465 B, zt=1, mk=123`), + pre-radius `volume_count` + grouped T1/T2 `713` (`3465 B, zt=0`, spills `volume_count` to
 // `[esp+8]` and reloads `g_4e0348` into `eax` at both preheaders). Body unchanged at 822.
+// M3 lane GC r38 (21 compiled untried fast trials across 2 batches with 0x38390, 0x391f0, 0x28580 and 0x12de70 all MATCH
+// throughout; control 822 at 3483/3483 B, +0x17, fr=0xd0, c=2, ret 8, 0x36b50 242; body unchanged): on HEAD (`c=2, ret 8`),
+// `PIN` macro `822` (same code), `vector3f_scale` (+ `vector3f_add_scaled` or direct velocity) `827`/`827` (`3483 B`),
+// `random_real_28580`/`random_real_range_28580` `887` (`+ for j=start + PIN 864`), direct `g_4e0348` in `for` header `894`
+// (`1064` on full retail body with or without `particle_direction_squared_2b`, still `c=2`). On `if (volume_count > 0)`
+// (`c=3, ret 4, zt=1, fr=0xd0, 0x36b50 249`): `x, z-grav, y` in both arms `771` (`3497 B`; re-read lifetime `803`; full
+// velocity `799`; Arm-2 `/=` `781`; `store-after-div` `781`; `vector3f_scale`+`/=` `773`; `vector3f_scale` both `788` at
+// `3483 B`; ternary `inv` `789`; ternary `mass` `789` at `3483 B`; diag `vx/vz` in arms with `vy` in join `744` at `3484 B`)
+// -- every one still tail-merges `vx*inv` and `vz*inv` into the join unless `particle->lifetime = life` follows `vz -=
+// gravity` (`832`). On clean guard-free `while` (`c=3, ret 4, zt=0, 0x36b50 249`): `x, z-grav, y` `838` (`3483 B`),
+// `vector3f_scale` both `776` (`3466 B, +0x9`, NOT kept: off length, `+0x9` entry and `0x36b50 249`). Body unchanged at 822.
+// M3 lane GA r104 (33 compiled untried fast trials across 3 batches + full-check confirmation with 12630 matched,
+// 0 lost, 0x38390/0x391f0/0x28580/0x12de70/0x142570/0xc2d00 and flippers 0x1c4590/0x24cf66/0x214ac0/0x214b80 all MATCH,
+// 0x2fd90 122, 0x185be0 2; control 822 at 3483/3483 B, +0x17, fr=0xd0, c=2, ret 8, 0x36b50 242): HELD 822 -> 691 (-131,
+// 3449/3483 B, +0x26, exact fr=0xd0, exact 856/856 insns, ret 4, c=3, al=331, mk=268, 0x36b50 249): file-scope
+// `s_38450_vol_block`/`s_38450_bsp` + guard-free `while (i < block->count)` + `nearby_count` next to `nearby[32]`
+// (clearing early `push edi`), `if (function_12de70(...))`, `for (j = start; j < start + count; ++j)`,
+// `random_real_range_28580`/`random_real_28580`/`PIN`, `vector3f accel` scaled by shared `inv` (direct `inv *` without
+// `#include "normalize3d.h"`, which triggers a 2-pt LTCG flip on `0xc2d00`) + `vector3f_add_scaled`,
+// `point_offset_along_vector`, `!wrapped` alpha `/(0.2f*0.2f)`, and `for/break` exclusion (`fade`-before-`camera` 688,
+// kept HEAD `camera`-first 691). Other untried trials: cross-TU `transform4x3f_apply_point` (0x142570) stays out of line
+// (`1171` both / `1012` T1 / `1152` combo on HEAD, `1209` on `while`, `1138` on `ifvol`); `matrix_transform_vector` on
+// HEAD `878`; on `if (volume_count > 0)` lead (`c=3, ret 4`), asymmetric Arm-1 `inv*vz`/Arm-2 `vz*inv` (`x,y,z` 799,
+// `x,z,y` 801), Arm-2 post-mul `801`, Arm-2 `/= life` (`x,z,y`, gravity outside) `801`, `mass` local `801`, `vector3f
+// accel` + `vector3f_scale` / `/=` + `vector3f_add_scaled` `786`/`786` (`3483 B`), and full velocity in both arms `798`
+// (`+0xbe`) all still tail-merge `vx`/`vz`; clean `s_38450_vol_block` `for` `987` (`c=2`), `while` early `nearby_count`
+// `800` (`+0x9`; + `vector3f_scale` clamp `800`, + `accel` `816`, + `remaining_count` `897`); clean direct-`g_4e0348`
+// `for` / outer-`i` `for` `1050`/`1050` (`c=2`); clean late-`nearby_count` `while` variants: split arms `784` (`al=399`),
+// scalar shared `inv` block/raw `774`/`821` (+ `vector3f_scale` clamp `774`), single-if `807`, `accel` raw `792` (`3483
+// B`), flat `s_38450_bsp` with/without `normalize3d.h` `885`/`885`; HEAD `vector3f_scale` clamp +
+// `point_offset_along_vector` `822` (same code), HEAD `accel` `vector3f_scale` + `vector3f_add_scaled` `827`.
+// HELD by machine 3 (GA r104 review): the 691 bundle mixes real forms (existing helpers) with match-only ones (the
+// while loop, moved declarations, the early return turned into a block) and a partial struct over the structure block;
+// saved as a lead, body back at 822.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

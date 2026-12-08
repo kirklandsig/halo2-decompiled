@@ -726,6 +726,12 @@ bool g_47f05b;
 // cast 35, indirect `void **pbuf = &m_buffer` 35 (140 B each, `0x453760` dropped in all 13). Diagnostic (reverted):
 // `memcpy(m_buffer, m_buffer, 0)` in `novtable` size-only ctor keeps both vtable stores (`0x453760` and `0x4576a4`, 44
 // at 152 B, 6 B setup overhead). Body unchanged at 34.
+// M3 lane 13 r213 (fast screen with 0x146b80, 0x22c3e0, 0x146ac0 and 0x146e30; control 34; header and body restored):
+// the buffer as `&((byte *)block)[0x30]` 34; the count step as `+= 1` 34; the sizes from a named startup size with the
+// buffer at `block + sizeof` and the pool at `sizeof + size + 0x10` 34 (same code each); header: the fixed base's
+// three stores in reverse 34 (0x146b80 2, lost; 0x146e30 121); its count cleared first 32 (the count store moves
+// ahead of the buffer's, where retail stores it last; 0x146e30 121). The abstract vtable store still drops. Body
+// unchanged.
 // @retail 0x146a20
 void function_146a20(void)
 {

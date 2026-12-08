@@ -2648,6 +2648,11 @@ PRIVATE __forceinline real vehicle_speed_fraction(real speed, byte const *defini
 // four places); the kind loop's stores through a pointer to the first kind slot 451 (2007 B); both vehicle lookups
 // through a file-local inline that takes the header pointer into a local and returns its vehicle 17 (the cross and
 // the speed flip; the lookups stay index-first); the kind loop's result named before its store 53. Body unchanged.
+// M3 lane 2 r210 (reduced-image screen with caller 0xf0f50 MATCH each run; control 9): `long i` declared ahead of
+// `state` with the channel after it 9; arm 3's speed grouped `k + (j + i)` 9; the vehicle pointer `*const` 9 (the 9s
+// the same code); the final loop's value as one pinned `x * 0.5f + 0.5f` expression 60 (2031 B); a local copy of the
+// vehicle index made after the state lookup and passed to the eight callbacks 13 (the three reloads keep index, state,
+// graph; the cross flips), so their order does not follow the index's candidate number. Body unchanged.
 // @retail 0xf0760
 void __stdcall function_f0760(long vehicle_index, vehicle_animation_value_callback callback, void *user)
 {
@@ -7169,6 +7174,21 @@ bool __stdcall function_f8070(long bit, word const *flags);
 // as an if/else-if pair. Left on the 347 form: the zero in XMM4 against retail's XMM2 (retail rezeroes XMM2 after the
 // blend arm, whose clamp makes its own zero in XMM1), the blend arm's register roles, the 0xb000597 else arm's
 // EBX/EBP roles, three x87 product sides, and 0xe000583's `setne cl; test cl, cl`.
+// M3 lane 15 r208 (reduced-image screens with 0xf78e0, 0xf78b0, 0xf8070 and 0x24590, MATCH each run; control 569 at
+// 2977 B). Allocator reading: the result ranks 169 but finds XMM0 and XMM1 taken over its range, because its starting
+// zero is live across the 0xf5d70 and 0xe6fe0 calls of the 0x4000580 and 0x800061e arms (0xf78b0 itself clobbers
+// only XMM0); with those arms as ternaries it takes retail's XMM1 (177). The zero then ranks -25 over the whole
+// function and takes XMM4, the blend arm's values holding XMM0, XMM2 and XMM3; retail makes the blend clamp's zero
+// apart (XMM1) and remakes XMM2 after that arm and after the 0x24590 paths. Forms: the result declared without a value
+// and zeroed on every path that leaves it at zero 794 (2938 B), with 0xe00057c's zero as an else arm 802 (2929 B);
+// re-measured on this body: the two ternaries 534 (2974 B), with 0xe00057c's else-zero 556 (2976 B), with the
+// 0xe000583 and 0xf000584 exits zeroed 347 (2982 B; redundant zero stores, match-only). Body unchanged.
+// M3 lane 11 r221 (fast screens with 0xf78e0, 0xf78b0, 0xf8070 and 0x24590 MATCH; control 569; body unchanged): the
+// 0x10000585 dot through `dot3f(&vehicle->forward, &vehicle->linear_velocity)` 569 (al 80; its k/j terms become
+// retail's, the i term turns); + the 0xb000587 dot through `dot3f(&vehicle->linear_velocity, &vehicle->up)` 569 (al 76,
+// mk 14; only its i term left); + else-zero arms in 0x4000580, 0x800061e and 0xe00057c 556 (2976 B, match-only); +
+// `result = 0.0f` ahead of the 0xe000583/0xf000584 breaks 566 (2984 B); + those two exits as positive if/else arms with
+// an else zero 555 at 2974 B (both then branch to retail's shared zero block; match-only).
 // @retail 0xf6d10
 bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *active)
 {
@@ -8337,6 +8357,12 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // named once for both arms 1048 (5075 B); the driver block's forward rotation through vector3f_scale and
 // vector3f_add_scaled as the up rotation is written 1040 (5109 B); the torque rows through the existing axis rotation
 // (function_2477b1, its header included) and vector3f_scale 1027. Body unchanged.
+// M3 lane 11 r221 (fast screens with 0x2056e0, 0xf1380, 0xf4250, 0xf42f0 and 0xf4360 MATCH, 0xf44a0 unchanged;
+// control 948; body unchanged): the reversal test as `^` 948 and as `(target < 0) == (0 >= acceleration)` 948 (same
+// code); 0xf1380's parameters as (b, a, velocity, ...) at its definition and both calls 947 (both call setups then
+// retail's EAX/ECX/EDX order, 0xf1380 still MATCH; -1); the loop bounded by the element count 948 (still unrolled); on
+// that parameter order, the reversal as a block-scoped `short` loop with a named bool and a ternary store 1019 (5107 B:
+// the loop stays rolled as retail's, the body grows).
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {

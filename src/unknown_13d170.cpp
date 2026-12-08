@@ -1556,6 +1556,26 @@ struct s_physical_block_iterator
 // first all 76 (`1213-1216 B`); gap arm `<` first 267; `__forceinline` evict+alloc+insert (with or without `pages` by
 // value) 349; early `return result` (with/without `result == NONE`) 352; ternary `block` ptr 359 (`sc=1, esi=0`); `else
 // if` limit clamp 420.
+// M3 lane GA r102 (23 compiled untried fast trials across 2 batches with 0x13d320 and the 6 file peers all MATCH each
+// run; control 201 on HEAD at 1214/1213 B, +0x1cc; body unchanged): on clean HEAD, `default, case 1, case 0` + dual
+// `MAX(x, 0)` + two-stage insert (with or without `case 0` `if (...) better = true`) 212 (`1242 B`). On the match-only
+// true dual-`NONE` `37` base (`1213/1213 B`, `+0x2f9`, `al=50, mk=12`): `pages + best.offset`, outer `pool_blocks` ptr,
+// `block_overlaps` helper, `pages = pages + 1`, `if (!have_best) better = true; else switch` (init or uninit `better`),
+// subclass member `size_to_pages`, `page_size = 1 << shift`, and `best_offset` walk local all tie 37; `pages <=
+// candidate->pages`, `limits[limit_index] > pages`, and `pages < limits[limit_index] ? pages : ...` all 39; `best >
+// candidate` in `case 0` 41; `new_block` assigned late to `result` 184 (`1213 B`); shared `pool = physical->blocks` in
+// `if (have_best)` 189 (`1223 B`, `al=47`: `pool` takes `EDI` across the walk, removing `pages`'s penalty and snapping
+// `result=EDI` for all 56 tail instructions while adding 10 B of `pool` spill); `case 0` direct `better = true` 207
+// (`1243 B`); `if (... && pages < limit)` 343; early `return result` inside `if (result != NONE)` 348 (same 348 with
+// `if (head != tail)`, `scEDI=1`); `(dword)size % (1u << shift)` 400 (`1228 B`); `if (head != tail)` `do...while` 33
+// (`1213 B`, `+0x1ef`, `scEDI=1`). Body unchanged.
+// M3 lane 3 r368 (H2M_FAST with 0x13d320 and the six file peers, all MATCH; control 201 at 1214/1213 B, +0x1cc).
+// Retail's default arm clamps both ages with cmp/sbb/and (the time in EDX, both differences in EAX), multiplies the
+// candidate's pages by the best's age and the best's pages by the age, and keeps case 1 and case 0 in place after it.
+// Forms: the take test seeded `better = true` with the switch under `have_best` 201 (same code); both ages clamped with
+// the best's age first 217 (1228 B); the switch on `(dword)physical->state` 201 (same code); case 1's call compared
+// `!= false` 210 (1223 B); both ages clamped from one clock local 209 (1228 B); `default, case 1, case 0` with both ages
+// clamped 194 (1229 B, a repeat of the earlier reading, under the bar) and that with the seeded take test 194. Body unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

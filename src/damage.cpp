@@ -3080,6 +3080,30 @@ struct s_unit_event
 // + `function_e6900` `376` (`1868 B`, NOT kept: flags set inside a test and tested afterwards, match-only); `goto
 // check_all` + `function_e6900` `455` (`1868 B`); 4-use `s_game_options_view *options = g_4e6948` `462` (`1852 B`).
 // Body unchanged.
+// M3 lane GD r41 (24 compiled untried fast trials + 1 repro across 3 batches with all 11 matched damage.cpp peers
+// MATCH throughout, plus 0xcbd50 MATCH in batch 2, except as noted; control 420 at 1868/1868 B, +0xc, 554/554 insns,
+// al=337, mk=47; body unchanged): on the rebuilt `33` near-match (`1868/1868 B, +0x76, 554/554, mk=7`), SIB probes:
+// `(g_4e0300->data + 8) + idx * 12` / `+ 3` and `typedef byte t_datum12[12]` both tie `33` (0/6 SIB fixed), `(word)idx`
+// index 479 (`1900 B, +0x20`), one-read `byte type` in `0x60`/`0x300`/`0x20000` 58 (`1868 B, 554/554, mk=12`, still
+// 0/6 SIB fixed); `flags & 1`-first destroy probes on `33`: bitfield struct on bits 0/16 296 (`1868 B, mk=6`), inline
+// `damage_try_survive(obj, players_only)` 297 (`1868 B, mk=4`), reversed `||` without `do-while(0)` 290 (`1884 B,
+// mk=18`); replacing doubled `unit_weapon_in_slot` with existing LTCG-inlined `function_cbd50` (as in sibling `0xd9640`)
+// CSEs `&datum` across `type` and `weapon` and drops `33` to 511 (`1852 B, +0x5a`, same via `DAMAGE_OBJECT` or
+// `unit_weapon_view_get` or with `byte type`, 515 with `long attachment1/2` or no `n1`/`n2`, 519 on `297`). On clean
+// HEAD (`&region_index` kept): `function_cbd50` alone, one-read `byte type`, uniform `*(word *)` on all 6 vehicle bits,
+// and `dword destroy_flags` all tie 420 (same code); `do-while(0)` `!(flags & 1)` alone 437 (`1868 B`), `flags & 1`
+// alone 433 (`1868 B`), `function_cbd50` + `function_e6900` + `do-while(0)` `!(flags & 1)` 459 (`1868 B`), single `||`
+// destroy 503 (`1880 B`), shared `long kind` across section `if`/`else` 495 (`1904 B`), dropping the 3 one-use bool
+// locals (`seat_ejects`/`already_set`/`is_child`) + `while` child loop 539 (`1848 B`), and dropping `region` +
+// `function_cbd50` + `function_e6900` + `do-while(0)` 564 (`1852 B`, loses `ret 0x14` and all 4 callers). Body unchanged.
+// M3 lane 3 r368 (H2M_FAST with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60 and 0xd9e70, all MATCH unless noted; control 420).
+// Allocator ledger unchanged (the permutation pointer 66 ahead of the region index 58; the pointer avoids EBX, scored
+// 1600 there, and takes EBP). Forms: the permutation's flags read once into a `dword flags` local for every test 541
+// (1868 B: the pointer's references drop, but the tests stop reading memory as retail does); the three string handles
+// read where the permutation is formed 573 (1896 B); the region-state pointer formed with the entry pointers 467
+// (1880 B; 0xdaaa0 92, 0xdae60 69 and 0xdb760 4 lost); the mode read once into a bool for both tests 486 (1868 B); the
+// seat scan bounded by the count field at each test 420 (same code); the child walk reading the next index ahead of
+// the destroy call 449. Body unchanged.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -6376,6 +6400,12 @@ struct s_damage_object_creation
 // `states` at top 226, + two-use `mask_a` 217, + both `dword` masks 234); `t04` + `for/break` 232 (793 B, fr=0x13dc),
 // + `if (first_node != NONE)` guard 215 (810 B, +0xb, fr=0x13e0; `section_count > 0` + `piece` + guarded `for/break`
 // 222 at 825 B). Body unchanged.
+// M3 lane 2 r210 (reduced-image screen with 0xdb810, 0xdbb40, 0xd6800, 0xd8a40, 0xa6430 and 0xd5b60, MATCH each run;
+// control 167). Allocator ledger on main: the section loop's shared bit 50 (B5 +48, B7 +8, B6 -6), info 48 (B1 +40,
+// B2 +8), the hoisted first mask 2, the count -3. Forms: the count as `info ? info->unknowne0 : 0` with the loop
+// outside the info test 182 (795 B); the loop test `section_count > i` 167; the info lookup and the section loop in a
+// block of their own 167; the piece search as a for/break that sets `first_node = i` from its NONE start 223 (793 B);
+// `if (info != NULL)` with a `long const` count 167 (the 167s the same code). Body unchanged.
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {

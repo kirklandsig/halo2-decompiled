@@ -2475,6 +2475,13 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // checksum through a forceinline accessor taking the header by const reference 7; the file's checksum through a const
 // reference to the record's field 7; the checksum test as `!(a != b)` 7, as `a == b ? true : false` 7 (same code
 // each). Body unchanged.
+// M3 lane 16 r250 (fast screen with 0x213800, 0x2138f0, 0x2149c0 and 0x213760, all MATCH each run; control 7 at 930 B;
+// scratch cursor re-read: resize handle ECX, header address EDX, write handle EAX, close copy ECX, checksum EDX, with the
+// write's flags zero a coloured value taking EAX first). Forms: the stored checksum through a `long const &` bound
+// straight to the record's field, with no local copy, 7 (lane 9's 5 needs the reference bound to a local copy); the
+// resize's handle argument, the write's handle argument and the close's invalidation each through the file record
+// (`file->handle`) 7 / 7 / 7; the validation path as `&file->unknown04[0x20]` on main's body 7 (all the same code). Body
+// unchanged.
 // @retail 0x213970
 void function_213970(void)
 {

@@ -1480,6 +1480,36 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // 110 (the two stores swap; a statement order, not kept); the NONE and closing-index exits joined in one test ahead of
 // the departure update 220 (first +0x4); both scan loops' counters stepped the other way (`i++`, `++j`) 111 (same code).
 // Body unchanged.
+// M3 lane GC r38 (30 compiled untried fast trials across 2 batches with all 8 peers 0x23a430, 0x239b80, 0x239cb0,
+// 0x239d50, 0x23a160, 0x23a220, 0x23a6f0 and 0x23a2b0 MATCH unless noted; control 111 at 784/784 B, +0x28, fr=0x14,
+// al=26, mk=11). Measured, HELD by machine 3 (plain-confirmed 111 -> 99, 784/784 B, +0x28, al=14, mk=11, all 8 peers MATCH): unified
+// `clip_points_equal_23a6f0(from, to, epsilon)` with `points2d_differ(from, to)` right above it (`to - from`), updating
+// its call in 0x239e50 (`(&points[indices[0]], &points[current], k_real_epsilon)`) and both calls in 0x23a6f0 together,
+// matching retail's closure block (`0x23a089..0x23a0d4`, `mov cx, [ebp]` / `mov al, [esp+0x30]` / `movsx edx, dx` /
+// `movsx ecx, cx`, 122 consecutive insns exact from wrap loop through Epilogue 2). Also tried on the unified helper:
+// multi-return `hull_count = i - j; sizeof(short) * (short)hull_count` 104 (`784 B, +0x40, al=22, mk=15`); single-exit
+// `done_loop:;` inside `if (== 2)` with `if (j < i) goto done_loop;` + `break;` in `else` 95 (`785/784 B, +0x28,
+// al=11, mk=8, E3=1`, NOT kept: +1 B over retail and in-block goto; same 95 with `2 * span`, outer `short next` used in
+// all 4 post-scan tests, `short total = count` for all/scan/hull, `previous_angle` before `current`, reversed `count >`
+// compares, De Morgan `while`, `point2f const *pt = &points[j]`, or `hull_count >= count` first; 98 with `current` last,
+// `__forceinline` lowest-point helper, `while` lowest scan with `current` after `i`, or `sizeof(short) * (short)hull_count`
+// at `784 B, +0x40, al=18`; `done:` at final return 225; `current = next` after `NONE` or bottom 240 with `0x239d50` 80;
+// separate `lowest_index` 226 with `0x239d50` 80; `while (true)` 266; `!clip_points_equal_23a6f0` departure 232;
+// `hull_count = i - j` + `(short)(i - j)` or `short span` 131 at `786 B`, `memmove` first 272; `short hull_count = 0` +
+// `size_t copy_bytes = sizeof(short) * (short)(i - j)` 116 at `784 B, sh=1` with multi-return 122 or `i < (long)hull_count`
+// 116, `long copy_bytes` 226 with `0x239d50` 80). Left at 99: `mov edi, [esp+0x28]; mov edx, ebx` + `cmp bx, word ptr
+// [esp+0x28]`, compaction `sub/movsx/shl edx, 1`, and Epilogue 3 `mov ax, word ptr [esp+0x10]`.
+// HELD by machine 3: each call computes the same difference either way, so the helper's argument order is picked by
+// score; reverted until it is part of a byte match. Body unchanged at 111.
+// M3 lane GD r43 (13 compiled untried fast trials with 0x239b80, 0x239cb0, 0x239d50, 0x23a160, 0x23a220, 0x23a2b0,
+// 0x23a430 and 0x23a6f0 all MATCH unless noted; control 111 at 784/784 B, +0x28, ins 247/247, al 25, mk 9; body
+// unchanged): 0x239b80 parameters as (points, count), PRIVATE 0x239b80, pre-increment hull_count/compaction loops,
+// indices[(short)hull_count++], and inline distance2d helper all 111 (same code); split current decl/assign 114;
+// drop span using sizeof(short) * (short)hull_count 116 (784 B, +0x40, al 32, mk 12); short hull_count with
+// (size_t)sizeof(short) * (short)(i - j) 134 (784 B, +0x40, 0x239d50 MATCH, shl edx,1 inlined before inc edi),
+// with sizeof(short) * (short)hull_count 212 (0x239d50 80); drop only post-loop return 186 (759 B), also break after
+// compaction loop 228 (763 B); if ((short)hull_count == count) swap 165 (784 B); plain static inline lowest_point
+// helper 358 (668 B). Body unchanged at 111.
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {

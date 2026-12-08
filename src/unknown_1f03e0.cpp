@@ -2195,6 +2195,28 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // `planar_scale` 413); inline `rotated *= state->speed` + `planar_scale` Arm 2 `limited` + `vector3f_scale` Arm 3
 // `limited` + flying #4 `function_1f087b` hits 292 (`3052 B, ts=Y, al=181, mk=123`; + Arm 3 `vector3f_assign` 575).
 // Body unchanged.
+// M3 lane GD r41 (19 compiled untried fast trials across 2 batches with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0
+// and 0x2b400 all MATCH and 0x1f1460 232 / 0x1f2250 413 unchanged throughout; control 198 at 3047/3047 B, +0xd,
+// 626/626; body unchanged): function-scope multi-use locals on HEAD: 4-use / 5-use `dword flags = state->flags` 612
+// (`3048 B, mk=96`, sinks `direct` into `else if`) / 552 (`3054 B, +0x2`), 3-use `real speed = state->speed` 598
+// (`3047 B, +0x2`, hoists `[esi+0x20]` into prologue), 4-use `real dt = g_510c54->rate` 587 (`3009 B, mk=92`); HEAD +
+// 3-object limiting in both arms 272 (`3050 B, 626/626, mk=84`), + direct member stores 574 (`3036 B, mk=70`; + `direct`
+// before `damping` 571 at `+0x3d, mk=72`; + fn-scope `speed` 634; + fn-scope `flags` 627); HEAD + `function_1f087b` on
+// flying #2/#3 and low-normal 490 (`3058 B, mk=88`). On clean zero-one-use-local double-`magnitude3d` + 3-object-
+// limiting (`c00`): fn-scope 3-use `speed` 469 (`3047 B, +0x2`), 4-use `flags` 629 (`3034 B, mk=63`), both 626 (`3038 B`;
+// on Arm 2 `vector3f_assign` `282` base 640 at `3029 B`), fn-scope `settings` pointer 510 (`3039 B, mk=64`, eliminates
+// slope-band reloads), `direct` before `damping` + `input` after flags 563 (`3049 B, +0x3d, mk=64`), + inline
+// `rotated *= speed` + fn-scope `speed` 470 (`3047 B`; + `planar_scale` on Arm 2 `limited` 468; + inlined `d1` 470).
+// Body unchanged.
+// M3 lane 3 r368 (H2M_FAST with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0 and 0x2b400, all MATCH; control 198).
+// Frame reading from the allocator's packing view: objects pack by size, then by reference count, highest first, each
+// joining the newest cell it does not interfere with. In the direct arm the bounded copy counts 9 references against
+// the delta's 6, so it takes the lower cell (magnitude's); in the general arm the bounded copy counts 13 against 9 and
+// joins the flying forward's cell, the delta desired's. Retail's homes are the reverse in both arms, so there the delta
+// must count at least as many references as its bounded copy. Forms: the direct delta brace-initialised 198, the
+// direct bounded copy declared and then assigned 198, the same in the general arm 198, the general arm's scaling
+// written `step * limited.i` 198 (same code each); the direct step test on a named length 564 (3030 B); the input
+// pointer declared after the four flags 214. Body unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
