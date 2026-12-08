@@ -1742,6 +1742,11 @@ static inline long team_score_195ed0(long team)
 // increment clause (or the loop itself) ahead of Loop 3; keeping the `for`-header increment (`++team`/`++index`, `!=
 // 16` `241`/`696`/`697`, `continue` guards, `long team = 0; for (; ...)`, braced `for`, direct `g_4e9ae8`, Loop 2
 // counter ptr, file-local Loop 2 body inline helper `858`) stays `bp=0` (`240..858`). Body unchanged at 100.
+// M3 lane 3 r370 (fast screen with 0x196470, 0x1587f0, 0x161e60 and 0x162030, all MATCH each run; control 100): the
+// address-index store ahead of the configuration copy 150 (1210 B; the teams flag is still read ahead of the copy);
+// the rank loop's score stored ahead of its rank byte 109; the player loop's team entry written through the table
+// under one joined test 246 (1243 B); the player declared in its test 100 (same code); the score helper's team test
+// through the real 0x161e60 180 (1225 B). Body unchanged.
 // @retail 0x195ed0
 void function_195ed0(void)
 {
