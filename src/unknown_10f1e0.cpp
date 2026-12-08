@@ -2665,6 +2665,14 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // on 677 676 (3403 B, fr=0xd0, al=99, mk=57). Match-only leads on 677 (NOT kept): two-step ratio alone 656
 // (3403/3403 B, fr=0xd4, al=282, mk=192), active = false if alone 669 (3403 B), both together 647 (3392 B,
 // al=273, mk=183). Still BLOCKED-BY overlay-loop channel_play inlining and /Ob1 0xcd660. Body unchanged at 677.
+// M3 lane GD r53 (14 untried compiled fast trials with 0x10f890, 0x111590, 0x1130f0, 0x113410, 0xb6760 and 0xcd660
+// all MATCH, 0 caveats; control 677 at 3405/3403 B, +0x24, fr=0xd4; body unchanged): single-expr `0.5f + x * 0.5f`,
+// `0.5f * x + 0.5f`, two-`if` clamp on `do/while` (alone and with `0.5f + x * 0.5f`), ternary PIN clamp, `while (i < 3)`
+// overlay loop, nested `screen_a`/`screen_b`, and flat `wa`/`wb` `else if` all tie 677 (same code); `ratio > 1.0f` first
+// 682 (3403 B); `v`-first in-place `project_112070` 696 (3418 B, fr=0xd0); tail ternary `flags` 687 (3375 B); overlay
+// pointer locals 688 (3406 B); `channels[2]` array 668 (3371 B, calls=42, vector_constructor_iterator vs retail's two
+// ctor calls: NOT kept: moves length away from retail); unparenthesized `-right_frame_count * ...` in `bounds_112070`
+// 602 (3375 B: NOT kept: emits integer `neg` instead of retail's `xorps/subss` and moves 28 B away from retail).
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)

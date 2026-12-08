@@ -2792,6 +2792,22 @@ static __forceinline long player_round_ticks(real value)
 // M3 lane 6 r304: 0x151b80 matches (its slot test written as 0x151aa0's) and now stays a call at both sites, as in
 // retail; with this body unchanged the function measures 816 at 2621 B (686 at 2740 B before: the expanded copy of
 // 0x151b80 at the first site filled the length). Still BLOCKED-BY 0xccd20, 0x1520f0 and 0xe68c0's file flags.
+// M3 lane GD r53 (52 untried compiled fast trials across 4 batches + plain-check confirmation over 55 VAs, all 53
+// matched peers/flippers MATCH, 0 caveats on 0x14f820; control 816 at 2621/2740 B, +0x2, fr=0x4c, al=563, mk=216):
+// held 3-part shape `816 -> 620` (-196, 2732/2740 B, fr=0x6c, `mov esi, 0xfffd` exact, al=510, mk=190):
+// two block-scoped `s_unit_request` locals (alone 705, 2732 B, fr=0x6c, al=557, mk=212), direct `(s_target_candidate
+// *)(input + 0x28)` (alone 772, 2631 B, al=539, mk=206), and flattened top-level `if ((actions & 2) && ...)` (alone
+// 816, al=557, mk=212; pairs: req+cand 672, req+flat 705, cand+flat 730 with `mov esi, 0xfffd`, al=510, mk=190).
+// Also tried on 816/620 (not kept): `(buttons & 0x20) || (buttons & 0x40)` 797 (on 620: 654), double 0x12c weapon
+// lookup 742 (on 620: 631), bitwise `|` activity chains 805 (al=427, mk=163; on 620: 696/693), existing `function_cbd50`
+// 828 (al=541, mk=194; on 620: 715), `player_current_weapon` preset NONE 828, direct `g_510c54->field_2_3` 817, direct
+// `field_17c`/`field_17e` 827, `victim` inside `>= 1.0f` 816, short-circuited `seat_index` 816 (on 620: 620, al=508);
+// clean multi-part combos with `flat_if2` 632..664 (core8+cbd50 632 at 2742 B, al=300, mk=99; + melee+bit+cbd on 620
+// 634 at 2740 B); full fr=0x74 leads with `moving`/`local_85417d` `if`-forms 641..645 (`+0x5a`, al=180, mk=72; + 6
+// `player_set_flag` sites 627 at 2688 B, `+0xbd` exact 36+80 insn opening, al=147, mk=67, match-only).
+// HELD by machine 3: the two block-scoped request locals (moved declarations), the candidate cast written at
+// each call in place of its local and the nested action-2 tests flattened into two top-level ifs are kept only
+// inside a byte match; the 620 form is held as a patch and the body and score line are as before.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {
