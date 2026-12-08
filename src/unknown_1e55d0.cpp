@@ -874,6 +874,16 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // `capsule_update_1e55d0` all tie 262 (`1192 B`, same code); no-`current` `if/else` compound check with `__forceinline`
 // `capsule_update_1e55d0` 297 (`1224 B`), with uniform `shape` local + preset `same = false` 261 (`1204 B`, -1 under bar
 // and longer). Still BLOCKED-BY 0xb7430. Body unchanged at 262.
+// M3 lane GB r111 (12 compiled untried fast trials with all 11 matched peers 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0x1c4a80,
+// 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x1f0450 and 0x1fa810 MATCH each run; control 262 at 1192/1164 B,
+// +0xbb, ins 346/341; body unchanged): `if (v5() != 0x17)` reversed compound check 317 (`1240 B`, `al=315, mk=300`);
+// direct ternary compound check without `shape` local 304 (`1228 B`, `al=103, mk=62`, moves non-compound/capsule arms
+// past `ret 8` as retail while leaving expanded `0x1c4a80` and `0xdc370`); positive `function_1c5210` arm order,
+// `radius < g_47f05c`, inline `velocity` squared length, and `velocity * rate` all tie 262 (`1192 B`); separate `== 4`
+// and `== 0x15` arms 277 (`1200 B`); `switch (INPUT_SHAPE(input)->v5())` 261 (`1192 B`, -1 under bar); `position`
+// initialized from `*(point3f const *)(input + 0xe8)` then `+=` 289 (`1212 B`); `g_510c54->rate` at each axis 266
+// (`1196 B`); `vector3f &velocity` bound inside the `0x20` block after the entry store 273 (`1200 B`, `mk=196`,
+// recovers `test ebx, ebx`); skipping the `current` reload 260 (`1192 B`, -2 under bar). Still BLOCKED-BY 0xb7430.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {
