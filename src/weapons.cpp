@@ -4072,7 +4072,7 @@ struct s_weapon_projectile_creation
 	byte unknown4c[0xc4 - 0x4c];
 };
 
-// score 943 (was 1105): The first difference at +0x1 is the stack probe against retail's 0x1e98 (0x1ea4 at 1105,
+// score 845 (was 943): The first difference at +0x1 is the stack probe against retail's 0x1e98 (0x1ea4 at 1105,
 // earlier 1120). Entry lookup and indexing agree before the first spills. Retail’s 0x88-byte damage event sits above the
 // distinct clipping output and the creation request. The trials replace the raw damage buffer with the existing
 // event layout and test whether direct member publication changes the workspace allocation while preserving the
@@ -4722,6 +4722,20 @@ struct s_weapon_projectile_creation
 // tie against `[esp+0x14]`. Other untried forms on HEAD: 1-expression ternary `spread` `855` (`5200 B, al=572, mk=125`,
 // NOT kept: worse `al`), `dot3f(&direction, &motion)` `904` (`al=565, mk=131`, NOT kept: worse `al`/`mk`, still
 // `(j+k)+i`), `switch (g_4e6948->mode)` `1131`, `for`-loop `gunner` + `unit_tag` first `1122` (`fr=0x1ea0`). Body unchanged.
+// M3 lane 11 r222 (fast screen with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880,
+// 0xfd980, 0x146320, 0x1ecf50 and 0xa7d50, all MATCH each run; control 943, aligned 564, masked 126). Kept 943 -> 845
+// (fast and plain checks agree; 5200 B): the spread fallbacks as conditional expressions reading the definition field
+// at each use (`low = field 0x5c == 0 ? field 0x74 : field 0x5c`, the same for high with 0x60 and 0x78); retail's
+// non-zero arm reloads `movss xmm0, [ebp + 0x5c]` (0x104deb, and 0x104e05 for 0x60) instead of keeping the tested
+// value (aligned 561, masked 112). Other forms: the parent walk through a `long *parent_slot` 909 (aligned 573, worse:
+// our build folds the pointer back into the value walk, so the gain is positional); that plus the marker selection as
+// a `bool` 1154. On the kept body: the up-vector copy ahead of the two angle calls (retail copies it at 0x104934,
+// before both 0x259d0 calls) 823 (aligned 550, masked 84; a declaration moved past calls, held as a lead); the
+// slot-pointer walk 784 (positional); no `marker` pointer, `markers[marker_index]` indexed at each use (retail's
+// [esp+0x20] home holds `marker_index * 0x70` and every use indexes `[esp + eax + 0x308]`) 708 at retail's 5212 B,
+// 1198/1198 instructions (a named local written out at each use, held as a lead); the `tracer` test as one `||`
+// condition 1111 (frame 0x1ea0); the up-vector copy and the indexed marker together 686 (5213 B, aligned 540, masked
+// 78), the best lead.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {
@@ -4948,10 +4962,10 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
                 if (tracer) WEAPON_SHORT_AT(barrel, 0xe) = 0;
                 if (spread == 0.0f)
                 {
-                    real low = WEAPON_REAL_AT(barrel_definition, 0x5c);
-                    real high = WEAPON_REAL_AT(barrel_definition, 0x60);
-                    if (low == 0.0f) low = WEAPON_REAL_AT(barrel_definition, 0x74);
-                    if (high == 0.0f) high = WEAPON_REAL_AT(barrel_definition, 0x78);
+                    real low = WEAPON_REAL_AT(barrel_definition, 0x5c) == 0.0f ?
+                        WEAPON_REAL_AT(barrel_definition, 0x74) : WEAPON_REAL_AT(barrel_definition, 0x5c);
+                    real high = WEAPON_REAL_AT(barrel_definition, 0x60) == 0.0f ?
+                        WEAPON_REAL_AT(barrel_definition, 0x78) : WEAPON_REAL_AT(barrel_definition, 0x60);
                     low = low * scale + WEAPON_REAL_AT(barrel_definition, 0x74) * (1.0f - scale);
                     high = high * scale + WEAPON_REAL_AT(barrel_definition, 0x78) * (1.0f - scale);
                     spread = low + (high - low) * WEAPON_REAL_AT(barrel, 0x1c);
