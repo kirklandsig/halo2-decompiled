@@ -2035,6 +2035,13 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // 433 (2122 B, repeat of the earlier reading); opposite/other_distance declared ahead of the samples pointer 593
 // (2095 B); delta declared ahead of the samples pointer 418 (same code); a `real const` far distance for both
 // initialisers 418 (same code); one function-scope distance for both scans 418 (same code). Body unchanged at 418.
+// M3 lane 7 r287 (fast screen with 0x22750, 0x22c30, 0x24550, 0x146020 and 0x23690, all MATCH; control 418 at 2094 B).
+// Retail's homes from its listing: opposite +0x10, nearest +0x14, pass counter +0x18, count +0x1c, samples +0x20,
+// the offset at +0x24 (only its x is stored, each pass, never read), the delta's k at +0x38, and the far distance and
+// later the fraction in the first parameter's slot. Forms: the fraction as a conditional expression 418 (same code);
+// the fraction's call tested on `opposite != NONE` 417 (2095 B); scan 2's `i != nearest` and the dot in one
+// condition with the offset built first 665 (2024 B); the first sample's pointer formed ahead of the second's 439
+// (2088 B); the fallback direction by member stores 418 (same code). Body unchanged.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

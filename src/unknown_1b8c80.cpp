@@ -2958,6 +2958,11 @@ void function_1f86a0(long actor_index);
 // 212 (866 B, the head changes); the 0x1b8c80 result in a named local ahead of the element store 3 (same code); the seat
 // read through a named const pointer to the rider's object in its own block 3 (same code); the fallback's 0x26e940
 // result assigned straight to the joint index without the element-index local 162. Body unchanged.
+// M3 lane 7 r287 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3). Forms: the waiting
+// arm's seat read through the object header getter's object pointer 3 (same code); the default arm's object index
+// read from the element looked up again by the joint index 120 (867 B, first +0x51); the 0x26c compare with its
+// operands swapped 5 (+0x196); the 0x1b8c80 argument read through the slot-state view 3 (same code); the rider's
+// object index in a function-scope local used at the top lookup and at the seat read 253 (first +0x2). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

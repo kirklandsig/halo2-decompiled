@@ -636,6 +636,13 @@ void function_19c6d0(s_record_pool *data, long key0)
 // `(it, data)` without `volatile` and `level_iterator_new` tie 51 (still hoisting `[ebx+0x38]` into `edi`);
 // early-return `iter_next_ws` 47 (`398 B`, folds `add edi, [ebx+0x44]`, still hoists `edi`); `s_flagged_keys`
 // `sort()`/`contains()` methods 140 (`393 B`). Body unchanged at 65.
+// M3 lane 7 r287 (fast screen with 0x19c6d0 and 0x19c190, both MATCH each run; control 65). Retail's walk re-reads the
+// bound at the latch like the nine matched pool loops that do (eight of them through an older volatile read, which
+// this round's rules no longer allow), so the forms here only aim at the first loop and the call setups: the flag
+// test as `(entry->flags & 1) != 0` 65; the sorted-key store split from its increment 65; the flagged keys declared
+// ahead of the sorted keys 65; `long index = flagged.count++;` 65 (all the same code); the second loop's handle
+// tested as it is allocated 65 (same code); the table count read once into a local for the first loop's test 156
+// (371 B, first +0x0). Body unchanged.
 struct s_flagged_keys
 {
 	long count;
