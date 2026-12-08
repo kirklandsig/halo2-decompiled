@@ -1740,6 +1740,17 @@ struct s_physics_initial_state
 // before `rotated` 133, after `rotated` 144, after `state_up` 90, inside `if (c && turning)` 81 / + preset 107 match
 // the earlier pointer-typed results); `fabs(angle) >= 0.0001f` 201 (`1387 B`); component-by-component `rotated` copy
 // 190 (`1388 B`); negated both crosses 125 (`1386 B`). Body unchanged at 75.
+// M3 lane GA r117 (16 compiled untried fast trials + 1 `93` repro with all 6 matched peers 0x1e5af0, 0x1e6360,
+// 0x1e6120, 0x1e54d0, 0x1eb640 and 0x1cd6c0 MATCH and 0 caveats on 0x1e5bb0 each run; control 75 at 1385/1382 B,
+// +0x1f3, ins=364/364, al=58, mk=45; body unchanged): on the 75 base, nested `{ forward; up; } orientation` struct and
+// `bool crossed` before `if (crossed || moved_away)` both tie 75 (`1385 B`, identical code); `named new_align` inside
+// `if (alignment > 0.99f)` 108 (`1387 B, al=57, mk=44`); 3-use `fwd` starting at `rotated = *fwd` without final store
+// 124 (`1382 B`); inline `animation_has_movement` helper 129 (`1371 B`); `__forceinline apply_anim_turn` helper 166
+// (`1382 B`); 5-flag inline bit-setting helper 348 (`1385 B, +0x3c`). On the `93` (`1382/1382 B, +0x29a`) base:
+// `rotated_ptr` declared after `rotation` and nested `orientation` struct both tie 93; swapped side-dot args 147
+// (`1382 B`); `vector3f const &up_ref` 160 (`1374 B`); 3-use `fwd` 172 (`1382 B`); `named new_align` and `bool crossed`
+// both 188 (`1367 B`); `__forceinline apply_anim_turn` 192 (`1363 B`); `state_up` in side dots only 205 (`1349 B`).
+// Body unchanged at 75.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,
