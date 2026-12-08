@@ -945,6 +945,16 @@ long g_55e6c0;
 // moves into the top block, the height still in EDX); the pitch named ahead of the clamp 159 (493 B); the clamp's first
 // test in a bool ahead of the kind store 29 (the lead's code); the whole clamp local ahead of the kind store 156 (493
 // B); the lower bound in the local and the upper bound as a ternary in the store 153 (495 B). Body unchanged.
+// M3 lane 1 r227 (reduced-image screen with 0x1dc40, MATCH each run; control 29). The round-51 signed pitch/packed lead
+// re-measured 29 (484 B); with the header pointer for the header word and the register call and the clamp in a `long
+// levels` local stored after the packing (r122's lead) 29 (484 B). Allocator view of that lead: the levels value ranks
+// 36 (B5/B7/B8 +4 each, its store +24) and is coloured ahead of the height's split piece (24) and the count's (20), so
+// it takes EAX; in a forced-ranking search the levels value placed last, or given EDX, is a byte match (on the plain
+// round-51 lead, levels given EDX still leaves 7: the height term's `sub` and the width term scheduled around the 0x78
+// store). Forms on r122's lead: the levels local computed after the three zero stores 35; computed ahead of them with the
+// packing also ahead of them 47; the packing ahead of the levels local 31 (483 B: the packing then precedes the clamp);
+// the header pointer formed at the top of the work arm 42; the levels local computed ahead of the +0x8c clear 33. Body
+// unchanged.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {
