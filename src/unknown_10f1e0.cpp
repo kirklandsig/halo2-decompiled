@@ -2603,6 +2603,18 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // 3358 B, 840/849 insns, al 161, mk 132; 4-site `channel.set` alone 514), `id` inside `if` 857 (fr 0xd0), two-if clamp
 // + nested `!(fabs < 0.0001f)` and non-Yoda `wa/wb` tie 484, `a, b` ahead 494, nested `fabs >= 0.0001f` 817 (3403 B).
 // Body unchanged at 739.
+// M3 lane GD r46 (21 compiled untried fast trials across 2 batches with 0x10f890, 0x111590, 0x1130f0, 0x113410 and
+// 0xb6760 all MATCH, 0 caveats; control 739 at 3404/3403 B, +0x2, fr 0xd8, al 378, mk 208; body unchanged): outer/inner
+// splits separating entry lookups (unit/state/graph/control/definition, unit-only, or with the definition->model->
+// render-model lookup) into a static or plain inline callee all stay out of line (4136 at 116 B, 4200 at 52 B, 4134
+// at 118 B; real-forms entry split 4136 at 116 B), while `__forceinline` ties 739; splitting the middle `!(bit 11)`
+// block (static/inline) or aiming `!(bit 10)` block also stays out of line (3310 at 927 B / 2891 at 1358 B). On HEAD:
+// inline `pin_real` clamp, `bounds_112070` with unary minus, separate two-branch inline bounds, `project_112070` taking
+// `matrix3x3 const *` (`&matrix.rotation`), inline seat-offset helper, nested `if (screen_a) { if (screen_b) ... }`,
+// and flat `if (wa < 0.0001f) ... else if (wb < 0.0001f)` all tie 739; merged-pointer inline bounds 887 (3340 B, fr
+// 0xdc); inline `overlay_ratio` helper 834 (3403 B, al 366, mk 203); ternary `screen_a`/`screen_b` 836 (3392 B, +0x23,
+// fr 0xd4). On real-forms (`0xb6760` x3 + `cross3f` + `for`): `pin_real` + two-step ratio 873 (3354 B, fr 0xd4, 41
+// calls, 2 fpatan); `overlay_ratio` + `matrix3x3` projection 880 (3356 B, fr 0xd4). Body unchanged at 739.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)
