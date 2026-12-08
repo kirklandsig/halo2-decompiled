@@ -1531,6 +1531,17 @@ void function_245400(s_source_245400 const *source, long index,
 // inline 2-step `y` point transform hits 39 (789/783 B, al=31, mk=23); adding 2-step `j` vector transform hits 40
 // (791/783 B, al=25, mk=19, 185/210 insns exact, leaving only cross `a.k`/sides and `x * forward.j` operand side in both
 // transforms). Still BLOCKED-BY 0x142640 (`/Ob1`) and operand-rank/CSE ties.
+// M3 lane GB r112 (29 untried clean single-file fast trials across 3 batches with 0x245aa0, 0x245400, 0x244de0,
+// 0x245270 and 0x245850 all 5 MATCH unless noted; control with all 9 peers 163 at 783/783 B, +0x2, fr=0x24, al=180,
+// mk=88; body unchanged): on HEAD, flat `x,z,y` edge + `y,z,x` point transform 161 (`783 B, 210/210 insns, al=120,
+// mk=62`, -2 under bar), direct `k,j,i` cross into `local_12` 162 (-1 under bar), direct `*=` scale edge transform
+// 163 (`al=123, mk=69`), `j,k,i` / `k,i,j` dot and `1.f != arg_2->scale` all tie 163, 2-step direct edge transform
+// 179 (`al=149, mk=78`), + 2-step direct point transform 168 (`al=125, mk=70`), negated-inside-ternary facing test
+// 209 (`786 B`), aggregate brace-init `local_6` 209 (`783 B`); on `second_mat`-before-`local_1` decode-first /
+// edge-first single-file forms with inline 2-step `x,z,y`/`y,z,x` transforms, `cross3f+dot3f` 208/213, triple product
+// 207/207 (`fr=0x2c/0x24, al=117/77, mk=75/51`), `fwd`/`rot` pointers 206..214, `*=` scale 207/207, and `real const
+// *a`/`b` array-indexed cross / triple product / `axes` pointers 215..230 (`fr=0x20`, `0x245aa0` DIFF). Still
+// BLOCKED-BY 0x142640 (`/Ob1`) and operand-rank/CSE ties.
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,

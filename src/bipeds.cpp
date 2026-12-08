@@ -5596,6 +5596,19 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // 534/534 at `2720/2724 B, 650/650 insns`); `limit 0.99f` alone 498 (HEAD 507), + `node_count` 537 (`2704 B`), + `clamp`
 // 531 (`2712 B`); wall1 `sine` `(k+j)+i` 465 (+ `turned_j`+`node_count` 608), wall1 `cross3f`+`dot3f` `sine` 617. Body
 // unchanged at 408.
+// M3 lane 14 r213 (reduced-image screen with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360, 0xe1c40 and 0x1faf80, all MATCH
+// each run; control 408 at 2722 B, 344 aligned rows). Frame reading: the byte homes are handed out by reference count,
+// then by which object reaches its count first; `changed` (two stores, one read) and a bool `special` (two stores, one
+// read) tie at three, and `special` reaches three first, in the stationary test, so it takes the lowest byte. Any
+// fourth reference of `changed` reverses them, a read as well as a store: on the r108 lead's nested bool `special`,
+// the tail written `if (biped->unknown390 == NONE) return changed; if (biped->physics_mode == 6) { ... return true; }
+// return changed;` gives 399 at 2726 B (331 aligned rows), the same code as that lead's `changed = true` single exit;
+// that tail alone on this body 408 (same code). The first wall block's two crosses in a new file-local inline taking
+// (up, goal, result), built on cross3f: 585 at retail's 2712 B (362 aligned rows; five of the six side products then
+// take retail's operand order, the second, goal.k * up.j, does not, and the facing rows still load up first); its
+// parameters as (goal, up, result) 588 (2712 B, 368 aligned rows); its rows written out through the parameters 586
+// (2712 B, 362); the cross3f one on the 399 lead 576 (2713 B, 346). Diagnostic: one paren pair round the first facing
+// product 597 (2729 B, 347). Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {

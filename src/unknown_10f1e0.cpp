@@ -2654,6 +2654,17 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // the body keeps main's entry order; the chain, the predicate call and the channel test there measure 677.
 // The render model's lookup is one expression, as 0x10f1e0's graph lookup spells it: with the model's tag bytes
 // named in a pointer that is read once the code is the same (646), so the pointer is not kept.
+// M3 lane GA r114 (26 compiled untried fast trials across 2 batches on the 677 base with 0x10f890, 0x111590,
+// 0x1130f0, 0x113410, 0xb6760 and 0xcd660 all MATCH, 0 caveats; control 677 at 3405/3403 B, +0x24, fr=0xd4,
+// 43 calls, 0 fpatan, al=295, mk=200; body unchanged): on 677, scalar project_112070 xyz/zyx 728/729 (fr=0xd0),
+// in-place project_112070 696 (fr=0xd0), dot3f in-place/copy 703/677, basis_dot_xzy 714, for loop 746 (fr=0xd0,
+// 42 calls, 2 fpatan; same 746 with two-if clamp or nested play), cross3f 750 (fr=0xdc), cross3f_staged 742,
+// PIN ratio 677, nested animation_114 id 684, aggregate angles 711, function_111651 all 4 sites 677, swapped
+// function_cd660 arms 674, typed s_unit_definition 677, for+2-step+scalar zyx 682, for+cross3f+2-step+scalar xyz
+// 672 (al=210, mk=85), for+cross3f+in-place 757, for+cross3f+2-step (copy) 723, PIN+for+2-step 736, full bundle
+// on 677 676 (3403 B, fr=0xd0, al=99, mk=57). Match-only leads on 677 (NOT kept): two-step ratio alone 656
+// (3403/3403 B, fr=0xd4, al=282, mk=192), active = false if alone 669 (3403 B), both together 647 (3392 B,
+// al=273, mk=183). Still BLOCKED-BY overlay-loop channel_play inlining and /Ob1 0xcd660. Body unchanged at 677.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)

@@ -703,6 +703,15 @@ void function_19c6d0(s_record_pool *data, long key0)
 // data->bitmap`, and `long &idx = iterator->index` + `dword bit <<= (index & 0x1f)` all tie 51 (still hoisting
 // `[ebx+0x38]` into `edi`); `s_flagged_keys::find(long)` 140 (393 B); `while (index < hwm && !bit)` + post-loop `if
 // (index < hwm)` 138 (393 B, still hoisting `high_water_index`). Body unchanged at 65.
+// M3 lane GD r51 (12 compiled untried fast trials with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580, 0x19c7c0,
+// 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted, 0 caveats; control 65 at 400/393 B, +0x91; body unchanged): on 65
+// base, `__stdcall`, `unsigned long index`, comma test `(keys[count++] = entry->key, (entry->flags & 1) != 0)`, and
+// single-field `s_flagged_key_elem` struct elements all tie 65 (same code), while `short index` scores 73 (+0x35). On
+// `s_flagged_keys::push(long)` 51 base (+0x11d): `pool_hwm_ref` returning `long const &`, empty-step `for` with body
+// `++index`, `__stdcall`, and iterator `long const *limit` member (single spelling `*iterator->limit`) all tie 51 (still
+// hoisting `[ebx+0x38]` into `edi`); `index + 1 <= high_water_index` 53 (401 B); `s_record_pool *&data` iterator member
+// 157 (416 B, still hoisting `[edi+0x38]`); tail-recursive `next_abs_rec` outlines at 132 (393 B, breaks `0x19c190`).
+// Body unchanged at 65.
 struct s_flagged_keys
 {
 	long count;
