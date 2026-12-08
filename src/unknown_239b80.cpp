@@ -1521,6 +1521,16 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // +0x40) and `sizeof(short) * (short)(i - j)` 138 (784 B, matches `shl edx, 1` with `0x239d50` MATCH); `__stdcall`,
 // `point2f const *point = &points[i]`, `better` bool in lowest scan, `classification` local, and bare function-scope
 // `short current` all tie 111 (same code). Body unchanged.
+// M3 lane 15 r209 (reduced-image screens with 0x239b80, 0x239cb0, 0x239d50, 0x23a160, 0x23a220, 0x23a2b0, 0x23a430 and
+// 0x23a6f0, MATCH unless named; control 111, aligned 26, masked 11). Symbol count (diagnostic): 1, 2, 3 or 8 unused
+// initialised locals at the top 111 each (same code), so the count home's memory reads, the closure's register roles
+// and the compaction are not a count state. The hull count as a short with `hull_count = i - j` and its length
+// `sizeof(short) * hull_count` 212 (764 B; the count then arrives in EAX and 0x239d50 goes to 80: with the long hull
+// count the count stays a stack argument as in retail, so the caller's match rests on it). The first point's address
+// named ahead of the departure test 231 (+0xe); the departure as `left_start = left_start || points2d_differ(...)`
+// 112; the closure's two points written `points + current` and `points + indices[0]` 111 (same code). The candidate
+// update's four stores in the reverse order (next, delta, angle, distance) 115; the first acceptance test named as a
+// bool ahead of the `if` 111 (same code); the angle wrap as an empty-bodied `for` 111 (same code). Body unchanged.
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {

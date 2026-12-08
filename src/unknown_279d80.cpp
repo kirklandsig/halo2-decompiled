@@ -2604,6 +2604,12 @@ void function_27dd10(void)
 // the frame fraction saved ahead of the two frame indices 2; the cursor step `arg_6++` as its own statement after the
 // flags read 2; the outer for as `arg_5 = 0; while (...)` 2 (the 2s the same code everywhere). In function_288571 the
 // three counter resets as one chained assignment 2 (0x281b60 2, 0x288570 120). Body unchanged.
+// M3 lane 1 r226 (reduced-image screen with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/0x2898b0;
+// control 2 / 2). In node_destination_get: the map-flag test through the existing node_flags_test (defined ahead of it)
+// 2 (0x281b60 2, 0x289580 78); one result bool returned at its end 2; the map table read through a named `short const *`
+// 2 (both the same code everywhere). In function_288572: the `g_5044c0 = &g_504410` store ahead of the three frame-state
+// saves 15 (0x281b60 15, 0x285750 13, 0x288570 15); the `g_5044c0 = &g_504430` store ahead of the three restores 13
+// (0x281b60 13, 0x285750 11, 0x288570 98). Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
