@@ -2231,6 +2231,71 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // al 131, mk 59, flying #4 `contact_cross`) / 403 (628/626, flying #4 `function_1f087b`), + 4-flag helper 560 (3047 B,
 // al 121, mk 47); on `planar_scale` base, 4-flag / 3-flag helper 457 (mk 72) / 480 (3050 B, 626/626, al 116, mk 64).
 // Body unchanged at 198.
+// M3 lane GD r48 (36 compiled untried fast trials across 3 batches with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0
+// and 0x2b400 all MATCH and 0x1f1460 232 / 0x1f2250 413 unchanged throughout; control 198 at 3047/3047 B, +0xd,
+// 626/626; body unchanged): on clean HEAD (198): 2-object overwrite limiting (normalizing `direction` into `delta`,
+// no `else`) Arm 2 / Arm 3 / both 574 / 471 / 561; in-place 2-param `limit_2d_inpl(&delta, step)` / `limit_3d_inpl` /
+// both 402 / 424 / 583 (`+ direct` before `damping` `dd` 398 at `+0x31`, passes `+0xc` instead of retail `+0x14`);
+// Arm 3 `vector3f_add` 542 (`+ push add_scaled` 543, `+ dd` 538 at `+0x31`); dropping `rotated` local in Arm 2 450
+// (`3053 B`); 4-call `flag_bit` helper + `dd` 505 (`3057 B, +0x31`). On zero-one-use-local double-`magnitude3d` +
+// 3-object limiting (`c00`) with `dd` (`+0x31` entry): `planar_scale` 564 (`al 125, mk 73`; `dgd` 567; `+ d1` inlined
+// 564; `+ Arm 2 vector3f_assign` 545; `+ Arm 3 vector3f_add` 561; no `magnitude` reassign 553; in-place limiters 459);
+// `state->speed * rotated` 400 (`3047 B, mk 59`; `+ d1` inlined 400; fly4 `function_1f087b` 399); dropping `rotated`
+// with/without `speed` 566 / 573; 4-call `flag_bit` + `dd` with `state->speed * rotated` reaches `al=113, mk=43` (`555`
+// at `3047 B`, matching Arm 1's cross/speed/tail-share, input `magnitude3d`, flying #1/#3/#4, Arm 3, history and
+// high-normal verbatim with zero one-use locals; `+ input` after flags 557 at `+0x3d, mk 46`; `+ d1` inlined **553**
+// at **`3047 B, al=100, mk=38`**; 3-flag helper 402 at `mk 60`), while binding Arm 2 `state->speed` on `flag_bit + dd`
+// via `planar_scale` (`453`, 3-flag `476`, `+ input` after `455`, `+ d1` inlined `445`), `speed` before/after `rotated`
+// (`574` / `400`, 3-flag `378`), or no-`rotated` `speed` (`546`) still re-commutes Arm 3 `out.k` or drops Arm 2's
+// `movaps xmm1, xmm0`. Body unchanged at 198.
+// M3 lane 2 r211 (fast screen with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0 and 0x2b400, all MATCH, and 0x1f1460
+// 232 / 0x1f2250 413 / 0x23de50 45 unchanged in every run; control 198 at 3047/3047 B, 131 lines apart by a masked
+// line alignment; body unchanged). Reading of the first cross in the reassociation's last sort: a field read at +4 or
+// +8 ranks by the number of its address expression, and those numbers run on through every value-producing
+// expression from the function's top, two per expression; the up vector's k read needs a number one expression
+// earlier than main gives it. The one entry expression retail's listing lets go is the input pointer: retail's lea of
+// the input sits after the gravity store, the last instruction ahead of the first test, which is where the compiler
+// itself puts an address that every arm computes. Forms without the function-scope `input` pointer (the first arm
+// scaling `&state->input`, the history record assigned from `state->input`): with the input length through the
+// existing magnitude3d(&state->input) and the history difference read from the fields 478 (3047 B, aligned 190: the
+// entry block is retail's but for the damping bit's register, the lea lands after the gravity store, all six products
+// of the first cross and the whole x87 length block are retail's; left in the first arm are the speed load one row
+// early, the input.i product copying the speed and the last add-scaled's first product, and the flying arm's crosses
+// take the other operand sides); the history difference through vector3d_from_points3d 476 (aligned 211); a
+// block-scope pointer for the history difference 472 (aligned 188); main's explicit length through a block-scope
+// pointer 485 (3061 B, aligned 123); the length read from the fields 542 (aligned 147). On the first of those: the
+// history length through magnitude3d 485 (3052 B); the direct arm's output as three member stores 552 (3038 B), the
+// general arm's 561 (3036 B), both 407 (3047 B, aligned 187), both with the history length through magnitude3d 573
+// (3033 B, aligned 178), that with the block-scope history pointer 485 (3035 B) or the points helper 489 (3031 B).
+// A three-object limiting form rebuilt from lane 13 r174's description (direction copy, named length, planar_scale
+// and vector3f_scale into `limited`, the general delta built in place, member stores, the low-normal arm reading the
+// field): 565 (3038 B, aligned 87); with the shape_dot length and `direct` declared first 562 (aligned 79); with the
+// first arm's speed named and the input pointer declared last 555 (aligned 71; not the held patch's 52, whose text
+// this lane does not have). The rebuilt form without the input pointer 543 (3049 B, aligned 111); with `direct`
+// first 539 (first difference +0x65: the entry block and the first cross exact); with the history length through
+// magnitude3d 417 (3051 B); with the block-scope history pointer 553 or the points helper 552 (3047 B). None beats
+// 198, so nothing is kept. Lead: retail most likely has no `input` local at all (pointer reads where a helper takes
+// `&state->input`, field reads elsewhere, the address shared by the compiler); the held near-match forms were all
+// built around the local and are worth re-measuring without it. A one-change-at-a-time search over that rebuilt form
+// without the input pointer (39 more screens, ranked by the aligned count, then by length): main's explicit length
+// read through a block-scope pointer in the general arm, the history difference from the fields, main's low-normal
+// pointer, both limiting arms in the three-object form and member stores for both outputs 546 (3047 B, aligned 69:
+// the whole first arm is retail's, its speed load, its input.i product, the last add-scaled and the shared out.k
+// store included, with no declaration moved and no named speed; left are the damping bit's register, the direct
+// arm, the x87 load order, two products of one flying cross, the history block's two pointer reads and its
+// faddp/fsqrt slots, the low-normal rows and both speed bands' registers); that with `direct` declared first 542
+// (aligned 65), with the length as sqrt(shape_dot(*input, *input)) too 543 (aligned 64, the best found). Singles
+// from the 64 form: magnitude3d(&state->input) 544 (3050 B, aligned 81), magnitude3d through the block pointer 539
+// (3051 B, 74), the length from the fields 489 (147); the history difference through a block pointer 562 or the
+// points helper 558 (3036 B, 81/82); the history length through magnitude3d 555 (3039 B, 113); each of the four
+// flying crosses switched between contact_cross and function_1f087b 534 (3051 B, 71-73), the low-normal cross
+// switched 531 (3048 B, 75); the direct arm's length unnamed 297 (3055 B, 96), its speed unnamed 418 (166), the
+// general arm's length unnamed 536 (86); the low-normal arm reading the field 549 (71). Singles from the 69 form:
+// the general arm in main's two-object form 555 (125), main's direct arm 302 (3056 B, 103), three objects with
+// `scaled` kept 558 (3048 B, 95), the direct output through vector3f_assign 453 (94), the general output through it
+// 406 (97). Reading of the direct arm on these forms: retail's fallback copies delta into the normalised copy's own
+// cell (+0x14) and loads from there, which is main's two-object form with the two cells the other way round, so the
+// three-object form there is not retail's source even where its cells agree.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {

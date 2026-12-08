@@ -790,6 +790,43 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // 283/290/290, with `x3y2z2+3SC+S+sh` 201; `random_next` main / `2S+3SC+S+sh` 281/292; `bounds_lerp` helper main /
 // `2S+3SC+S+sh` 584/571. Compile-only check confirms `__stdcall` method on `s_physical_object` for `0x13d370` emits
 // identical IR to the free function; `0x180f0d` scratch rotation on `short` index remains open. Body unchanged (91).
+// M3 lane GA r112 (70 untried fast trials + 2 repros across 4 batches with 0x180b60, 0x180c60, 0x17cfa0, 0x439d0,
+// 0xd47d0, 0x131c20, 0x30bf0, 0x13d830 and 0x142570, all MATCH each run; control 91 at 2683/2683 B, +0xa; body
+// unchanged). Typing `local_4` as `short` (dropping both `(short)` casts) shifts the post-count mod-4 rank phase by +1
+// without parens or refs and fixes `local_0[local_12].field_0.x` (`[edi] + [esp+0x24]`) verbatim. On `cloop + S +
+// rbg + short local_4` (unshared `short` count index): `x3_y3_z1` and `x3_y3_z2_full` both score 75 at 2683/2683 B
+// (al=48, mk=28; 4/4 X and 4/4 Z rows verbatim, leaving only 3 lines/copy in Y `fwd.j*x` plus `0x180f0d` rotation and
+// preheader; with `3SC` 152 at mk=25; `y3` ufl/flu/ulf 79/87/87; `x3_y1_z1` 119, 86 with `3SC` at 2683 B; `2S` 96 at
+// mk=28; `x2ul_y2full_z1` 108; `main3s` 283; `1E` 278; `x3_y2_full_z1` 284 / 281 `3SC`; `x3_y2_fu_l_z1` 314; on `long`
+// count index `x3_y3_z1` 70 at 2683 B, al=44, mk=30; `2S` 93; `x3_y1_z1` 114; `main3s` 278; `1E` 273 / 267 `3SC`).
+// On `cloop + S + shared_short + short local_4 + rbg`: symmetric `0x142570`-style `1E` rows drop from GB r104's 98 to
+// 84 at exact 2683/2683 B (`first=+0x18f`, al=68, mk=40; 86 orig lum; same 84 with `scale * x`; without `S` 320), and
+// adding `3SC` (`kpack`/`ktop`/`brace`) scores 93 (95 orig lum, 2683 B) with clean preheader and zero Copy-4 XMM
+// rotation; `x3_y2_z2` 92; `main3s`/`2S`/`x3_y3_z1`/`x3_y1_z1` 284/287/276/310. With `function_x82e52f` + `short
+// local_4`: unshared `main3s`/`2S`/`1E`/`x3_y3_z1`/`x3_y2_z2` 284/296/114/287/120; shared_short `2S` 118 (mk=28, 197
+// `3SC`), `x3_y3_z1` 109, `main3s`/`1E` 283/291 (`3SC` 286); `long` `main3s`/`2S` 279/291. `for (long v = 0; v < 4;
+// v++)` + `short local_4` `main3s`/`2S`/`1E` 275/299/142. On `cloop + unshared short + S + rbg` (`long local_4`, repro
+// 70): `3SC` + `rx/ry/rz` `2S`/`3S`/`x3_y3_z1` 205/293/207 (without `S` 317; without `3SC` 157); `x3_y1_z1`+`3SC` 88.
+// On main: `s_180d82_quad` struct ties 91 (70 on 70-base); `cloop` + `x3_y3_z1`/`3SC+rxryrz_2S`/`2S` 313/314/308. Nine
+// `0x180f0d` scratch-cursor probes on 70/75 bases (`if ((local_5 = ...))`, `if ((local_6 = ...))`, `local_4 = local_4
+// + ...`, `while` post-inc, `++local_5`, `s_180d82_quad`, `decl local_5` early, `((long)local_4)*0x40` all tie 70/75;
+// `__forceinline count_quads` 108) leave `movsx edx / mov eax, [g_509448]` unchanged. None kept (unmatched / merged
+// variables or asymmetric rows); body unchanged (91).
+// M3 lane GD r51 (25 untried compiled fast trials + 1 repro across 2 batches with 0x30bf0, 0x439d0, 0xd47d0, 0x131c20,
+// 0x13d830, 0x142570, 0x17cfa0, 0x180b60 and 0x180c60 all MATCH each run; control 91 at 2683/2683 B, +0xa, al=56,
+// mk=26; body unchanged): on HEAD (91): `rbg` luminance alone 89 (2683 B, -2 under keep bar); reversed `0.5f >= ...`
+// range check 91 and `real_bounds field_8c[3]` without centre loop 91 (same code each); 3-arg in-place `1E` transform
+// 317 (2647 B), 3-arg `2S` 323 (2639 B), `rx/ry/rz` `1E` 282 (2683 B); moving `local_11.field_c.k = local_10` inside
+// the vertex loop without splitting `local_11` (at loop top 545, before `vector3d_pack` 507, + `rbg` 505, all 2695 B,
+// al=54, mk=23: hoists only the load while keeping the store inside the loop because `&local_11.field_c` escapes);
+// `if (arg_5->field_5000 > 0)` guard around `k` + loop 543 (2683 B, al=53, mk=23: adds `mov ax / test ax, ax` shift).
+// On `cloop + S + rbg` bases: unshared `short` count (`70` repro 70 at 2683 B, +0x18f, al=54) with asymmetric `2S`
+// (`up.i*z + y*left.i`) 117, 3-arg `1E` 277, 3-arg `2S` 117, `rx/ry/rz` `1E` 310, `vector3f_scale` inside transform
+// 534 (2773 B), early `long local_5` 117, named `short n` in count loop 115, `k` inside loop 553; `shared_short +
+// short local_4` with 3-arg `1E` 84 (2683 B, +0x18f, al=68, mk=40: matches 0x142570-style 1E verbatim on Z-rows and
+// first 400 B), `rx/ry/rz` `1E` 287, `k` inside loop 553, `if (field_5000 > 0)` 527 (2683 B, al=65); `long` count +
+// `short local_4` + `x3_y3_z1` with `k` inside loop 500 (2695 B, al=42, mk=27), `if (field_5000 > 0)` 534 (2683 B,
+// al=41, mk=27). Body unchanged (91).
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {

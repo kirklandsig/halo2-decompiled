@@ -1319,6 +1319,6 @@ s_bit_vector_pool *function_1320f0(long mode, long count, bool use_plane, long f
 	return data;
 }
 
-s_visibility_pool_storage g_visibility_pool_storage;
+s_bit_vector_pool g_547f88;
 
-s_light_visibility_storage g_light_visibility_storage;
+s_bit_vector_pool g_54aa68;

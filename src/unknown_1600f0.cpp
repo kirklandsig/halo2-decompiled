@@ -2294,6 +2294,41 @@ PRIVATE inline long score_string_list_1608e0()
 // `if (0x188)` and `panel` in `EBP` to hit 89 (`2879/2879 B, 718/718, +0x9e, fr=0x79c, al=79, mk=17`, both widths 544,
 // `score_width` alone 530; `panel->score && !function_15eaf0()` 332 at `+0xc5`; `row_position = origin` after `rgb` 626).
 // Body unchanged at 679.
+// M3 lane GC r44 (31 valid compiled untried fast trials + 6 repros across 3 batches with all 7 matched peers 0x161420,
+// 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350 and 0x1631f0 MATCH throughout; control 679 at 2879/2879 B, +0x2,
+// fr=0x798; body unchanged): on HEAD 679: nested `panel->score ? 0x32 : (panel->alternate_score ? 0x32 : 0)` in
+// `name_width` 640 (match-only double test, same as `||` twice); `if/else if` `score_width` 679; inline panel width
+// helpers 692 (`mk=185`); `l,r,t,b` `title_bounds` 679; direct global `if/else if` scroll clamp 704 (`2856 B`, with
+// plain `height` 755 at `2824 B`). On direct-`origin` + `frac` no-`fade` `PIN` match-pursuit base (match-only, held as
+// patches): `if (panel->score || panel->alternate_score) ... else ...` for `name_width` or both ties `||` (`389`, `panel`
+// still loses `EBP` to `origin` CSE); `if (panel->score) ... else if (panel->alternate_score) ...` (`555`/`561`, `al=98,
+// mk=22`), `panel->score = false; panel->alternate_score = false; if (0x188)` (`671`/`673`, `al=89, mk=23`, exact 23-insn
+// widths block), and inline panel width helpers with nested `?:` (`366`/`553`) all keep `panel` in `EBP` like `B6_05`
+// (`126`) and `B2_08` (`420`), while `name_width -= 0x32` (`709`), bitwise `|` (`611`), direct `if/else if` scroll
+// (`703`), and `||` panel width helpers (`704`) do not; on `B6_05`: `byte *opt = (byte *)g_4e6948`, `player_count`-first
+// sums (`+0x7d`), `mul`-first `height`, and inline `15eaf0` tie `126`, inverted `0x188`/`flag1128` `134`/`129`, no-else
+// `panel->time` `695`, ternary `panel->time` `487`, `bounds.top + 0x14` ties; `l,r,t,b` header bounds drops `B2_08` from
+// `420` (`al=88`) to `110` (`2879/2879 B, 718/718, al=73`, matching the entire time-label and team-loop setup verbatim).
+// M3 lane 3 r369 (fast screens with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350 and 0x1631f0, all MATCH;
+// control 679 at 2879 B, first difference +0x2; body unchanged): the label text's first character cleared right ahead
+// of the first string-list lookup 679; y's subtraction with the margin ahead of the scroll offset 679; the first
+// string-list lookup ahead of the name rectangle's four stores 687; the panel's team count stored ahead of the team
+// loop 682; the panel's player count stored ahead of the player loop 731 (2832 B); the row position filled y first
+// 679; the display record declared first of all 679 (the four at 679 all 2879 B with the first difference still +0x2).
+// M3 lane GC r48 (30 valid compiled untried fast trials across 3 batches with all 7 matched peers 0x161420, 0x1600f0,
+// 0x1603f0, 0x161ef0, 0x15f120, 0x163350 and 0x1631f0 MATCH throughout; control 679 at 2879/2879 B, +0x2, fr=0x798;
+// body unchanged): on HEAD 679: self-add `title_bounds.right = title_bounds.left + 0x10c` / `bottom = top + 0x14` ties
+// 679 (`ebp=True`); `name_width` first + `long score_width = 0; if (panel->score || panel->alternate_score) score_width
+// = 0x32;` 670 (`2888 B`, +9 B off retail, loses `EBP`); `s_score_panel_1608e0` inline member width getters 692. On
+// clean 5-form `fr=0x79c` direct-`origin` + `frac` no-`fade` `PIN` base (plain `long height`, HEAD loops): baseline
+// `l,r,t,b` `origin` 693 (`2879 B`, `ebp=False`); self-add `title_bounds` (`l,t,r,b` or `l,r,t,b`), `title_bounds` from
+// `row_position`, and `title_bounds` from `row_position` + `row_position.y += 0x18` all tie 693 (MSVC copy-propagates
+// `row_position` back to `origin`, still `ebp=False`); `if (panel->score || panel->alternate_score) score_width = 0x32;`
+// restores `panel` in `EBP` naturally without nested `?:` (`696` at `2879 B, fr=0x79c, +0xc`), while nested `?:`
+// `name_width` gives 683 (`+0x45, ebp=True`, same with self-add `l,r,t,b` header bounds or `row_position` `title_bounds`);
+// with `volatile long height`: all `title_bounds` / `row_position` / member-getter forms tie 706 (`2904 B, fr=0x79c`),
+// `row_position = origin` after `0x15f120` 622 (`2888 B, +0x45`), `if` `score_width` 709, nested `?:` 682; with inline
+// loop `seconds`/`show_icon` (`fr=0x7a8`): all forms stay 705..719 (`2861 B`). Body unchanged at 679.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {

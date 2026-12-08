@@ -1488,6 +1488,37 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // (all four same code); `tanf` only (keeping `atan`/`atan2`) 319 (1464 B, 358/359 insns); inline `real_max` dot clamp
 // 275 (1465 B); 2nd-rotation `fwd` return ptr + `k,j,i` `original.c * inv` diff 290 (1475 B, same 290 with
 // `particle_cross_product3d`-order cross); staged-local `function_2477b1` copy 369 (1534 B). Body unchanged.
+// M3 lane 15 r209 (reduced-image screens with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, MATCH each run, and
+// 0x22850 at 177; control 199 at 1468 B, aligned 176). Symbol count on today's body (diagnostic, 1 to 32 unused
+// initialised locals at the top): 206, 282, 274 (1464 B), 319, 313, 310 (1464 B), 221, 200, 228, 281, 280, 323, 317,
+// 313, 210, 213, 234, 280, 277, 332, 330, 275, 275, 199, 206, 280, 274 (1464 B), 319, 330, 275, 275, 199: the body
+// already sits on its best count (24 and 32 give the same code back), so the transforms' sum orders are not reachable
+// by the count alone on this form. Forms: the second angle's sine and cosine named ahead of the second builder call
+// 280 (1464 B, retail's length; re-measured); the first angle's named 205 (1468 B); both pairs named 280 (1464 B);
+// only the second sine named 219; only the second cosine named 222. Body unchanged.
+// M3 lane GA r114 (14 compiled untried fast trials with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770 all
+// MATCH unless noted and 0x22850 unchanged at 177 throughout, 0 caveats; control 199 at 1468/1464 B, +0x2a,
+// fr=0x50, ins=359/359; body unchanged): commuted `view->scale_* * tan(half)`, `2.0 * atan2(...)`, `0.5f * ...`,
+// `k,j,i` dot, `original`-first dot, and `inv * original.*` on `i,j,k` diff all tie 199 (same code); tail-only
+// `vector3f const &fwd = view->forward` and `vector3f const &fwd = *function_2477b1(...)` (keeping `i,j,k` diff)
+// 288 each (1475 B); `dot < limit` 303 (1466 B); `vector3f const *z_axis = g_4687b0` 332 (1464 B); tail `fi/fj/fk`
+// locals 348 (1474 B); explicit `(double)` `atan` args 369 (1493 B); field-wise `original` copy 376 and local
+// `fwd`/`up` rotation copies 488 (`fr=0x68`, both break `0x1726d0`/`0x170fd0`). Body unchanged at 199.
+// M3 lane GC r49 (26 compiled untried fast trials across 2 batches with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and
+// 0x1c3770 all MATCH throughout and 0x22850 checked every run; control 199 at 1468/1464 B, +0x2a, fr=0x50,
+// ins=359/359; body and header unchanged): shared `rotation_from_axis_sine_cosine` forms: `0x3c650`-style inline
+// `1.0f - cosine` with `xy/xz/zy` locals (no `t`/`tk`) `i*j, i*k, k*j` 356 (`fr=0x5c, 0x22850=157` at `987/987 B`),
+// `j*i, k*i, k*j` 256 (`1464/1464 B, fr=0x50, 359/359, 0x22850=177`) and local `i*j, k*i, k*j` 253 (`1464/1464 B,
+// fr=0x50, 359/359`) both snap `axis.i/j/k` to retail's `xmm0/xmm1/xmm2`, `sine_axis.k` to `xmm6`, and Rot-1 `up`
+// row `i` verbatim while spilling `forward.i` instead of `t`/`left.i` (+ `dot3f`/`kji` diff 343, + `dot3f`/scale/
+// `distance3d` 328, + `vector3f_assign` 266, + `j,k,i` cross 273); no `t` with `tk = (1-c)*k` (`i*j`/`j*i`) 355/357
+// (`1427 B, 0x22850=177`); `t` only (`i*j, k*i, k*j`) 331 (`1464 B, fr=0x5c, 0x22850=159` at `987 B`); `t` + `tk`
+// without `tij/tki/tkj` (`i*j`/`j*i`/early `t`) 322/328/348 (`0x22850=177/177/158`); local `t` + `xy/xz/zy` no `tk`
+// (`j*i`, normal/early `t`) 324/333 (+ `dot3f`/`kji` diff 343); param orders `(m,axis,cos,sin)` 216 (puts `fcos`
+// before `fsin`), `(axis,sin,cos,m)` 282, `(axis,cos,sin,m)` 296 (all `0x22850=177`); aggregate-init `squares`/
+// `sine_axis` 199 (same code). Body-only forms on 199: aggregate-init `angles` 199 and `!(limit < dot)` 199 (same
+// code); existing `vector3f_assign(&diff, ...)` 274 (`1464/1464 B, 359/359`); `limit >= dot` 303; accumulated
+// `dot +=` 303; by-value `original` `dot` helper + `kji` diff 379. Body and header unchanged at 199.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

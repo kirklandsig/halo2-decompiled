@@ -2250,6 +2250,54 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // `334`); rotation/normalize probes (`cross3f` + `(k+j)+i` on `138` `175`, projection-first inline helper on `369`
 // ties `369` identical to `rotate_vector_170d70`, `kji` inline helper `232` at `2191 B`, `lighting_normalize_jki` +
 // projection-first helper `304` on `369` / `231` on `prod_r/g/b` / `380` on `138`). Body unchanged.
+// M3 lane GC r44 (16 untried + 2 repro compiled fast trials with 0xd4080 215 and all 8 matched peers 0x3db00, 0x3dfe0,
+// 0xd1e10, 0x117c80, 0x13b390, 0x30bf0, 0x170d70 and 0x209520 MATCH throughout; control 501 at 2189/2189 B, +0x2b,
+// fr=0x28, ins=566/566, al=318, mk=223; body unchanged). On HEAD 501: `base * lm * 2.0f * square` 535 (`2202 B`),
+// `lm * base * 2.0f * square` 518 (`2214 B`), `2.0f * base * lm * square` 535 (`2202 B`), two-step `record->color2 =
+// (base*lm)*2.0f` then lerp 525 (`2193 B`), `(lm*base)*2.0f` then lerp 456 (`2205 B`, `569/566`, +16 B longer than retail,
+// NOT kept), `color3f product = (base*lm)*2.0f` / `(lm*base)*2.0f` then lerp 536 / 484 (`2194 B`, `al=326`, NOT kept),
+// `while` scan 501 (same code). On held retail-order + `scale0` accumulation (`138` `al=83, mk=32` / `369` `al=64,
+// mk=33`): `base * lm * 2.0f * square` 297 (`2189 B, +0x2b`), `lm * base * 2.0f * square` 231 (`2193 B`), two-step
+// `record->color2 = (base*lm)*2.0f` / `(lm*base)*2.0f` 153 / 370 (`2189 B`), `color3f product = (base*lm)*2.0f` /
+// `(lm*base)*2.0f` 406 / 512, interleaved scalar `pr/pg/pb = (lm*base)*2.0f` / `(base*lm)*2.0f` 370 / 150 (`2189 B`).
+// M3 lane GC r46 (27 untried + 3 repro compiled fast trials across 2 batches with 0xd4080 215 and all 8 matched peers
+// 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80, 0x13b390, 0x30bf0, 0x170d70 and 0x209520 MATCH throughout unless noted; control
+// 501 at 2189/2189 B, +0x2b, fr=0x28; body unchanged). On HEAD 501: `length` before `normal` 527 (`2193 B`), +
+// `normalize3d` both 525 (`2189 B`), signed `long flags` in struct + mask LHS 501 (same code), inline `lighting_flags_match`
+// 529 (`2194 B`), `entry < end` ptr scan 508 (`fr=0x24, 0xd4080=393`), `2.0f*(sq*(lm*base)) + (1-sq)*c1` 515, existing
+// `pin_real` on `direction0.k` alone 520, `scale1+scale2` before scales + `luminance = lighting_pin` (no `attenuation`)
+// 540 (`2207 B, mk=187`). On retail-order + `scale0` accum (`369` repro at `2189 B, mk=33`, `length`-before-`adjusted`
+// `510` at `mk=38..39`): `prod_g/b/r` scalar order 369 (`mk=45`, `c1`-first 369), `prod_r/g/b` + late `complement` 371
+// (`lm*base`) / 191 (`base*lm`), `primary` reuse + `color3f product` (`lm*base`) 464, `product = (base*lm)*sq` 374
+// (`2175 B`), `color2 = (lm*base)*sq` then lerp 370, inline `lighting_flags_match` 221 (`2190 B, mk=56`, `test ebx, eax`
+// stays), `pin_real` on `direction0.k` 371; on `length`-before-`adjusted` (`510`): signed `long flags` 510, `bit = type
+// + 1` in loop 510, `lighting_flags_match` 509, `primary` reuse + `product` 531, `product = (base*lm)*sq` 481 (`2173 B`),
+// `color2 = (lm*base)*sq` 514, `prod_rgb + comp` 511, `prod_gbr` 508, `struct prod + comp` 539, `pin_real` dir0 505.
+// M3 lane GA r116 (65 untried compiled fast trials + 2 repros across 4 batches with 0xd4080 215 and all 8 matched peers
+// 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80, 0x13b390, 0x30bf0, 0x170d70 and 0x209520 MATCH unless noted, 0 caveats; control
+// 501 at 2189/2189 B, +0x2b, ins=566/566; body unchanged). Clean HEAD (15 trials): `long count = block->count; if (count
+// > 0) { dword mask = ...; for (i < count) }` 464 (2202 B, flips scan to `test eax, ebx` with duplicate `jle`, +13 B NOT
+// kept), `if (block->count > 0) { dword mask = ...; for (i != block->count) }` 526 (2210 B, `test eax, ebx` with extra
+// `test/je`), `for (long i = 0, mask = ...; ...)` 527, `s_color_bounds` pair struct 505, flat scalar `prod_r/g/b` (`lm*base`)
+// 519, `c1`-first `lm*base` 515, `vector3f_negate_ab` on `direction1` 529, brace-init `adjusted` 555 (2168 B), two-step
+// `record->color2 = lm*base` / `base*lm` then flat blend 462 (2203 B, +14 B NOT kept) / 524, bit-first `flag_bit_first`
+// 501 (same code), `c_flags`-style `flags.test()` 535 (2202 B), `lights[2]` union 501 (same code), by-value `pinned_real`
+// in `lighting_pin_color` 568 (loses `0x3db00`/`0x3dfe0`, `0xd4080` 451), `vector3f const *` param 2 525 (2193 B, al 302),
+// `union u_color3f` 501 (same code). On held retail-order + `scale0` accumulation (`369` repro at 2189 B, al 65, mk 34;
+// `138` repro; 50 trials): `count_if_mask` 548 / 544 (`138`) / + `product` `lm*base` 551 / `base*lm` 534 / + scalar `prod`
+// 561 / 563 / + `complement` 558 (`test eax, ebx` with duplicate `jle`), `if_count_ne_mask` 553 (`test eax, ebx` with extra
+// `test/je`), `for_init_mask` 554, `s_color_bounds` 367 (2189 B, +0x2b) / + `product` 458, `dir1` `vector3f_negate_ab` 221
+// (2190 B, al 91) / + `product` 469, `axis` local 369, `dir2` ptr 427, brace-init `adjusted` 541 (2168 B) / + `product`
+// `lm*base` 569 (2139 B) / `base*lm` 553 (both flip red to `prod + c1` while keeping green/blue `c1 + prod`, confirming
+// aggregate-copy pool slot, but drop `adjusted` copy and `lm.g/b` spills) / + interleaved `product` 543 / 550 (field-assign
+// `adjusted` 543), two-step `record->color2 = lm*base` / `base*lm` (grouped or interleaved) 302 / 379 (with brace `adjusted`
+// 541 / 547), field-assign `color1` + interleaved `product` 621 (loses `0x3db00`/`0x3dfe0`), `flag_bit_first` 369, `c_flags`
+// `flags.test()` 231 (2193 B), `(k,j,i)` projection-first `cross_j/k`-first rotation diag 232 (2191 B, still hoists `v.i/j`
+// and puts `[ecx]` before `[eax]`), `2.0f * (square * (lm * base))` 369, 7th `flag` param from `0xd4080` (3 positions,
+// dropping `flag_reference`: `0xd4080` 213) 369 (`al` 71, `mk` 40: flips `d0.i` and `color2.r` `mulss` ties) / 147 (`138`) /
+// 456 (`product`) / 352 (interleaved `product`), `lights[2]` union 369, ref-taking `lighting_pin_color` 369, by-value
+// `pinned_real` (color/all/prod lose `0x3db00`/`0x3dfe0` at 567..581; `d0`+`lum` only 372), `vector3f const *` param 2 351
+// (2189 B) / + `product` 455, `union u_color3f` 369 / + `product` 455 / + 3-iter blend loop 299 (2195 B). Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
@@ -2916,6 +2964,34 @@ real function_30bf0(vector3f *vector);
 // direction2 negated in place through vector3f_negate_ab 211, both directions that way 231; direction2 negated per
 // component in the body 57 (1871 B). On main's body: the negate helper written with unary minus 215 (the same code);
 // direction2 negated in place through vector3f_negate_ab 370. None lower; body unchanged.
+// M3 lane GA r112 (31 compiled untried fast trials across 2 batches + 1 repro of lead31 with 0xd37f0=501 and all 8
+// matched peers 0x3db00/0x3dfe0/0xd1e10/0x117c80/0x13b390/0x30bf0/0x170d70/0x209520 MATCH unless noted; control 215 at
+// 1870/1870 B, +0x1c, 0 caveats; body unchanged): on HEAD (215): final lighting_pin_color via one reused `color3f *c`
+// pointer (`lighting_pin_color(c, &lower, &upper, c)`) 213 (1870 B, al 154 -> 137, mk 127 -> 99: fixes all 9 final-pin
+// store/compare interleaves without expanding the helper, under keep bar); `mobile` if/else, `color2` `< 0.0f` floor,
+// rgb luminance, and component-first luminance all tie 215 (1870 B); `mobile` before length 239 (+0x5); `color1` ptr
+// reused into final pin 320 (loses 0x3db00/0x3dfe0); 3-use `dir0` ptr 353 (1852 B); `if` color2 floors 372 (1875 B);
+// direction0 copy+lighting_negate 376 (1885 B); color1/2 in-place `*=` 388; `normalize_inline` 397; nested ternary
+// `mobile` 407; `tag_index == NONE` arm first 456 (1890 B). On zero-pad match-only `lead31` (re-measured 31 at 1870 B,
+// +0x3a7, al=16): projection-first rotation helper ties 31; `i,k,j` direction2 negate 35 (1870 B, +0x380, al=22); `flag7`
+// + `pinned_real` color2 38 (1871 B, al=22, 0xd37f0=504); named `scale1`/`scale2` 38 (1871 B, al=19); `flag7` +
+// `pinned_real` + `inv_sq` 43 (1871 B, al=19, mk=21, 0xd37f0=504); `pinned_real` final pins 45 (1870 B, +0x3a7);
+// same-pointer final pin without/with `pinned_real` color2 46/50 (1872/1871 B); `inv_sq` + `pinned_real` color2 52;
+// `cross_j/k`-first rotation helper 53 (1870 B, mk=30); `inv_sq` + `i,k,j` negate 56; `cross3f`+`dot3f` rotation helper
+// 78; `dir0` ptr 187; blend `color1` ptr 287; `max_real` const-ref floor without/with `pinned_real` color2 319/332;
+// lvalue `pinned_real` color2 351. Body unchanged at 215.
+// M3 lane GD r51 (20 untried compiled fast trials + 1 repro of GA r92's match-only lead31 across 2 batches with
+// 0xd37f0=501 and all 8 matched peers 0x3db00/0x3dfe0/0xd1e10/0x117c80/0x13b390/0x30bf0/0x170d70/0x209520 MATCH each
+// run, 0 caveats; control 215 at 1870/1870 B, +0x1c; body unchanged): on HEAD (215): by-value `pinned_real` on color2
+// 210 (1870 B, al=105, -5 under keep bar), + reused `color3f *c` for final pins 209 (1871 B, al=104, -6 under keep
+// bar); `s_directional_light lights[2]` union on record 219 (1870 B, +0x1b), + looped final pins 375 (1782 B); 2-weight
+// `color3f_blend_w` (`1-sq`, `sq`) 409 (1886 B); `color3f_lerp` (`sq`) 397 (1880 B). On zero-pad match-only `lead31`
+// (re-measured 31 at 1870 B, +0x3a7, al=16, mk=21): by-value `pinned_real` on color2 30 (1871 B, +0x140, al=13, mk=18:
+// locks all 185 tail instructions 309..493 verbatim including `mulss xmm0, xmm2` with zero pads; still leaves the
+// rotation mod-8 tie); `lights[2]` union 31 and const-ref `rotate_vector_170d70` 31 (same code each); `color3f_lerp`
+// 178 (1875 B); `color3f_blend_w` 296 (1879 B); caching individual or grouped vector/axis components inside
+// `rotate_vector_170d70` (`vj` 65, `aj` 80, `ak` 80, `vk` 83, `vi` 233, `ai` 246, `v3` 313, `vj+aj` 313, `ax3` 326) all
+// regress, confirming retail reads both vectors directly through pointers. Body unchanged at 215.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {

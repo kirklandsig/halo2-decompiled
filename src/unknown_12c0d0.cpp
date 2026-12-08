@@ -1661,6 +1661,34 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // the scale as one expression 190; the three flag bools as `== 1` and shifted masks 210 (661 B, first +0x7); the
 // load call's result tested `!= NULL` with braces 188 (same code); the candidate arm clearing the wait flag only
 // when it is set 193 (665 B); the fallback switch on a `short` local 188 (same code). Body unchanged.
+// M3 lane GC r44 (19 untried + 1 repro compiled fast trials with all 9 matched peers 0x12c960, 0x12ccf0, 0x12c990,
+// 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and 0x12d5a0 MATCH unless noted; control 188 at 651/658 B, +0x16,
+// al=101, mk=56; body unchanged): on HEAD 188: `if (g_4e6470 == 1) wait = true; else wait = false;` and `0x12de70`-style
+// `bool done = resident` after `time` in `0x12c990` tie 188 (same code); `0x12de70`-style nested throttle 186 (`666 B,
+// al=87, mk=60`, under keep bar and +8 B longer, snaps `g_4e6470=ECX/g_4e6474=EAX/pri=ECX`); one-use `bool cached` 182
+// (`661 B, al=104`, under keep bar and one-use local); nested `if (wait) { if (!result) ... }` + `failed = true` switch
+// and `long i;` outside `for` + `failed = true` switch both 198 (`669 B`); `if (result)` outer early return 213;
+// `texture_cache_format_scalable` before `g_4e647b` 205 (`690 B`); `bool done = resident` before `time` 199 (breaks
+// `0x12c990` 11). On rebuilt `65` lead (`656/658 B, 223/223, al=27, mk=18`): `bool done` after `time`, `long type`
+// switch, loop-init `l_waited`/`l_failed`, `if/else` `wait`, `phys`+`blk` locals (breaks `0x12c990` 8), and diagnostic
+// `*(volatile long *)&...time` all tie 65 (still folding `[esi+eax*8+0x14], ebx` and blocking `xor ebx, ebx`);
+// `datum_get_inlined` blocks 323 (`557 B`, breaks 3 peers); diagnostic volatile `block_indices[arg_1]` 305 (outlines
+// `0x12c990`, breaks 2 peers); `time` before `entry` 87 (breaks `0x12c990` 22); `done` before `time` 98 (breaks
+// `0x12c990` 11). Body unchanged at 188.
+// M3 lane 2 r211 (fast screen with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and
+// 0x12d5a0, all MATCH on the control; control 188 at 651/658 B, 84 lines apart by a masked line alignment; body
+// unchanged). Retail's own 0x12c990 masks the block index once, loads the time ahead of the block address and stores
+// through the folded address; the copy inside this function's loop masks it twice (`mov ecx, eax; and ecx, 0xffff`,
+// later `and eax, 0xffff`), forms the block's address in a register and loads the time last, into the register the
+// result is cut out of. Tried as the cause: the loop written out in this function in place of the 0x12c990 call (the
+// entry through texture_cache_entry_get, the touch, a candidate set when resident and tested): with the touch indexed
+// by a `(word)` cast 324 (750 B, aligned 141), by the mask 306 (738 B, 142), through a block pointer local 324 (same
+// code as the cast), with the result assigned straight from the resident test 308 (740 B, 135) or 285 with the mask
+// (723 B, 128), with the index read from the field at each use 320 (749 B, 137). Every one of them makes the compiler
+// expand the first 0x12c990 call here as well (the function grows by 65-92 bytes) and loses 0x12c450 (12), so the
+// loop is the 0x12c990 call, as earlier rounds found, and the second mask comes from that expansion and not from a
+// second spelling. Left as before: the bitmap and the result take each other's register (ESI/EBP), and the zero
+// register after the load call.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

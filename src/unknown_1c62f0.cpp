@@ -425,7 +425,8 @@ extern dword g_55e590[8];
 dword const *node_masks_combine(dword const *mask, dword const *other);
 
 // @retail 0x1c6f60
-void c_animation_channel::sample(real weight, dword const *node_mask, long node_count, real_quaternion_transform *transforms)
+void c_animation_channel::sample(void const *render_model, real weight, dword const *node_mask, long node_count,
+	real_quaternion_transform *transforms, long unused6, long unused7)
 {
 	s_animation *animation = function_1c6440();
 	bool interpolate;

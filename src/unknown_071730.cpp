@@ -897,6 +897,58 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // LEAD, not kept: the folded test is always true where it stands, so the combined form cannot stay even with a
 // match until a real construct is found that cools the data getter's site alone. Body unchanged; still BLOCKED-BY
 // 0x5b080's expansion at this site.
+// M3 lane GA r111 (13 untried compiled fast trials + 1 re-measure of r302 across 1 batch with all 11 matched peers
+// 0x5b080, 0x5b040, 0x5b060, 0x58d20, 0x706f0, 0x71e00, 0x71ff0, 0x72140, 0x71480, 0x6d380 and 0x6d4c0 MATCH every
+// run, 0 caveats; control 317 at 1597/1589 B, +0x7, fr 0x3e4, 53 calls; body unchanged): scoping `local_15[16]` inside
+// `if (transition)`, scoping `local_16` ahead of `function_7e210`, scoping both together, typing `s_session_property_value`
+// payload as `long values[6]`, placing `transition = false` after `local_14.kind = 4`, single-expression `bool local_25`
+// initializer, single-`if` fallback `balance_teams` guard, and caching `long rating_count = local_16.field_c` across
+// balance and identity loops all tie 317 (identical code, 53 calls); two-use `long remaining` for the kind-2 deadline
+// 321 (1593 B); pointer-stepped identity fill loop `*p++ = local_26` 335 (1598 B); `long local_24 = NONE` 403 (1599 B);
+// `if (function_72140(arg_0)) ... else transition = false;` 422 (1582 B); declaring `local_2` inside the `else` of
+// `!local_1->function_058d20()` 435 (1597 B); re-measuring `local_10` after `memset` 326 (1601 B, +0x32). Still
+// BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary.
+// M3 lane GA r113 (16 untried compiled fast trials with all 11 matched peers 0x5b080, 0x5b040, 0x5b060, 0x58d20,
+// 0x706f0, 0x71e00, 0x71ff0, 0x72140, 0x71480, 0x6d380 and 0x6d4c0 MATCH every run, 0 caveats; control 317 at
+// 1597/1589 B, +0x7, fr 0x3e4, 53 calls; body unchanged): `long session_type = local_1->type`, `byte payload[24]`
+// in `s_session_property_value`, `if (local_1->type != 11) goto local_end;`, positive `else if (local_2->function_058d20())`
+// on 317, separate `if`/`else if` stores for state-0 progress update, and typed `s_surface_description` timeout field
+// all tie 317 (identical code, 53 calls); `entries + local_20 * 3` player scan 341 (1597 B, 53 calls); nested
+// `if (players_match) { transition = true; ... }` 400 (1597 B, 53 calls), with `else transition = false;` 418 (1589 B,
+// +0x2, fr 0x3e0, 53 calls); flat `goto not_ready;` readiness chain placed between `members_ready` failure and success
+// 422 (1581 B, 53 calls; same 422 with leading `transition = true;`), paired with `bool ok` early exits 402 (1589 B,
+// 52 calls; same 402 with `transition = true;`); early returns on both live-state exits on 317 432 (1589 B, 53 calls);
+// `static const` kind-4 struct copy 464 (1552 B, 53 calls); moving `function_71ff0` into `else` of `if (!transition)`
+// timeout 467 (1531 B, 53 calls). Still BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary.
+// M3 lane GB r112 (16 untried compiled fast trials with all 11 matched peers 0x5b080, 0x5b040, 0x5b060, 0x58d20,
+// 0x706f0, 0x71e00, 0x71ff0, 0x72140, 0x71480, 0x6d380 and 0x6d4c0 MATCH every run, 0 caveats; control 317 at
+// 1597/1589 B, +0x7, fr=0x3e4, 53 calls, al=170, mk=96; body unchanged): `bool a_ready` with positive `local_2`
+// `else if`, nested early max-players check with swapped `==`, state-0 `1000 *` + `<`, positive empty `if`/`else`
+// host-id guard, nested negated `||` `balance_teams` without `local_25`, two scoped `local_24` locals, `local_22` at
+// top of `else`, mode-12 `local_3 = true` before the mode-12 session call, and dropping `__stdcall` on `function_71730` (with
+// caller decl updated) all tie 317 (identical code, 53 calls); flipped `>=` in `balance_teams` 319; mode-6 `local_3 =
+// true` before the mode-12 session call 333 (`1599 B`); `get_data_4a00` moved after `local_10` / `local_11` 424 / 416 (`1580/1582 B`,
+// still 53 calls), moved after `if (!local_8)` before `if (!local_9)` 469 (`1554 B, fr=0x3e0, 54 calls`: turns `0x5b080`
+// into an out-of-line call and moves `local_2->state` into `EAX`, but after `if (!local_8)` vs retail `0x717fa`);
+// player-scan `!=` only 461 (`1562 B, fr=0x3e0`); early `if (local_1->type != 11) return false;` 465 (`1603 B`). Still
+// BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary.
+// M3 lane GA r117 (20 compiled untried fast trials across 2 batches with all 11 matched peers 0x5b080, 0x5b040,
+// 0x5b060, 0x58d20, 0x706f0, 0x71e00, 0x71ff0, 0x72140, 0x71480, 0x6d380 and 0x6d4c0 MATCH and 0 caveats each run;
+// control 317 at 1597/1589 B, +0x7, fr=0x3e4, 463/463 insns, 53 calls, st=165, mk=96; body unchanged): 2-site and
+// 3-site `static inline` `progress_set_state`, 2-site `fail_missing_input`, assignment-in-condition `||` opening
+// (`!(a_ok = local_1->function_058d20()) || !local_2->function_058d20()`), and balance failure `goto local_30`
+// dropping the post-branch `if (transition)` all tie 317 (identical code, 53 calls); inlined `local_27` with flipped
+// `> local_17` `else` 319 (`1597 B, st=200, mk=132`); 2-site `static inline` `ratings_exceed_surface_limit` 426
+// (`1597 B, 53 calls`, stays out of line) and `__forceinline` 579 (`1688 B, 51 calls`, expands `0x193400` inside);
+// 2-site `static inline` `session_has_host_id` 438 (`1565 B, 53 calls`, stays a call) and `__forceinline` 432
+// (`1605 B, 51 calls, st=153, mk=85`, expands both `session_state_is_live` sites cleanly while `0x5b080` stays
+// expanded); `transition = (local_21 != 0x7fffffff && local_21 <= local_17)` 443 (`1566 B, st=146, mk=81`, puts
+// `kind3` in place while tail-merging the four `transition = false` stores); combined 3-part `&&` opening 481
+// (`1615 B, 53 calls, st=164, mk=94`); 2-site `static inline` `try_balance_teams` (with `local_25`, direct without
+// `local_25`, by-ref `local_24`, and combined with `host_id`/inlined `local_27`/all four helpers/`local_21`)
+// 680/680/673/712/716/740 (`1271..1332 B, 29 calls`, stays out of line under `/Ob1`) and `__forceinline` (local or
+// by-ref `local_24`) 1384/1384 (`2320 B, 31 calls`, expands the surface getters inside). Body unchanged at 317; still
+// BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

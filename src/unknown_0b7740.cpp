@@ -717,13 +717,13 @@ void __stdcall function_bd970(long object_index, s_16760c_render_model *render_m
             if (iterator.kind == 0)
             {
                 channel.set_frame_position((animation->frame_count - 1) * value);
-                channel.sample(1.0f, (dword const *)node_mask, node_count, (real_quaternion_transform *)orientations);
+                channel.sample(render_model, 1.0f, (dword const *)node_mask, node_count, (real_quaternion_transform *)orientations, 0, object_index);
             }
             else if (iterator.kind == 1)
             {
                 real frame = fmod((real)(dword)(g_510c54->game_time + object_index) * g_510c54->rate * 0.03333333507180214f, (real)animation->frame_count);
                 channel.set_frame_position(frame);
-                channel.sample(value, (dword const *)node_mask, node_count, (real_quaternion_transform *)orientations);
+                channel.sample(render_model, value, (dword const *)node_mask, node_count, (real_quaternion_transform *)orientations, 0, object_index);
             }
         }
     }

@@ -3,6 +3,7 @@
 // Havok (third-party physics library): the signs of the eight corners of a
 // box, four floats each (defined in src/unknown_305b30.cpp).
 
-extern __declspec(align(16)) const float g_corner_signs_413610[8][4];
+extern __declspec(align(16)) const float g_413610[8][4];
+#define g_corner_signs_413610 g_413610
 
 #endif

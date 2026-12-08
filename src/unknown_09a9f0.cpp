@@ -1508,6 +1508,28 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // flagged arm as an early return 75 (160 B); the rejection bit in a named bool tested for the clear arm and again for
 // the attach arm 72 (the bool is kept in a stack byte); on this body without the second store (object read still on
 // `(word)object_index`) 71; `result` declared after the creation call 34. Body unchanged.
+// M3 lane 12 r244 (reduced-image screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8; R = retail's
+// shape, no second store, plain index, 77 at 160 B). Looking for a join ahead of the object read that is threaded only
+// after the lookups are compared: on R the attach index taken through a ternary on the header flag (NONE or the index)
+// and tested 77; on R a repeated `entity->object_index == NONE` test guarding a store of the index ahead of the object
+// read 77 (both threaded early, the lookups shared); R with the field store and attach through the existing 0xbb780 on the
+// entity's stored index 77; R with the header flag read by pointer arithmetic on the table 77; on this body `if (value !=
+// 0)` 8 (same code). Body unchanged.
+// M3 lane 6 r304 (reduced-image screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8), on this body:
+// the body as a file-local forceinline taking the type and the arguments by value, `&d` given to the creation call
+// (no `value` local), 8 (same code); the NONE test on the entity's stored field 8 (same code); the second store moved
+// ahead of the header test 70 (the frame and the register homes change); the header test on `(word)object_index` and
+// the object read on the plain index, second store kept, 14; the creation result stored to the entity first and the
+// index read back from the field 8 (same code). Body unchanged.
+// M3 lane 7 r288 (reduced-image screen with 0xbb780, 0x108e10, 0xa5b10 and 0xa5a00, MATCH throughout; control 8).
+// Allocator reading: on this body the second store ends the data load's reuse (the pool global survives it, the
+// table's data field does not), and the header test's data load is a scratch temporary that finds EAX, ECX and EDX busy
+// and takes EBP inside a push/pop. On R (one store, plain index, 77) a forced-ranking search over 25 single decisions
+// found no match (best 51; its first difference is at +0x5, and the shared data load is not an allocator decision).
+// Forms on this body: the entity's index preset to NONE ahead of the NONE test, the creation result stored only in the
+// accepted arm 10 (178 B); the object read on `(long)(word)object_index` 8 (same code); the header test on the word
+// index too 48; the second store moved after the object's field store 69; the second store kept and the field store
+// and attach through the existing 0xbb780 42. Body unchanged.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {

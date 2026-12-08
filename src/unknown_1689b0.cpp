@@ -2808,6 +2808,53 @@ real magnitude3d(vector3f const *v);
 // the held `119` (`fr=0xb964, 629/629, mk=27`) match-pursuit lead: `real points[8][2]` `119` (same code); `i,j,k`
 // staged `cross3f` `196` (`2864 B`); `function_120790` return pointers `356` (`fr=0xb95c`); `span` + `i,k,j` `along`
 // `487`; `j,k,i` `relative` `634` (`fr=0xb968`); `else`-scoped `normal` `693`. Body unchanged at 358.
+// M3 lane 15 r209 (reduced-image screens with 0x120790, 0x2469b0, 0x16a440, 0x17a380, 0x1689b0, 0x1696d0 and 0x1697c0,
+// MATCH each run; control 358, frame 0xb95c). The held leads rebuilt on today's tree: GD r38's 114 (2875 B, frame
+// 0xb964, aligned 91, masked 26) and GA r104's 112 (aligned 89, masked 24). Symbol count on the 112 lead (diagnostic,
+// 1 to 32 unused initialised locals at the top): 388, 388, 476, 477, 475, 477, 477, 164, 607, 606, 473, 474, 473, 473,
+// 470 (2882 B), 119 (aligned 86, masked 22), 607, 606, 470, 467 (2882 B, first difference +0x19e), 470, 470, 470, 102
+// (2875 B, aligned 75, masked 14), 605, 344, 474, 471 (2882 B, +0x19e), 489, 488, 478, 162. So the frame follows the
+// count modulo 8 (9, 10, 17, 18, 25, 26 leave retail's frame; the multiples of 8 keep the lead's shape) and the vertex
+// loop's sides follow it modulo 32; 24 is the best cell and still has the points cursor in EBX for EBP and the
+// perpendicular's products with the edge copied first. Rank reading of the 112 lead (a traced compile): the six
+// products of the perpendicular cross take the edge member first because the plane normal's three loads sit on the
+// lowest slot of the load grid (weight 0x0008) under the edge members (0x18c0, 0x1980, 0x1a40); retail's
+// `movss xmm, [normal]; mulss xmm, edge` needs those loads on any of the seven other slots, that is one float
+// temporary more or fewer ahead of them, which no count of integer locals gives. Forms on the 112 lead: the offset
+// along the perpendicular passed without the `amount` local 474 (2883 B); the next vertex index written at its use
+// 588 (2887 B); both 588; the point count named and used for the cap and the modulo 620 (2905 B, frame changed);
+// that without `amount` 575. On main's body: without `amount` 358 (same code); the next index at its use 590.
+// Body unchanged.
+// M3 lane GA r114 (15 compiled untried fast trials with 0x120790, 0x2469b0, 0x16a440, 0x17a380, 0x1689b0,
+// 0x1696d0 and 0x1697c0 all MATCH, 0 caveats; control 358 at 2898/2882 B, +0x1, fr=0xb95c, ins=629/629; body
+// unchanged): on HEAD 358: unary `-distance`, `real neg_distance = 0.0f - distance`, `vector3f_add_scaled` on
+// both `projected`/`candidate`, and flipped `separation`/`nearest_squared_local`/`face_radius`/`edge_radius`
+// compares all tie 358 (same code); `real radius_squared = radius * radius` before prism loop 603 (`fr=0xb958`),
+// + `vector3f_add` fallbacks 661 (`fr=0xb95c`); De Morgan `fabs(distance) >= 0.01f || !inside` 579; `span` +
+// `basis_dot_xzy(&edge, &span)` 623 (`fr=0xb968`); explicit `inv = 1.0f / count` exits 545 (`fr=0xb964`). On
+// GA r104's held 112 lead (repro 112 at 2875 B, `fr=0xb964`, al=87, mk=41): `neg_distance` ties 112; `real
+// side_dot = dot3f(&prism->plane.n, &side)` 622 (`fr=0xb95c`: confirms the float load-grid effect by flipping
+// all three perpendicular cross products to retail's `movss xmm, [normal]; mulss xmm, edge`, while shifting
+// frame via +1 symbol); `radius_squared` 625 (`fr=0xb95c`), + `side_dot` 610 (`fr=0xb958`); `span` +
+// `basis_dot_xzy(&edge, &span)` 620 (`fr=0xb958`). Checked matched `normalize_inline` callers: `0x28f0e0`
+// relies on `v->k * inv` in `unknown_0259d0.h`, so shared `normalize_inline` stays unchanged. Body unchanged at 358.
+// M3 lane GC r49 (32 compiled untried fast trials across 2 batches with 0x120790, 0x2469b0, 0x16a440, 0x17a380,
+// 0x1689b0, 0x1696d0 and 0x1697c0 all MATCH throughout; control 358 at 2898/2882 B, +0x1, fr=0xb95c, ins=629/629;
+// body unchanged): pairing `+1` float (`side_dot` or `radius_squared`) with `-1` symbol removal on the held 112
+// (`fr=0xb964, al=87, mk=41`, exact repro 112; swapped `face_sum`/`edge_sum` order 120) and 119 leads: `side_dot` +
+// no `amount` 579 (`2880 B, fr=0xb964`; on 119 578 at `2882/2882 B`; + swapped `edge`/`relative` 539 at `fr=0xb964`),
+// `side_dot` + no outer `separation` 587 (`fr=0xb964`), `side_dot` + no `next` 605 (`fr=0xb964`), and `radius_squared`
+// + no `amount` 585 (`2880 B, fr=0xb964`) all preserve `fr=0xb964` and flip 5/6 `perpendicular` products to retail's
+// `movss xmm, [normal]; mulss xmm, edge`, while simultaneously flipping `plane_distance_to_point` and keeping
+// `relative.i` `[esp+0xe8]`; `side_dot`/`radius_squared` + single `ray` 597/601 (on 119 596; all four 620, `fr=0xb958`),
+// + no `difference` 625/628 (on 119 626, `fr=0xb95c`, `relative.j` `[esp+0xec]`), + no `prism` ptr 670 (`fr=0xb968`).
+// On exact 112: inline `projected` 565 (`fr=0xb95c, [esp+0xec]`), inline `relative` 636 (`fr=0xb968`), inline `edge`
+// 473 (`fr=0xb964`), inline `relative`+`edge` 628 (`fr=0xb968`), inline `side` cross 467 (`fr=0xb964`), inline `side`
+// dot 609 (`+ var` 641, `fr=0xb968`; + inline `perp` dot 620, `fr=0xb958`), `neg_distance` + no `amount` 474
+// (`fr=0xb964`), `edge_len_sq` + no `amount` 575 (`fr=0xb964`), single shared `hit` 611 (`+ side_dot` 600, `fr=0xb934`,
+// confirming retail keeps separate `hit` and `face_hit`). On HEAD 358: `side_dot` + single `ray` / no `amount` 595/608
+// (`fr=0xb958`), single shared `hit` 615 (`fr=0xb934`), `vector3f_add` + `radius_squared` + single `ray` 619
+// (`fr=0xb958`), `edge_len_sq` 600 (`fr=0xb958`), `prism_count` 575 (`fr=0xb958`). Body unchanged at 358.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)
