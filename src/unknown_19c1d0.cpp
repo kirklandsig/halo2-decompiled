@@ -703,6 +703,19 @@ void function_19c6d0(s_record_pool *data, long key0)
 // data->bitmap`, and `long &idx = iterator->index` + `dword bit <<= (index & 0x1f)` all tie 51 (still hoisting
 // `[ebx+0x38]` into `edi`); `s_flagged_keys::find(long)` 140 (393 B); `while (index < hwm && !bit)` + post-loop `if
 // (index < hwm)` 138 (393 B, still hoisting `high_water_index`). Body unchanged at 65.
+// M3 lane GA r116 (26 untried compiled fast trials + 1 repro across 2 batches with all 8 peers 0x19c6d0, 0x19c190,
+// 0x19c5f0, 0x19c580, 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted, 0 caveats; control 65 at 400/393 B,
+// +0x91; body unchanged): on 65 HEAD base (9 trials), `long const key` in `s_entry_c`, `const` `get_table_c`/`get_entry_c`,
+// `struct` wrapper around `keys[50]`, `union { long count; dword ucount; }` in `s_flagged_keys`, `flagged` declared and
+// zeroed before `keys`/`count`, macro Loop-2 datum address, `memcpy` Loop-2 store, `s_flagged_keys::operator[]`, and
+// `do-while(0)` push macro all tie 65 (same code). On `s_flagged_keys::push(long)` 51 base (+0x11d repro, 17 trials):
+// Loop-3 `memset(&datum->flag, 1, 1)`, Loop-2 `memcpy`, swapped `(index, data)` scan param order, `data[0].high_water_index`,
+// raw `((long *)data)[14]` diag, `!(index < 0)`, single-spelling `s_record_pool *const *` via `&data` or `&iterator.data`,
+// `hwm` functor, `void *`/`byte *` datum walks, and `s_record_pool &pool = *data` all tie 51 (gcmp=0, still hoisting
+// `[ebx+0x38]` into `edi`); `index > NONE` 51 (+0x11a, gcmp=0); `memset(&iterator, -1, sizeof)` 66 (401 B, gcmp=0);
+// by-value `struct { long index; bool ok; }` scan return outlines at 162 (420 B, gcmp=0); in-loop `k < 0 || k >= hwm`
+// 131 (393 B, breaks `0x19c190`, gcmp=0); in-out `long *io_index` scan 31 (395 B, drops retail's `cmp eax, -1; je` while
+// still hoisting `edi`, gcmp=0). Body unchanged at 65.
 // M3 lane GD r51 (12 compiled untried fast trials with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580, 0x19c7c0,
 // 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted, 0 caveats; control 65 at 400/393 B, +0x91; body unchanged): on 65
 // base, `__stdcall`, `unsigned long index`, comma test `(keys[count++] = entry->key, (entry->flags & 1) != 0)`, and
