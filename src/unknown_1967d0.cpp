@@ -1697,6 +1697,26 @@ static inline long team_score_195ed0(long team)
 // mixed 3rd arm `0x1587f0` (`240`, `8/7` calls, `bp=0`): Loop 5 init-at-decl + nested `if`s, `(short)` clamp bounds,
 // and diagnostic `#pragma inline_depth(2)` all tie 240 (`1269 B, 8/7 calls, bp=0`); `bool running` local 263
 // (`1285 B, 8/7 calls`), Loop 4 `short` rank alone 243 (`1271 B, 8/7 calls`). Body unchanged at 100.
+// M3 lane GA r115 (HELD, plain confirmed 100 -> 24 at exact 1210/1210 B, +0xa5, 341/341 insns, 7/7 calls,
+// `cmp word ptr [esp + 0x82], bp`; all 28 matched peers in this file, 0x1587f0, 0x161e60, 0x162030, 0x23f3e0, and
+// flippers 0x1c4590/0x24cf66/0x214ac0/0x214b80 MATCH; 24 fast trials across 2 batches): changing Loop 1 from
+// `for (long team = 0; team < 16; team++)` to `long team = 0; while (team < 16) { ... team++; }` (identical Loop 1
+// code, no repeated loop guard) lowers Loop 3's LTCG inline weight so that with `__forceinline` on the existing
+// `team_is_active_195ed0`/`team_score_195ed0`, `short team = ranking.teams[rank]`, and `function_1587f0(team)` on the
+// third clamp arm, MSVC outlines Arm 3 to retail's `call 0x1587f0` and emits retail's `xor ebp, ebp; cmp word ptr
+// [esp+0x82], bp; jle` verbatim, leaving only the 24 hoisted `g_510ddb` rows in the four unrolled Loop 2 passes.
+// Ablations (fast): Loop 1 `while` alone with `__forceinline`+`short team`+mixed 3rd arm 24 (kept; also 24 with
+// `while` Loops 4 & 5); Loop 1 `long team; for (...)` 240; Loop 4 `while` alone 240; plain `inline` + `short team`
+// + Loop 1 `while` mixed/PIN 320/322 (`9/7` calls); `__forceinline` + `short team` + 3-arm `PIN` + Loop 1 `while`
+// 220 (`6/7` calls); native 3-arm `PIN(function_1587f0)` + `short team` + Loop 1 `while` 228 (`10` calls); `long
+// team` + `__forceinline` + mixed + Loop 1 `while` 147 (`bp=1, 7/7` calls). Other untried trials: on HEAD, Loop 1
+// `while` 322 (`1051 B, 9` calls), Loop 4 / Loop 5 `while` 100/100, Loop 1 nested `g_510ddb` 333, Loop 5 swapped
+// `memcmp` 124 / swapped local stores 102, dropping `function_x340af0()` in `team_is_active_195ed0` 322, plain clamp
+// helper `long`/`short` 191/240; on `__forceinline` + `short team` + mixed 3rd arm (`240`): dropping `function_x340af0`
+// in active 211, direct `function_xaee93d()->statborg` 265, shift-right mask 216, early-return active 240, outer
+// `ranking` 240, Loop 1 nested `g_510ddb` 433.
+// HELD by machine 3: the loop rewritten as a `while` to move the inline weight, `__forceinline` on the
+// existing helpers and the third clamp arm calling 0x1587f0 directly are kept only inside a byte match; patch kept.
 // @retail 0x195ed0
 void function_195ed0(void)
 {
