@@ -4281,7 +4281,7 @@ long map_location_progress_get(char const *map_name);
 void function_28950();
 
 // @retail 0x2c52af
-void c_level_select_screen::v2()
+void c_campaign_options_screen::v2()
 {
     if (*(long *)((byte *)this + 0x610) == 0)
     {

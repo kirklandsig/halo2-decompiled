@@ -1210,6 +1210,62 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // [0] (+0x7), `switch (kind)` direct 106 [0], `if (kind != 7)` + `if (type == 1)` direct 103 [0], `if (kind == 7)` +
 // `if (type == 1)` + main `headers` 100 [0]; deferred `rigid_body` long + `if (kind != 7)` single-exit `(word)` 94 [0],
 // ternary 93 [0], `if/else` case 0 95 [0] (256 B, +0xe). Body unchanged at 96.
+// M3 lane GB r110 (26 untried fast trials across 2 batches with caller 0x1d5bf0 in brackets and 0x1d6560/0x1d6630/
+// 0x1d5ec0 all MATCH; control 96 [0] at 268/256 B, +0x1; body unchanged): attempting to break case-0 CSE without
+// `(word)` via in-place `object_index &= 0xffff;` inside case 0 (`o,h,r,t` byte/long 128/133 [213], deferred
+// `rigid_body` byte/long 101 [60] / 137 [213]), block-scoped `long slot = object_index & 0xffff;` (128 [213]), or a
+// 4-byte value-struct datum getter (128 [213]) still CSEs both masks (`216-224 B`). Explicit 4-case kind-7 switch +
+// `__assume(0)` emits a jump table (`oarht` byte/long 139/142 [0] at `296/292 B`, deferred long 155 [172]); deferred
+// `dword type` switch 102 [172]; deferred long `if (type != 1) return 1; return 0xc;` 93 [0] (`+0xe`, `sbb`).
+// Identical code: `dword flags` in `s_physics_rigid_body` (`oarht` byte 24 [0], HEAD 96 [0]), inline `((index * 9) <<
+// 4)` on `oarht` byte 24 [0], HEAD single-exit `goto done` 96 [0]. Placing `body_offset = rigid_body_index * sizeof`
+// after `byte type` with deferred `owner->model->rigid_bodies + body_offset` keeps `[0]` and puts `headers=EDX` first
+// (`+0xa`), `mov esi, ecx`, and `object_index=ECX` in the entry block (`if (kind != 7)` `o,h,t`/`o,a,h,t` 96 [0] at
+// `260 B`, `al=36`; with `(word)object_index` case 0 85 [0] at `256 B`, `97/97` insns, match-only one-use local; `if
+// (kind == 7)` `o,h,t` 107 [0] at `264 B`, `al=21, mk=21`; `long` `if (type == 1)` 104 [194]), but puts `type` in
+// `BL`, `level` in `EBP`, and the `owner` chain past `cmp edi, 7`; moving `rigid_body` back into entry after
+// `body_offset` reverts to `object_index=EDX`/`headers=ESI`/`rigid_body=ECX` (`o,a,h,t` byte/long 26 [0] / 119 [194],
+// `o,h,t` byte/long 40 [0] / 117 [194]); `rigid_bodies` after `type` with deferred `rigid_body` byte/long 110/103
+// [194] (`+0xd`).
+// M3 lane 4 r321 (H2M_FAST with the caller 0x1d5bf0 in brackets and 0x1d6560/0x1d6630/0x1d5ec0, all MATCH each run;
+// control 96 [0]). Reading: retail loads the header data into EDX while the component (EAX) and the body index (ECX)
+// are still live, so the owner chain becomes its own short candidate in EBP. One-read forms with a `byte type` used
+// by both switches and direct returns: the kind-7 path as `return type == 1 ? 0xc : 1;` 137 [213] (216 B), with an
+// object-index local for the type and case 0 137 [213], with the rigid body declared first 141 [213] (212 B), with
+// main's kind-7 switch 117 [213] (236 B); main's body with cases 11 and 1 as conditional-expression returns 97 [0].
+// Body unchanged.
+// M3 lane GD r53 (14 untried compiled fast trials with caller 0x1d5bf0 in brackets and 0x1d6560/0x1d6630/0x1d5ec0
+// all MATCH unless noted, 0 caveats; control 96 [0] at 268/256 B, +0x1; body unchanged): on 2-read HEAD: word-bit2
+// alone 96 [0], `headers[component->object_index & 0xffff].object` + word-bit2 96 [0], single-exit `if/else` 96 [0],
+// direct returns 98 [0] (272 B), `switch (kind)` 104 [0], deferred `rigid_body` + direct returns + word-bit2 105 [13].
+// Zero-one-use 1-read forms: a file-local type lookup on `(word)object_index` 93 [208] (256 B); no `object_index`/`headers`
+// locals with `(word)component->object_index` case 0 byte/long 93 [208] / 59 [177] (256/260 B); entry byte-pointer
+// `rigid_body` arithmetic 107 [9]; deferred `rigid_body` `enum` type 95 [0] (256 B), `switch (kind)` long 114 [194],
+// `rigid_bodies + rigid_body_index` 91 [0] (256 B, +0xe), ascending cases `0, 1, 7, 11` 87 [0] (256 B, +0xe: NOT kept:
+// relies on steering `(word)` cast, wrong case order vs retail's `11, 1, 0, 7`, and shrink-wrapped `push/pop ebp`).
+// M3 lane GD r55 (28 untried compiled fast trials across 2 batches with caller 0x1d5bf0 in brackets and
+// 0x1d6560/0x1d6630/0x1d5ec0 all MATCH throughout, 0 caveats; control 96 [0] at 268/256 B, +0x1; body unchanged):
+// mixed `s_record_pool *pool = g_4e0300` local vs global (entry `pool` + `havok_object_get(object_index)` long/byte
+// 136/133 [213] at 216/220 B, `o,r,pool,t` / `o,pool,r,t` 136/133 [213]; reverse `g_4e0300` entry + `pool` case 0
+// long/byte 99/96 [13] at 256 B, still CSEs `(object_index & 0xffff) * 12` and reloads `pool->data`); signed/unsigned
+// datum union (`long`/`dword` fields) long/byte 133/128 [213] (220/224 B); deferred `long type` kind-7 switch with
+// `default` first 102 [172], explicit 4 cases 159 [172], and local `r` 102 [172]; entry `o,a,h,bodies,t,r` long 120
+// [194], `h,bodies,o,a,t,r` long/byte 121/121 [154/153], `h,o,a,t,off,r` long 117 [194], and `oarht` long
+// `((idx << 3) + idx) << 4` 89 [0]; a file-local component-type helper reading `component->object_index` before
+// `rigid_body` (`long` 122 [194] at 276 B, `+0xd`, matches `headers=EDX` first, `mov esi, ecx`, `object_index=ECX` and
+// case 0 verbatim while `type` steals `EDI`; with a file-local rigid-body getter after/before 122 [194] / 98 [13];
+// with `if (type == 1)` byte/long 95/96 [0] at 256 B; with `bodies` first long/byte 118/120 [154/153]; with no entry
+// `rigid_body` 98 [122]; with deferred `rigid_body` byte `kind != 7` / `kind == 7` / long `if (type == 1)` / long
+// `switch` 92 [0] / 93 [0] / 93 [0] / 106 [172] at 256 B, `+0xe`, all 7 retail registers exact, under keep bar and
+// match-only). Body unchanged at 96.
+// M3 lane 3 r370 (fast screen with the caller 0x1d5bf0, MATCH each run; control 96). The one-read form (object index,
+// absolute index, rigid body, header array, byte type, case 0 through the header array) rebuilt 28 (256 B, caller
+// matched). A forced-ranking search on it: no single decision comes close (best: the absolute index in EBX); the
+// allocator ranks the rigid body (94) above the object index (73) and the header array (53), where retail's roles
+// (object index ECX, header array EDX, rigid body ESI) need the rigid body ranked last. On that form: case 0's bit
+// without the `(dword)` cast 28 (same code, still `shr eax, 2`); the type as `long` 89; case 0 through
+// havok_object_get 28 (same code); case 0 as a `& 4` test 48; case 0 indexed by the object-index local 101. Body
+// unchanged.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {

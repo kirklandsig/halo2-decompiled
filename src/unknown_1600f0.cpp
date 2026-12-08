@@ -2309,6 +2309,65 @@ PRIVATE inline long score_string_list_1608e0()
 // sums (`+0x7d`), `mul`-first `height`, and inline `15eaf0` tie `126`, inverted `0x188`/`flag1128` `134`/`129`, no-else
 // `panel->time` `695`, ternary `panel->time` `487`, `bounds.top + 0x14` ties; `l,r,t,b` header bounds drops `B2_08` from
 // `420` (`al=88`) to `110` (`2879/2879 B, 718/718, al=73`, matching the entire time-label and team-loop setup verbatim).
+// M3 lane 3 r369 (fast screens with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350 and 0x1631f0, all MATCH;
+// control 679 at 2879 B, first difference +0x2; body unchanged): the label text's first character cleared right ahead
+// of the first string-list lookup 679; y's subtraction with the margin ahead of the scroll offset 679; the first
+// string-list lookup ahead of the name rectangle's four stores 687; the panel's team count stored ahead of the team
+// loop 682; the panel's player count stored ahead of the player loop 731 (2832 B); the row position filled y first
+// 679; the display record declared first of all 679 (the four at 679 all 2879 B with the first difference still +0x2).
+// M3 lane GC r48 (30 valid compiled untried fast trials across 3 batches with all 7 matched peers 0x161420, 0x1600f0,
+// 0x1603f0, 0x161ef0, 0x15f120, 0x163350 and 0x1631f0 MATCH throughout; control 679 at 2879/2879 B, +0x2, fr=0x798;
+// body unchanged): on HEAD 679: self-add `title_bounds.right = title_bounds.left + 0x10c` / `bottom = top + 0x14` ties
+// 679 (`ebp=True`); `name_width` first + `long score_width = 0; if (panel->score || panel->alternate_score) score_width
+// = 0x32;` 670 (`2888 B`, +9 B off retail, loses `EBP`); `s_score_panel_1608e0` inline member width getters 692. On
+// clean 5-form `fr=0x79c` direct-`origin` + `frac` no-`fade` `PIN` base (plain `long height`, HEAD loops): baseline
+// `l,r,t,b` `origin` 693 (`2879 B`, `ebp=False`); self-add `title_bounds` (`l,t,r,b` or `l,r,t,b`), `title_bounds` from
+// `row_position`, and `title_bounds` from `row_position` + `row_position.y += 0x18` all tie 693 (MSVC copy-propagates
+// `row_position` back to `origin`, still `ebp=False`); `if (panel->score || panel->alternate_score) score_width = 0x32;`
+// restores `panel` in `EBP` naturally without nested `?:` (`696` at `2879 B, fr=0x79c, +0xc`), while nested `?:`
+// `name_width` gives 683 (`+0x45, ebp=True`, same with self-add `l,r,t,b` header bounds or `row_position` `title_bounds`);
+// with `volatile long height`: all `title_bounds` / `row_position` / member-getter forms tie 706 (`2904 B, fr=0x79c`),
+// `row_position = origin` after `0x15f120` 622 (`2888 B, +0x45`), `if` `score_width` 709, nested `?:` 682; with inline
+// loop `seconds`/`show_icon` (`fr=0x7a8`): all forms stay 705..719 (`2861 B`). Body unchanged at 679.
+// M3 lane GD r54 (42 valid compiled untried fast trials + 2 repros across 3 batches with all 7 matched peers 0x161420,
+// 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350 and 0x1631f0 MATCH throughout; control 679 at 2879/2879 B, +0x2,
+// fr=0x798; body unchanged): on HEAD 679: retail header color order + `l,r,t,b` header bounds + single-test `long
+// score_width = 0; if (panel->score || panel->alternate_score) score_width = 0x32;` 679 (`fr=0x798`; + `s_short_point2d`
+// + plain `height` 737 at `2840 B`). Match-pursuit on direct-`origin` + `frac` no-`fade` `PIN` (`fr=0x79c`, match-only,
+// held as patches): keeping `l,t,r,b` on `place`/`name`/`score_label` and switching ONLY `time_label` to `l,r,t,b`
+// corrects the post-`O[286]` scratch phase so `O[323:381]` (time lookup, `field_270`, team setup, and `lea esp, [esp]`
+// loop align) matches verbatim alongside `O[0:40]`, `O[68:286]`, and `O[400:718]` (634/718 insns byte-exact):
+// `panel->score = false` ahead of `if (0x188)` + `time_label` `l,r,t,b` hits **56** (`2879/2879 B, +0x9e, 718/718,
+// al=43, mk=12`; `panel->alternate_score = false` 57, `bounds.bottom = row_position.y + 0x14` 57, all-4 `l,r,t,b`
+// repro 72 at `al=53`, `score_left` swap 410, direct `score_right` 131, `score_label` lookup before bounds 104/109,
+// `panel->score = ... != 0` 649); nested `?:` `name_width` (repro 89 at `al=79, mk=17`) + `time_label` `l,r,t,b` 78
+// (`al=57, mk=22`, same with `row_position.y` between `header_frac` and `header_alpha` or `l,t,r,b` `title_bounds`;
+// `score`+`time` `l,r,t,b` 86; all-4 `l,r,t,b` 91 at `al=67`, same with 2-use `row_count`, `flag1128 != false`, or
+// `score_string_list_1608e0()`; `options = g_4e6948` before `23f3e0` 103 at `+0x55`; `if` `height` 702). Keeping
+// retail's exact `if (0x188)` AND exact `||` widths (no `pre_alt_false`, no nested `?:`): moving `row_position.y =
+// origin.y + 0x18` (or `+= 0x18`) after `header_alpha` naturally restores `panel` in `EBP` and hits **87 / 88**
+// (`2879/2879 B, 718/718, +0xc, al=66, mk=22` with `time_label` `l,r,t,b`; all-4 `l,r,t,b` 103, after `header_fg` 111,
+// after widths 699, `no_lrtb` 441, + `x` local 252, `local_player` after `scores` 695; `row_position.y` before
+// `++row_number`, in `title`, between `header_frac`/`header_alpha`, or `field_270` in header 363/685); `if`
+// `score_width` on retail `if (0x188)` also restores `panel` in `EBP` at 144 (`time_label` `l,r,t,b`, all-4 155, negated
+// 157, `no_lrtb` 496, member `if` 601, both `if` 689, `score+time` `if` 694). Body unchanged at 679.
+// M3 lane GA r120 (48 compiled untried fast trials across 5 batches with all 7 matched peers 0x161420, 0x1600f0,
+// 0x1603f0, 0x161ef0, 0x15f120, 0x163350 and 0x1631f0 MATCH throughout; control 679 at 2879/2879 B, +0x2, fr=0x798;
+// body unchanged): on HEAD 679, `0x1603f0`-style uncast `name_width` + `function_161ef0` ties 679 (`2879 B`). On clean
+// pure-retail-backed forms (`long height`, direct `origin`/`row_position` short point pair, `row_number = 0` with `frac`
+// no-`fade` `PIN`, retail header color order, doubled `||` widths, `function_161ef0`, `if (panel->team_count)`):
+// inlining loop `show_icon`/`seconds` or using `bool show_icon` moves the frame to `0x7a8` (`2861 B`, 710..718 across
+// `0x1603f0`/all-uncast/`short` widths, uniform `l,t,r,b`/`l,r,t,b`/`t,l,b,r`, `row_position.y + 0x14` bottoms,
+// swapped `time_label` sum, aggregate `title_bounds`, and shared colors `710`/`714` at `0x7a0`); keeping `long
+// show_icon` restores exact `fr=0x79c` and `2879/2879 B` (`panel` in `EBP`, exact `origin` reloads) at 697 (`+0xc`,
+// identical across `0x1603f0`/all-uncast/`short` widths, uniform `l,r,t,b`/`t,l,b,r`, `title_bounds` agg,
+// `score_string_list_1608e0`, `row_position.y += 0x18`, `display.team_count`, shared colors, and swapped header color
+// decls; `team_count`-first sums 695; `row_position.y = origin.y + 0x18` before `header_frac` 694 at `+0x20`, `l,r,t,b`
+// `al=394`; diagnostic `volatile height` 707 at `2904 B`). Uniformly moving `++row_number` after `PIN` at all 4 fades
+// with early `team`/`row_player` cuts `mk` 135 -> 88..96 and scores 664 (`l,r,t,b`) / 662 (`l,t,r,b` + early `y + 0x18`,
+// `2879 B`, NOT kept: frame grows to `0x7a4`; `postinc`/`after_frac` 718 at `2858 B`; dropping `entry`/`seconds`/
+// `show_icon` restores `fr=0x79c` and `origin` at `[esp+0x10]` with `al=265`, 716..719 at `2855 B` because plain
+// `height` stays in `ESI` instead of spilling to `[esp+0x28]`). Body unchanged at 679.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {

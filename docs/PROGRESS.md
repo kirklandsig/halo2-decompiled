@@ -5,6 +5,36 @@ The newest entry comes first.
 ## 2026-12-08: 11163 functions match
 
 ```
+matched 11163 of 11326 game functions (2487526 of 2786206 bytes, 89.28%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- Machine 3's batch 567 (#1974): no new matches.
+
+## 2026-12-08: 11164 functions match
+
+```
+matched 11164 of 11326 game functions (2489415 of 2786206 bytes, 89.35%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @Roasted-Codes's #1966: - #1966 (Roasted-Codes): game build, the class of three members of table `0x45aea8`. `0x2c52af` and `0x2c5224` move from `c_level_select_screen` to `c_campaign_options_screen` (v2 and v18), and `0x2c542b` moves from a stand-in class to `c_campaign_options_screen::v3`, its two members read through the class's existing `value610` and `value614`. The class declaration moves to `include/user_interface_lists.h`; the stand-in class is removed. No body's code changed; 0 lost. In the game build with `--stubs`: still 0 compile failures and 0 unresolved symbols, and functions with source absent from the map go from 46 to 38.
+
+## 2026-12-08: 11164 functions match
+
+```
+matched 11164 of 11326 game functions (2489415 of 2786206 bytes, 89.35%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 561 (#1967): `0x151b80` match.
+
+## 2026-12-08: 11163 functions match
+
+```
 matched 11163 of 11326 game functions (2489279 of 2786206 bytes, 89.34%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```

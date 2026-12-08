@@ -4,6 +4,11 @@
 #include "unknown_11c920.h"
 #include <string.h>
 
+extern char const g_456968[] = "n:\\savegame%d.bin";
+
+extern char const g_457088[] = "n:\\sgf\\hdmu.map";
+extern wchar_t const g_457098[] = L": ";
+
 /* The game-state header also stores this version. */
 extern char const g_450698[] = "02.09.27.09809";
 

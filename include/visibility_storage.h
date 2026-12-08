@@ -20,7 +20,15 @@ struct s_bit_vector_pool
 {
 	void *context;
 	s_location location;
-	c_entry_list *lists[4];
+	union
+	{
+		c_entry_list *lists[4];
+		struct
+		{
+			s_masked_list *visible;
+			s_masked_list *filtered;
+		} legacy_lists;
+	};
 	long indices[0x80];
 	dword flags[0x10];
 	dword pool[0x200];
@@ -45,28 +53,13 @@ struct s_bit_vector_pool
 	void function_133ab0(s_133f70 *entry, bool arg_3, bool arg_4, bool arg_5);
 };
 
-struct s_visibility_pool_storage
-{
-    union
-    {
-        s_bit_vector_pool field_0;
-        struct
-        {
-            byte unknown_0[0xc];
-            s_masked_list *visible;
-            s_masked_list *filtered;
-        } legacy_lists;
-    };
-};
+extern s_bit_vector_pool g_547f88;
 
-extern s_visibility_pool_storage g_visibility_pool_storage;
-#define g_547f88 (g_visibility_pool_storage.field_0)
-typedef char assert_visibility_offset_0[(offsetof(s_visibility_pool_storage, field_0) == 0x0) ? 1 : -1];
+#define g_547f94 (g_547f88.legacy_lists.visible)
+#define g_547f98 (g_547f88.legacy_lists.filtered)
 
-typedef char assert_visibility_size[(sizeof(s_visibility_pool_storage) == 0x2ae0) ? 1 : -1];
-
-#define g_547f94 (g_visibility_pool_storage.legacy_lists.visible)
-#define g_547f98 (g_visibility_pool_storage.legacy_lists.filtered)
-typedef char assert_visibility_visible[(offsetof(s_visibility_pool_storage, legacy_lists.visible) == 0xc) ? 1 : -1];
-typedef char assert_visibility_filtered[(offsetof(s_visibility_pool_storage, legacy_lists.filtered) == 0x10) ? 1 : -1];
+typedef char assert_visibility_size[(sizeof(s_bit_vector_pool) == 0x2ae0) ? 1 : -1];
+typedef char assert_visibility_visible[(offsetof(s_bit_vector_pool, legacy_lists.visible) == 0xc) ? 1 : -1];
+typedef char assert_visibility_filtered[(offsetof(s_bit_vector_pool, legacy_lists.filtered) == 0x10) ? 1 : -1];
+typedef char assert_visibility_flags[(offsetof(s_bit_vector_pool, flags) == 0x21c) ? 1 : -1];
 #endif

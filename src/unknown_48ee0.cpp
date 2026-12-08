@@ -941,6 +941,21 @@ extern real g_4c9798[36];
 // under the bar): the near distance read at each use 151 (1472 B); the height limit as a long 227 (1469 B); the near
 // normal through `vector3f_negate_ab` 153 (1489 B); the depth scale as an if/else 138 (same code); the far dot taken
 // on the direction with the normal copy kept 336 (first +0x2). Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 4 r321 (fast screen with 0x48e70, 0x1cf50 and 0x1ddd0 MATCH each run, callers 0x31170 210, 0x32350 370 and
+// 0x184440 965 unchanged; control 144; 0x48e70's file is on this round's avoid list, so its `inline` lead was not
+// rebuilt). Clean-main forms: the offset row's product as `offset * inverse` 144 (same code); the 32..35 constant
+// block moved ahead of the 8..11 if/else 254 (1431 B); the inverse as a reversed conditional (`distance == 0.0f ?`
+// the negative limit `: 1.0f / distance`) 148 (first +0x3f); the distance declared ahead of the aspect 146; the
+// maximum converted ahead of the height limit 241 (1472 B). Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 5 r309 (H2M_FAST with 0x48e70, 0x1cf50 and 0x1ddd0 MATCH each run, callers 0x31170 210, 0x32350 370 and
+// 0x184440 965 unchanged; control 144 at 1479/1479 B, +0xe9, aligned 93, masked 60). Reading: past the frame-slot
+// rows, retail keeps the clamped size and the aspect in their stack homes across both rounding calls (stores in both
+// clamp arms, reloads after each call) where this body holds them in XMM0/XMM1, and the far plane is retail's
+// direction copied into the plane with the dot and the scale read back from it. Forms: the two rounding arguments
+// named where they are computed 144 (same code); that with the height limit as a long 228 (1469 B); the size declared
+// bare at the top beside the border 144 (same code); the width and height declared bare ahead of the calls 144 (same
+// code); the two limits and the maximum as const locals 144 (same code); the field-of-view local re-measured 264
+// (1481 B, as listed). Body unchanged; still BLOCKED-BY 0x48e70.
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {

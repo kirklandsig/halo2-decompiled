@@ -25,7 +25,7 @@ and the native port replaces them (see [Native port](#native-port)).
 
 ## Latest whole-game build (2026-12-08)
 
-`python tools/game_build.py` on `main` at `b2c30acc4` (after #1963), with
+`python tools/game_build.py` on `main` at `20c195f01` (after batch 568, #1976), with
 the same counts as the earlier measurements:
 
 | Step | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 |
@@ -33,9 +33,9 @@ the same counts as the earlier measurements:
 | Compile | all 1883 objects compile | all 1884 objects compile | all 1885 objects compile | all 1886 objects compile | all 1887 objects compile |
 | Link with the stub files | links | links | links | links | links |
 | Symbols left unresolved without the stub files | 36 | 25 | 17 | 17 | 17 |
-| Game functions with source that the build cannot reach | 2357 | 994 | 104 | 50 | 46 |
-| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 4 of 2573 | 4 of 2740 |
-| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2573 | 7 of 2740 |
+| Game functions with source that the build cannot reach | 2357 | 994 | 104 | 50 | 35 |
+| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 4 of 2573 | 4 of 2770 |
+| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2573 | 7 of 2770 |
 
 From 2026-12-07 the globals rows leave out 13 globals that are references to
 another object's fields, and each global is compared only up to the end of its
@@ -57,26 +57,35 @@ below), and `g_444ae0` is defined for the game build (#1845). The console
 build takes the library code from the SDK's libraries, and the native port
 replaces it.
 
-### The 46 unreachable functions
+### The 35 unreachable functions
 
 A linked program keeps only the code its entry point can reach. These
 functions have source, but nothing in the build points at them yet:
 
 | Why | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 |
 | --- | --- | --- | --- | --- | --- |
-| only retail's read-only tables (virtual tables and constant dispatch tables) hold their address | 1451 | 541 | 71 | 26 | 26 |
-| called only by other unreachable functions | 811 | 384 | 27 | 18 | 16 |
+| only retail's read-only tables (virtual tables and constant dispatch tables) hold their address | 1451 | 541 | 71 | 26 | 24 |
+| called only by other unreachable functions | 811 | 384 | 27 | 18 | 8 |
 | inlined into every caller we have | 55 | 46 | 5 | 5 | 3 |
 | referenced from initialised data | 10 | 7 | 0 | 0 | 0 |
-| no caller found yet | 30 | 16 | 1 | 1 | 1 |
+| no caller found yet | 30 | 16 | 1 | 1 | 0 |
 
 ### The globals
 
-Of the 2740 named `g_` globals in the game image, 2625 hold retail's starting
-value, 104 match except for a pointer value that is not verified yet, 4
-differ, and 7 are zero where retail's value is not (2026-12-08, after #1963,
-which names the script tables' address fields and usage strings at retail's
-addresses). After #1956, whose 131 newly named token strings all hold
+Of the 2770 named `g_` globals in the game image, 2659 hold retail's starting
+value, 100 match except for a pointer value that is not verified yet, 4
+differ, and 7 are zero where retail's value is not (2026-12-08, after batch
+568, #1976, which brings Codex lane P's round 736: fourteen constant tables,
+among them the gamepad button tables, the five elapsed-time limit pairs and
+two animation transition tables, now have external linkage, so the game map
+names them at retail's addresses with retail's contents, and the mesh draw
+uses the one shared vertex descriptor table instead of a private copy). After
+batch 562, #1969, which brings Codex lane P's round 735 (five storage objects
+at retail's base addresses, and nine strings and pointers named at retail's
+addresses), the counts were 2645, 100, 4 and 7 of 2756, and batch 567, #1974,
+left them as they were. After #1963, which names the script tables' address fields and
+usage strings at retail's addresses, the counts were 2625, 104, 4 and 7 of
+2740, and #1966 left them as they were. After #1956, whose 131 newly named token strings all hold
 retail's values, the counts were 2563, 130, 4 and 7 of 2704. On 2026-12-07,
 after #1932, the counts were 2401, 130, 25 and 7, after #1936 they were
 2419, 132, 5 and 7 of 2563, after #1943 and #1945 2430, 131, 5 and 7, and
@@ -140,7 +149,13 @@ game build adds globals of its own, such as the static initializer in #1917.
   ours had inlined into files where their callers call them out of line, as
   retail does, and points four cleanup entries (the face array's, and the
   stream pair's and the registry's construction-failure entries) at their
-  release functions, which took the count to 46 on 2026-12-08.
+  release functions, which took the count to 46 on 2026-12-08. Its round 619
+  (batch 567, #1974) builds the 17-slot list table at `0x455e00` from one
+  class, `c_physics_shape_list`, whose constructors and destructor are the
+  table's entries, and names the release function of `owner_317280`'s
+  allocation, so its unwind entries reach `0x30c110`. That brought three
+  functions into the image (38 to 35): `0x2fc420`, the deleting entry
+  `0x1eb3e0` and `0x30c110`.
 - **Shared objects.** Machine 3's Codex lane P moves globals that retail keeps
   as fields of one object into that object (HUD flags, preferences, render
   state, the window manager, controller input, network settings), so every
@@ -155,7 +170,14 @@ game build adds globals of its own, such as the static initializer in #1917.
   holding retail's values (#1942). Round 734 points the text parser's token
   table at its 131 token names as named strings at retail's addresses
   (#1956), which added 131 globals to the comparison, all holding retail's
-  values, and lets the table's own pointers verify.
+  values, and lets the table's own pointers verify. Round 735 defines the
+  network transport block (`0x4cf790`), the player cache (`0x4cf970`), the
+  depth parameters (`0x4850c4`), both visibility pools (`0x547f88`,
+  `0x54aa68`) and the box corner tables (`0x413610`, `0x413690`) at
+  retail's base addresses, and names the hopper and saved-game file names
+  and the pointers to them at retail's addresses (batch 562, #1969): the
+  comparison covers 16 more globals and 4 more pointers verify, so 20 more
+  globals hold retail's values.
 - **Contributors:**
   - @coldspear: the network lifecycle object at `0x528000` as one global
     (#1841), the network page heap as a real page heap (#1857), the item type
@@ -219,7 +241,12 @@ game build adds globals of its own, such as the static initializer in #1917.
     addresses (#1963). The measurement after it compares 36 more globals than
     the one after #1956 and verifies 26 more pointers.
   - @Roasted-Codes: the listener interface's second slot, so slot 2 of the
-    table at `0x45a78c` folds to retail's shared empty body (#1844).
+    table at `0x45a78c` folds to retail's shared empty body (#1844), and the
+    campaign options screen's three members `0x2c52af`, `0x2c5224` and
+    `0x2c542b` on their own class, `c_campaign_options_screen`, as retail's
+    tables `0x45aea8` and `0x45ae38` have them (#1966). That brought eight
+    functions into the image (46 to 38), among them `0x2c55c4`, the last one
+    with no known caller.
   - @andrewnakas: `0x2902b0` builds in every configuration (#1814).
 
 ### Drafts in the game image
@@ -266,9 +293,10 @@ Roughly in order of how much of the game each item brings into the image:
    Moving each into its object at retail's offset makes reads and writes land
    where retail's do. Codex lane P works on these; claim a whole object, not
    single fields.
-4. **The last unreachable function.** The five referenced from initialised
-   data are in the image since #1909. One, `0x2c55c4`, has no known caller;
-   the code that points at it is part of @Roasted-Codes' claimed F2 work.
+4. **Functions with no known caller.** None are left. The five referenced
+   from initialised data are in the image since #1909, and `0x2c55c4` came in
+   with @Roasted-Codes' F2 work (#1966). Every function still left out is
+   held out by a read-only table or by other functions left out.
 5. **The drafts.** `0x2b5d0`, `0x1fbac0`, `0xb7430` and `0x195a40` are in the
    image unmatched. Matching them is ordinary decompiling work, and it makes
    the image's code retail's.

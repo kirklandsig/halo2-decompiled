@@ -2729,6 +2729,26 @@ bool function_1900a5(long index);
 // 640 (2862 B); combined `||` `delay` ternary 665 (2862 B); default-2000 `||` `delay` 668 (2862 B); duplicated `if/else if`
 // write-poll cleanup 697 (2910 B); shared read-poll cleanup under `state < 0 || state > 1` 770 (2734 B). Still blocked
 // by /arch:SSE (`cmovne` at 0x74b25) and cross-TU /Ob1 inlining of 0x647d0 and 0x75890.
+// M3 lane GA r113 (17 compiled untried clean-main fast trials across 2 batches with all 13 matched peers 0x749b0,
+// 0x75790, 0x192e60, 0x1900a5, 0x75890, 0x80940, 0x80bf0, 0x80aa0, 0x80d70, 0x73ca0, 0x741f0, 0x647d0 and 0x755d0
+// MATCH every run, 0 caveats; control 633 at 2862/2862 B, +0x1a, fr 0xc0, al 400; body unchanged): ternary
+// `logon_status` local, early return on logged-out path, struct assign `values->owner` with `memcpy(values->unknown10,
+// ...)`, `if`-scoped users `variant` decl, chained `records_used = properties_used = 0`, nested `if` guards for `80940`
+// and `online_stats_read`, and `received++` ahead of `function_75790` all tie 633 (2862 B); `records_used++` after
+// `record->type` with `record->properties` ahead of `record->count` 634 (2862 B, al 395); nested `if (state < 0 ||
+// state > 1) { if (state == 2) ... }` on read poll 639 (2862 B, al 394) and on both polls 635 (2862 B, al 386);
+// flipped `read_failures <= 3 ? 2000 : 300000` 636 (2862 B); cached `property_count` completion bound 641 (2862 B);
+// direct `g_509450.read_records[records_used]` without `record` local 644 (2862 B, al 373); split `variant->type != 5`
+// users check 658 (2862 B); cached `record_count` completion bound 658 (2846 B); inverted `if (received != 6) { ...
+// failed = true; } else player->state = 3;` 659 (2846 B, al 392). Still blocked by /arch:SSE (`cmovne` at 0x74b25) and
+// cross-TU /Ob1 inlining of 0x647d0 and 0x75890.
+// M3 lane 11 r223 (H2M_FAST with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x75890, 0x80940, 0x80bf0, 0x80aa0, 0x80d70,
+// 0x73ca0, 0x741f0, 0x647d0 and 0x755d0, all MATCH each run; control 633 at 2862/2862 B, +0x1a, aligned 411, masked
+// 255). Forms: the type-5 request identity copied as one XUID assignment from the stored bytes instead of memcpy 633
+// (same code); the request's property index as a `dword` against the count cast to `dword` 633 (aligned 398, masked
+// 269); the running record and property totals as shorts 679 (2874 B); the per-group added count as a short 638
+// (2878 B); the existing-record search ending on `existing != records_used` 646 (2878 B). Still blocked by /arch:SSE
+// (the slot test's cmovne) and the cross-file expansion of 0x647d0 and 0x75890 (an /Ob1 file). Body unchanged.
 // @retail 0x74aa0
 void function_074aa0(void)
 {
