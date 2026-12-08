@@ -4392,6 +4392,17 @@ enum
 // `region_absorbs` first, `kill` in `if (info)` scope, kill `victim = object`, `while (i >= 0)`, `for (--i >= 0)`,
 // `(word)unknown7e != 0xffff`, and shift/bool `unknown7` all tie 229. Left on the 229 lead: `lea` def head, count
 // `EDI`/`lea`, inlined `0xd5b60`/def `eax`/`ecx` swap, and kill-block `EBX` vs `ESI`.
+// M3 lane GA r115 (19 untried fast trials + 1 repro across 2 batches with all 11 matched peers MATCH each run; control
+// 309 at 1885/1880 B, +0x21; body unchanged): on clean HEAD (13 trials), `s_damage_info` flag bitfields (bits 4/6),
+// function-scope `index` for the parent walk, `accumulator` declared at loop top, `byte *object_definition`, `const`
+// `definition`, inline `tag_bytes` helper at all 3 tag sites, nested `0xdb210` / shield / side-effect / `damage == 0`
+// `if`s, `DAMAGE_OBJECT(current_index)->tag_index` for `object_definition`, and `bool damage_active` all tie 309 (same
+// code); by-value `s_damage_owner` inline owner setter 404 (1889 B, recovers `lea eax, [esi - 1]` while copying the
+// 12-byte owner through registers). On GB r109's held 229 lead (repro 229 at 1881/1880 B, +0x32): `info->flags & 2`
+// in the body block 202 (1880 B, drops retail's `[esp+0x38]` read and worsens aligned/masked diffs, kill block stays
+// ESI); `accumulator.field_4_2->flags & 1` in shield block, `accumulator` at loop top, `DAMAGE_OBJECT` for
+// `object_definition`, kill-block `s_damage_object &victim = *object`, and `accumulator.field_4_2->flags & 0x80` in
+// kill test all tie 229.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)
@@ -6499,6 +6510,16 @@ struct s_damage_object_creation
 // (776 B); nested `piece` pointer 224 (792 B, al 89); `unknownc0` first, `detached_nodes |=` first, `while` node loop,
 // `forward` before `up`, `creation`/`node` in `if (section_mask_a)` scope, forceinline piece-spawn helper, and
 // `long piece_nodes` all tie 223 (fr=0x13dc, `detached_nodes` still takes ESI).
+// M3 lane GA r115 (12 untried compiled fast trials across 2 batches with all 7 matched peers 0xdb810/0xdbb40/0xd6800/
+// 0xd8a40/0xa6430/0xd5b60/0xd5de0 MATCH each run; control 167 at 795/808 B, +0x58, fr=0x13e0, al=80, mk=11; body
+// unchanged): on clean HEAD, `attached_nodes = 0` at entry, `word &` refs in section stores, `nodes_base` pointer
+// outside the node loop, `memcpy` for `creation.up`/`forward`, and direct `~function_db810(...)` without `piece_nodes`
+// all tie 167 (`795 B`, same code); split `mask_a` continue/if-else section loop 190 (`811/808 B`, `+0x37`, gets
+// `mov eax, [eax+0xe0]` while spilling `section_count`) and component-wise `.i/.j/.k` `up`/`forward` stores 221
+// (`822 B`, `+0xa`, also spills `section_count`). On the retail `for/break` piece search (`223`, `fr=0x13dc`):
+// `i != node_count` in the search loop alone or both node and search loops 223 (`793 B`), direct `~function_db810(...)`
+// 223 (`793 B`), `nodes_base` outside the node loop 223 (`793 B`), and `(detached_nodes >> i) & 1` 225 (`791 B`); all
+// keep `detached_nodes` promoted to ESI (`fr=0x13dc`).
 // @retail 0xdbc80
 void __stdcall function_dbc80(long object_index, short section_mask_a, short section_mask_b)
 {

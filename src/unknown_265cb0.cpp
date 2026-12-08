@@ -2832,6 +2832,11 @@ real function_2683f0(long actor_index, long node_index, short type)
 // greeting guard 510 (2880 B); single-expression `bool close = ... || ...` 618 (2880 B, `+0x0`, fr 0x7c); `while` search
 // loops 651 (2689 B, drops `object_get_forward` out of line). Still BLOCKED-BY 0x1c8180's file flags and symbol count
 // for +0x5c and the 16 dot3f rows.
+// M3 lane 4 r321 (fast with the thirteen peers above, all MATCH each run; control 82; with registers masked only the
+// players loop's two searches differ). The AI player pointer as one conditional-expression initialiser 97; the
+// iterator's datum index named and used by both searches 82 (same code); the player's unit index read once ahead of
+// the player test and used in it 84; `visible` declared after the 0x25d810 lookup 101; the strongest-node comparison
+// with the actor's field first 83. Body unchanged; still BLOCKED-BY 0x1c8180's file flags and the head's symbol count.
 // @retail 0x266640
 void function_266640(long actor_index)
 {
