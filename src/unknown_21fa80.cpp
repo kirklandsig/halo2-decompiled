@@ -48,7 +48,7 @@ typedef char check_channel_update_levels[offsetof(s_channel_update_input, levels
 void function_2215d0(s_mixbin_list *, s_mixbin_settings *, LPDIRECTSOUNDSTREAM);
 void function_2216f0(s_mixbin_list *, s_mixbin_settings *, LPDIRECTSOUNDBUFFER);
 void function_2201f0(long, s_sound_channel_parameters const *, bool);
-real const g_44a23c=-64.0f;
+extern real const g_44a23c = -64.0f;
 
 PRIVATE inline real channel_pin_gain(real value)
 {
