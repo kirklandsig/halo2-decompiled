@@ -2776,6 +2776,19 @@ static __forceinline long player_round_ticks(real value)
 // `|` activity chains with `*(byte *)input` and `(short)` cast 714 (2742 B, al=506 [-102], mk=263 [-42]: reproduces
 // retail's entire 25-insn activity bit block and prologue `push ebx` verbatim, shifted by the expanded 0x151b80).
 // Still BLOCKED-BY 0x151b80, 0xccd20, 0x1520f0 and 0xe68c0's file flags. Body unchanged.
+// M3 lane GC r47 (12 untried compiled fast trials with 0x151b80 (5) and all 10 matched peers 0x151aa0, 0x151940,
+// 0x151c10, 0x151c90, 0x14e970, 0x14d3a0, 0xccd20, 0x10f690, 0xcbd50 and 0x1520f0 MATCH each run, 0 caveats on
+// 0x14f820; control 686 at 2740/2740 B, +0x2, fr=0x4c, al=608, mk=305; body unchanged): on `victim`-in-`if`: `short
+// cap = (short)first; if (idle > cap) idle = cap;` 686 (2736 B); `unit` declared ahead of `player` 690 (2740 B,
+// mk=269); `s_player::field_17c`/`field_17e` directly (dropping `short &` refs, matching retail's register `movsx
+// eax, ax` without `[esi+0x17c]` reload) 695 (2728 B; + `x,y,z` lunge 695; + `(buttons & 0x20) || (buttons & 0x40)`
+// without `melee_20` local 688 at 2740 B, al=587, mk=283, matching retail's `and edi, 0x20; jne; test dl, 0x40` entry;
+// + `function_cbd50` and direct candidate 703 at 2721 B, 714/714 insns, mk=223); single-`& 1` bitwise `|` activity
+// chains + `victim`-in-`if` 716 (2743 B, al=506, mk=267; + `function_cbd50` 713 at 2740 B, al=470, mk=241; + direct
+// candidate 722, + 6 `player_latch_flag` sites 702 at 2742 B, mk=253; + 2 block-scoped requests and `moving` `if`-form
+// 775 at 2810 B, fr=0x74, +0x18, al=466; + full clean retail bundle 750 at 2794 B, fr=0x74, +0x18, al=443, mk=237,
+// matching retail's prologue to +0x18, `mov esi, 0xfffd` and 25-insn activity block verbatim). Still BLOCKED-BY
+// 0x151b80, 0xccd20, 0x1520f0 and 0xe68c0's file flags. Body unchanged.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {
