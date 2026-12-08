@@ -8278,6 +8278,16 @@ void __stdcall function_b8600(long object_index, long unknown);
 // retail's exact `mov eax, edx; push eax` at R[193], dropping E15 426 -> 152 (2172 B, +0x5f, 357/357 consecutive insns
 // R[47..403] byte-exact); on E15 + `still = false/true` + De Morgan tail 531 (2190 B, al 79, mk 33), + separate
 // `0x1427f0` + `vel_obj` or inline `vel_set` 524 each (2190 B, al 76, mk 30). Still BLOCKED-BY 0xb7430.
+// M3 lane 11 r222 (fast screen with 0xdd300, 0xdd7d0, 0xddfb0, 0xe2e90, 0xe6f90, 0xe0dc0, 0xe4050, 0xe5930, 0x1427f0,
+// 0x1c4b00, 0x1c3770, 0x1c4a80, 0x1cd8a0 and 0x1e67a0 MATCH, 0xe0c70 63 and 0x1e55d0 262 each run; control 474, aligned
+// 180, masked 84). Retail cross-references: 0x1c4a80 has three callers (0xb755a, 0xe2c31, 0x1e58f3), one in the
+// disabled 0xb7430 body; 0xe0dc0 has nine, two here (0xe2850, 0xe287c), while this build expands all three source
+// sites. Forms: the 4/5 physics-mode test through a `long physics_mode` local read twice (retail `movzx eax, byte ptr
+// [esi]; cmp eax, 4; ... cmp eax, 5`) 477 (2257 B, aligned 177: retail's rows, positional rise); `still = false;`
+// before the 0xddfb0 call and `still = true;` in its arm 624 (2264 B); the idle test on the `requested` local 474
+// (same code); the animation id initialised in place from the lookup (retail tests the returned object in place,
+// `cmp word ptr [esp + 0x26], -1`) 599 (2245 B, aligned 203); the physics-mode local with the in-place animation id
+// 602 (2248 B). Body unchanged; still BLOCKED-BY 0xb7430.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {
