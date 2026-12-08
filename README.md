@@ -191,15 +191,29 @@ So the work runs in stages:
 1. Install the Python dependencies: `pip install -r requirements-dev.txt`.
 2. Point the tools at your local files. The retail XBE from your own copy
    goes at `orig/default.xbe` (or set `RETAIL_XBE`), and the development
-   toolchain's `xbox` folder at `sdk/xbox` (or set `XDK_DIR`); see
-   [Requirements](#requirements). Both folders are git-ignored and must never
-   be committed. In Git Bash, also run `export MSYS_NO_PATHCONV=1`, which
-   stops Git Bash rewriting the `/`-style arguments (such as `/O2`) that the
-   compiler takes. To read the XBE out of a disc image of your own copy:
+   toolchain's `xbox` folder at `sdk/xbox` (or set `XDK_DIR` to its absolute
+   path). See [Requirements](#requirements). Both folders are git-ignored
+   and must never be committed.
+
+   To read the XBE out of a disc image of your own copy, run
 
    ```
    python tools/xiso_extract.py "Halo 2.iso" orig default.xbe
    ```
+
+   - **Windows (Git Bash).** Run `export MSYS_NO_PATHCONV=1` to stop Git Bash
+     rewriting the `/`-style arguments (such as `/O2`) that the compiler takes.
+   - **Linux.** The checker runs under Wine.
+   - **macOS (Apple Silicon).** The checker was tested on macOS 27.0.1 with
+     the Intel build of [Wine Devel 11.23](https://github.com/Gcenx/macOS_Wine_builds/releases/tag/11.23).
+     This build requires Rosetta and runs the 32-bit XDK tools. Put `wine` on
+     `PATH` in the shell you use for the build. If the Wine Devel app is in
+     `/Applications`, run these commands.
+
+     ```
+     export PATH="/Applications/Wine Devel.app/Contents/Resources/wine/bin:$PATH"
+     wine --version
+     ```
 3. The inventory, `config/functions.csv`, is already committed, so you don't
    need to regenerate it. Its `name` column holds only library functions'
    names, from their signatures in the SDK libraries; its `object` column is
