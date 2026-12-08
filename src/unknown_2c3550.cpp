@@ -1398,6 +1398,16 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // (al=275, mk=164); `src_radius` ternary 746; transform loops via `point2f` copy 748 (2945 B); step `start`/`start_node`
 // ternaries 750 (2993 B); hoisted `end_count = *out_count` at trace loop 761 (3025 B, fr=0x1f8c). Still BLOCKED-BY
 // 0x2c0d60, 0x2c0d00, and the non-folded result byte.
+// M3 lane GC r43 (12 untried clean fast trials with all 12 matched peers 0x270930, 0x26ccb0, 0x29a190, 0x2c0d00,
+// 0x2c1fb0, 0x2c3550, 0x2c35c0, 0x2c3cc0, 0x2c3680, 0x2c3900, 0x2c3d40 and 0x2c4030 MATCH and 0x2c0d60 718 every
+// run, 0 caveats; control 625 at 2986/2986 B, +0xa, fr 0x1f88, al 328, mk 178; body unchanged): `word_flags_set` in
+// retry loop, `dest` pointer in copy-out loop, `entry` pointer in failure scan, `real_point3d_set` for
+// `previous_point`, `bit_vector_test(g_557c40, 9)`, and `s_path_source const *source = &state->source` all tie 625
+// (same code each); reversed `if (i > 0)` in trace loop 625 (al 335, mk 185); reversed `if (step == 0)` for `start`
+// 627 (al 349, mk 183); ternary `trace_distance` 683 (2986 B); retry `short group = search->result` 715 (2961 B);
+// member-by-member `world_start` fallback 715 (2986 B, al 299, mk 173, emits `movss` instead of integer moves); shared
+// `point3f transformed` across both transform loops and extra obstacle 744 (2961 B, fr 0x1f70: confirms retail has 3
+// distinct `point3f` slots). Still BLOCKED-BY 0x2c0d60, 0x2c0d00, and the non-folded result byte.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

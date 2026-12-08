@@ -4277,6 +4277,16 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // getter's body on main is the source form, its expansion is the same select as this body's, and the result's
 // spill does not come from how the select is written. Still BLOCKED-BY the result's spill, 0x16f3a0 (expanded
 // here and called from 0x176210 in retail), 0x1420f0 and 0x1427f0.
+// M3 lane GA r111 (14 compiled untried fast trials with all 9 matched peers 0x125b40, 0x220790, 0x11c120, 0x178c80,
+// 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH every run, 0 caveats; control 336 at 2297/2290 B, +0x12,
+// fr 0xe8; body unchanged): commuted scale multiply `local_27 * local_10.*`, `velocity.j` (`j+k+i`) add order,
+// `local_19` declared after lerp, commuted lerp multiply, single-exit outer `if (g_4e6948 && g_4e6948->flag1120)`,
+// `local_20`/`local_21` declared at top of vehicle block, `dword` environment loop counter, and reference-parameter
+// `function_1275d8` all tie 336 (identical code); `*(word *)(local_13 + 0x1fc) != 0xffff` 338 (2299 B);
+// `memset(&local_23->position, 0, ...)` 419 (2284 B); `(word)local_11.cluster_index == 0xffff` 428 (2313 B);
+// `if/else` reverb lookup in environment loop 436 (2321 B); direct `SOUND_SYSTEM->environments[local_30]` without
+// `local_31` 477 (2300 B); `dword` outer listener loop counter 527 (2296 B, +0xb). Still BLOCKED-BY `local_4` spill,
+// 0x16f3a0, 0x1420f0 and 0x1427f0.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

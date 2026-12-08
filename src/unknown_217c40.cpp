@@ -509,6 +509,11 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // offset declared just ahead of its absolute, after the magnitudes, 405 (1996 B); both magnitudes ahead of the
 // quadrants 47; the stick-layout preference read from its field at the snap test and the switch, no short local, 25
 // (same code); the inversion flag as one `a || b && call` expression 133 (2020 B). Body unchanged.
+// M3 lane 12 r244 (reduced-image screen with 0x12b450/0x12b690, both MATCH each run; control 25): both absolute offsets
+// `real const` 25; the first offset typed `double` 25; the first absolute offset assigned inside its gate's test 25 (the
+// three the same code: the offset is still forwarded into its one fabs); the first offset declared between the two
+// quadrants 410 (2028 B); each stick's `1.0f - absolute * 1.637f` named once ahead of its inner angle test 494 (2032 B).
+// Body unchanged.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {

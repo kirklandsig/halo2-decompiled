@@ -923,6 +923,19 @@ extern real g_4c9798[36];
 // `tag+0x10` first) all give `328` (`1481 B`, `state`/`tag` swapped; `aspect_sq` `329`, no `near_distance` `275`, `mode`
 // helper `150`); `if`+ternary clamp, `tan_half`, `round_up_64`, `dist_copy`, `both_d_locals`, and `shadow_test_bit` all
 // tie `16`; `2z` + `cone` `273` (`mk=1`). Still BLOCKED-BY 0x48e70.
+// M3 lane GA r109 (12 valid compiled untried clean single-file fast trials + 10 restored `inline 0x48e70` diagnostics
+// across 2 batches with 0x48e70, 0x1cf50 and 0x1ddd0 MATCH and 0x31170 210, 0x32350 370 throughout; control 144 at
+// 1479/1479 B, +0xe9, al=93, st=78, mk=60; body unchanged): on clean HEAD (0x184440 965), split overflow `&= ~63`,
+// 2-step round-up-64, `(state+8) * (extent * extent)` in `sqrt`, and unary `-` rows + `0.5f + border` all tie 144
+// (identical code); `min_real(max_real(raw_size, 128.0f), maximum)` 148 (`1479 B`); `for`-loop zeroing `g_51f3c8[1]`
+// 150 (`1472 B`); `if (tag+0x8e == 1)` 170 (`1479 B, +0x4`); no `(bool)` casts on bit tests 331 (`1450 B`); late
+// `border = 0.0f` 332 (`1463 B`); hoisted `direction` ref at top 334 (`1467 B, +0x2`, + plane-2 no intermediate `d` 334);
+// 2-caller `shadow_build_plane` 354 (`1443 B`). On restored `inline 0x48e70` 16-lead (rebuilt 16 at `1479/1479 B, +0x29,
+// al=16`, `0x184440 1014`, both files restored): `sq_real(extent)` ties 16; `distance` before `aspect` 18 (`1479 B`);
+// `min_real(max_real(...))` 102 (`1481 B`, breaks PIN branch), `max_real(min_real(...))` 318 (`+0x2`); 2-caller
+// `shadow_build_plane` 158 (`1461 B`); `size = 128.0f; if (!(raw_size < 128.0f)) ...` 247 (`1487 B`); `tan * (distance +
+// distance)` 263 (`1481 B`, leaves `distance`/`extent` swapped); 1-zero-store `mode` + `distance` first 328 (`1481 B`),
+// + hoisted `direction` ref 340 (`1488 B`). Still BLOCKED-BY 0x48e70.
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {

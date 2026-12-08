@@ -1508,6 +1508,13 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // flagged arm as an early return 75 (160 B); the rejection bit in a named bool tested for the clear arm and again for
 // the attach arm 72 (the bool is kept in a stack byte); on this body without the second store (object read still on
 // `(word)object_index`) 71; `result` declared after the creation call 34. Body unchanged.
+// M3 lane 12 r244 (reduced-image screen with 0xbb780, 0x108e10 and 0xa5b10, MATCH throughout; control 8; R = retail's
+// shape, no second store, plain index, 77 at 160 B). Looking for a join ahead of the object read that is threaded only
+// after the lookups are compared: on R the attach index taken through a ternary on the header flag (NONE or the index)
+// and tested 77; on R a repeated `entity->object_index == NONE` test guarding a store of the index ahead of the object
+// read 77 (both threaded early, the lookups shared); R with the field store and attach through the existing 0xbb780 on the
+// entity's stored index 77; R with the header flag read by pointer arithmetic on the table 77; on this body `if (value !=
+// 0)` 8 (same code). Body unchanged.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {

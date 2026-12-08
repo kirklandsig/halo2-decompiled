@@ -1417,6 +1417,16 @@ bool balance_teams_by_count(long player_count, long const *party_indices, long t
 // 55; `next_party - 1 < party_indices[i]` 61 (190 B); ternary return 66 (205 B); `if (extra_count > 0)` + `dst` fill 67
 // (191 B, EDI, 835); `p != &parties[total]` fill 69 (190 B, no rep stosd); guarded `do-while` fill 71 (195 B, no rep
 // stosd); `if (extra_count != 0)` fill 77 (200 B, 835). Body unchanged at 34.
+// M3 lane GA r111 (12 compiled untried fast trials with 0x91e30 and 0x91fc0 MATCH every run and 0x7e210 832 unless
+// noted, 0 caveats; control 34 at 190/190 B, +0x14; body unchanged): defining `0x91f00` before `0x91fc0` and `0x91e30`
+// on main / r223 (`(extra_count, party_indices, player_count)` + one-expression clamp, 0x7e210 updated in lockstep)
+// 34 / 46 (190 / 192 B, `player_count` still EDX); single combined copy+fill loop on main / r223 83 (174 B, 840) / 81
+// (176 B, 836); `extra_parties = parties + player_count` fill on main 67 (191 B, 835); `if (excess < 0) excess = 0;`
+// clamp on main / r223 46 / 47 (190 B); on r223: `if ((imbalance - open_slots < 0 ? 0 : imbalance - open_slots) >
+// maximum_imbalance) result = false;` 46 (191 B), `clamped = 0; if (imbalance - open_slots > 0) clamped = ...` 45
+// (190 B), strict `candidate > next_party` 63 (191 B), a count local filled from `player_count` 46 (192 B), and two-step
+// `open_slots = -total; open_slots += team_count * maximum_team_size;` 46 (192 B). Still blocked by Pass-1 colouring
+// (`player_count` EDX vs EAX).
 // @retail 0x91f00
 bool balance_teams_can_add(long player_count, long const *party_indices, long extra_count, long team_count,
 	long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum, bool use_parties,

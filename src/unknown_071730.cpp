@@ -897,6 +897,17 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // LEAD, not kept: the folded test is always true where it stands, so the combined form cannot stay even with a
 // match until a real construct is found that cools the data getter's site alone. Body unchanged; still BLOCKED-BY
 // 0x5b080's expansion at this site.
+// M3 lane GA r111 (13 untried compiled fast trials + 1 re-measure of r302 across 1 batch with all 11 matched peers
+// 0x5b080, 0x5b040, 0x5b060, 0x58d20, 0x706f0, 0x71e00, 0x71ff0, 0x72140, 0x71480, 0x6d380 and 0x6d4c0 MATCH every
+// run, 0 caveats; control 317 at 1597/1589 B, +0x7, fr 0x3e4, 53 calls; body unchanged): scoping `local_15[16]` inside
+// `if (transition)`, scoping `local_16` ahead of `function_7e210`, scoping both together, typing `s_session_property_value`
+// payload as `long values[6]`, placing `transition = false` after `local_14.kind = 4`, single-expression `bool local_25`
+// initializer, single-`if` fallback `balance_teams` guard, and caching `long rating_count = local_16.field_c` across
+// balance and identity loops all tie 317 (identical code, 53 calls); two-use `long remaining` for the kind-2 deadline
+// 321 (1593 B); pointer-stepped identity fill loop `*p++ = local_26` 335 (1598 B); `long local_24 = NONE` 403 (1599 B);
+// `if (function_72140(arg_0)) ... else transition = false;` 422 (1582 B); declaring `local_2` inside the `else` of
+// `!local_1->function_058d20()` 435 (1597 B); re-measuring `local_10` after `memset` 326 (1601 B, +0x32). Still
+// BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {
