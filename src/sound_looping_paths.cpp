@@ -1616,6 +1616,24 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // `0x188f90`). On HEAD `302`: `s_decibels result;` alone, compound `log10` `if`, 1-arg `loop_path_pin`, and two-stmt
 // `blend` all tie `302` (same code); `choices.count < 2` + `choices.count > 0` `307`; `if/else` or ternary `level` +
 // direct `choice->portal` `371`/`371`. Body unchanged at 302.
+// M3 lane GC r42 (55 compiled untried fast trials across 5 batches with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840,
+// 0x2195f0 and 0x14b240 all MATCH throughout; control 302 at 3327/3327 B, +0x2a6, fr=0x4e0; body unchanged):
+// breakthrough on the blend block (`0x18b132..0x18b24c`), held as a patch: inlining `0x12aff0`'s exact body
+// (`if (!(0.0001f > fabs(a - b))) t = (c - a) / (b - a); else t = (a > c) == flag ? 0.0f : 1.0f; if (t < 0.0f) ...`)
+// via a `__forceinline` helper paired with two-use `real sq = fraction * fraction; sq * 3.0f - fraction * sq * 2.0f`
+// (with `if/else if` or `loop_path_pin` blend, with or without `cube = fraction * sq`) puts `fraction` in `XMM0`, `0.0f`
+// in `XMM1`, `sq` in `XMM2`, and emits retail's exact `mulss xmm0, xmm2; movaps xmm1, xmm2`, dropping `302 ->` **`288`**
+// (`3327/3327 B, fr=0x4e0, +0x3d2`, first 258 insns / 978 B byte-exact; NOT kept: new one-caller helper in this file;
+// writing the exact same statements inline with `distance`/`range`/`fraction`/`square` stays `302`/`305`, and helper
+// without `sq` stays `302`/`305`; on `GA r104`'s held iterator+`s_decibels` lead it reaches **`mk=10`**, 915/928 insns
+// byte-exact, leaving only 1 SIB order, 1 override add, 2 `0x188f90` barrier swaps, and 2 `approach` `addss` orders).
+// Other trials on HEAD `302`: `blend` before `fraction`, `sq*3; frac*=sq`, `if/else if` `fraction` + `sq`/`cube` tie
+// `302`/`305`; inline `blend` in `choice->gain` `335`; const-first nested cube / `frac = frac*sq*2` / cubic helper /
+// `cube` before `blend` / `pin_inplace` `305` each; `range` before `distance` `448`; `no choice ptr` `618`; in-place
+// `12aff0` `loop_path_pin` `620` (puts pre-pin `fraction` in `XMM0` then copies to `XMM2`); inline uninit `12aff0` `691`;
+// Site 1 `current + PIN_126660` `817` (`3495 B`); `s_static_stack`/`s_static_flags` templates with `__forceinline`
+// methods/ctors `891..917` (`fr=0x4e8/0x4ec`); clean `used` `memset` first + `data_datum_iterator_next_inlined` +
+// `word_flags_set` bit 9 `522` (`520` with `s_decibels result` + `0xc2800000ul`, `mk=35`). Body unchanged at 302.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)
