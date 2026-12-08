@@ -1385,6 +1385,38 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // `avoidance_normalize2d` 683 (al 313, mk 176); `for` node walk with early `parent` + `++inserted_count >= 64` 625 (al 299,
 // mk 167); reversed `i == *out_count - 1 && last` 628; combined `prev_dir_ptr`+`veh_first`+`preinc` 725 (al 283, mk 157),
 // `data_veh_first`+`settings`+`preinc` 629 (al 310, mk 166). Still BLOCKED-BY 0x2c0d60, 0x2c0d00, and the non-folded result byte.
+// M3 lane GD r44 (16 untried fast trials with 0x270930, 0x26ccb0, 0x29a190, 0x2c0d00, 0x2c1fb0, 0x2c3550, 0x2c35c0,
+// 0x2c3cc0, 0x2c3680, 0x2c3900, 0x2c3d40 and 0x2c4030 all MATCH and 0x2c0d60 718 every run; control 625 at 2986/2986 B,
+// +0xa, fr=0x1f88, ins=776, al=319, mk=172; body unchanged): `(byte *)state->flags` for cache and aggregate-initialized
+// transform `point3f` both 625 (same code); passthrough `previous_node` before `previous_point` 625 (al=317, mk=174);
+// `steps[step].type == NONE` at all three guards 689 (fr=0x1f8c); trace ternary `segment_start`/`sector` 690; ignored
+// loop with `obs_count` and `s_obstacle const *` (no `continue`) 698; direct post-group cache read 709; `while` copy-out
+// with `--inserted_count` 714 (2994 B); shared `node_index = search->value1e` ahead of `if (search->value28)` 714;
+// `world_start` fallback via `real_point3d_set` 714 (2986 B, ins=772, al=289, mk=166: raises `start`'s priority into ESI
+// and drops the `xor esi, esi` at `if (cache)` and the loop-2 alignment pad, but uses `movss` instead of integer moves);
+// state-point add `< 64` with `point2f` center copy and `++count` after `++flag0_count` 720; retry flag ternary 726
+// (al=275, mk=164); `src_radius` ternary 746; transform loops via `point2f` copy 748 (2945 B); step `start`/`start_node`
+// ternaries 750 (2993 B); hoisted `end_count = *out_count` at trace loop 761 (3025 B, fr=0x1f8c). Still BLOCKED-BY
+// 0x2c0d60, 0x2c0d00, and the non-folded result byte.
+// M3 lane GC r43 (12 untried clean fast trials with all 12 matched peers 0x270930, 0x26ccb0, 0x29a190, 0x2c0d00,
+// 0x2c1fb0, 0x2c3550, 0x2c35c0, 0x2c3cc0, 0x2c3680, 0x2c3900, 0x2c3d40 and 0x2c4030 MATCH and 0x2c0d60 718 every
+// run, 0 caveats; control 625 at 2986/2986 B, +0xa, fr 0x1f88, al 328, mk 178; body unchanged): `word_flags_set` in
+// retry loop, `dest` pointer in copy-out loop, `entry` pointer in failure scan, `real_point3d_set` for
+// `previous_point`, `bit_vector_test(g_557c40, 9)`, and `s_path_source const *source = &state->source` all tie 625
+// (same code each); reversed `if (i > 0)` in trace loop 625 (al 335, mk 185); reversed `if (step == 0)` for `start`
+// 627 (al 349, mk 183); ternary `trace_distance` 683 (2986 B); retry `short group = search->result` 715 (2961 B);
+// member-by-member `world_start` fallback 715 (2986 B, al 299, mk 173, emits `movss` instead of integer moves); shared
+// `point3f transformed` across both transform loops and extra obstacle 744 (2961 B, fr 0x1f70: confirms retail has 3
+// distinct `point3f` slots). Still BLOCKED-BY 0x2c0d60, 0x2c0d00, and the non-folded result byte.
+// M3 lane 11 r222 (fast screen with the 12 matched peers MATCH and 0x2c0d60 718 each run; control 625, aligned 393,
+// masked 178 on this round's measure). The trace loop's normalize written out: the sum as `j*j + i*i` (retail squares
+// i first from both stored halves, where the shared helper keeps j on the x87 stack) with the products `inverse * j`
+// then `inverse * i` 669 (the sum matches; the products come out i-first); with the products in i, j order 665
+// (aligned 371, masked 173: every normalize row but the distance slot matches, and the loop then sits one row off
+// retail because ours keeps out_count in EBX across the trace block where retail re-reads the parameter and holds
+// pathfinding in EBX); with the root and the returned distance as two variables 695 (the colours swap); the i, j form
+// plus a local output count in the copy-out loop 786 (3012 B, the frame changes); the maximum-height test through the
+// pool expression written again 627 (folded back into `actor`). Body unchanged; still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

@@ -1455,6 +1455,26 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // body: the two buffers declared at the top of the state block, ahead of the opening test; the player loop skipping with
 // `continue` on the negated test; the member address copy as a six-byte `memcpy`; the copy countdown declared ahead of the
 // copy index; one index declared in the work block for both loops: 22 each (all the same code). Body unchanged.
+// M3 lane 14 r212 (reduced-image screen with 0x6e500, 0x72700, 0x6e910, 0x5c5c0 and 0x5b080; control 22). Forms on main's
+// body: the member's machine spelled `(byte *)&session->members[i] + 0xa` 22; the player buffer declared ahead of the
+// machine record 22; the member count read from the field at each use, no local, 22 (the three the same code). New
+// opening: the players address in an unconditional local, the machines pointer preset NULL and set under the flag, and
+// `!machines || !players` 48: both stored pointers become allocator candidates, so the summary lea is the first scratch
+// temporary and the summary (EAX) and mask (EDX) are retail's, but the session ranks 95 over the index's 86 (the
+// players-address block +16, the flag block +6) and takes ESI (callers 69/94); its mirror (machines address
+// unconditional, players preset) 137; the players address taken at the function's top 51 (session ESI). Body
+// unchanged.
+// M3 lane 12 r244 (reduced-image screen with 0x6e500 and 0x72700, MATCH each run, and 0x6e910, 0x5c5c0, 0x5b080; control
+// 22). Colouring on main re-read: the player index 86 (ESI) over the session 85 (EBX), as retail; only the opening's block
+// and the scratch rotation differ. Forms: the opening's three tests written as `== 0` / `== NULL` compares 22; the
+// addresses pointer formed ahead of the two clears 22; the team argument as `(byte)i` 22; the mask built from the field
+// with the count local declared after the mask store 22 (the four the same code); the countdown tested `> 0` 113. Body
+// unchanged.
+// M3 lane 6 r304 (reduced-image screen with 0x6e500, 0x72700, 0x6e910, 0x5c5c0 and 0x5b080, all MATCH unless noted;
+// control 22). Forms on main's body: the copy loop counting down the member count itself (no countdown local) 111;
+// the countdown typed `dword` 22; the variant named just ahead of the player loop 52 (callers 69/94); the player
+// buffer typed as the setter's 0x3648-byte record, each player's output cast from it, 22; the countdown stepped at
+// the end of the copy body and tested bare 22 (the three 22s the same code). Body unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {

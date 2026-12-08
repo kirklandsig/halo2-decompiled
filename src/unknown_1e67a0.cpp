@@ -1696,6 +1696,37 @@ struct s_physics_initial_state
 // all tie 103; `vector_j`+`vector_k` rotation 110; explicit `(i+j)+k` `moved_away` dot 199 (`1382 B`, `+0x2`);
 // diagnostic mod-8 phase sweep (1..7 dead locals at top) 163/163/164/165/165/163/143 (`1382 B` at phases 1..6,
 // flipping `old_cross.j` to `[ecx]*[eax+8]` at phases 5..7 while losing `[ebp]` memory operands). Body unchanged.
+// M3 lane GD r43 (11 compiled untried fast trials with 0x1e5af0, 0x1e6360, 0x1e6120, 0x1e54d0, 0x1eb640 and 0x1cd6c0
+// all MATCH; control 75 at 1385/1382 B, +0x1f3, ins 364/364, al 58, mk 45; body unchanged): havok_component_get +
+// TEST_FIELD_BIT, named old_side/new_side dots, and cross-TU rotate_direction all tie 75 (same code); named side dots
+// + preset moved_away 103 (1383 B, 363 insns, al 55, mk 42); preset moved_away + basis_dot_xzy side dots 124 (1383 B,
+// al 83, mk 40); inline moved_away (no local) 123 (1375 B, 360 insns); component_time_step() 129 (1371 B, 362 insns);
+// vector3f_scale velocity (with or without scale local) 133 each (1382 B); state_up after velocity scaling 131 (1382 B);
+// 3-use state_forward after rotated copy 144 (1382 B). Body unchanged at 75.
+// M3 lane GB r106 (16 compiled untried fast trials across 2 batches with 0x1e5af0, 0x1e6360, 0x1e6120, 0x1e54d0,
+// 0x1eb640 and 0x1cd6c0 all MATCH and 0 caveats on 0x1e5bb0; control 75 at 1385/1382 B, +0x1f3, ins 364/364; body
+// unchanged): on the 75 base, `vector3f_assign` velocity + preset `moved_away` 105 (`1383 B, ins 363, al 84, mk 40`,
+// flips `old_cross.k` to retail order; same 105 with `old_cross=cross3f_staged`), + swapped `alignment` dot 77 (`mk 43`);
+// `if (alignment > 0.99f) moved_away = ...` 108 (`1387 B, ins 365`), nested `rotated_alignment` preset 103 (`1383 B,
+// mk 42`); 2-use `state_forward` + preset `moved_away` 107 / + `vector3f_assign` velocity 81; a bit-setting inline
+// helper / ternary flags 353/354 (`+0x3c`/`+0x3a`); typed `animation->channels[0]` 75 (same code); typed physics header
+// 133 (`1382 B, ins 365`, flips `old_cross.j`); `vector3f_assign` `rotated` init 236 (+ preset 240, scalarizes
+// `rotated` at `1358/1356 B`); explicit early return on `state_up` base 92 (+ preset `moved_away` 102, `1383 B`);
+// inline overshoot bool helper 107 (`1383 B`).
+// M3 lane GD r49 (18 compiled untried fast trials across 2 batches with 0x1e5af0, 0x1e6360, 0x1e6120, 0x1e54d0,
+// 0x1eb640 and 0x1cd6c0 all MATCH and 0 caveats on 0x1e5bb0; control 75 at 1385/1382 B, +0x1f3, ins 364/364; body
+// unchanged): on the 75 base, `rotate_vector_146320` shape (`dot`/`versine`/`projection`, no `vector_k`) and 2-use
+// `rotated_ptr` inside `if (alignment > 0.5f)` tie 75 (same code); `rotate_vector_146320` + preset `moved_away` 103
+// (`1383 B`); `0x1055b0`-style `(1.0f - cosine) * dot3f` rotation 122 (`1372 B`); `goal = facing_goal` alias in turn
+// block 80 (`1385 B`); 3-use `rotated_ptr = &rotated` after `state_up` 82 (+ preset `moved_away` 109 at `1383 B`);
+// `rotated_ptr` before `rotation`/`state_up` 160 (`1376 B`, flips 6 `[ebp+4]/[ebp+8]` muls to memory operands);
+// 2-use `old_p`/`new_p` cross pointers 150 (`1368 B`, flips 4 `[ebp+4]/[ebp+8]` muls); 3-use `state_fwd` after
+// `state_up` 90 (`1385 B`), 5-use `state_fwd` from `state->forward = *forward` 281 (`1369 B`, `+0x122`). Without
+// `state_up`: `rotated_ptr` + preset `moved_away` (with plain `cross3f` or `old_cross = cross3f_staged`) hits 93 at
+// exact `1382/1382 B` and `+0x29a` (first 190 insns and 49/50 side-dot/exit insns verbatim; flips all 4 `[ebp+4]`
+// muls to memory operands while summing rotation dot `(i+j)+k`; without preset 149 at `1384 B`, with `146320` 107,
+// with `rotate_vector_170d70` 149); 2-use turn `rotated_ptr` / `goal` alias + `cross3f_staged` + preset 162 / 164
+// (`1382 B`). Body unchanged at 75.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,

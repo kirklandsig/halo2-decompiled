@@ -54,3 +54,9 @@ inline void function_1682bf(long unit_index, long user_index, long character_ind
 		}
 	}
 }
+
+// @retail 0x1682af
+void function_1682af(long user_index)
+{
+	function_1682bf(NONE, user_index, NONE);
+}

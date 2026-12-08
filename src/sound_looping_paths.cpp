@@ -1599,6 +1599,57 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // alone. Forms: the used words declared bare and cleared `used[0] = used[1] = 0;` 305; `= { 0 }` 302 (same code); the
 // existing list declared ahead of the used words 302 (same code); the choice appended through
 // `&choices.elements[choices.count++]` 796 (3334 B); the target appended the same way 626 (+0x27). Body unchanged.
+// M3 lane GA r104 (22 compiled untried fast trials across 2 batches with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840,
+// 0x2195f0 and 0x14b240 all MATCH throughout; control 302 at 3327/3327 B, +0x2a6, fr=0x4e0; body unchanged):
+// breakthrough on `0x18b60a` (`mov dword ptr [ecx+eax*8+0x10], 0xc2800000`): giving `loop_path_decibels` a separate
+// `s_decibels result;` with `else result = decibels;` (matching `sound_portal_paths.cpp`) paired with
+// `s_decibels(0xc2800000ul)` at new-target init emits the immediate `0xc2800000` store without hoisting `0xc2800000`
+// into EBP (clean HEAD `507` at `3327 B, al=89, mk=73`; + `data_datum_iterator_next_inlined` without match-only orders
+// `525` at `3305 B, al=71, mk=56`). On the held `218` iterator lead, this reaches **`al=35, mk=9`** (`321` positional
+// from 1-insn shift at `0x18b772`, exact `3327/3327 B, fr=0x4e0, +0x2a6`, matching `0x18b60a`, Site 2 and the entire
+// Site 4 + fade tail verbatim) with `real delta = target - *value; *value = *value + PIN_126660(delta, ...)` (plain
+// `approach_126660` `325, al=45, mk=24`; `approach_angle` body `321, mk=16`; `clamped` local `+=`/`=` `322, al=36,
+// mk=11`; no `delta` `388`; value-returning `approach` `389`, with `delta` `193`, with `clamped` **`147`** at exact
+// `928/928` insns and `3327/3327 B, +0x259, al=80, mk=58`; pool local + `c280` `529`; no target ptr + `c280` `845`;
+// early-return `loop_path_decibels` wrapped `640`; 1-arg pin + two-stmt blend keeping `g_44a0b4` `227` -- all NOT kept,
+// resting on held match-only orders / one-caller helper and still blocked by `_ReadWriteBarrier()` in matched
+// `0x188f90`). On HEAD `302`: `s_decibels result;` alone, compound `log10` `if`, 1-arg `loop_path_pin`, and two-stmt
+// `blend` all tie `302` (same code); `choices.count < 2` + `choices.count > 0` `307`; `if/else` or ternary `level` +
+// direct `choice->portal` `371`/`371`. Body unchanged at 302.
+// M3 lane GC r42 (55 compiled untried fast trials across 5 batches with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840,
+// 0x2195f0 and 0x14b240 all MATCH throughout; control 302 at 3327/3327 B, +0x2a6, fr=0x4e0; body unchanged):
+// breakthrough on the blend block (`0x18b132..0x18b24c`), held as a patch: inlining `0x12aff0`'s exact body
+// (`if (!(0.0001f > fabs(a - b))) t = (c - a) / (b - a); else t = (a > c) == flag ? 0.0f : 1.0f; if (t < 0.0f) ...`)
+// via a `__forceinline` helper paired with two-use `real sq = fraction * fraction; sq * 3.0f - fraction * sq * 2.0f`
+// (with `if/else if` or `loop_path_pin` blend, with or without `cube = fraction * sq`) puts `fraction` in `XMM0`, `0.0f`
+// in `XMM1`, `sq` in `XMM2`, and emits retail's exact `mulss xmm0, xmm2; movaps xmm1, xmm2`, dropping `302 ->` **`288`**
+// (`3327/3327 B, fr=0x4e0, +0x3d2`, first 258 insns / 978 B byte-exact; NOT kept: new one-caller helper in this file;
+// writing the exact same statements inline with `distance`/`range`/`fraction`/`square` stays `302`/`305`, and helper
+// without `sq` stays `302`/`305`; on `GA r104`'s held iterator+`s_decibels` lead it reaches **`mk=10`**, 915/928 insns
+// byte-exact, leaving only 1 SIB order, 1 override add, 2 `0x188f90` barrier swaps, and 2 `approach` `addss` orders).
+// Other trials on HEAD `302`: `blend` before `fraction`, `sq*3; frac*=sq`, `if/else if` `fraction` + `sq`/`cube` tie
+// `302`/`305`; inline `blend` in `choice->gain` `335`; const-first nested cube / `frac = frac*sq*2` / cubic helper /
+// `cube` before `blend` / `pin_inplace` `305` each; `range` before `distance` `448`; `no choice ptr` `618`; in-place
+// `12aff0` `loop_path_pin` `620` (puts pre-pin `fraction` in `XMM0` then copies to `XMM2`); inline uninit `12aff0` `691`;
+// Site 1 `current + PIN_126660` `817` (`3495 B`); `s_static_stack`/`s_static_flags` templates with `__forceinline`
+// methods/ctors `891..917` (`fr=0x4e8/0x4ec`); clean `used` `memset` first + `data_datum_iterator_next_inlined` +
+// `word_flags_set` bit 9 `522` (`520` with `s_decibels result` + `0xc2800000ul`, `mk=35`). Body unchanged at 302.
+// M3 lane 15 r209 (reduced-image screens with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0 and 0x14b240, MATCH each
+// run; control 302). Symbol count (diagnostic): 1, 2 or 3 unused initialised locals at the top 302 (same code), 4, 5,
+// 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29 and 31 each 303, so no count moves the blend block or the register
+// roles. Reading of the blend block: retail forms the square in a new register and the cube in the fraction's own
+// (`movaps xmm2, xmm0; mulss xmm2, xmm0; mulss xmm0, xmm2`), ours the cube in the square's; the product's first operand
+// is the higher ranked leaf, and the fraction outranks a named square only when it is an inlined helper's result.
+// Retail's `fabs(-range)` is 0x12aff0's `fabs(a - b)` with a zero first argument, so the fraction is
+// `function_12aff0(0.0f, range, distance, true)` expanded here. Forms, with 0x12aff0's seven callers and 0x21e230 in
+// the screens (0x12aff0, 0x12a810, 0x12ac20, 0x12ad30, 0x192d70, 0x219f80, 0x21ece0, 0x220fd0, 0x21e230, MATCH unless
+// named): that call with 0x12aff0's declaration as it is (inline, kept out of line) 831 (3258 B, a call); with the
+// declaration line removed 814 (3270 B, still a call; 0x12ac20 55, 0x12a810 130, 0x21e230 6, 0x21ece0 99, and those
+// four differ the same way with 0x18ae80's body untouched); with the declaration plain `inline` 305 (3327 B, expanded;
+// 0x12ac20 113, 0x192d70 106, 0x21e230 117, 0x21ece0 289: it is expanded in them too); that with the square named and
+// used twice (`square * 3.0f - fraction * square * 2.0f`) 291 (+0x3d2: the blend block is retail's; the same four
+// callers lost). HELD lead 291: BLOCKED-BY 0x12aff0, whose out-of-line marker four matched callers need while retail
+// expands it at this one site (the loop). Body unchanged.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

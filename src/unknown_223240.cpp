@@ -809,6 +809,16 @@ void function_2232a0(void)
 // arms swapped behind `local_1 < 4` 111 (583 B); the player scan as `++local_1; while (local_1 < 4 && !exists) ++local_1;`
 // 306 (442 B); the two countdowns post-decremented 22 (the 22s the same code). The count still reaches the stub in EDX
 // where retail's 0x2b5d0 takes it in EAX. Body unchanged; still BLOCKED-BY 0x2b5d0.
+// M3 lane 8 r295 (reduced-image screens with 0x2b5d0, 0x223240, 0x12b450, 0x12b690, 0x137ed0, 0x25820, 0x2b790,
+// 0x12190, 0x223080 and 0x2232a0; control 22 at 575/575 B, +0x202). Lane 12 r242's matching 0x2b5d0 body switched on
+// (stub removed, no marker word) right after the 0x487b10 arena definition: this function and 0x2b5d0 MATCH, 0x137ed0
+// 42, 0x12b450 120, 0x12b690 23, 0x223240 19 (unchanged since r242); the same body at the end of its file gives the same
+// six results, so its place in the file is not the cause. Probes on that tree (diagnostics, restored), each removing
+// calls from 0x2b790's body: the 0x2b720 test, the sky lookup, the 0x12e5e0 call, the 0x2f970 call, the 0x154310 call
+// or the 0x2ba10 call one at a time, two at a time, and all six together: the four callers pad the same way in every
+// probe (42/120/23/19). So the alignment need reaches 0x2b5d0 from 0x2b790's own frame (0x16c bytes, 16-aligned with
+// the return address; no double and no aligned SSE store in it), not from anything below it. Body unchanged; still
+// BLOCKED-BY 0x2b5d0.
 // @retail 0x2234e0
 void function_2234e0(void)
 {
