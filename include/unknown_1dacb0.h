@@ -22,6 +22,8 @@ struct c_type_709360
 
 	c_type_709360() : graph_index(NONE), index(NONE) {}
 	bool operator==(c_type_709360 const &other) const { return graph_index == other.graph_index && index == other.index; }
+	/* whether the id names an animation */
+	bool valid() const { return index != NONE; }
 };
 
 /* a frame event of an animation (type 0 and 1 are the feet) */

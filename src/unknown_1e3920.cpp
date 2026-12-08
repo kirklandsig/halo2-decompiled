@@ -1689,6 +1689,16 @@ void function_1e3b60(long actor_index);
 // store moved inside the `actor[6]` arm 28 (+0x23); the same with a NONE store ahead of the lookup 28; the actor
 // pointer as `byte const *const` 25 (same code); as `byte *const` 25; the reset block's clear through
 // `&current[0x41c]` 25 (same code each). Body unchanged; still BLOCKED-BY 0x262ba0.
+// M3 lane 12 r245 (reduced-image screen with 0x262ba0, 0x263210, 0x264330, 0x265680, 0x264b50, 0x264210 and 0x2641c0,
+// all but 0x262ba0 MATCH each run; 25 here in every form; 0x262ba0 control 404 at 1624 B). Allocator reading of
+// 0x262ba0 on main: the actor index is cut into a head piece (EAX), a piece over the entry calls (ESI), the loop piece
+// (not coloured, weighted cost at or below zero) and a tail piece (EBX); in the loop EBX goes to the update flag and
+// EDI to the walk index. Forms there, each adding or moving references of the actor index: every loop read of the
+// actor's fields through a fresh lookup by the index 473 (1648 B); the target test named once per node and used at its
+// three sites 434 (1616 B, first +0x6); the entry flag read through a fresh lookup 433; the node passed to 0x263670
+// through the byte pointer 404 (same code); `update` and `sample` declared in separate statements 402 (1620 B, a
+// declaration order, not kept). The actor index stays a stack argument in each. Body unchanged; still BLOCKED-BY
+// 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {
