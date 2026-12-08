@@ -6805,6 +6805,17 @@ bool __stdcall function_f8070(long bit, word const *flags);
 // mk 14; only its i term left); + else-zero arms in 0x4000580, 0x800061e and 0xe00057c 556 (2976 B, match-only); +
 // `result = 0.0f` ahead of the 0xe000583/0xf000584 breaks 566 (2984 B); + those two exits as positive if/else arms with
 // an else zero 555 at 2974 B (both then branch to retail's shared zero block; match-only).
+// M3 lane 13 r215 (reduced-image screens with 0xf78e0, 0xf78b0, 0xf8070 and 0x24590, MATCH each run; control 569 at
+// 2977 B). Allocator reading for the 0xb000597 else arm: the velocity pointer ranks 28 and is coloured ahead of the
+// flag word's address (12), so it takes EBX and the flag word's address and the reloaded index take EBP; retail has
+// them the other way round. A forced decision putting the velocity pointer in EBP is worth 15 points (554); no rank
+// change of one step does it. Forms: the redundant `forced = false;` dropped from the zero arm 730 (2983 B: the flag
+// is then live across the arm and the two pointers take retail's registers, but the flag moves to a stack byte and the
+// frame grows to 0x1c); that arm and `forced = true` as an if/else 730 (same code as the previous form); `forced`
+// assigned from the whole condition, then `if (!forced) result = 0.0f;` 569 (other code, same count); `forced = true`
+// at the top of the case and cleared in the zero arm 776 (2991 B), set at the top of each kind arm 779 (2996 B), at
+// the top with main's tail kept 776; the flag word's address in a named pointer used by both tests 569 (same code);
+// the blend sum written `blend * driven + (1.0f - blend) * moving` 569 (same code). Body unchanged.
 // @retail 0xf6d10
 bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *active)
 {
@@ -7979,6 +7990,27 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // retail's EAX/ECX/EDX order, 0xf1380 still MATCH; -1); the loop bounded by the element count 948 (still unrolled); on
 // that parameter order, the reversal as a block-scoped `short` loop with a named bool and a ternary store 1019 (5107 B:
 // the loop stays rolled as retail's, the body grows).
+// M3 lane 13 r215 (reduced-image screens with 0xf44a0 118, 0xf4360, 0xf42f0, 0xf4250, 0xf1380 and 0x2056e0 MATCH each
+// run; control 948 at 5094 B, frame 0xf8 here and in the full build; brackets = aligned rows exact / registers and
+// stack masked, control [1024/487]). Frame lead, held as a patch: on today's body retail's 0xd8 frame needs no change
+// to 0xf44a0. `bool boosting` with the first matrix product written into the flip matrix (the slot retail's first
+// 0x142eb0 call writes, `lea eax, [esp + 0xc4]`) gives frame 0xd8 at 1092 (5062 B, first difference +0x19) [1217/461],
+// the same with 0xf44a0's angle as `long double`; with the speed product after the velocity correction as well 977
+// [1193/455] (again the same with the `long double`); the product into the flip matrix alone 1020 (5046 B, frame
+// 0xd4), with the `long double` 1020. Left at the top of the 977 form: the index keeps EDI for the whole body where
+// retail holds it in ESI up to the 0xf44a0 call and reloads it from its home afterwards, the header offset taking EDI
+// (ledger: the index ranks 8 and is coloured whole ahead of the offset's 71, which comes in a later pass); the facing
+// matrix 8 bytes under retail's slot; the pitch's k read through the pointer; the dive factor multiplied after the
+// global. On the 977 form: the pitch read through vehicle->forward 973 (k only 980); the turn rate declared at the
+// rate 1040, with the pitch form 1041; the product and the conversion as two statements 1112 (5050 B); the up vector
+// through normalize_inline 1110 (4998 B); the reversal loop with a named bool and a two-arm conditional store 1050
+// (5126 B, frame 0xdc), the bool with main's if 1033, the conditional store without the bool 1012 (5095 B) (all three
+// still unrolled), the bool form as a do-while 1009 (5062 B, rolled as retail's loop is: `add eax, 4; cmp eax, 0xc;
+// jl`, with the first test in a byte and a store on both arms). The same loop forms on main's body: bool and
+// conditional store 1080 (5139 B), conditional store alone 1064 (5123 B). With the rolled do-while form the index as a
+// whole ranks -8 and is split, but its first piece runs through the 0xf4250 call and still takes EDI (retail's piece
+// ends at the 0xf44a0 call) [1102/384]. Not kept: every form is above 948, the late speed is a moved declaration and
+// the flip matrix is reused under its own name. Body unchanged.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {

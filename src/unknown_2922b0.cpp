@@ -1527,6 +1527,27 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // machine 3: in that body rays 0 and 1 are function_2922b4's body written out by hand beside two calls of it
 // (a per-site copy of an existing helper), so the body stays as it was. A form that gives the same code
 // with all four rays through the helper would be kept.
+// M3 lane GC r48 (40 untried + 1 repro compiled fast trials across 3 batches with 0x1e5450, 0x30bf0, 0x1697c0 and
+// 0x1ecf50 MATCH and 0x1eb8a0=567 throughout; control 219 at 2888/2886 B, +0x91; body unchanged): rebuilt lane 3 r369's
+// MATCH (`0` diffs, `2886/2886 B`) as reference, then tested all-4-ray symmetric forms through one `function_2922b4`
+// (with `(double)` casts on `sqrt` and the exchanged tail cross) or with `function_2922b4` removed: all 4 rays calling
+// `local_0`-based `b4` (`steering_max_angle_local` per-ray `449` at `2893 B`, no-`smax` shared `local_20` `160` at
+// `2886 B`), root-returning `b4` (`433`), all 4 rays calling `*arg_3` `b4` with clean per-ray `r0..r3` (`smax` `446`
+// flipping rays 2/3 to `angle*root`, no-`smax` `160` flipping rays 0/1 to `root*angle`), and all 4 rays identically
+// inline with `b4` removed (`shared t` + `smax` `39` at `2886 B`, no-`smax` `51`, `b3` + `smax` `445`). Passing an
+// existing pre-`local_19` float to one `*arg_3`-based `function_2922b4` for rays 0/1 and per-ray `r2`/`r3` for rays
+// 2/3 eliminates `steering_max_angle_local` and dead stores completely while matching all 4 rays' `mulss` order:
+// `&ray_len` (`local_2->field_14 + local_6`) + `ratio` reaches **`al=0, mk=0`** (`28` at exact `2886/2886 B, 667/667`
+// insns, held as a patch: every opcode and register matches retail verbatim, differing only in `local_4`+`ray_len`
+// packing at `[esp+0x18]` vs `[esp+0x10]`, invariant across `real &`, `ray_len`/`local_4`/`local_0`/`local_18` renames;
+// without `ratio` `33` at `al=2, mk=2`, without `c` `451`, `local_4` after `local_5` `40`); `&local_16.field_4` `24`
+// (`2899 B, 667/667, al=2, mk=2`, exact stack map except `[esp+0xc0]` in rays 0/1 and Rot 2 fold); `&hit_dist` (`*` or
+// `&`, with/without `ratio`) `33` (`al=2, mk=2`, no `c` `142`); `&local_4` (`*` or `&`) `85` (`al=2, mk=2`, no `c`
+// `187`); `&norm_len` (`local_8`/`local_7`/all 3/two) `449..460`/`150`; `&local_12.x`/`.y` `97`/`217`; `&local_15[0/1]`
+// `588`. Zero-reuse `turn_out` `b4` passing `&local_17`/`&local_18` for rays 0/1 and `&t2`/`&t3` for rays 2/3 achieves
+// retail's exact `angle*root` (0/1) and `root*angle` (2/3) order through one helper with no unrelated variable reuse
+// (`483` at `2888 B, al=23, mk=22` direct, `440..492` staged/ref/swapped), storing `fst`/`fstp` into `[esp+0x14]`/
+// `[esp+0x1c]` instead of `[esp+0x10]`. Body unchanged at 219.
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)
