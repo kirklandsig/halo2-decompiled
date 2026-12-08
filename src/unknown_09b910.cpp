@@ -27,9 +27,10 @@ c_weapon_effect_event g_479844;
 c_projectile_object_impact_effect_event g_479828;
 c_weapon_reload_event g_479834;
 c_device_type g_47984c;
-// 2026-12-08: g_479854's vtable does not yet match retail's slots 2, 3, 4 and 7. Retail points them at the shared bodies
-// 0x9d230 (returns 0x24), 0x99810 (returns 0), 0x9bed0 (returns false) and 0xa51e0 (returns g_45dbd8); ours are
-// v2 returning 0 and three empty void functions.
+// 2026-12-08: the event's slots 2, 3, 4 and 7 were v2 returning 0 and three empty void functions; retail points them at the
+// shared bodies 0x9d230 (returns 0x24), 0x99810 (returns 0), 0x9bed0 (returns false) and 0xa51e0 (returns g_45dbd8).
+// They now return those values with the base event's types (long, long, bool, real(long, long, long)), and the game
+// image's vtable resolves each slot to the same folded body as retail's.
 c_game_engine_event g_479854;
 c_game_engine_request_boot_player_event g_479858;
 
@@ -545,6 +546,11 @@ long c_game_engine_event::v0()
 const char *c_game_engine_event::v1()
 {
 	return "game-engine-event";
+}
+
+real c_game_engine_event::v7(long a, long b, long c)
+{
+	return g_45dbd8;
 }
 
 // @retail 0xa50d0
