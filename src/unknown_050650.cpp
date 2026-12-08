@@ -2110,6 +2110,34 @@ struct s_actor_looking_structure_view
 // (same code, callers MATCH); its cross terms ahead of the dot 160 (931 B); its projection as one expression with no
 // dot or versine local 129 (927 B; 0x146320 10). Diagnostic: the loop's path query given forward instead of the
 // direction 24 (the two product orders unchanged). Body unchanged.
+// M3 lane 5 r308 (reduced-image screen with 0x2980d0, 0x297660, 0x296e60, 0x146320 and 0x24590, MATCH each run; control
+// 4). Rank reading of the last sort with the six leaves labelled through the score rows and the three row sums (levels
+// in steps of 0x2000): the vector's i, j, k weigh 4, 2, 2 and the axis's 1, 2, 0. The vector's three and the axis's j
+// and k are loads through address temporaries, which weigh 0x4000 x (the temporary's number mod 4) + 8: they move two
+// levels at a time and not with the count of locals (one or two unused initialised longs or floats, a named sine or
+// cosine: the first sort's ranks move, the last sort's do not). The axis's i is a load through the up-axis global's own
+// number (level 1). Retail's nine products, its dot order j, i, k (a flat sum is sorted, ties staying k, j, i as the
+// first sort left them) and its three row sums leave one assignment on these weights: vector 4, 4, 6 and axis 0, 4, 2.
+// The vector's k then outranks its i, so retail's score order i, k, j cannot come from a sorted sum either.
+// Levels read for each form (vector / axis; not scored unless a score follows): a copy of the rotation in this file
+// 4,2,2 / 1,2,0 (the same); its dot grouped (j + i) + k or (i + j) + k 2,0,4 / 1,2,6, i + (j + k), (j + k) + i or
+// (k + j) + i 2,0,4 / 1,4,2, (i + k) + j 2,0,4 / 1,6,2; the fraction after the angle, the angle ahead of the copy, the
+// best score ahead of the best index, the selected test as dot3f(&forward, best), `best_score < score`, the score's
+// products forward first, the trace given `directions + i`, no `best` pointer: all 4,2,2 / 1,2,0. The score flat
+// i, k, j 4,4,4 / 1,0,6; through dot3f 4,4,6 / 1,4,2; as three statements (`score = i product; score += k product;
+// score += j product;`) 2,0,0 / 1,4,2, scored 53 (924 B: the sum stays i, k, j, seven products flip). A direction
+// pointer (`vector3f *direction = &directions[i];`) for the trace and the score raises the vector's k one step over
+// its j: grouped score 6,4,6 / 1,6,4, scored 146 (928 B); flat score 4,4,6 / 1,4,2, scored 127 (928 B: all nine
+// products retail's, the dot i first since the axis's i weighs 1, the score k first); statements score 4,2,4 /
+// 1,0,6, scored 144 (927 B). That pointer for the copy only, or for the copy and the rotation, lifts all five
+// temporaries one step: grouped 6,4,4 / 1,4,2, scored 123 (928 B); flat 6,6,6; statements 4,2,2 / 1,6,4. The selected
+// test's dot written out in place of dot3f also lifts all five one step, scored 123 (928 B, the tail changes). The
+// copy member by member k, j, i 6,4,4 / 1,6,4. `sinf`/`cosf` 0,6,6 / 1,6,4. The up axis in a pointer local: its load
+// then weighs the local's number, 5 declared ahead of the loop, 6 ahead of the copy, 7 ahead of the fraction, 0
+// between the fraction and the angle, 1 at the rotation, and the vector's three rise one step (6,4,4 / 0,2,0 between
+// the fraction and the angle): scored there 137 (926 B), with the statements score 137 (926 B), with the dot3f score
+// 50 (924 B). No form read has the vector's i level with its j and its k one step above together with the axis's i at
+// 0 and a score kept in i, k, j order. Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

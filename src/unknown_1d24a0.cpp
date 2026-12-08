@@ -1145,6 +1145,18 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // `1d24a2`, `MAX` ternary for `local_3`, `s_1d24a1::flag_bit` method, and `real_point3d_set` for `local_28` all tie
 // 626 (`4250 B`, identical code); inline `real_abs` at all 4 sites 627 (`4249 B`); shared 2-site `remove_axis` helper
 // 636; shared 2-site `damp_perp` helper 951 (`4104 B`, flips `field_28`/`field_30`/`field_58`).
+// M3 lane GD r49 (16 compiled untried fast trials across 2 batches with all 8 peers 0xbadc0, 0x1d2280, 0x1d2070,
+// 0x1d1e40, 0x1cf9f0, 0x1d1260, 0x142eb0 and 0x1eb550 MATCH and 0 caveats; control 626 at 4250/4259 B, +0x14,
+// ins 979/982, al 124, mk 70; body unchanged): 2-use `long object_type` for both mask tests (either 1-local or
+// keeping `local_26`) recovers retail's `movzx ecx, [edx+ecx*4+3]` at 693 (`4249 B, al 328, mk 94`; + block-4
+// `function_1d24a1` 692 at `4255 B, mk 91`; + `local_14->rigid_body_mass_get` 685 at `4253 B`; + both 676 at exact
+// `4259/4259 B, +0xf2, ins 980`); `local_14->rigid_body_mass_get` alone (keeping `local_14->rigid_body_matrix_get`)
+// 621 (`4254 B, ins 980, al 141, mk 72`, -5 under keep bar; + block-4 `function_1d24a1` 625 at `4260 B, ins 981,
+// mk 69`); inlining `function_1d24a7` directly in block 2 via `vector3d_from_points3d`/`function_1d24a6`/`function_1d24a2`
+// 636 (`4250 B, al 121, mk 79`; + `long object_type` 701); block-4 `vector3f_add_scaled(&local_59, &local_68, -1.0f,
+// &local_59)` 641 (`4230 B, mk 82`); 4-site inline `clamp` helpers 910 (`4248 B`); 2-use `marker_pos = &local_24.matrix.position`
+// 655 (`4238 B, +0x9`); 2-use `ang_axis = &local_63` in block 4 631 (`4253 B, al 124, mk 70`); `&local_24.matrix.rotation.forward`
+// and 3-site inline `tag_bytes` helper both tie 626 (`4250 B`, identical code). Body unchanged at 626.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {

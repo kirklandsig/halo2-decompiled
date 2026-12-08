@@ -868,6 +868,18 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // once 0xa folds), pair at top/after-mem/after-alloc 287/289/235; same-TU /O2 /Ob1 /arch:SSE /Gr ties 294 (13 peers
 // MATCH), while dropping /Ob1 breaks 0x156560 and 0x1566c0. Remaining: /arch:SSE, non-volatile origin of the two entry
 // status+0x18 stores, and ranking height above 0xa at frame 0x40.
+// M3 lane 3 r369 (fast screens; control 274 at 1101 B; the SSE-file lead rebuilt in a file of its own, screened only,
+// 294 at 1087 B). Reading of retail's two entry stores: they are EBX stores to one dword that the status record's clear
+// then overwrites, the shape two separate short-lived stack values give when they share a cell with the record. Forms
+// on the lead with the retry helper written out by hand (that alone 314 at 1064 B: the device-busy test is then a
+// call): the start time zeroed at the function's top and assigned from the zeroing reader 314 (the top stores vanish);
+// the elapsed time zeroed at the top 314; a named second reading zeroed at the top 314 (the same code each); the
+// start zeroed at the top and assigned straight from the raw counter reader 280 (1064 B: its two zero stores stay and
+// move to the entry, at its own home); the start and a second reading both zeroed at the top and both assigned from
+// the raw reader 338 (1046 B, frame 0x38: the two low halves share one dword and the two high halves the next, at the
+// base of the status record, each as ebx, ebx, then the clear's eax; that is retail's pattern, but at +0 and +4 where
+// retail has a single dword at +0x18, so retail's two values read as 4-byte members 0x18 into something the size of
+// the record, not as 64-bit clock values). Body unchanged.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

@@ -781,6 +781,21 @@ static __forceinline long real_to_long(real value);
 // 349 (`mk=18`); `j,k,i`/`k,i,j` cross 142 (`+0x1c4`, `mk=23`) / 348 (`mk=33`); interleaved `i,j` then `k` outputs 332
 // (`mk=43`); `k,j,i` outputs 344 (`fr=0x3c`, `mk=20`); 2-site blend / rotate-ptr / rotate-val helpers 346/345/487. Still
 // BLOCKED-BY 0x210850 (single-site expansion), 0x1697c0 (point capture), and `local_6` vs `local_5`/`cos` ranking.
+// M3 lane GC r46 (19 compiled untried fast trials + 1 repro across 2 batches with 0x1fdce0, 0x1fe410, 0x2104b0,
+// 0x210850 and 0x259d0, all 5 MATCH each run; control 373 at 1861/1861 B, +0x2, fr=0x4c; body unchanged): on main's 373
+// base (10 untried), inline `0.0f - first_limit` on draw 1 only ties 373 (same code); draw 2 alone via
+// `function_259d0(&local_10->unknown0, ...)` 377 (1861 B, mk=107); inline `0.0f - second_limit` on draw 2 only 389
+// (`fr=0x48`); `function_x82e52f` on draw 1 only 395 (`fr=0x48`, mk=105), on draw 2 only 417 (`mk=92`); `bool boosted`
+// for `0x70d || 0x70c` 409 (1852 B); `dword *seed` on draws 1-2 with global draw 3 432 (`fr=0x48`); direct actor output
+// vector pointers without `local_25`/`local_26` 451 (1840 B, `fr=0x40`); early `ticks` local 466; `bool special` for
+// `0x70e` 470. On the match-only `r204`/`r297` composite (`M00` repro 340 at 1861/1861 B, +0x1ad, `fr=0x48`, al=146,
+// mk=15; 9 untried): `magnitude3d(&local_5)`, `basis_dot_xzy(&local_5, &local_5)`, `dot3f(&local_5, &local_5)`,
+// `vector3f_negate_ab` sign flip, `vector3f_scale` timed step, and `vector3f_add` tail all tie 340 (`mk=15`); 2-site
+// rotate helper with direct `cos`/`sin` args 297 (1861 B, +0xa3, worse `al=204, mk=72`); `vector3f_negate_ab` on
+// `local_26` 345 (`mk=40`); `vector3f side = local_6;` after `local_21..24` 402 (1913 B, `al=138, mk=22`: flips all 6
+// SSE/x87 `side * cos` products and `local_25.i`/`.j` store order to retail's exact instructions except the struct copy,
+// confirming non-address-taken / post-trig rank is what separates `local_6` from `cos`). Still BLOCKED-BY 0x210850 and
+// 0x1697c0.
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {

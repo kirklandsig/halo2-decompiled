@@ -514,6 +514,10 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // three the same code: the offset is still forwarded into its one fabs); the first offset declared between the two
 // quadrants 410 (2028 B); each stick's `1.0f - absolute * 1.637f` named once ahead of its inner angle test 494 (2032 B).
 // Body unchanged.
+// M3 lane 6 r304 (reduced-image screen with 0x12b450/0x12b690, both MATCH each run; control 25): the second stick's
+// absolute offset written at its three uses with the first stick's named 25; both angles declared at function scope
+// ahead of the controller loop and assigned at the atan2 25; both axis pairs declared at function scope 25; both angles
+// `real const` 25 (the four the same code as main); the two axis pairs as one `point2f [2]` array 35. Body unchanged.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {

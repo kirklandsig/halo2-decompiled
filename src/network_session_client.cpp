@@ -1470,6 +1470,11 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // addresses pointer formed ahead of the two clears 22; the team argument as `(byte)i` 22; the mask built from the field
 // with the count local declared after the mask store 22 (the four the same code); the countdown tested `> 0` 113. Body
 // unchanged.
+// M3 lane 6 r304 (reduced-image screen with 0x6e500, 0x72700, 0x6e910, 0x5c5c0 and 0x5b080, all MATCH unless noted;
+// control 22). Forms on main's body: the copy loop counting down the member count itself (no countdown local) 111;
+// the countdown typed `dword` 22; the variant named just ahead of the player loop 52 (callers 69/94); the player
+// buffer typed as the setter's 0x3648-byte record, each player's output cast from it, 22; the countdown stepped at
+// the end of the copy body and tested bare 22 (the three 22s the same code). Body unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {

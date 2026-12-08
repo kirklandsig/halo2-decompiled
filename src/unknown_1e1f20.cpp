@@ -1537,6 +1537,11 @@ void swarm_leader_detach(long actor_index);
 // through `ret 8` verbatim); `data_next_absolute_index_inlined` + `if (!prop) break` 189 (964 B, +0x19a, fr 0x20, mk
 // 40); `actor_get` on the `+0x1c` swarm check alone flips to fr 0x20 (`173`, 996 B, +0x9, al 41, mk 12, confirming 1
 // fewer `actor` use flips `walk_ptr` first, though retail reads `[ebp+0x1c]`). Body unchanged (59).
+// Gemini GC r46: byte MATCH (final full check 12630) with the second prop walk written out by hand (the record
+// index loop through data_next_absolute_index_inlined, the record address computed and tested against null
+// before use), the slot handler read once into a pointer, the definition flag set in a bool first and
+// `actor != other`. HELD by machine 3: the walk is a per-site copy of the iterator and its null test cannot
+// fire; the body stays as it was.
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {
