@@ -7985,6 +7985,18 @@ public:
 // repeating the loop's own test; `*(long *)(def + 0x2c0) > 0` `516` at `1767 B`, + `101240` `503`, + `101640` `503`, +
 // `cbd50`/`if`-holder `513` al 244/243 mk 111, + `1008f0` slot/both `639`/`615`/`597`; `while` slot loop `511`).
 // Still BLOCKED-BY 0x106030 (frame cell in weapons.cpp) and the held-pair escape / symbol-order residuals.
+// M3 lane GA r106 (15 untried fast trials across 2 batches with all 15 peers 0xcd6a0, 0xcd0c0, 0xa3420, 0xe9000,
+// 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40 and 0x1060a0
+// MATCH each run, 0 caveats; control 495 at 1815/1785 B, +0x2, fr=0x40; body unchanged): existing
+// `unit_action_pool_hand_weapon_get(g_4e0300, unit_index, hand)` 491 (`1815 B`, matches retail `or eax,-1; cmp; je`,
+// under bar); `unit_weapon_in_slot` on one `unit_weapon_view_get` 491, on two lookups (`0x1509e0` idiom) 545 (`1831 B`),
+// + `function_101240` + `function_101640` 511 (`1799 B`). Helper-free `0x106030` slot-site halving: `while` magazine
+// pass inside `if (magazine_count > 0)` + `bool same_def` in slot loop keeps `0x106030` a call with zero new helpers
+// (`512` at `1767 B`, mk `124 -> 108`, one-use bool; without `if` guard `515`; each part alone `495` still expands
+// `0x106030`; + `101240`/`101640`/`uap`+`1008f0` `507`, + `101240`/`101640`/`uwi` `512`, both leave `0x101640` a call);
+// `while` magazine + `while` slot 511, + negated `&& continue` slot 511 (both still expand `0x106030`); nested first-slot
+// match without `continue` 499 (`1785 B`); `if (has_rounds) ... else` weapon-empty loop 495 (same code); direct engine
+// null check in pickup tail 514 (`1824 B`). Still BLOCKED-BY 0x106030 and held-pair escape / symbol-count residuals.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
@@ -9671,6 +9683,17 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 // value after the branch where retail loads it again, and loads the unit index argument into EAX between the float
 // steps, so EAX is not free for a piece there. Lead: a form that leaves the definition uncoloured with the fields read
 // at each use and the argument load after the float steps. Body unchanged.
+// M3 lane GA r106 (13 fast trials with 21 matched peers MATCH, 0 target caveats; control 62 at 1602/1602 B, +0xc6,
+// fr=0xb8, al=141, mk=23): 0xc98a0 reordered `(unit_index, type, value, direction)` 56 (al=136, mk=21, 0xc98a0/0xc42e0
+// MATCH, under bar); typed `s_damage_effect_tag` struct with `real_bounds ai_stun_bounds` keeping range/minimum 62
+// (same code), all shake fields read from struct 383 (1610 B), range only 116 (1602 B, mk=15), range + `real_bounds
+// const *` 116 (mk=15); `real_bounds` value copy in shake 208 (1618 B, fr=0xb4; + 0xc98a0/stun 202); commuted
+// `(hi - minimum) * fraction + minimum` 64 (al=138, mk=21); `distance < *(real *)(definition + 0x58)` without locals
+// 383; minimum-first sum with range only 116 (mk=15); 0xc98a0 + `real_bounds` stun_times 180 (1622 B, fr=0xbc);
+// `TEST_FIELD_BIT` on report->flags bits 75 (1606 B); nested stun local 62 (same code). Reading of 0x1c9e10 setup
+// (0xca56a-0xca574): retail sets `shake` (XMM0), `unit_index` (EAX) after the float math, then `&report->direction`
+// (EDI), pointing to callee parameter order `(direction, unit_index, shake)` (0x1c9e10 is another lane's file, not
+// edited). Body unchanged.
 // @retail 0xca0b0
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report)
 {
@@ -10718,6 +10741,15 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // lookup joins the first); the hit scale clamp as an if / else-if chain 127 (same code); the seat group byte typed
 // unsigned 127 (same code); the definition's lookup declared ahead of the unit pointer 127 (same code). Still BLOCKED-BY
 // 0xcbd50 (contributor) for the entry. Body unchanged.
+// M3 lane GA r106 (13 fast trials with 14 matched peers MATCH, 0 caveats; control 127 at 2229/2229 B, +0xf, fr=0x17c,
+// al=139, mk=29): self-damage tail via existing unit_get_player_index 127 (same code; on one-lookup 333 form 548 at
+// 2201 B); 333 form with unit_at_masked_index on later weapon/boarding lookups 390 (2217 B); existing
+// unit_action_pool_hand_weapon_get(g_4e0300, unit_index, 0) with 1-lookup or 2-lookup definition 127/127 (same code);
+// unit_weapon_in_slot(unit_weapon_view_get(unit_index), ...) with 2-lookup definition 333 (2219 B); existing
+// vector_scale_in_place for across/up 127 (same code; with +0x1b0 melee-params pointer 123 at al=135); pre-0xcafc0
+// UNIT_GET rebind with +0x1b0 melee-params 556 (2262 B, fr=0x180); inner-loop fi and fj 565 (2271 B); collision switch
+// case 4 first 127 (same code); !flags ahead of boarding seat test 175 (2233 B). Still BLOCKED-BY 0xcbd50 (contributor)
+// for the entry lookup. Body unchanged.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {

@@ -3609,6 +3609,24 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // + direct `local_29` 593 (2577 B), + `flag0 : 1`+`flag14 : 1` 595 (2582 B, fr 0x80, +0x28, al 71, mk 36; + direct
 // `local_29` 611; + `local_28` first 688; without threaded 592; + `word flags_9c` 595). Still BLOCKED-BY contributor
 // 0xe6a20. Body unchanged.
+// M3 lane GA r107 (25 untried compiled fast trials across 2 batches with 0x111590, 0x113910, 0x10eef0, 0xe6a20,
+// 0xe6b00, 0x10dc70, 0x10eaf0, 0x10ff40, 0x1cb5b0, 0x1cd070, 0xb6760 and caller 0xdd360 all MATCH each run; control
+// 557 at 2573/2577 B, +0x0, fr 0x7c, al 316, mk 106; headers and body restored): `s_record_pool *objects = g_4e0300;`
+// at the entry lookup fixes retail's `[edi + edx + 8]` base/index order at both 0x111676 and 0x11174e (555, al 314,
+// mk 106, -2 under keep bar / one-use local; reused at 2/3/5 lookups 557/691/689; commuted `index + base` and `* 12`
+// byte stride 557/557). `bool local_30 = !function_111651(&local_2->channels[0]); if ((local_29 && ...) || local_6 ||
+// local_30)` recovers fr 0x80, +0x28, and retail's exact 0x1ce180 setup (`ecx=+0x70, edx=+0x78, ecx=+0x74`), but flips
+// the 0x10f430/periodic blocks (618, 2598 B; negated `if` 618; negated `if` with `local_28` 608, 2593 B). Other forms:
+// `local_30 = !local_28; local_30 = local_6 || local_30;` 557 (coalesces back to fr 0x7c); combined `local_30` with
+// inlined ch0 validity 651 (2541 B); shared `byte cleared = false` + bitwise `|` 619 (2579 B); existing
+// `c_animation_channel::flag0`/`flag1` bitfields 557 (with direct `local_29` + `active_flags` swap + `channel_9c`
+// inside 568, al 149, mk 88); `channel_is_active` inline helper + `channel_9c` inside 572 (al 148, mk 95); inline
+// `s_animation_state::resources_request_current()` 557; `(bool)((local_1->flags >> 7) & 1)` alone 557 (with
+// `active_flags` swap + `channel_9c` inside 571, al 145, mk 72; + `objects` x2 571; + `s_animation_state::flag0 : 1`
+// 635, al 141, mk 68); `long *weapons` indexed loop 612 (2565 B); `local_28` first with `override_mode` local,
+// `objects` x2, or `function_0b6760` on the 9 inlined sites all 691 (2581 B: `local_4` takes ESI via the `je 0x111c7a`
+// live-range merge); `objects` x2 + combined `local_30` 582 (2576 B, fr 0x80, +0x28, al 307). Still BLOCKED-BY
+// contributor 0xe6a20. Body unchanged.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {
