@@ -4778,6 +4778,25 @@ struct s_weapon_projectile_creation
 // `0xd6660` damage order + `owner` store order `844` (`5194 B, ex=528, st=218, mk=100`, -1 under bar); ternary over
 // two `0x1fddd0` calls, `else { if (actor_index != NONE) }`, `bit_vector_test` on sync flags, and the inline
 // actor-state check helper all tie 845 (`5200 B`). Body unchanged at 845.
+// M3 lane GA r121 (22 compiled untried fast trials across 3 batches with all 12 matched peers 0x1055b0, 0x101fb0,
+// 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880, 0xfd980, 0x146320, 0x1ecf50 and 0xa7d50 plus 0x138860
+// in batch 3 MATCH every run; control 845 at 5200/5212 B, +0x1, fr=0x1e9c, ins=1199/1198, ex=568, st=257, mk=150; body
+// unchanged): on the `long gunner` + `long *parent_slot` + `unit_tag` first + `||` tracer base (keeping two-arm
+// `0x1fddd0` and `u_weapon_mark_code`), the full retail stack (`nomarker` + `up` first + `vector3f_add_scaled` +
+// `0xd6660` damage/`owner` order + split target clear + `bool selected` + `marker_name`/`marker_object`/`ignore_object`
+// + hoisted `error`) hits exact `5212/5212 B` and `1198/1198` insns at `1117` (`fr=0x1e9c, ex=510, st=189, mk=55`, with
+// `[esp+0x1b]` still above `[esp+0x14]`; with `function_138860()` at `create_projectile` alone identical `1117`; with
+// `function_138860()` at the damage gate alone or both sites `1107` at `5198 B, ex=478, st=216, mk=84`, flipping the
+// density-4000 tie so `+0x11..+0x30` match retail's low slots while keeping `fr=0x1e9c` from a higher spill; without
+// `selected` `1145` at `5212 B, mk=57`; with `long projectile_code` + `long synchronized_node` `1018` at `5199 B,
+// mk=94`, + `basis_dot_xzy` x2 `1109` at `fr=0x1ea4`; `long projectile_code`/`synchronized_node` alone on `G` `1092`, +
+// `selected` `1156`, + `nomarker`/`up`/damage/`owner`/split `1151`). On 845 HEAD: split target clear `843` (`5200 B,
+// mk=148`), + `vector3f_add_scaled` + `0xd6660` damage/`owner` order `838` (`5200 B, ex=532, st=221, mk=134`, -7 under
+// bar); `function_138860()` at both sites `734` (`5197 B, ins=1198, ex=573, st=262`, NOT kept: positional from 3 B
+// shrink, worse `ex`/`st`; at `create_projectile` alone `845` identical); `TEST_FIELD_BIT` on barrel `flag3/5/7/8` ties
+// `845`; `long projectile_code` `1135`, `long synchronized_node` `1044`, both `1113`; `gunner` + `parent_slot` keeping
+// HEAD unit order `1116`; typed damage struct in `0xd6660` order `1109` (`fr=0x1ea0`); `vector3f_add` in `average` loop
+// `1152`; `||` tracer + split target + `vector3f_add_scaled` `1132` (`fr=0x1ea0`). Body unchanged at 845.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {
