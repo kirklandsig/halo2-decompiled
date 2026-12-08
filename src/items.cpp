@@ -1469,6 +1469,7 @@ long function_1895f0(s_sound_position const *position, real scale, long tag_inde
 // score 18 (was 23): naming other_definition instead of byte other_kind fixes all six eax/ecx swaps in the 0x188180 setup.
 // Bounded register tie: tags/item swap (EBX/EBP -> 376/375 B) and other_definition reusing EBX instead of EAX; permuter
 // (--fast --anneal --depth 4, 23 tries) and decl/clamp/init/ITEM_GET A/Bs left tags/item unchanged.
+// 2026-12-08 (fast check): 0x10c880 scores 18, 376 bytes against retail's 375; the first difference is at +0x9.
 // @retail 0x10c880
 void function_10c880(long item_index, s_item_impact const *impact, vector3f const *velocity, point3f const *point)
 {
