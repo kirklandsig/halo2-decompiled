@@ -838,6 +838,16 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // pre-main `while` combined with `r301`'s `dot3f < r * r` + `0x55` ptr both 622 (`2998 B, fr=0x8a4, al=202, mk=35`:
 // leaves only the unexpanded `0x262a30` block, 2 loop-head pads, 1 `0x55` `inv * j` flip and 1 `mov al, 1` swap). Still
 // BLOCKED-BY 0x262a30 and 0x13e2d0.
+// M3 lane GC r47 (12 untried compiled single-file fast trials with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0,
+// 0x260060, 0x2600e0, 0x11e000, 0x260160, 0x2623a0, 0x261280, 0x2628f0 and 0x25f7b0, all 13 MATCH each run; control
+// 257 at 3038/3077 B, +0x2a, fr=0x8a0, al=164, mk=64; body unchanged): sorted-loop `continue` on `!function_2600a0`
+// and `position->score + context->unknown680 <= best_score` tie 257 (same code); `if (selected == NONE) return result;`
+// 250 (`3054 B, al=184, mk=75`, -7 under keep bar and worse aligned/adds epilogue, moves `result` `+0x30 -> +0x20`);
+// `*reported_owner = NONE;` default 258 (`3036 B`); random failure `return result;` 263 (`3036 B`, moves `result` to
+// `+0x20`); random history `= result` 327 (`3022 B`); `chosen` pointer after `reported_entry` copy 607 (`3038 B`, +
+// `count == 0` `return result;` 472); `count == 0` `return result;` 805 (`3038 B, +0x7`, keeps `result` in `EDI` across
+// `count == 0`, ruling it out as the missing counted reference), history `= result` 789, both 819 (`3022 B`), `count ==
+// 0` + random `return result;` 809. Still BLOCKED-BY 0x262a30 and Opus-owned 0x13e2d0. Body unchanged at 257.
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, s_261d20_entry *reported_entry, long *reported_owner, byte *scratch, bool *has_path)
