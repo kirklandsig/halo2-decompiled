@@ -373,10 +373,12 @@ Thank you to everyone who has contributed to this project so far:
   in 0x1995a0.
 - [Scarlet-Noble](https://github.com/Scarlet-Noble): notes on what still
   differs in 0x185be0, and for the whole-game build retail's virtual tables
-  for the game engine event (#1983) and `c_helper_b` (#1986), and the actor
-  behaviour handler objects at retail's addresses (#1988).
+  for the game engine event (#1983), `c_helper_b` (#1986) and the juggernaut
+  engine (#1985), and the actor behaviour handler objects at retail's
+  addresses (#1988).
 - [DigitalEpidemic](https://github.com/DigitalEpidemic): the match of
-  0xa5a60 (#1995), the last unmatched function in its file.
+  0xa5a60 (#1995), the last unmatched function in its file, and macOS
+  support (through Wine) in both Xbox SDK build launchers (#1979).
 
 [@kirklandsig](https://github.com/kirklandsig) maintains the project: runs the
 build, reviews and merges every pull request, and keeps the
