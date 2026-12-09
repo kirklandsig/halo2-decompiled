@@ -478,6 +478,16 @@ static inline bool structure_has_matching_samples(void)
 // code, cosine first 177/190. Diagnostic: an opaque call at the end of the rotation block leaves the zero's register
 // at the loop's test (the path that skips the block still joins the two uses), so an unknown callee summary is not
 // what separates retail's zero from ours.
+// M3 lane 4 r323 (fast screen with 0x22750, 0x143600, 0x12a50, 0x2ca00, 0x23690, 0x39e50 and 0x171d90; control 173,
+// masked aligned rows 46). The tail, which earlier rounds left alone: retail forms the index product in a copy of
+// the inverse (`movaps xmm3, xmm2; mulss xmm3, xmm0`), ours in a copy of the phase; retail loads the samples pointer
+// into ECX ahead of the count's decrement and builds the sample address with one lea, ours loads it into EDX after
+// the conversion, adds and copies to ESI; at the third interpolation call retail forms the ECX argument first and
+// advances ESI in place for the pushed one. Forms: the next sample as a named pointer for the three first arguments
+// 173 (same code); the phase clamped in its local, stored again after the clamp, and the tail reading the local 174
+// (retail's index product, but the second store then writes the zero's register); that clamp as a chained
+// assignment 174 (the same code); both together 174; with sinf/cosf (187 alone at retail's 987 B, aligned 39) the
+// phase local 187 (aligned 37), and with the chained clamp and the next pointer 187. Body unchanged.
 // @retail 0x22850
 void function_22850(void)
 {
