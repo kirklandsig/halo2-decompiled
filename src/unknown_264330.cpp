@@ -1525,6 +1525,29 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // lookup 473 (1648 B); the target test named once per node for its three sites 434 (1616 B, +0x6); the entry flag
 // through a fresh lookup 433; 0x263670's argument through the byte pointer 404 (same code); `update` and `sample` in
 // separate declarations 402 (1620 B, not kept). The actor index stays a stack argument. Body unchanged.
+// M3 lane GD r56 (12 untried compiled source trials + 1 pragma diagnostic with 0x263210, 0x264330, 0x265680, 0x264b50,
+// 0x264940, 0x265050, 0x265290, 0x265550, 0x264210, 0x2641c0, 0x25c820 and 0x25d700 all MATCH each run, 0x1e34e0 25,
+// 0 caveats; control 404 at 1624/1616 B, +0x2; body unchanged): on main's 404 base, inverted `!sampled_one` if/else,
+// case 3 inline decrement (no `decrement` local), case 3 pre-increment inside the rate test, and typed `s_prop_datum` /
+// `s_type_f95cd3` field accesses (no `byte *p`) all tie 404 (same code); `MAX` macro on `word volatile maximum` 406
+// (1624 B) and on plain `word maximum` 432 (1620 B); swapped `*(long *)(actor + 0x338) == index` at all 3 sites 406
+// (1624 B); case 0 `(char)p[0x27] <= 0` + case 1/4 `== 0` 416 (1624 B); `next` read from entry `actor` local 442
+// (1616 B); branchless ternary `+25` in `else` 448 (1632 B); `for`-loop `0x26be00`/`0x26be30` walk 443 (1616 B,
+// fr=0x9c, al=286, mk=232), + plain `word maximum` / `MAX` / `short old_state` / `if-else` sampler / 3-epilogue tail
+// 465 (1652 B, fr=0x9c, mk=220). Diagnostic (not counted): file-scope `#pragma inline_depth(1)` without mid-body
+// pragmas 613 (1784 B, 31 calls: expands all three `0x25d700` sites and `0x25c820`). `actor_index` stays stacked
+// (`ret 4`); blockers (`0x2641c0` noinline, release-site `0x25c820` expansion) unchanged. Body unchanged.
+// M3 lane GD r59 (13 untried compiled fast trials with 0x263210, 0x264330, 0x265680, 0x264b50, 0x264940, 0x265050,
+// 0x265290, 0x265550, 0x264210, 0x2641c0, 0x25c820 and 0x25d700 all MATCH each run, 0x1e34e0 25, 0 caveats; control
+// 404 at 1624/1616 B, +0x2; body unchanged): on main's 404 base, `short volatile maximum = 1`, `word old_state`
+// (reproduces retail's 16-bit old-state load and compare), function-scope `sample` only, case 0/4 `progress = field +
+// call` sum local, case 0/4 `call + field`, and case 3 `if/else` `limit` all tie 404 (`1624 B`); `short volatile
+// maximum` + 3-epilogue `end_view` tail 421 (`1644 B`), + `0x26be00`/`0x26be30` walk + `short old_state` 443
+// (`1616 B`); structured `bool saw_target` 3-epilogue tail 421 (`1644 B`, reproduces all 3 retail tail epilogues);
+// post-switch null-checked `tracking_get` pointer 427 (`1628 B`); case 2 `state_pos` + `<= 1.0f` 428 (`1628 B`);
+// case 3 nested `if/else` direct `-=` 431 (`1632 B`); combined `short volatile maximum` + `0x26be00`/`0x26be30` walk
+// + `short old_state` + function-scope `update`/`sample` + cases `0/4/2/1/3` + null-checked post-switch + `saw_target`
+// 3-epilogue tail 478 (`1648 B`). Every form keeps `ret 4`; blockers unchanged. Body unchanged at 404.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {

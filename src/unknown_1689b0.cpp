@@ -2870,6 +2870,34 @@ real magnitude3d(vector3f const *v);
 // helper `447` (`2871 B, fr=0xb964`), a file-local prism-loop helper `1944` (`1566 B`, outlines), `points` pointer
 // before the vertex loop `584` (`fr=0xb958`), inline `candidate` rows `572` (`fr=0xb94c`), and swapped `side > 0.0f`
 // `120` (`mk=33`). Body unchanged at 358.
+// M3 lane GC r53 (14 compiled untried fast trials with 0x120790, 0x2469b0, 0x16a440, 0x17a380, 0x1689b0, 0x1696d0 and
+// 0x1697c0 all MATCH throughout; control 358 at 2898/2882 B, +0x1, fr=0xb95c; body unchanged): on the held
+// `vector3f_add` + positive-first `middle` + `face_sum`-first + `inside`-before-`distance` + local `vector3f_scale`-
+// based normalize lead (`139`, `2875 B, fr=0xb964, +0x2e, 629/629, al=108, mk=36`): `point2f const *next_pt =
+// &prism->points[next]` `496` (`2883 B, fr=0xb964, al=124, mk=46`), `distance3d(&positive, &middle)` `496` (`2883 B,
+// fr=0xb964, al=136, mk=52`), direct `bool use_normal = (fabs(distance) < 0.01f && inside)` `588` (`2876 B,
+// fr=0xb964`), 3-statement `along` accumulation `589` (`2888 B, fr=0xb964`), `long prism_count = shapes.counts[2]`
+// `578` (`2892 B, fr=0xb95c`), `vector3f_scale`+`vector3f_add` for `candidate` `611` (`2873 B, fr=0xb958`) and for
+// `projected` `622` (`2908 B, fr=0xb95c`), `real edge_sq = length_sq3f(&edge)` keeping `amount` `617` (`2905 B,
+// fr=0xb95c`), and a `__forceinline` prism-face closest helper returning `separation` `654` (`2935 B, fr=0xb968`,
+// snaps `relative.j` to `[esp+0xec]`). On HEAD `358`: `inside` before `distance` ties `358` (`2898 B, fr=0xb95c`),
+// 3-statement `along` `612` (`fr=0xb958`), direct `use_normal` `613` (`fr=0xb958`), and `vector3f_scale`+`vector3f_add`
+// for `projected` `652` (`fr=0xb968`). All keep the points cursor in `ebx`. Body unchanged at 358.
+// M3 lane GB r118 (19 compiled untried fast trials + 1 repro across 2 batches with 0x120790, 0x2469b0, 0x16a440,
+// 0x17a380, 0x1689b0, 0x1696d0 and 0x1697c0 all MATCH except the outlined prism-closest helper; control 358 at
+// 2898/2882 B, +0x1, fr=0xb95c; body unchanged): on HEAD `358` (5 trials), `vector3f_add` on fallbacks + `middle`
+// with component-wise `*= 0.5f` `493` (`2884 B, fr=0xb964, 631/629`), sibling `0x2469b0`-style `v0`/`v1` `point2f
+// const *` locals `581` (`2856 B, fr=0xb960, 627/629`, shifts the points cursor to retail's `ebp` without spilling it
+// because `v1` holds `edi`), nested `if (along > 0.0f)` `612` (`fr=0xb958`), early-return exits `646` (`fr=0xb958`),
+// swapped `cross3f(&relative, &edge, &side)` `> 0.0f` `598` (`fr=0xb958`). On the held `114` (`fr=0xb964, 629/629,
+// al=68, mk=16`, exact repro `114`) match-pursuit lead (14 trials): `dot3f(&side, &prism->plane.n)` ties `114`;
+// `prism->point_count < 8 ? prism->point_count : 8` `117`; `v0`/`v1` `point2f const *` locals `567` (`2855 B,
+// fr=0xb960, 627/629, cur=ebp`; + inline `next` `567`, + `side_dot` `566` at `fr=0xb960`, + `radius_squared` `563`
+// at `fr=0xb960`, + vertex-loop `plane` or `normal` pointer `560`/`560` at `fr=0xb960`); vertex-loop `plane3f const
+// *plane = &prism->plane` `522` (`2902 B, fr=0xb964, rel=0xec`, matches `normal` pointer); `vector3f_add` `middle` +
+// `*= 0.5f` `475`; nested `if (along > 0.0f)` `593`; early-return exits `646`; non-forceinline `static inline`
+// segment-closest helper `918` (`2589 B`, outlines) and prism-closest helper `1945` (`1565 B`, outlines, breaks
+// `0x17a380`). Body unchanged at 358.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

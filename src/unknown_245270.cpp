@@ -1542,6 +1542,20 @@ void function_245400(s_source_245400 const *source, long index,
 // 207/207 (`fr=0x2c/0x24, al=117/77, mk=75/51`), `fwd`/`rot` pointers 206..214, `*=` scale 207/207, and `real const
 // *a`/`b` array-indexed cross / triple product / `axes` pointers 215..230 (`fr=0x20`, `0x245aa0` DIFF). Still
 // BLOCKED-BY 0x142640 (`/Ob1`) and operand-rank/CSE ties.
+// M3 lane 15 r210 (reduced-image screens; control 163; brackets = [aligned, registers and slots masked]). `inline` on
+// 0x142640's definition with lane 6 r301's body (the 46 lead) re-measured: 46 at 789 B [44, 29], but 0x16c2f0
+// (matched, its file expands inline functions) then expands 0x142640 too and drops to 107 (528 B), so the keyword
+// cannot be kept even with a match here. The same body through an always-expanded file-local copy of 0x142640's body
+// (0x142640 untouched; a match-only form): copies x, y, z 46 [44, 29]; x, z, y 38 [32, 22] (0x142640's own copies in
+// that order give the same 38 but break 0x142640, 16); y, z, x 62; x, z, y with two parenthesised edge differences 40
+// (787 B), with three 116 (783 B); the first plane's k named ahead of both cross rows (one load, as retail) 158 at 783 B
+// (the plane pointers swap ESI/EDI and the rotation rows reorder), named ahead of the cross block 158; the copy's j row
+// as `(up.j * z + forward.j * x) + left.j * y` 38 at 791 B [19, 14] (new best alignment; held as a patch), written
+// without the parentheses 38 [32, 22], with the product as `x * forward.j` 38 (same code), plus a file-local point
+// transform with its j row grouped either way 38 (same code). Left on the [19, 14] form: the first plane's k loaded
+// twice in the cross (retail once, then copied), one product scheduled a row late, one XMM1/XMM4 copy, and `forward.j
+// * x` with forward.j loaded where retail copies x and folds forward.j (both transforms; no source order moves it).
+// Body unchanged.
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,
