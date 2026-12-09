@@ -809,6 +809,28 @@ void function_11bed0(s_location *location, point3f const *point);
 // expanded (`c=2`); on HEAD 77, 1-case `switch` 81 (222 B), `if (audible != 1) {} else` 77 (217 B, identical), and `for`
 // indexing `((s_type_5ef569 *)data->data)[index]` directly 86 (207 B) all keep 0x11bed0 expanded. Still BLOCKED-BY
 // 0x11bed0's inline decision. Body unchanged.
+// M3 lane 1 r228 (fast with 0x11bed0, 0x11be90, 0x21dde0, 0x125920, 0x1d48f0, 0x14a280, 0x16bc00, 0x219d90, 0x219cc0
+// and 0x21cf80 listed; control 77): the cause measured rather than reshaped. A one-file link of the walk with a
+// stand-in entry, searching the inline threshold for the smallest value that still expands 0x11bed0, reads that
+// callee's cost per site. With 0x14a280's file linked beside it: round 88's walk site 46, 0x21dde0's unconditional
+// loop site 43, 0x16f120's `for` + `if` site (its pragma removed) 50; one written level more on the walk 48 to 52,
+// two 60 to 64, and the image's effective limit sits near 56.7 (the build's 81 scaled), so retail's pattern
+// (expanded at 0x21dde0 only) needs this callee 11 to 13 units dearer, or the limit that much lower: one extra
+// top-level store in 0x11bed0 adds 7, two add 14. The reading depends on what the link knows about the nested
+// callee: 0x14a280 left undefined, or compiled outside link-time code generation, reads 59 / 55 / 65 (retail's
+// pattern exactly) because the bsp index is then reloaded after the call; with the index in a local the reading is
+// 46 again and the code is retail's, so cost and code cannot both be retail's that way. 0x14a280 also writing an
+// unrelated global 46, writing the bsp index 51; object order no change; 0x11bed0's file at /Ox, /G7 or /Oy- 46,
+// at /O1 or /Os 34. Forms of 0x11bed0 that compile to the same code read the same cost (an unused local, inline
+// accessors, a cluster local, a trailing return, the leaf read back, a function-scope leaf local, the NONE stores
+// swapped, a bsp pointer local, a bool local). Image trials, all reverted: round 88's walk 148 (271 B); 0x11bed0
+// with both arms through 0x11be90 MATCH itself but this 160 (281 B) and 0x21dde0 1; those arms swapped 0x11bed0
+// 22, this 159, 0x21dde0 18; 0x11bed0 as two conditional expressions testing the global twice 27; a NONE default
+// with the call and the cluster under `!= NONE` tests 33 (78 B); the leaf by an if/else and the cluster by a
+// second `== NONE` if/else 32 (91 B); the same two statements storing straight into `location` and reading the
+// leaf back 0x11bed0 and 0x21dde0 MATCH (the repeated test of the global merges) and this 148, still expanded;
+// the walk with one implied level 148, and 160 on the 0x11be90 form. Body unchanged. Still BLOCKED-BY 0x11bed0's
+// inline decision: a calibration of 11 to 13 cost units on this callee, with no source form found that supplies it.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -4108,6 +4130,14 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // 495 retail-shaped stack (1-byte field_c_4 wrapper + guard alternate + creation exit + late-alt 4-call + (bool) alt):
 // 735 (fr 0x3c, +0x1c, EBX=1), + post-call track_definition split 793 (fr 0x40, track=EBP, tdef=EAX, EBX=1), + struct
 // zero + current_sound locals 710 (fr 0x40, EBX=1). Body unchanged at 495.
+// M3 lane 7 r290 (fast with the same ten companions, all MATCH each run; control 495 at 2504/2518 B, +0x4, aligned
+// 269, masked 127). Our constant 1 is one candidate over the whole body (37 references, never coloured); retail's EBX
+// piece of it starts inside the NONE guard. The alternate bit computed there (r295's 656, 2488 B) gives retail's entry
+// with EBX = 1 (aligned 257, masked 114); the rows then shift by two because our listener-gain clear forms
+// `lea eax, [ebp + 0xc4]` and stores through EAX (7 bytes shorter than retail's four direct `[ebp + ...]` stores of
+// EAX = 0), which moves the track loop's head padding. On that base: the clear as four element stores 688 (2518 B,
+// the zeros through XMM), as a counted loop 584 (2500 B), memset on the array's address 656, `created = true` ahead
+// of the creation call 656; the four element stores alone 594 (2518 B). Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

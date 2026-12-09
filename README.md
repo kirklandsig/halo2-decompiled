@@ -69,9 +69,9 @@ Decompilation is under way, and 11165 retail functions now match byte for
 byte. The checker reports:
 
 ```
-matched 11165 of 11326 game functions (2490268 of 2786206 bytes, 89.38%)
+matched 11165 of 11326 game functions (2489862 of 2786206 bytes, 89.36%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
-matched 12634 of 17654 functions in scope (2785055 of 3904218 bytes, 71.33%)
+matched 12634 of 17654 functions in scope (2784649 of 3904218 bytes, 71.32%)
 ```
 
 Matched code so far includes:
@@ -125,6 +125,7 @@ compiles every file and links the game. Its progress, measured on `main`:
 | 2026-12-09, after #1986 and #1988 | all 1887 | yes | 17 | 35 | 11 of 2778 |
 | 2026-12-09, after #1981 and #1990 | all 1887 | yes | 17 | 32 | 11 of 2783 |
 | 2026-12-09, after #1992 | all 1887 | yes | 17 | 31 | 10 of 2783 |
+| 2026-12-09, after #1979 and #1985 | all 1887 | yes | 17 | 31 | 10 of 2783 |
 
 The goal is 0 in the last three columns, apart from library code: the 17
 symbols still unresolved are all library code, which the console build takes
@@ -197,24 +198,40 @@ So the work runs in stages:
 1. Install the Python dependencies: `pip install -r requirements-dev.txt`.
 2. Point the tools at your local files. The retail XBE from your own copy
    goes at `orig/default.xbe` (or set `RETAIL_XBE`), and the development
-   toolchain's `xbox` folder at `sdk/xbox` (or set `XDK_DIR`); see
-   [Requirements](#requirements). Both folders are git-ignored and must never
-   be committed. In Git Bash, also run `export MSYS_NO_PATHCONV=1`, which
-   stops Git Bash rewriting the `/`-style arguments (such as `/O2`) that the
-   compiler takes. To read the XBE out of a disc image of your own copy:
+   toolchain's `xbox` folder at `sdk/xbox` (or set `XDK_DIR` to its absolute
+   path). See [Requirements](#requirements). Both folders are git-ignored
+   and must never be committed.
+
+   To read the XBE out of a disc image of your own copy, run
 
    ```
    python tools/xiso_extract.py "Halo 2.iso" orig default.xbe
    ```
-3. The inventory, `config/functions.csv`, is already committed, so you don't
+
+3. Set up your platform for the checker.
+
+   - **Windows (Git Bash).** Run `export MSYS_NO_PATHCONV=1` to stop Git Bash
+     rewriting the `/`-style arguments (such as `/O2`) that the compiler takes.
+   - **Linux.** The checker runs under Wine.
+   - **macOS (Apple Silicon).** The checker was tested on macOS 27.0.1 with
+     the Intel build of [Wine Devel 11.23](https://github.com/Gcenx/macOS_Wine_builds/releases/tag/11.23).
+     This build requires Rosetta and runs the 32-bit XDK tools. Put `wine` on
+     `PATH` in the shell you use for the build. If the Wine Devel app is in
+     `/Applications`, run these commands.
+
+     ```
+     export PATH="/Applications/Wine Devel.app/Contents/Resources/wine/bin:$PATH"
+     wine --version
+     ```
+4. The inventory, `config/functions.csv`, is already committed, so you don't
    need to regenerate it. Its `name` column holds only library functions'
    names, from their signatures in the SDK libraries; its `object` column is
    empty. See [PROVENANCE.md](PROVENANCE.md).
-4. Run `python tools/check.py`. It builds the whole game as one LTCG image,
+5. Run `python tools/check.py`. It builds the whole game as one LTCG image,
    compares every decompiled function with the retail bytes, and writes each
    function's status (`matched`, `near` or `todo`) back to
    `config/functions.csv`. It exits 1 while any function differs.
-5. Pick work with `python tools/ready.py`, following
+6. Pick work with `python tools/ready.py`, following
    [docs/DECOMPILING.md](docs/DECOMPILING.md). `--claims` takes a saved copy
    of the [Active claims](https://github.com/kirklandsig/halo2-decompiled/issues/9)
    table so the list skips ranges someone already has.
@@ -357,8 +374,12 @@ Thank you to everyone who has contributed to this project so far:
   in 0x1995a0.
 - [Scarlet-Noble](https://github.com/Scarlet-Noble): notes on what still
   differs in 0x185be0, and for the whole-game build retail's virtual tables
-  for the game engine event (#1983) and `c_helper_b` (#1986), and the actor
-  behaviour handler objects at retail's addresses (#1988).
+  for the game engine event (#1983), `c_helper_b` (#1986) and the juggernaut
+  engine (#1985), and the actor behaviour handler objects at retail's
+  addresses (#1988).
+- [DigitalEpidemic](https://github.com/DigitalEpidemic): the match of
+  0xa5a60 (#1995), the last unmatched function in its file, and macOS
+  support (through Wine) in both Xbox SDK build launchers (#1979).
 
 [@kirklandsig](https://github.com/kirklandsig) maintains the project: runs the
 build, reviews and merges every pull request, and keeps the

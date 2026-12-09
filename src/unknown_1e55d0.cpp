@@ -929,6 +929,19 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // arms and registers around it as before); the object index read through the `physics` parameter 262 (the same
 // code); the countdown test as `if (state[1])` 263 (re-measured on this base, first difference +0xad). Still
 // BLOCKED-BY 0xb7430.
+// M3 lane 16 r254 (fast screens with 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740,
+// 0xb77d0, 0x118700, 0x1f0450 and 0x1fa810, plus 0xa9f70 and 0xdc370 for the capsule trials, all MATCH in the controls;
+// control 262 at 1192/1164 B, +0xbb; body unchanged). Question: is the one-caller capsule routine what keeps the
+// capsule's base destructor expanded? The capsule arm written in place, the shape named once in the arm: 334 (1188 B).
+// Each arm then calls 0xdc370 as retail does, but this function's own register parameter moves (the input arrives in
+// EAX, the output and the state on the stack, first difference +0xf) and six matched peers change with it (0x118700
+// 92, 0x1c4b00 133, 0xb77d0 49, 0x1ed340 45, 0x1eb6f0 31, 0x2901e0 29), so the routine stays. The same with the shape
+// read through the input at each of its three uses 333 (same losses); with the three pointer locals at the top
+// declared input, state, output 334, and output, input, state 334 (the same code as the in-place form each: the
+// parameter pick is not a tie that declaration order settles). On main's body, the position built by a brace
+// initialiser 262 (same code). Re-measured on today's base, as round 249 found it: the velocity step as a call to
+// the existing 0xb77d0 with that helper defined `inline` in its own file 267 (1196 B), and 0x2056e0 then expands the
+// helper too (434 at 1390 B) and 0x118700 becomes 6, so nothing of it is kept. Still BLOCKED-BY 0xb7430.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

@@ -2391,6 +2391,11 @@ PRIVATE inline long score_string_list_1608e0()
 // frame stays 4 bytes short in every one, so the swap alone is not the gap. Forms: the viewer as a reference 679 (same
 // code), as a pointer to const 679 (same code), through a named pool base 679 (same code), computed after the score
 // display query 699, the scroll cell through a reference with PIN 755 (2824 B). Body unchanged at 679.
+// M3 lane 14 r215 (fast screen with 0x161420, 0x1600f0, 0x161ef0, 0x15f120, 0x163350 and 0x1631f0, all MATCH; 0x1603f0
+// differs in the reduced image only, through its callee 0x68a90; control 679 at 2879 B, frame 0x798). Team loop forms:
+// the colour initialised from its call 679 (the same code); the team read ahead of the row fade 693 (2888 B); the
+// team-gap step as `row_position[1] += display.team_count ? 0x15 : 0;` 679 (the same score); the active flag as one
+// direct expression 706 (2856 B); the seconds as one ternary 679 (the same code). Body unchanged.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {

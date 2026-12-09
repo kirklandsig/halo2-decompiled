@@ -1471,6 +1471,12 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // planar_scale 717, local_14 3-field init 666 (3499 B), early mode-2 i/j alone 674 (al 94, mk 46), dropping local_28
 // alone 467 (3504 B, mk 62), + early field_50 + tail dot3f 655 (3499 B). Diag repro of GC r9 offset arms with explicit
 // same != 0 scores 502 (3508 B, pos +0x8c). Body unchanged at 456.
+// M3 lane 7 r290 (fast with the same twelve companions, the eleven matched peers MATCH and 0x2922b0 219 each run;
+// control 456 at 3504/3499 B, +0x100). Which variables own the shared 12-byte home: the second zero vector copied from
+// the first (`local_7 = local_6`) 456; the tail copy's planar part read member by member (`{ local_25.i, local_25.j }`,
+// so the copy is no longer address-taken) 728 (3476 B, +0x4e: the copy leaves memory and the frame moves), with the
+// zero copy too 728; 0x1f9760's two outputs declared at function scope 456; the target point typed point3f 456.
+// Body unchanged.
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
