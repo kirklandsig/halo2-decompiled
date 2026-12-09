@@ -1537,6 +1537,25 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // 465 (1652 B, fr=0x9c, mk=220). Diagnostic (not counted): file-scope `#pragma inline_depth(1)` without mid-body
 // pragmas 613 (1784 B, 31 calls: expands all three `0x25d700` sites and `0x25c820`). `actor_index` stays stacked
 // (`ret 4`); blockers (`0x2641c0` noinline, release-site `0x25c820` expansion) unchanged. Body unchanged.
+// M3 lane GD r59 (13 untried compiled fast trials with 0x263210, 0x264330, 0x265680, 0x264b50, 0x264940, 0x265050,
+// 0x265290, 0x265550, 0x264210, 0x2641c0, 0x25c820 and 0x25d700 all MATCH each run, 0x1e34e0 25, 0 caveats; control
+// 404 at 1624/1616 B, +0x2; body unchanged): on main's 404 base, `short volatile maximum = 1`, `word old_state`
+// (reproduces retail's 16-bit old-state load and compare), function-scope `sample` only, case 0/4 `progress = field +
+// call` sum local, case 0/4 `call + field`, and case 3 `if/else` `limit` all tie 404 (`1624 B`); `short volatile
+// maximum` + 3-epilogue `end_view` tail 421 (`1644 B`), + `0x26be00`/`0x26be30` walk + `short old_state` 443
+// (`1616 B`); structured `bool saw_target` 3-epilogue tail 421 (`1644 B`, reproduces all 3 retail tail epilogues);
+// post-switch null-checked `tracking_get` pointer 427 (`1628 B`); case 2 `state_pos` + `<= 1.0f` 428 (`1628 B`);
+// case 3 nested `if/else` direct `-=` 431 (`1632 B`); combined `short volatile maximum` + `0x26be00`/`0x26be30` walk
+// + `short old_state` + function-scope `update`/`sample` + cases `0/4/2/1/3` + null-checked post-switch + `saw_target`
+// 3-epilogue tail 478 (`1648 B`). Every form keeps `ret 4`; blockers unchanged. Body unchanged at 404.
+// M3 lane 14 r214 (reduced-image screen with 0x1e34e0 (25 in every form), 0x264210, 0x2641c0, 0x263210, 0x264330,
+// 0x265680 and 0x264b50, all MATCH each run; control 404 at 1624 B). Forms aimed at the `update` flag, which takes EBX
+// ahead of the whole actor index on this body: `update` defined by the sampling test itself (two uses) and `sample` a
+// copy of it 453 (1636 B); `sample` defined by the test and `update` a copy 457 (1632 B); no `update` flag, the
+// 0x264b50 test reading a copy of `sampled_one` taken at the loop top (`!already && sampled_one`) 427; the 0x264b50
+// test with `update` first 402 (1620 B, an operand order, not kept); `update` declared without a value and set in both
+// arms of the sampling test 439 (retail's 1616 B, first +0x6). The actor index stays a stack argument in each. Body
+// unchanged; blockers as before.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {

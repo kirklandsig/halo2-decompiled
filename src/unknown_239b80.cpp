@@ -1569,6 +1569,22 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // MATCH), `long span = i - j; hull_count = (short)span; sizeof(short) * (short)span` 116 (784 B, +0x40, `0x239d50`
 // MATCH), `memmove` before `hull_count = i - j` 132 (`0x239d50` MATCH), `(size_t)hull_count * sizeof(short)` or
 // `hull_count << 1` 212 each (764 B, `0x239d50` 80). Body unchanged at 111.
+// M3 lane GC r54 (22 compiled untried fast trials across 2 batches checking all 8 matched peers 0x239b80, 0x239cb0,
+// 0x239d50, 0x23a160, 0x23a220, 0x23a2b0, 0x23a430 and 0x23a6f0 all MATCH unless noted, 0 caveats; control 111 at
+// 784/784 B, +0x28, fr=0x14, 247/247 insns; body unchanged): closure through `points2d_differ` (`!left_start ||
+// points2d_differ(...)` or `!(left_start && !points2d_differ(...))`) 114 each (784 B, 248/247: matches closure register
+// roles `cx/al/edx/ecx` except adding `fxch st(1)`); single-exit `done_loop:` inside `if (== 2)` with `points2d_differ`
+// closure recovers Epilogue 3 (`mov ax, word ptr [esp+0x10]`) at 110 with `short span` (785/784 B, -1 under bar, +1 B),
+// 114 with `sizeof(short) * (short)hull_count` (784 B, +0x40; same 114 with `long span` or `count > i`), 146 with
+// `sizeof(short) * (short)(i - j)` (786 B, `shl edx, 1`, `0x239d50` MATCH), multi-return `(short)hull_count` 120 (784 B,
+// +0x40), `if ((short)hull_count >= count)` with `break` or `bool done` 209 each (784 B), `short next = NONE` before
+// `if (< count)` 251 (807 B, `shl edx, 1`), `long i` lowest scan 663 (1111 B); a `static inline` lowest-point helper
+// returning `short` 350 (672 B, out of line; `__forceinline` 211 at 765 B, `0x239d50` 80); a `static inline` compaction
+// helper returning `short` 307 (682 B, out of line); `short hull_count = 0` with `size_t` byte count `sizeof(short) *
+// (short)(i - j)` 134 multi-return / 128 single-exit (both 784 B, `shl edx, 1`, `0x239d50` MATCH), with `2 * (int)hull_count`
+// 212 (764 B, `0x239d50` 80), and with `(i - j) * sizeof(short)` 121 (784 B, `0x239d50` MATCH); `long hull_count` with
+// `long` span cast `(short)` in copy size 116 (784 B, +0x40); `if (i > 0)` compaction guard and folding `NONE`/`indices[0]`
+// into `while` both tie 111 (same code). Body unchanged at 111.
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {

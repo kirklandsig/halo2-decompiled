@@ -2094,6 +2094,31 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // with non-const `samples`, `while` in scan 1/2, `continue`, and stack-slot renames); late `first` 544 (`2122 B,
 // al=198, mk=108`; + explicit retail dot 571); `k,i,j` `delta` 586; `j,k,i` `offset` 830 (`fr=0x2c, +0x9, 2351 B`; +
 // `k,i,j` `delta` 764 at `fr=0x2c, +0x9`). Body unchanged at 418.
+// M3 lane 6 r305 (fast screens with 0x22750, 0x22c30, 0x24550, 0x146020 and 0x23690, all MATCH each run; control 418 at
+// 2094 B, 197/205 rows apart by a masked line alignment; body unchanged). The two-helper lead rebuilt from the
+// descriptions above (source->entries in scan 2, the first-sample pointer formed ahead of the delta, the delta through
+// a file-local forwarding wrapper of vector3d_from_points3d, scan 2's distance through a file-local helper that fills
+// its own vector member by member and returns length_sq3f of it): 402 (2124 B, frame 0x2c, 580/580 rows, 69 apart:
+// every SSE row but the k square is retail's, the rest is integer colouring). Neighbours: the same on the `samples`
+// local 399 (2108 B, 132/137 apart, frame 0x1c again); the first-sample pointer formed late 565 (2130 B, 68/65
+// apart); the delta through the plain helper 549 (2112 B, 160/164 apart); the wrapper with the shared distance_sq3f
+// 401 (2124 B, 99 apart). None is kept: each rests on a helper with one caller. Allocator reading on the 402 form
+// (ranking ledgers of it and of main): the opposite index's piece over all of scan 2 (37) is coloured EDI before the
+// nearest index is reached, because the second walker leaves it no other register (main gives it ESI); the nearest
+// index is then cut, its scan-2 piece takes EBX (18) and its scan-1 piece has a cost of 0 or less (-23: its five
+// assignments count +8 each in the first pass, 0 once it must also be stored) and stays in its frame cell, so scan
+// 1's bound takes EDI (-2) where retail has EBP. Retail has the nearest index in EDI in both scans, the opposite
+// index in its cell through scan 2 and in ESI after it, and the count reloaded into EBX at the scan-2 latch. A
+// forced-ranking search over 96 single decisions on the 402 form: no priority move of the nearest or the opposite
+// index changes the code (the nearest index fails on cost, not on order); a forced cut of the nearest index's range
+// before its fifth use gives 343, three other cut points 385, so where that range is cut is the open count.
+// M3 lane 8 r297 (fast screen with 0x22750, 0x22c30, 0x24550, 0x146020 and 0x23690; control 418 at 2094 B, aligned rows
+// 197/205). Retail's float constants here are the ones this body already reads the same way (the zeros in registers,
+// 1.0 and -1.0 from memory), so no named constant is missing. Tried on this body: a local copy of the position used by
+// both scans and the fraction 637 (2190 B; the caller 0x23690 then 208 in the screen); the dot product in a named local
+// ahead of its test 418 (same code); the fraction as one conditional expression 418 (same code); the second sample
+// set to NULL and assigned under an `if` 422 (2092 B); the opposite index and its distance declared ahead of the delta
+// 593 (2095 B). Body unchanged.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

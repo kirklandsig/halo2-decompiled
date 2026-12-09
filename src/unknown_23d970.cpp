@@ -1468,6 +1468,25 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // 72), bounds-checked datum/node/gamepad wrappers + `if` channel setter 63 (1261 B, mk=13), and combined Blam helper
 // stacks 73 / 42 (byte-narrowed `bool` biped test at +0xb5, al=36, mk=18) / 75 / 222 (staged or no-cast), all staying
 // below `right.j`'s 512 symbol block boundary. Body unchanged at 45.
+// M3 lane 6 r305 (fast screens with 0x1f0870 (198) and 0x1c3770, 0x130f60, 0x23dda0, 0x23dd30, 0x23cea0, 0x23e400,
+// 0x23da00 and 0x23e340, all MATCH each run; control 45 at 1262 B, 37 rows apart by a masked line alignment; body
+// unchanged). Question: is main's own form one symbol-number state away from retail, as the 203 exact-schedule form
+// is? Diagnostics on main's body, unused initialised locals declared after `advance`: 8, 24, 40, 72 and 136 of them
+// give 45 each (the same code, 37 rows apart every time). So main's three differences (the first product's right.i
+// and right.j colours, the second product's schedule, the else arm's two forward stores) do not move with the
+// symbol numbers at all; only the 203 form does, and it stays the lead. Ranking read on main (one ledger): in the
+// product block right.i's candidate ranks 144 with 9 references and right.j's 108 with 7, so right.i takes XMM1
+// first; retail's second product (k, j, i, each right component copied once and destroyed once) gives the two the
+// other order, which main's staged helper cannot produce.
+// M3 lane 7 r289 (fast screens with 0x1f0870 (198) and 0x1c3770 (MATCH); control 45 at 1262 B; body unchanged). The
+// exact-schedule 203 form rebuilt on today's file: 203 at 1265 B, and a match again with 72 unused initialised locals
+// (diagnostic). Question: do calls of an empty inline (what a release build leaves of a debug draw) supply the local
+// symbols that state needs? On the 203 form, an empty four-parameter inline called with the position, an axis, a
+// length and a colour after the up normalize, 2, 8 and 18 calls: 203 each (the same code), and 24 calls at the
+// function's tail 203: the arguments of an empty inline number no symbols, so such calls are not where retail's count
+// comes from. Also on the 203 form: the tick length read once into a named local for its three uses 223 (1261 B,
+// first difference +0x4: retail reads it from the input at each use); the remaining delay named once for the clamp
+// 204 (1261 B, aligned 30 against the form's 19: retail computes the difference in both arms of the clamp).
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {

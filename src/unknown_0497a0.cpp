@@ -1187,6 +1187,28 @@
 // waves[2]` `634` (`2670 B, fr 0x60`), two-staged cross on `c` + `d`-first `vector3f_scale` `535` (`2622 B, fr 0x54`),
 // clean `default:` first + inline camera shifts + `d`-first `vector3f_scale` `535` (`2622 B, fr 0x54`, + inline-div
 // `cross3f_staged` persp `651` at `2595 B`). Body unchanged at 536.
+// M3 lane 6 r305 (fast screens with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740 MATCH each run and 0x4a1e0 at 303
+// unless noted; control 536 at 2622 B, frame 0x54; body unchanged). Question: does the return of a value-returning
+// inline give the block boundary that keeps retail's two wave values and the first cross's j and k out of the scaled
+// adds (the split lead's effect with one test in the body)? A file-local inline holding the first cross and both wave
+// values (two `real *` outputs) that returns true, the two adds under its test: plain `inline` 836 (2455 B, the helper
+// stays out of line, 0x4a1e0 287), forced inline 654 (2590 B: the constant result folds first, the same code as r273's
+// two-output helper); the same with the staged cross written into w 872 out of line / 654 forced. The inline taking
+// `special`, returning false at once when it is clear, and the body's one if/else testing its result: 630 forced
+// (2622 B, first difference still the frame); with the staged cross into w 825 out of line / 627 forced; with the
+// cross's k and j as two more `real *` outputs, its i written into w and the second add written out on them 819 out
+// of line / 647 forced (2661 B, frame 0x60 as retail, first difference at +0x6, but the wave values are still
+// evaluated at their adds). An inline's return is no boundary for this build: its result test is folded or threaded
+// before the values are placed, so the split lead's two visible tests remain the only form with retail's cells.
+// M3 lane 7 r289 (fast screens with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740 MATCH and 0x4a1e0 at 303 each run;
+// control 536 at 2622 B, frame 0x54; body unchanged). Question: on the split lead (frame 0x60 as retail, v3 and v4 in
+// each other's homes) does the declaration order of v3 and v4 put them back? Split lead re-measured 476 (2630 B); with
+// v4 declared ahead of v3 492 (2630 B: the two copies trade places, v4 stays at +0x58 and v3 at +0x64, so the homes
+// follow the reference counts, not the declarations); the split lead with the four mixed-wave factors in a
+// four-element array 476 (2625 B, aligned 549), with v4 declared first 492 (aligned 556); the split lead with the
+// first cross through cross3f_staged and v4 declared first 492 (2630 B). Left on the 2625 B form: the -1.0 constant
+// in XMM4 and the reciprocal in XMM3 at the entry (retail XMM1 and XMM5), which rotates every product register of
+// the special arm, v2.j multiplied from memory twice where retail loads it into the freed XMM5, and the v3/v4 homes.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,

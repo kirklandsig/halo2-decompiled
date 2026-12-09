@@ -2320,6 +2320,12 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // the operands are put in the compiler's own order, so the scan still tests `ebx, eax` where retail has `eax, ebx`);
 // scale0 as `curve * ((1 - (0.1 * length + 0.6)) * 1.4)` 501 (two rows change); the blend's product as lightmap
 // times base 515 (2201 B, first +0x19). Body unchanged.
+// M3 lane 14 r214 (H2M_FAST with 0xd4080 215, 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80, 0x13b390, 0x30bf0, 0x170d70 and
+// 0x209520 MATCH each run; control 501 at 2189/2189 B, +0x2b, aligned 305). The rotation's sine and cosine through
+// sinf/cosf 527 (2202 B, first +0x19); the first luminance pinned into itself before the value1c call 525 (2192 B,
+// +0x19); direction0 copied from the normal then negated in place (direction2's form) 548 (2212 B); direction0's
+// normalize sum written k, j then i (the normal's order) 501 (aligned 307); one angle local for both turns, angle1's
+// assigned at its call 501 (same rows). Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)

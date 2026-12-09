@@ -1199,6 +1199,42 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // `rigid_body_mass_get`, splitting `function_30bf0(&local_43)` out of `function_1d24a7`, and plain `inline` on all 5
 // private helpers all tie 626 (`4250 B`, identical). Block-4 `component_time_step() * field_58` local right after
 // `local_67` 631 (`4253 B`, with block-4 `function_1d24a1` 624 at `4253 B, al=117, mk=67`, -2 under bar). Body unchanged.
+// M3 lane GA r121 (22 untried compiled fast trials + 2 repros across 3 batches with all 8 matched peers 0xbadc0,
+// 0x1d2280, 0x1d2070, 0x1d1e40, 0x1cf9f0, 0x1d1260, 0x142eb0 and 0x1eb550 MATCH and 0 caveats every run; control 626
+// at 4250/4259 B, +0x14, ins=979/982, ex=140, st=127, mk=98; body unchanged): declaring `local_18` (bit 1) ahead of
+// `local_17` (bit 2) matches all 14 instructions of retail `0x1d2637..0x1d2662` verbatim and scores 612 (`4250 B,
+// ins=979, ex=129, st=116, mk=92`, NOT kept: order; combined with `local_24` before flags and `local_23` before
+// `local_22` 612 at `ex=130, st=117, mk=96`; `local_23` before `local_22` alone 626; `local_24` before flags alone 626;
+// combined with 2-statement `(i+j)+k` SSE dot + member `rigid_body_mass_get` + block-4 `function_1d24a1` 609 at exact
+// `4259/4259 B, ins=982/982, ex=145, st=121, mk=98`, NOT kept: order). Member `rigid_body_mass_get` + block-4
+// `function_1d24a1` + block-4 `angular_limit` (`component_time_step() * field_58` or `field_58 * component_time_step()`,
+// either dot arg order, or with swapped SSE dot args) 617 (`4259/4259 B, ins=983, ex=157..161, st=140, mk=104`, NOT
+// kept: one-use local and worse aligned/masked; with `(i+k)+j` in all 3 double dots 619 at `4259 B, +0x198, ins=981,
+// mk=98`; without `angular_limit`: swapped block-4 dot 625 at `4260 B`, all-3 `(i+k)+j` 621 at `4259 B, +0x198`,
+// shared `vector3f_scale`/`vector3f_add`/`dot3f` 625 at `4260 B`, 2-statement `(i+j)+k` SSE dot 623 at `4259 B,
+// st=131`; `field_58 * component_time_step()` alone 631). Other untried forms on 626 HEAD: 2-statement `(i+j)+k` SSE
+// dot alone 631 (`4247 B, ex=131, st=118, mk=94`); wrapping the body in `if (arg_0->unknown04 & 0x104000)` and calling
+// a file-local inline header-type getter once into `1 << ...` both tie 626 (`4250 B`, identical); 4-use
+// `arg_object_index = arg_0->object_index` 971 (`4228 B`); 3-use `target_object = local_14->object_index` + `long type`
+// 693 (`4249 B`, `movzx` still swaps `local_14` to `esi`); member mass + reversed Block-1 `&&` 684 (`4252 B`); member
+// mass + `local_15` in Block 4 917 (`4240 B`); 6-use value copy `marker_fwd = local_24.matrix.forward` 731 (`4286 B`).
+// Body unchanged at 626.
+// M3 lane 7 r289 (fast screens with 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40, 0x1cf9f0, 0x1d1260, 0x142eb0 and 0x1eb550
+// MATCH each run; control 626 at 4250 B, aligned 139; body unchanged). Question: is one node count ahead of the first
+// limit block behind all five step products? Diagnostic (redundant paren pairs around the entry test's fabs, restored
+// at once): one pair 634 (4249 B, aligned 137), two pairs 635 (4246 B, aligned 113), three pairs 624 (4250 B, aligned
+// 129). With three pairs `arg_1 * field_20`, `rate * field_20` and the three later `field * arg_1` products are all
+// retail's at once. The compiler's operand ranking on the kept body says why: the first block's field load ranks
+// 0x14008, above the argument's 0x10020, and the three later field loads rank 0x10008, below it, where retail has each
+// the other way round; so retail's text ahead of the first block is three nodes longer or one shorter than this one,
+// counted modulo four. With two pairs the second block's zero and magnitude registers are retail's but
+// `rate * field_20` flips. No pair count changes the forward products of the second and third blocks: those follow
+// symbol numbers, as the earlier rounds found (forward.i is numbered 865, right after the projection's dot local 864;
+// forward.j and forward.k 1135 and 1136, after the velocity's j and k at 1122 and 1124; the velocity's i 687 and the
+// projection's difference 699, 701 and 703 lie between, where retail needs forward.i and forward.j below all of them).
+// Real forms: the bit-13 flag converted without its cast 974 (4250 B, aligned 142: `test ah, 0x20` again and all five
+// products still the wrong way round), all five flags without casts 974 (the same code), the four record flags
+// without casts 626 (the same code as the control).
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {

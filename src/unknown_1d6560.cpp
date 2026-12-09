@@ -1266,6 +1266,26 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // without the `(dword)` cast 28 (same code, still `shr eax, 2`); the type as `long` 89; case 0 through
 // havok_object_get 28 (same code); case 0 as a `& 4` test 48; case 0 indexed by the object-index local 101. Body
 // unchanged.
+// M3 lane GA r122 (22 untried compiled fast trials across 2 batches with caller 0x1d5bf0 in brackets and
+// 0x1d6560/0x1d6630/0x1d5ec0 all MATCH throughout; control 96 [0] at 268/256 B, +0x1; body unchanged): on the
+// match-only `oarht` byte base (`28 [0]` at `256 B`, `97/97` insns): `(rigid_body->flags >> 3) & 1`, pointer
+// addition `owner->model->rigid_bodies + rigid_body_index`, `s_physics_rigid_body const &`, and a case-0 header
+// pointer local all tie `28 [0]`; `case 1` / `case 7` / both as ternaries `70 [0]` / `53 [0]` / `71 [0]` (`260 B`);
+// direct bit-arithmetic `12 + ((flags >> 2) & 2)` / `6 + ((flags >> 3) & 1)` `70 [0]` (`260 B`); `case 7` `kind != 6`
+// first `38 [0]` (`256 B`); `case 11` `level < 2` / `level > 4` `32 [0]` (`256 B`); ascending cases `0, 1, 7, 11`
+// `67 [0]` (`256 B`); `if (type == 1)` in `if (kind == 7)` `94 [0]` (`256 B`, `101/97` insns); `dword` or enum `type`
+// `89 [0]` (`256 B`, `al=26, mk=14`). Replacing entry `rigid_body` with `s_physics_model *model = owner->model;`,
+// `s_physics_rigid_body *bodies = owner->model->rigid_bodies;`, or inline `owner->model->rigid_bodies[rigid_body_index]`
+// in cases 1/7 grows the body and loses caller `0x1d5bf0`: `oarht` `model` `113 [14]` (`268 B`); zero-one-use `o,h,t`
+// `model` / `bodies` / inline `100 [172]` / `96 [172]` / `97 [122]` (`260-272 B`); `h,bodies,o,t` `94 [172]` (`268 B`);
+// 2-read HEAD `model` / `bodies` `117 [215]` / `113 [215]` (`284/276 B`). Clean 2-read HEAD with `if (type == 1)` and a
+// byte bit2 view `100 [0]` (`260 B`). Body unchanged at 96.
+// M3 lane 16 r253 (fast screen with 0x1d5bf0; control 96 at 268/256 B, caller MATCH; caller in brackets; body
+// unchanged). The allocator's colouring order on main colours the result second and the rigid body third; with the
+// type read once at the entry the rigid body rises to second (priority 94 against 59) and colours ahead of the
+// result. One-read forms aimed at that weight: object index, then a byte type, then the rigid body 106 (264 B) [9];
+// the same with a long type 124 (276 B) [194], a dword type 124 [194]; the rigid body read through the owner at both
+// uses (no pointer local) 97 (260 B) [122]; the rigid body declared after the result 106 [9]. Body unchanged.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {

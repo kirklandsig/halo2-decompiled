@@ -2153,6 +2153,12 @@ struct s_actor_looking_structure_view
 // angle ahead of the fraction 155 (931 B); a named pointer to the current direction for the trace call only 14, for
 // the rotation only 14, for the rotation and the trace 14 (the tail dot's products turn as well), for the score only
 // 146 (928 B). Body unchanged.
+// M3 lane 4 r322 (fast screen with 0x296e60, 0x146320, 0x297660 and 0x2980d0, MATCH each run; control 4): the
+// rotation through the shared header's other existing helper (cross i first, dot axis-first) 129 (927 B; inlined
+// from this file, so its products join this file's sorts); that header only included 4 (same code); named cosine
+// and sine locals in the call's order ahead of the rotation 25; the counter declared ahead of the `for` 4 (same
+// code); the angle ahead of the fraction 4 (same code, as listed); the direction copy member by member i, j, k 92
+// (931 B). Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
@@ -2718,6 +2724,20 @@ struct s_actor_looking_turn_request
 // `case 0` `valid = 0x2967b0` 548 (`1996 B, fr=0xc8, al=284, mk=161`); marker `if (0x30bf0 > 0) valid = true` 545
 // (`1996 B, fr=0xc8, al=280, mk=157`, recovers retail entry forward copies); `if (call) looking_valid = true` in case
 // 0-1 / all three looking calls 560 / 569 (`2052/2064 B, fr=0xc8`). Still BLOCKED-BY 0x1fdd90.
+// M3 lane GC r55 (13 compiled untried clean single-file fast trials + 8 restored `/Ob1` diagnostics on 0x1fdd90's file
+// across 2 batches with all 19 matched callees MATCH and 0 caveats on 0x298370 every run; control 442 at 2016/2020 B,
+// +0x2, fr=0xcc, c=27, al=317, mk=177; body unchanged): on clean HEAD (0x1fdd90 expanded), chained `forced = valid =
+// true` in case 0, intermediate `s_actor_looking_animation *` local, `(real)fabs(yaw)`, `vector2f` turn-block locals,
+// a file-local inline attention-flag setter helper, `bool` split of the looking case 0-1 `< 4` tests, and nested turn
+// guards all tie 442 (identical code); `!valid`-first 3-way aiming publish 451 (`2012 B`), `output_flags = (flags & ~8)
+// | (selected ? 8 : 0)` 451 (`2016 B`), nested looking case 0-1 `if` 446 (`2028 B`), member-by-member `combat_direction`
+// copy 457 (`2036 B`), removing `desired_side` local 488 (`2024 B`), and priority-first override `||` 525 (`2024 B`). On
+// restored `/Ob1` diagnostics on `src/unknown_1fdbf0.cpp` (both files restored; v5 lead rebuilt 516 at 2016/2020 B,
+// +0x44, fr=0xc8, c=29, al=207, mk=86, `xor edi, edi`): POD `short` return wrapper helper, declaring `animation_state`
+// after the three entry `bool`s, enum-constant state compares, and the inline attention-flag helper all tie 516 (`xor
+// edi, edi` + dword `[esp+0x20]` home unchanged); `!valid`-first and nested `if (valid)` 3-way aiming publish 533 / 532
+// (`2032 B, fr=0xcc`); nesting the looking case 0-1 `< 4` tests before `0x2982f0` merges the looking `0x2967b0` calls
+// back to retail's `c=28` at 513 (`2004 B, +0x44, fr=0xc8, al=182, mk=89`). Still BLOCKED-BY 0x1fdd90. Body unchanged.
 // @retail 0x298370
 void function_298370(long actor_index)
 {
