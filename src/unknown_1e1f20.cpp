@@ -1589,6 +1589,17 @@ void swarm_leader_detach(long actor_index);
 // `view_index` inside `if`, and `s_slot_memory_entry const &` in the memory test all tie 297 (996 B, fr=0x24); calling
 // `record_pool_iterator_step(&prop_iterator)` 304 (932 B, fr=0x24) and `data_iterator_next_calling(&prop_iterator)` 324
 // (916 B, fr=0x24), both kept out of line. Body unchanged (59).
+// M3 lane 7 r289 (fast screens with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and
+// 0x26be30, all MATCH each run; control 59 at 974/980 B, aligned 13; the listed 4 form rebuilt 4 at 980 B (aligned 6),
+// the handler-named form 297 at 996 B, that form with the guarded do-while slot loop 270 at 980 B (aligned 9: only the
+// entry rows, a constant compare and the index cleared after the guard with a jump over a pad, where retail clears
+// ESI first, compares against SI and falls into an unpadded loop). Question: does that guard keep retail's entry when
+// the index is cleared ahead of it? On the handler-named form, `short slot_index = 0;` ahead of
+// `if (actor->current >= 0)` and the do-while 297 (996 B, the flipped allocation again: the index is back in the
+// entry block's count). The memory walk's index as a `long`, on the handler-named form and on the 4 form, 494 each
+// (1172 B: the walk is unrolled). On the 4 form, 4 each (the same code): the argument as
+// `&actor->slots[0] + slot_index`, the stop pointer tested and called through the table at each use with no local,
+// the argument's select written with the NULL arm first. Body unchanged (59).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {
