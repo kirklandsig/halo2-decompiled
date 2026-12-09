@@ -837,6 +837,23 @@ static __forceinline long real_to_long(real value);
 // 216 with the limits left in this body's declaration order; 284 with only the helpers added to the listed 337 form.
 // What is left on it is the resolver's shape, the two copies and the register pair above. Still BLOCKED-BY 0x210850
 // (expanded at this site only).
+// M3 lane GD r57 (16 untried compiled fast trials + 1 repro with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0
+// all 5 MATCH each run and caller 0x1fc7e0 unchanged at 1148 unless noted; control 373 at 1861/1861 B, +0x2, fr=0x4c,
+// 467/467 insns, al=255, mk=114; body unchanged): on main's 373 base, `final_ticks` local + `vector3f_scale` ties 373
+// (same code); inline sign store without `local_11` + `(local_10->unknown0 & 0x80000000) > 0` 375 (`1863 B`); all 3
+// tail output pointers + `vector3f_add` 376 (`1854 B, al=246, mk=105`); dropping `local_20` local 378 (`1861 B`);
+// named `double` `atan2` locals inside nested `if`s 418 (`1861 B, 0x1fc7e0 1146`); full existing-helper spelling
+// (`cross3f` + `vector3f_negate_ab` + `basis_dot_xzy` + `vector3f_scale` + `vector3f_add`) 434 (`1861 B, al=147,
+// mk=100`); `local_25`/`local_26` via `vector3f_scale` + `vector3f_add_scaled` + `vector3f_negate_ab` without
+// `cross3f` 487 (`1911 B`); `dword *seed` + all 3 draws via `function_259d0(seed, ...)` (no one-use bound locals) +
+// helper-only side vector/length 415 (`1861 B, +0x4, fr=0x48, al=117, mk=70`). On GD r44's `seed` base (no one-use
+// bound locals): adding helper-only side vector/length (`cross3f` + `vector3f_negate_ab` + `basis_dot_xzy`) hits 299
+// (`1842 B, +0x1ab, fr=0x48, al=48, mk=42`, NOT kept: expands `function_259d0` via `function_x82e52f` for draw 3 and
+// moves length 1861 -> 1842 B), and + `> 0` sign + direct `+0x3c` + `rate` + count-first quotient + `vector3f_add`
+// tail hits 309 (`1827 B, al=52, mk=29`, NOT kept for same reasons). On lane 16 r252's single-file `28` composite
+// (repro 28 at `1861/1861 B, +0x1c4, fr=0x48, al=27, mk=6`): ternary `local_18` clamp, `local_12 < local_20`, named
+// `ratio` local in `else`, and `ticks_f` local + no `local_20` all tie 28 (`mk=6`); dropping `local_20` alone 30
+// (`mk=8`); flipped `local_12 >= local_20` 40 (`mk=25`). Still BLOCKED-BY 0x210850 and 0x1697c0. Body unchanged.
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {
