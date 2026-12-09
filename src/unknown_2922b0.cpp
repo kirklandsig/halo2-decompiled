@@ -1601,6 +1601,12 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // `2876 B`, same with `OBJECT_DATUM_GET`); `real turns[4]` array (`589` at `2878 B`); `dot3f` in tail (`614` at `2849 B`,
 // same swapped or with `vector3f_assign`); `for` ray loop (`655` at `2828 B`, same with `vector3f_assign`). Body
 // unchanged at 219.
+// M3 lane 13 r216 (H2M_FAST with 0x1e5450, 0x30bf0, 0x1697c0 and 0x1ecf50 MATCH and 0x1eb8a0 listed; control 219 at
+// 2888/2886 B, +0x91, root*angle on all four rays where retail has angle*root on rays 0/1): a dead initialised local
+// count scan at the top of the body (0 to 31 extra) never gives retail's ray split; the best is 212 at 9 (2886 B, rays
+// unchanged), so the split is not a symbol-block tie in this shape. Forms: the helper's angle parameter first 219 (same
+// code), the root out-parameter first 219 (same code), the hit ratio divided at the call (three parameters) 404 (2873
+// B), the float square root call 219 (same code), the clamp written as `x > 0 ? x : 0` 231. Body unchanged at 219.
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)
