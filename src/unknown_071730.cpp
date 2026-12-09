@@ -932,6 +932,38 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // into an out-of-line call and moves `local_2->state` into `EAX`, but after `if (!local_8)` vs retail `0x717fa`);
 // player-scan `!=` only 461 (`1562 B, fr=0x3e0`); early `if (local_1->type != 11) return false;` 465 (`1603 B`). Still
 // BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary.
+// M3 lane GA r117 (20 compiled untried fast trials across 2 batches with all 11 matched peers 0x5b080, 0x5b040,
+// 0x5b060, 0x58d20, 0x706f0, 0x71e00, 0x71ff0, 0x72140, 0x71480, 0x6d380 and 0x6d4c0 MATCH and 0 caveats each run;
+// control 317 at 1597/1589 B, +0x7, fr=0x3e4, 463/463 insns, 53 calls, st=165, mk=96; body unchanged): 2-site and
+// 3-site `static inline` `progress_set_state`, 2-site `fail_missing_input`, assignment-in-condition `||` opening
+// (`!(a_ok = local_1->function_058d20()) || !local_2->function_058d20()`), and balance failure `goto local_30`
+// dropping the post-branch `if (transition)` all tie 317 (identical code, 53 calls); inlined `local_27` with flipped
+// `> local_17` `else` 319 (`1597 B, st=200, mk=132`); 2-site `static inline` `ratings_exceed_surface_limit` 426
+// (`1597 B, 53 calls`, stays out of line) and `__forceinline` 579 (`1688 B, 51 calls`, expands `0x193400` inside);
+// 2-site `static inline` `session_has_host_id` 438 (`1565 B, 53 calls`, stays a call) and `__forceinline` 432
+// (`1605 B, 51 calls, st=153, mk=85`, expands both `session_state_is_live` sites cleanly while `0x5b080` stays
+// expanded); `transition = (local_21 != 0x7fffffff && local_21 <= local_17)` 443 (`1566 B, st=146, mk=81`, puts
+// `kind3` in place while tail-merging the four `transition = false` stores); combined 3-part `&&` opening 481
+// (`1615 B, 53 calls, st=164, mk=94`); 2-site `static inline` `try_balance_teams` (with `local_25`, direct without
+// `local_25`, by-ref `local_24`, and combined with `host_id`/inlined `local_27`/all four helpers/`local_21`)
+// 680/680/673/712/716/740 (`1271..1332 B, 29 calls`, stays out of line under `/Ob1`) and `__forceinline` (local or
+// by-ref `local_24`) 1384/1384 (`2320 B, 31 calls`, expands the surface getters inside). Body unchanged at 317; still
+// BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary.
+// M3 lane GD r57 (20 untried compiled fast trials across 2 batches with all 11 matched peers 0x5b080, 0x5b040,
+// 0x5b060, 0x58d20, 0x706f0, 0x71e00, 0x71ff0, 0x72140, 0x71480, 0x6d380 and 0x6d4c0 MATCH and 0 caveats each run;
+// control 317 at 1597/1589 B, +0x7, fr=0x3e4, 463/463 insns, 53/52 calls, al=165, mk=96; body unchanged): inlined
+// `local_27` with `local_11` read after `memset` (`314`, `1597 B, al=161, mk=94`, -3 under keep bar) or with typed
+// `dword (*)[3]` player scan (`314`, `al=162, mk=94`); named `ready` bool for `network_session_members_ready`, nested
+// `if`s on both `balance_teams_by_count` / `<= function_193400` checks, two-use pointer to `arg_0+0xa6c`, nested
+// `if (session_state_is_live(local_2))` on arm 1, `host_id_set` bool on arm 2, initialized `local_22 = 0`, `ok_a &&
+// local_2->function_058d20()` with `else if (!ok_a)`, and `wait_seconds` local ahead of `transition = false` + `kind3`
+// all tie `317` (identical code, 53 calls); `if (network_session_players_match(...)) { transition = true; ... }` `400`
+// (`1597 B, 53 calls`); early `return true;` on mode-14 exit only `417` (`1589/1589 B, 53 calls`); leaf-set `can_eval`
+// bool replacing `goto local_28` `432` (`1605 B, 51 calls, al=153, mk=85`, expands both `session_state_is_live` sites);
+// `kind3` call before `transition = false` alone `450` (`1554 B, 53 calls`); pairing `session_state_is_live` (or
+// `function_058d70`) with `function_058d20` on the opening `local_1` / `local_2` / both guards turns both `0x5b060`
+// and `0x5b080` into out-of-line calls (`521`/`514`/`553`/`514`/`502`/`514`, `1527`/`1492 B`, `55`/`56` calls). Body
+// unchanged at 317; still BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

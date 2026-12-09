@@ -2062,6 +2062,17 @@ PRIVATE __forceinline void biped_eye_point(point3f *point, long arg_159e6d, shor
 // 158, nested `if (!moved) { if (!biped->unknown3f9) ... }` 158, `(control_flags & 8) != 0` 158 (same code each);
 // `TEST_FIELD_BIT` for `biped.flags` bit 6 and `flags_134` bit 23 600 (2816 B). Still BLOCKED-BY 0xe59e0 (contributor)
 // and frame slot creation-order ties. Body unchanged.
+// M3 lane 11 r223 (H2M_FAST with 0xdfa60, 0xe59e0, 0xe4770, 0x1e6120, 0x118700, 0x1e67f0 and 0x1e6850, all MATCH each
+// run; control 158 at 2828/2828 B, +0x51, aligned 90, masked 32). Frame reading re-run: position, facing and the target
+// position tie at 10 references; a model of the cell sort over every order of those three and of material/boost on the
+// 120 lead never gives retail's tail (the flags_c0 bit 8 byte's cell is founded after both 3-reference cells), as r266
+// found. Forms: 0x1e67f0's unread component argument as the physics record (`&biped->physics_mode`, as case 3 passes it)
+// 158 (same code); case 6 with its own velocity vector for the root's velocity and the fallback reset 198 (aligned 131);
+// the component looked up again at each use 661 (P258's form re-measured); the grabbed biped's mode test through
+// BIPED_GET 158 (same code); on the 120 lead the first two 120 (same code) / 165, the per-use component 664.
+// Diagnostic: 100 or 160 unused initialised longs at the top 157 each: only the eye lookup's `[esi + ecx + 8]` comes out
+// as retail's (the cached index offset's temporary sorts above the shared pool data until its number passes 0x800), so
+// that row is a symbol-count effect. Still BLOCKED-BY 0xe59e0 (contributor) and the frame ties. Body unchanged.
 // @retail 0xdc5c0
 void __stdcall function_dc5c0(long arg_159e6d, s_biped_physics_output *output)
 {
@@ -5622,6 +5633,35 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // parameters as (goal, up, result) 588 (2712 B, 368 aligned rows); its rows written out through the parameters 586
 // (2712 B, 362); the cross3f one on the 399 lead 576 (2713 B, 346). Diagnostic: one paren pair round the first facing
 // product 597 (2729 B, 347). Body unchanged.
+// M3 lane GA r118 (16 compiled untried fast trials across 2 batches with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100
+// and 0x1faf80 all MATCH throughout; control 408 at 2722/2712 B, +0x4e, fr=0x78, 650/650 insns, al=334, mk=147; body
+// unchanged): keeping `byte orientation[0x20]` with `(long)((dword)(long)*(short *)((byte *)biped + 0x10c) /
+// sizeof(orientation)) > 0` matches `0xe096a..0xe0a96` (111 straight insns) and hits exact `2712/2712 B` on HEAD
+// (`566`, `648/650, al=309, mk=123`; with pre-test `a`/`b` `568`, `al=301, mk=115`) and `2716 B` on `399` (`559`,
+// `al=299, mk=116`; pre-test `a`/`b` `561`, `al=291, mk=108`, `ch=+0x11`), shifting mode 6 by -2 insns; on `399` +
+// an unsigned node-count local pre-`a`/`b`: `function_x84d9e8` ties `561` (`al=291, mk=108`), `limit = 0.99f` override `537`
+// (`2704 B, 645/650`), `overshoot` `cross3f(&facing, &turned, &cross)` + `dot3f(&cross, &biped->up)` `578` (`2731 B,
+// 653/650, al=285, mk=119`; `+ turned_j` `588` at `654/650`; on HEAD an unsigned node-count local `584` at `2727 B, al=295`).
+// `double` pitch `sin`/`cos` `481` HEAD / `475` `399` (`fr=0x7c, 652/650`); `heading->c * cosine` pitch, `0.98f`
+// `i`-first or `turned`-LHS dot, and `k,j,i` `up`-LHS wall `sine` all tie `408` (`399` on `399`). Body unchanged.
+// M3 lane GA r122 (26 compiled untried fast trials across 2 batches with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100
+// and 0x1faf80 all MATCH throughout; control 408 at 2722/2712 B, +0x4e, fr=0x78, 650/650 insns, al=344, mk=177; body
+// unchanged): hoisting `a`/`b` ahead of `*(short *)((byte *)biped + 0x10c) >> 5 > 0` hits `404` on HEAD (`2722 B,
+// 650/650, al=339, mk=171`, under keep bar) and `395` on the `399` lead (`2726 B, +0x52, 650/650, al=326, mk=161`, NOT
+// kept: `+4 B` longer than HEAD away from retail `2712 B`); unsigned `/ 32` inside `if` without hoisting `a`/`b` `530`
+// (`2721 B`). Mode-6 yaw/pitch: `biped_rotate` taking `(axis, v, sine, cosine)` `519` (`2728 B`), `(v, axis, cosine,
+// sine)` `412` (`2722 B`), two `vector3f_scale` + `vector3f_add` `544` (`fr=0x7c`), direct `cosine * v + cross` and
+// component-wise `a->k*b->i - a->i*b->k` cross tie `408`, yaw `sin`/`cos` locals ahead of `biped_rotate` `565` (`2713 B,
+// 648/650, mk=160`); a file-local linear-combination helper shared by yaw and pitch (`567`, `2713 B, 648/650, mk=157`)
+// or pitch alone on `399` + hoisted `a`/`b` (`560`, `2717 B, 648/650, mk=139`) matches all 22 pitch insns verbatim.
+// Wall crosses/triples/`dot_product2d_stepwise`: `clamp turned` `cross3f` alone `565` HEAD (`2712 B`) / `554` `399`
+// (`2713 B, al=314, mk=156`); `399` + second crosses `cross3f` `591`, + first crosses `cross3f` `560`, HEAD + hoisted
+// `a`/`b` + `wall1 side` `cross3f` `571`; direct `(k+j)+i` `wall1 sine` `472` HEAD / `461` `399`+hoisted `a`/`b`; a
+// file-local `(k+j)+i` triple-product helper on `399` (`+ all4 cross3f + limit + node_count` `589`, `+ limit +
+// node_count` `512` at `650/650`, `+ clamp turned cross3f` both/sine-only `586`/`590`); `399` + all-4 `cross3f` +
+// `overshoot` `cross3f`+`dot3f` + hoisted `a`/`b` `619` (`2745 B, 656/650, al=238, mk=156`); `399` + `clamp turned`
+// `cross3f` + `overshoot` `cross3f`+`dot3f` + `node_count` + `dot_product2d` `580` (`2734 B, al=286`);
+// `dot_product2d_stepwise` on `0.98f` `433` / both cosines `556`. Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
@@ -8336,6 +8376,20 @@ void __stdcall function_b8600(long object_index, long unknown);
 // after `state` and `animation_flags` 473 (a declaration move, one point); the bit 11 set as `flags_348 |= 0x800` with
 // the bit 1 setter kept 474; the settle step as `unknown3aa > 0 ? -1 : 1` 474 (the same code each); the crouch byte
 // store to the names ahead of the 0xdd7d0 call 479. Body unchanged; still BLOCKED-BY 0xb7430.
+// M3 lane 11 r223 (fast screen with the fourteen matched peers of r222 MATCH, 0xe0c70 63 and 0x1e55d0 262 each run;
+// control 474 at 2254 B, aligned 180, masked 84). One result for both exits (`still = false;` ahead of the 0xddfb0
+// query, `still = true;` in its arm, the early-exit test negated around the rest of the body, `still = true;` at the
+// body's end and a single `return still;`) 491 (2272 B, aligned 173, masked 74): retail's head row for row (the 0
+// store, the call, the 1 store) and retail's two exits in retail's order (the body's `mov al, 1` exit, then the early
+// path's own epilogue reading the byte back), which the two-return forms above did not place; the 18 added bytes are
+// that second epilogue, which retail has too, on top of this body's 64 extra. The same with the head as main writes it
+// 474 (same code as main); with a separate result started from `still` 491 (same code as the one-variable form). On
+// the 491 form: the +0x10a bit through the file's s_biped_flags_10a_view 583 (2277 B, aligned 167, masked 71); the
+// animation id initialised from the lookup after the names[1] store 616 (2263 B, aligned 196, masked 72); both 562
+// (2268 B, masked 69); both with the physics mode read once into a `long const` for the 4/5 test 560 (2271 B, aligned
+// 187, masked 68). Each piece gives retail's rows and a higher positional count while the body is the wrong length,
+// so none is kept; the single-result form is a lead for when 0xb7430 can be called. Still BLOCKED-BY 0xb7430. Body
+// unchanged.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {

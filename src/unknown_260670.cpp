@@ -848,6 +848,25 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // `count == 0` `return result;` 472); `count == 0` `return result;` 805 (`3038 B, +0x7`, keeps `result` in `EDI` across
 // `count == 0`, ruling it out as the missing counted reference), history `= result` 789, both 819 (`3022 B`), `count ==
 // 0` + random `return result;` 809. Still BLOCKED-BY 0x262a30 and Opus-owned 0x13e2d0. Body unchanged at 257.
+// M3 lane 5 r309 (H2M_FAST with 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0, 0x260060, 0x2600e0, 0x11e000,
+// 0x260160, 0x2623a0, 0x261280, 0x2628f0 and 0x25f7b0, all MATCH each run; control 257 at 3038/3077 B, aligned 113,
+// masked 82). Reading: matched 0x260160 evaluates one position with the sorted loop's own sequence (0x618 test and
+// 0x25f7b0, the 0x50 store, then 0x2600a0), and retail's sorted loop keeps that order with the position in EBX, the
+// counter in a stack cell and the index in SI. Forms on the sorted arm's declarations: one counter shared by the
+// index fill and the sorted loop 525; the best score declared at the sorted arm's top 387 (+0x16); declared just
+// ahead of the sorted loop 342 (3047 B); the index and position declared at the arm's top and assigned in the loop
+// 257 (same code); the shared counter with the arm-scope best score 596. Body unchanged; still BLOCKED-BY 0x262a30
+// and the sorted-loop 0x2600a0 site (both expansion decisions).
+// M3 lane GB r119 (15 untried compiled clean single-file fast trials across 2 batches with all 13 matched peers
+// 0x2605d0, 0x2613d0, 0x2600a0, 0x262a30, 0x13e2d0, 0x260060, 0x2600e0, 0x11e000, 0x260160, 0x2623a0, 0x261280,
+// 0x2628f0 and 0x25f7b0 MATCH and 0 caveats every run; control 257 at 3038/3077 B, +0x2a, fr=0x8a0, al=106, mk=67;
+// body unchanged): direct `positions[selected].reference` to `function_262a30` alone 254 (3041 B, al=100, mk=66, -3
+// under keep bar; with swapped `!within_limit && parameters[0x15]` 260); typed 6-byte history slot struct, existing
+// named `s_type_967e20` context flags, inverted 0x64c loop `if`, positive direct-line branch alone, `+= 1` fail
+// counter, nested sorted-loop `function_2600a0` `if`, `best_score < position->score` with `best_score` stored first
+// (mk=68), block-scoped `settings`, and nested `actor[0x3f2]` clear all tie 257 (3038 B); swapped `parameters[0x618]
+// && parameters[0x46]` 260 (3038 B); block-scoped `source` (alone or with `settings`) 607 (3038 B, al=114, mk=73);
+// reusing `actor` in `count == 0` reset alone 804 (3038 B, +0xd). Still BLOCKED-BY 0x262a30 and Opus-owned 0x13e2d0.
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, s_261d20_entry *reported_entry, long *reported_owner, byte *scratch, bool *has_path)
