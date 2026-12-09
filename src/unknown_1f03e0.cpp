@@ -842,6 +842,13 @@ PRIVATE inline real shape_dot(vector3f const &a, vector3f const &b);
 // Lane 2 r145's 166 lead (1231 B) rebuilt 166, but all of its gain is the rotation cross written out in place (j and k
 // terms as named reals, the i term in row i): a hand-expanded contact_cross, "not kept". Its other parts do not help on
 // the helper form: the bare dot sum 251 (rows k, i, j), the rows' grouping is already how `a + b - c` parses.
+// M3 lane 13 r216 (H2M_FAST with 0x1e5af0 and 0x30bf0; control 232 at 1234 B; 0x1e5af0 reads 41 in this reduced
+// image unless 0x1faa20's file is in it). Allocator reading: up's three components (rank 152, B2..B6) colour after
+// every rotation value above them; one with 144 that takes XMM5 later would need to colour first for up to land in
+// XMM5-7. A forced-ranking search (20 single decisions) is best at 193-195 with the instruction distance unchanged.
+// Forms: `up` copied ahead of the settings test 260; the old-up pointer ahead of the settings test 300 (1229 B); the
+// rotation's cross ahead of its dot 238 (1241 B); `forward` declared ahead of the outer cross 232 (same code); the
+// rotation dot as dot3f(&axis, &limited) 232 (same code). Body unchanged.
 // @retail 0x1f1460
 void function_1f1460(s_shape_state const *ground, vector3f *up_result, vector3f *forward_result,
     s_shape_carrier_contact const *state)
@@ -2949,6 +2956,15 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // 0x1f19c0 drops to 11); the inner loop's admission test with the NONE test first 413 (aligned 216); the object velocity
 // declared at function scope 413 (identical code); the candidate test with `dot < minimum` first 505 (2055 B); the first
 // loop's list base read once ahead of the loop with the count read in the loop head 415. Body unchanged.
+// M3 lane 13 r216 (H2M_FAST with 0x1f19c0, 0x1f2a80 and 0x1f2e60, all MATCH each run; control 413). Frame reading:
+// the packer places 4-byte objects by reference count, and the first to try the argument homes takes the request's
+// dead home; here the count (9 references, each source read of the volatile is one) beats the component pointer (7),
+// where retail's count has 6 (it reads the count once at the increment, switches on that register through a dec chain
+// and stores it once), so retail's component takes that home and the count the bottom cell. Forms: `switch (count)`
+// (case 1 then 2, or 2 then 1) on the volatile count 439 and 439; with the bit-3 helper at both settings tests 433 (2105
+// B); with both stepping subtractions through vector3d_from_points3d as well 427 (2105 B); the helper and the first
+// loop's count read in its head 429 (2105 B); a plain count with the switch 442; a plain count with the switch, the
+// helper, the head count and the subtractions 423. Body unchanged.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)

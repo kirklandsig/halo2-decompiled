@@ -1219,6 +1219,22 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // 693 (`4249 B`, `movzx` still swaps `local_14` to `esi`); member mass + reversed Block-1 `&&` 684 (`4252 B`); member
 // mass + `local_15` in Block 4 917 (`4240 B`); 6-use value copy `marker_fwd = local_24.matrix.forward` 731 (`4286 B`).
 // Body unchanged at 626.
+// M3 lane 7 r289 (fast screens with 0xbadc0, 0x1d2280, 0x1d2070, 0x1d1e40, 0x1cf9f0, 0x1d1260, 0x142eb0 and 0x1eb550
+// MATCH each run; control 626 at 4250 B, aligned 139; body unchanged). Question: is one node count ahead of the first
+// limit block behind all five step products? Diagnostic (redundant paren pairs around the entry test's fabs, restored
+// at once): one pair 634 (4249 B, aligned 137), two pairs 635 (4246 B, aligned 113), three pairs 624 (4250 B, aligned
+// 129). With three pairs `arg_1 * field_20`, `rate * field_20` and the three later `field * arg_1` products are all
+// retail's at once. The compiler's operand ranking on the kept body says why: the first block's field load ranks
+// 0x14008, above the argument's 0x10020, and the three later field loads rank 0x10008, below it, where retail has each
+// the other way round; so retail's text ahead of the first block is three nodes longer or one shorter than this one,
+// counted modulo four. With two pairs the second block's zero and magnitude registers are retail's but
+// `rate * field_20` flips. No pair count changes the forward products of the second and third blocks: those follow
+// symbol numbers, as the earlier rounds found (forward.i is numbered 865, right after the projection's dot local 864;
+// forward.j and forward.k 1135 and 1136, after the velocity's j and k at 1122 and 1124; the velocity's i 687 and the
+// projection's difference 699, 701 and 703 lie between, where retail needs forward.i and forward.j below all of them).
+// Real forms: the bit-13 flag converted without its cast 974 (4250 B, aligned 142: `test ah, 0x20` again and all five
+// products still the wrong way round), all five flags without casts 974 (the same code), the four record flags
+// without casts 626 (the same code as the control).
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {

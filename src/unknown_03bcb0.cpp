@@ -1446,6 +1446,12 @@ void function_41040(long index, long part_index, long group, byte weight,
 // tag/stage/pass registers plus our `add esi` against retail's `mov edx, [esi + 0x4ba138]` (0x4cc0b) and `lea esi`
 // (0x4cc17) ~12, case 18 `pass * 10` ~8, geometry lookup load order (retail 0x4cec1-0x4cf12) ~20, key/imul scheduling
 // (0x4cf16-0x4cfd4) ~25, primitive switch arm order ~8, and the 8 B size gap after the code. Nothing plain moved it.
+// M3 lane 8 r297 (fast screen with 0x4dfa0, 0x4de20, 0x4e0d0, 0x15d70, 0x44940, 0x449e0, 0x4cbb0, 0x40f60 and 0x41020,
+// all MATCH; control 305, aligned rows 135). The zero of case 19's `> 0.0f` test is a memory operand in both builds
+// (retail reads 0x45dbd8 there), so that row is not a difference. Tried on this body: the key typed `word` 305 (same
+// code); the key typed `byte` from `(byte)handle` 374 (1180 B); the group type in a `dword` local for its two tests 305
+// (same code); the instance flag declared at the top of the `mode != NONE` block 305 (same code); the primitive word
+// read ahead of record_material 327 (aligned 134). Body unchanged.
 // @retail 0x4cbf0
 bool __stdcall function_4cbf0(long tag, long context, long pass, long stage,
     long entry_index, long handle, void *record)

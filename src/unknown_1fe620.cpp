@@ -854,6 +854,17 @@ static __forceinline long real_to_long(real value);
 // (repro 28 at `1861/1861 B, +0x1c4, fr=0x48, al=27, mk=6`): ternary `local_18` clamp, `local_12 < local_20`, named
 // `ratio` local in `else`, and `ticks_f` local + no `local_20` all tie 28 (`mk=6`); dropping `local_20` alone 30
 // (`mk=8`); flipped `local_12 >= local_20` 40 (`mk=25`). Still BLOCKED-BY 0x210850 and 0x1697c0. Body unchanged.
+// M3 lane GA r123 (14 untried compiled fast trials + 1 repro with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and
+// 0x259d0 all 5 MATCH and caller 0x1fc7e0 unchanged at 1148 every run; control 373 at 1861/1861 B, +0x2, fr=0x4c;
+// body unchanged): on main's 373 base, `final_ticks` read ahead of trig block, `local_18` with `+0x38` first,
+// empty-if resolver, `(local_11 & 0x80000000u) != 0`, and named `actor_pos` pointer all tie 373 (same code);
+// `+0x7c0` init ahead of `+0x7bc` 419 (`1852 B`), tail sums directly from `local_25` 429 (`1861 B`), single `&&`
+// prop flag without `local_2` 451 (`1861 B`). On lane 16 r252's single-file `28` composite (repro 28 at
+// `1861/1861 B, +0x1c4, fr=0x48, 467/467 insns, al=27, mk=7`): named `cap_factor = 1.5f` ties 28; `rate > 0.0f`
+// first 33 (`1861 B, al=31, mk=11`); `else` updating `local_15`/`local_12` before `real_to_long` 144 (`1861 B,
+// al=37, mk=20`); shared `real_to_long` after `if/else` 166 (`1841 B, al=68, mk=21`); reading `*(real *)(local_1 +
+// 0x754)` ahead of `local_18` clamp 173 (`1873 B, al=31, mk=12`); `if/else` `tan` 175 (`1854 B, al=52, mk=36`).
+// All keep the timer-block `XMM3`/`XMM6` pair swapped; still BLOCKED-BY 0x210850 and 0x1697c0. Body unchanged.
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {

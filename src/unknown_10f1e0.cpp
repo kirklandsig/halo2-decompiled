@@ -3759,6 +3759,17 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // guards restores all 3 inner frozen-bit tests without a header edit (`634`, `2591 B, al=112, mk=70`); re-fetching
 // `UNIT_ANIMATION_CONTROL(local_0)` in `channel_dc` only / all 3 channel blocks `629` (`2585 B`) / `637` (`2591 B`,
 // `0xdd360` MATCH). Still BLOCKED-BY contributor 0xe6a20. Body unchanged.
+// M3 lane GC r56 (14 untried compiled fast trials with 0x111590, 0x113910, 0x10eef0, 0xe6a20, 0xe6b00, 0x10dc70,
+// 0x10eaf0, 0x10ff40, 0x1cb5b0, 0x1cd070, 0xb6760 and 0xdd360 all MATCH every run; control 557 at 2573/2577 B, +0x0,
+// fr=0x7c, 703/703 insns, al=116, mk=74; body unchanged): nesting the three tail `!(local_2->flags & 1)` guards so the
+// first `jne` jumps straight to the tail exit 616 (`2565 B, al=125, mk=74`; with `channel_9c` active check inside 616
+// at `al=122, mk=71`; with `!(bool)(local_2->flags & 1)` 619 at exact `2577/2577 B, al=120, mk=69`; with `fr=0x80`
+// combined `local_30` 591 at `2569 B, +0x28, fr=0x80`; with direct `||` `local_29` 614); `c_animation_channel *ch0`
+// local (channel-0 block only or across all sites), direct `local_0->parent_index` dropping `local_25`, and `word
+// active_flags` at all three `0xe6a20` sites all tie 557 (identical code); `local_29` with `0x7000101` compared first
+// 556 (`al=127, mk=87`); `local_29` via bitwise `|=` 619 (`2578 B`); split `if`/`else if` clear test 624 (`2562 B`);
+// `long *weapons` pointer loop 612 (`2565 B`); dropping `local_24` in case `0xc000043` 570 (`2565 B`). Still
+// BLOCKED-BY contributor 0xe6a20. Body unchanged.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {

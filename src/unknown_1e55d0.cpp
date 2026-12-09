@@ -920,6 +920,15 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // `0xb7430` taking `point3f const *position` (alone or with `real_point3d_set`) scores 6 (`1164/1164 B, +0x29c,
 // 341/341 insns, ex=8, mk=0`), confirming the post-`0xb87b0` reload order stays tied to the disabled real `0xb7430`.
 // Still BLOCKED-BY 0xb7430. Body unchanged at 262.
+// M3 lane 7 r289 (fast screens with 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740,
+// 0xb77d0, 0x118700, 0x1f0450 and 0x1fa810, all MATCH each run; control 262 at 1192/1164 B, aligned 309; body
+// unchanged). Question: does the written-out position move come closer when it is spelled as 0xb7430's own body
+// spells it? The component index of the moved object in a named local (two uses) 262 (the same code); the refused
+// position as an empty arm with the move in the else arm 262 (the same code); the 0x1c4a80 argument written
+// `&position == NULL` 267 (1120 B, aligned 288: 0x1c4a80 is then a call with its two pushed zeros as in retail, the
+// arms and registers around it as before); the object index read through the `physics` parameter 262 (the same
+// code); the countdown test as `if (state[1])` 263 (re-measured on this base, first difference +0xad). Still
+// BLOCKED-BY 0xb7430.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

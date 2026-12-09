@@ -2153,6 +2153,12 @@ struct s_actor_looking_structure_view
 // angle ahead of the fraction 155 (931 B); a named pointer to the current direction for the trace call only 14, for
 // the rotation only 14, for the rotation and the trace 14 (the tail dot's products turn as well), for the score only
 // 146 (928 B). Body unchanged.
+// M3 lane 4 r322 (fast screen with 0x296e60, 0x146320, 0x297660 and 0x2980d0, MATCH each run; control 4): the
+// rotation through the shared header's other existing helper (cross i first, dot axis-first) 129 (927 B; inlined
+// from this file, so its products join this file's sorts); that header only included 4 (same code); named cosine
+// and sine locals in the call's order ahead of the rotation 25; the counter declared ahead of the `for` 4 (same
+// code); the angle ahead of the fraction 4 (same code, as listed); the direction copy member by member i, j, k 92
+// (931 B). Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
