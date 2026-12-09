@@ -139,7 +139,7 @@ extern s_slot_handler_2 g_47ef58;
 
 #if GAME_BUILD
 // verified at 0x46f848..0x46fa4f
-static s_slot_child g_46f848[26] =
+s_slot_child g_46f848[26] =
 {
 	{0x80, 1, NONE, {0}, 0, 0, 0},
 	{0x4, 1, NONE, {0}, 0, 0, 0},

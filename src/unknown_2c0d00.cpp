@@ -1684,6 +1684,28 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // (`3764 B`); `model` local + `definition->model.tag_index` 720; direct `*(long *)(object + 0x248)` alone 857 (`3713 B,
 // al=135`, breaks the accidental row-660 re-sync); nested physics `if`s alone and nested outer `object_index` guard tie
 // 718 (same code).
+// M3 lane GB r115 (14 compiled untried source trials with 0x2c0d00, 0x29a190, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060 and
+// 0x25d810 all MATCH, 0x29cbb0 378 and 0x2c41b0 625 throughout; control 718 at 3731/3731 B, +0x4a, fr=0x2cac, 923/921
+// insns; body unchanged): 8 untried non-dead `straight` forms (`byte straight` uninit/`= 0` + both elses 865/865; uninit
+// `bool` + inner else setting both `straight`/`aligned` + outer else `straight` 865; `false` + `if (!previous_direction)`
+// first + outer else 865; uninit `self_unit`/`actor`/`straight` set in `else` 932 at `3745 B`; uninit `actor`/`straight`
+// set in `else` + inner else 884; uninit + inner else or `straight = true` before `if (previous_direction)` + separate
+// `if (actor_index == NONE) straight = true;` 865/722) all hoist `1` to `0x2c0d99` and drop `0x2c0e9a`. Clean forms:
+// direct `physics->spheres[s]` 878 (`3744 B, fr=0x2cb0`); reusing `type` local at lines 1875/1936/2016 824 (`fr=0x2cb0`);
+// `word` `obstacle_flags`/`sphere_flags`/`moving` 863 (`3713 B`); `type == 0` `vector3d_from_points3d` + clean tail 722
+// (`mk=92`; + `word` flags + direct spheres 878); nested both radius gates + 1-expr sphere + direction-first vel dots +
+// combined `&&` sphere moving dot 714 (`3731/3731 B, mk=65`, -4 under bar). Body unchanged at 718.
+// M3 lane GD r58 (14 valid compiled untried clean HEAD fast trials with 0x2c0d00, 0x29a190, 0x2c3550, 0x29c860,
+// 0x2c3030, 0x2c2060 and 0x25d810 all MATCH, 0x29cbb0 378 and 0x2c41b0 625 throughout; control 718 at 3731/3731 B,
+// +0x4a; body unchanged): 10 untried non-dead `straight` forms (`if (actor_index == NONE)` first with uninit `straight`
+// + inner else `865`, pre-prev `straight = true` `722`, `bool straight = false` + inner else `865`, or both `straight`/
+// `aligned` uninit `919` at `3745 B`; `bool straight = (actor_index == NONE)` `784` at `3736 B`; `bool straight = false`
+// + `dot > 0.95f` + both elses `865`; both `straight`/`aligned` uninit + both elses `922` at `3745 B`, drops both entry
+// stores; `if (!previous_direction)` first + uninit `865`; ternary `actor = ... ? actor_get : NULL` + uninit `straight`
+// `744` at `3736 B`; `if (dot <= ...)` false clears `842`) all fail to emit both `0x2c0d99` and `0x2c0e9a`. Clean body
+// forms: `vehicle_index` inside `if (dot > 0.0f)` `887` (`3745 B, fr=0x2cb0`); `vector3d_from_points3d` at both
+// `type == 0` and object distance `862` (`3713 B`); `<` radius-gate continues alone or paired with `dot3f(&difference,
+// direction)` + `moving | (sphere_flags | obstacle_flags)` tie `718` (`3731 B`). Body unchanged at 718.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,
