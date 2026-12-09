@@ -1706,6 +1706,11 @@ void function_1e3b60(long actor_index);
 // first actor pointer with no second lookup 98 (254 B: retail looks the actor up again); the argument through an
 // unsigned round trip 25 (same code); the swarm arm ending in its own NONE store and return, test written `!= 0`, 32.
 // The index is still pushed for 0x262ba0 where retail passes it in EAX. Body unchanged; still BLOCKED-BY 0x262ba0.
+// M3 lane 14 r214 (reduced-image screens with 0x262ba0, 404 there as control, and its six matched neighbours; 0x262ba0's
+// file is open this round): five forms of 0x262ba0's `update` flag, which keeps EBX from the actor index there (see its
+// note): 25 here in every form. Retail expands 0x2641c0 in 0x262ba0 and calls it in 0x264210, where this build's link
+// expands both or neither, and our link expands 0x25c820 at 0x262ba0's release site where retail calls it, so the
+// rank the actor index needs comes only with both. Body unchanged; still BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {
