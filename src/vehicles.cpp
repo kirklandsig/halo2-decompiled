@@ -8216,6 +8216,12 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // magnitudes written as the field ternaries 1180 (5207 B, 1205/1179 instructions) [442: the maximum and lift blocks
 // then differ by one row; the surplus is the unrolled reversal loop and the scheduling around it]. All held as a patch
 // (lead); every form raises the positional count until the reversal loop is rolled as retail's. Body unchanged.
+// M3 lane 6 r307 (reduced-image screens with 0xf44a0 118, 0xf1380 and 0x30bf0 MATCH; control 948 at 5094 B, frame 0xf8,
+// aligned 1024, masked 486). Every form gave the same code (948): the side brake limit as `definition field * g_4678d0`
+// (retail loads the global first, ours the field); the brake sign as `if (!(0.0f > side_speed)) brake = 0.0f - brake;`;
+// the strafe call's last scale as `flip_scale * strafe_fraction * field` (retail multiplies fraction by flip scale, then
+// the field from memory; ours loads the field first); the strafe target's i row as `facing.left.i * strafe` like j and
+// k; `along` summed in i, j, k order. Body unchanged.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {
