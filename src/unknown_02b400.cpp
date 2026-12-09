@@ -521,6 +521,16 @@ struct s_2fd90_projection
 // decisions finds nothing lower: what is left is the j/d colours, retail's copy of the reciprocal out of the divide's
 // register (`divss xmm7, xmm0; movaps xmm0, xmm7`, scale then in XMM7) and the scaling's unshared reciprocal-times-scale
 // product (computed once per row in retail). Body unchanged.
+// M3 lane 2 r213 (fast screen with 0x2fb70, 0x141590 and 0x2c790; control 122, aligned 93, register-masked 46). Retail
+// does not share the scaling's reciprocal-times-scale product between the rows (j row first; the reciprocal copied to
+// a second register for it), which also gives the scale its extra references. Forms: the rows j then i 120 (an order
+// move); with either row spelled scale first 120 (same code), i first with the j row spelled scale first 122 (same
+// code: commuted spellings are still shared); the two rows as a counted loop over the normal's array 119 ascending,
+// 121 descending, ascending with `*=` 119 (1279 B each, first +0x12: the product is then computed per row, but the
+// first cross product's operand sides flip); on the held half-size order (110), the descending loop 109 and the
+// ascending loop 107 (1279 B, +0x12, register-masked 33), its counter declared at the top or first 107 (same code),
+// a `short` counter 259 (1321 B). Diagnostic: 1-7 unused initialised locals at the top of the 107 form 109, 111,
+// 111, 129, 129, 109, 107, the +0x12 flip in each. Body unchanged.
 // @retail 0x2fd90
 void function_2fd90(s_2f800_view const *view, box2f const *clip, byte *out)
 {
@@ -1574,6 +1584,15 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // (`c=3, ret 4, fr=0xd0`) `reciprocal_normalize.h` + `scale_particle_vector_2b` (both arms or asymmetric) 814 (`3423 B,
 // mk=152`, + `function_259d0` 815), `vector3f *` pointer alias around mid-arm lifetime store 830 (`3407 B`, still
 // hoists store and tail-merges `vx`/`vz`). Body unchanged at 822.
+// M3 lane 12 r247 (reduced-image screens with 0x38390 MATCH; control 822 at 3483/3483 B, +0x17; body unchanged):
+// the state parameter as `void *` with a `byte *` local cast from it, as the matched draw function 0x391f0 takes it,
+// 822 (same code); the parameters as (remaining, state, definition), the order retail's caller setup implies (EBX
+// set before XMM0), with the declaration and the one call changed together, 822 (same code), as (definition, state,
+// remaining) 821; the exclusion hit and the search loop as one if/else (`exclusion > 0 && within` sets the flag, the
+// search in the else arm, the three deltas computed ahead) 822 (same code); the maximum speed read ahead of the
+// magnitude 822 (same code); the search as `for (k = 0; !inside && k < nearby_count; ++k) inside = 0x38390(...)`
+// 844 (3470 B). Retail's call to 0x38390 passes the point in ESI and the volume in ECX; its vertex stays in ESI for
+// that call. All five keep 0x38390 expanded and the state on the stack.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

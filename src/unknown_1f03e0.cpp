@@ -849,6 +849,14 @@ PRIVATE inline real shape_dot(vector3f const &a, vector3f const &b);
 // Forms: `up` copied ahead of the settings test 260; the old-up pointer ahead of the settings test 300 (1229 B); the
 // rotation's cross ahead of its dot 238 (1241 B); `forward` declared ahead of the outer cross 232 (same code); the
 // rotation dot as dot3f(&axis, &limited) 232 (same code). Body unchanged.
+// M3 lane 6 r306 (H2M_FAST with 0x1e5af0, 0x30bf0 and 0x1faa20, all MATCH; control 232 at 1234 B, aligned 140). Frame
+// reading: retail stores the sine at the frame's lowest cell and the cosine in the up-result argument's dead home; ours
+// the reverse. The packer gives the argument home to the 4-byte value with more references: ours has the sine at 4
+// (its three row products read it from memory) and the cosine at 3 (one load serves the rows), retail the cosine at 4
+// (1 - cosine and one row from memory, one load) and the sine at 3, so the homes follow the rotation's schedule. Forms:
+// the sine and cosine as `long double` 313 (1177 B); the settings pointer dropped (read at the test) 232 (same code);
+// the sine and cosine declared `const` 232 (same code); both declared bare at the top of the arm and assigned at the
+// trig 232 (same code); the angle computed ahead of the `limited` copy 242. Body unchanged.
 // @retail 0x1f1460
 void function_1f1460(s_shape_state const *ground, vector3f *up_result, vector3f *forward_result,
     s_shape_carrier_contact const *state)
@@ -2965,6 +2973,21 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // B); with both stepping subtractions through vector3d_from_points3d as well 427 (2105 B); the helper and the first
 // loop's count read in its head 429 (2105 B); a plain count with the switch 442; a plain count with the switch, the
 // helper, the head count and the subtractions 423. Body unchanged.
+// M3 lane 4 r323 (fast screen with 0x1f19c0, 0x1f2a80 and 0x1f2e60, all MATCH unless noted; control 413 at 2089 B,
+// masked aligned rows 118). A plain count with its address taken (`(void)&count;`) in place of the volatile one
+// compiles exactly as the plain count does: alone 531 (2092 B, 0x1f19c0 11), with `switch (count)` 442, with the
+// switch and the bit-3 helper at both settings tests 423, with the helper only 550 (2108 B, 0x1f19c0 11), declared
+// between the two NONE stores with the switch and the helper 421. Float ledger on main's body: the two candidates
+// that hold XMM6/XMM7 from the normalize to the end of the iteration loop (163 each, 8 references) are the
+// normalized desired.i/j, carried across the inner loop's calls; direction's components are not candidates there and
+// the entry zero's weighted cost is below zero. Diagnostics (not source forms): direction written by fields
+// everywhere (no aggregate copy, the count-2 arm through a named dot) 421 (2073 B, a re-measure: the inner dot
+// still reads direction from the stack); that with desired read through a volatile view in both count arms 468
+// (2061 B): the inner dot then multiplies by XMM6 and XMM7 as retail's does and the entry zero is held in a
+// register (XMM7); the fields form with an early call that takes &desired ahead of the iteration loop (wrong code)
+// 524 (2055 B): the entry zero then takes XMM6 as retail, the inner dot still reads the stack. So retail's
+// residency needs both at once: desired's components not carried in registers over the iteration loop, and
+// direction free of address uses. Body unchanged.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)
