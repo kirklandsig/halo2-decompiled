@@ -867,6 +867,12 @@ real function_11e000(point3f const *b, point3f const *a, vector3f const *d);
 // (mk=68), block-scoped `settings`, and nested `actor[0x3f2]` clear all tie 257 (3038 B); swapped `parameters[0x618]
 // && parameters[0x46]` 260 (3038 B); block-scoped `source` (alone or with `settings`) 607 (3038 B, al=114, mk=73);
 // reusing `actor` in `count == 0` reset alone 804 (3038 B, +0xd). Still BLOCKED-BY 0x262a30 and Opus-owned 0x13e2d0.
+// M3 lane 15 r211 (reduced-image fast trials with the same 13 matched peers MATCH every run; control 256 at
+// 3039 B, al=144, mk=78): sorted-loop test as `if (position->unknown4c && !(...)) { ... } else break;` 257 (3038
+// B, same code); owner as one `*reported_owner = owner != actor_index ? owner : NONE;` 613 (3033 B); `result` read
+// before the `reported_entry` copy 272 (3023 B); `long index = (short)sorted_indices[i];` 262 (3034 B); the two
+// sorted-input globals stored in the other order 259 (3038 B); `context->unknown680` cleared before the sort 267
+// (3038 B). Body unchanged; still BLOCKED-BY 0x262a30 and the sorted-loop 0x2600a0 site.
 // @retail 0x260670
 s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *request,
 	s_261d20_entry *entries, short count, s_261d20_entry *reported_entry, long *reported_owner, byte *scratch, bool *has_path)
