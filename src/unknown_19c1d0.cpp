@@ -771,6 +771,14 @@ void function_19c6d0(s_record_pool *data, long key0)
 // passed through one pointer local 51 (same code). Reading: only a constant-offset store through the very pointer
 // local the scan reads its bound through stops the merge; the parameter and the iterator's field count as other
 // symbols. Body unchanged at 65.
+// M3 lane 11 r224 (fast screen with 0x19c6d0 and 0x19c190, both MATCH each run; control 65, the one-use key-local form
+// re-measured 51). On the key-local form: the found arm's flag set through `level_datum_get(data, iterator.index)` 43
+// (393 B; the bound still hoisted, the datum recomputed and the index in EDI), through `level_datum_get(iterator.data,
+// iterator.index)` 43 (same code); diagnostics: the key count kept live across the walk 51 (the same scan: extra
+// pressure does not stop the hoist), the pool passed to a call in the walk 66 (412 B, still hoisted). On main: the
+// entry key read once into a local at the top of loop 1 for the test and both stores 97 (393 B: retail re-reads it
+// for the flagged store); the flag set through `level_datum_get(data, iterator.index)` 57 (393 B, the scan still
+// hoisted; a second path to the datum the step returned, a lead only). Body unchanged at 65.
 // M3 lane 13 r216 (H2M_FAST with 0x19c6d0 and 0x19c190, both MATCH unless noted; on the one-use key-local 51
 // form). The bound re-read is decided inside the walk's step: a store through the step's own pool pointer stops the
 // merge, wherever it stands in the step (at its top or in its found arm the pool also becomes a register argument:

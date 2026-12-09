@@ -1209,6 +1209,12 @@
 // first cross through cross3f_staged and v4 declared first 492 (2630 B). Left on the 2625 B form: the -1.0 constant
 // in XMM4 and the reciprocal in XMM3 at the entry (retail XMM1 and XMM5), which rotates every product register of
 // the special arm, v2.j multiplied from memory twice where retail loads it into the freed XMM5, and the v3/v4 homes.
+// M3 lane 14 r215 (fast screen with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740 MATCH and 0x4a1e0 at 303 each run;
+// control 536 at 2622 B, frame 0x54, 593 rows apart by a line alignment): v3 chosen by an if / else if / else
+// statement 718 (2680 B); the two shape pointers as two ternaries on the shape type 710 (2657 B); the four vectors
+// chosen in one if/else on special 759 (2706 B); the mode stored ahead of the six pins in the first arm only 521
+// (2622 B, but 624 rows apart: retail stores the mode after the pins, so this is a register coincidence, not kept);
+// in all three arms 577. Body unchanged.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,

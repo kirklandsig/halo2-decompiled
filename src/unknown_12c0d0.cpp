@@ -1750,6 +1750,13 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // the rest is elsewhere. Forms: the load's `waited` flag declared first 188 (same code); the result tested first in the
 // early-return condition 213 (659 B); the result declared after the early return 213 (652 B); the failed flag declared
 // at the load call 203; the restricted and failed flags declared after the early return 203. Body unchanged at 188.
+// M3 lane 6 r306 (H2M_FAST with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and
+// 0x12d5a0, all MATCH each run; control 188 at 651/658 B, +0x16, aligned 75/84). Forms: the unscaled bit read from
+// the flags at its three uses (no local) 229 (650 B); the request bit passed to the load call straight from the flags
+// 236 (644 B); the load call's waited and failed flags as two fields of one local record 194 (651 B), with the fields
+// in the other order 194; the result typed as the resource and cast at the returns and stores 188 (same code).
+// Reading: the unscaled bit lives in BL from entry in both builds; dropping either flag local moves the entry
+// schedule off retail's (first difference +0x2/+0x3). Body unchanged.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

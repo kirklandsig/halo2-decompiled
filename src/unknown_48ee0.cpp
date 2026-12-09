@@ -970,6 +970,22 @@ extern real g_4c9798[36];
 // `real &extent` `273` (`1486 B`, adds a `fov` home); upper-clamp-first `size` `315` (`1479 B, fr=0x24`) and reversed
 // nested ternary `284` (`1479 B, fr=0x24`, both move `0x31170`/`0x32350` to `211`/`379`). Still BLOCKED-BY 0x48e70.
 // Body unchanged.
+// M3 lane 15 r211 (fast screen with 0x48e70, 0x1cf50 and 0x1ddd0 MATCH each run, callers 0x31170 210 and 0x32350
+// 370 unchanged; control 144; every form on the held leads, `inline` on 0x48e70 a match-only diagnostic, both files
+// restored after each run; merged lead rebuilt 3, unmerged 16). The frame packer read directly (objects in packing
+// order with their counted references): on the unmerged lead the mode (6) packs ahead of the clamped size (5), and the
+// extent (3, reaching its count at the widening's join) packs ahead of the distance (2), so it takes the height
+// limit's slot; with the one-zero-store mode chain the clamped size and the mode both count 5 and the clamped size
+// packs first (retail's two low slots), leaving only the extent/distance pair in the frame. Retail's pairing needs the
+// distance packed ahead of the extent: three references reached before the extent's third, or the extent at two.
+// Forms: the separate extent with the clamp in place as a nested conditional 219 (size and mode slots right, but the
+// clamp loses retail's speculative maximum store); the same with `if (size < 128) size = 128; else size = size >
+// maximum ? maximum : size;` 219 (same code); the extent assigned in an if/else reading the state field in each arm
+// 340 (1487 B); a dead zero initialiser on the extent 16 (no count change); the square as `extent * state[8] *
+// extent` 16 (same code); on the merged lead, a base-extent local copied into the size and the size widened 3 (same
+// code), the size widened as `extent + term` or `term + extent` 272 (1485 B, the copy gets a home); the inverse
+// through a file-local helper taking the distance by const reference, read on the frame only: distance still 2.
+// Body unchanged; still BLOCKED-BY 0x48e70.
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {

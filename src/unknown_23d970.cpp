@@ -1487,6 +1487,14 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // comes from. Also on the 203 form: the tick length read once into a named local for its three uses 223 (1261 B,
 // first difference +0x4: retail reads it from the input at each use); the remaining delay named once for the clamp
 // 204 (1261 B, aligned 30 against the form's 19: retail computes the difference in both arms of the clamp).
+// M3 lane 14 r215 (fast screen with 0x1f0870 (198) and 0x1c3770, 0x130f60, 0x23dda0, 0x23dd30, 0x23cea0, 0x23e400,
+// 0x23da00 and 0x23e340, all MATCH; control 45 at 1262 B, 26 rows apart by a line alignment). Question: does `right`
+// as a local of an inline helper (its symbols then numbered at the expansion, after all of this function's own) give
+// the symbol state retail's colours need? The two products in a new file-local inline taking (previous up, forward,
+// up) with `right` inside 223 (1272 B, 46 rows apart; `__forceinline` the same, with the up normalize moved inside it
+// too 223). `right` and the two products in a `{}` block of their own 45 (the same code); a forward pointer local for
+// the forward copy and both products 223 (1272 B). A forced-ranking search on this body (10 single decisions) found
+// nothing below 45. Body unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {
