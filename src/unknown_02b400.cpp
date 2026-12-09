@@ -1593,6 +1593,11 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // magnitude 822 (same code); the search as `for (k = 0; !inside && k < nearby_count; ++k) inside = 0x38390(...)`
 // 844 (3470 B). Retail's call to 0x38390 passes the point in ESI and the volume in ECX; its vertex stays in ESI for
 // that call. All five keep 0x38390 expanded and the state on the stack.
+// M3 lane 16 r255 (fast screen with 0x38390, 0x391f0, 0x28580 and 0x12de70, all MATCH; control 822 at 3483 B; still
+// expands 0x38390, the inliner calibration the notes above record): the admission count declared at the top beside
+// the volume count 848 (+0x9); the nearby-volume array declared at the top 822; the nearby append as a store and a
+// separate increment 822; the player count clamped by two ifs 822 (the three 822s the same code); the exclusion radius
+// read from the state at each use with no local 849 (3499 B). Body unchanged.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
