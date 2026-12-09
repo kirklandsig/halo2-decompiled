@@ -2,6 +2,16 @@
 
 The newest entry comes first.
 
+## 2026-12-09: 11165 functions match
+
+```
+matched 11165 of 11326 game functions (2489862 of 2786206 bytes, 89.36%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, 0x54590 lost as an accepted link-time coin flip (its source is unchanged):
+- @Scarlet-Noble's #1985: retail's virtual table for the juggernaut engine (slots 7 and 34) in the whole-game build; no new match, and 0x54590 lost as an accepted link-time coin flip (its source is unchanged).
+
 ## 2026-12-09: 11166 functions match
 
 ```
