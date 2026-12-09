@@ -4313,6 +4313,16 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // (same code); the object index as `unsigned long` 336 (same code); the state-pointer select moved into each inner arm
 // (vehicle and fallback) 583 (2374 B). Body unchanged; still BLOCKED-BY the `local_4` spill / loop-head NONE split,
 // 0x16f3a0, 0x1420f0 and 0x1427f0.
+// M3 lane 5 r309 (H2M_FAST with 0x125b40, 0x220790, 0x11c120, 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and
+// 0x11d950, all MATCH each run; control 336 at 2297/2290 B, +0x12, aligned 314, masked 112). Reading: retail loads NONE
+// into ESI at the loop head for the expanded in-use test and the inactive arm's two stores only, takes ESI for the
+// object index and compares with immediates in the player arm; ours holds NONE in EBX over the whole loop and spills
+// the 0x155760 result. Forms: the rotate helper building its result in a local vector and copying it out 1018 (1757
+// B: the helper is then called, not expanded); the helper reading its input through a local copy 1018 (the same);
+// the seat index named once for the test and the seat pointer 488 (2331 B, first +0x7); the parent's object pointer
+// read in place with its one-use local dropped 472 (2283 B); the lerp base through a const reference to the state's
+// point 503 (2273 B). Body unchanged; still BLOCKED-BY the result's spill / loop-head NONE split, 0x16f3a0, 0x1420f0
+// and 0x1427f0.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

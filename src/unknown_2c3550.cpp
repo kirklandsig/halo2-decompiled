@@ -1442,6 +1442,16 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // test's statement first 628; the pointer as an address-taken local (a reference declared and unused 625, read through
 // it in the step loop 625, stored through it with the test's own lookup 627). Body unchanged; still BLOCKED-BY
 // 0x2c0d60 and 0x2c0d00.
+// M3 lane GB r119 (12 untried compiled clean single-file fast trials with all 12 matched peers 0x270930, 0x26ccb0,
+// 0x29a190, 0x2c0d00, 0x2c1fb0, 0x2c3550, 0x2c35c0, 0x2c3cc0, 0x2c3680, 0x2c3900, 0x2c3d40 and 0x2c4030 MATCH,
+// 0x2c0d60 718, and 0 caveats on 0x2c41b0; control 625 at 2986/2986 B, +0xa, fr=0x1f88, al=328, mk=178; body
+// unchanged): `obstacles->count < 64` in state-point add, `for` node walk with parent step right after `y` copy
+// (`al=295, mk=163`), the blocking count cached ahead of blocking guard, nested `if (last)` in trace loop, nested
+// `if (flag)` in failure scan, and `previous_node` assigned before `previous_point` (`al=342, mk=181`) all tie 625
+// (2986 B); pass-through `previous_point`/`previous_node` from `input` 696 (2986 B); state-point `++obstacles->count`
+// at end 702 (2986 B); retry bit-3 via `TEST_FIELD_BIT` 713 (2986 B); single `*(short *)type` store via `hit_type`
+// 715 (2945 B); `memcpy` for copy-out and pass-through 736 (3011 B, `al=280, mk=161`); `while` copy-out with local
+// output count 797 (3029 B, `al=295, mk=163`). Still BLOCKED-BY 0x2c0d60, 0x2c0d00, and the non-folded result byte.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

@@ -686,6 +686,11 @@ void function_22fba9(c_class_1473c9 *screen)
 // text loop and shared by the text and model loops 23; the text loop's index copied into a `long text_index` used for
 // the argument and the element 23; the model's index narrowed into a named `short` ahead of its helper call 23 (all
 // five the same code). Body unchanged.
+// M3 lane 1 r227 (reduced-image screen with 0x22facd, MATCH each run; control 23): the shared counter declared and
+// zeroed after the `animating` call inside the pane test 66; the text loop's body as `if (!text || !animating) continue;`
+// then the start 23 (same code); the model loop's test written `pane->model_count > i` 23 (same code); the text loop's
+// test written `pane->text_count > i` 25; the text block array read into a loop-body local and indexed 51 (422 B).
+// A forced-ranking search over 40 builds found nothing below 23. Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

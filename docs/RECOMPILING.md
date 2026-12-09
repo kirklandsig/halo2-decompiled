@@ -23,19 +23,19 @@ Libraries are not decompiled: the C runtime, Direct3D, DirectSound, Xbox Live,
 Bink and the rest of the SDK. A console build links the SDK's own libraries,
 and the native port replaces them (see [Native port](#native-port)).
 
-## Latest whole-game build (2026-12-08)
+## Latest whole-game build (2026-12-09)
 
-`python tools/game_build.py` on `main` at `015684f86` (after batch 567, #1974), with
-the same counts as the earlier measurements:
+`python tools/game_build.py` on `main` at `be914399a` (after #1981 and #1990),
+with the same counts as the earlier measurements:
 
-| Step | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 |
-| --- | --- | --- | --- | --- | --- |
-| Compile | all 1883 objects compile | all 1884 objects compile | all 1885 objects compile | all 1886 objects compile | all 1887 objects compile |
-| Link with the stub files | links | links | links | links | links |
-| Symbols left unresolved without the stub files | 36 | 25 | 17 | 17 | 17 |
-| Game functions with source that the build cannot reach | 2357 | 994 | 104 | 50 | 35 |
-| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 4 of 2573 | 4 of 2756 |
-| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2573 | 7 of 2756 |
+| Step | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Compile | all 1883 objects compile | all 1884 objects compile | all 1885 objects compile | all 1886 objects compile | all 1887 objects compile | all 1887 objects compile |
+| Link with the stub files | links | links | links | links | links | links |
+| Symbols left unresolved without the stub files | 36 | 25 | 17 | 17 | 17 | 17 |
+| Game functions with source that the build cannot reach | 2357 | 994 | 104 | 50 | 35 | 32 |
+| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 4 of 2573 | 4 of 2770 | 4 of 2783 |
+| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2573 | 7 of 2770 | 7 of 2783 |
 
 From 2026-12-07 the globals rows leave out 13 globals that are references to
 another object's fields, and each global is compared only up to the end of its
@@ -57,27 +57,42 @@ below), and `g_444ae0` is defined for the game build (#1845). The console
 build takes the library code from the SDK's libraries, and the native port
 replaces it.
 
-### The 35 unreachable functions
+### The 32 unreachable functions
 
 A linked program keeps only the code its entry point can reach. These
 functions have source, but nothing in the build points at them yet:
 
-| Why | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 |
-| --- | --- | --- | --- | --- | --- |
-| only retail's read-only tables (virtual tables and constant dispatch tables) hold their address | 1451 | 541 | 71 | 26 | 24 |
-| called only by other unreachable functions | 811 | 384 | 27 | 18 | 8 |
-| inlined into every caller we have | 55 | 46 | 5 | 5 | 3 |
-| referenced from initialised data | 10 | 7 | 0 | 0 | 0 |
-| no caller found yet | 30 | 16 | 1 | 1 | 0 |
+| Why | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 |
+| --- | --- | --- | --- | --- | --- | --- |
+| only retail's read-only tables (virtual tables and constant dispatch tables) hold their address | 1451 | 541 | 71 | 26 | 24 | 21 |
+| called only by other unreachable functions | 811 | 384 | 27 | 18 | 8 | 8 |
+| inlined into every caller we have | 55 | 46 | 5 | 5 | 3 | 3 |
+| referenced from initialised data | 10 | 7 | 0 | 0 | 0 | 0 |
+| no caller found yet | 30 | 16 | 1 | 1 | 0 | 0 |
 
 ### The globals
 
-Of the 2756 named `g_` globals in the game image, 2645 hold retail's starting
-value, 100 match except for a pointer value that is not verified yet, 4
-differ, and 7 are zero where retail's value is not (2026-12-08, after batch
-562, #1969, which brings Codex lane P's round 735: five storage objects at
-retail's base addresses, and nine strings and pointers named at retail's
-addresses; batch 567, #1974, left them as they were). After #1963, which names the script tables' address fields and
+Of the 2783 named `g_` globals in the game image, 2679 hold retail's starting
+value, 93 match except for a pointer value that is not verified yet, 4
+differ, and 7 are zero where retail's value is not (2026-12-09, after #1981
+and #1990: #1990 stores the network configuration and the sound emitter type
+definition at retail's addresses with the descriptive names kept as aliases,
+and gives three constant tables public linkage, so the pointers to them
+verify). After #1988, which stores five actor behaviour handlers and two of
+their child tables at retail's addresses with the descriptive names kept as
+aliases, so the pointers to them in `g_46eeb8`, `g_47e548`, `g_47d930` and
+`g_47ebf8` are verified, the counts were 2669, 98, 4 and 7 of 2778 (#1986
+left them as they were). After batch 568, #1976, which
+brings Codex lane P's round 736: fourteen constant tables,
+among them the gamepad button tables, the five elapsed-time limit pairs and
+two animation transition tables, now have external linkage, so the game map
+names them at retail's addresses with retail's contents, and the mesh draw
+uses the one shared vertex descriptor table instead of a private copy), the
+counts were 2659, 100, 4 and 7 of 2770, and #1983 left them as they were. After
+batch 562, #1969, which brings Codex lane P's round 735 (five storage objects
+at retail's base addresses, and nine strings and pointers named at retail's
+addresses), the counts were 2645, 100, 4 and 7 of 2756, and batch 567, #1974,
+left them as they were. After #1963, which names the script tables' address fields and
 usage strings at retail's addresses, the counts were 2625, 104, 4 and 7 of
 2740, and #1966 left them as they were. After #1956, whose 131 newly named token strings all hold
 retail's values, the counts were 2563, 130, 4 and 7 of 2704. On 2026-12-07,
@@ -115,6 +130,28 @@ the next definition. The 7 that are zero where retail's are not are
 library's license data, which this project leaves out on purpose: it is
 third-party data, not game code, so it stays zero in our source. On 2026-12-06 the counts were 2309, 140, 78 and 7
 of 2534, and on 2026-12-04 2213, 139, 129 and 18 of 2499.
+
+Most of the unverified pointers are right already. The 93 globals with an
+unverified pointer, together with `g_480bb8`, hold 233 pointers. The link map
+names what they point at, but those targets have no retail address the
+comparison knows, so it cannot place them. Checked by content on 2026-12-09
+(after #1981 and #1990): 170 point at string literals whose bytes are
+retail's, and 61 point at virtual tables where every slot holds the function
+retail's table holds. That leaves 2 pointers in 2 globals (8 in 8 after
+#1988, 15 in 11 on 2026-12-08, after #1983), listed on
+[#9](https://github.com/kirklandsig/halo2-decompiled/issues/9):
+
+- **One virtual table with slots that differ:** `g_47d8f0` (the juggernaut
+  engine; slots 7 and 34, claimed in draft #1985). The table at
+  `g_477088 + 0x4` matches retail's slot for slot since #1986, and `g_479854`
+  (the game engine event) since #1983.
+- **None point at objects with no retail address any more.** `g_467420`,
+  `g_479860` and `g_479864` (a constant table in `src/animation_cache.cpp`),
+  `g_468630` (the sound emitter type definition), `g_477058` (the network
+  configuration) and `g_4670ec` (an unnamed constant table) point where
+  retail's do since #1990, and the behaviour handler objects `g_46eeb8` and
+  `g_47e548` since #1988.
+- **`g_480bb8`,** which points at a virtual table where retail's value is zero.
 
 13 more globals are left out of these counts since 2026-12-07: the game build
 declares them as references to fields of another object (the eight
@@ -233,7 +270,14 @@ game build adds globals of its own, such as the static initializer in #1917.
     its 49 nonzero address fields with retail's targets, and name the 14
     usage strings of the type entries `g_44b098` to `g_44b218` at retail's
     addresses (#1963). The measurement after it compares 36 more globals than
-    the one after #1956 and verifies 26 more pointers.
+    the one after #1956 and verifies 26 more pointers. The Havok shape tables
+    `0x455dc8` and `0x455eb8` come from their classes, `c_shape_reference`
+    and `c_shape_library_base_a`, with retail's slots in order and the code
+    unchanged (#1981), which brought `0x1eb3b0`, `0x2fc520` and `0x2df5d0`
+    into the image (35 to 32). The network configuration and the sound
+    emitter type definition are stored at retail's addresses, and three
+    constant tables have public linkage (#1990), so the six pointers that
+    pointed at objects with no retail address verify.
   - @Roasted-Codes: the listener interface's second slot, so slot 2 of the
     table at `0x45a78c` folds to retail's shared empty body (#1844), and the
     campaign options screen's three members `0x2c52af`, `0x2c5224` and
@@ -258,9 +302,9 @@ image has, not that all the code behind them matches retail.
 
 Roughly in order of how much of the game each item brings into the image:
 
-1. **Retail's remaining read-only tables.** 26 functions are reachable only
+1. **Retail's remaining read-only tables.** 21 functions are reachable only
    through a table that retail keeps in `.rdata` and our source does not build
-   yet, and most of the 18 functions called only by unreachable ones hang off
+   yet, and most of the 8 functions called only by unreachable ones hang off
    them. Building a table means giving its class the members retail's table
    lists, in retail's order, so the compiler emits the same table at the same
    size. Codex lane B works through the largest groups; a single table or
@@ -268,20 +312,26 @@ Roughly in order of how much of the game each item brings into the image:
    owners, are listed in
    [#9](https://github.com/kirklandsig/halo2-decompiled/issues/9#issuecomment-7491882594);
    since that list, `0x4122f0` (#1943), `0x412d48` + `0x412d68` (#1945),
-   `0x412c90` (#1947), `0x412248` + `0x4123d8` (#1949), `0x415360` (#1951)
-   and `0x412c08` + `0x412c28` (#1953) are done. The keyed list `0x412b60` +
-   `0x412b80` is offered on #9 and waits on its owner's OK, and lane B has
-   `0x455e00`.
+   `0x412c90` (#1947), `0x412248` + `0x4123d8` (#1949), `0x415360` (#1951),
+   `0x412c08` + `0x412c28` (#1953), `0x455e00` (batch 567, #1974) and
+   `0x455dc8` + `0x455eb8` (#1981) are done. The keyed list `0x412b60` +
+   `0x412b80` is offered on #9 and waits on its owner's OK.
 2. **Starting values.** 4 globals differ from retail (listed under
    [The globals](#the-globals)). The 7 that are zero where retail's value is
    not are the physics library's license data, which stays out on purpose. Each
    needs its starting value from retail: numbers, a string, a pointer to
    another global or function, or a structure with its fields in retail's
-   order. The 131 that match except for a pointer need that pointer checked
-   against retail's target. Nothing here is claimed now: the 45 behaviour
-   slot handler masks are done (#1929, #1932), their seven `+0x4c` fields
-   turned out to be padding (#1936), and `g_4674ac`, `g_47e548` and
-   `g_44a2a0` hold retail's tables (#1924).
+   order. The 93 that match except for a pointer need that pointer checked
+   against retail's target; a check by content leaves 2 pointers in 2
+   globals (listed under [The globals](#the-globals)). `g_47d8f0`, the
+   juggernaut engine's virtual table, is claimed on #9 (draft #1985), and
+   `g_480bb8` is open. Done so far: the six pointers to the animation table,
+   the sound emitter type definition, the network configuration and a
+   constant table (#1990), the behaviour handler objects (#1988), the table
+   at `g_477088 + 0x4` (#1986), `g_479854`, the game engine event's virtual
+   table (#1983), the 45 behaviour slot handler masks (#1929, #1932),
+   their seven `+0x4c` fields, which turned out to be padding (#1936), and
+   `g_4674ac`, `g_47e548` and `g_44a2a0`, which hold retail's tables (#1924).
 3. **Shared objects.** Some globals that retail keeps as fields of one object
    are separate in our source, so the image allocates them on their own.
    Moving each into its object at retail's offset makes reads and writes land

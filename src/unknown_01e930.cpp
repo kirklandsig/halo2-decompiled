@@ -915,6 +915,38 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // (inline, outlines) / 273 (forceinline, 1098 B, collapses to one post-`memset` `ebx` store); non-volatile 32-byte
 // entry gate helper 294 (DSE'd); `height`/`width` loaded before material `memset`, `height` loaded across
 // `function_155e50`, and height-first size product 295/294/294/294 (`0xa` still takes `esi` over `height`).
+// M3 lane GC r53 (14 untried fast trials + 1 repro with all 16 matched peers MATCH throughout; control 274 at
+// 1101/1098 B, +0x2; body and flags unchanged): in place on 274 (5 trials), `direct_sound` local + positive nesting
+// of both texture tests 275 (`1099 B, al 154, mk 88`), + all-4 positive nesting 275 (`1099 B`), `direct_sound` +
+// positive tail + `function_80e14` 307 (`1079 B`, + texture before `unknown54` 305 at `1081 B`), `direct_sound` +
+// positive tail + flipped `!(flags & 0x200)` + `(real)` timeout cast 277 (`1099 B`). Screened in `/arch:SSE`
+// `src/unknown_1564e0.cpp` on the 1087 B `fr 0x40` lead (repro 294, `al 17, mk 9`; 9 untried trials, restored):
+// uninitialized top-declared `{ long format; dword copy_flags; }` pair (assigned after width/height) 294 (same code;
+// + `function_1358c0(fmt.format)` 294; declared pre-surround 294, proving symbol declaration order alone does not
+// move `0xa` to `ebp`), uninitialized top-declared `width`/`height` tail locals 295 (`1086 B`), file-local texture
+// setup helper returning `format` 348 (`1033 B`, outlines), pre-`memset` `dwTotalVirtual = 0` with intervening
+// `dwLength` / nested brace copy / top zeroed `bins` array all DSE'd at 294, and `MEMORYSTATUS = { 0 }` with
+// intervening `dwLength` between two `dwTotalVirtual = 0` stores 298 (`1087 B`, collapses to one post-init `ebx`
+// store). Remaining: `/arch:SSE`, non-volatile origin of the two entry `status+0x18` stores, and `0xa` in `ebp`.
+// M3 lane GB r118 (22 compiled untried fast trials + 2 repros across 2 batches with all 16 non-caveat matched peers
+// MATCH throughout, 0 caveats on 0x156090; control 274 at 1101/1098 B, +0x2, fr 0x3c; body and flags unchanged): in
+// place on 274 (11 trials), `direct_sound` local + positive final texture test + `(real)` timeout cast 275 (`1099 B`;
+// + `short bits` local on `function_1358c0` 275 same code; + unrotated do-while 327 at `1045 B`, with `function_80e13`
+// 317 at `1053 B`; + `((flags & 0x100) | 0x40) << 16` + direct open 276 at `1098 B, fr 0x38`, + late `block` 284);
+// `direct_sound` + positive tail + `(real)` + `function_80e13` while 264 (`1107 B`, + ternary `unknown03` + `texture`
+// before `unknown54` 259 at `1109 B, al 76, mk 51`, NOT kept: lengthens body away from `1098 B`; + `((flags & 0x100)
+// | 0x40) << 16` 276 at `1098 B, fr 0x38`; + `dword large` 274 at `1104 B`; + `movie` local 276 at `1110 B`). Screened
+// in `/arch:SSE` `src/unknown_1564e0.cpp` on the `1087 B fr 0x40` `{ long format; dword copy_flags; }` lead (repro 294,
+// `al 12, mk 5`; 11 untried trials, restored): `short bits` local, `format` before `width`/`height`, `size` before
+// `flags`, `texture` before `unknown4c`, `height`-first tail locals (`1084 B`), reused `w`/`h` into `0x23e340`,
+// `copy_flags` before `height`, and tail `s_bink_globals *` pointer all keep `0xa` in `esi` (`294`/`296`); `{ long
+// format; long pad; }` with literal `copy_flags = 3` 289 (`1098 B, fr 0x40`, `0xa` still `esi`); two non-volatile
+// 32-byte structs with `__int64` at `+0x18` zeroed before `bink_update_memory_available` and assigned directly from
+// `time_stamp_counter_read()` reproduce retail's exact `mov [status+0x18], ebx; mov [status+0x14], eax; mov
+// [status+0x18], ebx; lea ecx, &status; mov [status+0x18], eax` interleaving (plus `+0x1c` high-dword writes, 330 at
+// `1046 B, fr 0x34`), whereas a 4-byte `dword` at `+0x18` assigned from a cast of `time_stamp_counter_read()` is DSE'd
+// (353 at `1032 B`). Remaining: `/arch:SSE`, non-volatile 4-byte origin of the two entry `status+0x18` stores, and
+// `0xa` in `ebp` at `fr 0x40`.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

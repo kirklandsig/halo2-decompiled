@@ -72,7 +72,7 @@ extern s_machine_type_definition g_468310;
 extern s_control_type_definition_view g_4683d8;
 extern s_light_fixture_type_definition_view g_4684a0;
 extern s_crate_type_definition_view g_468180;
-extern s_sound_emitter_type_definition g_sound_emitter_type_definition;
+extern s_sound_emitter_type_definition g_4680b8;
 struct s_creature_type_definition_view;
 extern s_creature_type_definition_view g_468568;
 /* the object types' definitions; retail's table has 13 entries (g_468664
@@ -91,7 +91,7 @@ s_object_type_definition *g_468630[13] =
 	(s_object_type_definition *)&g_468310,
 	(s_object_type_definition *)&g_4683d8,
 	(s_object_type_definition *)&g_4684a0,
-	(s_object_type_definition *)&g_sound_emitter_type_definition,
+	(s_object_type_definition *)&g_4680b8,
 	(s_object_type_definition *)&g_468180,
 	(s_object_type_definition *)&g_468568
 };

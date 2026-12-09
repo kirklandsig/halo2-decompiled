@@ -1450,6 +1450,34 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // `basis` + `finish_arm` 86 (1262 B, 355/355i, al 42, mk 33), all sections + `vops` + `mode` 221 (1272 B, al 37,
 // mk 19). Real helper wrappers cycle only through the mod-8 pointer-load classes without crossing `right.j`'s 512
 // block boundary. Body unchanged at 45.
+// M3 lane GA r120 (42 compiled untried fast trials + 1 repro across 3 batches with 0x1f0870 (198) and
+// 0x1c3770/0x130f60/0x23dda0/0x23dd30/0x23cea0/0x23e400/0x23da00/0x23e340 all MATCH throughout; control 45 at
+// 1262/1261 B, +0x5f, al=26, mk=9; body unchanged): on the `203` exact-schedule base (typed input, `real_to_long`,
+// `(real)(field_2_3 * 0.33f)`, pointer-taking angle helper, `k -=` split second cross; repro 203 at 1265/1261 B,
+// al=19, mk=7): (1) reducing pre-`right` helper symbols toward block 0: macro root-position lookup 208 (al=21, mk=12),
+// + inline `local_player_state` 79 (1262 B, emits byte `cmp cl, bl` instead of retail `movsx eax`), + inline `maximum`
+// 79, + direct `direction` subtraction 226 (emits `[edi+8]/[edi+0xc]` instead of `[edx+4]/[edx+8]`, same with inline
+// `maximum` or without typed input; ternary `local_player_state` 251), without post-multiply cast 72/226, with
+// `cross3f_staged` 72, with `function_1f087b` 234; existing `direction_from_angles` on `203` 204 (al=29, mk=17, loads
+// angles by value); proving retail calls `local_player_state`, `vector3d_from_points3d`, and a pointer-taking angle
+// helper. (2) Alias-safe `if (a == result)` / `if (b == result)` vector guards on Cross 1 / Cross 2 / both / + vsub
+// 265 / 358 / 389 / 508 (fr=0x28/0x34: MSVC does not fold stack-vs-pointer alias tests); `__forceinline` template
+// flag wrapper still outlines its test method (392 at +0x54; combos 642..648), whereas non-template `__forceinline`
+// word/dword flag structs inline cleanly at 203. (3) 6-channel observer mode setter (`switch` or `if/else if`) 203,
+// derived-struct `this` update method 203 (combined 203), 6-method class split 205 (al=20, mk=9; + seconds-to-ticks
+// 72), bounds-checked datum/node/gamepad wrappers + `if` channel setter 63 (1261 B, mk=13), and combined Blam helper
+// stacks 73 / 42 (byte-narrowed `bool` biped test at +0xb5, al=36, mk=18) / 75 / 222 (staged or no-cast), all staying
+// below `right.j`'s 512 symbol block boundary. Body unchanged at 45.
+// M3 lane 6 r305 (fast screens with 0x1f0870 (198) and 0x1c3770, 0x130f60, 0x23dda0, 0x23dd30, 0x23cea0, 0x23e400,
+// 0x23da00 and 0x23e340, all MATCH each run; control 45 at 1262 B, 37 rows apart by a masked line alignment; body
+// unchanged). Question: is main's own form one symbol-number state away from retail, as the 203 exact-schedule form
+// is? Diagnostics on main's body, unused initialised locals declared after `advance`: 8, 24, 40, 72 and 136 of them
+// give 45 each (the same code, 37 rows apart every time). So main's three differences (the first product's right.i
+// and right.j colours, the second product's schedule, the else arm's two forward stores) do not move with the
+// symbol numbers at all; only the 203 form does, and it stays the lead. Ranking read on main (one ledger): in the
+// product block right.i's candidate ranks 144 with 9 references and right.j's 108 with 7, so right.i takes XMM1
+// first; retail's second product (k, j, i, each right component copied once and destroyed once) gives the two the
+// other order, which main's staged helper cannot produce.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {

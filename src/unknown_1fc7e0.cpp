@@ -432,6 +432,42 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // the tail's three non-scale flag updates through the existing `bit_vector_set` 1097 (5116 B, under the bar); the shot
 // delay floor as an `if` on `ticks` 1121 (5096 B); the speed store tested on `!linear` 1103. Body unchanged; still
 // BLOCKED-BY 0x1fe0e0, 0x1e4220 and 0x200110.
+// M3 lane 5 r309 (H2M_FAST with 0x1c8df0, 0x200110, 0x1fe0e0, 0x1e4220, 0x113da0 and 0x1fdbf0, all MATCH each run;
+// control 1102 at 5112/5128 B, +0x2, aligned 566, register-masked 194; body unchanged). Frame reading: retail zeroes
+// four flag bytes in the entry block and keeps them as may_advance +0x13, not_facing +0x14, evaluated +0x15, changed
+// +0x16, in_range_check +0x17 (neither name nor count order); ours packs changed, in_range_check, not_facing and
+// evaluated at +0x10..+0x13 and may_advance alone at +0x1b. Forms: evaluated set once after the target arms (ahead of
+// the 0x1ffbd0 call) 1167 (5148 B, aligned 553), with the 0x200110 cleanup 1149 (5140 B); the cleanup alone and the
+// cleanup with the direct reset re-measured 1110 / 1247 (5128 B, aligned 495; the frame is then retail's 0xa4 and
+// may_advance a frame byte, as r242 found). Existing helpers: the tail's three non-scale flag updates through
+// bit_vector_set 1097 (aligned 574, masked 189, the r321 form); that with the grenade block's direct
+// `actor->unit_index` / `grenade_entry->grenade_type` arguments 1094 (5112 B, aligned 568, masked 188); that with the
+// fire bit through bit_vector_set too (`if (fire) scale = 1.0f;` kept) 1096 (aligned 563, masked 197); that with the
+// facing dot through dot3f, either argument order, 1091 (5116 B, aligned 577, masked 198: a positional gain from the
+// length while the aligned counts get worse, not kept); the direct arguments with dot3f alone 1095 (aligned 559,
+// masked 193); bit_vector_set with bit_vector_test for the cluster test 1120 (5100 B), with the direct arguments 1113.
+// Still BLOCKED-BY 0x1fe0e0, 0x1e4220 and 0x200110.
+// M3 lane GC r55 (16 compiled untried clean single-file fast trials + 8 restored lead diagnostics with all 46 matched
+// peers/callees MATCH and 0x1fe620=373 each run; control 1102 at 5112/5128 B, +0x2, fr=0xac, ins=1277/1284, al=364,
+// mk=185; body unchanged): clean HEAD forms: pre-decrement/pre-increment on all timers `1101` (`al=354, mk=175`, fixes
+// expanded `0x1c8df0` Site 1 x87 square-sum order); single `bool` dispatch for `function_1e4220` `1101` (`al=354,
+// mk=175`, also swaps `aim_offset` add order); dropping `old_type` `1106` (`5108 B`); inlining `function_259a0` into the
+// `special_chance` test `1129` (`5100 B`); `visibility` `if`/`else` `1098` (`5116 B, al=369, mk=188`, -4 under bar and
+// worse `al`/`mk`) and `>= 0 && <= 1` `1102` (`al=370`); nesting or combining (`||`) the two `!actor->unknown48b &&
+// in_range_check` range checks both `1122` (`5096 B, fr=0xb0`); ternary `unknown73b`, `difficulty` `case 3:`-first
+// switch, and `rate = blend.field_0 * 2.0f` all tie `1102` (identical code); `if/else` cluster lookup `1269` (`5136 B,
+// fr=0xb0`); `!view`-first visibility branch `1101` (`al=367`); `switch (next_state)` `case 1 -> case 2` fallthrough
+// `1074` (`5104 B, al=306, mk=192`, NOT kept: puts `next_state` in `esi` across `switch (state)` where retail stores
+// constants directly to `[esp+0x28]` and worsens `mk`); explicit `+=` `aim_offset` + `vector3f_add` `aim_point` `1119`
+// (`5096 B, al=348, mk=169`); 4-site inline mask-bit helper for `flags810` `1103`. Restored 4-file diagnostics
+// (`0x1fdbf0` `/Ob1` + `inline 0x1e4220` + clean `0x200110`; all 4 files restored): base lead `979` (`5140 B, +0x6f,
+// fr=0xa4, ins=1280/1284, al=184, mk=64`); pre-decrement timers ties `979`; nested range checks `977` (`5128 B, al=198`);
+// `next_state` fallthrough `983` (`al=136, mk=74`); `visibility` `if/else` `987`; explicit `+=` `aim_offset` `979`
+// (`al=187`); `(byte)` on `0x113da0` `978`; diagnostic local copy of `actor_index` ahead of `target_type > 0` `953`
+// (`5132 B, fr=0xa8, ins=1283/1284, al=171, mk=65` — immediately recovers retail's `ESI = actor_index` / `EDI = entry`
+// coloring across `0x1ffbd0`, `0x1f50e0`, `0x298b60`, `0x298bc0`, `0x1fe120`, `0x1fe1e0`, `0x1fed70`, `0x1fee20`,
+// confirming the remaining `ESI`/`EDI` gap is the live-range split cost on `actor_index`). Still BLOCKED-BY 0x1fe0e0,
+// 0x1e4220 and 0x200110 on main.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {
