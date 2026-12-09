@@ -2709,6 +2709,14 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // mk=23`), and both 2-statement `z,y,x` `project_112070` and 3-statement `x,y,z` + nested guards reach 637 (`3389 B,
 // fr=0xd0, mk=12`), eliminating 11/12 first-projection schedule rows and leaving only the overlay-loop `channel_play`
 // expansion, one `up.i * x` row, and `/Ob1` `0xcd660`. Diag `#pragma inline_depth(1)` ties 677. Body unchanged at 677.
+// M3 lane 13 r217 (fast screen with 0x10f890, 0x111590, 0x1130f0, 0x113410, 0xb6760 and 0xcd660, MATCH each run; control
+// 677 at 3405 B, register-masked aligned rows 143): the projection helper's input copy declared const 677 (same code);
+// the first aiming activity as one `&&` expression in place of the `&=` step 674 (3404 B); the two screen lookups as
+// ternary initialisers 685 (3403 B); a separate activity flag for the 0x114 block 677; the default overlay's +0x36 test
+// read through `control` 778 (3373 B); the `&&` activity with the separate flag 674; the bounds fallback as a plain else
+// (its screen_b test is implied by the enclosing test) 653 at 3403 B, NOT kept: retail tests screen_b there (`test edi,
+// edi` before the second copy) and the masked aligned rows rise 143 -> 161, so the gain is only the length; the second
+// projection into its own vector 696, with the `&&` activity 695 (3392 B). Body unchanged.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)

@@ -1235,6 +1235,12 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // Real forms: the bit-13 flag converted without its cast 974 (4250 B, aligned 142: `test ah, 0x20` again and all five
 // products still the wrong way round), all five flags without casts 974 (the same code), the four record flags
 // without casts 626 (the same code as the control).
+// M3 lane 12 r247 (reduced-image screens with 0xbadc0, 0x1d2280, 0x1d2070 and 0x142eb0 MATCH each run; control 626
+// at 4250/4259 B, +0x14, masked 70 rows; body unchanged): the entry magnitude converted, `!((real)fabs(arg_1) <
+// 0.0001f)`, 626; the entry test as `(arg_0->unknown04 & 0x104000) == 0` 626; local_3 declared ahead of local_2 628;
+// the first block's step product (`component_time_step() * field_20`) computed ahead of the 0x1d2280 call 606 at
+// 4280 B (21 B over retail's length; a statement moved, not kept); the entry flag as a select (`fabs(arg_1) <
+// 0.0001f ? false : true`) 983 (4242 B). Body unchanged at 626.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {

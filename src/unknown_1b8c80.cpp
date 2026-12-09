@@ -1371,6 +1371,12 @@ extern "C" void _ReadWriteBarrier(void);
 // gone before registers are chosen); the 0x450 store written at the end of each arm and in an else for the busy
 // actor, with the barrier, 14 (209 B); the busy test as an early return with its own 0x450 store, with the barrier,
 // 14 (209 B). Body unchanged.
+// M3 lane 2 r213 (reduced-image screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6). A scan of retail for this entry
+// sequence finds only the four matched siblings listed above. Forms: the state as a reference to the parameter itself
+// reinterpreted as the state pointer, no barrier, 44 (208 B); the point copied component by component z, y, x 33; the
+// actor target's point address formed after the barrier at the top and the copy through it 9; a `* const` actor, the
+// barrier, then a `const *const` state 6; the point copy through a source pointer formed in the arm 6 (the 6s the
+// same code). Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -3025,6 +3031,11 @@ void function_1f86a0(long actor_index);
 // arm's own test already decides it); `index | index`; `index & NONE`; the element's index stored back to itself
 // ahead of the object store; the waiting arm's seat stored back to itself after its store. All seven are gone before
 // the scratch registers are handed out. Body unchanged.
+// M3 lane 11 r224 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3, the 2 lead rebuilt
+// at 2). On the lead: the waiting arm's 0x26c compare through the actor fetched again 177 (874 B); the default arm's
+// flags as `|= 0x01 | 0x08 | 0x20` 2; the element pointer declared `const` with the slot byte in a `bool const` ahead of
+// the arms 2; the slot byte read into a bool ahead of the element lookup 2; the seat read through the head's unit
+// local assigned again in the seat block 2 (the four 2s the same code). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

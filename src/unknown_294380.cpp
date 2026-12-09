@@ -577,6 +577,11 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // strength re-measured 727 (3719 B); the path direction and strength declared at function scope 761 (3735 B); the
 // avoidance flag declared at function scope 718 (3731 B); the path strength left without its zero 505 (3711 B,
 // first +0x65). Body unchanged.
+// M3 lane 2 r213 (fast screen listing the same six, all MATCH each run; control 212, aligned 30, masked 27). Both reset
+// sites load the previous vector's i and multiply it by the direction, where retail multiplies the direction's
+// register by memory. Order moves between the two sites: the avoidance strength summed before its scaled add 241; on
+// the path step the reset first 487 (3708 B), the sum first 486 (3720 B); the k drop's product field first 212 (same
+// code); the 0xb75a0 call after the avoidance reset and k drop 617 (3701 B, first +0x65). Body unchanged.
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {

@@ -2973,6 +2973,21 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // B); with both stepping subtractions through vector3d_from_points3d as well 427 (2105 B); the helper and the first
 // loop's count read in its head 429 (2105 B); a plain count with the switch 442; a plain count with the switch, the
 // helper, the head count and the subtractions 423. Body unchanged.
+// M3 lane 4 r323 (fast screen with 0x1f19c0, 0x1f2a80 and 0x1f2e60, all MATCH unless noted; control 413 at 2089 B,
+// masked aligned rows 118). A plain count with its address taken (`(void)&count;`) in place of the volatile one
+// compiles exactly as the plain count does: alone 531 (2092 B, 0x1f19c0 11), with `switch (count)` 442, with the
+// switch and the bit-3 helper at both settings tests 423, with the helper only 550 (2108 B, 0x1f19c0 11), declared
+// between the two NONE stores with the switch and the helper 421. Float ledger on main's body: the two candidates
+// that hold XMM6/XMM7 from the normalize to the end of the iteration loop (163 each, 8 references) are the
+// normalized desired.i/j, carried across the inner loop's calls; direction's components are not candidates there and
+// the entry zero's weighted cost is below zero. Diagnostics (not source forms): direction written by fields
+// everywhere (no aggregate copy, the count-2 arm through a named dot) 421 (2073 B, a re-measure: the inner dot
+// still reads direction from the stack); that with desired read through a volatile view in both count arms 468
+// (2061 B): the inner dot then multiplies by XMM6 and XMM7 as retail's does and the entry zero is held in a
+// register (XMM7); the fields form with an early call that takes &desired ahead of the iteration loop (wrong code)
+// 524 (2055 B): the entry zero then takes XMM6 as retail, the inner dot still reads the stack. So retail's
+// residency needs both at once: desired's components not carried in registers over the iteration loop, and
+// direction free of address uses. Body unchanged.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)

@@ -2122,7 +2122,7 @@ static __forceinline long player_round_ticks(real value)
     __asm { fistp result }
     return result;
 }
-// score 743 (was 816; M3 lane GB r115: retail's two weapon lookups before the `0x12c` test, the existing `game_seconds_to_ticks_round` at the three tick conversions and the existing `function_10f690` for the base channel's time, 2655/2740 B): frame 0x4c versus retail 0x74 and selective call expansion remain (BLOCKED-BY 0xccd20 and 0xe68c0's file flags).
+// score 669 (was 743; 816 before M3 lane GB r115: retail's two weapon lookups before the `0x12c` test, the existing `game_seconds_to_ticks_round` at the three tick conversions and the existing `function_10f690` for the base channel's time, 2655/2740 B; m3 lane 13 r217: one request local per request type, 2754/2740 B): frame 0x6c versus retail 0x74 and selective call expansion remain (BLOCKED-BY 0xccd20 and 0xe68c0's file flags).
 // Earlier 816 (was 686; m3 lane 6 r304: body unchanged, 0x151b80 now matches and is called at both sites as in retail, 2621 B; w5g: the three flag tests as shift-and-test, retail's `shr; test r8, 1`; earlier 693, 703 before GC r9).
 // Earlier header line (703, was 703; 701 before round 218): 703 at 2742 bytes in round 218's baseline with the body unchanged (701 at 2740 before); frame 0x4c versus retail 0x74 and selective call expansion remain.
 // MiniMax E (11-20): no new form, no lower score (703): retail holds two separate request homes (the 0x1b request at esp+0x44 and the 0x16 request at esp+0x64) where this build shares one, so retail's frame is 0x74 against our 0x4c; giving the 0x16 request its own local reproduces retail's request setup but leaves the frame 8 bytes short and scores 806.
@@ -2844,10 +2844,21 @@ static __forceinline long player_round_ticks(real value)
 // mk=101`; + `unit_action_pool_hand_weapon_get` 802 at `mk=92`; + `unit_get_current_weapon` 793 at `mk=91`; +
 // `function_cbd50` + 6 `record` sites 809 at `al=432, mk=87`). Diag `#pragma inline_depth(1)` ties 743 (still expands
 // `0xccd20`). Still BLOCKED-BY `0xccd20` and `0xe68c0`'s file flags. Body unchanged at 743.
+// M3 lane 13 r217 (fast screen with 0x151b80, 0x151aa0, 0x151940, 0x151c10, 0x151c90, 0x14e970, 0x14d3a0, 0xccd20,
+// 0x10f690, 0xcbd50 and 0x1520f0, MATCH each run; control 743 at 2655 B): KEPT the shared request split into one
+// function-scope request per type, 743 -> 669 (2754 B, frame 0x6c: retail keeps the 0x1b and 0x16 requests in two homes;
+// the register-masked aligned rows stay 202, the gain is the stack offsets; plain check confirmed). Also tried on 743:
+// the throttle pair named once as a vector pointer for the angle and the length 743 (same code); the weapon flag as
+// `false` then set under `weapon != NONE` 743; the moving flag set by an if 802 (2634 B); the seat definition folded into
+// the seat expression 743. On 669: + the weapon flag if 669; + both flag ifs 731 (2700 B); + the throttle pointer 669.
+// Left: both requests sit 8 bytes below retail's (retail has two more small byte homes for the lunge/weapon and moving
+// flags), the candidate address kept in ESI (retail forms it at each call and keeps the 0xfffd mask in ESI), and 0xccd20
+// expanded here.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {
-    s_unit_request request;
+    s_unit_request request_1b;
+    s_unit_request request_16;
     byte *player;
     byte *unit;
     player = (byte *)player_get(player_index);
@@ -2965,11 +2976,11 @@ void __stdcall function_14f820(long player_index, long unit_index, byte *input)
         {
             long target = NONE;
             if (function_bae20(*(long *)(input + 0x30), 3)) target = *(long *)(input + 0x30);
-            memset(&request, 0, sizeof(request));
-            request.type = 0x1b;
-            *(short *)request.arguments = (short)(lunge + 1);
-            *(long *)(request.arguments + 4) = target;
-            if (function_e6900(unit_index, &request) && lunge)
+            memset(&request_1b, 0, sizeof(request_1b));
+            request_1b.type = 0x1b;
+            *(short *)request_1b.arguments = (short)(lunge + 1);
+            *(long *)(request_1b.arguments + 4) = target;
+            if (function_e6900(unit_index, &request_1b) && lunge)
                 player[0x3f] = (byte)game_seconds_to_ticks_round(1.1f);
         }
     }
@@ -2980,9 +2991,9 @@ void __stdcall function_14f820(long player_index, long unit_index, byte *input)
     }
     if (buttons & 0x4000000)
     {
-        memset(&request, 0, sizeof(request));
-        request.type = 0x16;
-        function_e6900(unit_index, &request);
+        memset(&request_16, 0, sizeof(request_16));
+        request_16.type = 0x16;
+        function_e6900(unit_index, &request_16);
     }
     byte *current = object_get_unchecked(unit_index);
     if (*(signed char *)(current + 0x212) != NONE && *(signed char *)(current + 0x213) != NONE)

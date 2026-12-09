@@ -1585,6 +1585,13 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // 212 (764 B, `0x239d50` 80), and with `(i - j) * sizeof(short)` 121 (784 B, `0x239d50` MATCH); `long hull_count` with
 // `long` span cast `(short)` in copy size 116 (784 B, +0x40); `if (i > 0)` compaction guard and folding `NONE`/`indices[0]`
 // into `while` both tie 111 (same code). Body unchanged at 111.
+// M3 lane 12 r247 (reduced-image screens with 0x239b80, 0x239d50 and 0x23a6f0 MATCH; control 111 at 784/784 B,
+// +0x28, masked 15 rows; body unchanged): the first index read as `*indices` 111 (same code); the candidate test with
+// the first index on the left (`indices[0] == j || indices[0] != next`) 113; the closure's points as (first, current)
+// 107 (masked 16: first index in ECX, flag in AL and current sign-extended in place in EDX as retail, but first minus
+// current; the same reading as the earlier 110 on the 114 base, an argument order picked by score, not kept); the
+// lowest-point tests with the point on the left (`points[i].y < lowest_y - k_real_epsilon || ...`) 111 (same code);
+// the pass test as `count > (short)hull_count` 111 (same code). Body unchanged at 111.
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {

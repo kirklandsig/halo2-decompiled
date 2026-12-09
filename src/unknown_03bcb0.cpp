@@ -1452,6 +1452,20 @@ void function_41040(long index, long part_index, long group, byte weight,
 // code); the key typed `byte` from `(byte)handle` 374 (1180 B); the group type in a `dword` local for its two tests 305
 // (same code); the instance flag declared at the top of the `mode != NONE` block 305 (same code); the primitive word
 // read ahead of record_material 327 (aligned 134). Body unchanged.
+// M3 lane 4 r323 (fast screen with 0x4dfa0, 0x4de20, 0x4e0d0, 0x15d70, 0x44940, 0x449e0, 0x4cbb0, 0x40f60, 0x41020,
+// 0x1caa0 and 0x44ac0, all MATCH unless noted; control 305 at 1196 B, masked aligned rows 82). Candidate ledger on this
+// body: the record pointer (58) is coloured ahead of tag (53) and takes EBP for the range after the stage switch; tag's
+// single range then has only EDI left and holds it up to the material lookup, pass gets the free start of EBP, and
+// stage, cut by the record's pick, is left with a piece that crosses 50 blocks unreferenced (weighted cost below zero)
+// and gets no register. Retail's shape (tag in EBP and stage in EDI up to the switch, both read from their homes
+// afterwards) needs tag's early references as a range that ends ahead of the record's and is coloured after it. Tried:
+// the mode byte in a two-use `byte` local (the stored field and the material product) 305 (same code); that with the
+// instance bit written at both uses 335 (1192 B); that with 0x4cbb0's argument read from out->value10 305 (same code);
+// that with the instance bit at both uses and out->value10 read at both calls (no material local) 340 (1188 B).
+// BLOCKED-BY 0x449e0: diagnostic with that lookup's noinline declarations made plain in its four files (matched
+// 0x44ac0 then expands it, 282): the geometry through function_449e0(index, instance, false) 308 at 1204 B (a
+// re-measure); with the instance bit written at both calls, as the lookup's other callers write it, and out->value10
+// read at both calls 334 (1192 B); that with the two-use byte local 334 (same code). Body unchanged.
 // @retail 0x4cbf0
 bool __stdcall function_4cbf0(long tag, long context, long pass, long stage,
     long entry_index, long handle, void *record)
