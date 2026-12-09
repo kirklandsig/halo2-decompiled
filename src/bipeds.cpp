@@ -8390,6 +8390,15 @@ void __stdcall function_b8600(long object_index, long unknown);
 // 187, masked 68). Each piece gives retail's rows and a higher positional count while the body is the wrong length,
 // so none is kept; the single-result form is a lead for when 0xb7430 can be called. Still BLOCKED-BY 0xb7430. Body
 // unchanged.
+// M3 lane 15 r211 (fast screen with 0xe0c70 63, 0xe0dc0, 0x1c4a80, 0x1e55d0 262, 0x1427f0, 0x1cd8a0 and 0x1e67a0;
+// control 474 at 2254 B, aligned 180). 0xb7430's draft enabled (its stub removed) and called for the unparented move,
+// re-measured with the build's new call-cycle entry order: 447 (2194 B), but 0x1d0c20, 0x1d1b60, 0x1d3fc0, 0xe1c40 and
+// 0x115b10 lose their matches and 0x275380 expands 0xb7430, as before; a post-order model of the link's call-graph walk
+// then reaches 0x1d0c20 first from 0x1d3fc0 (through 0xb75a0 -> 0xb7430 -> 0x1c4a80) instead of from 0x1d1b60, and
+// declaring 0x1d1b60 first in 0xdbc80's file flips seven other matched conventions in that model. The crouch ticks
+// through a fresh definition fetch 592 (2272 B); the velocity's height step through one 569 (2272 B); both 617 (2293 B);
+// the matrix block's frame and local declared at function scope 474 (same code). Still BLOCKED-BY 0xb7430. Body
+// unchanged.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {

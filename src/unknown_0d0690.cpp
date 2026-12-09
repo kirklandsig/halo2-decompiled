@@ -3023,6 +3023,12 @@ real function_30bf0(vector3f *vector);
 // negate); that with the mobile flag stored false and set under the test 253 (first difference +0x140); the length
 // squared written at each blend use 407 (1884 B); the mobile flag as `(... || ...) ? true : false` 215 (same code).
 // Body unchanged.
+// M3 lane 15 r211 (fast screen with 0xd37f0 501, 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80, 0x30bf0, 0x170d70, 0x209520 and
+// 0x13b390, the eight MATCH each run; control 215, aligned 111, masked 58). The final pins' lower and upper colours as
+// const locals 215 (same code); the lightmap colour declared ahead of the base colour 215 (same code); the 1.0 store to
+// the record ahead of the three colour scales 304; the mobile flag started false and set under the type test 351 (first
+// difference +0x140: retail's entry store, but the rotation's product order moves; aligned 110, masked 63); the
+// normal's copy declared ahead of the length 469. Body unchanged.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {
