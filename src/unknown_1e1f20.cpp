@@ -1542,6 +1542,53 @@ void swarm_leader_detach(long actor_index);
 // before use), the slot handler read once into a pointer, the definition flag set in a bool first and
 // `actor != other`. HELD by machine 3: the walk is a per-site copy of the iterator and its null test cannot
 // fire; the body stays as it was.
+// M3 lane 16 r252 (fast screens with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and
+// 0x26be30, all MATCH each run; control 59 at 974/980 B, +0x40; the listed 4 form rebuilt 4 at 980 B; the handler-named
+// form 297 at 996 B, and 297 as well with 0x1e1a00 listed alone, with 0xf0fd0, with 0x1fb360 or with both, so no reduced
+// list reproduces that form's earlier match today). Ranking re-read block by block on the handler-named form. The
+// entry block counts nine values: the index, the actor, the pool, the scaled offset, the actor index, the constants 0
+// and 0xffff, and two with no reference of their own there, the `value` parameter and the constant 4 that the slot loop
+// reads. The slot loop's call block counts seven, and the actor is live and unread there at weight 2. The block after
+// the slot loop counts eight (-1, actor, actor index, 0, the walk's offset, its stepped pointer, 4, its countdown): the
+// walk's three start values are counted with the `current` store and the 0x258600 call, and the walk's own preheader
+// holds only its three invariants. The walk's test block counts two and its latch four. So two more values in the slot
+// loop's call block, one more in the walk's test or latch block, or the walk's start values counted in its preheader
+// would each put the walk pointer first. On the handler-named form, 297 each (996 B, the same code as that form): the
+// NULL-or-slot argument through a file-local inline accessor taking the actor and the index; one `short` index declared
+// at the top and used by both loops; the walk index unsigned; the walk's type read into a named short ahead of its
+// test; a source-level stepped entry pointer beside the index with the walk's test through it. Body unchanged (59).
+// M3 lane GA r119 (28 untried compiled fast trials + 2 repros across 2 batches with 0xf0fd0, 0x1fb360, 0x1e22d0,
+// 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 all MATCH every run, 0 caveats; control 59 at 974/980
+// B, +0x40; 4-form rebuilt 4 at 980 B; handler-named H rebuilt 297 at 996 B, fr=0x24; body unchanged): on the 4-form
+// (6 trials), entry offset computed ahead of the pool read, `if (t_slot_proc stop = ...)`, pointer-arithmetic table
+// lookup, `short const &slot_type`, and `(long)`/`(int)` casts on `.type` all tie 4 (980 B, +0x40, same code). On
+// handler-named H (22 trials): three clean forms flip back to retail's `fr=0x20` layout: `&actor_get(actor_index)->
+// slots[slot_index]` in the slot call 271 (980/980 B, +0x3, matching all 247 insns from 0x1e1a6f through `ret 8`
+// verbatim, reloading `g_4f55f0` inside the call arg), `s_slot *arg = NULL; if (slot_index < 4) arg =
+// &actor->slots[slot_index];` 280 (964 B, +0x31, putting `lea` after `test` and matching prologue plus 0x1e1a6f..ret 8
+// but emitting `jge` instead of `setge`), and dropping the `memory` pointer local with typed joint structs 278 (964 B,
+// +0x3, folding the walk pointer). Other H trials: `data_next_absolute_index_inlined` + `datum_get_absolute_inlined`
+// 286 (982 B); `counted` set in `if/else` without pre-init 292 (992 B); `s_data_datum_iterator` manual set-current
+// 298; inline `g_502424->data` on both memory stores 299 (1012 B); `actor_get(actor_index)->unknown054` in unit detach
+// 310 (1010 B, fr=0x28); `actor_get(actor_index)->memory[memory_index].type = NONE` 364 (1046 B, fr=0x28, + inline
+// `g_502424->data` 390 at 1070 B); entry offset first, a bounds bool + slot-arg local in the call block, typed joint struct
+// with `joint_slot`, `prop_iterator.index` before `.data`, `s_clump_node` from `function_26be30` re-read after
+// `function_1e2150`, scoped `s_actor_iterator` block, `s_object_position_view` + `*(long *)actor->unknown01c`,
+// `4 > memory_index`, empty `if (view_index == NONE) {} else`, `while (function_1e46c0(&iterator))` comparing
+// `iterator.actor`, `bool is_swarm = actor->unknown007`, and `while (byte *prop = ...)` with `datum_index = NONE` all
+// tie 297 (996 B, fr=0x24). Body unchanged (59).
+// M3 lane GA r121 (16 untried compiled fast trials across 2 batches with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150,
+// 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 all MATCH every run, 0 caveats; control 59 at 974/980 B, +0x40;
+// body unchanged): on the 4-form, `s_slot *slot = &actor->slots[slot_index]` inside `if (stop)` (alone, with `short
+// slot_type`, or with direct `g_46eeb8[...]->stop`) immediately flips to handler-named H's 297 (996 B, fr=0x24). On
+// handler-named H (13 trials): `joint_index` + `participant` locals in the memory walk + `prop_node_get` inside the
+// view-release `if` 279 (980 B, fr=0x24); `prop_node_get` inside the view-release `if` combined with
+// `owner_slot`/`other_actor`, `s_slot *slot` inside `if (handler->stop)`, `!unit[0xaa]` + `clump_index`, `def_actor` +
+// `for (long i = 0; i < 3; ++i)`, or a file-local inline counted-flag helper all 295 (996 B, fr=0x24); `value` staged
+// in `else` + `clump` in `if`, `memory_index != 4`, `prop_walk = { NONE, NONE }` + `prop_iterator` in `for`-init,
+// `view_index` inside `if`, and `s_slot_memory_entry const &` in the memory test all tie 297 (996 B, fr=0x24); calling
+// `record_pool_iterator_step(&prop_iterator)` 304 (932 B, fr=0x24) and `data_iterator_next_calling(&prop_iterator)` 324
+// (916 B, fr=0x24), both kept out of line. Body unchanged (59).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

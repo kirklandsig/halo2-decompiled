@@ -941,6 +941,35 @@ extern real g_4c9798[36];
 // under the bar): the near distance read at each use 151 (1472 B); the height limit as a long 227 (1469 B); the near
 // normal through `vector3f_negate_ab` 153 (1489 B); the depth scale as an if/else 138 (same code); the far dot taken
 // on the direction with the normal copy kept 336 (first +0x2). Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 4 r321 (fast screen with 0x48e70, 0x1cf50 and 0x1ddd0 MATCH each run, callers 0x31170 210, 0x32350 370 and
+// 0x184440 965 unchanged; control 144; 0x48e70's file is on this round's avoid list, so its `inline` lead was not
+// rebuilt). Clean-main forms: the offset row's product as `offset * inverse` 144 (same code); the 32..35 constant
+// block moved ahead of the 8..11 if/else 254 (1431 B); the inverse as a reversed conditional (`distance == 0.0f ?`
+// the negative limit `: 1.0f / distance`) 148 (first +0x3f); the distance declared ahead of the aspect 146; the
+// maximum converted ahead of the height limit 241 (1472 B). Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 5 r309 (H2M_FAST with 0x48e70, 0x1cf50 and 0x1ddd0 MATCH each run, callers 0x31170 210, 0x32350 370 and
+// 0x184440 965 unchanged; control 144 at 1479/1479 B, +0xe9, aligned 93, masked 60). Reading: past the frame-slot
+// rows, retail keeps the clamped size and the aspect in their stack homes across both rounding calls (stores in both
+// clamp arms, reloads after each call) where this body holds them in XMM0/XMM1, and the far plane is retail's
+// direction copied into the plane with the dot and the scale read back from it. Forms: the two rounding arguments
+// named where they are computed 144 (same code); that with the height limit as a long 228 (1469 B); the size declared
+// bare at the top beside the border 144 (same code); the width and height declared bare ahead of the calls 144 (same
+// code); the two limits and the maximum as const locals 144 (same code); the field-of-view local re-measured 264
+// (1481 B, as listed). Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane GC r55 (10 compiled untried clean single-file fast trials + 8 restored `inline 0x48e70` diagnostics with
+// 0x48e70, 0x1cf50 and 0x1ddd0 MATCH and 0 caveats on 0x48ee0 every run; control 144 at 1479/1479 B, +0xe9, fr=0x28;
+// body unchanged): on clean HEAD (0x31170 210, 0x32350 370, 0x184440 965), combining the dropped plane-2 intermediate
+// `plane->d` store (`138`, -6 under keep bar) with `vector3f_scale` on plane 2 or both planes, `512`-first De Morgan
+// limit ternaries, or flipped `g_4ba014` `if`/`else` all tie `138` (`1479 B, +0xe9, al=69, mk=60`); with `mode != 0`
+// `139`; with `dword max_width` `249` (`1489 B`); with plane-1 dot after scaling `194` (`1466 B`); with plane-2 dot
+// after scaling `355` (`1442 B, fr=0x24`, moving `0x31170`/`0x32350` to `211`/`379`); on HEAD `144`, a 2-site inline
+// plane-scaling helper and `switch ((long)...)` both tie `144` (identical code). On restored `inline 0x48e70`
+// diagnostics (both files restored, `0x184440` `1014`): `16`-lead rebuilt `16` (`1479 B, +0x29`), merged `3`-lead
+// rebuilt `3` (`1479 B, +0x11e`); on the `16`-lead, naming `added = extent + ...`, passing `(extent, fov, distance)`
+// by ref to a widen helper, and a 2-site inline limit helper all tie `16` (identical); passing `fov` by value with
+// `real &extent` `273` (`1486 B`, adds a `fov` home); upper-clamp-first `size` `315` (`1479 B, fr=0x24`) and reversed
+// nested ternary `284` (`1479 B, fr=0x24`, both move `0x31170`/`0x32350` to `211`/`379`). Still BLOCKED-BY 0x48e70.
+// Body unchanged.
 // @retail 0x48ee0
 void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
 {

@@ -83,7 +83,12 @@ long function_217480(long type)
 	return 0x1e0;
 }
 
-word const *g_470054 = L": ";
+extern char const g_457088[];
+extern wchar_t const g_457098[];
+
+word const *g_470054 = g_457098;
+char const *g_470058 = g_457088;
+char const *const *g_47f080 = &g_470058;
 long saved_game_type_get_name_id(long type);
 bool unicode_string_list_has_string(long tag_index, long string_handle);
 void function_217a80(long string_handle_2, long language, word *buffer);

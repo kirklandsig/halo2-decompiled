@@ -31,8 +31,8 @@ s_input_globals g_4e61b8;
 
 /* which byte of XINPUT_GAMEPAD::bAnalogButtons each analog button reads, and
    the XINPUT_GAMEPAD::wButtons bit of each digital button */
-byte const g_440c38[k_gamepad_analog_button_count] = { 0, 1, 2, 3, 4, 5, 6, 7 };
-byte const g_440c40[k_gamepad_button_count] = { 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80 };
+extern byte const g_440c38[k_gamepad_analog_button_count] = { 0, 1, 2, 3, 4, 5, 6, 7 };
+extern byte const g_440c40[k_gamepad_button_count] = { 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80 };
 
 void function_2184a0(dword device_changes);
 
