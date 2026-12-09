@@ -1687,6 +1687,14 @@ struct s_physical_block_iterator
 // stays `result=EBX` (`56` plain `for` / `58` `do-while`), `next_block` local ties `37`, `offset` before `previous` `50`,
 // `if (busy_proc && ...)` `374`, `if (busy_proc) busy = ...` `379` (`1182 B`), and dropping `continue` `369` (`1180 B`).
 // Body unchanged at 201.
+// M3 lane 16 r253 (fast screen with 0x13d320 and the six file peers, all MATCH; control 201; body unchanged). The held
+// 31 lead rebuilt on this file (31 at 1213 B, first +0x1ef, aligned 25): left are the loop-top reload order and the
+// insertion tail, where retail compares the allocation result with an immediate -1 and only then sets up NONE in
+// EBX (result reloaded into EDI), and ours sets NONE up in EDI ahead of that compare (result in EBX). On the lead:
+// the new entry's NONE predecessor stored once ahead of the first-block test 59 (aligned 39), the same with the
+// first block written through the record array at its use 59; only the latter 71 (1217 B); the limit clamp's
+// tests swapped 370 (1235 B); the result's NONE initialiser moved to the admission test 172 (first +0x38). Body
+// unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

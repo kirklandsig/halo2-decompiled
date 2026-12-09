@@ -779,6 +779,18 @@ void function_19c6d0(s_record_pool *data, long key0)
 // entry key read once into a local at the top of loop 1 for the test and both stores 97 (393 B: retail re-reads it
 // for the flagged store); the flag set through `level_datum_get(data, iterator.index)` 57 (393 B, the scan still
 // hoisted; a second path to the datum the step returned, a lead only). Body unchanged at 65.
+// M3 lane 13 r216 (H2M_FAST with 0x19c6d0 and 0x19c190, both MATCH unless noted; on the one-use key-local 51
+// form). The bound re-read is decided inside the walk's step: a store through the step's own pool pointer stops the
+// merge, wherever it stands in the step (at its top or in its found arm the pool also becomes a register argument:
+// 130 and 135, 0x19c190 6). A store there that the optimiser later deletes as redundant gives a byte MATCH (the fast
+// check agrees) in a file-local copy of the header step: `data->valid = data->valid;` in the finished arm, the same
+// with a bitfield or another field, or `data->maximum_count = iterator->index;` after the arm reads it. Not kept: a
+// do-nothing statement in a copied helper, held as a patch; it says retail's step wrote through its pool pointer
+// something the optimiser found redundant. Other forms: a store through the parameter or the iterator's pool field
+// after the walk 56 and 56, a self-copy through either 51 and 51, a pool allocation call after the walk (either
+// pointer) 60, a release call in the copy's finished arm 60, an empty inline taking the pool 51, a field address
+// passed to an empty inline 51, the pool passed to the copy as its own parameter 51; the copy as plain `static
+// inline` is outlined (82). Body unchanged at 65.
 struct s_flagged_keys
 {
 	long count;

@@ -710,6 +710,12 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // second SDK call, the create still out of line); result and flag preset to the success values with one NULL arm and
 // the size read as `*(table + index)` 99 (77, same code). The create call stays out of line in each, an exception
 // region around the site included: still BLOCKED by the link-wide inlining threshold. Body unchanged.
+// M3 lane 16 r253 (fast screens with 0x1d3f0 at 77; the texture peers need 0x12280 and 0x122c0 in the reduced
+// image to read MATCH; control 99 at 30/95 B; body unchanged): the creation in an `if` with the palette declared in
+// its condition and a return per arm 99 (same code); the creation stored straight through the out-pointer and that
+// tested 103 (26 B); the result and flag preset to the failure values with one success arm 99 (same code); the
+// failure written as an early return 103 (26 B); both outputs as conditional expressions 103 (26 B). The creation
+// stays out of line in each: still BLOCKED by the link-wide inlining threshold. Body unchanged.
 // @retail 0x15b10
 bool function_015b10(
 	long index,
