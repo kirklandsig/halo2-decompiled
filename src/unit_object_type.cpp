@@ -3204,6 +3204,13 @@ void function_c5740(long unit_index, bool start)
 // shorter code + int3 pad); definition +0xac tag at both test and call (combined or nested) ties 88/88 (CSE folds before
 // web scoring); all three tags at both test and call 121 (381 B). Still BLOCKED-BY 0xcf040 (contributor call line) and
 // unit_index vs definition_index EBP priority. Body unchanged.
+// M3 lane 15 r212 (H2M_FAST with 0x1012c0, 0xcf040, 0xcf3d0, 0x188180, 0x189060 and 0xbaf80, MATCH each run unless
+// noted, 0xcf3d0 526; control 97 at 350/350 B, aligned 66). Forms: the root through the existing object_get 97 (same
+// code); the current weapon slot read at its two uses (no slot local) 102 (aligned 74); the material parameter typed
+// `word` with `(short)` at its two uses 97 (same code); a tag local of its own for the definition's sound 97 (same
+// code); the material parameter typed c_type_47f957 with its constructor made implicit, so both call lines stay as
+// they are, 114 (336 B, aligned 44), with 0xcf040 then building a temporary at 219 (0xcf3d0 483): the typed parameter
+// still needs 0xcf040's call line. Body unchanged.
 // @retail 0xceee0
 void __stdcall function_ceee0(long unit_index, long definition_index, short material_index, point3f const *point,
 	vector3f const *forward)
