@@ -1719,6 +1719,12 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // 718 (the same code each); `straight` left unset, then set true at the top of the actor block and in a no-actor else
 // 722 (first +0x3c), set in the previous-direction else and the no-actor else 865; the first of those with the field
 // read 861. Body unchanged.
+// M3 lane 2 r213 (reduced-image screens with the same seven, all MATCH each run; control 718, aligned 165, masked 73):
+// the actor lookup in its own `if` and the rest under `if (actor)` 929 (3752 B, first +0xb); `straight` and `aligned`
+// declared bare, then set by one chained assignment 720 (+0x3c); the actor picked by a conditional expression, the
+// rest under `if (actor)` 936 (3752 B); the object test's squared distance declared ahead of the radius sum 718 (same
+// code); the object offset written k, j, i 718 (masked 81). Retail computes the offset z, y, x before the radius sum.
+// Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,
