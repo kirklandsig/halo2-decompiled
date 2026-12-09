@@ -72,14 +72,19 @@ functions have source, but nothing in the build points at them yet:
 
 ### The globals
 
-Of the 2770 named `g_` globals in the game image, 2659 hold retail's starting
-value, 100 match except for a pointer value that is not verified yet, 4
-differ, and 7 are zero where retail's value is not (2026-12-08, after batch
-568, #1976, which brings Codex lane P's round 736: fourteen constant tables,
+Of the 2778 named `g_` globals in the game image, 2669 hold retail's starting
+value, 98 match except for a pointer value that is not verified yet, 4
+differ, and 7 are zero where retail's value is not (2026-12-09, after #1988,
+which stores five actor behaviour handlers and two of their child tables at
+retail's addresses with the descriptive names kept as aliases, so the
+pointers to them in `g_46eeb8`, `g_47e548`, `g_47d930` and `g_47ebf8` are
+verified; #1986 left the counts as they were). After batch 568, #1976, which
+brings Codex lane P's round 736: fourteen constant tables,
 among them the gamepad button tables, the five elapsed-time limit pairs and
 two animation transition tables, now have external linkage, so the game map
 names them at retail's addresses with retail's contents, and the mesh draw
-uses the one shared vertex descriptor table instead of a private copy). After
+uses the one shared vertex descriptor table instead of a private copy), the
+counts were 2659, 100, 4 and 7 of 2770, and #1983 left them as they were. After
 batch 562, #1969, which brings Codex lane P's round 735 (five storage objects
 at retail's base addresses, and nine strings and pointers named at retail's
 addresses), the counts were 2645, 100, 4 and 7 of 2756, and batch 567, #1974,
@@ -122,24 +127,26 @@ library's license data, which this project leaves out on purpose: it is
 third-party data, not game code, so it stays zero in our source. On 2026-12-06 the counts were 2309, 140, 78 and 7
 of 2534, and on 2026-12-04 2213, 139, 129 and 18 of 2499.
 
-Most of the unverified pointers are right already. The 100 globals with an
-unverified pointer, together with `g_480bb8`, hold 244 pointers. The link map
+Most of the unverified pointers are right already. The 98 globals with an
+unverified pointer, together with `g_480bb8`, hold 238 pointers. The link map
 names what they point at, but those targets have no retail address the
-comparison knows, so it cannot place them. Checked by content on 2026-12-08
-(after #1983): 169 point at string literals whose bytes are retail's, and 60
+comparison knows, so it cannot place them. Checked by content on 2026-12-09
+(after #1988): 169 point at string literals whose bytes are retail's, and 61
 point at virtual tables where every slot holds the function retail's table
-holds. That leaves 15 pointers in 11 globals, listed on
+holds. That leaves 8 pointers in 8 globals (15 in 11 on 2026-12-08, after
+#1983), listed on
 [#9](https://github.com/kirklandsig/halo2-decompiled/issues/9):
 
-- **Two virtual tables with slots that differ:** `g_47d8f0` (the juggernaut
-  engine; slots 7 and 34, claimed in draft #1985) and the table at
-  `g_477088 + 0x4`, which has one slot more than retail's. `g_479854` (the game
-  engine event) matches retail's table slot for slot since #1983.
-- **Eight that point at objects with no retail address yet:** `g_467420`,
+- **One virtual table with slots that differ:** `g_47d8f0` (the juggernaut
+  engine; slots 7 and 34, claimed in draft #1985). The table at
+  `g_477088 + 0x4` matches retail's slot for slot since #1986, and `g_479854`
+  (the game engine event) since #1983.
+- **Six that point at objects with no retail address yet:** `g_467420`,
   `g_479860` and `g_479864` (a constant table in `src/animation_cache.cpp`),
-  `g_46eeb8` and `g_47e548` (behaviour handler objects), `g_468630` (the sound
-  emitter type definition), `g_477058` (the network configuration) and
-  `g_4670ec` (an unnamed constant table).
+  `g_468630` (the sound emitter type definition), `g_477058` (the network
+  configuration) and `g_4670ec` (an unnamed constant table). The behaviour
+  handler objects `g_46eeb8` and `g_47e548` point at retail's addresses since
+  #1988.
 - **`g_480bb8`,** which points at a virtual table where retail's value is zero.
 
 13 more globals are left out of these counts since 2026-12-07: the game build
