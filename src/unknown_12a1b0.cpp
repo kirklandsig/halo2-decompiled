@@ -4108,6 +4108,14 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // 495 retail-shaped stack (1-byte field_c_4 wrapper + guard alternate + creation exit + late-alt 4-call + (bool) alt):
 // 735 (fr 0x3c, +0x1c, EBX=1), + post-call track_definition split 793 (fr 0x40, track=EBP, tdef=EAX, EBX=1), + struct
 // zero + current_sound locals 710 (fr 0x40, EBX=1). Body unchanged at 495.
+// M3 lane 7 r290 (fast with the same ten companions, all MATCH each run; control 495 at 2504/2518 B, +0x4, aligned
+// 269, masked 127). Our constant 1 is one candidate over the whole body (37 references, never coloured); retail's EBX
+// piece of it starts inside the NONE guard. The alternate bit computed there (r295's 656, 2488 B) gives retail's entry
+// with EBX = 1 (aligned 257, masked 114); the rows then shift by two because our listener-gain clear forms
+// `lea eax, [ebp + 0xc4]` and stores through EAX (7 bytes shorter than retail's four direct `[ebp + ...]` stores of
+// EAX = 0), which moves the track loop's head padding. On that base: the clear as four element stores 688 (2518 B,
+// the zeros through XMM), as a counted loop 584 (2500 B), memset on the array's address 656, `created = true` ahead
+// of the creation call 656; the four element stores alone 594 (2518 B). Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
