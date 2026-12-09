@@ -359,6 +359,8 @@ Thank you to everyone who has contributed to this project so far:
   differs in 0x185be0, and for the whole-game build retail's virtual tables
   for the game engine event (#1983) and `c_helper_b` (#1986), and the actor
   behaviour handler objects at retail's addresses (#1988).
+- [DigitalEpidemic](https://github.com/DigitalEpidemic): the match of
+  0xa5a60 (#1995), the last unmatched function in its file.
 
 [@kirklandsig](https://github.com/kirklandsig) maintains the project: runs the
 build, reviews and merges every pull request, and keeps the
