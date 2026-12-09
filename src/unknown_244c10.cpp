@@ -131,7 +131,7 @@ bool function_244980(long cluster_index, point3f const *point, vector3f const *v
         end.y = point->y + vector->j;
         end.z = point->z + vector->k;
         reference.flags = 0;
-        query.allocation_size = 0;
+        query.flags = 0;
         ray.first.m_quad.m128_f32[0] = point->x;
         ray.first.m_quad.m128_f32[1] = point->y;
         ray.first.m_quad.m128_f32[2] = point->z;

@@ -571,6 +571,12 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // it after the k product, retail multiplies the direction's i register by memory first); on that: the second dot
 // vector-first 408, the pointers declared previous first 408, only the previous pointer 410, only the current pointer 408,
 // both dots vector-first 408, a named direction copy as well 216 (3717 B). Body unchanged.
+// M3 lane 14 r214 (H2M_FAST listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130, all MATCH each run;
+// control 212 at 3717 B, aligned 30). The walk's cone cosine through cosf 212 (same code); the centroid's scaled centre
+// declared as a vector3f (the casts moved to the offset call) 212 (same code); the path maximum declared with the path
+// strength re-measured 727 (3719 B); the path direction and strength declared at function scope 761 (3735 B); the
+// avoidance flag declared at function scope 718 (3731 B); the path strength left without its zero 505 (3711 B,
+// first +0x65). Body unchanged.
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {
