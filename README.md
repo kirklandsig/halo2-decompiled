@@ -92,8 +92,8 @@ match. Refer to [docs/PROGRESS.md](docs/PROGRESS.md), which is updated as work
 lands.
 
 The whole-game build is tracked too. On 2026-12-09 every object compiles and
-the game links with the stub files; 32 functions with source are not
-reachable yet, and 11 of 2783 named globals are not at retail's starting value
+the game links with the stub files; 31 functions with source are not
+reachable yet, and 10 of 2783 named globals are not at retail's starting value
 yet (7 of them are the physics library's license data, left out on purpose). The table is under [Recompiling](#recompiling).
 
 ## Recompiling
@@ -124,13 +124,14 @@ compiles every file and links the game. Its progress, measured on `main`:
 | 2026-12-08, after #1983 | all 1887 | yes | 17 | 35 | 11 of 2770 |
 | 2026-12-09, after #1986 and #1988 | all 1887 | yes | 17 | 35 | 11 of 2778 |
 | 2026-12-09, after #1981 and #1990 | all 1887 | yes | 17 | 32 | 11 of 2783 |
+| 2026-12-09, after #1992 | all 1887 | yes | 17 | 31 | 10 of 2783 |
 
 The goal is 0 in the last three columns, apart from library code: the 17
 symbols still unresolved are all library code, which the console build takes
 from the SDK and the native port replaces. A global counts as not at retail's
 value when its starting bytes differ from retail's or it is zero where
 retail's is not; 93 more match except for a pointer that is not verified
-yet, and a check by content leaves only 2 of their pointers unexplained. Since 2026-12-07 the comparison stops at the end of each
+yet, and a check by content leaves only 1 of their pointers unexplained. Since 2026-12-07 the comparison stops at the end of each
 global's declared type and leaves out 13 references to other objects' fields;
 the earlier rows did neither. [docs/RECOMPILING.md](docs/RECOMPILING.md) has
 the details, [what is needed now](docs/RECOMPILING.md#what-is-needed-now) and
