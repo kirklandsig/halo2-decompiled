@@ -2,6 +2,16 @@
 
 The newest entry comes first.
 
+## 2026-12-08: 11164 functions match
+
+```
+matched 11164 of 11326 game functions (2489415 of 2786206 bytes, 89.35%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @NiceLikeTryce's #1981, #1990: the shape reference (`0x455dc8`) and shape library base (`0x455eb8`) virtual tables wired to their slot functions, and retail-address names and public linkage for the objects six globals point at (`g_467420`, `g_479860`, `g_479864`, `g_468630`, `g_477058`, `g_4670ec`), so all six point where retail does in the whole-game build; `0x24cf66` is back as the known layout flip, not a match from these changes (nothing lost).
+
 ## 2026-12-08: 11163 functions match
 
 ```
