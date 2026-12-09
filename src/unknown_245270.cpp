@@ -1556,6 +1556,20 @@ void function_245400(s_source_245400 const *source, long index,
 // twice in the cross (retail once, then copied), one product scheduled a row late, one XMM1/XMM4 copy, and `forward.j
 // * x` with forward.j loaded where retail copies x and folds forward.j (both transforms; no source order moves it).
 // Body unchanged.
+// M3 lane GA r123 (24 untried single-file fast trials across 2 batches with 0x245aa0, 0x245400, 0x244de0, 0x245270
+// and 0x245850 all 5 MATCH unless noted; control with all 9 peers 163 at 783/783 B, +0x2, fr=0x24; body unchanged):
+// on HEAD (163), flat `x,z,y` edge + `x,z,y` point 166 (`783 B, al=151`), `cross3f_staged` + `i,j,k` dot + flat
+// `x,z,y`/`y,z,x` 173 (`783 B, mk=96`), `local_2`/`local_3` widening ahead of edge 214 (`783 B`), `goto emit` split
+// facing 221 (`768 B`), shared `scale` local across inline edge+point 227 (`761 B`). On edge-before-decode
+// `second_mat`-twice (`fr=0x24`, `0x245aa0` 3..108): 9 variants 224..237. On true `r271` decode-before-edge `0x2c`
+// head (`second_mat` read twice, shifted sides; all 5 peers MATCH unless noted): `cross3f` + `k,j,i` dot + main
+// transforms 131 (`783/783 B, +0x35, fr=0x2c, 210/210 insns, al=139, mk=82`; NOT kept: match-only order/re-read), +
+// flat `x,z,y`/`y,z,x` transforms 117 (`783 B, al=69, mk=55`) or triple product 66 (`787 B, al=76, mk=37`; NOT kept:
+// hand-written helpers + order); with file-local `x,z,y` `0x142640` copy and `(up.j*z + forward.j*x) + left.j*y` (no
+// edge parens): triple product 124 (`783 B, al=72, mk=52`), + 2-step `j`/`y` file-local helpers 121 (`783 B, al=70,
+// mk=45`), + `fwd` pointer 129 (`783 B`), `cross3f+dot3f` 131 (`783 B`), `n0`/`n1` vector pointers 206 (`fr=0x24`),
+// `ak`+`bi`+`bj` 215 and `ak`+`bk`+`bi` 224 (5-vs-4 ref counts break `0x245aa0` 3). Still BLOCKED-BY 0x142640 (`/Ob1`)
+// and cross/row operand-rank ties. Body unchanged at 163.
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,

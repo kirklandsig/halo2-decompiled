@@ -1530,6 +1530,14 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // accepted arm 10 (178 B); the object read on `(long)(word)object_index` 8 (same code); the header test on the word
 // index too 48; the second store moved after the object's field store 69; the second store kept and the field store
 // and attach through the existing 0xbb780 42. Body unchanged.
+// M3 lane 12 r246 (reduced-image screens with 0xbb780, 0x108e10, 0xa5b10 and 0xa5a00, MATCH throughout; control 8; R =
+// retail's shape, no second store, plain index, rebuilt 77 at 160 B). Retail loads the table global once but reads the
+// table's data pointer and forms the masked, scaled index once for the header test and again for the object read.
+// Forms on R, each 77 with R's code (one address still serves both lookups): the header test's data pointer read as an
+// integer (`*(dword *)&table->data`) with the offset added as integers; the object read so with the header test
+// through the macro; both lookups so; the integer header test with its index read from the entity's stored field (the
+// field read is forwarded first); the header flags read as a 16-bit value at +2 (narrowed back to the byte test).
+// Body unchanged.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {

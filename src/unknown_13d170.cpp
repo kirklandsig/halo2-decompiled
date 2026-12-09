@@ -1668,6 +1668,33 @@ struct s_physical_block_iterator
 // 371 (1180 B, rank 24); the next block index read through `current` again 386 (1215 B; the result then takes EDI,
 // lead only); on the `next` form the limit test's operands swapped 370 (1235 B), the entry formed through a `blocks`
 // local 37 (same code). Body unchanged.
+// M3 lane GA r122 (46 untried compiled fast trials across 4 batches with 0x13d320, 0x13d170, 0x13d230, 0x13d2b0,
+// 0x13d830, 0x13d8b0 and 0x13d950 all MATCH throughout; control 201 at 1214/1213 B, +0x1cc; body unchanged): on clean
+// HEAD: removing `continue` inside `if (busy)` (gating the inner scan on `!busy`) and reading `blocks.iterator.datum_index`
+// directly tie 201; moving `previous = current;` ahead of the expiry test (with `oldest = previous` or `oldest = current`)
+// 220 (1214 B, +0x174). On the match-only two-stage base using a forced-inline page-count helper whose internal local shares
+// the name `pages` (93/94 at 1213 B, `add edi, ebx` walk): moving `previous = current;` ahead of the expiry test (or before
+// `busy_proc`, on `do-while` or plain `for`) lifts `current` above `result` and flips both `result` (`EDI`)/`NONE` (`EBX`)
+// and `maximum_count` (`EDI`)/`bit` (`EBX`) to retail's exact 56-insn insertion tail (`114`/`115`/`128`, `1213 B`, `al=24,
+// mk=21`), while single-stage head, `!busy` scan, outer `for`, file-local insertion/eviction/deletion-walk helpers, direct
+// datum-index, `previous` local, outer iterator, expiry local, and nested `oldest` tie `93`/`94`, `offset != block->offset`
+// first `296`, `next_block` local `309`/`377`, combined allocate+insert `344`, prefetch before `offset` `262`, and `offset`
+// before `current` `107`. On the exact-walk (`add ebx, edi`) `static inline` page-count helper base (internal local distinct
+// from `pages`, matching all 328 pre-insertion insns verbatim except the 2-insn `for` latch / `do-while` guard: `37` plain
+// `for` / `58` with `long first`): split `pages` assign, `(size, shift)` args, plain `inline`, `const pages`, forward-declared
+// helper, and a file-local busy-check helper tie `58`; two-return page-count helper `348` (`+0xa`, reverts walk to `add edi,
+// ebx` while flipping `result=EDI`); on the `37` base (`1213 B`, `al=31, mk=11`), moving `previous = current;` before expiry
+// stays `result=EBX` (`56` plain `for` / `58` `do-while`), `next_block` local ties `37`, `offset` before `previous` `50`,
+// `if (busy_proc && ...)` `374`, `if (busy_proc) busy = ...` `379` (`1182 B`), and dropping `continue` `369` (`1180 B`).
+// Body unchanged at 201.
+// M3 lane 16 r253 (fast screen with 0x13d320 and the six file peers, all MATCH; control 201; body unchanged). The held
+// 31 lead rebuilt on this file (31 at 1213 B, first +0x1ef, aligned 25): left are the loop-top reload order and the
+// insertion tail, where retail compares the allocation result with an immediate -1 and only then sets up NONE in
+// EBX (result reloaded into EDI), and ours sets NONE up in EDI ahead of that compare (result in EBX). On the lead:
+// the new entry's NONE predecessor stored once ahead of the first-block test 59 (aligned 39), the same with the
+// first block written through the record array at its use 59; only the latter 71 (1217 B); the limit clamp's
+// tests swapped 370 (1235 B); the result's NONE initialiser moved to the admission test 172 (first +0x38). Body
+// unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

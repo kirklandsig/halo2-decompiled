@@ -2113,6 +2113,16 @@ PRIVATE __forceinline bool function_274a51(long arg_0, s_object_seat const *arg_
 // (`860 B, +0x11`). On clean inline-request + `0x274470` slot order (68-base, no aggregate): swapped `if (!load)` /
 // `else` 72 (`846 B, +0x11`), file-local always-inlined walk-slot helper 75 (`846 B, +0x11`), and `leave_type` via
 // `if (load)` 80 (`846 B, +0x11`). Body unchanged; still BLOCKED-BY contributor `0xe68c0`'s held parameter order.
+// M3 lane GB r119 (14 untried compiled clean single-file fast trials with all 9 matched peers 0x274a10, 0x274da0,
+// 0x274470, 0xe68c0, 0xe6900, 0x1a80e0, 0x1b8c80, 0x2116f0 and 0xc8200 MATCH and 0 caveats every run; control 32 at
+// 846/846 B, +0x9f, fr=0x6ac, al=32, mk=17; body unchanged): nested entry guards, nested leave guard, nested append
+// guard, slot flag order `flag5/6/0/3`, extents before flags then seat/vehicle, flat `else if (!bit11)` seat score,
+// and reversed `best_score < score` all tie 32 (same code); swapped `unknownb`/`unknowna` in `function_274a51` 34;
+// `best_seat_index` stored before `best_score` 34; leave guard `parent_index != seat->object_index` ahead of
+// `unknown1fc != NONE` 37; `0x274470` slot order with `flag5/6/0/3` 41 (mk=15); void init-only `function_274a51` with
+// `function_e6900` in caller 72 (846 B, +0x11, al=31, mk=14) and with `0x274470` slot order 68 (846 B, +0x11, mk=12);
+// direct bitfield reads without `TEST_FIELD_BIT` 134 (829 B). Still BLOCKED-BY contributor `0xe68c0`'s held parameter
+// order.
 // @retail 0x274a50
 void function_274a50(long ai_index, long vehicle_index, long filter_range, bool load)
 {

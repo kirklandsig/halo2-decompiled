@@ -1590,6 +1590,23 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // with `+=`/`-=` and `(double)` roots: with `function_2922b3` `41` (`2886 B`, all 4 `angle*root`, `187` without a
 // max-angle helper, all 4 `root*angle`; `421` on clean HEAD), with shared `t` and a max-angle helper `187` (`2886 B`,
 // all 4 `angle*root`). Body unchanged at 219.
+// M3 lane GD r58 (20 valid compiled untried clean HEAD fast trials across 2 batches with 0x1e5450, 0x30bf0, 0x1697c0 and
+// 0x1ecf50 MATCH and 0x1eb8a0=567 throughout, 0 caveats; control 219 at 2888/2886 B, +0x91; body unchanged):
+// `vector3f_assign(arg_3, 0.0f, 0.0f, 0.0f)` (alone or with `OBJECT_DATUM_GET`), `point_offset_along_vector` for the 4
+// probe points, `if/else` max-angle assignment, and `s`/`c` locals in `function_2922b5` all tie `219` (same code,
+// `g_4687b0` unchanged); `vector3f_assign` + `*arg_3`-based `(double)` `function_2922b4` + per-ray `r0..r3` `221`
+// (`2888 B`), with `OBJECT_DATUM_GET` + `s`/`c` `432` (`2865 B`), with pre-init `if` max-angle `516` (`2886 B, +0x125`);
+// `cross3f` on both fallback crosses `421` (`2865 B`); `vector3f_scale`+`vector3f_add` for `up` part (`551` at `2886 B`,
+// + `vector3f_assign` + `dot3f` `397` at `2897 B`) or all 3 basis terms (`584` at `2876 B`); `ray_len` local (`588` at
+// `2876 B`, same with `OBJECT_DATUM_GET`); `real turns[4]` array (`589` at `2878 B`); `dot3f` in tail (`614` at `2849 B`,
+// same swapped or with `vector3f_assign`); `for` ray loop (`655` at `2828 B`, same with `vector3f_assign`). Body
+// unchanged at 219.
+// M3 lane 13 r216 (H2M_FAST with 0x1e5450, 0x30bf0, 0x1697c0 and 0x1ecf50 MATCH and 0x1eb8a0 listed; control 219 at
+// 2888/2886 B, +0x91, root*angle on all four rays where retail has angle*root on rays 0/1): a dead initialised local
+// count scan at the top of the body (0 to 31 extra) never gives retail's ray split; the best is 212 at 9 (2886 B, rays
+// unchanged), so the split is not a symbol-block tie in this shape. Forms: the helper's angle parameter first 219 (same
+// code), the root out-parameter first 219 (same code), the hit ratio divided at the call (three parameters) 404 (2873
+// B), the float square root call 219 (same code), the clamp written as `x > 0 ? x : 0` 231. Body unchanged at 219.
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)

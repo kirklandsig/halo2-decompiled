@@ -2852,6 +2852,16 @@ real function_2683f0(long actor_index, long node_index, short type)
 // opens, as with 80 unused locals). So the count is this function's own and compiled-out blocks under a
 // constant-false test do feed it: retail's body most likely carried such blocks, which no kept form can supply.
 // Body unchanged; still BLOCKED-BY 0x1c8180's file flags and this function's own symbol count.
+// M3 lane GB r119 (12 untried compiled clean single-file fast trials with all 13 matched peers 0x26be00, 0x26be30,
+// 0x25d690, 0x25d740, 0x25d810, 0x1c8180, 0x1c8150, 0x266540, 0x2662f0, 0x267180, 0x2672e0, 0x267700 and 0x267770
+// MATCH and 0 caveats every run; control 82 at 2880/2880 B, +0x5c, fr=0x80, al=26, mk=10; body unchanged): nested
+// `visible` guard, `approach < value`, and nested bonus increment check all tie 82 (same code); `threshold` before
+// `score` 87 (2880 B); direct `distance <= 3.5f` alone 185 (2882 B); two-use local for the greeting wait 215 (2880 B);
+// nested `if (view)` with `strongest` before `strongest_node` 240 (2880 B); compound `&&` loop conditions without
+// `break` in loop 2 (`365` at 2881 B) and loop 1 (`367` at 2880 B); aggregate `players` iterator init 377 (2884 B,
+// mk=9); `close` initialized from `< 8.0f` 600 (2894 B); calling `ai_player_get` at site 1 alone 835 (2651 B, fr=0x84,
+// stays out of line and drops `object_get_forward` out of line). Still BLOCKED-BY 0x1c8180's file flags and symbol
+// count for +0x5c and the 16 dot3f rows.
 // @retail 0x266640
 void function_266640(long actor_index)
 {

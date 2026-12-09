@@ -87,7 +87,7 @@ void function_1c3b70()
   local_6->unknown06 = 1;
   local_6 = new (local_6) c_1c5910;
   local_6->field_c = (c_havok_reference_counted *)local_1;
-  ++local_1->references;
+  ++local_1->unknown06;
   local_2 = local_6;
   local_6->field_8 = 0xcabcabb0;
  }

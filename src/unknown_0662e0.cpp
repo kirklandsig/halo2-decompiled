@@ -5,7 +5,7 @@
 
 // @flags /O2 /arch:SSE /Gr
 
-s_network_configuration g_network_configuration;
+s_network_configuration g_4ce040;
 
 void function_66db0();
 void function_67090();
@@ -575,8 +575,8 @@ void network_configuration_set_defaults()
 	network_configuration_levels_initialize(&configuration->levels[1], 35840);
 	network_configuration_levels_initialize(&configuration->levels[0], 25600);
 
-	configuration->value178 = 10000;
 	configuration->value17c = 10000;
+	configuration->value178 = 10000;
 	configuration->value180 = 3000;
 	configuration->value184 = 100;
 	configuration->value188 = 100;

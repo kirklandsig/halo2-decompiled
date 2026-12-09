@@ -1365,6 +1365,12 @@ extern "C" void _ReadWriteBarrier(void);
 // the pool first on its tie stamp (15 against 14); in a forced-ranking search the slot ranked one above the pool, or
 // the pool one below, is a byte match, so that form needs one more slot reference or one fewer pool reference in the
 // entry block. Body unchanged.
+// M3 lane 4 r322 (fast screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6), aimed at a reference to the slot in
+// the entry block that emits no code: `__assume(state != NULL)` after the state cast with/without the barrier 6/44
+// (208 B), after the lookup with the barrier 6; `__assume(slot != NULL)` first, no barrier, 44 (the assumptions are
+// gone before registers are chosen); the 0x450 store written at the end of each arm and in an else for the busy
+// actor, with the barrier, 14 (209 B); the busy test as an early return with its own 0x450 store, with the barrier,
+// 14 (209 B). Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -3012,6 +3018,13 @@ void function_1f86a0(long actor_index);
 // alone 141 (+0x51); the waiting arm's 0x1b8c80 argument and 0x26c compare both through the slot-state view 3; the
 // slot's byte flag read as the slot-state view's first byte 3, as the slot's data-block byte 3 (the 3s the same code);
 // re-measured: the waiting arm's seat store through the slot-state view 129 (865 B). Body unchanged.
+// M3 lane 2 r212 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3). Second references
+// to the default arm's loaded object index that might outlive the fold and leave no instruction, each the same code
+// as main (3, the load on EDX): the store's value as `flag ? index : index` on the slot byte; the store written in
+// both arms of an `if` on the slot byte; the value as `(flags & 0x20) ? selection's index : element's index` (the
+// arm's own test already decides it); `index | index`; `index & NONE`; the element's index stored back to itself
+// ahead of the object store; the waiting arm's seat stored back to itself after its store. All seven are gone before
+// the scratch registers are handed out. Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

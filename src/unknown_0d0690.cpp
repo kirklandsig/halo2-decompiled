@@ -2313,6 +2313,19 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // without `inv` 352 at `2189 B, 566/566, al=70`); `function_x84d9e8` 391 (`573/566`); `k,j,i`-dot + inline `cross_i`
 // rotation (staged `ni/nj/nk` 370; direct stores `v->i/j/k` 297 on `138` / 231 on `369` at `2190 B, 566/566` / 224 with
 // the color-blend helper). Body unchanged.
+// M3 lane 2 r212 (fast screen with 0xd4080 239, 0x3db00 and 0x3dfe0 MATCH each run; control 501 at 2189/2189 B,
+// +0x2b; operand orders only, no statement moved). The scan's type test with the shifted mask as the first operand
+// 501, and with the low-bit test as `1 & flags` as well 501; the blend's second term as `(1 - square) * color1` 501;
+// the first term as `2 * (product * square)` 501; the first luminance summed red first 501 (the five the same code:
+// the operands are put in the compiler's own order, so the scan still tests `ebx, eax` where retail has `eax, ebx`);
+// scale0 as `curve * ((1 - (0.1 * length + 0.6)) * 1.4)` 501 (two rows change); the blend's product as lightmap
+// times base 515 (2201 B, first +0x19). Body unchanged.
+// M3 lane 14 r214 (H2M_FAST with 0xd4080 215, 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80, 0x13b390, 0x30bf0, 0x170d70 and
+// 0x209520 MATCH each run; control 501 at 2189/2189 B, +0x2b, aligned 305). The rotation's sine and cosine through
+// sinf/cosf 527 (2202 B, first +0x19); the first luminance pinned into itself before the value1c call 525 (2192 B,
+// +0x19); direction0 copied from the normal then negated in place (direction2's form) 548 (2212 B); direction0's
+// normalize sum written k, j then i (the normal's order) 501 (aligned 307); one angle local for both turns, angle1's
+// assigned at its call 501 (same rows). Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
