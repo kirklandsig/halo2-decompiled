@@ -691,6 +691,12 @@ void function_22fba9(c_class_1473c9 *screen)
 // then the start 23 (same code); the model loop's test written `pane->model_count > i` 23 (same code); the text loop's
 // test written `pane->text_count > i` 25; the text block array read into a loop-body local and indexed 51 (422 B).
 // A forced-ranking search over 40 builds found nothing below 23. Body unchanged.
+// M3 lane 4 r322 (fast screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH each run; control 23 at 416 B). Retail's
+// matched 0x22facd copies the screen before its model loop's push (`mov ecx, esi`) because its model result stays in
+// EAX; here the model result moves to EDI and retail pushes through ESI with no copy, so retail's screen value is one
+// value across the model call. Forms: the pane pointer `*const` 23; the flag `bool const` 23; the model's animation
+// type read through the base widget cast 23; the text or the model counter zeroed in its own statement ahead of a
+// `for (; ...)` 23 / 23 (all five the same code). Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {
