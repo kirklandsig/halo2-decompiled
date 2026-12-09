@@ -67,7 +67,7 @@ struct s_memory_callbacks
 };
 
 // retail .rdata 0x453300
-const s_memory_callbacks g_453300 =
+extern const s_memory_callbacks g_453300 =
 {
 	function_11ca70,
 	function_72c70,
