@@ -5662,6 +5662,12 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // `overshoot` `cross3f`+`dot3f` + hoisted `a`/`b` `619` (`2745 B, 656/650, al=238, mk=156`); `399` + `clamp turned`
 // `cross3f` + `overshoot` `cross3f`+`dot3f` + `node_count` + `dot_product2d` `580` (`2734 B, al=286`);
 // `dot_product2d_stepwise` on `0.98f` `433` / both cosines `556`. Body unchanged.
+// M3 lane 16 r253 (fast screen with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100 and 0x1faf80, all MATCH; control
+// 408 at 2722/2712 B, aligned 344, masked 164; body unchanged). The existing 2D products re-measured on this body
+// (earlier rounds measured them on the 569 one), the header included: the planar sine and cosine through
+// cross_product2d / dot_product2d 531 (2724 B, aligned 365); the cosine through dot_product2d_stepwise 579 (2729 B);
+// the planar overshoot through cross_product2d 408 (same code); the 0.98 test through dot_product2d 463 (2724 B,
+// aligned 341, masked 161); all three 569 (2716 B). Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
