@@ -434,6 +434,16 @@ void function_1ea770(byte code, long player_index, s_statborg *statistics, long 
 // aggregate 97 (419 B, al=20, mk=9; row-first 103, al=24, mk=11); HEAD + value-first + long limits + byte team 101; HEAD +
 // direct player->team (no team local) + byte team 85 (436 B). Without the aliased global object, g_510ca0 stays cached in
 // BL/DL across the increment and the byte-team test alone does not break the increment-first EBP/EDI swap. Body unchanged.
+// M3 lane 11 r224 (fast with 0x1ea770, 0x1e9ce0, 0x1e9df0 and 0x1e9fa0, all MATCH; control 76 at 432 B). The enable read
+// at each use 103 (426 B); both maxima as 0x196960's preset-then-assign inside `if (g_510ca0)` with the player block as
+// 0x1968b0's body (enable and lock test, long limits ahead of a nested index test, a counter pointer, the nested
+// conditional clamp) 110 (421 B), that with the increment through the statistics address first 117 (420 B). Diagnostic
+// (reverted): a reader of g_510ca0 in a non-link-time object, so the link no longer caches it across pointer stores,
+// gives retail's enable re-read after the counter store: with the read at each use 76 at 434 B (the getter preset, the
+// increment order and the clamp registers still differ), with the two helper shapes 97 (428 B) and 101 (430 B). The
+// escape alone is not enough and main's body stays the best form under it. Retail's escape most likely comes from
+// 0x510ca0 starting one object whose 0x510cb0 member's address 0x195a40 passes on: BLOCKED-BY 0x195a40 (not yet
+// decompiled) and the whole-block data model. Body unchanged.
 // @retail 0x1ea5b0
 void function_1ea5b0(long player_index, s_statborg *statistics, long threshold, byte code)
 {

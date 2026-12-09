@@ -3019,6 +3019,11 @@ void function_1f86a0(long actor_index);
 // arm's own test already decides it); `index | index`; `index & NONE`; the element's index stored back to itself
 // ahead of the object store; the waiting arm's seat stored back to itself after its store. All seven are gone before
 // the scratch registers are handed out. Body unchanged.
+// M3 lane 11 r224 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3, the 2 lead rebuilt
+// at 2). On the lead: the waiting arm's 0x26c compare through the actor fetched again 177 (874 B); the default arm's
+// flags as `|= 0x01 | 0x08 | 0x20` 2; the element pointer declared `const` with the slot byte in a `bool const` ahead of
+// the arms 2; the slot byte read into a bool ahead of the element lookup 2; the seat read through the head's unit
+// local assigned again in the seat block 2 (the four 2s the same code). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {
