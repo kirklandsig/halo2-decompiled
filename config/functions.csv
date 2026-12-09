@@ -2329,7 +2329,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 000a59d0,26,game,unknown,a16,,,,src/unknown_09a9f0.cpp,matched
 000a59f0,16,game,speed,a16 pad,,,,src/unknown_09a9f0.cpp,matched
 000a5a00,88,game,unknown,a16,,,,src/unknown_09a9f0.cpp,matched
-000a5a60,176,game,speed,a16 pad,,,00108e10,src/unknown_09a9f0.cpp,todo
+000a5a60,176,game,speed,a16 pad,,,00108e10,src/unknown_09a9f0.cpp,matched
 000a5b10,42,game,unknown,a16,,,,src/unknown_09a9f0.cpp,matched
 000a5b40,55,game,speed,a16 pad,,,000b8540 000bb7b0,src/unknown_09a9f0.cpp,matched
 000a5b80,34,game,speed,a16 pad,,,,src/unknown_09a9f0.cpp,matched
@@ -3408,7 +3408,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00100390,79,game,speed,a16 pad,,,,src/weapons.cpp,matched
 001003e0,79,game,speed,a16 pad,,,,src/weapons.cpp,matched
 00100430,233,game,speed,a16 pad,,,000b7360 00101f20 001061c0 00322b0c,src/weapons.cpp,matched
-00100520,853,game,speed,a16 pad,,,000b8d30 000badc0 001008f0 00106280,src/weapons.cpp,todo
+00100520,853,game,speed,a16 pad,,,000b8d30 000badc0 001008f0 00106280,src/weapons.cpp,matched
 00100880,109,game,speed,a16 pad,,,,src/unknown_100880.cpp,matched
 001008f0,587,game,speed,a16 pad,,,00106030,src/weapons.cpp,matched
 00100b40,60,game,speed,a16 pad,,,001008f0,src/weapons.cpp,matched

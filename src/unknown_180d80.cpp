@@ -836,6 +836,18 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // the negated selection (`local_16 + 2 < local_15 ? local_13 + local_16 + 2 : local_13`) 96 (aligned 66); the vertex
 // output through one element pointer re-measured 499. Still BLOCKED-BY 0x17cfa0 (contributor) for the call setup.
 // Body unchanged (91).
+// M3 lane GA r123 (26 untried compiled fast trials across 2 batches with 0x180b60, 0x180c60, 0x17cfa0, 0x439d0,
+// 0xd47d0, 0x131c20, 0x30bf0, 0x13d830 and 0x142570 all 9 MATCH every run; control 91 at 2683/2683 B, +0xa; body
+// unchanged): on main (91), `scale * local_0..2` + `rbg` luminance and `box2f` texture bounds + `field_8c[6]` +
+// `rbg` both score 89 (`2683 B, al=59, mk=42`, same code as `rbg` alone, -2 under keep bar); remaining five
+// point-transform first-assignment copy orders on main: `x,z,y`/`z,y,x`/`y,x,z` 99 (`97` with `rbg`), `y,z,x`/`z,x,y`
+// 103 (`2683 B`); `rx,rz,ry` and `rz,rx,ry` row orders stored `x,y,z` 296 each (`2683 B`); X-row-only changes
+// keeping main's Y/Z (`x2` `up+left`/`up+fwd`/`left+fwd` 295/295/296, `x1` 293, all `2659..2663 B`). On `cloop +
+// unshared short + rbg` bases: `x,z,y` / `y,z,x` copy order on `75` (`S + short local_4 + x3_y3_z1`) 99 / 115
+// (`2683 B`) and on `70` (`S + 2S`) 114 / 138 (`2683 B, +0x18f`); clean non-`S` combinations without merged
+// variables (`cloop + unshared short + rbg`): `2S` 311 (`309` `short local_4`, `313`/`311` with `3SC`), `main3s`
+// 286 (`284` `short local_4`), and symmetric `1E` with `short local_4` 134 (`116` with `3SC` at `2683 B, al=91,
+// mk=65`). Body unchanged (91).
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {

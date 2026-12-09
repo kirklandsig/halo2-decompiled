@@ -1706,6 +1706,19 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // forms: `vehicle_index` inside `if (dot > 0.0f)` `887` (`3745 B, fr=0x2cb0`); `vector3d_from_points3d` at both
 // `type == 0` and object distance `862` (`3713 B`); `<` radius-gate continues alone or paired with `dot3f(&difference,
 // direction)` + `moving | (sphere_flags | obstacle_flags)` tie `718` (`3731 B`). Body unchanged at 718.
+// M3 lane 14 r214 (reduced-image screens with 0x2c0d00, 0x29a190, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060 and 0x25d810,
+// all MATCH each run; control 718 at 3731 B, aligned 165). Retail reads the vehicle field (+0x248) at the compare and
+// again for the lookup; that form, with no `vehicle_index` local, 857 at 3713 B but aligned 140 (both marker loops'
+// position and direction then take retail's EBX and EBP). The 18 bytes: the second marker loop's up-dot i term folds
+// its load (retail loads up.i and multiplies it by the offset register), the loop body gets short enough for a short
+// skip jump, and the loop pads after it move. With the local kept and only the compare reading the field 718 (the
+// two reads merge). Diagnostics on the field-read form: one unused local added 844 at 3731 B, aligned 131; that with
+// `else straight = true;` 512, aligned 124; the field read with that store alone 616 (3713 B). Other forms: the entry
+// dot with the previous direction first 720; the object radius sum with the radius first 718, its test as
+// `distance_squared > object_radius * object_radius` 718; the sphere loop's combined radius ahead of its squared sum
+// 718 (the same code each); `straight` left unset, then set true at the top of the actor block and in a no-actor else
+// 722 (first +0x3c), set in the previous-direction else and the no-actor else 865; the first of those with the field
+// read 861. Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

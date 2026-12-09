@@ -557,7 +557,7 @@ void function_24ce9d(long left, long top, short_rectangle2d *bounds, short_recta
 /* draws a local player's HUD messages: the scripted message at the top,
    the list of messages, then the timed message and the status text at the
    bottom */
-// score 2 (was 2): in the whole image the two reloads ahead of the message sort (0x24d323) come out as the player's
+// Earlier 2 (was 2, before the match): in the whole image the two reloads ahead of the message sort (0x24d323) come out as the player's
 // byte offset into EDI and then the player pointer into ECX; retail loads ECX first. Both reduced images give retail's
 // order from this same source, and the function has gone in and out of its match between rounds with no change here.
 // Reading: reloads of values kept in memory are placed in ascending order of their lifetime numbers; the offset

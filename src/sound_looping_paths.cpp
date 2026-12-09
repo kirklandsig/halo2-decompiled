@@ -1701,6 +1701,27 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // and adds the pinned delta to it, ours adds the home into the pinned delta) and the fade scan's first approach
 // (retail adds the gain into the pinned delta and copies it back, ours adds in place); the first of those sums is one
 // row short, so every row after it reads as different (321 positional for 31 real rows). Still BLOCKED-BY 0x12aff0.
+// M3 lane GC r56 (24 untried compiled fast trials across 3 batches with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840,
+// 0x2195f0 and 0x14b240 (plus 0x1269f0, 0x126660 and 0x21b0e0 for approach_126660) MATCH unless noted; control 302
+// at 3327/3327 B, +0x2a6, fr=0x4e0, al=103, mk=68). 302 -> 292 (-10; full check confirmed 292, 12632 matched, 0
+// lost, 0x41640 and 0x1c4590 MATCH, 3327/3327 B, +0x2a6, fr=0x4e0, al=60, mk=35): both pool scans through the existing
+// data_datum_iterator_next_inlined with the one iterator reused, count-first existing append, word_flags_set bit 9 in
+// the target loop, memset(used, 0, sizeof(used)), loop_path_decibels in the portal file's result-local shape, and
+// s_decibels(0xc2800000ul) at new-target init (matches NONE in EBX, bit_vector_set RMW, and immediate 0xc2800000 store
+// without touching shared headers). Other untried trials: on HEAD 302, separate pre-pin t + sq 738 (+0x27), scoped
+// if-pin t + sq 305, choice->portal subtracted inside ternary 371, portal local with blend * (...) or portal + (...) or
+// 0.0f - range tie 302, count-first existing append on data_iterator_next_inlined 509 (+ bit 9 512), literal -64.0f in
+// loop_path_decibels 581 (+ 0xc2800000ul init 586); on the reused-iterator form, memset alone 297 (al=67, mk=38; +
+// result-local shape alone 297; + scan-1 word_flags_set bit 9 300; + existing.count before memset 374), both bit-9
+// word_flags_set + result-local shape without memset 302. Shared approach_126660 (restored): *value = *value +
+// PIN_126660(...) and reversed + tie 302 on HEAD (297 on memset form, all 3 other callers MATCH); clamped local ties
+// 302 on HEAD (414 on memset) and breaks 0x126660 (80) and 0x21b0e0 (455); if/else if pin 405 (528 on memset) and
+// breaks 0x1269f0 (61), 0x126660 (114) and 0x21b0e0 (8); direct PIN_126660 at all 4 sites on memset form 801. Still
+// BLOCKED-BY 0x12aff0 and 0x188f90.
+// HELD by machine 3: the 292 form above depends on three match-only forms (the split count-first append,
+// memset in place of the zero initializer, and the result local in loop_path_decibels). The real forms alone (both
+// scans through the existing data_datum_iterator_next_inlined, word_flags_set bit 9, and the immediate 0xc2800000
+// store retail makes at new-target init) score 520 on a fast check, so the body stays at 302.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)
