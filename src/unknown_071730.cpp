@@ -964,6 +964,17 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // `function_058d70`) with `function_058d20` on the opening `local_1` / `local_2` / both guards turns both `0x5b060`
 // and `0x5b080` into out-of-line calls (`521`/`514`/`553`/`514`/`502`/`514`, `1527`/`1492 B`, `55`/`56` calls). Body
 // unchanged at 317; still BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary.
+// M3 lane GC r56 (14 untried compiled fast trials with all 11 matched peers 0x5b080, 0x5b040, 0x5b060, 0x58d20,
+// 0x706f0, 0x71e00, 0x71ff0, 0x72140, 0x71480, 0x6d380 and 0x6d4c0 MATCH and 0 caveats every run; control 317 at
+// 1597/1589 B, +0x7, fr=0x3e4, 463/463 insns, 53 calls, al=165, mk=96; body unchanged): flipped player-count `<`,
+// nested state-0 `== 0` `if`, reversed state-0 `||`, positive `local_21 != 0x7fffffff && local_21 <= local_17` `if/else`,
+// `local_14.kind = 4` before `memset`, and `if`-wrapped 4th early exit all tie 317 (53 calls); flat `if (transition)`
+// readiness chain and splitting `local_21` alone from `else if` via `if (transition)` both 443 (`1566 B, 53 calls,
+// al=146, mk=81`, placing `kind3` in place); full `memset(&local_14, ...)` for kind 4 431; duplicating `function_71ff0`
+// into both `balance_teams` arms 328 (`1596 B`); commuted inlined `local_27` and inlined `local_27` + `kind = 4` before
+// `memset` both 314 (`al=162/163, mk=94/95`, -3 under keep bar); `local_3 = true` before both mode-12 and mode-6 calls
+// 333 (`1599 B`); calling `get_data_4a00` ahead of `function_192e60` 423 (`1568 B, 53 calls`, `0x5b080` still expanded).
+// Body unchanged at 317; still BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

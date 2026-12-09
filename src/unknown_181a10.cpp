@@ -1655,6 +1655,12 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // `case 1` first + `surface` before `entry` + `plane.d` assoc 322 (`1227 B`) and explicit `case 5`/`case 1`/`default`
 // 308 (`1248 B`) both emit `dec eax; je` while sinking `surface`. Combined `0x182020`-style clamp + node accessors +
 // `plane.d` assoc 322 (`1243 B`), + `root->type == 1/2` + exclusion helper 349 (`1254 B`). Diagnostic `/Ow` 238. Body unchanged.
+// M3 lane 16 r253 (fast screen with 0x1829b0, 0x1821d0, 0x182800, 0x183670, 0x182020 and 0x182b90, all MATCH; control
+// 238 at 1247/1243 B, aligned 180, masked 104; body unchanged): the hit read member by member in retail's y, x, z order
+// with the found result's position published as one aggregate, origin as main 310 (1249 B, aligned 237); the radius
+// named ahead of the origin copy and added from it 248 (aligned 191); the distance computed ahead of the hit copy 305
+// (1245 B, aligned 179); that with the aggregate position publish 340 (1227 B); the root's entity read once into a
+// local for the test and the property call 238 (aligned 190). Body unchanged.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

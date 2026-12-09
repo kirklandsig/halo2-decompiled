@@ -510,6 +510,17 @@ struct s_2fd90_projection
 // moves right.i's weight: right as a three-value initialiser 206 (same code); backward as a three-value initialiser 206
 // (same code); the header normalize3d for all three axes 250; up's cross through the `f` pointer 221; the normalizer's
 // length through dot3f 206 (same code); its scaling through the existing vector3f_scale 206.
+// M3 lane 14 r214 (h2m fast with 0x2fb70, 0x141590 and 0x2c790; control 122 at 1278 B, +0x28a, aligned 93). A
+// forced-ranking search over 90 single decisions finds one gain: plane.j coloured XMM3 120 (retail's j XMM3, d XMM1;
+// ours j XMM1, d XMM3, the three rows tying at 146 and colouring by stamp, j first). Forms: the scaling written j then i 120;
+// as `plane.i *= reciprocal * scale` for both 122; plane.d's last product written plane first 122 (same code); the
+// bounds copied as four element assignments 324 (1300 B), interleaved with the half sizes 323. Lead (a statement
+// order, not kept): half_width computed before the bounds copy and half_height after it 110 at 1278 B (first +0x2c9,
+// aligned 85; the copy and half-size rows then match), 108 with the scaling written j then i, 110 with the plane-first
+// product; half_height before the copy and half_width after 115. On the 108 form a forced-ranking search over 40
+// decisions finds nothing lower: what is left is the j/d colours, retail's copy of the reciprocal out of the divide's
+// register (`divss xmm7, xmm0; movaps xmm0, xmm7`, scale then in XMM7) and the scaling's unshared reciprocal-times-scale
+// product (computed once per row in retail). Body unchanged.
 // @retail 0x2fd90
 void function_2fd90(s_2f800_view const *view, box2f const *clip, byte *out)
 {
