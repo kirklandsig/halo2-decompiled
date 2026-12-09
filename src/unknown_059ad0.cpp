@@ -5196,6 +5196,13 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // false edge to `xor al, al`); `bool kept = same || better;` 352 (`1264 B`, splits `same`/`better`); `state == 8`/
 // `ch7` `goto done;` 346 (`1264 B`); `byte result = 0` with `result != 0` 432 (`1325 B`; 362 on ternary timeout);
 // ternary `result ? true : false` behind wrapper 387. Body unchanged at 295.
+// M3 lane 5 r310 (H2M_FAST with 0x5e3f0, 0x58d90, 0x58d20, 0x769a0, 0x62ca0, 0x75870 and 0x94520, MATCH each run;
+// control 295, aligned 149): the state-8 arm as `result = sender == NONE; if (!result) goto acknowledge; goto done;`
+// 344 (1273 B); the acknowledgement's session id copied inside its flag test 295 (aligned 148); the host channel named
+// for the timeout call and the channel-state test 296; the session id copied by memcpy 295 (same code); no else around
+// the `state > 8` exit 295 (same code); the identity copied ahead of its flag at the three identity exits 303. Retail
+// reads the channel field again before each send in the acknowledgement block (the cached channel local is not
+// retail's). Body unchanged.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)

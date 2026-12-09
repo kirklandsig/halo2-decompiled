@@ -1286,6 +1286,15 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // result. One-read forms aimed at that weight: object index, then a byte type, then the rigid body 106 (264 B) [9];
 // the same with a long type 124 (276 B) [194], a dword type 124 [194]; the rigid body read through the owner at both
 // uses (no pointer local) 97 (260 B) [122]; the rigid body declared after the result 106 [9]. Body unchanged.
+// M3 lane 6 r306 (fast screen with the caller 0x1d5bf0 in brackets and 0x1d6560, 0x1d6630, 0x1d5ec0, all MATCH; control
+// 96 [0]). Round 118's one-read form rebuilt 28 [0] (256 B). Allocator ledger on it: the entry block references 11
+// candidates, so its weight decides the order: the rigid body's entry references cost 8 (priority 94), the object
+// index's 4 (73) and the header array's 4 (53); retail's ECX/EDX/ESI roles need the latter two coloured first. A
+// forced-ranking search (8 single decisions): best is the rigid body moved ECX -> ESI (instruction distance 78 -> 67),
+// so more than one decision is still needed. Forms on the 28 form: every case returning directly (no result local) 28
+// (same code); the kind-7 route's switch with an explicit `default: return 1;` 28 (same code); the object index,
+// absolute index and header array in their own block with only the type leaving it (case 0 through the pool) 96 [13];
+// round 60's 24 form (case 0 through the object view's bit) rebuilt 24 [0]. Body unchanged.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {
