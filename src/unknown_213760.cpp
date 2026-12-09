@@ -2495,6 +2495,15 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // handle cleared between the close call and its wait 95; the write's handle as an aggregate read from `file->handle`
 // 7; the write header declared ahead of the count 7; the checksum compare with the header's value first 7 (the three
 // 7s the same code). Body unchanged.
+// M3 lane 12 r246 (reduced-image screens with 0x213760, 0x213800, 0x2138f0, 0x2149c0 and 0x2141f0, all MATCH each run;
+// control 7 at 930 B: the write's flags zero in EAX ahead of the handle load, the stored checksum in EDX). Forms on
+// main: `resized` copied into a named bool after the resize's wait with the write under the copy 7; the write count
+// and a named pointer to it declared at the size-mismatch block's top, the call and the test through the pointer 7;
+// the empty header through a named pointer with the size and the count test as `sizeof` of it 7; `valid` declared at
+// function scope and reset in each iteration 7 (the four the same code); the close's handle read into a named by-value
+// copy ahead of the `!written` test, tested and passed 166 (946 B); the size test's arms swapped (`size ==
+// expected_size` first, the resize in its else) 165 (931 B). Re-measured on main: the write's wait through a helper
+// taking the task id 7 (same code). Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {

@@ -3192,6 +3192,18 @@ void function_c5740(long unit_index, bool start)
 // ordinary value that lost its register, so the unit index is a counted value in retail too and only its rank
 // against the definition index is missing. Still BLOCKED-BY 0xcf040 (its call line); 0x1012c0 is no longer needed.
 // Body unchanged (97).
+// M3 lane GD r60 (10 untried clean fast trials + 4 diagnostic trials on the held c_type_47f957 two-pool 88 form, all
+// restored; 0x1012c0, 0xcf040, 0x188180, 0x189060 and 0xbaf80 all MATCH unless noted, 0 caveats; control 97 at
+// 350/350 B, +0x0, al=50, mk=19; body unchanged):
+// Clean HEAD (10): reading the definition +0xac sound tag at both test and call (combined && or nested if) ties 97 on
+// HEAD and 98 (al=37, mk=11) on 0xd1540's two-pool form (CSE folds the second lookup before web scoring, leaving
+// definition_index below unit_index); a file-local force-inline sound helper on two-pool ties 98 (al=37, mk=11);
+// (word) or (short) on definition_index with two-pool 100/100 (al=39, mk=14); reading all three sound tags at both test
+// and call (combined or nested) 143/143 (385 B) on HEAD and 148 (388 B, 0xcf040 regresses) on two-pool.
+// Diagnostic on held 88 form (two-pool + c_type_47f957 material_index, 0xcf040 restored): repro 88 (al=35, mk=14, 10 B
+// shorter code + int3 pad); definition +0xac tag at both test and call (combined or nested) ties 88/88 (CSE folds before
+// web scoring); all three tags at both test and call 121 (381 B). Still BLOCKED-BY 0xcf040 (contributor call line) and
+// unit_index vs definition_index EBP priority. Body unchanged.
 // @retail 0xceee0
 void __stdcall function_ceee0(long unit_index, long definition_index, short material_index, point3f const *point,
 	vector3f const *forward)
@@ -10915,6 +10927,22 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // temp stays in EAX (retail EDX) and NONE is still made after the slot compare. So the pool's rank is not the whole
 // cause: on main the slot holds EDX and the shared index ECX through the entry, which leaves the index no entry
 // piece, and the shared form frees both. Still BLOCKED-BY 0xcbd50 (contributor) for the shared lookup. Body unchanged.
+// M3 lane GD r60 (19 untried compiled fast trials across 2 batches with 0xcfc90, 0xcf040, 0x24f590, 0xcbd50 and 0xea090
+// all MATCH every run, 0 caveats; control 127 at 2229/2229 B, +0xf, al=29, mk=17; body unchanged):
+// Batch 1 (13): typed +0x1b0 melee-parameters substruct with definition declared ahead of unit 123 (al=25, mk=17: ray.j/k
+// aim-first, ray.i stays reach-first because CSE folds unit->unknown168.i to offset-0 [edi]), + two-use aim pointer for
+// 0x11d000 and cross3f 119 (al=22, mk=18: flips ray.i sum to across-first), + the three layout leads (late normal, nested
+// block for center/across/up, direction first) 115 (al=15, mk=12), layout leads without aim 119 (al=18, mk=11), +
+// vector3f_negate_ab ahead of origin/position 119 (al=23, mk=15), + material_index ahead of unit 517 (al=67); 0xd1540-style
+// two-pool locals on unit_weapon_in_slot shared entry (entry+weapon+boarding pools, with/without short slot, entry pool
+// only, or direct entry with weapon+boarding pools) 386/390/386/386 (2217 B, 1-lookup) and 333/333 (2219 B, 2-lookup:
+// pool locals do not overturn unit_index vs pool rank), and weapon+boarding pools on main 127 (same code).
+// Batch 2 (6 on the 115 layout-leads base): aim pointer declared after 0xcafc0 (where retail emits lea edi) 115 (al=14,
+// mk=11), with the +0x1b0 substruct declared after 0xcafc0 too 115 (al=14, mk=11), or with a typed four-entry switch on
+// the substruct 115 (al=14, mk=11); using aim in ray.i only 126 (al=20, mk=14: flips ray.i but reverts ray.j/k); using aim
+// in all three ray rows (substruct before or after 0xcafc0) 513/514 (replaces [ebx+0x16c/0x170] with [edi+4/8]). Not kept:
+// +0x1b0 substruct alone is under the 8-point bar and 119/115 depend on statement/declaration order or symbol count without
+// a match; still BLOCKED-BY 0xcbd50 (contributor) for the entry. Body unchanged.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {

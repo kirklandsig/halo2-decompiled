@@ -1742,6 +1742,14 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // 218/223 insns byte-exact, 74 positional at `654 B`; breaks `0x12c990` 21), proving retail's unfolded `lea` and
 // `time` in `ESI` follow directly from `g_4e6464->time` loading after the block pointer is materialized. Body
 // unchanged at 188.
+// M3 lane 13 r216 (H2M_FAST with all 9 matched peers 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10,
+// 0x12ccb0, 0x12cb80 and 0x12d5a0 MATCH each run; control 188 at 651/658 B, +0x16): in the allocator's colouring order
+// the bitmap colours second to last with only ESI free and the early result takes EBP. A forced-ranking search (30
+// single decisions, then 12 on the bitmap and result alone) is best at 178 with the result put in ESI (the bitmap then
+// takes EBP, first +0x35); raising the bitmap's rank, even to the top, leaves 188, so the swap is worth about 10 and
+// the rest is elsewhere. Forms: the load's `waited` flag declared first 188 (same code); the result tested first in the
+// early-return condition 213 (659 B); the result declared after the early return 213 (652 B); the failed flag declared
+// at the load call 203; the restricted and failed flags declared after the early return 203. Body unchanged at 188.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

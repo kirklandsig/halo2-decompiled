@@ -1094,6 +1094,14 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // difference between the local and a fresh read of the field 46 (271 B, a real `sub`/`add` pair). So a folded second
 // read either vanishes early (one value, straight into ESI) or leaves a second load (two values, no copy); only a use
 // that is still an instruction makes the copy. Body unchanged; still BLOCKED-BY 0x223e00.
+// M3 lane 8 r297 (fast screen with 0x12e210, 0x223e00 and 0x12de70, all MATCH each run; control 27): the loop's block
+// local assigned inside the linked test (`if ((local_1 = cache_block->block)->runtime_linked)`) 27; the same as a comma
+// expression in the test 27 (both the same code as main: the assignment's value and the local are one value); one
+// function-scope block variable assigned inside the loop's test and again inside the tail's test, the tail's pointer
+// through it, 51; the each-use loop with the arm as `if (!linked) continue;` and a tail block local 51; one
+// function-scope block variable for the loop's test and the tail with the release argument read from the field 51
+// (the three 51s are the listed EDI/EBP swap with the loop's block straight into ESI). Body unchanged; still
+// BLOCKED-BY 0x223e00.
 // @retail 0x12e290
 void __stdcall function_12e290(long block_index)
 {
