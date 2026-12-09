@@ -844,6 +844,15 @@ void function_2232a0(void)
 // 0x25820 already pad with `push ecx`/`pop ecx`, and those of 0x2c790, 0x2ca00 and 0x2c8a0 do not. Not tried: why
 // 0x2c790 realigns without its callers padding (no named double, no marker word) where 0x2b5d0 gets both. Body
 // unchanged; the activation is HELD as a patch (the flipper losses of r241 stand); still BLOCKED-BY 0x2b5d0.
+// M3 lane 14 r214 (reduced-image screens with 0x2b5d0, 0x223240, 0x12b450, 0x12b690, 0x137ed0, 0x2b790, 0x25820,
+// 0x2c790 and 0x12190; control 22 at 575/575 B, +0x202; every probe a diagnostic, restored). Lane 12 r242's matching
+// 0x2b5d0 body switched on right after the 0x487b10 arena (stub removed, no marker word): this function, 0x2b5d0,
+// 0x2b790, 0x25820, 0x2c790 and 0x12190 MATCH; 0x12b450 120, 0x12b690 23, 0x137ed0 42 and 0x223240 19, as in r242.
+// On that tree, aimed at what in 0x2b790 makes the need climb past 0x2b5d0's own realignment: its 0x120-byte
+// geometry buffer as a dword array; its sky overlay as a record of a vector and a spare float; its shake copy as an
+// aggregate assignment; and in 0x2b5d0 the parameter block declared in a block of its own around the 0x12a50 call:
+// the same results each time (0x2b790 still MATCH). The chain's root 0x12190 is entered from library startup code in
+// retail, which the build already models with an address escape there. Body unchanged; still BLOCKED-BY 0x2b5d0.
 // @retail 0x2234e0
 void function_2234e0(void)
 {

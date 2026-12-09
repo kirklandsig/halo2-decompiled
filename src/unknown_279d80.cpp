@@ -2619,6 +2619,21 @@ void function_27dd10(void)
 // (0x281b60 62: the named value takes a register and the sums change sides, the pair stays); the walk's blend-frame
 // fraction read into a named `real` beside the three saves and stored from it 2 (same code everywhere);
 // component_interpolate's three translation rows in named reals, then stored, 2 (same code everywhere). Body unchanged.
+// M3 lane 12 r246 (reduced-image screens with 0x281b60, 0x285750, 0x288570, 0x289580, 0x28aaa0, 0x27f530 and 0x2898b0;
+// control 2, 0x281b60 2, the six others MATCH). Allocator reading against the matched 0x285750: the three channel
+// counters (0x5044b4/b8/bc) are register candidates of their own (set in the entry block, live and unreferenced nearly
+// everywhere, so they are dropped), and the numbers they free are reused: the node count's last piece takes one of
+// them (24) while pass 0's flags piece takes a fresh number (52), and reloads go out in ascending number, count first.
+// In 0x285750 a float value of the blend-3 rotation arm is numbered and dropped ahead of the first integer split, so
+// pass 0's flags piece takes that low number (10) and the count ends on the highest (61), retail's order. So what is
+// missing here is one numbered-then-dropped value ahead of the first integer split, or counters that are not
+// candidates. Diagnostic (reverted, r84's form re-measured): the counter stepped through `&g_5044b4 + arg_4` 387
+// (1752 B) with 0x281b60 a MATCH, 0x288570 120 and 0x28aaa0 4 (the counters are then not candidates). Forms: the
+// destination index preset to NONE at its declaration 2; the kind-2 clamp moved into the walk on its by-value count
+// (`arg_4 != 0 && arg_1 == 2 && arg_7 > 1`) 2 (0x288570 120); the inheritance passed as a pointer to the settings'
+// pointer in place of the reference 2; the three counter resets at the top of the rotation pass's walk (`if (arg_4 ==
+// 0)`) 2 (the 2s the same code); each pass resetting its own counter at the top of the walk 380 (1747 B; 0x281b60 324,
+// 0x285750 415, 0x288570 160, 0x289580 212, 0x28aaa0 252). Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3272,6 +3287,17 @@ void function_2818e0(void)
 // (1681 B; 0x27dff0 412, 0x285750 433); the count declared ahead of the index and the cursor 2; the count declared bare
 // and assigned at the resets' place 2. In function_288572: the output pointer declared ahead of the in-place flag 2; the
 // flag cursor chosen ahead of the active-output store 2 (the four 2s the same code in all three). Body unchanged.
+// M3 lane 12 r246 (reduced-image screens with 0x27dff0, 0x285750, 0x288570, 0x289580, 0x28aaa0, 0x27f530 and 0x2898b0;
+// control 2, 0x27dff0 2, the six others MATCH). Allocator reading shared with 0x27dff0's note: the three channel
+// counters are register candidates that are dropped, the node count's last piece reuses one of their numbers and so
+// reloads ahead of pass 0's flags piece; in the matched 0x285750 a dropped float value of the blend-3 arm gives the
+// flags piece the low number. Diagnostic (reverted, r84's form re-measured): the counter stepped through `&g_5044b4 +
+// arg_4` is a byte MATCH here (the counters are then not candidates) but 0x27dff0 387 (1752 B), 0x288570 120 and
+// 0x28aaa0 4; it offsets one global's address to reach its neighbours, so it is not a lead. Forms: the destination
+// index preset to NONE at its declaration 2; the kind-2 clamp moved into the walk on its by-value count 2 (0x288570
+// 120); the inheritance passed as a pointer to the settings' pointer in place of the reference 2; the three counter
+// resets at the top of the rotation pass's walk 2 (the 2s the same code); each pass resetting its own counter at the
+// top of the walk 324 (1674 B; 0x27dff0 380, 0x285750 415, 0x288570 160, 0x289580 212, 0x28aaa0 252). Body unchanged.
 // @retail 0x281b60
 void function_281b60(void)
 {

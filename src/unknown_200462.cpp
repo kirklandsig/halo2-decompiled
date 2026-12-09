@@ -760,6 +760,16 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // that follow the corners: all five moved ahead of the half extents (after the pulse query) 165 (859 B); `value18` stored
 // first 23; `value1c` ahead of `value20` 55 (850 B); `field_c` ahead of `field_0` 38; and the shared entry index typed
 // `short` 223 (858 B). Body unchanged.
+// M3 lane 12 r246 (reduced-image screens with 0x2008fc 0x200891, both MATCH; control 14, the sprite pointer form rebuilt
+// 12). Ledger on the 12 form, the draw block's candidates listed: the first costing pass references 18 float values
+// there (the pulse, the bounds' x1, x0, y1 and y0, the 0.5, both half extents, the product, the stepped x, the running
+// x, y, the four corner values, the zero and the 2.0 factor), the second 18 as well (the 2.0 factor gone, the product
+// with a second piece behind the calls); the bounds' x0 and y0 are counted in both though they stay memory operands.
+// The half height (first pass) and the stepped x's piece (second pass) hold nine units each, 162 against 162, stamps
+// 240 against 234. Forms on the 12 form: the pulse rate read into a named local ahead of the `value20` product 12;
+// the corners as a flat `real[8]` 12 (both the 12 form's code); the running position as two plain `real` locals copied
+// out of the queried point ahead of the loop 36, only y so 34, only x so 36 (849 B each: the locals get homes of
+// their own, frame 0x54, and the XMM3/XMM4 pair is unchanged). Body unchanged.
 // @retail 0x200462
 void function_200462(long arg_0)
 {

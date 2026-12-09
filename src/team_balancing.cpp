@@ -1465,6 +1465,18 @@ bool balance_teams_by_count(long player_count, long const *party_indices, long t
 // (`190 B`, EDX); `if (imbalance > open_slots)` `if/else` clamp 63 (`203 B`, EDX); single-expression `result = call &&
 // clamp` 65 (`204 B`, EDX); `open_slots = cap - (extra_count + player_count)` 71 (`190 B`, EDX). Still blocked by
 // Pass-1 colouring (`player_count` EDX vs EAX). Body unchanged at 34.
+// M3 lane GA r123 (15 untried compiled fast trials with 0x91e30 and 0x91fc0 MATCH and 0x7e210 832 every run,
+// 0 caveats; control 34 at 190/190 B, +0x14; body unchanged): single-exit `if (!result) goto done;` on main / r223
+// (`(extra_count, party_indices, player_count)` + one-expression clamp, `0x7e210` updated in lockstep) 34 / 46 (190 /
+// 192 B, `player_count` EDX); splitting `if (player_count > 0)` so `next_party` and its `0` leave the entry block on
+// main / r223 72 (202 B) / 76 (204 B, `next_party` still overlaps `player_count` inside the branch, EDX); on r223:
+// `i += 1` in both loops, `bool has_extra = player_count < total` fill guard, interleaved `(extra, team, max_size,
+// parties, flag_p..use_p, player, max_imb)` (`0x7e210` 832), and `if (result && clamp > maximum_imbalance) result =
+// false;` all 46 (`191..192 B`, EDX); `(parties, player, team..max_imb, extra)` 45 (`192 B`, EDX); a file-local
+// forced-inline fill-and-balance helper 49 (`192 B`, EDX); `if (imbalance - open_slots < 0)` `if/else` clamp 56
+// (`199 B`); `party_indices[i] + 1 - next_party >= 0` / `party_indices[i] - next_party >= -1` 60 / 62 (`195 / 197 B`);
+// `deficit = open_slots - imbalance` negated clamp 67 (`205 B`); `open_slots = -(player_count + extra_count) + cap`
+// with `total` after 71 (`190 B`). Still blocked by Pass-1 colouring (`player_count` EDX vs EAX). Body unchanged at 34.
 // @retail 0x91f00
 bool balance_teams_can_add(long player_count, long const *party_indices, long extra_count, long team_count,
 	long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum, bool use_parties,
