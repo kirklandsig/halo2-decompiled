@@ -1711,6 +1711,10 @@ void function_1e3b60(long actor_index);
 // note): 25 here in every form. Retail expands 0x2641c0 in 0x262ba0 and calls it in 0x264210, where this build's link
 // expands both or neither, and our link expands 0x25c820 at 0x262ba0's release site where retail calls it, so the
 // rank the actor index needs comes only with both. Body unchanged; still BLOCKED-BY 0x262ba0.
+// M3 lane 3 r371 (reduced-image screen with 0x262ba0, control 404, and its six matched neighbours, MATCH each run):
+// five forms of 0x262ba0's sampling flags (listed in its note) 25 here in every form. The allocator trace of 0x262ba0
+// gives EBX to the update flag in the loop and EDI to the walk index, which retail reloads from its stack slot at most
+// uses, so the whole actor index never holds one register there. Body unchanged; still BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {

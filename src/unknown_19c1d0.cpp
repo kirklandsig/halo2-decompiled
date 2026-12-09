@@ -791,6 +791,18 @@ void function_19c6d0(s_record_pool *data, long key0)
 // pointer) 60, a release call in the copy's finished arm 60, an empty inline taking the pool 51, a field address
 // passed to an empty inline 51, the pool passed to the copy as its own parameter 51; the copy as plain `static
 // inline` is outlined (82). Body unchanged at 65.
+// M3 lane 16 r254 (fast screen with 0x19c6d0 and 0x19c190, both MATCH unless noted; control 65; on the one-use
+// key-local 51 form). A `data->actual_count++` / `data->actual_count--` pair around the scan in a file-local copy of
+// the header step (diagnostic) 151 (409 B, 0x19c190 6: the pair stays in the code and the pool becomes a register
+// argument, so a paired update is not the store the optimiser deleted). On the 51 form, 51 each (the same code, the
+// bound still in EDI): the step and its scan reading the pool through the iterator pointer at every use, with the walk
+// holding the iterator through a pointer local; the finished arm taking its end index from the bound itself
+// (diagnostic); the walk's flag store through a file-local inline setter taking the datum; that plus the second
+// loop's value store through an inline setter taking the pool and the handle. Reading from retail's other walks: the
+// re-reading walks sit beside walks in the same files that merge the bound (the two pending-read counters 0x123970
+// and 0x12dba0 match with the plain header step), and 0x1fb6f0 with a plain bound read (diagnostic, its file
+// restored) takes EBX for the pool and keeps the constant 1 in EAX (41), so retail's re-read there is not a register
+// shortage either. Body unchanged at 65.
 struct s_flagged_keys
 {
 	long count;

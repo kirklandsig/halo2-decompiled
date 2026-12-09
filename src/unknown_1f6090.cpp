@@ -613,6 +613,12 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // depends on match-only forms (block-first, `play`+`valid`, `moved` outside switch); next lead: put the real typed jump
 // struct on `s_actor_view` and resolve the facing switch bounds check / `0x1b0` frame gap without `__assume(0)`. Body
 // unchanged at 1509.
+// M3 lane 7 r290 (fast with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and 0x26d100, MATCH each run; control 1509 at
+// 7132/7132 B, +0x2, frame 0x1ac): `*reached = distance < radius` 1509, the jump helper's four values stored ahead of
+// its two flags 1509, and the facing test's dot product in natural operand order 1509 (all three the same code); the
+// closing jump flag stored right after the first copied value 1509 (the flag store follows the source; retail's
+// loads-ahead copy is still missing); the movement block's test through `actor` in place of a second lookup 1624
+// (7092 B). Body unchanged.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

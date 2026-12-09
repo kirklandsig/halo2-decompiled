@@ -975,6 +975,26 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // `memset` both 314 (`al=162/163, mk=94/95`, -3 under keep bar); `local_3 = true` before both mode-12 and mode-6 calls
 // 333 (`1599 B`); calling `get_data_4a00` ahead of `function_192e60` 423 (`1568 B, 53 calls`, `0x5b080` still expanded).
 // Body unchanged at 317; still BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary.
+// M3 lane 16 r254 (8 fast screens with all 11 matched peers 0x5b080, 0x5b040, 0x5b060, 0x58d20, 0x706f0, 0x71e00,
+// 0x71ff0, 0x72140, 0x71480, 0x6d380 and 0x6d4c0 MATCH every run; control 317 at 1597/1589 B, 53 calls, aligned 185;
+// body unchanged). Aim: a plain-source stand-in for the macro spelling in r214's three-part lead, and whether one
+// more level around the whole body explains the getter. V = the validation chain as `if / else if / else if` with a
+// bool set at its leaf and one `if (!ok) goto` behind it (r57's form: 432, 51 calls, both late live-state tests
+// expand); G = r226's folded test at the data getter (diagnostic); S = each start time in a named local ahead of its
+// clock read. V and G 437 (1564 B, 52 calls as retail, aligned 180); V, G and S 390 (1593 B, first +0x32, 52 calls,
+// aligned 118: the same residue as r214's lead, so the structured chain does what the macro spelling did, without it).
+// V with the whole type test under one more folded level (diagnostic) 516 (1511 B, 55 calls: the getter is called but
+// the late live-state tests and one more getter are calls too), so retail's body is not one level deeper as a whole:
+// only the data getter's site is, while the late tests sit behind fewer conditional exits than this body's four
+// `goto` exits give them (a conditional exit ahead of a site weighs on it like an enclosing test: r112's getter
+// behind the first missing-input exit was called for the same reason). The type test as a `switch` with a `default`
+// 317, with three more empty labels 317 (same code: labels do not weigh on the site). On V, G and S: the readiness
+// chain as six flat `if (transition)` steps 390 at retail's 1589 B (51 calls: 0x1934b0 expands at its flat site, where
+// retail calls it, so that step is nested in retail; aligned 118); only the deadline step split off the nest 406
+// (1572 B, 52 calls, aligned 106, the numbers of r214's named timeout bool); V with the flat chain alone 418 (1589 B,
+// 50 calls). Left on the 390 form as r214 listed: the progress pointer in EBX from its load on, the stored count
+// loaded ahead of it, and the zero register kept from the property clear to both missing-input tests. LEAD only (G
+// is a test that is always true). Still BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

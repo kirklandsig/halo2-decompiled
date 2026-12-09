@@ -1556,6 +1556,14 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // test with `update` first 402 (1620 B, an operand order, not kept); `update` declared without a value and set in both
 // arms of the sampling test 439 (retail's 1616 B, first +0x6). The actor index stays a stack argument in each. Body
 // unchanged; blockers as before.
+// M3 lane 3 r371 (fast screen with 0x1e34e0, 25 each time, and 0x263210, 0x264330, 0x265680, 0x264b50, 0x264210 and
+// 0x2641c0, MATCH each run; control 404 at 1624 B). Allocator reading: EBX is the update flag's only free register over
+// the loop head and sampling blocks, the walk index keeps EDI, and the whole actor index (17 in the first cost pass, -50
+// later from the blocks it crosses unreferenced) is cut into pieces; retail reloads the walk index from its stack slot
+// at most uses. Forms: the 0x264b50 test after the sampled block as its own test 524 (1708 B); the target arm's flag set
+// ahead of its state store 404 (same code); the sampling arm setting `sample` first and `sampled_one = update = true`
+// last 404 (same code); `update` declared after the 0x263670 call with `sample` left before it 405; the sampled-one flag
+// set first in the sampling arm 405. The actor index stays a stack argument in each. Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {

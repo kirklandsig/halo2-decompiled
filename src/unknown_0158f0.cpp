@@ -716,6 +716,13 @@ __declspec(noinline) bool function_015b10(long index, D3DPalette **out);
 // tested 103 (26 B); the result and flag preset to the failure values with one success arm 99 (same code); the
 // failure written as an early return 103 (26 B); both outputs as conditional expressions 103 (26 B). The creation
 // stays out of line in each: still BLOCKED by the link-wide inlining threshold. Body unchanged.
+// M3 lane 2 r213 (reduced-image screens with 0x1d3f0, 0x12280, 0x122c0, 0x158f0, 0x159b0, 0x15a60 and 0x15b70, the six
+// peers MATCH each run; control 99 at 30/95 B, 0x1d3f0 77): `__assume` on the index below the table's six entries 99;
+// the output written through a reference to the caller's slot 99; the palette pointer declared bare and assigned by the
+// call 99; the table entry read into a `long` size local 99; the output parameter declared as a
+// const pointer to the palette pointer 99 (all 77, same code). The creation stays out of line in each: still
+// BLOCKED by the link-wide inlining threshold.
+// Body unchanged.
 // @retail 0x15b10
 bool function_015b10(
 	long index,

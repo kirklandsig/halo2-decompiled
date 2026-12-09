@@ -2862,6 +2862,11 @@ real function_2683f0(long actor_index, long node_index, short type)
 // mk=9); `close` initialized from `< 8.0f` 600 (2894 B); calling `ai_player_get` at site 1 alone 835 (2651 B, fr=0x84,
 // stays out of line and drops `object_get_forward` out of line). Still BLOCKED-BY 0x1c8180's file flags and symbol
 // count for +0x5c and the 16 dot3f rows.
+// M3 lane 15 r211 (fast screen with the thirteen peers above, all MATCH each run; control 82). Declaration and
+// statement orders not listed above: `very_close` declared ahead of `close` 400; `best_level` declared first 82 (same
+// code); the distance test ahead of the `established` and `retain` initialisers 97; `retain` declared after `visible`
+// 89; `facing` and `approach` as two declarations, `facing` first, 84. Body unchanged; still BLOCKED-BY 0x1c8180's file
+// flags and this function's own symbol count.
 // @retail 0x266640
 void function_266640(long actor_index)
 {

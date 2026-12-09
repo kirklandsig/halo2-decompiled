@@ -1371,6 +1371,12 @@ extern "C" void _ReadWriteBarrier(void);
 // gone before registers are chosen); the 0x450 store written at the end of each arm and in an else for the busy
 // actor, with the barrier, 14 (209 B); the busy test as an early return with its own 0x450 store, with the barrier,
 // 14 (209 B). Body unchanged.
+// M3 lane 2 r213 (reduced-image screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6). A scan of retail for this entry
+// sequence finds only the four matched siblings listed above. Forms: the state as a reference to the parameter itself
+// reinterpreted as the state pointer, no barrier, 44 (208 B); the point copied component by component z, y, x 33; the
+// actor target's point address formed after the barrier at the top and the copy through it 9; a `* const` actor, the
+// barrier, then a `const *const` state 6; the point copy through a source pointer formed in the arm 6 (the 6s the
+// same code). Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
