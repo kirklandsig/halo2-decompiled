@@ -2112,6 +2112,13 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // forced-ranking search over 96 single decisions on the 402 form: no priority move of the nearest or the opposite
 // index changes the code (the nearest index fails on cost, not on order); a forced cut of the nearest index's range
 // before its fifth use gives 343, three other cut points 385, so where that range is cut is the open count.
+// M3 lane 8 r297 (fast screen with 0x22750, 0x22c30, 0x24550, 0x146020 and 0x23690; control 418 at 2094 B, aligned rows
+// 197/205). Retail's float constants here are the ones this body already reads the same way (the zeros in registers,
+// 1.0 and -1.0 from memory), so no named constant is missing. Tried on this body: a local copy of the position used by
+// both scans and the fraction 637 (2190 B; the caller 0x23690 then 208 in the screen); the dot product in a named local
+// ahead of its test 418 (same code); the fraction as one conditional expression 418 (same code); the second sample
+// set to NULL and assigned under an `if` 422 (2092 B); the opposite index and its distance declared ahead of the delta
+// 593 (2095 B). Body unchanged.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

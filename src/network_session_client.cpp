@@ -1485,6 +1485,20 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // with the addresses pointer declared inside the count test 46 (callers 69/94); on main the addresses pointer inside the
 // count test (the call given the array address) 22 (same code); the copy loop counting the index up to the member count
 // in place of the countdown 42. Body unchanged.
+// M3 lane 12 r246 (reduced-image screens with 0x6e500, 0x72700, 0x6e910, 0x5c5c0 and 0x5b080; control 22; rebuilt: the
+// plain `for` copy 100, with the reference-bound mask 8, the NULL-preset pair on it 36, that under `if (member_count >
+// 0)` 36, the guard with `stored_machines + 1` 4, the pair on main 46). Ledger on the 36 form re-read reference by
+// reference (each costs 2 x loop weight x the candidates referenced in its block): the index 90 = 10 (loop preheader,
+// five candidates) + 16 (mask block, four) + 24 (call block, six) + 48 (latch, two uses among six) - 4 - 4; the
+// session 99, of which the player loop gives 16 + 24 - 4 - 4 - 12 and its preheader 10, so the index leads only while
+// the session's sum outside the loop is at or under 60 (it is 69, 67 with the guard). The first of the two to be
+// coloured takes ESI (the session cannot have EDI across the clears). Forms, all on the pair + guarded `for` + mask
+// reference form: the stored pair as a by-value two-pointer record returned by a file-local inline getter 151 (495 B:
+// the two flag paths are not merged; callers MATCH); the tail (setter call, live test, both limit setters) as one
+// file-local inline helper 36; the copy as a `for` with an explicit countdown beside the index 36; the mask local and
+// its const reference declared ahead of the player loop with the read assigned inside it 36 (the three the 36 form's
+// code, callers 69/94); the mask test through a by-value one-member flags object with a test member, no reference, 108
+// (477 B: the mask read folds). Body unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {

@@ -955,6 +955,13 @@ long g_55e6c0;
 // packing also ahead of them 47; the packing ahead of the levels local 31 (483 B: the packing then precedes the clamp);
 // the header pointer formed at the top of the work arm 42; the levels local computed ahead of the +0x8c clear 33. Body
 // unchanged.
+// M3 lane 4 r322 (fast screen with 0x1dc40/0x1ddd0, both MATCH each run; control 29). The round-51 signed
+// pitch/packed lead re-measured 29 (484 B; aligned 18 against main's 21), with r122's late levels store 29; a
+// forced-ranking search on the latter again gives the levels value EDX, or ranked last, as the one byte match. New
+// forms on the late-store lead: the levels local typed `short` 142 (495 B), `dword` 29; its store between the pitch
+// and the packed value 29; the pitch ahead of the three zero stores with the packed value after them 29; the packed
+// value after the flag store 41; the levels store after the select 132 (496 B), after the format call 124 (496 B).
+// Body unchanged.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {

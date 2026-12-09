@@ -2385,6 +2385,12 @@ PRIVATE inline long score_string_list_1608e0()
 // has_score` 685 (`ebp=0`), no `header_alpha` local 104; expanding `function_15eaf0` inline inside `if (0x188)` snaps
 // `g_4e6948` into `EAX` (`+0x9e -> +0xc4`, 354 on `56` / 682 on `87`) while `O[286]` (`mov ecx, [eax+4]`) stays
 // unchanged, proving `O[286]` is independent of the `g_4e6948` `EAX`/`ECX` swap. Body unchanged at 679.
+// M3 lane 13 r216 (H2M_FAST with all 7 matched peers 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350 and
+// 0x1631f0 MATCH; control 679 at 2879/2879 B, +0x2, frame 0x798): the viewer (rank 63, 10 references) colours late
+// and takes EDI after x (rank 140) has EBX; a forced-ranking search (24 single decisions) never goes below 679, the
+// frame stays 4 bytes short in every one, so the swap alone is not the gap. Forms: the viewer as a reference 679 (same
+// code), as a pointer to const 679 (same code), through a named pool base 679 (same code), computed after the score
+// display query 699, the scroll cell through a reference with PIN 755 (2824 B). Body unchanged at 679.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {
