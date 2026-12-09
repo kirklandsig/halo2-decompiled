@@ -206,7 +206,7 @@ struct s_type_1e6529
 
 extern short g_47d8e0;
 
-s_damage_owner const g_440564 = { NONE, NONE, NONE };
+extern s_damage_owner const g_440564 = { NONE, NONE, NONE };
 s_damage_owner const *g_467420 = &g_440564;
 
 struct s_damage_info;
