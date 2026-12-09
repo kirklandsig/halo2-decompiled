@@ -812,6 +812,30 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // + ...`, `while` post-inc, `++local_5`, `s_180d82_quad`, `decl local_5` early, `((long)local_4)*0x40` all tie 70/75;
 // `__forceinline count_quads` 108) leave `movsx edx / mov eax, [g_509448]` unchanged. None kept (unmatched / merged
 // variables or asymmetric rows); body unchanged (91).
+// M3 lane GD r51 (25 untried compiled fast trials + 1 repro across 2 batches with 0x30bf0, 0x439d0, 0xd47d0, 0x131c20,
+// 0x13d830, 0x142570, 0x17cfa0, 0x180b60 and 0x180c60 all MATCH each run; control 91 at 2683/2683 B, +0xa, al=56,
+// mk=26; body unchanged): on HEAD (91): `rbg` luminance alone 89 (2683 B, -2 under keep bar); reversed `0.5f >= ...`
+// range check 91 and `real_bounds field_8c[3]` without centre loop 91 (same code each); 3-arg in-place `1E` transform
+// 317 (2647 B), 3-arg `2S` 323 (2639 B), `rx/ry/rz` `1E` 282 (2683 B); moving `local_11.field_c.k = local_10` inside
+// the vertex loop without splitting `local_11` (at loop top 545, before `vector3d_pack` 507, + `rbg` 505, all 2695 B,
+// al=54, mk=23: hoists only the load while keeping the store inside the loop because `&local_11.field_c` escapes);
+// `if (arg_5->field_5000 > 0)` guard around `k` + loop 543 (2683 B, al=53, mk=23: adds `mov ax / test ax, ax` shift).
+// On `cloop + S + rbg` bases: unshared `short` count (`70` repro 70 at 2683 B, +0x18f, al=54) with asymmetric `2S`
+// (`up.i*z + y*left.i`) 117, 3-arg `1E` 277, 3-arg `2S` 117, `rx/ry/rz` `1E` 310, `vector3f_scale` inside transform
+// 534 (2773 B), early `long local_5` 117, named `short n` in count loop 115, `k` inside loop 553; `shared_short +
+// short local_4` with 3-arg `1E` 84 (2683 B, +0x18f, al=68, mk=40: matches 0x142570-style 1E verbatim on Z-rows and
+// first 400 B), `rx/ry/rz` `1E` 287, `k` inside loop 553, `if (field_5000 > 0)` 527 (2683 B, al=65); `long` count +
+// `short local_4` + `x3_y3_z1` with `k` inside loop 500 (2695 B, al=42, mk=27), `if (field_5000 > 0)` 534 (2683 B,
+// al=41, mk=27). Body unchanged (91).
+// M3 lane 11 r223 (H2M_FAST with 0x180b60, 0x180c60, 0x17cfa0, 0x439d0, 0xd47d0, 0x131c20, 0x30bf0, 0x13d830 and
+// 0x142570, all MATCH each run; control 91 at 2683/2683 B, +0xa, aligned 61, masked 34). Frame reading on main: the count
+// sum shares the strip loops' running base (11 references, the densest cell, +0x0) and the vertex index shares the strip
+// size (7, +0x4); retail has the vertex index's cell at +0x0, as the shared counter/base forms above give. Forms: the
+// inner strip index as a long 443 (2661 B); the strip size as a long 333 (aligned 98); the outer strip index as a long
+// 409 (2692 B); the output's seeded flag read once into a bool for both tests 566 (2695 B); the fourth quad index as
+// the negated selection (`local_16 + 2 < local_15 ? local_13 + local_16 + 2 : local_13`) 96 (aligned 66); the vertex
+// output through one element pointer re-measured 499. Still BLOCKED-BY 0x17cfa0 (contributor) for the call setup.
+// Body unchanged (91).
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {

@@ -32,7 +32,7 @@ void c_helper_a::v0(long a, long b)
 }
 
 // @retail 0x73750
-void c_helper_a::v8(long a)
+void c_helper_update::v8(long a)
 {
 	source = (s_helper_source *)a;
 	ba = 0;
@@ -2742,6 +2742,13 @@ bool function_1900a5(long index);
 // users check 658 (2862 B); cached `record_count` completion bound 658 (2846 B); inverted `if (received != 6) { ...
 // failed = true; } else player->state = 3;` 659 (2846 B, al 392). Still blocked by /arch:SSE (`cmovne` at 0x74b25) and
 // cross-TU /Ob1 inlining of 0x647d0 and 0x75890.
+// M3 lane 11 r223 (H2M_FAST with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x75890, 0x80940, 0x80bf0, 0x80aa0, 0x80d70,
+// 0x73ca0, 0x741f0, 0x647d0 and 0x755d0, all MATCH each run; control 633 at 2862/2862 B, +0x1a, aligned 411, masked
+// 255). Forms: the type-5 request identity copied as one XUID assignment from the stored bytes instead of memcpy 633
+// (same code); the request's property index as a `dword` against the count cast to `dword` 633 (aligned 398, masked
+// 269); the running record and property totals as shorts 679 (2874 B); the per-group added count as a short 638
+// (2878 B); the existing-record search ending on `existing != records_used` 646 (2878 B). Still blocked by /arch:SSE
+// (the slot test's cmovne) and the cross-file expansion of 0x647d0 and 0x75890 (an /Ob1 file). Body unchanged.
 // @retail 0x74aa0
 void function_074aa0(void)
 {

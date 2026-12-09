@@ -1417,6 +1417,41 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // pathfinding in EBX); with the root and the returned distance as two variables 695 (the colours swap); the i, j form
 // plus a local output count in the copy-out loop 786 (3012 B, the frame changes); the maximum-height test through the
 // pool expression written again 627 (folded back into `actor`). Body unchanged; still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
+// M3 lane 16 r252 (fast screen with the 12 matched peers MATCH and 0x2c0d60 718 each run; control 625 at 2986/2986 B,
+// +0xa, aligned 393, 182 with registers and stack offsets masked on this round's measure). Same code as the body (625
+// each): `goal_node` declared ahead of `goal`; a step-local cache pointer for the two cache reads inside the step loop;
+// the ignored-group loop with a positive test in place of the `continue`; the blocking test split into two nested
+// `if`s. `last` as a false-initialised bool set under `step == count - 1` 741 (three more instructions, aligned 380).
+// Side-by-side reading of the residue: retail keeps the state in EDX from entry and reloads it into EDX at the step
+// latch (ours: EDI both times), loads the count into AX at the loop head (ours: BP from entry), reloads the out-count
+// parameter at each use in the blocking part (ours holds it in EBX) and has no register holding NONE at the loop top;
+// the second transform loop's jump over padding is alignment only (retail's loop head falls on a 16-byte boundary).
+// Body unchanged; still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
+// M3 lane 11 r223 (fast screen with the 12 matched peers MATCH and 0x2c0d60 718 each run; control 625 at 2986 B,
+// aligned 393, masked 193). One cause followed: at the head retail loads the actor pool's base into EBP, reads the
+// vehicle field as `[offset + base + 0x26c]` into ECX and only then adds the base to form the actor pointer; ours folds
+// the base into the add and compares the field in memory, which leaves EBP free for `count` and rotates the state,
+// object-index and flag registers. Forms, none of which gives retail's two uses of the base (each folds back to this
+// body's block): the field read into a local ahead of the pointer, through the pool expression 627, with the pool base
+// and the offset named 628, through actor_get with the pointer taken from its result 626; the test first and the
+// pointer assigned after it 628; the read through a file-local inline getter of the field 627, that call ahead of the
+// pointer 628, a bool getter 627, its result named ahead of the pointer 627; the two sums written with their operands
+// the other way round (offset first in the test 627, offset first in the pointer 627, the field offset added to the
+// base first 627, to the offset first 627, that read ahead of the pointer 627); the pointer and the test under two
+// sibling tests of the actor index with the test's own lookup 627, reading through the pointer 625 (same code), the
+// test's statement first 628; the pointer as an address-taken local (a reference declared and unused 625, read through
+// it in the step loop 625, stored through it with the test's own lookup 627). Body unchanged; still BLOCKED-BY
+// 0x2c0d60 and 0x2c0d00.
+// M3 lane GB r119 (12 untried compiled clean single-file fast trials with all 12 matched peers 0x270930, 0x26ccb0,
+// 0x29a190, 0x2c0d00, 0x2c1fb0, 0x2c3550, 0x2c35c0, 0x2c3cc0, 0x2c3680, 0x2c3900, 0x2c3d40 and 0x2c4030 MATCH,
+// 0x2c0d60 718, and 0 caveats on 0x2c41b0; control 625 at 2986/2986 B, +0xa, fr=0x1f88, al=328, mk=178; body
+// unchanged): `obstacles->count < 64` in state-point add, `for` node walk with parent step right after `y` copy
+// (`al=295, mk=163`), the blocking count cached ahead of blocking guard, nested `if (last)` in trace loop, nested
+// `if (flag)` in failure scan, and `previous_node` assigned before `previous_point` (`al=342, mk=181`) all tie 625
+// (2986 B); pass-through `previous_point`/`previous_node` from `input` 696 (2986 B); state-point `++obstacles->count`
+// at end 702 (2986 B); retry bit-3 via `TEST_FIELD_BIT` 713 (2986 B); single `*(short *)type` store via `hit_type`
+// 715 (2945 B); `memcpy` for copy-out and pass-through 736 (3011 B, `al=280, mk=161`); `while` copy-out with local
+// output count 797 (3029 B, `al=295, mk=163`). Still BLOCKED-BY 0x2c0d60, 0x2c0d00, and the non-folded result byte.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,
