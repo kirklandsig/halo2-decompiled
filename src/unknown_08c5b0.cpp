@@ -729,6 +729,11 @@ static inline long bungienet_user_voice_setting(short kind)
 // code: a second lead for dropping the cast, beside r303's const reference), existing read 4 (same code); the kind and
 // the index through two file-local accessors on the request 4 (same code); the selector called on the kind accessor's
 // result with the index read after it 23 (the selector-first code). Body unchanged.
+// M3 lane 1 r227 (reduced-image screen with 0x8c5b0/0x8c660, both MATCH each run; control 4): the existing kind read
+// widened into a `long` 4 (same code); the selector called on the existing read written in its argument, no kind local
+// 23 (the selector-first code); the selector as two early `return 1`s and the payload last 40 (107 B); the kind read
+// through a const pointer local to the field, formed ahead of the index read and read after it, 5; the controller
+// looked up ahead of the selector call 15 (r211's form, re-measured). Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

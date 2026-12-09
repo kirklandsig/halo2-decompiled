@@ -2397,6 +2397,70 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // 868 (2792 B); the type-5 scan as a guarded do-while (`if (summary->machine_count > 0) { i = 0; do { ... } while
 // (++i < summary->machine_count); }`) 846 (2816 B); the party loop as `while (remaining-- > 0)` 859 (2792 B). Body
 // unchanged.
+// M3 lane 13 r215 (reduced-image screens with the sixteen peers 0x73530, 0x63220, 0x631f0, 0x192e60, 0x193300,
+// 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470, 0x1934b0, 0x1934d0, 0x1933a0, 0x1933d0 and 0x91e30,
+// MATCH unless noted, 0x91f00 34; control 832 at 2812/2828 B, +0x2; body unchanged). Reading: retail holds the
+// summary's player count in EBX from the opening test (`mov ebx, [esi + 0x184]; cmp ebx, edi`) through `available`
+// (`sub ecx, ebx`), across the type-5 scan, and re-reads it only for the output count. Ours compares on the memory
+// operand and re-reads it twice, which leaves EBX to the output pointer from entry; retail loads the output pointer at
+// each use (EDI at the clear, EAX at the header stores, EBX at the player loop). Re-measured on today's body: the
+// opening as `result = false` with the type-5 scan as its `else if` ahead of one `if (!result) return result;`, the
+// player value through the existing 0x63220 and a long histogram 904 (2868 B, frame 0xb4 as retail, first difference
+// +0x7; the top lookup still expands, its pointer takes EDI, the output pointer EBX and the session EBP, so the
+// session is a stack argument and 0x73530 drops to 8); with the word histogram 986 (2932 B). New forms: the count
+// assigned to a local inside the opening test and used for `available` 920 (2728 B, frame 0xd4: the count takes EBX,
+// the output pointer moves to EBP from entry, the session keeps EAX); the same on the 904 form 903 (the session still
+// on the stack). On the 904 form: the output clear moved below the failure exit (diagnostic, a behaviour change) 905
+// (the output pointer is still loaded into EBX at entry, so the clear is not what starts its range); the lookup below
+// the summary and capacity reads (diagnostic, not retail's order) 852 (2852 B: the session arrives in ECX, 0x73530 1);
+// the type-5 scan on a cursor with a down counter 892. So on the 0xb4 forms the session loses its register to the
+// output pointer's entry range whichever statement uses the output first. Still BLOCKED on the link's inline choice
+// for the top 0x192e60.
+// M3 lane GA r118 (11 compiled untried fast source trials + 1 flag diag with 0x73530, 0x63220, 0x631f0, 0x192e60,
+// 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470, 0x1934b0, 0x1934d0, 0x1933a0, 0x1933d0 and
+// 0x91e30 MATCH unless noted, 0x91f00 34, 0 caveats; control 832 at 2812/2828 B, +0x2, fr=0xd0, ret 4, c=9, jt=6,
+// st=751, mk=483; body unchanged): `do { ... break; } while (0);` single-exit on HEAD 1113 (`3036 B, fr=0xd4, ret 8,
+// c=5, jt=10, 0x73530` 8) and on `0x63220` + matched `0x193xxx` + scoped `long histogram[16]` + `if (!balance)` 975
+// (`2940 B, fr=0xb4, +0x8, ret 8, c=5, jt=10, st=512, mk=309, 0x73530` 8, same with or without excess `break`, expanding
+// `0x193300`, `0x1932c0`, `0x63220` and `0x193250` while top `0x192e60` still expands); 2-branch `if/else if` +
+// `nested if (result)` + `0x63220` + matched `0x193xxx` + result-first spread + scoped `long histogram[16]` +
+// `if (!balance)` 828 (`2864 B, fr=0xb4, +0x7, ret 8, c=7, jt=8, st=502, mk=264, 0x73530` 8; diag `/Ob1` identical 828,
+// confirming `/Ob1` on this file does not block LTCG expansion of `0x192e60`); `bool has_summary` + early `return false`
+// + `0x63220` + matched `0x193xxx` + scoped `long histogram[16]` 961 (`2664 B, fr=0xa4, ret 8, c=6, jt=7, 0x73530` 8).
+// Clean `ret 4` trials (all 16 peers MATCH): `0x63220` + matched `0x193xxx` + scoped `long histogram[16]` with opening
+// early `return false` (1-way or 2-way split cap) + nested type-5 `if (result)` 1092 each (`2528 B, fr=0xa8`); non-const
+// `summary` + `result` initialized after `memset` 832 (same code); `829` base + `result` after `memset` + nested type-5
+// `if (result)` 841 (`2796 B`); `829` + scoped `machine_ids` + `memset` word histogram 865 (`2792 B`); `829` + `0x63220`
+// 972 (`2648 B, fr=0xc4`, top `0x192e60` still expands on the 18-VA reduced image). Still BLOCKED on top `0x192e60`.
+// M3 lane GB r116 (14 compiled untried fast source trials + 1 inline-depth diag with 0x73530, 0x63220, 0x631f0,
+// 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470, 0x1934b0, 0x1934d0, 0x1933a0,
+// 0x1933d0 and 0x91e30 MATCH unless noted, 0x91f00 34, 0 caveats; control 832 at 2812/2828 B, +0x2, fr=0xd0, ret 4;
+// body unchanged): clean `ret 4` trials (all 16 matched peers MATCH): consistent all-5 matched `0x193xxx` accessors
+// (`193440`/`1933d0`/`1933a0`/`1934d0`/`1934b0`) 878 (`2756 B, c=10, mk 981 -> 806`), `if (out->rated_count > 0)`
+// first 832 (same code), indexed `for` on second histogram only 920 HEAD / 918 on `829` (`fr=0xd4`), `if (type == 4)`
+// add-mask minimum 869 HEAD / 925 on `829` + indexed first histogram, cached `max_imbalance` local 957 (`jt=5`),
+// `type >= 3 && type <= 5` range test 874, `summary->players[i].words[2]` in player loop 844, `829` + indexed first
+// histogram + group-loop accumulators 899 (`fr=0xd4`), and `0x63220` + scoped `long histogram[16]` with `memset` before
+// `capacity` 1102 (`2520 B, fr=0xa8`, `0x63220` stays a call). `ret 8` trials (breaking `0x73530` to `8`): all 3 loops
+// bounded by `summary->player_count`/`machine_count` 856 (`fr=0xd0`), and `0x63220` + scoped `long histogram[16]` with
+// 3-term `bool valid` and early `return false` or `{ result = false; return result; }` 870 each (`2844 B, fr=0xa4,
+// c=6, jt=10`, expanding `0x193300`/`0x1932c0`/`0x63220` while top `0x192e60` still expands). Diagnostic `#pragma
+// inline_depth(1)` around the function ties 832 (same code). Still BLOCKED on the link's cross-TU inline split.
+// M3 lane GC r54 (14 compiled untried fast trials across 2 batches with 0x73530, 0x63220, 0x631f0, 0x192e60,
+// 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470, 0x1934b0, 0x1934d0, 0x1933a0, 0x1933d0 and
+// 0x91e30 MATCH unless noted, 0x91f00 34, 0 caveats; control 832 at 2812/2828 B, +0x2, fr=0xd0, ret 4; body unchanged):
+// clean `ret 4` trials on HEAD (all 16 matched peers MATCH): splitting `if (!summary)` + `long player_count =
+// summary->player_count` for opening and `available` 920 (`2728 B, fr=0xd4`, same 920 with `{ result = false; return
+// result; }`; also using `player_count` for `out->player_count` 856 at `fr=0xd0, ret 8`, `0x73530` 8); scoped
+// `machine_ids[16]` + `long histogram[16] = {0}` keeping pointer loops 889 (`2764 B, fr=0xb0, mk=447`; on `829` 889
+// at `2752 B, fr=0xb0, mk=419`; + split `player_count` 937 at `2712 B, exact fr=0xb4, +0x8, ret 4`, moving `out` off
+// `EBX` while keeping `session` in `EAX`); excess early `return false` 864 (`2780 B, al=1094`); `if (!balance)` +
+// excess `{ result = false; return result; }` 886 (`2760 B, al=1028`); flipped `rating > out->maximum`/`rating <
+// out->minimum` polarity and group-loop `id` pointer both tie 832 (`2812 B`). On `0x63220` + matched `0x193xxx` +
+// scoped `long histogram[16]` + `if (!balance)` + `nested if (result)`: split `player_count` 836 (`2836 B, fr=0xb8,
+// jt=8, ret 8, 0x73530` 8); `memset` before `capacity` 921 (`2896 B, fr=0xb4, +0x7, c=7, jt=8, ret 8, 0x73530` 8);
+// opening `{ result = false; return result; }` + `if (result)` after type-5 (with or without split `player_count`)
+// 1116 each (`2504 B, fr=0xa8, c=7, jt=6, ret 4`, all 16 peers MATCH). Still BLOCKED on the link's cross-TU inline split.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

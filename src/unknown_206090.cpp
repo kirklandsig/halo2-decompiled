@@ -1416,6 +1416,76 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // followed by `local_28 *= ...` for the four factors 1291 (same code); the query world named in a pointer ahead of the
 // hit test 1342 (6238 B); the two threshold magnitudes (local_97, local_98) through fabs 1384 (6217 B); the pick with
 // both magnitudes written in its condition, no local_95 / local_96, 1292 (6238 B). Body unchanged.
+// M3 lane 13 r215 (reduced-image screen with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, MATCH each run;
+// control 1291 at 6238 B, frame 0x5cc; brackets = aligned rows exact / registers and stack offsets masked, control
+// [1313/876]). Reading of the wheel loop's head: retail loads the point row's +0x20 factor and the wheel's +0x88 factor
+// in the block of the steering clamp's first compare (0x206247, 0x20624c), long before their products, and later
+// copies the gain and multiplies it by the kept +0x20 factor; ours loads each factor at its product. Forms: the +0x20
+// factor read into a named local at the loop's top 1333 [1302/894] (the gain copy and the product are then retail's
+// `movaps xmm1, xmm0; mulss xmm1, xmm7`); the +0x20 and +0x88 factors both named there 1411 (6265 B) [1321/826]; the
+// +0x20 and +0x10 factors both named there 1472 (6265 B) [1373/904]; the +0x88 and +0x20 factors named after the
+// steering clamp instead 1386 (6249 B) [1323/821]; the sum of the two spring forces named once for the ray direction
+// and the compression test 1358 [1335/892]. Body unchanged.
+// M3 lane GB r114 (29 compiled untried fast trials across 3 batches with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and
+// 0x2277b0 all MATCH, 0 caveats; control 1291 at 6238/6238 B, +0x2, fr 0x5cc, imul 0/3, al 1313, mk 877; body
+// unchanged): pure real-forms rebuild (deleting function_206093..206096 for existing length_sq3f, normalize3d +
+// g_45dbd8, vector3f_add, vector3f_scale, vector3f_add_scaled, cross3f_staged x4, basis_dot_xzy, impact_data_set and
+// scale_vector_by_double; typed s_206090_point[16], s_206090_contact * and s_havok_component_impacts_206090; in-place
+// contact->field_4c; steer_weight 2-use local; use_planar_velocity ahead of 3 field_82 ternaries; early kinetic sqrt;
+// normal_component copy; direct return; zero match-only forms) scores 1303 (6220 B, fr 0x590, imul 3/3, al 836, mk
+// 480); with length_sq3f(&local_78) or basis_dot_xzy(&local_78, &local_78) + g_45dbd8 hits 1289 (-2, under keep bar)
+// at exact 6238/6238 B and 1455/1455 insns (fr 0x590, imul 3/3, al 799/785, mk 486/479; dropping steer_weight 1322/
+// 1325; + dropping scale_vector_by_double 1340 at 6216 B, al 734, mk 435, matching lines 0..99 verbatim aside from +4 B
+// frame). Without scale_vector_by_double on 1303: 1375 (6216 B, fr 0x590); without normal_component too 1459 (6178 B,
+// fr 0x57c); without steer_weight on 1303: 1349; without wheel vector3f_add_scaled on 1322: 1309; S11 tail variants on
+// 1303/1289 (reread+found+continue 1379, early local_33<=0 release 1666 at fr 0x598, nested if(local_33>0) 1407, outer
+// while 1303, typed list pointer 1445, found-first on 1289 1404) all keep the search loop ahead of while
+// impact_release; contact arm swaps (field_b3 continue 1378, + field_84<=0.0001f 1418, + local_66<=local_64 1418,
+// without scale_vector_by_double 1420) and local_56 copy+add_scaled 1398; on 1289, direct local_56 without initial
+// copy 1427 (6204 B, mk 462; via vector3f_add_scaled 1514 at fr 0x588; + direct local_58 with/without normal_component
+// 1495/1401 at fr 0x580; + no steer_weight 1428, mk 453; + havok_component_rigid_body_get at both sites 1427; +
+// local_51->m_motion->getMass() 1411, al 724, mk 450; diag early local_48 1427, mk 443). Stack map on 1289 shows all
+// large objects from +0x9c..+0x5a0 match retail shifted by +4 B (0x590 vs 0x58c) because local_49 spills to [esp+0x10]
+// instead of reusing ESI over local_40, leaving 18 vs 17 live scalar slots below +0xb4.
+// M3 lane GA r119 (25 compiled untried fast trials + 1 repro across 3 batches + plain full-LTCG check with 0x2056e0,
+// 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0 all MATCH every run, 0 caveats; control 1291 at 6238/6238 B, +0x2,
+// fr 0x5cc; body unchanged): HELD lead (held as a patch, costs layout flipper 0x24cf66 score 2 at +0x3bd in plain full
+// LTCG): 1266 (-25 pts, exact 6238/6238 B, exact 1455/1455 insns, fr 0x590, imul 3/3, al 1391, mk 451, all 5 peers
+// MATCH): pure real-forms rebuild (deleting function_206093..206096 for existing length_sq3f, normalize3d + g_45dbd8,
+// normalize_inline, vector3f_add, vector3f_scale, vector3f_add_scaled, cross3f_staged x4, basis_dot_xzy,
+// impact_data_set, scale_vector_by_double and point_offset_along_vector; typed physics/point/contact definitions and
+// impact-list views; in-place contact->field_4c; 2-use point->field_88 local matching retail 0x2061b4..0x20622f
+// verbatim; use_planar_velocity ahead of 3 field_82 ternaries; early kinetic sqrt; in-place normal copy; direct return)
+// with outer impact-list count directly in the for condition (as impacts.cpp) and local_80 kept in the inner count
+// loop (same 1266 with or without typed physics/point/contact definitions; without 2-use field_88 local 1340 at 6220 B,
+// mk 458; without scale_vector_by_double 1366 at 6216 B, mk 465). Also tried on the pure real-forms base (1345 at
+// 6220 B; all fr 0x590, wf 0): outer for-condition count reading local_3->unknown20 in both loops 1287 (6238 B,
+// 1455 insns, mk 475), + component_time_step() 1373 (6238 B), + rigid_body_keyframed 1397 (6207 B), without 2-use
+// field_88 local 1323 (6238 B, mk 463), without scale_vector_by_double 1365 (6216 B), direct local_56 without initial
+// copy 1427 (6204 B, mk 458), g_45dbd8 at all 5 zero compares 1308 (1287 with local_80 inner, 1374 + component_time_step,
+// 1336 + local_50 declared first, 1383 + found-first); on 1345 base: free havok_component_rigid_body_linear_velocity_change
+// + havok_object_get 1400, typed definitions 1345, havok_component_rigid_body_get + free velocity change 1381, inlined
+// local_52 inside PIN 1523, component_time_step() 1350 (6238 B, mk 455), typed impact view 1345, found-first for-loop
+// release 1415, 2-use ray length local 1374. Body restored to 1291 due to 0x24cf66 flipper.
+// M3 lane GB r117 (29 compiled fast trials across 2 batches + plain full-LTCG confirmation with 0x2056e0, 0x2078f0,
+// 0x2079f0, 0x207ab0, 0x2277b0, 0x1c4590, 0x214ac0 and 0x214b80 all MATCH, 0 caveats, 0 lost matches vs baseline where
+// 0x185be0 and 0x24cf66 are already DIFF(2); control 1291 at 6238/6238 B, +0x2, fr 0x5cc, imul 0/3): HELD 1291 -> 1266
+// (-25 pts, plain confirmed at exact 6238/6238 B, exact 1455/1455 insns, +0x2, fr 0x590, imul 3/3, al 751, mk 450):
+// pure real-forms rebuild (deleting file-local function_206093..206096 for existing length_sq3f, normalize3d + g_45dbd8,
+// normalize_inline, vector3f_add, vector3f_scale, vector3f_add_scaled, cross3f_staged x4, basis_dot_xzy, impact_data_set,
+// scale_vector_by_double and point_offset_along_vector; typed physics/point/contact definitions and impact-list view;
+// in-place contact->field_4c; 2-use point->field_88 local; use_planar_velocity ahead of 3 field_82 ternaries in retail
+// order; early kinetic sqrt; in-place normal copy matching retail [esp+0xd0..0xd8]; outer for-condition count with
+// local_80 in inner count loop; direct return). Other untried trials on 1266 base: length_sq3f(&local_78) 1266 (al 765,
+// mk 457), 0.0f tail compare 1279, natural 62/63/64 ternary order 1269, direct local_36[local_38] 1411, narrowing
+// local_40 after 0x1d1010 1352, dropping local_51 for havok_component_rigid_body_get 1290 (1456 insns), direct local_41
+// 1463 (fr 0x588, mk 448), non-copy vector3f_scale normal_component 1411 (fr 0x580, al 743), direct proj58 subtract 1408
+// (fr 0x580), contact_vel ptr 1428, S11 found-first 1383, direct local_36 + narrow local_40 1397, no local_51 + narrow
+// local_40 1320, direct local_36 + local_41 + no local_51 1436 (fr 0x588), direct local_3->unknown20 in both loops 1289,
+// wheel cross3f first 1318; shared-normal_component / local_81 variants 1540..1639 (direct local_36 / local_41 fr 0x588).
+// HELD by machine 3: the 1266 bundle depends on two match-only forms (the three field_82 ternaries placed after
+// use_planar_velocity in place of the if/else, and the kinetic sqrt moved ahead of the normal copy); with both put
+// back as on HEAD it scores 1512 (6098 B), so the bundle stays a held patch until it reaches a byte match.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
