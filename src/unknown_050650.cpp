@@ -2159,6 +2159,14 @@ struct s_actor_looking_structure_view
 // and sine locals in the call's order ahead of the rotation 25; the counter declared ahead of the `for` 4 (same
 // code); the angle ahead of the fraction 4 (same code, as listed); the direction copy member by member i, j, k 92
 // (931 B). Body unchanged.
+// M3 lane 3 r371 (reduced-image screen with 0x296e60 and 0x146320, MATCH each run; control 4). Rank reading of the
+// last sort, re-read: vector i, j, k 0x18008, 0x14008, 0x14008, axis i, j, k 0x12008, 0x14008, 0x10008; retail's two
+// cross products need the vector's k strictly above the axis j and its i at or under it. Forms: the rotation through
+// the shared header's in-place helper with the named k (the one matched 0x2551f0 expands) 244 (894 B); the candidate
+// array declared at function scope 4; the trace record at function scope 4; the selected pointer declared at function
+// scope with a NULL start 4 (the three 4s the same code); a named direction pointer for the second trace call and the
+// score through dot3f 127 (928 B: the rotation's nine products become retail's, the trace call's pushes and the dot's
+// two first products move). Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
@@ -2738,6 +2746,14 @@ struct s_actor_looking_turn_request
 // edi, edi` + dword `[esp+0x20]` home unchanged); `!valid`-first and nested `if (valid)` 3-way aiming publish 533 / 532
 // (`2032 B, fr=0xcc`); nesting the looking case 0-1 `< 4` tests before `0x2982f0` merges the looking `0x2967b0` calls
 // back to retail's `c=28` at 513 (`2004 B, +0x44, fr=0xc8, al=182, mk=89`). Still BLOCKED-BY 0x1fdd90. Body unchanged.
+// M3 lane 5 r310 (H2M_FAST with 0x1fdd90, 0x297600, 0x2973f0, 0x2967b0, 0x2982f0, 0x2980d0, 0x296d60 and 0x297560,
+// MATCH each run; control 442): the state-6 arm's aiming cosine set ahead of the marker query 573 (1960 B); a
+// `default: break;` in the aiming_mode switch 442 (same code); the override arm's tests in timer-first order 542 (2000
+// B); the looking output copied through a pointer to its source vector 442 (same code); looking_valid left unset at
+// its declaration with a `default:` arm clearing it 442 (same code); the looking fallback copied into direction and
+// stored once 543 (2040 B). Diagnostic (a build flag on 0x1fdd90's file, restored, not counted): inlining only marked
+// functions there keeps retail's 0x1fdd90 call, 591 (1952 B, aligned 321), 631 with the cosine set early. Still
+// BLOCKED-BY 0x1fdd90. Body unchanged.
 // @retail 0x298370
 void function_298370(long actor_index)
 {

@@ -1486,6 +1486,13 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // HELD by machine 3: the 1266 bundle depends on two match-only forms (the three field_82 ternaries placed after
 // use_planar_velocity in place of the if/else, and the kinetic sqrt moved ahead of the normal copy); with both put
 // back as on HEAD it scores 1512 (6098 B), so the bundle stays a held patch until it reaches a byte match.
+// M3 lane 13 r217 (fast screen with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, MATCH each run; control 1291
+// at 6238 B). The frame layout puts the whole 0x40-byte frame excess on the magnitude helper's five 12-byte input
+// copies: each instance gets its own slot (they interfere as inlined locals), 60 bytes that retail does not have, while
+// retail's x87 reads each vector from its own home. Forms of that helper: the three components read into scalar
+// locals 1596 (5996 B); the input bound by const reference 1647 (5996 B); the copy declared const 1291 (same code); the
+// vector taken by value at the four call sites 1291 (same code); the sum held in a double before the root 1361 (6249 B).
+// Body unchanged.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

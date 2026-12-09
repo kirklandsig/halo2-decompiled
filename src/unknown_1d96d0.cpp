@@ -555,6 +555,39 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // `mass` and `ratio = mass / total_mass`) after `impulse` in `contact_effective_impulse` `900` (`3707 B, im=2`);
 // De Morgan tail impulse test `854` (`3659 B, al=254, mk=113`); outer-scope `s_damage_owner` `823` (`3659 B`). Body
 // unchanged at 822.
+// M3 lane 1 r228 (fast with the same eleven callees, MATCH each run; control 822 at 3659 B). Body unchanged. The held
+// declaration-order lead rebuilt on today's body (the damage count's zero after the constructor, then the force count
+// and its array, the object, the definition, the speed, the damageable flag, the mass total and the recent test; the
+// immovable flag set by an `if` with the other flag's `true` ahead of it): 825 at 3707 B, frame 0xc5c, first
+// difference +0x2e, the top through the mass loop retail's but for three stack homes; with the damageable flag ahead
+// of the speed 852. What separates that lead from retail, each measured:
+// (1) XMM colours, one ranking. Retail has the contact's effective impulse in xmm3, 1.0f in xmm4, the search's best
+// impulse in xmm5, the zero in xmm6, the main loop's reciprocal in xmm7 and the third loop's reciprocals in xmm3. This
+// build colours 1.0f first (priority 169: +722 for its 47 references, -553 for 86 blocks it crosses unread) and the
+// impulse last (-390: +76 for its ten blocks, -466 for the 46 search-loop blocks it crosses unread). A diagnostic
+// compile with that one ranking reversed gives every one of retail's XMM registers and retail's exact 3691 B (735);
+// raising the impulse two steps (to -51) gives 823 and lowering 1.0f two steps (to 39) 825, so the gap is the whole
+// 559 points, not a tie.
+// (2) The four recency-bonus adds. Retail adds the field to the local in place (`addss xmm1, [ebp+0x14]`, `addss
+// xmm3, [ebp+0x14]`, and the same pair at the tail) where this build loads the field and adds the local. The field's
+// operand rank at those four sums is set by the count of expression nodes ahead of its first read (the speed's bonus
+// at the function top), not by anything in the loops: two more live integer operators anywhere from the component
+// lookup to that first read (diagnostic: an unrelated `(x >> 3) & 5` kept live to the end) rank the field below the
+// locals and all four adds are then retail's (seen in the image); one or three more do not, the same operators after
+// the first read move only the first add, and operators inside the main loop move none. Spellings that add no counted
+// node (rank read, same ranks as the lead): `!= 0` on the type-mask test, `<= 0` on the contact count, the body
+// array's `[]` for the first body, two-caller accessors for the speed (by component, by body pointer, by body
+// reference) and for the definition. Unused initialised locals do not move it: 1 to 32 ahead of the component 836
+// (the first speed's squares change order), 48 to 160 825 (the lead's code), 176 to 256 1114; 1 to 7 ahead of the
+// tail block 836. So retail's top holds two more operators (mod 4) than this one that leave no code.
+// (3) The damage count's bound: retail compares the count in memory and loads it again for the entry address; this
+// build loads it once into EAX for both. That one extra scratch step is what rotates the argument registers of the
+// last three calls (retail EAX/ECX/EDX where this build has ECX/EDX/EAX).
+// (4) The second speed's squares are summed in the other order (retail `fld st(1); fmul st(2); fld st(3); fmul
+// st(4)`), and six 4-byte homes differ: retail orders them speed, force count, contact index, definition,
+// reciprocal, impulse; the lead contact index, impulse, definition, speed, reciprocal, force count.
+// Also on the lead: redundant float parentheses on the mass sum, one to three pairs, 825 (same code); live operators
+// ahead of the main loop but after the first read 880 (one or two) and 863 (three or four), diagnostics.
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {

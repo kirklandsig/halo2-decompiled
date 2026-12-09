@@ -1772,6 +1772,15 @@ static inline long team_score_195ed0(long team)
 // forms: the teams flag is then read ahead of the record stores again. So the two functions want conflicting
 // models (this one the records and the flag in one object, 0x196470 the records' base within one record of
 // their own start); one of them still has another source form for its record access. Body unchanged.
+// M3 lane 6 r306 (fast screen with 0x196470, 0x1587f0, 0x161e60, 0x162030, 0x199310, 0x199460 and 0x23f3e0, all
+// MATCH unless noted; control 100 at 1211/1210 B, aligned 45). LEAD, HELD as a patch: the whole results block as one
+// object of the game build's results-block type (the check build's piece names defined as that object's bytes at
+// their offsets, one 0xdcd8-byte definition, nothing else changed) gives 76 with the body unchanged and matches
+// 0x1994a0 (the byte-array model of r253 left its end pointer at 1); with lane 4 r302's forms on top this function
+// MATCHES (0x1994a0 MATCH), and the only loss in the image is 0x196470 (158, its NONE test folded into a pointer
+// compare, see its note); with 0x196470's second player loop as a plain `for` 666. Diagnostics: the teams flag's
+// address taken by a data initializer 100 (same code: the flag load still rises above the copy, so it is not escape
+// but the separate symbols); the flag declared volatile 732 (789 B: the player loop stops unrolling). Body unchanged.
 // @retail 0x195ed0
 void function_195ed0(void)
 {
