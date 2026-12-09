@@ -849,6 +849,14 @@ PRIVATE inline real shape_dot(vector3f const &a, vector3f const &b);
 // Forms: `up` copied ahead of the settings test 260; the old-up pointer ahead of the settings test 300 (1229 B); the
 // rotation's cross ahead of its dot 238 (1241 B); `forward` declared ahead of the outer cross 232 (same code); the
 // rotation dot as dot3f(&axis, &limited) 232 (same code). Body unchanged.
+// M3 lane 6 r306 (H2M_FAST with 0x1e5af0, 0x30bf0 and 0x1faa20, all MATCH; control 232 at 1234 B, aligned 140). Frame
+// reading: retail stores the sine at the frame's lowest cell and the cosine in the up-result argument's dead home; ours
+// the reverse. The packer gives the argument home to the 4-byte value with more references: ours has the sine at 4
+// (its three row products read it from memory) and the cosine at 3 (one load serves the rows), retail the cosine at 4
+// (1 - cosine and one row from memory, one load) and the sine at 3, so the homes follow the rotation's schedule. Forms:
+// the sine and cosine as `long double` 313 (1177 B); the settings pointer dropped (read at the test) 232 (same code);
+// the sine and cosine declared `const` 232 (same code); both declared bare at the top of the arm and assigned at the
+// trig 232 (same code); the angle computed ahead of the `limited` copy 242. Body unchanged.
 // @retail 0x1f1460
 void function_1f1460(s_shape_state const *ground, vector3f *up_result, vector3f *forward_result,
     s_shape_carrier_contact const *state)
