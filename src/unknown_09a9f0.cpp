@@ -1549,20 +1549,26 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // are flagged though the sequence lines up again; whether it accounts for every difference is open. In a 10-try fast
 // permuter run from that form, the best variant scored 37 and was rejected because it swapped v31's arguments (a
 // virtual call). Body unchanged.
+// DigitalEpidemic follow-up: publish the handle once and use the existing 0xbb780 for
+// association. Reduced control 67 (both masks emitted, one data load). A named absolute
+// slot for validation also scored 67 with identical code. Reading the pointer member via
+// *(byte *volatile *)&g_4e0300->data matched all 176 bytes in the reduced and plain checks.
+// The volatile pool view also matched all 176 bytes and is used below.
+// Publishes the new object index, rejects flagged headers, and attaches the simulation entity.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {
     long value = d;
     bool result = false;
-    long object_index = v29(b, info, &value, e, f);
-    entity->object_index = object_index;
-    if (object_index != NONE)
+    entity->object_index = v29(b, info, &value, e, f);
+    if (entity->object_index != NONE)
     {
-        if (!(OBJECT_HEADER(object_index)->flags & 0x10))
+        // Retail reloads the pool's data pointer after the header flag check.
+        // This volatile read prevents the compiler from reusing the first load.
+        if (!(((s_object_header *)((s_record_pool volatile *)g_4e0300)->data)[entity->object_index & 0xFFFF].flags & 0x10))
         {
-            entity->object_index = object_index;
-            OBJECT((word)object_index)->field_d4 = entity->field0;
-            object_dispatch_attach_simulation_entity(object_index);
+            extern void function_bb780(long object_index, long value);
+            function_bb780(entity->object_index, entity->field0);
             result = true;
             if (value)
             {
