@@ -499,6 +499,15 @@ __forceinline real function_29cc7e(vector3f *arg_0)
 // frame, but both products are then shared with the 0.9 block across 0x299460, retail keeps only the j product and
 // multiplies the left scalar by a fresh local_9.i load after the call); the 0.9 block reading the left vector's i 378 (same
 // code); that with the side test reading left_i 378 (same code). Body unchanged.
+// M3 lane 5 r310 (H2M_FAST with 0x29c860 and 0x29cb10, MATCH each run; control 378). Diagnostic: local_14 (0x1f9760's
+// out vector) and the left vector local_13 as one two-vector local array, left second, 392 (2812 B, first +0xab,
+// aligned 133 -> 69): the frame word goes and the side test reads the left vector's home as retail does, so the cause
+// is a call that may write that memory between the left vector's stores and the side test (a grouping of unrelated
+// locals, not kept). On that array: the local_16 dot through dot_product2d 394; the left vector first 388 (2816 B). On
+// main: the +0x50 clamp limit read once into a named local 352 (positional only: aligned 133 -> 136, retail reads the
+// field at each use; not kept); the +0x60 step limit named 379; the +0x68/+0x6c pair read inside one if/else 378 (same
+// code); the 0x660 store as an if/else 381 (2828 B); local_12.i set ahead of the 0x1f9e70 call 380 (2827 B); the two
+// arg_8 copies in the other order 382; the two k clears in the local_17 == 0 arm swapped 380. Body unchanged.
 // @retail 0x29cbb0
 void function_29cbb0(long arg_0, long arg_1, vector3f const *arg_2, vector3f *arg_3,
 	short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

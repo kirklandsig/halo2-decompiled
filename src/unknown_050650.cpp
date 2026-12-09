@@ -2746,6 +2746,14 @@ struct s_actor_looking_turn_request
 // edi, edi` + dword `[esp+0x20]` home unchanged); `!valid`-first and nested `if (valid)` 3-way aiming publish 533 / 532
 // (`2032 B, fr=0xcc`); nesting the looking case 0-1 `< 4` tests before `0x2982f0` merges the looking `0x2967b0` calls
 // back to retail's `c=28` at 513 (`2004 B, +0x44, fr=0xc8, al=182, mk=89`). Still BLOCKED-BY 0x1fdd90. Body unchanged.
+// M3 lane 5 r310 (H2M_FAST with 0x1fdd90, 0x297600, 0x2973f0, 0x2967b0, 0x2982f0, 0x2980d0, 0x296d60 and 0x297560,
+// MATCH each run; control 442): the state-6 arm's aiming cosine set ahead of the marker query 573 (1960 B); a
+// `default: break;` in the aiming_mode switch 442 (same code); the override arm's tests in timer-first order 542 (2000
+// B); the looking output copied through a pointer to its source vector 442 (same code); looking_valid left unset at
+// its declaration with a `default:` arm clearing it 442 (same code); the looking fallback copied into direction and
+// stored once 543 (2040 B). Diagnostic (a build flag on 0x1fdd90's file, restored, not counted): inlining only marked
+// functions there keeps retail's 0x1fdd90 call, 591 (1952 B, aligned 321), 631 with the cosine set early. Still
+// BLOCKED-BY 0x1fdd90. Body unchanged.
 // @retail 0x298370
 void function_298370(long actor_index)
 {
