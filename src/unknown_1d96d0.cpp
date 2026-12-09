@@ -537,6 +537,24 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // 835 (`3645 B, ins=1067`); Loop-3 `best_*` declared after `collision_damage_recent_inlined` 851 (`ins=1072, st=489,
 // mk=123`); retail `other_immovable` `if` paired with `other_damageable` ternary 979 (`3659 B, ins=1070, st=497,
 // mk=120`). Body unchanged at 822.
+// M3 lane 15 r210 (reduced-image screens with the same eleven callees MATCH each run; control 822 at 3659 B, aligned
+// 349, masked 119 by this lane's counter): one, two, three and five unused longs after the entry count 823 each (no
+// numbering phase within reach); the model tag index read again through the object's definition instead of the
+// `definition` local 972 (3675 B), with the damageable test also reading it in its call (no `definition` local) 972;
+// the damage test's two impulse terms swapped 826; the immunity bit tested ahead of the impulse terms 881. Body
+// unchanged.
+// M3 lane GC r55 (14 compiled untried fast trials with all 11 matched callees 0x20670, 0xd66d0, 0xe58e0, 0x184060,
+// 0x1c58a0, 0x1cfdf0, 0x1d1c10, 0x1da540, 0x1da550, 0x1da6d0 and 0x1da9e0 MATCH and 0 caveats each run; control 822
+// at 3659/3691 B, +0x2, fr=0xc58, ins=1071/1073, im=2, al=246, mk=105; body unchanged): reversing `valid_index_u16`
+// (`(dword)index >= 16 -> false`) `953` (`3675 B, fr=0xc64, im=0`, re-enables main-loop strength reduction; paired with
+// reversed `object_definition_is_damageable` `953`, `im=0`); `template <long N>` `valid_index_u16` `1024` (`3740 B,
+// fr=0xc60, im=0`, also re-enables strength reduction); reversed `object_definition_is_damageable` alone, Loop-0
+// `havok_component_rigid_body_get`, post-increment on all six loops, splitting the force guard into two nested `if`s,
+// and nesting the tail contact guard all tie `822` (identical code); an inline damage-append helper taking `long *count`
+// `822` (`al=256, mk=111`); macro `#define` for clamped mass `901` (`3691 B, im=2, al=365, mk=125`); naming `mass` (or
+// `mass` and `ratio = mass / total_mass`) after `impulse` in `contact_effective_impulse` `900` (`3707 B, im=2`);
+// De Morgan tail impulse test `854` (`3659 B, al=254, mk=113`); outer-scope `s_damage_owner` `823` (`3659 B`). Body
+// unchanged at 822.
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {

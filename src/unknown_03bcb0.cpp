@@ -2527,6 +2527,40 @@ PRIVATE inline void *primitive_mask_get(s_primitive_data_4d0b0 *data, long index
 // retail's source most likely had that second store. 0x449e0's per-site expansion is no longer a blocker (the
 // shared helper on the entry's first word read once gives retail's rows); what is left is the unread byte's
 // consumer and the second NONE store.
+// M3 lane GD r55 (23 untried compiled fast trials + 1 repro across 2 batches with all 16 matched peers
+// 0x4daa0/0x3bea0/0x4d720/0x449e0/0x4dc60/0x4d640/0x4d9c0/0x1caa0/0x1c0d0/0x4d830/0x4d7c0/0x44940/0x15c90/0x12ccf0/
+// 0x44c90/0x45560 MATCH and 0x4cbf0=305 throughout; control 265 at 1418/1418 B, +0x4; body unchanged): on clean HEAD
+// (no unread parameter, no repeated NONE store): `definition` first + `long entry_index` 433 (1399 B; + `0x1caa0`
+// prefetch order 433; + `short part_index` 421 at 1402 B; + pointer mappings texture-first 397 at 1406 B); adding
+// `if (texture != NONE)` inside both mapping arms with per-path `bitmap = NONE` 390 (1418 B), direct `g_485a60` per
+// path 406 (1418 B), deferred `s_primitive_mapping_4d0b0 *mapping = NULL` 417 (1406 B), Arm 2 direct + Arm 3 pointer
+// 425 (1399 B), a two-caller inline stream-lookup helper (`is_group` false/true) 497 (1488 B; on exact 265 head 504 at
+// 1478 B), and exact 265 head + `if (texture != NONE)` inside arms 420 (1432 B). On the held byte match (reproduced at
+// 0 diffs) removing the repeated Arm-1 `bitmap = NONE`: putting `if (texture != NONE)` inside both mapping arms keeps
+// Arm 2 and Arm 3 separate without tail-merging their mapping reads: with single `bitmap = NONE` after the type-2
+// check (`80` at 1418/1418 B, +0x1e8: Arm 2 jumps forward to Arm 3's merged `0x15c90` block and every line outside
+// `0x4d2d6..0x4d420` matches, leaving `or ebx, -1` in the closing `else` and `texture` in `ESI` instead of `EDX`),
+// with per-branch `bitmap = NONE` 278 (1419 B; Arm 3 bitmap-first 278), with top `bitmap = NONE` kept 256 (1418 B,
+// spills `bitmap`); direct `g_485a60` per path 315 (1450 B), deferred `mapping` pointer 277 (1402 B), Arm 3 or Arm 2
+// direct with per-path NONE 296/214 (1402 B), a file-local mapping-apply helper 378 (1514 B), and a two-caller inline
+// stream-lookup helper writing both/bitmap/`noinit` 500/500/501 (1504/1504/1490 B). Body unchanged at 265.
+// M3 lane 3 r370 (fast screen with 0x4daa0, 0x4d720 and 0x4d640, all MATCH each run; control 265, every row shifted
+// by the frame cell retail gives the unread flag byte in the packed argument's dead home). Forms: the definition
+// looked up ahead of the packed decode 385; the tag store ahead of the decode 265 (same code); the index decoded
+// first 265 (same code); the compound flag read ahead of the mode 18/19 test 307; the entry pointer formed first with
+// its flags read through it 395 (1400 B). Body unchanged.
+// M3 lane GB r119 (20 untried compiled fast trials across 2 batches with all 16 matched peers 0x4daa0, 0x3bea0,
+// 0x4d720, 0x449e0, 0x4dc60, 0x4d640, 0x4d9c0, 0x1caa0, 0x1c0d0, 0x4d830, 0x4d7c0, 0x44940, 0x15c90, 0x12ccf0,
+// 0x44c90 and 0x45560 MATCH and 0 caveats on 0x4d0b0; control 265 at 1418/1418 B, +0x4, fr=0x30, al=155, mk=66; body
+// unchanged): typed geometry/part views, typed record/shader views, mode-3 `dword` type local, hoisted buffers/byte
+// flags/typed mask-header struct in `primitive_mask_get`, mode-5 local for the tag, hoisted prefetch count, nested
+// mode-16 guard, typed array indexing in compound inner loop, and `second = 0` before `tag` in override all tie 265
+// (1418 B, mk=66..68); `TEST_FIELD_BIT((entry->unknown00 >> 6) & 1)` on `filtered` 273 (1418 B, al=154, mk=65);
+// two-use tail subpart-mask pointer 276 (1418 B, mk=74); plain `& 0x200` on `strip` 294 (1418 B, mk=74); bare `short
+// part_index` 404 (1398 B, al=141); mode-3 outer `entry->tag != NONE` 404 (1398 B); mode-3 per-path `bitmap`/`texture`
+// without top init via pointer 409 (1402 B, al=149, mk=63), direct 433 (1398 B, al=143, mk=62), and `short`/`signed
+// char` 430 (1398 B, mk=69); mode-3 `dword` flags local 464 (1366 B). Still BLOCKED-BY the unread byte at [esp+0x58]
+// (held unread parameter on 0x4d720/0x4d640).
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)

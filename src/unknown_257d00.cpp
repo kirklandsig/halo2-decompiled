@@ -3531,6 +3531,39 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // with `break` `550`; without 1-caller helpers `618`); standalone `actor` getters `actor_pos` `346` (`mk=33`),
 // `actor_pos` + a named unit-index local `338` (`2396 B, 618/618, al=128, mk=32, act=edi`), larger `static inline` actor
 // helpers outline at `759..800` (`2212..2252 B`). Body unchanged at 399.
+// M3 lane GB r116 (33 compiled untried fast trials across 3 batches with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130,
+// 0x259ec0 and 0x259d90 all MATCH throughout, 0 caveats; control 399 at 2416/2396 B, +0x51, act=ebx, al=329, mk=128;
+// body unchanged): on the zero-flag-local retail-shaped base (case 2 `41c/420` before aggregate copy + `local_3 = true;
+// break;`, case 4 `dot3f(&displacement, &local_2->field_c)`, `case 7/8 -> case 0` fallthrough, case 13 dropped, case 5
+// `!function_e70e0(arg_1) ? 0 : rate`, two-part slot-0x4c fill/finish helpers for case 6, held `ref_a`/`ref_b` + 5-arg
+// slot-0x7e helper for case 18, held `ref` for case 21, direct `dx/dy/dz` + `if (ac || d0) local_3 = false;` for
+// case 20; control `642` at `2368 B, +0x9, act=edi`), splitting scalar tail `actor` reads/stores to raise `actor` weight
+// without touching `local_2` stays `act=edi` (`+0x468/+0x46c` `626`, `+0x470/+0x474` `642`, `0x290` `634`, `0x6d4` `642`
+// `mk 119->110`, `0x468+0x290` `614` at `2396 B`, `0x468+0x290+0x6d4` `614`, `+ 0x458` 3-scalar `624`, `0x458` alone
+// `636`, all four pairs + `0x465 ? 1 : 0` `613`); with the 3-bit (`0x01`/`0x08`/`0x20` + `0x48`) slot-0x4c helper
+// (`642`, `mk=114`), adding single-load tail byte flag locals (`top_flags`, `jump_flags`, `set_flags = field_3 | 8`) +
+// `0x465 ? 1 : 0` without `horiz`/`vert` (`649` at `2360 B, mk=110`) and combining all three tail flag locals with the
+// three scalar `actor` pairs (`0x468`+`0x290`+`0x6d4`, `614` at `2396 B`) still stay `act=edi`. On HEAD `399` (`act=ebx`
+// throughout): `0x465 ? 1 : 0` (`399`, `2420 B, mk=124`), clean case 20 clear (`399`, same), case 18 selector-first
+// (`399`), case 2 `41c/420` before `vector3f_assign` (`401`), and all four non-regressing cleanups (`0x465 ? 1 : 0` +
+// clean case 20 + case 18 selector-first + `0x456` before `0x458`) `397` (`2420 B, mk=125`, -2 under keep bar);
+// `horiz`/`vert` + `set_flags` `445` (`2424 B`); case 5 `!e70e0` `489`, case 20 direct `return 1` / `goto` `484`/`468`,
+// case 7/8 fallthrough + case 5 + `0x465` (+ case 20 / `0x456` / case 18 selector / `dx/dy/dz`) `466..468` (`2404 B`);
+// dropping case 13 (`471`, `2400 B`) or `case 13: break;` (`471`) with case 7/8, case 5, `0x465`, scalar `0x468`, clean
+// case 20 and case 18 selector `471..486` (`2384..2404 B`). Body unchanged at 399.
+// M3 lane GD r58 (20 valid compiled untried fast trials across 2 batches with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130,
+// 0x259ec0 and 0x259d90 all MATCH throughout, 0 caveats; control 399 at 2416/2396 B, +0x51, act=ebx; body unchanged):
+// on HEAD `399`: swapped `dot_product2d` args (`&local_0->unknown290` first), `byte` bitfield view on `field_2`/`field_3`,
+// and eliminating `local_5` in case 2 all tie `399` (same code); case 20 direct `dx/dy/dz` (`(dz*dz+dy*dy)+dx*dx`) `401`
+// (`2416 B, act=ebx`); `__forceinline` jump-publish helper taking `field_c.i/j` by value `430` (`2424 B, act=ebx`, plain
+// `inline` outlines `650` at `2360 B`); scalar case 2 `local_6.x/y` `503` (`2432 B`); `word` flags view at `+2` `531`
+// (`2448 B, act=ebx`, emits `mov cx, [edi+2]; test ch`); existing `byte_flags_set` `631` (`2416 B, act=edi`). On the
+// zero-`goto`, zero-`hv`, zero-`fset` clean retail-shaped base: `word` flags view at `+2` (`440`, `2404 B, +0x51`) and
+// `__forceinline` jump-publish helper (`411`, `2376 B, +0x51`, same `411` with `byte` bitfields) both flip `act=ebx`
+// without `fset` or request-case flag locals (plain `inline` outlines `681..711` at `2300..2328 B`); `byte` bitfields
+// alone and `byte_flags_set` stay `act=edi` (`651`/`651` at `2360 B`). On the held `87` lead with `hv` replaced by the
+// `__forceinline` jump-publish helper: without `fset` `375` (`act=edi`), with `fset` `326` (`2400 B, act=ebx`; scalar
+// `dir->x/y` `335` at `2416 B`). Body unchanged at 399.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

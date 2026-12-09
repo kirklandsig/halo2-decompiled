@@ -3824,6 +3824,15 @@ real g_47ff30 = 2.5f;
 // limits pointer for definition+0x1f4 on main 719 (3227 B); VEHICLE_HEADER_GET 672 (same code); swapped boost arms 677
 // (3244 B). Remaining blockers: non-reread vehicle_friction hoists definition fields ahead of direction, and scalar/
 // vector spill order still places acceleration_scale at +0x20 vs retail +0x34.
+// M3 lane 15 r210 (reduced-image screens with 0x2053c0 MATCH each run; control 672 at 3244 B, frame 0x100, brackets =
+// [aligned, registers and slots masked], control [720, 479]). Colouring reading on main: the 1.0 constant (priority 57,
+// blocks 2 to 34) is coloured after a priority-244 value of blocks 33 to 35 has taken XMM7, so only XMM6 is free for it;
+// the maximum speed (52) then takes XMM3, the boost (42) XMM5 and the elevation (22) the last free XMM7; retail has the
+// 1.0 in XMM7, boost XMM6, maximum speed XMM5 and the elevation XMM3, so its 1.0 met XMM6 taken over that range.
+// Forms: the tick rate passed straight to the approach (no dt local) 775 (3209 B); the up length test with its arms
+// swapped (`!(0.0001f > fabs(length))` first) 672 (same code); the turn rate product grouped as `rotation_angle *
+// (maximum_turn_rate * 0.95492965f)` 673, with the turn rate first 672 (same code); one to three unused float locals at
+// the top 672/672/672 (no phase change). Body unchanged.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -5488,6 +5497,24 @@ PRIVATE inline void vehicle_cross(vector3f const *a, vector3f const *b, vector3f
 // 120 (795 B), 112 with two or three unused locals ahead of `up` (diagnostic; forward.j * up.k and forward.i * up.k
 // still forward first). Left: up.k above forward.i and forward.j with the dot's j and k terms kept up first. Body
 // unchanged.
+// M3 lane GC r51 (22 compiled untried fast trials across 2 batches with 0xf4250, 0x30bf0 and 0xef070 MATCH and
+// caller 0xf4800=948 throughout; control 118 at 797/806 B, +0x99; body unchanged): combining no `double angle` +
+// `bool flipping` + default-arm `vector3f_negate_ab` / forward member rows / `vector3f_scale` + `vector3f_add_scaled`
+// with a file-local `__forceinline` axis-rotation helper (`cross3f_staged` + `vector3f_scale` + `vector3f_add_scaled`)
+// in cases 1/2 and shared `cross3f_staged` after the switch merges both arms whole without a `goto` or shared
+// `axis`/`sine`/`cosine` locals (`129` at `788/806 B`, `+0x108`, `211/214` insns, `al=39` with `(sine, cosine)` args;
+// `129` at `al=37, mk=56` with `(cosine, sine)` args and `sine*up.i + cosine*fwd.i`, matching `dot3f` at `+0x99`, both
+// arms' trig homes, all 18 roll-cross insns, and 34/35 final-cross/exit insns while dropping `0xf4800`'s frame to
+// `0xf8`; with `cross3f` final cross `129` at `al=61`; with a separate `(sine, cosine)` pitch helper `131` at `+0x99`).
+// On that base: scaling `result->up` first into a local (`vector3f_scale` + `vector3f_add_scaled`, or both scaled +
+// `vector3f_add`) `129`/`129` (`787 B`, `al=42`/`40`, swaps trig homes; with `cross3f_staged` inside both arms `527`
+// at `1089 B`, no merge; shared after switch `140` at `776 B`, `al=39, mk=53`; with `unsigned char` `134` at `782 B`;
+// scaling `result->up` in place shared after switch `122` at `794 B`, `+0x108, al=44`); direct member `up` rows in
+// both arms `292`/`292` (`942 B`, default arm runs in x87; shared after switch `138` at `783 B`), and file-local
+// perpendicular-rotation helpers (`__forceinline` or plain `inline`) `176`/`176` (`848 B`; scale-based `281` at
+// `910 B`; shared `136` at `783 B`). On HEAD's head: file-local dot+scale+sub helper (either arg order) `132`/`132`
+// (`+0x67`), dropping `projection` (`up` after/before `dot`) `143`/`135`, and a 3-arg matrix-build helper `465`
+// (`536 B`, outlines). Body unchanged at 118.
 // @retail 0xf44a0
 bool __stdcall function_f44a0(long vehicle_index, matrix3x3 *facing, s_vehicle_physics_state *state,
 	matrix3x3 *result)
@@ -6843,6 +6870,38 @@ bool __stdcall function_f8070(long bit, word const *flags);
 // (with `grounded`) and `0xf000584` 542 (2974 B, `al=53, mk=8` = 3 real masked blend diffs + 5 pad bytes; match-only).
 // On the 347 lead: + `ratio` 559 (2977 B, `al=55, mk=10`); + block `grounded` 528 (2991 B, `al=57, mk=13`); + both 569
 // (2986 B, `al=55, mk=10`). Remaining XMM2/XMM4 and blend `xorps` stay tied to contributor-owned 0xf8070.
+// M3 lane 15 r210 (reduced-image screens with 0xf78e0, 0xf78b0, 0xf8070 and 0x24590, MATCH each run; control 569 at
+// 2977 B, aligned 82, masked 20; brackets below are [aligned, registers and slots masked]). BLOCKED-BY 0xf8070 for the
+// zero and result registers. Retail's callee summaries, read from its calls: none of 0xf78e0, 0xf78b0, 0xd1210,
+// 0xf5d70 or 0xe6fe0 writes XMM2 and retail keeps its zero in XMM2 across 0xf78e0 and 0xf78b0, but after the two
+// 0xf8070 calls of the 0xb000597 else arm it makes a fresh zero (`xorps xmm1, xmm1`), reuses XMM2 for the blend and
+// re-zeroes XMM2 at the end of the arm, exactly as after its 0x24590 paths. 0xf8070 writes no XMM register, so
+// retail's caller did not have its register summary: the mark of an inline function called out of line, which is how
+// 0x24590 is already declared. 0xf8070 is also the last function of this object in retail's address order, where
+// such a copy lands. HELD (needs the owner's OK for 0xf8070 and a ruling on a new file's flags), held as a patch:
+// 0xf8070's definition marked `inline` in a file of its own built without inline expansion (under this file's
+// setting the keyword only expands it: 639 at 2954 B, the same from its own file with this file's flags; the
+// keyword with a noinline declaration, a diagnostic, gives the same code as the own-file form), which alone gives 471
+// (2986 B) [96, 19] with 0xf8070 still MATCH. On that base, each step measured: an explicit `else result = 0.0f`
+// in 0x4000580 and 0x800061e 531 at retail's 2974 B [42, 23] (first difference +0x4a: zero in XMM2, result in XMM1);
+// + the blend clamped in place as its own statement 405 [27, 16]; + 0xe00057c with `result = 0.0f;` ahead of its
+// test 364 (2976 B) [25, 14], or through an always-expanded file-local copy of 0xf78b0's plain body (retail's
+// `movaps xmm1, xmm2` sits ahead of the test there, an expanded call's result) 390 at 2974 B [29, 18]; + 0xe000583
+// through a block-scoped bool with an else zero and 0xf000584 as a positive if/else with an else zero 127 (2981 B)
+// with the zero statement, and with the expanded copy, dot3f for 0x10000585 and 0xb000587, 82 at 2974 B [22, 11];
+// then a grid of 108 (the lateral cross by hand, cross3f or cross3f_staged; 0x10000585 and 0xb000587 by hand or
+// dot3f in either argument order; the 0xb000597 dot and the lateral dot by hand or dot3f): best 74 at retail's
+// 2974 B [14, 3] with cross3f(&up, &forward, &left), dot3f(&forward, &linear_velocity), dot3f(&linear_velocity, &up),
+// the 0xb000597 dot by hand and dot3f(&left, &linear_velocity). A full check of that form: 74, 0xf8070 MATCH in its
+// own file, nothing lost and nothing else moved. Left on it: (1) 0xb000587's i product loads the velocity's i where
+// retail loads the up vector's (its rank reads one level above the up vector's; dot3f with the arguments swapped
+// turns the i product and the other two with it, 76 [16, 5]); (2) in the 0xb000597 else arm the velocity pointer
+// (priority 28) is coloured ahead of the flags address (12) and takes EBX, the flags address and the reloaded index
+// EBP, where retail has them the other way round. On the 74 form: 1 to 7 unused longs at the top 74/76/78/82/84/82/80
+// and 1 to 3 unused floats 74/76/78 (not a numbering state one symbol away); no `tags` local 76; `result` declared
+// ahead of the bool local 74 and both ahead of `tags` 74 (same code). Without the 0xf8070 change the same pieces stay
+// where the notes above have them (the two else zeros with the 0xe000583 and 0xf000584 else zeros 534 at 2974 B).
+// Body unchanged.
 // @retail 0xf6d10
 bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *active)
 {
@@ -8056,6 +8115,30 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // `0xf1380` retail `(b,a,vel)` param order `1083` at `5094 B, al=757, mk=288`; + `torque` `vector3f_scale` `1078` at
 // `5097 B, 1180/1179 insns, mk=274`; + late `speed` `1061` at `mk=267`; diag `flipped` reuse `1075`/`1084`/`953` at
 // `1179/1179` insns, `mk=272`). Positional score stays above 948 while `vehicle_index` takes EDI over retail ESI.
+// M3 lane 15 r210 (reduced-image screens with 0xf4360, 0xf42f0, 0xf4250, 0xf1380 and 0x2056e0 MATCH and 0xf44a0 118
+// each run; control 948 at 5094 B, frame 0xf8, brackets = [aligned, registers and slots masked], control [1024, 487]).
+// Allocator reading on main: the index as a whole totals -129 in the first pass (its argument uses count 0) and is
+// split; the piece that is coloured runs from the entry to the 0xf4250 call (eight referenced blocks +74, 36 live
+// blocks without a reference -66, total 8) and takes EDI, the last free register once the vehicle (EBP), the forward
+// pointer (ESI) and the definition (EBX) are placed; the offset's entry piece then takes ESI. Retail's index piece ends
+// at the 0xf44a0 call (ESI, reloaded from its argument slot at every later call) and the offset takes EDI. Forms: the
+// climb product with the pitch factor and the sign grouped, `(PIN(...) * dive) * g_4678d8 * 1.6976527f`, 946 [1022,
+// 483] (retail's multiply order there; -2); the two constants grouped 966; the sign written first 948; the pitch read
+// straight from vehicle->forward with the pointer declared after it 967; the speed product written in the three target
+// rows instead of a local 1096 (5107 B), the same parenthesised 962 (5080 B: the product moves after the 0xba1d0 call
+// as retail's does, but the forward components become memory operands); the speed local computed after the velocity
+// correction (a moved declaration, diagnostic) 1042, with the grouped climb 1040; the flip test and the 0xf44a0 call
+// through an always-expanded file-local helper with its own index parameter (diagnostic) 1063 (5064 B; the index
+// still takes EDI from the entry). Body unchanged.
+// M3 lane 2 r212 (reduced-image screen with 0xf1380 MATCH and 0xf44a0 118 each run; control 948 at 5094 B, +0x2;
+// operand orders and groupings only, no statement moved). The climb product grouped as `(PIN(...) * dive) * g_4678d8
+// * 1.6976527f` 946 (lane 15 r210's form re-measured; two rows, not kept at that size); the drift dot summed k, j, i
+// 948; the drift dot with the velocity as the first factor of each term 948; the brake rows as `brake * drift` 948
+// (the three the same count: the sum and the products are put in the compiler's own order, so ours still multiplies
+// the k pair first where retail starts with the i pair); the drift dot as `i + (j + k)` 959; the grouped climb with
+// the k, j, i dot 946. Retail computes the speed product after the 0xba1d0 call with the boost and the climb still in
+// XMM3 and XMM5 across it, and keeps the boost in XMM3 from the 0xd1210 result on, where ours holds it in XMM0. Body
+// unchanged.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {

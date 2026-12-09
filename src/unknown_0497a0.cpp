@@ -1158,6 +1158,48 @@
 // `kji_store` + clean extras 553 at `2622 B, fr 0x60, +0x6`; on both waves 695 at `fr 0x60`). All 12-byte local forms of
 // `c` still coalesce 12-for-12 with `w` (`fr 0x58`), while by-value copy adds a full 12-byte slot (`fr 0x60`) rather
 // than spilling `c.j`/`c.k` to `+0x20`/`+0x24` with `c.i` alone in `w`. Body unchanged at 536.
+// M3 lane GC r51 (18 compiled untried fast trials + 1 repro across 2 batches with 0x42c50, 0x42cf0, 0x42b20, 0x43720
+// and 0x43740 all MATCH and 0x4a1e0 unchanged at 303 throughout; control 536 at 2622/2622 B, +0x2, fr 0x54; body
+// unchanged): on the `wf[4]` + `vector3f_add_scaled`/`vector3f_scale` persp + `d`-first `vector3f_scale` base (repro
+// 626 at `2622 B, fr 0x58, fx3=1`): `double wf[4]` 634 (`2630 B, fr 0x58, fx3=1`), `cross3f_staged(&v4,&v2,&c)` +
+// plain `cross3f(&v2,&v4,&w)` 627 (`fr 0x58`; + `vector3f_add_scaled` waves 666 at `fr 0x54`; + `w` before `c` wave
+// 624 at `fr 0x64`), `s1` before `cross3f_staged` 628 (`fr 0x58`), outer `c` before `v1` or between `v2`/`v3` 626/626
+// (`fr 0x58`), `point2f wave` 624 (`2622 B, fr 0x5c, mk 200`), staged `ck/cj/ci` locals into `c` + `vector3f_add_scaled`
+// 643 (`fr 0x54`), `v4` retail-mul-order + `point_offset_along_vector` `c` 638 (`fr 0x54`), `vector3f_negate_ab(&c,&w)`
+// 655 (`fr 0x4c`), interleaving `cross3f_staged(&v2,&v4,&w)` after `v1.y` before `v1.z` 620 (`2622 B, fr 0x64, mk 194`,
+// matches `subss` placement between `v1.y` and `v1.z` while preventing `c`/`w` reuse), and scalar `ck/cj/ci` with `w`
+// before `c` wave / after `v1.x` / after `v1.y` 669/692/692 (`fr 0x54`/`0x4c`/`0x4c`, still sinks `c` past the waves).
+// On HEAD 536: `if/else` for `flags->w8e` 574 (`fr 0x54`), `if (w8e != 1)` + `add_scaled` persp 672, `color3f c`/`d` +
+// `d`-first `vector3f_scale` 534 (`2622 B, fr 0x54`, -2 under keep bar). Body unchanged at 536.
+// M3 lane GC r53 (17 compiled untried fast trials + 1 repro across 2 batches with 0x42c50, 0x42cf0, 0x42b20, 0x43720
+// and 0x43740 all MATCH and 0x4a1e0 unchanged at 303 except outlined helper 322; control 536 at 2622/2622 B, +0x2,
+// fr 0x54; body unchanged): on the `wf[4]` + `cross3f_staged` + perspective `vector3f_add_scaled`/`vector3f_scale` +
+// `d`-first `vector3f_scale` base (repro 635 at `2607 B, fr 0x58, al 592, mk 138, fx3=1`): a file-local staged cross
+// storing `i, k, j` for `c` drops `635 -> 422` (`exact 2622/2622 B, fr 0x58, ins 689/679, al 354, mk 141, fx3=1`,
+// aligning the entire 200-insn color tail; NOT kept: match-only `wf[4]`, one-caller helper, `fr 0x58`, +10 insns); on
+// that `422` form, inline `-1.0f/f14`, `-1.0f/f18` + `default:` first + inline camera shifts `566` (`2604 B, fr 0x58,
+// al 338, mk 113`; + inline `inv*0.5f` `624` at `2590 B, mk 110`; + `vector3f_add_scaled` waves `640` at `fr 0x54`);
+// two-staged (`k, j` locals, direct `result->i`) cross on `c` alone `636` (`2606 B`), on all four crosses `636`,
+// reusing `w` `648` (`mk 136`), `s1` ahead of it `636`; file-local whole-special helper outlines (`1080`, `2213 B`)
+// while `__forceinline` gives `667` (`2571 B, fr 0x58, mk 128`); `real waves[2]` (`waves[1]=s1; waves[0]=s0;`) `629`
+// (`2622 B, fr 0x5c`); by-value scale+add helpers for both waves `676` (`2657 B, fr 0x64`); diagnostic `c.i` in
+// `vector3f` + scalar `ck`/`cj` `705` (`2537 B, fr 0x4c`, `ck`/`cj` still sink past `s0`). On HEAD 536: `real
+// waves[2]` `634` (`2670 B, fr 0x60`), two-staged cross on `c` + `d`-first `vector3f_scale` `535` (`2622 B, fr 0x54`),
+// clean `default:` first + inline camera shifts + `d`-first `vector3f_scale` `535` (`2622 B, fr 0x54`, + inline-div
+// `cross3f_staged` persp `651` at `2595 B`). Body unchanged at 536.
+// M3 lane 6 r305 (fast screens with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740 MATCH each run and 0x4a1e0 at 303
+// unless noted; control 536 at 2622 B, frame 0x54; body unchanged). Question: does the return of a value-returning
+// inline give the block boundary that keeps retail's two wave values and the first cross's j and k out of the scaled
+// adds (the split lead's effect with one test in the body)? A file-local inline holding the first cross and both wave
+// values (two `real *` outputs) that returns true, the two adds under its test: plain `inline` 836 (2455 B, the helper
+// stays out of line, 0x4a1e0 287), forced inline 654 (2590 B: the constant result folds first, the same code as r273's
+// two-output helper); the same with the staged cross written into w 872 out of line / 654 forced. The inline taking
+// `special`, returning false at once when it is clear, and the body's one if/else testing its result: 630 forced
+// (2622 B, first difference still the frame); with the staged cross into w 825 out of line / 627 forced; with the
+// cross's k and j as two more `real *` outputs, its i written into w and the second add written out on them 819 out
+// of line / 647 forced (2661 B, frame 0x60 as retail, first difference at +0x6, but the wave values are still
+// evaluated at their adds). An inline's return is no boundary for this build: its result test is folded or threaded
+// before the values are placed, so the split lead's two visible tests remain the only form with retail's cells.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,

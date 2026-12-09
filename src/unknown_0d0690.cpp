@@ -2313,6 +2313,13 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // without `inv` 352 at `2189 B, 566/566, al=70`); `function_x84d9e8` 391 (`573/566`); `k,j,i`-dot + inline `cross_i`
 // rotation (staged `ni/nj/nk` 370; direct stores `v->i/j/k` 297 on `138` / 231 on `369` at `2190 B, 566/566` / 224 with
 // the color-blend helper). Body unchanged.
+// M3 lane 2 r212 (fast screen with 0xd4080 239, 0x3db00 and 0x3dfe0 MATCH each run; control 501 at 2189/2189 B,
+// +0x2b; operand orders only, no statement moved). The scan's type test with the shifted mask as the first operand
+// 501, and with the low-bit test as `1 & flags` as well 501; the blend's second term as `(1 - square) * color1` 501;
+// the first term as `2 * (product * square)` 501; the first luminance summed red first 501 (the five the same code:
+// the operands are put in the compiler's own order, so the scan still tests `ebx, eax` where retail has `eax, ebx`);
+// scale0 as `curve * ((1 - (0.1 * length + 0.6)) * 1.4)` 501 (two rows change); the blend's product as lightmap
+// times base 515 (2201 B, first +0x19). Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
@@ -3007,6 +3014,15 @@ real function_30bf0(vector3f *vector);
 // 178 (1875 B); `color3f_blend_w` 296 (1879 B); caching individual or grouped vector/axis components inside
 // `rotate_vector_170d70` (`vj` 65, `aj` 80, `ak` 80, `vk` 83, `vi` 233, `ai` 246, `v3` 313, `vj+aj` 313, `ax3` 326) all
 // regress, confirming retail reads both vectors directly through pointers. Body unchanged at 215.
+// M3 lane 5 r309 (H2M_FAST with 0xd37f0 501, 0x3db00, 0x3dfe0 21, 0xd1e10, 0x117c80, 0x30bf0, 0x170d70, 0x209520
+// and 0x13b390, 0x3db00 MATCH each run; control 215, aligned 111, masked 58). Reading: retail loads the length into
+// XMM5 right after the 0x117c80 call and squares it ahead of the first limited-colour pin, so the square is computed
+// before the fallback block's first branch; the limited pins then take XMM3/XMM1/XMM2. Forms: the square declared next
+// to the length at function scope 410 (1874 B); the square at the fallback block's top, ahead of the colour1 copy,
+// 114 (1870 B, aligned 64, masked 56: a moved declaration, match-only, weaker than r295's 85 behind the direction1
+// negate); that with the mobile flag stored false and set under the test 253 (first difference +0x140); the length
+// squared written at each blend use 407 (1884 B); the mobile flag as `(... || ...) ? true : false` 215 (same code).
+// Body unchanged.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {

@@ -25,7 +25,7 @@ and the native port replaces them (see [Native port](#native-port)).
 
 ## Latest whole-game build (2026-12-08)
 
-`python tools/game_build.py` on `main` at `015684f86` (after batch 567, #1974), with
+`python tools/game_build.py` on `main` at `20c195f01` (after batch 568, #1976), with
 the same counts as the earlier measurements:
 
 | Step | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 |
@@ -34,8 +34,8 @@ the same counts as the earlier measurements:
 | Link with the stub files | links | links | links | links | links |
 | Symbols left unresolved without the stub files | 36 | 25 | 17 | 17 | 17 |
 | Game functions with source that the build cannot reach | 2357 | 994 | 104 | 50 | 35 |
-| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 4 of 2573 | 4 of 2756 |
-| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2573 | 7 of 2756 |
+| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 4 of 2573 | 4 of 2770 |
+| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2573 | 7 of 2770 |
 
 From 2026-12-07 the globals rows leave out 13 globals that are references to
 another object's fields, and each global is compared only up to the end of its
@@ -72,12 +72,23 @@ functions have source, but nothing in the build points at them yet:
 
 ### The globals
 
-Of the 2756 named `g_` globals in the game image, 2645 hold retail's starting
-value, 100 match except for a pointer value that is not verified yet, 4
-differ, and 7 are zero where retail's value is not (2026-12-08, after batch
-562, #1969, which brings Codex lane P's round 735: five storage objects at
-retail's base addresses, and nine strings and pointers named at retail's
-addresses; batch 567, #1974, left them as they were). After #1963, which names the script tables' address fields and
+Of the 2778 named `g_` globals in the game image, 2669 hold retail's starting
+value, 98 match except for a pointer value that is not verified yet, 4
+differ, and 7 are zero where retail's value is not (2026-12-09, after #1988,
+which stores five actor behaviour handlers and two of their child tables at
+retail's addresses with the descriptive names kept as aliases, so the
+pointers to them in `g_46eeb8`, `g_47e548`, `g_47d930` and `g_47ebf8` are
+verified; #1986 left the counts as they were). After batch 568, #1976, which
+brings Codex lane P's round 736: fourteen constant tables,
+among them the gamepad button tables, the five elapsed-time limit pairs and
+two animation transition tables, now have external linkage, so the game map
+names them at retail's addresses with retail's contents, and the mesh draw
+uses the one shared vertex descriptor table instead of a private copy), the
+counts were 2659, 100, 4 and 7 of 2770, and #1983 left them as they were. After
+batch 562, #1969, which brings Codex lane P's round 735 (five storage objects
+at retail's base addresses, and nine strings and pointers named at retail's
+addresses), the counts were 2645, 100, 4 and 7 of 2756, and batch 567, #1974,
+left them as they were. After #1963, which names the script tables' address fields and
 usage strings at retail's addresses, the counts were 2625, 104, 4 and 7 of
 2740, and #1966 left them as they were. After #1956, whose 131 newly named token strings all hold
 retail's values, the counts were 2563, 130, 4 and 7 of 2704. On 2026-12-07,
@@ -115,6 +126,28 @@ the next definition. The 7 that are zero where retail's are not are
 library's license data, which this project leaves out on purpose: it is
 third-party data, not game code, so it stays zero in our source. On 2026-12-06 the counts were 2309, 140, 78 and 7
 of 2534, and on 2026-12-04 2213, 139, 129 and 18 of 2499.
+
+Most of the unverified pointers are right already. The 98 globals with an
+unverified pointer, together with `g_480bb8`, hold 238 pointers. The link map
+names what they point at, but those targets have no retail address the
+comparison knows, so it cannot place them. Checked by content on 2026-12-09
+(after #1988): 169 point at string literals whose bytes are retail's, and 61
+point at virtual tables where every slot holds the function retail's table
+holds. That leaves 8 pointers in 8 globals (15 in 11 on 2026-12-08, after
+#1983), listed on
+[#9](https://github.com/kirklandsig/halo2-decompiled/issues/9):
+
+- **One virtual table with slots that differ:** `g_47d8f0` (the juggernaut
+  engine; slots 7 and 34, claimed in draft #1985). The table at
+  `g_477088 + 0x4` matches retail's slot for slot since #1986, and `g_479854`
+  (the game engine event) since #1983.
+- **Six that point at objects with no retail address yet:** `g_467420`,
+  `g_479860` and `g_479864` (a constant table in `src/animation_cache.cpp`),
+  `g_468630` (the sound emitter type definition), `g_477058` (the network
+  configuration) and `g_4670ec` (an unnamed constant table). The behaviour
+  handler objects `g_46eeb8` and `g_47e548` point at retail's addresses since
+  #1988.
+- **`g_480bb8`,** which points at a virtual table where retail's value is zero.
 
 13 more globals are left out of these counts since 2026-12-07: the game build
 declares them as references to fields of another object (the eight
@@ -277,11 +310,14 @@ Roughly in order of how much of the game each item brings into the image:
    not are the physics library's license data, which stays out on purpose. Each
    needs its starting value from retail: numbers, a string, a pointer to
    another global or function, or a structure with its fields in retail's
-   order. The 131 that match except for a pointer need that pointer checked
-   against retail's target. Nothing here is claimed now: the 45 behaviour
-   slot handler masks are done (#1929, #1932), their seven `+0x4c` fields
-   turned out to be padding (#1936), and `g_4674ac`, `g_47e548` and
-   `g_44a2a0` hold retail's tables (#1924).
+   order. The 100 that match except for a pointer need that pointer checked
+   against retail's target; a check by content leaves 15 pointers in 11
+   globals (listed under [The globals](#the-globals)). `g_47d8f0`, the
+   juggernaut engine's virtual table, is claimed on #9 (draft #1985); the rest
+   are open. Done so far: `g_479854`, the game engine event's virtual table
+   (#1983), the 45 behaviour slot handler masks (#1929, #1932),
+   their seven `+0x4c` fields, which turned out to be padding (#1936), and
+   `g_4674ac`, `g_47e548` and `g_44a2a0`, which hold retail's tables (#1924).
 3. **Shared objects.** Some globals that retail keeps as fields of one object
    are separate in our source, so the image allocates them on their own.
    Moving each into its object at retail's offset makes reads and writes land

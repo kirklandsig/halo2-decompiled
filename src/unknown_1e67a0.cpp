@@ -1755,6 +1755,20 @@ struct s_physics_initial_state
 // top of the body 376 (1362 B); a named const pointer to the current forward for the alignment dot and the old cross 81;
 // no up-vector pointer (`&state->up` at the call and both side dots) 111 (1393 B); the alignment test written
 // `0.5f < alignment` 75 (same code); the alignment dot with its two vectors swapped 75 (same code). Body unchanged.
+// M3 lane GD r59 (20 untried compiled fast trials across 2 batches with 0x1e5af0, 0x1e6360, 0x1e6120, 0x1e54d0, 0x1eb640
+// and 0x1cd6c0 all MATCH and 0 caveats on 0x1e5bb0 each run; control 75 at 1385/1382 B, +0x1f3; body unchanged):
+// defining `s_biped_physics_output` directly as the first parameter (dropping the `state` cast local) on the 75 base
+// scores 142 (`1397 B`, snaps all 18 `old_cross` instructions and both `up.i * cross.i` loads to retail's exact
+// registers and `fwd.i * goal.{j,k}` operand order while shifting `state_up` off `0 mod 8`), + preset `moved_away` 143
+// (`1395 B`), + early `moved_away = false` ahead of the crosses 143 (`1395 B`), + `vector3f_assign` velocity 146 (with
+// preset 147), + dropping `animation` cast local 131 (`1382 B`), + `state_up` before `rotated` with preset 165 (`1382 B`),
+// + `old_cross` / both crosses via `cross3f_staged` with preset 143 / 144 (`1395 B`), + `state_forward` before `rotated`
+// 127 (`1371 B`, keeps both `[ebp]` memory muls and `fwd.i * goal.{j,k}` simultaneously; + preset 129 at `1369 B`),
+// without `state_up` + preset 119 (`1391 B`), with `rotated_ptr` + preset 153 (`1382 B`, flips all 4 `[ebp+4]` muls),
+// and with a typed physics-header local 75 (`1385 B`, returns to phase 0 mod 8; + preset 103 at `1383 B`). On the kept
+// cast-local base: early `moved_away = false` ahead of the crosses 103 (`1383 B`); without `state_up`, `state_forward`
+// before `rotated` 162 (`1382 B`, + preset 170 at `1375 B`), `state_forward` inside `if (c && turning)` + preset 172
+// (`1375 B`); `rotated_ptr` + `vector3f_assign` velocity + preset 188 (`1367 B`). Body unchanged at 75.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,
