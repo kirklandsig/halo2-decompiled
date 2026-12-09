@@ -9,6 +9,16 @@ matched 11166 of 11326 game functions (2490444 of 2786206 bytes, 89.38%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
+0 new matches, none lost:
+- @DigitalEpidemic's #1979: macOS Wine support in both Xbox SDK build launchers (the wine prefix only on macOS; the Linux and Windows commands are unchanged), with tests and setup notes; no new match, nothing lost.
+
+## 2026-12-09: 11166 functions match
+
+```
+matched 11166 of 11326 game functions (2490444 of 2786206 bytes, 89.38%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
 1 new matches, none lost:
 - @DigitalEpidemic's #1995: `0xa5a60` match.
 
