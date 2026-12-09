@@ -4547,6 +4547,19 @@ PRIVATE inline point3f *biped_rigid_body_position(s_havok_component *component, 
 // is not an expanded out-parameter); the first scan's update as `if (distance >= farthest)` 307; the direction length
 // test as `> 0.0f` 361 (1896 B); the push clamp and the strength product in one expression 305; `real distance`
 // initialised at its dot in both scans 305 (the same code each). Still BLOCKED-BY 0xe16b0. Body unchanged.
+// M3 lane GD r60 (14 untried clean HEAD fast trials + 6 diagnostic trials on the held 0xe16b0 form, all restored;
+// 0xdd360, 0xe16b0, 0xe18d0, 0x1ed430, 0xe0d70, 0xe0e00 and 0xe1a80 all MATCH every run, 0 caveats on 0xe0ef0;
+// control 305 at 1908/1908 B, +0x2, al=220, mk=60; body unchanged):
+// Clean HEAD (14): byte-offset Havok component lookup `(s_havok_component *)(g_51e9b8->data + ...)`, Havok pool local,
+// word_flags_set on flags_c0, center assigned *g_468788 right before the mass loop (alone and with vector3f_scale),
+// scan-3 scale as `factor / farthest * distance`, pushed set at top of normalize block, nested 3-if hit guard, and
+// inner-scoped direction/value/hit_body all tie 305 (1908 B, al=220, mk=60); word_flags_set on both bit-8 sets only
+// (keeping byte `|= 2` on 0x138fa0-fail) 307 (1908 B, al=215, mk=58); inline case-1 orientation flag set 306; scan-2
+// `distance > farthest` 307; unnamed push with byte-offset Havok lookup 313; manual scan-2/3 offset subtracts 385
+// (1942 B). Diagnostic (held 0xe16b0 form with vector3f_scale on center, restored): repro 319 (1876 B, fr=0x48,
+// mk=18: casting center to vector3f* keeps total in xmm7); inline xzy dot (along-first / direction-first) 320/320
+// (mk=17); shared scale + hit_position/headshot locals 304 (1892 B, mk=15); top-scoped projected or shared push
+// scale 323/323 (mk=17). Still BLOCKED-BY 0xe16b0 (contributor) for the 0x4c frame and pre-call flag byte. Body unchanged.
 // @retail 0xe0ef0
 bool __stdcall function_e0ef0(long arg_159e6d)
 {
