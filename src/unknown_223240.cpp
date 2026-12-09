@@ -823,6 +823,36 @@ void function_2232a0(void)
 // scan through the existing next-local-player helper 313 (430 B); the loop's view argument as a pointer sum 22; the
 // g_510c50 byte read as a bool 22; the layout test written out by De Morgan 22 (the 22s the same code); the found arm's
 // repeated `local_5 = 0;` removed 103 (+0xa8: retail keeps it). Body unchanged; still BLOCKED-BY 0x2b5d0.
+// M3 lane 2 r212 (reduced-image screens with 0x2b5d0, 0x223240, 0x12b450, 0x12b690 and 0x137ed0; control 22 at
+// 575/575 B, +0x202; every probe a diagnostic, restored). The matching 0x2b5d0 body switched on in a new /arch:SSE
+// file, and again at the end of the file that holds 0x2c790: this function and 0x2b5d0 MATCH, 0x223240 19, 0x12b450
+// 120, 0x12b690 23, 0x137ed0 42 both times, so neither the file nor its place in the build order is the cause.
+// Cuts of that body: without its 0x25820 and 0x2b790 calls it no longer realigns (116, 306 B), the four callers MATCH
+// and this function scores 33; without the 0x25820 call only it realigns and the callers pad (0x2b5d0 51); without
+// the direct 0x2b790 call only it does not realign and the callers still pad (106); with 0x2b790's body emptied, or
+// without 0x2b790's 0x2ba10 call, it realigns and the callers pad (28 and 33). One-call hosts (the body replaced by a
+// single call): 0x25820 alone, the host pads around the call with `push ecx`/`pop ecx` and the four callers MATCH;
+// 0x2b790 alone, the host pads and the callers pad as well; 0x352e0 alone, no pad anywhere. So the need rises from
+// 0x2b790 and from 0x25820 separately, and 0x2b5d0's own `and esp, -8` does not stop it above. Callees of 0x2b790
+// with named double locals written inline instead (0x36b50, 0x37260, 0x2d140, then 0x3c650 as well): the callers pad
+// the same; 0x3e5a0's shared dot through a float copy (ours spills a double there, retail reloads the float): the
+// same. 0x39e50's two named double angles written inline (334 to 381 there): 0x137ed0 returns to MATCH while
+// 0x12b450 120, 0x12b690 23 and 0x223240 19 stay, so 0x137ed0's `push ecx` only answers 0x12b450's pad on behalf of
+// 0x39e50, and three callers are what is left to explain. Retail under 0x2b790 and 0x25820 keeps no 8-byte stack slot
+// in any function that does not realign itself, bar pushed double arguments and 0x13bc00's `movq`; retail's 0x25820
+// frame is its 0x34-byte matrix plus 4. In the baseline image the checker's own generated callers of 0x2b790 and of
+// 0x25820 already pad with `push ecx`/`pop ecx`, and those of 0x2c790, 0x2ca00 and 0x2c8a0 do not. Not tried: why
+// 0x2c790 realigns without its callers padding (no named double, no marker word) where 0x2b5d0 gets both. Body
+// unchanged; the activation is HELD as a patch (the flipper losses of r241 stand); still BLOCKED-BY 0x2b5d0.
+// M3 lane 14 r214 (reduced-image screens with 0x2b5d0, 0x223240, 0x12b450, 0x12b690, 0x137ed0, 0x2b790, 0x25820,
+// 0x2c790 and 0x12190; control 22 at 575/575 B, +0x202; every probe a diagnostic, restored). Lane 12 r242's matching
+// 0x2b5d0 body switched on right after the 0x487b10 arena (stub removed, no marker word): this function, 0x2b5d0,
+// 0x2b790, 0x25820, 0x2c790 and 0x12190 MATCH; 0x12b450 120, 0x12b690 23, 0x137ed0 42 and 0x223240 19, as in r242.
+// On that tree, aimed at what in 0x2b790 makes the need climb past 0x2b5d0's own realignment: its 0x120-byte
+// geometry buffer as a dword array; its sky overlay as a record of a vector and a spare float; its shake copy as an
+// aggregate assignment; and in 0x2b5d0 the parameter block declared in a block of its own around the 0x12a50 call:
+// the same results each time (0x2b790 still MATCH). The chain's root 0x12190 is entered from library startup code in
+// retail, which the build already models with an address escape there. Body unchanged; still BLOCKED-BY 0x2b5d0.
 // @retail 0x2234e0
 void function_2234e0(void)
 {

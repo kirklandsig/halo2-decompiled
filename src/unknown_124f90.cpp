@@ -4313,6 +4313,29 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // (same code); the object index as `unsigned long` 336 (same code); the state-pointer select moved into each inner arm
 // (vehicle and fallback) 583 (2374 B). Body unchanged; still BLOCKED-BY the `local_4` spill / loop-head NONE split,
 // 0x16f3a0, 0x1420f0 and 0x1427f0.
+// M3 lane 5 r309 (H2M_FAST with 0x125b40, 0x220790, 0x11c120, 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and
+// 0x11d950, all MATCH each run; control 336 at 2297/2290 B, +0x12, aligned 314, masked 112). Reading: retail loads NONE
+// into ESI at the loop head for the expanded in-use test and the inactive arm's two stores only, takes ESI for the
+// object index and compares with immediates in the player arm; ours holds NONE in EBX over the whole loop and spills
+// the 0x155760 result. Forms: the rotate helper building its result in a local vector and copying it out 1018 (1757
+// B: the helper is then called, not expanded); the helper reading its input through a local copy 1018 (the same);
+// the seat index named once for the test and the seat pointer 488 (2331 B, first +0x7); the parent's object pointer
+// read in place with its one-use local dropped 472 (2283 B); the lerp base through a const reference to the state's
+// point 503 (2273 B). Body unchanged; still BLOCKED-BY the result's spill / loop-head NONE split, 0x16f3a0, 0x1420f0
+// and 0x1427f0.
+// M3 lane GC r56 (20 untried compiled fast trials across 2 batches with 0x125b40, 0x220790, 0x11c120, 0x178c80,
+// 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH every run, 0 caveats; control 336 at 2297/2290 B, +0x12,
+// fr=0xe8, 538/538 insns, al=209, mk=105; body unchanged): `local_4` after vector decls, `local_4 > 0`, typed player
+// array indexing, outer-scoped `local_20`/`local_21`, `__forceinline function_1275d8`, and `memcpy` at all three
+// `local_11` copies all tie 336 (identical code); `local_4 == 1` 427 (2314 B); `goto` inner fallback 523;
+// `vector3d_from_points3d` + `point_offset_along_vector` 492 (`fr=0xec`); `scaled_difference3f` + `vector3f_add` 530
+// (`fr=0xec`); `local_0`/`local_2`/`local_1` order in `function_1275d8` 526 (`fr=0xec`); struct store for `local_1`
+// location 476 (`fr=0xe8`); inactive `s_location` struct copy 515 (`fr=0xf4, al=162`). `cross3f(&local_8,
+// &local_23->forward, &local_23->left)` 522 (`2287 B, fr=0xe4`) puts `local_4` in `EBX` (`test bx, bx`) with both
+// `cmovne`s intact (both `up`/`forward` from `local_23` 561 at `fr=0xe0`; with `cross3f_staged` 531, two-step `+=`
+// rotate 530, scalar velocity 543, both 530, + `real_point3d_set` 485 at `2277 B, 538/538 insns, fr=0xe4`), but shifts
+// the `ebp` induction base to `[edx+0x9c]` and still drops `or esi, -1` at the loop head. Still BLOCKED-BY `local_4`
+// spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and 0x1427f0.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

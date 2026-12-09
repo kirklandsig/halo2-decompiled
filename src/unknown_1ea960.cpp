@@ -80,19 +80,8 @@ c_1ea9b0::~c_1ea9b0()
 
 struct c_shape_adapter_a : c_shape_library_base_a {};
 
-// @retail 0x1eb3b0 deleting c_shape_adapter_a
+// @retail 0x1eb3b0 deleting c_shape_library_base_a
 // @retail 0x1eb3e0 deleting c_physics_shape_list
-
-struct c_shape_reference : c_a
-{
-	long field_8;
-	c_havok_reference_counted *object;
-	virtual ~c_shape_reference();
-	void operator delete(void *block)
-	{
-		g_480118->allocate((long)block, ((c_a *)block)->flags, 0x22);
-	}
-};
 
 // @retail 0x1eb320 deleting c_shape_reference
 
@@ -100,6 +89,40 @@ struct c_shape_reference : c_a
 c_shape_reference::~c_shape_reference()
 {
 	havok_reference_remove(object);
+}
+
+#include "shape_bounds_projection.h"
+
+float c_shape_reference::reach(__m128 const &direction) const
+{
+	return ((shape_2df220 const *)this)->function_2df220(direction);
+}
+
+float c_shape_library_base_a::reach(__m128 const &direction) const
+{
+	return ((shape_2df220 const *)this)->function_2df220(direction);
+}
+
+struct c_surface_query_library
+{
+	void query_sphere(const __m128 *sphere, s_surface_key_array *keys);
+	void query_box(const c_query_transform *matrix, const __m128 *extent, real tolerance, s_surface_key_array *keys);
+	void query_bounds(const s_query_bounds *bounds, s_surface_key_array *keys);
+};
+
+void c_shape_library_base_a::query_sphere(const __m128 *sphere, s_surface_key_array *keys)
+{
+	((c_surface_query_library *)this)->query_sphere(sphere, keys);
+}
+
+void c_shape_library_base_a::query_box(const c_query_transform *matrix, const __m128 *extent, real tolerance, s_surface_key_array *keys)
+{
+	((c_surface_query_library *)this)->query_box(matrix, extent, tolerance, keys);
+}
+
+void c_shape_library_base_a::query_bounds(const s_query_bounds *bounds, s_surface_key_array *keys)
+{
+	((c_surface_query_library *)this)->query_bounds(bounds, keys);
 }
 
 struct c_shape_pair : c_pair_shape

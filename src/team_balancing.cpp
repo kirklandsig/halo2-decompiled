@@ -1453,6 +1453,30 @@ bool balance_teams_by_count(long player_count, long const *party_indices, long t
 // `result` with `if (call) ... else result = false` 63 (203 B, EDX); `open_slots = cap - (player_count + extra_count)`
 // 71 (190 B, `+0x3`, frees EAX for `next_party` via `cmovle` and matches retail's 7-push rotation and `and eax, ecx`
 // clamp tail, while `player_count` stays EDX). Still blocked by Pass-1 colouring (`player_count` EDX vs EAX).
+// M3 lane GD r57 (15 untried compiled fast trials with 0x91e30 and 0x91fc0 MATCH every run and 0x7e210 832, 0 caveats;
+// control 34 at 190/190 B, +0x14, al=28, mk=4; body unchanged): inner `max_party` inside `if (player_count > 0)`
+// copied to `next_party` after the copy loop on r223 (`(extra_count, party_indices, player_count)` + one-expression
+// clamp, `0x7e210` updated in lockstep) / main 60 (`192 B`, `next_party` held in EAX from `xor eax, eax`, `player_count`
+// still EDX) / 56 (`190 B`); `dword total` on r223 / main 47 (`192 B`) / 35 (`190 B`); on r223: `next_party` before
+// `capacity`/`open_slots`, post-copy `start = player_count` fill local, and guarded `i != total` fill all 46 (`192 B`,
+// EDX); `if (excess <= 0) excess = 0;` 46 (`190 B`, EDX); positive conjunction clamp `imbalance - open_slots <=
+// maximum_imbalance && 0 <= maximum_imbalance` 54 (`197 B`, EDX); `remaining = total - player_count` indexed fill 55
+// (`194 B`, EDX); guarded `do-while` copy with prefix `++i` 58 (`190 B`, EDX); `next_party - 1 <= party_indices[i]` 61
+// (`190 B`, EDX); `if (imbalance > open_slots)` `if/else` clamp 63 (`203 B`, EDX); single-expression `result = call &&
+// clamp` 65 (`204 B`, EDX); `open_slots = cap - (extra_count + player_count)` 71 (`190 B`, EDX). Still blocked by
+// Pass-1 colouring (`player_count` EDX vs EAX). Body unchanged at 34.
+// M3 lane GA r123 (15 untried compiled fast trials with 0x91e30 and 0x91fc0 MATCH and 0x7e210 832 every run,
+// 0 caveats; control 34 at 190/190 B, +0x14; body unchanged): single-exit `if (!result) goto done;` on main / r223
+// (`(extra_count, party_indices, player_count)` + one-expression clamp, `0x7e210` updated in lockstep) 34 / 46 (190 /
+// 192 B, `player_count` EDX); splitting `if (player_count > 0)` so `next_party` and its `0` leave the entry block on
+// main / r223 72 (202 B) / 76 (204 B, `next_party` still overlaps `player_count` inside the branch, EDX); on r223:
+// `i += 1` in both loops, `bool has_extra = player_count < total` fill guard, interleaved `(extra, team, max_size,
+// parties, flag_p..use_p, player, max_imb)` (`0x7e210` 832), and `if (result && clamp > maximum_imbalance) result =
+// false;` all 46 (`191..192 B`, EDX); `(parties, player, team..max_imb, extra)` 45 (`192 B`, EDX); a file-local
+// forced-inline fill-and-balance helper 49 (`192 B`, EDX); `if (imbalance - open_slots < 0)` `if/else` clamp 56
+// (`199 B`); `party_indices[i] + 1 - next_party >= 0` / `party_indices[i] - next_party >= -1` 60 / 62 (`195 / 197 B`);
+// `deficit = open_slots - imbalance` negated clamp 67 (`205 B`); `open_slots = -(player_count + extra_count) + cap`
+// with `total` after 71 (`190 B`). Still blocked by Pass-1 colouring (`player_count` EDX vs EAX). Body unchanged at 34.
 // @retail 0x91f00
 bool balance_teams_can_add(long player_count, long const *party_indices, long extra_count, long team_count,
 	long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum, bool use_parties,

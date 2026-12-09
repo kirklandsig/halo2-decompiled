@@ -1625,6 +1625,42 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // word at function scope 328 (frame 0x44, 158), with all four 365 (1275 B, frame 0x44, 183); with the aggregate
 // publish alone 359 (1261 B, 232); with three real locals 330 (162), with those and the member-wise hit 366 (1275 B).
 // No form brings the aligned count under main's 138, so none is a lead; no two-real split reproduces retail's frame.
+// M3 lane GB r115 (19 compiled untried source trials + 1 diagnostic across 2 batches with 0x1829b0, 0x1821d0, 0x182800,
+// 0x183670, 0x182020 and 0x182b90 all MATCH throughout; control 238 at 1247/1243 B, +0x2, fr 0x40; body unchanged):
+// `0x182020`-style `if/else` clamp (`limited = 16; if (value <= limited)`) on `batch_shape_pointer` (alone or on both
+// clamps) hits 233 (`1245/1243 B, mk 105`, -5 under keep bar, replacing immediate `cmp eax, 0x10` with `mov ecx, 0x10;
+// cmp eax, ecx`; on `key` alone ties 238; sequential two-`if` clamp 321 at `1244 B`; 2-level inline id/pin helpers 377 at
+// `1212 B`), + `get_parent`/`get_shape` node accessors hits 232 (`1244/1243 B, mk 103`, -6 under bar; + `switch (data >>
+// 29)` 237/238 at `1243 B`; + typed BSP + match-only function-scope `short material` 230 at `1243 B, fr 0x44, +0x1a`).
+// Untried `origin`/`hit` forms: `point3f *` returned by `real_point3d_set(&origin, ...)` in both `plane_distance_to_point`
+// calls 251 (`1260 B`), 2-level inline Havok vector helper via `hkVector4::operator()` into `real_point3d_set` for
+// `origin` 251 / both + aggregate publish 334, `0x183670`-layout `__m128` position-distance on `s_batch_contact` for `hit`
+// + `distance` + aggregate publish 309 (`1249 B`) / + `hkTransform::m_translation` for `origin` 334 -- all keep `origin`
+// contiguous at `fr 0x40`. Typed BSP structs tie 238 (same code); `short` `entry`/`surface` + `switch` 305 (`1243 B`);
+// `0x168b40` in-place plane + retail `plane.d` assoc + `plane_distance_to_point` 312 (`1250 B, mk 104`); typed BSP +
+// `switch` + kind-24 `shape` + `0x168b40` plane + `hit` setter + aggregate publish 329 (`1243 B`); node methods with
+// `type == 1` / `else if (type == 2)` + typed BSP 301 (`1247 B`). Diagnostic `#pragma inline_depth(1)` 238. Body unchanged.
+// M3 lane GA r121 (20 compiled untried source trials + 1 `/Ow` diagnostic across 2 batches with 0x1829b0, 0x1821d0,
+// 0x182800, 0x183670, 0x182020 and 0x182b90 all MATCH throughout; control 238 at 1247/1243 B, +0x2, fr 0x40; body
+// unchanged): file-local clamp taking `long const &` value with by-value `1`/`16` bounds (preset 320 at `1244 B`,
+// ternary 322 at `1245 B`), `limited = 1` declared before reading `shape->data` with reversed `>`/`<` branches 321
+// (`1243 B`) or with a file-local exclusion helper 322 (`1248 B`, emits `setne`), mixed `if` + ternary clamp 324
+// (`1243 B`), preset-16-first clamp 320 (`1243 B`), and non-type template `<1, 16>` preset clamp 366 (`1223 B`, out of
+// line) all keep `cmp value, limited` and 1 load of `shape->data`. Origin/hit tests: non-trivial default-ctor struct
+// `z,y,x` 309 (`1245 B`), nested `{ struct { real x; } a; real y, z; }` `z,y,x` 309 (`1245 B`), `__forceinline` by-value
+// `point3f` return `z,y,x` 350 (`1281 B`) and `x,y,z` for both + aggregate publish 394 (`1284 B`), `real_point3d_set`
+// for `origin` alone 318 (`1257 B`), direct `z,y,x` `point3f` + `plane_distance_to_point` 311 (`1247 B`), `real_point3d_set`
+// for `hit` + aggregate publish alone 309 (`1249 B`) or with `0x182020`-style clamp 321 (`1243 B`), and 3-scalar staged
+// `hit` + aggregate publish 309 (`1249 B`) all keep `origin` contiguous at `fr 0x40`. `switch (data >> 29)` with
+// `case 1` first + `surface` before `entry` + `plane.d` assoc 322 (`1227 B`) and explicit `case 5`/`case 1`/`default`
+// 308 (`1248 B`) both emit `dec eax; je` while sinking `surface`. Combined `0x182020`-style clamp + node accessors +
+// `plane.d` assoc 322 (`1243 B`), + `root->type == 1/2` + exclusion helper 349 (`1254 B`). Diagnostic `/Ow` 238. Body unchanged.
+// M3 lane 16 r253 (fast screen with 0x1829b0, 0x1821d0, 0x182800, 0x183670, 0x182020 and 0x182b90, all MATCH; control
+// 238 at 1247/1243 B, aligned 180, masked 104; body unchanged): the hit read member by member in retail's y, x, z order
+// with the found result's position published as one aggregate, origin as main 310 (1249 B, aligned 237); the radius
+// named ahead of the origin copy and added from it 248 (aligned 191); the distance computed ahead of the hit copy 305
+// (1245 B, aligned 179); that with the aggregate position publish 340 (1227 B); the root's entity read once into a
+// local for the test and the property call 238 (aligned 190). Body unchanged.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

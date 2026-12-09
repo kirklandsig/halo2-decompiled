@@ -510,6 +510,17 @@ struct s_2fd90_projection
 // moves right.i's weight: right as a three-value initialiser 206 (same code); backward as a three-value initialiser 206
 // (same code); the header normalize3d for all three axes 250; up's cross through the `f` pointer 221; the normalizer's
 // length through dot3f 206 (same code); its scaling through the existing vector3f_scale 206.
+// M3 lane 14 r214 (h2m fast with 0x2fb70, 0x141590 and 0x2c790; control 122 at 1278 B, +0x28a, aligned 93). A
+// forced-ranking search over 90 single decisions finds one gain: plane.j coloured XMM3 120 (retail's j XMM3, d XMM1;
+// ours j XMM1, d XMM3, the three rows tying at 146 and colouring by stamp, j first). Forms: the scaling written j then i 120;
+// as `plane.i *= reciprocal * scale` for both 122; plane.d's last product written plane first 122 (same code); the
+// bounds copied as four element assignments 324 (1300 B), interleaved with the half sizes 323. Lead (a statement
+// order, not kept): half_width computed before the bounds copy and half_height after it 110 at 1278 B (first +0x2c9,
+// aligned 85; the copy and half-size rows then match), 108 with the scaling written j then i, 110 with the plane-first
+// product; half_height before the copy and half_width after 115. On the 108 form a forced-ranking search over 40
+// decisions finds nothing lower: what is left is the j/d colours, retail's copy of the reciprocal out of the divide's
+// register (`divss xmm7, xmm0; movaps xmm0, xmm7`, scale then in XMM7) and the scaling's unshared reciprocal-times-scale
+// product (computed once per row in retail). Body unchanged.
 // @retail 0x2fd90
 void function_2fd90(s_2f800_view const *view, box2f const *clip, byte *out)
 {
@@ -1534,6 +1545,35 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // `k = force.k * inv` (both arms or Arm 2 only, with `vector3f_scale`+`vector3f_add` inside both arms) 822 (`al=184,
 // mk=111`), and `x,z,y` without duplicated velocity update 841..842 all still tail-merge `vx`/`vz`; duplicating the full
 // velocity update with `x,z-grav,y` in Arm 2 stops tail-merging (`825`, `3517 B`, `867/856`). Body unchanged at 822.
+// M3 lane GB r116 (16 compiled untried fast source trials + 1 inline-depth diag across 2 batches with 0x38390,
+// 0x391f0, 0x28580 and 0x12de70 MATCH throughout, 0x36b50 242 on ret-8 / 249 on ret-4, 0 caveats; control 822 at
+// 3483/3483 B, +0x17, fr=0xd0, c=2, ret 8; body unchanged): moving `function_38390` below `function_38450` in this file
+// ties `822` (`c=2`, same code, `0x38390` MATCH); `_mm_store_ss`/`_mm_rsqrt_ss` realigns the frame (`896`, `3517 B`;
+// + `if/else` inverse lifetime `915`), confirming inline asm `rsqrtss` for `particle_inverse_sqrt`; clean `if/else`
+// single-`inverse` lifetime (`random_real_range_28580(0.1f, 0.8f)` `fst`/`divss`/`fstp`) `873` (`3515 B`), asymmetric
+// per-arm `inv_a`/`inv_b` `848` each (`3499 B`, still tail-merges `vx`/`vz`); `for (j = start; j < start + count; ++j)`
+// alone `831` (`3483 B`), + single `if/else` exclusion `for/break` `845` (`3491 B, al=920, mk=595`); single `if/else`
+// exclusion `for/break` alone `841` (`3491 B, al=923`, same with `vector3d_from_points3d`+`length_sq3f` `841`, or
+// `else if (nearby_count > 0)` `841`); `for (k < nearby_count && !inside)` `840` (`3501 B`); clean bundle of all real
+// retail forms (`PIN` divisor, `for (j = start)`, `random_real_range_28580`/`random_real_28580`/`PIN`,
+// `point_offset_along_vector`, `/(0.2f*0.2f)`, single `if/else` exclusion) `897` (`3527 B, al=919, mk=577`, same with
+// `function_38390` moved below; + asymmetric lifetime `909` at `mk=557`), all keeping `0x38390` inlined (`c=2, ret 8`).
+// Adding `nearby_count > 0` to `if (!inside)` around `for/break` stops `0x38390` inlining without touching the volume
+// loop (`975` at `3321 B, fr=0xd0, ret 4, c=3, al=755, mk=547, 0x36b50 249`; match-only repeated guard). Diagnostic
+// `#pragma inline_depth(1)` around the function ties `822` (`c=2`). Body unchanged at 822.
+// M3 lane GC r54 (20 compiled untried fast trials across 2 batches with 0x38390, 0x391f0, 0x28580, 0x12de70 and
+// 0x259d0 MATCH throughout, 0x36b50 242 on ret-8 / 249 on ret-4, 0 caveats; control 822 at 3483/3483 B, +0x17,
+// fr=0xd0, c=2, ret 8; body unchanged): on HEAD (`c=2, ret 8`): cross-TU `function_259d0`+`function_x82e52f` 886
+// (`3519 B, mk=393`), `function_x82e52f` alone 875 (`3511 B`), `function_259d0` for spawn velocities too 904 (`3531 B`);
+// inline `1.0f / particle->lifetime` per component and single-if `/=` both tie 822 (`3483 B`); `real mass` local +
+// `/=` 850 and flipped `if (particle->lifetime <= 0.0001f)` 850 (`3499 B`); `reciprocal_normalize.h`
+// (`particle_direction_squared_2b`+`inverse_sqrt_2b96`+`scale_particle_vector_2b`) 827 (`3483 B, 858/856`, +
+// `scale_particle_vector_2b` lifetime 834, + outer `k` & `bool hit` 833); outer `k` & `bool hit` alone 827 (`3491 B`).
+// On `if (volume_count > 0)` lead (`zt=1`): with `if/else` exclusion `0x38390` still inlines (`c=2, fr=0xd8`, inline
+// `1.0f /` 1012, flipped `<=` 1015, single `/=` 963, `double life` 998, `function_259d0` 1012); with `if (!inside)`
+// (`c=3, ret 4, fr=0xd0`) `reciprocal_normalize.h` + `scale_particle_vector_2b` (both arms or asymmetric) 814 (`3423 B,
+// mk=152`, + `function_259d0` 815), `vector3f *` pointer alias around mid-arm lifetime store 830 (`3407 B`, still
+// hoists store and tail-merges `vx`/`vz`). Body unchanged at 822.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

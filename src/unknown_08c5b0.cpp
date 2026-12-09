@@ -729,6 +729,21 @@ static inline long bungienet_user_voice_setting(short kind)
 // code: a second lead for dropping the cast, beside r303's const reference), existing read 4 (same code); the kind and
 // the index through two file-local accessors on the request 4 (same code); the selector called on the kind accessor's
 // result with the index read after it 23 (the selector-first code). Body unchanged.
+// M3 lane 1 r227 (reduced-image screen with 0x8c5b0/0x8c660, both MATCH each run; control 4): the existing kind read
+// widened into a `long` 4 (same code); the selector called on the existing read written in its argument, no kind local
+// 23 (the selector-first code); the selector as two early `return 1`s and the payload last 40 (107 B); the kind read
+// through a const pointer local to the field, formed ahead of the index read and read after it, 5; the controller
+// looked up ahead of the selector call 15 (r211's form, re-measured). Body unchanged.
+// M3 lane 4 r322 (fast screen with 0x8c5b0/0x8c660, both MATCH each run; control 4). Retail's matched 0x194260 reads
+// the same last-result short of the same pending-message header into a register (`mov cx, [eax + 0xe]; cmp cx, 1`)
+// through a file-local inline accessor returning `((short const *)&header->unknown0c)[1]`; there the accessor is what
+// keeps the load (written out in its condition, const or not, or as `(short)(unknown0c >> 16)`, it folds into the
+// compare, 105), even as the first operand of its `&&`. Here every placement of that accessor folds: the kind from
+// it 32; the accessor as the selector's argument 32; the selector taking the header and testing the accessor, index
+// first 32, selector first 30; the accessor compare passed as a bool 32; the selector as `accessor == 1 && available`
+// if/else, index first 32, selector first 30, seeded `setting = 1` 30 (94 B); that test or the nested pair written in
+// the handler 32/32. Diagnostic (not a trial): the accessor form with the other file's SSE flag 32, so the flag is not
+// what keeps 0x194260's load. Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

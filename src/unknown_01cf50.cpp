@@ -1413,7 +1413,7 @@ struct s_shader_program
 	real field_10;
 };
 
-dword const g_43f2b0[85] =
+extern dword const g_43f2b0[85] =
 {
 	0x00152078, 0x00000000, 0x0056e000, 0x7c2a1000, 0x2ca00000,
 	0x00000000, 0x0056e0aa, 0x7c021000, 0x23a00000, 0x00000000,

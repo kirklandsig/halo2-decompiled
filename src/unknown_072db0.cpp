@@ -32,7 +32,7 @@ void c_helper_a::v0(long a, long b)
 }
 
 // @retail 0x73750
-void c_helper_a::v8(long a)
+void c_helper_update::v8(long a)
 {
 	source = (s_helper_source *)a;
 	ba = 0;
@@ -2742,6 +2742,25 @@ bool function_1900a5(long index);
 // users check 658 (2862 B); cached `record_count` completion bound 658 (2846 B); inverted `if (received != 6) { ...
 // failed = true; } else player->state = 3;` 659 (2846 B, al 392). Still blocked by /arch:SSE (`cmovne` at 0x74b25) and
 // cross-TU /Ob1 inlining of 0x647d0 and 0x75890.
+// M3 lane 11 r223 (H2M_FAST with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x75890, 0x80940, 0x80bf0, 0x80aa0, 0x80d70,
+// 0x73ca0, 0x741f0, 0x647d0 and 0x755d0, all MATCH each run; control 633 at 2862/2862 B, +0x1a, aligned 411, masked
+// 255). Forms: the type-5 request identity copied as one XUID assignment from the stored bytes instead of memcpy 633
+// (same code); the request's property index as a `dword` against the count cast to `dword` 633 (aligned 398, masked
+// 269); the running record and property totals as shorts 679 (2874 B); the per-group added count as a short 638
+// (2878 B); the existing-record search ending on `existing != records_used` 646 (2878 B). Still blocked by /arch:SSE
+// (the slot test's cmovne) and the cross-file expansion of 0x647d0 and 0x75890 (an /Ob1 file). Body unchanged.
+// M3 lane GC r56 (15 compiled untried clean-main fast trials across 2 batches with all 13 matched peers 0x749b0,
+// 0x75790, 0x192e60, 0x1900a5, 0x75890, 0x80940, 0x80bf0, 0x80aa0, 0x80d70, 0x73ca0, 0x741f0, 0x647d0 and 0x755d0
+// MATCH and 0 caveats every run; control 633 at 2862/2862 B, +0x1a, fr=0xc0, 768/772 insns, al=376, mk=252; body
+// unchanged): `dword i` user resets, splitting `variant = function_192e60(i)` out of the request `if`, named `bool
+// ready` request guard, completion inner `continue`, `properties[j].type = 1` before `unknown00`, and `buffers = 0`
+// init all tie 633 (identical code); write-poll `write_task = NONE` before `write_state = 0` 633 (`mk=254`);
+// logged-out `read_state`/`write_state = 0` before `function_6b640` 633 (`al=387, mk=263`); `!values->players[i].state`
+// ahead of `variant->type != 5 || team` 640 (`2862 B`); `long task = g_509450.read_task` in read poll 646 (`fr=0xc8`);
+// `if (++added >= 4) break;` at request loop end 660 (`2846 B, mk=234`); `if (received != 6)` with ternary state reset
+// and `failed = true` 673 (`2830 B`); duplicating user reset into both `else` arms without `valid` 695 (`2894 B`);
+// `s_session_interface_user *user` cursor 741 (`2862 B, mk=230`); plain `inline query_restore_pending()` 835 (`2670 B`,
+// outlined). Still blocked by /arch:SSE (`cmovne` at 0x74b25) and cross-TU /Ob1 inlining of 0x647d0 and 0x75890.
 // @retail 0x74aa0
 void function_074aa0(void)
 {

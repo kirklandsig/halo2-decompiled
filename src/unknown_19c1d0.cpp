@@ -725,6 +725,19 @@ void function_19c6d0(s_record_pool *data, long key0)
 // hoisting `[ebx+0x38]` into `edi`); `index + 1 <= high_water_index` 53 (401 B); `s_record_pool *&data` iterator member
 // 157 (416 B, still hoisting `[edi+0x38]`); tail-recursive `next_abs_rec` outlines at 132 (393 B, breaks `0x19c190`).
 // Body unchanged at 65.
+// M3 lane GA r119 (17 untried compiled fast trials + 1 repro with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0,
+// 0x19c580, 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted, 0 caveats; control 65 at 400/393 B, +0x91;
+// body unchanged): on 65 HEAD base (10 trials), `word` and `dword` `s_entry_c::flags`, `keys[50]` declared after
+// `flagged.count = 0`, and Loop 2 `datum_index & 0xffffu` all tie 65 (400/393 B, same code); `for (long i = 0; table
+// && i < table->count; i++)` 134 (384 B); Loop 2 `datum_get_inlined` 181 (431 B, breaks 0x19c190); Loop 2 out-of-line
+// `record_pool_lookup` 37 (393 B, +0x91, NOT kept: emits a call where retail inlines `level_datum_get` and still
+// hoists `[ebx+0x38]` into `edi`); Loop 3 `data_find_index` 136 (449 B); Loop 3 `data_datum_iterator_next` 158 (368
+// B); Loop 3 `record_pool_next_used` 159 (360 B, breaks 0x19c190). On the one-caller value-taking push 51 base
+// (+0x11d repro, 7 trials): `__forceinline` class-template static stack still outlines its methods at 141 (402 B);
+// Loop 3 `long value = datum->value` 140 (393 B); iterator init between `record_pool_release_all` and Loop 2 69 (393
+// B); Loop 3 word-local `while` bitmap scan 138 (393 B); Loop 3 zero-word-skipping bitmap scan 140 (396 B); Loop 2
+// `datum_get_inlined` 181 (breaks 0x19c190); scoped Loop 3 block ties 51 (400 B). Every trial still hoists
+// `[ebx+0x38]` (`gcmp=0`). Body unchanged at 65.
 // M3 lane GD r54 (19 compiled untried fast trials with all 8 peers 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580,
 // 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120 MATCH unless noted, 0 caveats; control 65 at 400/393 B, +0x91; body
 // unchanged): on 65 base (10 trials), `flagged.count = (index = flagged.count) + 1`, raw `*(long *)entry`,
@@ -743,6 +756,33 @@ void function_19c6d0(s_record_pool *data, long key0)
 // the count store, `index` kept, 97 (393 B); the walk's search test negated with `continue` 65 (same code); loop 1's
 // two tests as `continue` guards 65 (same code); the flagged push ahead of the sorted-key store 107 (393 B). Body
 // unchanged.
+// M3 lane 6 r305 (fast screen with 0x19c6d0 and 0x19c190, both MATCH each run; control 65). A forced compile that
+// leaves the hoisted bound uncoloured on the one-use key-local form gives 56 and keeps the bound in a stack cell, not
+// in a second read of the pool field, so retail's latch read is a load the optimiser never merged with the guard's
+// (not a register that ran out). A survey of retail's 419 bitmap scans finds the ten re-reading ones beside hoisted
+// walks of the same pool in the same file (0x123970 against 0x123680, 0x6b4a0 and 0x6b950 against 0x6b800 and
+// 0x6b890, 0x12dba0 against 0x12ddd0, 0x1fb510 against 0x1fb6f0 and 0x1fb760), so the cause sits in the walking
+// function, not in the pool or the file. Forms, all on the key-local 51 form: `data->valid = true;` through the
+// function's own parameter ahead of the walk (diagnostic) 55 (401 B, the bound still merged); the same store through
+// `iterator.data` in the walk (diagnostic) 54 (401 B, still merged); the same store through the step's own pool
+// local, in the finished arm of a file-local copy of the header step (diagnostic) 32 (397 B: retail's guard compare
+// from memory and its latch re-read appear, the store itself is the 4 bytes over); an iterator with its two indices
+// as an array member and the bound read through the iterator 82 (368 B, the step outlined); the header iterator
+// passed through one pointer local 51 (same code). Reading: only a constant-offset store through the very pointer
+// local the scan reads its bound through stops the merge; the parameter and the iterator's field count as other
+// symbols. Body unchanged at 65.
+// M3 lane 13 r216 (H2M_FAST with 0x19c6d0 and 0x19c190, both MATCH unless noted; on the one-use key-local 51
+// form). The bound re-read is decided inside the walk's step: a store through the step's own pool pointer stops the
+// merge, wherever it stands in the step (at its top or in its found arm the pool also becomes a register argument:
+// 130 and 135, 0x19c190 6). A store there that the optimiser later deletes as redundant gives a byte MATCH (the fast
+// check agrees) in a file-local copy of the header step: `data->valid = data->valid;` in the finished arm, the same
+// with a bitfield or another field, or `data->maximum_count = iterator->index;` after the arm reads it. Not kept: a
+// do-nothing statement in a copied helper, held as a patch; it says retail's step wrote through its pool pointer
+// something the optimiser found redundant. Other forms: a store through the parameter or the iterator's pool field
+// after the walk 56 and 56, a self-copy through either 51 and 51, a pool allocation call after the walk (either
+// pointer) 60, a release call in the copy's finished arm 60, an empty inline taking the pool 51, a field address
+// passed to an empty inline 51, the pool passed to the copy as its own parameter 51; the copy as plain `static
+// inline` is outlined (82). Body unchanged at 65.
 struct s_flagged_keys
 {
 	long count;

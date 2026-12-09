@@ -1747,6 +1747,31 @@ static inline long team_score_195ed0(long team)
 // the rank loop's score stored ahead of its rank byte 109; the player loop's team entry written through the table
 // under one joined test 246 (1243 B); the player declared in its test 100 (same code); the score helper's team test
 // through the real 0x161e60 180 (1225 B). Body unchanged.
+// M3 lane GA r122 (16 compiled untried fast trials with 0x196470, 0x1587f0, 0x161e60, 0x162030, 0x199310, 0x199460 and
+// 0x23f3e0 all MATCH throughout; control 100 at 1211/1210 B, +0xc, 341/341 insns, 7/7 calls, al=67, mk=45; body
+// unchanged): on HEAD `100` base: Loop 2 direct `g_4e8c24` pool check (no `machine_player_try_get`), Loop 2 direct
+// `g_511000.entries` (no `input_device`), Loop 2 typed struct assignment in place of `memcpy`, Loop 1 `dword team`,
+// Loop 1 `team <= 15`, and 2-level split `if` in `team_score_195ed0` all tie `100` (same code); Loop 1 & Loop 2
+// `<= 15` `102` (`1211 B, al=69, mk=47`). On `__forceinline` + `short team` + mixed 3rd arm `0x1587f0` (`240`, `8/7`
+// calls, `bp=0`): Loop 2 direct pool check, Loop 2 direct `g_511000.entries`, Loop 2 struct assignment, Loop 1
+// `dword team`, loop-scoped `rank` in Loops 3 & 4, Loop 1 `team <= 15`, `g_511bf4.all[index * 0x1b5]`, and removing
+// all inline helper calls in Loops 2 & 4 together all tie `240` (`1269 B, 8/7 calls, bp=0`); Loop 1 & Loop 2 `<= 15`
+// `242` (`1269 B, 8/7 calls, bp=0`), confirming none of these non-`while` Loop 1/2/4 rewrites shifts Loop 3's LTCG
+// inline weight. Body unchanged at 100.
+// M3 lane 16 r253 (fast checks; control 100 at 1211/1210 B): the whole results block modelled as one object for
+// the check build (every piece name from 0x510cb0 to the address entries a field of one 0xdcd8-byte object, no
+// piece left as its own global; a diagnostic model, not kept). Over the 225 functions of the block's seven user
+// files: this function 76 with its body unchanged, and two matched functions move: 0x196470 158 (751/776 B) and
+// 0x1994a0 1 (its loop-end pointer past the address entries is unverified while the object is not named for
+// 0x510cb0). With lane 4 r302's forms on top this function reaches 1 (1210 B, the same end-pointer field only), so
+// the model plus those forms is the match the held one-object leads describe. The blocker is 0x196470: in its
+// device loop the record-index NONE test becomes a pointer compare against the record base less one record
+// (inside the object), where retail and main keep a separate offset counter for it; reaching its records
+// through input_device(index) instead of the first record's pointer keeps 158. The block with the device records
+// left as their own global keeps 0x196470 matched but puts this function at 315 (1197 B), 316 with lane 4's
+// forms: the teams flag is then read ahead of the record stores again. So the two functions want conflicting
+// models (this one the records and the flag in one object, 0x196470 the records' base within one record of
+// their own start); one of them still has another source form for its record access. Body unchanged.
 // @retail 0x195ed0
 void function_195ed0(void)
 {
