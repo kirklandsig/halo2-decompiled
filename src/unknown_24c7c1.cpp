@@ -557,6 +557,18 @@ void function_24ce9d(long left, long top, short_rectangle2d *bounds, short_recta
 /* draws a local player's HUD messages: the scripted message at the top,
    the list of messages, then the timed message and the status text at the
    bottom */
+// score 2 (was 2): in the whole image the two reloads ahead of the message sort (0x24d323) come out as the player's
+// byte offset into EDI and then the player pointer into ECX; retail loads ECX first. Both reduced images give retail's
+// order from this same source, and the function has gone in and out of its match between rounds with no change here.
+// Reading: reloads of values kept in memory are placed in ascending order of their lifetime numbers; the offset
+// (`index * 0x4e0`, shared by the two player lookups) is a compiler temporary whose number is taken over from
+// temporaries released by code compiled earlier, `player` is a named local, so which of the two is lower follows what
+// is built ahead of this function, not this body. M3 lane 8 r297 (plain checks on the whole image, control 2; all 21
+// other functions of this file MATCH each time): the state pointer declared first and `player` formed from it (the
+// spelling of 0x24cdd8) 139 (1891 B); `count` declared ahead of `player` 21; the state pointer declared first with
+// `player` still through the getter 2 (same code); 0x24ce9d defined ahead of 0x24cedf (retail's address order) 2
+// (same code); every definition of this file in retail's address order, with prototypes for the three callees then
+// defined after their callers, 2 (same code, the 21 others still MATCH). No form of this body is a lead.
 // @retail 0x24cf66
 void function_24cf66(long local_player_index)
 {

@@ -439,6 +439,45 @@ static inline bool structure_has_matching_samples(void)
 // vector scale 165/165. LEAD (not kept): the 161 body put in the shared builder makes 0x39e50 334 -> 385, so the
 // builder cannot take it; what is left on the 161 form is the axis load order (retail loads j and k for the sine
 // products first, then i, j, k for the squares) and the XMM numbering (the constant 1 in XMM6).
+// M3 lane 8 r297 (fast screen with 0x22750, 0x143600, 0x12a50, 0x2ca00 and 0x23690; control 173, whole image 177,
+// aligned rows 65). LEAD, not kept: the loop's angle tested against g_45dbd8 (the zero retail's compare reads at
+// 0x2290e; the named global of globals.h that 0x1d77d0 and others compare with) gives retail's `ucomiss xmm0, [mem]`,
+// retail's order of the count and source homes (count below source) and the zero's register starting after the loop,
+// aligned rows 65 -> 55, but 196 by position (976 B): with the zero out of the loop the constant 1 is no longer held in
+// one register through the rotation (it is loaded twice) and the cosine is not reloaded, so the cosine's home has two
+// references and sorts behind the countdown's (retail: sine, cosine, countdown). The allocator's ledger on main's form:
+// the zero is one candidate over the loop's test and the three uses after the loop (cost 2, set again after the third
+// 0x143600 call); the count and source homes are packed in the order their second references are counted (source
+// first), and neither names nor declaration order move them. On the lead, the shared rotation's sine products ahead of
+// the squares 189 (987 B, aligned 66); ahead and in k, j, i order 150 (987 B, but a 0x64 frame and aligned 79); ahead in
+// j, k, i order 150 (the same); after the squares in k, j, i order 196 (aligned as the lead); after in j, k, i order 193
+// (987 B, aligned 59); each of these written sine-first: the same code; the sine and cosine in named locals ahead of the
+// call: the same code each time. 0x171d90 goes from 199 to 343-362 with the sine products first and to 217/230 with the
+// other orders, so none of them is for the shared rotation. One unused initialised local at the top of the lead 198,
+// two to seven 194 (987 B, aligned 62; diagnostic); one to three parentheses on the angle read 198. On main's form, all
+// the same code as main: the tail's index as `inverse * g_5093f0`; a samples pointer declared first in the
+// interpolation branch; `source` renamed to sort ahead of `count`, `count` renamed to sort behind `source`; `count`
+// declared ahead of `source`; `inline` on 0x143600's definition (diagnostic: the zero's register still spans the calls).
+// The allocator's ledger on the lead: the constant 1 is cut into two two-reference pieces and the cosine keeps one
+// register for its four references, where main's form (and retail) cut the cosine and keep the constant whole; the
+// sine products come out as `sine * [axis]` where retail loads the axis members first. An extra `&&` term of one to
+// five nodes in the lead's angle test (diagnostic) 173 (987 B, aligned 59), 198, 205, 206, 206: no phase gives
+// retail's operand order.
+// The sine and cosine through sinf/cosf (either or both) give retail's 987 B and retail's sine products (the axis
+// members loaded first and multiplied by the sine's register) on both forms: 189 with the literal zero (aligned 54-56:
+// the constant 1 whole in XMM6, the cosine reloaded once and the i product on the x87 stack, all as retail; left are
+// the zero's register in the loop and one register permutation, retail's k product in XMM0 ahead of the squares), 173
+// with g_45dbd8 (aligned 59: the constant 1 is cut again). `sin(x)` without the cast is the cast's code. The ledger
+// on those two forms: the constant 1 and the cosine have four references and the same priority; with the zero's
+// candidate present the cosine is the one cut into two pieces, without it the constant is. A `real angle` local for
+// the test and both calls: 124 by position with g_45dbd8 (988 B, the frame four bytes larger, aligned 73) and 199 with
+// the literal; not a lead, retail reads the field three times. On the sinf/cosf forms the shared rotation's sine
+// products ahead of the squares 139 with g_45dbd8 (aligned 54, but the x87 product is then j's) and 193 with the
+// literal; after the squares in j, k, i order 136/189; after in k, j, i order 184/153; ahead in k, j, i or j, k, i
+// order 148/203 (each costs 0x171d90 as above). Named sine and cosine locals from sinf/cosf: sine first the same
+// code, cosine first 177/190. Diagnostic: an opaque call at the end of the rotation block leaves the zero's register
+// at the loop's test (the path that skips the block still joins the two uses), so an unknown callee summary is not
+// what separates retail's zero from ours.
 // @retail 0x22850
 void function_22850(void)
 {
