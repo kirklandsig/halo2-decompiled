@@ -1538,6 +1538,17 @@ void c_turret_entity_definition::v21(s_entity *entity)
 // through the macro; both lookups so; the integer header test with its index read from the entity's stored field (the
 // field read is forwarded first); the header flags read as a 16-bit value at +2 (narrowed back to the byte test).
 // Body unchanged.
+// DigitalEpidemic (2026-12-09; fast screens with 0xbb780, 0x108e10, 0xa5b10 and 0xa5a00, MATCH throughout; control 8;
+// R = retail's shape, no second store, plain index). The header test reading the table's data pointer through a
+// volatile view (`*(byte *volatile *)&g_4e0300->data`) gives retail's second data load for the object read without the
+// second store. On R 42 (the scaled index is formed once, `shl ecx, 2`, and shared by both lookups); R with the object
+// read through 0xbb780 42; the volatile view in both lookups 42; the object read on `(dword)object_index` 42 (the index
+// still shared in each). The volatile header test with the object read on `(word)object_index` 39 (176 B, 39 in the
+// full image too): the data loads line up with retail's, and the next divergence is the object read's index,
+// `movzx ecx, ax` where retail has `mov ecx, eax; and ecx, 0xffff`. The shorter form shifts the listing, so later rows
+// are flagged though the sequence lines up again; whether it accounts for every difference is open. In a 10-try fast
+// permuter run from that form, the best variant scored 37 and was rejected because it swapped v31's arguments (a
+// virtual call). Body unchanged.
 // @retail 0xa5a60
 bool c_object_type_definition::v22(s_entity *entity, long b, s_entity_info *info, long d, long e, long f)
 {
