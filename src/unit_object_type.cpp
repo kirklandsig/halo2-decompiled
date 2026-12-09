@@ -8067,6 +8067,26 @@ public:
 // (1799 B, mk=191); early `return false` on `!function_cd6a0(...)` 570 (1837 B, fr=0x44). Every single-file trial
 // still expands `0x106030` at both loops. Still BLOCKED-BY 0x106030 and held-pair escape / symbol-count residuals.
 // Body unchanged at 495.
+// M3 lane 1 r228 (fast screens with 0x106030, 0x1008f0, 0x100b40, 0xcd0c0, 0xa3420, 0xe9000, 0xe5470, 0x159dd0,
+// 0xcd6a0 and 0xcbd50, all MATCH unless said; control 495 at 1815 B, frame 0x40). Diagnostics on the frame's extra
+// cell, each reverted at once (0x106030's file was another lane's this round): retail's own 0x106030 loads the
+// owner's player index once (`mov eax, [ecx + 0x13c]; cmp eax, -1; je; push eax`) and its expanded copy here does
+// the same in ECX, then shifts by CL. With the player index in a local of 0x106030 used for the test and the
+// argument 467 here (1799 B, frame 0x3c) but 0x106030 itself 2 (first difference +0x43); the local used for the
+// argument only 508 (1799 B, frame 0x3c, 0x106030 MATCH: lane 7's form re-measured on this body); the juggernaut
+// test taking a `long` (so that the argument is not narrowed) 508 with frame 0x3c, but that function then differs
+// by 13 and 0x159dd0 by 1: its 16-bit parameter is retail's and not the cause. Lane 16 r243's held lead rebuilt on
+// today's body (the `while` first pass, the two forced-inline helpers, the own-parameter reader, function_1008f0 at
+// both rounds sites, the if-form holder, the engine helper, the argument-only local in 0x106030): 4 at 1785 B, the
+// same four swapped address sums. New on the symbol count: 210 or 220 unused initialised locals at the if-block top
+// give a byte match, 200, 230 and 240 give 1; the same 220 locals at the function top match too, and so do 220
+// locals declared inside a forced-inline helper called once at the block top. So symbols that arrive with an
+// expanded callee count like the function's own, and the window is about 205 to 225 more symbols ahead of the
+// loops' temporaries: what lookups through inline functions with locals of their own would leave where this body
+// uses macros. Two such getters on the lead: every unit lookup through a new inline getter with a header-pointer
+// local 424 (1785 B; the sums' operand order moves at once, as with the file's masked-index getter), that plus the
+// definition lookups through a getter with an index local 502 (1769 B). Nothing kept: the lead still needs the
+// local inside 0x106030. Body unchanged at 495; BLOCKED-BY 0x106030 (the argument-only local) and the symbol count.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
