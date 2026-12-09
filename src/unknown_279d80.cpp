@@ -2634,6 +2634,12 @@ void function_27dd10(void)
 // pointer in place of the reference 2; the three counter resets at the top of the rotation pass's walk (`if (arg_4 ==
 // 0)`) 2 (the 2s the same code); each pass resetting its own counter at the top of the walk 380 (1747 B; 0x281b60 324,
 // 0x285750 415, 0x288570 160, 0x289580 212, 0x28aaa0 252). Body unchanged.
+// M3 lane 8 r298 (reduced-image screen with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/0x2898b0;
+// control 2 / 2; the five shared forms of this round are listed above 0x281b60, each 2 here). Blend 1's arms: the weight
+// read once into a `real` local at the arm's top and passed to the three blends 147 (the rotation's asm then reads the
+// local's home); orientation_vector_blend through a `vector3f *` to the destination's vector and a `vector3f const *` to
+// the source's 2 (same code); orientation_scale_blend through a `real &` to the destination's scale 2 (0x288570 120).
+// Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3298,6 +3304,13 @@ void function_2818e0(void)
 // 120); the inheritance passed as a pointer to the settings' pointer in place of the reference 2; the three counter
 // resets at the top of the rotation pass's walk 2 (the 2s the same code); each pass resetting its own counter at the
 // top of the walk 324 (1674 B; 0x27dff0 380, 0x285750 415, 0x288570 160, 0x289580 212, 0x28aaa0 252). Body unchanged.
+// M3 lane 8 r298 (reduced-image screen with 0x27dff0 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/0x2898b0;
+// control 2 / 2). Split view re-read: the pair is the count's piece #25 (ECX) and pass 0's flags piece #53 (EBX), drawn in
+// one split pass from free ids 26, 25, 18, 56, 53, 45, 43, 17, 14. Forms: blend 2's translation arm through a `vector3f
+// const &` to the decoded vector 2 (0x289580 78); blend 2's scale arm through a `real const &` to the decoded scale 2
+// (0x285750 33); function_288572's saved frame index typed `long` 2 (same code); quaternion_multiply with its right operand
+// first in the parameter list, every call swapped with it, 2 (0x288570 217, 0x289580 2, 0x2898b0 4); quaternion_blend
+// with the fraction first, every call swapped, 2 (same code). Body unchanged.
 // @retail 0x281b60
 void function_281b60(void)
 {
