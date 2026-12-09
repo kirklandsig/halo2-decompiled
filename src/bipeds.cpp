@@ -3595,6 +3595,16 @@ void __stdcall function_1c3770(long object_index, dword flags);
 // `*((byte *)biped + 0x3aa)` and the signed field passed at the call 82 (253 B: the two loads still merge into BL).
 // The havok index tested ahead of the count 63; the selected body tested `>= 0` 70 (239 B); the select as a NONE start
 // with an `if` 63 (the same code each 63). Body unchanged.
+// M3 lane 11 r225 (fast screen with 0x1d5120, 0x1c3770, 0xe0d70, 0xe0e00 and 0xe1a80, all MATCH each run; lane 4
+// r290's lead rebuilt at 2, 245 B, +0x66; the header's main rigid body getter on its pieces 52). On the lead's pieces
+// and reorder, selection forms: the final long assigned inside the bound test (`(rigid_body = index) < size`) and from
+// the short after the join 52 (249 B: the long takes EDX in the bound block, yet the size is loaded into a borrowed EBP
+// ahead of the extension); the same on the field with no char local 52; that long assigned in a nested sign test with
+// both else arms 52; with a NONE start and no else arms 46 (245 B: `or edx, -1` ahead of the sign test, the extension
+// in a borrowed EBP, and then the size folds); the reference bound to the field instead of the char 2 (same code); a
+// plain long in the reference's place 52; the long assigned in a comma expression inside the bound test 52. Reading:
+// the size folds only when one register is left in the bound block (the extension a candidate from an earlier block,
+// or the extension in a borrowed EBP); retail extends in EDX inside that block and still folds. Body unchanged.
 // @retail 0xe0c70
 void function_e0c70(long arg_159e6d)
 {
@@ -4560,6 +4570,11 @@ PRIVATE inline point3f *biped_rigid_body_position(s_havok_component *component, 
 // mk=18: casting center to vector3f* keeps total in xmm7); inline xzy dot (along-first / direction-first) 320/320
 // (mk=17); shared scale + hit_position/headshot locals 304 (1892 B, mk=15); top-scoped projected or shared push
 // scale 323/323 (mk=17). Still BLOCKED-BY 0xe16b0 (contributor) for the 0x4c frame and pre-call flag byte. Body unchanged.
+// M3 lane 11 r225 (fast screen with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430, all MATCH each run; control 305; body
+// unchanged): the pushed flag declared at the top of case 0 305; case 1's timer sum with the index term first 305; the
+// body count declared ahead of the centre 305 (the same code each); the total
+// declared ahead of the two random draws 371 (1924 B); the definition pointer declared at the push 483. Still
+// BLOCKED-BY 0xe16b0 (retail's dead byte at +0x13 is `(flags_348 >> 9) & 1`, in AL at the call).
 // @retail 0xe0ef0
 bool __stdcall function_e0ef0(long arg_159e6d)
 {
