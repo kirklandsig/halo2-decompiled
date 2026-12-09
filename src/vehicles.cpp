@@ -4376,6 +4376,29 @@ PRIVATE inline real vehicle_angle_fraction(real angle)
 // one-case switch 1043 (still expanded: a switch ahead does not cool later code). So this site's level follows how the
 // vector argument is written, not only the tests around it. HELD: the reference form (a one-use reference, match-only),
 // since the function still needs 0x142640 and 0x1427f0 expanded here. Body unchanged.
+// M3 lane 1 r228 (fast with 0xa75d0, 0x142640, 0x1427f0, 0xba690, 0xf6670, 0x16c2f0, 0x109a00, 0x2105b0, 0x210770,
+// 0x129aa0, 0x17e670, 0xe24f0, 0x1f0870 and 0x1d24a0; control 1000 at 4698 B, frame 0x78). Body unchanged.
+// Slope squares: retail multiplies each angle by 2.3149807f once and squares the product (`mulss x, c; mulss x, x`
+// for both); ours multiplies four times, the roll on the x87 stack. `pitch_slope = pitch * c; pitch_slope *=
+// pitch_slope` for both 1084 (4698 B; pitch then retail's two instructions); named scales squared 1052 at retail's
+// 4666 B; scale and slope interleaved per angle 1045 (4682 B); each slope scaled, squared and clamped in turn 1079;
+// the same with named scales 1068 (4682 B). None lower (the rows after them shift).
+// Retail's call set, diagnostics (all reverted): 0x142640 and 0x1427f0 moved unchanged into the 0x1428b0 file (no
+// /Ob1; its header already declares both): every caller screened keeps its count. On that, round 290's form (the
+// velocity head through 0x1427f0 into the acceleration vector) 1222 (4778 B); plus a one-use reference at the
+// 0xa75d0 site, retail's whole call set, 1144 (4714 B, frame 0x70); plus the squared slopes 1160 at retail's 0x74
+// frame (4730 B); with the slopes clamped in turn 1182 (4746 B, either spelling); the head into a vector of its
+// own 1228 (4787 B; retail never computes the third row of that transform, ours does in every form), that with the
+// squared slopes 1201; 0x142640 writing a separate vector 1161; 0xa75d0 defined without `inline` 1123, but 0x1d24a0
+// 626 -> 727 and 0x1f0870 198 -> 399.
+// New reading: retail loads the zero-vector pointer into EBX at entry, copies force and torque from it, and keeps
+// that one value until the airborne torque block's `zero` copy (reloaded once, after EBX held the flags word).
+// Main does the same (EBX at entry, reloaded after the flags). Whenever 0x142640 expands here (main's head 1233, the
+// named scales 1196, a separate output 1161, round 290's head 1222) the value is no longer carried: the entry
+// copies load it into EAX and the torque block loads it again, and the allocator view shows it in the entry block
+// only. Calling 0x1427f0 into the acceleration vector instead keeps it (1192). The expanded transform stores
+// nothing through a pointer and the candidate and block counts do not change (233 and 207 against 232 and 207), so
+// what ends the value's reuse comes before allocation; not found this round.
 // @retail 0xf3010
 void __stdcall function_f3010(long vehicle_index, s_vehicle_physics_state *state, real steering)
 {
@@ -6902,6 +6925,31 @@ bool __stdcall function_f8070(long bit, word const *flags);
 // ahead of the bool local 74 and both ahead of `tags` 74 (same code). Without the 0xf8070 change the same pieces stay
 // where the notes above have them (the two else zeros with the 0xe000583 and 0xf000584 else zeros 534 at 2974 B).
 // Body unchanged.
+// M3 lane 1 r228 (fast with 0xf78e0, 0xf78b0, 0xf8070, 0x24590, 0xf5d70, 0xe6fe0, 0xd1210 and 0x11d580; control
+// 569 at 2977 B). Body unchanged; 0xf8070 is still a contributor's, so the own-file form stays HELD. The held 74 form
+// rebuilt on today's body: 74 at 2974 B, 0xf8070 MATCH. Ranking reads of its two dot products: an offset-0 load
+// through an expanded helper's pointer parameter ranks by that parameter's symbol number in its block of eight, and
+// dot3f's two parameters are consecutive symbols, so an instance's i product turns exactly where the pair crosses a
+// block edge. Every own local or expanded helper symbol ahead moves the later instances: one unused long at the top
+// moves both dots (0xb000587 and 0x10000585) by one, no `tags` local by minus one, cross3f_staged for the lateral
+// cross moves only the last dot (+3), the lateral cross by hand -3/+2, the lateral dot by hand -3/+3, 0xe00057c as
+// statements +1/-2, the 0xb000597 dot through dot3f 0/+1. On the 74 form: one unused long 74 (the first dot's i
+// product retail's, the last dot's turned); with dot3f for the 0xb000597 dot and the cross by hand 80; with that dot3f
+// and 0xe00057c as statements 120 (2981 B); with the last dot by hand 76; with that dot3f 74; with the cross by hand
+// 82; with the lateral dot by hand 86; with 0xe00057c as statements 119; six longs and cross3f_staged 82;
+// cross3f_staged with the lateral dot by hand 86; cross3f_staged alone 76; seven longs with the lateral dot by hand
+// 86; no `tags` local with both crosses and dots by hand and that dot3f 80. 0xe00057c's limit in a named `maximum`
+// local passed to the ratio helper (`real maximum = vehicle_definition_limit(vehicle_index, 1); result =
+// vehicle_ratio((real)fabs(reverse), maximum);`): 72 at retail's 2974 B, both dot products retail's, held as a patch
+// with the own-file 0xf8070 form; with cross3f_staged 74, with dot3f for the 0xb000597 dot 74 (arguments swapped 74),
+// with cross3f_staged and that dot3f 74. The one difference left on the 72 form is in the 0xb000597 else arm: retail
+// holds the flags address and the reloaded index in EBX and the velocity pointer in EBP; ours the other way round.
+// The velocity pointer's priority is 28 (blocks 57, 58 and 62 with two, two and four candidates referenced, minus
+// four for three blocks it crosses unread) and the flags address's 12 (+12, +4, minus four for two blocks), so the
+// pointer is coloured first and takes EBX; the reloaded index (12) then shares EBP with the address. On the 72 form
+// the selection spelt as two if/else statements 72 (same code), with the flags address in a `word *` local 76, with a
+// default `&unknown3f0` and one negated test 74, with the speed as a default and an `if` 84 (2977 B). All screens
+// reverted; nothing kept here.
 // @retail 0xf6d10
 bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *active)
 {
