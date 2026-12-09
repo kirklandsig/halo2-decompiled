@@ -993,6 +993,9 @@ void function_146de0(void)
 	}
 }
 
+// score 120 (was 143): BLOCKED-BY 0x12c600: retail inlines the texture cache update (0x12c600)
+// at this one call site only (its other 13 callers call it), ours calls it; the padding is consumed
+// only when the allocation succeeds and the handle is published inside the retry loop.
 // MiniMax B (11-06) round 3: no new form, no lower score (120); the padding as the round-up of
 // the block (the block plus 0xf masked with 0xfffffff0, minus the block) measured as a long
 // adjustment inside the loop scores 143 and the same padding computed after the loop scores 149
@@ -1010,15 +1013,12 @@ void function_146de0(void)
 // our size spill and counter registers; the padding after the retry loop, which the earlier
 // round measured at 151, stays worse.
 // MiniMax b (11-04): no new form, no lower score; retail inlines the texture cache update (0x12c600) at this call site only, so the body stays 22 bytes short and keeps our size spill and counter registers.
-// score 120 (was 120): the function still misses retail's inline of the texture cache
+// Earlier (120, was 120): the function still misses retail's inline of the texture cache
 // update (0x12c600) at this one call site and stays 22 bytes short; unchanged this
 // round
-// score 120 (was 143): the function still misses retail's inline of the texture
+// Earlier (120, was 143): the function still misses retail's inline of the texture
 // cache update (0x12c600) at this one call site, so it stays 22 bytes short;
 // this round's trials in this file found no lower form of it
-// score 120 (was 143): BLOCKED-BY 0x12c600: retail inlines the texture cache update (0x12c600)
-// at this one call site only (its other 13 callers call it), ours calls it; the padding is consumed
-// only when the allocation succeeds and the handle is published inside the retry loop.
 // Lane 10 r15: `inline` on 0x12c600 inlines it at every caller (all 14 worse, matched 0x8c790,
 // 0x1241b0, 0x194260 lost; reverted). Retail computes the padding after the loop:
 // `long padding = (((dword)block + 0xf) & ~0xf) - (dword)block;` then `c_havok_fixed_memory(block,
@@ -1062,6 +1062,12 @@ void function_146de0(void)
 // (0x147110-0x147320, all MATCH) in the check, align ratio 0.945 (this body 0.769): left are the inlined update
 // (0x146e9c-0x146ed9) and `push 1` (0x146f9a) placed earlier; a local for the placement result 168. Not kept: 147 >
 // 120. The update's body written into function_80e14 (header restored) 202, as the 207 above.
+// M3 lane 11 r224 (fast with 0x12c600, 0x146de0 and the update's eleven matched callers; control 120). Diagnostic
+// (reverted): `/Ob1` dropped from the update's own file 246 (510 B) and every caller loses its match (each 55 B long):
+// without the flag the link expands the update at every site, not at this doubly nested loop only, so the one-site
+// expansion is a threshold calibration; with the post-loop padding as well 202 (486 B). Forms: the post-loop padding
+// re-measured 147 (356 B), as `(0x10 - (block & 0xf)) & 0xf` 148 (355 B), with the block as `void *` 147 (same code).
+// Body unchanged.
 // @retail 0x146e30
 c_havok_abstract_allocator *function_146e30(void)
 {

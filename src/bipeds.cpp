@@ -5681,6 +5681,13 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // cross_product2d / dot_product2d 531 (2724 B, aligned 365); the cosine through dot_product2d_stepwise 579 (2729 B);
 // the planar overshoot through cross_product2d 408 (same code); the 0.98 test through dot_product2d 463 (2724 B,
 // aligned 341, masked 161); all three 569 (2716 B). Body unchanged.
+// M3 lane 14 r215 (fast screen with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360, 0xe1c40 and 0x1faf80, all MATCH; control
+// 408 at 2722 B, 344 aligned rows): the grab arm's `return true` as the single exit `changed = true;` 408 (the same
+// code); that with `bool special = false; if (*(long *)(state + 0x70) == 0x7000039) special = true;` for the long 401
+// (2726 B, 333 aligned rows: retail's homes for changed, special and wall; a flag set in a test, match-only); with
+// special declared beside changed at the top 425; with the stationary limit as an if/else 401 (the same code); with
+// `left` declared where it is set 401 (the same code). Diagnostic only: 1, 2, 3, 4, 6, 8 and 16 unused initialised
+// locals at the top of the 401 form 560, 568, 565, 561, 577, 575, 578. Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {

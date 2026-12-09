@@ -983,6 +983,15 @@ __forceinline bool function_184448(long arg_0)
 // `vector3f` plane copy 957, mid `box2f` 725, swapped `local_15 != arg_3` 688, inline origin 683/707, hi-lo world
 // bounds 690, `function_184441` on `u`/`v` planes 681, both Force 1/2 `*=` 684. Only the first-half XMM 5-clique
 // (`0.0f` in `xmm0` vs retail `xmm2`) and `inline` on 0x48e70 remain. Body unchanged; still BLOCKED-BY 0x48e70.
+// M3 lane 5 r310 (H2M_FAST with 0x9cca0, 0x184060, 0x184250, 0x14a300, 0x48e70, 0x173fd0, 0x175180, 0x175430,
+// 0x188dd0, 0x1895f0 and 0x23a220, MATCH each run; control 965, aligned 938): the axis pair through a pointer to its
+// g_440b94 row 974; the axes at each use with the lookup table pointer declared ahead of the index test 971 (4595 B);
+// the worklist cursor's increment in the for header 957 (positional only: aligned 938 -> 969; not kept); the bounds
+// tests written value-first 965 (same code); local_27 bumped after the neighbour append 964 (aligned 997); the edge
+// walk ending on local_16->field_2 with no copy 978; the append test with its NONE test first 971; the other edge side
+// as `1 - local_29` 969 (4573 B); the projected lo tests ahead of the hi tests 965; the append's two face-field tests
+// swapped 965; the world-bounds updates ahead of the projected ones 984 (4573 B). Still BLOCKED-BY 0x48e70. Body
+// unchanged.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {
