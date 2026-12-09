@@ -2119,6 +2119,12 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // ahead of its test 418 (same code); the fraction as one conditional expression 418 (same code); the second sample
 // set to NULL and assigned under an `if` 422 (2092 B); the opposite index and its distance declared ahead of the delta
 // 593 (2095 B). Body unchanged.
+// M3 lane 14 r215 (fast screen with 0x22750, 0x22c30, 0x24550, 0x146020 and 0x23690, all MATCH unless noted; control 418
+// at 2094 B, frame 0x1c, 273 rows apart by a line alignment): the samples local declared ahead of scan 1 and used there
+// too 623 (2071 B; the caller 0x23690 then 220 in the screen); the scan-2 dot with its arguments swapped 418 (the same
+// code); scan 2's nearest skip as `if (i == nearest) continue;` 418 (the same code); the first-sample pointer declared
+// ahead of the second 439 (2088 B, 215 rows apart with registers and offsets masked against 262); the upper fraction
+// test written `1.0f <= fraction` 418 (the same code). Body unchanged.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)
