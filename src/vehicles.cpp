@@ -3833,6 +3833,12 @@ real g_47ff30 = 2.5f;
 // swapped (`!(0.0001f > fabs(length))` first) 672 (same code); the turn rate product grouped as `rotation_angle *
 // (maximum_turn_rate * 0.95492965f)` 673, with the turn rate first 672 (same code); one to three unused float locals at
 // the top 672/672/672 (no phase change). Body unchanged.
+// M3 lane 12 r247 (reduced-image screens with 0x2053c0 and 0x2056e0 MATCH; control 672 at 3244/3244 B, +0x2, frame
+// 0x100, masked 479 rows; body unchanged): the up and left projected speeds accumulated term by term in turn (up k,
+// left k, up j, left j, up i, left i, the order retail's instructions take) 672; the reciprocal of the maximum speed
+// taken right after the maximum, ahead of the 0xba1d0 call, 704 (3259 B); the speed fraction as `speed *
+// inverse_maximum` 672; the left vector and the up vector each declared with the velocity outputs at the top 672 each.
+// Body unchanged at 672.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -5538,6 +5544,16 @@ PRIVATE inline void vehicle_cross(vector3f const *a, vector3f const *b, vector3f
 // `910 B`; shared `136` at `783 B`). On HEAD's head: file-local dot+scale+sub helper (either arg order) `132`/`132`
 // (`+0x67`), dropping `projection` (`up` after/before `dot`) `143`/`135`, and a 3-arg matrix-build helper `465`
 // (`536 B`, outlines). Body unchanged at 118.
+// M3 lane 12 r247 (reduced-image screens with 0xf4250 and 0x30bf0 MATCH and the caller 0xf4800 948 each run; control
+// 118 at 797/806 B, +0x99; brackets = aligned rows with registers and stack offsets masked, control [100]). Reading:
+// the frame packer gives the result argument's home to whichever of sine and cosine reaches its sixth reference first
+// (both have six); the up rows passed as the setter's arguments are evaluated right to left (k, j, i), which retail's
+// i, j, k stores and reloads show it did not do. Forms: the rotated up's row i written cosine term first like rows j
+// and k 118 (same count); the default arm's forward row i written sine term first like rows j and k 118; the default
+// arm's axis through the header's negation helper 128 (790 B); the rotated up as three member stores i, j, k 119
+// (800 B) [53: the stores, the up reloads and the final cross are then retail's]; that with the flag as `bool`
+// (retail returns it with `mov al, dl`) 131 (794 B) [49], with the forward row i sine first as well 132 [49]. The
+// trig homes stay swapped in all of them. Held as a patch (lead). Body unchanged.
 // @retail 0xf44a0
 bool __stdcall function_f44a0(long vehicle_index, matrix3x3 *facing, s_vehicle_physics_state *state,
 	matrix3x3 *result)
@@ -8187,6 +8203,19 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // the k, j, i dot 946. Retail computes the speed product after the 0xba1d0 call with the boost and the climb still in
 // XMM3 and XMM5 across it, and keeps the boost in XMM3 from the 0xd1210 result on, where ours holds it in XMM0. Body
 // unchanged.
+// M3 lane 12 r247 (reduced-image screens with 0xf1380, 0xf4250, 0xf42f0, 0xf4360 and 0x2056e0 MATCH, 0xf44a0 118;
+// control 948 at 5094 B; brackets = aligned rows with registers and stack offsets masked, control [479]). Three
+// retail readings: (1) retail computes the turn-rate limit once and stores it to two frame cells, reading one for the
+// rate product and the other for the spin divide, so two locals with the same initialiser in one block (the copy the
+// compiler's CSE leaves); (2) its speed maximum is `MAX(|speed|, MAX(|turn|, horizontal_speed))` with every operand
+// evaluated again, the magnitudes as the comparison ternary reading the field twice (not the by-value magnitude
+// helper); (3) its lift clamp is `MIN(MAX(0.0f, fastest - g_4678c8), g_4678c4)` with g_4678c8 kept for the divisor.
+// Forms: (1) alone 1024 (5107 B, frame 0xfc, 1179/1179 instructions) [468]; (1) with the first product written into
+// the flip output's matrix (diagnostic) 1070 (5048 B, frame 0xd8 as retail) [463]; (2) through the file's magnitude
+// helper alone 1115 (5155 B) [466]; (1)+(2) 1132 (5171 B) [459]; (1)+(2)+(3) 1161 (5187 B) [454]; that with (2)'s
+// magnitudes written as the field ternaries 1180 (5207 B, 1205/1179 instructions) [442: the maximum and lift blocks
+// then differ by one row; the surplus is the unrolled reversal loop and the scheduling around it]. All held as a patch
+// (lead); every form raises the positional count until the reversal loop is rolled as retail's. Body unchanged.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {
