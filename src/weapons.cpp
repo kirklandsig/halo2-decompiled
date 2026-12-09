@@ -4734,6 +4734,28 @@ struct s_weapon_projectile_creation
 // `845`; `long projectile_code` `1135`, `long synchronized_node` `1044`, both `1113`; `gunner` + `parent_slot` keeping
 // HEAD unit order `1116`; typed damage struct in `0xd6660` order `1109` (`fr=0x1ea0`); `vector3f_add` in `average` loop
 // `1152`; `||` tracer + split target + `vector3f_add_scaled` `1132` (`fr=0x1ea0`). Body unchanged at 845.
+// M3 lane 16 r254 (16 fast screens; control 845 at 5200/5212 B, 608 rows different once aligned, 281 with stack
+// offsets masked; body unchanged). HELD lead, not kept: the damage event started through a call to the existing
+// initialiser 0xd6660 in place of that body written out here by hand, with 0xd6660 defined `inline` in its own file.
+// Retail expands the initialiser at this site (the `rep stosd` of 0x22 dwords at 0x10541b with the NONE and 1.0f
+// stores after it, no call). The form gives the same 845 (5200 B, aligned 585, masked 268) with 0xd6660 and the
+// seven users screened beside it unchanged, but the full check then loses four matched users of the initialiser,
+// which expand it where retail calls it: 0xcfc90 233 (520/432 B), 0xcffc0 20 (181/177 B), 0x1da6d0 167 (812/774 B)
+// and 0x1da9e0 173 (586/541 B). Retail calls 0xd6660 from 27 functions and expands it only here, so a plain `inline`
+// on it is not retail's form; screen all 27 before trying another. Without `inline` the call stays a call: 972
+// (5071 B), and 1311 / 1318 / 1448 with one or both early `continue`s ahead of it dropped as a diagnostic, so the
+// site's weight is not the limit; a callee of an `/Ob1` file is expanded in another file only from an `inline`
+// definition. Other trials: the marker row indexed at each of its three uses with no marker pointer 708 (5212 B and
+// retail's 1198 instructions; a value written out at each use, match-only); `vector3f_add_scaled` for the actor-speed
+// correction 840 (aligned 594, masked 263; 5 under the bar); `long gunner` named for the loop entry and the test
+// after the loop, the walk stepping the value, 845 (other code, aligned 605, masked 283); both 980 (5192 B); the mode
+// range test as a file-local inline predicate with its own widened local (diagnostic) 734 (5197 B; the mode rows stay
+// `mov al` / `movsx ecx, al` / `cmp al, 4`); both marker-call arguments named in retail's call order 1113 (5197 B),
+// with `vector3f_add_scaled` 837 (5192 B; one-use locals, match-only); `vector3f_add_scaled` + the two target clears
+// as separate statements 838 (5200 B, aligned 592, masked 261; 7 under the bar); indexed markers +
+// `vector3f_add_scaled` + the named arguments 1109 (5212 B). On the held form: + `vector3f_add_scaled` 1101 (5212 B,
+// 1203 instructions), + the split clears as well 1148 (5190 B). The frame is still 4 bytes over (0x1e9c against
+// 0x1e98) from the packing of the byte homes, as the earlier paragraphs say.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {
