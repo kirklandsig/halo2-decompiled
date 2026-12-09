@@ -2461,6 +2461,12 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // jt=8, ret 8, 0x73530` 8); `memset` before `capacity` 921 (`2896 B, fr=0xb4, +0x7, c=7, jt=8, ret 8, 0x73530` 8);
 // opening `{ result = false; return result; }` + `if (result)` after type-5 (with or without split `player_count`)
 // 1116 each (`2504 B, fr=0xa8, c=7, jt=6, ret 4`, all 16 peers MATCH). Still BLOCKED on the link's cross-TU inline split.
+// M3 lane 7 r290 (reduced-image screens with the same sixteen peers, MATCH each run, 0x91f00 34; control 832 at
+// 2812/2828 B, +0x2): the rating lookup's index bounds as one unsigned compare 856 (2800 B); the group's highest value
+// looked up through the copied `out->groups[i]` 859 (2796 B); the group loop's test as `i == out->groups[j]` 832 (the
+// compare's operands swap, same count); the group average summed from `summary->first[j]` 882 (2744 B); the team size
+// divided by a second `ratings_variant_teams(variant)` call 831 (2832 B, aligned 973 -> 984, so not a gain). Still
+// BLOCKED on the top 0x192e60 inline. Body unchanged.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

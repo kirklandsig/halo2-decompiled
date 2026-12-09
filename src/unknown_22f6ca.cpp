@@ -697,6 +697,13 @@ void function_22fba9(c_class_1473c9 *screen)
 // value across the model call. Forms: the pane pointer `*const` 23; the flag `bool const` 23; the model's animation
 // type read through the base widget cast 23; the text or the model counter zeroed in its own statement ahead of a
 // `for (; ...)` 23 / 23 (all five the same code). Body unchanged.
+// M3 lane 3 r371 (reduced-image screen with 0x22facd/0x22fa5b/0x22f9bf, all MATCH each run; control 23 at 416 B).
+// Reading: retail's text loop has both of its pieces uncoloured (the `and` reset, the ECX copy of the screen) and its
+// model loop both coloured (the `mov` reset from EBX, the push through ESI); ours colours the text loop's zero piece
+// and neither of the model loop's. Forms: the flag as `function_22f0ff(...) != false` 141 (419 B); the text test
+// written `animating && text` 26; the model body as `if (!model) continue;` with unbraced arms 23 (the listed
+// continue form's code); the flag declared false beside the counter and assigned in the pane block 23; the text body
+// as `if (!text) continue;` then the flag test 23 (the 23s the same code). Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {

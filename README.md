@@ -65,13 +65,13 @@ Analysis, documentation and review do not need it.
 
 ## Status
 
-Decompilation is under way, and 11165 retail functions now match byte for
+Decompilation is under way, and 11166 retail functions now match byte for
 byte. The checker reports:
 
 ```
-matched 11165 of 11326 game functions (2490268 of 2786206 bytes, 89.38%)
+matched 11166 of 11326 game functions (2490444 of 2786206 bytes, 89.38%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
-matched 12634 of 17654 functions in scope (2785055 of 3904218 bytes, 71.33%)
+matched 12635 of 17654 functions in scope (2785231 of 3904218 bytes, 71.34%)
 ```
 
 Matched code so far includes:
@@ -359,6 +359,8 @@ Thank you to everyone who has contributed to this project so far:
   differs in 0x185be0, and for the whole-game build retail's virtual tables
   for the game engine event (#1983) and `c_helper_b` (#1986), and the actor
   behaviour handler objects at retail's addresses (#1988).
+- [DigitalEpidemic](https://github.com/DigitalEpidemic): the match of
+  0xa5a60 (#1995), the last unmatched function in its file.
 
 [@kirklandsig](https://github.com/kirklandsig) maintains the project: runs the
 build, reviews and merges every pull request, and keeps the

@@ -1609,6 +1609,11 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // block of their own 290 (same code), with the normalize inside that block 290 (same code); the direction table and
 // its negate in a block of their own 310; both blocks 310. The up axis copied from the direction table and negated in
 // place 626 (2840 B, retail's length). Body unchanged.
+// M3 lane 5 r310 (H2M_FAST with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, MATCH each run; control 290,
+// aligned 273): the cone corners written all x then all y 290 (aligned 271); the count's kind test inverted (`!= 0 ? 1
+// : 6`) 290 (same code); the cone centre projected ahead of the flag and plane stores 609 (2784 B); the cone depth
+// stored last in its arm 600 (2777 B); the cone point count stored ahead of the corners 290 (aligned 275). Body
+// unchanged.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {

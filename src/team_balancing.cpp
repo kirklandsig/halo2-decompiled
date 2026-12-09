@@ -1477,6 +1477,15 @@ bool balance_teams_by_count(long player_count, long const *party_indices, long t
 // (`199 B`); `party_indices[i] + 1 - next_party >= 0` / `party_indices[i] - next_party >= -1` 60 / 62 (`195 / 197 B`);
 // `deficit = open_slots - imbalance` negated clamp 67 (`205 B`); `open_slots = -(player_count + extra_count) + cap`
 // with `total` after 71 (`190 B`). Still blocked by Pass-1 colouring (`player_count` EDX vs EAX). Body unchanged at 34.
+// M3 lane 16 r254 (6 fast screens with 0x91e30 and 0x91fc0 MATCH and 0x7e210 832 every run; control 34 at 190/190 B,
+// +0x14; body unchanged). Aimed at a fill start or a fill value the allocator keeps apart from the player count and
+// the maximum: a copy of the count for the total and the copy loop with the fill stepping the parameter itself 34; the
+// maximum held in a 32-bit bit-field 34; the fill under its own `if (player_count < total)` with the value named
+// inside it 34; the copy loop counted down on a copy of the count beside the index 34 (the same code each: the copies
+// fold back into the parameter and the bit-field into a plain long); the maximum and the imbalance as one two-element
+// array with the call taking the second element's address 43 (190 B, +0x2: the maximum stays a first-pass candidate
+// and the count stays in EDX); the fill through a start and an end pointer 63 (199 B, no `rep stosd`). Still the one
+// exchange (the player count in EDX where retail has EAX); allocator reading unchanged.
 // @retail 0x91f00
 bool balance_teams_can_add(long player_count, long const *party_indices, long extra_count, long team_count,
 	long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum, bool use_parties,

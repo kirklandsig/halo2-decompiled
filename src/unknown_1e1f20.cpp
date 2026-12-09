@@ -1600,6 +1600,23 @@ void swarm_leader_detach(long actor_index);
 // (1172 B: the walk is unrolled). On the 4 form, 4 each (the same code): the argument as
 // `&actor->slots[0] + slot_index`, the stop pointer tested and called through the table at each use with no local,
 // the argument's select written with the NULL arm first. Body unchanged (59).
+// M3 lane 16 r254 (fast screens with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00,
+// 0x26be30, 0x26ed40 and that helper's seven retail callers 0x1b6120, 0x1b7e40, 0x1ba090, 0x1bead0, 0x26ea10, 0x26edb0
+// and 0x26ef70; control 59 at 974/980 B, the handler-named form with the false-then-set bit and `actor != other`
+// rebuilt 297 at 996 B). New this round: the memory walk's release as a call to the existing 0x26ed40 with that helper
+// defined `inline` in its own file (the earlier rounds could only call it, and it stayed a call). It expands here: 58
+// (974 B, the same code as the hand-written release but for the `+0x54` address row, which takes retail's operand
+// order `[edx + ecx + 0x54]`), so retail's release is an expanded callee and not statements written here. NOT kept:
+// two matched users of the helper expand it as well where retail calls it (0x1bead0 166 at 246/148 B, 0x26ef70 192 at
+// 338/238 B; 0x1b6120, 0x1b7e40, 0x26ea10 and 0x26edb0 stay MATCH, 0x1ba090 3 as before), and their sites are no
+// colder than this one, so retail's expanded callee is not 0x26ed40 under a plain `inline` (BLOCKED-BY 0x26ed40
+// stands as written above). With that expanded helper: the 4 form 4 (980 B, the slot address still ahead of the
+// handler loads), the handler-named form 289 (990 B), the handler-named form with the flag and `actor != other` 297
+// (996 B). On that last form without the helper: the whole memory walk in a file-local always-inline routine taking
+// the index and the actor 297 (same code); that routine looking the actor up itself 297 (996 B, other code: the frame
+// is retail's 0x20, but a second actor pointer is formed for the walk, the first is spilled across it and the
+// countdown takes EBP); the walk's bound in a plain local (diagnostic for a block boundary ahead of the walk's
+// set-up) 297 (same code: the bound folds before the blocks are counted). Body unchanged (59).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {
