@@ -2317,6 +2317,37 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // 109; Arm 3 `vector3f_assign` 543), + direct Arm 3 279 (3049 B, 626/626i, al 120, mk 82), HEAD Arm 3 + direct Arm 2
 // + `vector3f_add`/direct Arm 3 471/471 (3047 B; Arm 2 `vector3f_assign` 547), 3-step/2-step Arm 2 + in-place Arm 3
 // 523/568/525. Body unchanged at 198.
+// M3 lane GA r120 (30 compiled untried fast trials across 2 batches with all 6 matched peers 0x1f0450, 0x24590,
+// 0x1f03e0, 0x30bf0, 0xa75d0 and 0x2b400 MATCH and 0x1f1460=232 / 0x1f2250=413 unchanged throughout, 0 caveats;
+// control 198 at 3047/3047 B, +0xd, fr=0x30, 626/626, al=153, mk=78; body unchanged): on HEAD 198: existing `cross3f`
+// on all 5 `contact_cross` sites or flying+low-normal, high-normal / both `j`-sum swaps, `shape_dot` argument swaps
+// (`d2` or both), `delta`/`limited` renames, unary `-shape_dot`, LHS damping/step multiplies, and typed settings
+// struct views all tie 198 (`3047 B`, same code); `cross3f` including flying #1 496 (`3056 B`); `cross3f_staged` on
+// flying #4 / all sites 370 / 501; dropping `facing` or `normal` local 494 / 549 (each fixes Arm 1's last add-scaled
+// product via expression numbering, `ins=629/626`; both + `d2` swap 498 at `al=169, mk=79`); `magnitude3d(input)` /
+// both `magnitude3d` on `198` base 297 (`3036 B`) / 487 (`3047 B`); low-normal `dot3f` 205 (`3050 B, mk=74`); Arm 2
+// `vector2d_from_points2d` 490 (`3056 B, al=141, mk=67`: fixes Arm 1 add-scaled, flying #3 and low-normal cross
+// operand sides); 15-use `out_vel` pointer 586 (`3033 B`); dropping `bool limited_step` (moving `gravity = false` into
+// `if`/`else`) inline-places Arm 3's `else` block at 549 (`al=428`, + 3-obj Arm 3 `500`, + direct stores `515`/`511`,
+// without `input` `558`/`508`, + both `magnitude3d` `515`), confirming retail keeps the `limited_step` bool for the
+// cold `else` block at `0x1f141d`. Body unchanged at 198.
+// M3 lane 6 r305 (fast screens with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0 and 0x2b400 MATCH and 0x1f1460 232 /
+// 0x1f2250 413 in every run; control 198 at 3047 B, 131 rows apart by a masked line alignment; body unchanged). Frame
+// reading from the packing ledger: objects pack by size, then references, each joining the newest cell group it does
+// not overlap. Among the 8-byte objects the direct arm's limited copy (9 references) is packed ahead of its delta (6)
+// and joins the length's cell, so delta gets the next cell; retail has delta in the length's cell (+0xc) and the copy
+// above it (+0x14). Among the 12-byte ones the order is the flying left 18, desired 15, forward 13, the general
+// arm's limited copy 13 (it reaches 13 after forward) and its delta 9, so the copy joins forward's cell (+0x2c) and
+// delta desired's (+0x20); retail has the copy in desired's and delta in forward's. Retail's own instructions give
+// the same 6/9 and 9/13 reference counts, so its copies were packed behind their deltas for another reason than the
+// counts read from the final code: one more reference on the general copy than forward has (14 or 15) would already
+// give retail's cells there, and r54's three-object arm does it by replacing the copy with a 7-reference object.
+// Forms: both outputs as three member stores in i, j, k order (retail stores each sum as it is formed; main forms k,
+// j, i first) 311 (3052 B, aligned 125); with the direct arm's rotation written into delta and scaled in place 578
+// (3033 B, aligned 140/144: the rotated pair is still substituted into the scaled rows); the in-place rotation alone
+// 506 (3054 B, aligned 139/137); the direct arm's member stores alone 545 (aligned 166/164); the general arm's alone
+// 562 (3037 B, aligned 141/143). Retail multiplies a copy of the speed by the finished rotated x (both rotated
+// values are held in registers before the first scaled row), which none of these reproduces.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {

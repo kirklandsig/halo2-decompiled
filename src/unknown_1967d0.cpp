@@ -1742,6 +1742,22 @@ static inline long team_score_195ed0(long team)
 // increment clause (or the loop itself) ahead of Loop 3; keeping the `for`-header increment (`++team`/`++index`, `!=
 // 16` `241`/`696`/`697`, `continue` guards, `long team = 0; for (; ...)`, braced `for`, direct `g_4e9ae8`, Loop 2
 // counter ptr, file-local Loop 2 body inline helper `858`) stays `bp=0` (`240..858`). Body unchanged at 100.
+// M3 lane 3 r370 (fast screen with 0x196470, 0x1587f0, 0x161e60 and 0x162030, all MATCH each run; control 100): the
+// address-index store ahead of the configuration copy 150 (1210 B; the teams flag is still read ahead of the copy);
+// the rank loop's score stored ahead of its rank byte 109; the player loop's team entry written through the table
+// under one joined test 246 (1243 B); the player declared in its test 100 (same code); the score helper's team test
+// through the real 0x161e60 180 (1225 B). Body unchanged.
+// M3 lane GA r122 (16 compiled untried fast trials with 0x196470, 0x1587f0, 0x161e60, 0x162030, 0x199310, 0x199460 and
+// 0x23f3e0 all MATCH throughout; control 100 at 1211/1210 B, +0xc, 341/341 insns, 7/7 calls, al=67, mk=45; body
+// unchanged): on HEAD `100` base: Loop 2 direct `g_4e8c24` pool check (no `machine_player_try_get`), Loop 2 direct
+// `g_511000.entries` (no `input_device`), Loop 2 typed struct assignment in place of `memcpy`, Loop 1 `dword team`,
+// Loop 1 `team <= 15`, and 2-level split `if` in `team_score_195ed0` all tie `100` (same code); Loop 1 & Loop 2
+// `<= 15` `102` (`1211 B, al=69, mk=47`). On `__forceinline` + `short team` + mixed 3rd arm `0x1587f0` (`240`, `8/7`
+// calls, `bp=0`): Loop 2 direct pool check, Loop 2 direct `g_511000.entries`, Loop 2 struct assignment, Loop 1
+// `dword team`, loop-scoped `rank` in Loops 3 & 4, Loop 1 `team <= 15`, `g_511bf4.all[index * 0x1b5]`, and removing
+// all inline helper calls in Loops 2 & 4 together all tie `240` (`1269 B, 8/7 calls, bp=0`); Loop 1 & Loop 2 `<= 15`
+// `242` (`1269 B, 8/7 calls, bp=0`), confirming none of these non-`while` Loop 1/2/4 rewrites shifts Loop 3's LTCG
+// inline weight. Body unchanged at 100.
 // @retail 0x195ed0
 void function_195ed0(void)
 {

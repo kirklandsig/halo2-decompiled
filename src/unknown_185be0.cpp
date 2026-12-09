@@ -138,6 +138,25 @@ static __forceinline void turn_hold_scale_185be0(real *turn, real *hold_time, re
     else *hold_time = 0.0f;
 }
 
+// 0x185be0 status (2026-12-08, full check, 2 differing instructions): after the pow() call retail loads
+// a float constant into xmm4 and then emits `xorps xmm6, xmm6`; ours emits the xorps first. Nothing
+// else differs, and the reduced image (--fast) scores 0, so only the full image shows it. What flips it, measured
+// by reverting parts of 1d46e9ca1 (the commit after which it stopped matching) on this base, each with a full check:
+//   - revert all of 1d46e9ca1: 0x185be0 matches, 11162 matched, 0 lost;
+//   - revert only its gamepad part (g_51ea18, g_51ebcc, g_51ebd0): no change, 0x185be0 stays near;
+//   - revert only its particle part (g_4f93b8 as one object in particle_direction_cells.h, in place of the separate
+//     g_4f93bc in unknown_20fe20.cpp): 0x185be0 matches but 0x24cf66 stops matching, 11161 matched, the same total;
+//   - the voice part was not tested alone; reverting it with the particle part gives the particle result;
+//   - defining g_4f93b8 in unknown_20fe20.cpp instead of unknown_11be40.cpp: no change;
+//   - an unreferenced pad after g_4f93b8, 8 bytes and then the old form's 0xd08 bytes: no change, so it is not the
+//     address shift of what follows (and a referenced pad would only steer, so it was not kept);
+// So one layout change trades 0x185be0 for 0x24cf66. Nothing in this function's source was found to matter: 30 permuter
+// tries on the full image found nothing under 2.
+// 2026-12-08 on main after batch 570: 0x185be0 and 0x24cf66 are both near on main now, so the trade above no longer
+// holds; an unreferenced 0xd08-byte pad in unknown_20fe20.cpp, where the old separate g_4f93bc sat, leaves both near
+// too. Other data changes since have moved it again, so no fixed layout of the cells looks stable to aim for.
+// 1d46e9ca1 stays (each global defined once, one shared header), so what would count is a form of the particle cells
+// that keeps that and matches both 0x185be0 and 0x24cf66, or a change in this function that matches with it in place.
 // @retail 0x185be0
 void __stdcall function_185be0(long arg_0, long arg_1, real arg_2, real arg_3, s_186ab4 *arg_4, s_186ab3 *arg_5)
 {

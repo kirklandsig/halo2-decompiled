@@ -57,9 +57,10 @@ struct s_sound_emitter_type_definition
 void __stdcall function_72c70(dword value);
 struct s_object_type_definition_0bb760;
 extern s_object_type_definition_0bb760 g_4678e8;
-extern s_sound_emitter_type_definition g_sound_emitter_type_definition;
+extern s_sound_emitter_type_definition g_4680b8;
+#define g_sound_emitter_type_definition g_4680b8
 
-s_sound_emitter_type_definition g_sound_emitter_type_definition =
+s_sound_emitter_type_definition g_4680b8 =
 {
 	"sound_scenery", 'ssce', 0x148, 0xd8, 0xe0, 0x50,
 	{ NULL, NULL, NULL, NULL, NULL, NULL, NULL },
