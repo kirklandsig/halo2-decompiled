@@ -1102,6 +1102,15 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // function-scope block variable for the loop's test and the tail with the release argument read from the field 51
 // (the three 51s are the listed EDI/EBP swap with the loop's block straight into ESI). Body unchanged; still
 // BLOCKED-BY 0x223e00.
+// M3 lane 4 r323 (fast screen with 0x12e210, 0x223e00 and 0x12de70, all MATCH each run; control 27). Listing reading:
+// the two builds have the same 265 bytes because each has one 2-byte copy, retail's in the loop arm (`mov esi, edx`)
+// and ours in the tail (`mov ecx, edx`), where retail reads ECX once. Forms: the arm's group through a local two-view
+// overlay (geometry block and fixup group pointers sharing one cell) written from the field, the test on the field, 27
+// (same code: a scalar overlay folds like a cast, it is not a stored record); the arm's group through a pointer to
+// member of the cache block 27 (same code); the each-use loop with the tail's block bound as an object reference for
+// its test and pointer 51; the overlay form with a tail block local 51 (both the listed EDI/EBP swap); the arm also
+// guarded by the block local's resource count (a second real use) 49 (272 B: the local keeps ESI, no split). Body
+// unchanged; still BLOCKED-BY 0x223e00.
 // @retail 0x12e290
 void __stdcall function_12e290(long block_index)
 {
