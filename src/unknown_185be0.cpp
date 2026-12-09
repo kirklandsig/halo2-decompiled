@@ -157,6 +157,12 @@ static __forceinline void turn_hold_scale_185be0(real *turn, real *hold_time, re
 // too. Other data changes since have moved it again, so no fixed layout of the cells looks stable to aim for.
 // 1d46e9ca1 stays (each global defined once, one shared header), so what would count is a form of the particle cells
 // that keeps that and matches both 0x185be0 and 0x24cf66, or a change in this function that matches with it in place.
+// M3 lane 4 r322 (plain check of each, full image; control 2: after the pow() call retail reloads the 1.0f constant
+// into xmm4 ahead of `xorps xmm6, xmm6`, ours the other way round): a named exponent local read once for the test and
+// the call 888 (3784 B); the fraction declared without a value and zeroed in an else arm 244 (3784 B); the distance
+// call's result in a named local ahead of the division 2 (same code); pow() with both arguments cast to double 6 (the
+// reload pair moves below the result's store and reload, still reversed, and a later add's operand sides turn); the
+// clamp written as two ifs 2 (same code). Body unchanged.
 // @retail 0x185be0
 void __stdcall function_185be0(long arg_0, long arg_1, real arg_2, real arg_3, s_186ab4 *arg_4, s_186ab3 *arg_5)
 {

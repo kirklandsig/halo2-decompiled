@@ -1769,6 +1769,20 @@ struct s_physics_initial_state
 // cast-local base: early `moved_away = false` ahead of the crosses 103 (`1383 B`); without `state_up`, `state_forward`
 // before `rotated` 162 (`1382 B`, + preset 170 at `1375 B`), `state_forward` inside `if (c && turning)` + preset 172
 // (`1375 B`); `rotated_ptr` + `vector3f_assign` velocity + preset 188 (`1367 B`). Body unchanged at 75.
+// M3 lane 7 r289 (fast screens with 0x1e5af0, 0x1e6360, 0x1e6120, 0x1e54d0, 0x1eb640 and 0x1cd6c0, all MATCH each run;
+// control 75 at 1385/1382 B, aligned 58; body unchanged). Question: which symbol numbers give retail's sides in the
+// rotation's products? The compiler's operand ranking on the kept body: the axis's j and k loads rank 0x14008 and its
+// i load 0x10008; the rotated copy's i, j and k are numbered 248, 251 and 253 (ranks 0x11f00, 0x11f60 and 0x11fa0),
+// right after the rotation helper's locals (projection 244, cross_j 246, cross_k 247), so all three rank under the
+// axis's j and k loads and every such product loads the axis first. Retail loads the axis first only against the
+// copy's i (`axis.j * i`, `axis.k * i`) and takes the copy first for j and k (`j * axis.j`, `k * axis.k`,
+// `j * axis.k`, `k * axis.j`): its copy's i ranks under 0x14008 and its j and k above it, which is how a vector whose
+// address is held is numbered (the variable's own symbol for i, late pieces for j and k); the earlier 93 lead's
+// pointer to the copy fits that reading. Real forms, none kept: the copy as a one-element array local 75 (the same
+// code: an array local is a plain vector); that with `&state->up` at each use 111 (1393 B, aligned 52), with the
+// moved-away flag preset to false and set under the two tests 103 (1383 B, aligned 55), with both 108 (1391 B,
+// aligned 49); the rotation through a file-local inline taking the vector by value and returning it 398 (1179 B: the
+// helper stays a call).
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,
