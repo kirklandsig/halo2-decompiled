@@ -962,6 +962,15 @@ long g_55e6c0;
 // and the packed value 29; the pitch ahead of the three zero stores with the packed value after them 29; the packed
 // value after the flag store 41; the levels store after the select 132 (496 B), after the format call 124 (496 B).
 // Body unchanged.
+// M3 lane 3 r371 (reduced-image screen with 0x1dc40/0x1d770, both MATCH each run; control 29; r122's lead (signed
+// pitch/packed, `long levels` stored after the packing, `long *header` for the header word and the register call)
+// re-measured 29 at 484 B). Allocator view of that lead: the levels value is coloured in the first pass (36) and takes
+// EAX, while the whole height fails there (weighted cost <= 0) and its top piece (24) is only coloured in the fourth
+// pass, beside the count's piece (20); so the height can only reach EAX if the levels value leaves the first pass or the
+// whole height survives it. Forms on the lead: the select stored through the header pointer 29 (same code); the select
+// and the format result through it 158 (471 B); the header pointer formed ahead of the two zero stores and used for
+// them 157 (488 B); the clamp as an if / else-if / else on a bare `levels` 29 (same code); `levels` declared at
+// function scope 29 (same code). Body unchanged.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {

@@ -1544,6 +1544,12 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // `(t * axis->j) * axis->i` alone 208 (`1469 B, 0x22850=177`; + `distance3d` 311, `0x22850=177`; + `forward.k`/
 // `left.k` first 269 at `1465 B, 0x22850=177`); `squares` in `j,k,i` order 337 (`1466 B, 0x22850=189`). Body and
 // header unchanged at 199.
+// M3 lane 7 r290 (fast with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, all MATCH, and 0x22850 177 each run;
+// control 199). Retail's tail reads forward.j and .k through the forward address formed at entry (`[eax + 4]`); ours
+// through the view. Forms: the tail's dot and differences read through `(&view->forward)->` 199, the differences
+// only 199, the dot only 199 (all three the same code: the front end folds the address back into a field access);
+// the matrix declared after the angles 199, the difference vector declared at the top 199, the second axis declared
+// at the top 199 (all the same code). Body unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

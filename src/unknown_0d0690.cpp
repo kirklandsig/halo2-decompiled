@@ -2326,6 +2326,18 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // +0x19); direction0 copied from the normal then negated in place (direction2's form) 548 (2212 B); direction0's
 // normalize sum written k, j then i (the normal's order) 501 (aligned 307); one angle local for both turns, angle1's
 // assigned at its call 501 (same rows). Body unchanged.
+// M3 lane 2 r213 (fast screen with 0xd4080, 0x3db00 and 0x3dfe0; control 501, aligned 305). The scan's test order: the
+// operand ranks put the flags address (0x205040a) above the shifted mask (0x2030213), out of reach of any ordinal.
+// Forms: 1-6 and 8 unused initialised locals ahead of the scan (diagnostic) 504, 504, 507, 506, 505, 504, 501, order
+// unchanged; a walked entry pointer 564 (2195 B: the test is retail's, but the block arrives in ECX, the type on the
+// stack); an element pointer in the body 523 (2193 B); `type` as short, char, byte or word 524 each (2190 B); the mask
+// named before the loop 527 (2197 B, mask first but ahead of the count test), inside the body 504, first in the
+// function 530; the count read once and tested, the mask named, then the index loop 464 (2202 B: the scan retail's but
+// for a second count test), on `block->count` 470; that with an index do/while 468 (2199 B); with a walked pointer and
+// `do ... while (--count)` 503 at 2189 B, the scan then retail's byte for byte (lead: a hand-inverted loop, kept only
+// with a match); with an index and `--count` 534; a walked pointer under `while (count-- > 0)` 569. On the held 138
+// lead (re-measured 138): the guarded walked scan 732 (1976 B: a normalize stops expanding), the guarded index loop
+// 555, the mask named before the loop 552. Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
@@ -3029,6 +3041,12 @@ real function_30bf0(vector3f *vector);
 // negate); that with the mobile flag stored false and set under the test 253 (first difference +0x140); the length
 // squared written at each blend use 407 (1884 B); the mobile flag as `(... || ...) ? true : false` 215 (same code).
 // Body unchanged.
+// M3 lane 15 r211 (fast screen with 0xd37f0 501, 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80, 0x30bf0, 0x170d70, 0x209520 and
+// 0x13b390, the eight MATCH each run; control 215, aligned 111, masked 58). The final pins' lower and upper colours as
+// const locals 215 (same code); the lightmap colour declared ahead of the base colour 215 (same code); the 1.0 store to
+// the record ahead of the three colour scales 304; the mobile flag started false and set under the type test 351 (first
+// difference +0x140: retail's entry store, but the rotation's product order moves; aligned 110, masked 63); the
+// normal's copy declared ahead of the length 469. Body unchanged.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {

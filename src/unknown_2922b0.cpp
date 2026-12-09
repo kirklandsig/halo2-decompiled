@@ -1607,6 +1607,17 @@ PRIVATE __forceinline void function_2922b5(vector3f *arg_0, vector3f const *arg_
 // unchanged), so the split is not a symbol-block tie in this shape. Forms: the helper's angle parameter first 219 (same
 // code), the root out-parameter first 219 (same code), the hit ratio divided at the call (three parameters) 404 (2873
 // B), the float square root call 219 (same code), the clamp written as `x > 0 ? x : 0` 231. Body unchanged at 219.
+// M3 lane 6 r306 (H2M_FAST with 0x1e5450, 0x30bf0, 0x1697c0 and 0x1ecf50 MATCH and 0x1eb8a0 listed; control 219 at
+// 2888 B, aligned 64). Lane 3 r369's held byte match rebuilt on today's file: MATCH. On it, rays 0 and 1 through the ray
+// helper like rays 2 and 3 449 (2893 B, aligned 46; the first fallback cross, the rays' products and three colours
+// move); with the helper writing the turn through an out-parameter (rays 0/1 into the shared turn, rays 2/3 into their
+// own) 433 (first +0x31). A dead initialised local count scan (1 to 31 at the top of the body) on the all-helper form:
+// no match, best 442 at 23 and 24 (2886 B, aligned 12: the first fallback cross's two products, rays 0/1's products,
+// one rotation product and a pad left). Operand ranks on the match form: rays 0/1's roots (locals of the written-out
+// arms) rank below the angle, so the angle is the destination; the helper's root local in each expansion ranks above
+// it (rays 2/3, and all four rays when every ray uses the helper), so the two ray pairs need roots of different
+// kinds. On main: the global up axis through a named pointer used for the cross and the fallback 606 (2872 B); the
+// normalised direction declared at its copy in the inactive-basis arm 219 (same code). Body unchanged.
 // @retail 0x2922b0
 bool __stdcall function_2922b0(long arg_0, long arg_1, vector3f *arg_2,
 	vector3f *arg_3, real *arg_4, real *arg_5, bool arg_6)
