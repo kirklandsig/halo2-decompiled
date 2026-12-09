@@ -1365,6 +1365,12 @@ extern "C" void _ReadWriteBarrier(void);
 // the pool first on its tie stamp (15 against 14); in a forced-ranking search the slot ranked one above the pool, or
 // the pool one below, is a byte match, so that form needs one more slot reference or one fewer pool reference in the
 // entry block. Body unchanged.
+// M3 lane 4 r322 (fast screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6), aimed at a reference to the slot in
+// the entry block that emits no code: `__assume(state != NULL)` after the state cast with/without the barrier 6/44
+// (208 B), after the lookup with the barrier 6; `__assume(slot != NULL)` first, no barrier, 44 (the assumptions are
+// gone before registers are chosen); the 0x450 store written at the end of each arm and in an else for the busy
+// actor, with the barrier, 14 (209 B); the busy test as an early return with its own 0x450 store, with the barrier,
+// 14 (209 B). Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
