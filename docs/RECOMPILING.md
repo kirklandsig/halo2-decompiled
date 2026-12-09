@@ -122,6 +122,26 @@ library's license data, which this project leaves out on purpose: it is
 third-party data, not game code, so it stays zero in our source. On 2026-12-06 the counts were 2309, 140, 78 and 7
 of 2534, and on 2026-12-04 2213, 139, 129 and 18 of 2499.
 
+Most of the unverified pointers are right already. The 100 globals with an
+unverified pointer, together with `g_480bb8`, hold 244 pointers. The link map
+names what they point at, but those targets have no retail address the
+comparison knows, so it cannot place them. Checked by content on 2026-12-08
+(after #1983): 169 point at string literals whose bytes are retail's, and 60
+point at virtual tables where every slot holds the function retail's table
+holds. That leaves 15 pointers in 11 globals, listed on
+[#9](https://github.com/kirklandsig/halo2-decompiled/issues/9):
+
+- **Two virtual tables with slots that differ:** `g_47d8f0` (the juggernaut
+  engine; slots 7 and 34, claimed in draft #1985) and the table at
+  `g_477088 + 0x4`, which has one slot more than retail's. `g_479854` (the game
+  engine event) matches retail's table slot for slot since #1983.
+- **Eight that point at objects with no retail address yet:** `g_467420`,
+  `g_479860` and `g_479864` (a constant table in `src/animation_cache.cpp`),
+  `g_46eeb8` and `g_47e548` (behaviour handler objects), `g_468630` (the sound
+  emitter type definition), `g_477058` (the network configuration) and
+  `g_4670ec` (an unnamed constant table).
+- **`g_480bb8`,** which points at a virtual table where retail's value is zero.
+
 13 more globals are left out of these counts since 2026-12-07: the game build
 declares them as references to fields of another object (the eight
 `g_510cb0` to `g_510e30` names are fields of the results object from #1866),
@@ -283,11 +303,14 @@ Roughly in order of how much of the game each item brings into the image:
    not are the physics library's license data, which stays out on purpose. Each
    needs its starting value from retail: numbers, a string, a pointer to
    another global or function, or a structure with its fields in retail's
-   order. The 131 that match except for a pointer need that pointer checked
-   against retail's target. Nothing here is claimed now: the 45 behaviour
-   slot handler masks are done (#1929, #1932), their seven `+0x4c` fields
-   turned out to be padding (#1936), and `g_4674ac`, `g_47e548` and
-   `g_44a2a0` hold retail's tables (#1924).
+   order. The 100 that match except for a pointer need that pointer checked
+   against retail's target; a check by content leaves 15 pointers in 11
+   globals (listed under [The globals](#the-globals)). `g_47d8f0`, the
+   juggernaut engine's virtual table, is claimed on #9 (draft #1985); the rest
+   are open. Done so far: `g_479854`, the game engine event's virtual table
+   (#1983), the 45 behaviour slot handler masks (#1929, #1932),
+   their seven `+0x4c` fields, which turned out to be padding (#1936), and
+   `g_4674ac`, `g_47e548` and `g_44a2a0`, which hold retail's tables (#1924).
 3. **Shared objects.** Some globals that retail keeps as fields of one object
    are separate in our source, so the image allocates them on their own.
    Moving each into its object at retail's offset makes reads and writes land

@@ -5657,6 +5657,24 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // 653/650, al=285, mk=119`; `+ turned_j` `588` at `654/650`; on HEAD an unsigned node-count local `584` at `2727 B, al=295`).
 // `double` pitch `sin`/`cos` `481` HEAD / `475` `399` (`fr=0x7c, 652/650`); `heading->c * cosine` pitch, `0.98f`
 // `i`-first or `turned`-LHS dot, and `k,j,i` `up`-LHS wall `sine` all tie `408` (`399` on `399`). Body unchanged.
+// M3 lane GA r122 (26 compiled untried fast trials across 2 batches with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100
+// and 0x1faf80 all MATCH throughout; control 408 at 2722/2712 B, +0x4e, fr=0x78, 650/650 insns, al=344, mk=177; body
+// unchanged): hoisting `a`/`b` ahead of `*(short *)((byte *)biped + 0x10c) >> 5 > 0` hits `404` on HEAD (`2722 B,
+// 650/650, al=339, mk=171`, under keep bar) and `395` on the `399` lead (`2726 B, +0x52, 650/650, al=326, mk=161`, NOT
+// kept: `+4 B` longer than HEAD away from retail `2712 B`); unsigned `/ 32` inside `if` without hoisting `a`/`b` `530`
+// (`2721 B`). Mode-6 yaw/pitch: `biped_rotate` taking `(axis, v, sine, cosine)` `519` (`2728 B`), `(v, axis, cosine,
+// sine)` `412` (`2722 B`), two `vector3f_scale` + `vector3f_add` `544` (`fr=0x7c`), direct `cosine * v + cross` and
+// component-wise `a->k*b->i - a->i*b->k` cross tie `408`, yaw `sin`/`cos` locals ahead of `biped_rotate` `565` (`2713 B,
+// 648/650, mk=160`); a file-local linear-combination helper shared by yaw and pitch (`567`, `2713 B, 648/650, mk=157`)
+// or pitch alone on `399` + hoisted `a`/`b` (`560`, `2717 B, 648/650, mk=139`) matches all 22 pitch insns verbatim.
+// Wall crosses/triples/`dot_product2d_stepwise`: `clamp turned` `cross3f` alone `565` HEAD (`2712 B`) / `554` `399`
+// (`2713 B, al=314, mk=156`); `399` + second crosses `cross3f` `591`, + first crosses `cross3f` `560`, HEAD + hoisted
+// `a`/`b` + `wall1 side` `cross3f` `571`; direct `(k+j)+i` `wall1 sine` `472` HEAD / `461` `399`+hoisted `a`/`b`; a
+// file-local `(k+j)+i` triple-product helper on `399` (`+ all4 cross3f + limit + node_count` `589`, `+ limit +
+// node_count` `512` at `650/650`, `+ clamp turned cross3f` both/sine-only `586`/`590`); `399` + all-4 `cross3f` +
+// `overshoot` `cross3f`+`dot3f` + hoisted `a`/`b` `619` (`2745 B, 656/650, al=238, mk=156`); `399` + `clamp turned`
+// `cross3f` + `overshoot` `cross3f`+`dot3f` + `node_count` + `dot_product2d` `580` (`2734 B, al=286`);
+// `dot_product2d_stepwise` on `0.98f` `433` / both cosines `556`. Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {

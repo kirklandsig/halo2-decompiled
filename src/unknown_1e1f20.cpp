@@ -1577,6 +1577,18 @@ void swarm_leader_detach(long actor_index);
 // `4 > memory_index`, empty `if (view_index == NONE) {} else`, `while (function_1e46c0(&iterator))` comparing
 // `iterator.actor`, `bool is_swarm = actor->unknown007`, and `while (byte *prop = ...)` with `datum_index = NONE` all
 // tie 297 (996 B, fr=0x24). Body unchanged (59).
+// M3 lane GA r121 (16 untried compiled fast trials across 2 batches with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150,
+// 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 all MATCH every run, 0 caveats; control 59 at 974/980 B, +0x40;
+// body unchanged): on the 4-form, `s_slot *slot = &actor->slots[slot_index]` inside `if (stop)` (alone, with `short
+// slot_type`, or with direct `g_46eeb8[...]->stop`) immediately flips to handler-named H's 297 (996 B, fr=0x24). On
+// handler-named H (13 trials): `joint_index` + `participant` locals in the memory walk + `prop_node_get` inside the
+// view-release `if` 279 (980 B, fr=0x24); `prop_node_get` inside the view-release `if` combined with
+// `owner_slot`/`other_actor`, `s_slot *slot` inside `if (handler->stop)`, `!unit[0xaa]` + `clump_index`, `def_actor` +
+// `for (long i = 0; i < 3; ++i)`, or a file-local inline counted-flag helper all 295 (996 B, fr=0x24); `value` staged
+// in `else` + `clump` in `if`, `memory_index != 4`, `prop_walk = { NONE, NONE }` + `prop_iterator` in `for`-init,
+// `view_index` inside `if`, and `s_slot_memory_entry const &` in the memory test all tie 297 (996 B, fr=0x24); calling
+// `record_pool_iterator_step(&prop_iterator)` 304 (932 B, fr=0x24) and `data_iterator_next_calling(&prop_iterator)` 324
+// (916 B, fr=0x24), both kept out of line. Body unchanged (59).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

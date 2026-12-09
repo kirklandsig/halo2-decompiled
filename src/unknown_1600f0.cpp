@@ -2368,6 +2368,23 @@ PRIVATE inline long score_string_list_1608e0()
 // `2879 B`, NOT kept: frame grows to `0x7a4`; `postinc`/`after_frac` 718 at `2858 B`; dropping `entry`/`seconds`/
 // `show_icon` restores `fr=0x79c` and `origin` at `[esp+0x10]` with `al=265`, 716..719 at `2855 B` because plain
 // `height` stays in `ESI` instead of spilling to `[esp+0x28]`). Body unchanged at 679.
+// M3 lane GB r118 (26 valid compiled untried fast trials + 3 repros across 2 batches with all 7 matched peers
+// 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350 and 0x1631f0 MATCH throughout; control 679 at
+// 2879/2879 B, +0x2, fr=0x798; body unchanged): on HEAD 679: `options = g_4e6948` after `height` + retail header
+// colors ties 679; typed player/team score-entry pointers 715 (`2849 B`, + `bool show_icon` + retail header colors
+// 722 at `2838 B, fr=0x79c`). On clean pure-retail base (plain `height`, two-short `origin`/`row_position`,
+// `row_number = 0` + `frac` no-`fade` `PIN`, retail header colors, uniform `l,t,r,b`, `function_161ef0`,
+// `display.team_count`, HEAD loops) with `row_position.y = origin.y + 0x18` after `header_alpha`: single
+// `score_width` (ternary or `if`) 711 (`2858 B, fr=0x79c, ebp=0`; inline loop args 709 at `fr=0x7a8`); doubled `||`
+// widths + `long show_icon` reaches 488 (`2879/2879 B, 718/718, +0xc, fr=0x79c, ebp=1, al=290, mk=128`; + uniform
+// post-`PIN` `++row_number` 476 at `al=286, mk=125`; inline loop args 567 and `bool show_icon` + typed score pointer
+// 588 at `fr=0x7a8`, NOT kept: relies on `origin` whole copy, doubled widths, and moved `row_position.y`). On GD r54's
+// held `56` (`al=43, mk=12`) and `87` (`al=66, mk=22`) leads: `options = g_4e6948` after `height`, `score_limit` local,
+// `byte *` options casts, `entry_bytes` local in `function_161ef0`, and `(real *)` scroll pointer all tie `56`/`87`;
+// `options` after `0x23f3e0` 325, `score_label` `t,l,r,b` 65 / `l,b,r,t` 66 / `l,t,b,r` 416 (on `87` 94), `bool
+// has_score` 685 (`ebp=0`), no `header_alpha` local 104; expanding `function_15eaf0` inline inside `if (0x188)` snaps
+// `g_4e6948` into `EAX` (`+0x9e -> +0xc4`, 354 on `56` / 682 on `87`) while `O[286]` (`mov ecx, [eax+4]`) stays
+// unchanged, proving `O[286]` is independent of the `g_4e6948` `EAX`/`ECX` swap. Body unchanged at 679.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {

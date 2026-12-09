@@ -8064,6 +8064,21 @@ public:
 // `function_106030(*slot)`, `if`-assigned `dual`, `memset` for `modes`/`dual`, and multi-use `held_index` in the
 // weapon-empty loop all tie 495 (1815 B, same code). Every single-file trial still expands `0x106030` at both loops.
 // Still BLOCKED-BY 0x106030 and held-pair escape / symbol-count residuals. Body unchanged.
+// M3 lane GA r122 (15 untried single-file compiled fast trials with all 15 peers 0xcd6a0, 0xcd0c0, 0xa3420, 0xe9000,
+// 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40 and 0x1060a0
+// MATCH each run, 0 caveats; control 495 at 1815/1785 B, +0x2, fr=0x40, al=352, mk=197; body unchanged): combining
+// the first-pass `*(long *)(local_67e06b + 0x2c0)` loop bound with the `if`-form holder, with
+// `unit_action_pool_hand_weapon_get(g_4e0300, unit_index, hand)`, or with `function_cbd50` gives 489 each (-6 under
+// keep bar, 1815 B, al=305, mk=197); inline `bool can_pick_up = true;` in the pickup tail matches retail's entire
+// `mov al, bl; je; ...; test al, al; mov bl, al` engine-check sequence verbatim at 505 (1816 B, al=344, mk=194);
+// forming `held_weapon` and `held_def` before the weapon-empty definition compare 505 (1804 B); combining all four
+// (`if`-holder + `0x2c0` reload + early `held_def` + pickup `can_pick_up`) 497 (1816 B); slot-loop ternary `rounds`
+// (matching the held-total loop), that with a `while` first pass, and using `magazine_count` in the slot loop all
+// tie 495 (1815 B); inverting `if (!function_106030(...))` in the slot loop / both loops 495 / 494 (1815 / 1806 B);
+// multi-use `same` bool / nested `if` in the first-slot loop 525 / 501 (1813 / 1785 B); `held[0] != NONE` first 510
+// (1799 B, mk=191); early `return false` on `!function_cd6a0(...)` 570 (1837 B, fr=0x44). Every single-file trial
+// still expands `0x106030` at both loops. Still BLOCKED-BY 0x106030 and held-pair escape / symbol-count residuals.
+// Body unchanged at 495.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {

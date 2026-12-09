@@ -1080,6 +1080,20 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // local) 115 (293 B, +0x1); the tail's linked test through the getter 113 (289 B, +0x1); the release base's physical
 // object named in the arm 27; the time fix's physical object named once for the compare and the store 27; the busy
 // loop with its result in a `for` variable 27 (the 27s the same code). Body unchanged; still BLOCKED-BY 0x223e00.
+// M3 lane 2 r212 (fast screen with 0x12e210 and 0x223e00, both MATCH each run; control 27). Round 177's reading (the
+// arm uses the block twice) taken further: a second arm use that leaves no instruction of its own. On the each-use
+// loop with a tail block local (re-measured 51) the release base with an added term: the block's own index field
+// (round 177's diagnostic, wrong code) 41 at 272 B, the test's block in EDX and `mov esi, edx` in retail's place; the
+// pointer difference of two reads of the block field 18 at 266 B (the term folds, the test's block goes to EDX, but
+// the arm then loads ESI from the field again after the pool data, as round 85's form does); the index field times
+// zero 51; `(block == block ? 0 : 1)` 51; `(block ? 0 : 0)` 51; the group argument behind a comma expression that
+// reads the block first 51; the base through a new inline helper with an unread block parameter 51 (the five the same
+// code as the 51 form: each second read is gone before the arm's value is formed); the linked test as `linked &&
+// block` 53 (267 B); `__assume(block != NULL)` in the arm 65 (EDI/EBP swap). On main's tail: the pointer-difference
+// term 14 at 266 B (the same code as round 85's form), the index-field term 41 (272 B), and on main's loop local the
+// difference between the local and a fresh read of the field 46 (271 B, a real `sub`/`add` pair). So a folded second
+// read either vanishes early (one value, straight into ESI) or leaves a second load (two values, no copy); only a use
+// that is still an instruction makes the copy. Body unchanged; still BLOCKED-BY 0x223e00.
 // @retail 0x12e290
 void __stdcall function_12e290(long block_index)
 {

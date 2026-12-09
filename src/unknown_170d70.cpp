@@ -1532,6 +1532,18 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // or `t * (j * i)` 210 each (1470 B, 0x22850=177), early `t = 1 - cosine` + `t * (i * j)` + `forward.k`/`left.k` first
 // 266 (1470 B, 0x22850=158), early `t = 1 - cosine` + `t * (i * j)` + `j,k,i` cross helper 194 (1475 B, -5 under keep
 // bar and +11 B over retail, 0x22850=157). Body and header unchanged at 199.
+// M3 lane GC r54 (16 compiled untried fast trials across 2 batches checking 0x1726d0, 0x170fd0, 0x3ea30, 0x24590,
+// 0x1c3770 and 0x16ebf0 all MATCH plus 0x22850, 0 caveats; control 199 at 1468/1464 B, +0x2a, fr=0x50, 359/359
+// insns; body and header unchanged): body-only forms: `point3f scaled` + existing `distance3d` without taking
+// `&original` 306 (`1469 B, +0x1c, 358/359`, same 306 with `inv * original.*`, 310 with `k,j,i` fill, 309 with
+// `original` after `ratio`, 307 with `j,k,i` cross, 334 with `vector3f_scale(&original, inv, &scaled)`) and
+// `vector3d_from_points3d` + `magnitude3d` without `&original` 292 (`1474 B, +0x1c`, same 292 with `k,j,i` fill),
+// showing any `&view->forward` pointer pass in the tail shifts `1.0f` off `xmm5`; `original` declared or assigned
+// right after `view->ratio` 200 each (`1469 B, +0x2a`); `diff` in `k,j,i` order alone 201 (`1468 B, 359/359`);
+// Rot-1 `(real)sin`/`(real)cos` 318 (`1464/1464 B`). Shared `rotation_from_axis_sine_cosine` (`vector_products.h`):
+// `(t * axis->j) * axis->i` alone 208 (`1469 B, 0x22850=177`; + `distance3d` 311, `0x22850=177`; + `forward.k`/
+// `left.k` first 269 at `1465 B, 0x22850=177`); `squares` in `j,k,i` order 337 (`1466 B, 0x22850=189`). Body and
+// header unchanged at 199.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {
