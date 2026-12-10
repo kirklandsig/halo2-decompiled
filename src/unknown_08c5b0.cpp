@@ -760,6 +760,23 @@ static inline long bungienet_user_voice_setting(short kind)
 // whatever values they name. Directions left open by that ruling: change the request's or the kind's weight
 // through where and how often each is read, and keep looking for a plain kind read (the plain-read control alone
 // is 32, so the volatile read stays for now). Body unchanged.
+// Claude round 1 (2026-12-10; fast with 0x8c5b0/0x8c660, both MATCH each run; control 4): the result word read straight
+// into the long setting that every arm then overwrites, plain 32 (95 B, folded), with the volatile read 10
+// (`movsx ecx, word ptr [eax + 0xe]; cmp ecx, 1`, request still EAX). Reading: each value of the shared variable is
+// treated apart, so neither the unfolded load nor the tie follows it. Body unchanged.
+// Claude round 2 (2026-12-10; a one-file LTCG probe linked with the unknown_190001, unknown_080f30 and ballast objects,
+// agreeing with the fast check here: this body 4, a plain read 32, the rejected 6/7 arms MATCH): a voice setter in its
+// own file at the controllers module's flags, inlined at link time, existing read 4, plain 32, both reads passed
+// straight as its arguments 29; the selector in another file 4 (plain 32), or defined after the handler (plain) 32; a
+// self-contained copy 4 (plain 32) as C (/TC) and as C++, and on it /G5, /G6, /G7, /Oi, /Op, /Ox, /Oa, /Ow, /GF /Gy 4
+// each (plain 32); the request parameter as long, dword or char * cast to the request, or const, 4 each; 34 renamings
+// of the request and the kind 4 each. Diagnostics, not trials: the kind also stored to a volatile global right after
+// its read gives retail's ECX/AX pair (31 with the store); one 8-byte read of +0xc..+0x13 puts the request in ECX too
+// (then `shrd`, 39); the request's address stored to a global at the top or the end 18-40 (request still EAX). Corpus
+// (matched and todo): of the functions that load a stack parameter, read a field through it, compare the field at once
+// and drop it while reading the parameter again, this is the only word field; the other ECX-parameter, EAX-field case
+// is a byte test (0x25eb00). Reading: the tested forms keep the ledger's tie above (request and kind 20 each, all from
+// the entry block; the request wins on its stamp); no acceptable form was found. Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
