@@ -2657,6 +2657,13 @@ void function_27dd10(void)
 // store between the three saves and the three swaps 14 / 14 (0x285750 12, 0x288570 12); the active-output restore
 // moved after both interpolation arms under its own `if (arg_3)` 2 / 2; the in-place flag `bool const` 2 / 2 (the last
 // two the same code everywhere). Body unchanged.
+// M3 lane 5 r314 (reduced-image screen with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/0x2898b0;
+// control 2 / 2, the six MATCH in every form). Shared-walk forms, scores here / 0x281b60: in function_288572 the
+// interpolation arm's root-offset guard as `!local_0` in place of `arg_0 != 4` 2 / 62 (pass 1's translation rows change,
+// the pass-0 pair stays); that guard as `arg_0 != 0 && arg_0 != 4` 2 / 2; the plain arm's root guard with the in-place
+// test written out (`!arg_3 && arg_0 != 0 && arg_0 != 4`) 2 / 2; the first decode written in each interpolation arm, with
+// the plain arm's root guard moved into the else arm beside it, 2 / 2; in function_288571 the kind-2 clamp tested
+// `1 < local_2` 2 / 2 (the 2s the same code everywhere). Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3335,6 +3342,7 @@ void function_2818e0(void)
 // both factors by value 2 (same code; 0x27dff0 2 and the six others MATCH in both). Body unchanged.
 // M3 lane 2 r216: the five shared-walk forms listed above 0x27dff0 this round, measured here: 4, 62, 14, 2, 2.
 // Body unchanged.
+// M3 lane 5 r314: the five shared-walk forms listed above 0x27dff0 this round, measured here: 62, 2, 2, 2, 2. Body unchanged.
 // @retail 0x281b60
 void function_281b60(void)
 {

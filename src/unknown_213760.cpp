@@ -2525,6 +2525,11 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // (917 B); the write-handle copy at the top of the resized block 114 (917 B); the write's handle read through the
 // global file table 7 (same code); a named flags object ahead of the write-handle copy 118 (917 B); `written` declared
 // at the top of the size-mismatch block 7 (same code). Body unchanged.
+// M3 lane 5 r314 (reduced-image screen with 0x213760, 0x213800, 0x2138f0, 0x2149c0 and 0x2141f0, all MATCH each run;
+// control 7 at 930 B). Forms on main: the validation result assigned as `function_213800(...) != false` 77 (931 B); the
+// checksum compare through the header type's `map_value` on both sides (the file's stored header viewed as the header
+// type) 7; `written` declared ahead of the resize call 7; `resized` declared at the size-mismatch block's top 7; `written`
+// declared at that block's top 7 (the four 7s the same code). Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {

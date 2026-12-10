@@ -23,20 +23,18 @@ Libraries are not decompiled: the C runtime, Direct3D, DirectSound, Xbox Live,
 Bink and the rest of the SDK. A console build links the SDK's own libraries,
 and the native port replaces them (see [Native port](#native-port)).
 
-## Latest whole-game build (2026-12-09)
+## Latest whole-game build (2026-12-10)
 
-`python tools/game_build.py` on `main` at `8648bc009` (after #1979 and #1985),
-with the same counts as the earlier measurements (batch 575 since then
-changed notes only):
+`python tools/game_build.py` on `main` at `36f96772a` (after batch 580, #2008):
 
-| Step | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 |
-| --- | --- | --- | --- | --- | --- | --- |
-| Compile | all 1883 objects compile | all 1884 objects compile | all 1885 objects compile | all 1886 objects compile | all 1887 objects compile | all 1887 objects compile |
-| Link with the stub files | links | links | links | links | links | links |
-| Symbols left unresolved without the stub files | 36 | 25 | 17 | 17 | 17 | 17 |
-| Game functions with source that the build cannot reach | 2357 | 994 | 104 | 50 | 35 | 31 |
-| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 4 of 2573 | 4 of 2770 | 3 of 2783 |
-| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2573 | 7 of 2770 | 7 of 2783 |
+| Step | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 | 2026-12-10 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Compile | all 1883 objects compile | all 1884 objects compile | all 1885 objects compile | all 1886 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile |
+| Link with the stub files | links | links | links | links | links | links | links |
+| Symbols left unresolved without the stub files | 36 | 25 | 17 | 17 | 17 | 17 | 17 |
+| Game functions with source that the build cannot reach | 2357 | 994 | 104 | 50 | 35 | 31 | 31 |
+| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 4 of 2573 | 4 of 2770 | 3 of 2783 | 3 of 2774 |
+| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2573 | 7 of 2770 | 7 of 2783 | 7 of 2774 |
 
 From 2026-12-07 the globals rows leave out 13 globals that are references to
 another object's fields, and each global is compared only up to the end of its
@@ -73,11 +71,16 @@ functions have source, but nothing in the build points at them yet:
 
 ### The globals
 
-Of the 2783 named `g_` globals in the game image, 2680 hold retail's starting
+Of the 2774 named `g_` globals in the game image, 2671 hold retail's starting
 value, 93 match except for a pointer value that is not verified yet, 3
-differ, and 7 are zero where retail's value is not (2026-12-09, after #1992,
+differ, and 7 are zero where retail's value is not (2026-12-10, after batch
+580, #2008). Its Claude lane 7 round 294 reaches ten retail addresses through
+the one object retail keeps there (a field of a larger object, or the global
+another file already defines) instead of a separate global of their own, so the
+named globals go from 2783 to 2774 and no compared value changes. After #1992,
 which defines `g_480bb8` beside its caller so that, as in retail, it is zero
-in the image and built at startup; this also makes `0x3192c0` reachable).
+in the image and built at startup (this also makes `0x3192c0` reachable), the
+counts were 2680, 93, 3 and 7 of 2783.
 After #1981 and #1990 the counts were 2679, 93, 4 and 7 of 2783: #1990
 stores the network configuration and the sound emitter type
 definition at retail's addresses with the descriptive names kept as aliases,

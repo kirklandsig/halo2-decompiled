@@ -2486,6 +2486,11 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // `available` from `out->player_count` after the output count's store 918 (2728 B, 0x73530 8); the loop's lookup
 // through the existing 0x192db0 889 (2752 B: the call stays out of line and the top lookup still expands); the same
 // as a conditional initialiser 894. Still BLOCKED on the link's inline choice for the top 0x192e60. Body unchanged.
+// M3 lane 1 r232 (fast screens; control 832 at 2812/2828 B, +0x2): the opening test split into two `if`s 832; three
+// separate opening `if`s 832; the variant's null test ahead of the count test 832 (all three the same code); the
+// variant lookup after the summary and capacity reads 818 (2816 B) but 0x73530 1 (the session then arrives in ECX, not
+// EAX; lead only); the player's adjusted value started from `rating` in place of a second `summary->first[i]` read 844
+// (2800 B). Still BLOCKED on the link's inline choice for the top 0x192e60. Body unchanged.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

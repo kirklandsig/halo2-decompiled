@@ -2883,6 +2883,14 @@ real function_2683f0(long actor_index, long node_index, short type)
 // `continue` after the unit lookup 603 (+0x2); the vehicle-type test as `==` arms wrapping the loop with the reset in
 // its `else` 82 (same code). Body unchanged; still BLOCKED-BY 0x1c8180's file flags and this function's own symbol
 // count.
+// M3 lane 7 r293 (H2M_FAST with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810, 0x1c8180 and 0x1c8150, all MATCH each
+// run; control 82). Forms on this body: the view's strength read once into a named local inside a view test 395; the
+// two close counts added as `+= close` and `+= very_close` 608 (2894 B). Round 284's lead (held as a patch) re-applied
+// without its positive-arm part, which this body already has: 18 (aligned 27, register-masked 0: only the head's `[eax
+// + ecx + 0x58]` and the dot rows' component order left); without the `inline` on 0x1c8180 635 (2847 B); with 108
+// unused initialised locals at the top a byte MATCH (2880 B), as round 284 found: the head row follows the function's
+// symbol count. Not kept: the locals and the forward vector's zero initialiser are dead stores, and the `inline` is
+// match-only. Body unchanged; still BLOCKED-BY 0x1c8180's file flags and about four 64-symbol chunks of real source.
 // @retail 0x266640
 void function_266640(long actor_index)
 {

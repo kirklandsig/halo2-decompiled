@@ -1688,7 +1688,7 @@ bool function_1caa0(long, byte const *, word const *, byte const *,
     s_1c8c0_stream const *, s_1c8c0_stream const *, s_1c8c0_stream const *);
 void function_4d9c0(byte const *, long, byte, short, long, long, long, long);
 void __stdcall function_4d640(short, long, bool);
-void function_4d720(short, long);
+void function_4d720(short, long, bool);
 
 // Retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
@@ -1970,7 +1970,7 @@ bool function_1caa0(long, byte const *, word const *, byte const *,
     s_1c8c0_stream const *, s_1c8c0_stream const *, s_1c8c0_stream const *);
 void function_4d9c0(byte const *, long, byte, short, long, long, long, long);
 void __stdcall function_4d640(short, long, bool);
-void function_4d720(short, long);
+void function_4d720(short, long, bool);
 
 struct s_primitive_mapping_4d0b0
 {
@@ -2599,14 +2599,23 @@ PRIVATE inline void *primitive_mask_get(s_primitive_data_4d0b0 *data, long index
 // bitmap in EBX, gives EBX to the mask result inside that arm and sets it to NONE again with `mov ebx, -1` after the
 // 0x4dc60 call, where this build keeps bitmap in a frame cell; so that arm ends bitmap's first value in retail's
 // source. Body unchanged.
+// M3 lane 13 r220 (fast screen with 0x4daa0, 0x4d720, 0x4d640, 0x449e0 and 0x4dc60, MATCH each run; control 265 at
+// 1418 B, 178 rows differ once aligned). A forced-ranking search (12 compiles) found no single decision below 265: the
+// first difference is in the scheduler's first region (retail loads the tag and the definition ahead of the packed
+// decode). Forms: the mode 18/19 override as two nested tests 265 (same code); the early return testing the mode
+// first 437 (1398 B); the mode-5 test with the compound flag ahead of the tag 265 (same code); the prefetch counter as
+// a long 441 (1391 B); the mask and stream pointers declared beside `extra` 416. Body unchanged.
+// Machine 3 (lane 2 r211's form, landed 12-10): MATCH. 0x4d720 takes a third argument, set when the texture call
+// runs; the group arm sets bitmap to NONE again after the 0x4dc60 call; the entry index is a long; the mask prefetch
+// follows the extra one.
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)
 {
-    long part_index = packed & 0xff;
+    byte *definition = g_4e3b44[tag & 0xffff].bytes;
+    short part_index = (short)(packed & 0xff);
     short index = (short)(packed >> 8);
     byte value = (byte)(packed >> 24);
-    byte *definition = g_4e3b44[tag & 0xffff].bytes;
     *(long *)(g_485b48 + 8) = tag;
     if ((mode == 18 || mode == 19) && !(definition[0x16] & 4))
     {
@@ -2614,8 +2623,10 @@ void __stdcall function_4d0b0(long tag, long first, long second, long mode,
         second = 0;
     }
     bool compound = (definition[0x16] & 1) != 0;
-    dword entry_flags = g_4ba138[index].unknown00;
-    s_44940_entry *entry = &g_4ba138[index];
+    long entry_index = index;
+    dword entry_flags = g_4ba138[entry_index].unknown00;
+    s_44940_entry *entry = &g_4ba138[entry_index];
+    bool texture_applied = false;
     if ((entry_flags & 0x4000) && mode == 16) return;
     byte *geometry = visible_entry_geometry(entry, entry_flags);
     byte *part = *(byte **)(geometry + 4) + part_index * 0x48;
@@ -2649,6 +2660,7 @@ void __stdcall function_4d0b0(long tag, long first, long second, long mode,
                     s_primitive_data_4d0b0 *data = *(s_primitive_data_4d0b0 **)((byte *)g_4e0344 + 0x84);
                     mask = primitive_mask_get(data, ((entry->flags >> 18) & 0x7ff), false, ((entry->flags >> 9) & 0x1ff));
                     stream = function_4dc60((s_primitive_definition *)data, ((entry->flags >> 18) & 0x7ff), false, ((entry->flags >> 9) & 0x1ff));
+                    bitmap = NONE;
                 }
             }
             else
@@ -2656,27 +2668,32 @@ void __stdcall function_4d0b0(long tag, long first, long second, long mode,
                 s_primitive_data_4d0b0 *data = *(s_primitive_data_4d0b0 **)((byte *)g_4e0344 + 0x84);
                 mask = primitive_mask_get(data, ((entry->flags >> 18) & 0x7ff), true, NONE);
                 stream = function_4dc60((s_primitive_definition *)data, ((entry->flags >> 18) & 0x7ff), true, NONE);
-                bitmap = data->group_mappings[(entry->flags >> 18) & 0x7ff].bitmap;
-                texture = data->group_mappings[(entry->flags >> 18) & 0x7ff].texture;
+                s_primitive_mapping_4d0b0 *mapping = &data->group_mappings[(entry->flags >> 18) & 0x7ff];
+                texture = mapping->texture;
+                bitmap = mapping->bitmap;
             }
         }
         else if (entry->tag == NONE)
         {
             s_primitive_data_4d0b0 *data = *(s_primitive_data_4d0b0 **)((byte *)g_4e0344 + 0x84);
-            bitmap = data->section_mappings[(entry->flags >> 9) & 0x1ff].bitmap;
-            texture = data->section_mappings[(entry->flags >> 9) & 0x1ff].texture;
+            s_primitive_mapping_4d0b0 *mapping = &data->section_mappings[(entry->flags >> 9) & 0x1ff];
+            texture = mapping->texture;
+            bitmap = mapping->bitmap;
         }
         if (texture != NONE)
+        {
             function_015c90(3, texture);
+            texture_applied = true;
+        }
         g_485a60 = bitmap;
     }
     for (short i = 0; i < *(long *)(geometry + 0x38); ++i)
         _mm_prefetch((char *)(geometry + 0x3c + i * 32), _MM_HINT_T0);
     _mm_prefetch((char *)selection, _MM_HINT_T0);
-    _mm_prefetch((char *)mask, _MM_HINT_T0);
     _mm_prefetch((char *)part, _MM_HINT_T0);
     _mm_prefetch((char *)geometry, _MM_HINT_T0);
     _mm_prefetch((char *)extra, _MM_HINT_T0);
+    _mm_prefetch((char *)mask, _MM_HINT_T0);
     _mm_prefetch((char *)stream, _MM_HINT_T0);
     byte *record = (byte *)record_address;
     if (compound)
@@ -2699,12 +2716,12 @@ void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     if (function_1caa0(*(long *)(*(byte **)(record + 0x10) + 0x100), selection, (word *)part, geometry,
         (s_1c8c0_stream *)extra, (s_1c8c0_stream *)mask, (s_1c8c0_stream *)stream))
     {
-        function_4d9c0(part, mode, value, index, tag, second, fourth, record[4]);
-        function_4d640(index, mode, compound);
+        function_4d9c0(part, mode, value, entry_index, tag, second, fourth, record[4]);
+        function_4d640(entry_index, mode, compound);
         bool strip = TEST_FIELD_BIT((entry->unknown00 >> 9) & 1) && !(part[2] & 8);
         bool filtered = (entry->unknown00 & 0x40) && *(long *)(entry->unknown10 + 4) && *(long *)(geometry + 8);
         function_4daa0(filtered, strip, (s_4daa0_geometry *)geometry,
             (s_4daa0_part *)part, *(dword **)(entry->unknown10 + 4));
-        function_4d720(index, mode);
+        function_4d720(entry_index, mode, texture_applied);
     }
 }
