@@ -2416,6 +2416,14 @@ PRIVATE inline long score_string_list_1608e0()
 // swapped 686, the false arm as one chained store 686, the 0x188 test negated with the arms swapped 686, the time flag
 // as one conditional 204 (2879 B: `mov eax, 1` / `setne` in place of retail's byte stores). A forced-ranking search on
 // the 41 form (24 single decisions) found nothing below 41. Body unchanged at 679.
+// M3 lane 1 r231 (fast screens with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350 and 0x1631f0): every row
+// differs because retail's frame is 0x79c against 0x798 (retail keeps a separate origin word at +0x10 and copies it
+// into the row position); a forced-ranking search over 30 single decisions found nothing below 678 (the frame still
+// four bytes short), so register choices alone cannot reach it. Forms: the first foreground colour brace-initialised `{
+// PIN(fade, 0, 1), 1, 1, 1 }` 679 (no change); the fade count declared right after the total row count 709 (2856 B);
+// the row counter declared there 688; the scroll store as one conditional (`height < screen_height ? 0 : PIN(...)`) 708
+// (2856 B); the team score fields read at each use (no entry pointer) 685; re-measured: the scroll limit named in the
+// else arm 738 (2840 B) and the time flag as `flag1128 || score_to_win != 1` 687. Body unchanged at 679.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {

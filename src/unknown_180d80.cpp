@@ -854,6 +854,14 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // count loop 93; the strip length less one narrowed to short before the halving 172; one result local with the guard
 // as a positive test and a single return 627. Retail tests the strip count in 16 bits and zero-extends it for the
 // trip count (a short loop index), with the record pointer in EAX from before the pushes. Body unchanged.
+// M3 lane 1 r230 (H2M_FAST with 0x180b60 and 0x17cfa0, both MATCH each run; control 91, aligned 55, masked 29). The
+// short count-loop index re-measured 102 (aligned 70, masked 35: entry and count loop retail's; the centre sums turn,
+// the count sum takes +0x10 where retail has +0x14, and the 0x13d370 and 0x17cfa0 setups rotate one scratch register);
+// with the count sum typed short (no casts) 102 (same code), with the luminance red, blue, green 100, both 100; the
+// count sum typed short on main 91 (same code). Allocator reading of the short form (own words): the strip record now
+// holds EAX from the entry, as in retail, so the definition table's base, the first scratch pick, takes ECX and every
+// later pick starts one register further on; the 0x13d370 size then lands in EDX where retail has EAX, so retail makes
+// one more integer scratch pick than this form between the definition lookup and that call. Body unchanged.
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {

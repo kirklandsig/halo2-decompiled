@@ -2295,6 +2295,13 @@ PRIVATE inline real movement_normalize2d(point2f *v)
 // product 198; the side test with the side's members first in each product 198; the side test reading the
 // direction's x for the side's j 198; the centre typed as a planar vector 198 (the same code each); the result
 // zeroed again at the top of the forward block 245 (1180 B). Body unchanged; still BLOCKED-BY 0x210690/0x210770.
+// M3 lane 1 r230 (H2M_FAST with 0x29a190, 0x1f9580, 0x1f9e70, 0x210690, 0x210770, 0x26ccb0, 0x1e5450, 0x2b400 and
+// 0x1fa7f0, all MATCH each run; control 198 at 1173 B, aligned 146, masked 42). Forms: the desired point declared at
+// function scope beside the centre and set member by member 198, and the distance for 0x26ccb0 declared at function scope 198
+// (the same code each); the cosine reading the direction through a pointer local taken after its normalize 226 (1176 B,
+// masked 32), and reading the desired point through such a pointer 226 (the same code); the sector read ahead of the
+// transforms 229 (1179 B). The cosine's reloads stay in XMM6/XMM7/XMM5 in each, where retail has XMM0/XMM1. Body
+// unchanged; still BLOCKED-BY 0x210690/0x210770.
 // @retail 0x1f99d0
 real function_1f99d0(long actor_index, long object_index, short type, point2f const *target,
     point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)

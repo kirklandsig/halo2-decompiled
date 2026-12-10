@@ -1510,6 +1510,12 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // paren pairs as an operand-order phase: one, two and three pairs around the first loop's steering product 1337, 1341,
 // 1365 (6249 B); one, two and three pairs around the contact loop's damping product 1327, 1356, 1386 (6265 B). The
 // phase does move the products, but the unshifted one is the best of each four. Body unchanged.
+// M3 lane 12 r250 (fast screen with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, MATCH each run; control 1291
+// at 6238 B). Forms of the magnitude helper: its copy declared bare and assigned 1291 (same code); the copy filled
+// member by member 1596 (5996 B: the copy is then dropped and the squares go to SSE, the direct read's code); the
+// copy's length through dot3f 1328 (6238 B); the float sum named ahead of the root 1327 (6238 B); the copy made from a
+// `vector3f const &` bound to the argument 1386 (6265 B). Only the whole-aggregate copy keeps retail's x87 squares
+// (`fld m32; fmul m32` read twice), but each inlined copy keeps its own home. Body unchanged.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
