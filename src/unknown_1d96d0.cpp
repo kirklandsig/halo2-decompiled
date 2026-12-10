@@ -600,6 +600,16 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // loop 739 (3659 B) but aligned 765 (positional only: one more instruction moves every later pair, and a moved
 // declaration is kept only with a match); the force guard's impulse threshold as `0.001f <= impulse` 822 (same code).
 // Body unchanged.
+// M3 lane 16 r257 (fast screens with 0x20670, 0xd66d0, 0xe58e0, 0x184060, 0x1c58a0, 0x1cfdf0, 0x1d1c10, 0x1da540,
+// 0x1da550, 0x1da6d0 and 0x1da9e0, all MATCH each run; control 822 at 3659/3691 B, +0x2). The type test's mask as
+// `(1 << 0)` 822; `bool other_damageable = true;` declared right after the fixed-body flag's test, ahead of the MAX
+// update (retail's `mov bl, 1` place) 866 (3691/3691 B); the impulse helper reading the contact's impulse in its return
+// expression with no local 881 (3675 B); the fixed maximum as `if (other_immovable && effective_impulse >
+// max_fixed_impulse) max_fixed_impulse = effective_impulse;` 808 and `MAX(effective_impulse, max_fixed_impulse)` 814,
+// both positional only (retail loads the maximum and compares, `movss; comiss; ja`, as main's MAX does; these compare
+// the impulse against memory and run one instruction shorter, so later rows realign); the fixed-contact block's two bonus adds
+// impulse first 822; the best-object test as `max_object_impulse < effective_impulse` 822; the immovable flag
+// initialised `!other_component` 822; the empty-contact test as `!size` 822. Body unchanged.
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {

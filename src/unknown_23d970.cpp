@@ -1517,6 +1517,14 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // rounding sites through the existing x87 rounding helper alone 45 (same code); both 47 (1264 B); the up output named
 // once for the second product and its normalize 45 (same code); previous_up copied through a typed vector pointer to
 // the player state's field 64 (1264 B). Body unchanged.
+// M3 lane 14 r219 (fast screens with 0x1f0870 (198), 0x1c3770, 0x130f60, 0x23dda0, 0x23dd30, 0x23cea0, 0x23e400,
+// 0x23da00 and 0x23e340, all MATCH each run; control 45 at 1262 B, aligned 26, masked 12). Forms: `right` declared
+// ahead of previous_up 45 (same code); previous_up read after the forward copy, just ahead of the first product, 121
+// (first +0x2); the player state's address in a named byte pointer for the previous-up read 45 (same code). On the
+// else arm through the existing angle helper of the fog file (re-measured 47 at 1264 B): previous_up read after the
+// forward copy 123; the byte pointer for the previous-up read 43 (1262 B, aligned 24: the else arm's stores are then
+// retail's and only the two products' registers and the second product's schedule remain, the same 43 as the listed
+// else-arm forward pointer; match-only). Body unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {
