@@ -803,6 +803,11 @@ void function_19c6d0(s_record_pool *data, long key0)
 // and 0x12dba0 match with the plain header step), and 0x1fb6f0 with a plain bound read (diagnostic, its file
 // restored) takes EBX for the pool and keeps the constant 1 in EAX (41), so retail's re-read there is not a register
 // shortage either. Body unchanged at 65.
+// M3 lane 1 r229 (H2M_FAST with 0x19c6d0 and 0x19c190, both MATCH each run; control 65 at 400 B). On main's body, 65
+// each and identical code: the walk's iterator set up through a reference to it (`walk.data = data;` and the two NONE
+// stores through the reference), the walk (iterator, datum and loop) in a block of its own, the iterator declared at
+// the top ahead of `keys`, loop 1's NONE test as `if (entry->key == NONE) continue;`, the entry pointer typed const.
+// None of them moves the bound merge or loop 1's key load. Body unchanged at 65.
 struct s_flagged_keys
 {
 	long count;

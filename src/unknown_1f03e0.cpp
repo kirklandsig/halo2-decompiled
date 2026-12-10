@@ -2988,6 +2988,12 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // 524 (2055 B): the entry zero then takes XMM6 as retail, the inner dot still reads the stack. So retail's
 // residency needs both at once: desired's components not carried in registers over the iteration loop, and
 // direction free of address uses. Body unchanged.
+// M3 lane 1 r229 (H2M_FAST with 0x1f19c0, 0x1f2a80 and 0x1f2e60, all MATCH; control 413 at 2089 B). A file-scope
+// `static real const` -1 for the first loop's negation, for the fallback's, for both, and for both with `minimum`
+// set from it: 413 each (identical code; the named value folds and stays one candidate held in XMM5); contact_normalize
+// declared `__forceinline` 413 (identical code). Allocator reading on main: the entry zero is referenced in three early
+// blocks and the final loop only (the `< 0` test takes a fresh `xorps`, the two `== 0` tests a memory operand), so it
+// spans 27 unreferenced blocks, ranks -105 and is not coloured. Body unchanged.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)

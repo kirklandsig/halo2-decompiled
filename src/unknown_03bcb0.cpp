@@ -1466,6 +1466,12 @@ void function_41040(long index, long part_index, long group, byte weight,
 // 0x44ac0 then expands it, 282): the geometry through function_449e0(index, instance, false) 308 at 1204 B (a
 // re-measure); with the instance bit written at both calls, as the lookup's other callers write it, and out->value10
 // read at both calls 334 (1192 B); that with the two-use byte local 334 (same code). Body unchanged.
+// M3 lane 1 r229 (H2M_FAST with 0x4dfa0, 0x4de20, 0x4e0d0, 0x15d70, 0x44940, 0x449e0, 0x4cbb0, 0x40f60, 0x41020,
+// 0x1caa0 and 0x44ac0, all MATCH; control 305 at 1196 B). Retail stores the case 18/19 tag override into the tag's
+// stack home and keeps the incoming tag in EBP only through the switch; ours holds the override in EDI. On main: the
+// `out` local declared at its first use after the switch 305; case 16's enabled flag computed ahead of the switch 363
+// (1212 B); the key a `long` 356 (1192 B); the index a `long` 308; the geometry test as `source->tag == NONE` with the
+// arms swapped 309 at retail's 1204 B. Body unchanged.
 // @retail 0x4cbf0
 bool __stdcall function_4cbf0(long tag, long context, long pass, long stage,
     long entry_index, long handle, void *record)
