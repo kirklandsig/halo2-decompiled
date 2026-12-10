@@ -592,6 +592,14 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // code); the path direction zero-initialised ahead of its query 555 (3759 B); the avoidance strength zero-initialised
 // 605 (3726 B); the avoidance strength declared ahead of its direction 212 (same code); the scaled add helper's i row
 // written member-first like j and k 212 (same code). Body unchanged.
+// M3 lane 14 r218 (fast screen listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130, all MATCH each run;
+// control 212). Entry initialisers on main: count, the two zero vectors, nearest distance, speed (the order lane 5 r291 measured
+// on another form) 208 (3717 B: the entry schedule is then retail's, the zero vector's k store and the second copy's
+// first load ahead of the 3.4e38 store; a declaration move, match-only, held as a lead); the two zero vectors first 212;
+// the nearest distance after the zero vectors 214; the speed after them 212; the two zero vectors as one chained copy
+// 217. On the 208 order: the three zero sums after the zero vectors 208, the centroid sum after them 232, the speed
+// before the nearest point 208, the three zero sums ahead of the count 215, the sums interleaved with the vectors 213.
+// Body unchanged.
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {

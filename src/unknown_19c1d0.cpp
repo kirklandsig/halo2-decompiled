@@ -834,6 +834,12 @@ struct s_flagged_keys
 	long elements[50];
 };
 
+// M3 lane AO r13 (fast with 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580, 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120, MATCH
+// each run; control 65): the entry key in a local used for the test and both stores 97 (393 B, +0x35); the flagged
+// index taken as `flagged.count++` 65 (same code); `flagged.count = 0` ahead of `count = 0` 65; the walk's datum
+// declared in the while condition 65; the pool released ahead of the qsort 72; the iterator's data set last 65; the
+// allocation test as `== NONE` with `continue` 65; the entry test as `== NONE` with `continue` 65 (all same code but the
+// qsort move). Body unchanged.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {

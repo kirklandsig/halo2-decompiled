@@ -2650,6 +2650,13 @@ void function_27dd10(void)
 // through a file-local inline setter taking it by value 2 / 2; the fraction's restore through that setter 2 / 2; the
 // blend fraction read into a named `real` ahead of the three saves 2 / 2 (the four 2s the same code in all eight).
 // Body unchanged.
+// M3 lane 2 r216 (reduced-image screen with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/0x2898b0;
+// control 2 / 2). Shared-walk forms, scores here / 0x281b60: the in-place flag computed once in function_288571 and
+// passed to each pass as a parameter 4 / 4 (pass 1's pair reversed as well; 0x28aaa0 2); the inheritance bound once to
+// a `s_graph_inheritance const *const &` in function_288571 and passed to the three passes 2 / 62; the scratch-output
+// store between the three saves and the three swaps 14 / 14 (0x285750 12, 0x288570 12); the active-output restore
+// moved after both interpolation arms under its own `if (arg_3)` 2 / 2; the in-place flag `bool const` 2 / 2 (the last
+// two the same code everywhere). Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3326,6 +3333,8 @@ void function_2818e0(void)
 // in function_288573's blend-2 arm: the translation through a file-local inline returning the sum as a vector by
 // value 405 (1713 B: the sum is built in a stack temporary and copied); the scale through a file-local inline taking
 // both factors by value 2 (same code; 0x27dff0 2 and the six others MATCH in both). Body unchanged.
+// M3 lane 2 r216: the five shared-walk forms listed above 0x27dff0 this round, measured here: 4, 62, 14, 2, 2.
+// Body unchanged.
 // @retail 0x281b60
 void function_281b60(void)
 {

@@ -2517,6 +2517,14 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // clears and the validation call 7; the header read's result in a named bool of its own, tested 7; the range test on
 // a named copy of the index 7; the size test held in a named bool 7 (the five the same code); the size test with the
 // limit on the left (`expected_size != size`) 8 (first +0x181: the compare's operands swap). Body unchanged.
+// M3 lane 2 r216 (reduced-image screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH each run; control 7
+// at 930 B). Allocator view: the write's flags temporary is a coloured candidate (priority 40, every register free) and
+// takes EAX ahead of the handle's scratch load. Re-measured: the named write-handle copy just ahead of the call 114
+// (917 B: the write block is retail's, but the close's `mov ecx, eax` copy is dropped as the scratch cursor lands on
+// EAX, and the checksum loads into ECX). Forms: that copy with a named by-value close-handle copy in the close arm 114
+// (917 B); the write-handle copy at the top of the resized block 114 (917 B); the write's handle read through the
+// global file table 7 (same code); a named flags object ahead of the write-handle copy 118 (917 B); `written` declared
+// at the top of the size-mismatch block 7 (same code). Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {

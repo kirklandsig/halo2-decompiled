@@ -633,6 +633,13 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // picked by score, under the bar); the double-cast pair re-measured 1503; the weave turning the direction in place with
 // a saved copy restored when the trace is blocked, alone 1580 (7148 B: retail's 0x1b0 frame, aligned 771). Body
 // unchanged.
+// M3 lane AO r13 (fast with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590 and 0x26d100, MATCH each run; control 1509 at
+// 7132 B, frame 0x1ac). Retail reads the axis (0x5d6) ahead of the override (0x454) after the 0x1e4a50 call and forms
+// the actor pointer with `lea` after reading the block index. Forms: the override declared ahead of the axis 1507
+// (declaration order, gain 2: NOT kept); throttle copied ahead of facing 1600 (7120 B); the block lookup after the axis
+// and override reads 1510; the radius initialised to 0.2 ahead of the block test 1636; threshold declared ahead of scale
+// 1510; the zero-length fallback copying `facing` 1592 (7120 B); the path entry declared ahead of `last` 1510; the input
+// copied by components 1681 (7116 B). Body unchanged.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
