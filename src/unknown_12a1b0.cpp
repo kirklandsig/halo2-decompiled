@@ -4138,6 +4138,14 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // EAX = 0), which moves the track loop's head padding. On that base: the clear as four element stores 688 (2518 B,
 // the zeros through XMM), as a counted loop 584 (2500 B), memset on the array's address 656, `created = true` ahead
 // of the creation call 656; the four element stores alone 594 (2518 B). Body unchanged.
+// M3 lane 2 r214 (fast screen with the same ten companions, MATCH each run; control 495 at 2504/2518 B, aligned
+// exact/offset-masked/register-masked 217/189/80). Retail's listener-gain clear is `xor eax, eax` and four stores at
+// [ebp + 0xc4..0xd0]; ours forms `lea eax, [ebp + 0xc4]` and stores through it, though both builds form the same
+// address again (`lea ecx, [ebp + 0xc4]`) for the accumulation loop. Forms on 495: memset on the array's address 495
+// (same code); the post-walk `continue` test with `(bool)` on its alternate compare alone 601 (2500 B, 214/185/76: that
+// site becomes retail's `test; setne; cmp cl, al`, two bytes shorter, which shifts every later row); the crossfade
+// test's compare alone 593 (2500 B, 217/189/77); the track as `&((...) sound->track_storage)[i]` 495 (same code); the
+// normalisation scale as one conditional expression after the energy loop 701 (2488 B). Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
