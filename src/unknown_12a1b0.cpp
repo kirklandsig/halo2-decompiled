@@ -4160,6 +4160,15 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // site becomes retail's `test; setne; cmp cl, al`, two bytes shorter, which shifts every later row); the crossfade
 // test's compare alone 593 (2500 B, 217/189/77); the track as `&((...) sound->track_storage)[i]` 495 (same code); the
 // normalisation scale as one conditional expression after the energy loop 701 (2488 B). Body unchanged.
+// M3 lane 6 r308 (fast screen with the same ten companions, MATCH each run; control 495 at 2504/2518 B). Reading: in
+// the whole retail image only five places zero four or more neighbouring dwords as `xor eax, eax` plus stores at
+// `[reg + disp]` (this clear among them); the matched ones are explicit integer stores or an inlined constructor of an
+// object array, while a 16-byte memset (ours) forms the address in a register. Diagnostics, not keepable: the gains as a
+// four-real record assigned a value-initialised temporary 712 (2518 B, the address still formed); four integer zero
+// stores through the gains' bits 710 (2501 B: the stores fold, the zero comes from a live EAX); that with the alternate
+// bit computed inside the NONE guard 719 (2485 B). Forms: the impulse init from the flags' low byte (retail's `movzx`)
+// alone 677 (2489 B); the four impulse bit updates through the existing dword flag helper alone 495 (same code: the
+// pairs under one test still merge, where retail tests each bit's flag again). Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

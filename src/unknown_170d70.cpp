@@ -1555,6 +1555,11 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // the bar); the first rotation so 372 (1484 B, first +0x4; 0x1726d0 1 and 0x170fd0 442), both rotations so 372; the cross
 // product taking the two transforms' returned pointers as its operands 367 (1482 B; 0x1726d0 1, 0x170fd0 442); the
 // ratio stored ahead of the original forward's copy 200 (1469 B). Body unchanged.
+// M3 lane 14 r217 (fast screen with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, MATCH unless named, and 0x22850 177
+// each run; control 199 at 1468 B). The floor limit `real const` 199; the original copied through vector3f_assign of
+// the three forward components 393 (1503 B, first +0x4; 0x1726d0 1 and 0x170fd0 442); the second axis through
+// cross3f_staged 205 (1472 B); the half angle as `/ 2.0f` 199; the deviation as the root of dot3f of the difference
+// with itself 199 (the 199s the same code). Body unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

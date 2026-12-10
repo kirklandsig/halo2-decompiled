@@ -483,6 +483,16 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // `case 0` as `next_state = may_advance ? 1 : NONE;` 1107; `changed` as one `||`/`&&` expression 1207 (5092 B); `long
 // difficulty` 1113 (5108 B); the tail as `if (entry) { ... }` in place of the early return 1102 (same code); `real
 // scale = 0.0f;` at its declaration with no later store 1140 (5080 B). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 and 0x200110.
+// M3 lane 7 r292 (fast screens with 0x1fe0e0, 0x1e4220, 0x200110, 0x1c8df0 and 0x113da0, all MATCH each run; control
+// 1102 at 5112/5128 B, +0x2; with stack offsets masked 277 rows differ once aligned, 132 with registers masked too).
+// The countdown's decrement path through a second label between the may_advance store and the state store (retail's
+// `dec` jumps to 0x1fd3f2, past that store at 0x1fd3ed) 1254 (5132 B, frame 0xb0: the code of the direct-reset form,
+// with may_advance a frame byte); the aim point sums with the offset spelled first 1102 (same code); the lead products
+// with the time first 1102 (same code); the aim offset step as three written-out sums, step first, 1124 (5096 B); the
+// unknown740 store ahead of may_advance in the facing block 1102 (aligned 274/130). Reading: past the head, the special
+// mode and target blocks agree row for row apart from frame offsets; for the 0x113da0 and 0xe4020 calls retail holds
+// unit_index in ESI and reloads unit, where ours keeps unit in ESI. Body unchanged; still BLOCKED-BY 0x1fe0e0, 0x1e4220
+// and 0x200110.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {

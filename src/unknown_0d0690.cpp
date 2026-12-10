@@ -2344,6 +2344,14 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // query's normal 501 (same code); direction0's k set to -0.75 in place of its pin (the pin can give nothing else under
 // that test) 558 (2151 B); a named entries pointer for the scan 534 (2197 B, first +0x0; 0xd4080 393); direction0's
 // normalize sum through dot3f 521 (+0x19). Body unchanged.
+// M3 lane 14 r217 (fast screen with 0xd4080 239, 0x3db00 and 0x3dfe0 MATCH each run; control 501 at 2189 B, aligned 305).
+// Retail pins the lightmap (lower2/upper2, red kept in XMM6) before the base, with the square taken from the length's
+// home at the start of that pin, and blends base times lightmap. Forms: the lightmap pin first 525 (aligned 274); that
+// with the square ahead of both pins 478 (2194 B, aligned 249); the square ahead of the pins alone 530 (2195 B); the
+// lightmap's limited colour declared first 501 (same code); on the 478 form the normal as an aggregate copy 527 (2202 B,
+// aligned 231), the lightmap copy and the bias moved ahead of the normal 474 (2194 B, aligned 246), both 519 (2202 B).
+// Lead (statement orders, kept only with a match): the 474 form; what is left there is the normalize's j/k operand
+// order and its length home, the pins' register choices and retail's limited colour stores. Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)

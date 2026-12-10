@@ -1734,6 +1734,12 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // `(sphere_flags | obstacle_flags) | moving` 544 (same code), all four 622 (3713 B). Retail's second marker loop has
 // both i terms the other way round from its first loop (`fld [ebp]; fmul [ecx+0x48]` and an unfolded up.i product);
 // ours writes the two loops alike. Body unchanged.
+// M3 lane 13 r219 (fast screens with 0x2c0d00, 0x29a190, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060 and 0x25d810, all
+// MATCH; control 718 at 3731 B, aligned 165, masked 68; the no-actor `else straight = true;` lead re-measured 544).
+// Forms: the unit's object named before the location copy 718 (same code); the unit test's arms the other way round
+// (`unit_index == NONE` first) 718 (other code, same score); the location declared ahead of the actor block 718 and
+// the raised point declared there 718 (same code each); the actor's unit fetched after the previous-direction block
+// 909 (3745 B; 0x29a190 then 47). Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

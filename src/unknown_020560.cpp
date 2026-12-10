@@ -2132,6 +2132,13 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // `dot3f(&offset, &offset)` 646 (same code), that with the dot's arguments swapped 646 (same code); the offset declared
 // ahead of the `i != nearest` test 418 (same code), with the length form 646; delta declared ahead of the samples local
 // 418 (same code). Body unchanged.
+// M3 lane 13 r219 (fast screen with 0x22750, 0x22c30, 0x24550, 0x146020 and 0x23690, all MATCH; control 418 at 2094 B,
+// aligned 273, masked 255). Scan 2's offset and distance read through `source->entries[i]` (scan 1's own spelling,
+// samples kept for the delta and the two picks) 549 at retail's 2122 B, frame 0x20, masked rows 117 (scan 2's
+// address and loop shape then follow retail; the nearest index then lives in memory through scan 1 where retail keeps
+// it in EDI); that with no samples local at all 549 (same code), with the samples local declared after scan 2 565
+// (2111 B); the distance computed ahead of the dot test, both tests joined by `&&`, 668 (2220 B); one index variable
+// for both scans 418 (same code). Body unchanged.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

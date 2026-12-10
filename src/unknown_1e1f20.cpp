@@ -1624,6 +1624,16 @@ void swarm_leader_detach(long actor_index);
 // byte store into the dead parameter home; a test held in a one-use bool); the stop call's slot argument named inside
 // `if (stop)` 59 (same code); the slot loop's index as `long` 297 (958 B); the flags pointer with the named argument
 // 59. Body unchanged.
+// M3 lane 4 r325 (H2M_FAST with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and
+// 0x26be30, all MATCH each run; control 59; the listed 4 form rebuilt 4 at 980 B). A forced-ranking search on the 4
+// form over fourteen scheduler and alias decisions in the slot loop's head region (the `lea` node's height and earliest
+// slot, two call alias ids) leaves every one at 4: the `lea` ahead of the handler loads is fixed before scheduling. In
+// the scratch-register order the handler takes EDX because the slot offset in EDX is already dead there; retail keeps
+// that offset live to the late `lea`, so its handler falls back to ECX. Forms: the definition bit as `bool counted =
+// definition ? (bit) != 0 : false;` with `actor != other` 52 (976 B; a test held in a named bool used once); as
+// `definition != NULL && (bit) != 0` 57 (974 B); on the 4 form, the slot loop's increment as `slot_index++` 4, the
+// argument as `actor->slots + slot_index : (s_slot *)NULL` 4, the stop as a const local tested `!= NULL` 4 (all the
+// same code). Body unchanged (59).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {
