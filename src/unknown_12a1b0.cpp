@@ -837,6 +837,14 @@ void function_11bed0(s_location *location, point3f const *point);
 // the first 77 (same code); a plain `while (index != NONE)` loop forming the element pointer in its body 100 (191 B,
 // aligned 74, masked 43); that with the called scan for the advance 148 (147 B). 0x11bed0 stays expanded in all five.
 // Body unchanged; still BLOCKED-BY 0x11bed0's inline decision.
+// M3 lane 11 r227 (H2M_FAST with 0x11bed0, 0x11be90, 0x21dde0, 0x125920, 0x14a280, 0x16bc00, 0x219d90, 0x219cc0 and
+// 0x21cf80, all MATCH each run; three forms confirmed by the plain fast check). On 0x21cf80's datum walk (first index
+// through the called scan, later ones inline): the call written directly 148 (271 B, 0x11bed0 expanded); a file-local
+// helper holding the audible test and the call 88 (197 B: the helper stays out of line, the file is /Ob1); that
+// helper marked `inline` 148 (expanded, with 0x11bed0 expanded inside it); the test in the loop and a helper holding
+// only the call 78 (203 B); main's absolute-index walk with the first helper 171. Retail expands 0x11bed0 in 0x21dde0
+// (loop, no test) and calls it here and in 0x125920, so the site sits on the inliner's limit. Body unchanged; still
+// BLOCKED-BY 0x11bed0's inline decision.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {

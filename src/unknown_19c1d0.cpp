@@ -808,6 +808,14 @@ void function_19c6d0(s_record_pool *data, long key0)
 // still merges the bound); with its scan called 169 (350 B, 0x19c190 6); the existing calling step
 // data_iterator_next_calling 169 (the same); the counted stack declared ahead of the key array 65 (same code);
 // diagnostic, restored: the flagged element copied from the key array's new entry 134 (393 B). Body unchanged at 65.
+// M3 lane 11 r227 (H2M_FAST with 0x19c6d0 and 0x19c190, both MATCH each run; control 65). Forms: the flagged push as
+// `long index = flagged.count++;` ahead of the element store 65 and loop 1's key store and count increment as two
+// statements 65 (both the same code); `long count = 0;` declared ahead of the table lookup 90 (393 B); the flagged
+// count cleared ahead of it 65 (same code); diagnostics, restored: the count member after the elements 98 (419 B),
+// the iterator started on the global pool the only caller passes 141 (the bound still merged, in ESI). Every matched
+// walk that re-reads the bound (0x123680, 0x1fb510/0x1fb6f0, 0x6b4a0, 0x6b950, 0x12ddd0) does it through a `volatile`
+// read already on main, and 0x123970 merges it in retail too, so the bound needs a ruling, not a spelling. Body
+// unchanged at 65.
 struct s_flagged_keys
 {
 	long count;
