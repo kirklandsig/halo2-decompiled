@@ -2073,6 +2073,11 @@ PRIVATE __forceinline void biped_eye_point(point3f *point, long arg_159e6d, shor
 // Diagnostic: 100 or 160 unused initialised longs at the top 157 each: only the eye lookup's `[esi + ecx + 8]` comes out
 // as retail's (the cached index offset's temporary sorts above the shared pool data until its number passes 0x800), so
 // that row is a symbol-count effect. Still BLOCKED-BY 0xe59e0 (contributor) and the frame ties. Body unchanged.
+// M3 lane 8 r299 (H2M_FAST with 0xdfa60, 0xe59e0, 0xe4770 and 0x1e6120, all MATCH each run; control 158, aligned 93).
+// Forms: the spread term's modulo converted explicitly 158 (same code); case 1's count without its explicit
+// conversion 158 (same code); the component index named for the component lookup and the physics call 660 (2836 B);
+// the +0xc0 flags word named for its bit 6 and bit 8 tests 534; the control flags named for their three tests 571
+// (2832 B). Still BLOCKED-BY 0xe59e0 (contributor) and the frame ties. Body unchanged.
 // @retail 0xdc5c0
 void __stdcall function_dc5c0(long arg_159e6d, s_biped_physics_output *output)
 {

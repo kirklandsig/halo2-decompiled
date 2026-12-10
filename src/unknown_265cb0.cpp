@@ -2875,6 +2875,14 @@ real function_2683f0(long actor_index, long node_index, short type)
 // code); `long level` 626; the hold counter's two increments as one `+= approach < 0.0f ? 2 : 1` 149; a `short`
 // counter in the slot search only 86 (2884 B). Body unchanged; still BLOCKED-BY 0x1c8180's file flags and this
 // function's own symbol count.
+// M3 lane 11 r227 (H2M_FAST with 0x26be00, 0x26be30, 0x25d690, 0x25d740, 0x25d810, 0x1c8180 and 0x1c8150, all MATCH
+// each run; control 82). The players iterator's table pointer is a scratch temporary outside the colouring list, so
+// its ECX is the rotation step recorded above. Forms: both player searches comparing `players.datum_index ==` the
+// table entry 84 (the compares swap their operands); `threshold` computed first in the loop body 371; `unit_index`
+// read before the player test, the test on the local, 84 (EDI/EBP swap at the slot product); the slot-mismatch
+// `continue` after the unit lookup 603 (+0x2); the vehicle-type test as `==` arms wrapping the loop with the reset in
+// its `else` 82 (same code). Body unchanged; still BLOCKED-BY 0x1c8180's file flags and this function's own symbol
+// count.
 // @retail 0x266640
 void function_266640(long actor_index)
 {

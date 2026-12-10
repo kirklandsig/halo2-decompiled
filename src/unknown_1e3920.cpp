@@ -1722,6 +1722,13 @@ void function_1e3b60(long actor_index);
 // tests on one lookup 463 (1596 B: retail looks the target up twice). On the walk the allocator ranks the loop's index
 // value (17 references over the whole loop) first for EBX, while the actor index's weight falls below zero over the
 // loop blocks that do not use it, so it stays a stack argument. Body unchanged; still BLOCKED-BY 0x262ba0.
+// M3 lane 2 r215 (reduced-image screen; control 25; 0x262ba0's file is on this round's avoid list, so only caller
+// forms). Listing of 0x262ba0 against retail re-read: retail takes the index in EAX and keeps it in EBX for the whole
+// body because its two per-node sampling flags are stack bytes set with immediates and its saved state is a stack word,
+// where ours gives EBX to the update flag. Forms here: a named copy of the index used by every call 25; the two flag
+// tests written `!= false` 25; the second actor pointer declared at the top beside the first 25; the index's global
+// store ahead of the first lookup 25 (the four the same code); the non-swarm arm written first under `if (!actor[7])`
+// 40. Body unchanged; still BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {

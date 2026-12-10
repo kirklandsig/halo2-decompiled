@@ -1729,6 +1729,13 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // the fade scan's gain read ahead of its step 385 (al=223); the fade approach through a one-use pointer to sound->gain
 // 302; the fade change (0.0f - sound->gain) named ahead of the approach 302. All 302 forms give the control's code.
 // Body unchanged.
+// M3 lane 7 r292 (fast screens; control 302 at 3327/3327 B; 78 rows differ once aligned with stack offsets masked,
+// 45 with registers masked too): the existing element read at each use with no candidate local 469; the first scan
+// clearing bit 9 through word_flags_set 305; the existing append as a store then a separate count increment 302 (same
+// code); the target's tag named once for the search and the start 515 (3307 B). Reading of the target loop: the
+// second inlined start (outside the loop) sets bit 8 with retail's `or byte [ecx + 5], 1`; only inside the loop does
+// this build hoist 0x100 into EBX and set it with a word OR, and the NONE stores of that expansion then take a local
+// ESI, where retail hoists NONE into EBX for the whole loop. Body unchanged.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

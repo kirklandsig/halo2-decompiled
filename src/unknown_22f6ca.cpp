@@ -712,6 +712,14 @@ void function_22fba9(c_class_1473c9 *screen)
 // Then: the model's start split into `model && animating` ahead of a separate `if (model)` store 23; the nested start
 // with the store in its own `if (model)` 23; the store without its `(short)` cast 23; the model test written
 // `model != 0` 23; the block-24 loop's start split as the first 23 (the five the same code as main). Body unchanged.
+// M3 lane 2 r215 (reduced-image screen with 0x22facd/0x22fa5b/0x22f9bf/0x22f6ca, all MATCH each run; control 23 at
+// 416 B). The zero's first split walk re-read: each call or register-argument load it meets takes one register from
+// its free set (EAX and ECX at the flag call, EDX at the bitmap body's call), so it reaches the text guard holding
+// EBX and is cut only inside the block-24 and text bodies; nothing ahead of the text guard in that walk loads EBX.
+// Forms: the flag typed `char` 23; every flag test written `animating != false` 23; the text body as a nested
+// `if (text) { if (animating) ... }` with a compiled-out-statement marker (`do {} while (false);`) after the inner
+// test 23; that marker between the model's start and its index store 23; the model loop reading the pane through
+// its own pointer local declared ahead of the loop 23 (the five the same code). Body unchanged.
 // @retail 0x22fc08
 void __stdcall function_22fc08(c_class_1473c9 *screen)
 {
