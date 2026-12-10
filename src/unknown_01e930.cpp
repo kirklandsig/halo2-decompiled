@@ -966,6 +966,16 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // the elapsed clock also zeroed at the top 296 (same code, removed as well); the texture outputs declared after the
 // movie checks on the 150 lead 150 (same code). Left on the 1085 B form: the two entry stores (8 B), the loop pad
 // `lea ecx, [ecx]` (3 B) and 2 more bytes. Body unchanged.
+// M3 lane 6 r309 (fast screens in a file of its own with /arch:SSE, the allowed move, screened only; this file's other
+// matched functions MATCH each run). Reading: retail passes the texture-size output at the name parameter's own stack
+// slot (the parameter is dead by then), and so does the 1085 B form with both counter reads through function_80e13
+// (frame 0x40); the 150 lead's extra frame dword is the start time's own home, kept by its zero at the top. On the 150
+// lead: the elapsed time also zeroed at the top 150 (same code); the start read straight from the raw counter reader
+// 257 (1085 B, frame 0x40: the top zero's two stores then stay at the start's home, where retail has two stores to the
+// status record's 0x18 dword); both reads from the raw reader 297 (1054 B, frame 0x38); the start declared at its read
+// with no top zero 302 (1085 B). On the function_80e13 form: both texture outputs zero-initialised where they are
+// declared 145 (1098 B, frame 0x48: their two zero stores stay at the entry, at their own homes); only the size output
+// so 287 (1098 B, frame 0x44); only the data output so 287. LEAD: the 145 form (move kept only on a match). Body unchanged.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {
