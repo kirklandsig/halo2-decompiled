@@ -809,6 +809,13 @@ bool g_47f05b;
 // one chained assignment with NONE stored after 32 (0x146b80 6 and 0x22c3e0 6, both lost; 0x146e30 123); NONE stored
 // first, then the three zeros in a loop 31 (0x146b80 4, lost; 0x146e30 124). The 0x453760 store drops in each. Body
 // unchanged.
+// M3 lane 11 r228 (H2M_FAST with 0x146ac0, 0x146b30, 0x146b80, 0x146bf0, 0x146da0, 0x146de0, 0x146fd0, 0x22c3e0,
+// 0x22c0a0, 0x1470f0 and 0x147110, MATCH each run, 0x146e30 120; control 34). The construction through file-local
+// creators (one taking the block and returning the fixed allocator, one taking the address and returning the pool) with
+// the pool's offset from a function returning 0x15040, g_479888 read at each call, `static inline` 36 (146 B: retail's
+// arm reload and join lea, the 1 as immediates), `static __forceinline` 36 (same code); with a `block` local, the fixed
+// creator typed to the fixed allocator 34; without the size function 34; untyped with the size function 34 (same code
+// as main each). The 0x453760 store drops in all five. Body unchanged.
 // @retail 0x146a20
 void function_146a20(void)
 {

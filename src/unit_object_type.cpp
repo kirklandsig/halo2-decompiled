@@ -3218,6 +3218,17 @@ void function_c5740(long unit_index, bool start)
 // with the weapon from the existing slot helper 97; one function-scope tag local for all three sounds 97; the
 // definition's record in a named pointer 97; the material's record in a named pointer 97; the root's index named
 // before its lookup 97 (same code each). Body unchanged.
+// M3 lane 6 r310 (H2M_FAST with 0x1012c0, 0xcf040, 0x188180, 0x189060 and 0xbaf80, all MATCH unless noted; control 97):
+// one object-pool local for the unit lookup and the weapon index read 98; that with the root looked up through the
+// same pool local 97 (the unit index then stays on the stack at every use, as retail: the material and the unit index
+// rank 27 each and the material, created later, takes EBP); that with the material converted once at the top into a
+// c_type_47f957 local 97; with the weapon's definition and root through a second pool local 98 (the two-pool form),
+// both pools declared at entry 98, the root through the first pool 97; the weapon index NONE-initialised and set by
+// an if 116 (335 B, 0xcf040 11), with the second pool 147 (381 B). With the held c_type_47f957 parameter (both call
+// lines changed, measured only): main's body 114 (336 B), the one-pool root form 104, the two-pool form 88 (re-measured).
+// On the 88 form the unit index ranks 20 (54 from its four blocks less 34 over ten live, unread blocks) above the
+// definition index's 11; a forced-ranking search over those two (single decisions) gives 27 with the unit index left
+// uncoloured, the rest being scratch choices in the weapon tag lookup and both effect calls' setup. Body unchanged.
 // @retail 0xceee0
 void __stdcall function_ceee0(long unit_index, long definition_index, short material_index, point3f const *point,
 	vector3f const *forward)
@@ -8128,6 +8139,10 @@ public:
 // lookup sums flip); the held weapon index through the existing hand-weapon getter 6 (the window then opens at 210);
 // the engine through the existing engine getter 4 (same code); the unit lookups through the existing object header
 // getter 8. Body unchanged at 495.
+// M3 lane 6 r310 (H2M_FAST with the fifteen peers, all MATCH each run; control 495): the definition's +0x304 alternate
+// index named once for the three definition-match tests 501 (1785 B, 0x106030 still expanded at the slot loop);
+// `weapon_empty = empty && !loaded;` 495 (same code); the dual-wield flags as one mask test 505 (1799 B); the weapon's
+// definition index named once for its four compares 506 (1793 B); both names 502 (1785 B). Body unchanged.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {

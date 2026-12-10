@@ -1259,6 +1259,16 @@ extern point2f *g_468778;
 // direction dots through dot3f 278; that with every dot through the two helpers, the -0.4 one included, 382 (first
 // difference +0x2); the planar helper with the unit index read from the actor at both calls 389 (1563 B). Body
 // unchanged.
+// M3 lane 11 r228 (H2M_FAST with 0x265d30, 0x25d740, 0x25d690, 0x1e4f90, 0x1a9d80, 0x1a9e00, 0x1a9ec0, 0x1aa750,
+// 0x1e2030, 0x1469f0, 0x10f340, 0xe6900, 0x114b60 and 0x1f4280, all MATCH each run; control 280 at 1557 B, aligned 101,
+// masked 41). Reading: retail keeps the view and the facing pointer in one register (EDI: `add edi, 0x2c` falls inside
+// the -0.4 dot, whose k and j loads are folded onto the view and whose i load reads the facing pointer), which leaves EBX
+// for the prop pointer; ours defines the facing pointer while the view is still live for the dot, so the two interfere,
+// the facing pointer (152) takes EDI, the view (44) EBX, and the prop pointer's main piece is left uncoloured. Forms: the
+// -0.4 dot read through the facing pointer 413 (1562 B, frame 0x44); as dot3f(facing, &actor->unknown290) 370 (1558 B),
+// with the arguments swapped 370, with the weight dot as dot3f(direction, facing) too 370 (same code); the FLT_MAX limit
+// declared ahead of the game-time local 280 (same code); diagnostic, the dot's k and j through the view and its i
+// through the facing pointer 385 (1562 B, masked 36). Body unchanged.
 // @retail 0x1aa0d0
 bool __stdcall function_1aa0d0(long arg_0, s_slot *arg_1)
 {
