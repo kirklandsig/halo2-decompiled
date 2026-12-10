@@ -2139,6 +2139,15 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // it in EDI); that with no samples local at all 549 (same code), with the samples local declared after scan 2 565
 // (2111 B); the distance computed ahead of the dot test, both tests joined by `&&`, 668 (2220 B); one index variable
 // for both scans 418 (same code). Body unchanged.
+// M3 lane 1 r231 (fast screens with 0x22750, 0x22c30, 0x24550, 0x146020 and 0x23690): retail's 0x2c frame keeps the
+// opposite and nearest indices, a scan-2 step counter, the limit, the entries pointer and full homes for the offset and
+// delta vectors (offset.i is stored each pass and never read, delta.k is read back from its home), so both vectors act
+// as memory objects whose fields the back end caches. Forms: scan 2's offset and distance through `source->entries[i]`
+// 549 (2122/2122 B, frame 0x20; the allocator leaves scan 1's nearest index uncoloured, so it lives in memory where
+// retail keeps EDI); that with the distance as `length_sq3f(&offset)` 628 (2057 B; the distance then sums k, j, i as
+// retail, but the dot becomes (k + i) + j and the subtractions run x, z, y); the offset vector declared once ahead of
+// scan 1 418 (same code), and on the 549 form 549 (same code); the 549 form with opposite and its distance declared
+// ahead of the samples local and delta 549 (same code). Body unchanged.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

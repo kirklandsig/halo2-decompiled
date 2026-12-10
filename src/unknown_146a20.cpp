@@ -802,6 +802,13 @@ bool g_47f05b;
 // `if (i == 3)` storing NONE over it 34; the loop through a `long *` local naming the words 34 (same code each, the
 // 0x453760 store still dropped, siblings unchanged). Body: the buffer and pool addresses through a C++ style pointer cast 34
 // (same code). Body unchanged.
+// M3 lane 8 r300 (fast with 0x146b80, 0x22c3e0, 0x146ac0, 0x146bf0, 0x1470f0, 0x147110 and 0x22c0a0, MATCH unless given,
+// 0x146e30 120; control 34; header and body restored each time). Body: `block` typed as the abstract allocator 34; the
+// placement through an explicit `::operator new(sizeof, block)` call expression 34 (same code each). Shared header: the
+// fixed base's three stores through a named pointer to itself 34 (same code); the abstract constructor's three zeros as
+// one chained assignment with NONE stored after 32 (0x146b80 6 and 0x22c3e0 6, both lost; 0x146e30 123); NONE stored
+// first, then the three zeros in a loop 31 (0x146b80 4, lost; 0x146e30 124). The 0x453760 store drops in each. Body
+// unchanged.
 // @retail 0x146a20
 void function_146a20(void)
 {

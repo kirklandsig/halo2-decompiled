@@ -1571,6 +1571,12 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // `update` first 402 (1620 B, two points: under the bar); `sampled_one` declared ahead of the maximum 404; the tail
 // as one exit (the >= 6 arm clearing the counter, the increment in both else arms, one maximum store) 404. The actor
 // index stays a stack argument in each. Body unchanged; blockers as before.
+// M3 lane 12 r250 (reduced-image screen with 0x1e34e0, 25 each run, and 0x2641c0, 0x264210 and 0x25c820, MATCH each
+// run; control 404 at 1624 B): the three release jumps as a `release` flag set in the cases (each then breaking) and
+// one `if (release)` block after the switch 442 (1644 B); the prior state typed `short` 404 (same code); both together
+// 446 (1648 B); `update` and `sample` declared separately with `update` first 402 (1620 B, as listed, under the bar);
+// the second target test written `*(long *)(actor + 0x338) == index` 405. The actor index stays a stack argument in
+// each. Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
