@@ -2885,6 +2885,20 @@ static __forceinline long player_round_ticks(real value)
 // does) 714 (2757 B). Left: retail's frame 0x74 (two byte homes for the lunge/weapon and moving flags), its
 // re-lookups at each weapon read, 0xfffd in ESI with the candidate address formed at each call, and 0xccd20 expanded
 // here: still BLOCKED-BY 0xccd20.
+// M3 lane 13 r220 (fast screen with 0x14d3a0, 0x14e970 and 0xccd20, MATCH each run; control 658 at 2748 B, 582 rows
+// differ once aligned). Held lead, not kept (a new helper whose only caller is this function is match-only): the six
+// player flag sets through one always-inline helper that sets the bits and returns the record, the two 0x20 sets
+// passing it on to the view clear, 644 (2740/2740 B, aligned 558; fast, plain and the file's other functions agree).
+// Retail forms the player pointer after each `or` (`add eax, edi`), where the bare `player_get(...)->flags_word |=`
+// form leaves a dead field address (`lea eax, [.. + edi + 2]`). Also tried: the weapon getter as plain `inline`
+// (diagnostic) 718 (2720 B: two hand-0 sites become calls, 0xccd20 still expands, so the expansion does not follow
+// from this function's inline budget); the getter as a single-exit result 656 (re-measured); that with the two
+// activity bools joined by `|` 718 (2723 B); the two-slot test through the existing 0xcd660 659 (it stays a call: its
+// file is /Ob1); the 0x10 sets through the file's SET_FLAG macro 658 (same code); each 0x10 set through a
+// block-scoped record pointer 644 (the helper's code; a one-use local). On the 644 lead: + the single-exit getter 658
+// (2732 B); + the `|` activity join 717 (2718 B); the weapon flag started false and set by an if 644 (same code); that
+// with the moving flag set the same way 739 (2690 B, retail's frame 0x74); the idle reset chained the other way round
+// 644. Body unchanged at 658; still BLOCKED-BY 0xccd20 (expanded here, a call in retail).
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

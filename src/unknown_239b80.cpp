@@ -1606,6 +1606,25 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // lowest coordinates, just ahead of the scan 114; the lowest scan as a `while` loop with its own increment 111 (same
 // code); the lowest x declared ahead of the lowest y 113; the current index declared after the flag and heading,
 // ahead of the coordinates 112; the flag and heading declared after the lowest scan 118. Body unchanged.
+// M3 lane 8 r301 (H2M_FAST with 0x239b80, 0x239cb0, 0x239d50, 0x23a160, 0x23a220, 0x23a2b0, 0x23a430 and 0x23a6f0, all
+// MATCH each run; control 111 at 784/784 B). The lowest scan storing the index ahead of the coordinates 111 (same
+// code), storing y ahead of x 110; the heading stored ahead of the current index after the scan 113; `best_delta`
+// declared ahead of `best_angle` 110; `best_distance` declared last in the pass 111 (same code). Body unchanged.
+// M3 lane 12 r251 (fast screen with 0x239b80, 0x239cb0, 0x239d50, 0x23a160, 0x23a220, 0x23a2b0, 0x23a430 and 0x23a6f0,
+// MATCH each run unless noted; control 111 at 784 B, aligned 25, register-masked 10). Reading: retail treats the hull
+// count as a 16-bit value kept in a 4-byte frame cell: the compaction subtracts the two index registers whole (`mov
+// ebx, edi; sub ebx, esi`), stores EBX unextended, widens it only for the copy size (`movsx edx, bx; shl edx, 1`), and
+// the not-convex exit reads the cell as a word; and the count parameter stays in its home (`current = count` and the
+// pass test read it there, only the lowest scan's bound is copied from EBX). Forms, with aligned counts: `short
+// current = count` declared ahead of the first call, after or before the hull count, 157 each (792 B, aligned 66: the
+// points then arrive in EDI and current takes ESI); the compaction as `hull_count = i - j` with the copy size from
+// `(short)hull_count` 116 re-measured (aligned 32, masked 13: the span is narrowed after a second sign extension, not
+// retail's rows); both together 156 (791 B, aligned 104). A `short` hull count: with the span local or with
+// `hull_count = i - j` and the size from it 212 each (764 B, 0x239d50 DIFF: the count becomes a register argument
+// and takes EBX whole, the hull count goes to EAX pieces); with the size from `i - j` 121 re-measured (784 B, aligned
+// 37, masked 14); with the copy ahead of the store 132 (aligned 46). The long hull count stored as `(short)(i - j)`
+// 209 (767 B, 0x239d50 DIFF). So the long count with short reads is still the only form that keeps the count
+// parameter out of a register. Body unchanged.
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {

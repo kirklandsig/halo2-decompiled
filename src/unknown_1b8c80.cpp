@@ -1397,6 +1397,16 @@ extern "C" void _ReadWriteBarrier(void);
 // the data argument's candidate on EDX; it ties with the slot's at priority 28 and goes first because it is defined
 // first (inlined arguments are evaluated right to left), so the open point is one more entry-block reference to the
 // slot, or the slot defined ahead of the data without being live across the pool load. Body unchanged.
+// M3 lane 2 r216 (reduced-image screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6). The arms in a routine taking
+// (actor, state), the lookup and the final store in this function, no barrier: the routine as a plain external-linkage
+// `inline` 197 (52 B, the link keeps it a call); `static` with no inline keyword 194 (48 B, a call, this function's
+// entry retail's through +0x1e with the slot load in it); always-inline 44 (208 B); always-inline with the parameters
+// (state, actor) 44 (208 B); the busy test kept here and only the three arms in an always-inline (actor, state)
+// routine 44 (208 B). So only a call keeps the slot's copy in the entry block. Body unchanged.
+// M3 lane 5 r314 (reduced-image screen with 0x1ba3f0/0x1ba5c0, both MATCH; control 6): one flat chain with the busy test
+// repeated in each arm's condition, with/without the barrier 52 (215 B) / 57 (218 B); no state local, the slot cast at the
+// flags test and at the point copy, with the barrier 6 (same code); the barrier alone at the very top, ahead of the state
+// and the lookup, 44 (208 B); the barrier alone between the state and the lookup 44 (208 B). Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {

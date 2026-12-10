@@ -1519,6 +1519,19 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // ranking); the variant and the summary as a two-pointer record returned by a file-local inline 148 (493 B: the
 // record's members get stack homes); callers 69/94 in all five. On the 8 form: the opening's two address tests
 // through that by-value inline 8 (same code, callers MATCH). Body unchanged.
+// M3 lane 2 r216 (reduced-image screen with 0x6e500, 0x72700, 0x6e910, 0x5c5c0 and 0x5b080, all MATCH on main; control
+// 22; the NULL-preset pair on the plain `for` copy with the reference-bound mask rebuilt 36, callers 69/94). Ledger on the
+// 36 form: the session 97 (the pair arm +16 and the variant/summary-flag block +16, each two session uses among four
+// candidates; the copy loop -10) against the index 90; the session must fall to 89 to colour after it. Forms on the 36
+// form: the variant named after the summary getter 36; the variant named at the top of the state block, ahead of the
+// pair 36; the member count read from the field at its three uses 132 (495 B); the variant named in the player test's
+// arm just ahead of the call 39; the variant and the summary fetched after the two clears 113 (callers 69/94 in all
+// five). Body unchanged.
+// M3 lane 5 r314 (reduced-image screen with 0x6e500, 0x72700, 0x6e910, 0x5c5c0 and 0x5b080, all MATCH on main; control
+// 22). Forms on main's body: the opening's address tests grouped as `!flag || !(&a && &b)` 22; the opening as a positive
+// test with an empty then-arm and the work in the else 22; the player loop's two tests as two `continue`s 22 (the three
+// the same code); the variant named at the function's top, ahead of the state test, 52 (callers 69/94); no variant local,
+// `session->data4db0` passed at the call, 55 (callers 69/94). Body unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {

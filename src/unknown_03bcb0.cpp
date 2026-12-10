@@ -2599,6 +2599,12 @@ PRIVATE inline void *primitive_mask_get(s_primitive_data_4d0b0 *data, long index
 // bitmap in EBX, gives EBX to the mask result inside that arm and sets it to NONE again with `mov ebx, -1` after the
 // 0x4dc60 call, where this build keeps bitmap in a frame cell; so that arm ends bitmap's first value in retail's
 // source. Body unchanged.
+// M3 lane 13 r220 (fast screen with 0x4daa0, 0x4d720, 0x4d640, 0x449e0 and 0x4dc60, MATCH each run; control 265 at
+// 1418 B, 178 rows differ once aligned). A forced-ranking search (12 compiles) found no single decision below 265: the
+// first difference is in the scheduler's first region (retail loads the tag and the definition ahead of the packed
+// decode). Forms: the mode 18/19 override as two nested tests 265 (same code); the early return testing the mode
+// first 437 (1398 B); the mode-5 test with the compound flag ahead of the tag 265 (same code); the prefetch counter as
+// a long 441 (1391 B); the mask and stream pointers declared beside `extra` 416. Body unchanged.
 // @retail 0x4d0b0
 void __stdcall function_4d0b0(long tag, long first, long second, long mode,
     long fourth, long packed, void *record_address)

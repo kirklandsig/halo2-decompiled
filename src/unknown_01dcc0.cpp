@@ -992,6 +992,23 @@ long g_55e6c0;
 // saved ahead of EDI, the swap unchanged); the upper test as `4 < count` 29; the clamp as an if / else-if / else chain
 // with a compiled-out-statement marker (`do {} while (false);`) in the two constant arms 29, in the count arm and at
 // the join 29 (the three the lead's code). Body unchanged.
+// M3 lane 12 r250 (reduced-image screen with 0x1dc40, MATCH each run; control 29; r122's lead without the header
+// pointer change re-measured 31 at 484 B, the height/count swap and the header lea's place left). Allocator view of
+// that lead: the clamp (36, refs 4) is coloured ahead of the height's top piece (24, refs 2) and takes EAX; the count's
+// own piece (20) then follows the clamp into EAX. Forms on the lead: the clamp as a copy of the count with the two
+// tests on the count assigning the copy 165 (497 B); the copy made ahead of the kind store and clamped in place by
+// the ternary at the clamp 168 (503 B); the lower bound as a ternary and the upper bound as an if on the local 140
+// (485 B); the entry bound as a reference (`entry.`) 31 (the lead's code); the three zero stores as one chained
+// assignment 33. Re-measured listed forms: the upper bound tested first 153 (495 B), the entry formed at the top 38.
+// Body unchanged.
+// M3 lane 8 r302 (reduced-image screen with 0x1dc40/0x1db10/0x1d770, all MATCH unless noted; control 29; r122's lead
+// re-measured 29 at 484 B with the header pointer formed ahead of the flag store, 31 with it after). Allocator view on
+// the lead: the levels value is coloured in the first pass (36) while the whole height fails and its top piece (24) is
+// only coloured in the fourth pass, so the levels value picks first; every candidate live across the kind block carries
+// a one-point EAX score and the levels value none. Forms: on the 31 base, the height stored a second time ahead of the
+// clamp (diagnostic) 33; on the lead, the packing accumulated from the width term (`packed = width - 1; packed |= ...`)
+// 29 (same code); a redundant `if (levels > 0)` around the level loop 160 (511 B); `if (entry->element_count > 0)`
+// around it 36 (484 B); the select as `-(long)linear & packed` 125 (492 B; 0x1dc40 9). Body unchanged.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {

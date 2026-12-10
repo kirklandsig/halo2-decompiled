@@ -1740,6 +1740,23 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // (`unit_index == NONE` first) 718 (other code, same score); the location declared ahead of the actor block 718 and
 // the raised point declared there 718 (same code each); the actor's unit fetched after the previous-direction block
 // 909 (3745 B; 0x29a190 then 47). Body unchanged.
+// M3 lane 1 r231 (fast screens with 0x2c0d00, 0x29a190, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060 and 0x25d810, all MATCH;
+// control 718 at 3731 B, +0x4a): in the sphere loop retail keeps the sphere radius in XMM3 and the centre's z (then the
+// k difference) in XMM4, ours the other way round. The allocator ranks the centre's z (its z tests and difference uses)
+// a few points above the radius (whose rank loses the blocks of the moving test where it is live but unread), so the z
+// is coloured first; retail then squares the differences before the combined radius, where ours computes the combined
+// radius first. Forms: the obstacle radius (`local_a47c5e + inflation`) named once ahead of the moving test and passed
+// to both adds 850 (first +0x1); the upper z test written radius first 718 (same code); the centre's z copied into a
+// local for both z tests and the k difference 720; the lower z test written position first, with both obstacle radii
+// inflation first, 718 (same code); both radius products written scale first 718 (same code); the sphere radius
+// declared at the object scope ahead of the sphere loop 718 (same code). Body unchanged.
+// M3 lane 14 r219 (fast screens with 0x2c0d00, 0x29a190, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060 and 0x25d810, all
+// MATCH; control 718 at 3731 B, aligned 165, masked 73; the no-actor `else straight = true;` lead re-measured 544,
+// masked 66). Forms: the sphere gate with no combined-radius local (the sum written twice in the test) 863 (3713 B);
+// the object gate with no object-radius local 863 (3713 B); both 863 (3713 B); the third marker loop through a
+// `marker` pointer like the other two loops 720; that with the sphere gate's local dropped 718 (same code as main:
+// one local fewer and one more give back retail's length, and the radius rank does not move with the extra use).
+// Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

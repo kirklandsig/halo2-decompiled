@@ -1770,6 +1770,38 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // ahead of the build call, alone on this body, 213 (661 B); the unscaled test as an empty `if (unscaled)` arm with the
 // fallback in its else 188 (same code); the loaded pointer declared at the top beside the result 188, or on its own
 // line ahead of the call 188 (both the same code). Body unchanged.
+// M3 lane 8 r301 (H2M_FAST with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and
+// 0x12d5a0, all MATCH unless noted; control 188 at 651/658 B). The scale as `if (g_468841) {...} else scale = bias;`
+// with no initialiser 214 (661 B; 0x12c450 drops to 36); the restricted and failed flags declared ahead of the scale
+// block 197; the unscaled flag declared first 188 (same code); the scale declared first 190; the result declared after
+// the scale block 196 (653 B). Body unchanged.
+// M3 lane 2 r217 (H2M_FAST with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and
+// 0x12d5a0, all MATCH each run; control 188 at 651/658 B). GC r8's both-arm 65 lead rebuilt (656 B; its repeated
+// priority is `long priority = 2;` ahead of `if (restricted) priority = 2; else if (wait) priority = 7; else if
+// (flags & 8) priority = 5; else if (flags & 16) priority = 1;`) and traced. Readings on it: (1) the swapped homes
+// of the result and the restricted flag are a count: the result's home has 5 packing references against the flag's
+// 4, because the assignment from the shared texture is written twice; retail's two stores, loop store and reload
+// make 4 and 4, and the flag reaches its count first. The assignment written once after the throttle (the recorded
+// 78, 658 B) has retail's homes. (2) The zero after the load call is a candidate over the post-call blocks (9
+// references, only the loop arm's wait clear costed). It is inserted at priority -9 with cost 1 while EBX is free,
+// but its turn comes after the block pointer's (-1) and after a recount that puts the result (7) and the bitmap
+// ahead and leaves the zero at cost -1, not coloured. The time load then takes EBX as a fourth scratch register,
+// and that is the whole loop difference: with EBX held, retail has to fold the block address first, load the time
+// into ESI and mask the index twice. With a constant stored in place of the time (diagnostic) the flags colour ahead
+// of the recount and the zero takes EBX. A forced-ranking search on the lead (60 single decisions on the zero, the
+// block pointer, the two hoisted globals, the flags and the result) is best at 58, the zero ranked over the block
+// pointer, which then stays in memory; no single decision matches. (3) The assignment written once ahead of the
+// nested throttle (224, 671 B) puts the store between the mode test and its branch as retail does; there the result
+// ranks -3 against the bitmap's 8 in the fourth pass and the bitmap takes ESI. A forced compile of that form with
+// the result ranked over the bitmap is 65 with retail's homes and the first difference at +0xc5. In that form the
+// first mode's temporary ranks 10 against the second's 8; the both-arm lead has them at 4 and 12, which is retail's
+// ECX and EAX.
+// Forms: on the 65 lead, 0x12c990's last resident read without the volatile cast 65 (same code, 0x12c990 MATCH); the
+// priority chain ending `else if (flags & 16) priority = 1; else priority = 2;` 113 (656 B); main's priority chain
+// 101 (664 B); the both-arm assignment with the inner wait test kept under the throttle arm 65 (same code). On the
+// single assignment ahead of the nested throttle (224): the wait tests on the result 224; no shared local (the
+// result straight from the getter, the tests on the result) 224; the second mode read into a local ahead of the
+// first test 225; the first mode read into a local ahead of the assignment 224. Body unchanged at 188.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

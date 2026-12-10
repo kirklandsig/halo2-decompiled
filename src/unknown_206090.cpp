@@ -1510,6 +1510,21 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // paren pairs as an operand-order phase: one, two and three pairs around the first loop's steering product 1337, 1341,
 // 1365 (6249 B); one, two and three pairs around the contact loop's damping product 1327, 1356, 1386 (6265 B). The
 // phase does move the products, but the unshifted one is the best of each four. Body unchanged.
+// M3 lane 12 r250 (fast screen with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, MATCH each run; control 1291
+// at 6238 B). Forms of the magnitude helper: its copy declared bare and assigned 1291 (same code); the copy filled
+// member by member 1596 (5996 B: the copy is then dropped and the squares go to SSE, the direct read's code); the
+// copy's length through dot3f 1328 (6238 B); the float sum named ahead of the root 1327 (6238 B); the copy made from a
+// `vector3f const &` bound to the argument 1386 (6265 B). Only the whole-aggregate copy keeps retail's x87 squares
+// (`fld m32; fmul m32` read twice), but each inlined copy keeps its own home. Body unchanged.
+// M3 lane 12 r251 (fast screen with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, MATCH each run; control 1291
+// at 6238 B). The wheel's +0x88 factor in a two-use named local declared at its first use 1375, at the wheel loop's
+// top 1365 (retail loads it in the steering clamp's first block and keeps it in a register for both products); the
+// contact definition's bit 1 read at each of its two uses (no local_41) 1368 (6249 B); the steering update's test
+// reusing the dot it has just summed (`local_77 > 0.0f`) 1283 (6249 B; not retail: retail sums that dot a second
+// time, k and j first, right ahead of the compare, so the gain is positional); the excess slip computed after the
+// impact direction's normalize 1320 (6249 B); the query row pointer formed after the 0x207ab0 call 1299. Retail's
+// last magnitude squares the scaled vector in x87 from its own frame cells, each component loaded twice. Body
+// unchanged.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

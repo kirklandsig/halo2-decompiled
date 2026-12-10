@@ -2352,6 +2352,22 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // aligned 231), the lightmap copy and the bias moved ahead of the normal 474 (2194 B, aligned 246), both 519 (2202 B).
 // Lead (statement orders, kept only with a match): the 474 form; what is left there is the normalize's j/k operand
 // order and its length home, the pins' register choices and retail's limited colour stores. Body unchanged.
+// M3 lane 1 r231 (fast screens with 0xd4080, 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80, 0x13b390, 0x30bf0, 0x170d70 and
+// 0x209520): in the scan's flag test the flags address `block->entries[i].flags` sorts above the shifted mask among the
+// operands, so ours tests `ebx, eax` where retail has the mask first; only a simpler flags address (a walked entry
+// pointer) sorts below the mask. Forms: a walked entry pointer stepped in the for increment 564 (2195 B; the test is
+// retail's, but the block then arrives in ECX, the query in EAX and the type on the stack); the pointer stepped at the
+// end of the body 564 (same code); the walked pointer with the shifted mask named ahead of it 549 (2189 B, frame 0x24;
+// the scan is retail's apart from the mask computed ahead of the count test, the block in EAX and the type in ECX as
+// retail, but the query on the stack where retail passes it in EDX); that with the pointer declared ahead of the mask
+// 549 (same code); the mask named inside the loop body 567 (2200 B). Body unchanged.
+// M3 lane 1 r232 (fast screens; control 501 at 2189/2189 B, +0x2b): retail copies the lightmap and loads the bias while
+// the length is summed (i*i + j*j) + k*k; ours sums k first and swaps the length's home (+0x10) with the normalize
+// magnitude's (+0x3c). Forms: the normal as an aggregate copy `vector3f normal = *input_normal;` 467 (2197 B, first
+// +0x8; the length's sum is then retail's, but the convention flips, the block in EDX and the query on the stack, and
+// the caller 0xd4080 rises 239 -> 414 on the same screen: not a gain); the length and its store ahead of the normal's
+// copy 527 (2193 B); the lightmap copy and the bias read ahead of the normal block 531 (2189 B); the same between the
+// length store and the normalize 538; the length first with the aggregate copy 530 (2195 B). Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)

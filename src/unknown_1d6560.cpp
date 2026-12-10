@@ -1312,6 +1312,23 @@ void __stdcall function_1d6560(s_havok_component *component, s_physics_model_own
 // absolute index, header array and byte type: case 0 through havok_object_get 96 [13] (owner ECX, index EAX, component
 // on the stack); with the kind-7 route as `return type == 1 ? 0xc : 1;` 95 [13]; as `if (type == 1) return 0xc;` 95
 // [13]; with no object-index local 101 [13]; the ternary with case 0 through havok_object_get 95 [13]. Body unchanged.
+// M3 lane 8 r301 (H2M_FAST with the caller 0x1d5bf0 in brackets and 0x1d6560, 0x1d6630, 0x1d5ec0, all MATCH; control
+// 96 [0]). On main's two-read body: `long result;` declared first 96 [0] (same code); no object-index local (the field
+// at both type lookups) 97 [146] (264 B); the rigid body formed after the kind-7 route 100 [0] (264 B); the rigid body
+// declared ahead of the object index 100 [13]; the type read once into a byte used by both switches with the object
+// index used by both lookups (no one-use local) 117 [213] (236 B). Body unchanged.
+// M3 lane 2 r217 (H2M_FAST with the caller 0x1d5bf0 in brackets and 0x1d6560, 0x1d6630, 0x1d5ec0, all MATCH each run;
+// control 96 [0] at 268/256 B). Base: the type through a file-local always-inline accessor of the component (object
+// index read first, long type) ahead of the rigid body, case 0 through the component: 124 [194] (276 B; the entry is
+// retail's through `mov ecx, [eax + 8]`, then the rigid body takes EAX and the type EDI, so the kind drops to the
+// stack). Allocator ledger on it: the rigid body ranks 94 (88 from four entry-block references: the times-nine `lea`,
+// the shift and the add are all written to it), the object index 73, the header array 53, the index parameter 44
+// (coloured ESI, retail's `mov esi, ecx` copy), the type 28. Retail's registers need the rigid body at 28 or below,
+// which is one entry-block reference: the type then colours first on the tie and takes EAX, and the rigid body falls
+// to the parameter's ESI. Forms on that base: a named byte offset ahead of the accessor with the rigid body formed
+// after it 118 [155] (272 B); the offset after the accessor 117 [194] (268 B); the body array loaded ahead of the
+// accessor and `+= index` after it 124 [194] (276 B); the body array named ahead of the accessor and indexed after it
+// 118 [154] (268 B); a byte type 106 [9] (264 B); the rigid body ahead of the accessor 98 [13] (256 B). Body unchanged.
 // @retail 0x1d69d0
 long function_1d69d0(s_havok_component *component, long kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {

@@ -870,6 +870,15 @@ PRIVATE inline real shape_dot(vector3f const &a, vector3f const &b);
 // through dot3f 234 (1238 B); the state dot through the file's shape_dot(*old_up, up) 244 (1244 B); the forward cross
 // built straight into the forward result, no forward local 310 (1229 B, 0x1e5af0 20); the axis length named for its
 // zero test 234 (1238 B). Body unchanged.
+// M3 lane 3 r374 (H2M_FAST with 0x1e5af0, 0x30bf0 and 0x1faa20, all MATCH unless noted; control 232 at 1234 B). Rank
+// reading of the forward crosses: retail multiplies the old-forward fields from memory by up's registers and up's
+// registers by the old-up fields, so it ranks the old-forward loads above up and the old-up loads below it; ours ranks
+// the old-up loads highest, then old forward's i, then up, then old forward's j and k. 1-8 unused initialised locals
+// at the top (diagnostic) 233/294 (1229 B)/230/228/232/232/232/232, the forward crosses unchanged in each, so it is not
+// a symbol-count phase. Forms: the forward pair as the negated pair (`contact_cross(&up, old_forward, &cross);
+// contact_cross(&cross, &up, &forward);`, the same values) 232; the fallback pair negated likewise 233; both 233; the
+// old forward as a const reference to the state's field 232 (same code); as a value copy, const or not, 314 (1237 B,
+// 0x1e5af0 43). Body unchanged.
 // @retail 0x1f1460
 void function_1f1460(s_shape_state const *ground, vector3f *up_result, vector3f *forward_result,
     s_shape_carrier_contact const *state)
@@ -2388,6 +2397,11 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // change's length through the existing magnitude3d 509 (3057 B); the output velocity through a vector pointer local
 // for the relative vector and the write back 494 (3056 B); the output's previous velocity through a const vector
 // pointer for the sum and the offset 476 (3047 B). Body unchanged.
+// M3 lane 14 r218 (reduced-image screens with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0 and 0x2b400, all MATCH;
+// control 198 at 3047 B). The first arm's cross through the header's cross3f 198 (same code), through the file's staged
+// cross helper 505 (3057 B); the direct arm's two bounded copies member by member 597 (3015 B); its step scale with y
+// first 198 (same code); the three flag bits as bool casts of the shifted word 196 (3050 B: the head is unchanged, the
+// damping bit still in ECX; the change is a longer sequence further on, not a gain). Body unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
@@ -3019,6 +3033,13 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // declared `__forceinline` 413 (identical code). Allocator reading on main: the entry zero is referenced in three early
 // blocks and the final loop only (the `< 0` test takes a fresh `xorps`, the two `== 0` tests a memory operand), so it
 // spans 27 unreferenced blocks, ranks -105 and is not coloured. Body unchanged.
+// M3 lane 8 r301 (H2M_FAST with 0x1f19c0, 0x1f2a80 and 0x1f2e60, all MATCH each run; control 413 at 2089 B). The final
+// loop's height read at its use (no `height` local) 414 at retail's 2084 B: the sum then loads the request point's z
+// first, as retail's hoisted sum does, but it is computed in the loop and 0.001 takes XMM6 where retail hoists the
+// zero; with a stepping bool before the loop for its test (one use) 411 (2087 B). The admission's stepping test as
+// `!(flags & 2)` 413, the object index read from the contact at each use 413, the result's compare threshold-first
+// 413, the height sum split into `height = z; height += settings` 413, the height through the request point's z 413
+// (all the same code: the local's sum keeps the settings field first). Body unchanged.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)

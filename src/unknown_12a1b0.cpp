@@ -4169,6 +4169,23 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // bit computed inside the NONE guard 719 (2485 B). Forms: the impulse init from the flags' low byte (retail's `movzx`)
 // alone 677 (2489 B); the four impulse bit updates through the existing dword flag helper alone 495 (same code: the
 // pairs under one test still merge, where retail tests each bit's flag again). Body unchanged.
+// M3 lane 5 r313 (fast screen with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070, 0x21cf80, 0x21a050, 0x21a080, 0x21bd00,
+// 0x21be20 and 0x21b940, MATCH each run; control 495 at 2504/2518 B, aligned 217, masked 105). Allocator reading: the
+// track definition ranks 120 (its loop-top block alone +160) and takes EBP, the last free callee-saved register; the
+// track pointer ranks 100 (31 references, but live and unread through 76 blocks against the definition's 64) and is cut
+// into pieces. Retail's impulse block tests each bit twice (`and al, 1; je`, then `test al, al; je` on the same bool)
+// and computes the second bit after the first pair; ours merges each pair under one test. Forms: the four impulse tests
+// on the flags expression with no bools 625 (2507 B: the pairs then test separately, but the flags are read again
+// after each join); the second bit's bool declared after the first pair 636 (2507 B, the pairs still merge); that with
+// each pair's second test on the expression 675; the second tests alone on the expression 669 (2536 B); the four
+// updates as conditional expressions 495 (same code); a `short` loop counter 640 (2511 B); the track definition read
+// as `definition->tracks[i]` at each use 773 (2617 B); the track read through the storage at each use 730 (2633 B);
+// both 893 (2748 B). Body unchanged.
+// M3 lane 8 r302 (reduced-image screen with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070 and 0x21cf80, MATCH unless noted;
+// control 495 at 2504/2518 B, aligned 269). Forms: the alternate flag as `(bool)(flags & 1)` 495; as `flags & 1 ? true
+// : false` 495 (both the same code); the two gates as one `definition_index != NONE && looping_sound_system_available()`
+// test 768 (2510 B; 0x18a7b0 27, 0x21d630 120); the definition pointer formed ahead of the availability test 509;
+// `created` declared at the top beside `result` 567. Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

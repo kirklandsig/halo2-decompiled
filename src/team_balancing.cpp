@@ -1497,6 +1497,13 @@ bool balance_teams_by_count(long player_count, long const *party_indices, long t
 // imbalance placements) kept the count in EBX every time. Allocator reading: the count ranks 63 and finds EAX scored
 // one higher only because the fill value (`next_party`, the `rep stosd` source) wants it, so it takes EDX; it would
 // need about 43..47, below the loop's party value at 48, to land in EAX. Still the one exchange.
+// M3 lane 7 r293 (H2M_FAST with 0x91e30 and 0x91fc0, MATCH each run; control 34). Allocator reading: the player count
+// ranks 63 (entry block +56, preheader +10, fill guard +4, fill +16, -23 over the copy loop) and is coloured second; it
+// sees EAX at score 1 (the fill value's pending EAX preference from the `rep stosd`) and EDI at 1, so it takes EDX; a
+// forced-ranking search's best is that one pick into EAX (34 -> 3). Forms: the copy bound written `i < total -
+// extra_count` 72; the fill counted by a separate `remaining` down to zero 62; the clamp in one expression without the
+// excess local 45 (192 B); the maximum test as `!(party_indices[i] + 1 < next_party)` 35; the fill through a `long *`
+// cursor at `&parties[player_count]` 35. Body unchanged.
 // @retail 0x91f00
 bool balance_teams_can_add(long player_count, long const *party_indices, long extra_count, long team_count,
 	long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum, bool use_parties,

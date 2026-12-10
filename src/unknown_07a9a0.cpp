@@ -2478,6 +2478,19 @@ static inline bool ratings_party_limited(s_surface_description *variant)
 // 878 (2780 B); the party flag passed straight to the balance call 868 (2780 B); the type-5 exit as `return false` 832;
 // the rating variant as a conditional expression 832 (both the same code); the variant's type in a named local used at
 // every test 860 (2836 B). Still BLOCKED on the top 0x192e60 inline. Body unchanged.
+// M3 lane 5 r313 (fast screen with 0x73530, 0x63220, 0x192e60, 0x193300, 0x1932c0, 0x631f0 and 0x192db0, MATCH unless
+// noted; control 832 at 2812/2828 B, +0x2, aligned 973, masked 391). Calls in ours: 0x1934f0 (the top lookup
+// expanded), 0x193300, 0x1932c0, 0x1934f0, 0x631f0, 0x1931a0, 0x91e30, 0x193250, 0x91f00; retail: 0x192e60,
+// 0x1932c0, 0x1934f0, 0x1931a0, 0x91e30, 0x193250, 0x91f00 (0x193300 and 0x631f0 expanded). Forms: the type-5 scan as
+// a `while` loop 832; the scan's `if (!result) return result;` after the type-5 block 832 (both the same code);
+// `available` from `out->player_count` after the output count's store 918 (2728 B, 0x73530 8); the loop's lookup
+// through the existing 0x192db0 889 (2752 B: the call stays out of line and the top lookup still expands); the same
+// as a conditional initialiser 894. Still BLOCKED on the link's inline choice for the top 0x192e60. Body unchanged.
+// M3 lane 1 r232 (fast screens; control 832 at 2812/2828 B, +0x2): the opening test split into two `if`s 832; three
+// separate opening `if`s 832; the variant's null test ahead of the count test 832 (all three the same code); the
+// variant lookup after the summary and capacity reads 818 (2816 B) but 0x73530 1 (the session then arrives in ECX, not
+// EAX; lead only); the player's adjusted value started from `rating` in place of a second `summary->first[i]` read 844
+// (2800 B). Still BLOCKED on the link's inline choice for the top 0x192e60. Body unchanged.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

@@ -5213,6 +5213,12 @@ bool session_peer_map_set_connected(s_session_peer_map *map, const s_session_mem
 // same with the kept arms returning it 243 (first +0x8); the result stored ahead of the pending bit and not behind
 // the arms 240 (1272 B); the accept block ending `return result;` 337 (first +0x2a); the acknowledge and proceed flags
 // declared ahead of the result 32 (same code). Body unchanged.
+// M3 lane 3 r374 (H2M_FAST with 0x5e3f0, MATCH each run; control 295, aligned 145; lane 1 r196's 32 form rebuilt, 32,
+// aligned 7). On main: the result bound by reference (`bool &accepted = result;`) for the kept arms' store, and the
+// result read through a const reference (`bool const &kept = result;`) at the return after the disconnect or at
+// `done:`, 295 each (same code). On the 32 form: the reference for the accept block's store or the kept arms' store,
+// and the const reference for the post-disconnect test or for `done:`, 35 each (the same code as one another: the accept
+// block's store and reload take a home of their own at +7, the rest of the 32 form unchanged). Body unchanged.
 // @retail 0x5e7f0
 bool __stdcall function_05e7f0(c_class_58d20 *session, const s_type_99af70 *address, const void *message,
  long *reason, bool *has_identity, s_session_member_identity *identity)

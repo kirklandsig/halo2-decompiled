@@ -3860,6 +3860,12 @@ real g_47ff30 = 2.5f;
 // facing pointer declared beside the definition pointer 676; the acceleration scale read just ahead of the force lines
 // 734 (3205 B); the desired transform filled ahead of the current one 677; the mass read at the top beside the
 // acceleration scale 793 (3194 B). Body unchanged.
+// M3 lane 3 r374 (H2M_FAST with 0x2056e0, 0x2053c0 and 0xef4f0, all MATCH each run; control 672 at 3244 B). Frame
+// reading: two of ours' twelve 4-byte cells hold the left cross's facing.i * up.k and facing.i * up.j products, reused
+// by the bank axis cross; retail keeps the same two products in memory there, so they are not the extra cell. Forms:
+// the state scale read once into a named local ahead of the forces (forces, frictions and torque) 707 (3226 B), the
+// same local beside the acceleration scale 790 (3187 B); `force` or `left` declared at the top 672 (same code each).
+// Kept: the bank-limit tests through the existing vehicle_magnitude in place of its body written out, 672 (same code).
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -4006,7 +4012,7 @@ void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state
 		slip_scale * maximum_bank;
 	real bank = turn * maximum_bank * -0.25f;
 
-	if ((bank >= 0.0f ? bank : 0.0f - bank) > maximum_bank * 0.075f)
+	if (vehicle_magnitude(bank) > maximum_bank * 0.075f)
 	{
 		if (0.0f > bank)
 		{
@@ -4020,7 +4026,7 @@ void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state
 			bank = slip;
 		}
 	}
-	else if ((slip >= 0.0f ? slip : 0.0f - slip) > (bank >= 0.0f ? bank : 0.0f - bank))
+	else if (vehicle_magnitude(slip) > vehicle_magnitude(bank))
 	{
 		bank = slip;
 	}
@@ -4426,6 +4432,21 @@ PRIVATE inline real vehicle_angle_fraction(real angle)
 // only. Calling 0x1427f0 into the acceleration vector instead keeps it (1192). The expanded transform stores
 // nothing through a pointer and the candidate and block counts do not change (233 and 207 against 232 and 207), so
 // what ends the value's reuse comes before allocation; not found this round.
+// M3 lane 15 r214 (reduced-image screens with 0xa75d0, 0x142640, 0x1427f0, 0xba690 and 0xf6670, MATCH each run;
+// control 1000 at 4698 B, aligned 893, masked 474; "kept" below = the zero-vector pointer loaded into EBX at entry as
+// in retail and main). Round 228's retail call set rebuilt (both helpers moved to the non-/Ob1 matrix file, the head
+// through 0x1427f0 into the acceleration vector, the reference at the 0xa75d0 site, the squared slopes) 1160 (4730 B,
+// aligned 730, masked 409), lost. Isolating the zero pointer: 0x1427f0 alone moved with that head, 0x142640 still a
+// call, 1102 (4682 B), lost; that head with 0x1427f0 left a call 1192, kept; the head's transform written out in place
+// into the acceleration vector with direct members (a diagnostic: a helper's body by hand) 1086 (4698 B), kept; the
+// same through pointer locals for the matrix, the input and the output, as the expanded helper has them, 1139
+// (4714 B), lost; the direct form without the scale test (diagnostic, not equivalent) 1127, lost; on the full form,
+// 0x142640's transform written out in place 1179, lost, and 0x142640 left a call 1115 (4618 B), lost. Allocator
+// reading: on main the pointer's piece runs from the entry block to the airborne block (refs 5: +44 at entry with 11
+// candidates, +18 in the airborne block, minus 54 over 35 live blocks that do not read it, priority 8) and takes EBX;
+// with 0x1427f0 expanded the same value is a piece of the entry block only (refs 2, priority 32) and takes EAX. So the
+// split is decided by how the head is spelt (the expanded helper's pointer temporaries end it), not by a store.
+// Body unchanged.
 // @retail 0xf3010
 void __stdcall function_f3010(long vehicle_index, s_vehicle_physics_state *state, real steering)
 {
@@ -5587,6 +5608,15 @@ PRIVATE inline void vehicle_cross(vector3f const *a, vector3f const *b, vector3f
 // code: the shared up row k written sine term first; rows j and k sine first; row k's products written trig first;
 // all three rows cosine first; the flag test as `0.0f < fraction`; the fallback test as `!function_30bf0(up)`. The
 // shared block's load order is canonical, not the spelling's. Body unchanged.
+// M3 lane 3 r374 (H2M_FAST with 0xf4800 948, 0xf4250 and 0x30bf0 MATCH each run; control 118, aligned 114, masked
+// 100). Retail's default arm and roll arm both end with the cosine in XMM4 and `cosine * up.i` in XMM5 (cosine first in
+// the default arm, up first in the roll arm) and the axis in XMM0-2, then share one tail: the shape of two expansions
+// of one inlined body whose tails merge. Forms: the whole flip block (switch, rotations, left cross) as one
+// `__forceinline` file-local helper taking (vehicle, fraction, result) 119 (795 B, aligned 104, masked 95; lead, a new
+// one-caller helper is match-only), with (result, vehicle, fraction) 119 (same code), as plain `inline` 571 (out of
+// line); the up rotation and left cross as a `__forceinline` helper (matrix, axis, sine, cosine) called in the default
+// arm, which returns, and after the roll 375 (981 B, no merge); the whole-block helper with its default arm calling
+// that helper and returning 320 (941 B), with the up rotation written in both arms 321 (942 B). Body unchanged.
 // @retail 0xf44a0
 bool __stdcall function_f44a0(long vehicle_index, matrix3x3 *facing, s_vehicle_physics_state *state,
 	matrix3x3 *result)
@@ -6999,6 +7029,15 @@ bool __stdcall function_f8070(long bit, word const *flags);
 // the selection spelt as two if/else statements 72 (same code), with the flags address in a `word *` local 76, with a
 // default `&unknown3f0` and one negated test 74, with the speed as a default and an `if` 84 (2977 B). All screens
 // reverted; nothing kept here.
+// M3 lane 15 r214 (reduced-image screens with 0xf78e0, 0xf78b0, 0xf8070 and 0x24590, MATCH each run; control 569 at
+// 2977 B, aligned 82, masked 20). Retail calls 0xf8070 from this function only (two calls, its address never formed),
+// so the zero and result numbering stays BLOCKED-BY 0xf8070. The 0xb000597 else arm's EBX/EBP swap is on main's body
+// too: the allocator ranks the velocity pointer 28 (its arms +4 and +4, the dot block +24 with four candidates, minus
+// four) above the flags address 12 (+12, +4, minus four), so the pointer takes EBX. Forms on main: the velocity
+// pointer's lifetime ended in a block with the speed selection and `moving` 569 (same code); the velocity as a
+// `vector3f const &` 569 (same code); the dot through dot3f(&forward, velocity) 570; the flags address in a
+// `word const *` local for both calls 569 (same code); the speed selection ahead of the velocity selection 617 (2974 B,
+// first difference +0x1); the moving limit named ahead of its use 569 (same code). Body unchanged.
 // @retail 0xf6d10
 bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *active)
 {
@@ -8259,6 +8298,12 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // run; control 948 at 5094 B, aligned 1024). The dive sign as `pitch < 0.0f ? 1.0f : -1.0f` 948; the speed target through
 // vector3f_scale of the forward 948; the strafe target through vector3f_scale of the facing's left 948 (the three the
 // same code); the strafe velocity through vector3f_scale 1054 (5075 B); all three together 1054. Body unchanged.
+// M3 lane 14 r218 (reduced-image screens with 0xf1380 MATCH and 0xf44a0 118 each run; control 948 at 5094 B; a frame
+// trace on main shows four 36-byte slots: desired alone (live from the entry, as its else arm writes it only in
+// parts), current with the rotation copy, inertia with facing, flipped alone). The spin sum as `field = field +
+// change` 948 (same code); the spin divide reading the turn-rate limit from the definition again 1025 (5107 B); the
+// side-flip bool preset false and set in an if 1021 (5107 B); the flipped copy as three row copies 1135 (5171 B); the
+// driver lookup starting from the vehicle pointer 1179 (5075 B). Body unchanged.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {
