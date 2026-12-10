@@ -1215,6 +1215,13 @@
 // chosen in one if/else on special 759 (2706 B); the mode stored ahead of the six pins in the first arm only 521
 // (2622 B, but 624 rows apart: retail stores the mode after the pins, so this is a register coincidence, not kept);
 // in all three arms 577. Body unchanged.
+// M3 lane 7 r291 (fast screens with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740 MATCH each run; control 536 at
+// 2622 B, frame 0x54). Reading: retail forms the first cross in k, j, i order with the operand order of
+// cross3f_staged(&v4, &v2, ...) and keeps one product of each row (v4.i * v2.j, v4.k * v2.i, v4.j * v2.k) in a cell
+// that the second cross reuses (w = row - product). Forms: the two scaled adds in the other order 652 (2594 B); the
+// same with the first cross through cross3f_staged 652; the cross's add placed between s0 and the v4 add 652; the
+// perspective arm's half inverse named ahead of its two crosses 626 (2640 B); the second cross formed ahead of the
+// first 685 (2596 B). Body unchanged.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,

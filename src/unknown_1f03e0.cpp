@@ -857,6 +857,14 @@ PRIVATE inline real shape_dot(vector3f const &a, vector3f const &b);
 // the sine and cosine as `long double` 313 (1177 B); the settings pointer dropped (read at the test) 232 (same code);
 // the sine and cosine declared `const` 232 (same code); both declared bare at the top of the arm and assigned at the
 // trig 232 (same code); the angle computed ahead of the `limited` copy 242. Body unchanged.
+// M3 lane 7 r291 (fast screen with 0x1e5af0, 0x30bf0 and 0x1faa20, all MATCH unless noted; control 232 at 1234 B). The
+// rotation through the existing in-place helpers with the sine and cosine as arguments, on this body: function_x84d9e8
+// (include/axis_rotation.h) 233 (1240 B), rotate_vector_170d70 233 (1240 B), the cross-file rotate_direction 233 (1240 B,
+// the same code all three); function_x84d9e8 with the sine and cosine named first 271 (1250 B). Allocator reading: up's
+// three components (priority 152) colour after thirteen rotation-block values (176-440) and take XMM4-6; the forward
+// crosses then multiply up's registers by the forward fields from memory where retail loads the forward fields and
+// multiplies by up. Diagnostic (restored): the settings test inverted with the plain-copy arm first 299 (1229 B,
+// 0x1e5af0 36). Body unchanged.
 // @retail 0x1f1460
 void function_1f1460(s_shape_state const *ground, vector3f *up_result, vector3f *forward_result,
     s_shape_carrier_contact const *state)
