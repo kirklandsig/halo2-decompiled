@@ -879,6 +879,13 @@ PRIVATE inline real shape_dot(vector3f const &a, vector3f const &b);
 // contact_cross(&cross, &up, &forward);`, the same values) 232; the fallback pair negated likewise 233; both 233; the
 // old forward as a const reference to the state's field 232 (same code); as a value copy, const or not, 314 (1237 B,
 // 0x1e5af0 43). Body unchanged.
+// M3 lane 16 r258 (fast screen with 0x1e5af0, 0x30bf0 and 0x1faa20, all MATCH; control 232 at 1234 B). The pre-r837 dot
+// spellings re-measured on the typed state: the state dot written j, k, i with the rotation and acceptance dots inline
+// k, j, i and the k row first 163 (1229 B), and with the state dot as now 162 (1229 B, first +0xc8); not kept: the
+// listing shows the rotation dot summed (i + j) + k there (and the j, k, i state dot (i + k) + j) where retail sums
+// (k + j) + i, so those forms change the rounding. Faithful forms: the k row first with the rotation dot through dot3f
+// 236 (1239 B); the acceptance dot inline k, j, i 234 (1238 B); the rotation dot parenthesised ((k + j) + i) 233 (1239
+// B); the acceptance dot parenthesised 232 (same code). Body unchanged.
 // @retail 0x1f1460
 void function_1f1460(s_shape_state const *ground, vector3f *up_result, vector3f *forward_result,
     s_shape_carrier_contact const *state)
