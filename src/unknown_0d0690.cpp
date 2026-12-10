@@ -3059,6 +3059,15 @@ real function_30bf0(vector3f *vector);
 // retail's per-field compares), with plain bound colours 537 (same); the doubled product colour pinned into color2
 // through lighting_pin_color with 0..1 bound colours 412 (1884 B); both 501 (1770 B); the limit pins reading the base
 // colour's fields directly with no copy 424 (1848 B). Body unchanged.
+// M3 lane 11 r227 (H2M_FAST with 0xd37f0 501, 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80, 0x30bf0, 0x170d70, 0x209520 and
+// 0x13b390, the eight MATCH each run unless noted; control 215, aligned 111, masked 58). Named locals and existing calls
+// on main's body: the mobile factor named, `real k = mobile ? 1.18f : 0.75f;` just ahead of colour0's scale, 208
+// (plain fast check 208; aligned 105, masked 36; under the bar of 8); colour0's scale named 211; colour0 scaled
+// straight from the lightmap colour with no copy store 406 (0x3db00 12, 0x3dfe0 24); one parameter-block lookup on a
+// selected tag index 378; the luminance at the fallback block's top 435 (1880 B). On 208: colour0's scale named too
+// 213 (1871 B); colour2's three pins through pinned_real 210 (alone 210); both 216; `k` declared ahead of the
+// luminance 324 (1872 B); a three-use `1.0f - square` local in the blend 211; the final pins through one reused colour
+// pointer 213; both of those 374. Body unchanged.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {
