@@ -1511,6 +1511,12 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 // a local 45 (same code); the else arm's forward bound by reference 43 (retail's ECX-based j and k stores, like the
 // listed pointer; a steering form, match-only); the else-arm pointer for the three stores only, the call still taking
 // &command->forward, 43. Body unchanged.
+// M3 lane 14 r218 (fast screens with 0x1f0870 (198), 0x1c3770, 0x130f60, 0x23dda0, 0x23dd30, 0x23cea0, 0x23e400,
+// 0x23da00 and 0x23e340, all MATCH each run; control 45 at 1262 B). The else arm's forward through a file-local
+// pointer-taking direction helper reading the observer (the orbit form of 0x23d790) alone 47 (1264 B); the three
+// rounding sites through the existing x87 rounding helper alone 45 (same code); both 47 (1264 B); the up output named
+// once for the second product and its normalize 45 (same code); previous_up copied through a typed vector pointer to
+// the player state's field 64 (1264 B). Body unchanged.
 // @retail 0x23de50
 void __stdcall function_23de50(void *state, void *input, s_observer_command *output)
 {

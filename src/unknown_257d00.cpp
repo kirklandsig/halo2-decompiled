@@ -3581,6 +3581,11 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // assigned; that local declared at the top of the guarded block ahead of the index test; the second publish's 0x454
 // clear ahead of its 0x458 copy and 0x456 flag; the guarded index named once for its test and the call; the flag and
 // query test split into two nested ifs. Body unchanged.
+// M3 lane 8 r301 (H2M_FAST with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130, 0x259ec0 and 0x259d90, all MATCH each run;
+// control 399 at 2416/2396 B). Case 6's two ORs into the flags byte as one `|= 0x69` 399 (same code: they are merged
+// already); case 7/8's one-use bool folded into its test 463 (2400 B); the state view declared ahead of the actor and
+// command lookups 399 (same code); the result short declared after the flag 399 (same code); the first publish
+// block's 0x456 flag stored after the 0x458 copy and the 0x454 short 400. Body unchanged.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {
