@@ -1252,6 +1252,13 @@ extern point2f *g_468778;
 // pointer chosen by a conditional on the index with `if (local_3)` as the prop test 431 (1574 B); the pointer unset
 // on the no-prop path with the far arm tested on the prop index again 204 (1559 B, aligned 109: positional only,
 // retail keeps the NULL start and the pointer test), that with the NULL in the no-prop arm 377. Body unchanged.
+// M3 lane 8 r300 (fast with 0x265d30, 0x25d740, 0x25d690, 0x1e4f90, 0x1a9d80 and 0x1a9e00, all MATCH each run; control
+// 280 at 1557 B). Retail also keeps the weight in arg_1's home and reloads arg_0 into EDI at the join for the three
+// closing calls, where ours reads arg_0 at each call. Forms: the 0.866 test through the shared header's planar dot
+// helper (facing first) 278 (1557 B, a gain of 2, not kept), with the facing second 278; that with the weight and
+// direction dots through dot3f 278; that with every dot through the two helpers, the -0.4 one included, 382 (first
+// difference +0x2); the planar helper with the unit index read from the actor at both calls 389 (1563 B). Body
+// unchanged.
 // @retail 0x1aa0d0
 bool __stdcall function_1aa0d0(long arg_0, s_slot *arg_1)
 {

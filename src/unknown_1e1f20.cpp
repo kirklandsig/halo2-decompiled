@@ -1634,6 +1634,15 @@ void swarm_leader_detach(long actor_index);
 // `definition != NULL && (bit) != 0` 57 (974 B); on the 4 form, the slot loop's increment as `slot_index++` 4, the
 // argument as `actor->slots + slot_index : (s_slot *)NULL` 4, the stop as a const local tested `!= NULL` 4 (all the
 // same code). Body unchanged (59).
+// M3 lane AO r13 (fast with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150 and 0x1e23c0, MATCH each run; control 59 at 974 B;
+// the listed 4 form rebuilt, 4 at 980 B). The definition test as a conditional expression in the `if` (`definition ?
+// bit : false`) 52 at 980 B (the bit is then formed with `shr`/`and` as in retail, but not stored to the dead home), with
+// `actor != other` 51 (NOT kept: a conditional in place of `&&` picked by score, the gain reaching 8 only with the
+// compare's operand order, and the byte store still missing); spelled `(... & 8) != 0` with `actor != other` 51, through
+// a `dword const *` 51; the bit read as `*(byte *)definition & 8` with `actor != other` 57 (974 B); the conditional with
+// the definition looked up through the cached actor 85 (965 B); the iterator test as `if (actor == other) continue;` 58
+// (974 B). On the 4 form the slot argument guarded `slot_index >= 0 &&` 27 (980 B, positional only: a branch in place of
+// retail's setge select, and a test the loop already implies; NOT kept). Body unchanged (59).
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

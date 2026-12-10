@@ -1677,6 +1677,14 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // the instance arm's plane index passed straight to bsp3d_get_plane; the map global read at each use instead of the
 // local; the matrix view declared right after the instance; the entry index as a dword; the record arm's map global
 // in a local for both reads. Body unchanged.
+// M3 lane 14 r218 (fast screen with 0x1829b0, 0x1821d0, 0x182800, 0x183670, 0x182020 and 0x182b90, all MATCH; control
+// 238 at 1247 B). A forced-ranking search (12 single decisions) found nothing below 237. Forms: the root's type through
+// a trivial const accessor on the node 238 (same code); the next node's shape through a trivial const accessor 237
+// (1246 B: the kind-9 test then loads the shape into a register and tests it as retail does, but in EAX where retail
+// uses ECX and copies it to EAX for the table load; lead, one point); every node shape read through that accessor 237;
+// the same with the key adjustment through it 237; the next node read once into a named local with the accessor 310
+// (1245 B); the shape's data word through a trivial accessor in the exclusion test 238 (same code); the three accessors
+// together 237; the valid flag assigned from each arm's side test 331 (1253 B). Body unchanged.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

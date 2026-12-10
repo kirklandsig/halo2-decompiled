@@ -1606,6 +1606,10 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // lowest coordinates, just ahead of the scan 114; the lowest scan as a `while` loop with its own increment 111 (same
 // code); the lowest x declared ahead of the lowest y 113; the current index declared after the flag and heading,
 // ahead of the coordinates 112; the flag and heading declared after the lowest scan 118. Body unchanged.
+// M3 lane 8 r301 (H2M_FAST with 0x239b80, 0x239cb0, 0x239d50, 0x23a160, 0x23a220, 0x23a2b0, 0x23a430 and 0x23a6f0, all
+// MATCH each run; control 111 at 784/784 B). The lowest scan storing the index ahead of the coordinates 111 (same
+// code), storing y ahead of x 110; the heading stored ahead of the current index after the scan 113; `best_delta`
+// declared ahead of `best_angle` 110; `best_distance` declared last in the pass 111 (same code). Body unchanged.
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {

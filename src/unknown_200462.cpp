@@ -785,6 +785,12 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 // half and both half extents 12 (the four the 12 form's code); the table index read into a named local for the
 // colour lookup's call and the table factor 80 (850 B, first +0x5: the local is kept across the calls). Body
 // unchanged.
+// M3 lane 2 r216 (reduced-image screen with 0x2008fc 0x200891, both MATCH; control 14; the draw pass's sprite pointer
+// named as the first pass names it rebuilt 12). Allocator view on main: the half height and the stepped x's draw piece
+// both rank 162 among the draw block's 18 candidates, the half height's later stamp (240 against 234) takes XMM3. Forms
+// on the 12 form: the later corners copied from the earlier corner members 28; the four edges named in every row 12;
+// the first x step written `x = x + product` 12; the corner array declared at the top of the draw loop's body 12; the
+// stepped position read into named x and y for the corners 12 (the four 12s the same code). Body unchanged.
 // @retail 0x200462
 void function_200462(long arg_0)
 {
