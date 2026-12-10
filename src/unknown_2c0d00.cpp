@@ -1725,6 +1725,15 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // rest under `if (actor)` 936 (3752 B); the object test's squared distance declared ahead of the radius sum 718 (same
 // code); the object offset written k, j, i 718 (masked 81). Retail computes the offset z, y, x before the radius sum.
 // Body unchanged.
+// M3 lane 4 r324 (fast screens with 0x2c0d00, 0x29a190, 0x2c3550, 0x29c860, 0x2c3030, 0x2c2060 and 0x25d810, all
+// MATCH each run; control 718 at 3731 B, aligned 165, masked 68): the earlier match-only leads re-measured on today's
+// body. `else straight = true;` after the actor block 544 (3731 B, first +0x91, aligned 158; both of retail's stores of
+// 1, so a lead only); with it the object radius sum ahead of the offset 550, the vehicle field read at both uses 616
+// (3713 B, aligned 134: both marker loops then take retail's EBX/EBP, but the second loop's up-dot i term folds its
+// load and both loop pads change), the sphere dot as `dot3f(&difference, direction)` with
+// `(sphere_flags | obstacle_flags) | moving` 544 (same code), all four 622 (3713 B). Retail's second marker loop has
+// both i terms the other way round from its first loop (`fld [ebp]; fmul [ecx+0x48]` and an unfolded up.i product);
+// ours writes the two loops alike. Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,
