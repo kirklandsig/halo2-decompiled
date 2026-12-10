@@ -539,6 +539,12 @@ struct s_2fd90_projection
 // at each use 198 (1264 B, +0x2); the inverse matrix read through the projection at each use (no pointer local) 126
 // (+0x30); the plane copied whole from the cutting plane and its normal rotated through a copied vector 372 (1324 B).
 // Body unchanged.
+// M3 lane 14 r217 (fast screen with 0x2fb70, 0x141590 and 0x2c790; control 122 at 1278 B, +0x28a, aligned 93). The near
+// plane written as matched 0x168b40 writes the same transform (a position pointer, a distance local summed z, then d
+// times scale, then y, then plane-first x) 137 (aligned 118: the rows' colours move away from retail's); the same with no
+// position pointer 137; the position pointer alone on this body's sums 122 (same code); a distance local with this
+// body's operand order 137; the flip through the existing plane_negate_168b40 122 (same code); the scaling rows j
+// first as `plane.j * (reciprocal * scale)` 120 (still one shared product; an order move). Body unchanged.
 // @retail 0x2fd90
 void function_2fd90(s_2f800_view const *view, box2f const *clip, byte *out)
 {
