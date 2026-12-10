@@ -4765,6 +4765,13 @@ struct s_weapon_projectile_creation
 // code); the actor-speed correction reading `actor_speed` with no `desired` copy 845 (same code); the primary slot read
 // through the unit's typed `current_weapon_slot` field 845 (same code); the pending reload count at +0x1a2 in a local
 // used for the test and the product 848. Body unchanged.
+// M3 lane 7 r292 (fast screens; control 845 at 5200/5212 B; with stack offsets masked 181 rows differ once aligned,
+// 71 with registers masked too). The bool tracer initialised from the one `||` expression 993 (5212 B, frame 0x1ea0);
+// the unit tag lookup ahead of the player and actor reads with the single-store `||` tracer test 1111 (0x1ea0; the
+// scheduler still loads the actor first); the tag and projection flag first, then player, aim, the aim flag and the
+// actor read last 1107 (5197 B, 0x1e9c; the walk then loads the tag first and player_controlled lands at retail's
+// byte, but the parent value spills); that with the walk on a `long *parent_slot` 1110; that with the single-store
+// tracer test 1107 (0x1e9c, dual moves to 0x13). Body unchanged.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {

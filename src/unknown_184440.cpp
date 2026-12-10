@@ -992,6 +992,12 @@ __forceinline bool function_184448(long arg_0)
 // as `1 - local_29` 969 (4573 B); the projected lo tests ahead of the hi tests 965; the append's two face-field tests
 // swapped 965; the world-bounds updates ahead of the projected ones 984 (4573 B). Still BLOCKED-BY 0x48e70. Body
 // unchanged.
+// M3 lane 11 r226 (H2M_FAST with 0x9cca0, 0x184060, 0x184250, 0x14a300, 0x48e70, 0x173fd0, 0x175180, 0x175430,
+// 0x188dd0, 0x1895f0 and 0x23a220, MATCH each run; control 965, aligned 938 / masked 455): the material table read
+// through its global at both uses (no local_10) 978; the world-bounds initialisation walking a bounds pointer 1000
+// (4570 B); the local_52 record taken once ahead of the worklist 986; the particle location set ahead of the
+// cell-size read 985 (4605 B); the effect index in a local for its NONE test and lookup 965 (other code, aligned 943).
+// Still BLOCKED-BY 0x48e70. Body unchanged.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {

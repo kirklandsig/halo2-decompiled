@@ -2122,7 +2122,7 @@ static __forceinline long player_round_ticks(real value)
     __asm { fistp result }
     return result;
 }
-// score 669 (was 743; 816 before M3 lane GB r115: retail's two weapon lookups before the `0x12c` test, the existing `game_seconds_to_ticks_round` at the three tick conversions and the existing `function_10f690` for the base channel's time, 2655/2740 B; m3 lane 13 r217: one request local per request type, 2754/2740 B): frame 0x6c versus retail 0x74 and selective call expansion remain (BLOCKED-BY 0xccd20 and 0xe68c0's file flags).
+// score 658 (was 669; 743 before m3 lane 13 r217; 816 before M3 lane GB r115: retail's two weapon lookups before the `0x12c` test, the existing `game_seconds_to_ticks_round` at the three tick conversions and the existing `function_10f690` for the base channel's time, 2655/2740 B; m3 lane 13 r217: one request local per request type, 2754/2740 B; m3 lane 2 r215: the first melee arm's `allowed` assigned from its two tests, 2748/2740 B): frame 0x6c versus retail 0x74 and selective call expansion remain (BLOCKED-BY 0xccd20 and 0xe68c0's file flags).
 // Earlier 816 (was 686; m3 lane 6 r304: body unchanged, 0x151b80 now matches and is called at both sites as in retail, 2621 B; w5g: the three flag tests as shift-and-test, retail's `shr; test r8, 1`; earlier 693, 703 before GC r9).
 // Earlier header line (703, was 703; 701 before round 218): 703 at 2742 bytes in round 218's baseline with the body unchanged (701 at 2740 before); frame 0x4c versus retail 0x74 and selective call expansion remain.
 // MiniMax E (11-20): no new form, no lower score (703): retail holds two separate request homes (the 0x1b request at esp+0x44 and the 0x16 request at esp+0x64) where this build shares one, so retail's frame is 0x74 against our 0x4c; giving the 0x16 request its own local reproduces retail's request setup but leaves the frame 8 bytes short and scores 806.
@@ -2865,6 +2865,26 @@ static __forceinline long player_round_ticks(real value)
 // stores it, makes the first packing pass reach 0x70, so the frame is packed again without the argument homes and comes
 // out at retail's 0x74: 681 (2712 B, aligned 323/294/143); with the weapon flag in the same form 681 (322/293/141); on
 // the bitwise flags 744 (2685 B, aligned 265/260/128). Body unchanged; still BLOCKED-BY 0xccd20.
+// M3 lane 2 r215 (fast screen with 0x151b80, 0x151aa0, 0x151940, 0x151c10, 0x151c90, 0x14e970, 0x14d3a0, 0xccd20,
+// 0x10f690, 0xcbd50 and 0x1520f0, MATCH each run; control 669 at 2754 B). KEPT 669 -> 658 (2748 B, fast and plain
+// checks agree, the eleven peers MATCH): in the first melee arm `allowed` is assigned from its two tests (the cooldown
+// byte not above zero and the two hand bytes equal) where it was started false and set by an if; that gives retail's branch pair
+// after the hand compare (`je` to the request block, `jmp` out, where the if-form had `jne` out, `jmp` in) and the
+// player record is then read from its home at each of the three cooldown tests, as in retail. The same direct form in
+// the other arms loses it: nested (`if (cooldown <= 0) allowed = a == b;`) 677 (2757 B); with the second arm as
+// `else allowed = function_101300(weapon);` 672 (2751 B); with the third arm's inner test assigned 669 (2753 B); with
+// the lunge flag assigned from its distance test 676 (2756 B); `ready` assigned from its two calls 658 (same code).
+// Weapon getter: retail's nine expansions all start the result at NONE and load it under the slot test (`or r, -1;
+// cmp; je; movsx; mov`), a single-exit result in place of the conditional: 656 (2742 B, two under the bar, not kept;
+// fast check agrees). Retail also reads the pool's data pointer and the unit again at every expansion while the
+// pool global itself stays in one register; on the 656 form a pool pointer local inside the getter 656 and the lookup
+// through a small getter taking the pool as a parameter 656 (same code both: the pool value is substituted, so the
+// reads still share); the last weapon pair through per-lookup pool pointer locals in the caller, the form two other
+// files use, 668 (2758 B: the two lookups appear but the offsets behind them shift). Activity flags: the button word
+// read through a bit view (bits 28 and 0, then 26/17/16/5/4/0, joined with `|`, bit 0 read through the input as retail
+// does) 714 (2757 B). Left: retail's frame 0x74 (two byte homes for the lunge/weapon and moving flags), its
+// re-lookups at each weapon read, 0xfffd in ESI with the candidate address formed at each call, and 0xccd20 expanded
+// here: still BLOCKED-BY 0xccd20.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {
@@ -2975,7 +2995,7 @@ void __stdcall function_14f820(long player_index, long unit_index, byte *input)
                     real x = unit_position.x-victim_position.x;
                     if (z*z + y*y + x*x > 0.809999942779541f) lunge = true;
                 }
-                if (*(signed char *)(player + 0x3f) <= 0 && unit[0x212] == unit[0x216]) allowed = true;
+                allowed = *(signed char *)(player + 0x3f) <= 0 && unit[0x212] == unit[0x216];
             }
             else if (function_101300(weapon)) allowed = true;
         }

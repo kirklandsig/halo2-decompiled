@@ -949,6 +949,20 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // compound test 260 (1192 B, aligned 167; retail reads it again); both 244 (1176 B, aligned 178: positional only, the
 // re-read retail has is gone); case 6's tick count stored straight from the conversion with no locals 262 (same code);
 // all three 244. Still BLOCKED-BY 0xb7430. Body unchanged.
+// M3 lane 4 r325 (fast screens with 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740,
+// 0xb77d0, 0x118700, 0x1f0450 and 0x1fa810, all MATCH each run; control 262 at 1192/1164 B, aligned 178 by this
+// lane's counter). The object index read again from the state into a second local for the position move 267 (1196
+// B); that with `&position == NULL` as the 0x1c4a80 argument (0xb7430's own `position == 0`: the call then stays out
+// of line with retail's two pushed zeros) 251 (1136 B, aligned 218); that with the input's shape in a local for the
+// null test and the compares and the match as one conditional on the compound test (`field == shape || child ==
+// shape` : `field == shape`, the type calls still reading the input) 212 (1172 B, aligned 307: the shape block and
+// the arms after the epilogue are then retail's; left are the 0x20 flag's shift test, the velocity NULL test, the
+// rate and index load order, the capsule radius preset and the capsule destructor called in each arm); plus the flag
+// tested as `(... >> 5) & 1` 212 (same code); plus the velocity as a pointer local at the top 212 (same code); with
+// that pointer bound in the flag block instead 215 (1176 B). Split: the shape local and the conditional alone 280
+// (1224 B); those with `&position == NULL` and no second index read 215 (1152 B). Not kept: `&position == NULL` is
+// an always-false test that only keeps a call out of line, and the second read fetches a value a local already
+// holds; both are reverted without a match, so 212 stays a lead. Still BLOCKED-BY 0xb7430. Body unchanged.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {
