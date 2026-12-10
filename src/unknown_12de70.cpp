@@ -1118,6 +1118,11 @@ bool __stdcall geometry_cache_block_busy(long block_index)
 // 217 (128 B, a call); the each-use loop in that routine with a tail block local 219 (126 B, a call). The same five as
 // `__forceinline` routines: 27, 27, 27, 27 (the same code as main) and 51 (the listed EDI/EBP swap). A routine boundary
 // around the guard or the loop does not split the loop's block. Body unchanged; still BLOCKED-BY 0x223e00.
+// M3 lane 6 r308 (fast screen with 0x12e210, 0x223e00 and 0x12de70, all MATCH each run; control 27): the time field
+// bound as `long &` in place of the field pointer 27; the root record cleared by an aggregate zero assignment 75 (252 B);
+// the guard written `cache_block->block != NULL` 27; the root record bound as a reference for its two stores 27; the
+// loop's block and the time pointer given role names (`block`, `time`) 27 (the 27s the same code). Body unchanged; still
+// BLOCKED-BY 0x223e00.
 // @retail 0x12e290
 void __stdcall function_12e290(long block_index)
 {

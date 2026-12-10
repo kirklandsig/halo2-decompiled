@@ -2171,6 +2171,11 @@ struct s_actor_looking_structure_view
 // index read once into a `long` after the 0x26c180 call and used at the test and both trace calls 135 (first +0x2); the
 // best update storing the index ahead of the score 6; the angle `real const` 4; the selected test written
 // `dot3f(best, &forward) < 0.7f` 4; the hit fraction as `0.2f * trace.distance` 4 (the 4s the same code). Body unchanged.
+// M3 lane 6 r308 (reduced-image screen with 0x296e60, 0x146320, 0x297660, 0x2980d0 and 0x24590, MATCH each run; control
+// 4): the angle as `0.785398185f * (real)i` 4 (same code); the pathfinding pointer as one conditional expression 213
+// (first +0x38); the score's floor as `if (0.6f > score) score = 0.6f; score *= fraction;` 63 (first +0x55); the facing
+// copied into a loop-local vector, rotated there and then stored into the array 194 (first +0x2); the best index a
+// `long` 193 (first +0x37). Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

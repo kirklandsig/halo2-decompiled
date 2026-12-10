@@ -3087,6 +3087,10 @@ finish:
 // 2; that with its session pointer named `session` 2; the mask lookup's result named `mask` 2; the two lookups'
 // definitions exchanged 2; both lookups' locals renamed (players/mask, session) 2. Names and definition order do
 // not move the reload pair in this image. Body and lookups unchanged.
+// M3 lane 6 r308 (plain checks, the whole image; 0x53610 and 0xc2d00 MATCH each run): the players result typed as a
+// pointer to const 2; the scan ended by the flag in the loop's test (`!changed && i < 16`, no break) 201 (603 B); both
+// bit tests written `(1 << i) & mask` 2; the compare as `memcmp(...) != 0` 2; `changed` declared at the function's top
+// beside the mask 2 (first screened in the whole image; the 2s the same pair). Body unchanged.
 // @retail 0x54590
 void function_54590(void)
 {
