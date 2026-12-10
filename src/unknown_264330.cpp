@@ -1577,6 +1577,11 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // 446 (1648 B); `update` and `sample` declared separately with `update` first 402 (1620 B, as listed, under the bar);
 // the second target test written `*(long *)(actor + 0x338) == index` 405. The actor index stays a stack argument in
 // each. Body unchanged.
+// M3 lane 8 r302 (reduced-image screen with 0x1e34e0, 25 each run, and 0x263210, 0x264330, 0x265680 and 0x264b50,
+// MATCH each run; control 404 at 1624 B): the node read as `byte *p` first with the typed node a cast of it 404; the
+// prior state read ahead of the next link 404; `sampled_one` typed `char` 404; the walk index `long const` 404;
+// `sampled_one` declared ahead of the actor lookup 404 (all five the same code). The actor index stays a stack
+// argument in each. Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {

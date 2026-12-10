@@ -2361,6 +2361,13 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // the scan is retail's apart from the mask computed ahead of the count test, the block in EAX and the type in ECX as
 // retail, but the query on the stack where retail passes it in EDX); that with the pointer declared ahead of the mask
 // 549 (same code); the mask named inside the loop body 567 (2200 B). Body unchanged.
+// M3 lane 1 r232 (fast screens; control 501 at 2189/2189 B, +0x2b): retail copies the lightmap and loads the bias while
+// the length is summed (i*i + j*j) + k*k; ours sums k first and swaps the length's home (+0x10) with the normalize
+// magnitude's (+0x3c). Forms: the normal as an aggregate copy `vector3f normal = *input_normal;` 467 (2197 B, first
+// +0x8; the length's sum is then retail's, but the convention flips, the block in EDX and the query on the stack, and
+// the caller 0xd4080 rises 239 -> 414 on the same screen: not a gain); the length and its store ahead of the normal's
+// copy 527 (2193 B); the lightmap copy and the bias read ahead of the normal block 531 (2189 B); the same between the
+// length store and the normalize 538; the length first with the aggregate copy 530 (2195 B). Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
