@@ -865,6 +865,11 @@ static __forceinline long real_to_long(real value);
 // al=37, mk=20`); shared `real_to_long` after `if/else` 166 (`1841 B, al=68, mk=21`); reading `*(real *)(local_1 +
 // 0x754)` ahead of `local_18` clamp 173 (`1873 B, al=31, mk=12`); `if/else` `tan` 175 (`1854 B, al=52, mk=36`).
 // All keep the timer-block `XMM3`/`XMM6` pair swapped; still BLOCKED-BY 0x210850 and 0x1697c0. Body unchanged.
+// M3 lane 11 r225 (fast screen with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH each run; control
+// 373; body unchanged): the timed block's count and rate tests as two nested ifs 373; the inner cap test written
+// `local_12 < local_20` 373; the prop test with the state word first 373; the point declared ahead of the record
+// pointer 373 (the same code each); both angular caps testing the magnitude first 442 (1855 B). BLOCKED-BY 0x210850
+// as above.
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {

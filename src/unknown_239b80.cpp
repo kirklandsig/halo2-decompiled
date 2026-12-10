@@ -1592,6 +1592,15 @@ long function_239d50(long count, point2f const *points, point2f *hull)
 // current; the same reading as the earlier 110 on the 114 base, an argument order picked by score, not kept); the
 // lowest-point tests with the point on the left (`points[i].y < lowest_y - k_real_epsilon || ...`) 111 (same code);
 // the pass test as `count > (short)hull_count` 111 (same code). Body unchanged at 111.
+// M3 lane 13 r218 (fast with all eight matched neighbours, MATCH each run; control 111 at 784/784 B, +0x28, aligned
+// 26). Reading: the count's register piece (EDX, split late from the whole count, which is not coloured) takes the
+// lowest scan's bound, `current = count` and the first pass test, so ours reloads the count into EDX on the closure's
+// back edge where retail tests the count from its home; with EDX then free, retail sign-extends the current index in
+// place and the closure's first index takes ECX. A forced-ranking search (128 single decisions) found nothing below
+// 107 (the first index in ECX), 109 (the span in EBX). Forms: the lowest scan and its two coordinates in a block of
+// their own 111 (same code); the first point's address named once after the NONE test and used by the departure test
+// and the closure 231 (+0xe); `short next = NONE` first in the pass 111 (the NONE load moves up, aligned 28), with
+// the scan block as well 111; the copy size as `span * sizeof(short)` 111 (same code). Body unchanged at 111.
 // @retail 0x239e50
 short function_239e50(short count, point2f const *points, short *indices)
 {

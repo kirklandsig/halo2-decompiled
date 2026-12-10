@@ -3569,6 +3569,13 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // both `== 19` tests 544 (2432 B, +0x38: the kept type becomes a register value), as `long` 558 (2432 B); for the switch
 // only 399 (same code); case 1's state offset and the 0x25a130 argument spelled through `local_2` 399, case 1's only
 // 399 (both the same code). Body unchanged.
+// M3 lane 13 r218 (fast with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130, 0x259ec0 and 0x259d90, all MATCH each run;
+// control 399 at 2416/2396 B, +0x51, aligned 117 with registers masked): case 11's per-unit state block named as a
+// pointer (`local_10 + *(short *)(local_10 + 0x342)`, the form other unit readers use) 399, case 20's else arm with
+// the length on the left (`length_sq3f(&local_19) < b8`) and its vector declared after the point lookup 399, the
+// tail's 0x6d4 direction copied as a vector2f 399, case 20's loop locals declared together ahead of the lookup 399
+// (all four the same code); case 12's selector-2 arm with the clear test first (`if (!(field_2 & 8))`) 410. Body
+// unchanged.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

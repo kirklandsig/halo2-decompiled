@@ -477,6 +477,12 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // masked 198); the ramp picked as `&entry->difficulty[difficulty == 2 ? 1 : difficulty == 3 ? 2 : 0]` 1098 (aligned
 // 577, masked 207); `0.33f * g_510c54->field_2_3` for the period 1102 (same code). Still BLOCKED-BY 0x1fe0e0,
 // 0x1e4220 and 0x200110.
+// M3 lane 5 r311 (H2M_FAST with 0x1c8df0, 0x200110, 0x1fe0e0, 0x1e4220, 0x113da0 and 0x1fdbf0, all MATCH each run;
+// control 1102 at 5112/5128 B, aligned 566, register-masked 194; body unchanged). The seat test, the target-type block
+// and the timers agree row for row; the rest follows the 0x1fe0e0 and 0x1e4220 sites and the frame. Forms: transition
+// `case 0` as `next_state = may_advance ? 1 : NONE;` 1107; `changed` as one `||`/`&&` expression 1207 (5092 B); `long
+// difficulty` 1113 (5108 B); the tail as `if (entry) { ... }` in place of the early return 1102 (same code); `real
+// scale = 0.0f;` at its declaration with no later store 1140 (5080 B). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 and 0x200110.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {
