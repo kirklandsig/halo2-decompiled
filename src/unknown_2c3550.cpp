@@ -1471,6 +1471,11 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // as a one-element bool array 625 (promoted like the plain bool), that with `return false;` on failure 750 (2970 B, as
 // the plain `return false;`); the out-count test as `*out_count > 3` 625; `step++` 625; both last-step tests as
 // `step + 1 == count` 688. Body unchanged; still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
+// M3 lane 11 r228 (H2M_FAST with the 12 matched peers MATCH and 0x2c0d60 718 each run; control 625, aligned 393, masked
+// 193). Entry forms: the pathfinding pointer read after the radius clamp 626; the radius as one ternary initialiser 773
+// (2961 B); maximum_height declared ahead of flags 625 (same code); the cache read and reset ahead of the object-index
+// clear 624 (a statement order, under the bar); the flag clear ahead of the cache lines 626. Body unchanged; still
+// BLOCKED-BY 0x2c0d60 (its file is on this round's avoid list) and 0x2c0d00.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

@@ -3085,6 +3085,12 @@ real function_30bf0(vector3f *vector);
 // 213 (1871 B); colour2's three pins through pinned_real 210 (alone 210); both 216; `k` declared ahead of the
 // luminance 324 (1872 B); a three-use `1.0f - square` local in the blend 211; the final pins through one reused colour
 // pointer 213; both of those 374. Body unchanged.
+// M3 lane 11 r228 (H2M_FAST with 0xd37f0 501, 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80, 0x30bf0, 0x170d70, 0x209520 and
+// 0x13b390, the eight MATCH each run; control 215). Sine and cosine through sinf/cosf on main 356; on the match-only
+// lead31 chain (rebuilt: 31 at 1870 B) sinf/cosf 233 (the dot then sums k, i, j as retail, but the k product reuses
+// the negate's register and four product sides flip), sinf only 36, cosf only 36 (1871 B each); `delta` declared ahead
+// of scale0 on lead31 171. Diagnostic: lead31 with sinf/cosf and 1..7 dead initialised longs 39/231/230/232/36/229/232.
+// Body unchanged.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {
