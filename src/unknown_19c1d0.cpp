@@ -808,6 +808,13 @@ void function_19c6d0(s_record_pool *data, long key0)
 // still merges the bound); with its scan called 169 (350 B, 0x19c190 6); the existing calling step
 // data_iterator_next_calling 169 (the same); the counted stack declared ahead of the key array 65 (same code);
 // diagnostic, restored: the flagged element copied from the key array's new entry 134 (393 B). Body unchanged at 65.
+// M3 lane 4 r325 (H2M_FAST with 0x19c6d0 and 0x19c190, MATCH unless noted; control 65). On the one-use key-local
+// form: the walk through the remembering datum iterator (data_iterator.h, scan inlined) 51 (same scan, bound still
+// hoisted); the second loop's handle narrowed as `(word)datum_index` 28 (393 B: the walk's alignment pad and jump go,
+// leaving retail's latch re-read and the `movzx` for retail's `and eax, 0xffff`; two match-only forms, a lead only);
+// the walk by absolute index through data_next_absolute_index_inlined with level_datum_get 193 (435 B); the walk's
+// search and flag both through `level_datum_get(data, iterator.index)` 128 (393 B, 0x19c190 6); that with the narrowed
+// handle 125 (0x19c190 6). Body unchanged at 65.
 struct s_flagged_keys
 {
 	long count;
