@@ -3825,6 +3825,14 @@ PRIVATE __forceinline bool function_111651(c_animation_channel const *arg_0)
 // periodic weapon loop 557 (same code); the three channel blocks' `local_10 = true` tests as `local_10 |= ...` 651
 // (2603 B); the state's still-running test that way 656 (2605 B); both 696 (2633 B). Still BLOCKED-BY contributor
 // 0xe6a20. Body unchanged.
+// M3 lane 16 r257 (fast screens with 0x111590, 0x113910, 0x10eef0, 0xe6a20, 0xe6b00, 0x10dc70, 0x10eaf0, 0x10ff40,
+// 0x1cb5b0, 0x1cd070, 0xb6760 and 0xdd360, all MATCH unless noted; control 557 at 2573/2577 B, +0x0). With stack
+// offsets masked, the first real rows are the 0xe6a20 call's word arguments (retail passes both channel words whole
+// with `movzx`), which put ours four rows behind; the channel-flag arm after it is the same code shifted. Forms:
+// channel 0's active word read from the field at each use 558; `local_5 != local_14` named once for the 0xe5840
+// argument and `local_6` 638 (2591 B); the `channel_dc` block reading the channel through `local_1` at each use 646
+// (2604 B); the pelvis lookup reading the definition through `local_0` 725 (2537 B; caller 0xdd360 16); case
+// 0xc000043's two flag stores state first 557. Still BLOCKED-BY 0xe6a20. Body unchanged.
 // @retail 0x111650
 bool __stdcall function_111650(long arg_0, long *arg_1)
 {

@@ -493,6 +493,13 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // mode and target blocks agree row for row apart from frame offsets; for the 0x113da0 and 0xe4020 calls retail holds
 // unit_index in ESI and reloads unit, where ours keeps unit in ESI. Body unchanged; still BLOCKED-BY 0x1fe0e0, 0x1e4220
 // and 0x200110.
+// M3 lane 16 r257 (fast screens with 0x1c8df0, 0x200110, 0x1fe0e0, 0x1e4220, 0x113da0 and 0x1fdbf0, all MATCH each run;
+// control 1102 at 5112/5128 B, +0x2; body unchanged). In this tree 0x1fe0e0 has one caller (this function), as in
+// retail's call graph, so the link expands it here where retail calls it. Forms: the unit pointer as one conditional
+// at its declaration 1276 (5152 B); the four flag bools declared changed, evaluated, may_advance, not_facing 1102
+// (same code: their bytes do not follow declaration order); `in_range_check` declared at its 0x1e2030 call 1102 (same
+// code); the cluster flag as `cluster == NONE || (active bits & mask) == 0` 1270 (5136 B); `evaluated = true;` once
+// ahead of the two target arms 1285 (5144 B). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 and 0x200110.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {
