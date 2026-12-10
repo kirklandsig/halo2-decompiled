@@ -1001,6 +1001,12 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // (the same code each); the mode-3 test as `local_12 = arg_0->mode == 3;` 441 (1613 B); the identity arm first under
 // the negated 0x1934b0 test, team balancing in its else, 396 (1598 B). Body unchanged; still BLOCKED-BY 0x5b080's
 // expansion at this site and 0x75890's `/Ob1` boundary.
+// M3 lane 7 r293 (H2M_FAST with 0x5b080, 0x706f0, 0x71e00, 0x71ff0 and 0x72140, all MATCH each run; control 317 at
+// 1597/1589 B): the not-transition arm as one assignment `local_12 = session_state_is_live(local_2) &&
+// local_2->flag49e8;` 436 (1572 B); the member count named at the top of the transition arm and used in the count test
+// 406; the deadline test as `local_17 >= local_27` 318; the members-ready out value declared `long` 317 and the
+// maximum-players compare written call first 317 (the same code each). Body unchanged; still BLOCKED-BY 0x5b080's
+// expansion at this site.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

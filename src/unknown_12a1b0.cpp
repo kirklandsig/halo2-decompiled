@@ -4181,6 +4181,11 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // updates as conditional expressions 495 (same code); a `short` loop counter 640 (2511 B); the track definition read
 // as `definition->tracks[i]` at each use 773 (2617 B); the track read through the storage at each use 730 (2633 B);
 // both 893 (2748 B). Body unchanged.
+// M3 lane 8 r302 (reduced-image screen with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070 and 0x21cf80, MATCH unless noted;
+// control 495 at 2504/2518 B, aligned 269). Forms: the alternate flag as `(bool)(flags & 1)` 495; as `flags & 1 ? true
+// : false` 495 (both the same code); the two gates as one `definition_index != NONE && looping_sound_system_available()`
+// test 768 (2510 B; 0x18a7b0 27, 0x21d630 120); the definition pointer formed ahead of the availability test 509;
+// `created` declared at the top beside `result` 567. Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
