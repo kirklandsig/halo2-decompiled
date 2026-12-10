@@ -132,7 +132,8 @@ symbols still unresolved are all library code, which the console build takes
 from the SDK and the native port replaces. A global counts as not at retail's
 value when its starting bytes differ from retail's or it is zero where
 retail's is not; 93 more match except for a pointer that is not verified
-yet, and a check by content leaves only 1 of their pointers unexplained. Since 2026-12-07 the comparison stops at the end of each
+yet, and a check by content finds every one of their pointers right since
+#1985. Since 2026-12-07 the comparison stops at the end of each
 global's declared type and leaves out 13 references to other objects' fields;
 the earlier rows did neither. [docs/RECOMPILING.md](docs/RECOMPILING.md) has
 the details, [what is needed now](docs/RECOMPILING.md#what-is-needed-now) and
