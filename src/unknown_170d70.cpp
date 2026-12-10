@@ -1560,6 +1560,12 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // the three forward components 393 (1503 B, first +0x4; 0x1726d0 1 and 0x170fd0 442); the second axis through
 // cross3f_staged 205 (1472 B); the half angle as `/ 2.0f` 199; the deviation as the root of dot3f of the difference
 // with itself 199 (the 199s the same code). Body unchanged.
+// M3 lane 5 r313 (fast screen with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590 and 0x1c3770, MATCH each run, and 0x22850 177
+// each run; control 199 at 1468 B, aligned 176, masked 141). The second axis as up cross forward with the sine negated
+// 307 (1471 B, first +0x1c; the same matrix bit for bit); the first rotation's forward transformed from the original
+// copy 295 (1474 B; removes the alias copy); both 348; the world axis copied into a local vector 419 (1519 B, first
+// +0x2); the difference written as the negated forward plus the scaled original 199; the floor limit declared at the
+// top 199 (both the same code). Body unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

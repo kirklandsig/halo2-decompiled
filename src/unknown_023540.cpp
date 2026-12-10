@@ -374,7 +374,7 @@ static inline bool structure_has_matching_samples(void)
         *(long const *)(*(byte const **)(structure + 0x84) + 4) == *(long const *)((byte *)g_4e0348 + 8);
 }
 
-// score 173 (was 195; full build, aligned rows 117 -> 79 in the reduced image): the rotation through the shared rotation_from_axis_sine_cosine (vector_products.h, also 0x171d90; retail's squares, sine products, then f.i; l.i, f.j; l.j; u.i, f.k; u.k; u.j, l.k). Earlier 194 (was 209; was 226; earlier 223, was 252; earlier 252, was 237): b5J walk against retail (2026-11-06). Behaviour: the period test is `> 0` with the
+// score 124 (was 173; was 195; full build, aligned rows 117 -> 79 in the reduced image): the rotation through the shared rotation_from_axis_sine_cosine (vector_products.h, also 0x171d90; retail's squares, sine products, then f.i; l.i, f.j; l.j; u.i, f.k; u.k; u.j, l.k). Earlier 194 (was 209; was 226; earlier 223, was 252; earlier 252, was 237): b5J walk against retail (2026-11-06). Behaviour: the period test is `> 0` with the
 // false path last (0x22adc comiss, 0x22ae0 jbe 0x22c1d), so a NaN period clears g_5093f4 (was: ran the update);
 // rotation[5] and [7] use j*(k*complement) with k*complement shared with [2]/[6] (0x22a0e, 0x22a36), was (j*k)*complement.
 // Structure (retail shape): reset loop indexed with a signed bound, stores in retail order (0x22860-0x22889);
@@ -501,6 +501,21 @@ static inline bool structure_has_matching_samples(void)
 // sinf/cosf 682; the elapsed time named ahead of the divide 173 (the same code); the interpolating arm first under
 // `count != 1` 178 (987 B, aligned 105); the sample loop as a plain `for (i = 0; i < count; ++i)` with no countdown
 // 189 (987 B, 247 instructions to retail's 240, aligned 61). Body unchanged.
+// M3 lane 6 r309 (fast screen with 0x22750, 0x143600, 0x12a50, 0x2ca00, 0x23690, 0x39e50 and 0x171d90; control 173 in the
+// reduced image, 177 in the full one). KEPT 177 -> 124 (full build; reduced 126, 988 B): the sample's angle read once into
+// a local for the test and both trig calls, and tested against the code base's named zero g_45dbd8, which is the address
+// retail's compare reads (`ucomiss xmm0, [0x45dbd8]`). The loop's zero is then a memory operand as retail's, and the
+// period test after the loop makes its own zero as retail does; neither half alone: the local with the literal zero 200
+// (988 B), the named zero alone 196 (976 B), the angle bound by `real const &` with the named zero 196 (folds back to
+// three field reads). Left: the frame (0x6c: the angle's stack copy for the x87 loads, retail reads the field three
+// times), the rotation (the constant 1 is one candidate over the rotation and the tail, live across the 0x143600 calls,
+// so it is cut and its two-reference pieces lose XMM6 to the cosine, which ties it at 288 and was created later;
+// retail keeps the constant whole in XMM6 and reloads the cosine) and the tail's index product and samples load.
+// Also on the way: sinf/cosf 187 (987 B); sinf/cosf with the named zero 171 (987 B); sinf/cosf with the angle local
+// and the named zero 126 (the same code as the kept form). On the kept form: one samples pointer for both tail
+// branches 136 (987 B); the index product written `inverse * g_5093f0` 126; named sine and cosine locals ahead of the
+// builder call 126, cosine first 127; the axis pointer declared after the rotation 126. A forced-ranking search over
+// 30 single decisions finds nothing under 110 (the index in ESI).
 // @retail 0x22850
 void function_22850(void)
 {
@@ -521,11 +536,12 @@ void function_22850(void)
     for (long i = 0, remaining = count; remaining > 0; ++i)
     {
         byte *sample = *(byte **)(source + 0x3c) + i * 0xdc;
-        if (*(real *)(sample + 0xa0) != 0.0f)
+        real angle = *(real *)(sample + 0xa0);
+        if (angle != g_45dbd8)
         {
             vector3f const *axis = (vector3f const *)(sample + 0x94);
             matrix3x3 rotation;
-            rotation_from_axis_sine_cosine(&rotation, axis, (real)sin(*(real *)(sample + 0xa0)), (real)cos(*(real *)(sample + 0xa0)));
+            rotation_from_axis_sine_cosine(&rotation, axis, (real)sin(angle), (real)cos(angle));
             real result[9];
             function_143600(result, (real const *)&rotation, (real *)(sample + 0xc), 3);
             memcpy(sample + 0xc, result, sizeof(result));

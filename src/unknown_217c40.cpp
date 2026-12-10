@@ -538,6 +538,13 @@ PRIVATE __forceinline real function_217c41(real arg_0)
 // two offset statements swapped 25 (both the same code); both quadrants `long` 352; both magnitudes through the shared
 // 2-D magnitude helper 26 (the sum still y first, the offset still late, one store moves); both axis pairs typed as the
 // shared 2-D vector (i, j members) 25 (same code). Body unchanged.
+// M3 lane 6 r309 (reduced-image screen with 0x12b450, 0x12b690 and 0x218510, all MATCH each run; control 25). Retail's
+// listing: the first offset's `fld angle; fsub centre` sits ahead of the magnitudes and stays on the x87 stack until its
+// `fabs`; ours moves the subtraction down to the `fabs`. Forms: the first gate as a signed window test on the offset
+// (`> -limit && < limit`) with the named absolute for the products 512 (2040 B); the first absolute offset named right
+// after its offset, ahead of the second offset, 334 (2016 B); named after both offsets, ahead of the magnitudes, 342
+// (2016 B); the first offset reassigned to its absolute and copied into the named absolute 25 (diagnostic, same code);
+// the quadrant-centre table without `const` 25 (same code). Body unchanged.
 // @retail 0x217c40 standard
 void function_217c40(void)
 {

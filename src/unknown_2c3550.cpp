@@ -1465,6 +1465,12 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // difference +0xb, masked 177); the cache test as two nested ifs 625 (same code); the flags built with `|= 2`, `|= 4`,
 // `|= 8` in place of `= 3`, `= 7`, `= 15` 625 (same code); both transformed points as brace initialisers 625 (same
 // code); `long frame` for the output index 716. Body unchanged; still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
+// M3 lane 8 r300 (fast with the 12 matched peers MATCH and 0x2c0d60 718 each run; control 625 at 2986/2986 B). Read
+// of the exits on this body: ours folds the out-count exit to a literal 1 and stores then reloads the byte on the
+// failure exit; retail reloads the byte at the out-count exit and returns a literal zero on failure. Forms: the result
+// as a one-element bool array 625 (promoted like the plain bool), that with `return false;` on failure 750 (2970 B, as
+// the plain `return false;`); the out-count test as `*out_count > 3` 625; `step++` 625; both last-step tests as
+// `step + 1 == count` 688. Body unchanged; still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

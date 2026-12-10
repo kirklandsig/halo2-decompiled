@@ -1717,6 +1717,20 @@ struct s_physical_block_iterator
 // code); with the cases ordered default, 1, 0 and main's clamps 204; with both ages `MAX(x, 0)` in main's case order
 // 209. On the 194 form: case 0 as the negated test (`!(newer || same time && not fewer pages)`) 194 (same code); case 0
 // as an if / else on whether the times differ 244 (1193 B). Body unchanged.
+// M3 lane 8 r301 (H2M_FAST with 0x13d320 and 0x13d830, both MATCH each run; control 201 at 1214/1213 B, +0x1cc). The
+// 37 form rebuilt 37 at 1213 B (+0xcc). On it, `long tail; long head; tail = head = 0;` in place of the three
+// initialised declarations 35 (first difference +0x338): the loop-top reloads and the zero stores take retail's
+// head-first order, and what is left is the deletion walk's bit/maximum pair and the insertion tail's result/NONE
+// pair. A forced compile of that form with the outer walk's block index ranked above the insertion result (73
+// against 72) is a byte match, so the lead is one ranking away (the index ranks 20: +108 referenced, -88 over the
+// candidate push, the empty-segment arm and the busy test). Held as a patch; declaration order only, not kept.
+// Other forms on the 37 form: `head = tail = 0` with `head` declared first 41 (+0x7c), with `tail` declared first 41;
+// `long tail = head;` 37, the same right after `head` 37; `tail` declared without an initialiser and zeroed after
+// `offset` 37; `tail` declared ahead of `head` 39 (+0x7c), ahead of `oldest` 352 (1228 B), between `oldest` and
+// `have_best` 233; `head` moved after `offset` 54 (+0x11), after `tail` 54; `head` and `offset` both after `tail` 54;
+// `offset` after `tail` 37. On the 35 form: the block address through a record-array local 35 (same code);
+// `previous = current;` ahead of the busy call, the call then taking `previous`, 67 (+0x154); the busy flag set
+// under `if (busy_proc)` 378 (1184 B); the empty-segment arm as the else of `current != NONE` 378. Body unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {
