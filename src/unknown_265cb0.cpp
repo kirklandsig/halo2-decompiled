@@ -2867,6 +2867,14 @@ real function_2683f0(long actor_index, long node_index, short type)
 // code); the distance test ahead of the `established` and `retain` initialisers 97; `retain` declared after `visible`
 // 89; `facing` and `approach` as two declarations, `facing` first, 84. Body unchanged; still BLOCKED-BY 0x1c8180's file
 // flags and this function's own symbol count.
+// M3 lane 5 r311 (H2M_FAST with the seven peers 0x26be00 to 0x1c8150 above, all MATCH each run; control 82, aligned 44,
+// register-masked 10). Of the 82 rows, seven are branches to the tail one byte off and most of the rest are
+// relocation rows after that byte: the players loop's table pointer goes through ECX (six bytes) where retail loads
+// EAX (five), which also moves the loop pad. Forms: `player->player_index` at both greeting call arguments 504 (2846
+// B); the players iterator declared at the top 82 (same code); `entry` declared in the `while` condition 82 (same
+// code); `long level` 626; the hold counter's two increments as one `+= approach < 0.0f ? 2 : 1` 149; a `short`
+// counter in the slot search only 86 (2884 B). Body unchanged; still BLOCKED-BY 0x1c8180's file flags and this
+// function's own symbol count.
 // @retail 0x266640
 void function_266640(long actor_index)
 {

@@ -848,6 +848,12 @@ __forceinline void function_180d83(transform4x3f const *arg_0, point3f *arg_1)
 // variables (`cloop + unshared short + rbg`): `2S` 311 (`309` `short local_4`, `313`/`311` with `3SC`), `main3s`
 // 286 (`284` `short local_4`), and symmetric `1E` with `short local_4` 134 (`116` with `3SC` at `2683 B, al=91,
 // mk=65`). Body unchanged (91).
+// M3 lane 11 r225 (H2M_FAST with 0x180b60, 0x180c60, 0x17cfa0, 0x439d0, 0xd47d0, 0x131c20, 0x30bf0, 0x13d830 and
+// 0x142570, all MATCH each run; control 91 at 2683 B, +0xa). Forms: the vertex array declared inside the guarded
+// block 91; the count sum declared ahead of the centre offset 91 (the same code each); the strip length named in the
+// count loop 93; the strip length less one narrowed to short before the halving 172; one result local with the guard
+// as a positive test and a single return 627. Retail tests the strip count in 16 bits and zero-extends it for the
+// trip count (a short loop index), with the record pointer in EAX from before the pushes. Body unchanged.
 // @retail 0x180d80
 long __stdcall function_180d80(s_180d84 const *arg_0, transform4x3f const *arg_1, long arg_2, s_cluster_query const *arg_3, bool arg_4, s_180d81 const *arg_5, s_180d83 *arg_6)
 {
