@@ -857,6 +857,14 @@ PRIVATE inline real shape_dot(vector3f const &a, vector3f const &b);
 // the sine and cosine as `long double` 313 (1177 B); the settings pointer dropped (read at the test) 232 (same code);
 // the sine and cosine declared `const` 232 (same code); both declared bare at the top of the arm and assigned at the
 // trig 232 (same code); the angle computed ahead of the `limited` copy 242. Body unchanged.
+// M3 lane 7 r291 (fast screen with 0x1e5af0, 0x30bf0 and 0x1faa20, all MATCH unless noted; control 232 at 1234 B). The
+// rotation through the existing in-place helpers with the sine and cosine as arguments, on this body: function_x84d9e8
+// (include/axis_rotation.h) 233 (1240 B), rotate_vector_170d70 233 (1240 B), the cross-file rotate_direction 233 (1240 B,
+// the same code all three); function_x84d9e8 with the sine and cosine named first 271 (1250 B). Allocator reading: up's
+// three components (priority 152) colour after thirteen rotation-block values (176-440) and take XMM4-6; the forward
+// crosses then multiply up's registers by the forward fields from memory where retail loads the forward fields and
+// multiplies by up. Diagnostic (restored): the settings test inverted with the plain-copy arm first 299 (1229 B,
+// 0x1e5af0 36). Body unchanged.
 // @retail 0x1f1460
 void function_1f1460(s_shape_state const *ground, vector3f *up_result, vector3f *forward_result,
     s_shape_carrier_contact const *state)
@@ -2363,6 +2371,12 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // 506 (3054 B, aligned 139/137); the direct arm's member stores alone 545 (aligned 166/164); the general arm's alone
 // 562 (3037 B, aligned 141/143). Retail multiplies a copy of the speed by the finished rotated x (both rotated
 // values are held in registers before the first scaled row), which none of these reproduces.
+// M3 lane 6 r307 (reduced-image screens with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0 and 0xa75d0, all MATCH; control 198
+// at 3047 B, aligned 153, masked 113). The general arm's `else limited = delta;` copy reads retail's delta home at
+// +0x2c into +0x20; ours the reverse. Forms: the gravity clear as `gravity = gravity && limited_step && !flying;` 467
+// (3066 B); the settings bit-2 test without its `(bool)` cast 405; the general arm's gravity cleared in the copy's
+// `else` arm plus `if (flying) gravity = false;` with no step flag 555 (3050 B); the history time test as
+// `history time == game_time - 1` 199; the result bit as one ternary store 200. Body unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {

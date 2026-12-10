@@ -488,6 +488,13 @@ static inline bool structure_has_matching_samples(void)
 // (retail's index product, but the second store then writes the zero's register); that clamp as a chained
 // assignment 174 (the same code); both together 174; with sinf/cosf (187 alone at retail's 987 B, aligned 39) the
 // phase local 187 (aligned 37), and with the chained clamp and the next pointer 187. Body unchanged.
+// M3 lane 16 r255 (fast screen with 0x22750, 0x143600, 0x2ca00 and 0x23690, all MATCH each run; control 173 in the
+// reduced image, 177 in the full one; aligned rows 93; the sinf/cosf form re-measured 187 at 987 B, aligned 65). The
+// tail's zero: ours compares the period with the loop's zero register (set again after the third 0x143600 call),
+// retail makes a fresh zero after the period load. Forms: the period named once for the test and the divide 175
+// (975 B, aligned 95); that with sinf/cosf 188 (987 B, aligned 68); the structure pointer read once for the period's
+// test and divide 173 (the same code); the loop's angle test as `== 0.0f` with the count step and `continue` 212
+// (992 B, aligned 102); that with sinf/cosf 212 (the same). Body unchanged.
 // @retail 0x22850
 void function_22850(void)
 {

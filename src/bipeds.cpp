@@ -5703,6 +5703,12 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // special declared beside changed at the top 425; with the stationary limit as an if/else 401 (the same code); with
 // `left` declared where it is set 401 (the same code). Diagnostic only: 1, 2, 3, 4, 6, 8 and 16 unused initialised
 // locals at the top of the 401 form 560, 568, 565, 561, 577, 575, 578. Body unchanged.
+// M3 lane 4 r324 (fast screens with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360, 0xe1c40 and 0x1faf80, all MATCH; control
+// 408 at 2722 B, aligned 344, masked 164). Retail keeps the joined cosine in XMM0 and the sine in XMM1 in both turn arms
+// (ours the other way round), and sums the wall sine's triple product k, j, i. Forms: `real cosine;` declared ahead of
+// `real sine;` 408, the wall sine written up-first k, j, i 408, the half-turn test as `cosine < -0.9f` 408 (the same
+// code each); the planar cosine computed ahead of the planar sine 614 (2735 B); the wall cosine as
+// `dot3f(&facing, &biped->forward)` 606 (2730 B). Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
