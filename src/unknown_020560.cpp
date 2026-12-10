@@ -2148,6 +2148,14 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // retail, but the dot becomes (k + i) + j and the subtractions run x, z, y); the offset vector declared once ahead of
 // scan 1 418 (same code), and on the 549 form 549 (same code); the 549 form with opposite and its distance declared
 // ahead of the samples local and delta 549 (same code). Body unchanged.
+// M3 lane 14 r219 (fast screens with 0x22750, 0x22c30, 0x24550, 0x146020 and 0x23690, all MATCH; control 418 at
+// 2094 B). Retail's scan 2 walks entries[i] through two pointers: every x read and pass 0's y and z through one, the
+// y and z of passes 1-3 through a second one an element further on. Forms: scan 2's distance alone through
+// `source->entries[i]` 645 (2199 B); scan 2's offset alone through it 644 (2193 B); the offset brace-initialised with
+// the dot's arguments swapped 433 (same code as the brace form); the first-sample pointer formed ahead of a
+// brace-initialised delta, with the brace-initialised offset, 439 (2088 B); the brace-initialised offset with its
+// distance computed ahead of the dot test (nested tests) 644 (2195 B); the offset built ahead of a joined
+// `i != nearest &&` dot test 665 (2024 B, a repeat of an earlier reading). Body unchanged.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)
