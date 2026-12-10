@@ -777,6 +777,19 @@ static inline long bungienet_user_voice_setting(short kind)
 // and drop it while reading the parameter again, this is the only word field; the other ECX-parameter, EAX-field case
 // is a byte test (0x25eb00). Reading: the tested forms keep the ledger's tie above (request and kind 20 each, all from
 // the entry block; the request wins on its stamp); no acceptable form was found. Body unchanged.
+// Claude round 3 (2026-12-10; allocator priorities and tie-breaks recorded from the compiler during the one-file LTCG
+// link described above): measured, the request and the kind have priority 20 each (two weighted references each, all
+// in the entry block) and the tie goes to the request, whose parameter load is the block's first definition, so it is
+// allocated first and takes EAX, leaving ECX to the kind; this reproduces the ledger above. Measured per form: a plain
+// read folds the load into the compare before allocation, so the kind is no candidate and the request (16) takes EAX
+// (32); the one-case switches tried (index read after the switch) make the kind a 32-bit value whose `movsx` and `dec`
+// references rank it above the request (24-30 against 16-20; the kind gets EAX, with the switch's instructions; 26-28
+// in that build); the rejected 6/7 arms rank the kind 24 over 20 through compares absent from the output (MATCH,
+// diagnostic only). File flags: /O1, /O2 /Os and /O1 /Oi make this body 65 B, 61 in that build (selector not inlined);
+// /O2 /Ob1, /O2 /arch:SSE and both 4 (plain 32, rejected arms MATCH). Inferred, not proven: a form whose operations
+// map one for one onto retail's would tie the same way under the weights measured here, but how address and compare
+// operands are weighed is only partly understood. Open: changing how the request's or the kind's references are
+// weighed, or the order or blocks of their definitions, with retail's operations only. Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
