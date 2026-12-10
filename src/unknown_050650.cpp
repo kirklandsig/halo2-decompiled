@@ -2176,6 +2176,12 @@ struct s_actor_looking_structure_view
 // (first +0x38); the score's floor as `if (0.6f > score) score = 0.6f; score *= fraction;` 63 (first +0x55); the facing
 // copied into a loop-local vector, rotated there and then stored into the array 194 (first +0x2); the best index a
 // `long` 193 (first +0x37). Body unchanged.
+// M3 lane 12 r250 (reduced-image screen with 0x296e60 and 0x146320, MATCH each run; control 4; without 0x146320 in the
+// list the rotation stays a call, 466 at 672 B, so every screen here lists it). Last-sort ranks re-read, unchanged: the
+// vector's i, j, k 0x18008, 0x14008, 0x14008 and the axis's 0x12008, 0x14008, 0x10008. Forms: the rotation given
+// `directions + i` 4; the score as one flat sum i, k, j 141 (927 B); the direction array declared ahead of the trace
+// record 4; the normalizer's test written `0.f < ...` 4; the score's product written `fraction * (...)` 4 (the 4s the
+// same code). Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

@@ -2738,6 +2738,15 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // place of the zero-then-if 687 (3375 B: the tail play then stays a call, away from retail, which expands it); the
 // first activity as `active = active && !(...)` 674 (3404 B, the `&&` form's code, under the bar). Body unchanged;
 // still BLOCKED-BY the overlay loop's inline decision and the /Ob1 0xcd660 expansion retail shows.
+// M3 lane 12 r250 (fast screen with 0x10f890, 0x111590, 0x1130f0, 0x113410, 0xb6760 and 0xcd660, MATCH each run;
+// control 677 at 3405 B). Frame reading: the unit's table offset (index times 12) is retail's +0x6c home and is read
+// again at the tail, where retail expands the dual-wield predicate and looks the unit up through it; ours calls the
+// predicate, so the offset dies at the default overlay's +0x36 test and shares the low +0x1c home with the overlay
+// counter and the default overlay id, which moves the definition, graph and render-model homes as well. Forms: the
+// overlay id bound by `c_type_709360 const &` 708 (3385 B); the id declared once ahead of the loop and assigned in it
+// 677 (same code); the overlay weights through a `real const *` formed ahead of the loop 682; the control pointer
+// declared ahead of the graph 676 (a moved declaration, under the bar); the scratch channel declared at its first use
+// 838 (as listed). Body unchanged; still BLOCKED-BY the overlay loop's inline decision and 0xcd660's expansion.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)

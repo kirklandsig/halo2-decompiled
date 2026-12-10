@@ -870,6 +870,12 @@ static __forceinline long real_to_long(real value);
 // `local_12 < local_20` 373; the prop test with the state word first 373; the point declared ahead of the record
 // pointer 373 (the same code each); both angular caps testing the magnitude first 442 (1855 B). BLOCKED-BY 0x210850
 // as above.
+// M3 lane 1 r230 (H2M_FAST with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH each run; control 373,
+// aligned 237, masked 71). Round 123's +0x714 copy ahead of the game-time store re-measured 372 (aligned 237, masked 71:
+// only the two stores trade places, and retail stores +0x718 first, so not kept); the game-time store moved below the
+// +0x7bc/+0x7c0 initial stores 417 (1852 B); the +0x714 copy moved below the +0x30 test 417 (1852 B); the game time read
+// into a named long ahead of the timer draw 395; the k row of the second vector negated as `0.0f - (...)` like its i and
+// j rows 373 (the same code). Body unchanged; still BLOCKED-BY 0x210850 and 0x1697c0.
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {
