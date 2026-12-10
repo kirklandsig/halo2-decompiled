@@ -2403,6 +2403,19 @@ PRIVATE inline long score_string_list_1608e0()
 // the row counted from 0 with `(real)row_number / (real)total_rows` at each fade 684 (2879 B, retail's true divisions,
 // aligned 595); that with a plain height 739 (2840 B); a plain height alone 737 (2840 B); the scroll limit named in the
 // else arm 738 (2840 B), with the counted row 721 (2856 B). Body unchanged.
+// M3 lane 13 r219 (fast screens with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350, 0x1631f0, 0x19eae0,
+// 0x19e1c0 and 0x232d77; all MATCH but 0x1603f0, 253 in the reduced image as in every control). Lane GD r54's two
+// held leads re-measured on today's file: 56 and 87. On both, 0x19eae0's call written `function_19fd00(team == NONE ?
+// 8 : team)` (its own body and both other callers still MATCH) gives retail's team-name block (`mov ecx, 8; je; mov
+// ecx, team`, the table global read late): 56 -> 41 (2879 B, first +0x9e; held as a patch) and 87 -> 72. Left on the
+// 41 form: the options pointer in ECX and the inlined team test's result in AL (retail EAX / CL: the result candidate,
+// 32, colours ahead of the options pointer, 26, and takes EAX), the score flag's false store ahead of the 0x188 test
+// (retail stores it in the else arm), and one scratch step in the score label's inlined string lookup (ours ECX for
+// the +4 read, retail EAX). That form with the score flag back in the else arm 686: the panel pointer's priority falls
+// from 34 to 28, under two 28-priority origin pieces, and it loses EBP. On that 686 form: the true arm's two stores
+// swapped 686, the false arm as one chained store 686, the 0x188 test negated with the arms swapped 686, the time flag
+// as one conditional 204 (2879 B: `mov eax, 1` / `setne` in place of retail's byte stores). A forced-ranking search on
+// the 41 form (24 single decisions) found nothing below 41. Body unchanged at 679.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {

@@ -2511,6 +2511,12 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // BL zero and compares `cmp al, bl`); as a ternary 15; `valid = false;` ahead of the tested call 15; the negated test
 // with the arms swapped 15; the call result in a named bool tested with an else arm 15; the named bool copied into
 // `valid` and tested 7 (same code). Body unchanged.
+// M3 lane 5 r312 (reduced-image screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH each run; control 7
+// at 930 B: the write's flags zero in EAX ahead of the handle load, the stored checksum in EDX). Forms on main: the
+// validation call's path argument named ahead of the call 7; the read header through a named pointer for the string
+// clears and the validation call 7; the header read's result in a named bool of its own, tested 7; the range test on
+// a named copy of the index 7; the size test held in a named bool 7 (the five the same code); the size test with the
+// limit on the left (`expected_size != size`) 8 (first +0x181: the compare's operands swap). Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {

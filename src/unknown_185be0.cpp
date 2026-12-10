@@ -183,6 +183,17 @@ static __forceinline void turn_hold_scale_185be0(real *turn, real *hold_time, re
 // conditional initialiser 947 (3816 B); the exponent tested without `!= 0.0f` 2 (the same code); the two angle ranges
 // read through `real_bounds` pointers 2 (the same code: two pointer locals do not move the count); `* 2.0f` on the pow()
 // result (diagnostic, wrong code) 881. Body unchanged.
+// M3 lane 12 r249 (plain check, full image, with 0x186ab0, 0x1c4590 and 0x24cf66, all MATCH; control 2. The reduced
+// image cannot screen this function: main's body reads 2 there with 0x24cf66 listed and matches without it). Forms:
+// the two angle pairs as the code base's vector2f in place of this file's own two-view overlay type 2; the action record's first
+// pair as a vector2f, as the caller's file declares it 2; the gamepad pair's state pointer typed, the trigger and
+// button reads through its fields (both files' copies of the record) 2; that pair's length test through the shared
+// 2-D dot 2; the stick pair as a vector2f with its length test through the shared 2-D dot 4 (the two squares'
+// loads turn); the stick scale through magnitude2d of a vector2f of the two absolute components 72 (reduced image).
+// The end's gamepad-state lookup through the existing getter 0x1249a0 934 (3759 B; the convention moves and caller
+// 0x186ab0 goes to 412), with the top's lookup through it as well 1021; the gamepad index named as a `short` at the top
+// for its four uses 2 (the same code); the look-angle pair through a named pointer 60, with the short index 59.
+// None moves the reload pair after pow(). Body unchanged.
 // @retail 0x185be0
 void __stdcall function_185be0(long arg_0, long arg_1, real arg_2, real arg_3, s_186ab4 *arg_4, s_186ab3 *arg_5)
 {

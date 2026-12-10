@@ -1672,6 +1672,11 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // NONE` ternaries 258 (1259 B); the result's fraction named ahead of its test 238 (same code); the instance arm's plane
 // side test as `... > plane.d` 305 (1243 B, aligned 183: retail subtracts d and compares with zero); the contact
 // normal's k named ahead of the final test 238 (same code). Body unchanged.
+// M3 lane 13 r219 (fast screen with 0x181db0, 0x182b90, 0x183da0, 0x14a300, 0x1cf280, 0x1cf300, 0x1ee410, 0x1829b0,
+// 0x1821d0, 0x182800, 0x183670 and 0x182020, all MATCH; control 238 at 1247 B). Forms, each 238 with the same code:
+// the instance arm's plane index passed straight to bsp3d_get_plane; the map global read at each use instead of the
+// local; the matrix view declared right after the instance; the entry index as a dword; the record arm's map global
+// in a local for both reads. Body unchanged.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {
