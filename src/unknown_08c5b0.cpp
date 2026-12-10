@@ -546,7 +546,8 @@ static inline long bungienet_user_voice_setting(short kind)
 // with per-source change detection 28, with original or copied reset input 72/72.
 // M3 lane 13 r187 (fast screen with 0x8c5b0/0x8c660, both MATCH each run; control 4): the controller index read in
 // each arm of a `kind == 1` test in the handler (selection written in the arms): with the existing read 4 (same code: the
-// two loads merge ahead of the branch before registers are chosen), plain 32 (95 B, folded), the plain read with the
+// two loads merge ahead of the branch before registers are chosen [Claude round 4, measured: they merge only after
+// registers are chosen]), plain 32 (95 B, folded), the plain read with the
 // selector called in the kind arm 4 (a repeated test), the nested availability if/else in the arm, plain, 32 (95 B); the
 // arms inverted (`kind != 1` first), plain, 32; a `switch (kind)` with `case 1` and a default, the index read in each,
 // 10 (95 B: retail's ECX request and EAX kind, but `movsx; dec` for the compare). All restored.
@@ -790,6 +791,20 @@ static inline long bungienet_user_voice_setting(short kind)
 // map one for one onto retail's would tie the same way under the weights measured here, but how address and compare
 // operands are weighed is only partly understood. Open: changing how the request's or the kind's references are
 // weighed, or the order or blocks of their definitions, with retail's operations only. Body unchanged.
+// Claude round 4 (2026-12-10; recorded the same way as round 3), measured: the kind's word load first fills a temporary
+// that is copied into the kind, and the copy is merged into the load only after the tie-break order is fixed, so the
+// kind keeps the copy's lower place; the two-byte memcpy form and 0x194260's accessor take the same steps (there the
+// header pointer outranks the result through six references against two). In this build a pointer's or a local's
+// references all weigh the same (only constants, and a result updated in place such as a decrement's, weigh less), so
+// no tested form lightens the request's two loads. The index read in each arm of `kind == 1` (4): the two loads stay
+// apart, one per arm, until registers are chosen and merge ahead of the branch only afterwards; the split ranks the
+// request 22 over the kind's 16. The one-case switch with the index read in each case (10) ranks its widened kind 30
+// over the request's 24: the switch's own references, not a lighter request. The selector before the index read,
+// volatile kind, 23: the kind gets AX, but the request then lives through the selection, takes EDX, and its index load
+// follows the selection. Diagnostic only: the plain read with the kind tested again inside the `kind == 1` arm, 4 (same
+// code; the second test is gone before allocation and only keeps the load out of the compare). Open: with retail's
+// operations only, a legitimate change in candidate allocation order that ranks the kind first, or a legitimate
+// register eligibility or preference effect that keeps the request out of EAX. Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
