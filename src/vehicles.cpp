@@ -1836,6 +1836,14 @@ long function_10f5f0(long object_index);
 // after 0xefc30, `changed |= f()` as a memory `or`, the case layout, the sum's accumulator, the kill-volume xmm
 // numbering, the 0x348 writes, `fast != lit` and the frame. None kept: the chain rests on the loop respelling, the
 // `inline` move and the two-definition helper. Body unchanged.
+// M3 lane 15 r212 (H2M_FAST with 0xef4f0, 0xf06c0, 0x10f5f0, 0x113e40, 0xf1320 and 0xefc30, MATCH each run; control
+// 561 at 2264 B, aligned 354). Retail's 0x348 writes after 0xba7f0: in the alternate arm a bit-1 `or` or `and` in each
+// branch of the fast test, then the bit-0 clear in a block both reach (shared with the plain arm's not-fast clear),
+// each in memory. Forms: the alternate arm as a bit-1 if/else followed by the bit-0 clear 574 (2252 B, aligned 346:
+// the byte is still carried in a register); that with bit 5 read again for the arm test 582 (2244 B); two if/else
+// writes (bit 1 on `alternate && fast`, bit 0 on `!alternate && fast`) 581 (2244 B); the existing byte_flags_set for
+// bit 1 in the alternate arm and bit 0 in the plain arm 573 (2248 B); the unattached test written into the 0xbba20
+// condition (no local) 574 (2252 B, aligned 365). Body unchanged.
 // @retail 0xefde0
 bool __stdcall function_efde0(long vehicle_index)
 {
@@ -3839,6 +3847,11 @@ real g_47ff30 = 2.5f;
 // taken right after the maximum, ahead of the 0xba1d0 call, 704 (3259 B); the speed fraction as `speed *
 // inverse_maximum` 672; the left vector and the up vector each declared with the velocity outputs at the top 672 each.
 // Body unchanged at 672.
+// M3 lane 13 r218 (fast with 0x2056e0, 0x2053c0, 0xef4f0, 0xba1d0, 0xd1210, 0x11d790, 0x141590, 0x141f60 and
+// 0x142a60, all MATCH each run; control 672 at 3244/3244 B, +0x2, aligned 720, 477 with registers and slots masked):
+// the up vector's k row written first 671 (masked 503, under the bar); the up length summed i, j, k 672, the
+// normalisation as `up.i *= inverse` 672, the forward friction written `state->unknown6c * vehicle_friction(...)`
+// 672 (all three the same code); the directional masses in forward, left, up order 672 (masked 476). Body unchanged.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -5554,6 +5567,11 @@ PRIVATE inline void vehicle_cross(vector3f const *a, vector3f const *b, vector3f
 // (800 B) [53: the stores, the up reloads and the final cross are then retail's]; that with the flag as `bool`
 // (retail returns it with `mov al, dl`) 131 (794 B) [49], with the forward row i sine first as well 132 [49]. The
 // trig homes stay swapped in all of them. Held as a patch (lead). Body unchanged.
+// M3 lane 13 r218 (fast with 0xf4250 and 0x30bf0 MATCH and the caller 0xf4800 948 each run; control 118 at 797/806 B,
+// +0x99, aligned 114): sine declared ahead of cosine 118 (same code; the homes follow the references, not the
+// declarations), with the angle a `long double` 117; the projection's dot read against the vehicle's own velocity
+// (diagnostic for the i-term's load order, a second path to the copied value) 213 (812 B); the 0xf4250 call ahead of
+// the vehicle lookup 220 (+0x1); the default arm's axis negation after its sin/cos 128 (790 B). Body unchanged.
 // @retail 0xf44a0
 bool __stdcall function_f44a0(long vehicle_index, matrix3x3 *facing, s_vehicle_physics_state *state,
 	matrix3x3 *result)

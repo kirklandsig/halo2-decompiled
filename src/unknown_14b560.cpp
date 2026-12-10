@@ -2854,6 +2854,17 @@ static __forceinline long player_round_ticks(real value)
 // Left: both requests sit 8 bytes below retail's (retail has two more small byte homes for the lunge/weapon and moving
 // flags), the candidate address kept in ESI (retail forms it at each call and keeps the 0xfffd mask in ESI), and 0xccd20
 // expanded here.
+// M3 lane 2 r214 (fast screen with 0x151b80, 0x151aa0, 0x151940, 0x151c10, 0x151c90, 0x14e970, 0x14d3a0, 0xccd20,
+// 0x10f690, 0xcbd50 and 0x1520f0, MATCH each run; control 669 at 2754 B, aligned exact/offset-masked/register-masked
+// 364/300/147): the two activity flags joined with bitwise `|` (retail computes both without branches, the two call
+// results included) 705 (2730 B, aligned 336/264/132: the unit index then takes EDI for the two calls and the first
+// tick count stays in its memory cell, as in retail); each mask bit tested on its own, `((activity & 0x10) != 0) | ...`
+// (retail's shift-and-or chains: bits 28 and 0 for the first flag, 26/17/16/5/4/0 for the second) 730 (2773 B,
+// 344/273/123); the view entry formed as `&g_4ed284->entries[user]` 669 (same code). LEAD (match-only: a flag started
+// false and set by an if): `bool moving = false;` at the top of the idle block, set by the three-test if as retail
+// stores it, makes the first packing pass reach 0x70, so the frame is packed again without the argument homes and comes
+// out at retail's 0x74: 681 (2712 B, aligned 323/294/143); with the weapon flag in the same form 681 (322/293/141); on
+// the bitwise flags 744 (2685 B, aligned 265/260/128). Body unchanged; still BLOCKED-BY 0xccd20.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

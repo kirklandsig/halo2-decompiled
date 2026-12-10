@@ -4486,6 +4486,11 @@ enum
 // else arm 306 (1882 B, the clamp then reads it once where retail reads it twice; aligned 27); the pass index or the
 // object pointer as const locals 309 / 309 (same code); the accumulator zeroed by an initializer in place of the memset
 // 433 (1893 B); a short pass index 410; the count declared after the reported flag 309. Body unchanged.
+// M3 lane 16 r255 (fast screen with 0xd9b60, 0xdb210 and 0xd8cb0, all MATCH; control 309 at 1885 B, aligned 122,
+// 81 with frame offsets masked): the pass loop as `for (i = object_count; i-- > 0;)` 499 (1890 B, aligned 116); the
+// running damage declared after the parent walk 342 (1889 B); the parent walk as a `for` over the parent chain 610
+// (1944 B); the count left uninitialised at its declaration and zeroed in the walk's arm 313 (1889 B); the first
+// pass's 0x200 flag set ahead of the accumulator's amount stores 315 (1885 B, aligned 128). Body unchanged.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)

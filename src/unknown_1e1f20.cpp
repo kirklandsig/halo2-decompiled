@@ -1617,6 +1617,13 @@ void swarm_leader_detach(long actor_index);
 // is retail's 0x20, but a second actor pointer is formed for the walk, the first is spilled across it and the
 // countdown takes EBP); the walk's bound in a plain local (diagnostic for a block boundary ahead of the walk's
 // set-up) 297 (same code: the bound folds before the blocks are counted). Body unchanged (59).
+// M3 lane 12 r248 (fast screens with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and
+// 0x26be30, all MATCH each run; control 59 at 974/980 B, aligned 9). The definition read as a `dword *` to its flags,
+// tested `(*flags >> 3) & 1` 59 (same code); that pointer tested and the bit held in a bool named inside its block
+// (`bool counted = ...; if (counted)`) 54 (976 B, aligned 6: retail's `shr eax, 3` row, still `test al, 1` with no
+// byte store into the dead parameter home; a test held in a one-use bool); the stop call's slot argument named inside
+// `if (stop)` 59 (same code); the slot loop's index as `long` 297 (958 B); the flags pointer with the named argument
+// 59. Body unchanged.
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

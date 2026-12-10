@@ -2167,6 +2167,10 @@ struct s_actor_looking_structure_view
 // scope with a NULL start 4 (the three 4s the same code); a named direction pointer for the second trace call and the
 // score through dot3f 127 (928 B: the rotation's nine products become retail's, the trace call's pushes and the dot's
 // two first products move). Body unchanged.
+// M3 lane 3 r372 (reduced-image screen with 0x296e60 and 0x146320, MATCH each run; control 4): the location's sector
+// index read once into a `long` after the 0x26c180 call and used at the test and both trace calls 135 (first +0x2); the
+// best update storing the index ahead of the score 6; the angle `real const` 4; the selected test written
+// `dot3f(best, &forward) < 0.7f` 4; the hit fraction as `0.2f * trace.distance` 4 (the 4s the same code). Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

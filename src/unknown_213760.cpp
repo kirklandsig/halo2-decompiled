@@ -2504,6 +2504,13 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // copy ahead of the `!written` test, tested and passed 166 (946 B); the size test's arms swapped (`size ==
 // expected_size` first, the resize in its else) 165 (931 B). Re-measured on main: the write's wait through a helper
 // taking the task id 7 (same code). Body unchanged.
+// M3 lane 8 r298 (reduced-image screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH each run; control 7 at
+// 930 B). Aimed at the checksum load's register (retail EAX, ours EDX; `valid` holds EAX from the 0x213800 result to the
+// compare). Forms: the 0x213800 call tested directly with the compare in its arm and `valid = false` in the else 15
+// (the header clears then take a fresh zero in AL and the call result is tested `test al, al`, where retail shares the
+// BL zero and compares `cmp al, bl`); as a ternary 15; `valid = false;` ahead of the tested call 15; the negated test
+// with the arms swapped 15; the call result in a named bool tested with an else arm 15; the named bool copied into
+// `valid` and tested 7 (same code). Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {
