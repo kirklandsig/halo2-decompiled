@@ -2765,6 +2765,13 @@ bool function_1900a5(long index);
 // body unchanged): the team test ahead of `valid = true` 633; the two flags declared in the other order 633; the
 // group's value pointer declared after the flags 633; the logon test negated with the reset arm first 633 (the same
 // code each); the identity copied after the properties 635. BLOCKED-BY 0x647d0 and the file flags as above.
+// M3 lane 1 r230 (H2M_FAST with 0x749b0, 0x75790, 0x192e60, 0x1900a5, 0x75890, 0x80940, 0x80bf0, 0x80aa0, 0x80d70,
+// 0x73ca0, 0x741f0 and 0x647d0, all MATCH each run; control 633 at 2862 B, aligned 284, masked 151). Forms: the team flag
+// as `!!memcmp(...)` 633 (the same code); the read request's space test with the property space first 633 (the two
+// compares trade places); the completion's variant type read ahead of the received count 633 (one store moves); the read
+// poll's failure test as `state > 1 || state < 0` 633 (the two tests trade places); the completion identity defaulted to
+// the owner and replaced by the team key for type 5 634 (2878 B). Body unchanged; still blocked by the file flags (the
+// slot test's cmovne) and the cross-file expansion of 0x647d0 and 0x75890.
 // @retail 0x74aa0
 void function_074aa0(void)
 {

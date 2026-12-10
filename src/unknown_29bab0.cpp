@@ -1491,6 +1491,11 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // the top). Forms: the cross product's forward argument written as the actor offset instead of the pointer local 469;
 // that also in the first velocity dot 662 (3499 B, first +0x60, frame homes move); 1, 2 and 3 unused initialised longs
 // at the top (diagnostic, an earlier scan) 662, 662, 662. Body unchanged.
+// M3 lane 5 r313 (fast screen with 0x29b990, 0x1f38c0 and 0x110ab0 MATCH and 0x2922b0 219 each run; control 456 at
+// 3504/3499 B, +0x100, aligned 200, masked 60). Retail's flip ends `test cl, cl; jne; test al, al; sete al; test al,
+// al; setne al`. Forms: the flip as `local_21 = local_21 == false;` 456 and as `local_21 ? false : true` 456; the
+// position point named `position` 456, the target `target` 456, both 456 (all five the same code: the names do not
+// move the position's or the target's home, which stay at +0x8c and below as before). Body unchanged.
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

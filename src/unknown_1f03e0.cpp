@@ -3024,6 +3024,13 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 // declared `__forceinline` 413 (identical code). Allocator reading on main: the entry zero is referenced in three early
 // blocks and the final loop only (the `< 0` test takes a fresh `xorps`, the two `== 0` tests a memory operand), so it
 // spans 27 unreferenced blocks, ranks -105 and is not coloured. Body unchanged.
+// M3 lane 8 r301 (H2M_FAST with 0x1f19c0, 0x1f2a80 and 0x1f2e60, all MATCH each run; control 413 at 2089 B). The final
+// loop's height read at its use (no `height` local) 414 at retail's 2084 B: the sum then loads the request point's z
+// first, as retail's hoisted sum does, but it is computed in the loop and 0.001 takes XMM6 where retail hoists the
+// zero; with a stepping bool before the loop for its test (one use) 411 (2087 B). The admission's stepping test as
+// `!(flags & 2)` 413, the object index read from the contact at each use 413, the result's compare threshold-first
+// 413, the height sum split into `height = z; height += settings` 413, the height through the request point's z 413
+// (all the same code: the local's sum keeps the settings field first). Body unchanged.
 // @retail 0x1f2250
 bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)
