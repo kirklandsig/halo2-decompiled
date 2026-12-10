@@ -2717,6 +2717,16 @@ PRIVATE __forceinline void project_112070(transform4x3f const *matrix, vector3f 
 // (its screen_b test is implied by the enclosing test) 653 at 3403 B, NOT kept: retail tests screen_b there (`test edi,
 // edi` before the second copy) and the masked aligned rows rise 143 -> 161, so the gain is only the length; the second
 // projection into its own vector 696, with the `&&` activity 695 (3392 B). Body unchanged.
+// M3 lane 2 r214 (fast screen with 0x10f890, 0x111590, 0x1130f0, 0x113410, 0xb6760 and 0xcd660, MATCH each run;
+// control 677 at 3405 B, aligned exact/offset-masked/register-masked 267/187/91). Diagnostic, reverted: an inline-depth
+// limit of zero around the overlay loop's play statement alone 685 (3390 B): the loop's channel_play is then called as
+// in retail, but the first 0x11df30 stays a call (retail expands it), so the two decisions are independent. Real forms,
+// each new as a set on 677: `for` overlay loop + the projection input as three named reals 701 (3388 B, 257/164/76);
+// existing cross3f + three reals 699 (3403 B, 290/175/71); `for` + cross3f + three reals 695 (3409 B, 235/125/50);
+// that with the first activity as one `&&` expression 689 (3408 B, 235/125/50); that with the 0x114 id copied before its
+// own test, nested under the seat/vehicle test (retail loads 0x114 then tests its index) 696 (3413 B, 202/123/48).
+// Every listed site still differs only where earlier notes say. Body unchanged; still BLOCKED-BY the overlay loop's
+// inline decision (calibration) and the /Ob1 0xcd660 expansion retail shows.
 // @retail 0x112070
 void __stdcall function_112070(long unit_index, dword const *node_mask, long node_count,
 	real_quaternion_transform *transforms)

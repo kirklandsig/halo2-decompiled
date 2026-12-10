@@ -1715,6 +1715,13 @@ void function_1e3b60(long actor_index);
 // five forms of 0x262ba0's sampling flags (listed in its note) 25 here in every form. The allocator trace of 0x262ba0
 // gives EBX to the update flag in the loop and EDI to the walk index, which retail reloads from its stack slot at most
 // uses, so the whole actor index never holds one register there. Body unchanged; still BLOCKED-BY 0x262ba0.
+// M3 lane 2 r214 (reduced-image screens with 0x262ba0, 0x263210, 0x264210, 0x2641c0 and 0x25c820; 25 here in every
+// form): in 0x262ba0, the walk through 0x26be00/0x26be30 reading the iterator's index at each use 443 (1616 B); that
+// with 0x2641c0's noinline declaration dropped 497 (1680 B; 0x264210 then expands it, 114); the walk with `update`
+// declared ahead of `sample` 442; with `sampled_one` declared after the walk starts 443; with the two closing target
+// tests on one lookup 463 (1596 B: retail looks the target up twice). On the walk the allocator ranks the loop's index
+// value (17 references over the whole loop) first for EBX, while the actor index's weight falls below zero over the
+// loop blocks that do not use it, so it stays a stack argument. Body unchanged; still BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {

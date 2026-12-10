@@ -1757,6 +1757,13 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // in the other order 194; the result typed as the resource and cast at the returns and stores 188 (same code).
 // Reading: the unscaled bit lives in BL from entry in both builds; dropping either flag local moves the entry
 // schedule off retail's (first difference +0x2/+0x3). Body unchanged.
+// M3 lane 7 r291 (fast screen with 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and
+// 0x12d5a0, all MATCH each run; control 188 at 651/658 B). Allocator reading on this body: the early result (priority 8)
+// chooses EBP over ESI by one point, because the still uncoloured bitmap has ESI as its last free register; the bitmap
+// (priority 7, second pass) then gets ESI. Retail has the reverse. Forms: the shared-texture getter setting its result
+// ahead of the build call, alone (0x12c960 still MATCH) 213 (661 B); the result declared first 189; the priority as
+// one ternary chain 214 (653 B); the fallback test as `!result && wait` 188 (same code); the result left
+// uninitialised and set NULL in an else arm of the unscaled test 208 (661 B). Body unchanged.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

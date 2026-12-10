@@ -172,6 +172,17 @@ static __forceinline void turn_hold_scale_185be0(real *turn, real *hold_time, re
 // limit becomes a double constant). One argument of pow() cast to double does not compile (ambiguous overload). None
 // moves the pair after pow(): the two reloads keep their order whatever the float calls around them look like, and
 // the reduced image still gives retail's order with main's body. Body unchanged.
+// M3 lane 16 r255 (the reduced image now shows the same 2 as the full image; plain check of the diagnostic with
+// 0x24cf66 and 0x1c4590 listed). Reading: the two reloads after pow() tie in the scheduler and come out in the order of
+// the pieces the allocator's split pass gives the zero and the 1.0f constant (zero's piece numbered below 1.0f's, so
+// zero first); the numbering follows the function's symbol count. LEAD, not kept (symbol-count steering, the layout
+// flipper rule): two unused `long` locals at the top MATCH in the reduced image and in the full image (0x24cf66 and
+// 0x1c4590 stay matched); one 2 (the same code), three 2 (another tie: a later `addss` operand pair turns), four, five
+// and six MATCH (reduced image). Forms: the shared `object_get` in place of the file-local object getter copy 2 (the
+// same code); the fraction clamped in the one statement that computes it 969 (3812 B, frame 0xe4); the fraction as one
+// conditional initialiser 947 (3816 B); the exponent tested without `!= 0.0f` 2 (the same code); the two angle ranges
+// read through `real_bounds` pointers 2 (the same code: two pointer locals do not move the count); `* 2.0f` on the pow()
+// result (diagnostic, wrong code) 881. Body unchanged.
 // @retail 0x185be0
 void __stdcall function_185be0(long arg_0, long arg_1, real arg_2, real arg_3, s_186ab4 *arg_4, s_186ab3 *arg_5)
 {

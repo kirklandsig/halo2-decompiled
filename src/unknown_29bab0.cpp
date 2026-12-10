@@ -1477,6 +1477,14 @@ PRIVATE __forceinline real function_29bab3(real arg_0, real arg_1, s_29bab0 cons
 // so the copy is no longer address-taken) 728 (3476 B, +0x4e: the copy leaves memory and the frame moves), with the
 // zero copy too 728; 0x1f9760's two outputs declared at function scope 456; the target point typed point3f 456.
 // Body unchanged.
+// M3 lane 2 r214 (fast screen with 0x29b990, 0x1f38c0 and 0x110ab0 MATCH and 0x2922b0 219, 0x1eb8a0 567 each run;
+// control 456 at 3504/3499 B, +0x100, aligned exact/offset-masked/register-masked 150/123/33). With registers and
+// offsets masked only six places differ: the side point (retail's y in each arm, x after the join, target point and
+// position homes swapped), the flip's second `setne`, the turn weight (retail squares the half radius in place before
+// the dot), the field_50 load, the mode-2 arm's zero register and the field_68 block's product sides. Forms on 456:
+// the signed radius as `local_23` negated by `if (!local_22)` 649 (3502 B, 165/136/49), the same with `0.0f -` 649;
+// the perpendicular as `-local_17.j` 456 (same code); the mode-2 arm's k as one conditional expression 456 (same
+// code); the 0x654 arm's turn test as `dot >= 0.99` 682 (3506 B). Body unchanged.
 // @retail 0x29bab0
 void __stdcall function_29bab0(long arg_0, long arg_1, vector3f const *arg_2,
 	vector3f *arg_3, short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
