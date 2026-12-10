@@ -1507,6 +1507,18 @@ static inline bool session_set_machine_limit(c_class_58d20 *session, long value)
 // the session. Forms on the 36 form: the players address assigned ahead of the machines address in the arm 36; the
 // pair typed as pointers to const 36; the player loop's two tests as two `continue`s 36 (the three the same code,
 // callers 69/94); with main's countdown copy 46; the 4 form on main's countdown copy 49. Body unchanged.
+// M3 lane 5 r312 (reduced-image screen with 0x6e500, 0x72700, 0x6e910, 0x5c5c0 and 0x5b080; control 22; rebuilt: the
+// NULL-preset pair on the guarded `for` copy with the reference-bound mask 36 (callers 69/94), with `stored_machines +
+// 1` 4 (callers MATCH: only the second lea's base and two pads differ), the plain `for` copy with the reference-bound
+// mask 8). Ledger on the 36 form re-read with each reference's cost (2 per register use or definition, 0 or 1 for a
+// constant): the session 97 against the index 90, the pair block 16 (two lea uses among the session, both pointers and
+// the zero) and the variant block 16; a session at 90 or less colours after the index. Forms on the 36 form: the
+// player's bit in a named `dword` ahead of the test 36; the team in a named `char` in the call arm 36 (the two the
+// same code); the 0x49c8 argument through a reference-bound copy in the call arm 41; the pair test through a
+// file-local inline taking (players, machines) by value 36 (same code: the parameter copies are propagated before the
+// ranking); the variant and the summary as a two-pointer record returned by a file-local inline 148 (493 B: the
+// record's members get stack homes); callers 69/94 in all five. On the 8 form: the opening's two address tests
+// through that by-value inline 8 (same code, callers MATCH). Body unchanged.
 // @retail 0x6e720
 bool function_06e720(c_class_58d20 *session)
 {
