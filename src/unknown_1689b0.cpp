@@ -2902,6 +2902,17 @@ real magnitude3d(vector3f const *v);
 // run; control 358 at 2898 B, register-masked aligned rows 70): the prism pointer const 358; the two sums initialised as
 // one chained assignment 626 (2911 B); the edge count const 358; the plane distance const 358; the prism formed as
 // `shapes.prisms + index` 358 (the 358s the same code). Body unchanged.
+// M3 lane 2 r214 (fast screen with 0x120790, 0x2469b0, 0x16a440, 0x17a380, 0x1689b0, 0x1696d0 and 0x1697c0, MATCH each
+// run; control 358 at 2898 B, aligned exact/offset-masked/register-masked 231/116/43). Existing helpers on HEAD: the
+// three ray-miss fallbacks through vector3f_add 357 (2908 B, frame 0xb964 as retail, 105/98/39); that with the middle
+// through real_point3d_set 343 (2896 B, 120/113/53), with the two tallies through vector3f_add 343 (the same code;
+// tallies alone 358, same code; middle alone 605, 2876 B). The project's own fast check agrees (343). NOT kept: the 343 is
+// not on the path to the held 143 (fallbacks + the middle's sums written positive first, re-measured 143 at 2876 B,
+// 84/78/26): with the middle or the tallies through the helpers that path gives 222 (2864 B, 101/95/42), and the
+// middle alone is 605, so the -15 comes from the pair, not from either form. On the 343 form: the middle's factor
+// first (`0.5f * (...)`) 343, the fallbacks with the ray first 343, the tallies with the middle first 343 (the 343s the
+// same code); the half vector taken from the middle to the positive end 331 (2887 B); the middle written positive
+// first on HEAD alone 358 (same code); with the half reversed on the tallies form 327 (2855 B). Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

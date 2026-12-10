@@ -951,6 +951,11 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // control 274 at 1101 B): the movie's size read through the global at each use with no pointer local 274; the texture
 // size and data outputs declared at the top 274; both 274; the large flag as a const local 274 (all the same code);
 // the texture outputs zero-initialised where they are declared 282 (1109 B). Body unchanged.
+// M3 lane 16 r255 (fast screen with 0x155e50, 0x1565e0, 0x1566c0, 0x156620 and 0x1568d0, MATCH each run; in place;
+// control 274 at 1101 B, aligned 137): the menu flag as one conditional expression on the 0x200 bit 274; the early exit
+// as a nested test (the call's result first, then the 0x100 bit) 274; the large flag declared and set at the top,
+// ahead of the memory-status update 291 (aligned 179); the size typed `dword` 274 (aligned 138); the timeout's clock
+// reading named before the subtraction 274 (the 274s the same code but the `dword` size). Body unchanged.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

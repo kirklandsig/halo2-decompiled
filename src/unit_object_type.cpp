@@ -3204,6 +3204,13 @@ void function_c5740(long unit_index, bool start)
 // shorter code + int3 pad); definition +0xac tag at both test and call (combined or nested) ties 88/88 (CSE folds before
 // web scoring); all three tags at both test and call 121 (381 B). Still BLOCKED-BY 0xcf040 (contributor call line) and
 // unit_index vs definition_index EBP priority. Body unchanged.
+// M3 lane 15 r212 (H2M_FAST with 0x1012c0, 0xcf040, 0xcf3d0, 0x188180, 0x189060 and 0xbaf80, MATCH each run unless
+// noted, 0xcf3d0 526; control 97 at 350/350 B, aligned 66). Forms: the root through the existing object_get 97 (same
+// code); the current weapon slot read at its two uses (no slot local) 102 (aligned 74); the material parameter typed
+// `word` with `(short)` at its two uses 97 (same code); a tag local of its own for the definition's sound 97 (same
+// code); the material parameter typed c_type_47f957 with its constructor made implicit, so both call lines stay as
+// they are, 114 (336 B, aligned 44), with 0xcf040 then building a temporary at 219 (0xcf3d0 483): the typed parameter
+// still needs 0xcf040's call line. Body unchanged.
 // @retail 0xceee0
 void __stdcall function_ceee0(long unit_index, long definition_index, short material_index, point3f const *point,
 	vector3f const *forward)
@@ -8099,6 +8106,13 @@ public:
 // local 424 (1785 B; the sums' operand order moves at once, as with the file's masked-index getter), that plus the
 // definition lookups through a getter with an index local 502 (1769 B). Nothing kept: the lead still needs the
 // local inside 0x106030. Body unchanged at 495; BLOCKED-BY 0x106030 (the argument-only local) and the symbol count.
+// M3 lane 5 r311 (H2M_FAST with the fifteen peers listed above, all MATCH each run; control 495, aligned 352,
+// register-masked 136). The 4 lead was not rebuilt: 0x106030's file was another lane's this round. Plain forms:
+// `second_hand_only` from the `weapon_flags` local (one read for both tests) 495 (aligned 354); the weapon's own
+// definition pointer reused for the flags, no second lookup, 525 (1751 B, aligned 292, masked 142); the four mode
+// clears after the actor test as one dword store like the top 511 (1802 B); the slot weapon looked up once per slot,
+// ahead of its definition compare, 545 (1831 B); the hand loop reading the unit pointer already held 553 (1841 B).
+// Body unchanged; still BLOCKED-BY 0x106030 and the symbol count.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {

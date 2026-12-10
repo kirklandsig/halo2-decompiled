@@ -588,6 +588,10 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // reciprocal, impulse; the lead contact index, impulse, definition, speed, reciprocal, force count.
 // Also on the lead: redundant float parentheses on the mass sum, one to three pairs, 825 (same code); live operators
 // ahead of the main loop but after the first read 880 (one or two) and 863 (three or four), diagnostics.
+// M3 lane 12 r248 (fast screens with the same eleven callees, MATCH each run; control 822 at 3659/3691 B, aligned 206
+// with stack offsets masked). Element pointers named where an entry is used several times: the tail damage loop's
+// entry 834 (3646 B, aligned 209); the tail force loop's entry 823 (3659 B, aligned 209); both 834 (3646 B); the new
+// force entry in the contact loop (seven member stores) 891 (3659 B, aligned 210); all three 905 (3647 B). Body unchanged.
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {
