@@ -592,6 +592,14 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // with stack offsets masked). Element pointers named where an entry is used several times: the tail damage loop's
 // entry 834 (3646 B, aligned 209); the tail force loop's entry 823 (3659 B, aligned 209); both 834 (3646 B); the new
 // force entry in the contact loop (seven member stores) 891 (3659 B, aligned 210); all three 905 (3647 B). Body unchanged.
+// M3 lane 4 r325 (fast screens with the same eleven callees, MATCH each run; control 822 at 3659/3691 B, aligned 779
+// of retail's 1073 by this lane's counter, which masks addresses only). The other object's damageable test as one
+// `||` expression with no object or tag locals 822 (aligned 778); the best-object index, then the object impulse,
+// then the fixed impulse declared in that order 823 (aligned 778); the immovable flag started `true` ahead of the
+// component test 932 (3643 B); the other object's index read after the effective impulse instead of first in the
+// loop 739 (3659 B) but aligned 765 (positional only: one more instruction moves every later pair, and a moved
+// declaration is kept only with a match); the force guard's impulse threshold as `0.001f <= impulse` 822 (same code).
+// Body unchanged.
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {

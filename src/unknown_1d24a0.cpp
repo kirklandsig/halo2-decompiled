@@ -1248,6 +1248,13 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // three above it. Forms: the field_20 product named as `linear_step_limit` ahead of the call 631 (4253 B, the same
 // instructions), the field_28 product named the same way 631 (same), both 631 (same); the rigid-body index taken from
 // the clamped index local 893 (4259 B, aligned 243); the limit record pointer const 626 (same code). Body unchanged.
+// M3 lane 7 r292 (fast screens; control 626 at 4250/4259 B; 95 rows differ once aligned with stack offsets masked, 48
+// with registers masked too): the rigid body fetch ahead of the two record-bit flags 628; the 0xbadc0 mask as
+// 0xffffffff 626 and as NONE 626 (same code each); the type byte widened with a `(long)` cast before the shift 626
+// (same code, still `mov cl`). Diagnostics for the product operand ranking (restored at once): one record flag
+// without its `(bool)` cast 626 and local_20's redundant parenthesis pair dropped 626, the same code each, so
+// neither casts nor parentheses inside a statement move the ranking. A forced-ranking search (12 candidates) found
+// no single decision below 619 (one register pick in the first scheduler region). Body unchanged.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {
