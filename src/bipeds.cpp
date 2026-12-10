@@ -3605,6 +3605,11 @@ void __stdcall function_1c3770(long object_index, dword flags);
 // plain long in the reference's place 52; the long assigned in a comma expression inside the bound test 52. Reading:
 // the size folds only when one register is left in the bound block (the extension a candidate from an earlier block,
 // or the extension in a borrowed EBP); retail extends in EDX inside that block and still folds. Body unchanged.
+// M3 lane 1 r230 (fast screen with 0x1d5120, 0x1c3770, 0xe0d70 and 0xe0e00, all MATCH; control 63). Lane 4 r290's
+// lead rebuilt on today's tree 2 (245 B, +0x66: the extension still ahead of the `jl`). The permuter over that lead
+// (600 s, 22 tries) found nothing below 2. On the lead: the select as a NONE start with two `break` tests in a
+// `do`/`while (false)` 94 (262 B); the sign test as `!(index < 0)` 2 and the reference typed `int const &` 2 (the same
+// code each). Body unchanged.
 // @retail 0xe0c70
 void function_e0c70(long arg_159e6d)
 {
@@ -8446,6 +8451,16 @@ void __stdcall function_b8600(long object_index, long unknown);
 // through a fresh definition fetch 592 (2272 B); the velocity's height step through one 569 (2272 B); both 617 (2293 B);
 // the matrix block's frame and local declared at function scope 474 (same code). Still BLOCKED-BY 0xb7430. Body
 // unchanged.
+// M3 lane 1 r230 (fast screen; control 474). The blocker re-measured with 0xb7430's body enabled (its stub off) and
+// called here for the unparented move: 447 at 2194 B (aligned 172, masked 61), while 0x1d0c20, 0x1d1b60, 0x1d3fc0,
+// 0xe1c40 and 0x115b10 lose their matches (0x1d0c20 then takes the matrix on the stack and the component in EDX) and
+// 0x275380 expands 0xb7430 (919). 0x1d0c20 without its parameter-address read gives the same 34 in that image (the read
+// is not what moves its convention), and in the main image that form costs all five (49/59/188/8/38). On the enabled
+// image, each a diagnostic: the animation id initialised in place from the lookup 536 at 2190 B (aligned 98, masked
+// 41); the physics mode read once into a `long const` for the 4/5 test 450 (aligned 169, masked 58); both 536 at 2190 B
+// (aligned 95, masked 38); `still = false` ahead of the query and `true` in its arm 540 (2204 B, aligned 175). So once
+// 0xb7430 can be called, the in-place animation id is retail's (it fixes the stack homes). Still BLOCKED-BY 0xb7430.
+// Body unchanged.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {
