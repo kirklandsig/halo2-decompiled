@@ -2768,6 +2768,13 @@ struct s_actor_looking_turn_request
 // 445; the marker direction built from its i and j members with k cleared 530 (2012 B); the reference-vector tail
 // through a named pointer 448 (2012 B); the allow-turn arm's unit index in a local 528 (2012 B); the combat arm as
 // `if (function_30bf0(&direction) > 0.f) valid = true;` 442 (same code). Still BLOCKED-BY 0x1fdd90. Body unchanged.
+// M3 lane 3 r374 (H2M_FAST with 0x1fdd90, 0x297600, 0x2973f0, 0x2967b0, 0x2982f0, 0x2980d0, 0x296d60 and 0x297560,
+// MATCH each run; control 442, aligned 356 / masked 180). Forms read through a const reference: the 0x2973f0 result
+// named and tested through `bool const &kept` 544 (2000 B, first +0x7: retail's 0xc8 frame and the scaled offset's
+// home at +0x30, the state word at +0x24 for retail's +0x20; aligned 317 / masked 163); that with the animation state
+// or the 0x10f630 result also read through a const reference 544 each (same code); on main, the 0x10f630 result, the
+// current side or the animation state through a const reference 442 each (same code); the actor pointer bound through
+// `s_actor_looking_view *const &` 547 (2000 B, masked 198). Still BLOCKED-BY 0x1fdd90. Body unchanged.
 // @retail 0x298370
 void function_298370(long actor_index)
 {

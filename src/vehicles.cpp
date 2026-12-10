@@ -3860,6 +3860,12 @@ real g_47ff30 = 2.5f;
 // facing pointer declared beside the definition pointer 676; the acceleration scale read just ahead of the force lines
 // 734 (3205 B); the desired transform filled ahead of the current one 677; the mass read at the top beside the
 // acceleration scale 793 (3194 B). Body unchanged.
+// M3 lane 3 r374 (H2M_FAST with 0x2056e0, 0x2053c0 and 0xef4f0, all MATCH each run; control 672 at 3244 B). Frame
+// reading: two of ours' twelve 4-byte cells hold the left cross's facing.i * up.k and facing.i * up.j products, reused
+// by the bank axis cross; retail keeps the same two products in memory there, so they are not the extra cell. Forms:
+// the state scale read once into a named local ahead of the forces (forces, frictions and torque) 707 (3226 B), the
+// same local beside the acceleration scale 790 (3187 B); `force` or `left` declared at the top 672 (same code each).
+// Kept: the bank-limit tests through the existing vehicle_magnitude in place of its body written out, 672 (same code).
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -4006,7 +4012,7 @@ void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state
 		slip_scale * maximum_bank;
 	real bank = turn * maximum_bank * -0.25f;
 
-	if ((bank >= 0.0f ? bank : 0.0f - bank) > maximum_bank * 0.075f)
+	if (vehicle_magnitude(bank) > maximum_bank * 0.075f)
 	{
 		if (0.0f > bank)
 		{
@@ -4020,7 +4026,7 @@ void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state
 			bank = slip;
 		}
 	}
-	else if ((slip >= 0.0f ? slip : 0.0f - slip) > (bank >= 0.0f ? bank : 0.0f - bank))
+	else if (vehicle_magnitude(slip) > vehicle_magnitude(bank))
 	{
 		bank = slip;
 	}
@@ -5587,6 +5593,15 @@ PRIVATE inline void vehicle_cross(vector3f const *a, vector3f const *b, vector3f
 // code: the shared up row k written sine term first; rows j and k sine first; row k's products written trig first;
 // all three rows cosine first; the flag test as `0.0f < fraction`; the fallback test as `!function_30bf0(up)`. The
 // shared block's load order is canonical, not the spelling's. Body unchanged.
+// M3 lane 3 r374 (H2M_FAST with 0xf4800 948, 0xf4250 and 0x30bf0 MATCH each run; control 118, aligned 114, masked
+// 100). Retail's default arm and roll arm both end with the cosine in XMM4 and `cosine * up.i` in XMM5 (cosine first in
+// the default arm, up first in the roll arm) and the axis in XMM0-2, then share one tail: the shape of two expansions
+// of one inlined body whose tails merge. Forms: the whole flip block (switch, rotations, left cross) as one
+// `__forceinline` file-local helper taking (vehicle, fraction, result) 119 (795 B, aligned 104, masked 95; lead, a new
+// one-caller helper is match-only), with (result, vehicle, fraction) 119 (same code), as plain `inline` 571 (out of
+// line); the up rotation and left cross as a `__forceinline` helper (matrix, axis, sine, cosine) called in the default
+// arm, which returns, and after the roll 375 (981 B, no merge); the whole-block helper with its default arm calling
+// that helper and returning 320 (941 B), with the up rotation written in both arms 321 (942 B). Body unchanged.
 // @retail 0xf44a0
 bool __stdcall function_f44a0(long vehicle_index, matrix3x3 *facing, s_vehicle_physics_state *state,
 	matrix3x3 *result)
