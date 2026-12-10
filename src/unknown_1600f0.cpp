@@ -440,7 +440,11 @@ long function_162fd0(long index)
 
 /* the voice state (lane D's network code): whether it runs, and per player
    the masks of the players heard */
-extern bool g_476fcc;
+/* the voice object's initialized flag at 0x476fcc (g_476fc8 + 4, after its interface's table pointer;
+   include/network_voice.h) */
+class c_voice_xhv;
+extern c_voice_xhv g_476fc8;
+#define g_476fcc (*(bool *)((byte *)&g_476fc8 + 4))
 bool function_53750(long player_index);
 
 
@@ -2424,6 +2428,22 @@ PRIVATE inline long score_string_list_1608e0()
 // the row counter declared there 688; the scroll store as one conditional (`height < screen_height ? 0 : PIN(...)`) 708
 // (2856 B); the team score fields read at each use (no entry pointer) 685; re-measured: the scroll limit named in the
 // else arm 738 (2840 B) and the time flag as `flag1128 || score_to_win != 1` 687. Body unchanged at 679.
+// M3 lane 1 r232 (fast screens with 0x161420, 0x1600f0, 0x1603f0, 0x161ef0, 0x15f120, 0x163350, 0x1631f0, 0x19eae0,
+// 0x19e1c0 and 0x232d77; all MATCH but 0x1603f0, 253 as in every control). The held 41 form re-measured: 41 (2879 B,
+// first +0x9e). On it: the score flag's false store moved with the alternate flag's into the else arm 686 (first +0x20:
+// the panel pointer takes EDI and the height ESI, where retail spills the height and keeps the panel in EBP); the
+// options global read once into a named pointer 41 (same code); that with the else-arm stores 686; both false stores
+// ahead of the 0x188 test 672; the time label's bounds in left, top, right, bottom order 410; that with the score
+// label's in left, right, top, bottom order 419; the score label's order alone 50; the alternate flag as
+// `function_15eaf0() ? false : true` 41 (same code); the time flag as one conditional 677. Body unchanged at 679.
+// M3 lane AO r14 (fast with 0x161420, 0x1600f0, 0x161ef0, 0x15f120, 0x163350 and 0x1631f0, all MATCH; 0x1603f0 253 in the
+// reduced image as in the control; control 679). Retail reads the screen rectangle's left edge from memory at both uses
+// (`sub ax, [left]` for the width, `add di, [left]` for x) where ours loads it once into a register; top is one dword
+// load reused for the height and y; the origin word at +0x10 shares its slot with the later label rectangle. Forms: the
+// score table pointer as one conditional initialiser 705; the display query passed the flag itself (no `!= false`) 736
+// (2856 B); the name width as a short 707 (2856 B); x built in 16-bit steps (`x = width / 2; x -= ...; x += left;
+// x -= 0x86;`) 679 (same code, left still read once); x in two statements 679; the width as a long 679; both 679;
+// the width truncated implicitly (no cast) 679. Body unchanged at 679.
 // @retail 0x1608e0
 void __stdcall function_1608e0(long player_index, s_score_panel_1608e0 *panel, real alpha)
 {

@@ -1736,6 +1736,12 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // second inlined start (outside the loop) sets bit 8 with retail's `or byte [ecx + 5], 1`; only inside the loop does
 // this build hoist 0x100 into EBX and set it with a word OR, and the NONE stores of that expansion then take a local
 // ESI, where retail hoists NONE into EBX for the whole loop. Body unchanged.
+// M3 lane 16 r257 (fast screens with 0x18bb80, 0x188f90, 0x18a5a0, 0x16b840, 0x2195f0 and 0x14b240, all MATCH each
+// run; control 302 at 3327/3327 B, +0x2a6). Aimed at the target loop's tail, where retail loads the audible flag ahead
+// of the bit-9 store and the listener and cluster ahead of the gain approach: the choice loop's target append as
+// `&targets.elements[targets.count++]` 626 (first +0x27); the listener and cluster stores between the bit-7 and bit-4
+// sets 302; the source store ahead of the gain approach 503; the audible test named once ahead of the bit-9 set 302;
+// in the fade scan, the gain approach ahead of the decibel approach 389. Body unchanged.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

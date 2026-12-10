@@ -1796,6 +1796,11 @@ struct s_physics_initial_state
 // preset false and set in its test 103 (1383 B); the rotation through rotate_vector_170d70 82; the flag bit set
 // ahead of the goal copy in the reset arm 96 (retail's 1382 B, 320 aligned); the moved-away test computed ahead of
 // the two crosses 195 (1339 B). Body unchanged.
+// M3 lane 13 r220 (fast screens with 0x1e5af0, 0x1e6360, 0x1e6120, 0x1e54d0, 0x1eb640 and 0x1cd6c0, all MATCH each
+// run; control 75 at 1385/1382 B, aligned 58; body unchanged): the moved-away dot written out as `k + (j + i)` (retail
+// sums it (j + i) + k) 206 (1382 B, first +0x2, aligned 177), with the flag preset false and set in its test 204
+// (1375 B, aligned 171); the up pointer itself const 75 (same code); the new cross computed ahead of the old one 94
+// (1382 B, aligned 96); the rotation angle as a double 93 (1385 B, aligned 69). Body unchanged.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,
