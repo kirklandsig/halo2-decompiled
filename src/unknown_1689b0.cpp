@@ -2913,6 +2913,11 @@ real magnitude3d(vector3f const *v);
 // first (`0.5f * (...)`) 343, the fallbacks with the ray first 343, the tallies with the middle first 343 (the 343s the
 // same code); the half vector taken from the middle to the positive end 331 (2887 B); the middle written positive
 // first on HEAD alone 358 (same code); with the half reversed on the tallies form 327 (2855 B). Body unchanged.
+// M3 lane 14 r217 (fast screen with 0x120790, 0x2469b0, 0x16a440, 0x17a380, 0x1689b0, 0x1696d0 and 0x1697c0, MATCH each
+// run; control 358 at 2898 B, aligned 336). The three ray-miss fallbacks as a copy of the point with the ray added in
+// place 641 (2991 B); the fallbacks' third row written point first like the other two 358 (same code); the separation
+// as a conditional expression after the inside test 356 (aligned 333, under the bar); the clamp's amount and the
+// projection's distance negated with unary minus 358 each (same code). Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

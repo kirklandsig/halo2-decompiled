@@ -1075,6 +1075,12 @@ void function_146de0(void)
 // expansion is a threshold calibration; with the post-loop padding as well 202 (486 B). Forms: the post-loop padding
 // re-measured 147 (356 B), as `(0x10 - (block & 0xf)) & 0xf` 148 (355 B), with the block as `void *` 147 (same code).
 // Body unchanged.
+// M3 lane 1 r229 (H2M_FAST with 0x12c600, 0x146de0 and the six allocator methods, all MATCH; control 120 at 389 B).
+// Retail's expansion keeps the update's four callees as calls; ours, given an inlinable update, expands them as well:
+// `inline` on 0x12c600 (diagnostic) 246 (510 B), with the post-loop padding 202 (486 B), that plus a depth limit of two
+// around this function (diagnostic) 202 (no effect). Forms: the post-loop padding re-measured 147 (356 B); the in-loop
+// adjustment kept unconsumed and subtracted at the constructor argument, short 132 (385 B), long 134 (376 B); an early
+// `return g_4798a0;` when it is set 120 (same code). Body unchanged.
 // @retail 0x146e30
 c_havok_abstract_allocator *function_146e30(void)
 {

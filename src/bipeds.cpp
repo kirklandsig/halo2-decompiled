@@ -5714,6 +5714,12 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // `real sine;` 408, the wall sine written up-first k, j, i 408, the half-turn test as `cosine < -0.9f` 408 (the same
 // code each); the planar cosine computed ahead of the planar sine 614 (2735 B); the wall cosine as
 // `dot3f(&facing, &biped->forward)` 606 (2730 B). Body unchanged.
+// M3 lane 13 r219 (fast screen with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360, 0xe1c40 and 0x1faf80, all MATCH; control
+// 408 at 2722 B, aligned 344, masked 165). Ours keeps facing.k in XMM5 from both arms of the facing block to the
+// overshoot and the clamp, where retail re-reads it from the facing home. Forms: the flight arm's two branches the other
+// way round (`> 0` first) 423; the turned copy ahead of the turn angle 464 (2720 B); one side vector at the walking
+// block's scope for both wall paths 566 (2713 B); facing declared ahead of special and wall 408 (the same code); the
+// clamp's up reset after the three turned stores 407. Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {

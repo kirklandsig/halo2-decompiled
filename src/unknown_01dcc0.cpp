@@ -978,6 +978,20 @@ long g_55e6c0;
 // the lead: the levels store right after the three zero stores 28 (484 B, the swap unchanged); the packing as three
 // statements on the signed terms 29; `register long levels` 29; `levels` declared bare ahead of the kind store and
 // assigned at the clamp 29; the pitch declared bare there 29; the 28 form without the header pointer 29. Body unchanged.
+// M3 lane 2 r215 (reduced-image screen with 0x1dc40/0x1db10/0x1d770/0x1ddd0, all MATCH each run; control 29; the
+// round-51 signed pitch/packed lead with `long levels` stored after the packing re-measured 29 at 484 B). Allocator
+// ledger re-read on the lead: the levels value 36 (its three arm definitions +4 each, its store +24 in the join block
+// at twelve referenced candidates) against the height's two-reference top piece 24 (+12 at its store, +20 at the
+// packing, -8 over the four clamp blocks); a forced-ranking search again matches only with the levels value ranked
+// last, and ranked 40 or 50 it changes nothing. The height's three-reference piece (store, packing, the format call's
+// push) ranks one below the data pointer and loses its last register when the data pointer takes EBP, which is where
+// the two-reference piece comes from; with the select ahead of the flag store that piece keeps EAX to the push (41)
+// because EBX is still free for the select there. The copy-clamped-in-place form (166) is the count's whole web at 55
+// against the data pointer's 53, so the count takes EBP first. Forms on the lead: the index parameter declared last
+// (definition, declaration and every call) 29 (same code); a second `result = true;` after the level loop 47 (EBX
+// saved ahead of EDI, the swap unchanged); the upper test as `4 < count` 29; the clamp as an if / else-if / else chain
+// with a compiled-out-statement marker (`do {} while (false);`) in the two constant arms 29, in the count arm and at
+// the join 29 (the three the lead's code). Body unchanged.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {
