@@ -3852,6 +3852,14 @@ real g_47ff30 = 2.5f;
 // the up vector's k row written first 671 (masked 503, under the bar); the up length summed i, j, k 672, the
 // normalisation as `up.i *= inverse` 672, the forward friction written `state->unknown6c * vehicle_friction(...)`
 // 672 (all three the same code); the directional masses in forward, left, up order 672 (masked 476). Body unchanged.
+// M3 lane 11 r227 (H2M_FAST with 0x2053c0, 0x2056e0 and 0xef4f0, all MATCH each run; control 672, aligned 720,
+// masked 479). The stack packer's view: ours has twelve four-byte cells (maximum_speed, up_mass, mass and one
+// cross-product temporary each alone) where retail has nine and an extra eight-byte planar object; the two
+// temporaries between the left cross and the bank-axis cross are spilled in both. Forms: the three directional masses
+// not named, each product inside its force line 721 (3231 B); that with the mass field read in those products 717; the
+// facing pointer declared beside the definition pointer 676; the acceleration scale read just ahead of the force lines
+// 734 (3205 B); the desired transform filled ahead of the current one 677; the mass read at the top beside the
+// acceleration scale 793 (3194 B). Body unchanged.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -5572,6 +5580,13 @@ PRIVATE inline void vehicle_cross(vector3f const *a, vector3f const *b, vector3f
 // declarations), with the angle a `long double` 117; the projection's dot read against the vehicle's own velocity
 // (diagnostic for the i-term's load order, a second path to the copied value) 213 (812 B); the 0xf4250 call ahead of
 // the vehicle lookup 220 (+0x1); the default arm's axis negation after its sin/cos 128 (790 B). Body unchanged.
+// M3 lane 11 r227 (H2M_FAST with 0xf4800 at 948, 0xf4250 and 0x30bf0 MATCH each run; control 118, aligned 114,
+// masked 100). The stack packer's view confirms the trig-home tie: sine and cosine have six counted references each
+// (the defaults arm's four pairs, the roll path's two definitions), and the sixth of each is the shared up block's
+// load, cosine one step ahead of sine, so the cosine takes the result argument's home (+0x1c). Forms, all the same
+// code: the shared up row k written sine term first; rows j and k sine first; row k's products written trig first;
+// all three rows cosine first; the flag test as `0.0f < fraction`; the fallback test as `!function_30bf0(up)`. The
+// shared block's load order is canonical, not the spelling's. Body unchanged.
 // @retail 0xf44a0
 bool __stdcall function_f44a0(long vehicle_index, matrix3x3 *facing, s_vehicle_physics_state *state,
 	matrix3x3 *result)
@@ -8240,6 +8255,10 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // the strafe call's last scale as `flip_scale * strafe_fraction * field` (retail multiplies fraction by flip scale, then
 // the field from memory; ours loads the field first); the strafe target's i row as `facing.left.i * strafe` like j and
 // k; `along` summed in i, j, k order. Body unchanged.
+// M3 lane 14 r217 (reduced-image screens with 0xf4360, 0xf42f0, 0xf4250, 0xf1380 and 0x2056e0 MATCH and 0xf44a0 118 each
+// run; control 948 at 5094 B, aligned 1024). The dive sign as `pitch < 0.0f ? 1.0f : -1.0f` 948; the speed target through
+// vector3f_scale of the forward 948; the strafe target through vector3f_scale of the facing's left 948 (the three the
+// same code); the strafe velocity through vector3f_scale 1054 (5075 B); all three together 1054. Body unchanged.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {

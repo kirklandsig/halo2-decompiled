@@ -2073,6 +2073,11 @@ PRIVATE __forceinline void biped_eye_point(point3f *point, long arg_159e6d, shor
 // Diagnostic: 100 or 160 unused initialised longs at the top 157 each: only the eye lookup's `[esi + ecx + 8]` comes out
 // as retail's (the cached index offset's temporary sorts above the shared pool data until its number passes 0x800), so
 // that row is a symbol-count effect. Still BLOCKED-BY 0xe59e0 (contributor) and the frame ties. Body unchanged.
+// M3 lane 8 r299 (H2M_FAST with 0xdfa60, 0xe59e0, 0xe4770 and 0x1e6120, all MATCH each run; control 158, aligned 93).
+// Forms: the spread term's modulo converted explicitly 158 (same code); case 1's count without its explicit
+// conversion 158 (same code); the component index named for the component lookup and the physics call 660 (2836 B);
+// the +0xc0 flags word named for its bit 6 and bit 8 tests 534; the control flags named for their three tests 571
+// (2832 B). Still BLOCKED-BY 0xe59e0 (contributor) and the frame ties. Body unchanged.
 // @retail 0xdc5c0
 void __stdcall function_dc5c0(long arg_159e6d, s_biped_physics_output *output)
 {
@@ -5714,6 +5719,12 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // `real sine;` 408, the wall sine written up-first k, j, i 408, the half-turn test as `cosine < -0.9f` 408 (the same
 // code each); the planar cosine computed ahead of the planar sine 614 (2735 B); the wall cosine as
 // `dot3f(&facing, &biped->forward)` 606 (2730 B). Body unchanged.
+// M3 lane 13 r219 (fast screen with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360, 0xe1c40 and 0x1faf80, all MATCH; control
+// 408 at 2722 B, aligned 344, masked 165). Ours keeps facing.k in XMM5 from both arms of the facing block to the
+// overshoot and the clamp, where retail re-reads it from the facing home. Forms: the flight arm's two branches the other
+// way round (`> 0` first) 423; the turned copy ahead of the turn angle 464 (2720 B); one side vector at the walking
+// block's scope for both wall paths 566 (2713 B); facing declared ahead of special and wall 408 (the same code); the
+// clamp's up reset after the three turned stores 407. Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
