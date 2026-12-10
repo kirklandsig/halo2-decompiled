@@ -3564,6 +3564,11 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // alone and `byte_flags_set` stay `act=edi` (`651`/`651` at `2360 B`). On the held `87` lead with `hv` replaced by the
 // `__forceinline` jump-publish helper: without `fset` `375` (`act=edi`), with `fset` `326` (`2400 B, act=ebx`; scalar
 // `dir->x/y` `335` at `2416 B`). Body unchanged at 399.
+// M3 lane 7 r290 (fast with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130, 0x259ec0 and 0x259d90, all MATCH each run;
+// control 399 at 2416/2396 B, +0x51). The command type named once (`short type = local_1->type;`) for the switch and
+// both `== 19` tests 544 (2432 B, +0x38: the kept type becomes a register value), as `long` 558 (2432 B); for the switch
+// only 399 (same code); case 1's state offset and the 0x25a130 argument spelled through `local_2` 399, case 1's only
+// 399 (both the same code). Body unchanged.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

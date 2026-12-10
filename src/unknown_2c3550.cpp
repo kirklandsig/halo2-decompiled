@@ -1452,6 +1452,14 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // at end 702 (2986 B); retry bit-3 via `TEST_FIELD_BIT` 713 (2986 B); single `*(short *)type` store via `hit_type`
 // 715 (2945 B); `memcpy` for copy-out and pass-through 736 (3011 B, `al=280, mk=161`); `while` copy-out with local
 // output count 797 (3029 B, `al=295, mk=163`). Still BLOCKED-BY 0x2c0d60, 0x2c0d00, and the non-folded result byte.
+// M3 lane 1 r228 (fast screen with the 12 matched peers MATCH and 0x2c0d60 718 each run; control 625 at 2986/2986 B,
+// +0xa, aligned 247 with stack offsets masked, 141 with registers masked as well). Body unchanged. Forms: `flags` as a
+// byte 758 (2961 B); as a word 625 (same code); `last` as `final_complete && step == count - 1` 743 (frame 0x1f84,
+// first difference +0x1); the radius test as `radius < state->source.radius` 625 (same code); the cache test as
+// `cache[0x147b0] == 0` 625 (same code). Reading of the loop's pre-header: retail reads the count into AX there, keeps
+// `count - 1` in a stack home and zeroes a dword beside it from ECX; ours compares the count held in BP from entry
+// against a zero in DX and stores first_output's zero from EDX at the same point. Still BLOCKED-BY 0x2c0d60 and
+// 0x2c0d00.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

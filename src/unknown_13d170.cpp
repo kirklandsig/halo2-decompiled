@@ -1695,6 +1695,12 @@ struct s_physical_block_iterator
 // first block written through the record array at its use 59; only the latter 71 (1217 B); the limit clamp's
 // tests swapped 370 (1235 B); the result's NONE initialiser moved to the admission test 172 (first +0x38). Body
 // unchanged.
+// M3 lane 6 r306 (H2M_FAST with 0x13d320, 0x13d170, 0x13d230, 0x13d2b0, 0x13d830, 0x13d8b0 and 0x13d950, all MATCH
+// each run; control 201 at 1214/1213 B, +0x1cc, aligned 73/87). Forms: the best candidate copied field by field 355
+// (1213 B, first +0x1: the entry and frame move); the default arm's two time differences as `dword` locals with both
+// clamps written at the products 373 (+0x11), the same with the cases ordered default, 1, 0 373; both ages clamped as
+// `MAX(x, 0)`, cases ordered default, 1, 0 and the copy field by field 359 (1217 B); the copy read through the ring
+// index (`candidates[i]`) 201 (same code). Body unchanged.
 // @retail 0x13d370
 long __stdcall function_13d370(s_physical_object *physical, long size, long type)
 {

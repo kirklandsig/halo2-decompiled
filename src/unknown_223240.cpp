@@ -853,6 +853,17 @@ void function_2232a0(void)
 // aggregate assignment; and in 0x2b5d0 the parameter block declared in a block of its own around the 0x12a50 call:
 // the same results each time (0x2b790 still MATCH). The chain's root 0x12190 is entered from library startup code in
 // retail, which the build already models with an address escape there. Body unchanged; still BLOCKED-BY 0x2b5d0.
+// M3 lane 3 r371 (reduced-image screens with 0x2b5d0, 0x223240, 0x12b450, 0x12b690, 0x137ed0 and 0x25820; every probe
+// a diagnostic, restored). Lane 12 r242's matching 0x2b5d0 body switched on after the 0x487b10 arena (stub removed, no
+// marker word) re-measured: this function, 0x2b5d0 and 0x25820 MATCH, 0x137ed0 42, 0x12b450 120, 0x12b690 23, 0x223240
+// 19. On that tree: 0x36b50's double time local as a float 0x36b50 282 (1032 B) and the four callers still pad; the
+// random-step helper's two double parameters as floats 0x37260 507 (2014 B) and the callers still pad; both together
+// the callers MATCH, 0x25820 12 (its frame pad goes), 0x2b5d0 95 and this function 33. With 0x2b5d0's parameter block
+// declared 8-byte aligned (`__declspec(align(8))`) 0x2b5d0 builds an unrealigned EBP frame (105, 317 B) and this
+// function MATCHES with either double alone (callers still pad) and with both: then this function and all four callers
+// MATCH, while 0x25820 drops to 12, 0x36b50 282 and 0x37260 507. Retail's 0x36b50 and 0x37260 keep no 8-byte stack slot
+// (no qword access outside 0x36b50's load of the frame time), so the need retail carries into 0x25820 and 0x2b5d0 comes
+// from elsewhere and still stops at 0x2b5d0. Body unchanged; still BLOCKED-BY 0x2b5d0.
 // @retail 0x2234e0
 void function_2234e0(void)
 {

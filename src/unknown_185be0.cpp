@@ -163,6 +163,15 @@ static __forceinline void turn_hold_scale_185be0(real *turn, real *hold_time, re
 // call's result in a named local ahead of the division 2 (same code); pow() with both arguments cast to double 6 (the
 // reload pair moves below the result's store and reload, still reversed, and a later add's operand sides turn); the
 // clamp written as two ifs 2 (same code). Body unchanged.
+// M3 lane 4 r323 (plain check of each with 0x24cf66 and 0x1c4590 listed, both MATCH throughout; control 2): pow()
+// without the `(real)` cast on its result 2 (same code); powf() by name 4 (the pair unchanged, and the operands of a
+// later word `and` change sides); the pow() result through a named double local 200 (3780 B); `(double)` on the
+// arguments of the two fabs() calls ahead of the square root 2 (same code); `(double)` on the square root's argument 4
+// (the same `and` sides); `(double)` on the stick in the hold-scale helper's fabs() 8 (a store moves across the
+// helper's compare, the same `and` sides); `(double)` on the first two fabs() arguments of the last test 4 (their
+// limit becomes a double constant). One argument of pow() cast to double does not compile (ambiguous overload). None
+// moves the pair after pow(): the two reloads keep their order whatever the float calls around them look like, and
+// the reduced image still gives retail's order with main's body. Body unchanged.
 // @retail 0x185be0
 void __stdcall function_185be0(long arg_0, long arg_1, real arg_2, real arg_3, s_186ab4 *arg_4, s_186ab3 *arg_5)
 {
