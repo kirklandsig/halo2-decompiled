@@ -8255,6 +8255,10 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // the strafe call's last scale as `flip_scale * strafe_fraction * field` (retail multiplies fraction by flip scale, then
 // the field from memory; ours loads the field first); the strafe target's i row as `facing.left.i * strafe` like j and
 // k; `along` summed in i, j, k order. Body unchanged.
+// M3 lane 14 r217 (reduced-image screens with 0xf4360, 0xf42f0, 0xf4250, 0xf1380 and 0x2056e0 MATCH and 0xf44a0 118 each
+// run; control 948 at 5094 B, aligned 1024). The dive sign as `pitch < 0.0f ? 1.0f : -1.0f` 948; the speed target through
+// vector3f_scale of the forward 948; the strafe target through vector3f_scale of the facing's left 948 (the three the
+// same code); the strafe velocity through vector3f_scale 1054 (5075 B); all three together 1054. Body unchanged.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {
