@@ -1222,6 +1222,11 @@
 // same with the first cross through cross3f_staged 652; the cross's add placed between s0 and the v4 add 652; the
 // perspective arm's half inverse named ahead of its two crosses 626 (2640 B); the second cross formed ahead of the
 // first 685 (2596 B). Body unchanged.
+// M3 lane 16 r256 (H2M_FAST with 0x42c50, 0x42cf0, 0x42b20, 0x43720 and 0x43740, all MATCH each run; control 536 at
+// 2622 B, frame 0x54). Forms: the special test with the flags on the left of each mask 536 (same code); the
+// perspective arm's half inverse named ahead of the two reciprocals 542 (2630 B); the second reciprocal named ahead of
+// the first 537 (2625 B); the first row of the perspective product as `(r.i * sx + v2.i) * k`, as its other rows, 536
+// (same code); the perspective arm's two crosses in the other order 641 (2602 B). Body unchanged.
 // @retail 0x497a0
 void function_0497a0(
 	s_view_source *source,

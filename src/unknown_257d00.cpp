@@ -3576,6 +3576,11 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // tail's 0x6d4 direction copied as a vector2f 399, case 20's loop locals declared together ahead of the lookup 399
 // (all four the same code); case 12's selector-2 arm with the clear test first (`if (!(field_2 & 8))`) 410. Body
 // unchanged.
+// M3 lane 16 r256 (H2M_FAST with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130, 0x259ec0 and 0x259d90, all MATCH each run;
+// control 399 at 2416/2396 B, +0x51). Tail forms, all 399 (the same code): the 0x6d4 pair's local declared and then
+// assigned; that local declared at the top of the guarded block ahead of the index test; the second publish's 0x454
+// clear ahead of its 0x458 copy and 0x456 flag; the guarded index named once for its test and the call; the flag and
+// query test split into two nested ifs. Body unchanged.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {
