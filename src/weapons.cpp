@@ -4756,6 +4756,15 @@ struct s_weapon_projectile_creation
 // `vector3f_add_scaled` + the named arguments 1109 (5212 B). On the held form: + `vector3f_add_scaled` 1101 (5212 B,
 // 1203 instructions), + the split clears as well 1148 (5190 B). The frame is still 4 bytes over (0x1e9c against
 // 0x1e98) from the packing of the byte homes, as the earlier paragraphs say.
+// M3 lane 12 r248 (fast screens with the twelve matched peers, all MATCH each run; control 845 at 5200/5212 B, 180
+// rows different once aligned with stack offsets masked). The marker fetch through a file-local inline wrapper taking
+// the object, the marker name, the buffer and the count (the false flag passed inside it) gives retail's
+// call-then-push order at the 0xb8d30 call (both argument calls first, the marker name kept in EBX, then `push 0x40`),
+// 1113 (5197 B, aligned 180: the has-motion dot product's operand order moves the other way; with the dot's operands
+// swapped as well 1113); a one-caller helper, held as a lead. The has-motion dot with its operands swapped 845 (same
+// code); the actor-speed correction reading `actor_speed` with no `desired` copy 845 (same code); the primary slot read
+// through the unit's typed `current_weapon_slot` field 845 (same code); the pending reload count at +0x1a2 in a local
+// used for the test and the product 848. Body unchanged.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {

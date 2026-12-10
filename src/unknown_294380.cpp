@@ -582,6 +582,11 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // register by memory. Order moves between the two sites: the avoidance strength summed before its scaled add 241; on
 // the path step the reset first 487 (3708 B), the sum first 486 (3720 B); the k drop's product field first 212 (same
 // code); the 0xb75a0 call after the avoidance reset and k drop 617 (3701 B, first +0x65). Body unchanged.
+// M3 lane 14 r216 (fast screen listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130, all MATCH each run;
+// control 212, aligned 30). Order moves around the two steering helper sites: the path strength summed after the path
+// step's reset 208 (3717 B; the second site still loads the previous i and multiplies it); the avoidance strength
+// summed after the reset / k drop 487 (3716 B), after the 0xb75a0 call 251; the 0xb75a0 call ahead of the avoidance
+// add 634 (3690 B, first +0x65); both sums moved late 521 (3716 B). Body unchanged.
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {
